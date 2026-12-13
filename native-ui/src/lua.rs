@@ -1,8 +1,9 @@
 //! One Lua state per active Reader, confined to its worker thread.
 //! For trusted scripts only. Hooks cannot interrupt a running C function.
 use super::{Block, DraftAction, MAX_ACTIONS, Reply, Request, Screen};
-use gladterm_plugin::{Composer, Section, SectionKind};
+use gladterm_plugin::{ActivityState, Composer, Section, SectionKind};
 use mlua::{Error, LuaSerdeExt, Result, Table, Value};
+use serde::{Deserialize, de::value::StrDeserializer};
 use std::sync::{Arc, atomic::AtomicBool};
 #[path = "../../shared/lua_script.rs"]
 mod script;
@@ -217,7 +218,25 @@ fn screen(reply: Table) -> Result<Reply> {
                 "card" => SectionKind::Card,
                 "code" => SectionKind::Code,
                 "diff" => SectionKind::Diff,
-                _ => return Err(Error::runtime("Choose card, code or diff for section kind")),
+                "activity" => {
+                    let state = field(&group, "state", 16)?;
+                    let state = ActivityState::deserialize(StrDeserializer::<Error>::new(&state))?;
+                    let progress = match group.raw_get::<Value>("progress")? {
+                        Value::Nil => None,
+                        Value::Integer(n @ 0..=100) => Some(n as u8),
+                        _ => {
+                            return Err(Error::runtime(
+                                "Set progress to an integer from 0 to 100 or omit it",
+                            ));
+                        }
+                    };
+                    SectionKind::Activity { state, progress }
+                }
+                _ => {
+                    return Err(Error::runtime(
+                        "Choose card, code, diff or activity for section kind",
+                    ));
+                }
             };
             sections.push(Section {
                 id: field(&group, "id", 32)?,

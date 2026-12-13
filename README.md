@@ -18,6 +18,8 @@ Linux 上的 Rust + GPUI 终端。一个窗口可以打开多个真实 PTY。按
 
 **阅读 Markdown 和 Git Diff**　在 Shell 里输出带代码围栏的 Markdown 或运行 `git diff`，按 **F6** 看[代码高亮和变更行号](docs/images/native-rich-reader.png)。点标题折叠，点 Changes only 隐藏上下文。拖选后 Ctrl+C 只复制可见文字，卡片上的 Copy 和 Quote 始终使用整块正文。用 [commands.lua](plugins/commands.lua) 还可以按命令分组，在[宽窗口](docs/images/native-split.png)把草稿移到右侧。点击 Review diff 会把审查问题和变更内容一起追加到草稿。[试用步骤和插件接口](docs/worker.md#编排输出和输入区)
 
+**任务和工具调用**　用 GladTerm 启动的 Codex、Claude Code 和接入的 ACP 事件可以显示[工具卡片](docs/agents.md#工具调用卡片)。点 Collapse finished 收起已结束的详情，保留失败和待处理项。Lua 和 Rust 插件可用同一组件显示[任务进度](docs/worker.md#任务卡片)。在真实 Bash 里可用[退出状态示例](docs/worker.md#编写启动适配器)试用。
+
 **按前台程序切换 Reader**　用新版后台启动一个 Shell，运行 `codex`，等原始输入框出现后按 **F6**。在[独立草稿](docs/images/native-prompt-codex.png)里编辑多行中英文，点击 Review paste 回到原屏核对，再点 Paste once。是否提交由你在原程序里决定。已有输入或无法确认空提示时，只提供复制。支持[自己的 Lua 适配器](docs/worker.md#按前台程序选择适配器)。[匹配范围和限制](docs/agents.md#在原版应用里交接草稿)。
 
 **一键启动 Codex**　启动同版本的本地后台后，运行 `./gladterm codex`，或用 `./gladterm codex --cd ~/项目` 指定工作目录。在原版 Codex 里提问，按 **F6** 看实时回复，按 **Ctrl+Shift+E** 展开[草稿](docs/images/native-events-draft.png)，点 **Quote** 引用。重新接回这个会话时自动绑定。此模式会在本机暂存明文回复，见[保存范围和清理方法](docs/agents.md#一键启动-codex)。只想使用原屏和网格插件时用 `./gladterm open -- codex`。

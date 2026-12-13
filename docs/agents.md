@@ -80,6 +80,20 @@ sid=$(./gladterm claude --cd ~/项目 --detach)
 
 **实测环境**　Ubuntu x86-64，Alacritty 引擎，GPUI，独立 Xvfb 和 Mesa 软件渲染。Codex 和 ACP 用本机 Qwen3 0.6B 做固定的无敏感内容问答。未使用订阅、云推理、个人项目或真实工具授权。原屏的模型元数据及沙箱警告见[隔离条件](../research/codex-live/README.md)。
 
+## 工具调用卡片
+
+在事件视图中按 F6 可随时回原屏。点卡片标题可折叠详情。两张以上任务卡时，顶部显示数量，**Collapse finished** 只收起标为 Finished 的卡片。**Expand finished** 恢复已结束的详情。Failed 和 Check 计入待检查数量。所有统计都只描述收到的记录，历史记录不能证明当前仍有权限请求。
+
+| 来源 | 卡片怎样更新 | 需要注意 |
+|---|---|---|
+| Codex | 同轮内按 `itemId` 更新命令、文件变更、MCP 和搜索。后接入时允许直接看到结束记录。新轮次使用新卡片 | Started 和 Finished 来自项目中观察端转发的开始与结束事件。观察端没有提供命令退出码，Finished 只表示收到结束事件 |
+| Claude Code | 每条钩子独立显示。PreToolUse 显示 Pending，PostToolUse 显示 Finished，PostToolUseFailure 显示 Failed | 本项目的钩子只保留工具名称和阶段，因此同名记录不会配对。PermissionRequest 和 PermissionDenied 都标为 Check，详情保留原始阶段 |
+| ACP | 按 `toolCallId` 更新标题和状态，增量没带标题时保留先前的标题 | 只展示标题和阶段，未知状态显示 Unknown 并在详情保留原值 |
+
+展开后 Copy 复制可见的工具名称和阶段。打开本地草稿可点 Quote 引用当时的详情。卡片没有批准或执行操作，**权限决定留在原终端**。这次变更没有增加上游采集字段。
+
+[窗口测试](../native-ui/tests/activities.py)在 Xvfb 中用本地构造的 Codex、ACP 事件和经实际 `gladterm-claude --hook` 程序筛选的样例检查并发顺序、权限提示、只读复制及跨轮次展开。未用登录账号发起云端工具调用。
+
 ## 边读事件边写回复
 
 1. 按 F6 进入事件视图，点 **Draft** 或按 **Ctrl+Shift+E**。输入框默认在下方，窗口宽度达到 1040 时移到右侧。`--observe` 和 `--watch` 不提供编辑入口。

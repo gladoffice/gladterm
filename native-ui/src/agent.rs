@@ -1,7 +1,7 @@
 //! Read-only projections of selected, user-provided event streams.
 //! Never classify text as a command, permission request or lifecycle event.
 use super::{MAX_BLOCKS, Screen, lens::paragraph};
-use gladterm_plugin::{Section, SectionKind};
+use gladterm_plugin::{ActivityState, Section, SectionKind};
 use serde_json::Value;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -30,6 +30,9 @@ pub(super) struct Reader {
     session: Option<String>,
     turn: Option<String>,
     entries: Vec<Entry>,
+    // Keep section identities distinct when Codex replaces an entire turn
+    // between two redraws, even if the same tool runs again.
+    first_entry: usize,
     status: &'static str,
     approvals: std::collections::HashSet<Value>,
     codex_completed: bool,
@@ -160,6 +163,7 @@ impl Reader {
         {
             let id = id(r, "turnId")?;
             if name == "turn/started" && self.turn.as_deref() != Some(id) {
+                self.first_entry += self.entries.len();
                 self.entries.clear();
                 self.approvals.clear();
                 self.turn = Some(id.into());
@@ -188,16 +192,12 @@ impl Reader {
                     Some("commandExecution" | "fileChange" | "mcpToolCall" | "webSearch")
                 ) =>
             {
-                self.entries.push(Entry::Tool {
-                    id: String::new(),
-                    name: field(r, "item")?.into(),
-                    phase: if name == "item/started" {
-                        "Started"
-                    } else {
-                        "Finished"
-                    }
-                    .into(),
-                });
+                let phase = if name == "item/started" {
+                    "Started"
+                } else {
+                    "Finished"
+                };
+                self.tool(id(r, "itemId")?, r["item"].as_str(), Some(phase));
             }
             "turn/completed" => {
                 self.status = match r["status"].as_str() {
@@ -284,25 +284,11 @@ impl Reader {
                 }
             }
             "tool_call" | "tool_call_update" => {
-                let key = id(u, "toolCallId")?;
-                if let Some(Entry::Tool { name, phase, .. }) = self
-                    .entries
-                    .iter_mut()
-                    .find(|e| matches!(e,Entry::Tool{id,..} if id==key))
-                {
-                    if let Some(t) = u["title"].as_str() {
-                        *name = t.into();
-                    }
-                    if let Some(s) = u["status"].as_str() {
-                        *phase = s.into();
-                    }
-                } else {
-                    self.entries.push(Entry::Tool {
-                        id: key.into(),
-                        name: u["title"].as_str().unwrap_or("Tool").into(),
-                        phase: u["status"].as_str().unwrap_or("Status unknown").into(),
-                    });
-                }
+                self.tool(
+                    id(u, "toolCallId")?,
+                    u["title"].as_str(),
+                    u["status"].as_str(),
+                );
             }
             "user_message_chunk" => {
                 if let Some(Entry::Message { next, .. }) = self.entries.last_mut() {
@@ -312,6 +298,29 @@ impl Reader {
             _ => {} // Thoughts, user input, raw tool arguments and results are private.
         }
         Ok(())
+    }
+
+    // Only the two sources with stable call IDs can update in place. A log
+    // opened mid-turn may start with a completion or a partial ACP update.
+    fn tool(&mut self, key: &str, title: Option<&str>, status: Option<&str>) {
+        if let Some(Entry::Tool { name, phase, .. }) = self
+            .entries
+            .iter_mut()
+            .find(|e| matches!(e,Entry::Tool{id,..} if id==key))
+        {
+            if let Some(t) = title {
+                t.clone_into(name);
+            }
+            if let Some(s) = status {
+                s.clone_into(phase);
+            }
+        } else {
+            self.entries.push(Entry::Tool {
+                id: key.into(),
+                name: title.unwrap_or("Tool").into(),
+                phase: status.unwrap_or("Status unknown").into(),
+            });
+        }
     }
 
     fn screen(&self) -> Result<Screen, String> {
@@ -342,6 +351,7 @@ impl Reader {
             ..Screen::default()
         };
         for (i, entry) in self.entries.iter().enumerate() {
+            let i = self.first_entry + i;
             match entry {
                 Entry::Message { body, .. } if !body.is_empty() => {
                     let start = screen.blocks.len();
@@ -368,9 +378,47 @@ impl Reader {
                         action: None,
                     });
                 }
-                Entry::Tool { name, phase, .. } => screen
-                    .blocks
-                    .push(paragraph(format!("{name}   ·   {phase}"), "code")),
+                Entry::Tool { name, phase, .. } => {
+                    use ActivityState::*;
+                    let state = match (self.source, phase.as_str()) {
+                        (Some(Source::Codex), "Started") => Started,
+                        (Some(Source::Codex), "Finished")
+                        | (Some(Source::Claude), "PostToolUse")
+                        | (Some(Source::Acp), "completed") => Finished,
+                        (Some(Source::Claude), "PreToolUse") | (Some(Source::Acp), "pending") => {
+                            Pending
+                        }
+                        (Some(Source::Claude), "PermissionRequest" | "PermissionDenied") => {
+                            Attention
+                        }
+                        (Some(Source::Claude), "PostToolUseFailure")
+                        | (Some(Source::Acp), "failed") => Failed,
+                        (Some(Source::Acp), "in_progress") => Running,
+                        _ => Unknown,
+                    };
+                    let title = match (self.source, name.as_str()) {
+                        (Some(Source::Codex), "commandExecution") => "Shell command",
+                        (Some(Source::Codex), "fileChange") => "File changes",
+                        (Some(Source::Codex), "mcpToolCall") => "MCP tool",
+                        (Some(Source::Codex), "webSearch") => "Web search",
+                        (_, name) if super::caption(name, 120) => name,
+                        _ => "Tool event",
+                    };
+                    screen.sections.push(Section {
+                        id: format!("tool-{i}"),
+                        title: title.into(),
+                        kind: SectionKind::Activity {
+                            state,
+                            progress: None,
+                        },
+                        start: screen.blocks.len(),
+                        count: 1,
+                        action: None,
+                    });
+                    screen
+                        .blocks
+                        .push(paragraph(format!("{name}   ·   {phase}"), "code"));
+                }
                 _ => {}
             }
         }
@@ -382,6 +430,62 @@ impl Reader {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    fn activity(state: ActivityState) -> SectionKind {
+        SectionKind::Activity {
+            state,
+            progress: None,
+        }
+    }
+
+    #[test]
+    fn codex_tracks_parallel_calls_by_id_and_resets_cards_between_turns() {
+        let mut reader = Reader::default();
+        let tool = |turn: &str, item: &str, event: &str| {
+            json!({
+                "event":event, "turnId":turn,"threadId":"s","itemId":item,"item":"commandExecution",
+                "command":"private", "aggregatedOutput":"private"
+            })
+        };
+        let screen = reader
+            .update(vec![
+                tool("a", "1", "item/started"),
+                tool("a", "2", "item/started"),
+                tool("a", "2", "item/completed"),
+            ])
+            .unwrap();
+        assert_eq!(screen.sections.len(), 2);
+        assert_eq!(screen.sections[0].kind, activity(ActivityState::Started));
+        assert_eq!(screen.sections[1].kind, activity(ActivityState::Finished));
+        assert_eq!(screen.blocks[3].text, "commandExecution   ·   Finished");
+        assert!(screen.readonly);
+        assert!(!serde_json::to_string(&screen).unwrap().contains("private"));
+        let done = reader
+            .update(vec![tool("a", "1", "item/completed")])
+            .unwrap();
+        assert_eq!(done.sections[0].id, screen.sections[0].id);
+        assert_eq!(done.sections[0].kind, activity(ActivityState::Finished));
+        let later = reader
+            .update(vec![
+                json!({"event":"turn/started","threadId":"s","turnId":"b"}),
+                tool("b", "1", "item/completed"),
+            ])
+            .unwrap();
+        assert_eq!(later.sections.len(), 1);
+        assert_ne!(later.sections[0].id, done.sections[0].id);
+    }
+
+    #[test]
+    fn claude_same_name_events_stay_separate_and_permission_is_never_an_action() {
+        let events = ["PreToolUse","PreToolUse","PostToolUseFailure","PermissionRequest"].map(|phase|
+            json!({"event":"tool","phase":phase,"name":"Read","session_id":"one","input":"private"}));
+        let screen = Reader::default().update(events.into()).unwrap();
+        assert_eq!(screen.sections.len(), 4);
+        assert!(screen.readonly && screen.sections.iter().all(|s| s.action.is_none()));
+        assert_eq!(screen.sections[2].kind, activity(ActivityState::Failed));
+        assert_eq!(screen.sections[3].kind, activity(ActivityState::Attention));
+        assert_eq!(screen.blocks[1].text, "Check permissions in Terminal");
+    }
 
     fn batch(i: u64, text: &str, done: bool) -> Value {
         json!({"event":"message","session_id":"one","message_id":"m","index":i,"delta":text,"final":done})
@@ -504,7 +608,8 @@ mod tests {
                 "5"
             ]
         );
-        assert_eq!(doc.sections.len(), 4);
+        assert_eq!(doc.sections.len(), 5);
+        assert_eq!(doc.sections[2].kind, activity(ActivityState::Finished));
         assert!(doc.readonly);
     }
 

@@ -1,7 +1,8 @@
 -- Use with --events FILE. One JSON object per line, e.g.
--- {"task":"Build","status":"running","detail":"Compiling"}
+-- {"task":"Build","status":"running","progress":60,"detail":"Compiling"}
 -- {"task":"Build","status":"done","detail":"Finished"}
 local order, latest = {}, {}
+local states = {pending="pending", running="running", done="finished", failed="failed", blocked="attention"}
 function handle(event)
     assert(event.kind == "events", "Choose a task log with --events FILE")
     for _, task in ipairs(event.records) do
@@ -12,11 +13,11 @@ function handle(event)
     local blocks, sections = {{text = "Task log", style = "title"}}, {}
     for i, name in ipairs(order) do
         local task = latest[name]
-        local style = "body"
-        if task.status == "done" then style = "added" end
-        if task.status == "failed" then style = "removed" end
-        sections[i] = {id="task-"..i, title=name, kind="card", start=#blocks, count=1}
-        blocks[#blocks+1] = {text=task.detail, style=style}
+        sections[i] = {
+            id="task-"..i, title=name, kind="activity", start=#blocks, count=1,
+            state=states[task.status] or "unknown", progress=task.progress
+        }
+        blocks[#blocks+1] = {text=task.detail, style="markdown"}
     end
     return {readonly=true,blocks=blocks,sections=sections}
 end

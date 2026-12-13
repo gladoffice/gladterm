@@ -240,18 +240,28 @@ impl Reader {
     // Events update the document only. The host owns the local editor and
     // never imports actions or shortcuts from the event response.
     pub fn document(&mut self, blocks: Vec<Block>, sections: Vec<Section>, lines: Vec<Line>) {
-        if blocks != self.blocks || sections != self.layout.sections {
-            let layout = self.layout.project(&self.blocks, &blocks, sections, lines);
-            let count = layout.len(blocks.len());
-            if count != self.layout.len(self.blocks.len()) {
-                self.reflow(count);
-            } else {
-                self.rows.remeasure_items(0..count);
+        if blocks == self.blocks {
+            if sections == self.layout.sections {
+                return;
             }
-            self.layout = Rc::new(layout);
-            self.blocks = blocks;
-            self.selection = None;
+            if self.layout.only_progress_changed(&sections) {
+                // Header-only updates must not interrupt a drag or invalidate
+                // a selection. The progress track can change the header height.
+                Rc::make_mut(&mut self.layout).sections = sections;
+                self.rows.remeasure_items(0..self.layout.len(blocks.len()));
+                return;
+            }
         }
+        let layout = self.layout.project(&self.blocks, &blocks, sections, lines);
+        let count = layout.len(blocks.len());
+        if count != self.layout.len(self.blocks.len()) {
+            self.reflow(count);
+        } else {
+            self.rows.remeasure_items(0..count);
+        }
+        self.layout = Rc::new(layout);
+        self.blocks = blocks;
+        self.selection = None;
     }
 
     pub fn local_draft(
@@ -601,6 +611,19 @@ impl Reader {
                     cx.stop_propagation();
                 }
             }));
+        let document = if self.layout.activities.total >= 2 {
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w_0()
+                .min_h_0()
+                .child(self.activity_bar(cx))
+                .child(document)
+                .into_any()
+        } else {
+            document.into_any()
+        };
         let reader = div()
             .flex()
             .when(!side, |s| s.flex_col())

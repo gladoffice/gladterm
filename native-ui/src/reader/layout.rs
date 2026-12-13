@@ -1,7 +1,7 @@
 //! Visible rows are not PTY coordinates. A header has no selectable text, and
 //! a collapsed section contributes no body rows to selection, copy or quote.
 use crate::worker::rich::{Gutter, Line};
-use gladterm_plugin::{Block, Section, SectionKind};
+use gladterm_plugin::{ActivityState, Block, Section, SectionKind};
 use std::rc::Rc;
 
 #[derive(Clone, Copy)]
@@ -16,9 +16,30 @@ pub(super) enum Row {
 #[derive(Default, Clone)]
 pub(super) struct Layout {
     pub sections: Vec<Section>,
+    pub activities: Activities,
     views: Vec<View>,
     lines: Rc<[Line]>,
     rows: Vec<Row>,
+}
+
+#[derive(Clone, Copy, Default)]
+pub(super) struct Activities {
+    pub total: usize,
+    pub finished: usize,
+    pub issues: usize,
+    pub any_finished_open: bool,
+}
+
+fn same_view(before: &Section, after: &Section) -> bool {
+    let same_kind = match (before.kind, after.kind) {
+        // Progress lives in the header, so a tick cannot hide new detail.
+        (SectionKind::Activity { state: a, .. }, SectionKind::Activity { state: b, .. }) => a == b,
+        _ => before.kind == after.kind,
+    };
+    same_kind
+        && before.title == after.title
+        && before.action == after.action
+        && before.count == after.count
 }
 
 #[derive(Default, Clone, Copy)]
@@ -29,6 +50,15 @@ struct View {
 }
 
 impl Layout {
+    pub fn only_progress_changed(&self, sections: &[Section]) -> bool {
+        self.sections.len() == sections.len()
+            && self
+                .sections
+                .iter()
+                .zip(sections)
+                .all(|(a, b)| a.id == b.id && a.start == b.start && same_view(a, b))
+    }
+
     pub fn project(
         &self,
         before: &[Block],
@@ -43,9 +73,7 @@ impl Layout {
                 && let Some(n) = sections.iter().position(|s| s.id == section.id)
             {
                 let next = &sections[n];
-                if section.kind == next.kind
-                    && section.title == next.title
-                    && section.action == next.action
+                if same_view(section, next)
                     && before[section.start..section.start + section.count]
                         == blocks[next.start..next.start + next.count]
                 {
@@ -57,7 +85,7 @@ impl Layout {
             sections,
             views,
             lines: lines.into(),
-            rows: vec![],
+            ..Self::default()
         };
         layout.build(blocks.len());
         layout
@@ -65,6 +93,7 @@ impl Layout {
 
     fn build(&mut self, len: usize) {
         self.rows.clear();
+        self.activities = Activities::default();
         if self.sections.is_empty() {
             return;
         }
@@ -77,6 +106,18 @@ impl Layout {
             self.rows.push(Row::Header(index));
             next = s.start + s.count;
             let view = self.views[index];
+            if let SectionKind::Activity { state, .. } = s.kind {
+                let summary = &mut self.activities;
+                summary.total += 1;
+                match state {
+                    ActivityState::Finished => {
+                        summary.finished += 1;
+                        summary.any_finished_open |= !view.folded;
+                    }
+                    ActivityState::Failed | ActivityState::Attention => summary.issues += 1,
+                    _ => {}
+                }
+            }
             if !view.folded {
                 for block in s.start..next {
                     if view.alternate
@@ -137,9 +178,12 @@ impl Layout {
     }
 
     pub fn line(&self, block: usize, section: Option<usize>) -> Option<&Line> {
-        if section
-            .is_some_and(|s| self.sections[s].kind == SectionKind::Card && self.views[s].alternate)
-        {
+        if section.is_some_and(|s| {
+            matches!(
+                self.sections[s].kind,
+                SectionKind::Card | SectionKind::Activity { .. }
+            ) && self.views[s].alternate
+        }) {
             return None;
         }
         self.lines.get(block)
@@ -158,6 +202,21 @@ impl Layout {
 
     pub fn toggle(&mut self, index: usize, len: usize) {
         self.views[index].folded ^= true;
+        self.build(len);
+    }
+
+    pub fn toggle_finished(&mut self, len: usize) {
+        for (section, view) in self.sections.iter().zip(&mut self.views) {
+            if matches!(
+                section.kind,
+                SectionKind::Activity {
+                    state: ActivityState::Finished,
+                    ..
+                }
+            ) {
+                view.folded = self.activities.any_finished_open;
+            }
+        }
         self.build(len);
     }
 

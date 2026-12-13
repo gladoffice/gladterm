@@ -35,7 +35,7 @@ GPUI 默认按前台程序选择适配器。没有匹配项时使用 [Rust Lens]
 ./gladterm run status
 ```
 
-1. 在新 Bash 中输入 `true`，回车，再运行 `sh -c 'exit 7'`。按 F6，最近的结果排在最前。点卡片标题可折叠。按 **Ctrl+Shift+E** 打开三行草稿框。
+1. 在新 Bash 中输入 `true`，回车，再运行 `sh -c 'exit 7'`。按 F6，最近的结果排在最前。点 Collapse finished 收起退出码为 0 的结果，退出码 7 仍然可见。点 Expand finished 还原。按 **Ctrl+Shift+E** 打开三行草稿框。
 2. 点 **Directory** 插入 `pwd`，按 Ctrl+A 选中，再按 **Alt+2** 生成 `help pwd`。点 **Review paste** 核对原屏和草稿。点 **Paste once** 后仍能在 Bash 里编辑，按回车才执行。只想做笔记时，用 **Quote** 引用退出状态，再点 **Copy draft** 复制。
 3. 关闭窗口后用 `./gladterm attach ID` 接回。F6 重读当前 PTY 的日志。可用 `./gladterm list` 查编号。也可以从 `./gladterm run status --cd ~/项目 --detach` 开始，稍后再接回。
 4. 修改插件目录里的安装副本，按 F5 重载阅读逻辑和输入模板。启动参数的变化要到下一次 `run` 才生效。结束示例后，确认工作已保存，执行 `./gladterm close ID` 回收这个会话及日志。用 `./gladterm plugin remove status.adapter.lua` 卸载。卸载不会结束运行中的 Bash。
@@ -217,10 +217,33 @@ return {
 
 - 第三方插件按段落选择 Markdown。例如 ``{text = "请检查 **配置** 和 `main`", style = "markdown"}``。普通 `body` 保持字面值。卡片内每段仍对应一条逻辑行。Copy 区间若跨越被隐藏的标记或排版后切入同一个字素，整行保留原文。
 - 代码组可以用 `title = "rust"` 或带扩展名的标题，例如 `cat main.rs`。除完整语言名外也识别 `rs py js jsx mjs`。识别语言只读取标题，不访问文件。
-- `start` 是从零开始的段落编号，`count` 是正整数，组必须按顺序排列、互不重叠、不能越界。`kind` 可用 `card`、`code`、`diff`。Diff 的增删色用段落的 `added` 和 `removed` 样式指定。
+- `start` 是从零开始的段落编号，`count` 是正整数，组必须按顺序排列、互不重叠、不能越界。`kind` 可用 `card`、`code`、`diff`、[`activity`](#任务卡片)。Diff 的增删色用段落的 `added` 和 `removed` 样式指定。
 - `id` 由 1 到 32 个 ASCII 字母、数字、横线或下划线组成，同一屏中不能重复。相同 ID 的标题、类型、操作、正文、链接和样式都保持一致时才沿用折叠、原文或筛选状态。重新加载或离开 Reader 后重置。
 - 标题和输入提示各最多 120 个码点，输入区名称最多 32 个，均须单行且非空。`rows` 可设为 1 到 8，实际高度受窗口限制。`monospace` 和 `side` 默认关闭。开启侧排后，窗口宽度至少 1040 逻辑像素时，输入区靠右并占满可用高度。只读状态隐藏编辑器和引用操作，仍可复制。
 - Rust 开发者使用 `Reply::Screen(Screen { blocks, ..Screen::default() })`，可填写 `sections`、`composer`、`actions` 和 `readonly`。旧版结构体变体的调用方需改用这个写法并重新编译。已有 JSON 屏幕回复可以省略新增字段。
+
+## 任务卡片
+
+构建进度、部署步骤和工具调用可以共用 `activity` 分组。宿主负责状态标签、进度条、统计、折叠、复制和引用。Lua 屏幕插件的 `handle` 可以返回以下内容。
+
+```lua
+return {
+    readonly = true,
+    blocks = {{style = "markdown", text = "已完成 **8** 项，剩下 **2** 项。"}},
+    sections = {{
+        id = "build", kind = "activity", title = "Build",
+        state = "running", progress = 80, start = 0, count = 1
+    }}
+}
+```
+
+[![GPUI 显示 tasks.lua 读取的四条本地示例任务，包含失败和进度更新](images/native-activities.png)](images/native-activities.png)
+
+- `state` 必填，可用 `pending`、`started`、`running`、`finished`、`failed`、`attention`、`unknown`。只知道开始事件时用 started，明确报告执行中时用 running。finished 表示已结束，失败请单列为 failed。
+- `progress` 可省略。已知时给 0 到 100 的整数，达到 100 也不会自动改状态。卡片折叠后进度仍可见。只变更进度时保留选区和折叠状态，正文或状态变化时恢复展开。每个并发任务应使用不同且稳定的 `id`。
+- 至少两张任务卡时显示统计栏。Collapse finished 只影响 finished，Expand finished 展开所有 finished。待检查数只统计 failed 和 attention。折叠不会改变草稿、PTY 或插件的运行状态。
+- [Rust 接口](../native-ui/plugin-api/src/lib.rs) 对应 `SectionKind::Activity { state: ActivityState::Running, progress: Some(80) }`。JSON 中 `kind`、`state` 和 `progress` 与 `start` 同级。标题、状态和进度不进入正文，需复制或引用的信息请放在 `blocks` 里。
+- [Bash 示例](../plugins/status.adapter.lua) 使用真实退出码。[tasks.lua](../plugins/tasks.lua) 用任务名称作键，同名任务共享一张卡。需要区分同名调用时改用事件源提供的稳定编号。[工具卡片](agents.md#工具调用卡片)也使用相同接口。
 
 ## 给一张卡片添加操作
 
@@ -240,7 +263,7 @@ if event.kind == "draft" and event.action == "explain_code" then
 end
 ```
 
-- 卡片操作和下方的草稿操作共用 ID 和名称规则。卡片操作名不能与宿主按钮重名。所有卡片保留 Copy 和 Quote，普通卡片还保留 Source 和 Preview，Diff 保留 Changes only 和 Show context，均忽略 ASCII 大小写。相同操作可以在不同卡片上复用。输入来源由按钮位置决定，若要执行不同逻辑，请取不同的 ID。
+- 卡片操作和下方的草稿操作共用 ID 和名称规则。卡片操作名不能与宿主按钮重名。所有卡片保留 Copy 和 Quote，普通卡片和任务卡片还保留 Source 和 Preview，Diff 保留 Changes only 和 Show context，均忽略 ASCII 大小写。相同操作可以在不同卡片上复用。输入来源由按钮位置决定，若要执行不同逻辑，请取不同的 ID。
 - 点击卡片操作时，宿主会把返回的非空文字追加到草稿末尾，必要时先换行。终端帧或草稿文字已经变化、输入法正在合成或正在切换视图时，迟到的结果不会追加。处理期间仍能键入。
 - 卡片折叠时只有标题。只读时可以展开和复制，引用与插件操作都隐藏。插件不能借此接口发送按键。独立可执行程序仍有本地用户权限。
 
@@ -260,7 +283,7 @@ end
 
 ```bash
 d=$(mktemp -d)
-printf '%s\n' '{"task":"Build","status":"running","detail":"Compiling"}' > "$d/build.jsonl"
+printf '%s\n' '{"task":"Build","status":"running","progress":60,"detail":"Compiling"}' > "$d/build.jsonl"
 sid=$(./gladterm open --detach -- bash --noprofile --norc -i)
 ./gladterm attach "$sid" --rich --events "$d/build.jsonl" --plugin "$PWD/plugins/tasks.lua" &
 viewer=$!

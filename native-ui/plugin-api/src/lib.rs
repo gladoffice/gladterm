@@ -46,10 +46,30 @@ pub struct DraftAction {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+pub enum ActivityState {
+    Pending,
+    Started,
+    Running,
+    /// An end event was observed. It need not imply success.
+    Finished,
+    Failed,
+    Attention,
+    Unknown,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SectionKind {
     Card,
     Code,
     Diff,
+    /// Display only. The host never derives input or approval from a state.
+    Activity {
+        state: ActivityState,
+        /// A measured percentage (0..=100). Omit when unknown.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        progress: Option<u8>,
+    },
 }
 
 /// Group consecutive blocks. Sections are sorted, nonempty and never overlap.
@@ -58,6 +78,7 @@ pub struct Section {
     /// Stable within the projection. A change to the contents reopens a fold.
     pub id: String,
     pub title: String,
+    #[serde(flatten)]
     pub kind: SectionKind,
     /// Zero-based index in Screen::blocks, independent of PTY coordinates.
     pub start: usize,

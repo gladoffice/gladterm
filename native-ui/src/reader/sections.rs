@@ -1,10 +1,83 @@
-use super::{Client, EditorMode, Reader};
+use super::{Client, EditorMode, Layout, Reader};
 use crate::worker::rich::Gutter;
-use gladterm_plugin::SectionKind;
-use gpui::{ClipboardItem, Context, Div, FontWeight, MouseButton, div, prelude::*, px, rgb};
+use gladterm_plugin::{ActivityState, SectionKind};
+use gpui::{
+    ClipboardItem, Context, Div, FontWeight, MouseButton, div, prelude::*, px, relative, rgb,
+};
 use std::rc::Rc;
 
 impl Reader {
+    fn change_view(
+        &mut self,
+        source: &Rc<Layout>,
+        cx: &mut Context<Client>,
+        change: impl FnOnce(&mut Layout, usize),
+    ) {
+        // A live update can replace the rows between painting and clicking.
+        if Rc::ptr_eq(source, &self.layout) {
+            change(Rc::make_mut(&mut self.layout), self.blocks.len());
+            self.selection = None;
+            self.reflow(self.layout.len(self.blocks.len()));
+            cx.notify();
+        }
+    }
+
+    pub(super) fn activity_bar(&self, cx: &Context<Client>) -> Div {
+        let summary = self.layout.activities;
+        let source = self.layout.clone();
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap_3()
+            .px_6()
+            .h(px(42.))
+            .bg(rgb(0x151f2c))
+            .border_b_1()
+            .border_color(rgb(0x273546))
+            .text_size(px(13.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(rgb(0xb9cbe1))
+            .child(format!("{} activities", summary.total))
+            .child(
+                div()
+                    .text_color(rgb(0x91ead2))
+                    .child(format!("{} finished", summary.finished)),
+            )
+            .when(summary.issues > 0, |row| {
+                row.child(
+                    div()
+                        .text_color(rgb(0xffbf94))
+                        .child(format!("{} to check", summary.issues)),
+                )
+            })
+            .child(div().flex_1())
+            .when(summary.finished > 0, |row| {
+                row.child(
+                    div()
+                        .id("toggle-finished")
+                        .rounded_md()
+                        .py_1()
+                        .px_2()
+                        .bg(rgb(0x24374d))
+                        .text_color(rgb(0xb9d8fa))
+                        .hover(|s| s.bg(rgb(0x355372)))
+                        .cursor_pointer()
+                        .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                        .on_click(cx.listener(move |client, _, _, cx| {
+                            client
+                                .reader
+                                .change_view(&source, cx, Layout::toggle_finished);
+                        }))
+                        .child(if summary.any_finished_open {
+                            "Collapse finished"
+                        } else {
+                            "Expand finished"
+                        }),
+                )
+            })
+    }
+
     pub(super) fn section_header(&self, index: usize, cx: &Context<Client>) -> gpui::AnyElement {
         let section = &self.layout.sections[index];
         let folded = self.layout.folded(index);
@@ -27,6 +100,19 @@ impl Reader {
             SectionKind::Code => ("CODE", 0xa3ceff, 0x243b56),
             SectionKind::Diff => ("DIFF", 0x91ead2, 0x1b403e),
             SectionKind::Card => ("CARD", 0xd0bfff, 0x3a3055),
+            SectionKind::Activity { state, .. } => match state {
+                ActivityState::Pending => ("PENDING", 0xffd08f, 0x453526),
+                ActivityState::Started => ("STARTED", 0xa3ceff, 0x243b56),
+                ActivityState::Running => ("RUNNING", 0x9dcfff, 0x204366),
+                ActivityState::Finished => ("FINISHED", 0x91ead2, 0x1b403e),
+                ActivityState::Failed => ("FAILED", 0xffacb3, 0x522837),
+                ActivityState::Attention => ("CHECK", 0xffbf94, 0x583524),
+                ActivityState::Unknown => ("UNKNOWN", 0xc3cfde, 0x344354),
+            },
+        };
+        let progress = match section.kind {
+            SectionKind::Activity { progress, .. } => progress,
+            _ => None,
         };
         let source = self.layout.clone();
         let toggle = div()
@@ -42,13 +128,9 @@ impl Reader {
             .hover(|s| s.text_color(rgb(0x84e6ce)))
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             .on_click(cx.listener(move |client, _, _, cx| {
-                let reader = &mut client.reader;
-                if Rc::ptr_eq(&source, &reader.layout) {
-                    Rc::make_mut(&mut reader.layout).toggle(index, reader.blocks.len());
-                    reader.selection = None;
-                    reader.reflow(reader.layout.len(reader.blocks.len()));
-                    cx.notify();
-                }
+                client
+                    .reader
+                    .change_view(&source, cx, |layout, len| layout.toggle(index, len));
             }))
             .child(div().w(px(12.)).child(if folded { "▸" } else { "▾" }))
             .child(
@@ -82,19 +164,31 @@ impl Reader {
                         .child(format!("−{removed}")),
                 )
             })
-            .when(added + removed == 0, |s| {
+            .when_some(progress, |s, n| {
                 s.child(
                     div()
                         .flex_none()
-                        .text_size(px(12.))
-                        .text_color(rgb(0x9eb3ce))
-                        .child(format!(
-                            "{} {}",
-                            section.count,
-                            if section.count == 1 { "line" } else { "lines" }
-                        )),
+                        .text_size(px(13.))
+                        .text_color(rgb(ink))
+                        .child(format!("{n}%")),
                 )
-            });
+            })
+            .when(
+                added + removed == 0 && !matches!(section.kind, SectionKind::Activity { .. }),
+                |s| {
+                    s.child(
+                        div()
+                            .flex_none()
+                            .text_size(px(12.))
+                            .text_color(rgb(0x9eb3ce))
+                            .child(format!(
+                                "{} {}",
+                                section.count,
+                                if section.count == 1 { "line" } else { "lines" }
+                            )),
+                    )
+                },
+            );
         let mut bar = div()
             .id(("section", index))
             .flex()
@@ -103,7 +197,7 @@ impl Reader {
             .bg(rgb(0x1c2a3c))
             .px_3()
             .rounded_t_md()
-            .when(folded, |s| s.rounded_b_md())
+            .when(folded && progress.is_none(), |s| s.rounded_b_md())
             .child(toggle);
         if !folded {
             let button = |id: &'static str| {
@@ -128,7 +222,9 @@ impl Reader {
                 } else {
                     "Changes only"
                 }),
-                SectionKind::Card if lines.iter().any(|line| line.display.is_some()) => {
+                SectionKind::Card | SectionKind::Activity { .. }
+                    if lines.iter().any(|line| line.display.is_some()) =>
+                {
                     Some(if alternate { "Preview" } else { "Source" })
                 }
                 _ => None,
@@ -140,14 +236,9 @@ impl Reader {
                         .child(label)
                         .when(alternate, |s| s.bg(rgb(0x224650)).text_color(rgb(0x91ead2)))
                         .on_click(cx.listener(move |client, _, _, cx| {
-                            let reader = &mut client.reader;
-                            if Rc::ptr_eq(&source, &reader.layout) {
-                                Rc::make_mut(&mut reader.layout)
-                                    .switch_view(index, reader.blocks.len());
-                                reader.selection = None;
-                                reader.reflow(reader.layout.len(reader.blocks.len()));
-                                cx.notify();
-                            }
+                            client.reader.change_view(&source, cx, |layout, len| {
+                                layout.switch_view(index, len)
+                            });
                         })),
                 );
             }
@@ -210,7 +301,19 @@ impl Reader {
                 )));
             }
         }
-        div().pt_2().child(bar).into_any()
+        div()
+            .pt_2()
+            .child(bar)
+            .when_some(progress, |row, n| {
+                row.child(
+                    div()
+                        .h(px(3.))
+                        .w_full()
+                        .bg(rgb(0x30455c))
+                        .child(div().h_full().w(relative(f32::from(n) / 100.)).bg(rgb(ink))),
+                )
+            })
+            .into_any()
     }
 
     pub(super) fn section_line(
@@ -224,7 +327,8 @@ impl Reader {
         if section.is_none() && gutter.is_none() {
             return line;
         }
-        let mono = gutter.is_some() || section.is_some_and(|s| s.kind != SectionKind::Card);
+        let mono = gutter.is_some()
+            || section.is_some_and(|s| matches!(s.kind, SectionKind::Code | SectionKind::Diff));
         let bg = match self.blocks[block].style.as_str() {
             _ if gutter == Some(Gutter::Hunk) => 0x20324b,
             "added" => 0x153630,

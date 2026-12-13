@@ -248,7 +248,7 @@ class Events(flow.Desktop):
             .replace(
                 "readonly=true", 'readonly=false,actions={{id="read",label="Read"}}'
             )
-            .replace('kind="card"', 'kind="card",action={id="read",label="Read"}')
+            .replace('kind="activity"', 'kind="activity",action={id="read",label="Read"}')
         )
         with self.window("--events", str(self.path), plugin=script):
             before = self.frame()

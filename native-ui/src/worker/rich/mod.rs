@@ -78,7 +78,9 @@ impl Painter {
                         .paint(&section.title, blocks, &mut lines[start..end])
                 }
                 SectionKind::Diff => diff::decorate(blocks, &mut lines[start..end]),
-                SectionKind::Card => self.prose(doc, start..end, builtin, &mut lines),
+                SectionKind::Card | SectionKind::Activity { .. } => {
+                    self.prose(doc, start..end, builtin, &mut lines)
+                }
             }
             next = end;
         }

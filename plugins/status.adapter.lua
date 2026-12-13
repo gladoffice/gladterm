@@ -57,8 +57,8 @@ function handle(event)
         local ok = record.status == 0
         local id = tostring(record.prompt)
         sections[i] = {
-            id = "prompt-" .. id, title = "Prompt " .. id .. (ok and "  ·  Success" or "  ·  Failed"),
-            kind = "card", start = #blocks, count = 1
+            id = "prompt-" .. id, title = "Prompt " .. id,
+            kind = "activity", state = ok and "finished" or "failed", start = #blocks, count = 1
         }
         blocks[#blocks+1] = {
             text = "Exit status " .. record.status, style = ok and "added" or "removed"

@@ -10,6 +10,7 @@ pub mod rich;
 
 use crate::rules;
 use async_channel::Receiver;
+use gladterm_plugin::SectionKind;
 pub use gladterm_plugin::{Block, DraftAction, Reply, Request, Screen};
 pub use lua::{AdapterInput, Prompt, SlashCommand, Template};
 use std::{
@@ -94,11 +95,21 @@ fn validate_layout(screen: &Screen) -> Result<(), String> {
         if !valid_id(&section.id) || !ids.insert(&section.id) || !caption(&section.title, 120) {
             return Err("Give every section a unique ID and a short title".into());
         }
+        if matches!(
+            section.kind,
+            SectionKind::Activity {
+                progress: Some(101..),
+                ..
+            }
+        ) {
+            return Err("Set progress to an integer from 0 to 100 or omit it".into());
+        }
         if let Some(action) = &section.action {
-            use gladterm_plugin::SectionKind;
             let reserved: &[&str] = match section.kind {
                 SectionKind::Code => &["Copy", "Quote"],
-                SectionKind::Card => &["Copy", "Quote", "Source", "Preview"],
+                SectionKind::Card | SectionKind::Activity { .. } => {
+                    &["Copy", "Quote", "Source", "Preview"]
+                }
                 SectionKind::Diff => &["Copy", "Quote", "Changes only", "Show context"],
             };
             if !valid_action(action)
@@ -656,6 +667,56 @@ mod tests {
 
     fn filename(name: &str) -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("target/{name}-{}.lua", process::id()))
+    }
+
+    #[test]
+    fn activity_state_and_progress_match_between_lua_and_the_rust_sdk() {
+        let file = tempfile::Builder::new().suffix(".lua").tempfile().unwrap();
+        fs::write(
+            file.path(),
+            r#"
+            function handle(e)
+                return {readonly=true,blocks={{style="body", text="Compiling"}},
+                    sections={{kind="activity",id="b",title="Build",state="running",
+                    progress=e.records[1].percent,start=0,count=1}}}
+            end
+        "#,
+        )
+        .unwrap();
+        let render = |percent: serde_json::Value| {
+            let (worker, rx) = Worker::start(file.path().to_str().unwrap(), vec![]).unwrap();
+            worker
+                .enqueue(Request::Events {
+                    initial: true,
+                    records: vec![serde_json::json!({"percent":percent})],
+                })
+                .unwrap();
+            rx.recv_blocking().unwrap().map(|u| u.reply)
+        };
+        let reply = render(60.into()).unwrap();
+        let mut json = serde_json::to_value(&reply).unwrap();
+        assert_eq!(
+            json["sections"][0],
+            serde_json::json!({
+                "kind":"activity","id":"b","state":"running","progress":60,"title":"Build","start":0,"count":1
+            })
+        );
+        assert_eq!(
+            serde_json::from_value::<Reply>(json.clone()).unwrap(),
+            reply
+        );
+        for value in [
+            serde_json::json!(-1),
+            serde_json::json!(33.5),
+            serde_json::json!(101),
+        ] {
+            assert!(render(value).unwrap_err().contains("progress"));
+        }
+        json["sections"][0]["progress"] = 101.into();
+        let invalid = serde_json::from_value::<Reply>(json.clone()).unwrap();
+        assert!(validate(true, &invalid).unwrap_err().contains("progress"));
+        json["sections"][0]["state"] = "invented".into();
+        assert!(serde_json::from_value::<Reply>(json).is_err());
     }
 
     #[test]

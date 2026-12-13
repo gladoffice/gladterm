@@ -159,8 +159,8 @@ def exercise(api, app):
     assert "draft two" not in raw(2)
     x("key", "F6")
     wait("first grid", lambda: not reader())
-    # Copy draft is visible here, so the new-tab button sits 108 px further left.
-    click(448, 26)
+    # New tab is left of both Plugins and Copy draft in this toolbar.
+    click(360, 26)
     selected(3)
     verify(3, 9)
     x("key", "ctrl+shift+t")

@@ -79,6 +79,7 @@ native-ui/tests/run.sh native-ui/tests/grid.py
 native-ui/tests/run.sh native-ui/tests/editor.py
 ./native-ui/build.sh --example rust_lens
 native-ui/tests/run.sh native-ui/tests/flow.py
+native-ui/tests/run.sh native-ui/tests/plugins.py
 native-ui/tests/run.sh native-ui/tests/crash.py
 native-ui/tests/run.sh native-ui/tests/tabs.py
 native-ui/tests/run.sh native-ui/tests/sessions.py

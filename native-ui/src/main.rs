@@ -1,5 +1,6 @@
 //! A window shares one renderer. Each tab owns its session and local draft.
 mod grid;
+mod plugins;
 mod reader;
 mod rules;
 mod tabs;
@@ -77,8 +78,7 @@ struct Client {
     view: View,
     frame: Rc<Frame>,
     viewport: Option<(usize, usize)>,
-    plugin: String,
-    rules: Vec<String>,
+    plugins: Option<plugins::Selection>,
     observe: bool,
     mode: Mode,
     grid: Grid,
@@ -138,8 +138,18 @@ impl Client {
             return self.status(COMPOSING, cx);
         }
         self.switch(Mode::Terminal, window, cx);
-        self.status(HELP, cx);
+        self.status(self.terminal_help(), cx);
         self.resize(window, cx);
+    }
+
+    fn terminal_help(&self) -> &'static str {
+        if self.view.watching() {
+            "Watching only   ·   Select to copy   ·   Take control to type"
+        } else if self.plugins.is_none() {
+            "Plugins off   ·   F6 goes to the application   ·   Ctrl Shift P   Plugins"
+        } else {
+            HELP
+        }
     }
 
     fn pause(&mut self, reason: &str, window: &mut Window, cx: &mut Context<Self>) {
@@ -226,7 +236,10 @@ impl Client {
         if self.composing(cx) {
             return self.status(COMPOSING, cx);
         }
-        let (worker, rx) = match Worker::start(&self.plugin, self.rules.clone()) {
+        let Some(selection) = &self.plugins else {
+            return self.request(Handoff::Tab(Action::Plugins), window, cx);
+        };
+        let (worker, rx) = match Worker::start(&selection.plugin, selection.rules.clone()) {
             Ok(worker) => worker,
             Err(e) => return self.pause(&format!("Cannot start plugin: {e}"), window, cx),
         };
@@ -468,6 +481,9 @@ impl Client {
                 self.keyboard_switch(Handoff::Terminal, window, cx)
             }
             "f6" if matches!(self.mode, Mode::Review { .. }) => self.show_grid(window, cx),
+            "f6" if self.plugins.is_none() && matches!(self.mode, Mode::Terminal) => {
+                return self.terminal_key(k, window, cx);
+            }
             "f6" if k.modifiers.shift && matches!(self.mode, Mode::Terminal) => {
                 self.raw(b"\x1b[17~".to_vec(), cx)
             }
@@ -506,7 +522,7 @@ impl Client {
         }
     }
 
-    fn toolbar(&self, cx: &mut Context<Self>) -> Div {
+    fn toolbar(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let bar = div()
             .flex()
             .flex_none()
@@ -574,25 +590,29 @@ impl Client {
                 );
         }
         let reading = matches!(self.mode, Mode::Reader(_));
-        let bar =
-            bar.child(self.tab_strip(cx))
-                .when(self.reader.hidden_draft(cx).is_some(), |bar| {
-                    bar.child(button("Copy draft", 100., false).on_click(cx.listener(
-                        |this, _, _, cx| {
-                            if let Some(text) = this.reader.hidden_draft(cx) {
-                                cx.write_to_clipboard(gpui::ClipboardItem::new_string(
-                                    text.to_owned(),
-                                ));
-                                if !matches!(this.mode, Mode::Paused | Mode::Disconnected) {
-                                    this.status(
-                                        "Copied local draft. Terminal input unchanged.",
-                                        cx,
-                                    );
-                                }
-                            }
-                        },
+        let bar = bar
+            .child(self.tab_strip(cx))
+            .when(
+                window.viewport_size().width >= px(820.)
+                    && !matches!(self.mode, Mode::Disconnected),
+                |bar| {
+                    bar.child(button("Plugins", 80., false).on_click(cx.listener(
+                        |this, _, w, cx| this.request(Handoff::Tab(Action::Plugins), w, cx),
                     )))
-                });
+                },
+            )
+            .when(self.reader.hidden_draft(cx).is_some(), |bar| {
+                bar.child(button("Copy draft", 100., false).on_click(cx.listener(
+                    |this, _, _, cx| {
+                        if let Some(text) = this.reader.hidden_draft(cx) {
+                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.to_owned()));
+                            if !matches!(this.mode, Mode::Paused | Mode::Disconnected) {
+                                this.status("Copied local draft. Terminal input unchanged.", cx);
+                            }
+                        }
+                    },
+                )))
+            });
         if matches!(self.mode, Mode::Disconnected) {
             return bar.child(div().text_color(rgb(0xffacb3)).child("Disconnected"));
         }
@@ -610,8 +630,23 @@ impl Client {
                 .on_click(cx.listener(|this, _, w, cx| this.show_grid(w, cx))),
         )
         .child(
-            button("Reader", 94., reading)
-                .on_click(cx.listener(|this, _, w, cx| this.request(Handoff::Reader, w, cx))),
+            button(
+                if self.plugins.is_some() {
+                    "Reader"
+                } else {
+                    "Off"
+                },
+                94.,
+                reading,
+            )
+            .on_click(cx.listener(|this, _, w, cx| {
+                let target = if this.plugins.is_some() {
+                    Handoff::Reader
+                } else {
+                    Handoff::Tab(Action::Plugins)
+                };
+                this.request(target, w, cx)
+            })),
         )
         .child(if reading {
             button("Reload", 88., false).on_click(cx.listener(|this, _, w, cx| this.enable(w, cx)))
@@ -637,7 +672,7 @@ impl Render for Client {
             .font_family("sans-serif")
             .text_size(px(15.))
             .line_height(px(22.))
-            .child(self.toolbar(cx));
+            .child(self.toolbar(window, cx));
         let root = if matches!(self.mode, Mode::Reader(_)) {
             root.child(self.reader.render(window, cx))
         } else {
@@ -696,6 +731,9 @@ fn main() -> Result<()> {
     let usage = "Usage: gladterm-ui SOCKET [ID [--watch] [--instance ID] [--plugin FILE] [--rich] [--observe] [--rules FILE]...]";
     let mut args = std::env::args().skip(1);
     let path = args.next().context(usage)?;
+    if path == "--plugins" {
+        return plugins::command(&args.collect::<Vec<_>>());
+    }
     let id = args
         .next()
         .map(|arg| arg.parse::<u64>())
@@ -747,8 +785,7 @@ fn main() -> Result<()> {
                         path,
                         session,
                         Settings {
-                            plugin,
-                            rules,
+                            plugins: plugins::Selection { plugin, rules },
                             rich,
                             observe,
                             metrics: grid::Metrics::default(),

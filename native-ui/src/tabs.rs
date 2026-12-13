@@ -1,19 +1,19 @@
 //! Only the selected tab owns window focus, geometry and a live projection.
 mod panel;
+mod picker;
 mod workspace;
-use super::{Access, Client, Grid, HELP, Handoff, Mode, Reader, grid, wire};
+use super::{Access, Client, Grid, Handoff, Mode, Reader, grid, plugins, wire};
 use gpui::{
     App, Context, Div, Entity, EventEmitter, FontWeight, KeyDownEvent, MouseButton, ScrollHandle,
     Window, div, prelude::*, px, rgb,
 };
 use panel::Panel;
 
-const WATCHING: &str = "Watching only   ·   Select to copy   ·   Take control to type";
-
 #[derive(Clone, Copy)]
 pub enum Action {
     Open,
     Access,
+    Plugins,
     Sessions,
     Select(usize),
     Detach,
@@ -21,24 +21,12 @@ pub enum Action {
 
 impl EventEmitter<Action> for Client {}
 
+#[derive(Default)]
 pub struct Settings {
-    pub plugin: String,
-    pub rules: Vec<String>,
+    pub plugins: plugins::Selection,
     pub observe: bool,
     pub rich: bool,
     pub metrics: grid::Metrics,
-}
-
-impl Default for Settings {
-    fn default() -> Self {
-        Self {
-            plugin: "builtin".into(),
-            rules: vec![],
-            observe: false,
-            rich: false,
-            metrics: grid::Metrics::default(),
-        }
-    }
 }
 
 pub struct Tabs {
@@ -91,7 +79,7 @@ impl Tabs {
         self.instance = Some(session.instance.clone());
         self.push(session, settings, window, cx);
         self.current = self.pages.len() - 1;
-        self.finish_connection(None, window, cx);
+        self.finish_pending(None, window, cx);
     }
 
     // Create inactive tabs first. Restoring a window must never briefly
@@ -134,8 +122,10 @@ impl Tabs {
             return;
         }
         // A replacement service may now own the same socket path.
-        if matches!(action, Action::Open | Action::Sessions | Action::Access)
-            && matches!(source.read(cx).mode, Mode::Disconnected)
+        if matches!(
+            action,
+            Action::Open | Action::Sessions | Action::Access | Action::Plugins
+        ) && matches!(source.read(cx).mode, Mode::Disconnected)
         {
             return source.update(cx, |page, cx| {
                 page.status(
@@ -149,6 +139,7 @@ impl Tabs {
             Action::Access => return self.change_access(window, cx),
             Action::Open => return self.open(None, window, cx),
             Action::Sessions => return self.browse(window, cx),
+            Action::Plugins => return self.pick_plugins(window, cx),
             Action::Select(index) => self.current = index,
             Action::Detach if source.read(cx).reader.has_draft(cx) => {
                 return self.present(Panel::Detach, window, cx);
@@ -222,9 +213,9 @@ impl Tabs {
                     // Another controller may have resized behind the picker
                     // while frame polling was suspended.
                     page.viewport = None;
-                    page.status(if page.view.watching() { WATCHING } else { HELP }, cx);
+                    page.status(page.terminal_help(), cx);
                 });
-                tabs.finish_connection(None, window, cx);
+                tabs.finish_pending(None, window, cx);
             });
         })
         .detach();
@@ -275,7 +266,7 @@ impl Client {
     ) -> Self {
         let (view, frame, updates) = session.start(cx.background_executor());
         let focus = cx.focus_handle();
-        let client = Client {
+        let mut client = Client {
             tabs,
             active: false,
             focus,
@@ -285,12 +276,11 @@ impl Client {
                         .strip_prefix("@im=")
                         .is_some_and(|im| !im.is_empty() && im != "none")
                 }),
-            notice: if view.watching() { WATCHING } else { HELP }.to_owned(),
+            notice: String::new(),
             view,
             viewport: Some((frame.cols, frame.rows)),
             frame: frame.into(),
-            plugin: settings.plugin,
-            rules: settings.rules,
+            plugins: Some(settings.plugins),
             observe: settings.observe,
             mode: if settings.rich {
                 Mode::Sleeping
@@ -302,6 +292,7 @@ impl Client {
             grid: Grid::new(settings.metrics),
             reader: Reader::new(cx),
         };
+        client.notice = client.terminal_help().into();
         cx.observe_window_bounds(window, Client::resize).detach();
         cx.observe_window_activation(window, Client::activation)
             .detach();
@@ -367,6 +358,7 @@ impl Client {
         let count = tabs.pages.len();
         match (m.shift, stroke.key.as_str()) {
             (true, "o") => Some(Action::Sessions),
+            (true, "p") => Some(Action::Plugins),
             (true, "t") => Some(Action::Open),
             (true, "w") => Some(Action::Detach),
             (false, "pageup") if count > 1 => {

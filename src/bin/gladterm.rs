@@ -17,6 +17,7 @@ const HELP: &str = "Usage: gladterm [--socket PATH] [COMMAND]
   close ID
   open [OPTIONS] [--detach] [-- COMMAND ...]
   attach ID [--watch] [OPTIONS]
+  plugin install [--native] FILE | plugin list | plugin remove NAME
 
 Options: --ui gpui|gtk (default gpui), --rich, --plugin FILE
 GPUI only: --watch (read-only tab), --rules FILE (repeatable), --observe (read-only Reader)";
@@ -174,6 +175,13 @@ fn run(args: &[String]) -> Result<()> {
         return Err(format!("Cannot open sessions ({err}). Run ./native-ui/build.sh.").into());
     };
     match (action.as_str(), rest) {
+        ("plugin", _) => {
+            let err = Command::new(root?.join("native-ui/target/release/gladterm-ui"))
+                .arg("--plugins")
+                .args(rest)
+                .exec();
+            Err(format!("Cannot manage local plugins ({err}). Run ./native-ui/build.sh.").into())
+        }
         ("serve", []) | ("serve", [_, _]) => {
             let engine = match rest {
                 [] => "alacritty",

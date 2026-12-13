@@ -112,8 +112,7 @@ impl Drop for ChildGroup {
     }
 }
 
-fn python(plugin: &str) -> io::Result<(UnixStream, ChildGroup)> {
-    let (channel, peer) = UnixStream::pair()?;
+fn python(plugin: &str, peer: UnixStream) -> io::Result<ChildGroup> {
     let fd = peer.as_raw_fd();
     let mut cmd = Command::new("/usr/bin/python3");
     cmd.args(["-I", "-B"])
@@ -135,15 +134,12 @@ fn python(plugin: &str) -> io::Result<(UnixStream, ChildGroup)> {
             Ok(())
         });
     }
-    let child = ChildGroup(cmd.spawn()?);
-    drop(peer);
-    Ok((channel, child))
+    Ok(ChildGroup(cmd.spawn()?))
 }
 
 // A trusted standalone program reads requests from stdin and writes replies
 // to stdout. Use the same cancellation, validation and timeout as Python.
-fn executable(path: &str) -> io::Result<(UnixStream, ChildGroup)> {
-    let (channel, peer) = UnixStream::pair()?;
+fn executable(path: &str, peer: UnixStream) -> io::Result<ChildGroup> {
     let mut cmd = Command::new(path);
     cmd.stdin(OwnedFd::from(peer.try_clone()?))
         .stdout(OwnedFd::from(peer))
@@ -166,7 +162,7 @@ fn executable(path: &str) -> io::Result<(UnixStream, ChildGroup)> {
             });
         }
     }
-    Ok((channel, ChildGroup(cmd.spawn()?)))
+    Ok(ChildGroup(cmd.spawn()?))
 }
 
 pub struct Worker {
@@ -179,11 +175,10 @@ type Response = Result<Reply, String>;
 
 impl Worker {
     pub fn start(plugin: &str, paths: Vec<String>) -> io::Result<(Self, Receiver<Response>)> {
-        let mut external = match plugin {
+        let external = match plugin {
             "builtin" => None,
             p if p.ends_with(".lua") => None,
-            p if p.ends_with(".py") => Some(python(p)?),
-            p if Path::new(p).is_absolute() => Some(executable(p)?),
+            p if p.ends_with(".py") || Path::new(p).is_absolute() => Some(UnixStream::pair()?),
             _ => {
                 return Err(io::Error::other(
                     "Choose a Lua or Python script, or an absolute executable path",
@@ -211,6 +206,26 @@ impl Worker {
                         return Ok(());
                     }
                     let rules = rules::load(&paths)?;
+                    // Spawn on this thread only. Opening the picker or entering
+                    // an invalid ruleset must never execute a program.
+                    if cancelled.load(Ordering::Relaxed) {
+                        return Ok(());
+                    }
+                    let mut external = if let Some((channel, peer)) = external {
+                        let child = if plugin.ends_with(".py") {
+                            python(&plugin, peer)
+                        } else {
+                            executable(&plugin, peer)
+                        }
+                        .map_err(|e| {
+                            format!(
+                                "Check {plugin} or choose another plugin with Ctrl Shift P. {e}"
+                            )
+                        })?;
+                        Some((channel, child))
+                    } else {
+                        None
+                    };
                     let script = if plugin.ends_with(".lua") {
                         Some(
                             lua::Plugin::load(&plugin, cancelled.clone())

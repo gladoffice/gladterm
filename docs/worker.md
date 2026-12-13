@@ -2,6 +2,27 @@
 
 GPUI 在打开 Reader 时，默认使用 [Rust Lens](../native-ui/src/lens.rs)。它会识别标题、链接、Diff 和已测试的 Claude Code 主题选择页，也提供本地 `/upper` 变换。可以用 `--plugin` 换成自己的 Lua 脚本或预编译的 Rust 程序。三种方式都能[叠加 JSON 规则](extensions.md)。一次只选择一个投影实现。原始网格没有插件工作线程。
 
+## 管理当前标签的插件
+
+在控制端构建新版启动器和原生客户端后即可安装。管理命令无需图形桌面或运行中的后台。下面的例子把仓库里的三个文件复制到本机，安装过程不会执行插件。
+
+```sh
+./gladterm plugin install plugins/lens.lua
+./gladterm plugin install plugins/guide.json
+./native-ui/build.sh --example rust_lens
+./gladterm plugin install --native native-ui/target/release/examples/rust_lens
+./gladterm plugin list
+```
+
+1. 在终端里运行 `cat tests/guide.txt`。按 **Ctrl+Shift+P** 或点 Plugins，打开[当前标签的插件面板](images/native-plugins.png)。窄窗口使用快捷键。X11 输入法开启时根据底部提示先完成选词。
+2. 选中 lens.lua，再点 guide.json。也可以用 ↑ ↓ 移动、空格选中。只能选择一种 Reader，多份规则按选中顺序叠加。再点一次规则即可移除。点 **Apply** 或回车会立即打开 Reader。按 Esc 放弃本次选择。面板打开期间原 Reader 实例已停止，取消时若原来在阅读，会重新载入之前的插件。
+3. 要热重载，修改 `plugin list` 列出的安装副本，在 Reader 按 F5。要回到网格但保留这组选择，按 F6。要清空当前标签的插件选择，在面板点 **Disable** 或按 Delete。此后 F6 发送给应用，重新启用用 Ctrl+Shift+P。草稿保留在原标签内。
+4. 要卸载，先对使用该插件的标签停用或换掉它，再运行例如 `./gladterm plugin remove lens.lua`。删除的是安装副本。没有常驻监视器，已在运行的实例不会被其他进程远程终止。若插件出错，输入暂停以保护终端，可重新打开面板选 Rust Lens 或 Disable。
+
+插件目录为 `$XDG_CONFIG_HOME/gladterm/plugins`，未设置绝对路径时用 `~/.config/gladterm/plugins`。仅列出普通文件。文件名用 ASCII 字母、数字、点、横线和下划线，以字母或数字开头。Lua 用 .lua，规则用 .json。安装无扩展名的可执行文件必须指定 `--native`，仅用于完全信任的本地程序。安装不会覆盖同名文件。Reader 在应用时检查脚本和规则内容。不要将插件目录交给不可信的进程写入。
+
+选择仅在当前标签存活期间保留。新建、重新连接和按 R 恢复的标签都从内置版本开始，除非启动命令显式指定文件。下方的 `--plugin` 和 `--rules` 适合直接开发，可在面板里切换到已安装的插件。
+
 ## 先试一个 Lua 插件
 
 先启动 `./gladterm serve`。在仓库根执行以下命令。
@@ -10,7 +31,7 @@ GPUI 在打开 Reader 时，默认使用 [Rust Lens](../native-ui/src/lens.rs)�
 ./gladterm open --ui gpui --plugin "$PWD/plugins/lens.lua" -- bash --noprofile --norc -i
 ```
 
-在新窗口输入 `cat tests/guide.txt` 后按 F6。启用 X11 外部输入法时依照页脚提示完成切换。在链接后点击 Copy，检查剪贴板里的网址。在草稿里输入 `/upper hello` 并点击 Transform。预期草稿变为 `HELLO`，终端没有新增输入。改动 [lens.lua](../plugins/lens.lua) 的标题样式后，按 F5 重载。示例只处理每段的首个 HTTPS 链接，演示中使用空格分隔网址。Lua 自带的 upper 只适合这里的英文示例。回到完整的内置版本时，重新连接并省略 `--plugin`。
+在新窗口输入 `cat tests/guide.txt` 后按 F6。启用 X11 外部输入法时依照页脚提示完成切换。在链接后点击 Copy，检查剪贴板里的网址。在草稿里输入 `/upper hello` 并点击 Transform。预期草稿变为 `HELLO`，终端没有新增输入。改动 [lens.lua](../plugins/lens.lua) 的标题样式后，按 F5 重载。示例只处理每段的首个 HTTPS 链接，演示中使用空格分隔网址。Lua 自带的 upper 只适合这里的英文示例。要恢复内置版本，按 Ctrl+Shift+P，选 Rust Lens 并点击 Apply。
 
 自定义脚本必须定义 `handle(event)`。下例给每个非空标题加上复制按钮，其余段落保持原样。
 

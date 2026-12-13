@@ -5,6 +5,7 @@ use gpui::{
 };
 
 pub(super) enum Panel {
+    Plugins(super::picker::Picker),
     Busy,
     Closing,
     Restoring {
@@ -25,6 +26,7 @@ pub(super) enum Panel {
 impl Tabs {
     pub(super) fn present(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
         window.set_window_title(match panel {
+            Panel::Plugins(_) => "GladTerm · Plugins",
             Panel::Busy => "GladTerm · Connecting",
             Panel::Closing => "GladTerm · Closing",
             Panel::Restoring { .. } => "GladTerm · Restoring",
@@ -69,7 +71,7 @@ impl Tabs {
         false
     }
 
-    pub(super) fn finish_connection(
+    pub(super) fn finish_pending(
         &mut self,
         panel: Option<Panel>,
         window: &mut Window,
@@ -106,7 +108,7 @@ impl Tabs {
             let _ = this.update_in(cx, |this, w, cx| match result {
                 Ok((list, workspace)) => {
                     let panel = this.session_panel(list, workspace);
-                    this.finish_connection(Some(panel), w, cx);
+                    this.finish_pending(Some(panel), w, cx);
                 }
                 Err(e) => this.present(Panel::Error(e.to_string()), w, cx),
             });
@@ -184,6 +186,9 @@ impl Tabs {
         }
         if modifiers != gpui::Modifiers::default() {
             return;
+        }
+        if matches!(self.panel, Some(Panel::Plugins(_))) && key != "escape" {
+            return self.plugin_key(key, window, cx);
         }
         if key == "r" {
             return self.restore(window, cx);
@@ -341,6 +346,7 @@ impl Tabs {
         };
         let actions = || div().flex().justify_end().items_center().gap_3();
         let content = match panel {
+            Panel::Plugins(picker) => picker.render(card, self.pages[self.current].0, cx),
             Panel::Busy => return root.child("Connecting…"),
             Panel::Closing => return root.child("Finishing the session change before closing…"),
             Panel::Restoring { .. } => return root.child("Restoring tabs…    Esc   Cancel"),

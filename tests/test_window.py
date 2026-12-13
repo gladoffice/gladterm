@@ -2,6 +2,7 @@
 
 import os
 import shutil
+import signal
 import subprocess
 import tempfile
 import time
@@ -46,7 +47,12 @@ class WindowTests(unittest.TestCase):
         shutil.copy(ROOT / "tests/guide.txt", home / "guide")
         path = str(home / "socket")
         daemon = subprocess.Popen(
-            [ROOT / "target/release/loomd", path],
+            [
+                ROOT / "target/release/loomd",
+                "--engine",
+                os.getenv("LOOM_ENGINE", "alacritty"),
+                path,
+            ],
             cwd=home,
             env={
                 "HOME": str(home),
@@ -56,6 +62,7 @@ class WindowTests(unittest.TestCase):
                 "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
             },
         )
+        self.daemon = daemon
         self.addCleanup(daemon.wait, timeout=4)
         self.addCleanup(daemon.terminate)
         self.until(lambda: Path(path).exists())
@@ -246,3 +253,27 @@ os.write(1,b'\x1b[?1049lreceived '+data)
                 "❯" in line and "Auto" in line for line in logical_lines(self.w.frame)
             )
         )
+
+    def test_return_cannot_overtake_a_pending_paste(self):
+        self.start()
+        self.until(lambda: "bracketed" in self.w.frame["modes"])
+        self.x("key", "F6")
+        self.until(lambda: self.w.editor.get_mapped())
+        self.click(self.w.editor)
+        self.x("type", "echo $((20+22))")
+        self.assertEqual(text_of(self.w.editor), "echo $((20+22))")
+        self.click(self.w.paste)
+        self.until(self.w.confirm.get_mapped)
+        self.daemon.send_signal(signal.SIGSTOP)
+        try:
+            self.click(self.w.confirm)
+            self.x("key", "Return")
+        finally:
+            self.daemon.send_signal(signal.SIGCONT)
+        self.until(
+            lambda: "$ echo $((20+22))" in self.raw() and self.w.grid.has_focus()
+        )
+        pump(0.2)
+        self.assertNotIn("\n42\n", self.raw())
+        self.x("key", "Return")
+        self.until(lambda: "\n42\n" in self.raw())

@@ -13,6 +13,7 @@ class Connection:
         self.socket.settimeout(4)
         self.socket.connect(path)
         self.reader = self.socket.makefile("rb")
+        self.lines = []
 
     def call(self, op, **args):
         self.socket.sendall(json.dumps(dict(op=op, **args)).encode() + b"\n")
@@ -22,6 +23,12 @@ class Connection:
         response = json.loads(line)
         if "error" in response:
             raise ValueError(response["error"])
+        if op == "poll" and args.get("delta") and "lines" in response:
+            # Rows of a published frame stay immutable, even during text selection.
+            self.lines = response["lines"] = [
+                self.lines[i] if row is None else row
+                for i, row in enumerate(response["lines"])
+            ]
         return response
 
     def close(self):
@@ -65,7 +72,7 @@ class View:
             if self.stop.is_set():
                 break
             start = time.monotonic()
-            data = conn.call("poll", id=self.session, after=seq, wait=1000)
+            data = conn.call("poll", id=self.session, after=seq, wait=1000, delta=True)
             if data["seq"] != seq:
                 seq = data["seq"]
                 self.ready.clear()
@@ -85,11 +92,14 @@ class View:
             command = self.commands.get()
             if command is None:
                 return
-            op, args = command
+            op, args, accepted = command
             try:
                 conn.call(op, id=self.session, **args)
             except ValueError as e:
                 idle(self.error, str(e))
+            else:
+                if accepted:
+                    idle(accepted)
 
     def close(self):
         self.stop.set()
@@ -98,12 +108,12 @@ class View:
         if self.commands.empty():
             self.commands.put_nowait(None)
 
-    def send(self, op, **args):
+    def send(self, op, *, accepted=None, **args):
         if self.stop.is_set():
             self.error("Disconnected. Reattach to the session.")
             return
         try:
-            self.commands.put_nowait((op, args))
+            self.commands.put_nowait((op, args, accepted))
             return True
         except queue.Full:
             self.error("Input dropped. Wait for the process to catch up.")

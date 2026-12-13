@@ -11,7 +11,9 @@ runtime = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / f"loom-{os.getuid()}
 parser = argparse.ArgumentParser(description="Loom • local PTY laboratory")
 parser.add_argument("--socket", default=str(runtime / "control"))
 actions = parser.add_subparsers(dest="action", required=True)
-actions.add_parser("serve")
+actions.add_parser("serve").add_argument(
+    "--engine", choices=("alacritty", "ghostty"), default="alacritty"
+)
 actions.add_parser("list")
 actions.add_parser("close").add_argument("id", type=int)
 for name in ("open", "attach"):
@@ -28,7 +30,9 @@ try:
     if args.action == "serve":
         if args.socket == str(runtime / "control"):
             runtime.mkdir(mode=0o700, exist_ok=True)
-        os.execl(root / "target/release/loomd", "loomd", args.socket)
+        os.execl(
+            root / "target/release/loomd", "loomd", "--engine", args.engine, args.socket
+        )
     conn = Connection(args.socket)
     if args.action == "list":
         for row in conn.call("list")["sessions"]:

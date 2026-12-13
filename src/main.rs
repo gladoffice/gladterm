@@ -1,7 +1,12 @@
+#[cfg(all(test, feature = "ghostty"))]
+#[path = "../research/replay/chunks.rs"]
+mod chunks;
+#[cfg(feature = "ghostty")]
+mod ghostty;
 mod screen;
 mod session;
 
-use screen::Size;
+use screen::{Engine, Frame, Size};
 use serde::Deserialize;
 use serde_json::json;
 use session::Session;
@@ -48,6 +53,8 @@ enum Request {
         id: u64,
         after: u64,
         wait: u64,
+        #[serde(default)]
+        delta: bool,
     },
     Close {
         id: u64,
@@ -55,6 +62,7 @@ enum Request {
 }
 #[derive(Default)]
 struct Server {
+    engine: Engine,
     next: Cell<u64>,
     sessions: RefCell<HashMap<u64, Rc<Session>>>,
 }
@@ -67,10 +75,14 @@ impl Server {
             .ok_or_else(|| io::Error::other("unknown session; use list"))
     }
 
-    async fn handle(&self, req: Request) -> io::Result<Vec<u8>> {
+    async fn handle(
+        &self,
+        req: Request,
+        base: &mut Option<(u64, Rc<Frame>)>,
+    ) -> io::Result<Vec<u8>> {
         match req {
             Request::Spawn { argv, cols, rows } => {
-                let s = Session::start(Size(cols, rows), argv)?;
+                let s = Session::start(Size(cols, rows), argv, self.engine)?;
                 let id = self.next.get() + 1;
                 self.next.set(id);
                 let pid = s.pid;
@@ -87,16 +99,34 @@ impl Server {
                 return Ok(json!({"sessions":items}).to_string().into_bytes());
             }
 
-            Request::Poll { id, after, wait } => {
-                return match self.session(id)?.poll(after, wait).await? {
-                    Some(frame) => Ok(serde_json::to_vec(&frame)?),
-                    None => Ok(serde_json::to_vec(&json!({"seq":after}))?),
+            Request::Poll {
+                id,
+                after,
+                wait,
+                delta,
+            } => {
+                if !delta
+                    || base
+                        .as_ref()
+                        .is_some_and(|(sid, f)| *sid != id || f.seq != after)
+                {
+                    *base = None;
+                }
+                let session = self.session(id)?;
+                let Some(frame) = session.poll(after, wait).await? else {
+                    return Ok(serde_json::to_vec(&json!({"seq":after}))?);
                 };
+                let bytes = frame.encode(base.as_ref().map(|(_, f)| f.as_ref()))?;
+                *base = (delta && frame.cacheable()).then_some((id, frame));
+                return Ok(bytes);
             }
             Request::Input { id, data, expected } => self.session(id)?.input(data, expected)?,
             Request::Resize { id, cols, rows } => self.session(id)?.resize(Size(cols, rows))?,
             Request::Scroll { id, delta } => self.session(id)?.scroll(delta),
             Request::Close { id } => {
+                if base.as_ref().is_some_and(|(sid, _)| *sid == id) {
+                    *base = None;
+                }
                 self.session(id)?.close();
                 self.sessions.borrow_mut().remove(&id);
             }
@@ -106,6 +136,7 @@ impl Server {
     async fn serve(&self, stream: UnixStream) -> io::Result<()> {
         let (r, mut w) = stream.into_split();
         let mut r = BufReader::new(r);
+        let mut base = None;
         loop {
             let mut line = vec![];
             (&mut r)
@@ -116,7 +147,7 @@ impl Server {
                 return Ok(());
             }
             let result = match serde_json::from_slice(&line) {
-                Ok(req) => self.handle(req).await,
+                Ok(req) => self.handle(req, &mut base).await,
                 Err(e) => Err(e.into()),
             };
             let mut reply =
@@ -129,17 +160,28 @@ impl Server {
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> io::Result<()> {
-    let path = PathBuf::from(
-        std::env::args_os()
-            .nth(1)
-            .expect("loomd /private/directory/socket"),
-    );
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    let (engine, path) = match args.as_slice() {
+        [path] => (Engine::default(), path),
+        [opt, name, path] if opt == "--engine" && name == "alacritty" => (Engine::Alacritty, path),
+        #[cfg(feature = "ghostty")]
+        [opt, name, path] if opt == "--engine" && name == "ghostty" => (Engine::Ghostty, path),
+        _ => {
+            return Err(io::Error::other(
+                "loomd [--engine alacritty|ghostty] SOCKET (ghostty requires --features ghostty)",
+            ));
+        }
+    };
+    let path = PathBuf::from(path);
     let dir = std::fs::metadata(path.parent().unwrap())?;
     if dir.mode() & 0o077 != 0 || dir.uid() != rustix_openpty::rustix::process::geteuid().as_raw() {
         return Err(io::Error::other("use a private directory (mode 0700)"));
     }
     let listener = UnixListener::bind(&path)?;
-    let server = Rc::new(Server::default());
+    let server = Rc::new(Server {
+        engine,
+        ..Default::default()
+    });
     let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
     let tasks = LocalSet::new();
     tasks

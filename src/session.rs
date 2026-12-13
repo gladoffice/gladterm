@@ -1,6 +1,5 @@
 //! One task owns the PTY and child. Detached sessions keep parsing on the same reactor.
-use crate::screen::{Frame, MAX_PENDING, Replies, Screen, Size};
-use alacritty_terminal::grid::Scroll;
+use crate::screen::{Engine, Frame, MAX_PENDING, Replies, Screen, Size};
 use rustix_openpty::{
     openpty,
     rustix::{fs, io::Errno, process, stdio, termios},
@@ -59,9 +58,11 @@ async fn sync_timer(deadline: Option<Instant>) {
 pub struct Session {
     pub pid: u32,
     master: Weak<AsyncFd<File>>,
-    screen: RefCell<Screen>,
+    screen: RefCell<Box<dyn Screen>>,
+    latest: RefCell<Weak<Frame>>,
     replies: Replies,
     seq: Cell<u64>,
+    last_display_change: Cell<u64>,
     changed: Notify,
     wake: Notify,
     closed: Cell<bool>,
@@ -69,16 +70,18 @@ pub struct Session {
 }
 
 impl Session {
-    pub fn start(size: Size, argv: Vec<String>) -> io::Result<Rc<Self>> {
-        let (pty, mut child) = open(size.check()?, &argv)?;
+    pub fn start(size: Size, argv: Vec<String>, engine: Engine) -> io::Result<Rc<Self>> {
+        let (screen, replies) = engine.open(size.check()?)?;
+        let (pty, mut child) = open(size, &argv)?;
         let pty = Rc::new(pty);
-        let (screen, replies) = Screen::new(size);
         let s = Rc::new(Self {
             pid: child.id().unwrap(),
             master: Rc::downgrade(&pty),
             screen: RefCell::new(screen),
+            latest: RefCell::default(),
             replies,
             seq: Cell::new(1),
+            last_display_change: Cell::new(1),
             changed: Notify::new(),
             wake: Notify::new(),
             closed: Cell::new(false),
@@ -95,7 +98,6 @@ impl Session {
                 }),
             };
             drop(pty);
-            owner.screen.borrow_mut().flush();
             let status = match timeout(grace, child.wait()).await {
                 Ok(Ok(status)) => status.to_string(),
                 _ => match child.kill().await {
@@ -103,6 +105,9 @@ impl Session {
                     Err(error) => error.to_string(),
                 },
             };
+            // Flushing makes held output visible. Publish it and exit in the
+            // same reactor turn, with no await before the revision changes.
+            owner.screen.borrow_mut().flush();
             owner
                 .exit
                 .replace(Some(result.err().map_or(status, |e| e.to_string())));
@@ -112,6 +117,7 @@ impl Session {
     }
     fn bump(&self) {
         self.seq.set(self.seq.get() + 1);
+        self.last_display_change.set(self.seq.get());
         self.changed.notify_waiters();
     }
     pub fn close(&self) {
@@ -167,21 +173,20 @@ impl Session {
         let size = size.check()?;
         termios::tcsetwinsize(self.master()?.get_ref(), size.winsize())?;
         self.replies.size.set(size);
-        self.screen.borrow_mut().vt.resize(size);
+        self.screen.borrow_mut().resize(size)?;
         self.bump();
         Ok(())
     }
 
     pub fn scroll(&self, delta: i32) {
-        self.screen
-            .borrow_mut()
-            .vt
-            .scroll_display(Scroll::Delta(delta.clamp(-1200, 1200)));
+        self.screen.borrow_mut().scroll(delta.clamp(-1200, 1200));
         self.bump();
     }
 
-    pub async fn poll(&self, after: u64, wait: u64) -> io::Result<Option<Frame>> {
-        if self.seq.get() == after && wait > 0 {
+    pub async fn poll(&self, after: u64, wait: u64) -> io::Result<Option<Rc<Frame>>> {
+        // An input-only revision invalidates a paste review immediately, but
+        // does not warrant spending a rendering interval on an unchanged screen.
+        if wait > 0 && (self.last_display_change.get()..=self.seq.get()).contains(&after) {
             let _ = timeout(
                 Duration::from_millis(wait.min(1000)),
                 self.changed.notified(),
@@ -192,13 +197,31 @@ impl Session {
             return Err(io::Error::other("session closed"));
         }
         let seq = self.seq.get();
-        Ok((seq != after).then(|| self.screen.borrow().frame(seq, self.exit.borrow().clone())))
+        if seq == after {
+            return Ok(None);
+        }
+        // Only subscribers retain frames. Concurrent readers of the same
+        // revision share one immutable viewport, including its text buffers.
+        if let Some(frame) = self.latest.borrow().upgrade()
+            && frame.seq == seq
+        {
+            return Ok(Some(frame));
+        }
+        let frame = Rc::new(
+            self.screen
+                .borrow_mut()
+                .frame(seq, self.exit.borrow().clone())?,
+        );
+        self.latest.replace(Rc::downgrade(&frame));
+        Ok(Some(frame))
     }
 
     pub fn input(&self, data: Vec<u8>, expected: Option<u64>) -> io::Result<()> {
         self.master()?;
         if expected.is_some_and(|seq| {
-            seq != self.seq.get() || self.screen.borrow().sync_deadline().is_some()
+            seq != self.seq.get()
+                || self.screen.borrow().sync_deadline().is_some()
+                || !self.replies.queue.borrow().is_empty()
         }) {
             return Err(io::Error::other(
                 "screen changed; review the new frame before pasting",
@@ -208,11 +231,18 @@ impl Session {
         if q.len() + data.len() > MAX_PENDING {
             return Err(io::Error::other("input queue full; wait for application"));
         }
+        if data.is_empty() {
+            return Ok(());
+        }
         q.extend(data);
         self.wake.notify_one();
-        if self.screen.borrow().vt.grid().display_offset() != 0 {
-            self.screen.borrow_mut().vt.scroll_display(Scroll::Bottom);
+        if self.screen.borrow().offset() != 0 {
+            self.screen.borrow_mut().scroll(i32::MIN);
             self.bump();
+        } else {
+            // Invalidate all earlier paste reviews, including on no-echo PTYs.
+            // No pixels changed. Let output or the long-poll timeout wake readers.
+            self.seq.set(self.seq.get() + 1);
         }
         Ok(())
     }

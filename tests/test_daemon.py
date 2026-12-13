@@ -1,6 +1,7 @@
 """Black-box Linux PTY tests. Build target/release/loomd before running."""
 
 import json
+import os
 import socket
 import subprocess
 import tempfile
@@ -25,7 +26,7 @@ class DaemonTests(unittest.TestCase):
         cls.path = home.name + "/loom.sock"
         binary = Path(__file__).resolve().parents[1] / "target/release/loomd"
         cls.server = subprocess.Popen(
-            [binary, cls.path],
+            [binary, "--engine", os.getenv("LOOM_ENGINE", "alacritty"), cls.path],
             cwd=home.name,
             env={"HOME": home.name, "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"},
         )
@@ -253,3 +254,146 @@ os.write(1, b'\x1b[?2026l\r\nReceived: ' + key)
         self.wait_for("Choose 1/2")
         self.type_bytes(b"2")
         self.wait_for("Received: 2", exited=True)
+
+    def test_partial_frames_reconstruct_two_independent_views_and_erase_rows(self):
+        from ui.wire import Connection
+
+        self.spawn(r"""
+import os,tty
+tty.setraw(0)
+os.write(1,"頭部\r\nclear me\r\nstable".encode())
+for n, data in enumerate([b'\x1b[2;1H\x1b[2K', 'é🙂'.encode(), b'\x1b[?25l', b'\x1b[?1049h\x1b[HALT', b'\x1b[?1049l'],1):
+    os.read(0,1)
+    os.write(1,data+f"\x1b[5;1HDONE{n}\x1b[2;1H".encode())
+os.read(0,1)
+""")
+        self.wait_for("stable")
+        clients = [Connection(self.path) for _ in range(2)]
+        for conn in clients:
+            self.addCleanup(conn.close)
+        seq = [0, 0]
+
+        def check(i):
+            data = clients[i].call(
+                "poll", id=self.sid, after=seq[i], wait=500, delta=True
+            )
+            self.assertEqual(data, self.rpc("poll", id=self.sid, after=0, wait=0))
+            seq[i] = data["seq"]
+            return data
+
+        before = check(0)
+        check(1)
+        self.type_bytes(b"1")
+        self.wait_for("DONE1")
+        cleared = check(0)
+        self.assertEqual(cleared["lines"][1], [])
+        self.assertIs(before["lines"][2], cleared["lines"][2])
+        self.assertIn("clear me", visible(before))
+        for key in b"2345":
+            self.type_bytes([key])
+            self.wait_for("DONE" + chr(key))
+            check(0)
+        self.assertIn("é🙂", visible(check(1)))
+        self.rpc("resize", id=self.sid, cols=55, rows=2)
+        smaller = check(0)
+        self.assertEqual(smaller["rows"], 2)
+        self.rpc("scroll", id=self.sid, delta=1)
+        self.assertEqual(check(1), check(0))
+
+    def test_delta_is_valid_only_for_matching_session_revision_and_connection(self):
+        self.spawn("print('alpha',flush=True);input()")
+        self.wait_for("alpha")
+        a = self.sid
+        self.spawn("print('beta',flush=True);input()")
+        self.wait_for("beta")
+        b = self.sid
+        with self.connect() as client, client.makefile("rb") as stream:
+
+            def read(sid, after):
+                client.sendall(request("poll", id=sid, after=after, wait=0, delta=True))
+                return json.loads(stream.readline())
+
+            first = read(a, 0)
+            self.rpc("scroll", id=b, delta=1)
+            other = read(b, first["seq"])
+            if "lines" not in other:
+                self.rpc("scroll", id=b, delta=1)
+                other = read(b, first["seq"])
+            self.assertIn("beta", visible(other))
+            self.rpc("scroll", id=b, delta=1)
+            update = read(b, other["seq"])
+            self.assertEqual(update["lines"], [None] * 8)
+            self.assertEqual(read(b, update["seq"]), {"seq": update["seq"]})
+            self.assertNotIn(None, read(b, first["seq"])["lines"])
+            self.rpc("scroll", id=b, delta=1)
+            fresh = self.rpc("poll", id=b, after=update["seq"], wait=0, delta=True)
+            self.assertEqual(visible(fresh), visible(other))
+
+    def test_second_writer_cannot_reuse_a_review_after_unseen_input(self):
+        self.spawn(r"""
+import os,tty
+tty.setraw(0)
+os.write(1, b'prompt')
+first = os.read(0,1)
+second = os.read(0,1)
+os.write(1, b'got '+first+second)
+""")
+        held = self.wait_for("prompt")
+        self.assertIn("ok", self.type_bytes(b"a"))
+        self.assertIn("error", self.type_bytes(b"b", expected=held["seq"]))
+        self.type_bytes(b"c")
+        self.wait_for("got ac", exited=True)
+
+    def test_held_output_and_exit_appear_in_one_revision(self):
+        self.spawn(r"""
+import os,tty,time,signal
+signal.signal(signal.SIGHUP,signal.SIG_IGN)
+tty.setraw(0)
+os.write(1,b"Compose\x1b[?2026h choice")
+os.read(0,1)
+for fd in (0,1,2): os.close(fd)
+time.sleep(0.25)
+""")
+        self.wait_for("Compose")
+        self.type_bytes(b"x")
+        # PTY EOF stops the watchdog. A pending synchronized update must
+        # stay hidden during the leader's grace period.
+        time.sleep(0.08)
+        frame = self.rpc("poll", id=self.sid, after=0, wait=0)
+        if frame["exit"] is None:
+            self.assertNotIn("choice", visible(frame))
+        self.wait_for("Compose choice", exited=True)
+
+    def test_large_viewport_uses_full_frames_then_resumes_deltas_when_small(self):
+        self.spawn(
+            r"""
+import os,tty
+tty.setraw(0)
+os.write(1, ("界"*4400+"big").encode())
+os.read(0,1)
+os.write(1,b'\x1b[2J\x1b[Hsmall')
+os.read(0,1)
+""",
+            cols=100,
+            rows=100,
+        )
+        self.wait_for("big")
+        with self.connect() as client, client.makefile("rb") as stream:
+
+            def poll(seq):
+                client.sendall(
+                    request("poll", id=self.sid, after=seq, wait=0, delta=True)
+                )
+                return json.loads(stream.readline())
+
+            first = poll(0)
+            self.rpc("scroll", id=self.sid, delta=-1)
+            large = poll(first["seq"])
+            self.assertNotIn(None, large["lines"])
+            self.assertEqual(large["lines"], first["lines"])
+            self.type_bytes(b"x")
+            self.wait_for("small")
+            small = poll(large["seq"])
+            self.assertNotIn(None, small["lines"])
+            self.rpc("scroll", id=self.sid, delta=-1)
+            self.assertEqual(poll(small["seq"])["lines"], [None] * 100)

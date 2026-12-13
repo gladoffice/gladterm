@@ -235,6 +235,11 @@ class Grid(Gtk.DrawingArea):
     def _commit(self, _, text):
         # Some IMEs commit an unfinished composition as part of focus_out.
         if self.editing:
+            if any(ord(c) < 32 or 127 <= ord(c) <= 159 for c in text):
+                self.emit(
+                    "paste-rejected", "Use Ctrl Shift V to paste control characters."
+                )
+                return
             self.send(text.encode())
 
     def _focus(self, _, event, active):

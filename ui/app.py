@@ -36,6 +36,7 @@ class Window(Gtk.Window):
         self.set_default_size(964, 890)
         self.plugin = plugin
         self.frame = self.worker = self.pending = None
+        self.sending = False
         self.busy = False
         self.rendered = 0
         self.preedit = ""
@@ -155,6 +156,8 @@ class Window(Gtk.Window):
             Gtk.main_quit()
 
     def key(self, _, event):
+        if self.sending:
+            return True
         if event.keyval == Gdk.KEY_F6:
             if self.reviewing:
                 self.disable()
@@ -181,10 +184,29 @@ class Window(Gtk.Window):
         self.input(data, expected)
 
     def input(self, data, expected=None):
+        if self.sending:
+            return
         if len(data) > 128 * 1024:
             self.status("Paste a smaller selection (128 KiB maximum).")
             return
-        return self.view.send("input", data=list(data), expected=expected)
+        if expected is None:
+            self.view.send("input", data=list(data))
+        elif self.view.send(
+            "input", data=list(data), expected=expected, accepted=self.accepted
+        ):
+            self.sending = True
+            self.reviewing = None
+            self.set_sensitive(False)
+            self.status("Waiting for the terminal to accept the paste…")
+
+    def accepted(self):
+        if self.sending:
+            self.sending = False
+            self.set_sensitive(True)
+            self.disable()
+            self.status(
+                "Check the terminal input before pressing Enter. Local draft retained."
+            )
 
     def reset(self):
         self.reviewing = None
@@ -215,6 +237,8 @@ class Window(Gtk.Window):
             self.grid.grab_focus()
 
     def failed(self, reason):
+        self.sending = False
+        self.set_sensitive(True)
         self.disable(f"{reason}  ·  Click terminal to resume")
 
     def enable(self):
@@ -361,11 +385,7 @@ class Window(Gtk.Window):
     def commit_paste(self):
         if self.reviewing:
             seq, draft = self.reviewing
-            if self.input(b"\x1b[200~" + draft.encode() + b"\x1b[201~", seq):
-                self.disable()
-                self.status(
-                    "Check the terminal input before pressing Enter. Local draft retained."
-                )
+            self.input(b"\x1b[200~" + draft.encode() + b"\x1b[201~", seq)
 
 
 def run(path, session, plugin, rich):

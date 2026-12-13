@@ -1,7 +1,7 @@
 use alacritty_terminal::{
     Term,
     event::{Event, EventListener, WindowSize},
-    grid::Dimensions,
+    grid::{Dimensions, Scroll},
     index::{Column, Line},
     term::{Config, Osc52, TermMode as M, cell::Flags as F},
     vte::ansi::{Color, Processor, Rgb},
@@ -68,53 +68,73 @@ impl EventListener for Replies {
             Event::ColorRequest(i, f) => f(palette(i)),
             _ => return,
         };
+        self.push(data.as_bytes());
+    }
+}
+
+impl Replies {
+    pub fn push(&self, data: &[u8]) {
         let mut queue = self.queue.borrow_mut();
         if queue.len() + data.len() > MAX_PENDING {
             self.overflow.set(true);
         } else {
-            queue.extend(data.as_bytes());
+            queue.extend(data);
         }
     }
 }
 
 pub const MAX_PENDING: usize = 256 * 1024;
-pub struct Screen {
-    pub vt: Term<Replies>,
-    parser: Processor,
+#[derive(Clone, Copy, Default)]
+pub enum Engine {
+    #[default]
+    Alacritty,
+    #[cfg(feature = "ghostty")]
+    Ghostty,
 }
 
-impl Screen {
-    pub fn new(size: Size) -> (Self, Replies) {
+impl Engine {
+    pub fn open(self, size: Size) -> io::Result<(Box<dyn Screen>, Replies)> {
         let replies = Replies {
             size: Rc::new(Cell::new(size)),
             queue: Default::default(),
             overflow: Default::default(),
         };
+        let screen: Box<dyn Screen> = match self {
+            Self::Alacritty => Box::new(Alacritty::new(size, replies.clone())),
+            #[cfg(feature = "ghostty")]
+            Self::Ghostty => Box::new(crate::ghostty::Ghostty::new(size, replies.clone())?),
+        };
+        Ok((screen, replies))
+    }
+}
+
+// One engine per PTY. Dispatch per read or viewport, never per cell.
+pub trait Screen {
+    fn advance(&mut self, data: &[u8]);
+    fn sync_deadline(&self) -> Option<std::time::Instant>;
+    fn flush(&mut self);
+    fn resize(&mut self, size: Size) -> io::Result<()>;
+    fn scroll(&mut self, delta: i32);
+    fn offset(&self) -> usize;
+    fn frame(&mut self, seq: u64, exit: Option<String>) -> io::Result<Frame>;
+}
+
+struct Alacritty {
+    vt: Term<Replies>,
+    parser: Processor,
+}
+
+impl Alacritty {
+    fn new(size: Size, replies: Replies) -> Self {
         let config = Config {
             scrolling_history: 1000,
             osc52: Osc52::Disabled,
             ..Default::default()
         };
-        let vt = Term::new(config, &size, replies.clone());
-        (
-            Self {
-                vt,
-                parser: Processor::new(),
-            },
-            replies,
-        )
-    }
-
-    pub fn advance(&mut self, data: &[u8]) {
-        self.parser.advance(&mut self.vt, data);
-    }
-
-    pub fn sync_deadline(&self) -> Option<std::time::Instant> {
-        self.parser.sync_timeout().sync_timeout()
-    }
-
-    pub fn flush(&mut self) {
-        self.parser.stop_sync(&mut self.vt);
+        Self {
+            vt: Term::new(config, &size, replies),
+            parser: Processor::new(),
+        }
     }
 
     fn color(&self, c: Color) -> Rgb {
@@ -125,8 +145,36 @@ impl Screen {
         };
         self.vt.colors()[i].unwrap_or_else(|| palette(i))
     }
+}
 
-    pub fn frame(&self, seq: u64, exit: Option<String>) -> Frame {
+impl Screen for Alacritty {
+    fn resize(&mut self, size: Size) -> io::Result<()> {
+        self.vt.resize(size);
+        Ok(())
+    }
+    fn scroll(&mut self, delta: i32) {
+        self.vt.scroll_display(if delta == i32::MIN {
+            Scroll::Bottom
+        } else {
+            Scroll::Delta(delta)
+        });
+    }
+    fn offset(&self) -> usize {
+        self.vt.grid().display_offset()
+    }
+    fn advance(&mut self, data: &[u8]) {
+        self.parser.advance(&mut self.vt, data);
+    }
+
+    fn sync_deadline(&self) -> Option<std::time::Instant> {
+        self.parser.sync_timeout().sync_timeout()
+    }
+
+    fn flush(&mut self) {
+        self.parser.stop_sync(&mut self.vt);
+    }
+
+    fn frame(&mut self, seq: u64, exit: Option<String>) -> io::Result<Frame> {
         let grid = self.vt.grid();
         let m = self.vt.mode();
         let modes = [
@@ -160,9 +208,24 @@ impl Screen {
             for x in 0..cols {
                 let c = &row[Column(x)];
                 let f = c.flags;
-                if f.intersects(F::WIDE_CHAR_SPACER | F::LEADING_WIDE_CHAR_SPACER) {
+                // EL can erase exactly one half of a wide glyph. Preserve the
+                // vacated cell: dropping it shifts every later ASCII run.
+                if (x + 1 == cols && f.contains(F::LEADING_WIDE_CHAR_SPACER | F::WRAPLINE))
+                    || (f.contains(F::WIDE_CHAR_SPACER)
+                        && x > 0
+                        && row[Column(x - 1)].flags.contains(F::WIDE_CHAR))
+                {
                     continue;
                 }
+                let wide = f.contains(F::WIDE_CHAR)
+                    && x + 1 < cols
+                    && row[Column(x + 1)].flags.contains(F::WIDE_CHAR_SPACER);
+                let blank = f.contains(F::HIDDEN)
+                    || c.c.is_control()
+                    || (!wide
+                        && f.intersects(
+                            F::WIDE_CHAR | F::WIDE_CHAR_SPACER | F::LEADING_WIDE_CHAR_SPACER,
+                        ));
                 let (fg, bg) = if f.contains(F::INVERSE) {
                     (c.bg, c.fg)
                 } else {
@@ -172,23 +235,18 @@ impl Screen {
                     + 2 * u8::from(f.contains(F::ITALIC))
                     + 4 * u8::from(f.intersects(F::ALL_UNDERLINES))
                     + 8 * u8::from(f.contains(F::STRIKEOUT));
-                let width = if f.contains(F::WIDE_CHAR) { 2 } else { 1 };
+                let width = if wide { 2 } else { 1 };
                 let key = (fg, bg, style);
-                let ch = if f.contains(F::HIDDEN) || c.c.is_control() {
-                    ' '
-                } else {
-                    c.c
-                };
-                let simple = ch.is_ascii() && width == 1 && c.zerowidth().is_none();
+                let ch = if blank { ' ' } else { c.c };
+                let simple =
+                    ch.is_ascii() && width == 1 && c.zerowidth().is_none_or(<[char]>::is_empty);
                 if simple && previous == Some(key) {
                     let last = line.last_mut().unwrap();
                     last.1.push(ch);
                     last.5 += 1;
                 } else {
                     let mut text = ch.to_string();
-                    if !f.contains(F::HIDDEN)
-                        && let Some(chars) = c.zerowidth()
-                    {
+                    if !blank && let Some(chars) = c.zerowidth() {
                         text.extend(chars);
                     }
                     line.push((
@@ -202,20 +260,10 @@ impl Screen {
                 }
                 previous = simple.then_some(key);
             }
-            if let Some((_, s, _, bg, 0, w)) = line.last_mut()
-                && !row[Column(cols - 1)].flags.contains(F::WRAPLINE)
-                && bg == "#10151e"
-                && s.is_ascii()
-            {
-                s.truncate(s.trim_end_matches(' ').len());
-                *w = s.len();
-                if s.is_empty() {
-                    line.pop();
-                }
-            }
+            trim_line(&mut line, wraps.last() == Some(&y));
             lines.push(line);
         }
-        Frame {
+        Ok(Frame {
             seq,
             cols,
             rows,
@@ -226,29 +274,83 @@ impl Screen {
             lines,
             wraps,
             exit,
+        })
+    }
+}
+
+pub fn trim_line(line: &mut Vec<Run>, wraps: bool) {
+    if let Some((_, s, _, bg, 0, w)) = line.last_mut()
+        && !wraps
+        && bg == "#10151e"
+        && s.is_ascii()
+    {
+        s.truncate(s.trim_end_matches(' ').len());
+        *w = s.len();
+        if s.is_empty() {
+            line.pop();
         }
     }
 }
 
-type Run = (usize, String, String, String, u8, usize);
-#[derive(Serialize)]
+pub type Run = (usize, String, String, String, u8, usize);
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Frame {
-    seq: u64,
-    cols: usize,
-    rows: usize,
-    offset: usize,
-    history: usize,
-    cursor: Option<(usize, i32)>,
-    modes: Vec<&'static str>,
-    lines: Vec<Vec<Run>>,
-    wraps: Vec<usize>,
-    exit: Option<String>,
+    pub seq: u64,
+    pub cols: usize,
+    pub rows: usize,
+    pub offset: usize,
+    pub history: usize,
+    pub cursor: Option<(usize, i32)>,
+    pub modes: Vec<&'static str>,
+    #[serde(skip)]
+    pub lines: Vec<Vec<Run>>,
+    pub wraps: Vec<usize>,
+    pub exit: Option<String>,
+}
+
+impl Frame {
+    // Limit what one slow subscriber can retain. Larger views still work:
+    // they receive a complete refresh on the next change.
+    pub fn cacheable(&self) -> bool {
+        self.lines.iter().map(Vec::len).sum::<usize>() <= 4096
+            && self
+                .lines
+                .iter()
+                .flatten()
+                .map(|run| run.1.capacity())
+                .sum::<usize>()
+                <= 256 * 1024
+    }
+
+    // All metadata is absolute. null means reuse the previous row, [] means erase it.
+    pub fn encode(&self, base: Option<&Self>) -> serde_json::Result<Vec<u8>> {
+        #[derive(Serialize)]
+        struct Snapshot<'a> {
+            #[serde(flatten)]
+            frame: &'a Frame,
+            lines: Vec<Option<&'a [Run]>>,
+        }
+        let base = base.filter(|f| f.cols == self.cols && f.rows == self.rows);
+        let lines = self
+            .lines
+            .iter()
+            .enumerate()
+            .map(|(i, row)| {
+                if base.is_some_and(|f| &f.lines[i] == row) {
+                    None
+                } else {
+                    Some(row.as_slice())
+                }
+            })
+            .collect();
+        serde_json::to_vec(&Snapshot { frame: self, lines })
+    }
 }
 
 fn hex(c: Rgb) -> String {
     format!("#{:02x}{:02x}{:02x}", c.r, c.g, c.b)
 }
-fn palette(i: usize) -> Rgb {
+pub fn palette(i: usize) -> Rgb {
     let val = match i {
         0..=15 => [
             0x1e2634, 0xf77d87, 0x68d5a5, 0xf2c57c, 0x82aaff, 0xca9bf8, 0x68d4de, 0xd9e2ef,
@@ -278,39 +380,77 @@ fn palette(i: usize) -> Rgb {
 mod tests {
     use super::*;
 
+    const ENGINES: &[Engine] = &[
+        Engine::Alacritty,
+        #[cfg(feature = "ghostty")]
+        Engine::Ghostty,
+    ];
+
+    #[test]
+    fn deleted_column_moves_a_wrap_spacer_into_the_middle() {
+        for &engine in ENGINES {
+            let (mut screen, _) = engine.open(Size(6, 4)).unwrap();
+            screen.advance("abcde中\x1b[1;1H\x1b[P\x1b[1;6HX".as_bytes());
+            let frame = screen.frame(1, None).unwrap();
+            assert_eq!(frame.lines[0][0].1, "bcde X");
+            assert_eq!(frame.cursor, Some((5, 0)));
+        }
+    }
+
+    #[test]
+    fn erasing_half_a_wide_glyph_keeps_later_columns_in_place() {
+        for &engine in ENGINES {
+            for (control, expected) in [("4G\x1b[0K", "AB X"), ("3G\x1b[1K", "  X DE")] {
+                let (mut screen, _) = engine.open(Size(8, 4)).unwrap();
+                screen.advance(format!("AB橋DE\x1b[{control}X").as_bytes());
+                let frame = screen.frame(1, None).unwrap();
+                let mut visible = String::new();
+                for run in &frame.lines[0] {
+                    assert_eq!(visible.len(), run.0);
+                    visible.push_str(&run.1);
+                }
+                assert_eq!(visible, expected);
+            }
+        }
+    }
+
     #[test]
     fn cursor_and_display_are_independent_of_read_boundaries() {
-        let data = "中e\u{301}\x1b[34m!\x1b[0m\x1b[6n".as_bytes();
-        for split in 0..=data.len() {
-            let (mut screen, replies) = Screen::new(Size(8, 2));
-            screen.advance(&data[..split]);
-            screen.advance(&data[split..]);
-            let frame = screen.frame(1, None);
-            assert_eq!(frame.cursor, Some((4, 0)));
-            assert_eq!(frame.lines[0][1].1, "e\u{301}");
-            assert_eq!(frame.lines[0][2].2, "#82aaff");
-            assert_eq!(replies.queue.borrow().as_slices().0, b"\x1b[1;5R");
+        for &engine in ENGINES {
+            let data = "中e\u{301}\x1b[34m!\x1b[0m\x1b[6n".as_bytes();
+            for split in 0..=data.len() {
+                let (mut screen, replies) = engine.open(Size(8, 2)).unwrap();
+                screen.advance(&data[..split]);
+                screen.advance(&data[split..]);
+                let frame = screen.frame(1, None).unwrap();
+                assert_eq!(frame.cursor, Some((4, 0)));
+                assert_eq!(frame.lines[0][1].1, "e\u{301}");
+                assert_eq!(frame.lines[0][2].2, "#82aaff");
+                assert_eq!(replies.queue.borrow().as_slices().0, b"\x1b[1;5R");
+            }
         }
     }
-
     #[test]
     fn space_before_wrapped_wide_character_is_not_a_spacer() {
-        for first in ["hello", "hello "] {
-            let (mut screen, _) = Screen::new(Size(6, 2));
-            screen.advance(format!("{first}中").as_bytes());
-            let frame = screen.frame(1, None);
-            assert_eq!(frame.wraps, [0]);
-            assert_eq!(frame.lines[0][0].1, first);
-            assert_eq!(frame.lines[1][0].1, "中");
+        for &engine in ENGINES {
+            for first in ["hello", "hello "] {
+                let (mut screen, _) = engine.open(Size(6, 2)).unwrap();
+                screen.advance(format!("{first}中").as_bytes());
+                let frame = screen.frame(1, None).unwrap();
+                assert_eq!(frame.wraps, [0]);
+                assert_eq!(frame.lines[0][0].1, first);
+                assert_eq!(frame.lines[1][0].1, "中");
+            }
         }
     }
-
     #[test]
     fn concealed_text_and_clipboard_queries_are_not_exported() {
-        let (mut screen, replies) = Screen::new(Size(20, 2));
-        screen.advance(b"\x1b[8msecret\x1b[0m!\x1b]52;c;?\x07");
-        let frame = screen.frame(1, None);
-        assert_eq!(frame.lines[0][0].1, "      !");
-        assert!(replies.queue.borrow().is_empty());
+        for &engine in ENGINES {
+            let (mut screen, replies) = engine.open(Size(20, 2)).unwrap();
+            screen.advance(b"\x1b[8msecret\x1b[0m!\x1b]52;c;?\x07");
+            let frame = screen.frame(1, None).unwrap();
+            assert_eq!(frame.lines[0][0].1, "      !");
+            assert!(replies.queue.borrow().is_empty());
+        }
     }
 }

@@ -2,7 +2,7 @@
 
 在同一个真实 PTY 上，按 **F6** 在字符网格和可重排的阅读视图之间切换。关闭窗口后进程继续运行。Rust 服务持有终端状态。GTK 客户端按需启动一个本机插件，把可见内容变为可选择的段落、Diff 和行内按钮。应用仍由用户在原始终端操作。
 
-**建议先读 [架构决策与演进路线](docs/architecture.md)**。那里区分了已验证的部分、可保留的实现、候选方案和投入正式开发前仍需解决的问题。
+**从 [总体架构](docs/architecture.md) 和 [第二阶段引擎决策](docs/vt.md) 开始。** 后者给出了大并发场景的选择依据、双引擎构建和复测方法。
 
 | 原版 Claude Code 2.1.346 的主题选择页 | 同一运行进程的只读投影 |
 |---|---|
@@ -24,7 +24,15 @@ cargo build --release --locked
 ./loom serve
 ```
 
-保持该服务运行。在另一个终端进入同一仓库执行以下命令。
+默认引擎为 Alacritty。测试 libghostty-vt 1.1.0 时改用下列构建与启动命令，详见[环境要求](docs/vt.md)。
+
+```sh
+scripts/build-ghostty.sh
+cargo build --release --locked --features ghostty
+./loom serve --engine ghostty
+```
+
+保持所选服务运行。在另一个终端进入同一仓库执行以下命令。
 
 ```sh
 ./loom open -- bash --noprofile --norc -i
@@ -65,10 +73,13 @@ tests/run.sh
 LOOM_CLAUDE="$(command -v claude)" LOOM_CAPTURE=1 tests/run.sh tests.test_window
 ```
 
-`tests/run.sh` 创建隔离的 Xvfb 和 HOME，不向个人桌面注入事件。Claude 测试只操作方向键和本地视图，未对 CLI 做网络封锁。没有 Claude 时跳过该项。实测主包 3 项 Rust 单测、27 项 Python 测试通过，其中包括真实 Vim 临时文件保存、Claude 主题变化、Bash 故障恢复和复制粘贴。这里没有 Web 客户端或浏览器 E2E。中文输入使用单独的真实输入法实验。
+`tests/run.sh` 创建隔离的 Xvfb 和 HOME，不向个人桌面注入事件。Claude 测试只操作方向键和本地视图，未对 CLI 做网络封锁。没有 Claude 时跳过该项。双引擎版实测 9 项 Rust 单测，另显式运行 1 项录制回放。两种后端各有 33 项 Python 测试通过，其中包括真实 Vim 临时文件保存、Claude 主题变化、Bash 故障恢复和复制粘贴。这里没有 Web 客户端或浏览器 E2E。中文输入使用单独的真实输入法实验。
 
 | 想验证的问题 | 入口 |
 |---|---|
+| 真实 PTY 双引擎、增量帧、慢读者 | [50 会话对照](bench/engines.md) |
+| 录制差异与 xterm 交叉验证 | [控制序列与双宽字](research/replay/README.md) |
+| 历史压缩、放大缩小、缓存与 FFI | [首次回看](research/history/README.md) · [可见行提取](research/ghostty-export/README.md) |
 | 按键到窗口显示、插件重排的成本 | [X11 像素采样](bench/gui.md) |
 | 50 个 Bash、后台刷屏、慢读者及回收 | [服务基准](bench/daemon.md) |
 | 三引擎分片、重排、45 段录制、许可证 | [引擎实验](research/engines/README.md) |

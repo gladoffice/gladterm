@@ -1,4 +1,7 @@
 //! The native launcher connects only for session management. Views claim their own connection.
+#[path = "../../shared/plugin_paths.rs"]
+mod plugin_paths;
+
 use rustix_openpty::rustix::process::getuid;
 use serde_json::{Value, json};
 use std::{
@@ -18,6 +21,7 @@ const HELP: &str = "Usage: gladterm [--socket PATH] [COMMAND]
   open [OPTIONS] [--detach] [-- COMMAND ...]
   codex [--cd DIR] [--detach]   Start Codex with private local events (Linux)
   claude [--cd DIR] [--detach]  Start Claude Code with private local events (Linux)
+  run NAME [--cd DIR] [--detach] [-- ARG ...]   Run a trusted NAME.adapter.lua
   attach ID [--watch] [OPTIONS]
   plugin install [--native] FILE | plugin list | plugin remove NAME
 
@@ -59,7 +63,27 @@ fn session_id(s: &str) -> Result<u64> {
 
 fn window(root: &Path, socket: &Path, action: &str, mut args: &[String]) -> Result<()> {
     let open = action != "attach";
-    let managed = matches!(action, "codex" | "claude");
+    let adapter = if action == "run" {
+        let (name, rest) = args
+            .split_first()
+            .ok_or("Specify an adapter name. See gladterm plugin list.")?;
+        if matches!(name.as_str(), "-h" | "--help") {
+            println!("{HELP}");
+            return Ok(());
+        }
+        let path = plugin_paths::adapter(name)?;
+        if !path.symlink_metadata().is_ok_and(|m| m.is_file()) {
+            return Err(format!(
+                "Install a regular {name}.adapter.lua with gladterm plugin install FILE."
+            )
+            .into());
+        }
+        args = rest;
+        Some((name, path))
+    } else {
+        None
+    };
+    let managed = adapter.is_some() || matches!(action, "codex" | "claude");
     let mut project = None;
     let mut id = None;
     let mut ui = "gpui";
@@ -84,6 +108,10 @@ fn window(root: &Path, socket: &Path, action: &str, mut args: &[String]) -> Resu
             "-h" | "--help" => {
                 println!("{HELP}");
                 return Ok(());
+            }
+            "--" if adapter.is_some() => break,
+            _ if adapter.is_some() => {
+                return Err("Use gladterm run NAME [--cd DIR] [--detach] [-- ARG ...]".into());
             }
             _ if managed => {
                 return Err(format!("Use gladterm {action} [--cd DIR] [--detach]").into());
@@ -128,16 +156,24 @@ fn window(root: &Path, socket: &Path, action: &str, mut args: &[String]) -> Resu
     let id = if open {
         let mut request = json!({"op":"spawn", "argv":args, "cols":100, "rows":40});
         if managed {
-            let launcher = env::current_exe()?.with_file_name(format!("gladterm-{action}"));
+            let helper = if adapter.is_some() { "adapter" } else { action };
+            let launcher = env::current_exe()?.with_file_name(format!("gladterm-{helper}"));
             if !launcher.is_file() {
                 return Err(format!(
-                    "Build the {action} adapter with cargo build --release --locked."
+                    "Build gladterm-{helper} with cargo build --release --locked."
                 )
                 .into());
             }
             let cwd = project.map_or_else(env::current_dir, Ok)?;
-            request["argv"] = serde_json::to_value([launcher, cwd])?;
-            request["events"] = json!(true);
+            let mut argv = vec![serde_json::to_value(launcher)?, serde_json::to_value(cwd)?];
+            request["events"] = if let Some((name, script)) = adapter {
+                argv.push(serde_json::to_value(script)?);
+                argv.extend(args.iter().cloned().map(Value::String));
+                json!(format!("{name}.adapter.lua"))
+            } else {
+                json!("builtin")
+            };
+            request["argv"] = Value::Array(argv);
         }
         let response = call(socket, request)?;
         let id = response["id"].as_u64().ok_or("Missing session ID")?;
@@ -260,7 +296,7 @@ fn run(args: &[String]) -> Result<()> {
             call(&socket, json!({"op":"close","id":session_id(id)?}))?;
             Ok(())
         }
-        ("open" | "attach" | "codex" | "claude", _) => window(root?, &socket, action, rest),
+        ("open" | "attach" | "codex" | "claude" | "run", _) => window(root?, &socket, action, rest),
         ("-h" | "--help", []) => {
             println!("{HELP}");
             Ok(())

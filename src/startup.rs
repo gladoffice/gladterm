@@ -1,5 +1,7 @@
 //! A trusted per-user launcher runs in the new PTY, never in the service reactor.
-use mlua::{Lua, Table};
+use mlua::Lua;
+#[path = "lua_command.rs"]
+mod lua_command;
 use std::{
     env,
     ffi::OsString,
@@ -86,22 +88,9 @@ fn configure(
     lua.load(path)
         .set_mode(mlua::chunk::ChunkMode::Text)
         .exec()?;
-    let args: Table = globals.get("argv")?;
-    let argv: Vec<OsString> = args.sequence_values().collect::<mlua::Result<_>>()?;
-    if argv.is_empty() || argv.len() != args.pairs::<mlua::Value, mlua::Value>().count() {
-        return Err("argv must be a non-empty array indexed from 1".into());
-    }
-    let mut cmd = std::process::Command::new(&argv[0]);
-    cmd.args(&argv[1..]);
+    let mut cmd = lua_command::build(globals.get("argv")?, globals.get("env")?)?;
     if let Some(cwd) = globals.get::<Option<PathBuf>>("cwd")? {
         cmd.current_dir(cwd);
-    }
-    for pair in globals.get::<Table>("env")?.pairs::<String, OsString>() {
-        let (key, value) = pair?;
-        if key.is_empty() || key.contains('=') {
-            return Err("env keys must be non-empty variable names without '='".into());
-        }
-        cmd.env(key, value);
     }
     Ok(cmd)
 }

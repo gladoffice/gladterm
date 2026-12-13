@@ -108,6 +108,51 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(list(private.glob("events-*")), [])
         self.cli("close", shell)
 
+    def test_adapter_receives_literal_args_project_and_private_log(self):
+        project = self.home / "sample 项目"
+        project.mkdir()
+        source = self.home / "probe.adapter.lua"
+        source.write_text(
+            """function launch(ctx)
+                return {
+                    argv = {"/bin/sh", "-c", [[
+                        test "$PWD" = "$PROJECT" || exit 1
+                        printf '{"seen":true}\\n' >> "$LOG"
+                        printf '%s|%s|%s|%s' "$1" "$2" "$3" "${GLADTERM_EVENT_DIR-unset}"
+                    ]], "test", ctx.args[1], ctx.args[2], ctx.args[3]},
+                    env = {PROJECT=ctx.cwd, LOG=ctx.events}
+                }
+            end"""
+        )
+        self.cli("plugin", "install", source)
+        literal = "中文 $HOME ; $(echo expanded)"
+        sid = self.cli(
+            "run", "probe", "--cd", project.name, "--detach", "--",
+            literal, "", "--rules",
+        ).stdout.strip()
+        with closing(Connection(str(self.socket))) as control:
+            claim = control.call("claim", id=int(sid))
+            self.assertEqual(claim["reader"], source.name)
+            self.wait_for_screen(control, sid, literal + "||--rules|unset")
+            log = self.socket.parent / claim["events"] / "events.jsonl"
+            self.assertEqual(log.read_text(), '{"seen":true}\n')
+        self.cli("close", sid)
+
+    def test_launch_requires_an_installed_regular_file_and_stops_a_busy_script(self):
+        source = self.home / "busy.adapter.lua"
+        source.write_text("function launch(ctx) while true do end end")
+        for name in ("busy", "./busy", "../busy", str(source)):
+            self.assertNotEqual(self.cli("run", name, "--detach", check=False).returncode, 0)
+        self.cli("plugin", "install", source)
+        installed = self.home / ".config/gladterm/plugins" / source.name
+        installed.with_name("link.adapter.lua").symlink_to(installed)
+        self.assertNotEqual(self.cli("run", "link", "--detach", check=False).returncode, 0)
+        self.assertEqual(self.cli("list").stdout, "")
+        sid = self.cli("run", "busy", "--detach").stdout.strip()
+        with closing(Connection(str(self.socket))) as control:
+            self.wait_for_screen(control, sid, "Lua execution limit reached")
+        self.cli("close", sid)
+
     def test_invalid_window_options_never_launch_the_program(self):
         result = self.cli(
             "open",

@@ -29,8 +29,14 @@ impl Client {
     pub(super) fn toggle_event_draft(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(open) = self.event_draft() {
             self.feed.as_mut().unwrap().draft = !open;
-            self.reader.local_draft(!open, window, cx);
+            self.configure_draft(!open, window, cx);
             self.event_hint(cx);
+        }
+    }
+
+    fn configure_draft(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if let Mode::Reader(Projection::Events { composer, .. }) = &self.mode {
+            self.reader.local_draft(open, composer.clone(), window, cx);
         }
     }
 
@@ -58,6 +64,7 @@ impl Client {
                 cx,
             );
         };
+        let adapter = source.plugin.ends_with(".adapter.lua");
         let rules = self.plugins.as_ref().unwrap().rules.clone();
         let (sender, receiver) = async_channel::bounded(1);
         let work = cx.background_spawn(async move {
@@ -71,13 +78,24 @@ impl Client {
             while let Ok(update) = receiver.recv().await {
                 let result = this.update_in(cx, |this, window, cx| match update {
                     Ok(doc) => {
-                        let Mode::Reader(Projection::Events { completed, .. }) = &mut this.mode
+                        let Mode::Reader(Projection::Events {
+                            completed,
+                            composer,
+                            ..
+                        }) = &mut this.mode
                         else {
                             return;
                         };
                         *completed = !doc.readonly;
                         this.reader.document(doc.blocks, doc.sections);
                         if initial {
+                            // Never move the editor under the user's caret on a live update.
+                            if adapter {
+                                *composer = doc.composer;
+                                if this.event_draft() == Some(true) {
+                                    this.configure_draft(true, window, cx);
+                                }
+                            }
                             this.event_hint(cx);
                             initial = false;
                         }
@@ -95,12 +113,13 @@ impl Client {
                 _task: task,
                 target,
                 completed: false,
+                composer: None,
             }),
             window,
             cx,
         );
         if self.event_draft() == Some(true) {
-            self.reader.local_draft(true, window, cx);
+            self.configure_draft(true, window, cx);
         }
         self.status("Opening local event log…", cx);
     }

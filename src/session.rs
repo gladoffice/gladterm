@@ -24,11 +24,11 @@ use tokio::{
 fn open(
     size: Size,
     argv: &[String],
-    events: Option<&tempfile::TempDir>,
+    events: Option<&Events>,
 ) -> io::Result<(AsyncFd<File>, Child)> {
     let mut cmd = crate::startup::command(argv)?;
-    if let Some(dir) = events {
-        cmd.env("GLADTERM_EVENT_DIR", dir.path());
+    if let Some(events) = events {
+        cmd.env("GLADTERM_EVENT_DIR", events.dir.path());
     }
     let rustix_openpty::Pty { controller, user } = openpty(None, Some(&size.winsize()))?;
     fs::fcntl_setfl(&controller, fs::OFlags::NONBLOCK)?;
@@ -75,9 +75,14 @@ pub struct Foreground {
     program: String,
 }
 
+pub struct Events {
+    pub dir: tempfile::TempDir,
+    pub reader: String,
+}
+
 pub struct Session {
     pub pid: u32,
-    pub events: Option<tempfile::TempDir>,
+    pub events: Option<Events>,
     controller: RefCell<Weak<()>>,
     master: Weak<AsyncFd<File>>,
     screen: RefCell<Box<dyn Screen>>,
@@ -97,12 +102,12 @@ impl Session {
         size: Size,
         argv: Vec<String>,
         engine: Engine,
-        directory: Option<&Path>,
+        feed: Option<(&Path, String)>,
     ) -> io::Result<Rc<Self>> {
         let (screen, replies) = engine.open(size.check()?)?;
         // The log belongs to this PTY, including while detached. Only the
         // producer knows the adapter protocol. Ordinary shells create no files.
-        let events = if let Some(directory) = directory {
+        let events = if let Some((directory, reader)) = feed {
             let dir = tempfile::Builder::new()
                 .prefix("events-")
                 .rand_bytes(16)
@@ -113,7 +118,7 @@ impl Session {
                 .create_new(true)
                 .mode(0o600)
                 .open(dir.path().join("events.jsonl"))?;
-            Some(dir)
+            Some(Events { dir, reader })
         } else {
             None
         };

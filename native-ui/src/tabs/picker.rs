@@ -25,6 +25,8 @@ impl Picker {
             Ok(files) => (files, None),
             Err(e) => (vec![], Some(format!("{e:#}"))),
         };
+        // A launch adapter needs the log of its own PTY, never the active grid.
+        files.retain(|(kind, _)| *kind != Kind::Adapter);
         files.insert(0, (Kind::Builtin, "builtin".into()));
         files.insert(1, (Kind::Auto, "auto".into()));
         if event_label.is_some() {

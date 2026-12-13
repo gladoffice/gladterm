@@ -35,8 +35,7 @@ enum Request {
         argv: Vec<String>,
         cols: u16,
         rows: u16,
-        #[serde(default)]
-        events: bool,
+        events: Option<String>,
     },
     List,
     Watch,
@@ -129,8 +128,10 @@ impl Server {
                 session.control(&owner, |_| Ok(()))?;
                 *client = Some(owner);
                 let mut reply = json!({"ok":true,"instance":self.instance});
-                if let Some(dir) = &session.events {
-                    reply["events"] = json!(dir.path().file_name().unwrap().to_str().unwrap());
+                if let Some(events) = &session.events {
+                    reply["events"] =
+                        json!(events.dir.path().file_name().unwrap().to_str().unwrap());
+                    reply["reader"] = json!(events.reader);
                 }
                 return Ok(serde_json::to_vec(&reply)?);
             }
@@ -151,7 +152,7 @@ impl Server {
                     Size(cols, rows),
                     argv,
                     self.engine,
-                    events.then_some(&self.directory),
+                    events.map(|reader| (self.directory.as_path(), reader)),
                 )?;
                 #[cfg(all(target_os = "linux", target_env = "gnu"))]
                 if let Some(trim) = self.idle_trim.take() {

@@ -1,6 +1,6 @@
 # 在终端里阅读应用事件
 
-平时从 Shell 运行原版程序，按 F6 查看当前画面和本地草稿。想读实时事件，可以通过 GladTerm 启动 Codex 或 Claude Code，也可以自行绑定事件文件。两种视图共用当前标签的草稿。程序识别本身不读取事件文件。
+平时从 Shell 运行原版程序，按 F6 查看当前画面和本地草稿。想读实时事件，可以通过 GladTerm 启动 Codex、Claude Code 或[自己的 Lua 适配器](worker.md#编写启动适配器)，也可以自行绑定事件文件。两种视图共用当前标签的草稿。程序识别本身不读取事件文件。
 
 ## 一键启动 Codex
 
@@ -72,7 +72,7 @@ sid=$(./gladterm claude --cd ~/项目 --detach)
 | Codex | `gladterm codex` 自动绑定，或手动指定[实验观察端](../research/codex-live/observe.js)启用正文的 JSONL | 原版 TUI 与观察端共用 app-server，本地真实问答、复制、重载、引用和原屏复核 |
 | Claude Code | `gladterm claude` 自动绑定，或手动指定[实验监听端](../research/claude-live/listen.py)的文件 | 原版离线 [SessionStart](images/native-events-claude.png)。对话增量、空末批和权限提示用测试数据验证 |
 | ACP | 每行一条 JSON-RPC `session/update` 通知 | 独立实验客户端完成真实本地问答，GPUI [回放文本通知](images/native-events-acp.png)。没有接管已有 CLI |
-| 自定义 | 每行一个自己的 JSON 对象，另传 `--plugin FILE` | [Lua 任务卡](../plugins/tasks.lua) 实时更新，切换标签无串读。Rust 进程接口见 [Request::Events](../native-ui/plugin-api/src/lib.rs) |
+| 自定义 | `gladterm run NAME` 自动绑定，或每行一个 JSON 对象并传 `--events FILE --plugin FILE` | [Lua 任务卡](../plugins/tasks.lua) 实时更新，切换标签无串读。Rust 进程接口见 [Request::Events](../native-ui/plugin-api/src/lib.rs) |
 
 | 原版 Codex CLI 0.177.4 | 同一 PTY 的 GPUI Reader |
 |---|---|

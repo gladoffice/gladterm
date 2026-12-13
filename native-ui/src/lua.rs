@@ -2,115 +2,31 @@
 //! For trusted scripts only. Hooks cannot interrupt a running C function.
 use super::{Block, DraftAction, MAX_ACTIONS, Reply, Request, Screen};
 use gladterm_plugin::{Composer, Section, SectionKind};
-use mlua::{
-    Error, Function, HookTriggers, Lua, LuaSerdeExt, Result, StdLib, Table, Value, VmState,
-    chunk::ChunkMode,
-};
-use std::{
-    cell::Cell,
-    fs::File,
-    io::Read,
-    os::unix::fs::OpenOptionsExt,
-    rc::Rc,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
-    time::{Duration, Instant},
-};
+use mlua::{Error, LuaSerdeExt, Result, Table, Value};
+use std::sync::{Arc, atomic::AtomicBool};
+#[path = "../../shared/lua_script.rs"]
+mod script;
 
-pub(super) struct Plugin {
-    lua: Lua,
-    handle: Function,
-    budget: Rc<Cell<(u32, Instant)>>,
-}
-
-fn budget() -> (u32, Instant) {
-    (2_000, Instant::now() + Duration::from_millis(100))
-}
+pub(super) struct Plugin(script::Script);
 
 impl Plugin {
     pub fn load(path: &str, stopped: Arc<AtomicBool>) -> Result<Self> {
-        let file = File::options()
-            .read(true)
-            .custom_flags(libc::O_NONBLOCK)
-            .open(path)?;
-        if !file.metadata()?.is_file() {
-            return Err(Error::runtime("Choose a regular Lua script"));
-        }
-        let mut source = String::new();
-        file.take(262145).read_to_string(&mut source)?;
-        if source.len() > 262144 {
-            return Err(Error::runtime("Shorten this Lua script to 256 KiB"));
-        }
-        let lua = Lua::new_with(
-            StdLib::STRING | StdLib::TABLE | StdLib::MATH | StdLib::UTF8,
-            Default::default(),
-        )?;
-        lua.set_memory_limit(8 << 20)?;
-        // No pcall/xpcall, coroutines or metatables that could swallow hook
-        // errors or execute code during teardown. Avoid unmetered Lua patterns.
-        lua.load(
-            r#"
-            local find = string.find
-            string.find = function(s, sub, start) return find(s, sub, start, true) end
-            string.match, string.gmatch, string.gsub, string.dump, table.move = nil
-        "#,
-        )
-        .exec()?;
-        let env = lua.create_table()?;
-        let globals = lua.globals();
-        for name in [
-            "assert", "error", "ipairs", "next", "pairs", "select", "tonumber", "tostring", "type",
-            "math", "string", "table", "utf8",
-        ] {
-            env.raw_set(name, globals.raw_get::<Value>(name)?)?;
-        }
-        let remaining = Rc::new(Cell::new(budget()));
-        let checks = remaining.clone();
-        lua.set_hook(
-            HookTriggers::new().every_nth_instruction(1_000),
-            move |_, _| {
-                let (n, deadline) = checks.get();
-                if stopped.load(Ordering::Relaxed) {
-                    return Err(Error::runtime("Reader closed"));
-                }
-                if n <= 1 || Instant::now() >= deadline {
-                    return Err(Error::runtime(
-                        "Lua execution limit reached. Simplify the script.",
-                    ));
-                }
-                checks.set((n - 1, deadline));
-                Ok(VmState::Continue)
-            },
-        )?;
-        lua.load(source)
-            .set_mode(ChunkMode::Text)
-            .set_name(path)
-            .set_environment(env.clone())
-            .exec()?;
-        let handle = env.raw_get("handle")?;
-        Ok(Self {
-            lua,
-            handle,
-            budget: remaining,
-        })
+        script::Script::load(path, "handle", stopped).map(Self)
     }
 
     pub fn project(&self, request: Request) -> Result<Reply> {
-        self.budget.set(budget());
-        let event = self.lua.create_table_with_capacity(0, 2)?;
+        let event = self.0.lua.create_table_with_capacity(0, 2)?;
         match request {
             Request::Screen { lines } => {
                 event.raw_set("kind", "screen")?;
-                event.raw_set("lines", self.lua.create_sequence_from(lines)?)?;
-                screen(self.handle.call(event)?)
+                event.raw_set("lines", self.0.lua.create_sequence_from(lines)?)?;
+                screen(self.0.call(event)?)
             }
             Request::Events { initial, records } => {
                 event.raw_set("kind", "events")?;
                 event.raw_set("initial", initial)?;
-                event.raw_set("records", self.lua.to_value(&records)?)?;
-                screen(self.handle.call(event)?)
+                event.raw_set("records", self.0.lua.to_value(&records)?)?;
+                screen(self.0.call(event)?)
             }
             Request::Draft { text, action } => {
                 event.raw_set("kind", "draft")?;
@@ -118,7 +34,7 @@ impl Plugin {
                 if let Some(action) = action {
                     event.raw_set("action", action)?;
                 }
-                let result = self.handle.call::<Table>(event)?;
+                let result = self.0.call(event)?;
                 Ok(Reply::Draft {
                     text: result.raw_get("text")?,
                 })

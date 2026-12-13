@@ -1,9 +1,9 @@
 //! Local Reader files. Discovery never loads code, starts a process or reads the PTY.
 use anyhow::{Context, Result, bail, ensure};
 use std::{
-    env, fs, io,
+    fs, io,
     os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt},
-    path::{Path, PathBuf},
+    path::Path,
 };
 use tempfile::NamedTempFile;
 
@@ -22,18 +22,10 @@ impl Default for Selection {
     }
 }
 
-fn directory() -> Result<PathBuf> {
-    let dir = env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .or_else(|| {
-            env::home_dir()
-                .filter(|p| p.is_absolute())
-                .map(|p| p.join(".config"))
-        })
-        .context("Set XDG_CONFIG_HOME to an absolute path.")?;
-    Ok(dir.join("gladterm/plugins"))
-}
+#[path = "../../shared/plugin_paths.rs"]
+mod paths;
+pub use paths::adapter;
+use paths::directory;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
@@ -42,6 +34,7 @@ pub enum Kind {
     Events,
     Lua,
     Program,
+    Adapter,
     Rules,
 }
 impl Kind {
@@ -52,6 +45,7 @@ impl Kind {
             Self::Events => "Events",
             Self::Lua => "Lua",
             Self::Program => "Process",
+            Self::Adapter => "Adapter",
             Self::Rules => "Rules",
         }
     }
@@ -59,12 +53,11 @@ impl Kind {
 
 // One file per install. Never interpret an unknown script suffix as a program.
 fn kind(name: &str) -> Option<Kind> {
-    if !name.starts_with(|c: char| c.is_ascii_alphanumeric())
-        || !name
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
-    {
+    if !paths::valid_name(name) {
         return None;
+    }
+    if name.ends_with(".adapter.lua") {
+        return Some(Kind::Adapter);
     }
     match Path::new(name).extension() {
         Some(s) if s == "lua" => Some(Kind::Lua),
@@ -164,7 +157,12 @@ fn install(path: &str, native: bool) -> Result<()> {
     tmp.persist_noclobber(&dest).map_err(|e| e.error).with_context(|| format!(
         "Cannot install at {}. To replace an existing copy, remove it with ./gladterm plugin remove {name} first.",dest.display()
     ))?;
-    if let Some(program) = name.strip_suffix(".auto.lua") {
+    if let Some(adapter) = name.strip_suffix(".adapter.lua") {
+        println!(
+            "Installed {}. Run ./gladterm run {adapter} only if you trust its launch command.",
+            dest.display()
+        );
+    } else if let Some(program) = name.strip_suffix(".auto.lua") {
         println!(
             "Installed {}. Auto will use it for {program} when you open Reader.",
             dest.display()

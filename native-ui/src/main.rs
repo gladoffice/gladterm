@@ -43,6 +43,7 @@ enum Projection {
         _task: Task<()>,
         target: Option<Foreground>,
         completed: bool,
+        composer: Option<gladterm_plugin::Composer>,
     },
 }
 

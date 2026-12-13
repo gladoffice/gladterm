@@ -223,7 +223,7 @@ impl Reader {
     }
 
     // Events update the document only. The host owns the local editor and
-    // never imports actions, shortcuts or editor settings from the log adapter.
+    // never imports actions or shortcuts from the log adapter.
     pub fn document(&mut self, blocks: Vec<Block>, sections: Vec<Section>) {
         if blocks != self.blocks || sections != self.layout.sections {
             let layout = self.layout.project(&self.blocks, &blocks, sections);
@@ -239,18 +239,26 @@ impl Reader {
         }
     }
 
-    pub fn local_draft(&mut self, open: bool, window: &mut Window, cx: &mut Context<Client>) {
+    pub fn local_draft(
+        &mut self,
+        open: bool,
+        layout: Option<Composer>,
+        window: &mut Window,
+        cx: &mut Context<Client>,
+    ) {
         let mode = if open {
             EditorMode::Local
         } else {
             EditorMode::Hidden
         };
-        let composer = open.then(|| Composer {
-            label: "Local reply".into(),
-            placeholder: "Quote a card or write a reply. Enter adds a line.".into(),
-            rows: 5,
-            monospace: false,
-            side: true,
+        let composer = open.then(|| {
+            layout.unwrap_or_else(|| Composer {
+                label: "Local reply".into(),
+                placeholder: "Quote a card or write a reply. Enter adds a line.".into(),
+                rows: 5,
+                monospace: false,
+                side: true,
+            })
         });
         self.configure(mode, composer, window, cx);
     }

@@ -42,6 +42,8 @@ ln -s /usr/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0 native-ui/target/lib/libxk
 
 **应用事件**　在 Linux 上运行 [`./gladterm codex`](../docs/agents.md#一键启动-codex) 或 [`./gladterm claude`](../docs/agents.md#一键启动-claude-code)。都可以加 `--cd ~/项目` 选择目录。原版程序由后台环境启动。本地控制窗口自动选中 Session events，按 F6 阅读。回复会明文暂存到会话关闭为止。Claude Code 的草稿只支持复制，请在原屏自行粘贴。
 
+**用户启动适配器**　用 `./gladterm plugin install plugins/status.adapter.lua` 安装可信的 Bash 示例，运行 `./gladterm run status`。按 F6 读取当前会话的提示符和命令退出码，Ctrl+Shift+E 打开三行笔记框。从会话列表接回后，F6 仍使用已安装的同名适配器。[开发和卸载](../docs/worker.md#编写启动适配器)
+
 **本地事件**　给 `open` 或 `attach` 加 `--events FILE`，F6 打开事件流。可用 `--rich` 直接打开。点 Draft 或按 Ctrl+Shift+E 展开本地输入区，点 Quote 引用当时的正文。卡片更新不覆盖草稿。Ctrl+Shift+P 在 Session events 和 Rust Lens 间切换。前者跟随本机追加的 JSONL，后者读取终端网格。第三方插件只有通过 `--events FILE --plugin FILE` 显式配对才会收到记录。符合条件的 Codex 可在原屏复核粘贴，其他来源可复制。发送和权限操作留在原屏。[事件来源和实测范围](../docs/agents.md) · [Lua 样例](../docs/worker.md#用-lua-接自己的事件文件)。
 
 **阅读布局**　内置 Reader 可以折叠[代码围栏和统一 Diff](../docs/images/native-code.png)。插件可指定成组的段落，选择普通卡片、带行号的代码块或 Diff，给[每张卡片添加操作](../docs/worker.md#给一张卡片添加操作)，还能设置本地草稿的行数、字体和位置。[试用可侧排的输入区](../docs/worker.md#编排输出和输入区)。调整窗口和折叠卡片都不会向 PTY 发送鼠标事件。F6 返回网格后按实际窗口更新终端尺寸。
@@ -90,6 +92,7 @@ native-ui/tests/run.sh native-ui/tests/editor.py
 ./native-ui/build.sh --example rust_lens
 native-ui/tests/run.sh native-ui/tests/flow.py
 native-ui/tests/run.sh native-ui/tests/events.py
+native-ui/tests/run.sh native-ui/tests/adapters.py
 native-ui/tests/run.sh native-ui/tests/automatic.py
 native-ui/tests/run.sh native-ui/tests/plugins.py
 native-ui/tests/run.sh native-ui/tests/plugins.py --paths

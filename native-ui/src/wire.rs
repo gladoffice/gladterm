@@ -181,7 +181,7 @@ impl Access {
 pub struct Session {
     pub id: u64,
     pub instance: String,
-    pub events: Option<PathBuf>,
+    pub events: Option<(PathBuf, String)>,
     access: Access,
     frame: Frame,
     control: Connection,
@@ -205,6 +205,20 @@ fn local_events(socket: &str, name: &str) -> Option<PathBuf> {
         }
     }
     Some(dir.join("events.jsonl"))
+}
+
+// Only an installed Lua adapter can be selected by name. Never pass a
+// program or a path from the service directly to Worker::start.
+fn local_reader(name: &str) -> Option<String> {
+    if name == "builtin" {
+        return Some(name.to_owned());
+    }
+    let adapter = name.strip_suffix(".adapter.lua")?;
+    crate::plugins::adapter(adapter)
+        .ok()?
+        .into_os_string()
+        .into_string()
+        .ok()
 }
 
 #[derive(Deserialize)]
@@ -367,9 +381,10 @@ impl Session {
         Ok(Self {
             id,
             access,
-            events: response["events"]
-                .as_str()
-                .and_then(|name| local_events(path, name)),
+            events: response["events"].as_str().and_then(|name| {
+                let file = local_events(path, name)?;
+                Some((file, local_reader(response["reader"].as_str()?)?))
+            }),
             instance: instance.to_owned(),
             frame,
             control,
@@ -593,6 +608,25 @@ async fn poll(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_session_cannot_choose_an_arbitrary_local_plugin() {
+        for value in [
+            "/tmp/tool",
+            "tool",
+            "tasks.lua",
+            "../a.adapter.lua",
+            "/tmp/tool.adapter.lua",
+            ".adapter.lua",
+        ] {
+            assert!(local_reader(value).is_none());
+        }
+        assert_eq!(local_reader("builtin").as_deref(), Some("builtin"));
+        assert!(
+            local_reader("build.adapter.lua")
+                .unwrap()
+                .ends_with("/gladterm/plugins/build.adapter.lua")
+        );
+    }
     #[test]
     fn managed_log_stays_next_to_the_private_control_socket() {
         use std::{

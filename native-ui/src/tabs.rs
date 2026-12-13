@@ -266,12 +266,12 @@ impl Client {
         cx: &mut Context<Self>,
     ) -> Self {
         if settings.plugins.plugin == "auto"
-            && let Some(path) = session.events.take()
+            && let Some((path, plugin)) = session.events.take()
         {
             settings.plugins.plugin = "events".into();
             settings.feed = Some(super::feed::Source {
                 path,
-                plugin: "builtin".into(),
+                plugin,
                 draft: false,
             });
         }

@@ -46,6 +46,65 @@ fn memory(before: i64) {
     );
 }
 
+// Compare adjacent ABBA samples inside one VM so that frequency changes
+// between separate benchmark processes don't dominate the difference.
+fn card_cost(lines: &[String], expected: &[Block]) {
+    let script = tempfile::Builder::new().suffix(".lua").tempfile().unwrap();
+    let lua = concat!(
+        include_str!("../../plugins/lens.lua"),
+        r#"
+local base, step = handle, 0
+function handle(e)
+    local result = base(e)
+    if step == 1 or step == 2 then
+        local groups = {}
+        for start = 0, #result.blocks - 4, 4 do
+            groups[#groups + 1] = {
+                id = "part-" .. start, kind = "code", title = "Source",
+                start = start, count = 4,
+                action = {id = "review", label = "Review"}
+            }
+        end
+        result.sections = groups
+    end
+    step = (step + 1) % 4
+    return result
+end
+"#
+    );
+    fs::write(script.path(), lua).unwrap();
+    let (worker, rx) = Worker::start(script.path().to_str().unwrap(), vec![]).unwrap();
+    let mut samples = [vec![], vec![]];
+    let mut delta = vec![];
+    for round in 0..525 {
+        let mut pair = [0i128; 2];
+        for variant in [0, 1, 1, 0] {
+            let start = Instant::now();
+            worker.screen(lines.to_vec()).unwrap();
+            let Reply::Screen(doc) = rx.recv_blocking().unwrap().unwrap() else {
+                panic!()
+            };
+            let elapsed = start.elapsed().as_nanos();
+            assert_eq!(doc.blocks, expected);
+            assert_eq!(doc.sections.len(), 10 * variant);
+            if round >= 25 {
+                samples[variant].push(elapsed);
+                pair[variant] += elapsed as i128;
+            }
+        }
+        if round >= 25 {
+            delta.push((pair[1] - pair[0]) / 2);
+        }
+    }
+    delta.sort_unstable();
+    println!(
+        "plain {} us, 10 cards {} us, paired median delta {:+.1} us",
+        summary(&mut samples[0]),
+        summary(&mut samples[1]),
+        delta[delta.len() / 2] as f64 / 1000.
+    );
+}
+
 fn main() {
     let path = format!(
         "{}/target/rules-{}.json",
@@ -77,6 +136,9 @@ fn main() {
             },
         })
         .collect();
+    if plugin == "--cards" {
+        return card_cost(&lines, &blank);
+    }
     let before = pss("self");
     let mut first = true;
     for n in [0, 1, 4, 16, 64, 16, 4, 1, 0] {

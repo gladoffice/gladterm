@@ -41,6 +41,7 @@ impl Layout {
                 let next = &sections[n];
                 folded[n] = section.kind == next.kind
                     && section.title == next.title
+                    && section.action == next.action
                     && before[section.start..section.start + section.count]
                         == blocks[next.start..next.start + next.count];
             }
@@ -122,6 +123,7 @@ mod tests {
             id: "work".into(),
             title: "Build".into(),
             kind: SectionKind::Card,
+            action: None,
             start,
             count: 1,
         };

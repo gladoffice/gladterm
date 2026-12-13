@@ -3,6 +3,7 @@
 import os
 import shutil
 import signal
+import subprocess as sp
 import sys
 from pathlib import Path
 from time import sleep
@@ -137,6 +138,114 @@ def exercise(api, wid, script):
     )
 
 
+def section_actions(api):
+    folder = Path.home() / ".config/gladterm/plugins"
+    plugin("install", "--native", ROOT / "native-ui/target/release/examples/rust_lens")
+    trigger = Path.home() / "trigger"
+    os.mkfifo(trigger)
+    fd = os.open(trigger, os.O_RDWR | os.O_NONBLOCK)
+
+    def frame():
+        return api.call("poll", id=1, after=0, wait=0)
+
+    try:
+        api.call(
+            "spawn",
+            argv=[
+                "sh",
+                "-ec",
+                r"""cat guide
+(read go < trigger; printf '\nUpdated.\n') &
+exec bash --noprofile --norc -i""",
+            ],
+            cols=100,
+            rows=40,
+        )
+        wait("guide with URLs", lambda: "bracketed" in frame()["modes"])
+        with window(1) as wid:
+            title(wid, "Session 1")
+            choose(wid)
+            x("key", "Down", "space", "Return")
+            wait("Rust plugin", editable)
+            child = rust_process(wid, folder)
+
+            def card_button():
+                img = screen()
+                return next(
+                    (
+                        y + 10
+                        for y in range(90, 330)
+                        if img.getpixel((742, y)) == PURPLE
+                    ),
+                    None,
+                )
+
+            y = wait("URL group", card_button)
+            x("type", "Reading list")
+            for edit in [True, False]:
+                os.kill(child, signal.SIGSTOP)
+                try:
+                    x("mousemove", 742, y, "click", "--delay", 15, 1)
+                    x("mousemove", 1200, 980)
+                    if edit:
+                        x("key", "period")
+                    else:
+                        os.write(fd, b"continue\n")
+                        wait("updated output", lambda: "Updated." in visible(frame()))
+                        sleep(0.08)
+                finally:
+                    os.kill(child, signal.SIGCONT)
+                sleep(0.16)
+                assert copy_draft() == "Reading list."
+                x("key", "Right")
+            before = frame()
+            click(742, y)
+            urls = "\n".join(
+                line.split()[0]
+                for line in (Path.home() / "guide").read_text().splitlines()
+                if line.startswith("https://")
+            )
+            wait("URL list appended", lambda: copy_draft() == "Reading list.\n" + urls)
+            x("key", "Right")
+            assert before == frame()
+            x("key", 72)
+            wait("original terminal", lambda: not reader())
+            command("echo $((7*9))")
+            wait("Bash received new input", lambda: "\n63\n" in visible(frame()))
+        with window(
+            cli=[
+                *CLI,
+                "attach",
+                "--watch",
+                "--rich",
+                "--plugin",
+                folder / "rust_lens",
+                "1",
+            ]
+        ) as wid:
+            title(wid, "Watching 1")
+            wait(
+                "shared link group", lambda: screen().getpixel((32, y)) == (28, 42, 60)
+            )
+            before = frame()
+            assert not card_button()
+            command("blocked")
+            sleep(0.12)
+            assert frame() == before
+            click(878, y)
+            actual = sp.check_output(
+                ["xclip", "-selection", "clipboard", "-o"], timeout=3
+            ).decode()
+            assert actual == "\n".join(
+                (Path.home() / "guide").read_text().splitlines()[2:4]
+            )
+        print(
+            "SDK extracted URLs. Stale results after typing and PTY output were discarded. Watcher copied only."
+        )
+    finally:
+        os.close(fd)
+
+
 def readonly(api):
     with window(
         cli=[
@@ -167,6 +276,8 @@ def main():
         raise RuntimeError("Run via native-ui/tests/run.sh")
     shutil.copy(ROOT / "tests/guide.txt", Path.home() / "guide")
     with serve() as (_, api):
+        if "--cards" in sys.argv:
+            return section_actions(api)
         shell(api)
         if "--readonly" in sys.argv:
             return readonly(api)

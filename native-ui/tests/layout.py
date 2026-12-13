@@ -128,12 +128,18 @@ read go < next"""
     return fd
 
 
-def custom(wid):
+def custom(wid, diff):
     choose(wid)
     x("key", "Down", "space", "Return")
     wait("Lua command cards", lambda: len(headers()) == 3)
     first, second, third = headers()
     capture("layout")
+    click(748, first)
+    wait(
+        "code action on empty draft",
+        lambda: copy_draft() == "Explain how this code works.\n" + CODE,
+    )
+    x("key", "BackSpace")
     click(41, first)
     wait("notes moved up", lambda: len(headers()) == 3 and headers()[1] < second - 60)
     click(270, headers()[1] + 70)
@@ -152,6 +158,10 @@ def custom(wid):
 
     x("windowsize", wid, 1350, 866)
     wait("side editor", lambda: wide().getpixel((1150, 400)) == (16, 21, 30))
+    click(678, third)
+    expected += "\nReview this diff for regressions and missing tests.\n" + diff
+    wait("diff action appended to notes", lambda: copy_draft() == expected)
+    x("key", "Right")
     if os.getenv("GLADTERM_CAPTURE"):
         sleep(0.2)
         wide().save(ROOT / "docs/images/native-split.png")
@@ -199,7 +209,9 @@ def exercise(api, wid, built_in):
     if built_in:
         builtin()
     else:
-        custom(wid)
+        raw = visible(before)
+        diff = raw[raw.index("diff --git") : raw.index("\n$", raw.index("diff --git"))]
+        custom(wid, diff)
     assert frame() == before
     x("key", 72)
     wait("original grid", lambda: not reader())

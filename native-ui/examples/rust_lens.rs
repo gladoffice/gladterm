@@ -1,10 +1,45 @@
 //! A standalone plugin. Its only direct dependency is gladterm-plugin.
-use gladterm_plugin::{Block, Composer, DraftAction, Reply, Request, Screen, serve};
+use gladterm_plugin::{
+    Block, Composer, DraftAction, Reply, Request, Screen, Section, SectionKind, serve,
+};
+
+fn url(line: &str) -> Option<(usize, &str)> {
+    let at = line.find("https://")?;
+    Some((at, line[at..].split_whitespace().next()?))
+}
+
+fn link_groups(blocks: &[Block]) -> Vec<Section> {
+    let mut groups = Vec::new();
+    let mut start = 0;
+    for run in blocks.chunk_by(|a, b| a.links.is_empty() == b.links.is_empty()) {
+        if run.len() >= 2 && !run[0].links.is_empty() {
+            groups.push(Section {
+                id: format!("links-{}", groups.len()),
+                kind: SectionKind::Card,
+                title: "Links".into(),
+                start,
+                count: run.len(),
+                action: Some(DraftAction {
+                    id: "urls".into(),
+                    label: "Extract URLs".into(),
+                }),
+            });
+        }
+        start += run.len();
+    }
+    groups
+}
 
 fn handle(request: Request) -> Result<Reply, String> {
     match request {
         Request::Draft { text, action } => {
             let text = match action.as_deref() {
+                Some("urls") => text
+                    .lines()
+                    .filter_map(url)
+                    .map(|(_, value)| value)
+                    .collect::<Vec<_>>()
+                    .join("\n"),
                 Some("upper") => text.to_uppercase(),
                 Some("lower") => text.to_lowercase(),
                 None => text
@@ -28,8 +63,7 @@ fn handle(request: Request) -> Result<Reply, String> {
                     "body"
                 };
                 let mut links = vec![];
-                if let Some(at) = text.find("https://") {
-                    let url = text[at..].split_whitespace().next().unwrap();
+                if let Some((at, url)) = url(&text) {
                     let start = text[..at].chars().count();
                     links.push((start, start + url.chars().count()));
                 }
@@ -40,6 +74,7 @@ fn handle(request: Request) -> Result<Reply, String> {
                 });
             }
             Ok(Reply::Screen(Screen {
+                sections: link_groups(&blocks),
                 blocks,
                 composer: Some(Composer {
                     label: "Text tools".into(),

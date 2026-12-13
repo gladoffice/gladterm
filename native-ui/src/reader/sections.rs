@@ -74,50 +74,76 @@ impl Reader {
             .when(folded, |s| s.rounded_b_md())
             .child(toggle);
         if !folded {
-            for label in ["Copy", "Quote"] {
-                let quote = label == "Quote";
-                if quote && self.readonly {
-                    continue;
+            let button = |id: &'static str| {
+                div()
+                    .id(id)
+                    .px_2()
+                    .py_1()
+                    .rounded_md()
+                    .flex_none()
+                    .text_size(px(13.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(0xb9d8fa))
+                    .bg(rgb(0x294059))
+                    .hover(|s| s.bg(rgb(0x355372)))
+                    .cursor_pointer()
+                    .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+            };
+            let source = self.layout.clone();
+            let body = move |reader: &Reader| {
+                if !Rc::ptr_eq(&source, &reader.layout) {
+                    return None;
                 }
-                let source = self.layout.clone();
+                let s = &source.sections[index];
+                Some(
+                    reader.blocks[s.start..s.start + s.count]
+                        .iter()
+                        .map(|block| block.text.as_str())
+                        .collect::<Vec<_>>()
+                        .join("\n"),
+                )
+            };
+            if !self.readonly
+                && let Some(action) = &section.action
+            {
+                let body = body.clone();
+                let id = action.id.clone();
                 bar = bar.child(
-                    div()
-                        .id(label)
-                        .child(label)
-                        .px_2()
-                        .py_1()
-                        .rounded_md()
-                        .flex_none()
-                        .text_size(px(13.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(0xb9d8fa))
-                        .bg(rgb(0x294059))
-                        .hover(|s| s.bg(rgb(0x355372)))
-                        .cursor_pointer()
-                        .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                    button("custom")
+                        .child(action.label.clone())
+                        .max_w(px(144.))
+                        .truncate()
+                        .text_color(rgb(0xd6c6ff))
+                        .bg(rgb(0x302b49))
+                        .hover(|s| s.bg(rgb(0x443765)))
                         .on_click(cx.listener(move |client, _, w, cx| {
-                            if !Rc::ptr_eq(&source, &client.reader.layout) {
-                                return;
-                            }
-                            let s = &source.sections[index];
-                            let text = client.reader.blocks[s.start..s.start + s.count]
-                                .iter()
-                                .map(|block| block.text.as_str())
-                                .collect::<Vec<_>>()
-                                .join("\n");
-                            if quote {
-                                let message = match client.reader.insert_quote(&text, w, cx) {
-                                    Ok(()) => "Section quoted in the local draft.",
-                                    Err(e) => e,
-                                };
-                                client.status(message, cx);
-                            } else {
-                                cx.write_to_clipboard(ClipboardItem::new_string(text));
-                                client
-                                    .status("Copied section without controls or line numbers.", cx);
+                            if let Some(text) = body(&client.reader) {
+                                client.section_action(id.clone(), text, w, cx);
                             }
                         })),
                 );
+            }
+            let copy = body.clone();
+            bar = bar.child(button("copy").child("Copy").on_click(cx.listener(
+                move |client, _, _, cx| {
+                    if let Some(text) = copy(&client.reader) {
+                        cx.write_to_clipboard(ClipboardItem::new_string(text));
+                        client.status("Copied section without controls or line numbers.", cx);
+                    }
+                },
+            )));
+            if !self.readonly {
+                bar = bar.child(button("quote").child("Quote").on_click(cx.listener(
+                    move |client, _, w, cx| {
+                        if let Some(text) = body(&client.reader) {
+                            let message = match client.reader.insert_quote(&text, w, cx) {
+                                Ok(()) => "Section quoted in the local draft.",
+                                Err(e) => e,
+                            };
+                            client.status(message, cx);
+                        }
+                    },
+                )));
             }
         }
         div().pt_2().child(bar).into_any()

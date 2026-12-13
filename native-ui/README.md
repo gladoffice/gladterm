@@ -38,7 +38,7 @@ ln -s /usr/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0 native-ui/target/lib/libxk
 
 **插件**　Ctrl+Shift+P 在当前标签切换 Reader、叠加规则或停用插件。停用后 F6 交给前台应用。安装示例用 `./gladterm plugin install plugins/review.lua`，选中后点 Apply。草稿上的 [Alt+1 到 Alt+3](../docs/images/native-actions.png) 由脚本定义。[开发接口和使用方法](../docs/worker.md)。
 
-**阅读布局**　内置 Reader 可以折叠[代码围栏和统一 Diff](../docs/images/native-code.png)。插件可指定成组的段落，选择普通卡片、带行号的代码块或 Diff，还能设置本地草稿的行数、字体和位置。[试用可侧排的输入区](../docs/worker.md#编排输出和输入区)。调整窗口和折叠卡片都不会向 PTY 发送鼠标事件。F6 返回网格后按实际窗口更新终端尺寸。
+**阅读布局**　内置 Reader 可以折叠[代码围栏和统一 Diff](../docs/images/native-code.png)。插件可指定成组的段落，选择普通卡片、带行号的代码块或 Diff，给[每张卡片添加操作](../docs/worker.md#给一张卡片添加操作)，还能设置本地草稿的行数、字体和位置。[试用可侧排的输入区](../docs/worker.md#编排输出和输入区)。调整窗口和折叠卡片都不会向 PTY 发送鼠标事件。F6 返回网格后按实际窗口更新终端尺寸。
 
 **网格操作**　单击取消选择，拖选后用 Ctrl+Shift+C 或 Ctrl+Insert 复制。双击按空白和标点选择，保留路径、URL 和组合字符。三击选择可见的逻辑行，跨越自动折行。应用接管鼠标时按住 Shift 选择。选中行的内容、样式或折行变化，或滚动和调整行列数时，选区失效。
 
@@ -88,6 +88,7 @@ native-ui/tests/run.sh native-ui/tests/plugins.py --paths
 native-ui/tests/run.sh native-ui/tests/actions.py
 native-ui/tests/run.sh native-ui/tests/actions.py --readonly
 native-ui/tests/run.sh native-ui/tests/actions.py --faults
+native-ui/tests/run.sh native-ui/tests/actions.py --cards
 native-ui/tests/run.sh native-ui/tests/layout.py --builtin
 native-ui/tests/run.sh native-ui/tests/layout.py --redraw
 native-ui/tests/run.sh native-ui/tests/layout.py

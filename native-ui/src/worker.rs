@@ -52,6 +52,17 @@ fn caption(text: &str, max: usize) -> bool {
         })
 }
 
+fn valid_action(action: &DraftAction) -> bool {
+    let label = &action.label;
+    valid_id(&action.id)
+        && !label.is_empty()
+        && label.trim() == label
+        && label.chars().count() <= 18
+        && label
+            .chars()
+            .all(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_'))
+}
+
 fn validate_layout(screen: &Screen) -> Result<(), String> {
     if let Some(editor) = &screen.composer
         && (!(1..=8).contains(&editor.rows)
@@ -75,6 +86,13 @@ fn validate_layout(screen: &Screen) -> Result<(), String> {
         if !valid_id(&section.id) || !ids.insert(&section.id) || !caption(&section.title, 120) {
             return Err("Give every section a unique ID and a short title".into());
         }
+        if let Some(action) = &section.action
+            && (!valid_action(action)
+                || action.label.eq_ignore_ascii_case("copy")
+                || action.label.eq_ignore_ascii_case("quote"))
+        {
+            return Err("Use a short section action name distinct from Copy and Quote".into());
+        }
         end = section.start + section.count;
     }
     Ok(())
@@ -93,17 +111,11 @@ fn validate(screen: bool, result: &Reply) -> Result<(), String> {
             if actions.len() > MAX_ACTIONS {
                 return Err("Return at most three local draft actions".into());
             }
-            for (i, DraftAction { id, label }) in actions.iter().enumerate() {
-                if !valid_id(id)
+            for (i, action) in actions.iter().enumerate() {
+                if !valid_action(action)
                     || actions[..i]
                         .iter()
-                        .any(|a| a.id == *id || a.label == *label)
-                    || label.trim().is_empty()
-                    || label.trim() != label
-                    || label.chars().count() > 18
-                    || label
-                        .chars()
-                        .any(|c| !c.is_alphanumeric() && !matches!(c, ' ' | '-' | '_'))
+                        .any(|a| a.id == action.id || a.label == action.label)
                 {
                     return Err("Use unique action IDs and short, distinct button names".into());
                 }
@@ -397,6 +409,7 @@ mod tests {
             id: id.into(),
             title: "Output".into(),
             kind: SectionKind::Code,
+            action: None,
             start,
             count,
         };
@@ -424,6 +437,18 @@ mod tests {
             assert!(validate_layout(&doc).is_err());
         }
         doc.sections[1] = group("b", 1, 1);
+        for (label, valid) in [
+            ("Copy", false),
+            ("quote", false),
+            ("Read\n", false),
+            ("提取网址", true),
+        ] {
+            doc.sections[1].action = Some(DraftAction {
+                id: "urls".into(),
+                label: label.into(),
+            });
+            assert_eq!(validate_layout(&doc).is_ok(), valid);
+        }
         doc.sections[1].title = "bold\u{202e}abc".into();
         assert!(validate_layout(&doc).is_err());
     }

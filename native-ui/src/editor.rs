@@ -171,6 +171,16 @@ impl Draft {
         self.changed(cx);
     }
 
+    pub fn append(&mut self, text: &str, cx: &mut Context<Self>) {
+        if !self.buffer.text.is_empty() && !self.buffer.text.ends_with('\n') {
+            self.buffer.text.push('\n');
+        }
+        self.buffer.text.push_str(text);
+        let end = self.buffer.text.len();
+        self.buffer.set_selection(end..end);
+        self.changed(cx);
+    }
+
     pub fn set_text(&mut self, text: String, cx: &mut Context<Self>) {
         let end = text.len();
         self.buffer.text = text;

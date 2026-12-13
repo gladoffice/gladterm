@@ -278,16 +278,14 @@ impl Reader {
         (self.readonly && !text.is_empty()).then_some(text)
     }
 
-    pub fn draft(&self, cx: &App) -> Result<String, &'static str> {
+    pub fn editable_text<'a>(&self, cx: &'a App) -> Result<&'a str, &'static str> {
         let text = self.editor.read(cx).text();
         if self.readonly {
             Err("Use Terminal to interact with this screen.")
         } else if self.composing(cx) {
             Err("Finish composing or press Escape first.")
-        } else if text.is_empty() {
-            Err("Type a draft first.")
         } else {
-            Ok(text.to_owned())
+            Ok(text)
         }
     }
 
@@ -299,6 +297,14 @@ impl Reader {
             draft.set_text(text, cx);
             true
         })
+    }
+
+    pub fn append(&self, text: &str, window: &mut Window, cx: &mut App) {
+        self.editor.update(cx, |draft, cx| {
+            draft.append(text, cx);
+            window.focus(&draft.focus, cx);
+            window.notify_text_input_changed(&draft.focus);
+        });
     }
 
     fn selection_text(&self) -> String {

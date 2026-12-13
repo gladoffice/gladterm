@@ -16,7 +16,7 @@ Linux 上的 Rust + GPUI 终端。一个窗口可以打开多个真实 PTY。按
 
 **Ctrl+Shift+P** 打开[插件面板](docs/images/native-plugins.png)。用 `./gladterm plugin install plugins/lens.lua` 安装本地脚本，选中脚本后点 Apply。还可以叠加 JSON 规则，或点 Disable 把 F6 交还给当前应用。[安装、切换和卸载](docs/worker.md#管理当前标签的插件)。
 
-**折叠输出，引用整块**　在原屏显示带代码围栏的 Markdown 或统一格式的 Git Diff，按 **F6**。点[代码块或 Diff 标题](docs/images/native-code.png)折叠正文，Copy 复制整块，Quote 将正文引用到草稿。用 [commands.lua](plugins/commands.lua) 还可以按命令分组，在[宽窗口](docs/images/native-split.png)把草稿移到右侧。[试用步骤和插件接口](docs/worker.md#编排输出和输入区)
+**折叠输出，引用整块**　在原屏显示带代码围栏的 Markdown 或统一格式的 Git Diff，按 **F6**。点[代码块或 Diff 标题](docs/images/native-code.png)折叠正文，Copy 复制整块，Quote 将正文引用到草稿。用 [commands.lua](plugins/commands.lua) 还可以按命令分组，在[宽窗口](docs/images/native-split.png)把草稿移到右侧。点击 Review diff 会把审查问题和变更内容一起追加到草稿。[试用步骤和插件接口](docs/worker.md#编排输出和输入区)
 
 **自定义草稿操作**　安装 [review.lua](plugins/review.lua) 后，选中它并点 Apply。输入一段文字，用 **Alt+1** 加上审查请求，**Alt+3** 移除前缀。[实际界面](docs/images/native-actions.png) · [Rust 插件接口](native-ui/plugin-api/src/lib.rs) · [开发说明](docs/worker.md#添加草稿操作)
 

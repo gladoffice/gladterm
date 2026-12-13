@@ -10,7 +10,8 @@ use std::io::{self, BufRead, Write};
 pub enum Request {
     /// Visible logical lines after terminal parsing and soft-wrap joining.
     Screen { lines: Vec<String> },
-    /// A user clicked Transform (None) or a plugin-defined draft action.
+    /// Transform is None. A named action transforms the current draft or, for
+    /// a section button, just that section's body without reading the draft.
     Draft {
         text: String,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -54,6 +55,9 @@ pub struct Section {
     /// Zero-based index in Screen::blocks, independent of PTY coordinates.
     pub start: usize,
     pub count: usize,
+    /// Optional local action. The host appends its result to the draft.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action: Option<DraftAction>,
 }
 
 /// The application owns the editor buffer, IME, clipboard and paste confirmation.

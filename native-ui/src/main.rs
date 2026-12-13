@@ -30,6 +30,7 @@ const COMPOSING: &str = "Finish composing or press Escape first.";
 enum Pending {
     Screen(u64),
     Draft(String),
+    Section { seq: u64, before: String },
 }
 
 struct Extension {
@@ -349,19 +350,70 @@ impl Client {
                     self.status("Draft changed. Transform again to apply.", cx);
                 }
             }
+            (Some(Pending::Section { seq, before }), Reply::Draft { text }) => {
+                if self.frame.seq != seq
+                    || self.handoff.is_some()
+                    || self.reader.editable_text(cx) != Ok(before.as_str())
+                {
+                    self.status(
+                        "Screen or draft changed. Click the section action again.",
+                        cx,
+                    );
+                } else if text.is_empty() {
+                    self.status(
+                        "The plugin returned no text. Check the section or plugin.",
+                        cx,
+                    );
+                } else {
+                    self.reader.append(&text, window, cx);
+                    self.status("Added to the local draft. Review before pasting.", cx);
+                }
+            }
             _ => return Err("Unexpected plugin response. Check the plugin.".to_owned()),
         }
         self.project()
     }
 
-    fn draft(&mut self, cx: &App) -> Result<(&mut Extension, u64, String), &'static str> {
+    fn editor<'a>(&mut self, cx: &'a App) -> Result<(&mut Extension, u64, &'a str), &'static str> {
         if let Mode::Reader(ext) = &mut self.mode
             && ext.pending.is_none()
             && ext.rendered == Some(self.frame.seq)
         {
-            Ok((ext, self.frame.seq, self.reader.draft(cx)?))
+            Ok((ext, self.frame.seq, self.reader.editable_text(cx)?))
         } else {
             Err("Wait for a stable screen and review it.")
+        }
+    }
+
+    fn draft(&mut self, cx: &App) -> Result<(&mut Extension, u64, String), &'static str> {
+        let (ext, seq, text) = self.editor(cx)?;
+        if text.is_empty() {
+            return Err("Type a draft first.");
+        }
+        Ok((ext, seq, text.to_owned()))
+    }
+
+    fn section_action(
+        &mut self,
+        id: String,
+        body: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.handoff.is_some() {
+            return self.status("Finish switching views before using a section action.", cx);
+        }
+        match self.editor(cx) {
+            Ok((ext, seq, before)) => match ext.worker.draft(body, Some(id)) {
+                Ok(()) => {
+                    ext.pending = Some(Pending::Section {
+                        seq,
+                        before: before.into(),
+                    })
+                }
+                Err(e) => self.pause(&e, window, cx),
+            },
+            Err(e) => self.status(e, cx),
         }
     }
 

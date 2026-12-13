@@ -164,16 +164,7 @@ fn screen(reply: Table) -> Result<Reply> {
             return Err(Error::runtime("Return at most three local draft actions"));
         }
         for i in 1..=buttons.raw_len() {
-            let button: Table = buttons.raw_get(i)?;
-            let id: mlua::LuaString = button.raw_get("id")?;
-            let label: mlua::LuaString = button.raw_get("label")?;
-            if id.as_bytes().len() > 32 || label.as_bytes().len() > 72 {
-                return Err(Error::runtime("Shorten action identifiers and labels"));
-            }
-            actions.push(DraftAction {
-                id: id.to_str()?.to_owned(),
-                label: label.to_str()?.to_owned(),
-            });
+            actions.push(action(buttons.raw_get(i)?)?);
         }
     }
     let mut sections = Vec::new();
@@ -197,6 +188,10 @@ fn screen(reply: Table) -> Result<Reply> {
                 kind,
                 start: group.raw_get("start")?,
                 count: group.raw_get("count")?,
+                action: group
+                    .raw_get::<Option<Table>>("action")?
+                    .map(action)
+                    .transpose()?,
             });
         }
     }
@@ -223,6 +218,13 @@ fn screen(reply: Table) -> Result<Reply> {
         sections,
         composer,
     }))
+}
+
+fn action(button: Table) -> Result<DraftAction> {
+    Ok(DraftAction {
+        id: field(&button, "id", 32)?,
+        label: field(&button, "label", 72)?,
+    })
 }
 
 fn field(table: &Table, key: &str, max_bytes: usize) -> Result<String> {

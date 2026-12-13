@@ -17,6 +17,12 @@ local function add(blocks, line, kind)
 end
 
 local function draft(event)
+    if event.action == "review_diff" then
+        return {text = "Review this diff for regressions and missing tests.\n" .. event.text}
+    end
+    if event.action == "explain_code" then
+        return {text = "Explain how this code works.\n" .. event.text}
+    end
     if event.action == "explain" then
         return {text = "Explain this output and suggest a next step. " .. event.text}
     end
@@ -29,6 +35,11 @@ local function draft(event)
     end
     return {text = table.concat(parts, "  /  ")}
 end
+
+local buttons = {
+    code = {id = "explain_code", label = "Explain code"},
+    diff = {id = "review_diff", label = "Review diff"},
+}
 
 function handle(event)
     if event.kind == "draft" then return draft(event) end
@@ -53,7 +64,8 @@ function handle(event)
                 if command:sub(1,8) == "git diff" then kind = "diff" end
                 sections[#sections+1] = {
                     id = "command-" .. tostring(#sections+1), kind = kind,
-                    title = command, start = #blocks, count = last-i
+                    title = command, start = #blocks, count = last-i,
+                    action = buttons[kind]
                 }
                 for n=i+1,last do add(blocks, lines[n], kind) end
             end

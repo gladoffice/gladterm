@@ -146,6 +146,7 @@ pub(super) fn project(request: Request) -> Reply {
                             lang.into()
                         },
                         kind: SectionKind::Code,
+                        action: None,
                         start,
                         count: n,
                     });
@@ -158,6 +159,7 @@ pub(super) fn project(request: Request) -> Reply {
                         id: format!("diff-{}", sections.len()),
                         title: "Changes".into(),
                         kind: SectionKind::Diff,
+                        action: None,
                         start,
                         count: n + 1,
                     });

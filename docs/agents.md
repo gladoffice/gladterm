@@ -165,21 +165,24 @@ sid=$(./gladterm claude --cd ~/项目 --detach)
 - [Mod 和设置钩子](../research/claude-live/README.md)各自连通了隔离启动中的原版进程。Mod 通过官方 prompt 接口得到空文本和零光标，随后插入返回 `no_composer`。读取成功不能证明能够编辑。Mod 只实现读和显式插入，不开放发送。查看器不自动重试插入。
 - [内置适配器](../native-ui/src/agent.rs)通过设置钩子读 [MessageDisplay](https://code.claude.com/docs/en/hooks#messagedisplay) 等事件。逐条验证同一消息的批次序号，允许最后一批为空。应用可能每批交付多行，非交互调用可能只有最终整条。同名工具事件没有可靠配对信息，原样列出名称和阶段。真实钩子命令、socket、插件的中文、空末批和错误路径用**本地构造事件**测过。尚未在登录的原版窗口验证对话、读写同一草稿、消息顺序、取消或权限流程。
 
-以下为**用户选择使用账号时的手动复现**。先审阅脚本。只用于没有敏感资料的空目录。启动专用后台时在那个空目录内执行仓库中 `gladterm` 的绝对路径加 `serve`，应用继承后台的目录和环境。使用新建的私有 socket 或确保没有其他 GladTerm 后台。在仓库目录另开一个终端执行。只读转发不接收草稿和输入命令。工具名、回复及可能被回复复述的信息会短暂存放于本地 tmpfs，可能进入交换区。
+以下为**用户选择使用账号时的手动复现**。先审阅脚本。在仓库目录执行下列命令，使用独立的空项目目录和专用后台。此处在 `open` 时显式指定空目录，避免使用调用者的仓库。专用后台设置 `GLADTERM_NO_STARTUP=1`，避免全局启动脚本切换目录。只读转发不接收草稿和输入命令。工具名、回复及可能被回复复述的信息会短暂存放于本地 tmpfs，可能进入交换区。
 
 ```bash
 d=$(mktemp -d /dev/shm/gladterm.XXXXXXXX)
+project=$(mktemp -d)
+GLADTERM_NO_STARTUP=1 ./gladterm --socket "${d:?}/control" serve &
+server=$!
 python3 -I -B research/claude-live/settings.py > "$d/settings.json"
 python3 -I -B research/claude-live/listen.py "$d" &
 listener=$!
-for i in {1..50}; do test -S "$d/viewer.sock" && break; sleep .05; done
+for i in {1..50}; do test -S "$d/control" && test -S "$d/viewer.sock" && break; sleep .05; done
 sid=
-test -S "$d/viewer.sock" && sid=$(./gladterm open --detach -- /usr/bin/env \
+test -S "$d/viewer.sock" && sid=$(./gladterm --socket "$d/control" open --cd "${project:?}" --detach -- /usr/bin/env \
     GLADTERM_CLAUDE_SOCKET="$d/viewer.sock" "$(command -v claude)" --settings "$d/settings.json")
-./gladterm attach "${sid:?}" --events "$d/events"
+./gladterm --socket "$d/control" attach "${sid:?}" --events "$d/events"
 ```
 
-由操作者处理原始的信任、登录及权限界面。可自行输入一条无隐私的多行回答请求，在原屏与 F6 页面核对内容，在生成中切回按 Esc。若辅助进程或设置被禁用，回到原屏，不尝试替用户授权。结束专用测试后，退出 CLI 和窗口，执行 `./gladterm close "$sid"`、`kill "$listener"`、`rm -r "${d:?}"`。离线自动测试用 `/usr/bin/python3 -I -B research/claude-live/probe.py` 和 `/usr/bin/python3 -m unittest discover -s research/claude-live`，不需上述手工启动。
+由操作者处理原始的信任、登录及权限界面。可自行输入一条无隐私的多行回答请求，在原屏与 F6 页面核对内容，在生成中切回按 Esc。若辅助进程或设置被禁用，回到原屏，不尝试替用户授权。结束专用测试后，退出 CLI 和窗口，执行 `./gladterm --socket "$d/control" close "$sid"`、`kill "$listener" "$server"`、`wait "$server"`、`rm -r "${d:?}"`。检查空项目目录中的文件，确认不需要时再自行清理。离线自动测试用 `/usr/bin/python3 -I -B research/claude-live/probe.py` 和 `/usr/bin/python3 -m unittest discover -s research/claude-live`，不需上述手工启动。
 
 ## ACP 与原版程序的边界
 

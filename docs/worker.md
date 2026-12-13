@@ -249,7 +249,7 @@ return {
 
 点 [commands.lua 的 Explain code 或 Review diff](images/native-split.png)，将这段代码或 Diff 组成一条待编辑的问题。这个示例只准备文字，不会启动模型。在独立 Rust 示例里，连续两段以上的 HTTPS 链接会合成一张卡片。点 Extract URLs 可把每行第一个网址提到草稿末尾。
 
-每个分组可以指定一个 `action`。点击时，宿主用相同的文本变换接口调用插件。此时 `event.text` 只有卡片正文，段落之间用换行分隔。即使草稿为空也可以点击。用户已有的草稿不会随这次请求发给插件。以下两段分别放在 Lua 的分组声明和 `handle` 的开头。
+每个分组可以指定一个 `action`。没有表单时，点击按钮会直接调用插件的文本变换接口。此时 `event.text` 只有卡片正文，段落之间用换行分隔。即使草稿为空也可以点击。用户已有的草稿不会随这次请求发给插件。以下两段分别放在 Lua 的分组声明和 `handle` 的开头。
 
 ```lua
 -- 一个 sections 元素
@@ -266,6 +266,66 @@ end
 - 卡片操作和下方的草稿操作共用 ID 和名称规则。卡片操作名不能与宿主按钮重名。所有卡片保留 Copy 和 Quote，普通卡片和任务卡片还保留 Source 和 Preview，Diff 保留 Changes only 和 Show context，均忽略 ASCII 大小写。相同操作可以在不同卡片上复用。输入来源由按钮位置决定，若要执行不同逻辑，请取不同的 ID。
 - 点击卡片操作时，宿主会把返回的非空文字追加到草稿末尾，必要时先换行。终端帧或草稿文字已经变化、输入法正在合成或正在切换视图时，迟到的结果不会追加。处理期间仍能键入。
 - 卡片折叠时只有标题。只读时可以展开和复制，引用与插件操作都隐藏。插件不能借此接口发送按键。独立可执行程序仍有本地用户权限。
+
+## 给卡片操作加表单
+
+先[构建并运行本地后台](../native-ui/README.md#构建和运行)。从仓库根目录另开一个 Bash，直接使用仓库里的 [review.lua](../plugins/review.lua)，不用改动已安装的插件。
+
+```bash
+./gladterm open --plugin "$PWD/plugins/review.lua" -- bash --noprofile --norc -i
+```
+
+在新窗口里运行下面的例子。Git 会报告两段文字不同，退出码为 1。也可以在自己的项目中运行 `git --no-pager diff`。
+
+```bash
+git --no-pager diff --no-index <(printf 'start\n2\nend\n') <(printf 'start\n5\nend\n')
+```
+
+1. 按 **F6**，在草稿里先写一句背景说明。点变更段标题旁的 **Review…**。
+2. 选择 Performance，点 Suggest tests 旁的开关，填写备注。Enter 只换行。窗口宽度达到 1040 逻辑像素时，表单会移到右侧。
+3. 点 **Add to draft**。原草稿后会追加问题和变更段全文，包括 Changes only 隐藏的上下文。此操作不调用模型、不粘贴、不发送回车。示例按可见的 `@@ -` 标记和行前缀分组，不能用于恢复完整补丁。
+4. 点 **Cancel** 或按 **Esc** 放弃填写。F5 重载、切换标签、关闭或离开 Reader 都会清除临时字段。想保留备注请先复制。原有本地草稿独立保存。
+
+[![在实际 Git 变更下方填写中英文审查备注](images/native-form.png)](images/native-form.png)
+
+**插件能看到什么**　打开表单、选项变化和文字编辑都由客户端处理。屏幕插件仍会接收可见终端输出。只有点 Add to draft 时，这次请求才会包含字段值和对应卡片的全部正文。已有草稿不会随表单交给插件。独立可执行程序仍有当前用户权限，请只运行可信插件。事件适配器、只读窗口和不可编辑的终端状态不提供表单入口。
+
+**内容变化时**　同一张卡片在视口中移动不会丢掉备注。提交时若卡片消失、正文、标题或操作发生改变，窗口会提示复制备注并重新打开。已提交后取消无法撤回发给插件的数据。若返回时已取消，或终端帧、主草稿、表单值已变化，旧结果不会写入草稿。
+
+### 声明字段
+
+给 `sections` 中的 `action` 增加 `fields`。数组顺序就是显示顺序。每个表单最多六个字段。字段 ID 遵循分组的 ID 规则，标签最多 24 个码点，同一表单内 ID 和标签各自唯一。
+
+```lua
+action = {
+    id = "hunk", label = "Review",
+    fields = {
+        {id = "focus", label = "Review focus", kind = "choice",
+         options = {"Correctness", "Performance", "Readability"}},
+        {id = "tests", label = "Suggest tests", kind = "toggle", checked = true},
+        {id = "notes", label = "Additional context", kind = "text",
+         placeholder = "Optional constraints or questions"},
+    }
+}
+```
+
+| kind | 初始值和限制 | 提交的值 |
+|---|---|---|
+| `choice` | 2 到 6 个不同的选项，每项最多 24 个码点，默认选第一项 | 选中的字符串 |
+| `toggle` | `checked` 可省略，默认关闭 | 布尔值 |
+| `text` | 初始为空，可选单行提示 `placeholder` 最多 100 个码点 | 多行文字，所有文本框合计最多 8 KiB，不能含 NUL |
+
+在 `handle(event)` 中用 `event.action == "hunk"` 区分表单，读取 `event.fields.focus`、`event.fields.tests` 和 `event.fields.notes`。返回 `{text = ...}` 即可。未声明字段的卡片操作仍直接返回变换后的正文。字段和控件随表单关闭释放。
+
+[Rust 插件](../native-ui/examples/rust_lens.rs) 用 `SectionAction { button, fields }`、`Field` 和 `Control` 声明表单。匹配 `Request::Draft { text, action, fields }`，用 `FieldValue::Text` 和 `FieldValue::Checked` 读取结果。
+
+```bash
+./native-ui/build.sh --example rust_lens
+./gladterm open --plugin "$PWD/native-ui/target/release/examples/rust_lens" -- \
+  sh -c 'echo https://example.org/terminal; exec bash --noprofile --norc -i'
+```
+
+按 F6 后点 **Format link…**，选择 Markdown 或 Plain text 并填入链接名。上面的命令在交互式 Bash 启动前打印网址，以免命令本身也被识别成一行链接。连续多行链接仍使用 Extract URLs。
 
 ## 添加草稿操作
 
@@ -341,6 +401,7 @@ gladterm-plugin = { path = "/path/to/gladterm/native-ui/plugin-api" }
 | `{"kind":"screen","lines":["…"]}` | `{"blocks":[…],"readonly":false,"actions":[{"id":"upper","label":"Uppercase"}]}`。actions、sections 和 composer 可省略。宿主还会检查访问权限、历史偏移、程序是否退出和 bracketed paste 模式 |
 | `{"kind":"draft","text":"…"}` | `{"text":"…"}`。用户点击 Transform 时发送 |
 | `{"kind":"draft","text":"…","action":"upper"}` | `{"text":"…"}`。用户触发指定操作时发送。Rust 示例用 Alt+1 转大写，Alt+2 转小写 |
+| `{"kind":"draft","action":"hunk","text":"…","fields":{"focus":"Performance","tests":false,"notes":"中文"}}` | `{"text":"…"}`。用户点 Add to draft 后，插件收到卡片正文和字段值 |
 
 屏幕输入是 VT 解析之后的可见文本，按软换行拼接，可能从历史或逻辑行中部开始。刷新允许合并。没有输出流的逐字保证，也没有对外部工具的执行授权。第一次载入和历史滚动都可能收到相同文字。不要在屏幕匹配时触发副作用。
 

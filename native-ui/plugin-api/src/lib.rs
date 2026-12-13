@@ -3,6 +3,7 @@
 //! Choose a viewport with explicit draft transformations or a read-only event log.
 //! Screen requests may be coalesced or repeated, including on scroll and reload.
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::io::{self, BufRead, Write};
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -23,7 +24,51 @@ pub enum Request {
         text: String,
         #[serde(skip_serializing_if = "Option::is_none")]
         action: Option<String>,
+        /// Present only on explicit form submission, never on a screen refresh.
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        fields: FormValues,
     },
+}
+
+pub type FormValues = BTreeMap<String, FieldValue>;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum FieldValue {
+    Text(String),
+    Checked(bool),
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Field {
+    pub id: String,
+    pub label: String,
+    #[serde(flatten)]
+    pub control: Control,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Control {
+    /// First value selected initially. Submit the selected string.
+    Choice { options: Vec<String> },
+    Toggle {
+        #[serde(default)]
+        checked: bool,
+    },
+    Text {
+        #[serde(default)]
+        placeholder: String,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SectionAction {
+    #[serde(flatten)]
+    pub button: DraftAction,
+    /// No fields means a single-click action. Otherwise the host opens a form.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fields: Vec<Field>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -85,7 +130,7 @@ pub struct Section {
     pub count: usize,
     /// Optional local action. The host appends its result to the draft.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub action: Option<DraftAction>,
+    pub action: Option<SectionAction>,
 }
 
 /// The application owns the editor buffer, IME, clipboard and paste confirmation.

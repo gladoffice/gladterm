@@ -249,6 +249,27 @@ def exercise(client, sid, win, case, screenshot):
     draft = copy_draft()
     assert draft == "ab你好", draft
     print("Local draft", repr(draft), flush=True)
+    if case == "form":
+        activate("keyboard-us")
+        shot = image()
+        top = next(y for y in range(60, 340) if shot.getpixel((32, y)) == (28, 42, 60))
+        click(w - 202, top + 20)
+        until("link form", lambda: image().getpixel((24, h - 330)) == (58, 48, 85))
+        activate("rime")
+        key(*"zhongwen")
+        expect(direct)
+        if screenshot:
+            image().save(screenshot)
+        key("space")
+        activate("keyboard-us")
+        assert copy_draft() == "中文"
+        click(w - 78, h - 58)
+        until("draft with link", reader)
+        actual = copy_draft()
+        assert actual == draft + "\n[中文](<https://example.org/>)", actual
+        expect(direct)
+        print("Rime committed to link text. Only Add appended the link to the draft.")
+        return
     if case == "history":
         activate("keyboard-us")
         # A second, newer entry ensures that only an actual Chinese match
@@ -452,6 +473,8 @@ def check(client, path, case, screenshot):
     plugin = "plugins/lens.py" if case.startswith(("gtk", "reset")) else "builtin"
     if case == "split":
         plugin = "plugins/commands.lua"
+    if case == "form":
+        plugin = Path("native-ui/target/release/examples/rust_lens").resolve()
     if case == "failure":
         plugin = Path.home() / "fail.py"
         plugin.write_text(FAIL_ON_OUTPUT)
@@ -501,6 +524,7 @@ if __name__ == "__main__":
             "tab",
             "sessions",
             "split",
+            "form",
             "history",
             "refocus",
             "immediate",

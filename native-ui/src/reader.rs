@@ -2,6 +2,7 @@
 //! to this document only. Neither wrapping nor inline controls create PTY cells.
 #[path = "editor.rs"]
 mod editor;
+mod form;
 mod layout;
 mod paint;
 mod sections;
@@ -199,6 +200,7 @@ pub struct Reader {
     selection: Option<Selection>,
     focus: FocusHandle,
     editor: Entity<Draft>,
+    form: Option<Box<form::Form>>,
 }
 
 impl Reader {
@@ -212,6 +214,7 @@ impl Reader {
             selection: None,
             focus: cx.focus_handle(),
             editor: cx.new(|cx| Draft::new(cx)),
+            form: None,
         }
     }
 
@@ -308,6 +311,7 @@ impl Reader {
                 .update(cx, |draft, cx| draft.configure(composer, cx));
         }
         if self.mode != mode {
+            self.form = None;
             if mode == EditorMode::Hidden {
                 self.editor.update(cx, Draft::reset);
                 window.focus(&self.focus, cx);
@@ -326,6 +330,7 @@ impl Reader {
     }
 
     pub fn reset(&mut self, cx: &mut Context<Client>) {
+        self.form = None;
         self.blocks = Vec::new();
         self.layout = Rc::default();
         if self.editor.read(cx).composer.is_some() {
@@ -351,7 +356,7 @@ impl Reader {
     }
 
     pub fn composing(&self, cx: &App) -> bool {
-        self.editor.read(cx).composing()
+        self.editor.read(cx).composing() || self.form.as_ref().is_some_and(|f| f.composing(cx))
     }
 
     pub fn shortcut(&self, event: &KeyDownEvent) -> Option<usize> {
@@ -581,7 +586,11 @@ impl Reader {
         window: &mut Window,
         cx: &mut Context<Client>,
     ) -> impl IntoElement + use<> {
-        let side = self.mode != EditorMode::Hidden && self.editor.read(cx).side(window);
+        let side = if self.form.is_some() {
+            window.viewport_size().width >= px(1040.)
+        } else {
+            self.mode != EditorMode::Hidden && self.editor.read(cx).side(window)
+        };
         let document = div()
             .id("document")
             .line_height(px(20.))
@@ -631,6 +640,9 @@ impl Reader {
             .min_h_0()
             .w_full()
             .child(document);
+        if let Some(form) = &self.form {
+            return reader.child(form.panel(side, window, cx));
+        }
         if self.mode == EditorMode::Hidden {
             return reader;
         }

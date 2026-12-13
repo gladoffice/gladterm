@@ -1,6 +1,7 @@
 //! A standalone plugin. Its only direct dependency is gladterm-plugin.
 use gladterm_plugin::{
-    Block, Composer, DraftAction, Reply, Request, Screen, Section, SectionKind, serve,
+    Block, Composer, Control, DraftAction, Field, FieldValue, Reply, Request, Screen, Section,
+    SectionAction, SectionKind, serve,
 };
 
 fn url(line: &str) -> Option<(usize, &str)> {
@@ -12,17 +13,46 @@ fn link_groups(blocks: &[Block]) -> Vec<Section> {
     let mut groups = Vec::new();
     let mut start = 0;
     for run in blocks.chunk_by(|a, b| a.links.is_empty() == b.links.is_empty()) {
-        if run.len() >= 2 && !run[0].links.is_empty() {
+        if !run[0].links.is_empty() {
+            let action = if run.len() == 1 {
+                SectionAction {
+                    button: DraftAction {
+                        id: "format".into(),
+                        label: "Format link".into(),
+                    },
+                    fields: vec![
+                        Field {
+                            id: "format".into(),
+                            label: "Format".into(),
+                            control: Control::Choice {
+                                options: vec!["Markdown".into(), "Plain text".into()],
+                            },
+                        },
+                        Field {
+                            id: "label".into(),
+                            label: "Link text".into(),
+                            control: Control::Text {
+                                placeholder: "Leave empty for the URL".into(),
+                            },
+                        },
+                    ],
+                }
+            } else {
+                SectionAction {
+                    button: DraftAction {
+                        id: "urls".into(),
+                        label: "Extract URLs".into(),
+                    },
+                    fields: vec![],
+                }
+            };
             groups.push(Section {
                 id: format!("links-{}", groups.len()),
                 kind: SectionKind::Card,
                 title: "Links".into(),
                 start,
                 count: run.len(),
-                action: Some(DraftAction {
-                    id: "urls".into(),
-                    label: "Extract URLs".into(),
-                }),
+                action: Some(action),
             });
         }
         start += run.len();
@@ -32,8 +62,32 @@ fn link_groups(blocks: &[Block]) -> Vec<Section> {
 
 fn handle(request: Request) -> Result<Reply, String> {
     match request {
-        Request::Draft { text, action } => {
+        Request::Draft {
+            text,
+            action,
+            fields,
+        } => {
             let text = match action.as_deref() {
+                Some("format") => {
+                    let (_, link) = url(&text).ok_or("Select a card with an HTTPS link")?;
+                    let (Some(FieldValue::Text(style)), Some(FieldValue::Text(label))) =
+                        (fields.get("format"), fields.get("label"))
+                    else {
+                        return Err("Choose a link format and enter link text".into());
+                    };
+                    let label = label.trim();
+                    if label.is_empty() {
+                        link.into()
+                    } else if style == "Markdown" {
+                        let label = label
+                            .replace('\\', "\\\\")
+                            .replace('[', "\\[")
+                            .replace(']', "\\]");
+                        format!("[{label}](<{link}>)")
+                    } else {
+                        format!("{label}  {link}")
+                    }
+                }
                 Some("urls") => text
                     .lines()
                     .filter_map(url)

@@ -30,7 +30,7 @@ pub(super) struct Activities {
     pub any_finished_open: bool,
 }
 
-fn same_view(before: &Section, after: &Section) -> bool {
+pub(super) fn same_view(before: &Section, after: &Section) -> bool {
     let same_kind = match (before.kind, after.kind) {
         // Progress lives in the header, so a tick cannot hide new detail.
         (SectionKind::Activity { state: a, .. }, SectionKind::Activity { state: b, .. }) => a == b,

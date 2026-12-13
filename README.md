@@ -18,6 +18,8 @@ Linux 上的 Rust + GPUI 终端。一个窗口可以打开多个真实 PTY。按
 
 **阅读 Markdown 和 Git Diff**　在 Shell 里输出带代码围栏的 Markdown 或运行 `git diff`，按 **F6** 看[代码高亮和变更行号](docs/images/native-rich-reader.png)。点标题折叠，点 Changes only 隐藏上下文。拖选后 Ctrl+C 只复制可见文字，卡片上的 Copy 和 Quote 始终使用整块正文。用 [commands.lua](plugins/commands.lua) 还可以按命令分组，在[宽窗口](docs/images/native-split.png)把草稿移到右侧。点击 Review diff 会把审查问题和变更内容一起追加到草稿。[试用步骤和插件接口](docs/worker.md#编排输出和输入区)
 
+**给卡片加表单**　用 [review.lua](plugins/review.lua) 打开 Git 变更，点 [Review…](docs/images/native-form.png) 选择审查重点、切换是否建议测试、填写多行备注。点 Add to draft 把生成的问题追加到本地草稿。普通终端不会收到这些按键。[试用步骤和 Lua、Rust 接口](docs/worker.md#给卡片操作加表单)
+
 **任务和工具调用**　用 GladTerm 启动的 Codex、Claude Code 和接入的 ACP 事件可以显示[工具卡片](docs/agents.md#工具调用卡片)。点 Collapse finished 收起已结束的详情，保留失败和待处理项。Lua 和 Rust 插件可用同一组件显示[任务进度](docs/worker.md#任务卡片)。在真实 Bash 里可用[退出状态示例](docs/worker.md#编写启动适配器)试用。
 
 **按前台程序切换 Reader**　用新版后台启动一个 Shell，运行 `codex`，等原始输入框出现后按 **F6**。在[独立草稿](docs/images/native-prompt-codex.png)里编辑多行中英文，点击 Review paste 回到原屏核对，再点 Paste once。是否提交由你在原程序里决定。已有输入或无法确认空提示时，只提供复制。支持[自己的 Lua 适配器](docs/worker.md#按前台程序选择适配器)。[匹配范围和限制](docs/agents.md#在原版应用里交接草稿)。

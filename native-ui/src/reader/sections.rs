@@ -256,13 +256,18 @@ impl Reader {
                 )
             };
             if self.mode == EditorMode::Plugin
+                && self.form.is_none()
                 && let Some(action) = &section.action
             {
                 let body = body.clone();
-                let id = action.id.clone();
+                let caption = if action.fields.is_empty() {
+                    action.button.label.clone()
+                } else {
+                    format!("{}…", action.button.label)
+                };
                 bar = bar.child(
                     button("custom")
-                        .child(action.label.clone())
+                        .child(caption)
                         .max_w(px(144.))
                         .truncate()
                         .text_color(rgb(0xd6c6ff))
@@ -270,7 +275,7 @@ impl Reader {
                         .hover(|s| s.bg(rgb(0x443765)))
                         .on_click(cx.listener(move |client, _, w, cx| {
                             if let Some(text) = body(&client.reader) {
-                                client.section_action(id.clone(), text, w, cx);
+                                client.section_action(index, text, w, cx);
                             }
                         })),
                 );
@@ -287,7 +292,7 @@ impl Reader {
                     }
                 },
             )));
-            if self.mode != EditorMode::Hidden {
+            if self.mode != EditorMode::Hidden && self.form.is_none() {
                 bar = bar.child(button("quote").child("Quote").on_click(cx.listener(
                     move |client, _, w, cx| {
                         if let Some(text) = body(&client.reader) {

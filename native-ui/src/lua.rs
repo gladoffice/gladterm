@@ -1,7 +1,9 @@
 //! One Lua state per active Reader, confined to its worker thread.
 //! For trusted scripts only. Hooks cannot interrupt a running C function.
 use super::{Block, DraftAction, MAX_ACTIONS, Reply, Request, Screen};
-use gladterm_plugin::{ActivityState, Composer, Section, SectionKind};
+use gladterm_plugin::{
+    ActivityState, Composer, Control, Field, Section, SectionAction, SectionKind,
+};
 use mlua::{Error, LuaSerdeExt, Result, Table, Value};
 use serde::{Deserialize, de::value::StrDeserializer};
 use std::sync::{Arc, atomic::AtomicBool};
@@ -143,11 +145,18 @@ impl Plugin {
                 event.raw_set("records", self.0.lua.to_value(&records)?)?;
                 screen(self.0.call(event)?)
             }
-            Request::Draft { text, action } => {
+            Request::Draft {
+                text,
+                action,
+                fields,
+            } => {
                 event.raw_set("kind", "draft")?;
                 event.raw_set("text", text)?;
                 if let Some(action) = action {
                     event.raw_set("action", action)?;
+                }
+                if !fields.is_empty() {
+                    event.raw_set("fields", self.0.lua.to_value(&fields)?)?;
                 }
                 let result = self.0.call(event)?;
                 Ok(Reply::Draft {
@@ -246,7 +255,7 @@ fn screen(reply: Table) -> Result<Reply> {
                 count: group.raw_get("count")?,
                 action: group
                     .raw_get::<Option<Table>>("action")?
-                    .map(action)
+                    .map(section_action)
                     .transpose()?,
             });
         }
@@ -274,6 +283,63 @@ fn screen(reply: Table) -> Result<Reply> {
         sections,
         composer,
     }))
+}
+
+fn section_action(button: Table) -> Result<SectionAction> {
+    let mut fields = Vec::new();
+    if let Some(items) = button.raw_get::<Option<Table>>("fields")? {
+        if items.raw_len() > super::MAX_FIELDS {
+            return Err(Error::runtime("Use at most six fields per section action"));
+        }
+        for i in 1..=items.raw_len() {
+            let item: Table = items.raw_get(i)?;
+            let control = match item.raw_get::<mlua::LuaString>("kind")?.to_str()?.as_ref() {
+                "choice" => {
+                    let list = item.raw_get::<Table>("options")?;
+                    if list.raw_len() > super::MAX_CHOICES {
+                        return Err(Error::runtime("Use at most six choices"));
+                    }
+                    let mut options = vec![];
+                    for j in 1..=list.raw_len() {
+                        let option: mlua::LuaString = list.raw_get(j)?;
+                        if option.as_bytes().len() > 96 {
+                            return Err(Error::runtime("Shorten the choice to 24 characters"));
+                        }
+                        options.push(option.to_str()?.to_owned());
+                    }
+                    Control::Choice { options }
+                }
+                "toggle" => Control::Toggle {
+                    checked: match item.raw_get::<Value>("checked")? {
+                        Value::Nil => false,
+                        Value::Boolean(value) => value,
+                        _ => return Err(Error::runtime("Set checked to true or false")),
+                    },
+                },
+                "text" => Control::Text {
+                    placeholder: if item.raw_get::<Value>("placeholder")?.is_nil() {
+                        String::new()
+                    } else {
+                        field(&item, "placeholder", 400)?
+                    },
+                },
+                _ => {
+                    return Err(Error::runtime(
+                        "Choose choice, toggle or text for each form field",
+                    ));
+                }
+            };
+            fields.push(Field {
+                id: field(&item, "id", 32)?,
+                label: field(&item, "label", 96)?,
+                control,
+            });
+        }
+    }
+    Ok(SectionAction {
+        button: action(button)?,
+        fields,
+    })
 }
 
 fn action(button: Table) -> Result<DraftAction> {

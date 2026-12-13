@@ -31,7 +31,11 @@ const COMPOSING: &str = "Finish composing or press Escape first.";
 enum Pending {
     Screen(u64),
     Draft(String),
-    Section { seq: u64, before: String },
+    Section {
+        seq: u64,
+        before: String,
+        fields: gladterm_plugin::FormValues,
+    },
 }
 
 enum Projection {
@@ -497,13 +501,21 @@ impl Client {
                     self.status("Draft changed. Transform again to apply.", cx);
                 }
             }
-            (Some(Pending::Section { seq, before }), Reply::Draft { text }) => {
+            (
+                Some(Pending::Section {
+                    seq,
+                    before,
+                    fields,
+                }),
+                Reply::Draft { text },
+            ) => {
                 if self.frame.seq != seq
                     || self.handoff.is_some()
                     || self.reader.editable_text(cx) != Ok(before.as_str())
+                    || !self.reader.matches_form(&fields, cx)
                 {
                     self.status(
-                        "Screen or draft changed. Click the section action again.",
+                        "Screen, form or draft changed. Review the card and try again.",
                         cx,
                     );
                 } else if text.is_empty() {
@@ -512,6 +524,7 @@ impl Client {
                         cx,
                     );
                 } else {
+                    self.reader.close_form(window, cx);
                     self.reader.append(&text, window, cx);
                     self.status("Added to the local draft. Review before pasting.", cx);
                 }
@@ -532,10 +545,11 @@ impl Client {
         }
     }
 
-    fn section_action(
+    fn send_section(
         &mut self,
         id: String,
         body: String,
+        fields: gladterm_plugin::FormValues,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -543,11 +557,16 @@ impl Client {
             return self.status("Finish switching views before using a section action.", cx);
         }
         match self.editor(cx) {
-            Ok((ext, seq, before)) => match ext.worker.draft(body, Some(id)) {
+            Ok((ext, seq, before)) => match ext.worker.enqueue(worker::Request::Draft {
+                text: body,
+                action: Some(id),
+                fields: fields.clone(),
+            }) {
                 Ok(()) => {
                     ext.pending = Some(Pending::Section {
                         seq,
                         before: before.into(),
+                        fields,
                     })
                 }
                 Err(e) => self.pause(&e, window, cx),
@@ -742,7 +761,13 @@ impl Client {
             cx.stop_propagation();
             return;
         }
+        if self.handoff.is_none() && self.reader.form_open() && escape {
+            self.cancel_form(window, cx);
+            cx.stop_propagation();
+            return;
+        }
         if self.handoff.is_none()
+            && !self.reader.form_open()
             && self.reader.visible()
             && !e.prefer_character_input
             && k.modifiers == gpui::Modifiers::control()
@@ -764,6 +789,7 @@ impl Client {
         }
         if self.handoff.is_none()
             && matches!(self.mode, Mode::Reader(_))
+            && !self.reader.form_open()
             && let Some(action) = self.reader.shortcut(e)
         {
             if !e.is_held {

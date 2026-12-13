@@ -12,6 +12,8 @@
 
 ## MVP 的交接方式
 
+**插件表单**　用 `./native-ui/build.sh --example rust_lens` 构建[链接格式示例](../../docs/worker.md#给卡片操作加表单)。运行 `research/ime/native.sh form` 或 `research/ime/native.sh --on-the-spot form`。两种配置下，Rime 选出的「中文」都只进入 Link text 字段。点击 Add to draft 后，原有的 `ab你好` 下面多了一行 `[中文](<https://example.org/>)`。原始 PTY 仍只有 `xy你好`。这里验证的是先完成选词再提交，未覆盖输入法仍隐藏候选时点击提交。
+
 **键盘快捷键**　X11 下仅在 `XMODIFIERS=@im=fcitx` 且通过键盘请求切换 F6 或标签时，客户端异步调用 Fcitx5 控制器的 State 方法。不主动启动服务，不为普通打字查询输入法。实测在私有桌面上，未确认焦点时返回 0，keyboard-us 返回 1，Rime 无论是否有候选都返回 2。只有 1 允许直接切换。等待最多 150 毫秒，其他输入、失焦或切换状态都会取消自动交接。控制器不可用时保留人工确认。这里依赖 Fcitx5 对当前焦点的判断，尚未验证多席位和并行切换输入法的情况。
 
 **会话列表**　`research/ime/native.sh sessions` 在 Rime 尚有候选时按 Ctrl+Shift+O，空格选词仍进入原草稿。按 Esc 完成交接，返回后再尝试分离。重复 Ctrl+Shift+W 和回车都不能确认丢弃。取消后复制得到 `ab你好你好`，真实 PTY 没有新增输入。

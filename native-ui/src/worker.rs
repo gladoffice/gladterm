@@ -10,8 +10,8 @@ pub mod rich;
 
 use crate::rules;
 use async_channel::Receiver;
-use gladterm_plugin::SectionKind;
 pub use gladterm_plugin::{Block, DraftAction, Reply, Request, Screen};
+use gladterm_plugin::{Control, Field, SectionKind};
 pub use lua::{AdapterInput, Prompt, SlashCommand, Template};
 use std::{
     io::{self, Read, Write},
@@ -33,6 +33,8 @@ use std::{
 const LIMIT: usize = 1024 * 1024;
 const MAX_ACTIONS: usize = 3;
 const MAX_BLOCKS: usize = 200;
+const MAX_FIELDS: usize = 6;
+const MAX_CHOICES: usize = 6;
 
 fn decode(bytes: &[u8]) -> Response {
     let (error, result): (Option<String>, Option<Reply>) =
@@ -72,6 +74,40 @@ fn valid_label(label: &str) -> bool {
             .all(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_'))
 }
 
+fn validate_fields(fields: &[Field]) -> Result<(), String> {
+    if fields.len() > MAX_FIELDS {
+        return Err("Use at most six fields per section action".into());
+    }
+    for (i, field) in fields.iter().enumerate() {
+        if !valid_id(&field.id)
+            || !caption(&field.label, 24)
+            || fields[..i]
+                .iter()
+                .any(|f| f.id == field.id || f.label == field.label)
+        {
+            return Err("Give form fields distinct IDs and short, distinct labels".into());
+        }
+        match &field.control {
+            Control::Choice { options }
+                if !(2..=MAX_CHOICES).contains(&options.len())
+                    || options
+                        .iter()
+                        .enumerate()
+                        .any(|(i, s)| !caption(s, 24) || options[..i].contains(s)) =>
+            {
+                return Err("Use two to six different short choices".into());
+            }
+            Control::Text { placeholder }
+                if !placeholder.is_empty() && !caption(placeholder, 100) =>
+            {
+                return Err("Use a single-line text hint of at most 100 characters".into());
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 fn validate_layout(screen: &Screen) -> Result<(), String> {
     if let Some(editor) = &screen.composer
         && (!(1..=8).contains(&editor.rows)
@@ -105,6 +141,8 @@ fn validate_layout(screen: &Screen) -> Result<(), String> {
             return Err("Set progress to an integer from 0 to 100 or omit it".into());
         }
         if let Some(action) = &section.action {
+            validate_fields(&action.fields)?;
+            let action = &action.button;
             let reserved: &[&str] = match section.kind {
                 SectionKind::Code => &["Copy", "Quote"],
                 SectionKind::Card | SectionKind::Activity { .. } => {
@@ -391,7 +429,11 @@ impl Worker {
         self.enqueue(Request::Screen { lines })
     }
     pub fn draft(&self, text: String, action: Option<String>) -> Result<(), String> {
-        self.enqueue(Request::Draft { text, action })
+        self.enqueue(Request::Draft {
+            text,
+            action,
+            fields: Default::default(),
+        })
     }
 }
 
@@ -499,9 +541,12 @@ mod tests {
             (SectionKind::Diff, "Show context"),
         ] {
             doc.sections[1].kind = kind;
-            doc.sections[1].action = Some(DraftAction {
-                id: "local".into(),
-                label: label.into(),
+            doc.sections[1].action = Some(gladterm_plugin::SectionAction {
+                button: DraftAction {
+                    id: "local".into(),
+                    label: label.into(),
+                },
+                fields: vec![],
             });
             assert!(validate_layout(&doc).is_err());
         }
@@ -511,9 +556,12 @@ mod tests {
             ("Read\n", false),
             ("提取网址", true),
         ] {
-            doc.sections[1].action = Some(DraftAction {
-                id: "urls".into(),
-                label: label.into(),
+            doc.sections[1].action = Some(gladterm_plugin::SectionAction {
+                button: DraftAction {
+                    id: "urls".into(),
+                    label: label.into(),
+                },
+                fields: vec![],
             });
             assert_eq!(validate_layout(&doc).is_ok(), valid);
         }
@@ -667,6 +715,90 @@ mod tests {
 
     fn filename(name: &str) -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("target/{name}-{}.lua", process::id()))
+    }
+
+    #[test]
+    fn lua_form_uses_typed_values_only_on_submission_and_returns_a_local_edit() {
+        use gladterm_plugin::FieldValue;
+        let file = tempfile::Builder::new().suffix(".lua").tempfile().unwrap();
+        fs::write(
+            file.path(),
+            r#"
+          function handle(e)
+            if e.kind == "screen" then
+              assert(e.fields==nil and e.text==nil)
+              return { readonly=false,blocks={{text=e.lines[1],style="code"}},
+                sections={{id="one",title="Review",start=0,count=1,kind="card",
+                  action={id="ask",label="Ask",fields={
+                    {id="mode",label="Mode",kind="choice",options={"Long","Short"}},
+                    {id="tests",label="Tests",kind="toggle",checked=true},
+                    {id="notes",label="Notes",kind="text"}
+                  }}}}}
+            end
+            assert(e.kind=="draft" and e.action=="ask" and e.fields.tests==false)
+            return {text=e.fields.mode.." "..e.fields.notes.." "..e.text}
+          end
+        "#,
+        )
+        .unwrap();
+        let (worker, rx) = Worker::start(file.path().to_str().unwrap(), vec![]).unwrap();
+        worker.screen(vec!["source".into()]).unwrap();
+        let first = rx.recv_blocking().unwrap().unwrap().reply;
+        let json = serde_json::to_value(&first).unwrap();
+        assert_eq!(
+            json["sections"][0]["action"]["fields"][0]["options"][1],
+            "Short"
+        );
+        assert_eq!(serde_json::from_value::<Reply>(json).unwrap(), first);
+        worker
+            .enqueue(Request::Draft {
+                text: "source".into(),
+                action: Some("ask".into()),
+                fields: [
+                    ("mode".into(), FieldValue::Text("Short".into())),
+                    ("tests".into(), FieldValue::Checked(false)),
+                    ("notes".into(), FieldValue::Text("中文".into())),
+                ]
+                .into(),
+            })
+            .unwrap();
+        assert_eq!(
+            rx.recv_blocking().unwrap().unwrap().reply,
+            Reply::Draft {
+                text: "Short 中文 source".into()
+            }
+        );
+    }
+
+    #[test]
+    fn section_forms_reject_ambiguous_names_empty_choices_and_oversized_declarations() {
+        let option = |options: &[&str]| Field {
+            id: "mode".into(),
+            label: "Mode".into(),
+            control: Control::Choice {
+                options: options.iter().map(|s| s.to_string()).collect(),
+            },
+        };
+        let field = option(&["Long", "Short"]);
+        assert!(validate_fields(std::slice::from_ref(&field)).is_ok());
+        for choices in [
+            &[][..],
+            &["Only"],
+            &["X", "X"],
+            &["X", " "],
+            &["X", "\u{202e}trick"],
+        ] {
+            assert!(validate_fields(&[option(choices)]).is_err());
+        }
+        let mut other = field.clone();
+        other.label = "Other".into();
+        assert!(validate_fields(&[field.clone(), other.clone()]).is_err());
+        other.id = "notes".into();
+        other.control = Control::Text {
+            placeholder: "a".repeat(101),
+        };
+        assert!(validate_fields(&[other]).is_err());
+        assert!(validate_fields(&vec![field; MAX_FIELDS + 1]).is_err());
     }
 
     #[test]

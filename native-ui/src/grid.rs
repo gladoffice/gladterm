@@ -497,6 +497,7 @@ impl Client {
             return;
         }
         if !window.is_window_active() {
+            self.ime_check = None;
             self.handoff = None;
         }
         if self.frame.as_ref().is_some_and(|f| f.mode("focus")) {

@@ -37,9 +37,8 @@ struct Extension {
     rendered: Option<u64>,
 }
 
-// XIM can keep candidates private. F6 requests a change, but only an
-// Escape returned by the input method completes it. Until then the draft
-// can still accept the current candidate and PTY input stays suspended.
+// XIM may keep a candidate private. While a switch is pending the draft
+// can accept that candidate and PTY input stays suspended.
 #[derive(Clone, Copy)]
 enum Handoff {
     Reader,
@@ -75,6 +74,7 @@ struct Client {
     focus: FocusHandle,
     xim: bool,
     handoff: Option<Handoff>,
+    ime_check: Option<Task<()>>,
     view: View,
     frame: Option<Rc<Frame>>,
     viewport: (usize, usize),
@@ -85,6 +85,25 @@ struct Client {
     grid: Grid,
     reader: Reader,
     notice: String,
+}
+
+// Fcitx5's controller reports 1 for inactive, 2 for active, 0 when it
+// cannot identify a focused context. Never start a service to ask.
+#[cfg(target_os = "linux")]
+async fn fcitx_inactive() -> zbus::Result<bool> {
+    use zbus::proxy::{Builder, CacheProperties, MethodFlags, Proxy};
+    let bus = zbus::Connection::session().await?;
+    let controller = Builder::<Proxy>::new(&bus)
+        .destination("org.fcitx.Fcitx5")?
+        .path("/controller")?
+        .interface("org.fcitx.Fcitx.Controller1")?
+        .cache_properties(CacheProperties::No)
+        .build()
+        .await?;
+    let state: Option<i32> = controller
+        .call_with_flags("State", MethodFlags::NoAutoStart.into(), &())
+        .await?;
+    Ok(state == Some(1))
 }
 
 impl Client {
@@ -99,6 +118,7 @@ impl Client {
 
     fn switch(&mut self, mode: Mode, window: &mut Window, cx: &mut Context<Self>) {
         self.handoff = None;
+        self.ime_check = None;
         self.mode = mode;
         self.reader.reset(cx);
         self.grid.reset();
@@ -133,7 +153,43 @@ impl Client {
         self.status(format!("{resume}   ·   {reason}"), cx);
     }
 
+    fn keyboard_switch(&mut self, next: Handoff, window: &mut Window, cx: &mut Context<Self>) {
+        self.request(next, window, cx);
+        // Only a keyboard shortcut passed back through XIM orders earlier
+        // keyboard events. A click can overtake a pending Enter.
+        #[cfg(target_os = "linux")]
+        if self.handoff.is_some_and(|h| !matches!(h, Handoff::Discard))
+            && std::env::var("XMODIFIERS").is_ok_and(|v| v == "@im=fcitx")
+        {
+            let state = cx.background_spawn(fcitx_inactive());
+            let deadline = cx
+                .background_executor()
+                .timer(std::time::Duration::from_millis(150));
+            self.ime_check = Some(cx.spawn_in(window, async move |this, cx| {
+                let inactive =
+                    futures_lite::future::or(async { matches!(state.await, Ok(true)) }, async {
+                        deadline.await;
+                        false
+                    })
+                    .await;
+                let _ = this.update_in(cx, |this, window, cx| {
+                    this.ime_check = None;
+                    cx.notify();
+                    if inactive
+                        && this.active
+                        && window.is_window_active()
+                        && let Some(pending) = this.handoff
+                        && !this.composing(cx)
+                    {
+                        this.complete(pending, window, cx);
+                    }
+                });
+            }));
+        }
+    }
+
     fn request(&mut self, next: Handoff, window: &mut Window, cx: &mut Context<Self>) {
+        self.ime_check = None;
         if self.composing(cx) {
             return self.status(COMPOSING, cx);
         }
@@ -388,6 +444,10 @@ impl Client {
     }
 
     fn key(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        // Later input supersedes a pending automatic handoff.
+        if self.ime_check.take().is_some() {
+            cx.notify();
+        }
         let k = &e.keystroke;
         if !self.active || !window.is_window_active() || matches!(self.mode, Mode::Sending { .. }) {
             cx.stop_propagation();
@@ -404,7 +464,7 @@ impl Client {
         if !matches!(self.mode, Mode::Review { .. })
             && let Some(action) = self.shortcut(e, cx)
         {
-            self.request(Handoff::Tab(action), window, cx);
+            self.keyboard_switch(Handoff::Tab(action), window, cx);
             cx.stop_propagation();
             return;
         }
@@ -417,13 +477,14 @@ impl Client {
             _ if escape && self.xim && matches!(self.mode, Mode::Paused) => {
                 self.terminal(window, cx)
             }
-            "f6" if matches!(self.mode, Mode::Reader(_) | Mode::Review { .. }) => {
-                self.show_grid(window, cx)
+            "f6" if matches!(self.mode, Mode::Reader(_)) => {
+                self.keyboard_switch(Handoff::Terminal, window, cx)
             }
+            "f6" if matches!(self.mode, Mode::Review { .. }) => self.show_grid(window, cx),
             "f6" if k.modifiers.shift && matches!(self.mode, Mode::Terminal) => {
                 self.raw(b"\x1b[17~".to_vec(), cx)
             }
-            "f6" => self.request(Handoff::Reader, window, cx),
+            "f6" => self.keyboard_switch(Handoff::Reader, window, cx),
             "f5" if matches!(self.mode, Mode::Reader(_)) => self.enable(window, cx),
             "escape" if matches!(self.mode, Mode::Review { .. }) => self.show_grid(window, cx),
             _ if self.handoff.is_some() && matches!(self.mode, Mode::Terminal) => {}
@@ -602,6 +663,7 @@ impl Render for Client {
             },
         );
         let notice = match self.handoff {
+            _ if self.ime_check.is_some() => "Checking input method…",
             Some(Handoff::Reader) => {
                 "Typing paused. Cancel IME first. Esc opens Reader · F6 stays here."
             }

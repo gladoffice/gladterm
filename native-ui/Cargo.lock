@@ -1661,6 +1661,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "gladterm-ui"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-channel",
+ "futures-lite",
+ "gpui",
+ "gpui_platform",
+ "libc",
+ "mlua",
+ "regex",
+ "serde",
+ "serde_json",
+ "unicode-general-category",
+ "unicode-segmentation",
+ "zbus 5.19.0",
+]
+
+[[package]]
 name = "glow"
 version = "0.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2785,23 +2804,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 dependencies = [
  "serde_core",
-]
-
-[[package]]
-name = "gladterm-ui"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "async-channel",
- "gpui",
- "gpui_platform",
- "libc",
- "mlua",
- "regex",
- "serde",
- "serde_json",
- "unicode-general-category",
- "unicode-segmentation",
 ]
 
 [[package]]

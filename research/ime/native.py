@@ -153,6 +153,37 @@ def exercise(client, sid, win, case, screenshot):
     if case in {"immediate", "warm-focus"}:
         return
 
+    if case == "unavailable":
+        activate("keyboard-us")
+        key("F6", "Return")
+        assert not reader(), "Missing controller allowed an automatic switch"
+        expect(direct)
+        key("Escape")
+        until("manual switch without bus", reader)
+        print("Unavailable controller kept manual confirmation.")
+        return
+
+    if case == "latin":
+        activate("keyboard-us")
+        key("F6")
+        until("Reader without Escape", reader)
+        key(*"local")
+        assert copy_draft() == "local"
+        key("F6")
+        until("Terminal without Escape", lambda: not reader())
+        key("z")
+        expect(direct + b"z")
+        key("ctrl+shift+t")
+        until("new tab without Escape", lambda: "Session 2" in xdo("getwindowname", win))
+        key("ctrl+Page_Up")
+        until("return without Escape", lambda: "Session 1" in xdo("getwindowname", win))
+        key("F6")
+        until("restored draft", reader)
+        assert copy_draft() == "local"
+        expect(direct + b"z")
+        print("F6, new tab and return with Fcitx5 inactive needed no extra key.")
+        return
+
     if case == "focus":
         root = re.search(r"Window id: (0x[0-9a-f]+)", run("xwininfo", "-root"))[1]
         key(*"nihao")
@@ -230,13 +261,14 @@ def exercise(client, sid, win, case, screenshot):
         print("Candidate stayed in the first draft across a tab switch.")
         return
     if case == "refocus":
-        activate("keyboard-us")
         key("F6")
+        assert reader(), "Expected an active IME handoff before focus loss"
         root = re.search(r"Window id: (0x[0-9a-f]+)", run("xwininfo", "-root"))[1]
         xdo("windowfocus", root)
         sleep(0.5)
         xdo("windowfocus", win)
         sleep(0.5)
+        activate("keyboard-us")
         key("Escape", "x")
         expect(direct)
         assert reader() and copy_draft() == draft + "x"
@@ -363,6 +395,8 @@ def check(client, path, case, screenshot):
         plugin = Path.home() / "fail.py"
         plugin.write_text(FAIL_ON_OUTPUT)
     app = ["native-ui/target/release/gladterm-ui"]
+    if case == "unavailable":
+        app = ["env", f"DBUS_SESSION_BUS_ADDRESS=unix:path={Path.home()}/missing", *app]
     if case.startswith("reset"):
         app = ["native-ui/target/release/gladterm-xim-probe"]
     if case.startswith("gtk"):
@@ -401,6 +435,8 @@ if __name__ == "__main__":
             "flow",
             "boundaries",
             "focus",
+            "latin",
+            "unavailable",
             "tab",
             "refocus",
             "immediate",

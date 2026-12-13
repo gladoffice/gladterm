@@ -207,6 +207,7 @@ impl Client {
             observe: settings.observe,
             mode: Mode::Terminal,
             handoff: None,
+            ime_check: None,
             grid: Grid::default(),
             reader: Reader::new(cx),
             notice: HELP.to_owned(),
@@ -252,6 +253,7 @@ impl Client {
         }
         self.active = false;
         self.view.set_visible(false);
+        self.ime_check = None;
         self.handoff = None;
         if matches!(self.mode, Mode::Reader(_)) {
             self.switch(Mode::Sleeping, window, cx);

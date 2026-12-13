@@ -40,7 +40,7 @@ ln -s /usr/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0 native-ui/target/lib/libxk
 
 **前台程序**　默认由 Match foreground app 选择[应用适配器](../docs/worker.md#按前台程序选择适配器)。须同时构建新版本的后台和客户端。进入 Codex 后按 F6 可在[本地草稿](../docs/agents.md#在原版应用里交接草稿)编辑和引用文字。选择 Rust Lens 可固定为通用投影。切换程序后 F5 重新识别。
 
-**本地事件**　给 `open` 或 `attach` 加 `--events FILE`，F6 打开只读事件流。可用 `--rich` 直接打开。Ctrl+Shift+P 在 Session events 和 Rust Lens 间切换。前者跟随本机追加的 JSONL，后者读取终端网格。只有显式配对的 `--plugin FILE` 会收到记录。输入和权限操作留在原屏。[事件来源和实测范围](../docs/agents.md) · [Lua 样例](../docs/worker.md#用-lua-接自己的事件文件)。
+**本地事件**　给 `open` 或 `attach` 加 `--events FILE`，F6 打开事件流。可用 `--rich` 直接打开。点 Draft 或按 Ctrl+Shift+E 展开本地输入区，点 Quote 引用当时的正文。卡片更新不覆盖草稿。Ctrl+Shift+P 在 Session events 和 Rust Lens 间切换。前者跟随本机追加的 JSONL，后者读取终端网格。只有显式配对的 `--plugin FILE` 会收到记录。符合条件的 Codex 可在原屏复核粘贴，其他来源可复制。发送和权限操作留在原屏。[事件来源和实测范围](../docs/agents.md) · [Lua 样例](../docs/worker.md#用-lua-接自己的事件文件)。
 
 **阅读布局**　内置 Reader 可以折叠[代码围栏和统一 Diff](../docs/images/native-code.png)。插件可指定成组的段落，选择普通卡片、带行号的代码块或 Diff，给[每张卡片添加操作](../docs/worker.md#给一张卡片添加操作)，还能设置本地草稿的行数、字体和位置。[试用可侧排的输入区](../docs/worker.md#编排输出和输入区)。调整窗口和折叠卡片都不会向 PTY 发送鼠标事件。F6 返回网格后按实际窗口更新终端尺寸。
 

@@ -61,6 +61,11 @@ def main():
         "--events", type=Path, required=True, help="New file in a private directory."
     )
     parser.add_argument(
+        "--service-dir",
+        type=Path,
+        help="Create a private directory for a GladTerm daemon inside the sandbox.",
+    )
+    parser.add_argument(
         "--include-text", action="store_true", help="Include local assistant output."
     )
     parser.add_argument("--codex", default=shutil.which("codex"))
@@ -72,13 +77,18 @@ def main():
         "--hooks", action="store_true", help="Offer optional hook for manual review."
     )
     args = parser.parse_args()
-    if not args.codex or not args.node or not os.isatty(0):
+    if not args.codex or not args.node or not (args.service_dir or os.isatty(0)):
         parser.error(
             "Install the original standalone Codex CLI and Node 24 and run this command in a PTY."
         )
     signal.signal(signal.SIGHUP, stop)
     signal.signal(signal.SIGTERM, stop)
     os.umask(0o077)
+    if args.service_dir:
+        daemon = BASE.parents[1] / "target/release/gladtermd"
+        if not daemon.is_file():
+            parser.error("Build target/release/gladtermd first.")
+        args.service_dir.mkdir()
     args.events.touch(exist_ok=False)
     with tempfile.TemporaryDirectory() as work, bridge(Path(work), args.port) as model:
         # Keep the key out of command lines and leave personal files off the mount list.
@@ -99,8 +109,13 @@ def main():
             "--bind", args.events, "/events",
             "--dir", ENV["CODEX_HOME"],
             "--dir", "/example", "--chdir", "/example",
-            "/usr/bin/python3", "-I", "-B", "/inside.py",
         ]
+        if args.service_dir:
+            cmd.extend([
+                "--new-session", "--ro-bind", daemon, "/opt/gladtermd",
+                "--bind", args.service_dir, "/service",
+            ])
+        cmd.extend(["/usr/bin/python3", "-I", "-B", "/inside.py"])
         # fmt: on
         if args.include_text:
             cmd.append("--include-text")

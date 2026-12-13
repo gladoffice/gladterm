@@ -1,5 +1,6 @@
 """Offline stock Codex TUI in a real shell. The test only edits an unsent prompt."""
 
+import json
 import os
 import subprocess as sp
 import sys
@@ -12,6 +13,7 @@ from inside import CONFIG
 sys.path.insert(0, str(Path("native-ui/tests").resolve()))
 import flow
 from editor import clipboard
+from events import draft_open, open_draft, review_available
 
 from plugins import command, copy_draft
 
@@ -57,6 +59,54 @@ class Draft(flow.Desktop):
         flow.wait("isolated daemon", Path(flow.SOCKET).is_socket)
         cls.api = flow.Connection(flow.SOCKET)
         cls.addClassCleanup(cls.api.close)
+
+    def test_event_review_withdrawn_for_approval_and_nonempty_prompt(self):
+        # Exercise negative states with a real idle Codex prompt and a local
+        # test file. No model or real permission request is involved.
+        path = Path.home() / "events"
+
+        def emit(name, **fields):
+            with path.open("a") as out:
+                print(json.dumps(dict(event=name, threadId="demo", **fields)), file=out)
+
+        emit("turn/completed", turnId="one", status="completed")
+        self.start("/opt/codex", "--no-daemon")
+        flow.wait("empty Codex", lambda: "Ask Codex to do anything" in self.raw())
+        with self.window("--events", str(path)):
+            flow.x("key", "F6")
+            flow.wait(
+                "completed", lambda: flow.count((25, 56, 49), (10, 90, 930, 210)) > 1500
+            )
+            open_draft()
+            flow.wait("review offered", review_available)
+            flow.x("type", "private")
+            emit("item/permissions/requestApproval", requestId=7)
+            flow.wait("permission blocks review", lambda: not review_available())
+            flow.x("key", "Return", "y")
+            flow.click(850, 666)
+            self.assertEqual(clipboard(), "private\ny")
+            self.assertIn("Ask Codex to do anything", self.raw())
+            emit("serverRequest/resolved", requestId=7)
+            emit("turn/started", turnId="two")
+            emit("turn/completed", turnId="two", status="completed")
+            flow.wait("new turn ready", review_available)
+            flow.x("key", "F6")
+            flow.wait("terminal", lambda: not flow.reader())
+            flow.x("type", "original")
+            flow.wait("original typed", lambda: "original" in self.raw())
+            flow.x("key", "F6")
+            flow.wait(
+                "reloaded completed turn plus local draft",
+                lambda: (
+                    draft_open() and flow.count((25, 56, 49), (10, 90, 930, 210)) > 1500
+                ),
+            )
+            self.assertFalse(review_available())
+            flow.x("type", "et")
+            flow.click(850, 666)
+            self.assertEqual(clipboard(), "private\nyet")
+            self.assertIn("original", self.raw())
+            self.assertNotIn("private", self.raw())
 
     def test_review_multiline_and_protect_nonempty_prompt(self):
         self.start("/bin/bash", "--noprofile", "--norc", "-i")

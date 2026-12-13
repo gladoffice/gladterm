@@ -1,6 +1,6 @@
 # 在终端里阅读应用事件
 
-有两种独立用法。平时从 Shell 运行原版程序，按 F6 查看当前画面和本地草稿。需要应用事件时，启动对应的桥并显式绑定 JSONL 文件，进入只读事件视图。程序识别本身不读取事件文件。
+平时从 Shell 运行原版程序，按 F6 查看当前画面和本地草稿。需要实时卡片时，启动对应的桥并显式绑定 JSONL 文件。两种视图共用当前标签的草稿。程序识别本身不读取事件文件。
 
 ## 在原版应用里交接草稿
 
@@ -27,7 +27,7 @@
 
 | 来源 | 需要的文件 | 这次验证到哪里 |
 |---|---|---|
-| Codex | [观察端](../research/codex-live/observe.js)筛选并启用正文的 JSONL | 原版 TUI 与观察端共用 app-server，本地真实问答、复制、重载、继续输入 |
+| Codex | [观察端](../research/codex-live/observe.js)筛选并启用正文的 JSONL | 原版 TUI 与观察端共用 app-server，本地真实问答、复制、重载、引用和原屏复核 |
 | Claude Code | [设置钩子](../research/claude-live/settings.py)转发给 [listen.py](../research/claude-live/listen.py) 的记录 | 原版离线 [SessionStart](images/native-events-claude.png)。对话增量、空末批和权限提示用测试数据验证 |
 | ACP | 每行一条 JSON-RPC `session/update` 通知 | 独立实验客户端完成真实本地问答，GPUI [回放文本通知](images/native-events-acp.png)。没有接管已有 CLI |
 | 自定义 | 每行一个自己的 JSON 对象，另传 `--plugin FILE` | [Lua 任务卡](../plugins/tasks.lua) 实时更新，切换标签无串读。Rust 进程接口见 [Request::Events](../native-ui/plugin-api/src/lib.rs) |
@@ -38,24 +38,51 @@
 
 **实测环境**　Ubuntu x86-64，Alacritty 引擎，GPUI，独立 Xvfb 和 Mesa 软件渲染。Codex 和 ACP 用本机 Qwen3 0.6B 做固定的无敏感内容问答。未使用订阅、云推理、个人项目或真实工具授权。原屏的模型元数据及沙箱警告见[隔离条件](../research/codex-live/README.md)。
 
+## 边读事件边写回复
+
+1. 按 F6 进入事件视图，点 **Draft** 或按 **Ctrl+Shift+E**。输入框默认在下方，窗口宽度达到 1040 时移到右侧。`--observe` 和 `--watch` 不提供编辑入口。
+2. 点卡片的 **Quote** 或拖选正文后点 **Quote selection**。引用保留点击时的文字。卡片后续更新不会改写引用或移动草稿光标。草稿里的回车只换行。再次切换 Draft 可以收起，F5 重载和切换标签也保留草稿。
+3. **Copy draft** 将文字复制到本地剪贴板。Claude Code、ACP、自定义事件插件和前台为包装进程的会话均使用这条路径。事件插件只收到事件记录。普通屏幕插件另有[用户主动触发的草稿操作](worker.md#添加草稿操作)。
+4. 内置 Codex 适配器收到成功结束的轮次，且没有待处理的审批时，仍须前台是 `codex` 并满足[原屏空提示条件](#在原版应用里交接草稿)，才会出现 **Review paste**。新活动会撤下复核入口。程序在 Reader 打开后才启动时，按 F5 重新识别。只有引用时，末尾的换行需要先删除或接着写追问。
+5. 复核会离开事件视图，停止跟随文件。**请核对原屏和粘贴预览**。文件可能是历史记录，也可能配错会话，无法据此证明原程序的状态。只有点击 **Paste once** 才尝试粘贴。切回原程序后自行决定是否提交。授权和取消始终在原屏操作。
+
+| 引用并编辑 | 复核原屏 | 粘贴后继续输入 |
+|---|---|---|
+| [![在同一窗口引用回复](images/native-events-draft.png)](images/native-events-draft.png) | [![对照原程序核实草稿](images/native-events-review.png)](images/native-events-review.png) | [![追加文字但未提交](images/native-events-unsent.png)](images/native-events-unsent.png) |
+
 ## 原版 Codex
 
-
-先构建 [GPUI](../native-ui/README.md)，在两个终端分别启动 `./gladterm serve` 和 [research/inference/serve.sh](../research/inference/README.md)。按[隔离运行说明](../research/codex-live/README.md)准备 Node、Codex、socat、bubblewrap。服务随机选择端口，以下示例在第三个终端运行。只用于无敏感内容的短样例。服务端和查看器要在同一台机器。
+先构建 [GPUI 和后台](../native-ui/README.md)，在另一个终端启动 [research/inference/serve.sh](../research/inference/README.md)。按[隔离运行说明](../research/codex-live/README.md)准备 Node、Codex、socat 和 bubblewrap。下例使用新建的独立后台，服务端和查看器在同一台 Linux 机器。运行期间会把助手回复明文写入私有临时文件，限无敏感内容的短样例。
 
 ```bash
-port=38111  # 改为本地模型启动日志的实际端口
-d=$(mktemp -d)
-sid=$(./gladterm open --detach -- /usr/bin/python3 -I -B "$PWD/research/codex-live/run.py" \
+(
+  set -e
+  port=38111  # 改为本地模型启动日志的实际端口
+  d=$(mktemp -d)
+  /usr/bin/python3 -I -B research/codex-live/run.py \
     --codex "$(command -v codex)" --node "$(command -v node)" \
     --port "$port" --key-file "$PWD/target/inference/api-key" \
-    --events "$d/events" --include-text)
-./gladterm attach "${sid:?}" --events "$d/events"
+    --service-dir "$d/service" --events "$d/events" --include-text &
+  service=$!
+  cleanup() {
+    kill "$service" 2>/dev/null || true
+    wait "$service" || true
+    rm -r "${d:?}"
+  }
+  trap cleanup EXIT
+  socket="$d/service/control"
+  for i in {1..120}; do test -S "$socket" && break; sleep .1; done
+  test -S "$socket"
+  ./gladterm --socket "$socket" open --events "$d/events" -- \
+    /opt/codex --remote ws://127.0.0.1:8888
+)
 ```
 
-在原屏输入 `Name three colors in one short sentence. /no_think`，确认输入后按回车。工作时 F6 看事件，F5 重新读取，F6 回原屏继续编辑或按 Esc 中断。退出原版程序并关闭窗口后用 `./gladterm close "$sid"`，然后 `rm -r "${d:?}"` 删除本次临时明文记录，停止本地服务。仅关闭窗口会保留 PTY 与观察者。
+在原屏输入 `Name three colors in one short sentence. /no_think`，确认输入后按回车。工作时 F6 看事件，回复完成后试用 Draft 和 Quote。关窗会结束上面整个隔离示例并删除临时文件，另行停止本地推理服务。普通 GladTerm 后台中的会话在关窗后仍会保留。
 
-[窗口用例](../research/codex-live/gui.py)走同一路径，额外使用独立 Xvfb、HOME 和后台。实测发送一条提示，观察到 14 批增量。窗口显示 Completed 后，点击卡片 Copy，按 F5 再次复制，结果都与原屏及完整消息相同。Reader 输入没有进入 TUI，切回后新草稿可见。最初立即按回车，文本仍在编辑器内。实验分开粘贴和回车，通过一次，不把时间间隔当成可靠的提交协议。独立 tmux 探针在第二轮第 8 批后按 Esc，约 251 ms 后原屏和事件都显示中断。**这不是 GUI 每批的呈现延迟**，也未保证每一批都绘制。
+[窗口用例](../research/codex-live/gui.py)使用独立 Xvfb、HOME 和后台。它逐项比较消息、卡片复制、重载后的正文与原始 TUI，最后核对追问粘贴后仍可继续编辑。收到审批请求后隐藏复核入口、原输入框非空时只允许复制的场景由[离线窗口用例](../research/codex-live/draft.py)使用原版 Codex 和构造事件验证。没有在真实审批期间尝试粘贴。
+
+独立 tmux 探针在第二轮第 8 批后按 Esc，约 251 ms 后原屏和事件都显示中断。该时间不衡量 GUI 每批的呈现延迟，也未保证每一批都绘制。
 
 ## Claude Code 接入
 

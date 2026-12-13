@@ -35,9 +35,15 @@ enum Pending {
 }
 
 enum Projection {
-    Resolving { _task: Task<()> },
+    Resolving {
+        _task: Task<()>,
+    },
     Screen(Extension),
-    Events { _task: Task<()> },
+    Events {
+        _task: Task<()>,
+        target: Option<Foreground>,
+        completed: bool,
+    },
 }
 
 struct Extension {
@@ -53,6 +59,7 @@ struct Extension {
 #[derive(Clone, Copy)]
 enum Handoff {
     Reader,
+    EventDraft,
     Terminal,
     Review,
     Tab(Action),
@@ -248,6 +255,7 @@ impl Client {
         self.handoff = None;
         match next {
             Handoff::Reader => self.enable(window, cx),
+            Handoff::EventDraft => self.toggle_event_draft(window, cx),
             Handoff::Terminal => self.terminal(window, cx),
             Handoff::Review => self.review(window, cx),
             Handoff::Tab(action) => cx.emit(action),
@@ -275,13 +283,21 @@ impl Client {
         let Some(selection) = &self.plugins else {
             return self.request(Handoff::Tab(Action::Plugins), window, cx);
         };
-        if selection.plugin == "events" {
-            return self.follow_events(window, cx);
-        }
-        if selection.plugin != "auto" {
+        let events = selection.plugin == "events";
+        let live = !self.view.watching() && !self.observe && self.frame.exit.is_none();
+        if events {
+            // A custom event adapter cannot request a PTY handoff.
+            if !live
+                || self
+                    .feed
+                    .as_ref()
+                    .is_none_or(|source| source.plugin != "builtin")
+            {
+                return self.follow_events(None, window, cx);
+            }
+        } else if selection.plugin != "auto" {
             return self.open_reader(selection.plugin.clone(), None, window, cx);
-        }
-        if self.view.watching() || self.observe || self.frame.exit.is_some() {
+        } else if !live {
             return self.open_reader("builtin".into(), None, window, cx);
         }
         let rx = match self.view.foreground() {
@@ -290,10 +306,14 @@ impl Client {
         };
         // A tab switch, F5 or F6 drops the pending job with this projection.
         let resolve = cx.background_spawn(async move {
-            if let Some(target) = rx
+            let target = rx
                 .recv()
                 .await
-                .map_err(|_| "Disconnected. Reopen this session.")??
+                .map_err(|_| "Disconnected. Reopen this session.")??;
+            if events {
+                return Ok(("events".into(), target.filter(|f| f.program == "codex")));
+            }
+            if let Some(target) = target
                 && let Some(plugin) =
                     plugins::automatic(&target.program).map_err(|e| format!("{e:#}"))?
             {
@@ -304,6 +324,9 @@ impl Client {
         let task = cx.spawn_in(window, async move |this, cx| {
             let result = resolve.await;
             let _ = this.update_in(cx, |this, window, cx| match result {
+                Ok((plugin, target)) if plugin == "events" => {
+                    this.follow_events(target, window, cx)
+                }
                 Ok((plugin, target)) => this.open_reader(plugin, target, window, cx),
                 Err(e) => this.pause(&e, window, cx),
             });
@@ -361,7 +384,7 @@ impl Client {
     fn update(&mut self, frame: Frame, window: &mut Window, cx: &mut Context<Self>) {
         // Preserve the latest paste guard even when no paint is necessary.
         // Review must still invalidate and Reader must still see revisions.
-        // Events have their own updates. Only repaint a changed PTY meter.
+        // Events only depend on the PTY meter and prompt eligibility.
         let previous = &self.frame;
         if matches!(self.mode, Mode::Terminal) && previous.same_grid(&frame)
             || matches!(self.mode, Mode::Reader(Projection::Events { .. }))
@@ -370,6 +393,7 @@ impl Client {
                 && previous.rows == frame.rows
                 && previous.offset == frame.offset
                 && (frame.offset == 0 || previous.history == frame.history)
+                && self.can_review(previous) == self.can_review(&frame)
         {
             self.frame = Rc::new(frame);
             return;
@@ -494,14 +518,6 @@ impl Client {
         }
     }
 
-    fn draft(&mut self, cx: &App) -> Result<(&mut Extension, u64, String), &'static str> {
-        let (ext, seq, text) = self.editor(cx)?;
-        if text.is_empty() {
-            return Err("Type a draft first.");
-        }
-        Ok((ext, seq, text.to_owned()))
-    }
-
     fn section_action(
         &mut self,
         id: String,
@@ -527,9 +543,10 @@ impl Client {
     }
 
     fn transform(&mut self, action: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
-        match self.draft(cx) {
-            Ok((ext, _, text)) => match ext.worker.draft(text.clone(), action) {
-                Ok(()) => ext.pending = Some(Pending::Draft(text)),
+        match self.editor(cx) {
+            Ok((_, _, "")) => self.status("Type a draft first.", cx),
+            Ok((ext, _, text)) => match ext.worker.draft(text.to_owned(), action) {
+                Ok(()) => ext.pending = Some(Pending::Draft(text.to_owned())),
                 Err(e) => self.pause(&e, window, cx),
             },
             Err(e) => self.status(e, cx),
@@ -539,7 +556,22 @@ impl Client {
     fn target(&self) -> Option<&Foreground> {
         match &self.mode {
             Mode::Reader(Projection::Screen(ext)) => ext.target.as_ref(),
+            Mode::Reader(Projection::Events { target, .. }) => target.as_ref(),
             _ => None,
+        }
+    }
+
+    fn can_review(&self, frame: &Frame) -> bool {
+        match &self.mode {
+            Mode::Reader(Projection::Screen(ext)) => {
+                ext.target.as_ref().is_none_or(|t| t.can_paste(frame))
+            }
+            Mode::Reader(Projection::Events {
+                target: Some(target),
+                completed: true,
+                ..
+            }) => self.event_draft() == Some(true) && target.can_paste(frame),
+            _ => false,
         }
     }
 
@@ -558,22 +590,25 @@ impl Client {
     }
 
     fn review(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self
-            .target()
-            .is_some_and(|target| !target.can_paste(&self.frame))
-        {
+        if !self.can_review(&self.frame) {
             return self.status("Prompt changed. Check Terminal or copy the draft.", cx);
         }
         let codex = self
             .target()
             .is_some_and(|target| target.program == "codex");
-        match self.draft(cx) {
-            Ok((_, seq, draft)) => {
-                if let Err(e) = reader::check_paste(&draft, codex) {
+        let draft = if matches!(self.mode, Mode::Reader(Projection::Events { .. })) {
+            self.reader.editable_text(cx)
+        } else {
+            self.editor(cx).map(|(_, _, text)| text)
+        };
+        match draft {
+            Ok("") => self.status("Type a draft first.", cx),
+            Ok(draft) => {
+                if let Err(e) = reader::check_paste(draft, codex) {
                     return self.status(e, cx);
                 }
                 let data = format!("\x1b[200~{draft}\x1b[201~").into_bytes();
-                self.preview(seq, draft, data, window, cx);
+                self.preview(self.frame.seq, draft.to_owned(), data, window, cx);
             }
             Err(e) => self.status(e, cx),
         }
@@ -685,6 +720,13 @@ impl Client {
             return;
         }
         match k.key.as_str() {
+            "e" if k.modifiers == gpui::Modifiers::control_shift()
+                && self.event_draft().is_some() =>
+            {
+                if !e.is_held {
+                    self.keyboard_switch(Handoff::EventDraft, window, cx);
+                }
+            }
             "f6" if self.handoff.is_some() => {
                 self.handoff = None;
                 cx.notify();
@@ -832,7 +874,14 @@ impl Client {
         if matches!(self.mode, Mode::Disconnected) {
             return bar.child(div().text_color(rgb(0xffacb3)).child("Disconnected"));
         }
-        bar.when(self.view.watching(), |bar| {
+        bar.when_some(self.event_draft(), |bar, open| {
+            bar.child(
+                button("Draft", 78., open).on_click(
+                    cx.listener(|this, _, w, cx| this.request(Handoff::EventDraft, w, cx)),
+                ),
+            )
+        })
+        .when(self.view.watching(), |bar| {
             bar.child(
                 button("Take control", 118., false)
                     .text_color(rgb(0xffd69a))
@@ -890,9 +939,7 @@ impl Render for Client {
             .line_height(px(22.))
             .child(self.toolbar(window, cx));
         let root = if matches!(self.mode, Mode::Reader(_)) {
-            let copy_only = self
-                .target()
-                .is_some_and(|target| !target.can_paste(&self.frame));
+            let copy_only = !self.can_review(&self.frame);
             root.child(self.reader.render(copy_only, window, cx))
         } else {
             root.child(self.grid(cx))
@@ -914,6 +961,9 @@ impl Render for Client {
                 "Typing paused. Cancel IME first. Esc opens Reader · F6 stays here."
             }
             Some(Handoff::Terminal) => "Finish or cancel IME. Esc opens Terminal · F6 stays here.",
+            Some(Handoff::EventDraft) => {
+                "Finish or cancel IME. Esc toggles the draft · F6 stays here."
+            }
             Some(Handoff::Review) => "Finish or cancel IME. Esc reviews the draft · F6 stays here.",
             Some(Handoff::Tab(_)) => {
                 "Finish or cancel IME. Esc confirms tab change · F6 stays here."
@@ -983,6 +1033,7 @@ fn main() -> Result<()> {
             Some(feed::Source {
                 path,
                 plugin: plugin.unwrap_or_else(|| "builtin".into()),
+                draft: false,
             }),
         )
     } else {

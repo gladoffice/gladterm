@@ -4,7 +4,7 @@
 mod editor;
 mod layout;
 mod sections;
-use gladterm_plugin::Screen;
+use gladterm_plugin::{Composer, Screen, Section};
 use layout::{Layout, Row};
 
 use crate::{
@@ -173,12 +173,19 @@ impl Selection {
     }
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum EditorMode {
+    Hidden,
+    Local,
+    Plugin,
+}
+
 pub struct Reader {
     blocks: Vec<Block>,
     layout: Rc<Layout>,
     actions: Vec<DraftAction>,
     rows: ListState,
-    readonly: bool,
+    mode: EditorMode,
     selection: Option<Selection>,
     focus: FocusHandle,
     editor: Entity<Draft>,
@@ -191,7 +198,7 @@ impl Reader {
             layout: Rc::default(),
             actions: vec![],
             rows: ListState::new(0, ListAlignment::Top, px(100.)),
-            readonly: true,
+            mode: EditorMode::Hidden,
             selection: None,
             focus: cx.focus_handle(),
             editor: cx.new(|cx| Draft::new(cx)),
@@ -205,13 +212,19 @@ impl Reader {
         window: &mut Window,
         cx: &mut Context<Client>,
     ) {
-        let Screen {
-            blocks,
-            sections,
-            actions,
-            composer,
-            ..
-        } = screen;
+        self.document(screen.blocks, screen.sections);
+        self.actions = if readonly { Vec::new() } else { screen.actions };
+        let mode = if readonly {
+            EditorMode::Hidden
+        } else {
+            EditorMode::Plugin
+        };
+        self.configure(mode, screen.composer, window, cx);
+    }
+
+    // Events update the document only. The host owns the local editor and
+    // never imports actions, shortcuts or editor settings from the log adapter.
+    pub fn document(&mut self, blocks: Vec<Block>, sections: Vec<Section>) {
         if blocks != self.blocks || sections != self.layout.sections {
             let layout = self.layout.project(&self.blocks, &blocks, sections);
             let count = layout.len(blocks.len());
@@ -224,18 +237,44 @@ impl Reader {
             self.blocks = blocks;
             self.selection = None;
         }
+    }
+
+    pub fn local_draft(&mut self, open: bool, window: &mut Window, cx: &mut Context<Client>) {
+        let mode = if open {
+            EditorMode::Local
+        } else {
+            EditorMode::Hidden
+        };
+        let composer = open.then(|| Composer {
+            label: "Local reply".into(),
+            placeholder: "Quote a card or write a reply. Enter adds a line.".into(),
+            rows: 5,
+            monospace: false,
+            side: true,
+        });
+        self.configure(mode, composer, window, cx);
+    }
+
+    fn configure(
+        &mut self,
+        mode: EditorMode,
+        composer: Option<Composer>,
+        window: &mut Window,
+        cx: &mut Context<Client>,
+    ) {
         if self.editor.read(cx).composer != composer {
             self.editor
                 .update(cx, |draft, cx| draft.configure(composer, cx));
         }
-        if readonly && !self.readonly {
-            self.editor.update(cx, Draft::reset);
-            window.focus(&self.focus, cx);
-        } else if !readonly && self.readonly {
-            window.focus(&self.editor.read(cx).focus.clone(), cx);
+        if self.mode != mode {
+            if mode == EditorMode::Hidden {
+                self.editor.update(cx, Draft::reset);
+                window.focus(&self.focus, cx);
+            } else {
+                window.focus(&self.editor.read(cx).focus.clone(), cx);
+            }
+            self.mode = mode;
         }
-        self.readonly = readonly;
-        self.actions = if readonly { Vec::new() } else { actions };
         cx.notify();
     }
 
@@ -255,7 +294,7 @@ impl Reader {
         self.actions.clear();
         self.rows.reset(0);
         self.selection = None;
-        self.readonly = true;
+        self.mode = EditorMode::Hidden;
         self.editor.update(cx, Draft::reset);
     }
 
@@ -283,12 +322,12 @@ impl Reader {
 
     pub fn hidden_draft<'a>(&self, cx: &'a App) -> Option<&'a str> {
         let text = self.editor.read(cx).text();
-        (self.readonly && !text.is_empty()).then_some(text)
+        (self.mode == EditorMode::Hidden && !text.is_empty()).then_some(text)
     }
 
     pub fn editable_text<'a>(&self, cx: &'a App) -> Result<&'a str, &'static str> {
         let text = self.editor.read(cx).text();
-        if self.readonly {
+        if self.mode == EditorMode::Hidden {
             Err("Use Terminal to interact with this screen.")
         } else if self.composing(cx) {
             Err("Finish composing or press Escape first.")
@@ -339,7 +378,7 @@ impl Reader {
         window: &mut Window,
         cx: &mut App,
     ) -> Result<(), &'static str> {
-        if self.readonly || self.composing(cx) {
+        if self.mode == EditorMode::Hidden || self.composing(cx) {
             return Err("Use an editable draft and finish composing first.");
         }
         let quote = format!("> {}\n", text.replace('\n', "\n> "));
@@ -484,7 +523,7 @@ impl Reader {
         window: &mut Window,
         cx: &mut Context<Client>,
     ) -> impl IntoElement + use<> {
-        let side = !self.readonly && self.editor.read(cx).side(window);
+        let side = self.mode != EditorMode::Hidden && self.editor.read(cx).side(window);
         let document = div()
             .id("document")
             .line_height(px(20.))
@@ -521,7 +560,7 @@ impl Reader {
             .min_h_0()
             .w_full()
             .child(document);
-        if self.readonly {
+        if self.mode == EditorMode::Hidden {
             return reader;
         }
         let button = |label: &'static str, width| {
@@ -578,31 +617,42 @@ impl Reader {
             panel = panel.border_t_1();
             tools = tools.child(label.flex_1());
         }
-        let handoff = if copy_only {
+        let copy = || {
             button("Copy draft", 124.)
                 .on_click(cx.listener(|client, _, _, cx| client.copy_draft(cx)))
-        } else {
+        };
+        let review = || {
             button("Review paste", 124.).on_click(cx.listener(|client, _, window, cx| {
                 client.request(crate::Handoff::Review, window, cx)
             }))
         };
-        let tools =
-            tools
-                .child(button("Quote selection", 138.).on_click(cx.listener(
-                    |client, _, window, cx| match client.reader.quote(window, cx) {
-                        Ok(()) => client.status("Inserted quoted text into the local draft.", cx),
-                        Err(message) => client.status(message, cx),
-                    },
-                )))
+        let primary = |s: gpui::Stateful<Div>| {
+            s.bg(rgb(0x84e6ce))
+                .text_color(rgb(0x102723))
+                .hover(|s| s.bg(rgb(0xa6f6e1)))
+        };
+        tools = tools.child(button("Quote selection", 138.).on_click(cx.listener(
+            |client, _, window, cx| match client.reader.quote(window, cx) {
+                Ok(()) => client.status("Inserted quoted text into the local draft.", cx),
+                Err(message) => client.status(message, cx),
+            },
+        )));
+        // Keep Quote and Copy still while Review appears between them.
+        if self.mode == EditorMode::Local {
+            tools = if copy_only {
+                tools
+                    .when(!side, |s| s.child(div().w(px(124.))))
+                    .child(primary(copy()))
+            } else {
+                tools.child(primary(review())).child(copy())
+            };
+        } else {
+            tools = tools
                 .child(button("Transform", 106.).on_click(
                     cx.listener(|client, _, window, cx| client.transform(None, window, cx)),
                 ))
-                .child(
-                    handoff
-                        .bg(rgb(0x84e6ce))
-                        .text_color(rgb(0x102723))
-                        .hover(|s| s.bg(rgb(0xa6f6e1))),
-                );
+                .child(primary(if copy_only { copy() } else { review() }));
+        }
         reader.child(
             panel
                 .when(!self.actions.is_empty(), |s| s.child(self.action_bar(cx)))

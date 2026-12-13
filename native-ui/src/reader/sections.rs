@@ -1,4 +1,4 @@
-use super::{Client, Reader};
+use super::{Client, EditorMode, Reader};
 use gladterm_plugin::SectionKind;
 use gpui::{ClipboardItem, Context, Div, FontWeight, MouseButton, div, prelude::*, px, rgb};
 use std::rc::Rc;
@@ -103,7 +103,7 @@ impl Reader {
                         .join("\n"),
                 )
             };
-            if !self.readonly
+            if self.mode == EditorMode::Plugin
                 && let Some(action) = &section.action
             {
                 let body = body.clone();
@@ -132,7 +132,7 @@ impl Reader {
                     }
                 },
             )));
-            if !self.readonly {
+            if self.mode != EditorMode::Hidden {
                 bar = bar.child(button("quote").child("Quote").on_click(cx.listener(
                     move |client, _, w, cx| {
                         if let Some(text) = body(&client.reader) {

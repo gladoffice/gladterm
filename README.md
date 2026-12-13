@@ -20,7 +20,7 @@ Linux 上的 Rust + GPUI 终端。一个窗口可以打开多个真实 PTY。按
 
 **按前台程序切换 Reader**　用新版后台启动一个 Shell，运行 `codex`，等原始输入框出现后按 **F6**。在[独立草稿](docs/images/native-prompt-codex.png)里编辑多行中英文，点击 Review paste 回到原屏核对，再点 Paste once。是否提交由你在原程序里决定。已有输入或无法确认空提示时，只提供复制。支持[自己的 Lua 适配器](docs/worker.md#按前台程序选择适配器)。[匹配范围和限制](docs/agents.md#在原版应用里交接草稿)。
 
-**实时事件卡片**　用 `./gladterm attach 1 --events /绝对路径/会话.jsonl` 绑定控制端本地文件，按 F6 查看，复制或折叠回复，再按 F6 回到原程序。支持[仓库里的 Codex、Claude Code 桥和 ACP 通知](docs/agents.md)，也可以[用 Lua 接自己的事件格式](docs/worker.md#用-lua-接自己的事件文件)。只读，需明确选择文件，不会自动搜索聊天记录。
+**实时回复和本地草稿**　用 `./gladterm attach 1 --events /绝对路径/会话.jsonl` 绑定控制端文件，按 F6 查看。点 **Draft** 或按 **Ctrl+Shift+E**，在[同一个窗口](docs/images/native-events-draft.png)引用回复、写追问。可复制草稿，在符合条件的 Codex 空提示上还可复核粘贴。支持[Codex、Claude Code 桥和 ACP 通知](docs/agents.md)，也可以[用 Lua 接自己的事件格式](docs/worker.md#用-lua-接自己的事件文件)。需明确选择文件，不会自动搜索聊天记录。
 
 **自定义草稿操作**　安装 [review.lua](plugins/review.lua) 后，选中它并点 Apply。输入一段文字，用 **Alt+1** 加上审查请求，**Alt+3** 移除前缀。[实际界面](docs/images/native-actions.png) · [Rust 插件接口](native-ui/plugin-api/src/lib.rs) · [开发说明](docs/worker.md#添加草稿操作)
 
@@ -98,7 +98,7 @@ cargo build --release --locked --features ghostty
 
 - 限本人和可信程序。每个会话只有一条连接可以输入、调整尺寸或滚动。`./gladterm list` 显示 controlled 或 detached。关闭控制窗口释放写入权。[SSH 跨主机使用和断线恢复](docs/remote.md)已用隔离的环回连接测试。私有目录下的 Unix socket 可以启动任意程序，勿暴露到网络。插件有当前用户权限，勿加载来源不明的脚本。原始模式不启动插件解释器。插件 API、例子和限制见 [扩展说明](docs/worker.md)。
 - 退出应用后仍保留最终画面，直到 close 或服务退出。Ctrl+C 停止服务会关闭其所有会话。服务崩溃、退出登录、系统重启不保活。意外终止留下 socket 时可另建私有目录，使用 `./gladterm --socket /绝对路径/目录/control serve`，客户端带同一个参数。目录须归当前用户且权限 0700。
-- 本地草稿可多行、可引用。增强粘贴限定单行可打印文本，至多 8 KiB，且要求应用启用 bracketed paste。即使如此，程序也可能将字符当作命令。敏感内容、登录和权限确认只在原始终端处理。扩展可见当前视口内容，切换视图不会擦除草稿。编辑器隐藏时可用工具栏的 Copy draft 取回，程序退出或插件报错后仍可使用。关窗会丢失草稿。
+- 本地草稿可多行、可引用。普通 Reader 的增强粘贴限定单行可打印文本，匹配的 Codex 空提示可接收多行。均要求应用启用 bracketed paste，至多 8 KiB。即使如此，程序也可能将字符当作命令。敏感内容、登录和权限确认只在原始终端处理。扩展可见当前视口内容，切换视图不会擦除草稿。编辑器隐藏时可用工具栏的 Copy draft 取回，程序退出或插件报错后仍可使用。关窗会丢失草稿。
 
 ## 自动测试与复现
 

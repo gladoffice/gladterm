@@ -11,6 +11,10 @@ from time import monotonic, sleep
 
 sys.path.insert(0, str(Path("native-ui/tests").resolve()))
 import flow
+from events import open_draft, review_available
+from layout import headers
+
+from plugins import copy_draft
 
 EVENTS = Path.home() / "codex.jsonl"
 
@@ -20,8 +24,6 @@ def records():
 
 
 def copy_reply():
-    from layout import headers
-
     y = flow.wait("assistant card", headers)[-1]
     flow.click(878, y)
     return sp.check_output(
@@ -30,27 +32,46 @@ def copy_reply():
 
 
 class Codex(flow.Desktop):
-    def test_local_turn(self):
-        self.start(
-            "taskset",
-            "-c",
-            args.cpus,
-            "/usr/bin/python3",
-            "-I",
-            "-B",
-            str(Path(__file__).with_name("run.py").resolve()),
-            "--port",
-            args.port,
-            "--key-file",
-            args.key_file,
-            "--events",
-            str(EVENTS),
-            "--codex",
-            args.codex,
-            "--node",
-            args.node,
-            "--include-text",
+    @classmethod
+    def setUpClass(cls):
+        if os.getenv("GLADTERM_NATIVE_TEST") != "1":
+            raise RuntimeError("Run via native-ui/tests/run.sh")
+        service = Path.home() / "service"
+        socket = service / "control"
+        flow.CLI[-1] = str(socket)
+        daemon = sp.Popen(
+            [
+                "taskset",
+                "-c",
+                args.cpus,
+                "/usr/bin/python3",
+                "-I",
+                "-B",
+                str(Path(__file__).with_name("run.py").resolve()),
+                "--port",
+                args.port,
+                "--key-file",
+                args.key_file,
+                "--events",
+                str(EVENTS),
+                "--codex",
+                args.codex,
+                "--node",
+                args.node,
+                "--include-text",
+                "--service-dir",
+                str(service),
+            ],
+            stdin=sp.DEVNULL,
         )
+        cls.addClassCleanup(daemon.wait, timeout=5)
+        cls.addClassCleanup(daemon.terminate)
+        flow.wait("isolated daemon", socket.is_socket)
+        cls.api = flow.Connection(str(socket))
+        cls.addClassCleanup(cls.api.close)
+
+    def test_local_turn(self):
+        self.start("/opt/codex", "--remote", "ws://127.0.0.1:8888")
         try:
             flow.wait("Codex", lambda: "Ask Codex" in self.raw())
             with self.window("--events", str(EVENTS)):
@@ -98,7 +119,6 @@ class Codex(flow.Desktop):
                     lambda: flow.count((25, 56, 49), (10, 90, 930, 210)) > 1500,
                 )
                 self.assertFalse(flow.editable())
-                flow.capture("events-codex")
                 self.assertEqual(copy_reply(), reply.rstrip("\n"))
                 flow.x("key", "F5")
                 sleep(0.7)
@@ -107,9 +127,39 @@ class Codex(flow.Desktop):
                 flow.x("key", "F6")
                 flow.wait("original Codex", lambda: not flow.reader())
                 self.assertNotIn("ignored", self.raw())
-                flow.capture("events-codex-grid")
-                flow.x("type", "new draft")
-                flow.wait("TUI input works again", lambda: "new draft" in self.raw())
+                self.assertEqual(
+                    self.api.call("foreground", id=self.sid)["target"]["program"],
+                    "codex",
+                )
+                flow.x("key", "F6")
+                flow.wait("same assistant reply", headers)
+                open_draft()
+                flow.wait("idle Codex prompt", review_available)
+                flow.click(878, headers()[-1])
+                question = "Which color has the highest contrast on white?"
+                flow.x("type", "--delay", 20, question)
+                draft = (
+                    "> " + reply.rstrip("\n").replace("\n", "\n> ") + "\n" + question
+                )
+                self.assertEqual(copy_draft(), draft)
+                flow.x("key", "Right")
+                self.assertNotIn(question, self.raw())
+                flow.capture("events-draft")
+                flow.click(720, 666)
+                flow.wait("original prompt for review", flow.review)
+                self.assertNotIn(question, self.raw())
+                flow.capture("events-review")
+                flow.click(865, 25)
+                flow.wait(
+                    "unsent in original TUI",
+                    lambda: all(line in self.raw() for line in draft.splitlines()),
+                )
+                flow.x("type", "--delay", 20, " Why?")
+                flow.wait(
+                    "editable original prompt", lambda: question + " Why?" in self.raw()
+                )
+                self.assertEqual(records(), rows)
+                flow.capture("events-unsent")
                 print(
                     "Verified",
                     reply,

@@ -21,7 +21,7 @@ const HELP: &str = "Usage: gladterm [--socket PATH] [COMMAND]
 
 Options: --ui gpui|gtk (default gpui), --rich, --plugin FILE
 GPUI only: --watch (read-only tab), --rules FILE (repeatable), --observe (read-only Reader)
-           --events FILE (follow a local JSONL file in a read-only Reader)";
+           --events FILE (follow local JSONL with an optional local draft)";
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 

@@ -17,10 +17,17 @@ class Automatic(flow.Desktop):
         script = Path.home() / "bash.auto.lua"
         shutil.copy(ROOT / "plugins/review.lua", script)
         plugin("install", script)
+        installed = Path.home() / ".config/gladterm/plugins" / script.name
+        self.addCleanup(installed.unlink, missing_ok=True)
         with self.window() as app:
             win = x("search", "--onlyvisible", "--pid", app.pid).splitlines()[0]
             command("echo 'OpenAI Codex (v0.177.4)'")
-            wait("program name in output", lambda: "OpenAI Codex" in self.raw())
+            # The command echo already contains the program name. Compare
+            # frames only after Bash has produced its output and next prompt.
+            wait(
+                "Bash returned after printing the program name",
+                lambda: self.raw().rstrip().endswith("OpenAI Codex (v0.177.4)\n$"),
+            )
             original = self.frame()
             x("key", "F6")
             wait("matched Bash plugin", lambda: len(buttons()) == 3)

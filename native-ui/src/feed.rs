@@ -1,7 +1,7 @@
 //! Only a tab with an explicit local binding can open a feed. The reader task
 //! owns the watcher and the worker. Neither depends on PTY repaint cadence.
 use crate::{
-    Client, Mode, Projection, Worker,
+    Client, Foreground, Mode, Projection, Worker,
     worker::{Reply, Request, Screen},
 };
 use anyhow::Result;
@@ -12,10 +12,45 @@ use std::path::PathBuf;
 pub struct Source {
     pub path: PathBuf,
     pub plugin: String,
+    pub draft: bool,
 }
 
 impl Client {
-    pub(super) fn follow_events(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn event_draft(&self) -> Option<bool> {
+        if self.observe
+            || self.view.watching()
+            || !matches!(self.mode, Mode::Reader(Projection::Events { .. }))
+        {
+            return None;
+        }
+        Some(self.feed.as_ref()?.draft)
+    }
+
+    pub(super) fn toggle_event_draft(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(open) = self.event_draft() {
+            self.feed.as_mut().unwrap().draft = !open;
+            self.reader.local_draft(!open, window, cx);
+            self.event_hint(cx);
+        }
+    }
+
+    fn event_hint(&mut self, cx: &mut Context<Self>) {
+        let hint = match self.event_draft() {
+            Some(true) => {
+                "Local draft   ·   Ctrl Shift E to hide   ·   F6 for terminal input and permissions"
+            }
+            Some(false) => "Local event log   ·   Ctrl Shift E to draft   ·   F6 for permissions",
+            None => "Local event log   ·   Read only   ·   F6 for Terminal",
+        };
+        self.status(hint, cx);
+    }
+
+    pub(super) fn follow_events(
+        &mut self,
+        target: Option<Foreground>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(source) = self.feed.clone() else {
             return self.pause(
                 "Attach with --events FILE to read a local event log.",
@@ -32,14 +67,21 @@ impl Client {
         });
         let task = cx.spawn_in(window, async move |this, cx| {
             let _work = work;
+            let mut initial = true;
             while let Ok(update) = receiver.recv().await {
                 let result = this.update_in(cx, |this, window, cx| match update {
                     Ok(doc) => {
-                        this.reader.project(doc, true, window, cx);
-                        this.status(
-                            "Local event log   ·   Read only   ·   F6 for input and permissions",
-                            cx,
-                        );
+                        let Mode::Reader(Projection::Events { completed, .. }) = &mut this.mode
+                        else {
+                            return;
+                        };
+                        *completed = !doc.readonly;
+                        this.reader.document(doc.blocks, doc.sections);
+                        if initial {
+                            this.event_hint(cx);
+                            initial = false;
+                        }
+                        cx.notify();
                     }
                     Err(e) => this.pause(&e, window, cx),
                 });
@@ -48,7 +90,18 @@ impl Client {
                 }
             }
         });
-        self.switch(Mode::Reader(Projection::Events { _task: task }), window, cx);
+        self.switch(
+            Mode::Reader(Projection::Events {
+                _task: task,
+                target,
+                completed: false,
+            }),
+            window,
+            cx,
+        );
+        if self.event_draft() == Some(true) {
+            self.reader.local_draft(true, window, cx);
+        }
         self.status("Opening local event log…", cx);
     }
 }

@@ -32,6 +32,7 @@ pub(super) struct Reader {
     entries: Vec<Entry>,
     status: &'static str,
     approvals: std::collections::HashSet<Value>,
+    codex_completed: bool,
 }
 
 fn field<'a>(v: &'a Value, key: &str) -> Result<&'a str, String> {
@@ -144,6 +145,13 @@ impl Reader {
     }
 
     fn codex(&mut self, name: &str, r: &Value) -> Result<(), String> {
+        // A new activity, including an approval, withdraws the review hint.
+        // Never derive it from a message or the displayed status label.
+        self.codex_completed = match name {
+            "turn/completed" => r["status"] == "completed" && self.approvals.is_empty(),
+            "thread/status/changed" => self.codex_completed && r["status"] == "idle",
+            _ => false,
+        };
         if name.starts_with("turn/")
             || name.starts_with("item/") && !name.ends_with("/requestApproval")
         {
@@ -195,7 +203,6 @@ impl Reader {
                     Some("failed") => "Failed",
                     _ => "Check Terminal",
                 };
-                self.approvals.clear();
             }
             n if n.ends_with("/requestApproval") || n == "serverRequest/resolved" => {
                 let key = &r["requestId"];
@@ -324,7 +331,7 @@ impl Reader {
             _ => "code",
         };
         let mut screen = Screen {
-            readonly: true,
+            readonly: !self.codex_completed,
             blocks: vec![
                 paragraph(title.into(), "title"),
                 paragraph(status.into(), style),
@@ -375,6 +382,31 @@ mod tests {
 
     fn batch(i: u64, text: &str, done: bool) -> Value {
         json!({"event":"message","session_id":"one","message_id":"m","index":i,"delta":text,"final":done})
+    }
+
+    #[test]
+    fn only_a_completed_codex_turn_without_pending_decisions_allows_review() {
+        let mut reader = Reader::default();
+        let mut locked = |event: &str, status: &str| {
+            reader
+                .update(vec![json!({
+                    "event": event, "status": status, "threadId": "t",
+                    "turnId": "turn", "requestId": 1
+                })])
+                .unwrap()
+                .readonly
+        };
+        assert!(locked("observer/ready", "idle"));
+        assert!(locked("turn/completed", "failed"));
+        assert!(locked("turn/completed", "interrupted"));
+        assert!(!locked("turn/completed", "completed"));
+        assert!(!locked("thread/status/changed", "idle"));
+        assert!(locked("item/permissions/requestApproval", ""));
+        assert!(locked("turn/completed", "completed"));
+        assert!(locked("serverRequest/resolved", ""));
+        assert!(!locked("turn/completed", "completed"));
+        assert!(locked("thread/status/changed", "active"));
+        assert!(locked("thread/status/changed", "idle"));
     }
 
     #[test]

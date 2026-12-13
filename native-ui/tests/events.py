@@ -9,9 +9,23 @@ from time import sleep
 import flow
 from editor import clipboard
 from flow import ROOT, click, reader, wait, x
-from layout import headers
+from layout import drag, headers
+from PIL import ImageGrab
 
-from plugins import choose, command, title
+from plugins import choose, command, copy_draft, title
+
+
+def draft_open():
+    return flow.count((51, 68, 87), (20, 688, 918, 695)) > 550
+
+
+def open_draft():
+    click(560, 25)
+    wait("local event draft", draft_open)
+
+
+def review_available():
+    return flow.count((132, 230, 206), (665, 647, 780, 683)) > 1300
 
 
 def copy(index=0):
@@ -28,6 +42,105 @@ class Events(flow.Desktop):
     def emit(self, **fields):
         with self.path.open("a") as out:
             print(json.dumps(fields, ensure_ascii=False), file=out)
+
+    def test_stream_keeps_caret_and_quote_snapshot_in_local_draft(self):
+        def append(index, text, final=False):
+            self.emit(
+                event="message",
+                session_id="demo",
+                message_id="1",
+                index=index,
+                delta=text,
+                final=final,
+            )
+
+        append(0, "草稿")
+        with self.window("--events", str(self.path)):
+            before = self.frame()
+            x("key", "F6")
+            wait("first batch", headers)
+            open_draft()
+            click(878, headers()[0])
+            x("type", "ac")
+            x("key", "Left")
+            append(1, "更新", True)
+
+            def updated():
+                click(815, headers()[0])
+                return clipboard() == "草稿更新"
+
+            wait("fresh card", updated)
+            x("type", "b")
+            x("key", "End", "Return")
+            x("type", "local")
+            expected = "> 草稿\nabc\nlocal"
+            click(850, 666)
+            self.assertEqual(clipboard(), expected)
+            self.assertEqual(before, self.frame())
+            x("key", "ctrl+shift+e")
+            wait("closed editor", lambda: not draft_open())
+            self.assertEqual(copy(), "草稿更新")
+            open_draft()
+            self.assertEqual(copy_draft(), expected)
+            x("key", "F5")
+            wait("reload", lambda: draft_open() and headers())
+            self.assertEqual(copy_draft(), expected)
+            x("key", "F6")
+            wait("original shell", lambda: not reader())
+            self.assertEqual(before, self.frame())
+
+    def test_observe_and_watch_keep_events_read_only(self):
+        self.emit(
+            event="message",
+            session_id="demo",
+            message_id="1",
+            index=0,
+            delta="Read only",
+            final=True,
+        )
+        for flag in ("--observe", "--watch"):
+            with self.subTest(flag=flag), self.window(flag, "--events", str(self.path)):
+                before = self.frame()
+                x("key", "F6")
+                wait("observed card", headers)
+                x("key", "ctrl+shift+e")
+                self.assertEqual(copy(), "Read only")
+                command("ignored")
+                self.assertFalse(draft_open())
+                self.assertEqual(self.frame(), before)
+
+    def test_acp_selection_survives_as_a_quote_in_the_side_editor(self):
+        self.emit(
+            method="session/update",
+            params={
+                "sessionId": "demo",
+                "update": {
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": {"type": "text", "text": "first line\nsecond line"},
+                },
+            },
+        )
+        with self.window("--events", str(self.path)) as app:
+            x("key", "F6")
+            wait("agent message", headers)
+            x("key", "ctrl+shift+e")
+            wait("editable local draft", draft_open)
+            first = headers()[0] + 38
+            self.assertEqual(drag(first, first), "first line")
+            click(580, 666)
+            x("type", "Explain")
+            win = x("search", "--onlyvisible", "--pid", app.pid).splitlines()[0]
+            x("windowsize", win, 1350, 866)
+            wait(
+                "side editor",
+                lambda: (
+                    ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).getpixel((1150, 400))
+                    == (16, 21, 30)
+                ),
+            )
+            click(1010, 400)
+            self.assertEqual(copy_draft(), "> first line\nExplain")
+            self.assertNotIn("Explain", self.raw())
 
     def test_partial_batch_reload_and_tab_isolation(self):
         self.emit(event="ready", session_id="demo")
@@ -132,7 +245,10 @@ class Events(flow.Desktop):
         script.write_text(
             (ROOT / "plugins/tasks.lua")
             .read_text()
-            .replace("readonly=true", "readonly=false")
+            .replace(
+                "readonly=true", 'readonly=false,actions={{id="read",label="Read"}}'
+            )
+            .replace('kind="card"', 'kind="card",action={id="read",label="Read"}')
         )
         with self.window("--events", str(self.path), plugin=script):
             before = self.frame()
@@ -144,6 +260,20 @@ class Events(flow.Desktop):
             assert not flow.editable()
             command("no input")
             assert self.frame() == before
+            open_draft()
+            click(878, headers()[0])
+            x("type", "private")
+            x("key", "alt+1")
+            self.emit(task="Build", status="done", detail="Next batch")
+
+            def updated():
+                click(815, headers()[0])
+                return clipboard() == "Next batch"
+
+            wait("updated card with local editor", updated)
+            click(850, 666)
+            self.assertEqual(clipboard(), "> 测试通过\nprivate")
+            self.assertFalse(review_available())
             other = self.path.with_suffix(".other")
             other.write_text('{"task":"private","detail":"not this session"}\n')
             other.replace(self.path)

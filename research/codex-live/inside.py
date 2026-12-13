@@ -100,15 +100,20 @@ def main():
                 check.close()
             time.sleep(0.02)
         observer = start(["/opt/node", "/observe.js", *sys.argv[1:]], stdin=sp.DEVNULL)
-        tui = start([BIN, "--remote", URL])
-        while tui.poll() is None:
+        # With a private daemon the user launches Codex directly as the
+        # foreground PTY process. The host can then check its process group.
+        if Path("/opt/gladtermd").exists():
+            client = start(["/opt/gladtermd", "--engine", "alacritty", "/service/control"])
+        else:
+            client = start([BIN, "--remote", URL])
+        while client.poll() is None:
             if observer.poll() is not None:
                 with open("/events", "a") as out:
                     print('{"event":"observer/error"}', file=out)
                 print("Observer closed. Use the original terminal and check Node.", file=sys.stderr)
                 break
             time.sleep(0.1)
-        return tui.wait()
+        return client.wait()
     finally:
         for child in reversed(children):
             if child.poll() is None:

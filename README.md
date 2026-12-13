@@ -74,8 +74,22 @@ print("Starting " .. argv[1])
 ```sh
 cargo build --release --locked
 ./native-ui/build.sh
-./gladterm serve
+./gladterm
 ```
+
+### 安装到当前 Linux 用户
+
+构建完后运行 `scripts/install.sh`。从应用菜单点 **GladTerm** 新建 Shell，或右键选 **Sessions** 接回会话。命令行运行 `~/.local/bin/gladterm` 也能打开列表。已将 `~/.local/bin` 加到 PATH 时可直接输入 `gladterm`。安装脚本不要求 root，不修改 PATH 或 Shell 配置。
+
+首次打开列表或用 `open`、`codex`、`claude`、`run` 创建本地会话时，启动器按需启动后台。关闭窗口后仍可接回。后台继承首次启动时的环境和目录。使用 `--socket` 始终需要明确指定的服务或 SSH 隧道，连接失败时不会改用本机后台。`attach`、`list`、`close` 和插件管理也不会启动服务。
+
+更新时重新构建、再运行安装脚本。已打开的窗口和后台继续使用各自的旧版本。需要切换后台版本时，先用 `gladterm list` 检查会话，完成工作后对每个不再需要的会话运行 `gladterm close ID`，再执行 `gladterm stop`。只要还有会话，包括已退出程序的最后一屏，后台都会拒绝停止。下次启动自动使用新版本。
+
+卸载前建议按上面步骤结束服务。运行 `scripts/install.sh --uninstall` 移除 `~/.local/lib/gladterm` 下的安装文件、命令入口和 `${XDG_DATA_HOME:-~/.local/share}/applications/gladterm.desktop`。运行中的进程、用户配置、插件和窗口记录会保留。安装、升级和卸载在独立 HOME 和 Xvfb 中用 `native-ui/tests/run.sh native-ui/tests/install.py` 验证。
+
+### 手动运行
+
+从源码目录直接运行时可用 `./gladterm` 或 `./gladterm open`。若希望查看后台日志或设置专用环境，先在独立终端运行 `./gladterm serve`。
 
 默认引擎为 Alacritty。测试 libghostty-vt 1.1.0 时改用下列构建与启动命令，详见[环境要求](docs/vt.md)。
 
@@ -111,7 +125,7 @@ cargo build --release --locked --features ghostty
 ### 信任与生命周期
 
 - 限本人和可信程序。每个会话只有一条连接可以输入、调整尺寸或滚动。`./gladterm list` 显示 controlled 或 detached。关闭控制窗口释放写入权。[SSH 跨主机使用和断线恢复](docs/remote.md)已用隔离的环回连接测试。私有目录下的 Unix socket 可以启动任意程序，勿暴露到网络。插件有当前用户权限，勿加载来源不明的脚本。原始模式不启动插件解释器。插件 API、例子和限制见 [扩展说明](docs/worker.md)。
-- 退出应用后仍保留最终画面，直到 close 或服务退出。Ctrl+C 停止服务会关闭其所有会话。服务崩溃、退出登录、系统重启不保活。意外终止留下 socket 时可另建私有目录，使用 `./gladterm --socket /绝对路径/目录/control serve`，客户端带同一个参数。目录须归当前用户且权限 0700。
+- 退出应用后仍保留最终画面，直到 close 或服务退出。手动运行 serve 时按 Ctrl+C 会关闭所有会话。服务崩溃、退出登录、系统重启不保活。再次启动可清理默认私有目录里拒绝连接的旧 socket，无法恢复已丢失的会话。自选 socket 可另建私有目录，使用 `./gladterm --socket /绝对路径/目录/control serve`，客户端带同一个参数。目录须归当前用户且权限 0700。
 - 本地草稿可多行、可引用。普通 Reader 的增强粘贴限定单行可打印文本，匹配的 Codex 空提示可接收多行。均要求应用启用 bracketed paste，至多 8 KiB。即使如此，程序也可能将字符当作命令。敏感内容、登录和权限确认只在原始终端处理。扩展可见当前视口内容，切换视图不会擦除草稿。编辑器隐藏时可用工具栏的 Copy draft 取回，程序退出或插件报错后仍可使用。关窗会丢失草稿。
 
 ## 自动测试与复现

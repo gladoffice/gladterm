@@ -25,7 +25,7 @@ env.PS1 = "ready> "
 argv = {"/bin/bash", "--noprofile", "--norc", "-i"}
 """)
     calls = home / "calls"
-    cli = [CLI[0]]
+    cli = [CLI[0], "--socket", str(socket)]
 
     def title(label):
         wait(label, lambda: x("getwindowname", wid) == f"GladTerm · {label}")
@@ -37,6 +37,7 @@ argv = {"/bin/bash", "--noprofile", "--norc", "-i"}
             None,
         )
 
+    socket.parent.mkdir(mode=0o700)
     with window(cli=cli) as wid:
         title("Connection failed")
         with sp.Popen([*cli, "serve"], cwd=home) as server:
@@ -65,7 +66,7 @@ argv = {"/bin/bash", "--noprofile", "--norc", "-i"}
                     close_window(wid)
                     wait("window closed", lambda: not sessions()[0]["controlled"])
 
-                    with window(cli=cli) as wid:
+                    with window(cli=[CLI[0]]) as wid:
                         title("Sessions")
                         assert not sessions()[0]["controlled"]
                         x("key", "Return")

@@ -2,20 +2,27 @@
 #[path = "../../shared/plugin_paths.rs"]
 mod plugin_paths;
 
-use rustix_openpty::rustix::process::getuid;
+use rustix_openpty::rustix::process::{getuid, setsid};
 use serde_json::{Value, json};
 use std::{
     env, fs,
     io::{self, BufRead, BufReader, Write},
-    os::unix::{fs::DirBuilderExt, net::UnixStream, process::CommandExt},
+    os::unix::{
+        fs::{DirBuilderExt, FileTypeExt, MetadataExt, OpenOptionsExt},
+        net::UnixStream,
+        process::CommandExt,
+    },
     path::{Path, PathBuf, absolute},
-    process::{Command, ExitCode},
-    time::Duration,
+    process::{Command, ExitCode, Stdio},
+    thread,
+    time::{Duration, Instant},
 };
 
 const HELP: &str = "Usage: gladterm [--socket PATH] [COMMAND]
   Without a command, open the GPUI session picker.
+  Local picker and new sessions start the service when needed. --socket disables auto-start.
   serve [--engine alacritty|ghostty]
+  stop                  Stop the local service only when no sessions remain
   list
   close ID
   open [OPTIONS] [--detach] [-- COMMAND ...]
@@ -61,7 +68,98 @@ fn session_id(s: &str) -> Result<u64> {
         .map_err(|_| "Expected a numeric session ID. Use ./gladterm list.")?)
 }
 
-fn window(root: &Path, socket: &Path, action: &str, mut args: &[String]) -> Result<()> {
+fn private_dir(path: &Path) -> io::Result<fs::File> {
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .recursive(true)
+        .create(path)?;
+    let dir = fs::File::options()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_DIRECTORY)
+        .open(path)?;
+    let meta = dir.metadata()?;
+    if meta.uid() != getuid().as_raw() || meta.mode() & 0o077 != 0 {
+        return Err(io::Error::other(format!(
+            "Use a private runtime directory owned by you (mode 0700): {}",
+            path.display()
+        )));
+    }
+    Ok(dir)
+}
+
+fn start_local(bin: &Path, socket: &Path) -> Result<()> {
+    // Serialize first launches until the winner is listening. No lock is
+    // carried into the service or held by a running GUI.
+    let dir = private_dir(socket.parent().unwrap())?;
+    dir.lock()?;
+    match UnixStream::connect(socket) {
+        Ok(_) => return Ok(()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+        Err(e)
+            if e.kind() == io::ErrorKind::ConnectionRefused
+                && socket.symlink_metadata()?.file_type().is_socket() =>
+        {
+            fs::remove_file(socket)?
+        }
+        Err(e) => return Err(format!("Check the local socket {}: {e}", socket.display()).into()),
+    }
+    let mut command = Command::new(bin.join("gladtermd"));
+    command
+        .arg(socket)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    // SAFETY: setsid is async-signal-safe. Keep the service independent of
+    // the invoking shell's controlling terminal and foreground process group.
+    unsafe {
+        command.pre_exec(|| setsid().map(|_| ()).map_err(Into::into));
+    }
+    let mut daemon = command.spawn()?;
+    let deadline = Instant::now() + Duration::from_secs(4);
+    loop {
+        if UnixStream::connect(socket).is_ok() {
+            return Ok(());
+        }
+        if daemon.try_wait()?.is_some() || Instant::now() >= deadline {
+            return Err(
+                "Cannot start the local service. Run gladterm serve to see the startup error."
+                    .into(),
+            );
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+fn client(bin: &Path, ui: &str) -> Result<Command> {
+    let source = bin.ends_with("target/release") || bin.ends_with("target/debug");
+    let root = if source {
+        bin.ancestors().nth(2).unwrap()
+    } else {
+        bin
+    };
+    if ui == "gtk" {
+        // Only the trusted install directory may provide ui.app.
+        let mut cmd = Command::new("/usr/bin/python3");
+        cmd.current_dir(root).args(["-EsB", "-m", "ui.app"]);
+        Ok(cmd)
+    } else {
+        let path = if source {
+            root.join("native-ui/target/release/gladterm-ui")
+        } else {
+            bin.join("gladterm-ui")
+        };
+        if !path.is_file() {
+            return Err(format!(
+                "Missing {}. Build the GPUI client or reinstall GladTerm.",
+                path.display()
+            )
+            .into());
+        }
+        Ok(Command::new(path))
+    }
+}
+
+fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[String]) -> Result<()> {
     let open = action != "attach";
     let adapter = if action == "run" {
         let (name, rest) = args
@@ -152,12 +250,13 @@ fn window(root: &Path, socket: &Path, action: &str, mut args: &[String]) -> Resu
         "gtk" | "gpui" => {}
         _ => return Err("Choose --ui gpui or --ui gtk".into()),
     }
+    let cmd = if detach { None } else { Some(client(bin, ui)?) };
     let mut instance = None;
     let id = if open {
         let mut request = json!({"op":"spawn", "argv":args, "cols":100, "rows":40});
         if managed {
             let helper = if adapter.is_some() { "adapter" } else { action };
-            let launcher = env::current_exe()?.with_file_name(format!("gladterm-{helper}"));
+            let launcher = bin.join(format!("gladterm-{helper}"));
             if !launcher.is_file() {
                 return Err(format!(
                     "Build gladterm-{helper} with cargo build --release --locked."
@@ -175,12 +274,12 @@ fn window(root: &Path, socket: &Path, action: &str, mut args: &[String]) -> Resu
             };
             request["argv"] = Value::Array(argv);
         }
+        if local {
+            start_local(bin, socket)?;
+        }
         let response = call(socket, request)?;
         let id = response["id"].as_u64().ok_or("Missing session ID")?;
         println!("{id}");
-        if detach {
-            return Ok(());
-        }
         io::stdout().flush()?;
         instance = Some(
             response["instance"]
@@ -192,14 +291,8 @@ fn window(root: &Path, socket: &Path, action: &str, mut args: &[String]) -> Resu
     } else {
         id.ok_or("Specify a session ID. Use ./gladterm list.")?
     };
-    let mut cmd = if ui == "gtk" {
-        // Only the trusted source tree may provide ui.app, even from a project
-        // containing its own ui module. Ignore Python environment and user site.
-        let mut cmd = Command::new("/usr/bin/python3");
-        cmd.current_dir(root).args(["-EsB", "-m", "ui.app"]);
-        cmd
-    } else {
-        Command::new(root.join("native-ui/target/release/gladterm-ui"))
+    let Some(mut cmd) = cmd else {
+        return Ok(());
     };
     cmd.arg(socket).arg(id.to_string()).args(native);
     if ui == "gpui"
@@ -228,26 +321,21 @@ fn run(args: &[String]) -> Result<()> {
         .unwrap_or_else(|| PathBuf::from("/tmp"))
         .join(format!("gladterm-{}", getuid().as_raw()));
     let default = runtime.join("control");
-    let (socket, args) = match args {
-        [flag, path, rest @ ..] if flag == "--socket" => (absolute(path)?, rest),
-        _ => (default.clone(), args),
+    let (socket, args, local) = match args {
+        [flag, path, rest @ ..] if flag == "--socket" => (absolute(path)?, rest, false),
+        _ => (default, args, true),
     };
-    let root = bin
-        .ancestors()
-        .nth(2)
-        .ok_or("Run ./gladterm from the project tree.");
     let Some((action, rest)) = args.split_first() else {
-        let err = Command::new(root?.join("native-ui/target/release/gladterm-ui"))
-            .arg(socket)
-            .exec();
+        let mut picker = client(bin, "gpui")?;
+        if local {
+            start_local(bin, &socket)?;
+        }
+        let err = picker.arg(socket).exec();
         return Err(format!("Cannot open sessions ({err}). Run ./native-ui/build.sh.").into());
     };
     match (action.as_str(), rest) {
         ("plugin", _) => {
-            let err = Command::new(root?.join("native-ui/target/release/gladterm-ui"))
-                .arg("--plugins")
-                .args(rest)
-                .exec();
+            let err = client(bin, "gpui")?.arg("--plugins").args(rest).exec();
             Err(format!("Cannot manage local plugins ({err}). Run ./native-ui/build.sh.").into())
         }
         ("serve", []) | ("serve", [_, _]) => {
@@ -260,17 +348,34 @@ fn run(args: &[String]) -> Result<()> {
                 }
                 _ => return Err("Use serve --engine alacritty or serve --engine ghostty".into()),
             };
-            if socket == default {
-                fs::DirBuilder::new()
-                    .mode(0o700)
-                    .recursive(true)
-                    .create(runtime)?;
+            if local {
+                private_dir(&runtime)?;
             }
             Err(Command::new(bin.join("gladtermd"))
                 .args(["--engine", engine])
                 .arg(socket)
                 .exec()
                 .into())
+        }
+        ("stop", []) if local => {
+            let node = socket
+                .symlink_metadata()
+                .map_err(|e| format!("Check gladterm list before stopping the service ({e})."))?;
+            call(&socket, json!({"op":"stop_idle"}))?;
+            // Wait for this socket to disappear, not for a replacement
+            // service that may already be accepting connections.
+            let deadline = Instant::now() + Duration::from_secs(4);
+            while Instant::now() < deadline {
+                match socket.symlink_metadata() {
+                    Ok(new) if new.ino() == node.ino() && new.dev() == node.dev() => {
+                        thread::sleep(Duration::from_millis(10))
+                    }
+                    Ok(_) => return Ok(()),
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+                    Err(e) => return Err(e.into()),
+                }
+            }
+            Err("Still waiting for the local service to stop. Check gladterm list.".into())
         }
         ("list", []) => {
             let response = call(&socket, json!({"op":"list"}))?;
@@ -296,7 +401,9 @@ fn run(args: &[String]) -> Result<()> {
             call(&socket, json!({"op":"close","id":session_id(id)?}))?;
             Ok(())
         }
-        ("open" | "attach" | "codex" | "claude" | "run", _) => window(root?, &socket, action, rest),
+        ("open" | "attach" | "codex" | "claude" | "run", _) => {
+            window(bin, &socket, local, action, rest)
+        }
         ("-h" | "--help", []) => {
             println!("{HELP}");
             Ok(())

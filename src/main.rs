@@ -38,6 +38,7 @@ enum Request {
         events: Option<String>,
     },
     List,
+    StopIdle,
     Watch,
     Claim {
         instance: Option<String>,
@@ -80,6 +81,8 @@ struct Server {
     engine: Engine,
     next: Cell<u64>,
     sessions: RefCell<HashMap<u64, Rc<Session>>>,
+    stopping: Cell<bool>,
+    stop: tokio::sync::Notify,
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     idle_trim: Cell<Option<tokio::task::JoinHandle<()>>>,
 }
@@ -115,6 +118,17 @@ impl Server {
                 .ok_or_else(|| io::Error::other("Read only. Take control before sending commands."))
         };
         match req {
+            Request::StopIdle => {
+                writer()?;
+                if !self.sessions.borrow().is_empty() {
+                    return Err(io::Error::other(
+                        "Sessions remain. Check gladterm list and use gladterm close ID only for sessions you no longer need.",
+                    ));
+                }
+                // A spawn is synchronous up to insertion into sessions. Close
+                // admission before yielding to send the shutdown reply.
+                self.stopping.set(true);
+            }
             Request::Watch => {
                 *client = None;
                 return Ok(serde_json::to_vec(
@@ -144,6 +158,9 @@ impl Server {
             } => {
                 writer()?;
                 self.check_instance(instance)?;
+                if self.stopping.get() {
+                    return Err(io::Error::other("GladTerm is stopping. Try opening again."));
+                }
                 if argv.is_empty() {
                     let shell = std::env::var("SHELL").ok().filter(|s| !s.is_empty());
                     argv.push(shell.unwrap_or_else(|| "/bin/sh".into()));
@@ -274,14 +291,22 @@ impl Server {
             if !line.ends_with(b"\n") {
                 return Ok(());
             }
-            let result = match serde_json::from_slice(&line) {
+            let request = serde_json::from_slice(&line);
+            let stop = matches!(request, Ok(Request::StopIdle));
+            let result = match request {
                 Ok(req) => self.handle(req, &mut client, &mut base).await,
                 Err(e) => Err(e.into()),
             };
+            let stopping = stop && result.is_ok();
             let mut reply =
                 result.unwrap_or_else(|e| json!({"error":e.to_string()}).to_string().into_bytes());
             reply.push(b'\n');
-            match timeout(Duration::from_secs(5), w.write_all(&reply)).await? {
+            let sent = timeout(Duration::from_secs(5), w.write_all(&reply)).await;
+            if stopping {
+                self.stop.notify_one();
+                return sent?;
+            }
+            match sent? {
                 // Closing a tab cancels its long poll without reading the reply.
                 Err(e) if e.kind() == io::ErrorKind::BrokenPipe => return Ok(()),
                 result => result?,
@@ -317,6 +342,7 @@ async fn serve(engine: Engine, path: PathBuf) -> io::Result<()> {
     let mut nonce = [0; 16];
     std::fs::File::open("/dev/urandom")?.read_exact(&mut nonce)?;
     let listener = UnixListener::bind(&path)?;
+    let node = std::fs::symlink_metadata(&path)?;
     let server = Rc::new(Server {
         instance: format!("{:032x}", u128::from_ne_bytes(nonce)),
         directory: std::path::absolute(&path)?.parent().unwrap().to_owned(),
@@ -330,6 +356,7 @@ async fn serve(engine: Engine, path: PathBuf) -> io::Result<()> {
             let mut clients = JoinSet::new();
             loop {
                 tokio::select! {
+                    _ = server.stop.notified() => break,
                     _ = terminate.recv() => break,
                     _ = tokio::signal::ctrl_c() => break,
                     Some(result) = clients.join_next() => {
@@ -350,7 +377,15 @@ async fn serve(engine: Engine, path: PathBuf) -> io::Result<()> {
             for s in server.sessions.borrow().values() {
                 s.close();
             }
-            std::fs::remove_file(path)
+            // An unlinked socket may already have been replaced by another service.
+            match std::fs::symlink_metadata(&path) {
+                Ok(current) if (current.dev(), current.ino()) == (node.dev(), node.ino()) => {
+                    std::fs::remove_file(path)
+                }
+                Ok(_) => Ok(()),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+                Err(e) => Err(e),
+            }
         })
         .await?;
     // Only session tasks remain. Wait for the children to be reaped.

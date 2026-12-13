@@ -1,0 +1,76 @@
+#!/bin/bash
+# Install already-built Linux binaries for this user. Never modify a running service.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+die() { printf '%s\n' "$*" >&2; exit 1; }
+[[ $# == 0 || ( $# == 1 && $1 == --uninstall ) ]] || die 'Usage: scripts/install.sh [--uninstall]'
+data=${XDG_DATA_HOME:-"$HOME/.local/share"}
+[[ $HOME == /* && $data == /* && $HOME != *$'\n'* ]] || die 'Use absolute HOME and XDG_DATA_HOME paths.'
+dir=$HOME/.local/lib/gladterm
+cli=$HOME/.local/bin/gladterm
+desktop=$data/applications/gladterm.desktop
+bins=(gladterm gladtermd gladterm-adapter gladterm-codex gladterm-claude)
+files=("${bins[@]}" gladterm-ui gladterm.desktop ui/{app.py,document.py,grid.py,style.css,wire.py,worker.py})
+
+check_link() {
+    if [[ -e $1 || -L $1 ]]; then
+        [[ $(readlink -- "$1") == "$dir/${1##*/}" ]] || die "Move the existing $1 out of the way first."
+    fi
+}
+check_link "$cli"
+check_link "$desktop"
+if [[ -e $dir || -L $dir ]]; then
+    [[ -d $dir && ! -L $dir && ! -L $dir/ui && -L $cli ]] || die "Cannot replace unmanaged $dir."
+fi
+
+if (( $# )); then
+    rm -f -- "$cli" "$desktop"
+    for file in "${files[@]}"; do rm -f -- "$dir/$file"; done
+    if [[ -d $dir ]]; then
+        rmdir -- "$dir/ui" "$dir" || die "Kept additional files under $dir."
+    fi
+    echo 'Removed GladTerm. Running services, settings, plugins and window state were left untouched.'
+    exit 0
+fi
+
+mkdir -p -- "${dir%/*}" "${cli%/*}" "${desktop%/*}"
+stage=$(mktemp -d "${dir%/*}/.gladterm.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+for bin in "${bins[@]}"; do
+    install -m755 "target/release/$bin" "$stage/$bin"
+done
+install -m755 native-ui/target/release/gladterm-ui "$stage/"
+install -d "$stage/ui"
+install -m644 ui/{app.py,document.py,grid.py,style.css,wire.py,worker.py} "$stage/ui/"
+
+# Exec is parsed as a desktop entry, then as quoted arguments. No shell is invoked.
+exe=$(printf '%s' "$cli" | sed 's/[\\"$`]/\\&/g; s/\\/\\\\/g; s/%/%%/g')
+cat > "$stage/gladterm.desktop" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=GladTerm
+Comment=Open a new terminal session
+Exec="$exe" open
+Icon=utilities-terminal
+Terminal=false
+Categories=System;TerminalEmulator;
+Actions=Sessions;
+
+[Desktop Action Sessions]
+Name=Sessions
+Name[zh_CN]=会话列表
+Exec="$exe"
+DESKTOP
+
+if [[ -d $dir ]]; then
+    # Rename each file over its previous version, never truncate a live executable.
+    for file in "${files[@]}"; do
+        mv -Tf -- "$stage/$file" "$dir/$file"
+    done
+else
+    mv -T -- "$stage" "$dir"
+fi
+ln -sfnT -- "$dir/gladterm" "$cli"
+ln -sfnT -- "$dir/gladterm.desktop" "$desktop"
+printf 'Installed %s and %s\nExisting sessions keep their service until you close them and run gladterm stop.\n' "$cli" "$desktop"

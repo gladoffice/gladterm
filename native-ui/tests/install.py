@@ -1,0 +1,145 @@
+"""Install in an isolated HOME and launch the actual Linux desktop entry."""
+
+import os
+import signal
+import socket
+import struct
+import subprocess as sp
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from pathlib import Path
+
+from crash import window
+from flow import ROOT, Connection, wait, x
+from sessions import close_window
+
+from tests.test_daemon import visible
+
+
+def exercise():
+    home = Path.home() / "GladTerm 试用"
+    home.mkdir()
+    client = home / ".local/bin/gladterm"
+    desktop = home / ".local/share/applications/gladterm.desktop"
+    install = ROOT / "scripts/install.sh"
+    control = Path(os.environ["XDG_RUNTIME_DIR"]) / f"gladterm-{os.getuid()}/control"
+    os.environ.update(HOME=str(home), SHELL="/bin/bash", PS1="ready> ")
+
+    def run(*args, ok=True):
+        result = sp.run(
+            args, cwd=home, capture_output=True, timeout=10, text=True, check=False
+        )
+        assert (result.returncode == 0) == ok, (args, result.stderr)
+        return result.stdout if ok else result.stderr
+
+    def owner():
+        with socket.socket(socket.AF_UNIX) as s:
+            s.connect(str(control))
+            pid, uid, _ = struct.unpack(
+                "3i", s.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
+            )
+            assert uid == os.getuid()
+            return pid
+
+    def start(index):
+        return int(
+            run(
+                client,
+                "open",
+                "--detach",
+                "--",
+                "/bin/sh",
+                "-c",
+                f"echo {index}; read line",
+            )
+        )
+
+    client.parent.mkdir(parents=True)
+    client.write_text("unrelated")
+    assert "out of the way" in run(install, ok=False)
+    assert client.read_text() == "unrelated"
+    client.unlink()
+    run(install)
+    run("desktop-file-validate", desktop)
+    run(client, "plugin", "list")
+    run(client, "--socket", control, "open", "--detach", ok=False)
+    assert not control.exists()
+
+    # Start through GIO with a space and non-ASCII characters in Exec.
+    config = home / ".config/gladterm"
+    config.mkdir(parents=True, exist_ok=True)
+    startup = config / "startup.lua"
+    script = """
+    if argv[1] == "/bin/bash" then
+        argv = {"/bin/bash", "--noprofile", "--norc", "-i"}
+        env.PS1 = "ready> "
+    end
+    """
+    startup.write_text(script)
+    try:
+        sp.run(["gio", "launch", desktop], cwd=home, timeout=10, check=True)
+        wid = x("search", "--sync", "--onlyvisible", "--name", "GladTerm").splitlines()[
+            0
+        ]
+        x("windowmove", wid, 0, 0, "windowfocus", wid)
+        wait(
+            "new shell window",
+            lambda: x("getwindowname", wid) == "GladTerm · Session 1",
+        )
+        daemon = owner()
+        with closing(Connection(str(control))) as api:
+
+            def frame():
+                return visible(api.call("poll", id=1, after=0, wait=0))
+
+            wait("desktop shell", lambda: "ready>" in frame())
+            x("type", "n=6; echo $((n*7))")
+            x("key", "Return")
+            wait("calculation", lambda: "\n42\n" in frame())
+            close_window(wid)
+            wait("detached", lambda: "running detached" in run(client, "list"))
+            assert "Sessions remain" in run(client, "stop", ok=False)
+            run(install)
+            assert daemon == owner()
+            with window(cli=[client]) as wid:
+                wait("picker", lambda: x("getwindowname", wid) == "GladTerm · Sessions")
+                x("key", "Return")
+                wait(
+                    "reattach",
+                    lambda: x("getwindowname", wid) == "GladTerm · Session 1",
+                )
+                x("type", "echo $((n*8))")
+                x("key", "Return")
+                wait("original shell state", lambda: "\n48\n" in frame())
+            run(client, "close", "1")
+        run(client, "stop")
+        assert not control.exists()
+
+        # A stale socket is recoverable. A regular file is never removed.
+        control.write_text("keep")
+        run(client, "open", "--detach", ok=False)
+        assert control.read_text() == "keep"
+        control.unlink()
+        with socket.socket(socket.AF_UNIX) as stale:
+            stale.bind(str(control))
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            ids = sorted(pool.map(start, range(5)))
+        assert ids == [1, 2, 3, 4, 5]
+        for sid in ids:
+            run(client, "close", str(sid))
+        run(client, "stop")
+        run(install, "--uninstall")
+        assert not client.is_symlink() and not desktop.is_symlink()
+        assert startup.read_text() == script
+        print(
+            "Installed desktop, auto-start, same Bash on upgrade, idle stop, concurrent launch and uninstall passed."
+        )
+    finally:
+        if control.is_socket():
+            os.kill(owner(), signal.SIGTERM)
+
+
+if __name__ == "__main__":
+    if os.getenv("GLADTERM_NATIVE_TEST") != "1":
+        raise RuntimeError("Run via native-ui/tests/run.sh on a private display")
+    exercise()

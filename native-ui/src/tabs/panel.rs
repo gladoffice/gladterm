@@ -1,0 +1,326 @@
+//! The panel takes focus away from the entire PTY, including the text input handler.
+use super::{Tabs, wire};
+use gpui::{
+    Context, Div, FontWeight, KeyDownEvent, ScrollHandle, Window, div, prelude::*, px, rgb,
+};
+
+pub(super) enum Panel {
+    Busy,
+    Sessions {
+        list: wire::SessionList,
+        selected: usize,
+        scroll: ScrollHandle,
+    },
+    DiscardWindow(usize),
+    Detach,
+    Error(String),
+}
+
+impl Tabs {
+    pub(super) fn present(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
+        window.set_window_title(match panel {
+            Panel::Busy => "GladTerm · Connecting",
+            Panel::Sessions { .. } => "GladTerm · Sessions",
+            Panel::DiscardWindow(_) | Panel::Detach => "GladTerm · Unsaved drafts",
+            Panel::Error(_) => "GladTerm · Connection failed",
+        });
+        self.panel = Some(panel);
+        window.focus(&self.panel_focus, cx);
+        cx.notify();
+    }
+
+    pub(super) fn should_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let active = &self.pages[self.current].1;
+        if active.read(cx).composing(cx) {
+            active.update(cx, |page, cx| page.status(crate::COMPOSING, cx));
+            return false;
+        }
+        let count = self
+            .pages
+            .iter()
+            .filter(|(_, c)| c.read(cx).reader.has_draft(cx))
+            .count();
+        if count == 0 {
+            return true;
+        }
+        if !matches!(
+            self.panel,
+            Some(Panel::Busy | Panel::DiscardWindow(_) | Panel::Detach)
+        ) {
+            if self.panel.is_none() {
+                active.update(cx, |page, cx| page.hide(window, cx));
+            }
+            self.present(Panel::DiscardWindow(count), window, cx);
+        }
+        false
+    }
+
+    pub(super) fn browse(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.present(Panel::Busy, window, cx);
+        let path = self.path.clone();
+        let job = cx.background_spawn(async move { wire::SessionList::load(&path) });
+        cx.spawn_in(window, async move |this, cx| {
+            let result = job.await;
+            let _ = this.update_in(cx, |this, w, cx| {
+                let current = this.pages[this.current].0;
+                let panel = match result {
+                    Ok(list) => {
+                        let Some(selected) = list
+                            .entries
+                            .iter()
+                            .position(|s| s.id == current && s.controlled)
+                        else {
+                            return this.present(
+                                Panel::Error("The current session is no longer connected.".into()),
+                                w,
+                                cx,
+                            );
+                        };
+                        let scroll = ScrollHandle::new();
+                        scroll.scroll_to_item(selected);
+                        Panel::Sessions {
+                            list,
+                            selected,
+                            scroll,
+                        }
+                    }
+                    Err(e) => Panel::Error(e.to_string()),
+                };
+                this.present(panel, w, cx);
+            });
+        })
+        .detach();
+    }
+
+    fn choose(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(Panel::Sessions { list, .. }) = &self.panel else {
+            return;
+        };
+        let entry = &list.entries[index];
+        let id = entry.id;
+        if let Some(i) = self.pages.iter().position(|(sid, _)| *sid == id) {
+            self.current = i;
+            self.show(window, cx);
+        } else if !entry.controlled
+            && let Some(Panel::Sessions { list, .. }) = self.panel.take()
+        {
+            self.open(Some((list, id)), window, cx);
+        }
+    }
+
+    fn panel_key(&mut self, key: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        cx.stop_propagation();
+        if key.keystroke.modifiers != gpui::Modifiers::default() || !window.is_window_active() {
+            return;
+        }
+        let key = key.keystroke.key.as_str();
+        if key == "escape" && !matches!(self.panel, Some(Panel::Busy)) {
+            return self.show(window, cx);
+        }
+        if let Some(Panel::Sessions {
+            list,
+            selected,
+            scroll,
+        }) = &mut self.panel
+        {
+            let last = list.entries.len() - 1;
+            *selected = match key {
+                "up" => selected.saturating_sub(1),
+                "down" => (*selected + 1).min(last),
+                "home" => 0,
+                "end" => last,
+                "enter" => {
+                    let i = *selected;
+                    return self.choose(i, window, cx);
+                }
+                _ => return,
+            };
+            scroll.scroll_to_item(*selected);
+            cx.notify();
+        }
+    }
+
+    fn session_rows(
+        &self,
+        list: &wire::SessionList,
+        selected: usize,
+        scroll: &ScrollHandle,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<Div> {
+        let mut rows = div()
+            .id("session-list")
+            .min_h_0()
+            .overflow_y_scroll()
+            .track_scroll(scroll);
+        for (i, entry) in list.entries.iter().enumerate() {
+            let tab = self.pages.iter().position(|(id, _)| *id == entry.id);
+            let draft = tab.is_some_and(|t| self.pages[t].1.read(cx).reader.has_draft(cx));
+            let action = match tab {
+                Some(t) if t == self.current => "Current",
+                Some(_) => "Switch",
+                None if entry.controlled => "In use",
+                None if entry.exit.is_some() => "View",
+                None => "Attach",
+            };
+            let available = tab.is_some() || !entry.controlled;
+            rows = rows.child(
+                div()
+                    .id(("pty", i))
+                    .flex()
+                    .items_center()
+                    .h(px(48.))
+                    .rounded_md()
+                    .px_3()
+                    .gap_3()
+                    .when(i == selected, |s| s.bg(rgb(0x293d54)))
+                    .when(available, |s| {
+                        s.cursor_pointer()
+                            .hover(|s| s.bg(rgb(0x314861)))
+                            .on_click(cx.listener(move |this, _, w, cx| this.choose(i, w, cx)))
+                    })
+                    .child(
+                        div()
+                            .w(px(90.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(format!("PTY  {}", entry.id)),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_color(rgb(0x9eb3ce))
+                            .child(match &entry.exit {
+                                Some(_) => "Finished".to_owned(),
+                                None => format!("PID  {}", entry.pid),
+                            }),
+                    )
+                    .when(draft, |s| {
+                        s.child(div().text_color(rgb(0xffd69a)).child("Draft"))
+                    })
+                    .child(
+                        div()
+                            .text_color(rgb(if available { 0x84e6ce } else { 0x9eb3ce }))
+                            .child(action),
+                    ),
+            );
+        }
+        rows
+    }
+
+    pub(super) fn render_panel(&self, panel: &Panel, cx: &mut Context<Self>) -> Div {
+        let root = div()
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .p_5()
+            .track_focus(&self.panel_focus)
+            .capture_key_down(cx.listener(Self::panel_key))
+            .font_family("sans-serif")
+            .text_size(px(15.))
+            .line_height(px(22.))
+            .text_color(rgb(0xd9e2ef));
+
+        let card = div()
+            .w_full()
+            .max_w(px(560.))
+            .max_h_full()
+            .flex()
+            .flex_col()
+            .p_5()
+            .gap_4()
+            .border_1()
+            .border_color(rgb(0x2a3c50))
+            .bg(rgb(0x151f2c))
+            .rounded_xl();
+        let heading = |label: &'static str| {
+            div()
+                .flex_1()
+                .text_size(px(21.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(label)
+        };
+        let back = |label: &'static str| {
+            div()
+                .id("back")
+                .cursor_pointer()
+                .rounded_md()
+                .py_1()
+                .px_3()
+                .bg(rgb(0x24364b))
+                .hover(|s| s.bg(rgb(0x304962)))
+                .child(label)
+                .on_click(cx.listener(|this, _, w, cx| this.show(w, cx)))
+        };
+        let actions = || div().flex().justify_end().items_center().gap_3();
+        let content = match panel {
+            Panel::Busy => return root.child("Connecting…"),
+            Panel::Error(e) => card
+                .child(heading("Could not connect"))
+                .child(e.clone())
+                .child("Check ./gladterm list before retrying.")
+                .child(actions().child(back("Back"))),
+            Panel::Detach | Panel::DiscardWindow(_) => {
+                let (title, message, label) = match panel {
+                    Panel::DiscardWindow(count) => (
+                        "Close window?",
+                        if *count == 1 {
+                            "One tab has a local draft.".to_string()
+                        } else {
+                            format!("{count} tabs have local drafts.")
+                        },
+                        "Discard and close",
+                    ),
+                    _ => (
+                        "Detach tab?",
+                        format!("PTY {} has a local draft.", self.pages[self.current].0),
+                        "Discard and detach",
+                    ),
+                };
+                card.child(heading(title))
+                    .child(message)
+                    .child("Draft text will be lost. Background sessions stay open.")
+                    .child(
+                        actions().child(back("Keep editing")).child(
+                            div()
+                                .id("discard")
+                                .cursor_pointer()
+                                .rounded_md()
+                                .py_1()
+                                .px_3()
+                                .text_color(rgb(0xffb2b5))
+                                .bg(rgb(0x432733))
+                                .hover(|s| s.bg(rgb(0x61313a)))
+                                .child(label)
+                                .on_click(cx.listener(|this, _, w, cx| match this.panel {
+                                    Some(Panel::Detach) => this.detach(w, cx),
+                                    Some(Panel::DiscardWindow(_)) => w.remove_window(),
+                                    _ => {}
+                                })),
+                        ),
+                    )
+            }
+            Panel::Sessions {
+                list,
+                selected,
+                scroll,
+            } => card
+                .child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .child(heading("Sessions"))
+                        .child(back("Back")),
+                )
+                .child(self.session_rows(list, *selected, scroll, cx))
+                .child(
+                    div()
+                        .flex_none()
+                        .text_size(px(13.))
+                        .text_color(rgb(0x9eb3ce))
+                        .child("↑ ↓   Choose        Enter   Open        Esc   Back"),
+                ),
+        };
+        root.child(content)
+    }
+}

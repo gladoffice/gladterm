@@ -40,7 +40,9 @@ ln -s /usr/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0 native-ui/target/lib/libxk
 
 **标签**　Ctrl+Shift+T 或 ＋ 使用同一后台的默认 Shell 新建 PTY，每次执行一次[全局启动脚本](../docs/startup.md)。新标签从原屏开始，使用内置阅读插件，不继承第一项的 `--plugin`、`--observe` 或规则。点击标签或 Ctrl+PageUp / PageDown 循环切换。切走会挂起后续拉帧并销毁阅读插件，后台继续解析，控制权、最后画面和本地草稿留在标签内。切回来时可短暂看到上一帧，插件状态会重新初始化。
 
-Ctrl+Shift+W 或 × 分离当前标签，保留后台会话。有本地草稿时按同一快捷键再次确认，Esc 取消。关闭整个窗口不会保存草稿。当前只能通过 `./gladterm attach ID` 在新窗口重新连接，结束并回收会话用 `./gladterm close ID`。若创建后没能接管，用 `./gladterm list` 查找是否存在已分离的新会话。
+**接回会话**　在网格点 Sessions，或在网格、Reader 按 Ctrl+Shift+O 打开[会话列表](../docs/images/native-sessions.png)。按 ↑ ↓ 或 Home / End 选择，按 Enter 打开，或直接点击一行。Switch 切到已有标签，Attach 把后台会话接到新标签，View 查看已结束程序的最后一屏。In use 表示其他连接占用，先从另一端分离，再重新打开列表。打开列表会暂停当前标签的输入和阅读插件。列表只在打开时读取一次，接管时仍由服务端检查控制权。接回会话沿用原进程，不重跑启动脚本。
+
+Ctrl+Shift+W 或 × 分离当前标签。正常关闭窗口会分离其中所有标签。若受影响的标签里有本地草稿，会出现[丢弃确认](../docs/images/native-close.png)。按 Esc 或点 Keep editing 保留，只有点红色按钮才会丢弃。草稿不写到磁盘，进程崩溃或被强制关闭时无法恢复。后台服务存活时可用 `./gladterm attach ID` 在新窗口接回会话，其他标签按需接入。窗口布局不自动保存。结束并回收会话用 `./gladterm close ID`。若创建后没能接管，用 `./gladterm list` 查找是否存在已分离的新会话。
 
 **X11 输入法交接**　使用 Fcitx5（`XMODIFIERS=@im=fcitx`）且输入法报告未激活时，F6 和标签快捷键可以直接切换。等待期间先看窗口下方的提示。开启中文输入、用鼠标切换，或状态不可用时，仍需先完成选词或取消候选，再按一次无修饰的 Esc 确认。F6 撤销待处理的切换。预编辑可见时先完成或取消合成，再发起切换。在草稿里还能用空格选词。离开终端时暂停输入，切换前请先在终端完成选词。
 
@@ -65,11 +67,14 @@ native-ui/tests/run.sh native-ui/tests/editor.py
 native-ui/tests/run.sh native-ui/tests/flow.py
 native-ui/tests/run.sh native-ui/tests/crash.py
 native-ui/tests/run.sh native-ui/tests/tabs.py
+native-ui/tests/run.sh native-ui/tests/sessions.py
 # 需要先按 docs/vt.md 构建带 Ghostty 的服务
 GLADTERM_ENGINE=ghostty native-ui/tests/run.sh native-ui/tests/tabs.py --scale
 ./native-ui/build.sh --example shape_cache
 native-ui/tests/run.sh -c 'import os; os.execl("native-ui/target/release/examples/shape_cache","shape_cache")'
 ```
+
+[会话与草稿](tests/sessions.py)通过窗口管理器的关闭请求分离 Bash，再接回相同 PID 并用保留的变量算出 56。另一连接抢先接管时，窗口报告冲突，错误面板的按键没进入后台。后台标签有草稿时取消关窗能复制出原文，明确丢弃后两个控制权释放，四个进程仍存活。Alacritty 和 Ghostty 各验证一次。Ghostty 的 50 标签测试还从列表末尾用 Home 回到开头，实际点击第一行后继续切换。
 
 [多标签窗口](tests/tabs.py)在 Xvfb 和 Mesa 软件渲染下以 Alacritty 创建 5 个 Bash、执行 5 次启动脚本。通过鼠标和快捷键切换，复制出两个标签中不同的草稿，确认分离后 Shell 仍在。在慢启动时复现了两次首个 Bash 显示算式却没收到回车。追踪看到文字到达控制连接，第一枚回车未到。原先首帧尚未处理时只允许普通文本，现在窗口创建前或打开标签的后台任务内先接收首帧，再接受键盘输入。[输入法测试](../research/ime/native.md)另覆盖切页时的候选词归属。
 

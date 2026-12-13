@@ -45,7 +45,6 @@ enum Handoff {
     Terminal,
     Review,
     Tab(Action),
-    Discard,
 }
 
 enum Mode {
@@ -158,9 +157,7 @@ impl Client {
         // Only a keyboard shortcut passed back through XIM orders earlier
         // keyboard events. A click can overtake a pending Enter.
         #[cfg(target_os = "linux")]
-        if self.handoff.is_some_and(|h| !matches!(h, Handoff::Discard))
-            && std::env::var("XMODIFIERS").is_ok_and(|v| v == "@im=fcitx")
-        {
+        if self.handoff.is_some() && std::env::var("XMODIFIERS").is_ok_and(|v| v == "@im=fcitx") {
             let state = cx.background_spawn(fcitx_inactive());
             let deadline = cx
                 .background_executor()
@@ -193,12 +190,7 @@ impl Client {
         if self.composing(cx) {
             return self.status(COMPOSING, cx);
         }
-        if matches!(next, Handoff::Tab(Action::Detach))
-            && matches!(self.handoff, Some(Handoff::Discard))
-        {
-            self.handoff = None;
-            cx.emit(Action::Detach);
-        } else if self.xim {
+        if self.xim {
             self.handoff = Some(next);
             cx.notify();
         } else {
@@ -212,10 +204,6 @@ impl Client {
             Handoff::Reader => self.enable(window, cx),
             Handoff::Terminal => self.terminal(window, cx),
             Handoff::Review => self.review(window, cx),
-            Handoff::Tab(Action::Detach) if self.reader.has_draft(cx) => {
-                self.handoff = Some(Handoff::Discard)
-            }
-            Handoff::Discard => {} // Escape cancels the discard prompt.
             Handoff::Tab(action) => cx.emit(action),
         }
         cx.notify();
@@ -613,13 +601,13 @@ impl Client {
             button("Reader", 94., reading)
                 .on_click(cx.listener(|this, _, w, cx| this.request(Handoff::Reader, w, cx))),
         )
-        .child(
-            button("Reload", 88., false)
-                .when(reading, |s| {
-                    s.on_click(cx.listener(|this, _, w, cx| this.enable(w, cx)))
-                })
-                .when(!reading, |s| s.opacity(0.42).cursor_default()),
-        )
+        .child(if reading {
+            button("Reload", 88., false).on_click(cx.listener(|this, _, w, cx| this.enable(w, cx)))
+        } else {
+            button("Sessions", 88., false).on_click(
+                cx.listener(|this, _, w, cx| this.request(Handoff::Tab(Action::Sessions), w, cx)),
+            )
+        })
     }
 }
 
@@ -660,9 +648,6 @@ impl Render for Client {
             }
             Some(Handoff::Terminal) => "Finish or cancel IME. Esc opens Terminal · F6 stays here.",
             Some(Handoff::Review) => "Finish or cancel IME. Esc reviews the draft · F6 stays here.",
-            Some(Handoff::Discard) => {
-                "Ctrl Shift W again to discard draft and detach · Esc to keep editing."
-            }
             Some(Handoff::Tab(_)) => {
                 "Finish or cancel IME. Esc confirms tab change · F6 stays here."
             }

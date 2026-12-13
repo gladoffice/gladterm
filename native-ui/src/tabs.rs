@@ -1,13 +1,16 @@
 //! Only the selected tab owns window focus, geometry and a live projection.
+mod panel;
 use super::{Client, Grid, HELP, Handoff, Mode, Reader, View, grid, wire};
 use gpui::{
     App, Context, Div, Entity, EventEmitter, FontWeight, KeyDownEvent, MouseButton, ScrollHandle,
     Window, div, prelude::*, px, rgb,
 };
+use panel::Panel;
 
 #[derive(Clone, Copy)]
 pub enum Action {
     Open,
+    Sessions,
     Select(usize),
     Detach,
 }
@@ -37,7 +40,8 @@ pub struct Tabs {
     pages: Vec<(u64, Entity<Client>)>,
     current: usize,
     scroll: ScrollHandle,
-    opening: bool,
+    panel: Option<Panel>,
+    panel_focus: gpui::FocusHandle,
 }
 
 impl Tabs {
@@ -53,8 +57,15 @@ impl Tabs {
             pages: vec![],
             current: 0,
             scroll: ScrollHandle::new(),
-            opening: false,
+            panel: None,
+            panel_focus: cx.focus_handle(),
         };
+        let owner = cx.weak_entity();
+        window.on_window_should_close(cx, move |w, cx| {
+            owner
+                .update(cx, |tabs, cx| tabs.should_close(w, cx))
+                .unwrap_or(true)
+        });
         tabs.add(first, options, window, cx);
         tabs
     }
@@ -66,6 +77,7 @@ impl Tabs {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.panel = None;
         let id = session.view.id;
         let tabs = cx.weak_entity();
         let client = cx.new(|cx| Client::new(tabs, session, settings, window, cx));
@@ -84,14 +96,16 @@ impl Tabs {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.opening
+        if self.panel.is_some()
             || self.pages[self.current].1 != *source
             || matches!(action, Action::Select(index) if *index == self.current)
         {
             return;
         }
         // A replacement service may now own the same socket path.
-        if matches!(action, Action::Open) && matches!(source.read(cx).mode, Mode::Disconnected) {
+        if matches!(action, Action::Open | Action::Sessions)
+            && matches!(source.read(cx).mode, Mode::Disconnected)
+        {
             return source.update(cx, |page, cx| {
                 page.status(
                     "Disconnected. Check ./gladterm list and open a new window.",
@@ -101,51 +115,54 @@ impl Tabs {
         }
         source.update(cx, |page, cx| page.hide(window, cx));
         match *action {
-            Action::Open => {
-                self.opening = true;
-                cx.notify();
-                let dims = grid::Metrics::default().dimensions(window.viewport_size());
-                let path = self.path.clone();
-                let job = cx.background_spawn(async move { View::shell(&path, dims) });
-                cx.spawn_in(window, async move |this, cx| {
-                    let result = job.await;
-                    let _ = this.update_in(cx, |this, window, cx| {
-                        this.opening = false;
-                        match result {
-                            Ok(session) => this.add(session, Settings::default(), window, cx),
-                            Err(e) => {
-                                this.show(window, cx);
-                                this.pages[this.current].1.update(cx, |page, cx| {
-                                    if matches!(page.mode, Mode::Disconnected) {
-                                        return;
-                                    }
-                                    page.pause(
-                                        &format!("Cannot open tab. Check ./gladterm list. {e}"),
-                                        window,
-                                        cx,
-                                    )
-                                });
-                            }
-                        }
-                    });
-                })
-                .detach();
-                return;
-            }
+            Action::Open => return self.open(None, window, cx),
+            Action::Sessions => return self.browse(window, cx),
             Action::Select(index) => self.current = index,
-            Action::Detach => {
-                self.pages.remove(self.current);
-                if self.pages.is_empty() {
-                    window.remove_window();
-                    return;
-                }
-                self.current = self.current.min(self.pages.len() - 1);
+            Action::Detach if source.read(cx).reader.has_draft(cx) => {
+                return self.present(Panel::Detach, window, cx);
             }
+            Action::Detach => return self.detach(window, cx),
         }
         self.show(window, cx);
     }
 
-    fn show(&self, window: &mut Window, cx: &mut Context<Self>) {
+    fn detach(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.pages.remove(self.current);
+        if self.pages.is_empty() {
+            window.remove_window();
+            return;
+        }
+        self.current = self.current.min(self.pages.len() - 1);
+        self.show(window, cx);
+    }
+
+    fn open(
+        &mut self,
+        resume: Option<(wire::SessionList, u64)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.present(Panel::Busy, window, cx);
+        let dims = grid::Metrics::default().dimensions(window.viewport_size());
+        let path = self.path.clone();
+        let job = cx.background_spawn(async move {
+            match resume {
+                Some((list, id)) => list.attach(&path, id),
+                None => View::shell(&path, dims),
+            }
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let result = job.await;
+            let _ = this.update_in(cx, |this, window, cx| match result {
+                Ok(session) => this.add(session, Settings::default(), window, cx),
+                Err(e) => this.present(Panel::Error(e.to_string()), window, cx),
+            });
+        })
+        .detach();
+    }
+
+    fn show(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.panel = None;
         let (id, page) = &self.pages[self.current];
         window.set_window_title(&format!("GladTerm · Session {id}"));
         self.scroll.scroll_to_item(self.current);
@@ -166,14 +183,10 @@ impl Tabs {
 }
 
 impl Render for Tabs {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let root = div().size_full().bg(rgb(0x10151e));
-        if self.opening {
-            root.flex()
-                .justify_center()
-                .items_center()
-                .text_color(rgb(0x95aac2))
-                .child("Opening shell…")
+        if let Some(panel) = &self.panel {
+            root.child(self.render_panel(panel, cx))
         } else {
             root.child(self.pages[self.current].1.clone())
         }
@@ -289,6 +302,7 @@ impl Client {
         let tabs = state.read(cx);
         let count = tabs.pages.len();
         match (m.shift, stroke.key.as_str()) {
+            (true, "o") => Some(Action::Sessions),
             (true, "t") => Some(Action::Open),
             (true, "w") => Some(Action::Detach),
             (false, "pageup") if count > 1 => {

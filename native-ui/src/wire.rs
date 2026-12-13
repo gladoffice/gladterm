@@ -146,6 +146,39 @@ pub struct Session {
     pub updates: Receiver<Event>,
 }
 
+#[derive(Deserialize)]
+pub struct Entry {
+    pub id: u64,
+    pub pid: u32,
+    pub exit: Option<String>,
+    pub controlled: bool,
+}
+
+pub struct SessionList {
+    pub entries: Vec<Entry>,
+    control: Connection,
+}
+
+impl SessionList {
+    pub fn load(path: &str) -> io::Result<Self> {
+        #[derive(Deserialize)]
+        struct Reply {
+            sessions: Vec<Entry>,
+        }
+        let mut control = Connection::open(path)?;
+        let reply: Reply = serde_json::from_slice(&control.call(&json!({"op":"list"}))?)?;
+        let mut entries = reply.sessions;
+        entries.sort_unstable_by_key(|s| s.id);
+        Ok(Self { entries, control })
+    }
+
+    // Claim over the connection that supplied these IDs. A replacement
+    // daemon at the same path may already have reused the same numbers.
+    pub fn attach(self, path: &str, id: u64) -> io::Result<Session> {
+        View::attach(path, id, self.control)
+    }
+}
+
 #[derive(Serialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 enum Command {

@@ -243,6 +243,25 @@ def exercise(client, sid, win, case, screenshot):
     draft = copy_draft()
     assert draft == "ab你好", draft
     print("Local draft", repr(draft), flush=True)
+    if case == "sessions":
+        key(*"nihao")
+        key("ctrl+shift+o")
+        assert reader(), "Picker took a pending candidate"
+        key("space")
+        activate("keyboard-us")
+        assert copy_draft() == draft + "你好"
+        key("Escape")
+        until("session list", lambda: "Sessions" in xdo("getwindowname", win))
+        key("Return")
+        until("draft after picker", reader)
+        key("ctrl+shift+w")
+        until("discard dialog", lambda: "Unsaved drafts" in xdo("getwindowname", win))
+        key("ctrl+shift+w", "Return", "Escape")
+        until("draft after cancel", reader)
+        assert copy_draft() == draft + "你好"
+        expect(direct)
+        print("Picker and detach confirmation preserved the candidate and the PTY.")
+        return
     if case == "tab":
         key(*"nihao")
         key("ctrl+shift+t")
@@ -438,6 +457,7 @@ if __name__ == "__main__":
             "latin",
             "unavailable",
             "tab",
+            "sessions",
             "refocus",
             "immediate",
             "warm-focus",

@@ -8,7 +8,9 @@ Linux 上的 Rust + GPUI 终端。一个窗口可以打开多个真实 PTY。按
 
 **双击选词，三击选行**，Ctrl+Shift+C 复制。Ctrl+= / Ctrl+- 调整当前网格字号，Ctrl+0 重置。Shift+Home / End 跳到历史开头或最新一屏。
 
-**Ctrl+Shift+T** 或 **＋** 新建标签，**Ctrl+PageUp / PageDown** 或点击标签切换，**Ctrl+Shift+W** 或 **×** 只分离当前标签。每个标签有自己的草稿。分离时若有草稿，需要再次确认丢弃。直接关闭整个窗口会丢失所有本地草稿。可用 `./gladterm list` 和 `./gladterm attach 1` 在新窗口接管已分离的会话。X11 下 Fcitx5 报告未激活时可直接使用切换快捷键，出现黄色提示时请先完成选词，再按 Esc 确认。
+**Ctrl+Shift+T** 或 **＋** 新建标签，**Ctrl+PageUp / PageDown** 或点击标签切换，**Ctrl+Shift+W** 或 **×** 只分离当前标签。分离标签或关闭整个窗口前会检查受影响的本地草稿，按 Esc 可保留草稿并返回。
+
+**Ctrl+Shift+O** 打开[会话列表](docs/images/native-sessions.png)。用方向键和 Enter 切换标签或把后台会话接回当前窗口。关掉所有窗口后，仍可用 `./gladterm list` 和 `./gladterm attach 1` 直接接回指定会话。X11 下 Fcitx5 报告未激活时可直接使用切换快捷键，出现黄色提示时请先完成选词，再按 Esc 确认。
 
 **建议先读[架构结论与 MVP 范围](docs/conclusions.md)。** [首轮架构研究](docs/architecture.md)保留当时的假设，后续决策见[终端引擎](docs/vt.md)、[原生客户端](docs/client.md)、[代理接入](docs/agents.md)和[插件组合](docs/extensions.md)。
 

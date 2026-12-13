@@ -7,7 +7,19 @@ from contextlib import closing
 from pathlib import Path
 from time import sleep
 
-from flow import CLI, SOCKET, Connection, capture, click, editable, reader, wait, x
+from flow import (
+    CLI,
+    SOCKET,
+    Connection,
+    capture,
+    click,
+    discard_draft,
+    editable,
+    reader,
+    screen,
+    wait,
+    x,
+)
 
 from tests.test_daemon import visible
 
@@ -68,6 +80,27 @@ def exercise(api, app):
                 resources(i)
         verify(50, 14)
         assert all(s["controlled"] for s in sessions().values())
+        x("key", "ctrl+shift+o")
+        wait("session list", lambda: x("getwindowname", wid) == "GladTerm · Sessions")
+
+        def highlight(start, end):
+            img = screen()
+            return next(
+                (
+                    y
+                    for y in range(start, end)
+                    if img.getpixel((410, y)) == (41, 61, 84)
+                ),
+                None,
+            )
+
+        wait("last row scrolled into view", lambda: highlight(680, 800))
+        x("key", "Home")
+        top = wait("first row scrolled into view", lambda: highlight(70, 160))
+        click(410, top + 16)
+        selected(1)
+        x("key", "ctrl+Page_Up")
+        selected(50)
         x("key", "ctrl+Page_Down")
         selected(1)
         verify(1, 15)
@@ -106,12 +139,21 @@ def exercise(api, app):
     selected(2)
     wait("second draft restored", editable)
     assert copied() == b"draft two"
+
+    def discarding():
+        return x("getwindowname", wid) == "GladTerm · Unsaved drafts"
+
     x("key", "ctrl+shift+w")
-    sleep(0.15)
-    assert title(2) and sessions()[2]["controlled"]
+    wait("draft confirmation", discarding)
+    x("key", "ctrl+shift+w", "Return")
+    assert discarding() and sessions()[2]["controlled"]
     x("key", "Escape")
+    selected(2)
+    wait("canceled detach", editable)
     assert copied() == b"draft two"
-    x("key", "ctrl+shift+w", "ctrl+shift+w")
+    x("key", "ctrl+shift+w")
+    wait("explicit detach", discarding)
+    discard_draft()
     selected(1)
     wait("release 2", lambda: not sessions()[2]["controlled"])
     assert "draft two" not in raw(2)
@@ -174,8 +216,6 @@ argv = {"/bin/bash", "--noprofile", "--norc", "-i"}
                 try:
                     exercise(api, app)
                 except Exception:
-                    from flow import screen
-
                     screen().save("native-ui/target/failed-tabs.png")
                     raise
                 finally:

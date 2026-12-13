@@ -62,6 +62,23 @@ def capture(name):
         screen().save(ROOT / "docs/images" / f"native-{name}.png")
 
 
+def discard_draft():
+    def discard_button():
+        img = screen()
+        return next(
+            (
+                (x, y)
+                for y in range(390, 600, 4)
+                for x in range(560, 740, 4)
+                if img.getpixel((x, y)) == (67, 39, 51)
+            ),
+            None,
+        )
+
+    x0, y0 = wait("explicit discard action", discard_button)
+    click(x0 + 10, y0 + 10)
+
+
 class Flow(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

@@ -252,8 +252,8 @@ impl Screen for Alacritty {
                     line.push((
                         x,
                         text,
-                        hex(self.color(fg)),
-                        hex(self.color(bg)),
+                        self.color(fg).into(),
+                        self.color(bg).into(),
                         style,
                         width,
                     ));
@@ -281,7 +281,7 @@ impl Screen for Alacritty {
 pub fn trim_line(line: &mut Vec<Run>, wraps: bool) {
     if let Some((_, s, _, bg, 0, w)) = line.last_mut()
         && !wraps
-        && bg == "#10151e"
+        && bg.0 == [0x10, 0x15, 0x1e]
         && s.is_ascii()
     {
         s.truncate(s.trim_end_matches(' ').len());
@@ -292,7 +292,25 @@ pub fn trim_line(line: &mut Vec<Run>, wraps: bool) {
     }
 }
 
-pub type Run = (usize, String, String, String, u8, usize);
+// Color comparison and retained frames use RGB bytes. Format only the runs
+// that actually cross the wire, keeping the JSON format identical.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FrameColor(pub [u8; 3]);
+
+impl From<Rgb> for FrameColor {
+    fn from(c: Rgb) -> Self {
+        Self([c.r, c.g, c.b])
+    }
+}
+
+impl Serialize for FrameColor {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let [r, g, b] = self.0;
+        serializer.collect_str(&format_args!("#{r:02x}{g:02x}{b:02x}"))
+    }
+}
+
+pub type Run = (usize, String, FrameColor, FrameColor, u8, usize);
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Frame {
     pub seq: u64,
@@ -347,9 +365,6 @@ impl Frame {
     }
 }
 
-fn hex(c: Rgb) -> String {
-    format!("#{:02x}{:02x}{:02x}", c.r, c.g, c.b)
-}
 pub fn palette(i: usize) -> Rgb {
     let val = match i {
         0..=15 => [
@@ -425,7 +440,10 @@ mod tests {
                 let frame = screen.frame(1, None).unwrap();
                 assert_eq!(frame.cursor, Some((4, 0)));
                 assert_eq!(frame.lines[0][1].1, "e\u{301}");
-                assert_eq!(frame.lines[0][2].2, "#82aaff");
+                assert_eq!(
+                    serde_json::to_value(frame.lines[0][2].2).unwrap(),
+                    "#82aaff"
+                );
                 assert_eq!(replies.queue.borrow().as_slices().0, b"\x1b[1;5R");
             }
         }

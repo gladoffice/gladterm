@@ -1,6 +1,6 @@
 //! One libghostty-vt instance per PTY, pinned to its owning event loop.
 //! The C side owns the iterator lifetimes. All snapshots passed up are owned.
-use crate::screen::{Frame, Replies, Run, Screen, Size, palette, trim_line};
+use crate::screen::{Frame, FrameColor, Replies, Run, Screen, Size, palette, trim_line};
 use std::{
     cell::Cell,
     ffi::c_void,
@@ -88,10 +88,6 @@ fn check(result: i32) -> io::Result<()> {
     }
 }
 
-fn hex([r, g, b]: Color) -> String {
-    format!("#{r:02x}{g:02x}{b:02x}")
-}
-
 pub struct Ghostty {
     vt: Handle,
     effects: Rc<Effects>,
@@ -162,8 +158,8 @@ impl Ghostty {
                 line.push((
                     x.into(),
                     text.to_owned(),
-                    hex(glyph.fg),
-                    hex(glyph.bg),
+                    FrameColor(glyph.fg),
+                    FrameColor(glyph.bg),
                     glyph.style,
                     glyph.width.into(),
                 ));

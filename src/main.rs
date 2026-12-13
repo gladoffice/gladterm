@@ -166,10 +166,24 @@ impl Server {
         let mut base = None;
         loop {
             let mut line = vec![];
-            (&mut r)
-                .take(1024 * 1024)
-                .read_until(b'\n', &mut line)
-                .await?;
+            {
+                let mut packet = (&mut r).take(1024 * 1024);
+                let read = packet.read_until(b'\n', &mut line);
+                tokio::pin!(read);
+                // A background tab stops requesting frames. Drop only the
+                // delta base, never a partial request or the PTY itself.
+                if base.is_some() {
+                    match timeout(Duration::from_secs(2), &mut read).await {
+                        Ok(result) => result?,
+                        Err(_) => {
+                            base = None;
+                            read.await?
+                        }
+                    }
+                } else {
+                    read.await?
+                };
+            }
             if !line.ends_with(b"\n") {
                 return Ok(());
             }
@@ -180,7 +194,11 @@ impl Server {
             let mut reply =
                 result.unwrap_or_else(|e| json!({"error":e.to_string()}).to_string().into_bytes());
             reply.push(b'\n');
-            timeout(Duration::from_secs(5), w.write_all(&reply)).await??;
+            match timeout(Duration::from_secs(5), w.write_all(&reply)).await? {
+                // Closing a tab cancels its long poll without reading the reply.
+                Err(e) if e.kind() == io::ErrorKind::BrokenPipe => return Ok(()),
+                result => result?,
+            }
         }
     }
 }

@@ -448,7 +448,11 @@ def exercise(home, screen, env, compositor, args, mode):
             )
             sid = info["id"]
             client.see(sid, ">>> Frame")
-            cmd = [sys.executable, "-m", "ui.app"] if args.renderer == "gtk" else [GLADTERM]
+            cmd = (
+                [sys.executable, "-m", "ui.app"]
+                if args.renderer == "gtk"
+                else [GLADTERM]
+            )
             with (
                 log.open("wb") as stream,
                 process(
@@ -514,6 +518,105 @@ def exercise(home, screen, env, compositor, args, mode):
                     print(log.read_text(errors="replace")[-2000:], file=sys.stderr)
                     raise
             client.call(op="close", id=sid)
+
+
+def tabs(home, screen, env, compositor, args):
+    """Measure 1 → 50 → 100 → 1 real tabs on one hardware-accelerated surface."""
+    path = home / "sock"
+    config = home / ".config/gladterm"
+    config.mkdir(parents=True)
+    (config / "startup.lua").write_text("""
+env.PS1 = "display> "
+argv = {"/bin/bash","--noprofile","--norc","-i"}
+""")
+    with ExitStack() as stack:
+        daemon = stack.enter_context(
+            process(
+                ROOT / "target/release/gladtermd",
+                "--engine",
+                "ghostty",
+                path,
+                cwd=home,
+                env=env,
+            )
+        )
+        until(path.exists)
+        client = stack.enter_context(closing(Client(path)))
+        sid = client.call(op="spawn", argv=[], cols=100, rows=40)["id"]
+        stack.enter_context(process("wtype", "-k", "Shift_L", "-s", "180000", env=env))
+        log = home / "client.log"
+        with log.open("wb") as stream:
+            gui = stack.enter_context(
+                process(
+                    GLADTERM,
+                    path,
+                    str(sid),
+                    cwd=home,
+                    env=client_env(env, args),
+                    stderr=stream,
+                    stdout=stream,
+                )
+            )
+        gpu(log, args)
+        until(lambda: np.count_nonzero(screen.grab()[1][52:100] > 110) > 40)
+
+        def key(*args):
+            sp.run(["wtype", *args, "-s", "30"], env=env, check=True, timeout=5)
+
+        def change(letter, target):
+            key("-M", "ctrl", "-M", "shift", "-k", letter, "-m", "shift", "-m", "ctrl")
+
+            def selected():
+                tree = sp.check_output(
+                    ["swaymsg", "-t", "get_tree", "-r"], env=env, timeout=4
+                )
+                return f"GladTerm · Session {target}" + '"' in tree.decode()
+
+            until(selected, timeout=5, interval=0.02)
+
+        def sample(n, extra=0):
+            client.see(n, "display>")
+            sleep(0.35)
+            before = screen.grab(20, 64, 200, 76)[1]
+            # Check the result line, not the echoed expression or a previous visit.
+            key(f"echo $(({n}*7+{extra}))", "-k", "Return")
+            until(
+                lambda: any(
+                    "".join(r[1] for r in row).strip() == str(n * 7 + extra)
+                    for row in client.poll(n)["lines"]
+                )
+            )
+            until(lambda: not np.array_equal(before, screen.grab(20, 64, 200, 76)[1]))
+            sleep(1.25)
+            sessions = client.call(op="list")["sessions"]
+            assert sum(s["controlled"] for s in sessions) == n and all(
+                s["exit"] is None for s in sessions
+            )
+            _, resident, shared = drm(gui)
+            report(
+                "tabs",
+                count=n,
+                shells=len(sessions),
+                gui_pss_kib=memory(gui)["Pss"],
+                gui_threads=len(os.listdir(f"/proc/{gui}/task")),
+                gui_fd=len(os.listdir(f"/proc/{gui}/fd")),
+                i915_resident_kib=resident,
+                i915_shared_kib=shared,
+                compositor_pss_kib=memory(compositor)["Pss"],
+                daemon_pss_kib=memory(daemon)["Pss"],
+                shells_pss_kib=sum(memory(s["pid"])["Pss"] for s in sessions),
+            )
+
+        sample(1)
+        for i in range(2, 101):
+            change("t", i)
+            if i in (50, 100):
+                sample(i)
+        if args.screenshot:
+            sp.run(["grim", args.screenshot], check=True, env=env)
+        for i in range(99, 0, -1):
+            change("w", i)
+        sample(1, extra=1)
 
 
 def windows(home, screen, env, compositor, args):
@@ -603,6 +706,11 @@ def main():
         help="Compare Sway Wayland with and without a virtual keyboard",
     )
     parser.add_argument(
+        "--tabs",
+        action="store_true",
+        help="Measure 100 tabs with real Bash on private Sway (requires Ghostty build and wtype)",
+    )
+    parser.add_argument(
         "--windows",
         action="store_true",
         help="Measure marginal cost of 1, 4 and 1 clients",
@@ -627,14 +735,24 @@ def main():
         if args.platform != "wayland" or args.renderer == "gtk" or args.mode == "grid":
             parser.error("--interact requires GPUI Wayland Reader")
         args.mode = "reader"
-    if args.screenshot and not args.mode:
-        parser.error("--screenshot requires --mode")
+    if args.screenshot and not (args.mode or args.tabs):
+        parser.error("--screenshot requires --mode or --tabs")
     if args.labwc and args.platform != "wayland":
         parser.error("--labwc is for Wayland only")
     if args.focus and (
         args.platform != "wayland" or args.labwc or args.interact or args.windows
     ):
         parser.error("--focus requires a Wayland client on Sway")
+    if args.tabs and (
+        args.platform != "wayland"
+        or args.renderer == "gtk"
+        or args.mode
+        or args.focus
+        or args.windows
+        or args.labwc
+        or args.probe
+    ):
+        parser.error("--tabs requires GPUI Wayland under Sway")
     if args.windows and (
         args.platform != "wayland" or args.renderer == "gtk" or args.mode or args.labwc
     ):
@@ -645,6 +763,8 @@ def main():
         with display(home, args) as (screen, env, compositor):
             if args.probe:
                 probe(home, screen, client_env(env, args), args)
+            elif args.tabs:
+                tabs(home, screen, env, compositor, args)
             elif args.windows:
                 windows(home, screen, env, compositor, args)
             else:

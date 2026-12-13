@@ -811,7 +811,7 @@ impl EntityInputHandler for Client {
 mod tests {
     use super::*;
     fn frame() -> Frame {
-        let run = |col, text: &str, width| Run(col, text.to_owned(), 0xffffff, 0x10151e, 0, width);
+        let run = |col, text: &str, width| Run(col, text.into(), 0xffffff, 0x10151e, 0, width);
         Frame {
             seq: 1,
             cols: 6,

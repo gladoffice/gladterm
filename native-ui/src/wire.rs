@@ -1,16 +1,17 @@
 //! One pull reader and one ordered control stream per attached tab.
 //! Only the pull reader holds the delta base. Dropping the tab releases both.
 use async_channel::{Receiver, Sender};
+use async_io::{Async, Timer};
+use futures_lite::{
+    future,
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
-    io::{self, BufRead, BufReader, Read, Write},
+    io,
     os::unix::net::UnixStream,
-    sync::{
-        Arc,
-        atomic::{AtomicU32, Ordering},
-    },
-    thread::{self, Thread},
+    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -27,14 +28,16 @@ fn color<'de, D: serde::Deserializer<'de>>(input: D) -> Result<u32, D::Error> {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct Run(
     pub usize,
-    pub String,
+    pub smol_str::SmolStr,
     #[serde(deserialize_with = "color")] pub u32,
     #[serde(deserialize_with = "color")] pub u32,
     pub u8,
     pub usize,
 );
 
-type Row = Arc<Vec<Run>>;
+// Dense styled screens contain thousands of single-cell runs. Keep short
+// text inline and share exact-size rows between the reader and the UI.
+type Row = Arc<[Run]>;
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Frame<R = Row> {
@@ -94,7 +97,7 @@ impl Frame<Option<Vec<Run>>> {
             .into_iter()
             .enumerate()
             .map(|(i, row)| {
-                row.map(Arc::new)
+                row.map(Arc::from)
                     .or_else(|| base.get(i).cloned())
                     .ok_or_else(|| io::Error::other("missing initial row"))
             })
@@ -114,36 +117,52 @@ impl Frame<Option<Vec<Run>>> {
     }
 }
 
-struct Connection(BufReader<UnixStream>);
+struct Connection(BufReader<Async<UnixStream>>);
+
+// A timeout aborts this connection. Never reuse a partially read reply.
+async fn timed<T>(operation: impl Future<Output = io::Result<T>>) -> io::Result<T> {
+    future::or(operation, async {
+        Timer::after(Duration::from_secs(4)).await;
+        Err(io::Error::new(
+            io::ErrorKind::TimedOut,
+            "Session service did not respond",
+        ))
+    })
+    .await
+}
 
 impl Connection {
-    fn open(path: &str) -> io::Result<Self> {
-        let s = UnixStream::connect(path)?;
-        s.set_read_timeout(Some(Duration::from_secs(4)))?;
-        s.set_write_timeout(Some(Duration::from_secs(4)))?;
-        Ok(Self(BufReader::new(s)))
+    async fn open(path: &str) -> io::Result<Self> {
+        let socket = timed(Async::<UnixStream>::connect(path)).await?;
+        Ok(Self(BufReader::new(socket)))
     }
-    fn call(&mut self, data: &impl Serialize) -> io::Result<Vec<u8>> {
+
+    async fn call(&mut self, data: &impl Serialize) -> io::Result<Vec<u8>> {
         let mut message = serde_json::to_vec(data)?;
         message.push(b'\n');
-        self.0.get_mut().write_all(&message)?;
-        let mut reply = Vec::new();
-        self.0
-            .by_ref()
-            .take(16 * 1024 * 1024)
-            .read_until(b'\n', &mut reply)?;
-        if !reply.ends_with(b"\n") {
-            return Err(io::Error::other("incomplete frame or daemon disconnected"));
-        }
-        Ok(reply)
+        timed(async {
+            self.0.get_mut().write_all(&message).await?;
+            let mut reply = Vec::new();
+            (&mut self.0)
+                .take(16 * 1024 * 1024)
+                .read_until(b'\n', &mut reply)
+                .await?;
+            if !reply.ends_with(b"\n") {
+                return Err(io::Error::other("incomplete frame or daemon disconnected"));
+            }
+            Ok(reply)
+        })
+        .await
     }
 }
 
 type Event = Result<Frame, String>;
+
 pub struct Session {
-    pub view: View,
-    pub frame: Frame,
-    pub updates: Receiver<Event>,
+    pub id: u64,
+    frame: Frame,
+    control: Connection,
+    frames: Connection,
 }
 
 #[derive(Deserialize)]
@@ -160,13 +179,13 @@ pub struct SessionList {
 }
 
 impl SessionList {
-    pub fn load(path: &str) -> io::Result<Self> {
+    pub async fn load(path: &str) -> io::Result<Self> {
         #[derive(Deserialize)]
         struct Reply {
             sessions: Vec<Entry>,
         }
-        let mut control = Connection::open(path)?;
-        let reply: Reply = serde_json::from_slice(&control.call(&json!({"op":"list"}))?)?;
+        let mut control = Connection::open(path).await?;
+        let reply: Reply = serde_json::from_slice(&control.call(&json!({"op":"list"})).await?)?;
         let mut entries = reply.sessions;
         entries.sort_unstable_by_key(|s| s.id);
         Ok(Self { entries, control })
@@ -174,8 +193,8 @@ impl SessionList {
 
     // Claim over the connection that supplied these IDs. A replacement
     // daemon at the same path may already have reused the same numbers.
-    pub fn attach(self, path: &str, id: u64) -> io::Result<Session> {
-        View::attach(path, id, self.control)
+    pub async fn attach(self, path: &str, id: u64) -> io::Result<Session> {
+        Session::attach(path, id, self.control).await
     }
 }
 
@@ -200,18 +219,22 @@ enum Command {
 type Accepted = Result<(), String>;
 type Outbound = (Command, Option<Sender<Accepted>>);
 pub struct View {
-    pub id: u64,
+    id: u64,
     commands: Sender<Outbound>,
-    interval_us: Arc<AtomicU32>,
-    reader: Thread,
-    events: Sender<Event>,
+    pacing: Sender<Duration>,
+    _io: gpui::Task<()>,
 }
-impl View {
-    pub fn shell(path: &str, (cols, rows): (usize, usize)) -> io::Result<Session> {
-        let mut control = Connection::open(path)?;
-        let response: Value = serde_json::from_slice(&control.call(&json!({
-            "op":"spawn", "argv":[], "cols":cols, "rows":rows
-        }))?)?;
+
+impl Session {
+    pub async fn shell(path: &str, (cols, rows): (usize, usize)) -> io::Result<Session> {
+        let mut control = Connection::open(path).await?;
+        let response: Value = serde_json::from_slice(
+            &control
+                .call(&json!({
+                    "op":"spawn", "argv":[], "cols":cols, "rows":rows
+                }))
+                .await?,
+        )?;
         let id = response["id"].as_u64().ok_or_else(|| {
             io::Error::other(
                 response["error"]
@@ -220,16 +243,16 @@ impl View {
                     .to_owned(),
             )
         })?;
-        Self::attach(path, id, control)
+        Self::attach(path, id, control).await
     }
 
-    pub fn connect(path: &str, id: u64) -> io::Result<Session> {
-        Self::attach(path, id, Connection::open(path)?)
+    pub async fn connect(path: &str, id: u64) -> io::Result<Session> {
+        Self::attach(path, id, Connection::open(path).await?).await
     }
 
-    fn attach(path: &str, id: u64, mut control: Connection) -> io::Result<Session> {
+    async fn attach(path: &str, id: u64, mut control: Connection) -> io::Result<Session> {
         let response: Value =
-            serde_json::from_slice(&control.call(&json!({"op":"claim","id":id}))?)?;
+            serde_json::from_slice(&control.call(&json!({"op":"claim","id":id})).await?)?;
         if response["ok"] != true {
             return Err(io::Error::other(
                 response["error"]
@@ -238,83 +261,61 @@ impl View {
                     .to_owned(),
             ));
         }
-        let mut frames = Connection::open(path)?;
-        let (commands, queue) = async_channel::bounded::<Outbound>(128);
-        let (events, receiver) = async_channel::bounded(1);
-        let output = events.clone();
-        thread::Builder::new()
-            .name("gladterm-input".into())
-            .spawn(move || {
-                while let Ok((request, completion)) = queue.recv_blocking() {
-                    if queue.is_closed() {
-                        break;
-                    }
-                    match control
-                        .call(&request)
-                        .and_then(|b| Ok(serde_json::from_slice::<Value>(&b)?))
-                    {
-                        Ok(response) => {
-                            let accepted = if response["ok"] == true {
-                                Ok(())
-                            } else {
-                                Err(response["error"]
-                                    .as_str()
-                                    .unwrap_or("Command rejected")
-                                    .to_owned())
-                            };
-                            if let Some(done) = completion {
-                                let _ = done.try_send(accepted);
-                            } else if let Err(e) = accepted
-                                && output.send_blocking(Err(e)).is_err()
-                            {
-                                break;
-                            }
-                        }
-                        Err(e) => {
-                            let _ = output.send_blocking(Err(e.to_string()));
-                            output.close();
-                            break;
-                        }
-                    }
-                }
-            })?;
-        let interval_us = Arc::new(AtomicU32::new(16_667));
-        let pace = interval_us.clone();
-        let output = events.clone();
-        let input = commands.clone();
-        let reader = thread::Builder::new()
-            .name("gladterm-frames".into())
-            .spawn(move || {
-                if let Err(e) = poll(&mut frames, id, &pace, &output) {
-                    input.close();
-                    let _ = output.send_blocking(Err(e.to_string()));
-                    output.close();
-                }
-            })?
-            .thread()
-            .clone();
-        let view = Self {
+        let mut frames = Connection::open(path).await?;
+        // A new connection has no delta base. Get the first complete screen
+        // before the window can deliver even a single keystroke.
+        let bytes = frames
+            .call(&json!({"op":"poll","id":id,"after":0,"delta":true,"wait":0}))
+            .await?;
+        let frame = serde_json::from_slice(&bytes)?;
+        Ok(Self {
             id,
-            commands,
-            interval_us,
-            reader,
-            events,
-        };
-        // Connect off the UI thread. The first key must have the same modes
-        // as the first frame, even when X11 sends keys during window creation.
-        let frame = receiver
-            .recv_blocking()
-            .map_err(io::Error::other)?
-            .map_err(io::Error::other)?;
-        Ok(Session {
-            view,
             frame,
-            updates: receiver,
+            control,
+            frames,
         })
     }
 
+    pub fn start(self, executor: &gpui::BackgroundExecutor) -> (View, Frame, Receiver<Event>) {
+        let Self {
+            id,
+            frame,
+            control,
+            frames,
+        } = self;
+        let (commands, queue) = async_channel::bounded(128);
+        let (pacing, intervals) = async_channel::bounded(1);
+        let (events, updates) = async_channel::bounded(1);
+        let seq = frame.seq;
+        let base = frame.lines.clone();
+        let task = executor.spawn(async move {
+            // Control goes first when both streams are ready. If either fails,
+            // cancel its sibling and release the claim, even on a hidden tab.
+            let result = future::or(
+                write_commands(control, queue, &events),
+                poll(frames, id, seq, base, intervals, &events),
+            )
+            .await;
+            if let Err(e) = result {
+                let _ = events.send(Err(e.to_string())).await;
+            }
+        });
+        (
+            View {
+                id,
+                commands,
+                pacing,
+                _io: task,
+            },
+            frame,
+            updates,
+        )
+    }
+}
+
+impl View {
     fn send(&self, msg: Command, completion: Option<Sender<Accepted>>) -> Accepted {
-        if self.events.is_closed() {
+        if self.commands.is_closed() {
             return Err("Disconnected. Reattach to the session.".into());
         }
         if let Command::Input { data, .. } = &msg
@@ -365,42 +366,79 @@ impl View {
     }
     // Zero suspends polling. A missing display rate retains the 60 Hz default.
     pub fn set_pacing(&self, visible: bool, refresh: Option<Duration>) {
-        let us = if visible {
-            refresh.map_or(16_667, |d| d.as_micros().clamp(8_333, 33_333) as u32)
+        let interval = if visible {
+            Duration::from_micros(
+                refresh.map_or(16_667, |d| d.as_micros().clamp(8_333, 33_333) as u64),
+            )
         } else {
-            0
+            Duration::ZERO
         };
-        if self.interval_us.swap(us, Ordering::AcqRel) == 0 && visible {
-            self.reader.unpark();
-        }
+        // Only the most recent visibility/refresh change matters.
+        let _ = self.pacing.force_send(interval);
     }
 }
 
-impl Drop for View {
-    fn drop(&mut self) {
-        self.commands.close();
-        self.events.close();
-        self.reader.unpark();
-    }
-}
-
-fn poll(
-    conn: &mut Connection,
-    id: u64,
-    interval_us: &AtomicU32,
+async fn write_commands(
+    mut control: Connection,
+    queue: Receiver<Outbound>,
     output: &Sender<Event>,
 ) -> io::Result<()> {
-    let mut seq = 0;
-    let mut base = Vec::new();
-    while !output.is_closed() {
-        let interval = interval_us.load(Ordering::Acquire);
-        if interval == 0 {
-            thread::park();
+    loop {
+        // With no outstanding request, a readable control stream means
+        // disconnect or a protocol error. Watch it even while frames sleep.
+        let next = future::or(async { Ok(queue.recv().await) }, async {
+            control.0.fill_buf().await?;
+            Err(io::Error::other("unexpected reply or daemon disconnected"))
+        })
+        .await?;
+        let Ok((request, done)) = next else { break };
+        if queue.is_closed() {
+            break;
+        }
+        let response: Value = serde_json::from_slice(&control.call(&request).await?)?;
+        let accepted = if response["ok"] == true {
+            Ok(())
+        } else {
+            Err(response["error"]
+                .as_str()
+                .unwrap_or("Command rejected")
+                .to_owned())
+        };
+        if let Some(done) = done {
+            let _ = done.try_send(accepted);
+        } else if let Err(e) = accepted
+            && output.send(Err(e)).await.is_err()
+        {
+            break;
+        }
+    }
+    Ok(())
+}
+
+async fn poll(
+    mut conn: Connection,
+    id: u64,
+    mut seq: u64,
+    mut base: Vec<Row>,
+    intervals: Receiver<Duration>,
+    output: &Sender<Event>,
+) -> io::Result<()> {
+    let mut interval = Duration::ZERO;
+    loop {
+        if let Ok(next) = intervals.try_recv() {
+            interval = next;
+        }
+        if interval.is_zero() {
+            let Ok(next) = intervals.recv().await else {
+                break;
+            };
+            interval = next;
             continue;
         }
         let start = Instant::now();
-        let bytes =
-            conn.call(&json!({"op":"poll","id":id,"after":seq,"delta":true,"wait":1000}))?;
+        let bytes = conn
+            .call(&json!({"op":"poll","id":id,"after":seq,"delta":true,"wait":1000}))
+            .await?;
         let frame = match serde_json::from_slice::<Frame<Option<Vec<Run>>>>(&bytes) {
             Ok(delta) => delta.apply(&base)?,
             Err(e) => {
@@ -418,10 +456,12 @@ fn poll(
         };
         seq = frame.seq;
         base.clone_from(&frame.lines);
-        if output.send_blocking(Ok(frame)).is_err() {
+        if output.send(Ok(frame)).await.is_err() {
             break;
         }
-        thread::sleep(Duration::from_micros(interval.into()).saturating_sub(start.elapsed()));
+        if start.elapsed() < interval {
+            Timer::at(start + interval).await;
+        }
     }
     Ok(())
 }
@@ -432,7 +472,7 @@ mod tests {
     #[test]
     fn unchanged_rows_are_shared_but_blanks_replace_text() {
         let packet = r##"{"seq":2,"cols":10,"rows":3,"offset":0,"history":1,"cursor":[1,2],"modes":[],"lines":[null,[[0,"é","#dddddd","#10151e",0,1]],[]],"wraps":[0],"exit":null}"##;
-        let row = Arc::new(vec![Run(0, "中文".into(), 0xffffff, 0x10151e, 0, 4)]);
+        let row: Row = vec![Run(0, "中文".into(), 0xffffff, 0x10151e, 0, 4)].into();
         let frame = serde_json::from_slice::<Frame<Option<Vec<Run>>>>(packet.as_bytes())
             .unwrap()
             .apply(&[row.clone(), row.clone(), row.clone()])

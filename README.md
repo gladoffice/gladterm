@@ -106,6 +106,7 @@ GLADTERM_CLAUDE="$(command -v claude)" GLADTERM_CAPTURE=1 tests/run.sh tests.tes
 
 | 想验证的问题 | 入口 |
 |---|---|
+| 单窗口 100 个标签、12 路后台重绘 | [线程、内存与按键回显](bench/desktop.md#单窗口的多标签开销) · [实际显存与截图](research/display/README.md#单窗口的百个标签) |
 | GPUI 对 GTK、Intel 显卡、隐藏和多窗口 | [X11](bench/desktop.md) · [Wayland](research/display/README.md) |
 | 变量行高列表和输入法 | [布局](research/layout/native.md) · [中文输入](research/ime/native.md) |
 | 真实 PTY 双引擎、增量帧、慢读者 | [50 会话对照](bench/engines.md) |

@@ -1,6 +1,6 @@
 //! Only the selected tab owns window focus, geometry and a live projection.
 mod panel;
-use super::{Client, Grid, HELP, Handoff, Mode, Reader, View, grid, wire};
+use super::{Client, Grid, HELP, Handoff, Mode, Reader, grid, wire};
 use gpui::{
     App, Context, Div, Entity, EventEmitter, FontWeight, KeyDownEvent, MouseButton, ScrollHandle,
     Window, div, prelude::*, px, rgb,
@@ -81,7 +81,7 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) {
         self.panel = None;
-        let id = session.view.id;
+        let id = session.id;
         let tabs = cx.weak_entity();
         let client = cx.new(|cx| Client::new(tabs, session, settings, window, cx));
         cx.subscribe_in(&client, window, Self::action).detach();
@@ -150,8 +150,8 @@ impl Tabs {
         let path = self.path.clone();
         let job = cx.background_spawn(async move {
             match resume {
-                Some((list, id)) => list.attach(&path, id),
-                None => View::shell(&path, dims),
+                Some((list, id)) => list.attach(&path, id).await,
+                None => wire::Session::shell(&path, dims).await,
             }
         });
         cx.spawn_in(window, async move |this, cx| {
@@ -202,15 +202,12 @@ impl Render for Tabs {
 impl Client {
     fn new(
         tabs: gpui::WeakEntity<Tabs>,
-        wire::Session {
-            view,
-            frame,
-            updates,
-        }: wire::Session,
+        session: wire::Session,
         settings: Settings,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let (view, frame, updates) = session.start(cx.background_executor());
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         let mut client = Client {

@@ -396,6 +396,31 @@ os.read(0,1)
             fresh = self.rpc("poll", id=b, after=update["seq"], wait=0, delta=True)
             self.assertEqual(visible(fresh), visible(other))
 
+    def test_idle_delta_reader_resumes_mid_request_with_a_complete_screen(self):
+        self.spawn(
+            "print('kept row',flush=True);print('read '+input(),flush=True);input()"
+        )
+        self.wait_for("kept row")
+        with self.connect() as client, client.makefile("rb") as stream:
+
+            def poll(after):
+                return request("poll", id=self.sid, after=after, wait=0, delta=True)
+
+            client.sendall(poll(0))
+            first = json.loads(stream.readline())
+            pending = poll(first["seq"])
+            client.sendall(pending[:9])
+            # The cache expires before the rest of the same request arrives.
+            time.sleep(2.2)
+            self.type_bytes(b"second\r")
+            full = self.wait_for("read second")
+            client.sendall(pending[9:])
+            self.assertEqual(json.loads(stream.readline()), full)
+            self.assertIn("kept row", visible(full))
+            self.rpc("scroll", id=self.sid, delta=1)
+            client.sendall(poll(full["seq"]))
+            self.assertEqual(json.loads(stream.readline())["lines"], [None] * 8)
+
     def test_only_one_controller_can_type_at_a_no_echo_prompt_until_disconnect(self):
         self.spawn(r"""
 import os,tty

@@ -2,12 +2,26 @@
 
 import ctypes
 import os
+import signal
 import subprocess as sp
 from contextlib import closing, contextmanager
 from pathlib import Path
 from time import sleep
 
-from flow import CLI, SOCKET, Connection, capture, click, editable, reader, wait, x
+from flow import (
+    CLI,
+    SOCKET,
+    Connection,
+    capture,
+    click,
+    count,
+    editable,
+    reader,
+    wait,
+    x,
+)
+
+from tests.test_daemon import visible as screen_text
 
 
 @contextmanager
@@ -56,6 +70,75 @@ def window(sid=None, cli=CLI):
             yield win
         finally:
             app.terminate()
+
+
+def stalled_input():
+    """Detach with pending input, then let a second connection time out."""
+    with serve() as (daemon, api):
+        shell(api)
+        second = shell(api)
+
+        def session_two():
+            return next(s for s in api.call("list")["sessions"] if s["id"] == 2)
+
+        def raw(sid):
+            return screen_text(api.call("poll", id=sid, after=0, wait=0))
+
+        def title(label):
+            wait(label, lambda: x("getwindowname", wid) == f"GladTerm · {label}")
+
+        def attach_second():
+            x("key", "ctrl+shift+o")
+            title("Sessions")
+            x("key", "End", "Return")
+            title("Session 2")
+
+        def run(sid, command, expected):
+            x("type", command)
+            x("key", "Return")
+            wait(command, lambda: f"\n{expected}\n" in raw(sid))
+
+        def terminal_active():
+            return count((132, 230, 206), (610, 8, 730, 44)) > 1200
+
+        with window(1) as wid:
+            run(1, "n=11; echo $((n*2))", 22)
+            for timeout in (False, True):
+                attach_second()
+                if timeout:
+                    run(2, "echo $((n*4))", 32)
+                else:
+                    run(2, "n=8; echo $((n*3))", 24)
+                # The hidden tab must be asleep before we stop the private server.
+                sleep(1.25)
+                assert terminal_active()
+                daemon.send_signal(signal.SIGSTOP)
+                try:
+                    # The space may already be in the socket. Subsequent keys
+                    # must be discarded on detach or timeout, never replayed.
+                    x("key", "space")
+                    x("type", "echo $((7*9))")
+                    x("key", "Return")
+                    if timeout:
+                        wait(
+                            "Disconnected replaces Terminal",
+                            lambda: not terminal_active(),
+                        )
+                    x("key", "ctrl+shift+w")
+                    title("Session 1")
+                finally:
+                    daemon.send_signal(signal.SIGCONT)
+                wait("released stalled tab", lambda: not session_two()["controlled"])
+                k = 7 if timeout else 5
+                run(1, f"echo $((n*{k}))", 11 * k)
+                for sid in (1, 2):
+                    assert "7*9" not in raw(sid) and "\n63\n" not in raw(sid)
+                assert f"n*{k}" not in raw(2)
+            attach_second()
+            x("key", "ctrl+u")
+            run(2, "echo $((n*9))", 72)
+            assert session_two()["pid"] == second["pid"]
+            print("Detached and timed out pending input, resumed both Bash sessions")
 
 
 def exercise():
@@ -127,4 +210,5 @@ def exercise():
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run via native-ui/tests/run.sh with a private X display")
+    stalled_input()
     exercise()

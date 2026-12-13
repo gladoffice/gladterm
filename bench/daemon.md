@@ -89,3 +89,32 @@ print("got", data)
 ```
 
 **实测**　取到显示 `drawing` 的帧后，用两个客户端先后发送 `input`，都把 `expected` 设成这帧的 `seq`，各自的 `data` 为 `[97]` 和 `[98]`。两次都返回 `ok`，应用显示 `got b'ab'`。这验证了画面不变时程序的输入状态仍可能推进。正式多端产品应先明确谁有权写入及何时交接。即使单写者也需要在敏感提示时由用户直接操作原始界面，不应据相同画面自动批准操作。
+
+## 100 会话与 12 个持续输出的程序
+
+MVP 的一次后台单独测量。沿用上文的 `measure`，一条连接对前台 Bash 每秒安排 50 条独立的 printf 命令。其余程序中，12 个分别在 30 Hz 和无间隔模式下绘制。用带双引擎的 release 版运行。
+
+```sh
+PYTHONPATH=bench taskset -c 0,2,4,6 /usr/bin/python3 - <<'PY'
+from pathlib import Path
+from engines import server, bench
+for engine in ('ghostty', 'alacritty'):
+    print(engine, flush=True)
+    with server(Path('target/release/gladtermd').resolve(), engine) as (c, pid, home):
+        sessions = bench.spawn(c, pid, 100, idle=False)
+        writers = list(sessions)[-12:]
+        bench.painters(c, writers)
+        bench.measure(c, pid, sessions, 'hidden', writers)
+        bench.measure(c, pid, sessions, 'saturated', writers)
+        bench.reap(c, pid, sessions)
+PY
+```
+
+| 引擎和负载 | 每个写者完成帧数 | 后台 CPU ms | 前台 RTT p50 / p95 / p99 ms | 计划到完成 p99 ms |
+|---|---:|---:|---:|---:|
+| Ghostty 30 Hz | 120 | 112 | 0.865 / 1.207 / 1.545 | 1.784 |
+| Ghostty 满速 | 14,593–15,745 | 4,003 | 1.320 / 1.689 / 1.766 | 2.089 |
+| Alacritty 30 Hz | 120 | 120 | 0.746 / 1.279 / 2.011 | 2.182 |
+| Alacritty 满速 | 1,569–1,601 | 4,098 | 12.492 / 16.037 / 19.557 | 20.056 |
+
+每组 200 条命令都读到了正确结果，均未迟发超过 20 ms，全部关闭后回到 11 个 FD。写者完成量统计写入 PTY 的帧，未测 GUI 展示。满速会占满服务所在的一核，两种引擎实际处理的字节数不同。单轮顺序测试、频率未固定，不能外推速度倍率。GUI 回显另见[标签实验](desktop.md#单窗口的多标签开销)。

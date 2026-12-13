@@ -60,7 +60,7 @@ impl Tabs {
     pub(super) fn browse(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.present(Panel::Busy, window, cx);
         let path = self.path.clone();
-        let job = cx.background_spawn(async move { wire::SessionList::load(&path) });
+        let job = cx.background_spawn(async move { wire::SessionList::load(&path).await });
         cx.spawn_in(window, async move |this, cx| {
             let result = job.await;
             let _ = this.update_in(cx, |this, w, cx| {

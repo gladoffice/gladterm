@@ -702,7 +702,9 @@ fn main() -> Result<()> {
             _ => bail!("{usage}"),
         }
     }
-    let session = id.map(|id| View::connect(&path, id)).transpose()?;
+    let session = id
+        .map(|id| async_io::block_on(wire::Session::connect(&path, id)))
+        .transpose()?;
     gpui_platform::application().run(move |cx: &mut App| {
         let bounds = Bounds::centered(None, grid::initial_size(), cx);
         cx.on_window_closed(|cx, _| cx.quit()).detach();

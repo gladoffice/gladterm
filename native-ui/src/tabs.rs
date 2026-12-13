@@ -1,4 +1,5 @@
 //! Only the selected tab owns window focus, geometry and a live projection.
+mod find;
 mod panel;
 mod picker;
 mod workspace;
@@ -14,6 +15,8 @@ pub enum Action {
     Open,
     Access,
     Plugins,
+    Find,
+    Reconnect,
     Sessions,
     Select(usize),
     Detach,
@@ -125,18 +128,20 @@ impl Tabs {
         // A replacement service may now own the same socket path.
         if matches!(
             action,
-            Action::Open | Action::Sessions | Action::Access | Action::Plugins
+            Action::Open | Action::Sessions | Action::Access | Action::Plugins | Action::Find
         ) && matches!(source.read(cx).mode, Mode::Disconnected)
         {
             return source.update(cx, |page, cx| {
                 page.status(
-                    "Disconnected. Check ./gladterm list and open a new window.",
+                    "Disconnected. Restore the connection and press F5 to reconnect.",
                     cx,
                 );
             });
         }
         source.update(cx, |page, cx| page.hide(window, cx));
         match *action {
+            Action::Find => return self.find(window, cx),
+            Action::Reconnect => return self.reconnect(window, cx),
             Action::Access => return self.change_access(window, cx),
             Action::Open => return self.open(None, window, cx),
             Action::Sessions => return self.browse(window, cx),
@@ -167,7 +172,8 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) {
         self.present(Panel::Busy, window, cx);
-        let dims = grid::Metrics::default().dimensions(window.viewport_size());
+        let metrics = grid::Metrics::configured(cx, None);
+        let dims = metrics.dimensions(window.viewport_size());
         let path = self.path.clone();
         let instance = self.instance.clone();
         let job = cx.background_spawn(async move {
@@ -179,8 +185,56 @@ impl Tabs {
         cx.spawn_in(window, async move |this, cx| {
             let result = job.await;
             let _ = this.update_in(cx, |this, window, cx| match result {
-                Ok(session) => this.add(session, Settings::default(), window, cx),
+                Ok(session) => this.add(
+                    session,
+                    Settings {
+                        metrics,
+                        ..Settings::default()
+                    },
+                    window,
+                    cx,
+                ),
                 Err(e) => this.present(Panel::Error(e.to_string()), window, cx),
+            });
+        })
+        .detach();
+    }
+
+    // A disconnected tab retains only its local state. Re-open both sockets
+    // against the original service and never replay pending input.
+    fn reconnect(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (id, client) = &self.pages[self.current];
+        let id = *id;
+        let access = client.read(cx).view.access;
+        let path = self.path.clone();
+        let instance = self.instance.clone().unwrap();
+        self.present(Panel::Busy, window, cx);
+        let join = cx.background_spawn(async move {
+            wire::Session::connect(&path, id, access, Some(&instance)).await
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let result = join.await;
+            let _ = this.update_in(cx, |tabs, w, cx| {
+                tabs.pages[tabs.current]
+                    .1
+                    .update(cx, |client, cx| match result {
+                        Ok(session) => {
+                            let (view, frame, updates) = session.start(cx.background_executor());
+                            client.view = view;
+                            client.viewport = None;
+                            client.frame = frame.into();
+                            Client::listen(updates, w, cx);
+                            if client.view.watching() {
+                                client.terminal(w, cx);
+                            } else {
+                                client.pause("Reconnected. No keystrokes replayed.", w, cx);
+                            }
+                        }
+                        Err(e) => {
+                            client.status(format!("Reconnect failed. {e}   ·   F5 retries"), cx)
+                        }
+                    });
+                tabs.finish_pending(None, w, cx);
             });
         })
         .detach();
@@ -323,6 +377,15 @@ impl Client {
             )
         })
         .detach();
+        Self::listen(updates, window, cx);
+        client
+    }
+
+    fn listen(
+        updates: async_channel::Receiver<Result<wire::Frame, String>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         cx.spawn_in(window, async move |this, cx| {
             while let Ok(message) = updates.recv().await {
                 if this
@@ -338,13 +401,12 @@ impl Client {
             let _ = this.update_in(cx, |client, window, cx| {
                 client.switch(Mode::Disconnected, window, cx);
                 client.status(
-                    "Last known screen. Check ./gladterm list and open a new window.",
+                    "Offline. Restore the connection, then press F5 to reconnect this tab.",
                     cx,
                 );
             });
         })
         .detach();
-        client
     }
 
     fn hide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -363,21 +425,34 @@ impl Client {
     pub fn shortcut(&self, key: &KeyDownEvent, cx: &App) -> Option<Action> {
         let stroke = &key.keystroke;
         let m = stroke.modifiers;
-        if !m.control || m.alt || m.platform {
+        if !m.control || m.platform {
             return None;
         }
         let state = self.tabs.upgrade()?;
         let tabs = state.read(cx);
         let count = tabs.pages.len();
+        if m.alt {
+            // Shift + digit is a layout-dependent symbol on Linux.
+            if !m.shift
+                && let [digit @ b'1'..=b'9'] = stroke.key.as_bytes()
+            {
+                let index = usize::from(*digit - b'1');
+                return (index < count).then_some(Action::Select(index));
+            }
+            return None;
+        }
         match (m.shift, stroke.key.as_str()) {
+            (true, "f") if matches!(self.mode, Mode::Terminal) => Some(Action::Find),
             (true, "o") => Some(Action::Sessions),
             (true, "p") => Some(Action::Plugins),
             (true, "t") => Some(Action::Open),
             (true, "w") => Some(Action::Detach),
-            (false, "pageup") if count > 1 => {
+            (false, "pageup") | (true, "tab") if count > 1 => {
                 Some(Action::Select((tabs.current + count - 1) % count))
             }
-            (false, "pagedown") if count > 1 => Some(Action::Select((tabs.current + 1) % count)),
+            (false, "pagedown" | "tab") if count > 1 => {
+                Some(Action::Select((tabs.current + 1) % count))
+            }
             _ => None,
         }
     }

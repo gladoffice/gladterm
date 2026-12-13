@@ -23,7 +23,7 @@ use worker::{Reply, Worker};
 const BAR: f32 = 52.;
 const FOOTER: f32 = 30.;
 const MONO: &str = "DejaVu Sans Mono";
-const HELP: &str = "F6  Reader   ·   Ctrl Shift T / W  New / detach   ·   Ctrl PgUp / PgDn  Switch";
+const HELP: &str = "F6  Reader   ·   Ctrl Shift F  Find   ·   Ctrl Shift T / W  New / detach   ·   Ctrl Tab  Switch";
 const COMPOSING: &str = "Finish composing or press Escape first.";
 
 // Frame updates coalesce while the plugin is busy. Draft results must still
@@ -242,7 +242,7 @@ impl Client {
 
     fn pause(&mut self, reason: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.switch(Mode::Paused, window, cx);
-        let resume = if self.xim {
+        let resume = if self.needs_barrier(cx) {
             "Esc resumes typing · Cancel IME first"
         } else {
             "Click terminal to resume"
@@ -250,8 +250,14 @@ impl Client {
         self.status(format!("{resume}   ·   {reason}"), cx);
     }
 
+    fn needs_barrier(&self, cx: &App) -> bool {
+        // A Wayland input method can hold keyboard events while pointer
+        // events go straight to us. Only move focus after a keyboard event.
+        self.xim || cx.compositor_name() == "Wayland"
+    }
+
     fn keyboard_switch(&mut self, next: Handoff, window: &mut Window, cx: &mut Context<Self>) {
-        self.request(next, window, cx);
+        self.begin_handoff(next, self.xim, window, cx);
         // Only a keyboard shortcut passed back through XIM orders earlier
         // keyboard events. A click can overtake a pending Enter.
         #[cfg(target_os = "linux")]
@@ -284,11 +290,21 @@ impl Client {
     }
 
     fn request(&mut self, next: Handoff, window: &mut Window, cx: &mut Context<Self>) {
+        self.begin_handoff(next, self.needs_barrier(cx), window, cx);
+    }
+
+    fn begin_handoff(
+        &mut self,
+        next: Handoff,
+        wait: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.ime_check = None;
         if self.composing(cx) {
             return self.status(COMPOSING, cx);
         }
-        if self.xim {
+        if wait {
             self.handoff = Some(next);
             cx.notify();
         } else {
@@ -311,7 +327,7 @@ impl Client {
     fn show_grid(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if matches!(self.mode, Mode::Reader(_)) {
             self.request(Handoff::Terminal, window, cx);
-        } else if self.xim && !matches!(self.mode, Mode::Terminal) {
+        } else if self.needs_barrier(cx) && !matches!(self.mode, Mode::Terminal) {
             self.pause("Terminal input paused.", window, cx);
         } else {
             self.terminal(window, cx);
@@ -778,7 +794,7 @@ impl Client {
                     let _ = this.reader.remember(cx);
                 }
                 match result {
-                    Ok(_) if this.xim => {
+                    Ok(_) if this.xim || (draft && this.needs_barrier(cx)) => {
                         this.pause("Check terminal input before pressing Enter.", window, cx)
                     }
                     Ok(_) => {
@@ -868,8 +884,11 @@ impl Client {
                 self.handoff = None;
                 cx.notify();
             }
+            "f5" if matches!(self.mode, Mode::Disconnected) && !e.is_held => {
+                self.keyboard_switch(Handoff::Tab(Action::Reconnect), window, cx)
+            }
             _ if matches!(self.mode, Mode::Disconnected) => {}
-            _ if escape && self.xim && matches!(self.mode, Mode::Paused) => {
+            _ if escape && self.needs_barrier(cx) && matches!(self.mode, Mode::Paused) => {
                 self.terminal(window, cx)
             }
             "f6" if matches!(self.mode, Mode::Reader(_)) => {
@@ -1010,7 +1029,13 @@ impl Client {
                 )))
             });
         if matches!(self.mode, Mode::Disconnected) {
-            return bar.child(div().text_color(rgb(0xffacb3)).child("Disconnected"));
+            return bar.child(
+                button("Reconnect", 106., false)
+                    .text_color(rgb(0xffacb3))
+                    .on_click(cx.listener(|client, _, w, cx| {
+                        client.request(Handoff::Tab(Action::Reconnect), w, cx)
+                    })),
+            );
         }
         bar.when_some(self.event_draft(), |bar, open| {
             bar.child(
@@ -1178,6 +1203,7 @@ fn main() -> Result<()> {
     } else {
         (plugin.unwrap_or_else(|| "auto".into()), None)
     };
+    let preferences = grid::Preferences::load()?;
     let session = id
         .map(|id| {
             async_io::block_on(wire::Session::connect(
@@ -1189,6 +1215,7 @@ fn main() -> Result<()> {
         })
         .transpose()?;
     gpui_platform::application().run(move |cx: &mut App| {
+        cx.set_global(preferences);
         let bounds = Bounds::centered(None, grid::initial_size(), cx);
         cx.on_window_closed(|cx, _| cx.quit()).detach();
         cx.open_window(
@@ -1211,7 +1238,7 @@ fn main() -> Result<()> {
                             rich,
                             observe,
                             feed,
-                            metrics: grid::Metrics::default(),
+                            metrics: grid::Metrics::configured(cx, None),
                         },
                         window,
                         cx,

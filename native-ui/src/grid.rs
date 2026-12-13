@@ -14,6 +14,53 @@ use std::ops::Range;
 const X: f32 = 20.;
 const Y: f32 = 12.;
 
+// Per-window UI preferences. They do not execute in the daemon or a PTY.
+#[derive(serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Preferences {
+    font_family: gpui::SharedString,
+    font_size: u8,
+    wheel_lines: u8,
+}
+impl gpui::Global for Preferences {}
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            font_family: crate::MONO.into(),
+            font_size: 15,
+            wheel_lines: 3,
+        }
+    }
+}
+impl Preferences {
+    pub fn load() -> anyhow::Result<Self> {
+        use anyhow::Context;
+        let dir = std::env::var_os("XDG_CONFIG_HOME")
+            .map(std::path::PathBuf::from)
+            .filter(|p| p.is_absolute())
+            .or_else(|| std::env::home_dir().map(|p| p.join(".config")))
+            .context("Set HOME or XDG_CONFIG_HOME to read GladTerm preferences.")?;
+        let path = dir.join("gladterm/ui.json");
+        let bytes = match std::fs::read(&path) {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Self::default()),
+            Err(e) => {
+                return Err(e).with_context(|| format!("Check permissions for {}", path.display()));
+            }
+        };
+        let settings: Self = serde_json::from_slice(&bytes)
+            .with_context(|| format!("Fix JSON in {}", path.display()))?;
+        anyhow::ensure!(
+            !settings.font_family.trim().is_empty()
+                && (10..=32).contains(&settings.font_size)
+                && (1..=20).contains(&settings.wheel_lines),
+            "Edit {}. Choose a monospace font_family, font_size from 10 to 32 and wheel_lines from 1 to 20.",
+            path.display()
+        );
+        Ok(settings)
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct Metrics {
     pub(super) font: f32,
@@ -35,6 +82,17 @@ impl Metrics {
             cw: (font * 0.6).round(),
             ch: (font * 1.25).ceil(),
         }
+    }
+
+    pub fn configured(cx: &App, size: Option<f32>) -> Self {
+        let options = cx.global::<Preferences>();
+        let mut metrics = Self::new(size.unwrap_or(options.font_size.into()));
+        let system = cx.text_system();
+        let id = system.resolve_font(&font(options.font_family.clone()));
+        if let Ok(width) = system.ch_advance(id, px(metrics.font)) {
+            metrics.cw = f32::from(width).round().max(1.);
+        }
+        metrics
     }
 
     pub fn dimensions(self, viewport: Size<Pixels>) -> (usize, usize) {
@@ -330,8 +388,15 @@ impl Grid {
     }
 }
 
-fn shape(m: Metrics, text: &str, flags: u8, fg: gpui::Rgba, window: &Window) -> gpui::ShapedLine {
-    let mut face = font(crate::MONO);
+fn shape(
+    family: &gpui::SharedString,
+    m: Metrics,
+    text: &str,
+    flags: u8,
+    fg: gpui::Rgba,
+    window: &Window,
+) -> gpui::ShapedLine {
+    let mut face = font(family.clone());
     if flags & 1 != 0 {
         face.weight = FontWeight::BOLD;
     }
@@ -363,6 +428,7 @@ impl Grid {
         window: &mut Window,
         cx: &mut App,
     ) -> anyhow::Result<()> {
+        let family = cx.global::<Preferences>().font_family.clone();
         let m = self.metrics;
         let rect = |x: usize, y: usize, width: usize| {
             Bounds::new(
@@ -378,7 +444,7 @@ impl Grid {
                 }
                 let fg = rgb(*fg);
                 if !text.trim().is_empty() {
-                    let line = shape(m, text, *flags, fg, window);
+                    let line = shape(&family, m, text, *flags, fg, window);
                     window.with_content_mask(Some(ContentMask { bounds: area }), |window| {
                         line.paint(
                             area.origin,
@@ -416,7 +482,7 @@ impl Grid {
             }
         }
         if !self.mark.is_empty() {
-            let line = shape(m, &self.mark, 0, rgb(0x10151e), window);
+            let line = shape(&family, m, &self.mark, 0, rgb(0x10151e), window);
             let (x, y) = frame.cursor.unwrap_or((0, frame.rows - 1));
             let mut origin = rect(x, y, 1).origin;
             origin.x = origin.x.min(bounds.right() - line.width).max(bounds.left());
@@ -533,9 +599,9 @@ impl Client {
         if m.control && !m.alt && matches!(key, "=" | "+" | "-" | "0") {
             let metrics = &mut self.grid.metrics;
             *metrics = match key {
-                "0" => Metrics::default(),
-                "-" => Metrics::new(metrics.font - 1.),
-                _ => Metrics::new(metrics.font + 1.),
+                "0" => Metrics::configured(cx, None),
+                "-" => Metrics::configured(cx, Some(metrics.font - 1.)),
+                _ => Metrics::configured(cx, Some(metrics.font + 1.)),
             };
             let font = metrics.font;
             self.status(format!("Font size {font} px   ·   Ctrl 0 resets"), cx);
@@ -678,7 +744,7 @@ impl Client {
                 if reporting || arrows {
                     lines / 3.
                 } else {
-                    lines
+                    lines / 3. * f32::from(cx.global::<Preferences>().wheel_lines)
                 }
             }
         };

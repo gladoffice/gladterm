@@ -132,7 +132,7 @@ fn from_utf16(text: &str, units: Range<usize>) -> Range<usize> {
     offset(units.start)..offset(units.end.max(units.start))
 }
 
-pub(super) struct Draft {
+pub(crate) struct Draft {
     pub focus: FocusHandle,
     pub composer: Option<gladterm_plugin::Composer>,
     buffer: Buffer,

@@ -1,0 +1,149 @@
+"""Find in real scrollback, customize the grid and navigate live Bash tabs."""
+
+import json
+import os
+import subprocess as sp
+import unittest
+from pathlib import Path
+from time import sleep
+
+from editor import clipboard
+from flow import CLI, Desktop, capture, wait, x
+from forms import paste
+
+HOME = Path.home()
+
+
+def title(label):
+    wait(
+        label, lambda: x("getwindowname", x("getwindowfocus")) == f"GladTerm · {label}"
+    )
+
+
+def copied(text):
+    sp.run(["xclip", "-selection", "clipboard", "-i"], input=b"unchanged", check=True)
+    x("key", "ctrl+shift+c")
+    wait(f"copied {text}", lambda: clipboard() == text)
+
+
+class Daily(Desktop):
+    def log(self, background=False):
+        self.line = "a" * 95 + "build中文 on a wrapped line"
+        text = [f"compile step {i:02}" for i in range(90)]
+        text[1] = self.line
+        text[3] = "build中文 failed on linux"
+        text[8] = "build中文 passed on retry"
+        (HOME / "report").write_text("\n".join(text) + "\n")
+        trigger = "(read go < trigger; echo update) &" if background else ""
+        self.start("sh", "-c", f"cat report; {trigger} exec bash --noprofile --norc -i")
+        wait(
+            "log in scrollback",
+            lambda: (
+                self.frame()["history"] > 40 and "bracketed" in self.frame()["modes"]
+            ),
+        )
+
+    def find(self, query):
+        x("key", "ctrl+shift+f")
+        title("Find")
+        paste(query)
+        copied("build中文 passed on retry")
+
+    def test_find_and_copy_wrapped_unicode_then_jump_to_result(self):
+        self.log()
+        with self.window():
+            before = self.frame()
+            self.find("build中文")
+            x("key", "Down")
+            copied("build中文 failed on linux")
+            capture("find")
+            x("key", "Down")
+            copied(self.line)
+            self.assertEqual(self.frame(), before)
+            x("key", "Return")
+            title(f"Session {self.sid}")
+            wait("jump", lambda: self.frame()["offset"] > 0)
+            self.assertTrue(self.raw().startswith("a" * 95 + "build"))
+            x("key", "shift+End")
+            wait("live again", lambda: self.frame()["offset"] == 0)
+            x("type", "echo $((7*9))")
+            x("key", "Return")
+            wait("live input", lambda: "\n63\n" in self.raw())
+
+    def test_stale_search_cannot_jump_or_execute_input(self):
+        fd = self.output_trigger()
+        self.log(True)
+        with self.window():
+            self.find("build中文")
+            os.write(fd, b"change\n")
+            wait("new output", lambda: "update" in self.raw())
+            latest = self.frame()
+            x("key", "Return")
+            title(f"Session {self.sid}")
+            sleep(0.25)
+            self.assertEqual(self.frame(), latest)
+            self.find("build中文")
+            x("key", "F5")
+            copied("build中文 passed on retry")
+            x("key", "Escape")
+            title(f"Session {self.sid}")
+            self.assertEqual(self.frame(), latest)
+
+    def test_watcher_copies_a_match_without_moving_the_shared_view(self):
+        self.log()
+        with self.window("--watch"):
+            before = self.frame()
+            self.find("build中文")
+            x("key", "Return")
+            title("Find")
+            x("key", "Escape")
+            title(f"Watching {self.sid}")
+            self.assertEqual(self.frame(), before)
+
+    def test_ui_preferences_affect_zoom_new_tabs_and_scroll_not_tui_keys(self):
+        config = HOME / ".config/gladterm/ui.json"
+        config.parent.mkdir(parents=True, exist_ok=True)
+        self.addCleanup(config.unlink)
+        config.write_text(
+            json.dumps(
+                {"font_family": "DejaVu Sans Mono", "font_size": 18, "wheel_lines": 5}
+            )
+        )
+        self.log()
+        with self.window():
+            wait("configured font", lambda: self.frame()["cols"] == 81)
+            x("mousemove", 150, 300, "click", 4)
+            wait("5-line wheel", lambda: self.frame()["offset"] == 5)
+            x("key", "ctrl+minus")
+            wait("zoom out", lambda: self.frame()["cols"] > 81)
+            x("key", "ctrl+0")
+            wait("zoom reset to config", lambda: self.frame()["cols"] == 81)
+            x("key", "ctrl+shift+t")
+            sid = self.sid + 1
+            self.addCleanup(self.api.call, "close", id=sid)
+            title(f"Session {sid}")
+
+            def other():
+                return self.api.call("poll", id=sid, after=0, wait=0)
+
+            wait("configured new tab", lambda: other()["cols"] == 81)
+            x("key", "ctrl+shift+Tab")
+            title(f"Session {self.sid}")
+            x("key", "ctrl+Tab")
+            title(f"Session {sid}")
+            x("key", "ctrl+alt+1")
+            title(f"Session {self.sid}")
+            x("type", "echo $((51*4))")
+            x("key", "Return")
+            wait("only first PTY", lambda: "\n204\n" in self.raw())
+            self.assertNotIn("51*4", str(other()))
+        config.write_text('{"font_size": 0}')
+        result = sp.run(
+            [*CLI, "attach", str(self.sid)], check=False, capture_output=True, timeout=5
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b"font_size", result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

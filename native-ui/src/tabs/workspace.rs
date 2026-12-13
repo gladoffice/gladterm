@@ -181,7 +181,7 @@ impl Tabs {
                         session,
                         Settings {
                             observe: tab.observe,
-                            metrics: grid::Metrics::new(tab.font.into()),
+                            metrics: grid::Metrics::configured(cx, Some(tab.font.into())),
                             ..Settings::default()
                         },
                         window,

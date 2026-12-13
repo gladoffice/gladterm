@@ -6,6 +6,8 @@ Linux 上的 Rust + GPUI 终端。一个窗口可以打开多个真实 PTY。按
 
 [![GPUI 的四个标签，Bash 实际输出的链接带有行内按钮，下方是独立的本地草稿](docs/images/native-tabs.png)](docs/images/native-tabs.png)
 
+**Ctrl+Shift+F** [查找最近输出](docs/images/native-find.png)，↑ ↓ 选择，Ctrl+Shift+C 复制整行，Enter 跳转。**Ctrl+Tab** 循环切换，**Ctrl+Alt+1～9** 直达标签。[字体与滚轮设置](native-ui/README.md)可为所有新窗口生效。Wayland 下使用鼠标切换输入区时，按页脚提示用 Esc 确认。
+
 **双击选词，三击选行**，Ctrl+Shift+C 复制。Ctrl+= / Ctrl+- 调整当前网格字号，Ctrl+0 重置。Shift+Home / End 跳到历史开头或最新一屏。
 
 **Ctrl+Shift+T** 或 **＋** 新建标签，**Ctrl+PageUp / PageDown** 或点击标签切换，**Ctrl+Shift+W** 或 **×** 只分离当前标签。分离标签或关闭整个窗口前会检查受影响的本地草稿，按 Esc 可保留草稿并返回。

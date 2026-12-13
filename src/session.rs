@@ -280,9 +280,35 @@ impl Session {
         Ok(())
     }
 
-    pub fn scroll(&self, delta: i32) {
+    pub fn transcript(&self) -> io::Result<Vec<u8>> {
+        let screen = self.screen.borrow();
+        if screen.sync_deadline().is_some() {
+            return Err(io::Error::other(
+                "Screen update in progress. Refresh the search.",
+            ));
+        }
+        #[derive(serde::Serialize)]
+        struct Transcript {
+            seq: u64,
+            offset: usize,
+            lines: Vec<(usize, String)>,
+        }
+        Ok(serde_json::to_vec(&Transcript {
+            seq: self.seq.get(),
+            offset: screen.offset(),
+            lines: screen.transcript()?,
+        })?)
+    }
+
+    pub fn scroll(&self, delta: i32, expected: Option<u64>) -> io::Result<()> {
+        if expected.is_some_and(|seq| seq != self.seq.get()) {
+            return Err(io::Error::other(
+                "Output changed. Search again with Ctrl Shift F.",
+            ));
+        }
         self.screen.borrow_mut().scroll(delta.clamp(-1200, 1200));
         self.bump();
+        Ok(())
     }
 
     pub async fn poll(&self, after: u64, wait: u64) -> io::Result<Option<Rc<Frame>>> {

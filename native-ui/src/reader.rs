@@ -16,7 +16,7 @@ use crate::{
         rich::{Gutter, Line},
     },
 };
-use editor::Draft;
+pub(crate) use editor::Draft;
 use gpui::{
     App, ClipboardItem, Context, Div, Entity, FocusHandle, FontWeight, HighlightStyle,
     KeyDownEvent, ListAlignment, ListState, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels,

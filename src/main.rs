@@ -58,9 +58,14 @@ enum Request {
         cols: u16,
         rows: u16,
     },
+    Transcript {
+        instance: String,
+        id: u64,
+    },
     Scroll {
         id: u64,
         delta: i32,
+        expected: Option<u64>,
     },
     Poll {
         instance: Option<String>,
@@ -238,10 +243,17 @@ impl Server {
             Request::Resize { id, cols, rows } => self
                 .session(id)?
                 .control(writer()?, |s| s.resize(Size(cols, rows)))?,
-            Request::Scroll { id, delta } => self.session(id)?.control(writer()?, |s| {
-                s.scroll(delta);
-                Ok(())
-            })?,
+            Request::Transcript { instance, id } => {
+                self.check_instance(Some(instance))?;
+                return self.session(id)?.transcript();
+            }
+            Request::Scroll {
+                id,
+                delta,
+                expected,
+            } => self
+                .session(id)?
+                .control(writer()?, |s| s.scroll(delta, expected))?,
             Request::Close { id } => {
                 writer()?;
                 if base.as_ref().is_some_and(|(sid, _)| *sid == id) {

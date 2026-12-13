@@ -5,6 +5,7 @@ use gpui::{
 };
 
 pub(super) enum Panel {
+    Find(Box<super::find::Find>),
     Plugins(super::picker::Picker),
     Busy,
     Closing,
@@ -26,6 +27,7 @@ pub(super) enum Panel {
 impl Tabs {
     pub(super) fn present(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
         window.set_window_title(match panel {
+            Panel::Find(_) => "GladTerm · Find",
             Panel::Plugins(_) => "GladTerm · Plugins",
             Panel::Busy => "GladTerm · Connecting",
             Panel::Closing => "GladTerm · Closing",
@@ -169,6 +171,9 @@ impl Tabs {
     }
 
     fn panel_key(&mut self, key: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if matches!(self.panel, Some(Panel::Find(_))) {
+            return self.find_key(key, window, cx);
+        }
         cx.stop_propagation();
         if !window.is_window_active() {
             return;
@@ -346,6 +351,7 @@ impl Tabs {
         };
         let actions = || div().flex().justify_end().items_center().gap_3();
         let content = match panel {
+            Panel::Find(find) => find.render(card,self.pages[self.current].1.read(cx).view.watching(),cx),
             Panel::Plugins(picker) => picker.render(card, self.pages[self.current].0, cx),
             Panel::Busy => return root.child("Connecting…"),
             Panel::Closing => return root.child("Finishing the session change before closing…"),

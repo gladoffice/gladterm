@@ -5,6 +5,7 @@ import subprocess as sp
 from pathlib import Path
 
 from crash import serve, window
+from editor import clipboard
 from flow import CLI, SOCKET, click, editable, reader, wait, x
 
 from tests.ssh_tunnel import tunnel
@@ -39,7 +40,7 @@ def exercise():
                 return "\n".join("".join(run[1] for run in row) for row in f["lines"])
 
             pid = session()["pid"]
-            with window(sid, remote_cli):
+            with window(sid, remote_cli) as win:
                 wait("exclusive controller", lambda: session()["controlled"])
                 # No keystroke has been sent yet. Other clients can read but
                 # even local windows cannot resize or take the keyboard.
@@ -58,19 +59,53 @@ def exercise():
                 wait("remote result", lambda: "\n42\n" in screen())
                 x("key", "F6")
                 wait("draft", editable)
+
+                def check_draft(stage, copy):
+                    sp.run(
+                        ["xclip", "-selection", "clipboard", "-i"],
+                        input=b"old",
+                        check=True,
+                    )
+                    copy()
+                    wait(stage, lambda: clipboard() == "controller only")
+
                 x("type", "controller only")
+                check_draft(
+                    "editing before outage", lambda: x("key", "ctrl+a", "ctrl+c")
+                )
+                x("key", "Right")
                 ssh.kill()
                 wait("released on transport loss", lambda: not session()["controlled"])
                 wait("frozen", lambda: not reader())
                 x("type", "do not replay")
                 x("key", "Return")
-                click(740, 25)
-                assert (
-                    sp.check_output(
-                        ["xclip", "-selection", "clipboard", "-o"], timeout=3
+                check_draft("copy from disconnected tab", lambda: click(740, 25))
+                ssh.wait(timeout=5)
+                local.unlink(missing_ok=True)
+                with tunnel(SOCKET, local):
+                    x("key", "F5")
+                    wait("claim on original tab", lambda: session()["controlled"])
+                    wait(
+                        "same window",
+                        lambda: x("getwindowname", win) == f"GladTerm · Session {sid}",
                     )
-                    == b"controller only"
-                )
+                    x("type", "still paused")
+                    x("key", "Return")
+                    click(140, 145)
+                    x("type", "echo $((n*9))")
+                    x("key", "Return")
+                    wait("resumed Bash", lambda: "\n54\n" in screen())
+                    assert session()["pid"] == pid
+                    assert (
+                        "still paused" not in screen()
+                        and "do not replay" not in screen()
+                    )
+                    x("key", "F6")
+                    wait("resumed Reader", editable)
+                    check_draft(
+                        "local draft retained", lambda: x("key", "ctrl+a", "ctrl+c")
+                    )
+                wait("released again", lambda: not session()["controlled"])
         with tunnel(SOCKET, local), window(sid, remote_cli):
             wait("control regained", lambda: session()["controlled"])
             assert session()["pid"] == pid

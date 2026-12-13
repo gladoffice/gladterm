@@ -60,15 +60,31 @@ ln -s /usr/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0 native-ui/target/lib/libxk
 
 **Linux 选择与粘贴**　网格选中文字后松开鼠标会写入系统主选区（PRIMARY）。中键或 Shift+Insert 粘贴主选区，Ctrl+Shift+V 仍用普通剪贴板。两者都检查终端控制字符和粘贴模式。应用接管鼠标时，中键交给应用，按住 Shift 可临时选择。主选区可被其他桌面应用读取，选择私密文字时请留意。
 
+**搜索终端输出**　在网格按 **Ctrl+Shift+F** 打开[查找](../docs/images/native-find.png)。按原文匹配，区分大小写。自动折行会拼回一行，隐藏字符不会出现在结果里。最新的匹配行排在最前。单击或用 ↑ ↓ 选择，Ctrl+Shift+C 或 Copy line 复制整行，Esc 返回。主控按 Enter 可跳到该行所在屏幕，Shift+End 回到最新输出。只读窗口可以查找和复制，不能移动共享视口。
+
+搜索按需读取当前屏幕和现存历史（默认 Alacritty 最多 1,000 行历史，文本上限 4 MiB）。每个逻辑行只列一次，标出首个匹配。新输出不会把选中的结果挤走，用 F5 拉取新的快照。若输出或视口已经变化，跳转会被拒绝，请重新查找。此功能不搜索程序未输出的内容、已被覆盖的 TUI 画面或历史日志文件。实验性的 Ghostty 后端尚不支持搜索。
+
+**字体与滚动**　新窗口读取控制端的 `~/.config/gladterm/ui.json`。设置过绝对路径 XDG_CONFIG_HOME 时，从其下的 `gladterm/ui.json` 读取。可只写其中一项。选择本机已安装的等宽字体，字号范围 10 到 32 像素，滚轮每格 1 到 20 行。格式有误时从命令行启动查看出错文件，修正后再开窗口。以下是默认值。
+
+```json
+{"font_family": "DejaVu Sans Mono", "font_size": 15, "wheel_lines": 3}
+```
+
+Ctrl+= 和 Ctrl+- 调整当前标签，Ctrl+0 回到配置的字号。恢复窗口时保留各标签上次的字号。滚轮设置只影响普通历史滚动，应用自己的鼠标事件和备用屏按键保持原样。
+
 **网格操作**　单击取消选择，拖选后用 Ctrl+Shift+C 或 Ctrl+Insert 复制。双击按空白和标点选择，保留路径、URL 和组合字符。三击选择可见的逻辑行，跨越自动折行。应用接管鼠标时按住 Shift 选择。选中行的内容、样式或折行变化，或滚动和调整行列数时，选区失效。
 
 普通屏上 Shift+Home / End 到历史开头和最新一屏，Shift+PageUp / PageDown 翻页。备用屏仍接收这些组合键。Ctrl+= 或 Ctrl++ 放大当前标签的网格，Ctrl+- 缩小，Ctrl+0 重置。范围 10–32 px，默认 15 px。字号变化会更新前台程序看到的行列数，Reader 布局保持独立。
 
-**标签**　Ctrl+Shift+T 或 ＋ 使用同一后台的默认 Shell 新建 PTY，每次执行一次[全局启动脚本](../docs/startup.md)。新标签从原屏开始，默认自动匹配，不继承第一项的 `--plugin`、`--events`、`--observe` 或规则。点击标签或 Ctrl+PageUp / PageDown 循环切换。切走会挂起后续拉帧并销毁阅读插件，后台继续解析，控制权、最后画面和本地草稿留在标签内。切回来时可短暂看到上一帧，插件状态会重新初始化。
+**标签**　Ctrl+Shift+T 或 ＋ 使用同一后台的默认 Shell 新建 PTY，每次执行一次[全局启动脚本](../docs/startup.md)。新标签从原屏开始，默认自动匹配，不继承第一项的 `--plugin`、`--events`、`--observe` 或规则。用 Ctrl+Tab / Ctrl+Shift+Tab 或 Ctrl+PageDown / PageUp 循环切换，Ctrl+Alt+1 到 9 直达对应标签，也可以点击标签。切走会挂起后续拉帧并销毁阅读插件，后台继续解析，控制权、最后画面和本地草稿留在标签内。切回来时可短暂看到上一帧，插件状态会重新初始化。
 
 **接回会话**　在网格点 Sessions，或在网格、Reader 按 Ctrl+Shift+O 打开[会话列表](../docs/images/native-sessions.png)。按 ↑ ↓ 或 Home / End 选择，按 Enter 打开，或直接点击一行。Switch 切到已有标签，Attach 把后台会话接到新标签，View 查看已结束程序的最后一屏。Watch 表示已有控制端，打开时只读。选择未打开的会话按 W 也可只读。主控在列表中点 Release，对端点 Take control 即可[交接](../docs/remote.md#在两端交接)。打开列表会暂停当前标签的输入和阅读插件。列表按 F5 刷新，接管时仍由服务端检查控制权。接回会话沿用原进程，不重跑启动脚本。
 
 Ctrl+Shift+W 或 × 分离当前标签。正常关闭窗口会分离其中所有标签。若受影响的标签里有本地草稿，会出现[丢弃确认](../docs/images/native-close.png)。按 Esc 或点 Keep editing 保留，只有点红色按钮才会丢弃。草稿不写到磁盘，进程崩溃或被强制关闭时无法恢复。后台服务存活时可用 `./gladterm attach ID` 在新窗口接回会话，其他标签按需接入。结束并回收会话用 `./gladterm close ID`。在 Linux glibc 上，移除最后一个会话后持续空闲 3 秒，后台会尝试[归还空闲内存](../bench/soak.md#mvp-清空会话后的内存)。若创建后没能接管，用 `./gladterm list` 查找是否存在已分离的新会话。
+
+**连接中断**　[恢复连接](../docs/remote.md)后，在离线标签按 F5 或点 Reconnect。仅接回同一个服务实例的同一 PTY，保留本地草稿。主控先暂停输入，按页脚提示恢复。若后台已经重启，请先用 Copy draft 取回草稿，再重新打开会话列表。
+
+**Wayland 输入法交接**　优先使用 F6 和标签快捷键。鼠标点击可能早于输入法转发的上一个按键。在原屏和 Reader 之间点击切换、点标签、进入草稿粘贴复核时，先结束选词，按 Esc 确认，或 F6 取消切换。确认粘贴后用 Esc 恢复输入。若输入法卡住，请等它恢复再操作。[独立 Sway 与 Fcitx5 实验](../research/display/README.md)
 
 **X11 输入法交接**　使用 Fcitx5（`XMODIFIERS=@im=fcitx`）时，输入法未激活可直接按 F6 和标签快捷键切换。Rime 开启行内预编辑（UseOnTheSpot）后，窗口实际收到过预编辑、且当前已完成选词时，也可直接切换。其他输入法、隐藏候选、鼠标切换或状态不可用时，看页脚提示完成选词或取消候选，再按一次无修饰的 Esc 确认。F6 撤销待处理的切换。预编辑可见时先完成或取消合成，再发起切换。在草稿里还能用空格选词。离开终端时暂停输入，切换前请先在终端完成选词。
 
@@ -99,6 +115,7 @@ export RUSTUP_HOME="$PWD/target/toolchain"
 export LIBRARY_PATH="$PWD/native-ui/target/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
 rustup run 1.100.1 cargo test --release --locked -j4 --manifest-path native-ui/Cargo.toml --workspace
 rustup run 1.100.1 cargo clippy --release --locked -j4 --manifest-path native-ui/Cargo.toml --workspace --all-targets --no-deps -- -D warnings
+native-ui/tests/run.sh native-ui/tests/daily.py
 native-ui/tests/run.sh native-ui/tests/grid.py
 native-ui/tests/run.sh native-ui/tests/editor.py
 native-ui/tests/run.sh native-ui/tests/history.py

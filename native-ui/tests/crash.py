@@ -148,7 +148,7 @@ def exercise():
     with serve() as (daemon, original):
         sessions = [shell(original) for _ in range(2)]
         sid = sessions[0]["id"]
-        with window() as picker, window(sid):
+        with window() as picker, window(sid) as tab:
             wait(
                 "session list",
                 lambda: x("getwindowname", picker) == "GladTerm · Sessions",
@@ -176,10 +176,16 @@ def exercise():
                         "".join(run[1] for run in row) for row in frame["lines"]
                     )
 
+                x("key", "F5")
+                wait(
+                    "refused replacement daemon",
+                    lambda: x("getwindowname", tab) == f"GladTerm · Session {sid}",
+                )
                 x("key", "ctrl+shift+t", "F6")
                 x("type", "ignored")
                 sleep(0.25)
                 assert not reader() and "ignored" not in visible()
+                assert not replacement.call("list")["sessions"][0]["controlled"]
                 assert len(replacement.call("list")["sessions"]) == 1
                 capture("disconnected")
                 click(740, 25)

@@ -229,6 +229,28 @@ pub struct Entry {
     pub controlled: bool,
 }
 
+#[derive(Deserialize)]
+pub struct Transcript {
+    pub seq: u64,
+    pub offset: i32,
+    pub lines: Vec<(i32, String)>,
+}
+
+impl Transcript {
+    pub async fn load(path: &str, instance: &str, id: u64) -> io::Result<Self> {
+        let mut connection = Connection::open(path).await?;
+        let data = connection
+            .call(&json!({"op":"transcript", "id":id, "instance":instance}))
+            .await?;
+        serde_json::from_slice(&data).map_err(|e| {
+            serde_json::from_slice::<Value>(&data)
+                .ok()
+                .and_then(|v| v["error"].as_str().map(io::Error::other))
+                .unwrap_or_else(|| io::Error::other(e))
+        })
+    }
+}
+
 pub struct SessionList {
     pub instance: String,
     pub entries: Vec<Entry>,
@@ -287,6 +309,7 @@ enum Command {
     Scroll {
         id: u64,
         delta: i32,
+        expected: Option<u64>,
     },
     Resize {
         id: u64,
@@ -488,7 +511,21 @@ impl View {
         })
     }
     pub fn scroll(&self, delta: i32) -> Accepted {
-        self.send(Command::Scroll { id: self.id, delta }, None)
+        self.send(
+            Command::Scroll {
+                id: self.id,
+                delta,
+                expected: None,
+            },
+            None,
+        )
+    }
+    pub fn jump(&self, delta: i32, seq: u64) -> Result<Receiver<Response>, String> {
+        self.request(Command::Scroll {
+            id: self.id,
+            delta,
+            expected: Some(seq),
+        })
     }
     pub fn resize(&self, cols: usize, rows: usize) -> Accepted {
         self.send(

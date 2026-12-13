@@ -1,9 +1,12 @@
 use alacritty_terminal::{
     Term,
     event::{Event, EventListener, WindowSize},
-    grid::{Dimensions, Scroll},
+    grid::{Dimensions, Row, Scroll},
     index::{Column, Line},
-    term::{Config, Osc52, TermMode as M, cell::Flags as F},
+    term::{
+        Config, Osc52, TermMode as M,
+        cell::{Cell as Glyph, Flags as F},
+    },
     vte::ansi::{Color, Processor, Rgb},
 };
 use serde::Serialize;
@@ -116,6 +119,11 @@ pub trait Screen {
     fn resize(&mut self, size: Size) -> io::Result<()>;
     fn scroll(&mut self, delta: i32);
     fn offset(&self) -> usize;
+    fn transcript(&self) -> io::Result<Vec<(usize, String)>> {
+        Err(io::Error::other(
+            "History search requires the Alacritty backend.",
+        ))
+    }
     fn frame(&mut self, seq: u64, exit: Option<String>) -> io::Result<Frame>;
 }
 
@@ -147,7 +155,70 @@ impl Alacritty {
     }
 }
 
+// Render and search must handle concealed text and wide-cell spacers identically.
+fn glyph(row: &Row<Glyph>, x: usize, cols: usize) -> Option<(char, &[char], usize)> {
+    let c = &row[Column(x)];
+    let f = c.flags;
+    // EL can erase exactly one half of a wide glyph. Preserve the
+    // vacated cell: dropping it shifts every later ASCII run.
+    if (x + 1 == cols && f.contains(F::LEADING_WIDE_CHAR_SPACER | F::WRAPLINE))
+        || (f.contains(F::WIDE_CHAR_SPACER)
+            && x > 0
+            && row[Column(x - 1)].flags.contains(F::WIDE_CHAR))
+    {
+        return None;
+    }
+    let wide = f.contains(F::WIDE_CHAR)
+        && x + 1 < cols
+        && row[Column(x + 1)].flags.contains(F::WIDE_CHAR_SPACER);
+    let blank = f.contains(F::HIDDEN)
+        || c.c.is_control()
+        || (!wide
+            && f.intersects(F::WIDE_CHAR | F::WIDE_CHAR_SPACER | F::LEADING_WIDE_CHAR_SPACER));
+
+    let (ch, marks) = if blank {
+        (' ', &[][..])
+    } else {
+        (c.c, c.zerowidth().unwrap_or_default())
+    };
+    Some((ch, marks, if wide { 2 } else { 1 }))
+}
+
 impl Screen for Alacritty {
+    fn transcript(&self) -> io::Result<Vec<(usize, String)>> {
+        // Snapshot only on demand. A line carries its distance above the live
+        // viewport, so a client can navigate without altering any PTY input.
+        let grid = self.vt.grid();
+        let cols = grid.columns();
+        let mut lines = Vec::new();
+        let mut text = String::new();
+        let mut start = grid.history_size();
+        let mut bytes = 0;
+        for y in -(grid.history_size() as i32)..grid.screen_lines() as i32 {
+            let row = &grid[Line(y)];
+            for x in 0..cols {
+                if let Some((ch, marks, _)) = glyph(row, x, cols) {
+                    text.push(ch);
+                    text.extend(marks);
+                }
+            }
+            if bytes + text.len() > 4 * 1024 * 1024 {
+                return Err(io::Error::other(
+                    "History exceeds 4 MiB. Clear scrollback before searching.",
+                ));
+            }
+            if !row[Column(cols - 1)].flags.contains(F::WRAPLINE)
+                || y + 1 == grid.screen_lines() as i32
+            {
+                text.truncate(text.trim_end_matches(' ').len());
+                bytes += text.len();
+                lines.push((start, std::mem::take(&mut text)));
+                start = (-y - 1).max(0) as usize;
+            }
+        }
+        Ok(lines)
+    }
+
     fn resize(&mut self, size: Size) -> io::Result<()> {
         self.vt.resize(size);
         Ok(())
@@ -208,24 +279,9 @@ impl Screen for Alacritty {
             for x in 0..cols {
                 let c = &row[Column(x)];
                 let f = c.flags;
-                // EL can erase exactly one half of a wide glyph. Preserve the
-                // vacated cell: dropping it shifts every later ASCII run.
-                if (x + 1 == cols && f.contains(F::LEADING_WIDE_CHAR_SPACER | F::WRAPLINE))
-                    || (f.contains(F::WIDE_CHAR_SPACER)
-                        && x > 0
-                        && row[Column(x - 1)].flags.contains(F::WIDE_CHAR))
-                {
+                let Some((ch, marks, width)) = glyph(row, x, cols) else {
                     continue;
-                }
-                let wide = f.contains(F::WIDE_CHAR)
-                    && x + 1 < cols
-                    && row[Column(x + 1)].flags.contains(F::WIDE_CHAR_SPACER);
-                let blank = f.contains(F::HIDDEN)
-                    || c.c.is_control()
-                    || (!wide
-                        && f.intersects(
-                            F::WIDE_CHAR | F::WIDE_CHAR_SPACER | F::LEADING_WIDE_CHAR_SPACER,
-                        ));
+                };
                 let (fg, bg) = if f.contains(F::INVERSE) {
                     (c.bg, c.fg)
                 } else {
@@ -235,20 +291,15 @@ impl Screen for Alacritty {
                     + 2 * u8::from(f.contains(F::ITALIC))
                     + 4 * u8::from(f.intersects(F::ALL_UNDERLINES))
                     + 8 * u8::from(f.contains(F::STRIKEOUT));
-                let width = if wide { 2 } else { 1 };
                 let key = (fg, bg, style);
-                let ch = if blank { ' ' } else { c.c };
-                let simple =
-                    ch.is_ascii() && width == 1 && c.zerowidth().is_none_or(<[char]>::is_empty);
+                let simple = ch.is_ascii() && width == 1 && marks.is_empty();
                 if simple && previous == Some(key) {
                     let last = line.last_mut().unwrap();
                     last.1.push(ch);
                     last.5 += 1;
                 } else {
                     let mut text = ch.to_string();
-                    if !blank && let Some(chars) = c.zerowidth() {
-                        text.extend(chars);
-                    }
+                    text.extend(marks);
                     line.push((
                         x,
                         text,
@@ -461,6 +512,22 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn history_joins_soft_wraps_and_never_moves_the_view_or_reveals_hidden_text() {
+        let (mut s, _) = Engine::Alacritty.open(Size(6, 2)).unwrap();
+        s.advance("abcde中e\u{301}f\r\n\x1b[8msecret\x1b[0m\r\nbottom".as_bytes());
+        let before = s.frame(1, None).unwrap();
+        assert_eq!(
+            s.transcript().unwrap(),
+            [
+                (2, "abcde中e\u{301}f".into()),
+                (0, String::new()),
+                (0, "bottom".into())
+            ]
+        );
+        assert_eq!(before, s.frame(1, None).unwrap());
+    }
+
     #[test]
     fn concealed_text_and_clipboard_queries_are_not_exported() {
         for &engine in ENGINES {

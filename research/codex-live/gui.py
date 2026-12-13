@@ -2,7 +2,6 @@
 
 import argparse
 import json
-import os
 import subprocess as sp
 import sys
 import unittest
@@ -13,14 +12,15 @@ sys.path.insert(0, str(Path("native-ui/tests").resolve()))
 import flow
 from events import open_draft, review_available
 from layout import headers
+from managed import SERVICE, sandbox
+from run import bridge
 
 from plugins import copy_draft
 
-EVENTS = Path.home() / "codex.jsonl"
-
 
 def records():
-    return [json.loads(line) for line in EVENTS.read_bytes().split(b"\n")[:-1]]
+    (log,) = SERVICE.glob("events-*/events.jsonl")
+    return [json.loads(line) for line in log.read_bytes().split(b"\n")[:-1]]
 
 
 def copy_reply():
@@ -34,47 +34,17 @@ def copy_reply():
 class Codex(flow.Desktop):
     @classmethod
     def setUpClass(cls):
-        if os.getenv("GLADTERM_NATIVE_TEST") != "1":
-            raise RuntimeError("Run via native-ui/tests/run.sh")
-        service = Path.home() / "service"
-        socket = service / "control"
-        flow.CLI[-1] = str(socket)
-        daemon = sp.Popen(
-            [
-                "taskset",
-                "-c",
-                args.cpus,
-                "/usr/bin/python3",
-                "-I",
-                "-B",
-                str(Path(__file__).with_name("run.py").resolve()),
-                "--port",
-                args.port,
-                "--key-file",
-                args.key_file,
-                "--events",
-                str(EVENTS),
-                "--codex",
-                args.codex,
-                "--node",
-                args.node,
-                "--include-text",
-                "--service-dir",
-                str(service),
-            ],
-            stdin=sp.DEVNULL,
-        )
-        cls.addClassCleanup(daemon.wait, timeout=5)
-        cls.addClassCleanup(daemon.terminate)
-        flow.wait("isolated daemon", socket.is_socket)
-        cls.api = flow.Connection(str(socket))
-        cls.addClassCleanup(cls.api.close)
+        model = cls.enterClassContext(bridge(Path.home(), args.port))
+        cls.api = cls.enterClassContext(sandbox(args.codex, model, args.key_file))
 
     def test_local_turn(self):
-        self.start("/opt/codex", "--remote", "ws://127.0.0.1:8888")
+        self.sid = int(
+            sp.check_output([*flow.CLI, "codex", "--cd", "/example", "--detach"])
+        )
+        self.addCleanup(self.api.call, "close", id=self.sid)
         try:
             flow.wait("Codex", lambda: "Ask Codex" in self.raw())
-            with self.window("--events", str(EVENTS)):
+            with self.window():
                 prompt = "Name three colors in one short sentence. /no_think"
                 sp.run(
                     ["xclip", "-selection", "clipboard", "-i"],
@@ -90,12 +60,15 @@ class Codex(flow.Desktop):
                 flow.wait("observer", flow.reader)
                 start = monotonic()
                 while not any(r["event"] == "turn/completed" for r in records()):
+                    self.assertNotIn("observer/error", [r["event"] for r in records()])
                     self.assertLess(monotonic() - start, 600)
                     self.assertTrue(flow.reader())
                     sleep(0.2)
                 rows = records()
                 done = next(r for r in rows if r["event"] == "turn/completed")
                 self.assertEqual(done["status"], "completed")
+                self.assertNotIn(prompt, json.dumps(rows))
+                self.assertEqual(len({r["threadId"] for r in rows}), 1)
                 message = next(
                     r
                     for r in reversed(rows)
@@ -160,6 +133,18 @@ class Codex(flow.Desktop):
                 )
                 self.assertEqual(records(), rows)
                 flow.capture("events-unsent")
+            flow.wait(
+                "detached",
+                lambda: not self.api.call("list")["sessions"][0]["controlled"],
+            )
+            with self.window():
+                flow.wait(
+                    "unsent text restored", lambda: question + " Why?" in self.raw()
+                )
+                flow.x("key", "F6")
+                flow.wait("restored live reply", headers)
+                self.assertEqual(copy_reply(), reply.rstrip("\n"))
+                self.assertEqual(records(), rows)
                 print(
                     "Verified",
                     reply,
@@ -168,17 +153,14 @@ class Codex(flow.Desktop):
                 )
         except Exception:
             print(self.raw())
-            if EVENTS.exists():
-                print(records()[-6:])
+            print(records()[-6:])
             raise
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--cpus", default=",".join(map(str, sorted(os.sched_getaffinity(0))[-2:]))
-    )
-    for flag in ["--port", "--key-file", "--codex", "--node"]:
-        parser.add_argument(flag, required=True)
+    parser.add_argument("--port", type=int, required=True)
+    parser.add_argument("--key-file", required=True)
+    parser.add_argument("--codex", required=True)
     args = parser.parse_args()
     unittest.main(argv=[sys.argv[0], "Codex.test_local_turn"], verbosity=2)

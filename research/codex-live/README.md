@@ -38,17 +38,22 @@ native-ui/tests/run.sh research/codex-live/draft.py "$(command -v codex)"
 )
 ```
 
-需要查看 GPUI 中的同一进程时，先按[原生客户端说明](../../native-ui/README.md)构建，再运行[窗口用例](gui.py)。该用例使用独立 Xvfb 和[内置 Rust 适配器](../../native-ui/src/agent.rs)。用 `--service-dir` 在隔离区内启动 Alacritty 引擎的 GladTerm 后台，额外挂载编译好的后台和新建的私有套接字目录。这样后台能直接识别前台的 Codex 进程组。默认的单终端示例由 Python 启动，外部后台可能只能看到包装进程，事件草稿只提供复制。[手动打开同一界面](../../docs/agents.md#原版-codex)。
+### 验证 GladTerm 自动启动和重连
+
+先按[原生客户端说明](../../native-ui/README.md)构建。下面两个窗口用例使用独立 Xvfb、临时 HOME 和禁外网的 bubblewrap 环境。传入实际 Codex 可执行文件路径。第一个用例不需要模型，检查启动、原屏输入、草稿、窗口重连、两个并行会话及清理。第二个需要前面启动的推理服务和 socat，端口改为实际值。两者都使用 [Rust 启动器](../../src/bin/gladterm-codex) 和 [GPUI 适配器](../../native-ui/src/agent.rs)，不依赖 Node。
 
 ```sh
+native-ui/tests/run.sh research/codex-live/managed.py --codex "$(command -v codex)"
 native-ui/tests/run.sh research/codex-live/gui.py \
   --port 38111 --key-file "$PWD/target/inference/api-key" \
-  --codex "$(command -v codex)" --node "$(command -v node)"
+  --codex "$(command -v codex)"
 ```
 
-### 当前 GPUI 路径
+每个 `gladterm codex` 启动一个独立的 `codex app-server --listen unix://PATH`，原版 `codex --remote unix://PATH` 占前台进程组。观察端在新连接上等待活动通知，只对通知里的线程调用 `thread/read`，关闭历史轮次读取。首次实测发现，同一个原版窗口会出现第二个临时线程，两个线程的来源字段相同。现按 `ephemeral` 和父线程编号排除临时线程和子线程，然后用 `thread/resume` 订阅第一个持久主对话。检测到另一个持久主对话进入活动状态时停止，不把不同对话的回答合并。只在本机验证，未覆盖真实账号审批。下文用 TCP 和 Node 的独立实验可[手动运行](../../docs/agents.md#原版-codex)。
 
-[窗口实测](../../docs/agents.md)收到 14 个增量，最终消息与原屏、两次卡片复制一致。随后打开 Draft，引用回答并输入追问，在原屏复核、粘贴，再追加文字。测试核对该过程没有产生第二轮事件。观察端若订阅较晚，可能只收到正文后半段。测试检查消息增量与完成项的线程、轮次、项编号，并验证可见增量拼接是完整项的尾部。
+[窗口实测](../../docs/agents.md)收到 14 个增量，最终消息与原屏、重载前后的卡片复制一致。随后打开 Draft，引用回答并输入追问，在原屏复核、粘贴，再追加文字。关闭客户端再用 `attach` 接回，未提交的文字仍在原版输入框里，按 F6 可再次复制同一条回复。该过程没有产生第二轮事件。观察端若订阅较晚，可能只收到正文后半段。测试检查消息增量与完成项的线程、轮次、项编号，并验证可见增量拼接是完整项的尾部。
+
+[离线用例](managed.py)在 Codex 等待网络时按 Esc 中断，用 `/new` 另开对话并提交第二个问题。记录只有一次订阅成功，随后以 `observer/changed` 结束。按 F6 查看时输入暂停，点击原屏后可以继续编辑。此用例验证线程切换时的隔离，两个问题均未获得模型回答。
 
 这次测试的 CPU 较忙。首次运行时本地服务提前结束，Codex 报轮次失败，没有完成项。随后改用三线程、单槽和 16,384 上下文。保留仓库里原有的双槽服务脚本，复现本次参数可在仓库根执行下方命令代替第 1 步。使用本机可用核心，端口取实际启动日志的值。
 

@@ -190,6 +190,8 @@ impl Client {
             "Watching only   ·   Select to copy   ·   Take control to type"
         } else if self.plugins.is_none() {
             "Plugins off   ·   F6 goes to the application   ·   Ctrl Shift P   Plugins"
+        } else if self.plugins.as_ref().is_some_and(|p| p.plugin == "events") {
+            "F6   Local events and drafts   ·   Ctrl Shift P   Plugins   ·   Ctrl Shift T   New tab"
         } else {
             HELP
         }

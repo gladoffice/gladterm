@@ -25,6 +25,8 @@ GPUI 默认按前台程序选择适配器。没有匹配项时使用 [Rust Lens]
 
 ## 按前台程序选择适配器
 
+通过 [`gladterm codex`](agents.md#一键启动-codex) 建立的本机会话默认打开内置 Session events。接回时显式指定的 `--plugin` 或 `--events` 优先。自动绑定的事件不会交给 `codex.auto.lua`。要使用自己的屏幕适配器，可以在插件面板切换到 Match foreground app。
+
 Linux 上，选择 [Match foreground app](images/native-prompt-plugins.png) 后，每次打开 Reader、按 F5 或恢复阅读标签都会重新匹配。默认按以下顺序选取。
 
 1. 只在本机插件目录查找同名的 `程序名.auto.lua` 普通文件。例如 `codex.auto.lua` 可覆盖内置 Codex 适配器。不要把不希望自动启用的脚本命名成这种形式。

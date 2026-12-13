@@ -57,6 +57,9 @@ impl Reader {
                 "message" | "tool" | "interrupt" | "hook" | "ready" => {
                     (Source::Claude, id(&r, "session_id")?)
                 }
+                "observer/changed" => {
+                    return Err("Conversation changed. Use Terminal or start another gladterm codex session.".into());
+                }
                 "observer/error" => {
                     return Err("Observer disconnected. Continue in Terminal.".into());
                 }

@@ -20,7 +20,9 @@ Linux 上的 Rust + GPUI 终端。一个窗口可以打开多个真实 PTY。按
 
 **按前台程序切换 Reader**　用新版后台启动一个 Shell，运行 `codex`，等原始输入框出现后按 **F6**。在[独立草稿](docs/images/native-prompt-codex.png)里编辑多行中英文，点击 Review paste 回到原屏核对，再点 Paste once。是否提交由你在原程序里决定。已有输入或无法确认空提示时，只提供复制。支持[自己的 Lua 适配器](docs/worker.md#按前台程序选择适配器)。[匹配范围和限制](docs/agents.md#在原版应用里交接草稿)。
 
-**实时回复和本地草稿**　用 `./gladterm attach 1 --events /绝对路径/会话.jsonl` 绑定控制端文件，按 F6 查看。点 **Draft** 或按 **Ctrl+Shift+E**，在[同一个窗口](docs/images/native-events-draft.png)引用回复、写追问。可复制草稿，在符合条件的 Codex 空提示上还可复核粘贴。支持[Codex、Claude Code 桥和 ACP 通知](docs/agents.md)，也可以[用 Lua 接自己的事件格式](docs/worker.md#用-lua-接自己的事件文件)。需明确选择文件，不会自动搜索聊天记录。
+**一键启动 Codex**　启动同版本的本地后台后，运行 `./gladterm codex`，或用 `./gladterm codex --cd ~/项目` 指定工作目录。在原版 Codex 里提问，按 **F6** 看实时回复，按 **Ctrl+Shift+E** 展开[草稿](docs/images/native-events-draft.png)，点 **Quote** 引用。重新接回这个会话时自动绑定。此模式会在本机暂存明文回复，见[保存范围和清理方法](docs/agents.md#一键启动-codex)。只想使用原屏和网格插件时用 `./gladterm open -- codex`。
+
+**自选事件来源**　用 `./gladterm attach 1 --events /绝对路径/会话.jsonl` 绑定控制端文件。支持[Codex、Claude Code 桥和 ACP 通知](docs/agents.md)，也可以[用 Lua 接自己的事件格式](docs/worker.md#用-lua-接自己的事件文件)。不会自动搜索聊天记录。
 
 **自定义草稿操作**　安装 [review.lua](plugins/review.lua) 后，选中它并点 Apply。输入一段文字，用 **Alt+1** 加上审查请求，**Alt+3** 移除前缀。[实际界面](docs/images/native-actions.png) · [Rust 插件接口](native-ui/plugin-api/src/lib.rs) · [开发说明](docs/worker.md#添加草稿操作)
 

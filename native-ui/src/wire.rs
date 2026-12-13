@@ -10,7 +10,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
     io,
-    os::unix::net::UnixStream,
+    os::unix::{fs::MetadataExt, net::UnixStream},
+    path::{Path, PathBuf},
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -180,10 +181,30 @@ impl Access {
 pub struct Session {
     pub id: u64,
     pub instance: String,
+    pub events: Option<PathBuf>,
     access: Access,
     frame: Frame,
     control: Connection,
     frames: Connection,
+}
+
+// A forwarded service cannot choose an arbitrary file on the control machine.
+// Only recognize a private sibling of our local socket with a fixed leaf name.
+fn local_events(socket: &str, name: &str) -> Option<PathBuf> {
+    let tag = name.strip_prefix("events-")?;
+    if tag.len() != 16 || !tag.bytes().all(|c| c.is_ascii_alphanumeric()) {
+        return None;
+    }
+    let parent = Path::new(socket).parent()?;
+    let dir = parent.join(name);
+    for path in [parent, &dir] {
+        let meta = path.symlink_metadata().ok()?;
+        // SAFETY: geteuid has no preconditions.
+        if !meta.is_dir() || meta.uid() != unsafe { libc::geteuid() } || meta.mode() & 0o077 != 0 {
+            return None;
+        }
+    }
+    Some(dir.join("events.jsonl"))
 }
 
 #[derive(Deserialize)]
@@ -346,6 +367,9 @@ impl Session {
         Ok(Self {
             id,
             access,
+            events: response["events"]
+                .as_str()
+                .and_then(|name| local_events(path, name)),
             instance: instance.to_owned(),
             frame,
             control,
@@ -357,6 +381,7 @@ impl Session {
         let Self {
             id,
             instance: _,
+            events: _,
             access,
             frame,
             control,
@@ -568,6 +593,30 @@ async fn poll(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn managed_log_stays_next_to_the_private_control_socket() {
+        use std::{
+            fs,
+            os::unix::fs::{PermissionsExt, symlink},
+        };
+        let home = tempfile::tempdir().unwrap();
+        fs::set_permissions(home.path(), fs::Permissions::from_mode(0o700)).unwrap();
+        let socket = home.path().join("control");
+        let path = socket.to_str().unwrap();
+        let name = "events-Abcdef1234567890";
+        let dir = home.path().join(name);
+        fs::create_dir(&dir).unwrap();
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!(local_events(path, name), Some(dir.join("events.jsonl")));
+        assert!(local_events(path, "events-../private/pathx").is_none());
+        assert!(local_events(path, dir.to_str().unwrap()).is_none());
+        let alias = "events-0123456789abcdef";
+        symlink(&dir, home.path().join(alias)).unwrap();
+        assert!(local_events(path, alias).is_none());
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(local_events(path, name).is_none());
+    }
+
     #[test]
     fn unchanged_rows_are_shared_but_blanks_replace_text() {
         let packet = r##"{"seq":2,"cols":10,"rows":3,"offset":0,"history":1,"cursor":[1,2],"modes":[],"lines":[null,[[0,"é","#dddddd","#10151e",0,1]],[]],"wraps":[0],"exit":null}"##;

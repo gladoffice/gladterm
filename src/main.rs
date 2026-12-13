@@ -35,6 +35,8 @@ enum Request {
         argv: Vec<String>,
         cols: u16,
         rows: u16,
+        #[serde(default)]
+        events: bool,
     },
     List,
     Watch,
@@ -75,6 +77,7 @@ enum Request {
 #[derive(Default)]
 struct Server {
     instance: String,
+    directory: PathBuf,
     engine: Engine,
     next: Cell<u64>,
     sessions: RefCell<HashMap<u64, Rc<Session>>>,
@@ -122,17 +125,21 @@ impl Server {
             Request::Claim { id, instance } => {
                 self.check_instance(instance)?;
                 let owner = client.clone().unwrap_or_default();
-                self.session(id)?.control(&owner, |_| Ok(()))?;
+                let session = self.session(id)?;
+                session.control(&owner, |_| Ok(()))?;
                 *client = Some(owner);
-                return Ok(serde_json::to_vec(
-                    &json!({"ok":true,"instance":self.instance}),
-                )?);
+                let mut reply = json!({"ok":true,"instance":self.instance});
+                if let Some(dir) = &session.events {
+                    reply["events"] = json!(dir.path().file_name().unwrap().to_str().unwrap());
+                }
+                return Ok(serde_json::to_vec(&reply)?);
             }
             Request::Spawn {
                 instance,
                 mut argv,
                 cols,
                 rows,
+                events,
             } => {
                 writer()?;
                 self.check_instance(instance)?;
@@ -140,7 +147,12 @@ impl Server {
                     let shell = std::env::var("SHELL").ok().filter(|s| !s.is_empty());
                     argv.push(shell.unwrap_or_else(|| "/bin/sh".into()));
                 }
-                let s = Session::start(Size(cols, rows), argv, self.engine)?;
+                let s = Session::start(
+                    Size(cols, rows),
+                    argv,
+                    self.engine,
+                    events.then_some(&self.directory),
+                )?;
                 #[cfg(all(target_os = "linux", target_env = "gnu"))]
                 if let Some(trim) = self.idle_trim.take() {
                     trim.abort();
@@ -306,6 +318,7 @@ async fn serve(engine: Engine, path: PathBuf) -> io::Result<()> {
     let listener = UnixListener::bind(&path)?;
     let server = Rc::new(Server {
         instance: format!("{:032x}", u128::from_ne_bytes(nonce)),
+        directory: std::path::absolute(&path)?.parent().unwrap().to_owned(),
         engine,
         ..Default::default()
     });

@@ -1,6 +1,27 @@
 # 在终端里阅读应用事件
 
-平时从 Shell 运行原版程序，按 F6 查看当前画面和本地草稿。需要实时卡片时，启动对应的桥并显式绑定 JSONL 文件。两种视图共用当前标签的草稿。程序识别本身不读取事件文件。
+平时从 Shell 运行原版程序，按 F6 查看当前画面和本地草稿。想读实时事件，可以通过 GladTerm 启动 Codex，也可以自行绑定事件文件。两种视图共用当前标签的草稿。程序识别本身不读取事件文件。
+
+## 一键启动 Codex
+
+在 Linux 上[构建后台和 GPUI](../native-ui/README.md#构建和运行)。确保后台的 PATH 能找到原版 `codex`，并确认 `codex app-server --help` 和 `codex --help` 支持 Unix 套接字上的 `--listen` 和 `--remote`。实测版本为 0.177.4。先在一个终端运行 `./gladterm serve`，已有同版本后台时跳过。再在另一个终端运行以下命令之一。
+
+```bash
+./gladterm codex                 # 在调用端当前工作目录启动
+./gladterm codex --cd ~/项目     # 指定项目目录
+```
+
+1. 在原版 Codex 里输入并提交问题，按 **F6** 看回复。首次提问前事件区为空。按 **Ctrl+Shift+E** 展开草稿，点 **Quote** 引用，接着写追问。[复核后粘贴](#边读事件边写回复)不会代按回车。授权、取消和发送均在原屏操作。
+2. 关窗后可运行 `./gladterm` 从列表接回，或用 `./gladterm attach ID`。也可在启动命令后加 `--detach`，只打印 ID。重新以控制者身份打开时，F6 仍能读到该会话的回复。原程序里还没提交的字留在原程序，本地 Draft 不随关窗保存。
+3. 要清除本次事件记录，先确认程序里的工作已保存，用 `./gladterm list` 找到编号，执行 `./gladterm close ID`。这会结束整个会话。只想退出阅读视图按 F6。
+
+**保存范围**　此启动方式为每个 PTY 创建独立的本机 app-server。控制套接字旁的私有目录（0700）内有 `app.sock` 和明文 `events.jsonl`（0600）。记录助手正文、状态、类型及关联编号，不直接记录提问正文、命令输出或审批内容。回复仍可能复述敏感信息。关闭 Reader、禁用插件或分离窗口后仍会记录。单会话达到 1 MiB 时停止跟随，原屏可继续用。关闭会话或正常停止后台会回收目录，强制杀死后台可能留下文件。Codex 本身的历史和设置由它自己管理。
+
+**范围限制**　只对这样新开的本机会话自动绑定。普通 `./gladterm open -- codex` 不启动观察端，也不能事后补接实时事件。只读 `--watch` 不自动绑定。SSH 控制端不能直接读取服务端文件。每个会话跟随一个主对话，订阅前已经发出的增量可能缺失。
+
+**切换对话**　执行 `/new` 时可能还会看到上一轮卡片。检测到另一个主对话开始活动后，读取事件会提示 Conversation changed 并暂停输入。点击原屏即可继续操作。想让新对话也有实时卡片，请另开 `./gladterm codex`。
+
+[Rust 启动器](../src/bin/gladterm-codex)通过独立的本地连接使用 [Codex app-server 协议](https://developers.openai.com/codex/app-server/)。观察端只核验线程、订阅和筛选事件，不创建轮次或答复审批。连接本身具备更高权限。只在[隔离的本地模型](../research/codex-live/README.md)上验证过问答和窗口重连，云账号、真实工具审批及不同版本仍需验证。
 
 ## 在原版应用里交接草稿
 
@@ -23,11 +44,11 @@
 
 **使用方法**　在 Linux 控制端运行 `./gladterm attach 1 --events /绝对路径/会话.jsonl`，将 1 换成实际会话号。也可以在 `open` 时指定文件。按 F6 查看实时卡片，Copy 复制正文，F5 重读文件，F6 回到同一个 PTY 继续输入。Ctrl+Shift+P 可在 Session events、Rust Lens 和其他插件间切换。想先体验效果可以试[不依赖模型的 Lua 例子](worker.md#用-lua-接自己的事件文件)。
 
-**先选事件来源**　Reader 只读你指定的文件。它不会扫描本机历史、自动接管正在运行的应用或启动模型。一个文件对应一个来源和会话。编号只能用于发现会话混用，无法证明文件可信或与当前 PTY 对应。即使连接远端后台，文件也由本地窗口读取，不能直接指定远端路径。
+**先选事件来源**　显式传入 `--events` 时，Reader 只读你指定的文件。它不会扫描本机历史、自动接管正在运行的应用或启动模型。一个文件对应一个来源和会话。编号只能用于发现会话混用，无法证明文件可信或与当前 PTY 对应。即使连接远端后台，文件也由本地窗口读取，不能直接指定远端路径。
 
 | 来源 | 需要的文件 | 这次验证到哪里 |
 |---|---|---|
-| Codex | [观察端](../research/codex-live/observe.js)筛选并启用正文的 JSONL | 原版 TUI 与观察端共用 app-server，本地真实问答、复制、重载、引用和原屏复核 |
+| Codex | `gladterm codex` 自动绑定，或手动指定[实验观察端](../research/codex-live/observe.js)启用正文的 JSONL | 原版 TUI 与观察端共用 app-server，本地真实问答、复制、重载、引用和原屏复核 |
 | Claude Code | [设置钩子](../research/claude-live/settings.py)转发给 [listen.py](../research/claude-live/listen.py) 的记录 | 原版离线 [SessionStart](images/native-events-claude.png)。对话增量、空末批和权限提示用测试数据验证 |
 | ACP | 每行一条 JSON-RPC `session/update` 通知 | 独立实验客户端完成真实本地问答，GPUI [回放文本通知](images/native-events-acp.png)。没有接管已有 CLI |
 | 自定义 | 每行一个自己的 JSON 对象，另传 `--plugin FILE` | [Lua 任务卡](../plugins/tasks.lua) 实时更新，切换标签无串读。Rust 进程接口见 [Request::Events](../native-ui/plugin-api/src/lib.rs) |
@@ -51,6 +72,8 @@
 | [![在同一窗口引用回复](images/native-events-draft.png)](images/native-events-draft.png) | [![对照原程序核实草稿](images/native-events-review.png)](images/native-events-review.png) | [![追加文字但未提交](images/native-events-unsent.png)](images/native-events-unsent.png) |
 
 ## 原版 Codex
+
+日常使用见[一键启动 Codex](#一键启动-codex)。下面保留独立 Node 观察端的手动实验，用于比较显式绑定和自动绑定。
 
 先构建 [GPUI 和后台](../native-ui/README.md)，在另一个终端启动 [research/inference/serve.sh](../research/inference/README.md)。按[隔离运行说明](../research/codex-live/README.md)准备 Node、Codex、socat 和 bubblewrap。下例使用新建的独立后台，服务端和查看器在同一台 Linux 机器。运行期间会把助手回复明文写入私有临时文件，限无敏感内容的短样例。
 

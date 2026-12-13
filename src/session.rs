@@ -8,6 +8,8 @@ use std::{
     cell::{Cell, RefCell},
     fs::File,
     io::{self, Read, Write},
+    os::unix::fs::{OpenOptionsExt, PermissionsExt},
+    path::Path,
     rc::{Rc, Weak},
     time::{Duration, Instant},
 };
@@ -19,8 +21,15 @@ use tokio::{
     time::{sleep_until, timeout},
 };
 
-fn open(size: Size, argv: &[String]) -> io::Result<(AsyncFd<File>, Child)> {
+fn open(
+    size: Size,
+    argv: &[String],
+    events: Option<&tempfile::TempDir>,
+) -> io::Result<(AsyncFd<File>, Child)> {
     let mut cmd = crate::startup::command(argv)?;
+    if let Some(dir) = events {
+        cmd.env("GLADTERM_EVENT_DIR", dir.path());
+    }
     let rustix_openpty::Pty { controller, user } = openpty(None, Some(&size.winsize()))?;
     fs::fcntl_setfl(&controller, fs::OFlags::NONBLOCK)?;
     // SAFETY: AsyncFd exclusively owns the File until the pump drops it.
@@ -68,6 +77,7 @@ pub struct Foreground {
 
 pub struct Session {
     pub pid: u32,
+    pub events: Option<tempfile::TempDir>,
     controller: RefCell<Weak<()>>,
     master: Weak<AsyncFd<File>>,
     screen: RefCell<Box<dyn Screen>>,
@@ -83,12 +93,35 @@ pub struct Session {
 }
 
 impl Session {
-    pub fn start(size: Size, argv: Vec<String>, engine: Engine) -> io::Result<Rc<Self>> {
+    pub fn start(
+        size: Size,
+        argv: Vec<String>,
+        engine: Engine,
+        directory: Option<&Path>,
+    ) -> io::Result<Rc<Self>> {
         let (screen, replies) = engine.open(size.check()?)?;
-        let (pty, mut child) = open(size, &argv)?;
+        // The log belongs to this PTY, including while detached. Only the
+        // producer knows the adapter protocol. Ordinary shells create no files.
+        let events = if let Some(directory) = directory {
+            let dir = tempfile::Builder::new()
+                .prefix("events-")
+                .rand_bytes(16)
+                .permissions(std::fs::Permissions::from_mode(0o700))
+                .tempdir_in(directory)?;
+            File::options()
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .open(dir.path().join("events.jsonl"))?;
+            Some(dir)
+        } else {
+            None
+        };
+        let (pty, mut child) = open(size, &argv, events.as_ref())?;
         let pty = Rc::new(pty);
         let s = Rc::new(Self {
             pid: child.id().unwrap(),
+            events,
             controller: RefCell::default(),
             master: Rc::downgrade(&pty),
             screen: RefCell::new(screen),

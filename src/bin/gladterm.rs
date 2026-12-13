@@ -16,6 +16,7 @@ const HELP: &str = "Usage: gladterm [--socket PATH] [COMMAND]
   list
   close ID
   open [OPTIONS] [--detach] [-- COMMAND ...]
+  codex [--cd DIR] [--detach]   Start Codex with private local events (Linux)
   attach ID [--watch] [OPTIONS]
   plugin install [--native] FILE | plugin list | plugin remove NAME
 
@@ -55,7 +56,10 @@ fn session_id(s: &str) -> Result<u64> {
         .map_err(|_| "Expected a numeric session ID. Use ./gladterm list.")?)
 }
 
-fn window(root: &Path, socket: &Path, open: bool, mut args: &[String]) -> Result<()> {
+fn window(root: &Path, socket: &Path, action: &str, mut args: &[String]) -> Result<()> {
+    let open = action != "attach";
+    let codex = action == "codex";
+    let mut project = None;
     let mut id = None;
     let mut ui = "gpui";
     let mut plugin = None;
@@ -65,13 +69,23 @@ fn window(root: &Path, socket: &Path, open: bool, mut args: &[String]) -> Result
     let mut events = None;
     while let Some((flag, rest)) = args.split_first() {
         // Preserve all child arguments verbatim from the program name onward.
-        if open && !flag.starts_with('-') {
+        if action == "open" && !flag.starts_with('-') {
             break;
         }
         args = rest;
         match flag.as_str() {
-            "--" if open => break,
             "--detach" if open => detach = true,
+            "--cd" if codex => {
+                let (dir, rest) = args.split_first().ok_or("--cd needs a directory")?;
+                project = Some(absolute(dir)?);
+                args = rest;
+            }
+            "-h" | "--help" => {
+                println!("{HELP}");
+                return Ok(());
+            }
+            _ if codex => return Err("Use gladterm codex [--cd DIR] [--detach]".into()),
+            "--" if open => break,
             "--rich" => rich = true,
             "--observe" => native.push(flag.as_str()),
             "--watch" if !open => native.push(flag.as_str()),
@@ -86,10 +100,6 @@ fn window(root: &Path, socket: &Path, open: bool, mut args: &[String]) -> Result
                     "--events" => events = Some(value),
                     _ => native.extend([flag.as_str(), value.as_str()]),
                 }
-            }
-            "-h" | "--help" => {
-                println!("{HELP}");
-                return Ok(());
             }
             _ if flag.starts_with('-') => {
                 return Err(format!("Unknown option {flag}\n{HELP}").into());
@@ -113,10 +123,17 @@ fn window(root: &Path, socket: &Path, open: bool, mut args: &[String]) -> Result
     }
     let mut instance = None;
     let id = if open {
-        let response = call(
-            socket,
-            json!({"op":"spawn", "argv":args, "cols":100, "rows":40}),
-        )?;
+        let mut request = json!({"op":"spawn", "argv":args, "cols":100, "rows":40});
+        if codex {
+            let launcher = env::current_exe()?.with_file_name("gladterm-codex");
+            if !launcher.is_file() {
+                return Err("Build the Codex adapter with cargo build --release --locked.".into());
+            }
+            let cwd = project.unwrap_or(env::current_dir()?);
+            request["argv"] = json!([launcher, cwd]);
+            request["events"] = json!(true);
+        }
+        let response = call(socket, request)?;
         let id = response["id"].as_u64().ok_or("Missing session ID")?;
         println!("{id}");
         if detach {
@@ -237,7 +254,7 @@ fn run(args: &[String]) -> Result<()> {
             call(&socket, json!({"op":"close","id":session_id(id)?}))?;
             Ok(())
         }
-        ("open" | "attach", _) => window(root?, &socket, action == "open", rest),
+        ("open" | "attach" | "codex", _) => window(root?, &socket, action, rest),
         ("-h" | "--help", []) => {
             println!("{HELP}");
             Ok(())

@@ -260,11 +260,21 @@ impl Render for Tabs {
 impl Client {
     fn new(
         tabs: gpui::WeakEntity<Tabs>,
-        session: wire::Session,
-        settings: Settings,
+        mut session: wire::Session,
+        mut settings: Settings,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        if settings.plugins.plugin == "auto"
+            && let Some(path) = session.events.take()
+        {
+            settings.plugins.plugin = "events".into();
+            settings.feed = Some(super::feed::Source {
+                path,
+                plugin: "builtin".into(),
+                draft: false,
+            });
+        }
         let (view, frame, updates) = session.start(cx.background_executor());
         let focus = cx.focus_handle();
         let mut client = Client {

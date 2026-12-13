@@ -9,6 +9,7 @@ mod lua;
 use crate::rules;
 use async_channel::Receiver;
 pub use gladterm_plugin::{Block, DraftAction, Reply, Request, Screen};
+pub use lua::{AdapterInput, Prompt, Template};
 use std::{
     io::{self, Read, Write},
     net::Shutdown,
@@ -56,9 +57,11 @@ fn caption(text: &str, max: usize) -> bool {
 }
 
 fn valid_action(action: &DraftAction) -> bool {
-    let label = &action.label;
-    valid_id(&action.id)
-        && !label.is_empty()
+    valid_id(&action.id) && valid_label(&action.label)
+}
+
+fn valid_label(label: &str) -> bool {
+    !label.is_empty()
         && label.trim() == label
         && label.chars().count() <= 18
         && label
@@ -234,8 +237,17 @@ pub struct Worker {
 
 type Response = Result<Reply, String>;
 
+// Private to the native client. Plugin replies cannot supply input bindings.
+#[derive(Debug)]
+pub struct Update {
+    pub reply: Reply,
+    pub input: Option<Box<AdapterInput>>,
+}
+
+type Updates = Receiver<Result<Update, String>>;
+
 impl Worker {
-    pub fn start(plugin: &str, paths: Vec<String>) -> io::Result<(Self, Receiver<Response>)> {
+    pub fn start(plugin: &str, paths: Vec<String>) -> io::Result<(Self, Updates)> {
         let external = match plugin {
             "builtin" | "codex" | "claude" => None,
             p if p.ends_with(".lua") => None,
@@ -287,13 +299,12 @@ impl Worker {
                     } else {
                         None
                     };
-                    let script = if plugin.ends_with(".lua") {
-                        Some(
-                            lua::Plugin::load(&plugin, cancelled.clone())
-                                .map_err(|e| e.to_string())?,
-                        )
+                    let (script, mut input) = if plugin.ends_with(".lua") {
+                        let (script, input) = lua::Plugin::load(&plugin, cancelled.clone())
+                            .map_err(|e| e.to_string())?;
+                        (Some(script), input)
                     } else {
-                        None
+                        (None, None)
                     };
                     let mut agent = agent::Reader::default();
                     for (index, request) in requests.enumerate() {
@@ -317,7 +328,11 @@ impl Worker {
                         if let Reply::Screen(doc) = &mut reply {
                             rules::apply(&rules, &mut doc.blocks, &mut doc.readonly)?;
                         }
-                        if results.send_blocking(Ok(reply)).is_err() {
+                        let update = Update {
+                            reply,
+                            input: input.take(),
+                        };
+                        if results.send_blocking(Ok(update)).is_err() {
                             break;
                         }
                     }
@@ -547,13 +562,14 @@ mod tests {
             worker
                 .screen(vec!["中 https://example.org".into()])
                 .unwrap();
-            let Reply::Screen(Screen { blocks, .. }) = rx.recv_blocking().unwrap().unwrap() else {
+            let Reply::Screen(Screen { blocks, .. }) = rx.recv_blocking().unwrap().unwrap().reply
+            else {
                 panic!()
             };
             assert_eq!(blocks[0].links, [(2, 21)]);
             worker.draft("/upper coding".into(), None).unwrap();
             assert_eq!(
-                rx.recv_blocking().unwrap().unwrap(),
+                rx.recv_blocking().unwrap().unwrap().reply,
                 Reply::Draft {
                     text: "CODING".into()
                 }
@@ -596,10 +612,10 @@ mod tests {
                 worker
                     .screen(lines.into_iter().map(str::to_owned).collect())
                     .unwrap();
-                replies.push(rx.recv_blocking().unwrap().unwrap());
+                replies.push(rx.recv_blocking().unwrap().unwrap().reply);
             }
             worker.draft("/upper straße 你好".into(), None).unwrap();
-            replies.push(rx.recv_blocking().unwrap().unwrap());
+            replies.push(rx.recv_blocking().unwrap().unwrap().reply);
             replies
         };
         assert_eq!(project("builtin"), project(PYTHON));
@@ -607,6 +623,79 @@ mod tests {
 
     fn filename(name: &str) -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("target/{name}-{}.lua", process::id()))
+    }
+
+    #[test]
+    fn adapter_snapshots_bindings_before_reading_any_records() {
+        let file = tempfile::Builder::new()
+            .suffix(".adapter.lua")
+            .tempfile()
+            .unwrap();
+        fs::write(
+            file.path(),
+            r#"
+            input = {templates = {{label="Explain", text="why ${selection}"}},
+                     review = {program="bash", prompt="status$ "}}
+            function handle(e)
+                input.templates[1].text = e.records[1]
+                input.review.prompt = "Allow? "
+                return {readonly=false, blocks={}, input=input}
+            end
+        "#,
+        )
+        .unwrap();
+        let (worker, rx) = Worker::start(file.path().to_str().unwrap(), vec![]).unwrap();
+        for initial in [true, false] {
+            worker
+                .enqueue(Request::Events {
+                    initial,
+                    records: vec![serde_json::json!("from a log")],
+                })
+                .unwrap();
+            let update = rx.recv_blocking().unwrap().unwrap();
+            if initial {
+                let config = update.input.unwrap();
+                assert_eq!(&*config.templates[0].text, "why ${selection}");
+                assert_eq!(config.review.unwrap().prompt, "status$ ");
+            } else {
+                assert!(update.input.is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn invalid_input_declarations_stop_the_adapter_with_a_diagnostic() {
+        let file = tempfile::Builder::new()
+            .suffix(".adapter.lua")
+            .tempfile()
+            .unwrap();
+        for (fields, message) in [
+            (
+                "templates={{label='A',text='x'},{label='A',text='y'}}",
+                "distinct",
+            ),
+            ("templates={{label='A',text='x\\27'}}", "printable"),
+            (
+                "templates={{label='A',text='${selection}${selection}'}}",
+                "at most one",
+            ),
+            (
+                "templates={{label='A',text=string.rep('x',8193)}}",
+                "Shorten text",
+            ),
+            ("review={program='bash',prompt='  '}", "ASCII prompt"),
+            ("review={program='codex',prompt='> '}", "dedicated"),
+            ("review={program='claude',prompt='> '}", "dedicated"),
+        ] {
+            fs::write(
+                file.path(),
+                format!("input={{{fields}}}\nfunction handle() end"),
+            )
+            .unwrap();
+            let result = lua::Plugin::load(file.path().to_str().unwrap(), Default::default());
+            let error = result.err().unwrap().to_string();
+            assert!(error.contains(message), "{error}");
+        }
     }
 
     #[test]
@@ -632,7 +721,7 @@ mod tests {
             let response = rx.recv_blocking().unwrap();
             if error.is_empty() {
                 assert_eq!(
-                    response.unwrap(),
+                    response.unwrap().reply,
                     Reply::Draft {
                         text: "ok".to_owned()
                     }
@@ -663,7 +752,7 @@ mod tests {
             for i in [1, 2] {
                 worker.draft("字".to_owned(), None).unwrap();
                 assert_eq!(
-                    rx.recv_blocking().unwrap().unwrap(),
+                    rx.recv_blocking().unwrap().unwrap().reply,
                     Reply::Draft {
                         text: format!("{i}字")
                     }

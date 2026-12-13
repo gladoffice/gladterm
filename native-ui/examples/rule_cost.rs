@@ -2,7 +2,7 @@
 #[path = "../src/rules.rs"]
 mod rules;
 #[path = "../src/worker.rs"]
-mod worker;
+pub mod worker;
 
 use serde_json::json;
 use std::{fs, time::Instant};
@@ -81,7 +81,7 @@ end
         for variant in [0, 1, 1, 0] {
             let start = Instant::now();
             worker.screen(lines.to_vec()).unwrap();
-            let Reply::Screen(doc) = rx.recv_blocking().unwrap().unwrap() else {
+            let Reply::Screen(doc) = rx.recv_blocking().unwrap().unwrap().reply else {
                 panic!()
             };
             let elapsed = start.elapsed().as_nanos();
@@ -156,7 +156,7 @@ fn main() {
                 blocks,
                 readonly: false,
                 ..
-            }) = rx.recv_blocking().unwrap().unwrap()
+            }) = rx.recv_blocking().unwrap().unwrap().reply
             else {
                 panic!()
             };
@@ -170,7 +170,7 @@ fn main() {
         );
         worker.draft("/upper ok".into(), None).unwrap();
         assert_eq!(
-            rx.recv_blocking().unwrap().unwrap(),
+            rx.recv_blocking().unwrap().unwrap().reply,
             Reply::Draft { text: "OK".into() }
         );
         let mut rpc = vec![];

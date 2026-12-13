@@ -271,6 +271,7 @@ impl Client {
             settings.plugins.plugin = "events".into();
             settings.feed = Some(super::feed::Source {
                 path,
+                installed_adapter: plugin != "builtin",
                 plugin,
                 draft: false,
             });

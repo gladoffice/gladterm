@@ -1,8 +1,8 @@
 //! Only a tab with an explicit local binding can open a feed. The reader task
 //! owns the watcher and the worker. Neither depends on PTY repaint cadence.
 use crate::{
-    Client, Foreground, Mode, Projection, Worker,
-    worker::{Reply, Request, Screen},
+    Client, Foreground, Frame, Mode, Projection, Worker,
+    worker::{AdapterInput, Prompt, Reply, Request, Screen},
 };
 use anyhow::Result;
 use gpui::{AppContext, Context, Window};
@@ -12,7 +12,42 @@ use std::path::PathBuf;
 pub struct Source {
     pub path: PathBuf,
     pub plugin: String,
+    pub installed_adapter: bool,
     pub draft: bool,
+}
+
+type Document = (Screen, Option<Box<AdapterInput>>);
+
+impl Prompt {
+    // The grid may trim trailing blanks. Check their physical width via
+    // the cursor, and never match a fragment of a soft-wrapped input line.
+    pub fn matches(&self, target: &Foreground, frame: &Frame) -> bool {
+        let Some((x, row)) = frame.cursor else {
+            return false;
+        };
+        if self.program != target.program
+            || x != self.prompt.len()
+            || x >= frame.cols
+            || frame.wraps.binary_search(&row).is_ok()
+            || (row > 0 && frame.wraps.binary_search(&(row - 1)).is_ok())
+        {
+            return false;
+        }
+        let Some(line) = frame.lines.get(row) else {
+            return false;
+        };
+        let mut rest = self.prompt.as_str();
+        for run in line.iter() {
+            if run.0 != x - rest.len() || run.5 != run.1.len() {
+                return false;
+            }
+            let Some(tail) = rest.strip_prefix(run.1.as_str()) else {
+                return false;
+            };
+            rest = tail;
+        }
+        rest.trim_end_matches(' ').is_empty()
+    }
 }
 
 impl Client {
@@ -35,8 +70,13 @@ impl Client {
     }
 
     fn configure_draft(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if let Mode::Reader(Projection::Events { composer, .. }) = &self.mode {
-            self.reader.local_draft(open, composer.clone(), window, cx);
+        if let Mode::Reader(Projection::Events {
+            composer, input, ..
+        }) = &self.mode
+        {
+            let templates = input.as_ref().map_or(&[][..], |i| i.templates.as_slice());
+            self.reader
+                .local_draft(open, composer.clone(), templates, window, cx);
         }
     }
 
@@ -65,6 +105,7 @@ impl Client {
             );
         };
         let adapter = source.plugin.ends_with(".adapter.lua");
+        let installed = source.installed_adapter;
         let rules = self.plugins.as_ref().unwrap().rules.clone();
         let (sender, receiver) = async_channel::bounded(1);
         let work = cx.background_spawn(async move {
@@ -77,21 +118,25 @@ impl Client {
             let mut initial = true;
             while let Ok(update) = receiver.recv().await {
                 let result = this.update_in(cx, |this, window, cx| match update {
-                    Ok(doc) => {
+                    Ok((doc, bindings)) => {
                         let Mode::Reader(Projection::Events {
-                            completed,
+                            writable,
                             composer,
+                            input,
                             ..
                         }) = &mut this.mode
                         else {
                             return;
                         };
-                        *completed = !doc.readonly;
+                        *writable = !doc.readonly;
                         this.reader.document(doc.blocks, doc.sections);
                         if initial {
                             // Never move the editor under the user's caret on a live update.
                             if adapter {
                                 *composer = doc.composer;
+                                if installed {
+                                    *input = bindings;
+                                }
                                 if this.event_draft() == Some(true) {
                                     this.configure_draft(true, window, cx);
                                 }
@@ -112,8 +157,9 @@ impl Client {
             Mode::Reader(Projection::Events {
                 _task: task,
                 target,
-                completed: false,
+                writable: false,
                 composer: None,
+                input: None,
             }),
             window,
             cx,
@@ -130,7 +176,7 @@ impl Source {
     async fn follow(
         self,
         _: Vec<String>,
-        _: &async_channel::Sender<Result<Screen, String>>,
+        _: &async_channel::Sender<Result<Document, String>>,
     ) -> Result<()> {
         anyhow::bail!("Local event logs require Linux. Use Terminal or select Rust Lens.")
     }
@@ -139,7 +185,7 @@ impl Source {
     async fn follow(
         self,
         rules: Vec<String>,
-        sender: &async_channel::Sender<Result<Screen, String>>,
+        sender: &async_channel::Sender<Result<Document, String>>,
     ) -> Result<()> {
         let mut tail = log::Tail::open(&self.path)?;
         let (worker, replies) = Worker::start(&self.plugin, rules)?;
@@ -150,10 +196,11 @@ impl Source {
                 worker
                     .enqueue(Request::Events { initial, records })
                     .map_err(anyhow::Error::msg)?;
-                let Reply::Screen(doc) = replies.recv().await?.map_err(anyhow::Error::msg)? else {
+                let update = replies.recv().await?.map_err(anyhow::Error::msg)?;
+                let Reply::Screen(doc) = update.reply else {
                     anyhow::bail!("Return a screen for an events request.");
                 };
-                if sender.send(Ok(doc)).await.is_err() {
+                if sender.send(Ok((doc, update.input))).await.is_err() {
                     return Ok(());
                 }
                 initial = false;
@@ -272,8 +319,60 @@ mod log {
 
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
-    use super::log::Tail;
+    use super::{Foreground, Frame, Prompt, log::Tail};
+    use crate::wire::Run;
     use std::{fs, io::Write, os::unix::fs::symlink};
+
+    #[test]
+    fn review_requires_the_whole_unwrapped_prompt_and_its_cursor() {
+        let rule = Prompt {
+            program: "bash".into(),
+            prompt: "status$ ".into(),
+        };
+        let bash = Foreground {
+            group: 7,
+            program: "bash".into(),
+        };
+        let mut frame = Frame {
+            seq: 1,
+            cols: 20,
+            rows: 2,
+            offset: 0,
+            history: 0,
+            cursor: Some((8, 1)),
+            modes: vec!["bracketed".into()],
+            wraps: vec![],
+            exit: None,
+            lines: vec![
+                vec![].into(),
+                vec![
+                    Run(0, "status".into(), 0, 0, 0, 6),
+                    Run(6, "$".into(), 0, 0, 1, 1),
+                ]
+                .into(),
+            ],
+        };
+        assert!(rule.matches(&bash, &frame));
+        assert!(!rule.matches(
+            &Foreground {
+                group: 8,
+                program: "sh".into()
+            },
+            &frame
+        ));
+        for col in [7, 9] {
+            frame.cursor = Some((col, 1));
+            assert!(!rule.matches(&bash, &frame));
+        }
+        frame.cursor = Some((8, 1));
+        for row in [0, 1] {
+            frame.wraps = vec![row];
+            assert!(!rule.matches(&bash, &frame));
+        }
+        frame.wraps.clear();
+        frame.lines[1] = vec![Run(0, "status$ yes".into(), 0, 0, 0, 11)].into();
+        assert!(!rule.matches(&bash, &frame));
+    }
 
     #[test]
     fn initial_read_then_only_new_complete_records() {

@@ -20,6 +20,17 @@ fi
     }
 end
 
+-- These buttons only edit the local draft. Review on the original screen,
+-- paste once, then decide separately whether to press Enter in Bash.
+input = {
+    templates = {
+        {label = "Directory", text = "pwd"},
+        {label = "Bash help", text = "help ${selection}"},
+        {label = "List files", text = "ls -la"}
+    },
+    review = {program = "bash", prompt = "status$ "}
+}
+
 local recent = {}
 function handle(event)
     assert(event.kind == "events", "Launch this adapter with gladterm run status")
@@ -48,8 +59,8 @@ function handle(event)
         }
     end
     return {
-        readonly = true, blocks = blocks, sections = sections,
-        composer = {label = "Local shell notes", placeholder = "Quote an exit status or write a note",
+        readonly = false, blocks = blocks, sections = sections,
+        composer = {label = "Shell draft", placeholder = "Try Alt 1 for pwd, or select a builtin and press Alt 2",
                     rows = 3, monospace = true, side = false}
     }
 end

@@ -27,7 +27,7 @@ fn budget() -> (u32, Instant) {
 }
 
 impl Script {
-    pub fn load(path: &str, entry: &str, stopped: Arc<AtomicBool>) -> Result<Self> {
+    pub fn load(path: &str, entry: &str, stopped: Arc<AtomicBool>) -> Result<(Self, Table)> {
         let mut flags = libc::O_NONBLOCK;
         if path.ends_with(".adapter.lua") {
             flags |= libc::O_NOFOLLOW;
@@ -96,11 +96,14 @@ impl Script {
         let entry = env
             .raw_get::<Function>(entry)
             .map_err(|_| Error::runtime(format!("Define function {entry} in {path}")))?;
-        Ok(Self {
-            lua,
-            entry,
-            budget: remaining,
-        })
+        Ok((
+            Self {
+                lua,
+                entry,
+                budget: remaining,
+            },
+            env,
+        ))
     }
 
     pub fn call(&self, input: Table) -> Result<Table> {

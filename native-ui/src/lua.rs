@@ -9,9 +9,89 @@ mod script;
 
 pub(super) struct Plugin(script::Script);
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct Template {
+    pub label: String,
+    pub text: Arc<str>,
+}
+
+#[derive(Debug)]
+pub struct Prompt {
+    pub program: String,
+    pub prompt: String,
+}
+
+#[derive(Debug)]
+pub struct AdapterInput {
+    pub templates: Vec<Template>,
+    pub review: Option<Prompt>,
+}
+
+// Snapshot before the first handle(events). No data from the event stream
+// participates in defining edits or choosing which prompt to recognize.
+fn input(config: Table) -> Result<Box<AdapterInput>> {
+    let mut templates: Vec<Template> = vec![];
+    if let Some(items) = config.raw_get::<Option<Table>>("templates")? {
+        if items.raw_len() > MAX_ACTIONS {
+            return Err(Error::runtime("Define at most three input templates"));
+        }
+        for i in 1..=items.raw_len() {
+            let item = items.raw_get::<Table>(i)?;
+            let label = field(&item, "label", 72)?;
+            if !super::valid_label(&label) || templates.iter().any(|t| t.label == label) {
+                return Err(Error::runtime(
+                    "Give input templates distinct short button names",
+                ));
+            }
+            let text = field(&item, "text", 8192)?;
+            if text.is_empty()
+                || text.chars().any(|c| c.is_control() && c != '\n')
+                || text.matches("${selection}").count() > 1
+            {
+                return Err(Error::runtime(
+                    "Use printable template text, line breaks and at most one ${selection}",
+                ));
+            }
+            templates.push(Template {
+                label,
+                text: text.into(),
+            });
+        }
+    }
+    let review = if let Some(rule) = config.raw_get::<Option<Table>>("review")? {
+        let program = field(&rule, "program", 128)?;
+        let prompt = field(&rule, "prompt", 128)?;
+        if program.is_empty()
+            || program.contains('/')
+            || matches!(program.as_str(), "claude" | "codex")
+        {
+            return Err(Error::runtime(
+                "Use a program basename. Claude and Codex have dedicated input policies",
+            ));
+        }
+        if prompt.trim().is_empty() || !prompt.bytes().all(|b| (b' '..=b'~').contains(&b)) {
+            return Err(Error::runtime(
+                "Use a non-blank, printable ASCII prompt including its trailing spaces",
+            ));
+        }
+        Some(Prompt { program, prompt })
+    } else {
+        None
+    };
+    Ok(Box::new(AdapterInput { templates, review }))
+}
+
 impl Plugin {
-    pub fn load(path: &str, stopped: Arc<AtomicBool>) -> Result<Self> {
-        script::Script::load(path, "handle", stopped).map(Self)
+    pub fn load(path: &str, stopped: Arc<AtomicBool>) -> Result<(Self, Option<Box<AdapterInput>>)> {
+        let (script, env) = script::Script::load(path, "handle", stopped)?;
+        let bindings = if path.ends_with(".adapter.lua") {
+            env.raw_get::<Option<Table>>("input")?
+                .map(input)
+                .transpose()?
+        } else {
+            None
+        };
+        Ok((Self(script), bindings))
     }
 
     pub fn project(&self, request: Request) -> Result<Reply> {

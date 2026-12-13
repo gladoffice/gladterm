@@ -42,8 +42,9 @@ enum Projection {
     Events {
         _task: Task<()>,
         target: Option<Foreground>,
-        completed: bool,
+        writable: bool,
         composer: Option<gladterm_plugin::Composer>,
+        input: Option<Box<worker::AdapterInput>>,
     },
 }
 
@@ -287,14 +288,14 @@ impl Client {
             return self.request(Handoff::Tab(Action::Plugins), window, cx);
         };
         let events = selection.plugin == "events";
+        let installed = self.feed.as_ref().is_some_and(|s| s.installed_adapter);
         let live = !self.view.watching() && !self.observe && self.frame.exit.is_none();
         if events {
-            // A custom event adapter cannot request a PTY handoff.
             if !live
                 || self
                     .feed
                     .as_ref()
-                    .is_none_or(|source| source.plugin != "builtin")
+                    .is_none_or(|s| s.plugin != "builtin" && !s.installed_adapter)
             {
                 return self.follow_events(None, window, cx);
             }
@@ -314,7 +315,16 @@ impl Client {
                 .await
                 .map_err(|_| "Disconnected. Reopen this session.")??;
             if events {
-                return Ok(("events".into(), target.filter(|f| f.program == "codex")));
+                // Only the built-in reader can use the Codex completion
+                // signal and its multiline paste policy.
+                let target = target.filter(|f| {
+                    if installed {
+                        !matches!(f.program.as_str(), "codex" | "claude")
+                    } else {
+                        f.program == "codex"
+                    }
+                });
+                return Ok(("events".into(), target));
             }
             if let Some(target) = target
                 && let Some(plugin) =
@@ -357,7 +367,7 @@ impl Client {
         let replies = cx.spawn_in(window, async move |this, cx| {
             while let Ok(reply) = rx.recv().await {
                 let update = this.update_in(cx, |this, window, cx| {
-                    let result = reply.and_then(|r| this.reply(r, window, cx));
+                    let result = reply.and_then(|r| this.reply(r.reply, window, cx));
                     if let Err(e) = result {
                         this.pause(&e, window, cx);
                     }
@@ -571,9 +581,18 @@ impl Client {
             }
             Mode::Reader(Projection::Events {
                 target: Some(target),
-                completed: true,
+                writable: true,
+                input,
                 ..
-            }) => self.event_draft() == Some(true) && target.can_paste(frame),
+            }) => {
+                self.event_draft() == Some(true)
+                    && target.can_paste(frame)
+                    && (target.program == "codex"
+                        || input
+                            .as_ref()
+                            .and_then(|i| i.review.as_ref())
+                            .is_some_and(|rule| rule.matches(target, frame)))
+            }
             _ => false,
         }
     }
@@ -717,7 +736,7 @@ impl Client {
             && let Some(action) = self.reader.shortcut(e)
         {
             if !e.is_held {
-                self.transform(Some(action), window, cx);
+                self.draft_action(action, window, cx);
             }
             cx.stop_propagation();
             return;
@@ -1036,6 +1055,7 @@ fn main() -> Result<()> {
             Some(feed::Source {
                 path,
                 plugin: plugin.unwrap_or_else(|| "builtin".into()),
+                installed_adapter: false,
                 draft: false,
             }),
         )

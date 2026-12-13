@@ -9,7 +9,7 @@ use layout::{Layout, Row};
 
 use crate::{
     Client,
-    worker::{Block, DraftAction},
+    worker::{Block, DraftAction, Template},
 };
 use editor::Draft;
 use gpui::{
@@ -180,10 +180,16 @@ enum EditorMode {
     Plugin,
 }
 
+#[derive(Clone, PartialEq)]
+enum Edit {
+    Transform(DraftAction),
+    Insert(Template),
+}
+
 pub struct Reader {
     blocks: Vec<Block>,
     layout: Rc<Layout>,
-    actions: Vec<DraftAction>,
+    actions: Vec<Edit>,
     rows: ListState,
     mode: EditorMode,
     selection: Option<Selection>,
@@ -213,7 +219,11 @@ impl Reader {
         cx: &mut Context<Client>,
     ) {
         self.document(screen.blocks, screen.sections);
-        self.actions = if readonly { Vec::new() } else { screen.actions };
+        self.actions = if readonly {
+            Vec::new()
+        } else {
+            screen.actions.into_iter().map(Edit::Transform).collect()
+        };
         let mode = if readonly {
             EditorMode::Hidden
         } else {
@@ -223,7 +233,7 @@ impl Reader {
     }
 
     // Events update the document only. The host owns the local editor and
-    // never imports actions or shortcuts from the log adapter.
+    // never imports actions or shortcuts from the event response.
     pub fn document(&mut self, blocks: Vec<Block>, sections: Vec<Section>) {
         if blocks != self.blocks || sections != self.layout.sections {
             let layout = self.layout.project(&self.blocks, &blocks, sections);
@@ -243,10 +253,14 @@ impl Reader {
         &mut self,
         open: bool,
         layout: Option<Composer>,
+        templates: &[Template],
         window: &mut Window,
         cx: &mut Context<Client>,
     ) {
+        self.actions.clear();
         let mode = if open {
+            self.actions
+                .extend(templates.iter().cloned().map(Edit::Insert));
             EditorMode::Local
         } else {
             EditorMode::Hidden
@@ -310,7 +324,7 @@ impl Reader {
         self.editor.read(cx).composing()
     }
 
-    pub fn shortcut(&self, event: &KeyDownEvent) -> Option<String> {
+    pub fn shortcut(&self, event: &KeyDownEvent) -> Option<usize> {
         let stroke = &event.keystroke;
         if event.prefer_character_input || stroke.modifiers != gpui::Modifiers::alt() {
             return None;
@@ -321,7 +335,7 @@ impl Reader {
             "3" => 2,
             _ => return None,
         };
-        Some(self.actions.get(index)?.id.clone())
+        (index < self.actions.len()).then_some(index)
     }
 
     pub fn has_draft(&self, cx: &App) -> bool {
@@ -683,6 +697,10 @@ impl Reader {
                     .child("Draft actions"),
             );
         for (i, action) in self.actions.iter().cloned().enumerate() {
+            let label = match &action {
+                Edit::Transform(action) => &action.label,
+                Edit::Insert(template) => &template.label,
+            };
             row = row.child(
                 div()
                     .id(("draft-action", i))
@@ -696,15 +714,42 @@ impl Reader {
                     .hover(|s| s.bg(rgb(0x443765)))
                     .cursor_pointer()
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                    .child(format!("Alt {}   {}", i + 1, action.label))
+                    .child(format!("Alt {}   {}", i + 1, label))
                     .on_click(cx.listener(move |client, _, w, cx| {
                         if client.reader.actions.get(i) == Some(&action) {
-                            client.transform(Some(action.id.clone()), w, cx);
+                            client.draft_action(i, w, cx);
                         }
                     })),
             );
         }
         row
+    }
+}
+
+impl Client {
+    pub(super) fn draft_action(
+        &mut self,
+        index: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.handoff.is_some() {
+            return;
+        }
+        match &self.reader.actions[index] {
+            Edit::Transform(action) => self.transform(Some(action.id.clone()), window, cx),
+            Edit::Insert(template) => {
+                if let Err(message) = self.reader.editable_text(cx) {
+                    return self.status(message, cx);
+                }
+                self.reader.editor.update(cx, |draft, cx| {
+                    draft.template(&template.text, cx);
+                    window.focus(&draft.focus, cx);
+                    window.notify_text_input_changed(&draft.focus);
+                });
+                self.status("Inserted into the local draft. Review before pasting.", cx);
+            }
+        }
     }
 }
 

@@ -13,7 +13,7 @@ fn launch() -> Result<(), Box<dyn std::error::Error>> {
     let directory =
         PathBuf::from(env::var_os("GLADTERM_EVENT_DIR").ok_or("Use a matching GladTerm daemon.")?);
     env::set_current_dir(&cwd).map_err(|e| format!("Check the project passed to --cd. {e}"))?;
-    let script = script::Script::load(&path, "launch", Default::default())?;
+    let (script, _) = script::Script::load(&path, "launch", Default::default())?;
     let lua = &script.lua;
     let context = lua.create_table()?;
     context.set("cwd", cwd)?;

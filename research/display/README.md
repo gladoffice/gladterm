@@ -105,6 +105,7 @@ GTK 对照在 Sway 中切换工作区后，Reader 的 GUI 仍用 77.49% 单核�
 ```sh
 GLADTERM_WLR="$d/usr" research/display/input.py --screenshot /tmp/gladterm-wayland-rime.png
 GLADTERM_WLR="$d/usr" research/display/input.py --handoff
+GLADTERM_WLR="$d/usr" research/display/input.py --find
 ```
 
 实测环境为 Intel Iris Xe、Mesa 26.0.8、Sway 1.11、940×866 虚拟输出、Fcitx 5.1.19 和 fcitx5-rime 5.1.13。独立会话总线不激活外部服务。Xwayland 关闭，wtype 发送拼音和按键。脚本同时检查 GPU 设备和 i915 渲染计数、窗口像素、Wayland 事件、剪贴板与 PTY 原始字节。这里用虚拟键盘和鼠标，没有验证实体设备、桌面环境的全局快捷键或其他合成器。
@@ -117,9 +118,40 @@ GLADTERM_WLR="$d/usr" research/display/input.py --handoff
 
 修复后，Reader 切回 Terminal 和点击另一个标签都能把延迟的回车留在原处。按 F6 可取消待切换，取消后输入 `a`，复制出的草稿包含 `draft`、换行和 `a`。输入法恢复后按一次 Esc 可完成切换。在 Review paste 后按 Esc 进入复核，再点击 Paste once。此时按 Return 没有向 PTY 追加回车，按 Esc 才能继续输入。整轮 PTY 实收 `zx`、带 bracketed paste 边界的 `ok` 和 `q`。
 
+`--find` 先在中文行后写入另一行 `tail`，让默认选中行与目标不同。Ctrl+Shift+F 打开查找，拼写中按 Esc 只取消输入法候选。再次输入“你好”并复制命中行，得到 `raw> xy你好`。F5 刷新、Enter 跳转后输入 x，PTY 只多出这个字符。再次拼写时让窗口失去键盘焦点，切回后 F6 仍能进入 Reader，未提交的拼音没有进入终端。脚本同时验证了合成器发出的 preedit、leave 和 enter。
+
 **限制**。另一轮虚拟键盘试验中，在两个原始终端之间切换，Fcitx 尚未恢复就按下 Esc，恢复后没有切到目标标签。协议日志中只见输入法转发一次按键，不能据此判断实体键盘表现。如果输入法卡住，请等它恢复，再根据当前界面的提示操作。
 
 应用无法从 [text-input-v3 的 done](https://wayland.app/protocols/text-input-unstable-v3) 得知输入法是否还有未转发按键。其 serial 计数的是应用提交。请求 [grab_keyboard](https://wayland.app/protocols/input-method-unstable-v2) 的是输入法，普通窗口没有对应的查询请求。[wl_display.sync](https://wayland.app/protocols/wayland#wl_display:request:sync) 也不能等待另一个客户端未来才发送的请求。我们在这个组合下用后续按键明确切换焦点，仍需检验其他输入法的事件顺序。
+
+### 从按键到首次看见回显
+
+[keys.py](keys.py) 把虚拟键盘、输入处理和回显放在同一私有 Sway 桌面。需要 wtype、上面的采集程序、可读取的 Linux CPU 频率和系统 Python 的 GTK3 绑定。参数 `--refresh` 指定合成输出的刷新率，和终端内的重绘速率分开。下例使用两个固定发布副本，仓库没有并行构建时可省略复制和 `--bin-dir`。
+
+```sh
+mkdir "$d/release"
+cp native-ui/target/release/gladterm-ui target/release/gladtermd "$d/release/"
+GLADTERM_WLR="$d/usr" taskset -c 16-19 research/display/keys.py --refresh 60 --bin-dir "$d/release"
+```
+
+- `bash` 在干净的交互式 Bash 中输入和删除一个字符。`echo` 与 `flood` 运行[同一回显程序](../../bench/keystroke.py)，raw PTY 的首行直接显示按键结果。后者额外以 120 Hz 改写第 10 至 38 行，每行 70 个数字。程序每次读到按键时计时，写出回显后再记录帧计数。没有启用输入法或 Reader。
+- 每种模式先校准有无 `x` 时提示符区域的两张图，再让同一个 wtype 进程交替按下 x 和退格各 50 次，键间休眠 210 至 270 毫秒，随机种子固定。记录完整区域绿色通道首次匹配期望图像时的合成器时间。缺少变化或图像无法匹配时整轮报错。另统计上一张仍未变化的采样距按键多久，早于按键时按零计算。两次采样之间的变化无法精确定位。
+- 起点是 wtype 提交虚拟键盘按下请求的客户端调试时间。此机 libwayland-client 1.24.0 的时间以毫秒显示，实际匹配实时时钟微秒低 32 位。脚本测量首尾两次时钟偏差，把日志对齐到 CLOCK_MONOTONIC，漂移超过 1 毫秒即失败。另查键数、次序、回显程序实收字节和时间顺序。其他 libwayland 版本的日志格式与时基需重新验证。
+- p50、p95、p99、最大值均为最近秩。采集本身占用 CPU 和 GPU，测到的延迟包括输入分发、PTY、GPUI、合成和采集等待。它没有覆盖真实键盘、实体显示器，也不能用采样间隔直接扣减延迟。
+
+**繁忙机器的一轮实测**。固定同一对发布二进制，Intel Iris Xe、Sway 1.11、60 Hz、100×40、CPU 16 至 19。按表中顺序各按 100 次，列内单位毫秒。每次记下首次采到变化的时间，以及最后一次仍无变化的时间。
+
+| 工作负载 | 首次变化 p50 / p95 / p99 / 最大 | 仍未变化 p50 / p95 | 采样间隔 p95 | 超过 50 毫秒的次数 |
+|---|---:|---:|---:|---:|
+| Bash | 60.70 / 91.50 / 107.54 / 117.09 | 15.95 / 41.96 | 51.28 | 72 |
+| 原始回显 | 25.42 / 50.15 / 54.93 / 58.32 | 6.40 / 17.09 | 23.10 | 6 |
+| 原始回显 + 120.02 Hz 重绘 | 74.96 / 122.59 / 142.97 / 202.72 | 47.37 / 91.44 | 49.35 | 92 |
+
+这三轮均看到 100 次预期的图像变化。原始回显程序从按键到读入的 p50 / p95 为 4.15 / 15.95 毫秒，读入到首次看见变化为 19.70 / 38.54 毫秒。持续重绘时两段分别为 17.23 / 41.80 和 56.98 / 99.62 毫秒。各段分位数不能相加。高负载时，即使取最后仍未变化的一帧，p95 已达 91.44 毫秒。回显在重绘下的长尾值得继续排查，尤其是读入之后的路径。
+
+**限制与反例**。三轮中 CPU 16 采样频率中位依次为 400、400、399 MHz，结束时系统一分钟负载依次为 16.40、12.77、13.26。实验没有控制其他任务，无法把全部差异归因于重绘，也没有测出正常频率下的日用延迟。早期高负载试跑中，100 次按键与 100 次变化都匹配，却有一次在下一键发出后才看到上一键的回显。脚本因此单独报告 `overlap`，保留这类长尾。另一次试跑期间后台程序被重新构建，已改为使用固定副本，不混合各版本的数据。
+
+复测原有 `native-ui/tests/run.sh bench/keystroke.py gpui` 时还发现，重载下 Xvfb 窗口映射后可能先显示纯色，再画出未聚焦提示符。之后键盘焦点生效，9×19 光标的 17 个像素改变。过去等待固定一秒就采下的空行可能再也不会出现。现在 Xvfb 的 GPUI 校准会等到焦点光标画出。该实验使用软件渲染和另一种采集时钟，数据没有和上表混用。
 
 ## 四个 Shell 的窗口边际成本
 

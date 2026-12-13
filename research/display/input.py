@@ -180,6 +180,60 @@ def exercise(home, screen, env, args):
         assert bytes_received() == expected + b"q", bytes_received()
         report("wayland-handoff", received=bytes_received().hex())
 
+    def find(expected):
+        def searching():
+            return 'GladTerm · Find"' in run("swaymsg", "-t", "get_tree", "-r")
+
+        # An empty search would select the last line, not the Chinese match.
+        activate("keyboard-us")
+        key("-M", "ctrl", "-k", "j", "-m", "ctrl", "tail")
+        expected += b"\ntail"
+        client.see(sid, "tail")
+        assert bytes_received() == expected
+        key("-M", "ctrl", "-M", "shift", "-k", "f", "-m", "shift", "-m", "ctrl")
+        until(searching)
+        activate("rime")
+        key("-d", "110", "zhongwen")
+        key("-k", "Escape")
+        assert searching()  # Escape cancelled preedit, not the search.
+        key("-d", "110", "nihao")
+        key("-k", "space")
+        activate("keyboard-us")
+        key("-M", "ctrl", "-M", "shift", "-k", "c", "-m", "shift", "-m", "ctrl")
+        assert run("wl-paste", "--no-newline") == "raw> xy你好"
+        key("-k", "F5")
+        until(searching)
+        key("-k", "Return")
+        until(lambda: selected(sid))
+        key("x")
+        assert bytes_received() == expected + b"x"
+
+        # Lose keyboard focus during a second composition in the raw terminal.
+        activate("rime")
+        trace = home / "compositor.log"
+        offset = trace.stat().st_size
+        key("-d", "110", "zhongwen")
+        assert re.search(
+            rb'zwp_text_input_v3[#@]\d+\.preedit_string\("z',
+            trace.read_bytes()[offset:],
+        )
+        run("swaymsg", "-q", "workspace", "2")
+        until(
+            lambda: re.search(
+                rb"wl_keyboard[#@]\d+\.leave\(", trace.read_bytes()[offset:]
+            )
+        )
+        run("swaymsg", "-q", "workspace", "1")
+        until(
+            lambda: re.search(
+                rb"wl_keyboard[#@]\d+\.enter\(", trace.read_bytes()[offset:]
+            )
+        )
+        key("-k", "F6")
+        until(reader)
+        assert bytes_received() == expected + b"x"
+        report("wayland-find", copied="raw> xy你好", received=bytes_received().hex())
+
     with ExitStack() as stack:
         bus = stack.enter_context(
             sp.Popen(
@@ -253,6 +307,8 @@ def exercise(home, screen, env, args):
         until(lambda: bytes_received() == expected)
         client.see(sid, "raw> xy你好")
         report("wayland-raw", received=expected.hex(), i915_render_ns=drm(gui)[0])
+        if args.find:
+            return find(expected)
 
         key("-k", "F6")
         until(reader)
@@ -292,8 +348,14 @@ def exercise(home, screen, env, args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--render", default="/dev/dri/by-path/pci-0000:00:02.0-render")
-    parser.add_argument("--screenshot", type=lambda p: Path(p).absolute())
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--screenshot", type=lambda p: Path(p).absolute())
+    mode.add_argument(
+        "--find",
+        action="store_true",
+        help="cancel search preedit and switch workspaces",
+    )
+    mode.add_argument(
         "--handoff",
         action="store_true",
         help="delay Fcitx Return across pointer clicks",

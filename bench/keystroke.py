@@ -19,18 +19,21 @@ from gui import cpu
 SHELL = ["bash", "--noprofile", "--norc", "-i"]
 
 
-def flood(identical):
+def flood(identical, *, hz=120, trace=None):
     # Echo keys into a stable patch above the 120 Hz redraw workload.
     tty.setraw(0)
     os.write(1, b"\x1b[2J\x1b[H$ ")
     at = monotonic()
     n = 0
     while True:
-        if select.select([0], [], [], max(0, at - monotonic()))[0]:
+        if select.select([0], [], [], max(0, at - monotonic()) if hz else None)[0]:
             key = os.read(0, 1)
+            received = monotonic()
             assert key in (b"x", b"\x7f", b"\b")
             os.write(1, b"x" if key == b"x" else b"\b \b")
-        if monotonic() >= at:
+            if trace:
+                print(received, n, key.hex(), file=trace, flush=True)
+        if hz and monotonic() >= at:
             row = (str(n % 10) * 70).encode()
             os.write(
                 1,
@@ -39,7 +42,7 @@ def flood(identical):
                 + b"\x1b8",
             )
             n += int(not identical)
-            at += 1 / 120
+            at += 1 / hz
 
 
 def measure(label, title, top):
@@ -50,9 +53,15 @@ def measure(label, title, top):
 
     with controls(title) as (win, press, _, _):
         xdo("mousemove", "1400", "990")
-        sleep(1)
+        if label.startswith("gpui/"):
+            # The first frame can precede keyboard focus. At the default
+            # 9x19 cell size the unfocused outline covers only 52 pixels.
+            until(lambda: grab().count(b"\x84\xe6\xce") > 52)
+        else:
+            sleep(1)
         print(label, xdo("getwindowgeometry", win), flush=True)
-        keyboard(label, press, grab)
+        before = grab()
+        keyboard(label, press, grab, check=lambda: until(lambda: grab() != before))
 
 
 def run(label, mode, argv):
@@ -112,6 +121,9 @@ return {
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         sys.exit("Run via native-ui/tests/run.sh on a private display.")
+    if sys.argv[1:2] == ["--trace"]:
+        with (Path.home() / "keystrokes").open("x") as trace:
+            flood(False, hz=int(sys.argv[2]), trace=trace)
     if sys.argv[1:] in (["--flood"], ["--repeat"]):
         flood(sys.argv[1] == "--repeat")
     os.environ["PS1"] = "$ "

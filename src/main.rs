@@ -69,6 +69,8 @@ struct Server {
     engine: Engine,
     next: Cell<u64>,
     sessions: RefCell<HashMap<u64, Rc<Session>>>,
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    idle_trim: Cell<Option<tokio::task::JoinHandle<()>>>,
 }
 impl Server {
     fn session(&self, id: u64) -> io::Result<Rc<Session>> {
@@ -96,6 +98,10 @@ impl Server {
                     argv.push(shell.unwrap_or_else(|| "/bin/sh".into()));
                 }
                 let s = Session::start(Size(cols, rows), argv, self.engine)?;
+                #[cfg(all(target_os = "linux", target_env = "gnu"))]
+                if let Some(trim) = self.idle_trim.take() {
+                    trim.abort();
+                }
                 let id = self.next.get() + 1;
                 self.next.set(id);
                 let pid = s.pid;
@@ -155,6 +161,16 @@ impl Server {
                 }
                 self.session(id)?.close();
                 self.sessions.borrow_mut().remove(&id);
+                // Give child reaping and idle delta bases time to release their
+                // buffers. Never scan the heap while another session is active.
+                #[cfg(all(target_os = "linux", target_env = "gnu"))]
+                if self.sessions.borrow().is_empty() {
+                    self.idle_trim.set(Some(tokio::task::spawn_local(async {
+                        tokio::time::sleep(Duration::from_secs(3)).await;
+                        // SAFETY: glibc owns the heap and accepts any padding.
+                        unsafe { libc::malloc_trim(0) };
+                    })));
+                }
             }
         }
         Ok(b"{\"ok\":true}".to_vec())

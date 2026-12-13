@@ -153,6 +153,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "53c0fa8157de1303bfffdaa1cc2a673bfffb60102f76b0ef4441659124373fed"
 
 [[package]]
+name = "gladtermd"
+version = "0.1.0"
+dependencies = [
+ "alacritty_terminal",
+ "libc",
+ "mlua",
+ "rustix-openpty",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "hermit-abi"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -199,18 +212,6 @@ name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
-
-[[package]]
-name = "gladtermd"
-version = "0.1.0"
-dependencies = [
- "alacritty_terminal",
- "mlua",
- "rustix-openpty",
- "serde",
- "serde_json",
- "tokio",
-]
 
 [[package]]
 name = "lua-src"

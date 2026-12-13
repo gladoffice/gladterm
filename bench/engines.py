@@ -377,6 +377,31 @@ def foreground(binary, engine, reverse):
         bench.reap(c, pid, sessions)
 
 
+def reclaim(binary, engine):
+    """Reopen immediately after a large batch, then leave the server empty."""
+    with server(binary, engine) as (c, pid, _):
+        bench.report("empty", engine=engine, **bench.resources(pid, {}))
+        sessions = bench.spawn(c, pid, 100, idle=False)
+        bench.report("peak", **bench.resources(pid, sessions))
+        bench.reap(c, pid, sessions)
+        active = bench.spawn(c, pid, 1, idle=False)
+        sid = next(iter(active))
+        c.send(sid, "n=7; echo $((n*8))")
+        c.see(sid, "56")
+        sleep(3.5)
+        c.send(sid, "echo $((n*9))")
+        c.see(sid, "63")
+        bench.report("reopened", **bench.resources(pid, active))
+        bench.reap(c, pid, active)
+        sleep(3.5)
+        bench.report("idle", **bench.resources(pid, {}))
+        fresh = bench.spawn(c, pid, 1, idle=False)
+        sid = next(iter(fresh))
+        c.send(sid, "echo $((11*7))")
+        c.see(sid, "77")
+        bench.reap(c, pid, fresh)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bin", type=Path, default=bench.HERE.parents[1] / "target/release/gladtermd")
@@ -390,6 +415,9 @@ def main():
     group.add_argument(
         "--foreground", action="store_true", help="100 PTYs with 12 redraw streams"
     )
+    group.add_argument(
+        "--reclaim", action="store_true", help="Close 100 shells and test idle heap reclamation"
+    )
     args = parser.parse_args()
     bench.report(
         "env",
@@ -398,6 +426,10 @@ def main():
     )
     if args.paired:
         return paired(args.bin.resolve())
+    if args.reclaim:
+        for engine in ("alacritty", "ghostty"):
+            reclaim(args.bin.resolve(), engine)
+        return
     if args.input:
         for engine in ("alacritty", "ghostty"):
             input_probe(args.bin.resolve(), engine)

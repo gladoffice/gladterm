@@ -192,6 +192,73 @@ signal.pause()
                 self.fail("closed application was not reaped")
             time.sleep(0.01)
 
+    def test_redirected_job_finishes_its_file_without_a_terminal(self):
+        log = Path(self.path).parent / "build.log"
+        self.spawn("""
+import os, time
+print("starting", flush=True)
+with open("build.log", "w") as log:
+    for fd in (0,1,2): os.close(fd)
+    time.sleep(.65)
+    log.write("complete\\n")
+""")
+        self.wait_for("starting")
+        time.sleep(0.1)
+        self.assertIn("closed", self.type_bytes(b"unexpected")["error"])
+        frame = self.wait_for("starting", exited=True)
+        self.assertEqual(frame["exit"], "exit status: 0")
+        self.assertEqual(log.read_text(), "complete\n")
+
+    def test_close_reaps_redirected_job(self):
+        pid = self.spawn("""
+import os, signal, time
+signal.signal(signal.SIGHUP, signal.SIG_IGN)
+print("starting", flush=True)
+for fd in (0,1,2): os.close(fd)
+time.sleep(30)
+""")
+        self.wait_for("starting")
+        time.sleep(0.1)
+        self.assertIn("ok", self.rpc("close", id=self.sid))
+        end = time.monotonic() + 2
+        while Path(f"/proc/{pid}").exists():
+            self.assertLess(time.monotonic(), end)
+            time.sleep(0.01)
+
+    def test_canonical_line_refuses_truncation_before_accepting_a_shorter_line(self):
+        self.spawn(r"""
+import os
+print("ready", flush=True)
+with open("line.txt", "wb") as file:
+    file.write(os.read(0, 8192))
+""")
+        frame = self.wait_for("ready")
+        data = ("x" + "故事" * 750 + "收尾").encode()
+        self.assertIn("shorten", self.type_bytes(data, expected=frame["seq"])["error"])
+        exact = "中".encode() * 1365
+        self.assertIn("ok", self.type_bytes(exact + b"\r", expected=frame["seq"]))
+        self.wait_for(exited=True)
+        self.assertEqual(
+            (Path(self.path).parent / "line.txt").read_bytes(), exact + b"\n"
+        )
+
+    def test_raw_application_still_gets_long_multibyte_input(self):
+        self.spawn(r"""
+import os, tty
+tty.setraw(0)
+print("ready", flush=True)
+data = bytearray()
+while len(data) < 4507:
+    data.extend(os.read(0,8192))
+with open("raw.txt","wb") as file:
+    file.write(data)
+""")
+        frame = self.wait_for("ready")
+        data = ("x" + "故事" * 750 + "收尾").encode()
+        self.assertIn("ok", self.type_bytes(data, expected=frame["seq"]))
+        self.wait_for(exited=True)
+        self.assertEqual((Path(self.path).parent / "raw.txt").read_bytes(), data)
+
     def test_child_inherits_only_standard_terminal_descriptors(self):
         self.spawn("""
 import os
@@ -356,8 +423,7 @@ time.sleep(0.25)
 """)
         self.wait_for("Compose")
         self.type_bytes(b"x")
-        # PTY EOF stops the watchdog. A pending synchronized update must
-        # stay hidden during the leader's grace period.
+        # EOF alone must not flush the update before its watchdog fires.
         time.sleep(0.08)
         frame = self.rpc("poll", id=self.sid, after=0, wait=0)
         if frame["exit"] is None:

@@ -66,6 +66,7 @@ pub struct Session {
     changed: Notify,
     wake: Notify,
     closed: Cell<bool>,
+    hung_up: Cell<bool>,
     pub exit: RefCell<Option<String>>,
 }
 
@@ -85,6 +86,7 @@ impl Session {
             changed: Notify::new(),
             wake: Notify::new(),
             closed: Cell::new(false),
+            hung_up: Cell::new(false),
             exit: RefCell::new(None),
         });
         let owner = s.clone();
@@ -92,7 +94,19 @@ impl Session {
             // A descendant may keep the slave open after the session leader exits.
             let grace = Duration::from_millis(300);
             let result = tokio::select! {
-                result = owner.pump(&pty) => result,
+                result = owner.pump(&pty) => {
+                    // EOF means no slave descriptors remain. A redirected
+                    // build can still be writing to a file. Closing the
+                    // master here would send SIGHUP to the running job.
+                    if result.is_ok() && !owner.closed.get() {
+                        owner.hung_up.set(true);
+                        tokio::select! {
+                            _ = child.wait() => {}
+                            _ = owner.wait_for_close() => {}
+                        }
+                    }
+                    result
+                },
                 _ = child.wait() => timeout(grace, owner.pump(&pty)).await.unwrap_or_else(|_| {
                     Err(io::Error::other("session leader exited; output drain timed out"))
                 }),
@@ -124,6 +138,19 @@ impl Session {
         self.closed.set(true);
         self.wake.notify_one();
         self.changed.notify_waiters();
+    }
+
+    async fn wait_for_close(&self) {
+        while !self.closed.get() {
+            let deadline = self.screen.borrow().sync_deadline();
+            tokio::select! {
+                _ = self.wake.notified() => {}
+                _ = sync_timer(deadline) => {
+                    self.screen.borrow_mut().flush();
+                    self.bump();
+                }
+            }
+        }
     }
 
     async fn pump(&self, pty: &AsyncFd<File>) -> io::Result<()> {
@@ -217,7 +244,12 @@ impl Session {
     }
 
     pub fn input(&self, data: Vec<u8>, expected: Option<u64>) -> io::Result<()> {
-        self.master()?;
+        let pty = self.master()?;
+        if self.hung_up.get() {
+            return Err(io::Error::other(
+                "Terminal input closed. Wait for the process to finish.",
+            ));
+        }
         if expected.is_some_and(|seq| {
             seq != self.seq.get()
                 || self.screen.borrow().sync_deadline().is_some()
@@ -225,6 +257,21 @@ impl Session {
         }) {
             return Err(io::Error::other(
                 "screen changed; review the new frame before pasting",
+            ));
+        }
+        // Linux N_TTY discards characters past 4095 bytes even if
+        // the application sees an apparently complete line echoed.
+        #[cfg(target_os = "linux")]
+        if data.len() > 4095
+            && data
+                .split(|b| *b == b'\n' || *b == b'\r')
+                .any(|line| line.len() > 4095)
+            && termios::tcgetattr(pty.get_ref())?
+                .local_modes
+                .contains(termios::LocalModes::ICANON)
+        {
+            return Err(io::Error::other(
+                "Line too long for canonical input. Use a file or shorten the line.",
             ));
         }
         let mut q = self.replies.queue.borrow_mut();

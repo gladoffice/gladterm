@@ -2,7 +2,7 @@
 
 在同一个真实 PTY 上，按 **F6** 在字符网格和可重排的阅读视图之间切换。关闭窗口后进程继续运行。Rust 服务持有终端状态。GTK 和 GPUI 客户端按需启动本机插件，把可见内容变为可选择的段落、Diff 和行内按钮。应用仍由用户在原始终端操作。
 
-**从 [总体架构](docs/architecture.md)、[引擎决策](docs/vt.md) 和 [GPUI 客户端实测](docs/client.md) 开始。**
+**建议先读[架构结论与 MVP 范围](docs/conclusions.md)。** [首轮架构研究](docs/architecture.md)保留当时的假设，后续决策见[终端引擎](docs/vt.md)、[原生客户端](docs/client.md)、[代理接入](docs/agents.md)和[插件组合](docs/extensions.md)。
 
 | 原版 Claude Code 2.1.346 的主题选择页 | 同一运行进程的只读投影 |
 |---|---|
@@ -89,7 +89,7 @@ tests/run.sh
 LOOM_CLAUDE="$(command -v claude)" LOOM_CAPTURE=1 tests/run.sh tests.test_window
 ```
 
-`tests/run.sh` 创建隔离的 Xvfb 和 HOME，不向个人桌面注入事件。Claude 测试只操作方向键和本地视图，未对 CLI 做网络封锁。没有 Claude 时跳过该项。双引擎版实测 9 项 Rust 单测，另显式运行 1 项录制回放。两种后端各有 33 项 Python 测试通过，其中包括真实 Vim 临时文件保存、Claude 主题变化、Bash 故障恢复和复制粘贴。这里没有 Web 客户端或浏览器 E2E。中文输入使用单独的真实输入法实验。
+`tests/run.sh` 创建隔离的 Xvfb 和 HOME，不向个人桌面注入事件。Claude 测试只操作方向键和本地视图，未对 CLI 做网络封锁。没有 Claude 时跳过该项。双引擎版实测 9 项 Rust 单测，另显式运行 1 项录制回放。最近分别验证两个引擎各 20 项后台黑盒测试、18 项 GTK 与插件测试、15 项 GPUI 单测及单独的窗口用例。覆盖 Vim 临时文件保存、Claude 主题变化、Bash 故障恢复和复制粘贴。这里没有 Web 客户端或浏览器 E2E。中文输入使用单独的真实输入法实验。
 
 | 想验证的问题 | 入口 |
 |---|---|
@@ -99,7 +99,9 @@ LOOM_CLAUDE="$(command -v claude)" LOOM_CAPTURE=1 tests/run.sh tests.test_window
 | 录制差异与 xterm 交叉验证 | [控制序列与双宽字](research/replay/README.md) |
 | 历史压缩、放大缩小、缓存与 FFI | [首次回看](research/history/README.md) · [可见行提取](research/ghostty-export/README.md) |
 | 按键到窗口显示、插件重排的成本 | [X11 像素采样](bench/gui.md) |
-| 50 个 Bash、后台刷屏、慢读者及回收 | [服务基准](bench/daemon.md) |
+| 50 个 Bash、后台刷屏、慢读者及回收 | [服务基准](bench/daemon.md) · [100 会话与 12 路重绘](bench/engines.md) · [长时间运行](bench/soak.md) |
+| 应用协作与后台故障 | [本地模型](research/inference/README.md) · [原版 Codex](research/codex-live/README.md) · [Claude Code](research/claude-live/README.md) · [后台崩溃](docs/client.md#后台崩溃与同编号重用) |
+| 声明式规则与进程隔离 | [重叠匹配](research/rules/README.md) · [Python 调用链](research/chain/README.md) · [Wasm 资源限制](research/isolation/README.md) |
 | 三引擎分片、重排、45 段录制、许可证 | [引擎实验](research/engines/README.md) |
 | tmux、WezTerm、tty7、Rex 与首次滚屏的内存突增 | [多路复用](research/mux/README.md) |
 | GPUI 对 GTK、字形、输入时序及平台选择 | [原生 GUI](research/gui/README.md) |

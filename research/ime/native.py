@@ -215,6 +215,24 @@ def exercise(client, sid, win, case, screenshot):
         return
     key(*"nihao")
     expect(direct)
+    if case in {"reset", "reset-queued", "control-queued"}:
+        if case == "reset":
+            key("F6")
+            until("Terminal", lambda: not reader())
+            key("space")
+        else:
+            with delayed_xim():
+                key("F6", "space")
+            until("Terminal", lambda: not reader())
+            sleep(.5)
+        print("PTY after switching and space", RECEIVED.read_bytes(), flush=True)
+        expect(direct + b" ")
+        activate("keyboard-us")
+        key("F6")
+        until("return to editor", reader)
+        assert copy_draft() == draft
+        print("No candidate in PTY. Existing draft intact, unconfirmed nihao gone.")
+        return
     if case == "pending":
         key("F6")
         print("Still in Reader after F6", reader(), flush=True)
@@ -274,6 +292,8 @@ def check(client, path, case, screenshot):
         plugin = Path.home() / "fail.py"
         plugin.write_text(FAIL_ON_OUTPUT)
     app = ["native-ui/target/release/loom-ui"]
+    if case.startswith("reset"):
+        app = ["native-ui/target/release/loom-xim-probe"]
     if case.startswith("gtk"):
         app = ["/usr/bin/python3", "-c", GTK_APP]
         if case.startswith("gtk-xim-"):
@@ -314,6 +334,9 @@ if __name__ == "__main__":
             "warm-focus",
             "handoff",
             "pending",
+            "control-queued",
+            "reset",
+            "reset-queued",
             "early-handoff",
             "gtk-handoff",
             "gtk-early-handoff",

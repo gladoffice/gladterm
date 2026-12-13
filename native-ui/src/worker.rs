@@ -6,7 +6,7 @@ mod lua;
 
 use crate::rules;
 use async_channel::Receiver;
-use serde::{Deserialize, Serialize};
+pub use gladterm_plugin::{Block, DraftAction, Reply, Request};
 use std::{
     io::{self, Read, Write},
     net::Shutdown,
@@ -25,27 +25,7 @@ use std::{
     time::{Duration, Instant},
 };
 const LIMIT: usize = 1024 * 1024;
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-pub struct Block {
-    pub style: String,
-    pub text: String,
-    #[serde(default)]
-    pub links: Vec<(usize, usize)>,
-}
-
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(untagged)]
-pub enum Reply {
-    Screen { blocks: Vec<Block>, readonly: bool },
-    Draft { text: String },
-}
-
-#[derive(Serialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-enum Request {
-    Screen { lines: Vec<String> },
-    Draft { text: String },
-}
+const MAX_ACTIONS: usize = 3;
 
 fn decode(bytes: &[u8]) -> Response {
     let (error, result): (Option<String>, Option<Reply>) =
@@ -58,7 +38,34 @@ fn decode(bytes: &[u8]) -> Response {
 
 fn validate(screen: bool, result: &Reply) -> Result<(), String> {
     match (screen, result) {
-        (true, Reply::Screen { blocks, .. }) => {
+        (
+            true,
+            Reply::Screen {
+                blocks, actions, ..
+            },
+        ) => {
+            if actions.len() > MAX_ACTIONS {
+                return Err("Return at most three local draft actions".into());
+            }
+            for (i, DraftAction { id, label }) in actions.iter().enumerate() {
+                if id.is_empty()
+                    || id.len() > 32
+                    || !id
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+                    || actions[..i]
+                        .iter()
+                        .any(|a| a.id == *id || a.label == *label)
+                    || label.trim().is_empty()
+                    || label.trim() != label
+                    || label.chars().count() > 18
+                    || label
+                        .chars()
+                        .any(|c| !c.is_alphanumeric() && !matches!(c, ' ' | '-' | '_'))
+                {
+                    return Err("Use unique action IDs and short, distinct button names".into());
+                }
+            }
             if blocks.len() > 200 {
                 return Err("Plugin returned more than 200 paragraphs".into());
             }
@@ -247,7 +254,10 @@ impl Worker {
                             lens::project(request)
                         };
                         validate(screen, &reply)?;
-                        if let Reply::Screen { blocks, readonly } = &mut reply {
+                        if let Reply::Screen {
+                            blocks, readonly, ..
+                        } = &mut reply
+                        {
                             rules::apply(&rules, blocks, readonly)?;
                         }
                         if results.send_blocking(Ok(reply)).is_err() {
@@ -277,8 +287,8 @@ impl Worker {
     pub fn screen(&self, lines: Vec<String>) -> Result<(), String> {
         self.enqueue(Request::Screen { lines })
     }
-    pub fn draft(&self, text: String) -> Result<(), String> {
-        self.enqueue(Request::Draft { text })
+    pub fn draft(&self, text: String, action: Option<String>) -> Result<(), String> {
+        self.enqueue(Request::Draft { text, action })
     }
 }
 
@@ -345,6 +355,34 @@ mod tests {
     const PYTHON: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../plugins/lens.py");
 
     #[test]
+    fn only_distinct_named_actions_reach_the_draft() {
+        let screen = |items: &[(&str, &str)]| Reply::Screen {
+            blocks: vec![],
+            readonly: false,
+            actions: items
+                .iter()
+                .map(|(id, label)| DraftAction {
+                    id: id.to_string(),
+                    label: label.to_string(),
+                })
+                .collect(),
+        };
+        let review = ("review", "审查");
+        assert!(validate(true, &screen(&[review, ("fix", "Suggest fixes")])).is_ok());
+        for invalid in [
+            ("review", "Other"),
+            ("other", "审查"),
+            ("", "Read"),
+            ("bad name", "Read"),
+            ("other", "Read\n"),
+            ("other", "\u{202e}Read"),
+        ] {
+            assert!(validate(true, &screen(&[review, invalid])).is_err());
+        }
+        assert!(validate(true, &screen(&[review, ("a", "A"), ("b", "B"), ("c", "C")])).is_err());
+    }
+
+    #[test]
     fn copy_ranges_count_scalars_and_cannot_overlap() {
         for (pairs, accepted) in [
             ("[[1,3]]", true),
@@ -383,7 +421,7 @@ mod tests {
                 panic!()
             };
             assert_eq!(blocks[0].links, [(2, 21)]);
-            worker.draft("/upper coding".into()).unwrap();
+            worker.draft("/upper coding".into(), None).unwrap();
             assert_eq!(
                 rx.recv_blocking().unwrap().unwrap(),
                 Reply::Draft {
@@ -430,7 +468,7 @@ mod tests {
                     .unwrap();
                 replies.push(rx.recv_blocking().unwrap().unwrap());
             }
-            worker.draft("/upper straße 你好".into()).unwrap();
+            worker.draft("/upper straße 你好".into(), None).unwrap();
             replies.push(rx.recv_blocking().unwrap().unwrap());
             replies
         };
@@ -460,7 +498,7 @@ mod tests {
         ] {
             fs::write(&path, src).unwrap();
             let (worker, rx) = Worker::start(path.to_str().unwrap(), vec![]).unwrap();
-            worker.draft("before".to_owned()).unwrap();
+            worker.draft("before".to_owned(), None).unwrap();
             let response = rx.recv_blocking().unwrap();
             if error.is_empty() {
                 assert_eq!(
@@ -493,7 +531,7 @@ mod tests {
         for _ in 0..2 {
             let (worker, rx) = Worker::start(path.to_str().unwrap(), vec![]).unwrap();
             for i in [1, 2] {
-                worker.draft("字".to_owned()).unwrap();
+                worker.draft("字".to_owned(), None).unwrap();
                 assert_eq!(
                     rx.recv_blocking().unwrap().unwrap(),
                     Reply::Draft {
@@ -501,7 +539,7 @@ mod tests {
                     }
                 );
             }
-            worker.draft("loop".to_owned()).unwrap();
+            worker.draft("loop".to_owned(), None).unwrap();
             drop(worker);
             while let Ok(response) = rx.recv_blocking() {
                 assert!(response.is_err());

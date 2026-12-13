@@ -36,6 +36,8 @@ ln -s /usr/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0 native-ui/target/lib/libxk
 
 在新窗口中键入 `cat tests/guide.txt` 后回车，再按 F6。Reader 支持选中文本、复制 URL 和引用到本地草稿。F5 重载插件。F6 返回终端，Shift+F6 在终端内发送应用的 F6。Ctrl+Shift+C/V 复制和粘贴，应用接管鼠标时按 Shift 拖选。原始网格按窗口大小调整 PTY，Reader 布局变化不会改变 PTY 尺寸。插件失败后按页脚提示恢复键入。
 
+**插件**　Ctrl+Shift+P 在当前标签切换 Reader、叠加规则或停用插件。停用后 F6 交给前台应用。安装示例用 `./gladterm plugin install plugins/review.lua`，选中后点 Apply。草稿上的 [Alt+1 到 Alt+3](../docs/images/native-actions.png) 由脚本定义。[开发接口和使用方法](../docs/worker.md)。
+
 **网格操作**　单击取消选择，拖选后用 Ctrl+Shift+C 或 Ctrl+Insert 复制。双击按空白和标点选择，保留路径、URL 和组合字符。三击选择可见的逻辑行，跨越自动折行。应用接管鼠标时按住 Shift 选择。选中行的内容、样式或折行变化，或滚动和调整行列数时，选区失效。
 
 普通屏上 Shift+Home / End 到历史开头和最新一屏，Shift+PageUp / PageDown 翻页。备用屏仍接收这些组合键。Ctrl+= 或 Ctrl++ 放大当前标签的网格，Ctrl+- 缩小，Ctrl+0 重置。范围 10–32 px，默认 15 px。字号变化会更新前台程序看到的行列数，Reader 布局保持独立。
@@ -73,13 +75,17 @@ Ctrl+Shift+W 或 × 分离当前标签。正常关闭窗口会分离其中所有
 ```bash
 export RUSTUP_HOME="$PWD/target/toolchain"
 export LIBRARY_PATH="$PWD/native-ui/target/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
-rustup run 1.100.1 cargo test --release --locked -j4 --manifest-path native-ui/Cargo.toml
-rustup run 1.100.1 cargo clippy --release --locked -j4 --manifest-path native-ui/Cargo.toml --all-targets --no-deps -- -D warnings
+rustup run 1.100.1 cargo test --release --locked -j4 --manifest-path native-ui/Cargo.toml --workspace
+rustup run 1.100.1 cargo clippy --release --locked -j4 --manifest-path native-ui/Cargo.toml --workspace --all-targets --no-deps -- -D warnings
 native-ui/tests/run.sh native-ui/tests/grid.py
 native-ui/tests/run.sh native-ui/tests/editor.py
 ./native-ui/build.sh --example rust_lens
 native-ui/tests/run.sh native-ui/tests/flow.py
 native-ui/tests/run.sh native-ui/tests/plugins.py
+native-ui/tests/run.sh native-ui/tests/plugins.py --paths
+native-ui/tests/run.sh native-ui/tests/actions.py
+native-ui/tests/run.sh native-ui/tests/actions.py --readonly
+native-ui/tests/run.sh native-ui/tests/actions.py --faults
 native-ui/tests/run.sh native-ui/tests/crash.py
 native-ui/tests/run.sh native-ui/tests/tabs.py
 native-ui/tests/run.sh native-ui/tests/sessions.py

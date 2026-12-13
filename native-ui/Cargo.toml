@@ -1,4 +1,5 @@
 [workspace]
+members = ["plugin-api"]
 
 [package]
 name = "gladterm-ui"
@@ -7,6 +8,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
+gladterm-plugin = { path = "plugin-api" }
 anyhow = "1"
 async-channel = "2"
 async-io = "2"

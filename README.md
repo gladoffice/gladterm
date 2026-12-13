@@ -16,6 +16,8 @@ Linux 上的 Rust + GPUI 终端。一个窗口可以打开多个真实 PTY。按
 
 **Ctrl+Shift+P** 打开[插件面板](docs/images/native-plugins.png)。用 `./gladterm plugin install plugins/lens.lua` 安装本地脚本，选中脚本后点 Apply。还可以叠加 JSON 规则，或点 Disable 把 F6 交还给当前应用。[安装、切换和卸载](docs/worker.md#管理当前标签的插件)。
 
+**自定义草稿操作**　安装 [review.lua](plugins/review.lua) 后，选中它并点 Apply。输入一段文字，用 **Alt+1** 加上审查请求，**Alt+3** 移除前缀。[实际界面](docs/images/native-actions.png) · [Rust 插件接口](native-ui/plugin-api/src/lib.rs) · [开发说明](docs/worker.md#添加草稿操作)
+
 在另一个窗口运行 **`./gladterm attach 1 --watch`** 只读观察。原窗口按 Ctrl+Shift+O，点 Release，观察窗口再点 Take control。[本地和 SSH 交接](docs/remote.md#在两端交接)使用同一个后台进程。
 
 **建议先读[架构结论与 MVP 范围](docs/conclusions.md)。** [首轮架构研究](docs/architecture.md)保留当时的假设，后续决策见[终端引擎](docs/vt.md)、[原生客户端](docs/client.md)、[代理接入](docs/agents.md)和[插件组合](docs/extensions.md)。

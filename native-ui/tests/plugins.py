@@ -3,11 +3,13 @@
 import os
 import shutil
 import subprocess as sp
+import sys
 from pathlib import Path
 from time import sleep
 
-from crash import serve, window
+from crash import serve, shell, window
 from flow import CLI, ROOT, capture, click, count, editable, screen, wait, x
+from sessions import close_window
 
 from tests.test_daemon import visible
 
@@ -159,12 +161,52 @@ def exercise(api, wid, folder):
     )
 
 
+def paths(folder):
+    plugin("install", ROOT / "plugins/review.lua")
+    note = folder / "README"
+    note.write_text("private notes")
+    plugin("remove", "README", error=True)
+    assert note.read_text() == "private notes"
+    plugin("remove", "review.lua")
+    assert not (folder / "review.lua").exists()
+    project = Path.home() / "project"
+    local = project / ".config/gladterm/plugins"
+    local.mkdir(parents=True)
+    (local / "project.lua").write_text("-- unrelated")
+    with serve() as (_, api):
+        shell(api)
+        os.chdir(project)
+        os.environ.update(HOME=".", XDG_CONFIG_HOME=".", XDG_STATE_HOME=".")
+        assert "absolute path" in plugin("list", error=True)
+        plugin("remove", "project.lua", error=True)
+        assert (local / "project.lua").is_file()
+        with window(1) as wid:
+            title(wid, "Session 1")
+            x("key", "ctrl+shift+t")
+            title(wid, "Session 2")
+            close_window(wid)
+            title(wid, "Save failed")
+            assert not (project / ".local/state/gladterm/last-window.json").exists()
+            x("key", "Escape")
+            title(wid, "Session 2")
+            command("echo $((7*8))")
+            wait(
+                "continued in original terminal",
+                lambda: "\n56\n" in visible(api.call("poll", id=2, after=0, wait=0)),
+            )
+    print(
+        "Relative HOME never supplies plugins or saves a layout. Unlisted files preserved."
+    )
+
+
 def main():
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run via native-ui/tests/run.sh")
     config = Path.home() / "preferences"
     os.environ["XDG_CONFIG_HOME"] = str(config)
     folder = config / "gladterm/plugins"
+    if "--paths" in sys.argv:
+        return paths(folder)
     install(folder)
     shutil.copy(ROOT / "tests/guide.txt", Path.home() / "guide")
     with serve() as (_, api):

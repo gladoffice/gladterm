@@ -322,7 +322,14 @@ impl Client {
             return Ok(());
         };
         match (ext.pending.take(), reply) {
-            (Some(Pending::Screen(seq)), Reply::Screen { blocks, readonly }) => {
+            (
+                Some(Pending::Screen(seq)),
+                Reply::Screen {
+                    blocks,
+                    readonly,
+                    actions,
+                },
+            ) => {
                 let frame = &self.frame;
                 let locked = self.view.watching()
                     || self.observe
@@ -331,7 +338,7 @@ impl Client {
                     || frame.offset != 0
                     || !frame.mode("bracketed");
                 ext.rendered = Some(seq);
-                self.reader.project(blocks, locked, window, cx);
+                self.reader.project(blocks, locked, actions, window, cx);
                 let hint = if self.view.watching() {
                     "Watching   ·   F6 returns to the shared screen"
                 } else if locked {
@@ -364,9 +371,9 @@ impl Client {
         }
     }
 
-    fn transform(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn transform(&mut self, action: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
         match self.draft(cx) {
-            Ok((ext, _, text)) => match ext.worker.draft(text.clone()) {
+            Ok((ext, _, text)) => match ext.worker.draft(text.clone(), action) {
                 Ok(()) => ext.pending = Some(Pending::Draft(text)),
                 Err(e) => self.pause(&e, window, cx),
             },
@@ -465,6 +472,16 @@ impl Client {
             && let Some(action) = self.shortcut(e, cx)
         {
             self.keyboard_switch(Handoff::Tab(action), window, cx);
+            cx.stop_propagation();
+            return;
+        }
+        if self.handoff.is_none()
+            && matches!(self.mode, Mode::Reader(_))
+            && let Some(action) = self.reader.shortcut(e)
+        {
+            if !e.is_held {
+                self.transform(Some(action), window, cx);
+            }
             cx.stop_propagation();
             return;
         }

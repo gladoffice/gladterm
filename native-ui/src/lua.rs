@@ -1,6 +1,6 @@
 //! One Lua state per active Reader, confined to its worker thread.
 //! For trusted scripts only. Hooks cannot interrupt a running C function.
-use super::{Block, Reply, Request};
+use super::{Block, DraftAction, MAX_ACTIONS, Reply, Request};
 use mlua::{
     Error, Function, HookTriggers, Lua, Result, StdLib, Table, Value, VmState, chunk::ChunkMode,
 };
@@ -104,9 +104,12 @@ impl Plugin {
                 event.raw_set("lines", self.lua.create_sequence_from(lines)?)?;
                 screen(self.handle.call(event)?)
             }
-            Request::Draft { text } => {
+            Request::Draft { text, action } => {
                 event.raw_set("kind", "draft")?;
                 event.raw_set("text", text)?;
+                if let Some(action) = action {
+                    event.raw_set("action", action)?;
+                }
                 let result = self.handle.call::<Table>(event)?;
                 Ok(Reply::Draft {
                     text: result.raw_get("text")?,
@@ -154,5 +157,27 @@ fn screen(reply: Table) -> Result<Reply> {
             links,
         });
     }
-    Ok(Reply::Screen { blocks, readonly })
+    let mut actions = vec![];
+    if let Some(buttons) = reply.raw_get::<Option<Table>>("actions")? {
+        if buttons.raw_len() > MAX_ACTIONS {
+            return Err(Error::runtime("Return at most three local draft actions"));
+        }
+        for i in 1..=buttons.raw_len() {
+            let button: Table = buttons.raw_get(i)?;
+            let id: mlua::LuaString = button.raw_get("id")?;
+            let label: mlua::LuaString = button.raw_get("label")?;
+            if id.as_bytes().len() > 32 || label.as_bytes().len() > 72 {
+                return Err(Error::runtime("Shorten action identifiers and labels"));
+            }
+            actions.push(DraftAction {
+                id: id.to_str()?.to_owned(),
+                label: label.to_str()?.to_owned(),
+            });
+        }
+    }
+    Ok(Reply::Screen {
+        blocks,
+        readonly,
+        actions,
+    })
 }

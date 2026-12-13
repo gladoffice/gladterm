@@ -19,7 +19,7 @@ GPUI 在打开 Reader 时，默认使用 [Rust Lens](../native-ui/src/lens.rs)�
 3. 要热重载，修改 `plugin list` 列出的安装副本，在 Reader 按 F5。要回到网格但保留这组选择，按 F6。要清空当前标签的插件选择，在面板点 **Disable** 或按 Delete。此后 F6 发送给应用，重新启用用 Ctrl+Shift+P。草稿保留在原标签内。
 4. 要卸载，先对使用该插件的标签停用或换掉它，再运行例如 `./gladterm plugin remove lens.lua`。删除的是安装副本。没有常驻监视器，已在运行的实例不会被其他进程远程终止。若插件出错，输入暂停以保护终端，可重新打开面板选 Rust Lens 或 Disable。
 
-插件目录为 `$XDG_CONFIG_HOME/gladterm/plugins`，未设置绝对路径时用 `~/.config/gladterm/plugins`。仅列出普通文件。文件名用 ASCII 字母、数字、点、横线和下划线，以字母或数字开头。Lua 用 .lua，规则用 .json。安装无扩展名的可执行文件必须指定 `--native`，仅用于完全信任的本地程序。安装不会覆盖同名文件。Reader 在应用时检查脚本和规则内容。不要将插件目录交给不可信的进程写入。
+插件目录为 `$XDG_CONFIG_HOME/gladterm/plugins`，未设置绝对路径时用 `~/.config/gladterm/plugins`。如果主目录也是相对路径，管理命令会要求设置绝对路径。仅列出普通文件，卸载只接受列表中本地文件的文件名。文件名用 ASCII 字母、数字、点、横线和下划线，以字母或数字开头。Lua 用 .lua，规则用 .json。安装无扩展名的可执行文件必须指定 `--native`，仅用于完全信任的本地程序。安装不会覆盖同名文件。Reader 在应用时检查脚本和规则内容。不要将插件目录交给不可信的进程写入。
 
 选择仅在当前标签存活期间保留。新建、重新连接和按 R 恢复的标签都从内置版本开始，除非启动命令显式指定文件。下方的 `--plugin` 和 `--rules` 适合直接开发，可在面板里切换到已安装的插件。
 
@@ -54,9 +54,26 @@ function handle(event)
 end
 ```
 
+## 添加草稿操作
+
+在控制端执行 `./gladterm plugin install plugins/review.lua`，在 Bash 标签中按 Ctrl+Shift+P，选中 review.lua 后点 Apply。在草稿里输入一段文字，点击 [Draft actions 的按钮](images/native-actions.png) 或按 Alt+1、Alt+2、Alt+3，依次对应审查模板、解释模板、移除模板前缀。操作修改本地草稿。只有点击 Review paste，检查原屏并确认 Paste once 才会尝试粘贴。
+
+在 [Lua 示例](../plugins/review.lua) 里，可以直接修改 `templates` 表和 `actions` 列表。编辑安装副本，F5 重载后生效。要添加自己的按钮，在屏幕结果中声明 `actions = {{id = "review", label = "审查"}}`，然后在 `handle(event)` 的草稿分支处理 `event.action == "review"`。未指定操作的 Transform 仍使用 `event.action == nil`。JSON 规则只修饰文档，无法注册草稿操作。
+
+- 每次投影最多 3 个操作。ID 用 1 到 32 个 ASCII 字母、数字、横线或下划线。按钮名用 1 到 18 个字母、数字、汉字、横线、下划线或内部空格。ID 与按钮名各自不能重复。
+- 只有可编辑的 Reader 会显示这些操作和接收对应快捷键。观察端、滚动历史、已结束的程序和要求只读的插件没有这组按钮。切到原始网格后 Alt 数字仍由程序接收。
+- 点击时需要有非空草稿且屏幕投影已更新。插件收到当时的草稿文本。若回复时草稿文字已经变化或正在合成文字，保留用户输入。按钮没有向终端发按键或批准操作的接口。独立可执行程序仍有本机用户权限。
+
 ## 用 Rust 编写独立插件
 
-[示例程序](../native-ui/examples/rust_lens.rs)只使用标准库和 serde_json。它可以独立编译，示例放在客户端的 examples 下方便直接试用。启动服务后在控制端执行以下命令。
+[示例程序](../native-ui/examples/rust_lens.rs)与内置 Lens 使用同一个 [gladterm-plugin 接口](../native-ui/plugin-api/src/lib.rs)。这个本地 crate 仅直接依赖 serde 和 serde_json。另建 Rust 二进制项目时可在它的 `Cargo.toml` 中使用以下依赖，替换为本机路径。将示例复制到 `src/main.rs` 即可独立构建。用 `serve(handle)` 处理事件并返回 `Result<Reply, String>`，宿主负责校验返回值。接口仍在开发中，尚未发布到 crates.io。
+
+```toml
+[dependencies]
+gladterm-plugin = { path = "/path/to/gladterm/native-ui/plugin-api" }
+```
+
+使用仓库里的示例时，启动服务后在控制端执行以下命令。
 
 ```sh
 ./native-ui/build.sh --example rust_lens
@@ -75,14 +92,15 @@ end
 
 | 输入事件 | 宿主期待的返回值 |
 |---|---|
-| `{"kind":"screen","lines":["…"]}` | `{"blocks":[…],"readonly":true}`，每块是一个段落。只读时隐藏草稿区。即使为 false，宿主仍会检查当前历史偏移、程序是否退出和 bracketed paste 模式 |
-| `{"kind":"draft","text":"…"}` | `{"text":"…"}`。只有点 Transform 才给插件草稿。变换期间用户新编辑的内容优先 |
+| `{"kind":"screen","lines":["…"]}` | `{"blocks":[…],"readonly":false,"actions":[{"id":"upper","label":"Uppercase"}]}`。actions 可省略。宿主还会检查访问权限、历史偏移、程序是否退出和 bracketed paste 模式 |
+| `{"kind":"draft","text":"…"}` | `{"text":"…"}`。用户点击 Transform 时发送 |
+| `{"kind":"draft","text":"…","action":"upper"}` | `{"text":"…"}`。用户触发指定操作时发送。Rust 示例用 Alt+1 转大写，Alt+2 转小写 |
 
 屏幕输入是 VT 解析之后的可见文本，按软换行拼接，可能从历史或逻辑行中部开始。刷新允许合并。没有输出流的逐字保证，也没有对外部工具的执行授权。第一次载入和历史滚动都可能收到相同文字。不要在屏幕匹配时触发副作用。
 
 段落样式可选 `body title label code accent added removed`。可选的 `links` 表示为该文本区间插入 Copy 按钮，不会导航。每对为按 Unicode 码点计的左闭右开区间，必须递增且不重叠。它指向该段落的显示文本，无法反算 PTY 坐标。不要把它当 UTF-8 字节、UTF-16 单元或终端列。URL 识别属于默认插件，可能只复制到视口边界，未使用 OSC 8 隐含地址。
 
-每次最多 200 段、65,536 码点、64 个按钮。[GPUI Worker](../native-ui/src/worker.rs) 校验结果后才叠加规则。远程终端的屏幕文本同样是外部输入。不要根据文字匹配自动授权、发送命令或者执行外部代码。需要独立的工具调用状态和编辑器状态时，参见[应用适配的已验证范围](agents.md)。
+每次最多 200 段、65,536 码点、64 个 Copy 按钮和 3 个草稿操作。[GPUI Worker](../native-ui/src/worker.rs) 校验结果后才叠加规则。远程终端的屏幕文本同样是外部输入。不要根据文字匹配自动授权、发送命令或者执行外部代码。需要独立的工具调用状态和编辑器状态时，参见[应用适配的已验证范围](agents.md)。
 
 ## Lua 运行边界
 
@@ -119,6 +137,20 @@ done
 **实测限制**　Ubuntu x86-64，i7-12700H，release 编译。未锁频，主机有其他操作，64 条规则单独计算的 p50 从 186.8 到 345.7 µs。主机调度、频率、共享页的影响不可忽略。实验没有 PTY、GUI、排版或 GPU，不能推算最终键入延迟。内存口径也不代表每开一个标签都会新增同样的量。首次试验用正则匹配地址，Rust 首帧为 0.686–1.505 ms、PSS 增量 944–981 KiB。改为直接扫描后两者都降低，但不能将全部时间差归因于这一项修改。
 
 **决定**　固定的默认投影使用 Rust。一般用户脚本先用 Lua，单纯改颜色或添加按钮先用 JSON 规则。该负载下，零规则时嵌入式 Lua 两轮都比独立 Rust 快，进程边界、数据转换和实现差异都影响结果。64 条规则时，匹配已占去较多时间，第二轮两个实现的中位数接近。需要文件访问、原生库或进程隔离时选择独立 Rust。对复杂分析先用真实数据衡量节约的计算时间能否覆盖通信成本。避免对每行、每个字符或每个后台 PTY 分别跨进程请求。Python 适配器保留给明确选择它们的用户和实验。
+
+### 增加草稿操作后的实测
+
+以上表格是加入操作按钮前的基线。新版 Rust 示例还返回两个操作，基准只比较段落、Copy 范围和普通 Transform 的结果。创建进程移入工作线程后，测量程序从所有线程的 children 读取子进程。使用上面的 urls 命令和 CPU 12、13 单次顺序运行，新版独立 Rust 示例报告宿主 PSS 增量 378 KiB，插件子进程 573 KiB。
+
+为区分宿主开销与插件实现变化，另取增加动作接口前后的两个 release 版 rule_cost，对同一份未声明操作的插件，按旧、新、新、旧顺序运行。用 `taskset -c 4,6`，保留每个进程开头和结尾零规则档的热请求 p50。每格是四个 p50 的最小和最大值，单位 µs。
+
+| 同一负载 | 原宿主 | 加入动作接口后 |
+|---|---:|---:|
+| 内置 Rust | 55.5–104.7 | 58.4–101.1 |
+| Lua | 361.0–505.0 | 339.7–460.3 |
+| 独立 Rust，未声明操作 | 286.0–355.1 | 338.1–438.5 |
+
+独立进程的结果偏慢，值得在固定频率和更稳定的负载下复查。相同版本也有明显漂移，当前数据无法将差值归因于新接口。这组测量不含 GUI、PTY 和键盘事件。停用路径另由[真实标签测试](../native-ui/tests/plugins.py)检查工作线程和进程退出，并验证原来绑定在 Bash 的 F6 能直接生效。
 
 ## Python 对照路径
 

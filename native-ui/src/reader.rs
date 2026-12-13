@@ -3,7 +3,10 @@
 #[path = "editor.rs"]
 mod editor;
 
-use crate::{Client, worker::Block};
+use crate::{
+    Client,
+    worker::{Block, DraftAction},
+};
 use editor::Draft;
 use gpui::{
     App, ClipboardItem, Context, Div, Entity, FocusHandle, FontWeight, HighlightStyle,
@@ -160,6 +163,7 @@ impl Selection {
 
 pub struct Reader {
     blocks: Rc<Vec<Block>>,
+    actions: Vec<DraftAction>,
     rows: ListState,
     readonly: bool,
     selection: Option<Selection>,
@@ -171,6 +175,7 @@ impl Reader {
     pub fn new(cx: &mut App) -> Self {
         Self {
             blocks: Rc::default(),
+            actions: vec![],
             rows: ListState::new(0, ListAlignment::Top, px(100.)),
             readonly: true,
             selection: None,
@@ -183,6 +188,7 @@ impl Reader {
         &mut self,
         blocks: Vec<Block>,
         readonly: bool,
+        actions: Vec<DraftAction>,
         window: &mut Window,
         cx: &mut Context<Client>,
     ) {
@@ -206,11 +212,13 @@ impl Reader {
             window.focus(&self.editor.read(cx).focus.clone(), cx);
         }
         self.readonly = readonly;
+        self.actions = if readonly { Vec::new() } else { actions };
         cx.notify();
     }
 
     pub fn reset(&mut self, cx: &mut Context<Client>) {
         self.blocks = Rc::default();
+        self.actions.clear();
         self.rows.reset(0);
         self.selection = None;
         self.readonly = true;
@@ -219,6 +227,20 @@ impl Reader {
 
     pub fn composing(&self, cx: &App) -> bool {
         self.editor.read(cx).composing()
+    }
+
+    pub fn shortcut(&self, event: &KeyDownEvent) -> Option<String> {
+        let stroke = &event.keystroke;
+        if event.prefer_character_input || stroke.modifiers != gpui::Modifiers::alt() {
+            return None;
+        }
+        let index = match stroke.key.as_str() {
+            "1" => 0,
+            "2" => 1,
+            "3" => 2,
+            _ => return None,
+        };
+        Some(self.actions.get(index)?.id.clone())
     }
 
     pub fn has_draft(&self, cx: &App) -> bool {
@@ -453,38 +475,38 @@ impl Reader {
                 .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
                 .child(label)
         };
-        let tools = div()
-            .flex()
-            .gap(px(8.))
-            .items_center()
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .text_size(px(14.))
-                    .text_color(rgb(0xb8c9dd))
-                    .child("Local draft     ·     /upper transforms text     ·     No Enter"),
-            )
-            .child(button("Quote selection", 138.).on_click(cx.listener(
-                |client, _, window, cx| match client.reader.quote(window, cx) {
-                    Ok(()) => client.status("Inserted quoted text into the local draft.", cx),
-                    Err(message) => client.status(message, cx),
-                },
-            )))
-            .child(
-                button("Transform", 106.)
-                    .on_click(cx.listener(|client, _, window, cx| client.transform(window, cx))),
-            )
-            .child(
-                button("Review paste", 124.)
-                    .bg(rgb(0x84e6ce))
-                    .text_color(rgb(0x102723))
-                    .hover(|s| s.bg(rgb(0xa6f6e1)))
-                    .on_click(cx.listener(|client, _, window, cx| {
-                        client.request(crate::Handoff::Review, window, cx)
-                    })),
-            );
+        let tools =
+            div()
+                .flex()
+                .gap(px(8.))
+                .items_center()
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(14.))
+                        .text_color(rgb(0xb8c9dd))
+                        .child("Local draft     ·     Review before pasting"),
+                )
+                .child(button("Quote selection", 138.).on_click(cx.listener(
+                    |client, _, window, cx| match client.reader.quote(window, cx) {
+                        Ok(()) => client.status("Inserted quoted text into the local draft.", cx),
+                        Err(message) => client.status(message, cx),
+                    },
+                )))
+                .child(button("Transform", 106.).on_click(
+                    cx.listener(|client, _, window, cx| client.transform(None, window, cx)),
+                ))
+                .child(
+                    button("Review paste", 124.)
+                        .bg(rgb(0x84e6ce))
+                        .text_color(rgb(0x102723))
+                        .hover(|s| s.bg(rgb(0xa6f6e1)))
+                        .on_click(cx.listener(|client, _, window, cx| {
+                            client.request(crate::Handoff::Review, window, cx)
+                        })),
+                );
         reader.child(
             div()
                 .flex()
@@ -496,9 +518,48 @@ impl Reader {
                 .border_t_1()
                 .border_color(rgb(0x273546))
                 .bg(rgb(0x151f2c))
+                .when(!self.actions.is_empty(), |s| s.child(self.action_bar(cx)))
                 .child(tools)
                 .child(self.editor.clone()),
         )
+    }
+
+    fn action_bar(&self, cx: &Context<Client>) -> Div {
+        let mut row = div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .text_size(px(13.))
+            .child(
+                div()
+                    .flex_none()
+                    .mr_2()
+                    .text_color(rgb(0xa6b8cf))
+                    .child("Draft actions"),
+            );
+        for (i, action) in self.actions.iter().cloned().enumerate() {
+            row = row.child(
+                div()
+                    .id(("draft-action", i))
+                    .px_3()
+                    .py_1()
+                    .min_w_0()
+                    .truncate()
+                    .rounded_md()
+                    .bg(rgb(0x302b49))
+                    .text_color(rgb(0xd6c6ff))
+                    .hover(|s| s.bg(rgb(0x443765)))
+                    .cursor_pointer()
+                    .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                    .child(format!("Alt {}   {}", i + 1, action.label))
+                    .on_click(cx.listener(move |client, _, w, cx| {
+                        if client.reader.actions.get(i) == Some(&action) {
+                            client.transform(Some(action.id.clone()), w, cx);
+                        }
+                    })),
+            );
+        }
+        row
     }
 }
 

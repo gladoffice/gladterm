@@ -32,9 +32,14 @@ fn pss(pid: &str) -> i64 {
 
 fn memory(before: i64) {
     // The benchmark runs in a fresh process. Include children separately.
-    let pid = std::process::id();
-    let children = fs::read_to_string(format!("/proc/self/task/{pid}/children")).unwrap();
-    let child: i64 = children.split_whitespace().map(pss).sum();
+    // Linux attributes a plugin process to the worker thread that spawned it.
+    let child: i64 = fs::read_dir("/proc/self/task")
+        .unwrap()
+        .map(|task| {
+            let children = fs::read_to_string(task.unwrap().path().join("children")).unwrap();
+            children.split_whitespace().map(pss).sum::<i64>()
+        })
+        .sum();
     println!(
         "PSS after warmup: host delta {} KiB, child {child} KiB",
         pss("self") - before
@@ -88,6 +93,7 @@ fn main() {
             let Reply::Screen {
                 blocks,
                 readonly: false,
+                ..
             } = rx.recv_blocking().unwrap().unwrap()
             else {
                 panic!()
@@ -100,7 +106,7 @@ fn main() {
             expected.iter().map(|b| b.links.len()).sum::<usize>(),
             n.min(40) + if include_urls { 5 } else { 0 }
         );
-        worker.draft("/upper ok".into()).unwrap();
+        worker.draft("/upper ok".into(), None).unwrap();
         assert_eq!(
             rx.recv_blocking().unwrap().unwrap(),
             Reply::Draft { text: "OK".into() }

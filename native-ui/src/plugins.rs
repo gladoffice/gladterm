@@ -26,7 +26,11 @@ fn directory() -> Result<PathBuf> {
     let dir = env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
-        .or_else(|| env::home_dir().map(|p| p.join(".config")))
+        .or_else(|| {
+            env::home_dir()
+                .filter(|p| p.is_absolute())
+                .map(|p| p.join(".config"))
+        })
         .context("Set XDG_CONFIG_HOME to an absolute path.")?;
     Ok(dir.join("gladterm/plugins"))
 }
@@ -49,8 +53,7 @@ impl Kind {
     }
 }
 
-// One file per install. Treat an executable as a program only when explicitly
-// installed as such. Never interpret an unknown script suffix as a program.
+// One file per install. Never interpret an unknown script suffix as a program.
 fn kind(name: &str) -> Option<Kind> {
     if !name.starts_with(|c: char| c.is_ascii_alphanumeric())
         || !name
@@ -157,7 +160,12 @@ pub fn command(args: &[String]) -> Result<()> {
                 kind(name).is_some(),
                 "Use the installed file name without a path. See ./gladterm plugin list."
             );
-            fs::remove_file(directory()?.join(name))
+            let path = installed()?
+                .into_iter()
+                .map(|(_, p)| p)
+                .find(|p| Path::new(p).file_name() == Some(name.as_ref()))
+                .context("Plugin not listed. Check ./gladterm plugin list.")?;
+            fs::remove_file(path)
                 .with_context(|| format!("Cannot remove {name}. Check ./gladterm plugin list."))?;
             println!(
                 "Removed {name}. Open tabs keep running until you switch or close their Reader."

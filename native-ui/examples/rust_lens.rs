@@ -1,51 +1,62 @@
-//! A standalone Rust plugin. Depends only on serde_json and the standard library.
-use serde_json::{Value, json};
-use std::io::{self, BufRead, Write};
+//! A standalone plugin. Its only direct dependency is gladterm-plugin.
+use gladterm_plugin::{Block, DraftAction, Reply, Request, serve};
 
-fn handle(event: &Value) -> Result<Value, &'static str> {
-    match event["kind"].as_str() {
-        Some("draft") => {
-            let text = event["text"].as_str().ok_or("Expected draft text")?;
-            Ok(
-                json!({"text": text.strip_prefix("/upper ").map(str::to_uppercase).as_deref().unwrap_or(text)}),
-            )
+fn handle(request: Request) -> Result<Reply, String> {
+    match request {
+        Request::Draft { text, action } => {
+            let text = match action.as_deref() {
+                Some("upper") => text.to_uppercase(),
+                Some("lower") => text.to_lowercase(),
+                None => text
+                    .strip_prefix("/upper ")
+                    .map(str::to_uppercase)
+                    .unwrap_or(text),
+                Some(id) => return Err(format!("Unknown draft action {id}")),
+            };
+            Ok(Reply::Draft { text })
         }
-        Some("screen") => {
+        Request::Screen { lines } => {
             let mut blocks = Vec::new();
-            for entry in event["lines"].as_array().ok_or("Expected screen lines")? {
-                let text = entry.as_str().ok_or("Expected a text line")?;
+            for mut text in lines {
                 if text.is_empty() {
                     continue;
                 }
-                let (style, text) = match text.strip_prefix("# ") {
-                    Some(title) => ("title", title),
-                    None => ("body", text),
+                let style = if text.starts_with("# ") {
+                    text.drain(..2);
+                    "title"
+                } else {
+                    "body"
                 };
-                let mut block = json!({"style":style, "text":text});
+                let mut links = vec![];
                 if let Some(at) = text.find("https://") {
                     let url = text[at..].split_whitespace().next().unwrap();
                     let start = text[..at].chars().count();
-                    block["links"] = json!([[start, start + url.chars().count()]]);
+                    links.push((start, start + url.chars().count()));
                 }
-                blocks.push(block);
+                blocks.push(Block {
+                    style: style.into(),
+                    text,
+                    links,
+                });
             }
-            Ok(json!({"blocks":blocks, "readonly":false}))
+            Ok(Reply::Screen {
+                blocks,
+                readonly: false,
+                actions: vec![
+                    DraftAction {
+                        id: "upper".into(),
+                        label: "Uppercase".into(),
+                    },
+                    DraftAction {
+                        id: "lower".into(),
+                        label: "Lowercase".into(),
+                    },
+                ],
+            })
         }
-        _ => Err("Expected screen or draft"),
     }
 }
 
-fn main() -> io::Result<()> {
-    let mut out = io::stdout().lock();
-    for line in io::stdin().lock().lines() {
-        let event: Value = serde_json::from_str(&line?)?;
-        let response = match handle(&event) {
-            Ok(document) => json!([null, document]),
-            Err(message) => json!([message, null]),
-        };
-        serde_json::to_writer(&mut out, &response)?;
-        writeln!(out)?;
-        out.flush()?;
-    }
-    Ok(())
+fn main() -> std::io::Result<()> {
+    serve(handle)
 }

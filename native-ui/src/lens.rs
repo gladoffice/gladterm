@@ -76,12 +76,13 @@ fn theme_picker(lines: &[String]) -> Option<Reply> {
     Some(Reply::Screen {
         blocks,
         readonly: true,
+        actions: vec![],
     })
 }
 
 pub(super) fn project(request: Request) -> Reply {
     match request {
-        Request::Draft { text } => Reply::Draft {
+        Request::Draft { text, .. } => Reply::Draft {
             text: match text.strip_prefix("/upper ") {
                 Some(t) => t.to_uppercase(),
                 None => text,
@@ -115,6 +116,7 @@ pub(super) fn project(request: Request) -> Reply {
             Reply::Screen {
                 blocks,
                 readonly: false,
+                actions: vec![],
             }
         }
     }

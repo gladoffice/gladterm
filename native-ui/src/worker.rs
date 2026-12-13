@@ -200,7 +200,7 @@ impl Worker {
         let (send, requests) = mpsc::sync_channel(1);
         let (results, rx) = async_channel::bounded(1);
         thread::Builder::new()
-            .name("loom-plugin".into())
+            .name("gladterm-plugin".into())
             .spawn(move || {
                 let run = || -> Result<(), String> {
                     // Start parsing only after the first queued request. A

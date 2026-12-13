@@ -1,5 +1,5 @@
 #!/bin/bash
-# Linux Xvfb experiment only. Never change the installed package or loom-ui.
+# Linux Xvfb experiment only. Never change the installed package or gladterm-ui.
 set -eu
 cd "$(dirname "$0")/../.."
 export RUSTUP_HOME="${RUSTUP_HOME:-$PWD/target/toolchain}"
@@ -12,7 +12,7 @@ cp -rT "${source_dir[0]}" "$work/linux"
 ln -sfn "$PWD/native-ui/src" "$work/probe/src"
 ln -sfn "$PWD/ui" "$work/ui"
 cp native-ui/Cargo.lock "$work/probe"
-sed 's/^name = "loom-ui"/name = "loom-xim-probe"/' native-ui/Cargo.toml > "$work/probe/Cargo.toml"
+sed 's/^name = "gladterm-ui"/name = "gladterm-xim-probe"/' native-ui/Cargo.toml > "$work/probe/Cargo.toml"
 cat >> "$work/probe/Cargo.toml" <<'CARGO'
 
 [patch.crates-io]

@@ -40,7 +40,7 @@ struct Glyph {
 }
 
 unsafe extern "C" {
-    fn loomvt_new(
+    fn gladtermvt_new(
         out: *mut Handle,
         cols: u16,
         rows: u16,
@@ -49,15 +49,15 @@ unsafe extern "C" {
         reply: extern "C" fn(*const c_void, *const u8, usize),
         hold: extern "C" fn(*const c_void, bool),
     ) -> i32;
-    fn loomvt_free(vt: Handle);
-    fn loomvt_write(vt: Handle, data: *const u8, len: usize);
-    fn loomvt_flush(vt: Handle);
-    fn loomvt_resize(vt: Handle, cols: u16, rows: u16) -> i32;
-    fn loomvt_scroll(vt: Handle, delta: i32);
-    fn loomvt_offset(vt: Handle) -> usize;
-    fn loomvt_frame(vt: Handle, held: bool, out: *mut Meta) -> i32;
-    fn loomvt_row(vt: Handle, wrap: *mut bool) -> i32;
-    fn loomvt_cell(vt: Handle, glyph: *mut Glyph) -> i32;
+    fn gladtermvt_free(vt: Handle);
+    fn gladtermvt_write(vt: Handle, data: *const u8, len: usize);
+    fn gladtermvt_flush(vt: Handle);
+    fn gladtermvt_resize(vt: Handle, cols: u16, rows: u16) -> i32;
+    fn gladtermvt_scroll(vt: Handle, delta: i32);
+    fn gladtermvt_offset(vt: Handle) -> usize;
+    fn gladtermvt_frame(vt: Handle, held: bool, out: *mut Meta) -> i32;
+    fn gladtermvt_row(vt: Handle, wrap: *mut bool) -> i32;
+    fn gladtermvt_cell(vt: Handle, glyph: *mut Glyph) -> i32;
 }
 
 struct Effects {
@@ -99,7 +99,7 @@ pub struct Ghostty {
 
 impl Drop for Ghostty {
     fn drop(&mut self) {
-        unsafe { loomvt_free(self.vt) }
+        unsafe { gladtermvt_free(self.vt) }
     }
 }
 
@@ -117,7 +117,7 @@ impl Ghostty {
         // SAFETY: new copies the colors and keeps only the stable context
         // pointer. On failure it frees any partially initialized handles.
         check(unsafe {
-            loomvt_new(
+            gladtermvt_new(
                 &mut vt,
                 size.0,
                 size.1,
@@ -135,7 +135,7 @@ impl Ghostty {
         let mut previous = None;
         for x in 0..cols {
             let mut glyph = Glyph::default();
-            check(unsafe { loomvt_cell(self.vt, &mut glyph) })?;
+            check(unsafe { gladtermvt_cell(self.vt, &mut glyph) })?;
             if glyph.width == 0 {
                 continue;
             }
@@ -177,7 +177,7 @@ impl Ghostty {
 
 impl Screen for Ghostty {
     fn advance(&mut self, data: &[u8]) {
-        unsafe { loomvt_write(self.vt, data.as_ptr(), data.len()) }
+        unsafe { gladtermvt_write(self.vt, data.as_ptr(), data.len()) }
     }
 
     fn sync_deadline(&self) -> Option<Instant> {
@@ -188,30 +188,30 @@ impl Screen for Ghostty {
         if self.effects.deadline.take().is_some() {
             // Set the mode directly. Injecting an escape sequence would
             // corrupt an in-progress UTF-8 character or control string.
-            unsafe { loomvt_flush(self.vt) }
+            unsafe { gladtermvt_flush(self.vt) }
         }
     }
 
     fn resize(&mut self, size: Size) -> io::Result<()> {
-        check(unsafe { loomvt_resize(self.vt, size.0, size.1) })
+        check(unsafe { gladtermvt_resize(self.vt, size.0, size.1) })
     }
 
     fn scroll(&mut self, delta: i32) {
-        unsafe { loomvt_scroll(self.vt, delta) }
+        unsafe { gladtermvt_scroll(self.vt, delta) }
     }
 
     fn offset(&self) -> usize {
-        unsafe { loomvt_offset(self.vt) }
+        unsafe { gladtermvt_offset(self.vt) }
     }
 
     fn frame(&mut self, seq: u64, exit: Option<String>) -> io::Result<Frame> {
         let mut meta = Meta::default();
-        check(unsafe { loomvt_frame(self.vt, self.sync_deadline().is_some(), &mut meta) })?;
+        check(unsafe { gladtermvt_frame(self.vt, self.sync_deadline().is_some(), &mut meta) })?;
         let mut lines = Vec::with_capacity(meta.rows.into());
         let mut wraps = Vec::new();
         for y in 0..meta.rows {
             let mut wrap = false;
-            check(unsafe { loomvt_row(self.vt, &mut wrap) })?;
+            check(unsafe { gladtermvt_row(self.vt, &mut wrap) })?;
             if wrap {
                 wraps.push(y.into());
             }

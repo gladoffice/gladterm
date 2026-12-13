@@ -13,7 +13,7 @@ class Reader(TestCase):
         home = TemporaryDirectory()
         self.addCleanup(home.cleanup)
         self.file = Path(home.name) / "events"
-        self.enterContext(patch.dict(os.environ, LOOM_AGENT_EVENTS=str(self.file)))
+        self.enterContext(patch.dict(os.environ, GLADTERM_AGENT_EVENTS=str(self.file)))
 
     def append(self, event, **fields):
         with self.file.open("a") as out:

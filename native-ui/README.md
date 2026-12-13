@@ -1,6 +1,6 @@
-# Loom 原生客户端
+# GladTerm 原生客户端
 
-当前验证 Linux X11 和 Wayland。客户端用 Unix socket 连接现有 loomd，也可经[SSH 隧道](../docs/remote.md)连接远端。每个会话只允许一个控制端，分离后可以换 GTK 接管。所有命令从仓库根执行。
+当前验证 Linux X11 和 Wayland。客户端用 Unix socket 连接现有 gladtermd，也可经[SSH 隧道](../docs/remote.md)连接远端。每个会话只允许一个控制端，分离后可以换 GTK 接管。所有命令从仓库根执行。
 
 ## 构建和运行
 
@@ -11,7 +11,7 @@ cargo build --release --locked
 RUSTUP_HOME="$PWD/target/toolchain" rustup toolchain install 1.100.1 \
     --profile minimal --component rustfmt,clippy --no-self-update
 ./native-ui/build.sh
-./loom serve
+./gladterm serve
 ```
 
 临时工具链放在仓库的 target/toolchain。已通过 rustup 安装 1.100.1 的机器可跳过安装。构建脚本优先使用显式 RUSTUP_HOME，然后查找仓库的临时工具链。编译锁定的 GPUI 0.3.0 时，旧版 Rust 1.99 在第一阶段实验中遇到了尚未稳定的 API。
@@ -27,16 +27,16 @@ ln -s /usr/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0 native-ui/target/lib/libxk
 另开一个终端执行以下命令。第一条打开新会话，关闭窗口后用后两条查找和重新连接会话。将末尾的 1 替换为实际编号。
 
 ```bash
-./loom open --ui gpui -- /bin/bash --noprofile --norc -i
-./loom list
-./loom attach --ui gpui 1
+./gladterm open --ui gpui -- /bin/bash --noprofile --norc -i
+./gladterm list
+./gladterm attach --ui gpui 1
 ```
 
 在新窗口中键入 `cat tests/guide.txt` 后回车，再按 F6。Reader 支持选中文本、复制 URL 和引用到本地草稿。F5 重载插件。F6 返回终端，Shift+F6 在终端内发送应用的 F6。Ctrl+Shift+C/V 复制和粘贴，应用接管鼠标时按 Shift 拖选。原始网格按窗口大小调整 PTY，Reader 布局变化不会改变 PTY 尺寸。插件失败后按页脚提示恢复键入。
 
 **标签**　Ctrl+Shift+T 或 ＋ 使用同一后台的默认 Shell 新建 PTY，每次执行一次[全局启动脚本](../docs/startup.md)。新标签从原屏开始，使用内置阅读插件，不继承第一项的 `--plugin`、`--observe` 或规则。点击标签或 Ctrl+PageUp / PageDown 循环切换。切走会挂起后续拉帧并销毁阅读插件，后台继续解析，控制权、最后画面和本地草稿留在标签内。切回来时可短暂看到上一帧，插件状态会重新初始化。
 
-Ctrl+Shift+W 或 × 分离当前标签，保留后台会话。有本地草稿时按同一快捷键再次确认，Esc 取消。关闭整个窗口不会保存草稿。当前只能通过 `./loom attach ID` 在新窗口重新连接，结束并回收会话用 `./loom close ID`。若创建后没能接管，用 `./loom list` 查找是否存在已分离的新会话。
+Ctrl+Shift+W 或 × 分离当前标签，保留后台会话。有本地草稿时按同一快捷键再次确认，Esc 取消。关闭整个窗口不会保存草稿。当前只能通过 `./gladterm attach ID` 在新窗口重新连接，结束并回收会话用 `./gladterm close ID`。若创建后没能接管，用 `./gladterm list` 查找是否存在已分离的新会话。
 
 **X11 输入法交接**　当 XMODIFIERS 指定 XIM 服务时，按 F6、切换标签或点击切换按钮先提出切换请求。看窗口底部的黄色提示，完成选词或取消候选后，按无修饰的 Esc 完成切换。F6 撤销请求。若有可见预编辑，先选词或按 Esc 结束合成，再发起切换。在草稿里还能用空格选词。离开终端时暂停输入，切换前请先在终端完成选词。
 
@@ -44,7 +44,7 @@ Ctrl+Shift+W 或 × 分离当前标签，保留后台会话。有本地草稿时
 
 [真实 Fcitx5/Rime 测试](../research/ime/native.md)覆盖隐藏候选、鼠标点击和延迟回车。依赖输入法有序转发并在合成时消费 Esc。[GPUI 0.3.0 的 X11 接口](https://docs.rs/crate/gpui_platform_linux/0.3.0/source/src/linux/x11/client.rs#1534)没有把原始输入目标的身份交给控件。其他输入法、失焦重连和输入法服务崩溃仍需单独验证。
 
-可直接执行 `native-ui/target/release/loom-ui SOCKET ID [--plugin PATH] [--rich] [--observe] [--rules FILE]...`。默认使用内置 Rust。可显式选择可信的 Lua 脚本或预编译程序，详见[插件接口和性能对照](../docs/worker.md)。只有选择 .py 脚本时才运行 Python 并按编译时仓库路径定位 worker.py，移动仓库后这个对照路径需要重新构建。插件操作屏幕文本和显式提交的本地草稿，无法知道前台程序是否确实处于安全的文本编辑状态。复核粘贴前请检查实际提示内容。粘贴不会自动发送 Enter。
+可直接执行 `native-ui/target/release/gladterm-ui SOCKET ID [--plugin PATH] [--rich] [--observe] [--rules FILE]...`。默认使用内置 Rust。可显式选择可信的 Lua 脚本或预编译程序，详见[插件接口和性能对照](../docs/worker.md)。只有选择 .py 脚本时才运行 Python 并按编译时仓库路径定位 worker.py，移动仓库后这个对照路径需要重新构建。插件操作屏幕文本和显式提交的本地草稿，无法知道前台程序是否确实处于安全的文本编辑状态。复核粘贴前请检查实际提示内容。粘贴不会自动发送 Enter。
 
 ## 检查
 
@@ -62,7 +62,7 @@ native-ui/tests/run.sh native-ui/tests/flow.py
 native-ui/tests/run.sh native-ui/tests/crash.py
 native-ui/tests/run.sh native-ui/tests/tabs.py
 # 需要先按 docs/vt.md 构建带 Ghostty 的服务
-LOOM_ENGINE=ghostty native-ui/tests/run.sh native-ui/tests/tabs.py --scale
+GLADTERM_ENGINE=ghostty native-ui/tests/run.sh native-ui/tests/tabs.py --scale
 ./native-ui/build.sh --example shape_cache
 native-ui/tests/run.sh -c 'import os; os.execl("native-ui/target/release/examples/shape_cache","shape_cache")'
 ```
@@ -83,7 +83,7 @@ native-ui/tests/run.sh -c 'import os; os.execl("native-ui/target/release/example
 
 [网格测试](tests/grid.py) 通过真实 PTY 程序对照屏幕像素、系统剪贴板和程序收到的字节。测试仅暂停自行创建的 daemon，验证粘贴待确认和被拒绝时紧随的按键不会进入 PTY。[缓存实验](examples/shape_cache.rs) 在四次窗口绘制中对比 2000 个不同双宽汉字的布局对象身份，弱引用不会延长布局寿命。计时含字符串生成、塑形请求和身份比较，不包含绘制、合成与呈现。
 
-[Reader 对照实验](../research/layout/native.md) 比较按需排版和全量容器，并给出长文档拖选、滚动与窗口变更验证方法。[完整交互测试](tests/flow.py) 另有可选的真实 Claude Code 主题选择场景，需要将 LOOM_CLAUDE 指向本地可执行文件。
+[Reader 对照实验](../research/layout/native.md) 比较按需排版和全量容器，并给出长文档拖选、滚动与窗口变更验证方法。[完整交互测试](tests/flow.py) 另有可选的真实 Claude Code 主题选择场景，需要将 GLADTERM_CLAUDE 指向本地可执行文件。
 
 ### 为什么只缓存网格行数据
 

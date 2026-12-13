@@ -188,14 +188,14 @@ def exercise(gui, bin_path, send):
 
 
 def run():
-    if os.environ.get("LOOM_NATIVE_TEST") != "1":
+    if os.environ.get("GLADTERM_NATIVE_TEST") != "1":
         raise SystemExit(
             "Use native-ui/tests/run.sh bench/reader.py for a private X display and home."
         )
     report("env", load=os.getloadavg(), cols=100, rows=200)
     path = Path.home() / "reader.sock"
     (Path.home() / "rows").write_bytes("\r\n".join(LINES).encode())
-    with process("target/release/loomd", "--engine", os.environ["LOOM_ENGINE"], path):
+    with process("target/release/gladtermd", "--engine", os.environ["GLADTERM_ENGINE"], path):
         wait_for(path.is_socket, "daemon socket")
         with closing(Client(path)) as api, paint_control(Path.home()) as send:
             sid = api.call(
@@ -203,7 +203,7 @@ def run():
             )["id"]
             frame = api.see(sid, "199 终端布局")
             assert ["".join(run[1] for run in row) for row in frame["lines"]] == LINES
-            for binary in sys.argv[1:] or ["native-ui/target/release/loom-ui"]:
+            for binary in sys.argv[1:] or ["native-ui/target/release/gladterm-ui"]:
                 with process(binary, path, str(sid), "--rich") as gui:
                     exercise(gui, binary, send)
             api.call(op="close", id=sid)

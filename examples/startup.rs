@@ -1,4 +1,4 @@
-//! A trusted PTY launcher. Compile once, then set LOOM_STARTUP_EXEC to its absolute path.
+//! A trusted PTY launcher. Compile once, then set GLADTERM_STARTUP_EXEC to its absolute path.
 use std::{env, io, os::unix::process::CommandExt, process::Command};
 
 fn main() -> io::Result<()> {

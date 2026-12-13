@@ -63,7 +63,7 @@ def recordings():
 def daemon(engine, folder):
     path = folder / engine
     with subprocess.Popen(
-        [ROOT / "target/release/loomd", "--engine", engine, path],
+        [ROOT / "target/release/gladtermd", "--engine", engine, path],
         cwd=folder,
         env={**os.environ, "HOME": str(folder)},
     ) as proc:

@@ -46,9 +46,9 @@ def session(mux):
                 check=True,
                 **options,
             )
-        elif mux == "loomd":
+        elif mux == "gladtermd":
             cli = []
-            binary = Path(__file__).resolve().parents[2] / "target/release/loomd"
+            binary = Path(__file__).resolve().parents[2] / "target/release/gladtermd"
             server = sp.Popen([str(binary), sock], stdin=sp.DEVNULL, **options)
         else:
             conf = home / "config.lua"
@@ -71,7 +71,7 @@ def session(mux):
             if mux == "tmux":
                 call("send-keys", "-l", name)
                 call("send-keys", "C-j")
-            elif mux == "loomd":
+            elif mux == "gladtermd":
                 assert request(
                     sock, op="input", id=1, data=list((name + "\n").encode())
                 )["ok"]
@@ -82,7 +82,7 @@ def session(mux):
         def capture():
             if mux == "tmux":
                 return call("capture-pane", "-p").rstrip()
-            if mux == "loomd":
+            if mux == "gladtermd":
                 frame = request(sock, op="poll", id=1, after=0, wait=0)
                 return (
                     "\n".join(
@@ -94,7 +94,7 @@ def session(mux):
             return call("get-text", "--pane-id", "0").rstrip()
 
         try:
-            if mux == "loomd":
+            if mux == "gladtermd":
                 until(Path(sock).is_socket)
                 assert (
                     request(sock, op="spawn", cols=80, rows=24, argv=worker)["id"] == 1
@@ -184,7 +184,7 @@ def slow_client():
 
 
 if __name__ == "__main__":
-    for mux in ("tmux", "wezterm", "loomd"):
+    for mux in ("tmux", "wezterm", "gladtermd"):
         reattach(mux)
     truncated()
     slow_client()

@@ -6,7 +6,7 @@
 
 ## 在私有桌面复现
 
-适用于 Linux、Intel i915、Mesa 和可读写的 render node。以下命令从仓库根执行。需要仓库构建说明中的 loomd、loom-ui 发布版，系统 Python 3 和 NumPy，编译器、pkg-config、Wayland 客户端开发包、wayland-scanner、curl、Sway、Xwayland 和 Mesa 的 intel/lvp Vulkan ICD。GTK 对照另需 GTK3 与 PyGObject。截图加装 grim。只跑第二种合成器时还需 wlr-randr 和 wtype。
+适用于 Linux、Intel i915、Mesa 和可读写的 render node。以下命令从仓库根执行。需要仓库构建说明中的 gladtermd、gladterm-ui 发布版，系统 Python 3 和 NumPy，编译器、pkg-config、Wayland 客户端开发包、wayland-scanner、curl、Sway、Xwayland 和 Mesa 的 intel/lvp Vulkan ICD。GTK 对照另需 GTK3 与 PyGObject。截图加装 grim。只跑第二种合成器时还需 wlr-randr 和 wtype。
 
 ```sh
 research/display/build.sh
@@ -16,10 +16,10 @@ taskset -c 0,2,4,6 research/display/run.py wayland lvp
 taskset -c 0,2,4,6 research/display/run.py x11 intel
 taskset -c 0,2,4,6 research/display/run.py wayland gtk
 taskset -c 0,2,4,6 research/display/run.py wayland intel --windows
-taskset -c 0,2,4,6 research/display/run.py wayland intel --interact --screenshot /tmp/loom-reader.png
+taskset -c 0,2,4,6 research/display/run.py wayland intel --interact --screenshot /tmp/gladterm-reader.png
 ```
 
-[build.sh](build.sh) 取固定版本的公开 wlr 协议 XML，在 target/display 内生成 C 绑定和采集程序。无需改动 GUI。设备路径默认 /dev/dri/by-path/pci-0000:00:02.0-render，可用 `--render /dev/dri/renderD129` 指定合成器的 Intel 节点。运行时重新创建 HOME、XDG_RUNTIME_DIR 和环境变量，没有继承用户的显示、输入设备或会话总线。Sway 仅启用 headless 后端，使用真实 Intel GLES 渲染器。X11 实验走新建的 Xwayland。C 辅助程序只接收父进程已经连接到私有 Wayland 的文件描述符。每次退出销毁临时目录。脚本将结果逐行打印到标准输出。可用 `--mode reader --screenshot /tmp/loom-reader.png` 只跑增强文档并保存校准完成后的窗口。
+[build.sh](build.sh) 取固定版本的公开 wlr 协议 XML，在 target/display 内生成 C 绑定和采集程序。无需改动 GUI。设备路径默认 /dev/dri/by-path/pci-0000:00:02.0-render，可用 `--render /dev/dri/renderD129` 指定合成器的 Intel 节点。运行时重新创建 HOME、XDG_RUNTIME_DIR 和环境变量，没有继承用户的显示、输入设备或会话总线。Sway 仅启用 headless 后端，使用真实 Intel GLES 渲染器。X11 实验走新建的 Xwayland。C 辅助程序只接收父进程已经连接到私有 Wayland 的文件描述符。每次退出销毁临时目录。脚本将结果逐行打印到标准输出。可用 `--mode reader --screenshot /tmp/gladterm-reader.png` 只跑增强文档并保存校准完成后的窗口。
 
 这台 Ubuntu 26.04 主机没有预装 Sway。可选的无安装复现方式如下，已存在系统运行库时可以省略对应包。只把路径传给实验进程。
 
@@ -30,7 +30,7 @@ d=$(mktemp -d)
     apt-get download sway swaybg libwlroots-0.19 libliftoff0 libseat1 libxcb-errors0 grim wlr-randr
     for package in *.deb; do dpkg-deb -x "$package" .; done
 )
-LOOM_WLR="$d/usr" taskset -c 0,2,4,6 research/display/run.py wayland intel
+GLADTERM_WLR="$d/usr" taskset -c 0,2,4,6 research/display/run.py wayland intel
 ```
 
 第二种合成器用于验证协议差异。这里用包含 [自选 socket](https://github.com/labwc/labwc/pull/3788) 和 [切换工作区时发送 suspended](https://github.com/labwc/labwc/pull/3787) 的 [labwc 上游源码](https://github.com/labwc/labwc/blob/master/src/workspaces.c)，配合 wlroots 0.20.2。已发布的 0.20.3 在本机检查没有工作区挂起调用，不能直接代替本实验版本。使用常规 Meson 开发依赖和 wlroots-0.20 头文件，在 labwc 仓库内执行以下命令，之后将二进制绝对路径传给 run.py。
@@ -47,7 +47,7 @@ taskset -c 0,2,4,6 research/display/run.py wayland intel --mode reader \
   --labwc /absolute/path/to/labwc/build/labwc
 ```
 
-本机 labwc、开发包和运行库均在临时目录准备，未安装系统包。若自行解包，LOOM_WLR 所指前缀的 lib/x86_64-linux-gnu 需包含动态链接器需要的 wlroots 库。
+本机 labwc、开发包和运行库均在临时目录准备，未安装系统包。若自行解包，GLADTERM_WLR 所指前缀的 lib/x86_64-linux-gnu 需包含动态链接器需要的 wlroots 库。
 
 ## 测量边界
 
@@ -85,13 +85,13 @@ GTK 对照在 Sway 中切换工作区后，Reader 的 GUI 仍用 77.49% 单核�
 
 ## Wayland 交互
 
-发布版 loom-ui 在 Sway 上实际选择 Intel Iris Xe。用 `--interact` 启动同一个 100×40 PTY，私有指针点击文档中的首个 Copy，wl-paste 读回 `https://example.org`。F5 后看到不同 PID 的 worker。F6 后 worker 退出，向仍在运行的程序发 `set 273`，终端像素解码为 273。此处程序没有开启 bracketed paste，Reader 标为只读，点击复制仍可用。此操作没有验证实体键盘、输入法或设备重置。
+发布版 gladterm-ui 在 Sway 上实际选择 Intel Iris Xe。用 `--interact` 启动同一个 100×40 PTY，私有指针点击文档中的首个 Copy，wl-paste 读回 `https://example.org`。F5 后看到不同 PID 的 worker。F6 后 worker 退出，向仍在运行的程序发 `set 273`，终端像素解码为 273。此处程序没有开启 bracketed paste，Reader 标为只读，点击复制仍可用。此操作没有验证实体键盘、输入法或设备重置。
 
 ## 四个 Shell 的窗口边际成本
 
 正式测量选用含可变行高 List 的发布版，Sway 原生 Wayland，Intel GPU，940×866，默认 Alacritty 引擎，普通终端无插件。表中单位均为 KiB。
 
-| 同时驻留的 GUI | GUI 合计 PSS | 每窗口 i915 驻留 | 合成器 PSS | loomd PSS | Bash 合计 PSS |
+| 同时驻留的 GUI | GUI 合计 PSS | 每窗口 i915 驻留 | 合成器 PSS | gladtermd PSS | Bash 合计 PSS |
 |---|---:|---:|---:|---:|---:|
 | 1 | 90,801 | 75,632 | 52,537 | 2,962 | 3,034 |
 | 4 | 229,295 | 75,632 至 75,760 | 43,196 | 3,065 | 3,030 |
@@ -132,7 +132,7 @@ GTK 对照在 Sway 中切换工作区后，Reader 的 GUI 仍用 77.49% 单核�
 
 每段 4 秒，120 Hz。CPU 列为单核百分比。渲染列为 GUI 的 i915 渲染引擎忙碌毫秒，末两列为 KiB。
 
-| 环境与视图 | MHz | GUI | 插件 | loomd | CLI | 合成器 | 渲染 ms | GUI PSS | i915 驻留 |
+| 环境与视图 | MHz | GUI | 插件 | gladtermd | CLI | 合成器 | 渲染 ms | GUI PSS | i915 驻留 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Sway · Intel · 网格 | 800 | 13.00 | — | 4.75 | 2.25 | 2.25 | 60.25 | 91,783 | 75,632 |
 | Sway · Intel · Reader | 880 | 18.25 | 2.75 | 4.50 | 2.75 | 2.25 | 54.58 | 66,551 | 73,580 |
@@ -147,7 +147,7 @@ Xwayland 独立进程还用了单核 2.00% 和 45,505 KiB PSS。Reader 插件 PS
 
 仍为 120 Hz，CPU 列为单核百分比。绘制列为 4 秒内的渲染引擎毫秒，驻留为 KiB。六组均能恢复到第 480 帧。
 
-| 环境与视图 | MHz | GUI | 插件 | loomd | 渲染 ms | i915 驻留 | 恢复 ms |
+| 环境与视图 | MHz | GUI | 插件 | gladtermd | 渲染 ms | i915 驻留 | 恢复 ms |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Sway · Intel · 网格 | 823 | 2.50 | — | 4.25 | 0.00 | 75,632 | 21.31 |
 | Sway · Intel · Reader | 564 | 5.75 | 4.5 | 7.25 | 0.00 | 73,580 | 31.28 |

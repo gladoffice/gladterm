@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Exercise a private Ghostty loomd on Linux. See soak.md."""
+"""Exercise a private Ghostty gladtermd on Linux. See soak.md."""
 
 import argparse
 import ctypes
@@ -148,7 +148,7 @@ class Soak:
             reaped=self.reaped,
             keys=self.keys,
             completed=self.completed,
-            loom_tree_cpu_ms=cpu_ms(self.pid) + sum(map(cpu_ms, pids)),
+            gladterm_tree_cpu_ms=cpu_ms(self.pid) + sum(map(cpu_ms, pids)),
             driver_cpu_ms=round(process_time() * 1000),
             **metrics,
             **fields,
@@ -271,7 +271,7 @@ class Soak:
 def run(log, args):
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "sock"
-        binary = shutil.copy(TARGET / "release/loomd", tmp)
+        binary = shutil.copy(TARGET / "release/gladtermd", tmp)
         env = {
             "HOME": tmp,
             "PATH": "/usr/bin:/bin",
@@ -284,7 +284,7 @@ def run(log, args):
         libc = ctypes.CDLL(None)
 
         def die_with_driver():
-            # Linux PR_SET_PDEATHSIG. loomd handles SIGTERM and reaps PTY leaders.
+            # Linux PR_SET_PDEATHSIG. gladtermd handles SIGTERM and reaps PTY leaders.
             if libc.prctl(1, signal.SIGTERM, 0, 0, 0) or os.getppid() != parent:
                 os._exit(1)
 
@@ -308,7 +308,7 @@ def run(log, args):
                 utc=datetime.now(UTC).isoformat(timespec="seconds"),
             )
             os.unlink(binary)
-            wait_for(path.exists, "build a release loomd with --features ghostty")
+            wait_for(path.exists, "build a release gladtermd with --features ghostty")
             test.exercise(args.seconds, args.period)
         finally:
             daemon.terminate()

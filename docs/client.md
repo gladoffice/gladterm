@@ -4,11 +4,11 @@
 
 **判断**　把 Rust + GPUI 的客户端作为 Linux MVP 的主开发分支，保留 GTK 作为对照，暂不锁定产品框架。GPUI 已能在一个窗口里承载真实网格、跨行选择、列表、行内交互和本地编辑器。代价是自己负责输入法、命中测试和大量编辑行为，软件渲染也明显比 GTK 重。若目标机器主要依赖软件图形栈，应优先使用 GTK。不能承诺 GPUI 已达到日用终端的延迟、中文兼容和读屏要求。
 
-构建见 [native-ui](../native-ui/README.md)。相关功能都用和 GTK 相同的 `loomd`、Lens 和 Python 工作进程协议。下列验证从项目根运行，X11 交互另需 Xvfb、xauth、xdotool、xclip、Pillow、Vim 和 Mesa 软件 Vulkan。机器没有安装 Claude Code 时只跳过相关场景。选择 ghostty 需要先[构建双引擎版](vt.md)。
+构建见 [native-ui](../native-ui/README.md)。相关功能都用和 GTK 相同的 `gladtermd`、Lens 和 Python 工作进程协议。下列验证从项目根运行，X11 交互另需 Xvfb、xauth、xdotool、xclip、Pillow、Vim 和 Mesa 软件 Vulkan。机器没有安装 Claude Code 时只跳过相关场景。选择 ghostty 需要先[构建双引擎版](vt.md)。
 
 ```sh
 ./native-ui/build.sh
-LOOM_ENGINE=ghostty LOOM_CLAUDE="$(command -v claude)" \
+GLADTERM_ENGINE=ghostty GLADTERM_CLAUDE="$(command -v claude)" \
   native-ui/tests/run.sh native-ui/tests/flow.py
 native-ui/tests/run.sh native-ui/tests/grid.py
 native-ui/tests/run.sh native-ui/tests/editor.py
@@ -25,7 +25,7 @@ research/ime/native.sh --on-the-spot boundaries
 |---|---|
 | ![阅读视图](images/native-reader.png) | ![复核](images/native-review.png) |
 
-- [端到端用例](../native-ui/tests/flow.py)通过 `./loom` 进入会话，驱动系统键鼠，检查屏幕像素、系统剪贴板、另一条连接取得的终端帧及 Vim 保存到磁盘的真实文件。截图来自 Xvfb 的 Ghostty + GPUI 组合，使用独立 HOME。Claude 用例只按方向键，在焦点与实际选项不同的时刻切换，未登录或提交。上图的代码是应用自带示例。
+- [端到端用例](../native-ui/tests/flow.py)通过 `./gladterm` 进入会话，驱动系统键鼠，检查屏幕像素、系统剪贴板、另一条连接取得的终端帧及 Vim 保存到磁盘的真实文件。上方四张截图在更名后用 Alacritty + GPUI 和独立 HOME 重新拍摄，显示环境为 Xvfb。Claude 用例只按方向键，在焦点与实际选项不同的时刻切换，未登录或提交。上图的代码是应用自带示例。
 - Bash 中点链接后的 Copy，核对完整 URL。将 `/upper echo preview` 变换为本地文本，复核前原网格未被改写，确认后 Bash 显示草稿，未执行。关闭并重新连接同一个会话后，还能执行算术表达式。另一位控制者启动 Vim 时，Reader 让出界面，但在用户接管前拒绝按键。输入中文、组合音标并保存，退出后本地草稿仍在。
 - 单独验证插件抛异常、进程退出、超时后，误键不能发送给 shell。复核中暂停 GUI，让第二个控制者改写 Bash 命令行，再送出旧点击和 Return，未执行新命令。另在[网格用例](../native-ui/tests/grid.py)暂停后台，在输入命令尚未得到接受或拒绝时按 Return，也没有把该键泄漏给 PTY。这不等于任意 TUI 可以安全代点权限按钮。
 - 网格按 PTY 列号定位每个 run，非 ASCII 与组合字符单独塑形并按占用列裁剪。单行字符串的像素宽度不能用来推算终端列。鼠标在网格中对应格，在 Reader 中对应文档文字及控件。阅读时不向 PTY 发送鼠标和键盘，不按文档高度重置 PTY。回到原屏后按实际窗口处理 resize。用户切换视图不会启动另一个 shell。
@@ -46,7 +46,7 @@ research/ime/native.sh --on-the-spot boundaries
 | 切到另一工作区 | Sway 的 xdg-shell v5 下 Reader 的 GUI 和插件仍用单核约 5.75% 和 4.5%。labwc v6 两者都低于时钟采样粒度。两者恢复后都显示最终编号 480 | 合成器未必报告隐藏。应用应明确管理隐藏标签的订阅与资源。完全遮挡也不保证节流 |
 | 固定 4 个 Bash，单独 GUI 进程 1 → 4 → 1 | GUI 总 PSS 约 89 → 224 → 89 MiB。各进程 i915 驻留约 74 MiB，含共享分配，隐藏后仍有驻留 | 不要给每个会话一个常驻窗口进程。下个实验优先共享进程、设备与字体。不能把集显驻留和 PSS 相加 |
 
-以上是合成画面与设备计数，不包含键盘硬件、显示面板扫描或真实桌面应用竞争。[Wayland 实拍](images/native-wayland.png)显示两个独立的行内 Copy。真实 GPU 上另操作了复制、F5 换插件子进程、F6 返回同一 PTY 最新序号。首轮外部 X11 取消映射后 GTK 仍在刷新，改用底层 map-event 和 unmap-event 后，4 秒内 GUI 和插件均低于一个计时单位，重新映射可见第 480 帧。对真正不可见的标签，宿主仍需显式停订。
+以上是合成画面与设备计数，不包含键盘硬件、显示面板扫描或真实桌面应用竞争。[更名前的 Wayland 实拍](images/native-wayland.png)显示两个独立的行内 Copy。真实 GPU 上另操作了复制、F5 换插件子进程、F6 返回同一 PTY 最新序号。首轮外部 X11 取消映射后 GTK 仍在刷新，改用底层 map-event 和 unmap-event 后，4 秒内 GUI 和插件均低于一个计时单位，重新映射可见第 480 帧。对真正不可见的标签，宿主仍需显式停订。
 
 ## 中文输入和焦点是发行阻断项
 
@@ -76,9 +76,9 @@ Rust 服务和 Rust 客户端是两个独立构建，终端和文档的数据约
 [![后台断开后只保留最后画面和复制草稿](images/native-disconnected.png)](images/native-disconnected.png)
 
 ```sh
-LOOM_ENGINE=ghostty native-ui/tests/run.sh native-ui/tests/crash.py
+GLADTERM_ENGINE=ghostty native-ui/tests/run.sh native-ui/tests/crash.py
 ```
 
 [隔离的窗口实验](../native-ui/tests/crash.py)为这个测试自己的两个 Bash 启动专用后台，在 Reader 写入一个未发送的草稿，再强制结束后台。两个 Bash 都退出并由测试进程回收，Unix socket 文件仍在。测试在确认私有后台已经退出后，清理测试自己的路径，启动同地址的新后台和编号相同的新 Bash。旧窗口的 F6 与键入都没有进入新会话，仍能点击 Copy draft 取回原文。在新连接的窗口输入运算，得到 56。
 
-GPUI 后台连接关闭后进入单独的 Disconnected 状态，明确标示最后画面，不再启用 Reader、键鼠输入或发送草稿。恢复必须查看当前的 `./loom list` 并明确打开新窗口。关闭客户端时 PTY 可继续运行，但后台本身是单一故障点。当前 ID 仅在后台进程寿命内有效。若以后加入自动重连或远程共享，需要先区分后台世代、会话和终端控制权，不能凭编号恢复发送。
+GPUI 后台连接关闭后进入单独的 Disconnected 状态，明确标示最后画面，不再启用 Reader、键鼠输入或发送草稿。恢复必须查看当前的 `./gladterm list` 并明确打开新窗口。关闭客户端时 PTY 可继续运行，但后台本身是单一故障点。当前 ID 仅在后台进程寿命内有效。若以后加入自动重连或远程共享，需要先区分后台世代、会话和终端控制权，不能凭编号恢复发送。

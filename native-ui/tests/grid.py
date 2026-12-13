@@ -53,7 +53,7 @@ def exercise(conn, sid, gui, daemon):
 
     def aligned():
         if gui.poll() is not None:
-            raise RuntimeError(f"loom-ui exited with {gui.returncode}")
+            raise RuntimeError(f"gladterm-ui exited with {gui.returncode}")
         # A true-colour run begins at column six after wide and combining cells.
         pixels = Gdk.pixbuf_get_from_window(root, 20 + 5 * 9, 70, 5 * 9, 1)
         stride = pixels.get_n_channels()
@@ -147,15 +147,15 @@ def exercise(conn, sid, gui, daemon):
 
 def main():
     sock = Path.home() / "grid.sock"
-    engine = os.environ["LOOM_ENGINE"]
-    with sp.Popen(["target/release/loomd", "--engine", engine, sock]) as daemon:
+    engine = os.environ["GLADTERM_ENGINE"]
+    with sp.Popen(["target/release/gladtermd", "--engine", engine, sock]) as daemon:
         try:
             until(sock.exists)
             conn = Connection(str(sock))
             sid = conn.call(
                 "spawn", argv=[sys.executable, "-c", PROBE], cols=100, rows=40
             )["id"]
-            with sp.Popen(["native-ui/target/release/loom-ui", sock, str(sid)]) as gui:
+            with sp.Popen(["native-ui/target/release/gladterm-ui", sock, str(sid)]) as gui:
                 try:
                     exercise(conn, sid, gui, daemon)
                 finally:
@@ -166,6 +166,6 @@ def main():
 
 
 if __name__ == "__main__":
-    if os.getenv("LOOM_NATIVE_TEST") != "1":
+    if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise SystemExit("Run via native-ui/tests/run.sh in an isolated desktop")
     main()

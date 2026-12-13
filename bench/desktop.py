@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Compare the two unmodified Loom clients in a private Xvfb session."""
+"""Compare the two unmodified GladTerm clients in a private Xvfb session."""
 
 import ctypes as c
 import json
@@ -19,7 +19,7 @@ from gui import DURATION, HERE, ROOT, calibrate, cpu, measure, paint_control, pr
 
 CLIENTS = {
     "gtk": [sys.executable, "-m", "ui.app"],
-    "gpui": [ROOT / "native-ui/target/release/loom-ui"],
+    "gpui": [ROOT / "native-ui/target/release/gladterm-ui"],
 }
 
 
@@ -37,7 +37,7 @@ def until(check):
 
 @contextmanager
 def controls():
-    window = xdo("search", "--sync", "--onlyvisible", "--name", "Loom.*Session")
+    window = xdo("search", "--sync", "--onlyvisible", "--name", "GladTerm.*Session")
     xdo("windowmove", window, "0", "0", "windowfocus", window)
     x = c.CDLL("libX11.so.6")
     xt = c.CDLL("libXtst.so.6")
@@ -169,7 +169,7 @@ def exercise(name, sock, daemon, client):
         if (frame["cols"], frame["rows"]) != (100, 40):
             raise ValueError("Unexpected PTY geometry")
         sleep(0.6)
-        processes = {"loomd": daemon, "cli": info["pid"], "gui": gui}
+        processes = {"gladtermd": daemon, "cli": info["pid"], "gui": gui}
         if worker(gui):
             raise ValueError("Worker running before Reader")
         grid = calibrate(send)
@@ -205,7 +205,7 @@ def exercise(name, sock, daemon, client):
 def run(order):
     sock = Path.home() / "sock"
     for name in order:
-        with process(ROOT / "target/release/loomd", sock, cwd=Path.home()) as daemon:
+        with process(ROOT / "target/release/gladtermd", sock, cwd=Path.home()) as daemon:
             until(sock.exists)
             with closing(Client(sock)) as client:
                 exercise(name, sock, daemon, client)
@@ -241,7 +241,7 @@ if __name__ == "__main__":
                     "GDK_BACKEND": "x11",
                     "GIO_USE_VFS": "local",
                     "NO_AT_BRIDGE": "1",
-                    "LOOM_GPU": "1",
+                    "GLADTERM_GPU": "1",
                     "LP_NUM_THREADS": "3",
                     "VK_DRIVER_FILES": "/usr/share/vulkan/icd.d/lvp_icd.json",
                 },

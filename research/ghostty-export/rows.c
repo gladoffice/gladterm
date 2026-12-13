@@ -9,14 +9,14 @@ Vt *fixture(uint16_t cols, uint16_t rows, const uint8_t *bytes, size_t len) {
     for (int i = 0; i < 258; ++i) colors[i].r = i;
     Vt *vt;
     // The fixed corpus sends no queries or synchronized updates.
-    assert(loomvt_new(&vt, cols, rows, colors, NULL, NULL, NULL) == GHOSTTY_SUCCESS);
-    loomvt_write(vt, bytes, len);
+    assert(gladtermvt_new(&vt, cols, rows, colors, NULL, NULL, NULL) == GHOSTTY_SUCCESS);
+    gladtermvt_write(vt, bytes, len);
     return vt;
 }
 
 void begin(Vt *vt) {
     Meta m;
-    assert(loomvt_frame(vt, false, &m) == GHOSTTY_SUCCESS);
+    assert(gladtermvt_frame(vt, false, &m) == GHOSTTY_SUCCESS);
 }
 
 // A borrowed raw row can be much cheaper for ordinary ASCII. No reliance
@@ -51,7 +51,7 @@ void batch(Vt *vt, Cell *out, uint8_t *text, size_t cap, bool fast) {
     if (fast && cap >= vt->meta.cols && ascii_row(vt, out, text)) return;
     for (size_t i = 0; i < vt->meta.cols; i++) {
         Cell *c = &out[i];
-        assert(!loomvt_cell(vt, c));
+        assert(!gladtermvt_cell(vt, c));
         if (!c->width || !c->text.len) continue;
         // The real adapter reuses a single UTF-8 scratch buffer. Holding
         // a row across FFI requires independent storage for the text.

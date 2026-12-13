@@ -13,7 +13,7 @@ from flow import CLI, SOCKET, Connection, capture, click, editable, reader, wait
 @contextmanager
 def serve():
     with sp.Popen(
-        [*CLI, "serve", "--engine", os.environ["LOOM_ENGINE"]],
+        [*CLI, "serve", "--engine", os.environ["GLADTERM_ENGINE"]],
         env={
             "HOME": str(Path.home()),
             "PS1": "$ ",
@@ -109,6 +109,6 @@ def exercise():
 
 
 if __name__ == "__main__":
-    if os.getenv("LOOM_NATIVE_TEST") != "1":
+    if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run via native-ui/tests/run.sh with a private X display")
     exercise()

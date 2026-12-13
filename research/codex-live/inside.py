@@ -37,7 +37,7 @@ view_image = false
 [model_providers.local]
 name = "llama.cpp"
 base_url = "http://127.0.0.1:8080/v1"
-env_key = "LOOM_LOCAL_KEY"
+env_key = "GLADTERM_LOCAL_KEY"
 wire_api = "responses"
 request_max_retries = 0
 stream_max_retries = 0
@@ -51,7 +51,7 @@ def main():
     if not Path("/model.sock").is_socket():
         raise SystemExit("Use run.py to launch a fresh isolated session.")
     home = Path("/home/demo/.codex")
-    key = os.environ.pop("LOOM_LOCAL_KEY")
+    key = os.environ.pop("GLADTERM_LOCAL_KEY")
     config = CONFIG
     instructions = "You are a concise helpful assistant. Do not use any tools."
     if "--request" in sys.argv:
@@ -66,7 +66,7 @@ def main():
         (home / "hooks.json").write_text(json.dumps({"hooks": hooks}))
     (home / "config.toml").write_text(config)
     Path("/instructions").write_text(instructions + "\n")
-    Path("example.txt").write_text("Loom sample\n")
+    Path("example.txt").write_text("GladTerm sample\n")
     children = []
 
     def start(command, **kwargs):
@@ -83,7 +83,7 @@ def main():
             [BIN, "app-server", "--strict-config", "--listen", URL],
             stdin=sp.DEVNULL,
             stdout=sp.DEVNULL,
-            env=os.environ | {"LOOM_LOCAL_KEY": key},
+            env=os.environ | {"GLADTERM_LOCAL_KEY": key},
         )
         until = time.monotonic() + 10
         while True:

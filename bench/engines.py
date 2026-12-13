@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Compare two VT backends in one release build of loomd. See engines.md."""
+"""Compare two VT backends in one release build of gladtermd. See engines.md."""
 
 import argparse
 import os
@@ -245,7 +245,7 @@ def server(binary, engine, *, startup=None):
         path = home / "sock"
         env = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PS1": "bench> ", "HOME": tmp}
         if startup is not None:
-            env["LOOM_STARTUP_EXEC"] = startup
+            env["GLADTERM_STARTUP_EXEC"] = startup
         with subprocess.Popen([binary, "--engine", engine, path], cwd=tmp, env=env) as daemon:
             try:
                 deadline = now() + 5
@@ -379,7 +379,7 @@ def foreground(binary, engine, reverse):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--bin", type=Path, default=bench.HERE.parents[1] / "target/release/loomd")
+    parser.add_argument("--bin", type=Path, default=bench.HERE.parents[1] / "target/release/gladtermd")
     group = parser.add_mutually_exclusive_group()
     group.add_argument(
         "--paired", action="store_true", help="Short alternating batches on one core"

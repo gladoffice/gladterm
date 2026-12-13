@@ -191,7 +191,7 @@ impl View {
         let (events, receiver) = async_channel::bounded(1);
         let output = events.clone();
         thread::Builder::new()
-            .name("loom-input".into())
+            .name("gladterm-input".into())
             .spawn(move || {
                 while let Ok((request, completion)) = queue.recv_blocking() {
                     if queue.is_closed() {
@@ -231,7 +231,7 @@ impl View {
         let output = events.clone();
         let input = commands.clone();
         let reader = thread::Builder::new()
-            .name("loom-frames".into())
+            .name("gladterm-frames".into())
             .spawn(move || {
                 if let Err(e) = poll(&mut frames, id, &active, &output) {
                     input.close();

@@ -24,7 +24,7 @@ Ubuntu 26.04、Claude Code 2.1.346、Python 3.14.4、bubblewrap 0.11.1、socat 1
 
 ## 接入同一个终端进程
 
-每个 PTY 启动前，在权限 0700 的独立临时目录创建一个 AF_UNIX SOCK_STREAM 监听端，路径赋给该 CLI 子进程的 `LOOM_CLAUDE_SOCKET`。以绝对路径传入，只用英文字母、数字、斜杠、点、下划线和短横线。结束时关闭连接并清理目录。同一用户下的其他进程仍可能访问它，不能用这条通路判断身份或批准操作。仅供用户审阅并明确选择的查看器使用。
+每个 PTY 启动前，在权限 0700 的独立临时目录创建一个 AF_UNIX SOCK_STREAM 监听端，路径赋给该 CLI 子进程的 `GLADTERM_CLAUDE_SOCKET`。以绝对路径传入，只用英文字母、数字、斜杠、点、下划线和短横线。结束时关闭连接并清理目录。同一用户下的其他进程仍可能访问它，不能用这条通路判断身份或批准操作。仅供用户审阅并明确选择的查看器使用。
 
 - **交互模式**　给原版 CLI 增加 `--plugin-dir /绝对路径/research/claude-live/draft-bridge`。Mod 通过[官方子进程 API](https://github.com/anthropics/claude-code/blob/v2.1.346/mods/types/claude-code.d.ts#L5163-L5212) 打开一个 socat 子进程，向查看器建立持久双向连接。CLI、会话及权限决定仍由原进程管理。
 - **只观察事件**　经用户选择且[管理策略](https://code.claude.com/docs/en/plugins/mods/admin)允许时，单独运行 `python3 -I -B research/claude-live/settings.py`，将标准输出保存到该临时目录的 settings.json，给原版 CLI 增加 `--settings /绝对路径/settings.json`。每次事件由短命令新连一次并主动关闭。不能发送草稿命令。不要和上述 Mod 同时启用，两者会重复转发部分事件。

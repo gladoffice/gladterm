@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Measure a private loomd and its foreground/hidden PTYs on Linux. See daemon.md."""
+"""Measure a private gladtermd and its foreground/hidden PTYs on Linux. See daemon.md."""
 
 import argparse
 import contextlib
@@ -370,11 +370,11 @@ def exercise(path, daemon):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--bin", type=Path, default=HERE.parents[1] / "target/release/loomd")
+    parser.add_argument("--bin", type=Path, default=HERE.parents[1] / "target/release/gladtermd")
     parser.add_argument(
         "--jemalloc",
         action="store_true",
-        help="Use the x86-64 Ubuntu jemalloc package for loomd only",
+        help="Use the x86-64 Ubuntu jemalloc package for gladtermd only",
     )
     parser.add_argument(
         "scenario", choices=["main", "contention", "cycles"], nargs="?", default="main"
@@ -404,7 +404,7 @@ def main():
                 deadline = now() + 5
                 while not path.exists():
                     if daemon.poll() is not None or now() > deadline:
-                        raise RuntimeError("loomd did not start")
+                        raise RuntimeError("gladtermd did not start")
                     sleep(0.02)
                 report(
                     "env",

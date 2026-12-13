@@ -1,4 +1,4 @@
--- Lua arrays start at one. Loom Copy ranges count Unicode scalars from zero.
+-- Lua arrays start at one. GladTerm Copy ranges count Unicode scalars from zero.
 -- This small example recognizes one space-delimited HTTPS link per paragraph.
 function handle(event)
     if event.kind == "draft" then

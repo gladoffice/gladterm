@@ -55,12 +55,12 @@ static GhosttyTerminalScrollbar scrollbar(Vt *vt) {
     return bar;
 }
 
-size_t loomvt_offset(Vt *vt) {
+size_t gladtermvt_offset(Vt *vt) {
     GhosttyTerminalScrollbar bar = scrollbar(vt);
     return bar.total - bar.len - bar.offset;
 }
 
-void loomvt_scroll(Vt *vt, int32_t delta) {
+void gladtermvt_scroll(Vt *vt, int32_t delta) {
     GhosttyTerminalScrollbar bar = scrollbar(vt);
     int64_t history = bar.total - bar.len;
     int64_t offset = history - (int64_t)bar.offset;
@@ -80,7 +80,7 @@ static GhosttyResult capture(Vt *vt) {
     // Output can move a scrolled viewport past our logical limit just
     // before DECSET 2026 in the same read. Clamp before taking either
     // kind of snapshot. This adjusts the viewport without writing VT.
-    if (loomvt_offset(vt) > HISTORY) loomvt_scroll(vt, 0);
+    if (gladtermvt_offset(vt) > HISTORY) gladtermvt_scroll(vt, 0);
     TRY(ghostty_render_state_update(vt->state, vt->term));
     Meta *m = &vt->meta;
     // DECCOLM can change the grid without a host resize.
@@ -124,7 +124,7 @@ static void hold(GhosttyTerminal term, void *userdata, bool held) {
     vt->hold(vt->context, held);
 }
 
-void loomvt_free(Vt *vt) {
+void gladtermvt_free(Vt *vt) {
     ghostty_render_state_row_cells_free(vt->cells);
     ghostty_render_state_row_iterator_free(vt->rows);
     ghostty_render_state_free(vt->state);
@@ -133,7 +133,7 @@ void loomvt_free(Vt *vt) {
     free(vt);
 }
 
-GhosttyResult loomvt_resize(Vt *vt, uint16_t cols, uint16_t rows) {
+GhosttyResult gladtermvt_resize(Vt *vt, uint16_t cols, uint16_t rows) {
     return ghostty_terminal_resize(vt->term, cols, rows, 9, 19);
 }
 
@@ -158,10 +158,10 @@ static GhosttyResult init(Vt *vt, uint16_t cols, uint16_t rows, const GhosttyCol
     TRY(ghostty_terminal_set(t, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_LINES, &lines));
     uint64_t no_images = 0;
     TRY(ghostty_terminal_set(t, GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_STORAGE_LIMIT, &no_images));
-    return loomvt_resize(vt, cols, rows);
+    return gladtermvt_resize(vt, cols, rows);
 }
 
-GhosttyResult loomvt_new(Vt **out, uint16_t cols, uint16_t rows, const GhosttyColorRgb colors[258],
+GhosttyResult gladtermvt_new(Vt **out, uint16_t cols, uint16_t rows, const GhosttyColorRgb colors[258],
                          void *context, void (*write_pty)(void *, const uint8_t *, size_t),
                          void (*render_hold)(void *, bool)) {
     Vt *vt = calloc(1, sizeof(*vt));
@@ -170,21 +170,21 @@ GhosttyResult loomvt_new(Vt **out, uint16_t cols, uint16_t rows, const GhosttyCo
     vt->reply = write_pty;
     vt->hold = render_hold;
     GhosttyResult result = init(vt, cols, rows, colors);
-    if (result != GHOSTTY_SUCCESS) loomvt_free(vt);
+    if (result != GHOSTTY_SUCCESS) gladtermvt_free(vt);
     else *out = vt;
     return result;
 }
 
-void loomvt_write(Vt *vt, const uint8_t *bytes, size_t len) {
+void gladtermvt_write(Vt *vt, const uint8_t *bytes, size_t len) {
     ghostty_terminal_vt_write(vt->term, bytes, len);
 }
 
-void loomvt_flush(Vt *vt) {
+void gladtermvt_flush(Vt *vt) {
     GhosttyTerminalModeConfig sync = { .mode = GHOSTTY_MODE_SYNCHRONIZED_OUTPUT, .value = false };
     ghostty_terminal_set(vt->term, GHOSTTY_TERMINAL_OPT_MODE, &sync);
 }
 
-GhosttyResult loomvt_frame(Vt *vt, bool held, Meta *out) {
+GhosttyResult gladtermvt_frame(Vt *vt, bool held, Meta *out) {
     if (held) {
         TRY(vt->held_result);
     } else {
@@ -194,7 +194,7 @@ GhosttyResult loomvt_frame(Vt *vt, bool held, Meta *out) {
     return ghostty_render_state_get(vt->state, GHOSTTY_RENDER_STATE_DATA_ROW_ITERATOR, &vt->rows);
 }
 
-GhosttyResult loomvt_row(Vt *vt, bool *wrap) {
+GhosttyResult gladtermvt_row(Vt *vt, bool *wrap) {
     if (!ghostty_render_state_row_iterator_next(vt->rows)) return GHOSTTY_NO_VALUE;
     GhosttyRow row;
     TRY(ghostty_render_state_row_get(vt->rows, GHOSTTY_RENDER_STATE_ROW_DATA_RAW, &row));
@@ -202,7 +202,7 @@ GhosttyResult loomvt_row(Vt *vt, bool *wrap) {
     return ghostty_render_state_row_get(vt->rows, GHOSTTY_RENDER_STATE_ROW_DATA_CELLS, &vt->cells);
 }
 
-GhosttyResult loomvt_cell(Vt *vt, Cell *out) {
+GhosttyResult gladtermvt_cell(Vt *vt, Cell *out) {
     GhosttyRenderStateRowCells cells = vt->cells;
     if (!ghostty_render_state_row_cells_next(cells)) return GHOSTTY_NO_VALUE;
     GhosttyCell raw;

@@ -18,9 +18,9 @@ struct Glyph {
 unsafe extern "C" {
     fn fixture(cols: u16, rows: u16, bytes: *const u8, len: usize) -> Vt;
     fn begin(vt: Vt);
-    fn loomvt_free(vt: Vt);
-    fn loomvt_row(vt: Vt, wrap: *mut bool) -> i32;
-    fn loomvt_cell(vt: Vt, cell: *mut Glyph) -> i32;
+    fn gladtermvt_free(vt: Vt);
+    fn gladtermvt_row(vt: Vt, wrap: *mut bool) -> i32;
+    fn gladtermvt_cell(vt: Vt, cell: *mut Glyph) -> i32;
     fn batch(vt: Vt, out: *mut Glyph, text: *mut u8, cap: usize, fast: bool);
 }
 
@@ -33,7 +33,7 @@ fn collect(vt: Vt, mode: usize, dst: &mut Vec<u8>) {
     unsafe { begin(vt) };
     for _ in 0..ROWS {
         let mut wrap = false;
-        assert_eq!(unsafe { loomvt_row(vt, &mut wrap) }, 0);
+        assert_eq!(unsafe { gladtermvt_row(vt, &mut wrap) }, 0);
         dst.push(wrap as u8);
         if mode > 0 {
             unsafe {
@@ -48,7 +48,7 @@ fn collect(vt: Vt, mode: usize, dst: &mut Vec<u8>) {
         }
         for g in &mut glyphs {
             if mode == 0 {
-                assert_eq!(unsafe { loomvt_cell(vt, g) }, 0);
+                assert_eq!(unsafe { gladtermvt_cell(vt, g) }, 0);
             }
             dst.push(g.width);
             if g.width == 0 {
@@ -101,7 +101,7 @@ fn main() {
                 }
             }
         }
-        unsafe { loomvt_free(vt) }
+        unsafe { gladtermvt_free(vt) }
         for (case, mut values) in CASES.into_iter().zip(timings) {
             values.sort_by(f64::total_cmp);
             println!(

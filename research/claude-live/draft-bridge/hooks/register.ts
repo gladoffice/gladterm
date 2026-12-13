@@ -14,7 +14,7 @@ async function send($: EngineInterface, data: object) {
 function disconnect($: EngineInterface) {
   if (!link) return
   link = undefined
-  $.ui.status("Loom disconnected. Check the original draft before editing.")
+  $.ui.status("GladTerm disconnected. Check the original draft before editing.")
 }
 
 async function listen($: EngineInterface, token: Child) {
@@ -46,7 +46,7 @@ async function listen($: EngineInterface, token: Child) {
 
 export function register(on: On) {
   on("classic.SessionStart", async ($, e, next) => {
-    const path = await $.env.get("LOOM_CLAUDE_SOCKET")
+    const path = await $.env.get("GLADTERM_CLAUDE_SOCKET")
     // socat parses options in its address. Accept only simple absolute Unix paths.
     if (!link && path && /^\/[a-zA-Z0-9._/-]+$/.test(path)) {
       const { token } = await $.process.open({ argv: ["/usr/bin/socat", "-", "UNIX-CONNECT:" + path] })

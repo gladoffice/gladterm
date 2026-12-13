@@ -4,7 +4,7 @@
 
 ![脚本实拍，终端回显 xy你好，底部本地草稿 ab你好 后有尚未选词的下划线拼音及候选窗](native-inline.png)
 
-图中使用 Fcitx5 XIM 的 `UseOnTheSpot=True`。输入法将合成中的文本告知控件，GPUI 负责绘制下划线。空格选词后才进入草稿。上方的 URL 与 Copy 来自运行中的 Lens 插件。
+本页两张截图保留了更名前的界面。上图使用 Fcitx5 XIM 的 `UseOnTheSpot=True`。输入法将合成中的文本告知控件，GPUI 负责绘制下划线。空格选词后才进入草稿。上方的 URL 与 Copy 来自运行中的 Lens 插件。
 
 ![默认 XIM，候选窗位于草稿的插入点下方，拼音只存在于输入法弹窗](native-rime.png)
 
@@ -22,7 +22,7 @@
 
 ## 复现
 
-在仓库根目录构建 `target/release/loomd` 和 `native-ui/target/release/loom-ui`。安装[原实验依赖](README.md)、支持 XCB 的 `python3-pil`、`xclip`、`x11-utils` 及 Mesa 的 Vulkan 软件实现。使用 [native.sh](native.sh) 启动，所有场景都创建私有 HOME、Xvfb、D-Bus、Fcitx5 和全新的朙月拼音词库。脚本只通过 XTest 输入拉丁字母和控制键。可用 `taskset -c 14` 等限制到本机空闲核。运行期间不需要登录桌面。
+在仓库根目录构建 `target/release/gladtermd` 和 `native-ui/target/release/gladterm-ui`。安装[原实验依赖](README.md)、支持 XCB 的 `python3-pil`、`xclip`、`x11-utils` 及 Mesa 的 Vulkan 软件实现。使用 [native.sh](native.sh) 启动，所有场景都创建私有 HOME、Xvfb、D-Bus、Fcitx5 和全新的朙月拼音词库。脚本只通过 XTest 输入拉丁字母和控制键。可用 `taskset -c 14` 等限制到本机空闲核。运行期间不需要登录桌面。
 
 ```sh
 research/ime/native.sh flow --screenshot /tmp/grid-to-draft.png
@@ -112,7 +112,7 @@ Fcitx5 的 [XIM 默认配置](https://github.com/fcitx/fcitx5/blob/5.1.19/src/fr
 
 ## 平台层重置能否消除隐藏候选
 
-**第六阶段的独立对照**　[构建脚本](build-reset.sh)在 native-ui/target 复制本机缓存的 Apache-2.0 版 gpui_platform_linux 0.3.0，仅在这份副本中插入两处探针，构建单独的 loom-xim-probe。不改原软件包、主二进制、用户输入法设置或 CLI。实验依赖上文的环境、仓库内 Rust 工具链和已完成的原生构建。
+**第六阶段的独立对照**　[构建脚本](build-reset.sh)在 native-ui/target 复制本机缓存的 Apache-2.0 版 gpui_platform_linux 0.3.0，仅在这份副本中插入两处探针，构建单独的 gladterm-xim-probe。不改原软件包、主二进制、用户输入法设置或 CLI。实验依赖上文的环境、仓库内 Rust 工具链和已完成的原生构建。
 
 ```sh
 research/ime/build-reset.sh

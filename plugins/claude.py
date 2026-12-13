@@ -11,7 +11,7 @@ def handle(event):
         {"style": "title", "text": "Claude Code"},
         {"style": "label", "text": "READ ONLY     /     F6 for input and permissions"},
     ]
-    with open(os.environ["LOOM_AGENT_EVENTS"], "rb") as stream:
+    with open(os.environ["GLADTERM_AGENT_EVENTS"], "rb") as stream:
         raw = stream.read(1024 * 1024 + 1)
     if len(raw) > 1024 * 1024:
         raise ValueError("Long conversation. Continue in Terminal.")

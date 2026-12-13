@@ -1,4 +1,4 @@
-//! Exercise the very same Screen implementations as loomd. A PTY can merge
+//! Exercise the very same Screen implementations as gladtermd. A PTY can merge
 //! writes, so this test forces the split points directly at Screen::advance.
 use crate::screen::{Engine, Frame, Size};
 use std::collections::VecDeque;

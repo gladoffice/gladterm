@@ -1,6 +1,6 @@
 # 从九段录制分歧定位到具体终端行为
 
-这里把第一阶段的[三引擎回放](../engines/README.md)换成两种真正接入 Loom 的后端。A 为 alacritty_terminal 0.26.0 与 vte 0.15.0，G 为 libghostty-vt 1.1.0。W 只指上次测过的 zeughaus-wezterm-term 0.1.0，本轮对它做源码归因，没有重编或外推到其他 WezTerm 版本。
+这里把第一阶段的[三引擎回放](../engines/README.md)换成两种真正接入 GladTerm 的后端。A 为 alacritty_terminal 0.26.0 与 vte 0.15.0，G 为 libghostty-vt 1.1.0。W 只指上次测过的 zeughaus-wezterm-term 0.1.0，本轮对它做源码归因，没有重编或外推到其他 WezTerm 版本。
 
 **实测结果**。接入真实 PTY 后，A 与 G 有 37/45 段最终可见文本和光标一致。文字分歧仍集中在第一阶段的八段，光标分歧只有三段。两段名字带 `saved_cursor` 的差异都能只改提示符中的下划线消除，两段 vttest 的文字差异都能只改起始列数消除。
 
@@ -21,7 +21,7 @@ ALACRITTY_REF="$(python3 -m research.replay.compare --path)" \
 xvfb-run -a python3 -m research.replay.compare --xterm
 ```
 
-- [compare.py](compare.py) 从 Cargo 锁定的 Alacritty 包找到 45 段共 956,209 字节录制。每段都开新会话，按 `size.json` 给定的列数和行数启动。[writer.py](writer.py) 关闭 PTY 回显、换行转换，直接写入原字节。程序正常退出后比较 `poll` 返回的完整帧，按行拼接文字并去尾空白，另列光标、模式集合、历史行数、软折行和原样 run 数组的差异。run 包含列起点、文字、前景、背景、样式与列宽，切段差异也会计入。隐藏光标只比较可见性。Loom 使用两个后端各自的会话配置和历史上限，没有按录制的 `config.json` 改宿主。回放不模拟原应用接收终端应答后作出的决定。
+- [compare.py](compare.py) 从 Cargo 锁定的 Alacritty 包找到 45 段共 956,209 字节录制。每段都开新会话，按 `size.json` 给定的列数和行数启动。[writer.py](writer.py) 关闭 PTY 回显、换行转换，直接写入原字节。程序正常退出后比较 `poll` 返回的完整帧，按行拼接文字并去尾空白，另列光标、模式集合、历史行数、软折行和原样 run 数组的差异。run 包含列起点、文字、前景、背景、样式与列宽，切段差异也会计入。隐藏光标只比较可见性。GladTerm 使用两个后端各自的会话配置和历史上限，没有按录制的 `config.json` 改宿主。回放不模拟原应用接收终端应答后作出的决定。
 - [chunks.rs](chunks.rs) 在主线测试进程中调用相同的 `Engine::open` 和 `Screen::advance`。用完整输入和每次 1、7、128、4096 字节五种方式，比较同一引擎的最终完整帧、逐页上滚到顶的所有可访问历史帧，以及设备回写队列的字节。跨 PTY 的写调用可能合并，此处才精确控制每次解析的字节数。结束时统一释放同步输出，不测中间绘制、定时器调度、应用回读或所有可能切法。
 - 缩小用例由真实 PTY 程序请求光标报告（CPR），读回 `CSI 行;列 R`，并用 `TIOCGWINSZ` 读取程序所见列数。切列实验等 250 ms 后另发 `CSI 999 G` 再取 CPR，借右边界测量解析器实际宽度。脚本的列数探针因此会改变最终光标。xterm 对照使用 407 版、Xvfb 及 Media Copy 导出文字，独立复核了 15 个短例和四段原录制。打印输出不等于字形像素，xterm 的行为也不是所有终端的统一标准。只给一条固定切列短例开启 `allowWindowOps`，不应把它套用到不可信输出。
 
@@ -52,7 +52,7 @@ xvfb-run -a python3 -m research.replay.compare --xterm
 
 ### 切列后的三种尺寸
 
-**实测**。从 105 列开始，给同一个短程序发送 `CSI ?40 h`、`CSI ?3 h`、`Z`。再请求光标到最右，并读回设备报告。下表后两行 xterm 未使用 Loom 的帧协议。
+**实测**。从 105 列开始，给同一个短程序发送 `CSI ?40 h`、`CSI ?3 h`、`Z`。再请求光标到最右，并读回设备报告。下表后两行 xterm 未使用 GladTerm 的帧协议。
 
 | 宿主 | 程序读到的 PTY 列数 | 右边界 CPR 的列 | 导出网格列数 |
 |---|---:|---:|---:|

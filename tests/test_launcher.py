@@ -1,4 +1,4 @@
-"""Run ./loom from an unrelated directory with a private runtime directory."""
+"""Run ./gladterm from an unrelated directory with a private runtime directory."""
 
 import os
 import subprocess as sp
@@ -23,9 +23,9 @@ class LauncherTests(unittest.TestCase):
             "XDG_RUNTIME_DIR": str(self.home),
             "PATH": "/usr/bin:/bin",
         }
-        self.socket = self.home / f"loom-{os.getuid()}/control"
+        self.socket = self.home / f"gladterm-{os.getuid()}/control"
         daemon = sp.Popen(
-            [ROOT / "loom", "serve", "--engine", os.getenv("LOOM_ENGINE", "alacritty")],
+            [ROOT / "gladterm", "serve", "--engine", os.getenv("GLADTERM_ENGINE", "alacritty")],
             cwd=self.home,
             env=self.env,
         )
@@ -34,12 +34,12 @@ class LauncherTests(unittest.TestCase):
         deadline = time.monotonic() + 4
         while not self.socket.is_socket():
             self.assertIsNone(daemon.poll())
-            self.assertLess(time.monotonic(), deadline, "loomd startup")
+            self.assertLess(time.monotonic(), deadline, "gladtermd startup")
             time.sleep(0.01)
 
     def cli(self, *args, check=True):
         return sp.run(
-            [ROOT / "loom", *args],
+            [ROOT / "gladterm", *args],
             env=self.env,
             cwd=self.home,
             timeout=5,
@@ -126,7 +126,7 @@ class LauncherTests(unittest.TestCase):
         with closing(Connection(str(self.socket))) as control:
             for flags, result in [((), 42), (("--ui", "gtk"), 56)]:
                 with sp.Popen(
-                    [ROOT / "loom", "attach", sid, *flags], env=env, cwd=self.home
+                    [ROOT / "gladterm", "attach", sid, *flags], env=env, cwd=self.home
                 ) as gui:
                     try:
                         wid = x(
@@ -134,7 +134,7 @@ class LauncherTests(unittest.TestCase):
                         ).splitlines()[0]
                         if not flags:
                             self.assertEqual(
-                                Path(f"/proc/{gui.pid}/exe").resolve().name, "loom-ui"
+                                Path(f"/proc/{gui.pid}/exe").resolve().name, "gladterm-ui"
                             )
                         x("windowmove", wid, "0", "0", "windowfocus", wid)
                         deadline = time.monotonic() + 8

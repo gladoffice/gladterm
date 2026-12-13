@@ -4,7 +4,7 @@
 
 ```sh
 ./native-ui/build.sh
-./loom open --ui gpui --rules plugins/guide.json -- bash --noprofile --norc -i
+./gladterm open --ui gpui --rules plugins/guide.json -- bash --noprofile --norc -i
 ```
 
 在终端运行 `cat tests/guide.txt` 后按 F6。两个 URL 来自 Lens。XTerm 段落背景、中文和希腊文两个按钮来自[独立规则](../plugins/guide.json)。下图还加载了下方第二份文件。

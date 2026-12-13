@@ -2,5 +2,5 @@
   "name": "draft-meter",
   "description": "Inspect draft length and caret position locally without storing prompt text.",
   "version": "0.1.0",
-  "author": { "name": "Terminal PoC" }
+  "author": { "name": "GladTerm" }
 }

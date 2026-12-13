@@ -6,7 +6,7 @@ import gi
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
-from gi.repository import Gdk, Gtk, Pango
+from gi.repository import Gdk, GLib, Gtk, Pango
 
 from .document import Document, logical_lines
 from .grid import Grid
@@ -33,7 +33,7 @@ def text_of(editor):
 
 class Window(Gtk.Window):
     def __init__(self, path, session, plugin, rich):
-        super().__init__(title=f"Loom · Session {session}")
+        super().__init__(title=f"GladTerm · Session {session}")
         self.set_default_size(964, 890)
         self.plugin = plugin
         self.frame = self.worker = self.pending = None
@@ -84,7 +84,7 @@ class Window(Gtk.Window):
         self.review.add(self.cancel)
         self.review.add(self.confirm)
         self.reviewing = None
-        bar.add(Gtk.Label(label="▰  LOOM", name="brand"))
+        bar.add(Gtk.Label(label="▰  GladTerm", name="brand"))
         bar.pack_start(
             Gtk.Label(label=f" /   PTY  {session:02}", name="tag", xalign=0),
             True,
@@ -426,6 +426,8 @@ class Window(Gtk.Window):
 
 
 def run(path, session, plugin, rich):
+    GLib.set_prgname("gladterm")
+    Gdk.set_program_class("gladterm")
     css = Gtk.CssProvider()
     css.load_from_path(str(Path(__file__).with_name("style.css")))
     Gtk.StyleContext.add_provider_for_screen(

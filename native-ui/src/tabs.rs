@@ -73,7 +73,7 @@ impl Tabs {
         self.pages.push((id, client));
         self.current = self.pages.len() - 1;
         self.scroll.scroll_to_item(self.current);
-        window.set_window_title(&format!("Loom · Session {id}"));
+        window.set_window_title(&format!("GladTerm · Session {id}"));
         cx.notify();
     }
 
@@ -93,7 +93,10 @@ impl Tabs {
         // A replacement service may now own the same socket path.
         if matches!(action, Action::Open) && matches!(source.read(cx).mode, Mode::Disconnected) {
             return source.update(cx, |page, cx| {
-                page.status("Disconnected. Check ./loom list and open a new window.", cx);
+                page.status(
+                    "Disconnected. Check ./gladterm list and open a new window.",
+                    cx,
+                );
             });
         }
         source.update(cx, |page, cx| page.hide(window, cx));
@@ -117,7 +120,7 @@ impl Tabs {
                                         return;
                                     }
                                     page.pause(
-                                        &format!("Cannot open tab. Check ./loom list. {e}"),
+                                        &format!("Cannot open tab. Check ./gladterm list. {e}"),
                                         window,
                                         cx,
                                     )
@@ -144,7 +147,7 @@ impl Tabs {
 
     fn show(&self, window: &mut Window, cx: &mut Context<Self>) {
         let (id, page) = &self.pages[self.current];
-        window.set_window_title(&format!("Loom · Session {id}"));
+        window.set_window_title(&format!("GladTerm · Session {id}"));
         self.scroll.scroll_to_item(self.current);
         page.update(cx, |page, cx| {
             page.active = true;
@@ -231,7 +234,7 @@ impl Client {
             let _ = this.update_in(cx, |client, window, cx| {
                 client.switch(Mode::Disconnected, window, cx);
                 client.status(
-                    "Last known screen. Check ./loom list and open a new window.",
+                    "Last known screen. Check ./gladterm list and open a new window.",
                     cx,
                 );
             });

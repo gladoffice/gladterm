@@ -72,14 +72,14 @@ def run(conn, mode):
 def main(home):
     from bench.daemon import Client
 
-    sock = Path(home) / "loom.sock"
+    sock = Path(home) / "gladterm.sock"
     env = {"HOME": home, "LANG": "C.UTF-8", "PATH": "/usr/bin:/bin"}
-    with subprocess.Popen(["target/release/loomd", sock], env=env) as daemon:
+    with subprocess.Popen(["target/release/gladtermd", sock], env=env) as daemon:
         try:
             deadline = time.monotonic() + 5
             while not sock.is_socket():
                 if daemon.poll() is not None or time.monotonic() >= deadline:
-                    raise RuntimeError("loomd startup failed")
+                    raise RuntimeError("gladtermd startup failed")
                 time.sleep(0.01)
             with closing(Client(sock)) as conn:
                 for mode in ("projection", "rewrite", "split"):

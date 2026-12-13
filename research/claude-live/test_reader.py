@@ -43,7 +43,7 @@ class Display(unittest.TestCase):
                 ["/bin/bash", "-c", command],
                 check=True,
                 timeout=3,
-                env={"LOOM_CLAUDE_SOCKET": str(sock)},
+                env={"GLADTERM_CLAUDE_SOCKET": str(sock)},
                 text=True,
                 input=json.dumps({"hook_event_name": name, **fields}),
             )
@@ -53,7 +53,7 @@ class Display(unittest.TestCase):
                 sleep(0.01)
 
         def show():
-            with patch.dict(os.environ, LOOM_AGENT_EVENTS=str(events)):
+            with patch.dict(os.environ, GLADTERM_AGENT_EVENTS=str(events)):
                 return handle({"kind": "screen", "lines": []})
 
         hook("SessionStart")

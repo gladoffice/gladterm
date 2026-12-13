@@ -47,7 +47,7 @@ def select():
 
 class Codex(flow.Flow):
     def test_local_turn(self):
-        os.environ["LOOM_AGENT_EVENTS"] = str(EVENTS)
+        os.environ["GLADTERM_AGENT_EVENTS"] = str(EVENTS)
         self.start(
             "taskset",
             "-c",

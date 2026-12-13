@@ -1,4 +1,4 @@
-"""XTest → Fcitx5/Rime → the real GPUI window → loomd → raw PTY."""
+"""XTest → Fcitx5/Rime → the real GPUI window → gladtermd → raw PTY."""
 
 import argparse
 import os
@@ -362,9 +362,9 @@ def check(client, path, case, screenshot):
     if case == "failure":
         plugin = Path.home() / "fail.py"
         plugin.write_text(FAIL_ON_OUTPUT)
-    app = ["native-ui/target/release/loom-ui"]
+    app = ["native-ui/target/release/gladterm-ui"]
     if case.startswith("reset"):
-        app = ["native-ui/target/release/loom-xim-probe"]
+        app = ["native-ui/target/release/gladterm-xim-probe"]
     if case.startswith("gtk"):
         app = ["/usr/bin/python3", "-c", GTK_APP]
         if case.startswith("gtk-xim-"):
@@ -376,11 +376,11 @@ def check(client, path, case, screenshot):
 
             def find_window():
                 if process.poll() is not None:
-                    raise RuntimeError(f"Loom exited with {process.returncode}")
+                    raise RuntimeError(f"GladTerm exited with {process.returncode}")
                 tree = run("xwininfo", "-root", "-tree")
-                return re.search(rf'(0x[0-9a-f]+) "Loom · Session {sid}"', tree)
+                return re.search(rf'(0x[0-9a-f]+) "GladTerm · Session {sid}"', tree)
 
-            win = until("Loom window", find_window, 30)[1]
+            win = until("GladTerm window", find_window, 30)[1]
             if not early:
                 # The X11 client can get focus before the XIM connection is
                 # ready. Separate that experiment from the composition tests.

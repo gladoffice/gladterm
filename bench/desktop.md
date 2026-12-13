@@ -2,13 +2,13 @@
 
 ## 复现
 
-先在仓库根目录按 [构建说明](../README.md) 生成 release 版 loomd 与 loom-ui。Linux 上还需系统 Python 的 GTK 3 和 NumPy、Xvfb、xauth、dbus-run-session、xdotool、libXtst、Mesa 的 lvp_icd.json。驱动自建私有 Xvfb、临时 HOME 与会话总线，默认各跑一次，参数可指定先后顺序。CPU 拓扑与本机不同时可换核或去掉 taskset。
+先在仓库根目录按 [构建说明](../README.md) 生成 release 版 gladtermd 与 gladterm-ui。Linux 上还需系统 Python 的 GTK 3 和 NumPy、Xvfb、xauth、dbus-run-session、xdotool、libXtst、Mesa 的 lvp_icd.json。驱动自建私有 Xvfb、临时 HOME 与会话总线，默认各跑一次，参数可指定先后顺序。CPU 拓扑与本机不同时可换核或去掉 taskset。
 
 ```bash
 taskset -c 0,2,4,6 /usr/bin/python3 bench/desktop.py gtk gpui gpui gtk
 ```
 
-[驱动](desktop.py) 对两个未插桩的客户端重复同一流程。每个客户端独享一次启动的默认引擎 loomd 和一个 100×40 PTY，屏幕为 1600×1100 Xvfb，GPUI 指定软件 Vulkan 和三个 llvmpipe 线程。两个客户端字号、留白和绘制方式有区别。这个对照反映整套客户端在软件图形环境中的实际成本，无法分离框架、语言、缓存策略和控件实现的贡献。
+[驱动](desktop.py) 对两个未插桩的客户端重复同一流程。每个客户端独享一次启动的默认引擎 gladtermd 和一个 100×40 PTY，屏幕为 1600×1100 Xvfb，GPUI 指定软件 Vulkan 和三个 llvmpipe 线程。两个客户端字号、留白和绘制方式有区别。这个对照反映整套客户端在软件图形环境中的实际成本，无法分离框架、语言、缓存策略和控件实现的贡献。
 
 1. 先启动交互式 Bash，校准空提示符与输入 x 后的两幅实际截图。交替注入 x 和 BackSpace 共 100 个 XTest 按键。每次先随机等待 0–35 ms 减少与刷新相位锁定，计时从发键前到左上 170×110 区域与期望图像完全一致，未命中则间隔 1 ms 继续。一次仅一个在途键，分位数取最近秩。
 2. 让 Bash 清屏并 exec [同一负载程序](gui.py)。同一个窗口先运行纯网格再运行 Reader。两条路径各测空闲、20 和 120 Hz，每段 4 s。根据九位字形编号统计实际可见的不同帧数与从 PTY 写前到像素读回的年龄。采样间隔约 3 ms，含中文、两条带复制按钮的链接和十条彩色进度。这里的按钮仅在 Reader 呈现。测量细节和分位定义见[第一阶段方法](gui.md)。
@@ -55,13 +55,13 @@ Bash 的两轮 p95 在此环境均为 GTK 更低。进入 Reader 的时间包括
 | GTK ② | reader | 20 | 79 | 45.11 / 114.19 | 127.17 | 24.09 | 47 | 34.0 |
 | GTK ② | reader | 120 | 131 | 42.56 / 72.33 | 94.28 | 18.32 | 66.5 | 34.0 |
 
-可见重绘时，四轮中 loomd 单核占用范围 0.75–7.75%，PTY 负载程序 0.25–4.25%。只有 Reader 启动插件，插件占 1–4% 单核，PSS 约 6.7–7.2 MiB。空闲时 GTK 窗口单核占用 0–0.25%，GPUI 0.5–1%，后台和插件都没跨过一个计时单位。GPUI ② 的采样间隔最大达 112 ms，已经足以漏掉多次更新，不能将可见数直接解释成实际提交的帧率。
+可见重绘时，四轮中 gladtermd 单核占用范围 0.75–7.75%，PTY 负载程序 0.25–4.25%。只有 Reader 启动插件，插件占 1–4% 单核，PSS 约 6.7–7.2 MiB。空闲时 GTK 窗口单核占用 0–0.25%，GPUI 0.5–1%，后台和插件都没跨过一个计时单位。GPUI ② 的采样间隔最大达 112 ms，已经足以漏掉多次更新，不能将可见数直接解释成实际提交的帧率。
 
 ### 隐藏与恢复
 
 此表中的 GTK 为修复窗口映射事件前的版本。每段均为 120 Hz 的 Reader，恢复时间测至第 480 帧在 X11 中重新可读。
 
-| 顺序 | 动作 | GUI 单核 % | 插件单核 % | loomd 单核 % | 恢复 ms |
+| 顺序 | 动作 | GUI 单核 % | 插件单核 % | gladtermd 单核 % | 恢复 ms |
 | --- | --- | ---: | ---: | ---: | ---: |
 | GTK ① | 遮挡 | 59.75 | 2.75 | 5 | 8.89 |
 | GTK ① | 取消映射 | 43.5 | 3.5 | 5.75 | 17.89 |
@@ -72,7 +72,7 @@ Bash 的两轮 p95 在此环境均为 GTK 更低。进入 Reader 的时间包括
 | GTK ② | 遮挡 | 75 | 3.5 | 6.5 | 34.32 |
 | GTK ② | 取消映射 | 56 | 4 | 7.25 | 40.56 |
 
-**反例与修正**　GTK 的 `map` 和 `unmap` 是控件信号。外部进程调用 XUnmapWindow 和 XMapWindow 时，记录到窗口仅收到 `unmap-event` 和 `map-event`。改接这两个事件后，在当前 GTK 客户端上单独运行上述两段隐藏负载。取消映射后 GUI 和插件都没有跨过一个计时单位，loomd 为 1.75%，恢复 69.17 ms。完全遮挡时 GUI 为 22.25%、插件为 1%，恢复 11.45 ms。另一次临时副本实验在关闭时遇到 gvfs 挂载点延迟释放，驱动现设置 `GIO_USE_VFS=local`，修正后实测用的是这个环境。
+**反例与修正**　GTK 的 `map` 和 `unmap` 是控件信号。外部进程调用 XUnmapWindow 和 XMapWindow 时，记录到窗口仅收到 `unmap-event` 和 `map-event`。改接这两个事件后，在当前 GTK 客户端上单独运行上述两段隐藏负载。取消映射后 GUI 和插件都没有跨过一个计时单位，gladtermd 为 1.75%，恢复 69.17 ms。完全遮挡时 GUI 为 22.25%、插件为 1%，恢复 11.45 ms。另一次临时副本实验在关闭时遇到 gvfs 挂载点延迟释放，驱动现设置 `GIO_USE_VFS=local`，修正后实测用的是这个环境。
 
 **为什么仍需显式管理可见性**　对独立窗口再用 `xwininfo -id ID -events`、`xwininfo -root -tree`、`xev -id ID -event visibility -event structure` 核对。两端都订阅了 VisibilityChange，另一窗口也确实完全盖住它们。两者都收到取消映射、映射和重现通知。但在仅遮挡与移除遮挡的步骤中，GTK 收到 FullyObscured 和 Unobscured，GPUI 没有收到这两个事件。GPUI 源码中存在检查充分遮挡的分支，仍可能根本没有事件可供它检查。这里尚未定位这个差异的根因，也没有测 Wayland 上的遮挡。建议由宿主主动暂停隐藏标签页的帧订阅，保留后台 PTY 解析。只依据失焦会错误冻结旁边可见的窗口。
 

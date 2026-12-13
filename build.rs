@@ -29,11 +29,11 @@ fn main() {
         .arg(&obj);
     assert!(cc.status().expect("cc").success());
     let mut ar = Command::new("ar");
-    ar.arg("crs").arg(out.join("libloomvt.a")).arg(obj);
+    ar.arg("crs").arg(out.join("libgladtermvt.a")).arg(obj);
     assert!(ar.status().expect("ar").success());
     println!("cargo:rustc-link-search=native={}", out.display());
     println!("cargo:rustc-link-search=native={}", lib.display());
-    println!("cargo:rustc-link-lib=static=loomvt");
+    println!("cargo:rustc-link-lib=static=gladtermvt");
     if archive.is_file() {
         println!("cargo:rustc-link-lib=static=ghostty-vt");
     } else {

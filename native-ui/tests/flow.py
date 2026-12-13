@@ -1,4 +1,4 @@
-"""Drive actual X11 actions through ./loom and compare with a second PTY observer."""
+"""Drive actual X11 actions through ./gladterm and compare with a second PTY observer."""
 
 import os
 import shutil
@@ -16,7 +16,7 @@ from ui.wire import Connection
 ROOT = Path.cwd()
 SOCKET = str(Path.home() / "control")
 PLUGIN = Path.home() / "local.py"
-CLI = [ROOT / "loom", "--socket", SOCKET]
+CLI = [ROOT / "gladterm", "--socket", SOCKET]
 
 
 def x(*args):
@@ -57,7 +57,7 @@ def review():
 
 
 def capture(name):
-    if os.getenv("LOOM_CAPTURE"):
+    if os.getenv("GLADTERM_CAPTURE"):
         sleep(0.2)
         screen().save(ROOT / "docs/images" / f"native-{name}.png")
 
@@ -65,12 +65,12 @@ def capture(name):
 class Flow(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        if os.getenv("LOOM_NATIVE_TEST") != "1":
+        if os.getenv("GLADTERM_NATIVE_TEST") != "1":
             raise RuntimeError("Run via native-ui/tests/run.sh in an isolated desktop")
         home = Path.home()
         shutil.copy(ROOT / "tests/guide.txt", home / "guide")
         cls.daemon = sp.Popen(
-            [*CLI, "serve", "--engine", os.environ["LOOM_ENGINE"]],
+            [*CLI, "serve", "--engine", os.environ["GLADTERM_ENGINE"]],
             cwd=home,
             env={
                 "HOME": str(home),
@@ -445,9 +445,9 @@ class Flow(unittest.TestCase):
                 b"private draft",
             )
 
-    @unittest.skipUnless(os.getenv("LOOM_CLAUDE"), "pass the installed executable")
+    @unittest.skipUnless(os.getenv("GLADTERM_CLAUDE"), "pass the installed executable")
     def test_claude_read_only_preview_preserves_theme_focus(self):
-        self.start(os.environ["LOOM_CLAUDE"])
+        self.start(os.environ["GLADTERM_CLAUDE"])
         wait(
             "theme picker",
             lambda: "Hello, Claude!" in self.raw() and "Auto" in self.raw(),

@@ -120,13 +120,13 @@ def exercise(pid):
     print("Refused multi-line paste without losing the draft")
 
 
-def run(binary="native-ui/target/release/loom-ui"):
+def run(binary="native-ui/target/release/gladterm-ui"):
     path = str(Path.home() / "editor.sock")
     with sp.Popen(
-        ["target/release/loomd", "--engine", os.environ["LOOM_ENGINE"], path]
+        ["target/release/gladtermd", "--engine", os.environ["GLADTERM_ENGINE"], path]
     ) as daemon:
         try:
-            wait_for("loomd socket", Path(path).is_socket)
+            wait_for("gladtermd socket", Path(path).is_socket)
             with closing(Connection(path)) as api:
                 sid = api.call(
                     "spawn",
@@ -161,6 +161,6 @@ def run(binary="native-ui/target/release/loom-ui"):
 
 
 if __name__ == "__main__":
-    if os.getenv("LOOM_NATIVE_TEST") != "1":
+    if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise SystemExit("Run via native-ui/tests/run.sh in an isolated desktop")
     run(*sys.argv[1:])

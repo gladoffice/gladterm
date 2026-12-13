@@ -79,7 +79,7 @@ def project(events):
 def handle(event):
     if event["kind"] != "screen":
         raise ValueError("Use Terminal to edit the prompt.")
-    with open(os.environ["LOOM_AGENT_EVENTS"], "rb") as stream:
+    with open(os.environ["GLADTERM_AGENT_EVENTS"], "rb") as stream:
         raw = stream.read(LIMIT + 1)
     if len(raw) > LIMIT:
         raise ValueError("Long conversation. Continue in Terminal.")

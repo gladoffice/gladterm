@@ -22,7 +22,7 @@ def exercise(api, app):
         return visible(api.call("poll", id=sid, after=0, wait=0))
 
     def title(sid):
-        return x("getwindowname", wid) == f"Loom · Session {sid}"
+        return x("getwindowname", wid) == f"GladTerm · Session {sid}"
 
     def selected(sid):
         wait(f"active tab {sid}", lambda: title(sid))
@@ -153,9 +153,9 @@ def exercise(api, app):
 
 
 def main():
-    if os.getenv("LOOM_NATIVE_TEST") != "1":
+    if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run via native-ui/tests/run.sh on a private display")
-    config = HOME / ".config/loom"
+    config = HOME / ".config/gladterm"
     config.mkdir(parents=True)
     (HOME / "guide").write_bytes(Path("tests/guide.txt").read_bytes())
     (config / "startup.lua").write_text("""
@@ -166,7 +166,7 @@ env.PS1 = "ready> "
 argv = {"/bin/bash", "--noprofile", "--norc", "-i"}
 """)
     with sp.Popen(
-        [*CLI, "serve", "--engine", os.environ["LOOM_ENGINE"]], cwd=HOME
+        [*CLI, "serve", "--engine", os.environ["GLADTERM_ENGINE"]], cwd=HOME
     ) as server:
         try:
             wait("private daemon", Path(SOCKET).is_socket)

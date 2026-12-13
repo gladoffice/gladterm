@@ -48,9 +48,9 @@ class WindowTests(unittest.TestCase):
         path = str(home / "socket")
         daemon = subprocess.Popen(
             [
-                ROOT / "target/release/loomd",
+                ROOT / "target/release/gladtermd",
                 "--engine",
-                os.getenv("LOOM_ENGINE", "alacritty"),
+                os.getenv("GLADTERM_ENGINE", "alacritty"),
                 path,
             ],
             cwd=home,
@@ -110,7 +110,7 @@ class WindowTests(unittest.TestCase):
         )
 
     def snapshot(self, name):
-        if os.getenv("LOOM_CAPTURE"):
+        if os.getenv("GLADTERM_CAPTURE"):
             self.x("mousemove", "1200", "920")
             clock = self.w.get_frame_clock()
             frame = clock.get_frame_counter()
@@ -244,10 +244,10 @@ os.write(1,b'\x1b[?1049lreceived '+data)
         self.until(lambda: "mainreceived a" in self.raw())
 
     @unittest.skipUnless(
-        os.environ.get("LOOM_CLAUDE"), "pass the installed Claude executable"
+        os.environ.get("GLADTERM_CLAUDE"), "pass the installed Claude executable"
     )
     def test_claude_theme_diff_tracks_pointer_without_confirming(self):
-        self.start(os.environ["LOOM_CLAUDE"])
+        self.start(os.environ["GLADTERM_CLAUDE"])
         self.until(lambda: "Hello, Claude!" in self.raw() and "Auto" in self.raw())
         self.x("key", "Down")
         self.until(

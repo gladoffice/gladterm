@@ -210,7 +210,7 @@ def exercise(mode, directory, daemon, client, send):
         sys.executable, "-m", "ui.app", directory / "sock", str(sid), *extra, cwd=ROOT
     ) as gui:
         sleep(2)
-        processes = {"loomd": daemon, "cli": info["pid"], "gui": gui}
+        processes = {"gladtermd": daemon, "cli": info["pid"], "gui": gui}
         if extra:
             children = Path(f"/proc/{gui}/task/{gui}/children").read_text().split()
             (processes["worker"],) = [
@@ -233,11 +233,11 @@ def run(directory):
     report("env", load=os.getloadavg(), std_frame_bytes=len(picture(1, 1)))
     for mode in ["controls"] if "--controls" in sys.argv else ["grid", "rich"]:
         sock = directory / "sock"
-        with process(ROOT / "target/release/loomd", sock, cwd=directory) as daemon:
+        with process(ROOT / "target/release/gladtermd", sock, cwd=directory) as daemon:
             deadline = now() + 4
             while not sock.exists():
                 if now() > deadline:
-                    raise TimeoutError("loomd startup")
+                    raise TimeoutError("gladtermd startup")
                 sleep(0.02)
             with closing(Client(sock)) as client, paint_control(directory) as send:
                 exercise(mode, directory, daemon, client, send)

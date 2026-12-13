@@ -19,7 +19,7 @@ class Connection:
         self.socket.sendall(json.dumps(dict(op=op, **args)).encode() + b"\n")
         line = self.reader.readline()
         if not line:
-            raise ConnectionError("Server disconnected. Check loomd and reconnect.")
+            raise ConnectionError("Server disconnected. Check gladtermd and reconnect.")
         response = json.loads(line)
         if "error" in response:
             raise ValueError(response["error"])

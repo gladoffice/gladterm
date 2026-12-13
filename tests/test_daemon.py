@@ -1,4 +1,4 @@
-"""Black-box Linux PTY tests. Build target/release/loomd before running."""
+"""Black-box Linux PTY tests. Build target/release/gladtermd before running."""
 
 import json
 import os
@@ -25,10 +25,10 @@ class DaemonTests(unittest.TestCase):
     def setUpClass(cls):
         home = tempfile.TemporaryDirectory()
         cls.addClassCleanup(home.cleanup)
-        cls.path = home.name + "/loom.sock"
-        binary = Path(__file__).resolve().parents[1] / "target/release/loomd"
+        cls.path = home.name + "/gladterm.sock"
+        binary = Path(__file__).resolve().parents[1] / "target/release/gladtermd"
         cls.server = subprocess.Popen(
-            [binary, "--engine", os.getenv("LOOM_ENGINE", "alacritty"), cls.path],
+            [binary, "--engine", os.getenv("GLADTERM_ENGINE", "alacritty"), cls.path],
             cwd=home.name,
             env={"HOME": home.name, "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"},
         )
@@ -37,7 +37,7 @@ class DaemonTests(unittest.TestCase):
         deadline = time.monotonic() + 5
         while not Path(cls.path).is_socket():
             if cls.server.poll() is not None or time.monotonic() > deadline:
-                raise RuntimeError("loomd did not start")
+                raise RuntimeError("gladtermd did not start")
             time.sleep(0.01)
 
     def connect(self):

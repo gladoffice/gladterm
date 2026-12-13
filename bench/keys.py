@@ -76,7 +76,7 @@ def measure(client):
                 "--sync",
                 "--onlyvisible",
                 "--name",
-                "Loom · Session",
+                "GladTerm · Session",
                 "windowfocus",
             ],
             check=True,
@@ -106,7 +106,7 @@ def measure(client):
 if __name__ == "__main__":
     if "--private" in sys.argv:
         with process(
-            ROOT / "target/release/loomd", Path.home() / "socket", cwd=Path.home()
+            ROOT / "target/release/gladtermd", Path.home() / "socket", cwd=Path.home()
         ):
             sleep(0.2)
             with closing(Client(Path.home() / "socket")) as client:

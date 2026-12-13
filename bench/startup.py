@@ -7,7 +7,7 @@ from time import monotonic, sleep
 from daemon import percentiles, report
 from engines import server
 
-BINARY = Path(__file__).resolve().parents[1] / "target/release/loomd"
+BINARY = Path(__file__).resolve().parents[1] / "target/release/gladtermd"
 SHELL = ["/bin/bash", "--noprofile", "--norc", "-i"]
 PYTHON = """
 import os, signal, sys
@@ -31,7 +31,7 @@ def measure(engine):
         server(BINARY, engine) as (base, _, home),
         server(BINARY, engine, startup=launcher) as (native, _, _),
     ):
-        script = home / ".config/loom/startup.lua"
+        script = home / ".config/gladterm/startup.lua"
         script.parent.mkdir(parents=True)
         comparison = script.with_suffix(".py")
         comparison.write_text('import os\nos.environ["PS1"] = "ready> "\n')

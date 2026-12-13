@@ -20,7 +20,7 @@ fn script() -> io::Result<Option<PathBuf>> {
     else {
         return Ok(None);
     };
-    let path = base.join("loom/startup.lua");
+    let path = base.join("gladterm/startup.lua");
     match path.metadata() {
         Ok(meta) if meta.is_file() => Ok(Some(path)),
         Ok(_) => Err(io::Error::other(format!(
@@ -33,11 +33,11 @@ fn script() -> io::Result<Option<PathBuf>> {
 }
 
 pub fn command(argv: &[String]) -> io::Result<Command> {
-    let disabled = env::var_os("LOOM_NO_STARTUP").is_some_and(|v| v == "1");
-    if !disabled && let Some(path) = env::var_os("LOOM_STARTUP_EXEC") {
+    let disabled = env::var_os("GLADTERM_NO_STARTUP").is_some_and(|v| v == "1");
+    if !disabled && let Some(path) = env::var_os("GLADTERM_STARTUP_EXEC") {
         if !Path::new(&path).is_absolute() {
             return Err(io::Error::other(
-                "Set LOOM_STARTUP_EXEC to an absolute path or unset it",
+                "Set GLADTERM_STARTUP_EXEC to an absolute path or unset it",
             ));
         }
         let mut cmd = Command::new(path);
@@ -66,7 +66,9 @@ pub fn run(path: &Path, argv: &[OsString]) -> ! {
         Err(error) => error,
     };
     eprintln!("Launch failed: {error}");
-    eprintln!("Check startup.lua and the command, or restart loomd with LOOM_NO_STARTUP=1.");
+    eprintln!(
+        "Check startup.lua and the command, or restart gladtermd with GLADTERM_NO_STARTUP=1."
+    );
     std::process::exit(1)
 }
 

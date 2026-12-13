@@ -60,7 +60,7 @@ function onEvent(method, p) {
 }
 
 ws.onopen = () => send(1, 'initialize', {
-    clientInfo: {name: 'loom-observer', title: 'Loom observer', version: '0.1.0'},
+    clientInfo: {name: 'gladterm-observer', title: 'GladTerm observer', version: '0.1.0'},
 });
 ws.onmessage = ({data}) => {
     const {method, id, result, error, params} = JSON.parse(data);

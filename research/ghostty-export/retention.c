@@ -40,11 +40,11 @@ static void sample(const char *phase) {
 
 static void check_visible(Vt *vt, uint16_t cols, uint16_t rows, uint8_t expected) {
     Meta m;
-    assert(!loomvt_frame(vt, false, &m));
+    assert(!gladtermvt_frame(vt, false, &m));
     assert(m.cols == cols && m.rows == rows);
     bool wrap;
     Cell c;
-    assert(!loomvt_row(vt, &wrap) && !loomvt_cell(vt, &c));
+    assert(!gladtermvt_row(vt, &wrap) && !gladtermvt_cell(vt, &c));
     assert(c.width == 1 && c.text.len == 1 && c.text.ptr[0] == expected);
 }
 
@@ -61,25 +61,25 @@ int main(int argc, char **argv) {
     size_t no_history = 0;
     for (size_t i = 0; i < COUNT; i++) {
         Vt *vt;
-        assert(!loomvt_new(&vt, 80, 24, colors, &held, NULL, on_hold));
+        assert(!gladtermvt_new(&vt, 80, 24, colors, &held, NULL, on_hold));
         assert(!ghostty_terminal_set(vt->term, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES, &no_history));
         terms[i] = vt;
-        loomvt_write(vt, (const uint8_t *)"s", 1);
+        gladtermvt_write(vt, (const uint8_t *)"s", 1);
         check_visible(vt, 80, 24, 's');
     }
     sample("small");
     for (size_t i = 0; i < COUNT; i++) {
         Vt *vt = terms[i];
-        assert(!loomvt_resize(vt, COLS, ROWS));
+        assert(!gladtermvt_resize(vt, COLS, ROWS));
         const uint8_t prefix[] = "\x1b[H\x1b[1;34m";
-        loomvt_write(vt, prefix, sizeof(prefix) - 1);
-        loomvt_write(vt, text, sizeof(text));
+        gladtermvt_write(vt, prefix, sizeof(prefix) - 1);
+        gladtermvt_write(vt, text, sizeof(text));
         if (visible) check_visible(vt, COLS, ROWS, 'x');
         if (synced) {
             const uint8_t start[] = "\x1b[?2026h", end[] = "\x1b[?2026l";
-            loomvt_write(vt, start, sizeof(start) - 1);
+            gladtermvt_write(vt, start, sizeof(start) - 1);
             assert(held && vt->held_result == GHOSTTY_SUCCESS);
-            loomvt_write(vt, end, sizeof(end) - 1);
+            gladtermvt_write(vt, end, sizeof(end) - 1);
             assert(!held);
         }
     }
@@ -87,9 +87,9 @@ int main(int argc, char **argv) {
     for (size_t i = 0; i < COUNT; i++) {
         Vt *vt = terms[i];
         const uint8_t clear[] = "\x1b[0m\x1b[2J\x1b[H";
-        loomvt_write(vt, clear, sizeof(clear) - 1);
-        assert(!loomvt_resize(vt, 80, 24));
-        loomvt_write(vt, (const uint8_t *)"z", 1);
+        gladtermvt_write(vt, clear, sizeof(clear) - 1);
+        assert(!gladtermvt_resize(vt, 80, 24));
+        gladtermvt_write(vt, (const uint8_t *)"z", 1);
         check_visible(vt, 80, 24, 'z');
     }
     sample("small again");
@@ -105,7 +105,7 @@ int main(int argc, char **argv) {
     malloc_trim(0);
     sample("trim after reset");
     for (size_t i = 0; i < COUNT; i++) {
-        loomvt_free(terms[i]);
+        gladtermvt_free(terms[i]);
         terms[i] = NULL;
     }
     sample("closed");

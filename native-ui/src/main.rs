@@ -634,7 +634,8 @@ impl Render for Client {
 }
 
 fn main() -> Result<()> {
-    let usage = "Usage: loom-ui SOCKET ID [--plugin FILE] [--rich] [--observe] [--rules FILE]...";
+    let usage =
+        "Usage: gladterm-ui SOCKET ID [--plugin FILE] [--rich] [--observe] [--rules FILE]...";
     let mut args = std::env::args().skip(1);
     let path = args.next().context(usage)?;
     let id = args.next().context(usage)?.parse::<u64>().context(usage)?;
@@ -657,12 +658,13 @@ fn main() -> Result<()> {
         cx.on_window_closed(|cx, _| cx.quit()).detach();
         cx.open_window(
             WindowOptions {
+                app_id: Some("gladterm".into()),
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size(px(540.), px(360.))),
                 ..Default::default()
             },
             move |window, cx| {
-                if std::env::var_os("LOOM_GPU").is_some() {
+                if std::env::var_os("GLADTERM_GPU").is_some() {
                     window.on_next_frame(|w, _| eprintln!("GPU {:?}", w.gpu_specs()));
                 }
                 cx.new(|cx| {

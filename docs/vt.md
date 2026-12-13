@@ -1,6 +1,6 @@
 # 第二阶段 · 在真实会话中选择终端引擎
 
-**建议**　面向 30–50 个日常会话的 MVP，优先把 libghostty-vt 1.1 系列推进到受控试用。当前 PoC 的默认构建仍用 Alacritty。它的空白会话更轻，只需 Rust 工具链，能作为另一套行为和性能的对照。双引擎版可用 `./loom serve --engine ghostty`。引擎随服务启动确定，运行中的会话不做状态迁移。
+**建议**　面向 30–50 个日常会话的 MVP，优先把 libghostty-vt 1.1 系列推进到受控试用。当前 PoC 的默认构建仍用 Alacritty。它的空白会话更轻，只需 Rust 工具链，能作为另一套行为和性能的对照。双引擎版可用 `./gladterm serve --engine ghostty`。引擎随服务启动确定，运行中的会话不做状态迁移。
 
 **决定因素**　两者都能承载目前的 Bash、Vim、Claude 主题选择、输入复核和故障恢复流程。真实会话反复滚屏后的内存、CJK 占位和终端控制序列差异对本产品比纯字节吞吐更重要。Ghostty 在前两项有优势。引擎仍有无法用统一帧抹平的差异，特别是程序主动切列。暂不作跨平台发版承诺。
 
@@ -15,9 +15,9 @@ cargo test --locked --release --features ghostty
 ALACRITTY_REF="$(python3 -m research.replay.compare --path)" \
   cargo test --locked --release --features ghostty chunks:: -- --ignored
 python3 -m research.replay.compare
-LOOM_CLAUDE="$(command -v claude)" LOOM_ENGINE=alacritty tests/run.sh
-LOOM_CLAUDE="$(command -v claude)" LOOM_ENGINE=ghostty tests/run.sh
-./loom serve --engine ghostty
+GLADTERM_CLAUDE="$(command -v claude)" GLADTERM_ENGINE=alacritty tests/run.sh
+GLADTERM_CLAUDE="$(command -v claude)" GLADTERM_ENGINE=ghostty tests/run.sh
+./gladterm serve --engine ghostty
 ```
 
 [源码构建](../scripts/build-ghostty.sh)链接静态库。[另一路](../scripts/fetch-ghostty-arch.sh)在当前系统额外实测了同版 Arch 动态库，运行脚本后在上述 cargo 命令前设置 `GHOSTTY_VT_DIR="$PWD/target/vt/arch/usr"`。这一模式写入本机绝对库目录，只适合本地实验。不能把不同打包配置的时间直接相比。默认 `cargo build --release --locked` 无需 Zig 或外部 C 库，也不会自动下载研究依赖。
@@ -67,8 +67,8 @@ Ghostty 保留 2,000 行、10,000,000 字节物理目标，最多让客户端回
 
 ```sh
 cargo build --locked --release --features ghostty
-LOOM_ENGINE=alacritty /usr/bin/python3 -m unittest -v tests.test_daemon
-LOOM_ENGINE=ghostty /usr/bin/python3 -m unittest -v tests.test_daemon
+GLADTERM_ENGINE=alacritty /usr/bin/python3 -m unittest -v tests.test_daemon
+GLADTERM_ENGINE=ghostty /usr/bin/python3 -m unittest -v tests.test_daemon
 ```
 
 [后台黑盒测试](../tests/test_daemon.py)每引擎 20 项通过。新增的 4 项分别检查重定向后文件写完、显式关闭能回收、长行拒绝后的真实文件和 raw 长输入的真实文件。

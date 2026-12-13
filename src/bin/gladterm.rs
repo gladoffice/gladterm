@@ -10,7 +10,7 @@ use std::{
     time::Duration,
 };
 
-const HELP: &str = "Usage: loom [--socket PATH] COMMAND
+const HELP: &str = "Usage: gladterm [--socket PATH] COMMAND
   serve [--engine alacritty|ghostty]
   list
   close ID
@@ -25,7 +25,7 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 fn call(socket: &Path, request: Value) -> Result<Value> {
     let mut stream = UnixStream::connect(socket).map_err(|e| {
         format!(
-            "Cannot connect to {} ({e}). Check ./loom serve and the socket path.",
+            "Cannot connect to {} ({e}). Check ./gladterm serve and the socket path.",
             socket.display()
         )
     })?;
@@ -38,7 +38,7 @@ fn call(socket: &Path, request: Value) -> Result<Value> {
     bytes.clear();
     BufReader::new(stream).read_until(b'\n', &mut bytes)?;
     if !bytes.ends_with(b"\n") {
-        return Err("Daemon disconnected. Check ./loom list before retrying.".into());
+        return Err("Daemon disconnected. Check ./gladterm list before retrying.".into());
     }
     let response: Value = serde_json::from_slice(&bytes)?;
     if let Some(reason) = response["error"].as_str() {
@@ -49,7 +49,7 @@ fn call(socket: &Path, request: Value) -> Result<Value> {
 
 fn session_id(s: &str) -> Result<u64> {
     Ok(s.parse()
-        .map_err(|_| "Expected a numeric session ID. Use ./loom list.")?)
+        .map_err(|_| "Expected a numeric session ID. Use ./gladterm list.")?)
 }
 
 fn window(root: &Path, socket: &Path, open: bool, mut args: &[String]) -> Result<()> {
@@ -110,7 +110,7 @@ fn window(root: &Path, socket: &Path, open: bool, mut args: &[String]) -> Result
         io::stdout().flush()?;
         id
     } else {
-        id.ok_or("Specify a session ID. Use ./loom list.")?
+        id.ok_or("Specify a session ID. Use ./gladterm list.")?
     };
     let mut cmd = if ui == "gtk" {
         // Only the trusted source tree may provide ui.app, even from a project
@@ -119,7 +119,7 @@ fn window(root: &Path, socket: &Path, open: bool, mut args: &[String]) -> Result
         cmd.current_dir(root).args(["-EsB", "-m", "ui.app"]);
         cmd
     } else {
-        Command::new(root.join("native-ui/target/release/loom-ui"))
+        Command::new(root.join("native-ui/target/release/gladterm-ui"))
     };
     cmd.arg(socket).arg(id.to_string()).args(native);
     if rich {
@@ -129,10 +129,10 @@ fn window(root: &Path, socket: &Path, open: bool, mut args: &[String]) -> Result
         cmd.arg("--plugin").arg(absolute(plugin)?);
     }
     let err = cmd.exec();
-    Err(
-        format!("Cannot start {ui} ({err}). Check the client build and run ./loom attach {id}.")
-            .into(),
+    Err(format!(
+        "Cannot start {ui} ({err}). Check the client build and run ./gladterm attach {id}."
     )
+    .into())
 }
 
 fn run(args: &[String]) -> Result<()> {
@@ -141,7 +141,7 @@ fn run(args: &[String]) -> Result<()> {
     let runtime = env::var_os("XDG_RUNTIME_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/tmp"))
-        .join(format!("loom-{}", getuid().as_raw()));
+        .join(format!("gladterm-{}", getuid().as_raw()));
     let default = runtime.join("control");
     let (socket, args) = match args {
         [flag, path, rest @ ..] if flag == "--socket" => (absolute(path)?, rest),
@@ -167,7 +167,7 @@ fn run(args: &[String]) -> Result<()> {
                     .recursive(true)
                     .create(runtime)?;
             }
-            Err(Command::new(bin.join("loomd"))
+            Err(Command::new(bin.join("gladtermd"))
                 .args(["--engine", engine])
                 .arg(socket)
                 .exec()
@@ -201,7 +201,7 @@ fn run(args: &[String]) -> Result<()> {
             let root = bin
                 .ancestors()
                 .nth(2)
-                .ok_or("Run ./loom from the project tree.")?;
+                .ok_or("Run ./gladterm from the project tree.")?;
             window(root, &socket, action == "open", rest)
         }
         ("-h" | "--help", []) => {
@@ -216,7 +216,7 @@ fn main() -> ExitCode {
     let args: std::result::Result<Vec<_>, _> =
         env::args_os().skip(1).map(|s| s.into_string()).collect();
     let result = args
-        .map_err(|_| "Loom expects UTF-8 arguments.".into())
+        .map_err(|_| "GladTerm expects UTF-8 arguments.".into())
         .and_then(|args| run(&args));
     match result {
         Ok(()) => ExitCode::SUCCESS,

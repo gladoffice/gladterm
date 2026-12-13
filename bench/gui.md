@@ -2,7 +2,7 @@
 
 ## 复现
 
-在 Linux 仓库根目录运行。需要 GTK 客户端依赖、系统 Python 的 NumPy、Xvfb 和 xauth。脚本自行启动独立 Xvfb 和临时 HOME，强制 GDK 使用 X11，每组新建私有 `loomd` 和 PTY，结束后关闭。CPU 12–15 是测试机的四颗能效核，其他机器按实际拓扑调整或去掉绑核。
+在 Linux 仓库根目录运行。需要 GTK 客户端依赖、系统 Python 的 NumPy、Xvfb 和 xauth。脚本自行启动独立 Xvfb 和临时 HOME，强制 GDK 使用 X11，每组新建私有 `gladtermd` 和 PTY，结束后关闭。CPU 12–15 是测试机的四颗能效核，其他机器按实际拓扑调整或去掉绑核。
 
 ```sh
 cargo build --locked --release
@@ -31,7 +31,7 @@ taskset -c 12-15 /usr/bin/python3 bench/gui.py --controls
 
 各列分别为 CPU 单核百分比和 PSS KiB。
 
-| 模式 | Hz | loomd | 负载程序 | GUI | 插件 |
+| 模式 | Hz | gladtermd | 负载程序 | GUI | 插件 |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 网格 | 0 | 0 / 1567 | 0 / 11254 | 0 / 49857 | — |
 | 网格 | 20 | 0.75 / 1570 | 0.25 / 11157 | 5.25 / 46644 | — |
@@ -63,7 +63,7 @@ taskset -c 12-15 /usr/bin/python3 bench/gui.py --controls
 
 ## 真实 Bash 的按键到像素
 
-在仓库根执行 `/usr/bin/python3 bench/keys.py`。另需 xdotool、libXtst 和 libX11。使用其自建的 Xvfb，启动 release 版 loomd、普通窗口和交互式 Bash。用一个 x 与 BackSpace 校准提示符区域的两幅实际像素图。每组交替按这两个键 50 对，用 XTest 注入按下与释放，计时从调用 XTest 前开始，每次读回左上 170×110 区域，直到与目标像素相同。未匹配时休眠 1 ms，超过两秒失败。没有模拟 GTK 的按键函数，没有以收到 JSON 作为显示完成。
+在仓库根执行 `/usr/bin/python3 bench/keys.py`。另需 xdotool、libXtst 和 libX11。使用其自建的 Xvfb，启动 release 版 gladtermd、普通窗口和交互式 Bash。用一个 x 与 BackSpace 校准提示符区域的两幅实际像素图。每组交替按这两个键 50 对，用 XTest 注入按下与释放，计时从调用 XTest 前开始，每次读回左上 170×110 区域，直到与目标像素相同。未匹配时休眠 1 ms，超过两秒失败。没有模拟 GTK 的按键函数，没有以收到 JSON 作为显示完成。
 
 | 原始网格 | 样本 | p50 ms | p95 ms | p99 ms | max ms |
 |---|---:|---:|---:|---:|---:|

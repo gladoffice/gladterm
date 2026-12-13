@@ -17,9 +17,9 @@ for tool in ("PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionReque
 def hook(projection):
     # socat parses options in its address. Limit that argument to a simple Unix path.
     command = (
-        '[[ "$LOOM_CLAUDE_SOCKET" =~ ^/[a-zA-Z0-9._/-]+$ ]] && '
+        '[[ "$GLADTERM_CLAUDE_SOCKET" =~ ^/[a-zA-Z0-9._/-]+$ ]] && '
         f'/usr/bin/jq -ecM {shlex.quote(projection)} | '
-        '/usr/bin/socat -u - "UNIX-CONNECT:$LOOM_CLAUDE_SOCKET"'
+        '/usr/bin/socat -u - "UNIX-CONNECT:$GLADTERM_CLAUDE_SOCKET"'
     )
     command = shlex.join(["/bin/bash", "-o", "pipefail", "-c", command])
     return [{"hooks": [{"type": "command", "command": command, "timeout": 2}]}]

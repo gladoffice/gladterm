@@ -14,7 +14,7 @@ taskset -c 12,13 /usr/bin/python3 bench/daemon.py cycles
 taskset -c 12,13 /usr/bin/python3 bench/daemon.py cycles --jemalloc
 ```
 
-[脚本](daemon.py) 启动隔离临时 HOME、私有 Unix socket 和新的 [loomd](../src/main.rs)。每个 PTY 启动 `bash --noprofile --norc -i`，等待出现真提示符。全程不接入个人会话。压测阶段其中 10 个 Bash 用 `exec` 替换成预生成帧的 Python 程序。每台仍有一个进程、一个真实 PTY。脚本逐阶段向标准输出写 JSON。这里测到终端服务和无界面客户端解码，未加载插件、GTK、GPU，也没有运行 10 个真实 AI 服务。
+[脚本](daemon.py) 启动隔离临时 HOME、私有 Unix socket 和新的 [gladtermd](../src/main.rs)。每个 PTY 启动 `bash --noprofile --norc -i`，等待出现真提示符。全程不接入个人会话。压测阶段其中 10 个 Bash 用 `exec` 替换成预生成帧的 Python 程序。每台仍有一个进程、一个真实 PTY。脚本逐阶段向标准输出写 JSON。这里测到终端服务和无界面客户端解码，未加载插件、GTK、GPU，也没有运行 10 个真实 AI 服务。
 
 - **机器**　i7-12700H，Ubuntu 26.04.1，Linux 7.0.0-38，Rust 1.94.0 release，Python 3.14.4，Bash 5.3.9。daemon、子进程和驱动共享 CPU 12 和 13 两颗能效核。并发编译和其他程序也能占用它们。主实验开始时 1 分钟负载为 19.52，后段一次读取两核 `scaling_cur_freq` 均约 400 MHz。频率没有锁定，各阶段速度波动很大。以下为共享机的单次观测，不适合承诺目标硬件上的毫秒数。
 - **内存**　`/proc/PID/smaps_rollup` 比例分摊共享页的 PSS 和驻留页 RSS，单位 KiB。子进程 PSS 单独求和，不含驱动。未计内核 PTY、socket 缓冲和换出页。

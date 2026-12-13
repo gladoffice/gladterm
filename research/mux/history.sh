@@ -12,7 +12,7 @@ cp "$root/research/mux/compare.py" research/mux/
 export CARGO_TARGET_DIR="$scratch/target"
 export CARGO_BUILD_JOBS=2
 cargo build --locked --release --quiet
-cp target/release/loomd original
+cp target/release/gladtermd original
 cargo metadata --locked --format-version=1 --filter-platform "$(rustc -vV | sed -n 's/^host: //p')" |
     python3 -c '
 import json, pathlib, shutil, sys
@@ -26,12 +26,12 @@ assert text.count(old) == 1
 source.write_text(text.replace(old, "const MAX_CACHE_SIZE: usize = 32;"))
 '
 cargo build --release --offline --config "patch.crates-io.alacritty_terminal.path='$scratch/engine'"
-cp target/release/loomd cache32
+cp target/release/gladtermd cache32
 
 run_case() {
     echo "$1 rows=$2"
-    cp "$1" target/release/loomd
-    python3 research/mux/compare.py --mux loomd --rows "$2"
+    cp "$1" target/release/gladtermd
+    python3 research/mux/compare.py --mux gladtermd --rows "$2"
 }
 
 # Contrast first scroll, a full history and steady turnover. Alternate order.

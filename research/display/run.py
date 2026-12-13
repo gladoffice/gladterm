@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Measure Loom in a private wlroots compositor. No inherited display, seat or bus."""
+"""Measure GladTerm in a private wlroots compositor. No inherited display, seat or bus."""
 
 import argparse
 import json
@@ -23,7 +23,7 @@ from gui import BITS, DURATION, HERE, cpu, paint_control, process
 
 CAPTURE = ROOT / "target/display/capture"
 PROBE = ROOT / "research/gui/target/release/gpui-probe"
-LOOM = ROOT / "native-ui/target/release/loom-ui"
+GLADTERM = ROOT / "native-ui/target/release/gladterm-ui"
 
 
 def until(check, timeout=15, interval=0.05):
@@ -84,7 +84,7 @@ def display(home, args):
         "LANG": "C.UTF-8",
         "PATH": "/usr/bin",
     }
-    if prefix := os.getenv("LOOM_WLR"):
+    if prefix := os.getenv("GLADTERM_WLR"):
         env["PATH"] = f"{prefix}/bin:/usr/bin"
         env["LD_LIBRARY_PATH"] = f"{prefix}/lib/x86_64-linux-gnu"
     wlroots = {
@@ -159,7 +159,7 @@ def display(home, args):
 
 def client_env(env, args):
     out = env | {
-        "LOOM_GPU": "1",
+        "GLADTERM_GPU": "1",
         "LP_NUM_THREADS": "3",
     }
     if args.renderer == "gtk":
@@ -437,7 +437,7 @@ def exercise(home, screen, env, compositor, args, mode):
     log = home / "gui"
     dashboard = ["--plugin", "plugins/lens.py", "--rich"] if mode == "reader" else []
     # Each invocation uses a fresh daemon, client and PTY. Keep their accounting separate.
-    with process(ROOT / "target/release/loomd", path, cwd=home, env=env) as daemon:
+    with process(ROOT / "target/release/gladtermd", path, cwd=home, env=env) as daemon:
         until(path.exists)
         with closing(Client(path)) as client, paint_control(home) as send:
             info = client.call(
@@ -448,7 +448,7 @@ def exercise(home, screen, env, compositor, args, mode):
             )
             sid = info["id"]
             client.see(sid, ">>> Frame")
-            cmd = [sys.executable, "-m", "ui.app"] if args.renderer == "gtk" else [LOOM]
+            cmd = [sys.executable, "-m", "ui.app"] if args.renderer == "gtk" else [GLADTERM]
             with (
                 log.open("wb") as stream,
                 process(
@@ -522,7 +522,7 @@ def windows(home, screen, env, compositor, args):
     with ExitStack() as stack:
         daemon = stack.enter_context(
             process(
-                ROOT / "target/release/loomd",
+                ROOT / "target/release/gladtermd",
                 path,
                 cwd=home,
                 env=env | {"PS1": "display> "},
@@ -553,7 +553,7 @@ def windows(home, screen, env, compositor, args):
             with log.open("wb") as stream:
                 gui = lifetime.enter_context(
                     process(
-                        LOOM,
+                        GLADTERM,
                         path,
                         str(shells[n - 1]["id"]),
                         cwd=ROOT,
@@ -639,7 +639,7 @@ def main():
     ):
         parser.error("--windows requires GPUI Wayland under Sway")
     report("config", **vars(args))
-    with tempfile.TemporaryDirectory(prefix="loom-display-", dir="/tmp") as tmp:
+    with tempfile.TemporaryDirectory(prefix="gladterm-display-", dir="/tmp") as tmp:
         home = Path(tmp)
         with display(home, args) as (screen, env, compositor):
             if args.probe:

@@ -1,4 +1,4 @@
-"""Private headless tmux / WezTerm mux / loomd experiment. Linux, no user config."""
+"""Private headless tmux / WezTerm mux / gladtermd experiment. Linux, no user config."""
 
 import argparse
 import json
@@ -139,7 +139,7 @@ def experiment(mux, n, rows, home, latency):
     def screen(i):
         if mux == "tmux":
             return call("capture-pane", "-p", "-t", f"bench:{i}")
-        if mux == "loomd":
+        if mux == "gladtermd":
             frame = request(endpoint, op="poll", id=i + 1, after=0, wait=0)
             assert (frame["cols"], frame["rows"]) == (100, 30)
             return "\n".join("".join(run[1] for run in line) for line in frame["lines"])
@@ -176,8 +176,8 @@ def experiment(mux, n, rows, home, latency):
                     *cmd(0),
                 )
             )
-        elif mux == "loomd":
-            binary = Path(__file__).resolve().parents[2] / "target/release/loomd"
+        elif mux == "gladtermd":
+            binary = Path(__file__).resolve().parents[2] / "target/release/gladtermd"
             server = sp.Popen([str(binary), endpoint], **options)
             pid = server.pid
             until(Path(endpoint).is_socket)
@@ -193,7 +193,7 @@ def experiment(mux, n, rows, home, latency):
             )
             pid = server.pid
         for i in range(n):
-            if mux == "loomd":
+            if mux == "gladtermd":
                 result = request(endpoint, op="spawn", cols=100, rows=30, argv=cmd(i))
                 assert result["id"] == i + 1, result
             elif i:
@@ -268,7 +268,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--latency", action="store_true", help="reserve the last PTY for CPR timings"
     )
-    choices = ["tmux", "wezterm", "loomd"]
+    choices = ["tmux", "wezterm", "gladtermd"]
     parser.add_argument("--mux", choices=choices, nargs="+", default=choices)
     args = parser.parse_args()
     for mux in args.mux:

@@ -1,4 +1,4 @@
-"""Focus transfer and paste while composing in the actual Loom window."""
+"""Focus transfer and paste while composing in the actual GladTerm window."""
 
 from research.ime.check import Gdk, Gtk, activate, command, isolated_daemon, key, pump
 from ui.app import Window, text_of
@@ -36,7 +36,7 @@ while data := os.read(0, 256):
     command(
         "xdotool",
         "windowfocus",
-        command("xdotool", "search", "--name", f"^Loom · Session {sid}$"),
+        command("xdotool", "search", "--name", f"^GladTerm · Session {sid}$"),
     )
 
     def received():

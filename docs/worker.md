@@ -4,10 +4,10 @@ GPUI 在打开 Reader 时，默认使用 [Rust Lens](../native-ui/src/lens.rs)�
 
 ## 先试一个 Lua 插件
 
-先启动 `./loom serve`。在仓库根执行以下命令。
+先启动 `./gladterm serve`。在仓库根执行以下命令。
 
 ```sh
-./loom open --ui gpui --plugin "$PWD/plugins/lens.lua" -- bash --noprofile --norc -i
+./gladterm open --ui gpui --plugin "$PWD/plugins/lens.lua" -- bash --noprofile --norc -i
 ```
 
 在新窗口输入 `cat tests/guide.txt` 后按 F6。启用 X11 外部输入法时依照页脚提示完成切换。在链接后点击 Copy，检查剪贴板里的网址。在草稿里输入 `/upper hello` 并点击 Transform。预期草稿变为 `HELLO`，终端没有新增输入。改动 [lens.lua](../plugins/lens.lua) 的标题样式后，按 F5 重载。示例只处理每段的首个 HTTPS 链接，演示中使用空格分隔网址。Lua 自带的 upper 只适合这里的英文示例。回到完整的内置版本时，重新连接并省略 `--plugin`。
@@ -39,7 +39,7 @@ end
 
 ```sh
 ./native-ui/build.sh --example rust_lens
-./loom open --plugin "$PWD/native-ui/target/release/examples/rust_lens" -- bash --noprofile --norc -i
+./gladterm open --plugin "$PWD/native-ui/target/release/examples/rust_lens" -- bash --noprofile --norc -i
 ```
 
 与上面相同，运行 `cat tests/guide.txt` 后用 F6 进入 Reader。改 Rust 代码后先重新编译再按 F5。路径指向可执行程序，`.lua` 和 `.py` 后缀留给脚本。宿主不会编译 `.rs` 源文件，也不加载第三方动态库。
@@ -103,7 +103,7 @@ done
 
 GPUI 显式选择 `.py` 文件时才启动 Python 插件进程。GTK 对照客户端继续使用 Python。原始 [Python Lens](../plugins/lens.py) 和 [Codex](../plugins/turns.py)、[Claude](../plugins/claude.py) 读事件的实验脚本可以在这个路径复现。后两项依赖本机事件文件，Lua 受限插件只能读取宿主给它的事件。
 
-将下例保存为自己的 `headings.py`，运行 `./loom open --plugin "$PWD/headings.py" -- bash --noprofile --norc -i`，在新窗口输入 `cat tests/guide.txt` 后按 F6。点标题后的 Copy 可以复制标题。编辑脚本修改样式后，按 F5 重载。Transform 只改本地草稿。
+将下例保存为自己的 `headings.py`，运行 `./gladterm open --plugin "$PWD/headings.py" -- bash --noprofile --norc -i`，在新窗口输入 `cat tests/guide.txt` 后按 F6。点标题后的 Copy 可以复制标题。编辑脚本修改样式后，按 F5 重载。Transform 只改本地草稿。
 
 ```python
 def handle(event):

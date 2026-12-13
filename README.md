@@ -1,4 +1,4 @@
-# Loom · 可编程终端架构原型
+# GladTerm · 可编程终端架构原型
 
 Linux 上的 Rust + GPUI 终端。一个窗口可以打开多个真实 PTY。按 **F6** 在字符网格和可重排的阅读视图之间切换。关闭窗口后，Rust 后台继续运行原程序并维护终端状态。默认启动器和阅读插件均使用 Rust，日常运行不需要 Python。
 
@@ -6,7 +6,7 @@ Linux 上的 Rust + GPUI 终端。一个窗口可以打开多个真实 PTY。按
 
 [![GPUI 的四个标签，Bash 实际输出的链接带有行内按钮，下方是独立的本地草稿](docs/images/native-tabs.png)](docs/images/native-tabs.png)
 
-**Ctrl+Shift+T** 或 **＋** 新建标签，**Ctrl+PageUp / PageDown** 或点击标签切换，**Ctrl+Shift+W** 或 **×** 只分离当前标签。每个标签有自己的草稿。分离时若有草稿，需要再次确认丢弃。直接关闭整个窗口会丢失所有本地草稿。可用 `./loom list` 和 `./loom attach 1` 在新窗口接管已分离的会话。使用 X11 外部输入法时，按页脚提示完成选词后按 Esc 交接。
+**Ctrl+Shift+T** 或 **＋** 新建标签，**Ctrl+PageUp / PageDown** 或点击标签切换，**Ctrl+Shift+W** 或 **×** 只分离当前标签。每个标签有自己的草稿。分离时若有草稿，需要再次确认丢弃。直接关闭整个窗口会丢失所有本地草稿。可用 `./gladterm list` 和 `./gladterm attach 1` 在新窗口接管已分离的会话。使用 X11 外部输入法时，按页脚提示完成选词后按 Esc 交接。
 
 **建议先读[架构结论与 MVP 范围](docs/conclusions.md)。** [首轮架构研究](docs/architecture.md)保留当时的假设，后续决策见[终端引擎](docs/vt.md)、[原生客户端](docs/client.md)、[代理接入](docs/agents.md)和[插件组合](docs/extensions.md)。
 
@@ -26,14 +26,14 @@ Linux 上的 Rust + GPUI 终端。一个窗口可以打开多个真实 PTY。按
 
 ## 每次新建终端运行自己的脚本
 
-在运行服务的机器上，将下面的内容保存为 `~/.config/loom/startup.lua`（若设置了 XDG_CONFIG_HOME，请用它替换 `~/.config`）。每个新 PTY 执行一次，切换视图、切换标签或重连不会重复执行。文件不存在时直接启动原程序。
+在运行服务的机器上，将下面的内容保存为 `~/.config/gladterm/startup.lua`（若设置了 XDG_CONFIG_HOME，请用它替换 `~/.config`）。每个新 PTY 执行一次，切换视图、切换标签或重连不会重复执行。文件不存在时直接启动原程序。
 
 ```lua
 env.EDITOR = "vim"
 print("Starting " .. argv[1])
 ```
 
-也可用 Rust 编写[启动程序](examples/startup.rs)，先编译，再用 `LOOM_STARTUP_EXEC` 为后台指定绝对路径，此时跳过 Lua。两者都有本人账户的权限。见[启动配置、故障恢复和实测耗时](docs/startup.md)。
+也可用 Rust 编写[启动程序](examples/startup.rs)，先编译，再用 `GLADTERM_STARTUP_EXEC` 为后台指定绝对路径，此时跳过 Lua。两者都有本人账户的权限。见[启动配置、故障恢复和实测耗时](docs/startup.md)。
 
 ## 运行
 
@@ -42,7 +42,7 @@ print("Starting " .. argv[1])
 ```sh
 cargo build --release --locked
 ./native-ui/build.sh
-./loom serve
+./gladterm serve
 ```
 
 默认引擎为 Alacritty。测试 libghostty-vt 1.1.0 时改用下列构建与启动命令，详见[环境要求](docs/vt.md)。
@@ -50,36 +50,36 @@ cargo build --release --locked
 ```sh
 scripts/build-ghostty.sh
 cargo build --release --locked --features ghostty
-./loom serve --engine ghostty
+./gladterm serve --engine ghostty
 ```
 
 保持所选服务运行。在另一个终端进入同一仓库。
 
 ```sh
-./loom open -- bash --noprofile --norc -i
+./gladterm open -- bash --noprofile --norc -i
 ```
 
 1. 在新窗口输入 `cat tests/guide.txt` 并回车，按 F6。点链接后的 Copy，选中一段文字后点 Quote selection。按钮参与排版，复制文本时不带按钮标签。
 2. 在 Local draft 中试用 `/upper hello`，点 Transform。变换结果只写回本地草稿。点 Review paste 先查看原屏。**只在确认前台正在编辑文本时点 Paste once**。不会附加回车。在 Bash 用 Ctrl+C 放弃这段测试输入。
 3. F6 停用阅读插件，F5 在 Reader 内重新加载。原屏用 Ctrl+Shift+C/V 复制粘贴，Shift+PageUp/PageDown 查看历史。F6 为宿主保留，Shift+F6 在原屏向应用发送 F6。备用屏和捕获鼠标的程序回到网格。插件异常时按页脚提示恢复键入。X11 外部输入法下，网格粘贴也需要点 Paste once。[输入法实测与限制](research/ime/native.md)。
-4. 关闭窗口，执行 `./loom list`，用打印的编号重新连接。命令继承 **服务进程** 的目录和环境。GPUI 网格随窗口缩放。GTK 是单会话对照客户端，使用固定的初始网格。可另装 python3-gi、python3-gi-cairo 和 gir1.2-gtk-3.0 后用 `--ui gtk` 运行。
+4. 关闭窗口，执行 `./gladterm list`，用打印的编号重新连接。命令继承 **服务进程** 的目录和环境。GPUI 网格随窗口缩放。GTK 是单会话对照客户端，使用固定的初始网格。可另装 python3-gi、python3-gi-cairo 和 gir1.2-gtk-3.0 后用 `--ui gtk` 运行。
 
 ```sh
-./loom attach 1
+./gladterm attach 1
 # 或使用自己的插件，在 Reader 中打开该会话
-./loom attach 1 --rich --plugin "$PWD/plugins/lens.lua"
-./loom open --detach -- bash --noprofile --norc -i
-./loom list
+./gladterm attach 1 --rich --plugin "$PWD/plugins/lens.lua"
+./gladterm open --detach -- bash --noprofile --norc -i
+./gladterm list
 # 确认该会话不再需要后关闭并释放历史
-./loom close 1
+./gladterm close 1
 ```
 
-可用 `./loom open -- claude` 或 `./loom open -- vim` 启动已安装的程序，沿用程序自身的登录和权限流程。Claude 增强仅识别实测版本的英文首次运行主题页。已有账号不一定经过该页，**无需重置个人配置**，可用下文的隔离测试重现。
+可用 `./gladterm open -- claude` 或 `./gladterm open -- vim` 启动已安装的程序，沿用程序自身的登录和权限流程。Claude 增强仅识别实测版本的英文首次运行主题页。已有账号不一定经过该页，**无需重置个人配置**，可用下文的隔离测试重现。
 
 ### 信任与生命周期
 
-- 限本人和可信程序。每个会话只有一条连接可以输入、调整尺寸或滚动。`./loom list` 显示 controlled 或 detached。关闭控制窗口释放写入权。[SSH 跨主机使用和断线恢复](docs/remote.md)已用隔离的环回连接测试。私有目录下的 Unix socket 可以启动任意程序，勿暴露到网络。插件有当前用户权限，勿加载来源不明的脚本。原始模式不启动插件解释器。插件 API、例子和限制见 [扩展说明](docs/worker.md)。
-- 退出应用后仍保留最终画面，直到 close 或服务退出。Ctrl+C 停止服务会关闭其所有会话。服务崩溃、退出登录、系统重启不保活。意外终止留下 socket 时可另建私有目录，使用 `./loom --socket /绝对路径/目录/control serve`，客户端带同一个参数。目录须归当前用户且权限 0700。
+- 限本人和可信程序。每个会话只有一条连接可以输入、调整尺寸或滚动。`./gladterm list` 显示 controlled 或 detached。关闭控制窗口释放写入权。[SSH 跨主机使用和断线恢复](docs/remote.md)已用隔离的环回连接测试。私有目录下的 Unix socket 可以启动任意程序，勿暴露到网络。插件有当前用户权限，勿加载来源不明的脚本。原始模式不启动插件解释器。插件 API、例子和限制见 [扩展说明](docs/worker.md)。
+- 退出应用后仍保留最终画面，直到 close 或服务退出。Ctrl+C 停止服务会关闭其所有会话。服务崩溃、退出登录、系统重启不保活。意外终止留下 socket 时可另建私有目录，使用 `./gladterm --socket /绝对路径/目录/control serve`，客户端带同一个参数。目录须归当前用户且权限 0700。
 - 本地草稿可多行、可引用。增强粘贴限定单行可打印文本，至多 8 KiB，且要求应用启用 bracketed paste。即使如此，程序也可能将字符当作命令。敏感内容、登录和权限确认只在原始终端处理。扩展可见当前视口内容，切换视图不会擦除草稿。编辑器隐藏时可用工具栏的 Copy draft 取回，程序退出或插件报错后仍可使用。关窗会丢失草稿。
 
 ## 自动测试与复现
@@ -88,14 +88,14 @@ cargo build --release --locked --features ghostty
 sudo apt install xvfb xauth xdotool xclip vim-tiny python3-numpy python3-pil python3-gi python3-gi-cairo gir1.2-gtk-3.0
 cargo test --release --locked
 cargo clippy --locked --release --all-targets -- -D warnings
-sh -n loom
+sh -n gladterm
 ruff check ui tests plugins bench
 cargo build --release --locked --example startup
 ./native-ui/build.sh
 tests/run.sh
 
 # 可选，使用本机已安装、可独立执行的 Claude Code。捕获选项会更新 docs/images
-LOOM_CLAUDE="$(command -v claude)" LOOM_CAPTURE=1 tests/run.sh tests.test_window
+GLADTERM_CLAUDE="$(command -v claude)" GLADTERM_CAPTURE=1 tests/run.sh tests.test_window
 ```
 
 `tests/run.sh` 创建隔离的 Xvfb 和 HOME，不向个人桌面注入事件。Claude 测试只操作方向键和本地视图，未对 CLI 做网络封锁。没有 Claude 时跳过该项。原生窗口另见[GPUI 测试与多标签资源测量](native-ui/README.md#检查)，包括 Vim 临时文件保存、Claude 主题变化、Bash 故障恢复和复制粘贴。这里没有 Web 客户端或浏览器 E2E。中文输入使用单独的真实输入法实验。

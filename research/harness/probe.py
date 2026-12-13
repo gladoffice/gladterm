@@ -1,8 +1,6 @@
 """Linux probe using a separate tmux server for each PTY and a clean temporary HOME."""
 
-from contextlib import contextmanager
 import json
-from pathlib import Path
 import re
 import select
 import shlex
@@ -10,11 +8,18 @@ import shutil
 import subprocess as sp
 import tempfile
 import time
+from contextlib import contextmanager
+from pathlib import Path
 
 
 def env(home):
-    return dict(HOME=home, TERM="xterm-256color", LANG="C.UTF-8", PATH="/usr/bin:/bin",
-                CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1")
+    return {
+        "HOME": home,
+        "TERM": "xterm-256color",
+        "LANG": "C.UTF-8",
+        "PATH": "/usr/bin:/bin",
+        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+    }
 
 
 @contextmanager
@@ -127,14 +132,14 @@ def codex_login(executable):
 def codex_stdio(executable):
     # No account read, login, thread creation, prompt, permission or tool calls.
     with tempfile.TemporaryDirectory() as work:
-        with sp.Popen([executable, "app-server", "--listen", "stdio://"],
-                      cwd=work, env=env(work), stdin=sp.PIPE, stdout=sp.PIPE,
-                      bufsize=0) as child:
+        command = [executable, "app-server", "--listen", "stdio://"]
+        with sp.Popen(command, cwd=work, env=env(work), stdin=sp.PIPE,
+                      stdout=sp.PIPE, bufsize=0) as child:
             def send(message):
                 child.stdin.write(json.dumps(message).encode() + b"\n")
 
             def rpc(id_, method, **params):
-                send(dict(id=id_, method=method, params=params))
+                send({"id": id_, "method": method, "params": params})
                 deadline = time.monotonic() + 8
                 while (left := deadline - time.monotonic()) > 0:
                     if not select.select([child.stdout], [], [], left)[0]:
@@ -145,9 +150,9 @@ def codex_stdio(executable):
                 raise TimeoutError(f"{method} timed out. Check codex app-server --help.")
 
             try:
-                info = rpc(1, "initialize", clientInfo={"name": "terminal-poc",
-                           "title": "Terminal PoC", "version": "0.1.0"})
-                send(dict(method="initialized"))
+                client = {"name": "gladterm", "title": "GladTerm", "version": "0.1.0"}
+                info = rpc(1, "initialize", clientInfo=client)
+                send({"method": "initialized"})
                 listing = rpc(2, "thread/list", limit=5)
                 print("app-server", info["platformOs"], "empty threads:", listing["data"] == [])
                 assert listing["data"] == []

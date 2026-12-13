@@ -86,6 +86,6 @@ def exercise():
 
 
 if __name__ == "__main__":
-    if os.getenv("LOOM_NATIVE_TEST") != "1":
+    if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run via native-ui/tests/run.sh with a private X display")
     exercise()

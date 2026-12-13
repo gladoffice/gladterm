@@ -109,7 +109,7 @@ def main():
         if args.request:
             cmd.append("--request")
         with sp.Popen(
-            cmd, env=ENV | {"LOOM_LOCAL_KEY": args.key_file.read_text().strip()}
+            cmd, env=ENV | {"GLADTERM_LOCAL_KEY": args.key_file.read_text().strip()}
         ) as child:
             try:
                 return child.wait()

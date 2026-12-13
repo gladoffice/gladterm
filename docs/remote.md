@@ -1,6 +1,6 @@
 # 会话在主机，窗口在控制端
 
-**当前范围是自己控制的两台 Linux 机器，连接同一个可信账户。** A 上运行 loomd、PTY、终端引擎、Shell 和原版应用。B 上运行 GUI、输入法、剪贴板、阅读插件和本地草稿。两边用相同版本。A 不需要图形桌面。已有会话在 B 关窗后继续运行，只要 A 的服务还活着。
+**当前范围是自己控制的两台 Linux 机器，连接同一个可信账户。** A 上运行 gladtermd、PTY、终端引擎、Shell 和原版应用。B 上运行 GUI、输入法、剪贴板、阅读插件和本地草稿。两边用相同版本。A 不需要图形桌面。已有会话在 B 关窗后继续运行，只要 A 的服务还活着。
 
 ## 两机操作
 
@@ -9,7 +9,7 @@ A 上在希望作为工作目录的位置启动后台。使用能独立存活的
 ```bash
 host_dir=$(mktemp -d)
 printf '%s\n' "$host_dir/control"
-./loom --socket "$host_dir/control" serve
+./gladterm --socket "$host_dir/control" serve
 ```
 
 B 上启动 [OpenSSH 的本地 Unix socket 转发](https://man.openbsd.org/ssh.1#L)。替换示例中的主机、用户及 A 打印的路径。使用你已经信任的 SSH 主机配置。保持这条命令运行。第二个终端需要下方打印的 B 端路径。
@@ -24,11 +24,11 @@ B 上另开一个终端。先用 list 验证转发能到达服务。服务端需
 
 ```bash
 sock=/tmp/替换为B的目录/host
-./loom --socket "$sock" list
-./loom --socket "$sock" open --ui gpui -- bash --noprofile --norc -i
+./gladterm --socket "$sock" list
+./gladterm --socket "$sock" open --ui gpui -- bash --noprofile --norc -i
 # 关窗后查找原会话编号，再接管同一会话
-./loom --socket "$sock" list
-./loom --socket "$sock" attach --ui gpui 1
+./gladterm --socket "$sock" list
+./gladterm --socket "$sock" attach --ui gpui 1
 ```
 
 断网时先确认 A 上服务仍在。结束旧隧道，换一个新的 B 端私有目录重建隧道，再用 list 和 attach。客户端不重发未确认的按键或粘贴。重新发送可能执行两次，应先检查原程序状态。隧道结束后只清理自己创建的本地临时目录。不要在服务运行期间删掉 A 的 socket。

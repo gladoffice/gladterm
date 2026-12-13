@@ -27,11 +27,11 @@ class Viewer(unittest.TestCase):
             "LANG": "C.UTF-8",
             "TERM": "xterm-256color",
             "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
-            "LOOM_CLAUDE_SOCKET": str(self.work / "viewer.sock"),
+            "GLADTERM_CLAUDE_SOCKET": str(self.work / "viewer.sock"),
         }
         self.server = socket.socket(socket.AF_UNIX)
         self.addCleanup(self.server.close)
-        self.server.bind(self.env["LOOM_CLAUDE_SOCKET"])
+        self.server.bind(self.env["GLADTERM_CLAUDE_SOCKET"])
         self.server.listen()
         self.server.settimeout(12)
 

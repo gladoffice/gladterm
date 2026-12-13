@@ -195,7 +195,7 @@ fn main() -> io::Result<()> {
         [opt, name, path] if opt == "--engine" && name == "ghostty" => (Engine::Ghostty, path),
         _ => {
             return Err(io::Error::other(
-                "loomd [--engine alacritty|ghostty] SOCKET (ghostty requires --features ghostty)",
+                "gladtermd [--engine alacritty|ghostty] SOCKET (ghostty requires --features ghostty)",
             ));
         }
     };

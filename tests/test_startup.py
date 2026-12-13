@@ -23,15 +23,15 @@ class StartupTests(unittest.TestCase):
         self.project = self.home / "project"
         self.project.mkdir()
         self.socket = self.home / "control"
-        self.script = self.home / ".config/loom/startup.lua"
+        self.script = self.home / ".config/gladterm/startup.lua"
         self.script.parent.mkdir(parents=True)
 
     def serve(self, **env):
         daemon = subprocess.Popen(
             [
-                ROOT / "target/release/loomd",
+                ROOT / "target/release/gladtermd",
                 "--engine",
-                os.getenv("LOOM_ENGINE", "alacritty"),
+                os.getenv("GLADTERM_ENGINE", "alacritty"),
                 self.socket,
             ],
             env={"HOME": self.home, "LANG": "C.UTF-8", "PATH": "/usr/bin:/bin", **env},
@@ -42,14 +42,14 @@ class StartupTests(unittest.TestCase):
         deadline = time.monotonic() + 3
         while not self.socket.is_socket():
             self.assertIsNone(daemon.poll())
-            self.assertLess(time.monotonic(), deadline, "loomd startup")
+            self.assertLess(time.monotonic(), deadline, "gladtermd startup")
             time.sleep(0.01)
 
     def open(self, *command):
         return int(
             subprocess.check_output(
                 [
-                    ROOT / "loom",
+                    ROOT / "gladterm",
                     "--socket",
                     self.socket,
                     "open",
@@ -114,15 +114,15 @@ print("Welcome")
 
     def test_only_absolute_server_config_is_loaded(self):
         config = self.home / "config with spaces"
-        (config / "loom").mkdir(parents=True)
-        (config / "loom/startup.lua").write_text('print("chosen profile")')
+        (config / "gladterm").mkdir(parents=True)
+        (config / "gladterm/startup.lua").write_text('print("chosen profile")')
         self.script.write_text('error("wrong profile")')
         self.serve(XDG_CONFIG_HOME=config)
         self.screen(self.open("/bin/true"), "chosen profile")
 
     def test_relative_config_cannot_activate_a_project_script(self):
-        (self.project / "loom").mkdir()
-        (self.project / "loom/startup.lua").write_text('error("project")')
+        (self.project / "gladterm").mkdir()
+        (self.project / "gladterm/startup.lua").write_text('error("project")')
         self.serve(XDG_CONFIG_HOME=".")
         self.screen(self.open("/bin/echo", "plain"), "plain")
 
@@ -138,19 +138,19 @@ print("Welcome")
         ]:
             self.script.write_text(bad)
             sid = self.open("touch", marker)
-            screen = self.screen(sid, "LOOM_NO_STARTUP=1", status="exit status: 1")
+            screen = self.screen(sid, "GLADTERM_NO_STARTUP=1", status="exit status: 1")
             self.assertIn("startup.lua", screen)
             self.assertFalse(marker.exists())
 
     def test_recovery_switch_skips_a_broken_script(self):
         self.script.write_text('error("broken profile")')
-        self.serve(LOOM_NO_STARTUP="1")
+        self.serve(GLADTERM_NO_STARTUP="1")
         self.screen(self.open("/bin/echo", "recovered"), "recovered")
 
     @unittest.skipUnless(RUST_LAUNCHER.exists(), "build --release --example startup")
     def test_rust_launcher_sets_bash_prompt_and_preserves_pid_and_arguments(self):
         self.script.write_text('error("two launchers ran")')
-        self.serve(LOOM_STARTUP_EXEC=RUST_LAUNCHER)
+        self.serve(GLADTERM_STARTUP_EXEC=RUST_LAUNCHER)
         sid = self.open("/bin/bash", "--noprofile", "--norc", "-i", "-s", "中文 $HOME")
         self.screen(sid, "ready>", status=None)
         with closing(Connection(str(self.socket))) as client:
@@ -159,14 +159,14 @@ print("Welcome")
         self.screen(sid, f"{pid} 中文 $HOME")
 
     def test_invalid_launcher_does_not_run_a_project_program(self):
-        self.serve(LOOM_STARTUP_EXEC="project-launcher")
+        self.serve(GLADTERM_STARTUP_EXEC="project-launcher")
         with closing(Connection(str(self.socket))) as client:
             with self.assertRaisesRegex(ValueError, "absolute path"):
                 client.call("spawn", argv=["/bin/true"], cols=100, rows=40)
             self.assertEqual(client.call("list")["sessions"], [])
 
     def test_recovery_also_disables_the_native_launcher(self):
-        self.serve(LOOM_STARTUP_EXEC="/bin/false", LOOM_NO_STARTUP="1")
+        self.serve(GLADTERM_STARTUP_EXEC="/bin/false", GLADTERM_NO_STARTUP="1")
         self.screen(self.open("/bin/echo", "recovered"), "recovered")
 
     def test_empty_command_uses_the_servers_shell_before_startup(self):

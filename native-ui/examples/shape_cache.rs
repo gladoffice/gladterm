@@ -59,7 +59,7 @@ impl Render for Probe {
         } else {
             window.on_next_frame(|_, cx| cx.quit());
         }
-        div().child("Loom · Layout reuse probe")
+        div().child("GladTerm · Layout reuse probe")
     }
 }
 

@@ -1,4 +1,4 @@
-"""One private OpenSSH connection forwarding a test loomd socket on Linux.
+"""One private OpenSSH connection forwarding a test gladtermd socket on Linux.
 
 From the repo root, install openssh-client and bubblewrap, then extract sshd:
 mkdir -p target/ssh-test
@@ -15,8 +15,8 @@ from time import monotonic, sleep
 
 SSHD = Path(__file__).resolve().parents[1] / "target/ssh-test/usr"
 
-CONFIG = """HostKey /home/loom/host
-AuthorizedKeysFile /home/loom/client.pub
+CONFIG = """HostKey /home/gladterm/host
+AuthorizedKeysFile /home/gladterm/client.pub
 AuthenticationMethods publickey
 PasswordAuthentication no
 KbdInteractiveAuthentication no
@@ -30,11 +30,11 @@ LogLevel ERROR
 
 @contextmanager
 def tunnel(server_socket, local_socket):
-    """Yield the ssh process. The caller owns loomd and both private directories."""
+    """Yield the ssh process. The caller owns gladtermd and both private directories."""
     remote = Path(server_socket).absolute()
     local = Path(local_socket).absolute()
     if not remote.is_socket() or local.exists() or local.is_symlink():
-        raise ValueError("Provide a listening loomd socket and an unused local path")
+        raise ValueError("Provide a listening gladtermd socket and an unused local path")
     if local.parent.stat().st_mode & 0o077:
         raise ValueError("Use a private directory (mode 0700) for the local socket")
     if not (SSHD / "sbin/sshd").exists():
@@ -51,9 +51,9 @@ def tunnel(server_socket, local_socket):
             sp.run([*generate, "-f", path], env=env, check=True)
         (root / "client.pub").rename(home / "client.pub")
         (home / "passwd").write_text(
-            f"loom:x:{os.getuid()}:{os.getgid()}::/home/loom:/bin/sh\n"
+            f"gladterm:x:{os.getuid()}:{os.getgid()}::/home/gladterm:/bin/sh\n"
         )
-        (home / "group").write_text(f"loom:x:{os.getgid()}:\n")
+        (home / "group").write_text(f"gladterm:x:{os.getgid()}:\n")
         (home / "config").write_text(CONFIG)
         listener.bind(("127.0.0.1", 0))
         listener.listen(1)
@@ -67,7 +67,7 @@ def tunnel(server_socket, local_socket):
             "ssh", "-NT", "-F", "/dev/null", "-oStrictHostKeyChecking=yes",
             "-oGlobalKnownHostsFile=none", f"-oUserKnownHostsFile={root}/known",
             "-oBatchMode=yes", "-oExitOnForwardFailure=yes", "-oIdentitiesOnly=yes",
-            "-i", root / "client", "-p", str(port), "-L", f"{local}:{remote}", "loom@127.0.0.1",
+            "-i", root / "client", "-p", str(port), "-L", f"{local}:{remote}", "gladterm@127.0.0.1",
         ]
         # sshd -i handles only the already accepted connection. Other host
         # sockets, user homes, user accounts and network routes stay outside.
@@ -78,9 +78,9 @@ def tunnel(server_socket, local_socket):
             "--symlink", "usr/bin", "/bin", "--dev", "/dev", "--proc", "/proc",
             "--ro-bind", home / "passwd", "/etc/passwd",
             "--ro-bind", home / "group", "/etc/group",
-            "--ro-bind", home, "/home/loom", "--ro-bind", SSHD, "/sshd",
+            "--ro-bind", home, "/home/gladterm", "--ro-bind", SSHD, "/sshd",
             "--ro-bind", remote, remote,
-            "/sshd/sbin/sshd", "-i", "-e", "-f", "/home/loom/config",
+            "/sshd/sbin/sshd", "-i", "-e", "-f", "/home/gladterm/config",
         ]
         # fmt: on
         with sp.Popen(client, env=env, stdin=sp.DEVNULL) as ssh:

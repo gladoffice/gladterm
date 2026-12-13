@@ -52,15 +52,15 @@ work=native-ui/target/eager-reader
 mkdir -p "$work/native-ui"
 cp -R native-ui/src "$work/native-ui/"
 for manifest in Cargo.toml Cargo.lock; do
-    sed 's/^name = "loom-ui"$/name = "loom-eager"/' "native-ui/$manifest" > "$work/native-ui/$manifest"
+    sed 's/^name = "gladterm-ui"$/name = "gladterm-eager"/' "native-ui/$manifest" > "$work/native-ui/$manifest"
 done
 ln -sfn "$PWD/ui" "$work/ui"
 ln -sfn "$PWD/plugins" "$work/plugins"
 patch -d "$work" -p1 < research/layout/eager.patch
 rustup run 1.100.1 cargo build --manifest-path "$work/native-ui/Cargo.toml" \
     --target-dir "$PWD/native-ui/target" -j4 --release --locked
-a=native-ui/target/release/loom-eager
-b=native-ui/target/release/loom-ui
+a=native-ui/target/release/gladterm-eager
+b=native-ui/target/release/gladterm-ui
 native-ui/tests/run.sh native-ui/tests/editor.py "$a"
 native-ui/tests/run.sh native-ui/tests/editor.py "$b"
 native-ui/tests/run.sh bench/reader.py "$a" "$b" "$b" "$a"

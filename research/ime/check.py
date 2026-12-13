@@ -1,4 +1,4 @@
-"""Rime via XTest → GTK → loomd and a raw PTY, or a local composer."""
+"""Rime via XTest → GTK → gladtermd and a raw PTY, or a local composer."""
 
 import argparse
 import subprocess as sp
@@ -76,7 +76,7 @@ def check(client, screenshot):
     window = Gtk.Window(title="Rime · GTK3")
     layout = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, border_width=12)
     for label, widget in (
-        ("Grid   /   loomd · cat", grid),
+        ("Grid   /   gladtermd · cat", grid),
         ("Gtk.TextView   /   local draft", composer),
     ):
         layout.add(Gtk.Label(label=label, xalign=0))
@@ -140,13 +140,13 @@ def check(client, screenshot):
 def isolated_daemon():
     if not (Path.home() / "bus.conf").exists():
         raise SystemExit("Run under research/ime/isolated.sh")
-    socket = Path.home() / "loom.sock"
-    with sp.Popen(["target/release/loomd", socket]) as daemon:
+    socket = Path.home() / "gladterm.sock"
+    with sp.Popen(["target/release/gladtermd", socket]) as daemon:
         try:
             deadline = time.monotonic() + 5
             while not socket.exists():
                 if daemon.poll() is not None or time.monotonic() > deadline:
-                    raise RuntimeError("loomd did not start")
+                    raise RuntimeError("gladtermd did not start")
                 time.sleep(0.02)
             with closing(Client(socket)) as client:
                 yield client, socket

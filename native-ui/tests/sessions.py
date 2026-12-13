@@ -102,8 +102,12 @@ def exercise(api):
         browse()
         capture("sessions")
         x("key", "Down", "Return")
-        sleep(0.15)
-        assert x("getwindowname", wid) == "GladTerm · Sessions"
+        title("Watching 4")
+        x("type", "never sent")
+        x("key", "Return", "ctrl+shift+w")
+        title("Session 3")
+        assert "never sent" not in raw(4)
+        browse()
         x("key", "End", "Return")
         title("Session 5")
         wait(

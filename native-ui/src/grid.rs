@@ -472,7 +472,10 @@ impl Client {
     }
 
     fn accepts_input(&self) -> bool {
-        self.active && matches!(self.mode, Mode::Terminal) && self.handoff.is_none()
+        self.active
+            && !self.view.watching()
+            && matches!(self.mode, Mode::Terminal)
+            && self.handoff.is_none()
     }
 
     pub fn raw(&mut self, data: Vec<u8>, cx: &mut Context<Self>) {
@@ -531,6 +534,8 @@ impl Client {
                 cx.write_to_clipboard(ClipboardItem::new_string(text));
                 self.status("Copied terminal selection.", cx);
             }
+        } else if self.view.watching() {
+            self.status("Watching only. Take control to type or scroll.", cx);
         } else if m.shift && m.control && key == "v" {
             if let Some(item) = cx.read_from_clipboard() {
                 self.paste(item, window, cx);
@@ -568,7 +573,7 @@ impl Client {
         self.grid.selection = None;
         self.grid.drag = None;
         let point = self.grid.metrics.cell(frame, e.position);
-        if !e.modifiers.shift && frame.reports_mouse() {
+        if !self.view.watching() && !e.modifiers.shift && frame.reports_mouse() {
             let button = match e.button {
                 MouseButton::Left => 0,
                 MouseButton::Middle => 1,
@@ -633,7 +638,7 @@ impl Client {
 
     fn wheel(&mut self, e: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
         let frame = &self.frame;
-        if !matches!(self.mode, Mode::Terminal) {
+        if !self.accepts_input() {
             return;
         }
         let reporting = !e.modifiers.shift && frame.reports_mouse();

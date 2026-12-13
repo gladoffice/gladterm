@@ -16,10 +16,10 @@ const HELP: &str = "Usage: gladterm [--socket PATH] [COMMAND]
   list
   close ID
   open [OPTIONS] [--detach] [-- COMMAND ...]
-  attach ID [OPTIONS]
+  attach ID [--watch] [OPTIONS]
 
 Options: --ui gpui|gtk (default gpui), --rich, --plugin FILE
-GPUI only: --rules FILE (repeatable), --observe (read-only Reader)";
+GPUI only: --watch (read-only tab), --rules FILE (repeatable), --observe (read-only Reader)";
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -71,6 +71,7 @@ fn window(root: &Path, socket: &Path, open: bool, mut args: &[String]) -> Result
             "--detach" if open => detach = true,
             "--rich" => rich = true,
             "--observe" => native.push(flag.as_str()),
+            "--watch" if !open => native.push(flag.as_str()),
             "--ui" | "--plugin" | "--rules" => {
                 let Some((value, rest)) = args.split_first() else {
                     return Err(format!("{flag} needs a value").into());
@@ -94,10 +95,13 @@ fn window(root: &Path, socket: &Path, open: bool, mut args: &[String]) -> Result
         }
     }
     match ui {
-        "gtk" if !native.is_empty() => return Err("--observe and --rules require GPUI".into()),
+        "gtk" if !native.is_empty() => {
+            return Err("--watch, --observe and --rules require GPUI".into());
+        }
         "gtk" | "gpui" => {}
         _ => return Err("Choose --ui gpui or --ui gtk".into()),
     }
+    let mut instance = None;
     let id = if open {
         let response = call(
             socket,
@@ -109,6 +113,12 @@ fn window(root: &Path, socket: &Path, open: bool, mut args: &[String]) -> Result
             return Ok(());
         }
         io::stdout().flush()?;
+        instance = Some(
+            response["instance"]
+                .as_str()
+                .ok_or("Missing service instance")?
+                .to_owned(),
+        );
         id
     } else {
         id.ok_or("Specify a session ID. Use ./gladterm list.")?
@@ -123,6 +133,11 @@ fn window(root: &Path, socket: &Path, open: bool, mut args: &[String]) -> Result
         Command::new(root.join("native-ui/target/release/gladterm-ui"))
     };
     cmd.arg(socket).arg(id.to_string()).args(native);
+    if ui == "gpui"
+        && let Some(instance) = instance
+    {
+        cmd.arg("--instance").arg(instance);
+    }
     if rich {
         cmd.arg("--rich");
     }

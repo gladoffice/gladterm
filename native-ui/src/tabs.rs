@@ -1,15 +1,18 @@
 //! Only the selected tab owns window focus, geometry and a live projection.
 mod panel;
-use super::{Client, Grid, HELP, Handoff, Mode, Reader, grid, wire};
+use super::{Access, Client, Grid, HELP, Handoff, Mode, Reader, grid, wire};
 use gpui::{
     App, Context, Div, Entity, EventEmitter, FontWeight, KeyDownEvent, MouseButton, ScrollHandle,
     Window, div, prelude::*, px, rgb,
 };
 use panel::Panel;
 
+const WATCHING: &str = "Watching only   ·   Select to copy   ·   Take control to type";
+
 #[derive(Clone, Copy)]
 pub enum Action {
     Open,
+    Access,
     Sessions,
     Select(usize),
     Detach,
@@ -37,6 +40,7 @@ impl Default for Settings {
 
 pub struct Tabs {
     path: String,
+    instance: Option<String>,
     pages: Vec<(u64, Entity<Client>)>,
     current: usize,
     scroll: ScrollHandle,
@@ -54,6 +58,7 @@ impl Tabs {
     ) -> Self {
         let mut tabs = Self {
             path,
+            instance: None,
             pages: vec![],
             current: 0,
             scroll: ScrollHandle::new(),
@@ -81,6 +86,7 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) {
         self.panel = None;
+        self.instance = Some(session.instance.clone());
         let id = session.id;
         let tabs = cx.weak_entity();
         let client = cx.new(|cx| Client::new(tabs, session, settings, window, cx));
@@ -88,8 +94,18 @@ impl Tabs {
         self.pages.push((id, client));
         self.current = self.pages.len() - 1;
         self.scroll.scroll_to_item(self.current);
-        window.set_window_title(&format!("GladTerm · Session {id}"));
+        self.title(window, cx);
         cx.notify();
+    }
+
+    fn title(&self, window: &mut Window, cx: &App) {
+        let (id, page) = &self.pages[self.current];
+        let mode = if page.read(cx).view.watching() {
+            "Watching"
+        } else {
+            "Session"
+        };
+        window.set_window_title(&format!("GladTerm · {mode} {id}"));
     }
 
     fn action(
@@ -106,7 +122,7 @@ impl Tabs {
             return;
         }
         // A replacement service may now own the same socket path.
-        if matches!(action, Action::Open | Action::Sessions)
+        if matches!(action, Action::Open | Action::Sessions | Action::Access)
             && matches!(source.read(cx).mode, Mode::Disconnected)
         {
             return source.update(cx, |page, cx| {
@@ -118,6 +134,7 @@ impl Tabs {
         }
         source.update(cx, |page, cx| page.hide(window, cx));
         match *action {
+            Action::Access => return self.change_access(window, cx),
             Action::Open => return self.open(None, window, cx),
             Action::Sessions => return self.browse(window, cx),
             Action::Select(index) => self.current = index,
@@ -141,17 +158,18 @@ impl Tabs {
 
     fn open(
         &mut self,
-        resume: Option<(wire::SessionList, u64)>,
+        resume: Option<(wire::SessionList, u64, Access)>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         self.present(Panel::Busy, window, cx);
         let dims = grid::Metrics::default().dimensions(window.viewport_size());
         let path = self.path.clone();
+        let instance = self.instance.clone();
         let job = cx.background_spawn(async move {
             match resume {
-                Some((list, id)) => list.attach(&path, id).await,
-                None => wire::Session::shell(&path, dims).await,
+                Some((list, id, access)) => list.attach(&path, id, access).await,
+                None => wire::Session::shell(&path, dims, instance.as_deref()).await,
             }
         });
         cx.spawn_in(window, async move |this, cx| {
@@ -164,13 +182,47 @@ impl Tabs {
         .detach();
     }
 
+    // The page is hidden before this operation. Input stays suspended until
+    // the service processes the access change after all preceding commands.
+    fn change_access(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let view = &self.pages[self.current].1.read(cx).view;
+        let next = if view.watching() {
+            Access::Control
+        } else {
+            Access::Watch
+        };
+        let reply = match view.change_access(next) {
+            Ok(reply) => reply,
+            Err(e) => return self.present(Panel::Error(e), window, cx),
+        };
+        self.present(Panel::Busy, window, cx);
+        cx.spawn_in(window, async move |this, cx| {
+            let result = reply
+                .recv()
+                .await
+                .unwrap_or_else(|_| Err("Connection lost. Check the session list.".into()));
+            let _ = this.update_in(cx, |tabs, window, cx| {
+                if let Err(e) = result {
+                    return tabs.present(Panel::Error(e), window, cx);
+                }
+                tabs.pages[tabs.current].1.update(cx, |page, cx| {
+                    page.view.access = next;
+                    page.viewport = (page.frame.cols, page.frame.rows);
+                    page.status(if page.view.watching() { WATCHING } else { HELP }, cx);
+                });
+                tabs.show(window, cx);
+            });
+        })
+        .detach();
+    }
+
     fn show(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.pages.is_empty() {
             return window.remove_window();
         }
         self.panel = None;
-        let (id, page) = &self.pages[self.current];
-        window.set_window_title(&format!("GladTerm · Session {id}"));
+        self.title(window, cx);
+        let (_, page) = &self.pages[self.current];
         self.scroll.scroll_to_item(self.current);
         page.update(cx, |page, cx| {
             page.active = true;
@@ -220,6 +272,7 @@ impl Client {
                         .strip_prefix("@im=")
                         .is_some_and(|im| !im.is_empty() && im != "none")
                 }),
+            notice: if view.watching() { WATCHING } else { HELP }.to_owned(),
             view,
             viewport: (frame.cols, frame.rows),
             frame: frame.into(),
@@ -231,7 +284,6 @@ impl Client {
             ime_check: None,
             grid: Grid::default(),
             reader: Reader::new(cx),
-            notice: HELP.to_owned(),
         };
         cx.observe_window_bounds(window, Client::resize).detach();
         cx.observe_window_activation(window, Client::activation)

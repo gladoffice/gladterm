@@ -15,7 +15,7 @@ use grid::Grid;
 use reader::Reader;
 use std::rc::Rc;
 use tabs::{Action, Settings, Tabs};
-use wire::{Frame, View};
+use wire::{Access, Frame, View};
 use worker::{Reply, Worker};
 
 const BAR: f32 = 52.;
@@ -289,7 +289,7 @@ impl Client {
             return Ok(());
         };
         let frame = &self.frame;
-        if !self.observe && (frame.mode("alt") || frame.reports_mouse()) {
+        if !self.view.watching() && !self.observe && (frame.mode("alt") || frame.reports_mouse()) {
             return Err("Interactive screen. Use Terminal.".to_owned());
         }
         if ext.pending.is_none() && ext.rendered != Some(frame.seq) {
@@ -311,14 +311,17 @@ impl Client {
         match (ext.pending.take(), reply) {
             (Some(Pending::Screen(seq)), Reply::Screen { blocks, readonly }) => {
                 let frame = &self.frame;
-                let locked = self.observe
+                let locked = self.view.watching()
+                    || self.observe
                     || readonly
                     || frame.exit.is_some()
                     || frame.offset != 0
                     || !frame.mode("bracketed");
                 ext.rendered = Some(seq);
                 self.reader.project(blocks, locked, window, cx);
-                let hint = if locked {
+                let hint = if self.view.watching() {
+                    "Watching   ·   F6 returns to the shared screen"
+                } else if locked {
                     "Read only   ·   F6 to interact in Terminal"
                 } else {
                     "F6   Terminal     ·     F5   Reload     ·     Draft stays local until pasted"
@@ -481,7 +484,7 @@ impl Client {
     }
 
     fn resize(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.active || self.frame.exit.is_some() {
+        if !self.active || self.view.watching() || self.frame.exit.is_some() {
             return;
         }
         let dims = self.grid.metrics.dimensions(window.viewport_size());
@@ -593,7 +596,16 @@ impl Client {
         if matches!(self.mode, Mode::Disconnected) {
             return bar.child(div().text_color(rgb(0xffacb3)).child("Disconnected"));
         }
-        bar.child(
+        bar.when(self.view.watching(), |bar| {
+            bar.child(
+                button("Take control", 118., false)
+                    .text_color(rgb(0xffd69a))
+                    .on_click(cx.listener(|this, _, w, cx| {
+                        this.request(Handoff::Tab(Action::Access), w, cx)
+                    })),
+            )
+        })
+        .child(
             button("Terminal", 106., !reading)
                 .on_click(cx.listener(|this, _, w, cx| this.show_grid(w, cx))),
         )
@@ -636,6 +648,7 @@ impl Render for Client {
             let state = match &f.exit {
                 Some(status) => status.clone(),
                 None if matches!(self.mode, Mode::Disconnected) => "OFFLINE".to_owned(),
+                None if self.view.watching() => "WATCHING".to_owned(),
                 None if f.offset > 0 => format!("↑ {} / {}", f.offset, f.history),
                 None => "LIVE".to_owned(),
             };
@@ -680,8 +693,7 @@ impl Render for Client {
 }
 
 fn main() -> Result<()> {
-    let usage =
-        "Usage: gladterm-ui SOCKET [ID [--plugin FILE] [--rich] [--observe] [--rules FILE]...]";
+    let usage = "Usage: gladterm-ui SOCKET [ID [--watch] [--instance ID] [--plugin FILE] [--rich] [--observe] [--rules FILE]...]";
     let mut args = std::env::args().skip(1);
     let path = args.next().context(usage)?;
     let id = args
@@ -692,18 +704,29 @@ fn main() -> Result<()> {
     let mut plugin = "builtin".to_owned();
     let mut rich = false;
     let mut observe = false;
+    let mut access = Access::Control;
+    let mut instance = None;
     let mut rules = Vec::new();
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--plugin" => plugin = args.next().context(usage)?,
             "--rich" => rich = true,
             "--observe" => observe = true,
+            "--watch" => access = Access::Watch,
+            "--instance" => instance = Some(args.next().context(usage)?),
             "--rules" => rules.push(args.next().context(usage)?),
             _ => bail!("{usage}"),
         }
     }
     let session = id
-        .map(|id| async_io::block_on(wire::Session::connect(&path, id)))
+        .map(|id| {
+            async_io::block_on(wire::Session::connect(
+                &path,
+                id,
+                access,
+                instance.as_deref(),
+            ))
+        })
         .transpose()?;
     gpui_platform::application().run(move |cx: &mut App| {
         let bounds = Bounds::centered(None, grid::initial_size(), cx);

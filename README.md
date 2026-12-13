@@ -12,6 +12,8 @@ Linux 上的 Rust + GPUI 终端。一个窗口可以打开多个真实 PTY。按
 
 **Ctrl+Shift+O** 打开[会话列表](docs/images/native-sessions.png)。用方向键和 Enter 切换标签或把后台会话接回当前窗口。关掉所有窗口后，运行 **`./gladterm`** 重新打开列表。选中旧会话后才会接管，点击 New shell 才会新建。X11 下 Fcitx5 报告未激活时可直接使用切换快捷键，出现黄色提示时请先完成选词，再按 Esc 确认。
 
+在另一个窗口运行 **`./gladterm attach 1 --watch`** 只读观察。原窗口按 Ctrl+Shift+O，点 Release，观察窗口再点 Take control。[本地和 SSH 交接](docs/remote.md#在两端交接)使用同一个后台进程。
+
 **建议先读[架构结论与 MVP 范围](docs/conclusions.md)。** [首轮架构研究](docs/architecture.md)保留当时的假设，后续决策见[终端引擎](docs/vt.md)、[原生客户端](docs/client.md)、[代理接入](docs/agents.md)和[插件组合](docs/extensions.md)。
 
 | 原版 Claude Code 2.1.346 的主题选择页 | 同一运行进程的只读投影 |

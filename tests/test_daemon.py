@@ -449,7 +449,7 @@ os.write(1,b"received "+first+second)
             ("resize", {"cols": 30, "rows": 4}),
             ("scroll", {"delta": 2}),
         ]:
-            with self.assertRaisesRegex(ValueError, "already controlled.*attach"):
+            with self.assertRaisesRegex(ValueError, "already controlled.*Release"):
                 observer.call(op, id=self.sid, **args)
         self.assertEqual(observer.call("poll", id=self.sid, after=0, wait=0), frame)
 
@@ -470,6 +470,51 @@ os.write(1,b"received "+first+second)
         observer.call("claim", id=self.sid)
         observer.call("input", id=self.sid, data=[ord("z")])
         self.wait_for("received " + "ab"[winner] + "z", exited=True)
+
+    def test_watch_never_reclaims_a_free_terminal_without_explicit_claim(self):
+        self.spawn("print('ready',flush=True);print('read',input())")
+        self.wait_for("ready")
+        first = Connection(self.path)
+        other = Connection(self.path)
+        self.addCleanup(first.close)
+        self.addCleanup(other.close)
+        instance = first.call("list")["instance"]
+        first.call("claim", id=self.sid, instance=instance)
+        other.call("watch")
+        with self.assertRaisesRegex(ValueError, "already controlled"):
+            other.call("claim", id=self.sid)
+        first.call("watch")
+        for viewer in (first, other):
+            self.assertIn(
+                "ready", visible(viewer.call("poll", id=self.sid, after=0, wait=0))
+            )
+            for op, args in [
+                ("input", {"data": [13]}),
+                ("resize", {"rows": 10, "cols": 90}),
+                ("scroll", {"delta": 1}),
+                ("close", {}),
+                ("spawn", {"argv": ["/bin/true"], "cols": 80, "rows": 24}),
+            ]:
+                with self.assertRaisesRegex(ValueError, "Read only"):
+                    viewer.call(op, id=self.sid, **args)
+        other.call("claim", id=self.sid)
+        other.call("input", id=self.sid, data=list(b"handover\r"))
+        self.assertIn(
+            "read handover", visible(self.wait_for("read handover", exited=True))
+        )
+
+    def test_wrong_service_instance_cannot_spawn_claim_or_read_a_reused_id(self):
+        self.spawn("print('ready',flush=True);input()")
+        self.wait_for("ready")
+        for op, args in [
+            ("claim", {}),
+            ("poll", {"after": 0, "wait": 0}),
+            ("spawn", {"argv": ["/bin/true"], "cols": 80, "rows": 24}),
+        ]:
+            response = self.rpc(op, id=self.sid, instance="different", **args)
+            self.assertIn("service changed", response["error"])
+        self.assertEqual(len(self.rpc("list")["sessions"]), 1)
+        self.assertIn("ok", self.type_bytes(b"ok\r"))
 
     def test_control_is_per_session_and_rejected_requests_do_not_claim_it(self):
         controller = Connection(self.path)

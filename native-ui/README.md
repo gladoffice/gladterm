@@ -42,7 +42,7 @@ ln -s /usr/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0 native-ui/target/lib/libxk
 
 **标签**　Ctrl+Shift+T 或 ＋ 使用同一后台的默认 Shell 新建 PTY，每次执行一次[全局启动脚本](../docs/startup.md)。新标签从原屏开始，使用内置阅读插件，不继承第一项的 `--plugin`、`--observe` 或规则。点击标签或 Ctrl+PageUp / PageDown 循环切换。切走会挂起后续拉帧并销毁阅读插件，后台继续解析，控制权、最后画面和本地草稿留在标签内。切回来时可短暂看到上一帧，插件状态会重新初始化。
 
-**接回会话**　在网格点 Sessions，或在网格、Reader 按 Ctrl+Shift+O 打开[会话列表](../docs/images/native-sessions.png)。按 ↑ ↓ 或 Home / End 选择，按 Enter 打开，或直接点击一行。Switch 切到已有标签，Attach 把后台会话接到新标签，View 查看已结束程序的最后一屏。In use 表示其他连接占用，先从另一端分离，再重新打开列表。打开列表会暂停当前标签的输入和阅读插件。列表只在打开时读取一次，接管时仍由服务端检查控制权。接回会话沿用原进程，不重跑启动脚本。
+**接回会话**　在网格点 Sessions，或在网格、Reader 按 Ctrl+Shift+O 打开[会话列表](../docs/images/native-sessions.png)。按 ↑ ↓ 或 Home / End 选择，按 Enter 打开，或直接点击一行。Switch 切到已有标签，Attach 把后台会话接到新标签，View 查看已结束程序的最后一屏。Watch 表示已有控制端，打开时只读。选择未打开的会话按 W 也可只读。主控在列表中点 Release，对端点 Take control 即可[交接](../docs/remote.md#在两端交接)。打开列表会暂停当前标签的输入和阅读插件。列表按 F5 刷新，接管时仍由服务端检查控制权。接回会话沿用原进程，不重跑启动脚本。
 
 Ctrl+Shift+W 或 × 分离当前标签。正常关闭窗口会分离其中所有标签。若受影响的标签里有本地草稿，会出现[丢弃确认](../docs/images/native-close.png)。按 Esc 或点 Keep editing 保留，只有点红色按钮才会丢弃。草稿不写到磁盘，进程崩溃或被强制关闭时无法恢复。后台服务存活时可用 `./gladterm attach ID` 在新窗口接回会话，其他标签按需接入。窗口布局不自动保存。结束并回收会话用 `./gladterm close ID`。在 Linux glibc 上，移除最后一个会话后持续空闲 3 秒，后台会尝试[归还空闲内存](../bench/soak.md#mvp-清空会话后的内存)。若创建后没能接管，用 `./gladterm list` 查找是否存在已分离的新会话。
 
@@ -52,7 +52,7 @@ Ctrl+Shift+W 或 × 分离当前标签。正常关闭窗口会分离其中所有
 
 [真实 Fcitx5/Rime 测试](../research/ime/native.md)覆盖隐藏候选、鼠标点击和延迟回车。依赖输入法有序转发并在合成时消费 Esc。[GPUI 0.3.0 的 X11 接口](https://docs.rs/crate/gpui_platform_linux/0.3.0/source/src/linux/x11/client.rs#1534)没有把原始输入目标的身份交给控件。其他输入法、失焦重连和输入法服务崩溃仍需单独验证。
 
-可直接执行 `native-ui/target/release/gladterm-ui SOCKET [ID [--plugin PATH] [--rich] [--observe] [--rules FILE]...]`。默认使用内置 Rust。可显式选择可信的 Lua 脚本或预编译程序，详见[插件接口和性能对照](../docs/worker.md)。只有选择 .py 脚本时才运行 Python 并按编译时仓库路径定位 worker.py，移动仓库后这个对照路径需要重新构建。插件操作屏幕文本和显式提交的本地草稿，无法知道前台程序是否确实处于安全的文本编辑状态。复核粘贴前请检查实际提示内容。粘贴不会自动发送 Enter。
+可直接执行 `native-ui/target/release/gladterm-ui SOCKET [ID [--watch] [--plugin PATH] [--rich] [--observe] [--rules FILE]...]`。默认使用内置 Rust。可显式选择可信的 Lua 脚本或预编译程序，详见[插件接口和性能对照](../docs/worker.md)。只有选择 .py 脚本时才运行 Python 并按编译时仓库路径定位 worker.py，移动仓库后这个对照路径需要重新构建。插件操作屏幕文本和显式提交的本地草稿，无法知道前台程序是否确实处于安全的文本编辑状态。复核粘贴前请检查实际提示内容。粘贴不会自动发送 Enter。
 
 ## 检查
 

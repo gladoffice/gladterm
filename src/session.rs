@@ -215,7 +215,7 @@ impl Session {
         if let Some(owner) = self.controller.borrow().upgrade() {
             if !Rc::ptr_eq(&owner, client) {
                 return Err(io::Error::other(
-                    "Session already controlled. Close the other window or disconnect its client, then attach again.",
+                    "Session already controlled. Use Sessions → Release in the other window or detach there, then try again.",
                 ));
             }
             return command(self);

@@ -158,8 +158,29 @@ impl Connection {
 
 type Event = Result<Frame, String>;
 
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Access {
+    Control,
+    Watch,
+}
+
+impl Access {
+    fn command(self, id: u64, instance: Option<&str>) -> Command {
+        match self {
+            Self::Watch => Command::Watch,
+            Self::Control => Command::Claim {
+                id,
+                instance: instance.map(str::to_owned),
+            },
+        }
+    }
+}
+
 pub struct Session {
     pub id: u64,
+    pub instance: String,
+    access: Access,
     frame: Frame,
     control: Connection,
     frames: Connection,
@@ -174,6 +195,7 @@ pub struct Entry {
 }
 
 pub struct SessionList {
+    pub instance: String,
     pub entries: Vec<Entry>,
     control: Connection,
 }
@@ -182,25 +204,35 @@ impl SessionList {
     pub async fn load(path: &str) -> io::Result<Self> {
         #[derive(Deserialize)]
         struct Reply {
+            instance: String,
             sessions: Vec<Entry>,
         }
         let mut control = Connection::open(path).await?;
         let reply: Reply = serde_json::from_slice(&control.call(&json!({"op":"list"})).await?)?;
         let mut entries = reply.sessions;
         entries.sort_unstable_by_key(|s| s.id);
-        Ok(Self { entries, control })
+        Ok(Self {
+            entries,
+            control,
+            instance: reply.instance,
+        })
     }
 
     // Claim over the connection that supplied these IDs. A replacement
     // daemon at the same path may already have reused the same numbers.
-    pub async fn attach(self, path: &str, id: u64) -> io::Result<Session> {
-        Session::attach(path, id, self.control).await
+    pub async fn attach(self, path: &str, id: u64, access: Access) -> io::Result<Session> {
+        Session::attach(path, id, self.control, access, Some(&self.instance)).await
     }
 }
 
 #[derive(Serialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 enum Command {
+    Watch,
+    Claim {
+        id: u64,
+        instance: Option<String>,
+    },
     Input {
         id: u64,
         data: Vec<u8>,
@@ -219,6 +251,7 @@ enum Command {
 type Accepted = Result<(), String>;
 type Outbound = (Command, Option<Sender<Accepted>>);
 pub struct View {
+    pub access: Access,
     id: u64,
     commands: Sender<Outbound>,
     pacing: Sender<Duration>,
@@ -226,12 +259,16 @@ pub struct View {
 }
 
 impl Session {
-    pub async fn shell(path: &str, (cols, rows): (usize, usize)) -> io::Result<Session> {
+    pub async fn shell(
+        path: &str,
+        (cols, rows): (usize, usize),
+        instance: Option<&str>,
+    ) -> io::Result<Session> {
         let mut control = Connection::open(path).await?;
         let response: Value = serde_json::from_slice(
             &control
                 .call(&json!({
-                    "op":"spawn", "argv":[], "cols":cols, "rows":rows
+                    "op":"spawn", "instance":instance, "argv":[], "cols":cols, "rows":rows
                 }))
                 .await?,
         )?;
@@ -243,16 +280,27 @@ impl Session {
                     .to_owned(),
             )
         })?;
-        Self::attach(path, id, control).await
+        Self::attach(path, id, control, Access::Control, instance).await
     }
 
-    pub async fn connect(path: &str, id: u64) -> io::Result<Session> {
-        Self::attach(path, id, Connection::open(path).await?).await
+    pub async fn connect(
+        path: &str,
+        id: u64,
+        access: Access,
+        instance: Option<&str>,
+    ) -> io::Result<Session> {
+        Self::attach(path, id, Connection::open(path).await?, access, instance).await
     }
 
-    async fn attach(path: &str, id: u64, mut control: Connection) -> io::Result<Session> {
+    async fn attach(
+        path: &str,
+        id: u64,
+        mut control: Connection,
+        access: Access,
+        expected: Option<&str>,
+    ) -> io::Result<Session> {
         let response: Value =
-            serde_json::from_slice(&control.call(&json!({"op":"claim","id":id})).await?)?;
+            serde_json::from_slice(&control.call(&access.command(id, expected)).await?)?;
         if response["ok"] != true {
             return Err(io::Error::other(
                 response["error"]
@@ -261,15 +309,32 @@ impl Session {
                     .to_owned(),
             ));
         }
+        let instance = response["instance"].as_str().ok_or_else(|| {
+            io::Error::other(
+                "Missing service identity. Use the same GladTerm version on both ends.",
+            )
+        })?;
+        if expected.is_some_and(|id| id != instance) {
+            return Err(io::Error::other(
+                "Session service changed. Open a new session list.",
+            ));
+        }
         let mut frames = Connection::open(path).await?;
         // A new connection has no delta base. Get the first complete screen
         // before the window can deliver even a single keystroke.
         let bytes = frames
-            .call(&json!({"op":"poll","id":id,"after":0,"delta":true,"wait":0}))
+            .call(&json!({"op":"poll","instance":instance,"id":id,"after":0,"delta":true,"wait":0}))
             .await?;
-        let frame = serde_json::from_slice(&bytes)?;
+        let frame = serde_json::from_slice(&bytes).map_err(|e| {
+            serde_json::from_slice::<Value>(&bytes)
+                .ok()
+                .and_then(|v| v["error"].as_str().map(io::Error::other))
+                .unwrap_or_else(|| io::Error::other(e))
+        })?;
         Ok(Self {
             id,
+            access,
+            instance: instance.to_owned(),
             frame,
             control,
             frames,
@@ -279,6 +344,8 @@ impl Session {
     pub fn start(self, executor: &gpui::BackgroundExecutor) -> (View, Frame, Receiver<Event>) {
         let Self {
             id,
+            instance: _,
+            access,
             frame,
             control,
             frames,
@@ -303,6 +370,7 @@ impl Session {
         (
             View {
                 id,
+                access,
                 commands,
                 pacing,
                 _io: task,
@@ -326,6 +394,14 @@ impl View {
         self.commands
             .try_send((msg, completion))
             .map_err(|_| "Input dropped. Wait for the process to catch up.".into())
+    }
+    pub fn change_access(&self, next: Access) -> Result<Receiver<Accepted>, String> {
+        let (done, rx) = async_channel::bounded(1);
+        self.send(next.command(self.id, None), Some(done))?;
+        Ok(rx)
+    }
+    pub fn watching(&self) -> bool {
+        self.access == Access::Watch
     }
     pub fn input(&self, data: Vec<u8>) -> Accepted {
         self.send(

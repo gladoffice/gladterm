@@ -14,7 +14,7 @@ use session::Session;
 use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
-    io,
+    io::{self, Read},
     os::unix::fs::MetadataExt,
     path::PathBuf,
     rc::Rc,
@@ -31,12 +31,15 @@ use tokio::{
 #[serde(tag = "op", rename_all = "snake_case")]
 enum Request {
     Spawn {
+        instance: Option<String>,
         argv: Vec<String>,
         cols: u16,
         rows: u16,
     },
     List,
+    Watch,
     Claim {
+        instance: Option<String>,
         id: u64,
     },
     Input {
@@ -54,6 +57,7 @@ enum Request {
         delta: i32,
     },
     Poll {
+        instance: Option<String>,
         id: u64,
         after: u64,
         wait: u64,
@@ -66,6 +70,7 @@ enum Request {
 }
 #[derive(Default)]
 struct Server {
+    instance: String,
     engine: Engine,
     next: Cell<u64>,
     sessions: RefCell<HashMap<u64, Rc<Session>>>,
@@ -73,6 +78,15 @@ struct Server {
     idle_trim: Cell<Option<tokio::task::JoinHandle<()>>>,
 }
 impl Server {
+    fn check_instance(&self, expected: Option<String>) -> io::Result<()> {
+        if expected.is_some_and(|id| id != self.instance) {
+            return Err(io::Error::other(
+                "Session service changed. Open a new session list.",
+            ));
+        }
+        Ok(())
+    }
+
     fn session(&self, id: u64) -> io::Result<Rc<Session>> {
         self.sessions
             .borrow()
@@ -84,15 +98,40 @@ impl Server {
     async fn handle(
         &self,
         req: Request,
-        client: &Rc<()>,
+        client: &mut Option<Rc<()>>,
         base: &mut Option<(u64, Rc<Frame>)>,
     ) -> io::Result<Vec<u8>> {
+        // Watch is connection-wide. Dropping the owner releases all claims on
+        // this stream. No implicit claim is allowed again until Claim succeeds.
+        let writer = || {
+            client
+                .as_ref()
+                .ok_or_else(|| io::Error::other("Read only. Take control before sending commands."))
+        };
         match req {
+            Request::Watch => {
+                *client = None;
+                return Ok(serde_json::to_vec(
+                    &json!({"ok":true,"instance":self.instance}),
+                )?);
+            }
+            Request::Claim { id, instance } => {
+                self.check_instance(instance)?;
+                let owner = client.clone().unwrap_or_default();
+                self.session(id)?.control(&owner, |_| Ok(()))?;
+                *client = Some(owner);
+                return Ok(serde_json::to_vec(
+                    &json!({"ok":true,"instance":self.instance}),
+                )?);
+            }
             Request::Spawn {
+                instance,
                 mut argv,
                 cols,
                 rows,
             } => {
+                writer()?;
+                self.check_instance(instance)?;
                 if argv.is_empty() {
                     let shell = std::env::var("SHELL").ok().filter(|s| !s.is_empty());
                     argv.push(shell.unwrap_or_else(|| "/bin/sh".into()));
@@ -106,7 +145,9 @@ impl Server {
                 self.next.set(id);
                 let pid = s.pid;
                 self.sessions.borrow_mut().insert(id, s);
-                return Ok(json!({"id":id,"pid":pid}).to_string().into_bytes());
+                return Ok(json!({"id":id,"pid":pid,"instance":self.instance})
+                    .to_string()
+                    .into_bytes());
             }
             Request::List => {
                 let items: Vec<_> = self
@@ -120,15 +161,19 @@ impl Server {
                         })
                     })
                     .collect();
-                return Ok(json!({"sessions":items}).to_string().into_bytes());
+                return Ok(json!({"instance":self.instance,"sessions":items})
+                    .to_string()
+                    .into_bytes());
             }
 
             Request::Poll {
+                instance,
                 id,
                 after,
                 wait,
                 delta,
             } => {
+                self.check_instance(instance)?;
                 if !delta
                     || base
                         .as_ref()
@@ -144,18 +189,18 @@ impl Server {
                 *base = (delta && frame.cacheable()).then_some((id, frame));
                 return Ok(bytes);
             }
-            Request::Claim { id } => self.session(id)?.control(client, |_| Ok(()))?,
             Request::Input { id, data, expected } => self
                 .session(id)?
-                .control(client, |s| s.input(data, expected))?,
+                .control(writer()?, |s| s.input(data, expected))?,
             Request::Resize { id, cols, rows } => self
                 .session(id)?
-                .control(client, |s| s.resize(Size(cols, rows)))?,
-            Request::Scroll { id, delta } => self.session(id)?.control(client, |s| {
+                .control(writer()?, |s| s.resize(Size(cols, rows)))?,
+            Request::Scroll { id, delta } => self.session(id)?.control(writer()?, |s| {
                 s.scroll(delta);
                 Ok(())
             })?,
             Request::Close { id } => {
+                writer()?;
                 if base.as_ref().is_some_and(|(sid, _)| *sid == id) {
                     *base = None;
                 }
@@ -178,7 +223,7 @@ impl Server {
     async fn serve(&self, stream: UnixStream) -> io::Result<()> {
         let (r, mut w) = stream.into_split();
         let mut r = BufReader::new(r);
-        let client = Rc::new(());
+        let mut client = Some(Rc::new(()));
         let mut base = None;
         loop {
             let mut line = vec![];
@@ -204,7 +249,7 @@ impl Server {
                 return Ok(());
             }
             let result = match serde_json::from_slice(&line) {
-                Ok(req) => self.handle(req, &client, &mut base).await,
+                Ok(req) => self.handle(req, &mut client, &mut base).await,
                 Err(e) => Err(e.into()),
             };
             let mut reply =
@@ -242,8 +287,12 @@ async fn serve(engine: Engine, path: PathBuf) -> io::Result<()> {
     if dir.mode() & 0o077 != 0 || dir.uid() != rustix_openpty::rustix::process::geteuid().as_raw() {
         return Err(io::Error::other("use a private directory (mode 0700)"));
     }
+    // A session number is only meaningful for one lifetime of the service.
+    let mut nonce = [0; 16];
+    std::fs::File::open("/dev/urandom")?.read_exact(&mut nonce)?;
     let listener = UnixListener::bind(&path)?;
     let server = Rc::new(Server {
+        instance: format!("{:032x}", u128::from_ne_bytes(nonce)),
         engine,
         ..Default::default()
     });

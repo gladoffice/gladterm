@@ -1,5 +1,5 @@
 //! The panel takes focus away from the entire PTY, including the text input handler.
-use super::{Tabs, wire};
+use super::{Access, Tabs, wire};
 use gpui::{
     Context, Div, FontWeight, KeyDownEvent, ScrollHandle, Window, div, prelude::*, px, rgb,
 };
@@ -74,13 +74,14 @@ impl Tabs {
         .detach();
     }
 
-    fn session_panel(&self, list: wire::SessionList) -> Panel {
+    fn session_panel(&mut self, list: wire::SessionList) -> Panel {
+        if self.pages.is_empty() {
+            self.instance = Some(list.instance.clone());
+        } else if self.instance.as_ref() != Some(&list.instance) {
+            return Panel::Error("Session service changed. Open a new window.".into());
+        }
         let selected = if let Some((current, _)) = self.pages.get(self.current) {
-            let Some(i) = list
-                .entries
-                .iter()
-                .position(|s| s.id == *current && s.controlled)
-            else {
+            let Some(i) = list.entries.iter().position(|s| s.id == *current) else {
                 return Panel::Error("The current session is no longer connected.".into());
             };
             i
@@ -99,7 +100,7 @@ impl Tabs {
         }
     }
 
-    fn choose(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+    fn choose(&mut self, index: usize, watch: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(Panel::Sessions { list, .. }) = &self.panel else {
             return;
         };
@@ -108,10 +109,15 @@ impl Tabs {
         if let Some(i) = self.pages.iter().position(|(sid, _)| *sid == id) {
             self.current = i;
             self.show(window, cx);
-        } else if !entry.controlled
-            && let Some(Panel::Sessions { list, .. }) = self.panel.take()
-        {
-            self.open(Some((list, id)), window, cx);
+        } else {
+            let access = if watch || entry.controlled {
+                Access::Watch
+            } else {
+                Access::Control
+            };
+            if let Some(Panel::Sessions { list, .. }) = self.panel.take() {
+                self.open(Some((list, id, access)), window, cx);
+            }
         }
     }
 
@@ -134,6 +140,9 @@ impl Tabs {
         if modifiers != gpui::Modifiers::default() {
             return;
         }
+        if key == "f5" && matches!(self.panel, Some(Panel::Sessions { .. })) {
+            return self.browse(window, cx);
+        }
         if key == "escape" && !matches!(self.panel, Some(Panel::Busy)) {
             return self.show(window, cx);
         }
@@ -150,9 +159,9 @@ impl Tabs {
                 "down" => (*selected + 1).min(last),
                 "home" => 0,
                 "end" => last,
-                "enter" => {
+                "enter" | "w" => {
                     let i = *selected;
-                    return self.choose(i, window, cx);
+                    return self.choose(i, key == "w", window, cx);
                 }
                 _ => return,
             };
@@ -179,11 +188,10 @@ impl Tabs {
             let action = match tab {
                 Some(t) if t == self.current => "Current",
                 Some(_) => "Switch",
-                None if entry.controlled => "In use",
+                None if entry.controlled => "Watch",
                 None if entry.exit.is_some() => "View",
                 None => "Attach",
             };
-            let available = tab.is_some() || !entry.controlled;
             rows = rows.child(
                 div()
                     .id(("pty", i))
@@ -194,11 +202,9 @@ impl Tabs {
                     .px_3()
                     .gap_3()
                     .when(i == selected, |s| s.bg(rgb(0x293d54)))
-                    .when(available, |s| {
-                        s.cursor_pointer()
-                            .hover(|s| s.bg(rgb(0x314861)))
-                            .on_click(cx.listener(move |this, _, w, cx| this.choose(i, w, cx)))
-                    })
+                    .cursor_pointer()
+                    .hover(|s| s.bg(rgb(0x314861)))
+                    .on_click(cx.listener(move |this, _, w, cx| this.choose(i, false, w, cx)))
                     .child(
                         div()
                             .w(px(90.))
@@ -219,7 +225,11 @@ impl Tabs {
                     })
                     .child(
                         div()
-                            .text_color(rgb(if available { 0x84e6ce } else { 0x9eb3ce }))
+                            .text_color(rgb(if tab.is_none() && entry.controlled {
+                                0xffd69a
+                            } else {
+                                0x84e6ce
+                            }))
                             .child(action),
                     ),
             );
@@ -339,6 +349,11 @@ impl Tabs {
                         .items_center()
                         .gap_3()
                         .child(heading("Sessions"))
+                        .when_some(self.pages.get(self.current), |row, (id, current)| {
+                            let action = if current.read(cx).view.watching() { "Take control" } else { "Release" };
+                            row.child(button(action).flex().gap_1().items_center().whitespace_nowrap().text_color(rgb(0xffd69a)).child(format!("PTY {id}"))
+                                .on_click(cx.listener(|this,_,w,cx| this.change_access(w,cx))))
+                        })
                         .child(
                             button("New shell")
                                 .text_color(rgb(0x84e6ce))
@@ -360,9 +375,9 @@ impl Tabs {
                         .child(if list.entries.is_empty() {
                             "Ctrl Shift T   New shell"
                         } else if self.pages.is_empty() {
-                            "↑ ↓   Choose        Enter   Open        Ctrl Shift T   New shell"
+                            "↑ ↓   Choose     Enter   Open     W   Watch     F5   Refresh"
                         } else {
-                            "↑ ↓   Choose        Enter   Open        Esc   Back"
+                            "↑ ↓   Choose     Enter   Open     W   Watch     F5   Refresh     Esc   Back"
                         }),
                 ),
         };

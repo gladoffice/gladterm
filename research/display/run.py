@@ -19,7 +19,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "bench"))
 from daemon import Client, memory, report, wait_until
-from gui import BITS, DURATION, HERE, cpu, process
+from gui import BITS, DURATION, HERE, cpu, paint_control, process
 
 CAPTURE = ROOT / "target/display/capture"
 PROBE = ROOT / "research/gui/target/release/gpui-probe"
@@ -439,7 +439,7 @@ def exercise(home, screen, env, compositor, args, mode):
     # Each invocation uses a fresh daemon, client and PTY. Keep their accounting separate.
     with process(ROOT / "target/release/loomd", path, cwd=home, env=env) as daemon:
         until(path.exists)
-        with closing(Client(path)) as client:
+        with closing(Client(path)) as client, paint_control(home) as send:
             info = client.call(
                 op="spawn",
                 cols=100,
@@ -486,9 +486,6 @@ def exercise(home, screen, env, compositor, args, mode):
                         rows=frame["rows"],
                         load=os.getloadavg(),
                     )
-
-                    def send(text):
-                        client.send(sid, text)
 
                     serial = calibrate(screen, send)
                     if args.screenshot:

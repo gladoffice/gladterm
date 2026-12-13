@@ -38,27 +38,32 @@ class Connection:
 
 class View:
     def __init__(self, path, session, frame, error):
-        self.path, self.session, self.frame, self.error = path, session, frame, error
+        self.session, self.frame, self.error = session, frame, error
         self.commands = queue.Queue(128)
         self.stop = threading.Event()
         self.visible = threading.Event()
         self.ready = threading.Event()
         self.ready.set()
-        for func in (self.poll, self.write):
-            threading.Thread(target=self.run, args=(func,), daemon=True).start()
+        control = Connection(path)
+        try:
+            control.call("claim", id=session)
+            frames = Connection(path)
+        except (OSError, ValueError):
+            control.close()
+            raise
+        for func, conn in ((self.poll, frames), (self.write, control)):
+            threading.Thread(target=self.run, args=(func, conn), daemon=True).start()
 
-    def run(self, fn):
+    def run(self, fn, conn):
         from gi.repository import GLib
 
         try:
-            conn = Connection(self.path)
-            try:
-                fn(conn, GLib.idle_add)
-            finally:
-                conn.close()
+            fn(conn, GLib.idle_add)
         except (OSError, ValueError) as e:
             if not self.stop.is_set():
                 GLib.idle_add(self.disconnected, str(e))
+        finally:
+            conn.close()
 
     def disconnected(self, reason):
         if not self.stop.is_set():

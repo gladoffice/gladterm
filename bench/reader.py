@@ -16,7 +16,7 @@ from time import sleep
 import gi
 import numpy as np
 from daemon import Client, memory, report
-from gui import cpu, process
+from gui import cpu, paint_control, process
 
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk
@@ -34,7 +34,11 @@ def paragraph(i):
 
 
 LINES = [paragraph(i) for i in range(200)]
-PRODUCER = r"""stty raw -echo; printf '\033[?2004h'; cat "$HOME/rows"; exec cat"""
+PRODUCER = r"""
+stty raw -echo
+printf '\033[?2004h'
+exec cat "$HOME/rows" "$HOME/paint-input"
+"""
 
 
 def wait_for(check, reason):
@@ -137,7 +141,7 @@ def check_selection(wid):
     )
 
 
-def exercise(gui, bin_path, api, sid):
+def exercise(gui, bin_path, send):
     wid = x("search", "--sync", "--onlyvisible", "--pid", gui).splitlines()[0]
     x("windowmove", wid, 0, 0, "windowfocus", wid, "mousemove", 660, 300)
     name = Path(bin_path).name
@@ -150,8 +154,7 @@ def exercise(gui, bin_path, api, sid):
 
     def repaint(i):
         sign = "-" if i % 2 == 0 else "+"
-        seq = f"\x1b[H{sign}".encode()
-        api.call(op="input", id=sid, data=list(seq))
+        send(f"\x1b[H{sign}".encode())
         expected = [56, 35, 46] if sign == "-" else [21, 54, 48]
         wait_for(lambda: np.max(np.abs(mark() - expected)) <= 2, "PTY repaint")
 
@@ -194,7 +197,7 @@ def run():
     (Path.home() / "rows").write_bytes("\r\n".join(LINES).encode())
     with process("target/release/loomd", "--engine", os.environ["LOOM_ENGINE"], path):
         wait_for(path.is_socket, "daemon socket")
-        with closing(Client(path)) as api:
+        with closing(Client(path)) as api, paint_control(Path.home()) as send:
             sid = api.call(
                 op="spawn", argv=["sh", "-ec", PRODUCER], cols=100, rows=200
             )["id"]
@@ -202,7 +205,7 @@ def run():
             assert ["".join(run[1] for run in row) for row in frame["lines"]] == LINES
             for binary in sys.argv[1:] or ["native-ui/target/release/loom-ui"]:
                 with process(binary, path, str(sid), "--rich") as gui:
-                    exercise(gui, binary, api, sid)
+                    exercise(gui, binary, send)
             api.call(op="close", id=sid)
 
 

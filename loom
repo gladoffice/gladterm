@@ -54,7 +54,8 @@ try:
     conn = Connection(args.socket)
     if args.action == "list":
         for row in conn.call("list")["sessions"]:
-            print(row["id"], "pid", row["pid"], row["exit"] or "running")
+            state = "controlled" if row["controlled"] else "detached"
+            print(row["id"], "pid", row["pid"], row["exit"] or "running", state)
     elif args.action == "close":
         conn.call("close", id=args.id)
     else:

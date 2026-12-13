@@ -125,6 +125,15 @@ class Flow(unittest.TestCase):
         self.start("sh", "-c", "cat guide; exec bash --noprofile --norc -i")
         wait("Bash with bracketed paste", lambda: "bracketed" in self.frame()["modes"])
 
+    def output_trigger(self):
+        # A PTY job can update the screen without a second input controller.
+        path = Path.home() / "trigger"
+        os.mkfifo(path)
+        self.addCleanup(path.unlink)
+        fd = os.open(path, os.O_RDWR | os.O_NONBLOCK)
+        self.addCleanup(os.close, fd)
+        return fd
+
     def test_inline_copy_transform_and_paste_into_same_shell(self):
         self.shell()
         with self.window():
@@ -318,8 +327,17 @@ class Flow(unittest.TestCase):
                 wait("screen cleared", lambda: "\n16\n" not in self.raw())
 
     def test_changed_prompt_never_receives_the_following_enter(self):
-        self.shell()
+        trigger = self.output_trigger()
+        self.start(
+            "sh",
+            "-ec",
+            r"(read go < trigger; printf '\nbackground update\n') & "
+            "exec bash --noprofile --norc -i",
+        )
+        wait("Bash with bracketed paste", lambda: "bracketed" in self.frame()["modes"])
         with self.window() as app:
+            x("type", "echo $((8+9))")
+            wait("pending command", lambda: "$ echo $((8+9))" in self.raw())
             x("key", "F6")
             wait("editor", editable)
             x("type", "echo rejected")
@@ -327,8 +345,8 @@ class Flow(unittest.TestCase):
             wait("review", review)
             app.send_signal(signal.SIGSTOP)
             try:
-                self.api.call("input", id=self.sid, data=list(b"echo $((8+9))"))
-                wait("another writer", lambda: "$ echo $((8+9))" in self.raw())
+                os.write(trigger, b"go\n")
+                wait("output during review", lambda: "background update" in self.raw())
                 click(863, 26)
                 x("key", "Return")
             finally:
@@ -343,16 +361,20 @@ class Flow(unittest.TestCase):
 
     @unittest.skipUnless(Path("/usr/bin/vim.tiny").exists(), "install vim-tiny")
     def test_vim_alternate_screen_revokes_editor_and_saves_real_file(self):
-        self.shell()
+        trigger = self.output_trigger()
+        self.start(
+            "sh",
+            "-ec",
+            r"printf '\033[?2004hReady\n'; read go < trigger; "
+            "vim.tiny -Nu NONE -i NONE -n notes.txt; exec bash --noprofile --norc -i",
+        )
+        wait("ready to edit", lambda: "Ready" in self.raw())
         path = Path.home() / "notes.txt"
         with self.window():
             x("key", "F6")
             wait("editor", editable)
             x("type", "private draft")
-            # A second local controller starts an unmodified application
-            # while the user is in Reader. It must not inherit draft keys.
-            command = b"vim.tiny -Nu NONE -i NONE -n notes.txt\r"
-            self.api.call("input", id=self.sid, data=list(command))
+            os.write(trigger, b"go\n")
             wait("Vim in alternate screen", lambda: "alt" in self.frame()["modes"])
             wait("revoked Reader", lambda: not reader())
             x("type", "iwrong")

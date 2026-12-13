@@ -15,7 +15,7 @@ from time import monotonic as now
 from time import sleep
 
 from daemon import Client, memory, report, wait_until
-from gui import DURATION, HERE, ROOT, calibrate, cpu, measure, process
+from gui import DURATION, HERE, ROOT, calibrate, cpu, measure, paint_control, process
 
 CLIENTS = {
     "gtk": [sys.executable, "-m", "ui.app"],
@@ -150,10 +150,8 @@ def exercise(name, sock, daemon, client):
     sid = info["id"]
     client.see(sid, "$")
 
-    def send(text):
-        client.send(sid, text)
-
     with (
+        paint_control(Path.home()) as send,
         process(
             *CLIENTS[name], sock, str(sid), "--plugin", "plugins/lens.py", cwd=ROOT
         ) as gui,
@@ -165,7 +163,8 @@ def exercise(name, sock, daemon, client):
         )
         keyboard(name, client, sid, press, grab)
         cmd = shlex.join([sys.executable, str(HERE), "--paint"])
-        send(r"printf '\033[2J\033[H' && exec " + cmd)
+        xdo("type", "--delay", "10", r"printf '\033[2J\033[H' && exec " + cmd)
+        xdo("key", "Return")
         frame = client.see(sid, ">>> Frame")
         if (frame["cols"], frame["rows"]) != (100, 40):
             raise ValueError("Unexpected PTY geometry")

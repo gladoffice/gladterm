@@ -57,6 +57,7 @@ async fn sync_timer(deadline: Option<Instant>) {
 
 pub struct Session {
     pub pid: u32,
+    controller: RefCell<Weak<()>>,
     master: Weak<AsyncFd<File>>,
     screen: RefCell<Box<dyn Screen>>,
     latest: RefCell<Weak<Frame>>,
@@ -77,6 +78,7 @@ impl Session {
         let pty = Rc::new(pty);
         let s = Rc::new(Self {
             pid: child.id().unwrap(),
+            controller: RefCell::default(),
             master: Rc::downgrade(&pty),
             screen: RefCell::new(screen),
             latest: RefCell::default(),
@@ -194,6 +196,30 @@ impl Session {
         self.master
             .upgrade()
             .ok_or_else(|| io::Error::other("process ended"))
+    }
+
+    pub fn controlled(&self) -> bool {
+        self.controller.borrow().strong_count() != 0
+    }
+
+    // The connection task owns the only strong reference. No await between
+    // checking ownership and granting it after the first successful command.
+    pub fn control(
+        &self,
+        client: &Rc<()>,
+        command: impl FnOnce(&Self) -> io::Result<()>,
+    ) -> io::Result<()> {
+        if let Some(owner) = self.controller.borrow().upgrade() {
+            if !Rc::ptr_eq(&owner, client) {
+                return Err(io::Error::other(
+                    "Session already controlled. Close the other window or disconnect its client, then attach again.",
+                ));
+            }
+            return command(self);
+        }
+        command(self)?;
+        self.controller.replace(Rc::downgrade(client));
+        Ok(())
     }
 
     pub fn resize(&self, size: Size) -> io::Result<()> {

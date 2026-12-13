@@ -9,7 +9,6 @@ use std::{
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
-        mpsc,
     },
     thread::{self, Thread},
     time::{Duration, Instant},
@@ -149,7 +148,7 @@ type Accepted = Result<(), String>;
 type Outbound = (Command, Option<Sender<Accepted>>);
 pub struct View {
     id: u64,
-    commands: mpsc::SyncSender<Outbound>,
+    commands: Sender<Outbound>,
     visible: Arc<AtomicBool>,
     reader: Thread,
     events: Sender<Event>,
@@ -157,14 +156,27 @@ pub struct View {
 impl View {
     pub fn connect(path: &str, id: u64) -> io::Result<(Self, Receiver<Event>)> {
         let mut control = Connection::open(path)?;
+        let response: Value =
+            serde_json::from_slice(&control.call(&json!({"op":"claim","id":id}))?)?;
+        if response["ok"] != true {
+            return Err(io::Error::other(
+                response["error"]
+                    .as_str()
+                    .unwrap_or("Cannot control session")
+                    .to_owned(),
+            ));
+        }
         let mut frames = Connection::open(path)?;
-        let (commands, queue) = mpsc::sync_channel::<Outbound>(128);
+        let (commands, queue) = async_channel::bounded::<Outbound>(128);
         let (events, receiver) = async_channel::bounded(1);
         let output = events.clone();
         thread::Builder::new()
             .name("loom-input".into())
             .spawn(move || {
-                for (request, completion) in queue {
+                while let Ok((request, completion)) = queue.recv_blocking() {
+                    if queue.is_closed() {
+                        break;
+                    }
                     match control
                         .call(&request)
                         .and_then(|b| Ok(serde_json::from_slice::<Value>(&b)?))
@@ -197,10 +209,12 @@ impl View {
         let visible = Arc::new(AtomicBool::new(true));
         let active = visible.clone();
         let output = events.clone();
+        let input = commands.clone();
         let reader = thread::Builder::new()
             .name("loom-frames".into())
             .spawn(move || {
                 if let Err(e) = poll(&mut frames, id, &active, &output) {
+                    input.close();
                     let _ = output.send_blocking(Err(e.to_string()));
                     output.close();
                 }
@@ -279,6 +293,7 @@ impl View {
 
 impl Drop for View {
     fn drop(&mut self) {
+        self.commands.close();
         self.events.close();
         self.reader.unpark();
     }

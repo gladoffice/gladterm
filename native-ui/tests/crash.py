@@ -45,8 +45,8 @@ def shell(api):
 
 
 @contextmanager
-def window(sid):
-    with sp.Popen([*CLI, "attach", "--ui", "gpui", str(sid)]) as app:
+def window(sid, cli=CLI):
+    with sp.Popen([*cli, "attach", "--ui", "gpui", str(sid)]) as app:
         try:
             win = x("search", "--sync", "--onlyvisible", "--pid", app.pid).splitlines()[
                 0

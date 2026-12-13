@@ -1,0 +1,54 @@
+# 会话在主机，窗口在控制端
+
+**当前范围是自己控制的两台 Linux 机器，连接同一个可信账户。** A 上运行 loomd、PTY、终端引擎、Shell 和原版应用。B 上运行 GUI、输入法、剪贴板、阅读插件和本地草稿。两边用相同版本。A 不需要图形桌面。已有会话在 B 关窗后继续运行，只要 A 的服务还活着。
+
+## 两机操作
+
+A 上在希望作为工作目录的位置启动后台。使用能独立存活的用户服务或本机终端，避免退出 SSH 登录时服务被系统一起结束。以下命令使用私有临时目录，记录打印的绝对路径。
+
+```bash
+host_dir=$(mktemp -d)
+printf '%s\n' "$host_dir/control"
+./loom --socket "$host_dir/control" serve
+```
+
+B 上启动 [OpenSSH 的本地 Unix socket 转发](https://man.openbsd.org/ssh.1#L)。替换示例中的主机、用户及 A 打印的路径。使用你已经信任的 SSH 主机配置。保持这条命令运行。第二个终端需要下方打印的 B 端路径。
+
+```bash
+local_dir=$(mktemp -d)
+printf '%s\n' "$local_dir/host"
+ssh -NT -o ExitOnForwardFailure=yes -L "$local_dir/host:/tmp/替换为A的目录/control" user@host
+```
+
+B 上另开一个终端。先用 list 验证转发能到达服务。服务端需允许 [StreamLocal 转发](https://man.openbsd.org/sshd_config.5#AllowStreamLocalForwarding)。本地出现 socket 并不保证远端可达。若策略禁止，联系主机管理员。
+
+```bash
+sock=/tmp/替换为B的目录/host
+./loom --socket "$sock" list
+./loom --socket "$sock" open --ui gpui -- bash --noprofile --norc -i
+# 关窗后查找原会话编号，再接管同一会话
+./loom --socket "$sock" list
+./loom --socket "$sock" attach --ui gpui 1
+```
+
+断网时先确认 A 上服务仍在。结束旧隧道，换一个新的 B 端私有目录重建隧道，再用 list 和 attach。客户端不重发未确认的按键或粘贴。重新发送可能执行两次，应先检查原程序状态。隧道结束后只清理自己创建的本地临时目录。不要在服务运行期间删掉 A 的 socket。
+
+## 哪些部分仍耦合
+
+- **写入权**　每个会话同一时刻只有一条连接可以改输入、尺寸和滚动位置。两个 GUI 均在接收键入前发出 `claim`。重复声明同一连接没有额外效果。独立脚本第一次成功 input、scroll 或 resize 也会取得控制。list 里 controlled 表示被占用，detached 表示可以接管。断开后等后台处理 EOF 再接管。远端半开连接可能长期占用控制权，当前没有强制抢占。
+- **读屏**　任意本机协议客户端可 poll。滚动偏移仍按会话共享。第二个 GUI 会报占用，不会抢走焦点或静默接管。GPUI 的 `--observe` 仅限制 Reader，原屏仍可输入。它不是只读凭证。
+- **权限**　持有 socket 即可新建任意命令、关闭会话、读屏。close 是显式管理操作，独占输入不会阻止它。两侧目录都必须是个人私有目录。SSH 转发不提供多用户授权。勿直接监听公网、共享路径、转发代理或给不信任的插件访问权。
+- **应用语义**　可见文字随帧传输。原版程序按 A 的工作目录和环境运行。B 的插件文件、草稿、附件路径和应用私有事件文件不会自动同步。需要额外事件源的 Claude Code 和 Codex 实验桥尚未远程化。
+- **故障边界**　程序结束后保留最终画面，直到 close。后台崩溃、退出登录时被系统回收、重启或同地址服务被替换都不承诺恢复。正式分发前要验证协议版本、服务实例身份、网络背压和不同延迟下的操作反馈。手动 list 后明确接管，不依赖历史编号自动重连。
+
+## 已跑过的验证
+
+[端到端用例](../native-ui/tests/remote.py)用[独立 OpenSSH 夹具](../tests/ssh_tunnel.py)在同一 Linux 机器上走环回连接。临时密钥、固定的测试主机公钥和单连接 sshd，测试显示器及 HOME 独立。服务端 SSH 进程只挂入测试后台的 socket。需要本机能运行 bubblewrap，Ubuntu 26.04 上使用 OpenSSH 10.2 和[原生窗口依赖](../native-ui/README.md)。
+
+```bash
+mkdir -p target/ssh-test
+(cd target/ssh-test && apt download openssh-server && dpkg-deb -x openssh-server_*.deb .)
+native-ui/tests/run.sh native-ui/tests/remote.py
+```
+
+通过隧道新建 Bash。GPUI 在第一键之前已取得控制，本机 GPUI 和 GTK 均无法夺取。远端设置 n=6，第一次计算得 42。草稿输入后强制断开 SSH，仍可从旧窗口复制出原草稿。建立新隧道后，同一 Bash PID 与变量仍在，第二次计算得 48。旧窗口输入没有重发。未使用两台物理机器，未覆盖公网丢包、漫长的网络分区、凭据轮换或移动端。

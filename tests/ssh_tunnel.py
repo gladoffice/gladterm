@@ -1,0 +1,112 @@
+"""One private OpenSSH connection forwarding a test loomd socket on Linux.
+
+From the repo root, install openssh-client and bubblewrap, then extract sshd:
+mkdir -p target/ssh-test
+(cd target/ssh-test && apt download openssh-server && dpkg-deb -x openssh-server_*.deb .)
+"""
+
+import os
+import socket
+import subprocess as sp
+from contextlib import contextmanager, suppress
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from time import monotonic, sleep
+
+SSHD = Path(__file__).resolve().parents[1] / "target/ssh-test/usr"
+
+CONFIG = """HostKey /home/loom/host
+AuthorizedKeysFile /home/loom/client.pub
+AuthenticationMethods publickey
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+AllowStreamLocalForwarding local
+MaxSessions 0
+SshdAuthPath /sshd/lib/openssh/sshd-auth
+SshdSessionPath /sshd/lib/openssh/sshd-session
+LogLevel ERROR
+"""
+
+
+@contextmanager
+def tunnel(server_socket, local_socket):
+    """Yield the ssh process. The caller owns loomd and both private directories."""
+    remote = Path(server_socket).absolute()
+    local = Path(local_socket).absolute()
+    if not remote.is_socket() or local.exists() or local.is_symlink():
+        raise ValueError("Provide a listening loomd socket and an unused local path")
+    if local.parent.stat().st_mode & 0o077:
+        raise ValueError("Use a private directory (mode 0700) for the local socket")
+    if not (SSHD / "sbin/sshd").exists():
+        raise FileNotFoundError(
+            "Extract openssh-server as described in tests/ssh_tunnel.py"
+        )
+    with TemporaryDirectory() as tmp, socket.socket() as listener:
+        root = Path(tmp)
+        home = root / "server"
+        home.mkdir(mode=0o700)
+        env = {"HOME": tmp, "PATH": "/usr/bin:/bin"}
+        generate = ["ssh-keygen", "-q", "-t", "ed25519", "-C", "fixture", "-N", ""]
+        for path in (home / "host", root / "client"):
+            sp.run([*generate, "-f", path], env=env, check=True)
+        (root / "client.pub").rename(home / "client.pub")
+        (home / "passwd").write_text(
+            f"loom:x:{os.getuid()}:{os.getgid()}::/home/loom:/bin/sh\n"
+        )
+        (home / "group").write_text(f"loom:x:{os.getgid()}:\n")
+        (home / "config").write_text(CONFIG)
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+        listener.settimeout(5)
+        port = listener.getsockname()[1]
+        (root / "known").write_text(
+            f"[127.0.0.1]:{port} " + (home / "host.pub").read_text()
+        )
+        # fmt: off
+        client = [
+            "ssh", "-NT", "-F", "/dev/null", "-oStrictHostKeyChecking=yes",
+            "-oGlobalKnownHostsFile=none", f"-oUserKnownHostsFile={root}/known",
+            "-oBatchMode=yes", "-oExitOnForwardFailure=yes", "-oIdentitiesOnly=yes",
+            "-i", root / "client", "-p", str(port), "-L", f"{local}:{remote}", "loom@127.0.0.1",
+        ]
+        # sshd -i handles only the already accepted connection. Other host
+        # sockets, user homes, user accounts and network routes stay outside.
+        server = [
+            "bwrap", "--unshare-all", "--die-with-parent",
+            "--ro-bind", "/usr", "/usr",
+            "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
+            "--symlink", "usr/bin", "/bin", "--dev", "/dev", "--proc", "/proc",
+            "--ro-bind", home / "passwd", "/etc/passwd",
+            "--ro-bind", home / "group", "/etc/group",
+            "--ro-bind", home, "/home/loom", "--ro-bind", SSHD, "/sshd",
+            "--ro-bind", remote, remote,
+            "/sshd/sbin/sshd", "-i", "-e", "-f", "/home/loom/config",
+        ]
+        # fmt: on
+        with sp.Popen(client, env=env, stdin=sp.DEVNULL) as ssh:
+            sshd = None
+            try:
+                with listener.accept()[0] as accepted:
+                    listener.close()
+                    sshd = sp.Popen(server, env=env, stdin=accepted, stdout=accepted)
+                deadline = monotonic() + 5
+                while not local.is_socket():
+                    if ssh.poll() is not None or monotonic() >= deadline:
+                        raise RuntimeError("OpenSSH failed to start local forwarding")
+                    sleep(0.01)
+                original = local.lstat()
+                try:
+                    yield ssh
+                finally:
+                    with suppress(FileNotFoundError):
+                        if os.path.samestat(local.lstat(), original):
+                            local.unlink()
+            finally:
+                ssh.terminate()
+                if sshd is not None:
+                    try:
+                        sshd.wait(timeout=3)
+                    except sp.TimeoutExpired:
+                        sshd.kill()
+                        sshd.wait()
+                        raise

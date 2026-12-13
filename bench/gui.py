@@ -39,12 +39,31 @@ def picture(n, value, variant="rich"):
     return f"\x1b[?2026h{body}\x1b[0m\x1b[H>>> Frame {marker}\x1b[?2026l".encode()
 
 
-def painter():
+@contextmanager
+def paint_control(home):
+    """Direct the producer without competing with the GUI for PTY input."""
+    path = home / "paint-input"
+    os.mkfifo(path, 0o600)
+    try:
+        # Linux O_RDWR opens immediately, even before the producer starts.
+        with os.fdopen(os.open(path, os.O_RDWR), "wb", buffering=0) as pipe:
+
+            def send(command):
+                if isinstance(command, str):
+                    command = (command + "\n").encode()
+                pipe.write(command)
+
+            yield send
+    finally:
+        path.unlink()
+
+
+def painter(commands):
     modes = termios.tcgetattr(0)
     modes[3] &= ~termios.ECHO
     termios.tcsetattr(0, termios.TCSANOW, modes)
     os.write(1, b"\x1b[?25l" + picture(0, 0))
-    for line in sys.stdin:
+    for line in commands:
         if line.startswith("set "):
             os.write(1, picture(int(line.split()[1]), 0))
             continue
@@ -180,7 +199,7 @@ def process(*argv, **kwargs):
             child.terminate()
 
 
-def exercise(mode, directory, daemon, client):
+def exercise(mode, directory, daemon, client, send):
     info = client.call(
         op="spawn", cols=100, rows=40, argv=[sys.executable, str(HERE), "--paint"]
     )
@@ -199,9 +218,6 @@ def exercise(mode, directory, daemon, client):
                 for p in children
                 if b"worker.py" in Path(f"/proc/{p}/cmdline").read_bytes()
             ]
-
-        def send(text):
-            client.send(sid, text)
 
         serial = calibrate(send)
         if mode == "controls":
@@ -223,13 +239,14 @@ def run(directory):
                 if now() > deadline:
                     raise TimeoutError("loomd startup")
                 sleep(0.02)
-            with closing(Client(sock)) as client:
-                exercise(mode, directory, daemon, client)
+            with closing(Client(sock)) as client, paint_control(directory) as send:
+                exercise(mode, directory, daemon, client, send)
 
 
 if __name__ == "__main__":
     if "--paint" in sys.argv:
-        painter()
+        with (Path.home() / "paint-input").open() as commands:
+            painter(commands)
     elif "--inside" in sys.argv:
         run(Path.home())
     else:

@@ -35,6 +35,9 @@ enum Request {
         rows: u16,
     },
     List,
+    Claim {
+        id: u64,
+    },
     Input {
         id: u64,
         data: Vec<u8>,
@@ -78,6 +81,7 @@ impl Server {
     async fn handle(
         &self,
         req: Request,
+        client: &Rc<()>,
         base: &mut Option<(u64, Rc<Frame>)>,
     ) -> io::Result<Vec<u8>> {
         match req {
@@ -94,7 +98,12 @@ impl Server {
                     .sessions
                     .borrow()
                     .iter()
-                    .map(|(id, s)| json!({"id":id,"pid":s.pid,"exit":s.exit.borrow().as_ref()}))
+                    .map(|(id, s)| {
+                        json!({
+                            "id": id, "pid": s.pid, "exit": s.exit.borrow().as_ref(),
+                            "controlled": s.controlled(),
+                        })
+                    })
                     .collect();
                 return Ok(json!({"sessions":items}).to_string().into_bytes());
             }
@@ -120,9 +129,17 @@ impl Server {
                 *base = (delta && frame.cacheable()).then_some((id, frame));
                 return Ok(bytes);
             }
-            Request::Input { id, data, expected } => self.session(id)?.input(data, expected)?,
-            Request::Resize { id, cols, rows } => self.session(id)?.resize(Size(cols, rows))?,
-            Request::Scroll { id, delta } => self.session(id)?.scroll(delta),
+            Request::Claim { id } => self.session(id)?.control(client, |_| Ok(()))?,
+            Request::Input { id, data, expected } => self
+                .session(id)?
+                .control(client, |s| s.input(data, expected))?,
+            Request::Resize { id, cols, rows } => self
+                .session(id)?
+                .control(client, |s| s.resize(Size(cols, rows)))?,
+            Request::Scroll { id, delta } => self.session(id)?.control(client, |s| {
+                s.scroll(delta);
+                Ok(())
+            })?,
             Request::Close { id } => {
                 if base.as_ref().is_some_and(|(sid, _)| *sid == id) {
                     *base = None;
@@ -136,6 +153,7 @@ impl Server {
     async fn serve(&self, stream: UnixStream) -> io::Result<()> {
         let (r, mut w) = stream.into_split();
         let mut r = BufReader::new(r);
+        let client = Rc::new(());
         let mut base = None;
         loop {
             let mut line = vec![];
@@ -147,7 +165,7 @@ impl Server {
                 return Ok(());
             }
             let result = match serde_json::from_slice(&line) {
-                Ok(req) => self.handle(req, &mut base).await,
+                Ok(req) => self.handle(req, &client, &mut base).await,
                 Err(e) => Err(e.into()),
             };
             let mut reply =

@@ -9,6 +9,8 @@ import time
 import unittest
 from pathlib import Path
 
+from ui.wire import Connection
+
 
 def visible(frame):
     return "\n".join("".join(run[1] for run in row) for row in frame["lines"])
@@ -323,8 +325,6 @@ os.write(1, b'\x1b[?2026l\r\nReceived: ' + key)
         self.wait_for("Received: 2", exited=True)
 
     def test_partial_frames_reconstruct_two_independent_views_and_erase_rows(self):
-        from ui.wire import Connection
-
         self.spawn(r"""
 import os,tty
 tty.setraw(0)
@@ -395,6 +395,79 @@ os.read(0,1)
             self.rpc("scroll", id=b, delta=1)
             fresh = self.rpc("poll", id=b, after=update["seq"], wait=0, delta=True)
             self.assertEqual(visible(fresh), visible(other))
+
+    def test_only_one_controller_can_type_at_a_no_echo_prompt_until_disconnect(self):
+        self.spawn(r"""
+import os,tty
+tty.setraw(0)
+os.write(1,b"prompt")
+first = os.read(0,1)
+second = os.read(0,1)
+os.write(1,b"received "+first+second)
+""")
+        before = self.wait_for("prompt")
+        clients = [Connection(self.path) for _ in range(2)]
+        # Send both requests before reading either reply. Either may win.
+        for conn, key in zip(clients, b"ab"):
+            self.addCleanup(conn.close)
+            conn.socket.sendall(request("input", id=self.sid, data=[key]))
+        replies = [json.loads(c.reader.readline()) for c in clients]
+        winner = replies.index({"ok": True})
+        self.assertIn("already controlled", replies[1 - winner]["error"])
+        owner, observer = clients[winner], clients[1 - winner]
+        frame = observer.call("poll", id=self.sid, after=0, wait=0)
+        self.assertEqual(frame["lines"], before["lines"])
+        self.assertGreater(frame["seq"], before["seq"])
+        for op, args in [
+            ("claim", {}),
+            ("input", {"data": [33], "expected": frame["seq"]}),
+            ("resize", {"cols": 30, "rows": 4}),
+            ("scroll", {"delta": 2}),
+        ]:
+            with self.assertRaisesRegex(ValueError, "already controlled.*attach"):
+                observer.call(op, id=self.sid, **args)
+        self.assertEqual(observer.call("poll", id=self.sid, after=0, wait=0), frame)
+
+        def controlled():
+            return next(
+                s["controlled"]
+                for s in observer.call("list")["sessions"]
+                if s["id"] == self.sid
+            )
+
+        self.assertTrue(controlled())
+        owner.close()
+        deadline = time.monotonic() + 2
+        while controlled():
+            self.assertLess(time.monotonic(), deadline, "writer not released")
+            time.sleep(0.01)
+        observer.call("claim", id=self.sid)
+        observer.call("claim", id=self.sid)
+        observer.call("input", id=self.sid, data=[ord("z")])
+        self.wait_for("received " + "ab"[winner] + "z", exited=True)
+
+    def test_control_is_per_session_and_rejected_requests_do_not_claim_it(self):
+        controller = Connection(self.path)
+        self.addCleanup(controller.close)
+        probe = Connection(self.path)
+        self.addCleanup(probe.close)
+        for op, args in [
+            ("claim", {}),
+            ("resize", {"cols": 60, "rows": 5}),
+            ("scroll", {"delta": 1}),
+        ]:
+            self.spawn("print('ready',flush=True);print('read',input())")
+            self.wait_for("ready")
+            with self.assertRaisesRegex(ValueError, "review"):
+                probe.call("input", id=self.sid, data=[33], expected=0)
+            with self.assertRaises(ValueError):
+                probe.call("resize", id=self.sid, cols=1, rows=5)
+            controller.call(op, id=self.sid, **args)
+            with self.assertRaisesRegex(ValueError, "already controlled"):
+                probe.call("input", id=self.sid, data=[33])
+            controller.call("input", id=self.sid, data=list(b"ok\r"))
+            self.wait_for("read ok", exited=True)
+            controller, probe = probe, controller
 
     def test_second_writer_cannot_reuse_a_review_after_unseen_input(self):
         self.spawn(r"""

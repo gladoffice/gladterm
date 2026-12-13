@@ -6,7 +6,11 @@ use crate::{
 };
 use anyhow::Result;
 use gpui::{AppContext, Context, Window};
-use std::path::PathBuf;
+use std::{
+    fs::Metadata,
+    os::unix::fs::MetadataExt,
+    path::{Path, PathBuf},
+};
 
 #[derive(Clone)]
 pub struct Source {
@@ -16,7 +20,38 @@ pub struct Source {
     pub draft: bool,
 }
 
-type Document = (Screen, Vec<Line>, Option<Box<AdapterInput>>);
+// Review closes the event watcher. An approval can reach the local log
+// before the PTY redraws, so confirmation also checks the reviewed file.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct Revision {
+    device: u64,
+    inode: u64,
+    bytes: u64,
+    changed: (i64, i64),
+}
+
+impl Revision {
+    fn new(info: &Metadata) -> Self {
+        Self {
+            device: info.dev(),
+            inode: info.ino(),
+            bytes: info.len(),
+            changed: (info.ctime(), info.ctime_nsec()),
+        }
+    }
+
+    pub(super) fn matches(self, path: &Path) -> bool {
+        path.symlink_metadata()
+            .is_ok_and(|info| Self::new(&info) == self)
+    }
+}
+
+type Document = (
+    Screen,
+    Vec<Line>,
+    Option<Box<AdapterInput>>,
+    Option<Revision>,
+);
 
 impl Prompt {
     // The grid may trim trailing blanks. Check their physical width via
@@ -117,9 +152,9 @@ impl Client {
             let mut initial = true;
             while let Ok(update) = receiver.recv().await {
                 let result = this.update_in(cx, |this, window, cx| match update {
-                    Ok((mut doc, lines, bindings)) => {
+                    Ok((mut doc, lines, bindings, revision)) => {
                         let Mode::Reader(Projection::Events {
-                            writable,
+                            review,
                             composer,
                             input,
                             ..
@@ -127,7 +162,7 @@ impl Client {
                         else {
                             return;
                         };
-                        *writable = !doc.readonly;
+                        *review = if doc.readonly { None } else { revision };
                         // Event data can describe a task, never an editor action.
                         for section in &mut doc.sections {
                             section.actions.clear();
@@ -160,7 +195,7 @@ impl Client {
             Mode::Reader(Projection::Events {
                 _task: task,
                 target,
-                writable: false,
+                review: None,
                 composer: None,
                 input: None,
             }),
@@ -194,7 +229,7 @@ impl Source {
         let (worker, replies) = Worker::start(&self.plugin, rules)?;
         let mut initial = true;
         loop {
-            let records = tail.read()?;
+            let (records, revision) = tail.read()?;
             if initial || !records.is_empty() {
                 worker
                     .enqueue(Request::Events { initial, records })
@@ -204,7 +239,7 @@ impl Source {
                     anyhow::bail!("Return a screen for an events request.");
                 };
                 if sender
-                    .send(Ok((doc, update.lines, update.input)))
+                    .send(Ok((doc, update.lines, update.input, revision)))
                     .await
                     .is_err()
                 {
@@ -275,7 +310,7 @@ mod log {
             })
         }
 
-        pub fn read(&mut self) -> Result<Vec<serde_json::Value>> {
+        pub fn read(&mut self) -> Result<(Vec<serde_json::Value>, Option<Revision>)> {
             const LIMIT: u64 = 1024 * 1024;
             let current = self
                 .path
@@ -285,17 +320,23 @@ mod log {
             ensure!(
                 current.dev() == opened.dev()
                     && current.ino() == opened.ino()
-                    && current.len() >= self.bytes,
+                    && opened.len() >= self.bytes,
                 "Event log changed or truncated. Check its source before reopening."
             );
+            ensure!(
+                opened.len() <= LIMIT,
+                "Event log exceeds 1 MiB. Continue in Terminal or attach a shorter log."
+            );
+            // Read exactly the prefix described by this metadata. A concurrent
+            // append belongs to the next notification, not this document.
             let start = self.partial.len();
             let n = Read::by_ref(&mut self.file)
-                .take(LIMIT + 1 - self.bytes)
+                .take(opened.len() - self.bytes)
                 .read_to_end(&mut self.partial)?;
             self.bytes += n as u64;
             ensure!(
-                self.bytes <= LIMIT,
-                "Event log exceeds 1 MiB. Continue in Terminal or attach a shorter log."
+                self.bytes == opened.len(),
+                "Event log truncated while reading. Check Terminal."
             );
             let mut rows = Vec::new();
             if let Some(last) = self.partial[start..].iter().rposition(|b| *b == b'\n') {
@@ -313,7 +354,8 @@ mod log {
                 }
                 self.partial.drain(..=end);
             }
-            Ok(rows)
+            let revision = self.partial.is_empty().then(|| Revision::new(&opened));
+            Ok((rows, revision))
         }
 
         pub async fn changed(&mut self) -> Result<()> {
@@ -387,11 +429,32 @@ mod tests {
         file.write_all(b"{\"a\":1}\n{\"b\":").unwrap();
         let path = file.path().to_owned();
         let mut tail = Tail::open(&path).unwrap();
-        assert_eq!(tail.read().unwrap(), [serde_json::json!({"a":1})]);
+        let (records, revision) = tail.read().unwrap();
+        assert_eq!(records, [serde_json::json!({"a":1})]);
+        assert!(revision.is_none());
         file.write_all(b"2}").unwrap();
-        assert!(tail.read().unwrap().is_empty());
+        assert!(tail.read().unwrap().0.is_empty());
         file.write_all(b"\n[]\n").unwrap();
         assert!(tail.read().unwrap_err().to_string().contains("line 3"));
+    }
+
+    #[test]
+    fn paste_requires_the_same_complete_event_log() {
+        let mut file = tempfile::NamedTempFile::new().unwrap();
+        file.write_all(b"{}\n").unwrap();
+        let path = file.path().to_owned();
+        let mut tail = Tail::open(&path).unwrap();
+        let reviewed = tail.read().unwrap().1.unwrap();
+        assert!(reviewed.matches(&path));
+        file.write_all(b"{").unwrap();
+        assert!(!reviewed.matches(&path));
+        file.write_all(b"}\n").unwrap();
+        let updated = tail.read().unwrap().1.unwrap();
+        assert!(updated.matches(&path));
+        fs::remove_file(&path).unwrap();
+        assert!(!updated.matches(&path));
+        fs::write(&path, b"{}\n{}\n").unwrap();
+        assert!(!updated.matches(&path));
     }
 
     #[test]

@@ -46,7 +46,7 @@ enum Projection {
     Events {
         _task: Task<()>,
         target: Option<Foreground>,
-        writable: bool,
+        review: Option<feed::Revision>,
         composer: Option<gladterm_plugin::Composer>,
         input: Option<Box<worker::AdapterInput>>,
     },
@@ -81,6 +81,7 @@ enum Mode {
     Reader(Projection),
     Review {
         target: Option<Foreground>,
+        log_revision: Option<feed::Revision>,
         draft: bool,
         seq: u64,
         preview: String,
@@ -600,7 +601,7 @@ impl Client {
             }
             Mode::Reader(Projection::Events {
                 target: Some(target),
-                writable: true,
+                review: Some(_),
                 input,
                 ..
             }) => {
@@ -667,9 +668,14 @@ impl Client {
     ) {
         let target = self.target().cloned();
         let draft = matches!(self.mode, Mode::Reader(_));
+        let log_revision = match &self.mode {
+            Mode::Reader(Projection::Events { review, .. }) => *review,
+            _ => None,
+        };
         self.switch(
             Mode::Review {
                 draft,
+                log_revision,
                 seq,
                 preview,
                 data,
@@ -686,9 +692,27 @@ impl Client {
     }
 
     fn confirm(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Mode::Review { seq, data, .. } = &mut self.mode else {
+        let Mode::Review {
+            seq,
+            data,
+            log_revision,
+            ..
+        } = &mut self.mode
+        else {
             return;
         };
+        if let Some(revision) = log_revision
+            && self
+                .feed
+                .as_ref()
+                .is_none_or(|feed| !revision.matches(&feed.path))
+        {
+            return self.pause(
+                "Events changed. Press F6 to review your draft again.",
+                window,
+                cx,
+            );
+        }
         let (seq, data) = (*seq, std::mem::take(data));
         self.guarded_paste(data, seq, window, cx);
     }

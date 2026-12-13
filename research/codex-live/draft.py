@@ -156,6 +156,39 @@ class Draft(flow.Desktop):
             self.assertIn("original", self.raw())
             self.assertNotIn("private", self.raw())
 
+    def test_approval_after_opening_review_blocks_paste_even_without_redraw(self):
+        path = Path.home() / "review-events"
+        path.write_text(
+            '{"event":"turn/completed","threadId":"demo","turnId":"one","status":"completed"}\n'
+        )
+        self.start("/opt/codex", "--no-daemon")
+        flow.wait("idle Codex", lambda: "Ask Codex to do anything" in self.raw())
+        with self.window("--events", path):
+            flow.x("key", "F6")
+            flow.wait("event reader", flow.reader)
+            open_draft()
+            flow.wait("review offered", review_available)
+            flow.x("type", "private draft")
+            flow.click(718, 663)
+            flow.wait("review", flow.review)
+            before = self.frame()
+            # Simulate the event channel leading the PTY. The original CLI
+            # stays on its empty prompt throughout. Never submit to a model.
+            with path.open("a") as out:
+                out.write(
+                    '{"event":"item/permissions/requestApproval","threadId":"demo","requestId":7}\n'
+                )
+            self.assertEqual(self.frame(), before)
+            flow.click(865, 25)
+            flow.wait("review closed", lambda: not flow.review())
+            flow.x("key", "F6")
+            flow.wait(
+                "approval visible", lambda: draft_open() and not review_available()
+            )
+            self.assertEqual(copy_draft(), "private draft")
+            self.assertIn("Ask Codex to do anything", self.raw())
+            self.assertNotIn("private draft", self.raw())
+
     def test_review_multiline_and_protect_nonempty_prompt(self):
         self.start("/bin/bash", "--noprofile", "--norc", "-i")
         flow.wait("ready shell", lambda: "bracketed" in self.frame()["modes"])

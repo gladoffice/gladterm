@@ -1,0 +1,531 @@
+//! A local editor. Nothing here knows how to send data to a terminal.
+use gpui::{
+    App, Bounds, ClipboardItem, Context, ElementInputHandler, EntityInputHandler, FocusHandle,
+    HighlightStyle, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Point,
+    ScrollHandle, StyledText, TextLayout, UTF16Selection, Window, canvas, div, fill, prelude::*,
+    px, rgb, size,
+};
+use std::{cell::Cell, ops::Range, rc::Rc};
+use unicode_segmentation::UnicodeSegmentation;
+
+use super::selected_text;
+
+struct Composition {
+    range: Range<usize>,
+    replaced: String,
+}
+
+#[derive(Default)]
+struct Buffer {
+    text: String,
+    mark: Option<Composition>,
+    // Positions within the editor are always UTF-8 byte offsets.
+    anchor: usize,
+    head: usize,
+}
+
+impl Buffer {
+    fn selection(&self) -> Range<usize> {
+        self.anchor.min(self.head)..self.head.max(self.anchor)
+    }
+
+    fn set_selection(&mut self, r: Range<usize>) {
+        self.anchor = r.start;
+        self.head = r.end;
+    }
+
+    fn previous(&self) -> usize {
+        self.text
+            .grapheme_indices(true)
+            .rev()
+            .find_map(|(i, _)| (i < self.head).then_some(i))
+            .unwrap_or(0)
+    }
+
+    fn next(&self) -> usize {
+        self.text
+            .grapheme_indices(true)
+            .find_map(|(i, _)| (i > self.head).then_some(i))
+            .unwrap_or(self.text.len())
+    }
+
+    fn utf16(&self, bytes: Range<usize>) -> Range<usize> {
+        let offset = |i| self.text[..i].encode_utf16().count();
+        offset(bytes.start)..offset(bytes.end)
+    }
+
+    fn replace(&mut self, range: Option<Range<usize>>, new: &str) -> Range<usize> {
+        let r = range
+            .or(self.mark.take().map(|m| m.range))
+            .unwrap_or_else(|| self.selection());
+        let inserted = r.start..r.start + new.len();
+        self.text.replace_range(r, new);
+        self.set_selection(inserted.end..inserted.end);
+        inserted
+    }
+
+    fn preedit(&mut self, range: Option<Range<usize>>, new: &str, relative: Option<Range<usize>>) {
+        if new.is_empty() {
+            self.cancel_composition();
+            return;
+        }
+        let (target, replaced) = if let Some(mark) = self.mark.take() {
+            (range.unwrap_or(mark.range), mark.replaced)
+        } else {
+            let target = range.unwrap_or_else(|| self.selection());
+            let replaced = self.text[target.clone()].to_owned();
+            (target, replaced)
+        };
+        let inserted = self.replace(Some(target), new);
+        if let Some(selected) = relative {
+            let r = from_utf16(new, selected);
+            self.set_selection(inserted.start + r.start..inserted.start + r.end);
+        }
+        self.mark = Some(Composition {
+            range: inserted,
+            replaced,
+        });
+    }
+
+    fn cancel_composition(&mut self) {
+        if let Some(mark) = self.mark.take() {
+            let original = self.replace(Some(mark.range), &mark.replaced);
+            self.set_selection(original);
+        }
+    }
+
+    fn reset_selection(&mut self) {
+        self.cancel_composition();
+        self.anchor = self.head;
+    }
+}
+
+fn from_utf16(text: &str, units: Range<usize>) -> Range<usize> {
+    let offset = |target| {
+        let mut count = 0;
+        for (i, ch) in text.char_indices() {
+            if count >= target {
+                return i;
+            }
+            count += ch.len_utf16();
+        }
+        text.len()
+    };
+    offset(units.start)..offset(units.end.max(units.start))
+}
+
+pub(super) struct Draft {
+    pub focus: FocusHandle,
+    buffer: Buffer,
+    layout: Option<TextLayout>,
+    last_caret: Rc<Cell<Option<Bounds<Pixels>>>>,
+    scroll: ScrollHandle,
+    reveal: bool,
+}
+
+impl Draft {
+    pub fn new(cx: &App) -> Self {
+        Self {
+            focus: cx.focus_handle(),
+            buffer: Buffer::default(),
+            layout: None,
+            last_caret: Rc::default(),
+            scroll: ScrollHandle::new(),
+            reveal: false,
+        }
+    }
+
+    pub fn text(&self) -> &str {
+        &self.buffer.text
+    }
+
+    pub fn composing(&self) -> bool {
+        self.buffer.mark.is_some()
+    }
+
+    pub fn reset(&mut self, cx: &mut Context<Self>) {
+        self.buffer.reset_selection();
+        self.last_caret.set(None);
+        cx.notify();
+    }
+
+    pub fn insert(&mut self, text: &str, cx: &mut Context<Self>) {
+        self.buffer.replace(None, text);
+        self.changed(cx);
+    }
+
+    pub fn set_text(&mut self, text: String, cx: &mut Context<Self>) {
+        let end = text.len();
+        self.buffer.text = text;
+        self.buffer.set_selection(end..end);
+        self.changed(cx);
+    }
+
+    fn changed(&mut self, cx: &mut Context<Self>) {
+        self.layout = None;
+        self.reveal = true;
+        cx.notify();
+    }
+
+    fn hit(&self, p: Point<Pixels>) -> Option<usize> {
+        let index = self
+            .layout
+            .as_ref()?
+            .index_for_position(p)
+            .unwrap_or_else(|i| i);
+        Some(self.buffer.text.floor_char_boundary(index))
+    }
+
+    fn move_to(&mut self, index: usize, extend: bool, window: &Window, cx: &mut Context<Self>) {
+        if !extend {
+            self.buffer.anchor = index;
+        }
+        self.buffer.head = index;
+        self.reveal = true;
+        window.notify_text_selection_changed(&self.focus);
+        cx.notify();
+    }
+
+    fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.buffer.mark.is_some() {
+            return;
+        }
+        let k = &event.keystroke;
+        let key = k.key.as_str();
+        let selection = self.buffer.selection();
+        let extend = k.modifiers.shift;
+        match (k.modifiers.secondary(cx), key) {
+            (true, "a") => {
+                self.buffer.anchor = 0;
+                self.move_to(self.buffer.text.len(), true, window, cx);
+            }
+            (true, "v") => {
+                if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+                    self.insert(&text, cx);
+                }
+            }
+            (true, "c" | "x") => {
+                if !selection.is_empty() {
+                    cx.write_to_clipboard(ClipboardItem::new_string(
+                        self.buffer.text[selection].to_owned(),
+                    ));
+                    if key == "x" {
+                        self.insert("", cx);
+                    }
+                }
+            }
+            (false, "enter") => self.insert("\n", cx),
+            (false, "backspace" | "delete") => {
+                if selection.is_empty() {
+                    self.buffer.anchor = if key == "delete" {
+                        self.buffer.next()
+                    } else {
+                        self.buffer.previous()
+                    };
+                }
+                self.insert("", cx);
+            }
+            (false, "left" | "right" | "home" | "end") => {
+                let buf = &self.buffer;
+                let index = match key {
+                    "left" if !extend && !selection.is_empty() => selection.start,
+                    "right" if !extend && !selection.is_empty() => selection.end,
+                    "left" => buf.previous(),
+                    "right" => buf.next(),
+                    "home" => buf.text[..buf.head].rfind('\n').map_or(0, |i| i + 1),
+                    _ => buf.text[buf.head..]
+                        .find('\n')
+                        .map_or(buf.text.len(), |i| buf.head + i),
+                };
+                self.move_to(index, extend, window, cx);
+            }
+            (false, "up" | "down") => {
+                if let Some(layout) = &self.layout
+                    && let Some(mut point) = layout.position_for_index(self.buffer.head)
+                {
+                    point.y += layout.line_height() * if key == "up" { -0.5 } else { 1.5 };
+                    if let Some(index) = self.hit(point) {
+                        self.move_to(index, extend, window, cx);
+                    }
+                }
+            }
+            _ => return, // Ordinary text comes exclusively through EntityInputHandler.
+        }
+        if self.layout.is_none() {
+            window.notify_text_input_changed(&self.focus);
+        }
+        cx.stop_propagation();
+    }
+}
+
+impl EntityInputHandler for Draft {
+    fn text_for_range(
+        &mut self,
+        r: Range<usize>,
+        actual: &mut Option<Range<usize>>,
+        _: &mut Window,
+        _: &mut Context<Self>,
+    ) -> Option<String> {
+        let bytes = from_utf16(&self.buffer.text, r);
+        *actual = Some(self.buffer.utf16(bytes.clone()));
+        Some(self.buffer.text[bytes].to_owned())
+    }
+
+    fn selected_text_range(
+        &mut self,
+        _: bool,
+        _: &mut Window,
+        _: &mut Context<Self>,
+    ) -> Option<UTF16Selection> {
+        Some(UTF16Selection {
+            range: self.buffer.utf16(self.buffer.selection()),
+            reversed: self.buffer.head < self.buffer.anchor,
+        })
+    }
+
+    fn set_selected_text_range(
+        &mut self,
+        range: Range<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.buffer
+            .set_selection(from_utf16(&self.buffer.text, range));
+        window.notify_text_selection_changed(&self.focus);
+        cx.notify();
+    }
+
+    fn text_length_utf16(&mut self, _: &mut Window, _: &mut Context<Self>) -> Option<usize> {
+        Some(self.buffer.text.encode_utf16().count())
+    }
+
+    fn marked_text_range(&self, _: &mut Window, _: &mut Context<Self>) -> Option<Range<usize>> {
+        self.buffer
+            .mark
+            .as_ref()
+            .map(|m| self.buffer.utf16(m.range.clone()))
+    }
+
+    fn unmark_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // GPUI X11 unmarks before mouse-down on an active composition.
+        // Only a separate IME commit should include that text in a review.
+        self.buffer.cancel_composition();
+        window.notify_text_input_changed(&self.focus);
+        self.changed(cx);
+    }
+
+    fn replace_text_in_range(
+        &mut self,
+        range: Option<Range<usize>>,
+        text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.focus.is_focused(window) {
+            return;
+        }
+        let bytes = range.map(|r| from_utf16(&self.buffer.text, r));
+        if text.is_empty() && self.buffer.mark.is_some() {
+            self.buffer.cancel_composition();
+        } else {
+            self.buffer.replace(bytes, text);
+        }
+        window.notify_text_input_changed(&self.focus);
+        self.changed(cx);
+    }
+
+    fn replace_and_mark_text_in_range(
+        &mut self,
+        range: Option<Range<usize>>,
+        text: &str,
+        selected: Option<Range<usize>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.focus.is_focused(window) {
+            return;
+        }
+        let bytes = range.map(|r| from_utf16(&self.buffer.text, r));
+        self.buffer.preedit(bytes, text, selected);
+        window.notify_text_input_changed(&self.focus);
+        self.changed(cx);
+    }
+
+    fn bounds_for_range(
+        &mut self,
+        r: Range<usize>,
+        bounds: Bounds<Pixels>,
+        _: &mut Window,
+        _: &mut Context<Self>,
+    ) -> Option<Bounds<Pixels>> {
+        let index = from_utf16(&self.buffer.text, r).start;
+        if let Some(layout) = &self.layout
+            && let Some(origin) = layout.position_for_index(index)
+        {
+            return Some(Bounds::new(origin, size(px(2.), layout.line_height())));
+        }
+        // XIM can ask synchronously before the next layout.
+        self.last_caret.get().or(Some(bounds))
+    }
+
+    fn character_index_for_point(
+        &mut self,
+        p: Point<Pixels>,
+        _: &mut Window,
+        _: &mut Context<Self>,
+    ) -> Option<usize> {
+        let index = self.hit(p)?;
+        Some(self.buffer.utf16(0..index).end)
+    }
+}
+
+impl Render for Draft {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let buf = &self.buffer;
+        // A trailing space reserves one caret box on the last (possibly empty) line.
+        let text = format!("{} ", buf.text);
+        let styled = if let Some(mark) = &buf.mark {
+            StyledText::new(text).with_highlights([(
+                mark.range.clone(),
+                HighlightStyle {
+                    color: Some(rgb(0x84e6ce).into()),
+                    underline: Some(gpui::UnderlineStyle {
+                        thickness: px(1.),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            )])
+        } else {
+            selected_text(text, buf.selection())
+        };
+        let layout = styled.layout().clone();
+        self.layout = Some(layout.clone());
+        let index = buf.head;
+        let focus = self.focus.clone();
+        let entity = cx.entity();
+        let scroll = self.scroll.clone();
+        let reveal = std::mem::take(&mut self.reveal);
+        let last_caret = self.last_caret.clone();
+        let cursor = canvas(
+            |_, _, _| (),
+            move |bounds, (), window, cx| {
+                window.handle_input(&focus, ElementInputHandler::new(bounds, entity), cx);
+                if focus.is_focused(window)
+                    && let Some(origin) = layout.position_for_index(index)
+                {
+                    let caret = Bounds::new(origin, size(px(2.), layout.line_height()));
+                    if last_caret.replace(Some(caret)) != Some(caret) {
+                        window.invalidate_character_coordinates();
+                    }
+                    if reveal {
+                        let view = scroll.bounds();
+                        let delta = (view.top() - caret.top()).max(px(0.))
+                            + (view.bottom() - caret.bottom()).min(px(0.));
+                        if delta != px(0.) {
+                            let mut offset = scroll.offset();
+                            offset.y += delta;
+                            scroll.set_offset(offset);
+                            window.request_animation_frame();
+                        }
+                    }
+                    window.paint_quad(fill(caret, rgb(0x84e6ce)));
+                } else {
+                    last_caret.set(None);
+                }
+            },
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full();
+
+        div()
+            .id("draft")
+            .track_focus(&self.focus)
+            .track_scroll(&self.scroll)
+            .h(px(90.))
+            .w_full()
+            .overflow_y_scroll()
+            .text_size(px(16.))
+            .line_height(px(22.))
+            .text_color(rgb(0xe5edfa))
+            .bg(rgb(0x10151e))
+            .border_1()
+            .border_color(rgb(0x334457))
+            .rounded_md()
+            .px_3()
+            .py_2()
+            .cursor_text()
+            .whitespace_normal()
+            .on_key_down(cx.listener(Self::key))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                    window.focus(&this.focus, cx);
+                    if this.buffer.mark.is_none()
+                        && let Some(index) = this.hit(event.position)
+                    {
+                        this.move_to(index, event.modifiers.shift, window, cx);
+                    }
+                }),
+            )
+            .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, window, cx| {
+                if event.dragging()
+                    && this.focus.is_focused(window)
+                    && this.buffer.mark.is_none()
+                    && let Some(index) = this.hit(event.position)
+                {
+                    this.move_to(index, true, window, cx);
+                }
+            }))
+            .child(div().relative().w_full().child(styled).child(cursor))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preedit_replaces_selection_after_astral_character() {
+        let mut b = Buffer::default();
+        b.replace(None, "台🙂abc!");
+        b.set_selection(from_utf16(&b.text, 3..6));
+        b.preedit(None, "ni", Some(2..2));
+        assert_eq!(b.text, "台🙂ni!");
+        assert_eq!(b.utf16(b.selection()), 5..5);
+        b.preedit(None, "nihao", None);
+        b.replace(None, "你好");
+        assert_eq!(b.text, "台🙂你好!");
+        assert_eq!(b.utf16(b.selection()), 5..5);
+        assert!(b.mark.is_none());
+    }
+
+    #[test]
+    fn cancelled_preedit_restores_selected_text() {
+        let mut b = Buffer::default();
+        b.replace(None, "A🙂Z");
+        b.set_selection(1..5);
+        b.preedit(None, "ni", None);
+        b.preedit(None, "nihao", None);
+        b.preedit(None, "", None);
+        assert_eq!(b.text, "A🙂Z");
+        assert_eq!(b.selection(), 1..5);
+    }
+
+    #[test]
+    fn backspace_removes_one_grapheme_and_reset_cancels_only_preedit() {
+        let mut b = Buffer::default();
+        b.replace(None, "Cafe\u{301}👩‍💻");
+        b.anchor = b.previous();
+        b.replace(None, "");
+        assert_eq!(b.text, "Cafe\u{301}");
+        b.preedit(None, "pin", None);
+        b.reset_selection();
+        assert_eq!(b.text, "Cafe\u{301}");
+        b.anchor = b.previous();
+        b.replace(None, "");
+        assert_eq!(b.text, "Caf");
+    }
+}

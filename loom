@@ -20,6 +20,7 @@ for name in ("open", "attach"):
     p = actions.add_parser(name)
     p.add_argument("--plugin", default=str(root / "plugins/lens.py"))
     p.add_argument("--rich", action="store_true")
+    p.add_argument("--ui", choices=("gtk", "gpui"), default="gtk")
     if name == "open":
         p.add_argument("--detach", action="store_true")
         p.add_argument("command", nargs=argparse.REMAINDER)
@@ -51,6 +52,17 @@ try:
             if args.detach:
                 sys.exit(0)
         conn.close()
+        if args.ui == "gpui":
+            program = root / "native-ui/target/release/loom-ui"
+            if not program.is_file():
+                sys.exit(
+                    "Build native-ui first. Reattach with ./loom attach --ui gpui "
+                    + str(args.id)
+                )
+            argv = ["loom-ui", args.socket, str(args.id), "--plugin", args.plugin]
+            if args.rich:
+                argv.append("--rich")
+            os.execv(program, argv)
         from ui.app import run
 
         run(args.socket, args.id, args.plugin, args.rich)

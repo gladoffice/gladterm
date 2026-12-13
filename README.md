@@ -1,8 +1,8 @@
 # Loom · 可编程终端架构原型
 
-在同一个真实 PTY 上，按 **F6** 在字符网格和可重排的阅读视图之间切换。关闭窗口后进程继续运行。Rust 服务持有终端状态。GTK 客户端按需启动一个本机插件，把可见内容变为可选择的段落、Diff 和行内按钮。应用仍由用户在原始终端操作。
+在同一个真实 PTY 上，按 **F6** 在字符网格和可重排的阅读视图之间切换。关闭窗口后进程继续运行。Rust 服务持有终端状态。GTK 和 GPUI 客户端按需启动本机插件，把可见内容变为可选择的段落、Diff 和行内按钮。应用仍由用户在原始终端操作。
 
-**从 [总体架构](docs/architecture.md) 和 [第二阶段引擎决策](docs/vt.md) 开始。** 后者给出了大并发场景的选择依据、双引擎构建和复测方法。
+**从 [总体架构](docs/architecture.md)、[引擎决策](docs/vt.md) 和 [GPUI 客户端实测](docs/client.md) 开始。**
 
 | 原版 Claude Code 2.1.346 的主题选择页 | 同一运行进程的只读投影 |
 |---|---|
@@ -14,9 +14,21 @@
 |---|---|
 | [![引用](docs/images/reader.png)](docs/images/reader.png) | [![复核](docs/images/review.png)](docs/images/review.png) |
 
+## 使用 GPUI
+
+先按 [原生构建说明](native-ui/README.md) 安装独立工具链和显示依赖。下方的服务启动方法对两个客户端都适用。服务已运行时，在仓库根执行以下命令。
+
+```sh
+./native-ui/build.sh
+./loom open --ui gpui -- bash --noprofile --norc -i
+./loom attach --ui gpui --rich 1
+```
+
+[真实原生窗口](docs/client.md)支持随窗口缩放网格、选择、草稿、变换和复核。切换前先提交选词或按 Esc 取消输入法候选。外部输入法下，从鼠标交互回到终端可能还需按 F6 才能键入。[未报告预编辑的输入法存在跨目标提交风险](research/ime/native.md)。
+
 ## 运行
 
-目前支持 Linux，验证环境为 Ubuntu 26.04.1 x86-64、Rust 1.94、系统 Python 3.14 和 GTK 3，显示测试使用 X11。核心构建不编译研究目录。需要 Rust 和系统包，以下是 Debian 系发行版的安装示例。
+目前支持 Linux，验证环境为 Ubuntu 26.04.1 x86-64、Rust 1.94、系统 Python 3.14 和 GTK 3，GTK 对照使用 X11。核心构建不编译研究目录。需要 Rust 和系统包，以下是 Debian 系发行版的安装示例。
 
 ```sh
 sudo apt install build-essential python3-gi python3-gi-cairo gir1.2-gtk-3.0 fonts-dejavu-core fonts-lato fonts-noto-cjk
@@ -41,7 +53,7 @@ cargo build --release --locked --features ghostty
 1. 在新窗口输入 `cat tests/guide.txt` 并回车，按 F6。点链接后的 Copy，选中一段文字后点 Quote selection。按钮参与排版，复制文本时不带按钮标签。
 2. 在 Local draft 中试用 `/upper hello`，点 Transform。变换结果只写回本地草稿。点 Review paste 先查看原屏。**只在确认前台正在编辑文本时点 Paste once**。不会附加回车。在 Bash 用 Ctrl+C 放弃这段测试输入。
 3. F6 停用阅读插件，F5 在 Reader 内重新加载。原屏用 Ctrl+Shift+C/V 复制粘贴，Shift+PageUp/PageDown 查看历史。F6 为宿主保留，Shift+F6 在原屏向应用发送 F6。备用屏和捕获鼠标的程序回到网格。插件异常时点击网格再继续。
-4. 关闭窗口，执行 `./loom list`，用打印的编号重新连接。命令继承 **服务进程** 的目录和环境。GUI 固定使用 100×40 初始网格，拖动窗口只改变显示空间。后台另有 resize 命令。
+4. 关闭窗口，执行 `./loom list`，用打印的编号重新连接。命令继承 **服务进程** 的目录和环境。GTK 使用 100×40 初始网格，拖动 GTK 窗口只改变显示空间。后台另有 resize 命令。
 
 ```sh
 ./loom attach 1
@@ -77,6 +89,8 @@ LOOM_CLAUDE="$(command -v claude)" LOOM_CAPTURE=1 tests/run.sh tests.test_window
 
 | 想验证的问题 | 入口 |
 |---|---|
+| GPUI 对 GTK、Intel 显卡、隐藏和多窗口 | [X11](bench/desktop.md) · [Wayland](research/display/README.md) |
+| 变量行高列表和输入法 | [布局](research/layout/native.md) · [中文输入](research/ime/native.md) |
 | 真实 PTY 双引擎、增量帧、慢读者 | [50 会话对照](bench/engines.md) |
 | 录制差异与 xterm 交叉验证 | [控制序列与双宽字](research/replay/README.md) |
 | 历史压缩、放大缩小、缓存与 FFI | [首次回看](research/history/README.md) · [可见行提取](research/ghostty-export/README.md) |

@@ -6,6 +6,11 @@ base=$(mktemp -d)
 trap 'rm -r -- "$base"' EXIT
 mkdir -p "$base/.config/fcitx5"
 mkdir -p "$base/.local/share/fcitx5/rime"
+if [[ ${1:-} == --on-the-spot ]]; then
+    mkdir -p "$base/.config/fcitx5/conf"
+    printf 'UseOnTheSpot=True\n' > "$base/.config/fcitx5/conf/xim.conf"
+    shift
+fi
 cat > "$base/.local/share/fcitx5/rime/default.custom.yaml" <<'RIME'
 patch:
   schema_list:

@@ -1,0 +1,91 @@
+# 中文输入从草稿切回终端时的边界
+
+**结论**　实机的中英文输入、候选、局部编辑、复核和一次粘贴能在 GPUI 中连通。直接把焦点交给终端会造成误输入，GTK3 对照也复现了。尤其要区分两种情况。第一种是较早的按键还在输入法中，稍后才返回。第二种是输入法内部仍有尚未选词的拼音，控件可能完全看不见。前一种可以用有序交接降低风险，后一种需要输入法协作。
+
+![脚本实拍，终端回显 xy你好，底部本地草稿 ab你好 后有尚未选词的下划线拼音及候选窗](native-inline.png)
+
+图中使用 Fcitx5 XIM 的 `UseOnTheSpot=True`。输入法将合成中的文本告知控件，GPUI 负责绘制下划线。空格选词后才进入草稿。上方的 URL 与 Copy 来自运行中的 Lens 插件。
+
+![默认 XIM，候选窗位于草稿的插入点下方，拼音只存在于输入法弹窗](native-rime.png)
+
+第二张图为默认 XIM 配置。最初即使焦点已转到草稿，候选窗仍停在网格光标附近。草稿绘制后使用 [invalidate_character_coordinates](https://docs.rs/crate/gpui/0.3.0/source/src/window.rs#7688) 更新输入法坐标后，候选窗起点从窗口内约 (74, 131) 移到了草稿插入点下方 (88, 775)。第一张与第二张来自不同构建，第二张额外包含位置修正和取消候选的提示。定位修复使用当前源码与 release 依赖单独链接的二进制验证。位置正确也无法让应用读到输入法内部的拼音。
+
+## 复现
+
+在仓库根目录构建 `target/release/loomd` 和 `native-ui/target/release/loom-ui`。安装[原实验依赖](README.md)、支持 XCB 的 `python3-pil`、`xclip`、`x11-utils` 及 Mesa 的 Vulkan 软件实现。使用 [native.sh](native.sh) 启动，所有场景都创建私有 HOME、Xvfb、D-Bus、Fcitx5 和全新的朙月拼音词库。脚本只通过 XTest 输入拉丁字母和控制键。可用 `taskset -c 14` 等限制到本机空闲核。运行期间不需要登录桌面。
+
+```sh
+research/ime/native.sh flow --screenshot /tmp/grid-to-draft.png
+research/ime/native.sh --on-the-spot flow --screenshot /tmp/inline.png
+research/ime/native.sh --on-the-spot boundaries
+research/ime/native.sh --on-the-spot pending
+research/ime/native.sh failure
+research/ime/native.sh handoff
+research/ime/native.sh early-handoff
+research/ime/native.sh gtk-handoff
+research/ime/native.sh gtk-early-handoff
+research/ime/native.sh gtk-xim-early-handoff
+research/ime/native.sh gtk-xim-handoff
+research/ime/native.sh gtk-sync-early-handoff
+```
+
+以下场景用于寻找反例。脚本按安全或可用性预期断言，重现问题时会返回非零退出码。偶发的启动时序受调度影响。
+
+```sh
+research/ime/native.sh immediate
+research/ime/native.sh warm-focus
+research/ime/native.sh focus
+research/ime/native.sh boundaries
+research/ime/native.sh pending
+```
+
+[驱动](native.py) 启动真正的窗口和守护进程，前台程序 `tee` 运行在 `stty raw -echo` 的 PTY 中。它把输入原样写入私有文件并回显到终端。这使脚本能独立判断不可见的回车、粘贴边界和回显光标。草稿通过窗口的 Ctrl+A、Ctrl+C 与 X11 剪贴板读取。GTK 对照直接调用 `ui.app.run`，只额外监听窗口事件并打印实际输入模块。测试环境为 Ubuntu 26.04、GPUI 0.3.0、GTK3、Fcitx 5.1.19、fcitx5-gtk 5.1.6、fcitx5-rime 5.1.13、X11 和 llvmpipe。
+
+## 可见合成与隐藏合成
+
+| 操作 | 实测结果 |
+| --- | --- |
+| `flow`，先键入 xy，再切 Rime，键入 nihao 并按空格 | 选词前只收到 xy，随后收到 e4bda0e5a5bd。终端回显 `raw> xy你好`，光标在第 11 列、第 2 行，均从零计数 |
+| F6 进入 Reader，键入 ab 并再选一次「你好」 | 本地草稿为 `ab你好`。再键入 nihao 并按 Escape。PTY 没有新增字节 |
+| 点击 Review paste，再点 Paste once | PTY 只新增 `ESC[200~ab你好ESC[201~`。实际字节为 `1b5b3230307e6162e4bda0e5a5bd1b5b3230317e`，没有回车 |
+| `failure`，草稿合成中另一视图触发插件异常 | 原网格暂停。按空格、回车均未向 PTY 发送候选或回车，F6 恢复后可键入 z |
+| `boundaries`，默认 XIM，合成中按 Ctrl+Shift+V | 剪贴板内容和 bracketed paste 边界已到达 PTY，控件没有阻止粘贴 |
+| `pending`，默认 XIM，草稿输入 nihao，尚未选词时按 F6，再按空格 | 已切回终端。PTY 多收到「你好」，复现跨输入目标的误提交 |
+| `--on-the-spot pending` 和 `--on-the-spot boundaries` | F6 未转移焦点。合成时终端剪贴板输入受到拦截。草稿全选后合成并点 Review paste，未选定的拼音取消，原选区内容保留，最终只粘贴 `ab你好` |
+| `immediate`，新配置刚启动就映射并聚焦窗口 | 一次未能激活 Rime，脚本用来切换输入法的 Ctrl+Space 被当成普通按键，PTY 收到 NUL |
+| `warm-focus`，先等词库生成，立即聚焦 | 本次成功选词。其他常规场景等待词库就绪，将指针移出窗口再延迟聚焦 |
+| `focus`，合成时把焦点移到 X 根窗口再移回 | 失焦期间无输入，重新选择 Rime 后键入的 `nihao ` 却以原始 ASCII 到达 PTY |
+
+Fcitx5 的 [XIM 默认配置](https://github.com/fcitx/fcitx5/blob/5.1.19/src/frontend/xim/xim.h#L27-L30) 关闭 UseOnTheSpot。[XIM 服务](https://github.com/fcitx/fcitx5/blob/5.1.19/src/frontend/xim/xim.cpp#L138-L142) 据此选择向客户端公布的输入样式，并[据样式决定是否交付预编辑](https://github.com/fcitx/fcitx5/blob/5.1.19/src/frontend/xim/xim.cpp#L250-L273)。两种配置的差异说明检查本地 mark 只能覆盖输入法通知了应用的合成。脚本的 `--on-the-spot` 仅修改测试的临时配置，产品不得替用户改设置。GPUI 在 [X11 鼠标按下时](https://docs.rs/crate/gpui_platform_linux/0.3.0/source/src/linux/x11/client.rs#1251) 会先结束已知的预编辑，再派发按钮事件。因此 [Draft](../../native-ui/src/editor.rs) 取消预编辑时要保留被覆盖的选区，单靠点击后检查 mark 无法避免拼音混入复核。
+
+[早期窗口实验](../gui/README.md) 记录过 XIM 连接尚未就绪时申请输入上下文的失败。当前客户端冷启动与复焦案例没有记录原始 XIM 报文，无法确定与当时是同一根因。另有 [Zed 的 XIM 断线后无法恢复报告](https://github.com/zed-industries/zed/issues/60578)，使用的是另一版程序和输入法，不能把它直接当作本客户端的结果。
+
+## 延迟回车
+
+**测法**　在 Reader 草稿写好 `ab你好`，激活英文布局，短暂停止这个私有 shell 启动的 Fcitx5 进程。脚本用 Linux pidfd 对准同一个测试进程，在 finally 中恢复它。在输入法暂停时按 Return，再用鼠标点击 Terminal。普通 handoff 等到输入法恢复后再请求接管。`early-handoff` 在暂停期间就请求接管。结束时检查原始字节并输入 z，既能检出错误转发，也能发现误吞后续键。使用英文布局有意排除了「还看得见候选窗」这一条件。实际输入可能在完全没有拼音时延迟。
+
+**修改前**　同一台机器的 GPUI XIM、GTK 的 fcitx 模块和 GTK 的 xim 模块都在恢复后将本该在草稿内换行的 Return 发到 PTY。原先为 `xy你好` 的文件新增单字节 `0d`。本实验未运行 shell 命令。若前台正等待确认，这一字节可能具有实际副作用。
+
+**修改后**　手动切回网格先暂停，直到从键盘请求接管。两端都有条件地采用此策略，具体见 [GPUI](../../native-ui/src/main.rs) 和 [GTK](../../ui/app.py)。对照时 GTK 使用实际 `grid.im.get_context_id()` 记录模块。测试中 GTK 返回网格后原网格仍保留 Rime 状态，首轮把 z 当成合成，脚本改为先恢复英文布局再检查 z。
+
+| 场景 | 暂停输入法期间网格已可见 | 恢复后的实际行为 |
+| --- | --- | --- |
+| GPUI `handoff` | 是 | 无旧回车，接管后 z 正常 |
+| GPUI `early-handoff` | 是 | 无旧回车，接管后 z 正常 |
+| GTK `gtk-handoff`，fcitx | 是 | 无旧回车，接管后 z 正常 |
+| GTK `gtk-xim-handoff`，xim | 否 | 无旧回车，接管后 z 正常 |
+| GTK `gtk-xim-early-handoff`，xim | 否 | 同一 Return 先到草稿，第二次到达时终端已暂停，随后 F6 接管。无旧回车，接管后 z 正常 |
+| GTK `gtk-early-handoff`，fcitx | 是 | 单靠暂停未能阻止旧回车，增加时间戳检查后拦住了该回车 |
+| GTK `gtk-sync-early-handoff`，fcitx | 否 | 无旧回车，接管后 z 正常。仅该测试设置 `FCITX_ENABLE_SYNC_MODE=1`，输入法暂停期间界面未完成切换 |
+
+最初使用 `xdotool key F6` 时，私有 Xvfb 的 US 键盘布局会产生 Alt+F6。通过 xev 发现该差异，两个应用的模式切换也响应这组按键。脚本已改为物理键码 72 以请求无修饰的 F6。早期 GTK 异步样本中，观察到重新启用终端的 F6 事件时间为 313411160，之后才收到时间为 313409966 的 Return。两者相差 1194 毫秒，说明早先的按键确实在稍后才到达控件。该数值只描述注入延迟的次序，不能用来估算真实输入延迟。无修饰 F6 也出现过同一错误。
+
+**第二次调整**　GTK 在交接时保存 F6 的 GDK 时间戳，按 32 位毫秒计数器的回绕规则丢弃更早的事件，超过半个计数周期就停止比较。实际无修饰 F6 事件时间为 313626270，迟到的 Return 为 313624911。此次旧回车未进入 PTY，恢复英文布局后 z 正常。此检查依靠服务保留原始时间戳，无法保护没有时间戳的文本提交、被重写时间的事件或仍在输入法中的候选。
+
+### 为什么会这样
+
+- [Fcitx5 GTK3 模块](https://github.com/fcitx/fcitx5-gtk/blob/5.1.6/gtk3/fcitximcontext.cpp#L600-L641) 在异步路径复制原始事件。若输入法没有消费，回调会通过 `gdk_event_put` 交还给 GTK。事件保有原时间，接收它的焦点可能已经变化。改成[同步路径](https://github.com/fcitx/fcitx5-gtk/blob/5.1.6/gtk3/fcitximcontext.cpp#L297-L307) 可能阻塞 UI，实验未测真实长尾开销。
+- [XIM 协议](https://xorg.freedesktop.org/archive/current/doc/libX11/XIM/xim.html) 的 Filtering Events 与 Synchronizing with the IM Server 描述了异步转发、输入上下文 ID 和 `XIM_SYNC`。在相同上下文完成先前请求后才应答，可作为改进交接协议的起点。[GPUI 0.3.0 X11](https://docs.rs/crate/gpui_platform_linux/0.3.0/source/src/linux/x11/client.rs#1534) 把按键转发给输入法，鼠标在本地派发。[XIM 回调](https://docs.rs/crate/gpui_platform_linux/0.3.0/source/src/linux/x11/xim_handler.rs#63) 未把旧的输入上下文 ID 暴露给应用控件。[zed-xim 0.3.0](https://docs.rs/crate/zed-xim/0.3.0/source/src/client.rs#214) 的 `SyncReply` 分支也未通知上层。普通按键是否有序返回与输入法、框架、焦点和错误路径相关。
+- **建议**　正式前端在平台输入层为草稿与终端分配独立的输入上下文。转移焦点时终止旧合成，等待旧上下文完成未决请求或丢弃属于旧目标的回调。等待期间保留原始视图并暂停发送，明确提示如何继续。不能把固定等待、检查按键名、只看当前焦点或屏幕序号当作事件归属的证明。尤其要独立验证服务崩溃重连、输入目标切换、已经在队列内的提交文本与未暴露给应用的候选。这些方案尚未完成平台层验证。
+
+偶发两次在单核降频负载下，词库就绪并延迟聚焦两秒仍未能激活 Rime，未进入目标交互。GPUI 常规测试的聚焦等待现为六秒，目的是区分冷启动和其他问题。这一延时没有加入产品。所有结果都是特定版本下单场景的观察。没有测出故障出现概率，没有覆盖 Wayland 输入协议、IBus、其他语言输入法、真实用户桌面、macOS 或 Windows。

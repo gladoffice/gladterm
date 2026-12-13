@@ -1,4 +1,5 @@
 import argparse
+import time
 from pathlib import Path
 
 import gi
@@ -37,6 +38,8 @@ class Window(Gtk.Window):
         self.plugin = plugin
         self.frame = self.worker = self.pending = None
         self.sending = False
+        self.last_handoff = None
+        self.handoff = False
         self.busy = False
         self.rendered = 0
         self.preedit = ""
@@ -54,13 +57,15 @@ class Window(Gtk.Window):
         self.connect("key-press-event", self.key)
         self.connect("destroy", self.quit)
         self.view = View(path, session, self.update, self.failed)
-        self.connect("unmap", lambda _: self.view.visible.clear())
-        self.connect("map", lambda _: self.view.visible.set())
+        # X11 window managers can unmap the native surface without hiding
+        # the GtkWidget. Follow actual surface events for the poll reader.
+        self.connect("unmap-event", lambda *_: self.view.visible.clear())
+        self.connect("map-event", lambda *_: self.view.visible.set())
         self.show_all()
         if rich:
             self.enable()
         else:
-            self.disable()
+            self.disable(resume=True)
 
     def build_toolbar(self, box, session):
         bar = self.bar = row(box, "bar")
@@ -158,15 +163,23 @@ class Window(Gtk.Window):
     def key(self, _, event):
         if self.sending:
             return True
+        # Fcitx can requeue the original GdkEvent after a newer F6 reached
+        # this window. GDK timestamps are unsigned 32-bit milliseconds.
+        if self.last_handoff and event.time:
+            stamp, started = self.last_handoff
+            if (time.monotonic() - started) * 1000 >= 2**31:
+                self.last_handoff = None
+            elif (event.time - stamp) & 0x80000000:
+                return True
+        if self.handoff and event.keyval != Gdk.KEY_F6:
+            return True
         if event.keyval == Gdk.KEY_F6:
-            if self.reviewing:
-                self.disable()
-                return True
-            if event.state & Gdk.ModifierType.SHIFT_MASK and not self.worker:
+            if self.reviewing or self.handoff or self.worker:
+                if event.time and self.external_im():
+                    self.last_handoff = (event.time, time.monotonic())
+                self.disable(resume=True)
+            elif event.state & Gdk.ModifierType.SHIFT_MASK:
                 self.input(b"\x1b[17~")
-                return True
-            if self.worker:
-                self.disable()
             else:
                 self.enable()
             return True
@@ -176,7 +189,7 @@ class Window(Gtk.Window):
         return False
 
     def raw_input(self, data):
-        if self.reviewing:
+        if self.reviewing or self.handoff:
             return
         expected = (
             self.frame["seq"] if self.frame and data.startswith(b"\x1b[200~") else None
@@ -203,12 +216,14 @@ class Window(Gtk.Window):
         if self.sending:
             self.sending = False
             self.set_sensitive(True)
-            self.disable()
-            self.status(
-                "Check the terminal input before pressing Enter. Local draft retained."
-            )
+            self.disable(resume=not self.review.get_visible())
+            if not self.handoff:
+                self.status(
+                    "Check the terminal input before pressing Enter. Local draft retained."
+                )
 
     def reset(self):
+        self.handoff = False
         self.reviewing = None
         self.review.hide()
         self.preview.set_text("")
@@ -221,25 +236,35 @@ class Window(Gtk.Window):
         self.busy = False
         self.rendered = 0
 
-    def disable(self, error=None):
+    def external_im(self):
+        return self.grid.im.get_context_id() in {"fcitx", "fcitx5", "xim", "ibus"}
+
+    def disable(self, error=None, *, resume=False):
+        # A mouse click can overtake a key being processed by an external IM.
+        changing = self.worker or self.review.get_visible() or self.handoff or error
         self.reset()
+        self.handoff = bool(changing and not resume and self.external_im())
         self.stack.set_visible_child_name("grid")
         self.raw.set_name("selected")
         self.rich.set_name("reader")
         self.reload.set_sensitive(False)
-        self.status(
-            error
-            or "F6   Reader     ·     Ctrl Shift C / V   Copy / paste     ·     Close window to detach"
-        )
-        if error:
+        if self.handoff:
+            self.grid.set_sensitive(False)
+            self.set_focus(None)
+            self.status(f"{error or 'Terminal paused.'}  ·  Press F6 to resume.")
+        elif error:
+            self.status(f"{error}  ·  Click terminal to resume")
             self.set_focus(None)
         else:
+            self.status(
+                "F6   Reader     ·     Ctrl Shift C / V   Copy / paste     ·     Close window to detach"
+            )
             self.grid.grab_focus()
 
     def failed(self, reason):
         self.sending = False
         self.set_sensitive(True)
-        self.disable(f"{reason}  ·  Click terminal to resume")
+        self.disable(reason)
 
     def enable(self):
         self.reset()
@@ -261,7 +286,7 @@ class Window(Gtk.Window):
             f"{frame['cols']} × {frame['rows']}   /   {frame['exit'] or 'LIVE'}   {frame['seq']}"
         )
         if self.reviewing:
-            self.disable("Screen changed. Click terminal or reopen Reader to review.")
+            self.disable("Screen changed. Reopen Reader to review.")
         if self.worker:
             self.project()
 

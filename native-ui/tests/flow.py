@@ -1,0 +1,298 @@
+"""Drive actual X11 actions through ./loom and compare with a second PTY observer."""
+
+import os
+import shutil
+import signal
+import subprocess as sp
+import unittest
+from contextlib import contextmanager
+from pathlib import Path
+from time import monotonic, sleep
+
+from PIL import ImageGrab
+
+from ui.wire import Connection
+
+ROOT = Path.cwd()
+SOCKET = str(Path.home() / "control")
+PLUGIN = Path.home() / "local.py"
+CLI = [ROOT / "loom", "--socket", SOCKET]
+
+
+def x(*args):
+    return sp.check_output(["xdotool", *map(str, args)], timeout=15, text=True).strip()
+
+
+def click(xpos, ypos):
+    x("mousemove", xpos, ypos, "click", "1", "mousemove", 1200, 980)
+
+
+def wait(what, test):
+    deadline = monotonic() + 12
+    while not (value := test()):
+        if monotonic() >= deadline:
+            raise TimeoutError(what)
+        sleep(0.06)
+    return value
+
+
+def screen():
+    return ImageGrab.grab(xdisplay=os.environ["DISPLAY"], bbox=(0, 0, 940, 866))
+
+
+def count(color, bounds):
+    return sum(n for n, rgb in screen().crop(bounds).getcolors(100000) if rgb == color)
+
+
+def reader():
+    return count((132, 230, 206), (728, 8, 820, 44)) > 1200
+
+
+def editable():
+    return count((132, 230, 206), (780, 683, 925, 738)) > 600
+
+
+def review():
+    return count((132, 230, 206), (810, 8, 924, 44)) > 1200
+
+
+def capture(name):
+    if os.getenv("LOOM_CAPTURE"):
+        sleep(0.2)
+        screen().save(ROOT / "docs/images" / f"native-{name}.png")
+
+
+class Flow(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        if os.getenv("LOOM_NATIVE_TEST") != "1":
+            raise RuntimeError("Run via native-ui/tests/run.sh in an isolated desktop")
+        home = Path.home()
+        shutil.copy(ROOT / "tests/guide.txt", home / "guide")
+        cls.daemon = sp.Popen(
+            [*CLI, "serve", "--engine", os.environ["LOOM_ENGINE"]],
+            cwd=home,
+            env={
+                "HOME": str(home),
+                "PATH": "/usr/bin:/bin",
+                "LANG": "C.UTF-8",
+                "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+                "PS1": "$ ",
+            },
+        )
+        cls.addClassCleanup(cls.daemon.wait, timeout=5)
+        cls.addClassCleanup(cls.daemon.terminate)
+        wait("daemon", Path(SOCKET).is_socket)
+        cls.api = Connection(SOCKET)
+        cls.addClassCleanup(cls.api.close)
+
+    def start(self, *argv):
+        shutil.copy(ROOT / "plugins/lens.py", PLUGIN)
+        self.sid = int(
+            sp.check_output([*CLI, "open", "--detach", "--", *argv], timeout=10)
+        )
+        self.addCleanup(self.api.call, "close", id=self.sid)
+
+    def frame(self):
+        return self.api.call("poll", id=self.sid, after=0, wait=0)
+
+    def raw(self):
+        return "\n".join("".join(r[1] for r in row) for row in self.frame()["lines"])
+
+    @contextmanager
+    def window(self):
+        app = sp.Popen(
+            [*CLI, "attach", "--ui", "gpui", "--plugin", PLUGIN, str(self.sid)]
+        )
+        try:
+            win = x("search", "--sync", "--onlyvisible", "--pid", app.pid).splitlines()[
+                0
+            ]
+            x("windowmove", win, 0, 0, "windowfocus", win, "mousemove", 1200, 980)
+            wait(
+                "Terminal toolbar",
+                lambda: count((132, 230, 206), (610, 8, 710, 44)) > 1200,
+            )
+            yield app
+        except Exception:
+            screen().save(ROOT / "native-ui/target/failed-flow.png")
+            raise
+        finally:
+            app.terminate()
+            app.wait(timeout=5)
+
+    def shell(self):
+        self.start("sh", "-c", "cat guide; exec bash --noprofile --norc -i")
+        wait("Bash with bracketed paste", lambda: "bracketed" in self.frame()["modes"])
+
+    def test_inline_copy_transform_and_paste_into_same_shell(self):
+        self.shell()
+        with self.window():
+            before = self.frame()
+            x("key", "F6")
+            wait("Reader editor", editable)
+            # Locate the first Copy by its painted background, then verify the
+            # actual clipboard text, not just the presence of the control.
+            shot = screen()
+            pos = next(
+                (x, y)
+                for y in range(120, 260)
+                for x in range(100, 900)
+                if shot.getpixel((x, y)) == (33, 55, 83)
+            )
+            click(pos[0] + 16, pos[1] + 10)
+            copied = sp.check_output(
+                ["xclip", "-selection", "clipboard", "-o"], timeout=4
+            )
+            self.assertEqual(
+                copied, b"https://invisible-island.net/xterm/ctlseqs/ctlseqs.html"
+            )
+            click(180, 775)
+            x("type", "--delay", 20, "/upper echo preview")
+            click(733, 711)
+            sleep(0.4)
+            x("key", "ctrl+a", "ctrl+c")
+            self.assertEqual(
+                sp.check_output(["xclip", "-selection", "clipboard", "-o"], timeout=4),
+                b"ECHO PREVIEW",
+            )
+            x("key", "Right")
+            capture("reader")
+            click(853, 711)
+            wait("Review paste", review)
+            self.assertEqual(before["lines"], self.frame()["lines"])
+            capture("review")
+            click(863, 26)
+            wait("pasted draft", lambda: "$ ECHO PREVIEW" in self.raw())
+            self.assertEqual(self.frame()["cursor"][0], 14)
+            x("key", "ctrl+c")
+            x("type", "echo $((6*7))")
+            x("key", "Return")
+            wait("shell still interactive", lambda: "\n42\n" in self.raw())
+        with self.window():
+            x("type", "echo $((7*7))")
+            x("key", "Return")
+            wait("reattach", lambda: "\n49\n" in self.raw())
+
+    def test_reloading_a_broken_plugin_suspends_input(self):
+        self.shell()
+        with self.window():
+            for source in [
+                "raise RuntimeError('broken')",
+                "import os; os._exit(5)",
+                "import time; time.sleep(20)",
+            ]:
+                shutil.copy(ROOT / "plugins/lens.py", PLUGIN)
+                x("key", "F6")
+                wait("reloadable Reader", editable)
+                PLUGIN.write_text(source)
+                x("key", "F5")
+                wait("back to Terminal", lambda: not reader())
+                x("type", "lost")
+                sleep(0.2)
+                self.assertNotIn("lost", self.raw())
+                click(664, 25)
+                x("type", "echo $((9+7))")
+                x("key", "Return")
+                wait("raw input resumes", lambda: "\n16\n" in self.raw())
+                x("key", "ctrl+l")
+                wait("screen cleared", lambda: "\n16\n" not in self.raw())
+
+    def test_changed_prompt_never_receives_the_following_enter(self):
+        self.shell()
+        with self.window() as app:
+            x("key", "F6")
+            wait("editor", editable)
+            x("type", "echo rejected")
+            click(853, 711)
+            wait("review", review)
+            app.send_signal(signal.SIGSTOP)
+            try:
+                self.api.call("input", id=self.sid, data=list(b"echo $((8+9))"))
+                wait("another writer", lambda: "$ echo $((8+9))" in self.raw())
+                click(863, 26)
+                x("key", "Return")
+            finally:
+                app.send_signal(signal.SIGCONT)
+            wait("cancelled review", lambda: not review())
+            sleep(0.4)
+            self.assertNotIn("rejected", self.raw())
+            self.assertNotIn("\n17\n", self.raw())
+            click(664, 25)
+            x("key", "Return")
+            wait("explicit Return", lambda: "\n17\n" in self.raw())
+
+    @unittest.skipUnless(Path("/usr/bin/vim.tiny").exists(), "install vim-tiny")
+    def test_vim_alternate_screen_revokes_editor_and_saves_real_file(self):
+        self.shell()
+        path = Path.home() / "notes.txt"
+        with self.window():
+            x("key", "F6")
+            wait("editor", editable)
+            x("type", "private draft")
+            # A second local controller starts an unmodified application
+            # while the user is in Reader. It must not inherit draft keys.
+            command = b"vim.tiny -Nu NONE -i NONE -n notes.txt\r"
+            self.api.call("input", id=self.sid, data=list(command))
+            wait("Vim in alternate screen", lambda: "alt" in self.frame()["modes"])
+            wait("revoked Reader", lambda: not reader())
+            x("type", "iwrong")
+            sleep(0.2)
+            self.assertNotIn("wrong", self.raw())
+            click(664, 25)
+            x("key", "i")
+            phrase = "中文 é"
+            sp.run(
+                ["xclip", "-selection", "clipboard", "-i"],
+                input=phrase.encode(),
+                check=True,
+            )
+            x("key", "ctrl+shift+v")
+            wait("Vim text", lambda: phrase in self.raw())
+            x("key", "Escape")
+            x("type", ":wq")
+            x("key", "Return")
+            wait("back to Bash", lambda: "alt" not in self.frame()["modes"])
+            self.assertEqual(path.read_bytes(), (phrase + "\n").encode())
+            x("key", "F6")
+            wait("editor restored", editable)
+            click(180, 775)
+            x("key", "ctrl+a", "ctrl+c")
+            self.assertEqual(
+                sp.check_output(["xclip", "-selection", "clipboard", "-o"], timeout=4),
+                b"private draft",
+            )
+
+    @unittest.skipUnless(os.getenv("LOOM_CLAUDE"), "pass the installed executable")
+    def test_claude_read_only_preview_preserves_theme_focus(self):
+        self.start(os.environ["LOOM_CLAUDE"])
+        wait(
+            "theme picker",
+            lambda: "Hello, Claude!" in self.raw() and "Auto" in self.raw(),
+        )
+        with self.window():
+
+            def focused(name):
+                return any(
+                    "❯" in line and name in line for line in self.raw().splitlines()
+                )
+
+            x("key", "Down")
+            wait("Dark mode", lambda: focused("Dark mode"))
+            capture("claude-grid")
+            x("key", "F6")
+            wait(
+                "theme diff in Reader",
+                lambda: reader() and count((21, 54, 48), (10, 100, 930, 820)) > 1500,
+            )
+            self.assertFalse(editable())
+            self.assertTrue(focused("Dark mode"))
+            capture("claude-reader")
+            x("key", "F6")
+            wait("original theme picker", lambda: not reader())
+            x("key", "Up")
+            wait("back on Auto", lambda: focused("Auto"))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

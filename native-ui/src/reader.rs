@@ -1,0 +1,534 @@
+//! A read-only projection of a validated plugin document. Text positions refer
+//! to this document only. Neither wrapping nor inline controls create PTY cells.
+#[path = "editor.rs"]
+mod editor;
+
+use crate::{Client, worker::Block};
+use editor::Draft;
+use gpui::{
+    App, ClipboardItem, Context, Div, Entity, FocusHandle, FontWeight, HighlightStyle,
+    KeyDownEvent, ListAlignment, ListState, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels,
+    Point, StyledText, TextLayout, Window, div, list, prelude::*, px, rgb,
+};
+use std::{ops::Range, rc::Rc};
+use unicode_general_category::{GeneralCategory, get_general_category};
+
+pub fn check_paste(text: &str) -> Result<(), &'static str> {
+    use GeneralCategory::*;
+    if text.len() > 8192 {
+        return Err("Shorten the draft to 8 KiB before pasting.");
+    }
+    // Same printable-line policy as the GTK client. In particular, prevent
+    // controls, bidi overrides and invisible separators in the review preview.
+    if text.is_empty()
+        || text.chars().any(|ch| {
+            ch != ' '
+                && matches!(
+                    get_general_category(ch),
+                    Control
+                        | Format
+                        | PrivateUse
+                        | Unassigned
+                        | LineSeparator
+                        | ParagraphSeparator
+                        | SpaceSeparator
+                )
+        })
+    {
+        return Err("Use one printable line. Remove newlines, controls and invisible separators.");
+    }
+    Ok(())
+}
+
+fn selected_text(text: String, selected: Range<usize>) -> StyledText {
+    let highlight = HighlightStyle {
+        background_color: Some(rgb(0x346490).into()),
+        ..Default::default()
+    };
+    StyledText::new(text).with_highlights((!selected.is_empty()).then_some((selected, highlight)))
+}
+
+// Plugin offsets count Unicode scalar values. Convert monotonically, only
+// splitting at Copy boundaries. No per-word or per-character elements.
+fn fragments(block: &Block) -> Vec<(Range<usize>, bool)> {
+    let mut result = Vec::new();
+    let mut chars = block.text.char_indices();
+    let mut scalar = 0;
+    let mut at = |target| {
+        while scalar < target {
+            chars.next();
+            scalar += 1;
+        }
+        chars.offset()
+    };
+    let mut end = 0;
+    for &(a, b) in &block.links {
+        let start = at(a);
+        if end < start {
+            result.push((end..start, false));
+        }
+        end = at(b);
+        result.push((start..end, true));
+    }
+    if end < block.text.len() {
+        result.push((end..block.text.len(), false));
+    }
+    result
+}
+
+fn paragraph(style: &str) -> Div {
+    let row = div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .w_full()
+        .flex_none()
+        .min_h(px(24.))
+        .line_height(px(25.))
+        .text_size(px(16.))
+        .text_color(rgb(0xd0dbe9))
+        .px_3()
+        .py_1()
+        .rounded_md();
+    match style {
+        "title" => row
+            .pb_3()
+            .text_size(px(28.))
+            .line_height(px(36.))
+            .font_weight(FontWeight::BOLD)
+            .text_color(rgb(0xf2f6ff)),
+        "label" => row
+            .pt_4()
+            .text_size(px(13.))
+            .font_weight(FontWeight::BOLD)
+            .text_color(rgb(0x92a8c7)),
+        "accent" => row
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(rgb(0x84e6ce))
+            .bg(rgb(0x193831)),
+        "added" => row
+            .font_family("monospace")
+            .text_color(rgb(0x94e9c2))
+            .bg(rgb(0x153630)),
+        "removed" => row
+            .font_family("monospace")
+            .text_color(rgb(0xffacb3))
+            .bg(rgb(0x38232e)),
+        "code" => row
+            .font_family("monospace")
+            .text_size(px(15.))
+            .text_color(rgb(0xb6c8e3)),
+        _ => row,
+    }
+}
+
+type Position = (usize, usize); // block index, UTF-8 byte in that block
+struct Selection {
+    anchor: Position,
+    head: Position,
+}
+
+impl Selection {
+    fn within(&self, row: usize, span: Range<usize>) -> Range<usize> {
+        let local = |(i, offset): Position| {
+            if i < row {
+                0
+            } else if i > row {
+                span.len()
+            } else {
+                offset.clamp(span.start, span.end) - span.start
+            }
+        };
+        local(self.anchor.min(self.head))..local(self.anchor.max(self.head))
+    }
+
+    fn text(&self, blocks: &[Block]) -> String {
+        if self.anchor == self.head {
+            return String::new();
+        }
+        let start = self.anchor.0.min(self.head.0);
+        let end = self.anchor.0.max(self.head.0);
+        (start..=end)
+            .map(|row| {
+                let text = &blocks[row].text;
+                &text[self.within(row, 0..text.len())]
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+}
+
+pub struct Reader {
+    blocks: Rc<Vec<Block>>,
+    rows: ListState,
+    readonly: bool,
+    selection: Option<Selection>,
+    focus: FocusHandle,
+    editor: Entity<Draft>,
+}
+
+impl Reader {
+    pub fn new(cx: &mut App) -> Self {
+        Self {
+            blocks: Rc::default(),
+            rows: ListState::new(0, ListAlignment::Top, px(100.)),
+            readonly: true,
+            selection: None,
+            focus: cx.focus_handle(),
+            editor: cx.new(|cx| Draft::new(cx)),
+        }
+    }
+
+    pub fn project(
+        &mut self,
+        blocks: Vec<Block>,
+        readonly: bool,
+        window: &mut Window,
+        cx: &mut Context<Client>,
+    ) {
+        if blocks != *self.blocks {
+            // Keep the viewport at the same paragraph when the screen streams.
+            // A changed paragraph can reflow even if it is currently off-screen.
+            if blocks.len() != self.blocks.len() {
+                let top = self.rows.logical_scroll_top();
+                self.rows.reset(blocks.len());
+                self.rows.scroll_to(top);
+            } else {
+                self.rows.remeasure_items(0..blocks.len());
+            }
+            self.blocks = Rc::new(blocks);
+            self.selection = None;
+        }
+        if readonly && !self.readonly {
+            self.editor.update(cx, Draft::reset);
+            window.focus(&self.focus, cx);
+        } else if !readonly && self.readonly {
+            window.focus(&self.editor.read(cx).focus.clone(), cx);
+        }
+        self.readonly = readonly;
+        cx.notify();
+    }
+
+    pub fn reset(&mut self, cx: &mut Context<Client>) {
+        self.blocks = Rc::default();
+        self.rows.reset(0);
+        self.selection = None;
+        self.readonly = true;
+        self.editor.update(cx, Draft::reset);
+    }
+
+    pub fn composing(&self, cx: &App) -> bool {
+        self.editor.read(cx).composing()
+    }
+
+    pub fn draft(&self, cx: &App) -> Result<String, &'static str> {
+        let text = self.editor.read(cx).text();
+        if self.readonly {
+            Err("Use Terminal to interact with this screen.")
+        } else if self.composing(cx) {
+            Err("Finish composing or press Escape first.")
+        } else if text.is_empty() {
+            Err("Type a draft first.")
+        } else {
+            Ok(text.to_owned())
+        }
+    }
+
+    pub fn transformed(&mut self, before: &str, text: String, cx: &mut App) -> bool {
+        self.editor.update(cx, |draft, cx| {
+            if draft.composing() || draft.text() != before {
+                return false;
+            }
+            draft.set_text(text, cx);
+            true
+        })
+    }
+
+    fn selection_text(&self) -> String {
+        self.selection
+            .as_ref()
+            .map(|s| s.text(&self.blocks))
+            .unwrap_or_default()
+    }
+
+    fn quote(&self, window: &mut Window, cx: &mut App) -> Result<(), &'static str> {
+        if self.composing(cx) {
+            return Err("Finish composing or press Escape first.");
+        }
+        let text = self.selection_text();
+        if text.is_empty() {
+            return Err("Select text in Reader first.");
+        }
+        let quote = format!("> {}\n", text.replace('\n', "\n> "));
+        self.editor.update(cx, |draft, cx| {
+            window.focus(&draft.focus, cx);
+            draft.insert(&quote, cx);
+            window.notify_text_input_changed(&draft.focus);
+        });
+        Ok(())
+    }
+
+    fn selectable(
+        &self,
+        row: usize,
+        line: Div,
+        spans: Vec<(usize, TextLayout)>,
+        cx: &Context<Client>,
+    ) -> Div {
+        // A projection may be replaced between painting and event dispatch.
+        let source = self.blocks.clone();
+        let spans = Rc::new(spans);
+        let hit = move |reader: &Reader, p: Point<Pixels>| {
+            if !Rc::ptr_eq(&source, &reader.blocks) {
+                return None;
+            }
+            // The empty margin to the right selects through the final letter.
+            // Copy controls occupy space but never contribute text.
+            let (start, layout) = spans.iter().min_by_key(|(_, layout)| {
+                let b = layout.bounds();
+                let dy = (b.top() - p.y).max(p.y - b.bottom()).max(px(0.));
+                let dx = (b.left() - p.x).max(p.x - b.right()).max(px(0.));
+                (dy, dx)
+            })?;
+            let index = layout.index_for_position(p).unwrap_or_else(|i| i);
+            Some((row, start + index))
+        };
+        let drag = hit.clone();
+        line.cursor_text()
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |client, event: &MouseDownEvent, window, cx| {
+                    let reader = &mut client.reader;
+                    if !reader.composing(cx)
+                        && let Some(pos) = hit(reader, event.position)
+                    {
+                        window.focus(&reader.focus, cx);
+                        reader.selection = Some(Selection {
+                            anchor: pos,
+                            head: pos,
+                        });
+                        cx.notify();
+                    }
+                }),
+            )
+            .on_mouse_move(
+                cx.listener(move |client, event: &MouseMoveEvent, window, cx| {
+                    let reader = &mut client.reader;
+                    if event.dragging()
+                        && reader.focus.is_focused(window)
+                        && let Some(pos) = drag(reader, event.position)
+                        && let Some(selection) = &mut reader.selection
+                    {
+                        selection.head = pos;
+                        cx.notify();
+                    }
+                }),
+            )
+    }
+
+    fn render_row(&self, row: usize, cx: &Context<Client>) -> gpui::AnyElement {
+        let mut copy_id = 0usize;
+        let block = &self.blocks[row];
+        let mut line = paragraph(&block.style);
+        let mut spans = Vec::new();
+        for (range, link) in fragments(block) {
+            let selected = self
+                .selection
+                .as_ref()
+                .map_or(0..0, |s| s.within(row, range.clone()));
+            let styled = selected_text(block.text[range.clone()].to_owned(), selected);
+            spans.push((range.start, styled.layout().clone()));
+            line = line.child(
+                div()
+                    .flex_none()
+                    .max_w_full()
+                    .whitespace_normal()
+                    .when(link, |s| s.text_color(rgb(0x82baff)).underline())
+                    .child(styled),
+            );
+            if link {
+                let text = block.text[range].to_owned();
+                let copy = div()
+                    .id(("copy", copy_id))
+                    .mx_1()
+                    .px_2()
+                    .rounded_md()
+                    .flex_none()
+                    .cursor_pointer()
+                    .font_family("sans-serif")
+                    .text_size(px(12.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .line_height(px(23.))
+                    .text_color(rgb(0x9fd2ff))
+                    .bg(rgb(0x213753))
+                    .hover(|s| s.bg(rgb(0x2d4d70)))
+                    .on_mouse_down(MouseButton::Left, |_, window, cx| {
+                        window.prevent_default();
+                        cx.stop_propagation();
+                    })
+                    .child("Copy")
+                    .on_click(cx.listener(move |client, _, _, cx| {
+                        cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
+                        client.status("Copied visible text to clipboard.", cx);
+                    }));
+                line = line.child(copy);
+                copy_id += 1;
+            }
+        }
+        self.selectable(row, line, spans, cx)
+            .id(("row", row))
+            .into_any()
+    }
+
+    pub fn render(
+        &mut self,
+        _window: &mut Window,
+        cx: &mut Context<Client>,
+    ) -> impl IntoElement + use<> {
+        let document = div()
+            .id("document")
+            .line_height(px(20.))
+            .track_focus(&self.focus)
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .overflow_hidden()
+            .child(
+                list(
+                    self.rows.clone(),
+                    cx.processor(|client, row, _, cx| client.reader.render_row(row, cx)),
+                )
+                .flex_1()
+                .px_6()
+                .py_4(),
+            )
+            .on_key_down(cx.listener(|client, event: &KeyDownEvent, _, cx| {
+                let k = &event.keystroke;
+                if k.key == "c" && k.modifiers.secondary(cx) {
+                    let text = client.reader.selection_text();
+                    if !text.is_empty() {
+                        cx.write_to_clipboard(ClipboardItem::new_string(text));
+                        client.status("Copied selected text.", cx);
+                    }
+                    cx.stop_propagation();
+                }
+            }));
+        let reader = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .child(document);
+        if self.readonly {
+            return reader;
+        }
+        let button = |label: &'static str, width| {
+            div()
+                .id(label)
+                .w(px(width))
+                .flex()
+                .justify_center()
+                .items_center()
+                .h(px(30.))
+                .rounded_md()
+                .text_size(px(14.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(0xe4efff))
+                .bg(rgb(0x26374a))
+                .cursor_pointer()
+                .hover(|s| s.bg(rgb(0x344c65)))
+                .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+                .child(label)
+        };
+        let tools = div()
+            .flex()
+            .gap(px(8.))
+            .items_center()
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(px(14.))
+                    .text_color(rgb(0xb8c9dd))
+                    .child("Local draft     ·     /upper transforms text     ·     No Enter"),
+            )
+            .child(button("Quote selection", 138.).on_click(cx.listener(
+                |client, _, window, cx| match client.reader.quote(window, cx) {
+                    Ok(()) => client.status("Inserted quoted text into the local draft.", cx),
+                    Err(message) => client.status(message, cx),
+                },
+            )))
+            .child(
+                button("Transform", 106.)
+                    .on_click(cx.listener(|client, _, window, cx| client.transform(window, cx))),
+            )
+            .child(
+                button("Review paste", 124.)
+                    .bg(rgb(0x84e6ce))
+                    .text_color(rgb(0x102723))
+                    .hover(|s| s.bg(rgb(0xa6f6e1)))
+                    .on_click(cx.listener(|client, _, window, cx| client.review(window, cx))),
+            );
+        reader.child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_none()
+                .gap(px(8.))
+                .px(px(24.))
+                .py(px(12.))
+                .border_t_1()
+                .border_color(rgb(0x273546))
+                .bg(rgb(0x151f2c))
+                .child(tools)
+                .child(self.editor.clone()),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn paste_only_accepts_one_printable_line_up_to_8_kib() {
+        assert!(check_paste("   中文 🙂 e\u{301}").is_ok());
+        assert!(check_paste(&"é".repeat(4096)).is_ok());
+        for text in [
+            "",
+            "a\nb",
+            "\x1b[201~",
+            "\u{202e}abc",
+            "a\u{2028}b",
+            "\u{85}",
+            &"a".repeat(8193),
+        ] {
+            assert!(check_paste(text).is_err());
+        }
+    }
+
+    #[test]
+    fn quote_across_copy_buttons_and_paragraphs_excludes_controls() {
+        let blocks = [
+            Block {
+                text: "前🙂abcd".into(),
+                style: "body".into(),
+                links: vec![(2, 4), (4, 6)],
+            },
+            Block {
+                text: "后缀".into(),
+                style: "body".into(),
+                links: vec![],
+            },
+        ];
+        let pieces = fragments(&blocks[0]);
+        assert_eq!(pieces, vec![(0..7, false), (7..9, true), (9..11, true)]);
+        let selected = Selection {
+            head: (0, 3),
+            anchor: (1, 3),
+        };
+        assert_eq!(selected.text(&blocks), "🙂abcd\n后");
+    }
+}

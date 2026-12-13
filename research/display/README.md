@@ -1,0 +1,182 @@
+# 原生客户端的 GPU、合成时序与后台行为
+
+这个实验回答三个问题。物理 GPU 能否真正加速 GPUI，画面离 PTY 写入有多远，切换工作区是否会让不可见的客户端停止解析和渲染。实验代码留在研究目录，不进入终端运行时。
+
+**建议继续验证 GPUI，优先把多个会话放在同一客户端。** 四个 Shell 都存活时，从一个增至四个独立 GUI，进程 PSS 合计增加约 135 MiB。切到其他工作区能省下绘制，但显存仍然驻留，插件是否跟着休眠取决于可见性通知。在 Intel Iris Xe 上，120 Hz 输出时，有键盘焦点的 Reader 观察到的画面变化间隔中位 16.90 ms，p95 为 39.49 ms。首次看见新帧的时延中位为 28.05 ms。仍需验证实体面板、稳定帧率和实际输入延迟。
+
+## 在私有桌面复现
+
+适用于 Linux、Intel i915、Mesa 和可读写的 render node。以下命令从仓库根执行。需要仓库构建说明中的 loomd、loom-ui 发布版，系统 Python 3 和 NumPy，编译器、pkg-config、Wayland 客户端开发包、wayland-scanner、curl、Sway、Xwayland 和 Mesa 的 intel/lvp Vulkan ICD。GTK 对照另需 GTK3 与 PyGObject。截图加装 grim。只跑第二种合成器时还需 wlr-randr 和 wtype。
+
+```sh
+research/display/build.sh
+taskset -c 0,2,4,6 research/display/run.py wayland intel
+taskset -c 0,2,4,6 research/display/run.py wayland intel --focus
+taskset -c 0,2,4,6 research/display/run.py wayland lvp
+taskset -c 0,2,4,6 research/display/run.py x11 intel
+taskset -c 0,2,4,6 research/display/run.py wayland gtk
+taskset -c 0,2,4,6 research/display/run.py wayland intel --windows
+taskset -c 0,2,4,6 research/display/run.py wayland intel --interact --screenshot /tmp/loom-reader.png
+```
+
+[build.sh](build.sh) 取固定版本的公开 wlr 协议 XML，在 target/display 内生成 C 绑定和采集程序。无需改动 GUI。设备路径默认 /dev/dri/by-path/pci-0000:00:02.0-render，可用 `--render /dev/dri/renderD129` 指定合成器的 Intel 节点。运行时重新创建 HOME、XDG_RUNTIME_DIR 和环境变量，没有继承用户的显示、输入设备或会话总线。Sway 仅启用 headless 后端，使用真实 Intel GLES 渲染器。X11 实验走新建的 Xwayland。C 辅助程序只接收父进程已经连接到私有 Wayland 的文件描述符。每次退出销毁临时目录。脚本将结果逐行打印到标准输出。可用 `--mode reader --screenshot /tmp/loom-reader.png` 只跑增强文档并保存校准完成后的窗口。
+
+这台 Ubuntu 26.04 主机没有预装 Sway。可选的无安装复现方式如下，已存在系统运行库时可以省略对应包。只把路径传给实验进程。
+
+```sh
+d=$(mktemp -d)
+(
+    cd "$d"
+    apt-get download sway swaybg libwlroots-0.19 libliftoff0 libseat1 libxcb-errors0 grim wlr-randr
+    for package in *.deb; do dpkg-deb -x "$package" .; done
+)
+LOOM_WLR="$d/usr" taskset -c 0,2,4,6 research/display/run.py wayland intel
+```
+
+第二种合成器用于验证协议差异。这里用包含 [自选 socket](https://github.com/labwc/labwc/pull/3788) 和 [切换工作区时发送 suspended](https://github.com/labwc/labwc/pull/3787) 的 [labwc 上游源码](https://github.com/labwc/labwc/blob/master/src/workspaces.c)，配合 wlroots 0.20.2。已发布的 0.20.3 在本机检查没有工作区挂起调用，不能直接代替本实验版本。使用常规 Meson 开发依赖和 wlroots-0.20 头文件，在 labwc 仓库内执行以下命令，之后将二进制绝对路径传给 run.py。
+
+```sh
+meson setup --wrap-mode=nofallback -Dman-pages=disabled -Dxwayland=disabled \
+  -Dsvg=disabled -Dicon=disabled -Dlabnag=disabled -Dnls=disabled \
+  -Dsystemd-session=disabled build
+ninja -C build -j 1 labwc
+```
+
+```sh
+taskset -c 0,2,4,6 research/display/run.py wayland intel --mode reader \
+  --labwc /absolute/path/to/labwc/build/labwc
+```
+
+本机 labwc、开发包和运行库均在临时目录准备，未安装系统包。若自行解包，LOOM_WLR 所指前缀的 lib/x86_64-linux-gnu 需包含动态链接器需要的 wlroots 库。
+
+## 测量边界
+
+- [run.py](run.py) 对每个模式启用新的后台服务、PTY 和客户端。工作负载复用 [bench/gui.py](../../bench/gui.py) 的真实进程，按 20 或 120 Hz 定时向 PTY 输出 4 秒。内容包含两个 URL、中文、多色进度条、同步更新控制序列和 9 位帧号。它是可重复的合成工作负载，不能代替实际 agent 的突发重绘。网格与 Reader 分别衡量普通路径和启用 lens 的自由布局路径。
+- [capture.c](capture.c) 通过 [wlr screencopy 的 ready 事件](https://wayland.app/protocols/wlr-screencopy-unstable-v1) 取合成器的呈现时间。每一帧都检查时间戳在发起及收到采集的 CLOCK_MONOTONIC 时间范围内。先逐位变换，找出各位高对比像素，再验证 511、85、0。正式采样只传这些像素包围盒的绿色通道。若序号倒退、时间逆序、校准失败、最后一帧未出现则停止。
+- first_seen_ms 是某帧首次采到的时刻减去该序号调用 os.write 前的时刻。held_ms 也计入采到重复画面的情况。changed_ms 是采到的不同帧之间的间隔，gap_ms 是采样间隔。两项分位数均为最近秩 p50 和 p95。visible 只数窗口内采到的不同编号，不推算所有提交的帧数。采集有扰动，会漏掉中间帧。另有一组相同 120 Hz 输出且期间不读像素的可见负载，独立记录 CPU 和 GPU 时间。虚拟输出不能测量实体屏幕扫描、液晶响应、键盘中断至光子的延迟。
+- CPU 相对单个逻辑核，按 /proc/PID/stat 的进程时间差除以墙钟时间，100 ticks/s，4 秒内一个 tick 约 0.25%。PSS 来自 smaps_rollup。按 [Linux DRM 客户端统计定义](https://docs.kernel.org/gpu/drm-usage-stats.html)，按 PCI 地址和 drm-client-id 合并重复文件描述符，记录 GUI 的 i915 drm-engine-render 时间差及 drm-resident-system0、drm-shared-system0。后两项分别是系统内存驻留和共享分配，可能含导入缓冲和共享页，绝不能与 PSS 直接相加。Iris Xe 使用统一内存，本实验不能推出独立显卡的专有显存。没有 i915 客户端的进程计数为 0，独立合成器仍可使用硬件。
+- 隐藏实验让合成器切到空工作区，确认输出区域已变为纯色，再让原来的 PTY 写入 480 帧。切回后必须在 4 秒内读到最后的 480。restore_ms 包含发出切换指令、合成器切换、GUI 恢复、实际像素回读，只有一次墙钟样本。Sway 用 swaymsg，labwc 用虚拟键盘触发私有快捷键，耗时不宜直接排名。
+- `--windows` 保持四个 Bash 和同一个后台服务存活，每个窗口占用一个工作区。测第一个窗口、全部四个、关掉后三个时各进程的 PSS 和显存分配。这里只测当前原型的独立窗口进程，无法推断未来单进程多窗口能共享多少资源。
+- `--interact` 另需 wtype 和 wl-paste，使用私有 Wayland 剪贴板。从像素定位首个 Copy 按钮，实际点击后读剪贴板。再用 F5 检查插件进程被替换，用 F6 检查插件退出并通过重新校准的终端视图读取帧号 273。此脚本依赖当前按钮的布局和背景色。
+
+## 固定布局对照
+
+本机 i7-12700H、Intel Iris Xe、Mesa 26.0.8、GPUI 0.3.0。Xvfb 指定 Intel ICD 后，GPUI 仍报告 OpenGL llvmpipe。换用 Sway 1.11、wlroots 0.19.2 的私有 Xwayland，设备变为 Intel Iris Xe，软件对照选用 llvmpipe Vulkan。判断依据是实际窗口 gpu_specs，不能只看设置的环境变量。Sway 启动曾报告 EGL 枚举设备的 BAD_ALLOC，但随后成功建立 Intel GLES2 渲染器。
+
+先按 [第一阶段探针](../gui/README.md) 构建 gpui-probe。下列两组在同一主机、同样绑核和 LP_NUM_THREADS=3 的条件下各启动一个进程，980×640，虚拟指针实际点击 Run。两组都将相邻文字的横坐标从 277 移到 403 px。此处复用第一阶段 10 帧预热、60 个间隔的回调计时，不含 PTY 和插件。初跑使用合成器默认节拍，后续端到端脚本显式请求 60 Hz。
+
+```sh
+taskset -c 0,2,4,6 research/display/run.py x11 intel --probe
+taskset -c 0,2,4,6 research/display/run.py x11 lvp --probe
+```
+
+| 24 行和 24 个内联组件 | 回调间隔 p50 / p95 毫秒 | 进程 CPU 秒 | 结束时 PSS KiB |
+|---|---:|---:|---:|
+| Intel | 16.679 / 16.760 | 0.17 | 84,319 |
+| llvmpipe | 16.680 / 17.446 | 0.87 | 134,884 |
+
+短样本中位数接近同一刷新周期，CPU 时间与内存却有较大差别。另一次高负载预试中的 Intel 回调 p50 达 32.211 ms。并发编译、动态频率、驱动缓存都可能影响结果，无法只按这些数字给 GPU 或框架排序。
+
+## 隐藏并不等于失焦
+
+[Wayland xdg-shell](https://wayland.app/protocols/xdg-shell) 的 suspended 从第 6 版才有。本机私有 Sway 的 wayland-info 报 xdg_wm_base v5，labwc 对照报 v6，二者的 wp_presentation 时钟都是 CLOCK_MONOTONIC。[GPUI Wayland 客户端](https://docs.rs/crate/gpui_platform_linux/0.3.0/source/src/linux/wayland/client.rs) 绑定到最多 v6，[窗口实现](https://docs.rs/crate/gpui_platform_linux/0.3.0/source/src/linux/wayland/window.rs) 依赖 suspended。[X11 分支](https://docs.rs/crate/gpui_platform_linux/0.3.0/source/src/linux/x11/client.rs) 判断 mapped 与 FULLY_OBSCURED。一个窗口可以失去键盘焦点仍在用户视野内。单靠失焦停止刷新会使并排终端失去实时性。
+
+GTK 对照在 Sway 中切换工作区后，Reader 的 GUI 仍用 77.49% 单核、插件 5.50%，同期合成器 CPU 低于一个 tick，CPU0 抽样约 400 MHz。labwc 同一场景为 53.00%、3.75% 和低于一个 tick，频率浮动很大。GTK 客户端监听的是 map 与 unmap，两种合成器下工作区切换都没能使后台订阅停下。首次 Sway Reader 校准偶发找不到位图，单独复测通过。后一次预检观察到首秒界面仍在加载插件，脚本已改为等待界面主体出现后再校准。
+
+## Wayland 交互
+
+发布版 loom-ui 在 Sway 上实际选择 Intel Iris Xe。用 `--interact` 启动同一个 100×40 PTY，私有指针点击文档中的首个 Copy，wl-paste 读回 `https://example.org`。F5 后看到不同 PID 的 worker。F6 后 worker 退出，向仍在运行的程序发 `set 273`，终端像素解码为 273。此处程序没有开启 bracketed paste，Reader 标为只读，点击复制仍可用。此操作没有验证实体键盘、输入法或设备重置。
+
+## 四个 Shell 的窗口边际成本
+
+正式测量选用含可变行高 List 的发布版，Sway 原生 Wayland，Intel GPU，940×866，默认 Alacritty 引擎，普通终端无插件。表中单位均为 KiB。
+
+| 同时驻留的 GUI | GUI 合计 PSS | 每窗口 i915 驻留 | 合成器 PSS | loomd PSS | Bash 合计 PSS |
+|---|---:|---:|---:|---:|---:|
+| 1 | 90,801 | 75,632 | 52,537 | 2,962 | 3,034 |
+| 4 | 229,295 | 75,632 至 75,760 | 43,196 | 3,065 | 3,030 |
+| 退回 1 | 90,804 | 75,632 | 52,599 | 3,129 | 3,034 |
+
+三个额外 GUI 平均增加约 45.1 MiB 的 GUI 进程 PSS。四个窗口的 PSS 依次为 63,445、55,196、55,332、55,322 KiB，首个进程与合成器会因共享页分摊对象变多而变化。每个 i915 客户端集合还报告 14,416 KiB 共享分配。短时间关闭三个窗口后，首进程 PSS 回到初始值附近，不能据此判断长期无泄漏。
+
+**架构建议**。四个 Shell 的独立成本和四个渲染进程的成本相差很大。保留后台 PTY 与 GUI 的生命周期分离。一台设备上优先试一个客户端进程托管多个标签页，按可见性订阅数据，共享字体与 GPU 上下文。下一轮要独立比较一个窗口多标签、一个进程多窗口、多个进程三种部署，尤其验证隐藏标签能否释放交换链和字体图集。当前测量不包含这个优化的收益。
+
+## 从 PTY 到合成输出
+
+本轮使用已启用可变行高 List、尚未纳入后续 XIM 提示与光标位置调整的发布构建。每种组合各一轮，全部 100×40、940×866、60 Hz、无缩放，按 Sway 硬件、labwc 硬件、Sway 软件、Sway 上的 Xwayland 硬件执行。采样与工作进程都绑在 0、2、4、6 核，主机还有其他任务，后半段包含其他核心上的 XIM 实验。CPU0 的每 250 ms 抽样不能代表整个进程所用的四个核心，表中给出各阶段的中位 MHz，便于识别调频影响。各轮共享库的 PSS 也会受到其他进程启动与退出影响。
+
+**注意座席差异**。下面的 Wayland 原生客户端起初只有虚拟指针，未配常驻键盘。带键盘的同进程对照在下文单列。Xwayland 的 X11 窗口焦点由另一条路径管理，这列与 Wayland 不能直接作为协议速度排名。
+
+### 合成器采样
+
+输入每段共 80 或 480 帧。首见与画面年龄、变化间隔各列为 p50 / p95 毫秒，末列是采样间隔 p95 毫秒。首见只计采到的帧，可能低估持续看到旧画面的时间。
+
+| 环境与视图 | Hz | MHz | 编号数 / 样本数 | 首见 | 画面年龄 | 变化间隔 | 采样 p95 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Sway · Intel · 网格 | 20 | 689 | 80 / 243 | 15.15 / 22.59 | 31.45 / 54.25 | 49.29 / 65.41 | 17.10 |
+| Sway · Intel · 网格 | 120 | 599 | 105 / 241 | 27.14 / 36.53 | 36.25 / 59.93 | 33.20 / 49.92 | 17.07 |
+| Sway · Intel · Reader | 20 | 596 | 79 / 238 | 46.58 / 65.21 | 63.46 / 94.10 | 49.35 / 82.65 | 18.88 |
+| Sway · Intel · Reader | 120 | 799 | 105 / 240 | 29.09 / 44.87 | 40.49 / 64.95 | 32.92 / 49.63 | 17.78 |
+| Sway · 软件 · 网格 | 20 | 1999 | 80 / 246 | 14.68 / 28.85 | 32.17 / 54.12 | 48.54 / 65.36 | 16.96 |
+| Sway · 软件 · 网格 | 120 | 1484 | 99 / 249 | 24.11 / 35.53 | 36.07 / 63.45 | 48.29 / 48.63 | 16.32 |
+| Sway · 软件 · Reader | 20 | 1301 | 80 / 248 | 44.22 / 57.42 | 58.83 / 88.18 | 48.46 / 80.96 | 16.33 |
+| Sway · 软件 · Reader | 120 | 1018 | 99 / 248 | 27.11 / 37.87 | 39.56 / 64.28 | 37.60 / 48.63 | 16.32 |
+| labwc · Intel · Reader | 20 | 2542 | 80 / 248 | 44.28 / 61.60 | 60.21 / 91.40 | 48.45 / 80.95 | 16.33 |
+| labwc · Intel · Reader | 120 | 1580 | 100 / 248 | 26.20 / 34.28 | 37.13 / 61.30 | 32.49 / 48.56 | 16.34 |
+| Xwayland · Intel · Reader | 20 | 2040 | 80 / 248 | 18.64 / 31.66 | 36.01 / 60.72 | 48.61 / 64.92 | 16.45 |
+| Xwayland · Intel · Reader | 120 | 1110 | 233 / 240 | 22.72 / 32.90 | 23.03 / 34.05 | 16.35 / 17.42 | 16.68 |
+
+20 Hz 时，三个 Wayland Reader 的首见中位数为 44–47 ms，网格约 15 ms。120 Hz 时 4 秒内采到约一百个不同序号，画面每 16 ms 左右采一次但往往两三次才变化。更高输入频率下部分中间帧被合并，只对出现过的编号观察首见时延，因此 120 Hz 的首见数字可能比 20 Hz 更低。Xwayland 的 233 个不同序号说明同一插件和后端在某种呈现条件下可以接近 60 Hz。
+
+### 可见且期间不采像素
+
+每段 4 秒，120 Hz。CPU 列为单核百分比。渲染列为 GUI 的 i915 渲染引擎忙碌毫秒，末两列为 KiB。
+
+| 环境与视图 | MHz | GUI | 插件 | loomd | CLI | 合成器 | 渲染 ms | GUI PSS | i915 驻留 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Sway · Intel · 网格 | 800 | 13.00 | — | 4.75 | 2.25 | 2.25 | 60.25 | 91,783 | 75,632 |
+| Sway · Intel · Reader | 880 | 18.25 | 2.75 | 4.50 | 2.75 | 2.25 | 54.58 | 66,551 | 73,580 |
+| Sway · 软件 · 网格 | 1322 | 26.75 | — | 1.75 | 1.50 | 2.00 | 0.00 | 120,263 | 0 |
+| Sway · 软件 · Reader | 2000 | 28.25 | 1.5 | 2.00 | 1.25 | 1.75 | 0.00 | 108,804 | 0 |
+| labwc · Intel · Reader | 1982 | 7.25 | 1.0 | 2.00 | 1.00 | 1.00 | 47.91 | 88,020 | 73,580 |
+| Xwayland · Intel · Reader | 523 | 31.50 | 2.75 | 4.50 | 2.50 | 5.25 | 130.61 | 69,691 | 72,020 |
+
+Xwayland 独立进程还用了单核 2.00% 和 45,505 KiB PSS。Reader 插件 PSS 约 6.7–7.4 MiB。空闲 4 秒时，六组 GUI 用了零或一个 CPU tick，插件均为零 tick。采集本身有成本，例如 Sway 硬件网格的合成器 CPU 从不采像素时的 2.25% 增至采样时的 9.96%，两段 CPU0 中位频率也不同。软件渲染的内存代价明显，动态频率使这批数据不足以量化纯 GPU 加速比或单颗按钮的成本。
+
+### 切到另一工作区
+
+仍为 120 Hz，CPU 列为单核百分比。绘制列为 4 秒内的渲染引擎毫秒，驻留为 KiB。六组均能恢复到第 480 帧。
+
+| 环境与视图 | MHz | GUI | 插件 | loomd | 渲染 ms | i915 驻留 | 恢复 ms |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Sway · Intel · 网格 | 823 | 2.50 | — | 4.25 | 0.00 | 75,632 | 21.31 |
+| Sway · Intel · Reader | 564 | 5.75 | 4.5 | 7.25 | 0.00 | 73,580 | 31.28 |
+| Sway · 软件 · 网格 | 1994 | 1.00 | — | 2.00 | 0.00 | 0 | 17.93 |
+| Sway · 软件 · Reader | 2264 | 1.50 | 1.0 | 2.00 | 0.00 | 0 | 19.00 |
+| labwc · Intel · Reader | 627 | 0.00 | 0.0 | 2.25 | 0.00 | 73,580 | 70.74 |
+| Xwayland · Intel · Reader | 1310 | 0.25 | 0.0 | 0.75 | 1.66 | 72,020 | 68.07 |
+
+**判断**。Sway v5 条件下两种原生 Wayland 路径都不再向 GPU 提交显著工作，GUI 与插件仍在消耗 CPU。labwc v6 的 GUI 与插件均低于一个 tick，符合收到挂起后 [View 暂停 poll](../../native-ui/src/wire.rs) 的设计。两者合成器和 wlroots 版本也不同，无法把全部差值归因于协议版本。三组硬件 Reader 隐藏时驻留量没有显著下降。产品要让应用自己控制的隐藏标签直接停订阅，不把这项责任完全交给窗口系统。外部窗口保守处理不确定的遮挡状态，保留用户手动暂停的能力。恢复时优先拉取最新视图，不能补发历史自动化动作。
+
+### 键盘焦点改变了对 Wayland 帧率的判断
+
+原生 Wayland 在网格与 Reader、硬件与软件、两种合成器下都只有约一百个不同帧。继续检查 [GPUI 默认 WindowOptions](https://docs.rs/crate/gpui/0.3.0/source/src/platform.rs) 和 [FramePacer](https://docs.rs/crate/gpui/0.3.0/source/src/window.rs)，发现 inactive_frame_interval 默认是 33,333 µs。没有高频输入且视图非活动时，框架可以推迟帧。[Wayland 的事件分支](https://docs.rs/crate/gpui_platform_linux/0.3.0/source/src/linux/wayland/client.rs) 在 wl_keyboard.enter 和 leave 改变窗口的 active 状态。一个只有虚拟指针的私有桌面可以显示窗口，却没有键盘进入事件。
+
+为区分焦点和渲染路径，补充如下对照，另需 wtype。每个模式在**同一个发布版进程、PTY、工作负载、GPU 和 Sway 会话**里先采 120 Hz，再切到空工作区创建常驻虚拟键盘并切回，检查合成器实际发送 wl_keyboard.enter 后测 20 和 120 Hz。两段均开 WAYLAND_DEBUG=server，日志只在私有临时目录使用，计入日志开销。此处“无键盘”指创建持续虚拟键盘之前，窗口内容始终通过合成像素验证。
+
+```sh
+taskset -c 0,2,4,6 research/display/run.py wayland intel --focus
+```
+
+| 视图 | 键盘 | Hz | CPU0 中位 MHz | 编号数 / 样本数 | 首见 p50 / p95 毫秒 | 变化间隔 p50 / p95 毫秒 |
+|---|---|---:|---:|---:|---:|---:|
+| 网格 | 无 | 120 | 494 | 105 / 225 | 31.94 / 55.96 | 35.06 / 53.77 |
+| 网格 | 有 | 20 | 586 | 80 / 239 | 19.08 / 25.17 | 49.46 / 65.79 |
+| 网格 | 有 | 120 | 556 | 177 / 230 | 26.82 / 43.78 | 16.84 / 37.52 |
+| Reader | 无 | 120 | 699 | 105 / 242 | 27.25 / 42.39 | 32.99 / 49.29 |
+| Reader | 有 | 20 | 622 | 80 / 239 | 31.89 / 55.30 | 49.80 / 67.10 |
+| Reader | 有 | 120 | 569 | 165 / 234 | 28.05 / 44.21 | 16.90 / 39.49 |
+
+持续键盘焦点也有成本。不采像素的 120 Hz 时间段，网格和 Reader 的 GUI 分别用了 34.75% 和 52.75% 单核，Reader 插件另用 4.50%。两者 CPU0 频率中位均为 500 MHz，i915 渲染分别用 148.63 和 159.78 ms。测试初段存在并发 GTK 基准，后续部分仍有其他核上的任务。各条件一次，未固定主机频率。实验还包含工作区切换，未单独消除该影响。
+
+**修正后的判断**。未获键盘焦点造成的节流很可能解释了最初相当一部分差异。用无键盘数据推断 Wayland 最高 30 fps 会低估前台能力。另一方面，获得焦点的 Reader 虽然变化间隔中位接近一个刷新周期，95 分位仍达 39.49 ms，4 秒内仅观察到 165 个不同编号，无法据此保证稳定 60 fps。设计时应分开处理前台、可见但失焦、确定不可见三种状态。下一步优先在固定频率和真实显示面板上交错比较三个状态的帧节拍，记录从后台 poll、插件返回、界面失效、GPU 提交到呈现的分段时间。若实测可见但失焦的 TUI 明显卡顿，再评估修改 GPUI 的非活动帧间隔及其功耗代价。

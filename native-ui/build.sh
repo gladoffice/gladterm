@@ -1,0 +1,10 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+if [[ -z "${RUSTUP_HOME:-}" && -d ../target/toolchain/toolchains ]]; then
+    export RUSTUP_HOME="$(cd ../target/toolchain && pwd)"
+fi
+if [[ -L target/lib/libxkbcommon-x11.so ]]; then
+    export LIBRARY_PATH="$PWD/target/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
+fi
+exec rustup run 1.100.1 cargo build --release --locked --target-dir target -j "${CARGO_BUILD_JOBS:-4}" "$@"

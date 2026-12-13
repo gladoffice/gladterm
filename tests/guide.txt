@@ -1,0 +1,9 @@
+# A shell with room to read
+## Terminal protocols
+https://invisible-island.net/xterm/ctlseqs/ctlseqs.html  XTerm control sequences
+https://docs.gtk.org/gtk3/class.TextView.html  Native text and inline widgets
+## Changes in this session
+- Send terminal output directly into a document
++ Parse the grid first, then project its visible text
+## Input
+中文 · Ελληνικά · é     Select a line and quote it in the local draft.

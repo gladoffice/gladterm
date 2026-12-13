@@ -1,0 +1,109 @@
+"""One ordered command channel and one demand-driven frame reader per view."""
+
+import json
+import queue
+import socket
+import threading
+import time
+
+
+class Connection:
+    def __init__(self, path):
+        self.socket = socket.socket(socket.AF_UNIX)
+        self.socket.settimeout(4)
+        self.socket.connect(path)
+        self.reader = self.socket.makefile("rb")
+
+    def call(self, op, **args):
+        self.socket.sendall(json.dumps(dict(op=op, **args)).encode() + b"\n")
+        line = self.reader.readline()
+        if not line:
+            raise ConnectionError("Server disconnected. Check loomd and reconnect.")
+        response = json.loads(line)
+        if "error" in response:
+            raise ValueError(response["error"])
+        return response
+
+    def close(self):
+        self.reader.close()
+        self.socket.close()
+
+
+class View:
+    def __init__(self, path, session, frame, error):
+        self.path, self.session, self.frame, self.error = path, session, frame, error
+        self.commands = queue.Queue(128)
+        self.stop = threading.Event()
+        self.visible = threading.Event()
+        self.ready = threading.Event()
+        self.ready.set()
+        for func in (self.poll, self.write):
+            threading.Thread(target=self.run, args=(func,), daemon=True).start()
+
+    def run(self, fn):
+        from gi.repository import GLib
+
+        try:
+            conn = Connection(self.path)
+            try:
+                fn(conn, GLib.idle_add)
+            finally:
+                conn.close()
+        except (OSError, ValueError) as e:
+            if not self.stop.is_set():
+                GLib.idle_add(self.disconnected, str(e))
+
+    def disconnected(self, reason):
+        if not self.stop.is_set():
+            self.close()
+            self.error(reason)
+
+    def poll(self, conn, idle):
+        seq = 0
+        while not self.stop.is_set():
+            self.visible.wait()
+            if self.stop.is_set():
+                break
+            start = time.monotonic()
+            data = conn.call("poll", id=self.session, after=seq, wait=1000)
+            if data["seq"] != seq:
+                seq = data["seq"]
+                self.ready.clear()
+                idle(self.deliver, data)
+                self.ready.wait()
+                self.stop.wait(max(0, start + 1 / 60 - time.monotonic()))
+
+    def deliver(self, data):
+        try:
+            if not self.stop.is_set():
+                self.frame(data)
+        finally:
+            self.ready.set()
+
+    def write(self, conn, idle):
+        while not self.stop.is_set():
+            command = self.commands.get()
+            if command is None:
+                return
+            op, args = command
+            try:
+                conn.call(op, id=self.session, **args)
+            except ValueError as e:
+                idle(self.error, str(e))
+
+    def close(self):
+        self.stop.set()
+        self.visible.set()
+        self.ready.set()
+        if self.commands.empty():
+            self.commands.put_nowait(None)
+
+    def send(self, op, **args):
+        if self.stop.is_set():
+            self.error("Disconnected. Reattach to the session.")
+            return
+        try:
+            self.commands.put_nowait((op, args))
+            return True
+        except queue.Full:
+            self.error("Input dropped. Wait for the process to catch up.")

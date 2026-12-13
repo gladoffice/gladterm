@@ -1,0 +1,13 @@
+[package]
+name = "term-runtime"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+memchr = "2"
+mlua = { version = "0.12.3", features = ["lua54", "vendored"] }
+serde_json = "1"
+wasmi = "2.0.6"
+wat = "1"
+aho-corasick = "1"

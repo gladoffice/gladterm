@@ -1,0 +1,11 @@
+{
+  "name": "terminal-layout-probes",
+  "private": true,
+  "scripts": {
+    "test": "node --test projection.test.mjs"
+  },
+  "dependencies": {
+    "@xterm/headless": "6.0.0",
+    "@xterm/addon-unicode11": "0.9.0"
+  }
+}

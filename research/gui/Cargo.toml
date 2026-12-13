@@ -1,0 +1,19 @@
+[workspace]
+
+[package]
+name = "gpui-probe"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+gpui = { version = "=0.3.0", default-features = false, features = ["x11"] }
+gpui_platform = { version = "=0.3.0", default-features = false, features = ["x11"] }
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+opt-level = 2
+codegen-units = 16
+strip = "debuginfo"

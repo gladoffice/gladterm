@@ -13,23 +13,19 @@ use std::{
 };
 use tokio::{
     io::{Interest, unix::AsyncFd},
-    process::{Child, Command},
+    process::Child,
     sync::Notify,
     task,
     time::{sleep_until, timeout},
 };
 
 fn open(size: Size, argv: &[String]) -> io::Result<(AsyncFd<File>, Child)> {
-    let program = argv
-        .first()
-        .ok_or_else(|| io::Error::other("specify a command"))?;
+    let mut cmd = crate::startup::command(argv)?;
     let rustix_openpty::Pty { controller, user } = openpty(None, Some(&size.winsize()))?;
     fs::fcntl_setfl(&controller, fs::OFlags::NONBLOCK)?;
     // SAFETY: AsyncFd exclusively owns the File until the pump drops it.
     let master = unsafe { AsyncFd::register(File::from(controller))? };
-    let mut cmd = Command::new(program);
-    cmd.args(&argv[1..])
-        .kill_on_drop(true)
+    cmd.kill_on_drop(true)
         .env("TERM", "xterm-256color")
         .env("COLORTERM", "truecolor")
         .env_remove("LINES")

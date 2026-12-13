@@ -5,6 +5,7 @@ mod chunks;
 mod ghostty;
 mod screen;
 mod session;
+mod startup;
 
 use screen::{Engine, Frame, Size};
 use serde::Deserialize;
@@ -85,7 +86,15 @@ impl Server {
         base: &mut Option<(u64, Rc<Frame>)>,
     ) -> io::Result<Vec<u8>> {
         match req {
-            Request::Spawn { argv, cols, rows } => {
+            Request::Spawn {
+                mut argv,
+                cols,
+                rows,
+            } => {
+                if argv.is_empty() {
+                    let shell = std::env::var("SHELL").ok().filter(|s| !s.is_empty());
+                    argv.push(shell.unwrap_or_else(|| "/bin/sh".into()));
+                }
                 let s = Session::start(Size(cols, rows), argv, self.engine)?;
                 let id = self.next.get() + 1;
                 self.next.set(id);
@@ -176,10 +185,10 @@ impl Server {
     }
 }
 
-#[tokio::main(flavor = "current_thread")]
-async fn main() -> io::Result<()> {
+fn main() -> io::Result<()> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     let (engine, path) = match args.as_slice() {
+        [opt, path, argv @ ..] if opt == "--startup" => startup::run(path.as_ref(), argv),
         [path] => (Engine::default(), path),
         [opt, name, path] if opt == "--engine" && name == "alacritty" => (Engine::Alacritty, path),
         #[cfg(feature = "ghostty")]
@@ -190,7 +199,11 @@ async fn main() -> io::Result<()> {
             ));
         }
     };
-    let path = PathBuf::from(path);
+    serve(engine, PathBuf::from(path))
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn serve(engine: Engine, path: PathBuf) -> io::Result<()> {
     let dir = std::fs::metadata(path.parent().unwrap())?;
     if dir.mode() & 0o077 != 0 || dir.uid() != rustix_openpty::rustix::process::geteuid().as_raw() {
         return Err(io::Error::other("use a private directory (mode 0700)"));

@@ -1,0 +1,152 @@
+"""Run ./loom from an unrelated directory with a private runtime directory."""
+
+import os
+import subprocess as sp
+import tempfile
+import time
+import unittest
+from contextlib import closing
+from pathlib import Path
+
+from tests.test_daemon import visible
+from ui.wire import Connection
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class LauncherTests(unittest.TestCase):
+    def setUp(self):
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.env = {
+            "HOME": str(self.home),
+            "LANG": "C.UTF-8",
+            "XDG_RUNTIME_DIR": str(self.home),
+            "PATH": "/usr/bin:/bin",
+        }
+        self.socket = self.home / f"loom-{os.getuid()}/control"
+        daemon = sp.Popen(
+            [ROOT / "loom", "serve", "--engine", os.getenv("LOOM_ENGINE", "alacritty")],
+            cwd=self.home,
+            env=self.env,
+        )
+        self.addCleanup(daemon.wait, timeout=5)
+        self.addCleanup(daemon.terminate)
+        deadline = time.monotonic() + 4
+        while not self.socket.is_socket():
+            self.assertIsNone(daemon.poll())
+            self.assertLess(time.monotonic(), deadline, "loomd startup")
+            time.sleep(0.01)
+
+    def cli(self, *args, check=True):
+        return sp.run(
+            [ROOT / "loom", *args],
+            env=self.env,
+            cwd=self.home,
+            timeout=5,
+            capture_output=True,
+            text=True,
+            check=check,
+        )
+
+    def test_detach_keeps_literal_arguments_and_lists_the_live_owner(self):
+        self.assertEqual(self.socket.parent.stat().st_mode & 0o777, 0o700)
+        literal = "中文 $HOME 'two words' ; --ui"
+        sid = self.cli(
+            "open",
+            "--detach",
+            "--",
+            "/bin/sh",
+            "-c",
+            'printf "%s/%s/%s" "$1" "$2" "$3"; read line',
+            "sh",
+            literal,
+            "--rules",
+            "hello",
+        ).stdout.strip()
+        self.assertIn("running detached", self.cli("list").stdout)
+        with closing(Connection(str(self.socket))) as control:
+            control.call("claim", id=int(sid))
+            self.assertIn("running controlled", self.cli("list").stdout)
+            self.wait_for_screen(control, sid, literal + "/--rules/hello")
+        self.cli("close", sid)
+        self.assertEqual("", self.cli("list").stdout)
+
+    def wait_for_screen(self, control, sid, text):
+        seq = 0
+        last = ""
+        deadline = time.monotonic() + 6
+        while time.monotonic() < deadline:
+            frame = control.call("poll", id=int(sid), after=seq, wait=100)
+            seq = frame["seq"]
+            if "lines" in frame:
+                last = visible(frame)
+                if text in last:
+                    return
+        self.fail(f"Missing terminal output {text!r} in {last!r}")
+
+    def test_invalid_window_options_never_launch_the_program(self):
+        result = self.cli(
+            "open",
+            "--ui",
+            "gtk",
+            "--rules",
+            "guide",
+            "--detach",
+            "touch",
+            "ran",
+            check=False,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("require GPUI", result.stderr)
+        self.assertEqual("", self.cli("list").stdout)
+        self.assertFalse((self.home / "ran").exists())
+
+    @unittest.skipUnless(
+        os.getenv("GRID_X11_TEST") == "1", "run tests/run.sh on a private display"
+    )
+    def test_default_native_and_explicit_gtk_can_control_the_same_shell(self):
+        import gi
+
+        gi.require_version("Gdk", "3.0")
+        from gi.repository import Gdk
+
+        root = Gdk.get_default_root_window()
+
+        def x(*args):
+            return sp.check_output(["xdotool", *args], timeout=12, text=True).strip()
+
+        # The current directory of the CLI must not supply Python modules.
+        (self.home / "ui").mkdir()
+        (self.home / "ui/__init__.py").write_text("raise RuntimeError('wrong ui')")
+        sid = self.cli(
+            "open", "--detach", "bash", "--noprofile", "--norc", "-i"
+        ).stdout.strip()
+        env = dict(os.environ, **self.env, PYTHONPATH=str(self.home))
+        env["VK_DRIVER_FILES"] = "/usr/share/vulkan/icd.d/lvp_icd.json"
+        with closing(Connection(str(self.socket))) as control:
+            for flags, result in [((), 42), (("--ui", "gtk"), 56)]:
+                with sp.Popen(
+                    [ROOT / "loom", "attach", sid, *flags], env=env, cwd=self.home
+                ) as gui:
+                    try:
+                        wid = x(
+                            "search", "--sync", "--onlyvisible", "--pid", str(gui.pid)
+                        ).splitlines()[0]
+                        if not flags:
+                            self.assertEqual(
+                                Path(f"/proc/{gui.pid}/exe").resolve().name, "loom-ui"
+                            )
+                        x("windowmove", wid, "0", "0", "windowfocus", wid)
+                        deadline = time.monotonic() + 8
+                        while True:
+                            image = Gdk.pixbuf_get_from_window(root, 0, 0, 940, 47)
+                            if image is not None and len(set(image.get_pixels())) > 32:
+                                break
+                            self.assertIsNone(gui.poll())
+                            self.assertLess(time.monotonic(), deadline, "first frame")
+                            time.sleep(0.03)
+                        x("type", f"echo $((7*{result // 7}))")
+                        x("key", "Return")
+                        self.wait_for_screen(control, sid, f"\n{result}\n")
+                    finally:
+                        gui.terminate()

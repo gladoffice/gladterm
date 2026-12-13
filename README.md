@@ -18,9 +18,20 @@
 
 [组合插件](docs/extensions.md)可用多份 JSON 规则为现有段落改样式、添加可点击的中文和希腊文复制按钮。在下面的 GPUI 启动命令中，给 `--ui gpui` 后面加上 `--rules plugins/guide.json`。
 
+## 每次新建终端运行自己的脚本
+
+在运行服务的机器上，将下面的内容保存为 `~/.config/loom/startup.lua`（若设置了 XDG_CONFIG_HOME，请用它替换 `~/.config`）。每个新 PTY 执行一次，切换视图、切换标签或重连不会重复执行。文件不存在时直接启动原程序。
+
+```lua
+env.EDITOR = "vim"
+print("Starting " .. argv[1])
+```
+
+脚本有本人账户的权限。可设置启动目录和参数，支持临时禁用。见[启动脚本、故障恢复和启动耗时](docs/startup.md)。
+
 ## 使用 GPUI
 
-先按 [原生构建说明](native-ui/README.md) 安装独立工具链和显示依赖。下方的服务启动方法对两个客户端都适用。服务已运行时，在仓库根执行以下命令。
+默认打开 GPUI，GTK 仅作为对照。先按 [原生构建说明](native-ui/README.md) 安装独立工具链和显示依赖。下方的服务启动方法对两个客户端都适用。服务已运行时，在仓库根执行以下命令。
 
 ```sh
 ./native-ui/build.sh
@@ -48,10 +59,10 @@ cargo build --release --locked --features ghostty
 ./loom serve --engine ghostty
 ```
 
-保持所选服务运行。在另一个终端进入同一仓库执行以下命令。
+保持所选服务运行。在另一个终端进入同一仓库。下面用显式 GTK 运行对照，安装并编译原生客户端后可省略 `--ui gtk`。
 
 ```sh
-./loom open -- bash --noprofile --norc -i
+./loom open --ui gtk -- bash --noprofile --norc -i
 ```
 
 1. 在新窗口输入 `cat tests/guide.txt` 并回车，按 F6。点链接后的 Copy，选中一段文字后点 Quote selection。按钮参与排版，复制文本时不带按钮标签。
@@ -60,8 +71,8 @@ cargo build --release --locked --features ghostty
 4. 关闭窗口，执行 `./loom list`，用打印的编号重新连接。命令继承 **服务进程** 的目录和环境。GTK 使用 100×40 初始网格，拖动 GTK 窗口只改变显示空间。后台另有 resize 命令。
 
 ```sh
-./loom attach 1
-./loom attach 1 --rich --plugin "$PWD/plugins/lens.py"
+./loom attach 1 --ui gtk
+./loom attach 1 --ui gtk --rich --plugin "$PWD/plugins/lens.py"
 ./loom open --detach -- bash --noprofile --norc -i
 ./loom list
 # 确认该会话不再需要后关闭并释放历史
@@ -82,7 +93,9 @@ cargo build --release --locked --features ghostty
 sudo apt install xvfb xauth xdotool vim-tiny python3-numpy
 cargo test --release --locked
 cargo clippy --locked --release --all-targets -- -D warnings
-ruff check ui tests plugins bench loom
+sh -n loom
+ruff check ui tests plugins bench
+./native-ui/build.sh
 tests/run.sh
 
 # 可选，使用本机已安装、可独立执行的 Claude Code。捕获选项会更新 docs/images

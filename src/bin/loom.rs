@@ -1,0 +1,228 @@
+//! The native launcher connects only for session management. Views claim their own connection.
+use rustix_openpty::rustix::process::getuid;
+use serde_json::{Value, json};
+use std::{
+    env, fs,
+    io::{self, BufRead, BufReader, Write},
+    os::unix::{fs::DirBuilderExt, net::UnixStream, process::CommandExt},
+    path::{Path, PathBuf, absolute},
+    process::{Command, ExitCode},
+    time::Duration,
+};
+
+const HELP: &str = "Usage: loom [--socket PATH] COMMAND
+  serve [--engine alacritty|ghostty]
+  list
+  close ID
+  open [OPTIONS] [--detach] [-- COMMAND ...]
+  attach ID [OPTIONS]
+
+Options: --ui gpui|gtk (default gpui), --rich, --plugin FILE
+GPUI only: --rules FILE (repeatable), --observe (read-only Reader)";
+
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+fn call(socket: &Path, request: Value) -> Result<Value> {
+    let mut stream = UnixStream::connect(socket).map_err(|e| {
+        format!(
+            "Cannot connect to {} ({e}). Check ./loom serve and the socket path.",
+            socket.display()
+        )
+    })?;
+    let timeout = Some(Duration::from_secs(4));
+    stream.set_read_timeout(timeout)?;
+    stream.set_write_timeout(timeout)?;
+    let mut bytes = serde_json::to_vec(&request)?;
+    bytes.push(b'\n');
+    stream.write_all(&bytes)?;
+    bytes.clear();
+    BufReader::new(stream).read_until(b'\n', &mut bytes)?;
+    if !bytes.ends_with(b"\n") {
+        return Err("Daemon disconnected. Check ./loom list before retrying.".into());
+    }
+    let response: Value = serde_json::from_slice(&bytes)?;
+    if let Some(reason) = response["error"].as_str() {
+        return Err(reason.into());
+    }
+    Ok(response)
+}
+
+fn session_id(s: &str) -> Result<u64> {
+    Ok(s.parse()
+        .map_err(|_| "Expected a numeric session ID. Use ./loom list.")?)
+}
+
+fn window(root: &Path, socket: &Path, open: bool, mut args: &[String]) -> Result<()> {
+    let mut id = None;
+    let mut ui = "gpui";
+    let mut plugin = None;
+    let mut rich = false;
+    let mut detach = false;
+    let mut native = Vec::new();
+    while let Some((flag, rest)) = args.split_first() {
+        // Preserve all child arguments verbatim from the program name onward.
+        if open && !flag.starts_with('-') {
+            break;
+        }
+        args = rest;
+        match flag.as_str() {
+            "--" if open => break,
+            "--detach" if open => detach = true,
+            "--rich" => rich = true,
+            "--observe" => native.push(flag.as_str()),
+            "--ui" | "--plugin" | "--rules" => {
+                let Some((value, rest)) = args.split_first() else {
+                    return Err(format!("{flag} needs a value").into());
+                };
+                args = rest;
+                match flag.as_str() {
+                    "--ui" => ui = value,
+                    "--plugin" => plugin = Some(value),
+                    _ => native.extend([flag.as_str(), value.as_str()]),
+                }
+            }
+            "-h" | "--help" => {
+                println!("{HELP}");
+                return Ok(());
+            }
+            _ if flag.starts_with('-') => {
+                return Err(format!("Unknown option {flag}\n{HELP}").into());
+            }
+            _ if id.is_none() => id = Some(session_id(flag)?),
+            _ => return Err("Attach accepts one session ID.".into()),
+        }
+    }
+    match ui {
+        "gtk" if !native.is_empty() => return Err("--observe and --rules require GPUI".into()),
+        "gtk" | "gpui" => {}
+        _ => return Err("Choose --ui gpui or --ui gtk".into()),
+    }
+    let id = if open {
+        let response = call(
+            socket,
+            json!({"op":"spawn", "argv":args, "cols":100, "rows":40}),
+        )?;
+        let id = response["id"].as_u64().ok_or("Missing session ID")?;
+        println!("{id}");
+        if detach {
+            return Ok(());
+        }
+        io::stdout().flush()?;
+        id
+    } else {
+        id.ok_or("Specify a session ID. Use ./loom list.")?
+    };
+    let mut cmd = if ui == "gtk" {
+        // Only the trusted source tree may provide ui.app, even from a project
+        // containing its own ui module. Ignore Python environment and user site.
+        let mut cmd = Command::new("/usr/bin/python3");
+        cmd.current_dir(root).args(["-EsB", "-m", "ui.app"]);
+        cmd
+    } else {
+        Command::new(root.join("native-ui/target/release/loom-ui"))
+    };
+    cmd.arg(socket).arg(id.to_string()).args(native);
+    if rich {
+        cmd.arg("--rich");
+    }
+    if let Some(plugin) = plugin {
+        cmd.arg("--plugin").arg(absolute(plugin)?);
+    }
+    let err = cmd.exec();
+    Err(
+        format!("Cannot start {ui} ({err}). Check the client build and run ./loom attach {id}.")
+            .into(),
+    )
+}
+
+fn run(args: &[String]) -> Result<()> {
+    let executable = env::current_exe()?;
+    let bin = executable.parent().unwrap();
+    let runtime = env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/tmp"))
+        .join(format!("loom-{}", getuid().as_raw()));
+    let default = runtime.join("control");
+    let (socket, args) = match args {
+        [flag, path, rest @ ..] if flag == "--socket" => (absolute(path)?, rest),
+        _ => (default.clone(), args),
+    };
+    let Some((action, rest)) = args.split_first() else {
+        return Err(HELP.into());
+    };
+    match (action.as_str(), rest) {
+        ("serve", []) | ("serve", [_, _]) => {
+            let engine = match rest {
+                [] => "alacritty",
+                [opt, name]
+                    if opt == "--engine" && matches!(name.as_str(), "alacritty" | "ghostty") =>
+                {
+                    name
+                }
+                _ => return Err("Use serve --engine alacritty or serve --engine ghostty".into()),
+            };
+            if socket == default {
+                fs::DirBuilder::new()
+                    .mode(0o700)
+                    .recursive(true)
+                    .create(runtime)?;
+            }
+            Err(Command::new(bin.join("loomd"))
+                .args(["--engine", engine])
+                .arg(socket)
+                .exec()
+                .into())
+        }
+        ("list", []) => {
+            let response = call(&socket, json!({"op":"list"}))?;
+            for session in response["sessions"]
+                .as_array()
+                .ok_or("Missing session list")?
+            {
+                let state = if session["controlled"] == true {
+                    "controlled"
+                } else {
+                    "detached"
+                };
+                println!(
+                    "{} pid {} {} {state}",
+                    session["id"],
+                    session["pid"],
+                    session["exit"].as_str().unwrap_or("running")
+                );
+            }
+            Ok(())
+        }
+        ("close", [id]) => {
+            call(&socket, json!({"op":"close","id":session_id(id)?}))?;
+            Ok(())
+        }
+        ("open" | "attach", _) => {
+            let root = bin
+                .ancestors()
+                .nth(2)
+                .ok_or("Run ./loom from the project tree.")?;
+            window(root, &socket, action == "open", rest)
+        }
+        ("-h" | "--help", []) => {
+            println!("{HELP}");
+            Ok(())
+        }
+        _ => Err(HELP.into()),
+    }
+}
+
+fn main() -> ExitCode {
+    let args: std::result::Result<Vec<_>, _> =
+        env::args_os().skip(1).map(|s| s.into_string()).collect();
+    let result = args
+        .map_err(|_| "Loom expects UTF-8 arguments.".into())
+        .and_then(|args| run(&args));
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("{e}");
+            ExitCode::FAILURE
+        }
+    }
+}

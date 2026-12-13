@@ -368,7 +368,7 @@ impl Client {
         let replies = cx.spawn_in(window, async move |this, cx| {
             while let Ok(reply) = rx.recv().await {
                 let update = this.update_in(cx, |this, window, cx| {
-                    let result = reply.and_then(|r| this.reply(r.reply, window, cx));
+                    let result = reply.and_then(|r| this.reply(r, window, cx));
                     if let Err(e) = result {
                         this.pause(&e, window, cx);
                     }
@@ -451,14 +451,14 @@ impl Client {
 
     fn reply(
         &mut self,
-        reply: Reply,
+        update: worker::Update,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<(), String> {
         let Mode::Reader(Projection::Screen(ext)) = &mut self.mode else {
             return Ok(());
         };
-        match (ext.pending.take(), reply) {
+        match (ext.pending.take(), update.reply) {
             (Some(Pending::Screen(seq)), Reply::Screen(doc)) => {
                 let frame = &self.frame;
                 let locked = self.view.watching()
@@ -468,7 +468,7 @@ impl Client {
                     || frame.offset != 0
                     || (ext.target.is_none() && !frame.mode("bracketed"));
                 ext.rendered = Some(seq);
-                self.reader.project(doc, locked, window, cx);
+                self.reader.project(doc, update.lines, locked, window, cx);
                 if let Some(target) = &ext.target
                     && !locked
                 {

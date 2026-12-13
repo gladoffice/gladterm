@@ -16,10 +16,30 @@ pub(super) fn paragraph(text: String, style: &str) -> Block {
             scalar += 4;
             continue;
         }
+        // A Markdown destination can itself contain balanced parentheses.
+        // Keep its exact spelling, including final punctuation, in both views.
+        let markdown = text[..text.len() - tail.len()].ends_with("](");
+        let mut depth = 0;
         let end = tail
-            .find(|c: char| c.is_whitespace() || matches!(c, '<' | '>' | '"' | '\''))
+            .find(|c: char| match c {
+                '(' if markdown => {
+                    depth += 1;
+                    false
+                }
+                ')' if markdown && depth > 0 => {
+                    depth -= 1;
+                    false
+                }
+                ')' if markdown => true,
+                '"' | '\'' if !markdown => true,
+                _ => c.is_whitespace() || matches!(c, '<' | '>'),
+            })
             .unwrap_or(tail.len());
-        let url = tail[..end].trim_end_matches(['.', ',', ';', ':', '!', '?', ')']);
+        let url = if markdown && tail[end..].starts_with(')') {
+            &tail[..end]
+        } else {
+            tail[..end].trim_end_matches(['.', ',', ';', ':', '!', '?', ')'])
+        };
         let count = url.chars().count();
         if count > "https://".len() {
             links.push((scalar, scalar + count));
@@ -134,38 +154,6 @@ fn theme_picker(lines: &[String]) -> Option<Reply> {
     }))
 }
 
-// Consume exactly one complete unified hunk. Never include a following
-// prompt or unrelated output just because it starts with a space or '+'.
-fn hunk(header: &str, lines: &[String]) -> Option<usize> {
-    let (ranges, _) = header.strip_prefix("@@ -")?.split_once(" @@")?;
-    let (old, new) = ranges.split_once(" +")?;
-    let count = |range: &str| {
-        let (start, count) = range.split_once(',').unwrap_or((range, "1"));
-        start.parse::<usize>().ok()?;
-        count.parse::<usize>().ok()
-    };
-    let (mut old, mut new) = (count(old)?, count(new)?);
-    let mut n = 0;
-    while old > 0 || new > 0 {
-        let text = lines.get(n)?;
-        match text.as_bytes().first() {
-            Some(b'-') => old = old.checked_sub(1)?,
-            Some(b'+') => new = new.checked_sub(1)?,
-            Some(b' ') | None => {
-                old = old.checked_sub(1)?;
-                new = new.checked_sub(1)?;
-            }
-            _ if text.starts_with("\\ ") && n > 0 => {}
-            _ => return None,
-        }
-        n += 1;
-    }
-    if lines.get(n).is_some_and(|s| s.starts_with("\\ ")) {
-        n += 1;
-    }
-    (n > 0).then_some(n)
-}
-
 pub(super) fn project(request: Request, agent: &mut super::agent::Reader) -> Result<Reply, String> {
     Ok(match request {
         Request::Events { records, .. } => Reply::Screen(agent.update(records)?),
@@ -184,11 +172,7 @@ pub(super) fn project(request: Request, agent: &mut super::agent::Reader) -> Res
             let mut lines = lines.into_iter();
             while let Some(mut text) = lines.next() {
                 let start = blocks.len();
-                if let Some(lang) = text.strip_prefix("```")
-                    && lang.len() <= 32
-                    && lang
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b"_+.-#".contains(&b))
+                if let Some(lang) = super::rich::fence(&text)
                     && let Some(n) = lines.as_slice().iter().position(|s| s == "```")
                     && n > 0
                 {
@@ -208,7 +192,10 @@ pub(super) fn project(request: Request, agent: &mut super::agent::Reader) -> Res
                     lines.next();
                     continue;
                 }
-                if let Some(n) = hunk(&text, lines.as_slice()) {
+                if let Some(hunk) =
+                    super::rich::diff::hunk(&text, lines.as_slice().iter().map(String::as_str))
+                {
+                    let n = hunk.count;
                     sections.push(Section {
                         id: format!("diff-{}", sections.len()),
                         title: "Changes".into(),

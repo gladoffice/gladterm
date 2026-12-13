@@ -2,7 +2,7 @@
 //! owns the watcher and the worker. Neither depends on PTY repaint cadence.
 use crate::{
     Client, Foreground, Frame, Mode, Projection, Worker,
-    worker::{AdapterInput, Prompt, Reply, Request, Screen},
+    worker::{AdapterInput, Prompt, Reply, Request, Screen, rich::Line},
 };
 use anyhow::Result;
 use gpui::{AppContext, Context, Window};
@@ -16,7 +16,7 @@ pub struct Source {
     pub draft: bool,
 }
 
-type Document = (Screen, Option<Box<AdapterInput>>);
+type Document = (Screen, Vec<Line>, Option<Box<AdapterInput>>);
 
 impl Prompt {
     // The grid may trim trailing blanks. Check their physical width via
@@ -117,7 +117,7 @@ impl Client {
             let mut initial = true;
             while let Ok(update) = receiver.recv().await {
                 let result = this.update_in(cx, |this, window, cx| match update {
-                    Ok((doc, bindings)) => {
+                    Ok((doc, lines, bindings)) => {
                         let Mode::Reader(Projection::Events {
                             writable,
                             composer,
@@ -128,7 +128,7 @@ impl Client {
                             return;
                         };
                         *writable = !doc.readonly;
-                        this.reader.document(doc.blocks, doc.sections);
+                        this.reader.document(doc.blocks, doc.sections, lines);
                         if initial {
                             // Never move the editor under the user's caret on a live update.
                             if adapter {
@@ -199,7 +199,11 @@ impl Source {
                 let Reply::Screen(doc) = update.reply else {
                     anyhow::bail!("Return a screen for an events request.");
                 };
-                if sender.send(Ok((doc, update.input))).await.is_err() {
+                if sender
+                    .send(Ok((doc, update.lines, update.input)))
+                    .await
+                    .is_err()
+                {
                     return Ok(());
                 }
                 initial = false;

@@ -28,7 +28,7 @@ pub enum Request {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Block {
-    /// body, title, label, code, accent, added or removed.
+    /// body, markdown, title, label, code, accent, added or removed.
     pub style: String,
     pub text: String,
     /// Copy ranges in Unicode scalar offsets, end exclusive, on grapheme boundaries.

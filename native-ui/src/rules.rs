@@ -8,7 +8,7 @@ use unicode_segmentation::UnicodeSegmentation;
 pub fn valid_style(style: &str) -> bool {
     matches!(
         style,
-        "body" | "title" | "label" | "accent" | "code" | "added" | "removed"
+        "body" | "markdown" | "title" | "label" | "accent" | "code" | "added" | "removed"
     )
 }
 

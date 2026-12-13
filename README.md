@@ -16,7 +16,7 @@ Linux 上的 Rust + GPUI 终端。一个窗口可以打开多个真实 PTY。按
 
 **Ctrl+Shift+P** 打开[插件面板](docs/images/native-plugins.png)。用 `./gladterm plugin install plugins/lens.lua` 安装本地脚本，选中脚本后点 Apply。还可以叠加 JSON 规则，或点 Disable 把 F6 交还给当前应用。[安装、切换和卸载](docs/worker.md#管理当前标签的插件)。
 
-**折叠输出，引用整块**　在原屏显示带代码围栏的 Markdown 或统一格式的 Git Diff，按 **F6**。点[代码块或 Diff 标题](docs/images/native-code.png)折叠正文，Copy 复制整块，Quote 将正文引用到草稿。用 [commands.lua](plugins/commands.lua) 还可以按命令分组，在[宽窗口](docs/images/native-split.png)把草稿移到右侧。点击 Review diff 会把审查问题和变更内容一起追加到草稿。[试用步骤和插件接口](docs/worker.md#编排输出和输入区)
+**阅读 Markdown 和 Git Diff**　在 Shell 里输出带代码围栏的 Markdown 或运行 `git diff`，按 **F6** 看[代码高亮和变更行号](docs/images/native-rich-reader.png)。点标题折叠，点 Changes only 隐藏上下文。拖选后 Ctrl+C 只复制可见文字，卡片上的 Copy 和 Quote 始终使用整块正文。用 [commands.lua](plugins/commands.lua) 还可以按命令分组，在[宽窗口](docs/images/native-split.png)把草稿移到右侧。点击 Review diff 会把审查问题和变更内容一起追加到草稿。[试用步骤和插件接口](docs/worker.md#编排输出和输入区)
 
 **按前台程序切换 Reader**　用新版后台启动一个 Shell，运行 `codex`，等原始输入框出现后按 **F6**。在[独立草稿](docs/images/native-prompt-codex.png)里编辑多行中英文，点击 Review paste 回到原屏核对，再点 Paste once。是否提交由你在原程序里决定。已有输入或无法确认空提示时，只提供复制。支持[自己的 Lua 适配器](docs/worker.md#按前台程序选择适配器)。[匹配范围和限制](docs/agents.md#在原版应用里交接草稿)。
 

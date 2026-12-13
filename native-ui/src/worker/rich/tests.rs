@@ -1,0 +1,241 @@
+use super::*;
+use crate::worker::lens::paragraph;
+use gladterm_plugin::Section;
+
+#[test]
+fn markdown_keeps_copy_ranges_after_unicode_and_nested_emphasis() {
+    let source = "**中文🙂 *hello*** with `path` and [Guide](https://example.org/a)";
+    let block = paragraph(source.into(), "markdown");
+    let line = markdown::project(&block).unwrap();
+    let shown = line.display.unwrap();
+    assert_eq!(
+        shown.text,
+        "中文🙂 hello with path and Guide  https://example.org/a"
+    );
+    let (a, b) = shown.links[0];
+    assert_eq!(
+        shown.text.chars().skip(a).take(b - a).collect::<String>(),
+        "https://example.org/a"
+    );
+    assert!(
+        line.spans
+            .iter()
+            .any(|(r, ink)| &shown.text[r.clone()] == "hello"
+                && matches!(
+                    ink,
+                    Ink::Inline(Emphasis {
+                        bold: true,
+                        italic: true,
+                        ..
+                    })
+                ))
+    );
+    assert!(
+        line.spans
+            .iter()
+            .any(|(r, ink)| &shown.text[r.clone()] == "path"
+                && matches!(ink, Ink::Inline(Emphasis { code: true, .. })))
+    );
+    assert_eq!(block.text, source);
+}
+
+#[test]
+fn markdown_copy_preserves_balanced_parentheses_and_adjacent_links() {
+    let a = "https://example.org/Rust_(语言)";
+    let b = "https://example.org/help?";
+    let block = paragraph(format!("**[Rust]({a})**[帮助]({b})。"), "body");
+    let line = markdown::project(&block).unwrap();
+    let shown = line.display.unwrap();
+    for text in [&block, &shown] {
+        let urls: Vec<_> = text
+            .links
+            .iter()
+            .map(|&(i, j)| text.text.chars().skip(i).take(j - i).collect::<String>())
+            .collect();
+        assert_eq!(urls, [a, b]);
+    }
+}
+
+#[test]
+fn unsupported_markdown_or_conflicting_copy_ranges_remain_literal() {
+    for s in [
+        "**unfinished",
+        "![title](https://example.org/x)",
+        "[hidden](file:///tmp/x)",
+        "a <b>**tag**</b>",
+        "    **indented**",
+    ] {
+        assert!(
+            markdown::project(&paragraph(s.into(), "markdown")).is_none(),
+            "{s}"
+        );
+    }
+    let mut block = paragraph("**a** and b".into(), "markdown");
+    block.links = vec![(0, 5)];
+    assert!(markdown::project(&block).is_none());
+    let mut block = paragraph("**a**\u{301}".into(), "markdown");
+    block.links = vec![(2, 3)];
+    assert!(markdown::project(&block).is_none());
+}
+
+#[test]
+fn each_grammar_uses_byte_ranges_on_multilingual_source() {
+    let mut syntax = syntax::Syntax::default();
+    for (lang, text, key) in [
+        ("rust", "fn 示例() -> u8 { 42 }", "42"),
+        ("test.py", "def name(): return '你好'", "'你好'"),
+        ("JS", "const value = '🙂';", "const"),
+        ("json", r#"{"语言":42}"#, "42"),
+    ] {
+        let mut line = Line::default();
+        syntax.paint(
+            lang,
+            &[paragraph(text.into(), "code")],
+            std::slice::from_mut(&mut line),
+        );
+        let mut end = 0;
+        for (r, _) in &line.spans {
+            assert!(
+                r.start >= end && text.is_char_boundary(r.start) && text.is_char_boundary(r.end)
+            );
+            end = r.end;
+        }
+        let token = text.find(key).unwrap();
+        assert!(
+            line.spans.iter().any(|(r, _)| r.contains(&token)),
+            "{lang}: {:?}",
+            line.spans
+        );
+    }
+}
+
+#[test]
+fn fenced_card_syntax_crosses_lines_but_never_message_boundaries() {
+    let card = |id: &str, start, count| Section {
+        id: id.into(),
+        title: "Response".into(),
+        kind: SectionKind::Card,
+        start,
+        count,
+        action: None,
+    };
+    let mut doc = Screen {
+        blocks: ["```rust", "/* start", "中 **literal** */", "```"]
+            .map(|s| paragraph(s.into(), "body"))
+            .into(),
+        sections: vec![card("a", 0, 2), card("b", 2, 2)],
+        ..Default::default()
+    };
+    let mut painter = Painter::default();
+    let lines = painter.render(&doc, true);
+    assert!(lines.iter().all(|l| l.gutter.is_none()));
+    doc.sections = vec![card("a", 0, 4)];
+    let lines = painter.render(&doc, true);
+    assert_eq!(lines[2].gutter, Some(Gutter::Code(2)));
+    assert!(lines[2].display.is_none());
+    assert_eq!(
+        lines[2].spans,
+        [(0..doc.blocks[2].text.len(), Ink::Comment)]
+    );
+}
+
+#[test]
+fn only_complete_hunks_get_numbers_and_grapheme_differences() {
+    let blocks = [
+        "@@ -8,2 +12,2 @@",
+        " context",
+        "-a👩‍💻z",
+        "+a👩‍🎨z",
+        "@@ -3,2 +2,2 @@",
+        "-old",
+        "+new",
+    ]
+    .map(|s| paragraph(s.into(), "code"));
+    let mut lines: [Line; 7] = Default::default();
+    diff::decorate(&blocks, &mut lines);
+    assert_eq!(
+        lines[1].gutter,
+        Some(Gutter::Diff {
+            old: Some(8),
+            new: Some(12)
+        })
+    );
+    assert_eq!(
+        lines[2].gutter,
+        Some(Gutter::Diff {
+            old: Some(9),
+            new: None
+        })
+    );
+    assert_eq!(
+        lines[3].gutter,
+        Some(Gutter::Diff {
+            old: None,
+            new: Some(13)
+        })
+    );
+    assert_eq!(&blocks[2].text[lines[2].spans[0].0.clone()], "👩‍💻");
+    assert_eq!(&blocks[3].text[lines[3].spans[0].0.clone()], "👩‍🎨");
+    assert!(lines[4..].iter().all(|l| l.gutter.is_none()));
+    assert!(
+        diff::hunk(
+            &format!("@@ -{} +2 @@", usize::MAX),
+            ["-a", "+b"].into_iter()
+        )
+        .is_none()
+    );
+}
+
+#[test]
+fn plain_and_unknown_language_paths_do_not_start_a_parser() {
+    let mut painter = Painter::default();
+    let block = paragraph("**keep this literal**".into(), "body");
+    assert!(
+        painter
+            .render(
+                &Screen {
+                    blocks: vec![block.clone()],
+                    ..Default::default()
+                },
+                false
+            )
+            .is_empty()
+    );
+    let mut lines = [Line::default()];
+    painter.syntax.paint("unknown", &[block], &mut lines);
+    painter
+        .syntax
+        .paint("rust", &[paragraph("x".repeat(32768), "code")], &mut lines);
+    assert!(painter.syntax.parser.is_none());
+    assert!(lines[0].spans.is_empty());
+}
+
+#[test]
+fn same_card_repaints_when_grammar_or_a_preceding_line_changes() {
+    let mut doc = Screen {
+        blocks: ["/* comment", "fn run() {}", "*/"]
+            .map(|s| paragraph(s.into(), "code"))
+            .into(),
+        sections: vec![Section {
+            id: "one".into(),
+            kind: SectionKind::Code,
+            title: "rust".into(),
+            start: 0,
+            count: 3,
+            action: None,
+        }],
+        ..Default::default()
+    };
+    let mut painter = Painter::default();
+    let first = painter.render(&doc, true);
+    assert_eq!(painter.render(&doc, true)[1].spans, first[1].spans);
+    doc.blocks[0].text.clear();
+    let next = painter.render(&doc, true);
+    assert!(next[1].spans.contains(&(0..2, Ink::Keyword)));
+    doc.sections[0].title = "json".into();
+    assert!(
+        !painter.render(&doc, true)[1]
+            .spans
+            .contains(&(0..2, Ink::Keyword))
+    );
+}

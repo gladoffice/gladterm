@@ -48,7 +48,7 @@ ln -s /usr/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0 native-ui/target/lib/libxk
 
 **本地事件**　给 `open` 或 `attach` 加 `--events FILE`，F6 打开事件流。可用 `--rich` 直接打开。点 Draft 或按 Ctrl+Shift+E 展开本地输入区，点 Quote 引用当时的正文。卡片更新不覆盖草稿。Ctrl+Shift+P 在 Session events 和 Rust Lens 间切换。前者跟随本机追加的 JSONL，后者读取终端网格。第三方插件只有通过 `--events FILE --plugin FILE` 显式配对才会收到记录。符合条件的 Codex 可在原屏复核粘贴，其他来源可复制。发送和权限操作留在原屏。[事件来源和实测范围](../docs/agents.md) · [Lua 样例](../docs/worker.md#用-lua-接自己的事件文件)。
 
-**阅读布局**　内置 Reader 可以折叠[代码围栏和统一 Diff](../docs/images/native-code.png)。插件可指定成组的段落，选择普通卡片、带行号的代码块或 Diff，给[每张卡片添加操作](../docs/worker.md#给一张卡片添加操作)，还能设置本地草稿的行数、字体和位置。[试用可侧排的输入区](../docs/worker.md#编排输出和输入区)。调整窗口和折叠卡片都不会向 PTY 发送鼠标事件。F6 返回网格后按实际窗口更新终端尺寸。
+**阅读布局**　[内置 Reader](../docs/images/native-rich-reader.png) 支持行内 Markdown 和 Rust、Python、JavaScript、JSON 代码高亮。Diff 标出新旧行号和单行替换里的变化。Changes only 隐藏上下文，Show context 恢复。带 Markdown 的消息卡可在 Source 和 Preview 间切换。插件可指定成组的段落，选择普通卡片、带行号的代码块或 Diff，给[每张卡片添加操作](../docs/worker.md#给一张卡片添加操作)，还能设置本地草稿的行数、字体和位置。[试用可侧排的输入区](../docs/worker.md#编排输出和输入区)。调整窗口和折叠卡片都不会向 PTY 发送鼠标事件。F6 返回网格后按实际窗口更新终端尺寸。
 
 **网格操作**　单击取消选择，拖选后用 Ctrl+Shift+C 或 Ctrl+Insert 复制。双击按空白和标点选择，保留路径、URL 和组合字符。三击选择可见的逻辑行，跨越自动折行。应用接管鼠标时按住 Shift 选择。选中行的内容、样式或折行变化，或滚动和调整行列数时，选区失效。
 
@@ -103,6 +103,7 @@ native-ui/tests/run.sh native-ui/tests/actions.py
 native-ui/tests/run.sh native-ui/tests/actions.py --readonly
 native-ui/tests/run.sh native-ui/tests/actions.py --faults
 native-ui/tests/run.sh native-ui/tests/actions.py --cards
+native-ui/tests/run.sh native-ui/tests/rich.py
 native-ui/tests/run.sh native-ui/tests/layout.py --builtin
 native-ui/tests/run.sh native-ui/tests/layout.py --redraw
 native-ui/tests/run.sh native-ui/tests/layout.py

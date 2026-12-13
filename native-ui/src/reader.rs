@@ -3,13 +3,17 @@
 #[path = "editor.rs"]
 mod editor;
 mod layout;
+mod paint;
 mod sections;
 use gladterm_plugin::{Composer, Screen, Section};
 use layout::{Layout, Row};
 
 use crate::{
     Client,
-    worker::{AdapterInput, Block, DraftAction, Template},
+    worker::{
+        AdapterInput, Block, DraftAction, Template,
+        rich::{Gutter, Line},
+    },
 };
 use editor::Draft;
 use gpui::{
@@ -165,7 +169,7 @@ impl Selection {
         let end = self.anchor.0.max(self.head.0);
         (start..=end)
             .filter_map(|row| {
-                let text = &blocks[layout.row(row).block()?].text;
+                let text = &layout.visible(blocks, row)?.text;
                 Some(&text[self.within(row, 0..text.len())])
             })
             .collect::<Vec<_>>()
@@ -214,11 +218,12 @@ impl Reader {
     pub fn project(
         &mut self,
         screen: Screen,
+        lines: Vec<Line>,
         readonly: bool,
         window: &mut Window,
         cx: &mut Context<Client>,
     ) {
-        self.document(screen.blocks, screen.sections);
+        self.document(screen.blocks, screen.sections, lines);
         self.actions = if readonly {
             Vec::new()
         } else {
@@ -234,9 +239,9 @@ impl Reader {
 
     // Events update the document only. The host owns the local editor and
     // never imports actions or shortcuts from the event response.
-    pub fn document(&mut self, blocks: Vec<Block>, sections: Vec<Section>) {
+    pub fn document(&mut self, blocks: Vec<Block>, sections: Vec<Section>, lines: Vec<Line>) {
         if blocks != self.blocks || sections != self.layout.sections {
-            let layout = self.layout.project(&self.blocks, &blocks, sections);
+            let layout = self.layout.project(&self.blocks, &blocks, sections, lines);
             let count = layout.len(blocks.len());
             if count != self.layout.len(self.blocks.len()) {
                 self.reflow(count);
@@ -495,15 +500,22 @@ impl Reader {
             Row::Header(i) => return self.section_header(i, cx),
             Row::Text { block, section } => (block, section),
         };
-        let block = &self.blocks[index];
-        let mut line = paragraph(&block.style);
+        let block = self.layout.visible(&self.blocks, row).unwrap();
+        let decoration = self.layout.line(index, section);
+        let marks = decoration.map_or(&[][..], |d| d.spans.as_slice());
+        let gutter = decoration.and_then(|d| d.gutter);
+        let style = match gutter {
+            Some(Gutter::Code(_) | Gutter::Hunk) => "code",
+            _ => &block.style,
+        };
+        let mut line = paragraph(style);
         let mut spans = Vec::new();
         for (range, link) in fragments(block) {
             let selected = self
                 .selection
                 .as_ref()
                 .map_or(0..0, |s| s.within(row, range.clone()));
-            let styled = selected_text(block.text[range.clone()].to_owned(), selected);
+            let styled = paint::fragment(&block.text, range.clone(), marks, selected);
             spans.push((range.start, styled.layout().clone()));
             line = line.child(
                 div()
@@ -537,7 +549,9 @@ impl Reader {
                     .on_click(cx.listener(move |client, _, _, cx| {
                         if Rc::ptr_eq(&source, &client.reader.layout) {
                             cx.write_to_clipboard(ClipboardItem::new_string(
-                                client.reader.blocks[index].text[range.clone()].to_owned(),
+                                source.visible(&client.reader.blocks, row).unwrap().text
+                                    [range.clone()]
+                                .to_owned(),
                             ));
                             client.status("Copied visible text to clipboard.", cx);
                         }
@@ -547,10 +561,7 @@ impl Reader {
             }
         }
         let line = self.selectable(row, line, spans, cx);
-        let line = match section {
-            Some(i) => self.section_line(line, i, index),
-            None => line,
-        };
+        let line = self.section_line(line, section, index, gutter);
         line.id(("row", row)).into_any()
     }
 

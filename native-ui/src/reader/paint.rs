@@ -1,0 +1,83 @@
+//! Translate byte ranges in the displayed paragraph to GPUI text runs. Copy
+//! controls can interrupt the paragraph but never appear in these coordinates.
+use crate::worker::rich::Ink;
+use gpui::{FontStyle, FontWeight, HighlightStyle, StyledText, combine_highlights, rgb};
+use std::ops::Range;
+
+fn highlight(ink: Ink) -> HighlightStyle {
+    let mut style = HighlightStyle::default();
+    let color = match ink {
+        Ink::Inline(font) => {
+            if font.bold {
+                style.font_weight = Some(FontWeight::BOLD);
+            }
+            if font.italic {
+                style.font_style = Some(FontStyle::Italic);
+            }
+            if font.strike {
+                style.strikethrough = Some(Default::default());
+            }
+            if font.code {
+                style.background_color = Some(rgb(0x243b56).into());
+                0xa6d6ff
+            } else if font.bold {
+                0xf3f7ff
+            } else {
+                return style;
+            }
+        }
+        Ink::Keyword => 0xd4adff,
+        Ink::Function => 0x88c8ff,
+        Ink::Type => 0x72e0ce,
+        Ink::String => 0xb9df91,
+        Ink::Number => 0xffc18c,
+        Ink::Comment => {
+            style.font_style = Some(FontStyle::Italic);
+            0x91a3ba
+        }
+        Ink::Property => 0xffdd9d,
+        Ink::Deleted | Ink::Inserted => {
+            style.background_color = Some(
+                rgb(if ink == Ink::Deleted {
+                    0x783848
+                } else {
+                    0x236451
+                })
+                .into(),
+            );
+            return style;
+        }
+    };
+    style.color = Some(rgb(color).into());
+    style
+}
+
+pub(super) fn fragment(
+    text: &str,
+    range: Range<usize>,
+    spans: &[(Range<usize>, Ink)],
+    selected: Range<usize>,
+) -> StyledText {
+    let part = text[range.clone()].to_owned();
+    if spans.is_empty() {
+        return super::selected_text(part, selected);
+    }
+    let start = spans.partition_point(|(span, _)| span.end <= range.start);
+    let runs = spans[start..]
+        .iter()
+        .take_while(|(span, _)| span.start < range.end)
+        .map(|(span, ink)| {
+            let from = span.start.saturating_sub(range.start);
+            let to = span.end.min(range.end) - range.start;
+            (from..to, highlight(*ink))
+        });
+    if selected.is_empty() {
+        StyledText::new(part).with_highlights(runs)
+    } else {
+        let selection = HighlightStyle {
+            background_color: Some(rgb(0x346490).into()),
+            ..Default::default()
+        };
+        StyledText::new(part).with_highlights(combine_highlights(runs, [(selected, selection)]))
+    }
+}

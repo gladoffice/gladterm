@@ -18,11 +18,17 @@ gpui = { version = "=0.3.0", default-features = false, features = ["x11", "wayla
 gpui_platform = { version = "=0.3.0", default-features = false, features = ["x11", "wayland"] }
 libc = "0.2"
 mlua = { version = "=0.12.3", features = ["lua54", "vendored", "serde"] }
+pulldown-cmark = { version = "0.13", default-features = false }
 regex = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 smol_str = { version = "0.3", default-features = false, features = ["serde"] }
 tempfile = "3"
+tree-sitter-highlight = "0.25"
+tree-sitter-javascript = "0.25"
+tree-sitter-json = "0.24"
+tree-sitter-python = "0.25"
+tree-sitter-rust = "0.24"
 unicode-segmentation = "1"
 unicode-general-category = "1.1"
 

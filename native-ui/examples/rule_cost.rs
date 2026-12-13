@@ -105,6 +105,56 @@ end
     );
 }
 
+// Measure the real Reader round trip. Keep the two fenced bodies identical
+// and change only the language hint or one identifier between repaints.
+fn rich_cost() {
+    let (worker, rx) = Worker::start("builtin", vec![]).unwrap();
+    let mut code = vec!["```rust".to_owned()];
+    code.extend((0..38).map(|i| format!("fn run{i:02}() -> u32 {{ {i:02} + 1 }} // 任务")));
+    code.push("```".into());
+    let mut plain = code.clone();
+    plain[0] = "```text".into();
+    let mut prose = (0..40)
+        .map(|i| format!("任务 **{i:02}** uses `run{i:02}` for *input*"))
+        .collect();
+    let mut editing = code.clone();
+    for (name, lines) in [
+        ("text", &mut plain),
+        ("markdown", &mut prose),
+        ("rust", &mut code),
+        ("editing", &mut editing),
+    ] {
+        let mut samples = vec![];
+        let mut cold = 0;
+        for i in 0..525 {
+            if name == "editing" {
+                lines[20].replace_range(6..8, if i % 2 == 0 { "42" } else { "19" });
+            }
+            let start = Instant::now();
+            worker.screen(lines.clone()).unwrap();
+            let update = rx.recv_blocking().unwrap().unwrap();
+            let elapsed = start.elapsed().as_nanos();
+            assert_eq!(update.lines.len(), if name == "markdown" { 40 } else { 38 });
+            assert!(
+                update
+                    .lines
+                    .iter()
+                    .all(|l| l.spans.is_empty() == (name == "text"))
+            );
+            if i == 0 {
+                cold = elapsed;
+            } else if i >= 25 {
+                samples.push(elapsed);
+            }
+        }
+        println!(
+            "{name}: first {} us, p50/p95 {} us",
+            cold / 1000,
+            summary(&mut samples)
+        );
+    }
+}
+
 fn main() {
     let path = format!(
         "{}/target/rules-{}.json",
@@ -112,6 +162,9 @@ fn main() {
         std::process::id()
     );
     let plugin = std::env::args().nth(1).unwrap_or_else(|| "builtin".into());
+    if plugin == "--rich" {
+        return rich_cost();
+    }
     println!("Plugin {plugin}");
     let include_urls = std::env::args().nth(2).as_deref() == Some("urls");
     let lines: Vec<String> = (0..40)

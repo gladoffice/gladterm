@@ -5,6 +5,8 @@ mod agent;
 mod lens;
 #[path = "lua.rs"]
 mod lua;
+#[path = "worker/rich/mod.rs"]
+pub mod rich;
 
 use crate::rules;
 use async_channel::Receiver;
@@ -92,12 +94,23 @@ fn validate_layout(screen: &Screen) -> Result<(), String> {
         if !valid_id(&section.id) || !ids.insert(&section.id) || !caption(&section.title, 120) {
             return Err("Give every section a unique ID and a short title".into());
         }
-        if let Some(action) = &section.action
-            && (!valid_action(action)
-                || action.label.eq_ignore_ascii_case("copy")
-                || action.label.eq_ignore_ascii_case("quote"))
-        {
-            return Err("Use a short section action name distinct from Copy and Quote".into());
+        if let Some(action) = &section.action {
+            use gladterm_plugin::SectionKind;
+            let reserved: &[&str] = match section.kind {
+                SectionKind::Code => &["Copy", "Quote"],
+                SectionKind::Card => &["Copy", "Quote", "Source", "Preview"],
+                SectionKind::Diff => &["Copy", "Quote", "Changes only", "Show context"],
+            };
+            if !valid_action(action)
+                || reserved
+                    .iter()
+                    .any(|label| action.label.eq_ignore_ascii_case(label))
+            {
+                return Err(format!(
+                    "Use a short action name distinct from these controls: {}",
+                    reserved.join(", ")
+                ));
+            }
         }
         end = section.start + section.count;
     }
@@ -242,6 +255,7 @@ type Response = Result<Reply, String>;
 pub struct Update {
     pub reply: Reply,
     pub input: Option<Box<AdapterInput>>,
+    pub lines: Vec<rich::Line>,
 }
 
 type Updates = Receiver<Result<Update, String>>;
@@ -307,6 +321,8 @@ impl Worker {
                         (None, None)
                     };
                     let mut agent = agent::Reader::default();
+                    let mut painter = rich::Painter::default();
+                    let builtin = matches!(plugin.as_str(), "builtin" | "codex" | "claude");
                     for (index, request) in requests.enumerate() {
                         if cancelled.load(Ordering::Relaxed) {
                             break;
@@ -325,12 +341,16 @@ impl Worker {
                             lens::prompt(&plugin, doc);
                         }
                         validate(screen, &reply)?;
-                        if let Reply::Screen(doc) = &mut reply {
+                        let lines = if let Reply::Screen(doc) = &mut reply {
                             rules::apply(&rules, &mut doc.blocks, &mut doc.readonly)?;
-                        }
+                            painter.render(doc, builtin)
+                        } else {
+                            Vec::new()
+                        };
                         let update = Update {
                             reply,
                             input: input.take(),
+                            lines,
                         };
                         if results.send_blocking(Ok(update)).is_err() {
                             break;
@@ -461,6 +481,19 @@ mod tests {
             assert!(validate_layout(&doc).is_err());
         }
         doc.sections[1] = group("b", 1, 1);
+        for (kind, label) in [
+            (SectionKind::Card, "source"),
+            (SectionKind::Card, "PREVIEW"),
+            (SectionKind::Diff, "Changes only"),
+            (SectionKind::Diff, "Show context"),
+        ] {
+            doc.sections[1].kind = kind;
+            doc.sections[1].action = Some(DraftAction {
+                id: "local".into(),
+                label: label.into(),
+            });
+            assert!(validate_layout(&doc).is_err());
+        }
         for (label, valid) in [
             ("Copy", false),
             ("quote", false),

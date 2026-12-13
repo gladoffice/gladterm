@@ -33,6 +33,7 @@ pub struct Prompt {
 #[derive(Debug)]
 pub struct AdapterInput {
     pub templates: Vec<Template>,
+    pub follow_up: Vec<Template>,
     pub commands: Vec<SlashCommand>,
     pub review: Option<Prompt>,
 }
@@ -50,6 +51,16 @@ fn expansion(item: &Table) -> Result<Arc<str>> {
     Ok(text.into())
 }
 
+fn button_label(item: &Table, previous: &[Template]) -> Result<String> {
+    let label = field(item, "label", 72)?;
+    if !super::valid_label(&label) || previous.iter().any(|t| t.label == label) {
+        return Err(Error::runtime(
+            "Give input templates distinct short button names",
+        ));
+    }
+    Ok(label)
+}
+
 // Snapshot before the first handle(events). No data from the event stream
 // participates in defining edits or choosing which prompt to recognize.
 fn input(config: Table) -> Result<Box<AdapterInput>> {
@@ -60,15 +71,28 @@ fn input(config: Table) -> Result<Box<AdapterInput>> {
         }
         for i in 1..=items.raw_len() {
             let item = items.raw_get::<Table>(i)?;
-            let label = field(&item, "label", 72)?;
-            if !super::valid_label(&label) || templates.iter().any(|t| t.label == label) {
+            templates.push(Template {
+                label: button_label(&item, &templates)?,
+                text: expansion(&item)?,
+            });
+        }
+    }
+    let mut follow_up = Vec::new();
+    if let Some(items) = config.raw_get::<Option<Table>>("follow_up")? {
+        if !(2..=super::MAX_CHOICES).contains(&items.raw_len()) {
+            return Err(Error::runtime("Define two to six follow-up questions"));
+        }
+        for i in 1..=items.raw_len() {
+            let item = items.raw_get::<Table>(i)?;
+            let text = field(&item, "text", 960)?;
+            if !super::caption(&text, 240) || text.contains("${selection}") {
                 return Err(Error::runtime(
-                    "Give input templates distinct short button names",
+                    "Use a one-line question up to 240 characters without ${selection}",
                 ));
             }
-            templates.push(Template {
-                label,
-                text: expansion(&item)?,
+            follow_up.push(Template {
+                label: button_label(&item, &follow_up)?,
+                text: text.into(),
             });
         }
     }
@@ -113,6 +137,7 @@ fn input(config: Table) -> Result<Box<AdapterInput>> {
     };
     Ok(Box::new(AdapterInput {
         templates,
+        follow_up,
         commands,
         review,
     }))

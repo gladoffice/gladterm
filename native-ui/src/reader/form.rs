@@ -1,22 +1,112 @@
-//! Host-owned options for one section action. Inputs exist only while this
-//! form is open. The plugin receives a snapshot on Add, never a keystroke.
-use super::{Client, Draft, Reader};
-use gladterm_plugin::{Composer, Control, FieldValue, FormValues, Section};
+//! Screen forms share a snapshot on Add. Event follow-ups never leave the editor.
+use super::{Client, Draft, Reader, Template};
+use crate::{Mode, Projection};
+use gladterm_plugin::{Composer, Control, Field, FieldValue, FormValues, Section};
 use gpui::{App, Context, Div, Entity, FontWeight, MouseButton, Window, div, prelude::*, px, rgb};
 use std::collections::BTreeMap;
 
+enum Destination {
+    Plugin,
+    FollowUp {
+        questions: Vec<Template>,
+        fields: Vec<Field>,
+    },
+}
+
+impl Destination {
+    fn follow_up(presets: &[Template]) -> Self {
+        let questions = if presets.is_empty() {
+            [
+                ("Explain", "What does this activity mean?"),
+                (
+                    "Check risks",
+                    "What risks or unexpected effects should I check?",
+                ),
+                ("Next steps", "What should I check next, and why?"),
+            ]
+            .into_iter()
+            .map(|(label, text)| Template {
+                label: label.into(),
+                text: text.into(),
+            })
+            .collect()
+        } else {
+            presets.to_vec()
+        };
+        let fields = vec![
+            Field {
+                id: "question".into(),
+                label: "Question".into(),
+                control: Control::Choice {
+                    options: questions.iter().map(|q| q.label.clone()).collect(),
+                },
+            },
+            Field {
+                id: "details".into(),
+                label: "Quote details".into(),
+                control: Control::Toggle { checked: true },
+            },
+            Field {
+                id: "notes".into(),
+                label: "Additional context".into(),
+                control: Control::Text {
+                    placeholder: "Optional details or constraints".into(),
+                },
+            },
+        ];
+        Self::FollowUp { questions, fields }
+    }
+
+    fn fields<'a>(&'a self, section: &'a Section) -> &'a [Field] {
+        match self {
+            Self::Plugin => &section.action.as_ref().unwrap().fields,
+            Self::FollowUp { fields, .. } => fields,
+        }
+    }
+}
+
+fn selected_question<'a>(questions: &'a [Template], values: &FormValues) -> &'a str {
+    let FieldValue::Text(label) = &values["question"] else {
+        unreachable!()
+    };
+    &questions.iter().find(|q| q.label == *label).unwrap().text
+}
+
+fn follow_up_text(questions: &[Template], title: &str, body: &str, values: &FormValues) -> String {
+    // Both the controls and their values are local. Never interpret placeholders
+    // or markup from a log line, even when it resembles a template.
+    let FieldValue::Text(notes) = &values["notes"] else {
+        unreachable!()
+    };
+    let mut text = format!("> {title}\n");
+    if values["details"] == FieldValue::Checked(true) {
+        for line in body.split('\n') {
+            text.push_str("> ");
+            text.push_str(line);
+            text.push('\n');
+        }
+    }
+    text.push_str(selected_question(questions, values));
+    if !notes.is_empty() {
+        text.push('\n');
+        text.push_str(notes);
+    }
+    text
+}
+
 pub(super) struct Form {
     section: Section,
+    destination: Destination,
     body: String,
     choices: FormValues,
     editors: BTreeMap<String, Entity<Draft>>,
 }
 
 impl Form {
-    fn new(section: &Section, body: String, cx: &mut App) -> Self {
+    fn new(section: &Section, body: String, destination: Destination, cx: &mut App) -> Self {
         let mut choices = FormValues::new();
         let mut editors = BTreeMap::new();
-        for field in &section.action.as_ref().unwrap().fields {
+        for field in destination.fields(section) {
             let value = match &field.control {
                 Control::Choice { options } => FieldValue::Text(options[0].clone()),
                 Control::Toggle { checked } => FieldValue::Checked(*checked),
@@ -40,6 +130,7 @@ impl Form {
         }
         Self {
             section: section.clone(),
+            destination,
             body,
             choices,
             editors,
@@ -78,7 +169,18 @@ impl Form {
     }
 
     pub(super) fn panel(&self, side: bool, window: &Window, cx: &Context<Client>) -> Div {
-        let action = self.section.action.as_ref().unwrap();
+        let (badge, label, notice) = match &self.destination {
+            Destination::Plugin => (
+                "PLUGIN FORM",
+                self.section.action.as_ref().unwrap().button.label.as_str(),
+                "Shares this card and fields with the plugin",
+            ),
+            Destination::FollowUp { .. } => (
+                "LOCAL DRAFT",
+                "Follow up",
+                "Only edits your draft. Nothing is sent.",
+            ),
+        };
         let mut rows = div()
             .id("form-fields")
             .flex()
@@ -89,7 +191,13 @@ impl Form {
             .overflow_y_scroll()
             .px_5()
             .py_2();
-        for (i, field) in action.fields.iter().enumerate() {
+        for (i, field) in self.destination.fields(&self.section).iter().enumerate() {
+            let caption = match &self.destination {
+                Destination::FollowUp { questions, .. } if field.id == "question" => {
+                    selected_question(questions, &self.choices).to_owned()
+                }
+                _ => field.label.clone(),
+            };
             let mut row = div()
                 .id(("field", i))
                 .flex()
@@ -100,7 +208,7 @@ impl Form {
                     div()
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(0xb9cbe1))
-                        .child(field.label.clone()),
+                        .child(caption),
                 );
             let mut options = div().flex().flex_wrap().gap_2();
             let option = |index: usize, label: String, active: bool, value: FieldValue| {
@@ -183,7 +291,7 @@ impl Form {
                     .rounded_sm()
                     .px_2()
                     .bg(rgb(0x3a3055))
-                    .child("PLUGIN FORM"),
+                    .child(badge),
             )
             .child(
                 div()
@@ -192,10 +300,7 @@ impl Form {
                     .truncate()
                     .text_size(px(15.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(format!(
-                        "{}    ·    {}",
-                        action.button.label, self.section.title
-                    )),
+                    .child(format!("{label}    ·    {}", self.section.title)),
             );
         let footer = div()
             .flex()
@@ -210,7 +315,7 @@ impl Form {
                     .flex_1()
                     .truncate()
                     .text_color(rgb(0x9eb3ce))
-                    .child("Shares this card and fields with the plugin"),
+                    .child(notice),
             )
             .child(
                 button("cancel-form", "Cancel")
@@ -255,12 +360,6 @@ impl Reader {
             Some(form) => form.values(cx).as_ref() == Ok(fields),
         }
     }
-
-    pub(crate) fn close_form(&mut self, window: &mut Window, cx: &mut App) {
-        if self.form.take().is_some() {
-            window.focus(&self.editor.read(cx).focus.clone(), cx);
-        }
-    }
 }
 
 impl Client {
@@ -274,23 +373,32 @@ impl Client {
         if self.handoff.is_some() || self.reader.form_open() {
             return;
         }
-        if let Err(message) = self.editor(cx) {
-            return self.status(message, cx);
-        }
+        let destination = if let Mode::Reader(Projection::Events { input, .. }) = &self.mode {
+            if let Err(message) = self.reader.editable_text(cx) {
+                return self.status(message, cx);
+            }
+            Destination::follow_up(input.as_ref().map_or(&[], |input| &input.follow_up))
+        } else {
+            if let Err(message) = self.editor(cx) {
+                return self.status(message, cx);
+            }
+            let action = self.reader.layout.sections[index].action.as_ref().unwrap();
+            if action.fields.is_empty() {
+                return self.send_section(
+                    action.button.id.clone(),
+                    body,
+                    FormValues::new(),
+                    window,
+                    cx,
+                );
+            }
+            Destination::Plugin
+        };
         let section = &self.reader.layout.sections[index];
-        let action = section.action.as_ref().unwrap();
-        if action.fields.is_empty() {
-            return self.send_section(
-                action.button.id.clone(),
-                body,
-                FormValues::new(),
-                window,
-                cx,
-            );
-        }
-        let form = Form::new(section, body, cx);
-        let focus = action
-            .fields
+        let form = Form::new(section, body, destination, cx);
+        let focus = form
+            .destination
+            .fields(section)
             .iter()
             .find_map(|f| form.editors.get(&f.id))
             .map_or(&self.reader.focus, |e| &e.read(cx).focus)
@@ -307,7 +415,8 @@ impl Client {
         if self.composing(cx) {
             return self.status(crate::COMPOSING, cx);
         }
-        self.reader.close_form(window, cx);
+        self.reader.form = None;
+        window.focus(&self.reader.editor.read(cx).focus.clone(), cx);
         self.status("Form closed. Your draft is unchanged.", cx);
     }
 
@@ -325,12 +434,56 @@ impl Client {
             Ok(values) => values,
             Err(e) => return self.status(e, cx),
         };
-        self.send_section(
-            form.section.action.as_ref().unwrap().button.id.clone(),
-            form.body.clone(),
-            fields,
-            window,
-            cx,
+        match &form.destination {
+            Destination::Plugin => self.send_section(
+                form.section.action.as_ref().unwrap().button.id.clone(),
+                form.body.clone(),
+                fields,
+                window,
+                cx,
+            ),
+            Destination::FollowUp { questions, .. } => {
+                if self.handoff.is_some() {
+                    return self.status("Finish switching views before adding a question.", cx);
+                }
+                if let Err(message) = self.reader.editable_text(cx) {
+                    return self.status(message, cx);
+                }
+                let text = follow_up_text(questions, &form.section.title, &form.body, &fields);
+                self.reader.add_to_draft(&text, window, cx);
+                self.status("Added to the local draft. Review before sharing.", cx);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn follow_up_quotes_each_source_line_and_keeps_user_text_literal() {
+        let questions = [Template {
+            label: "解释".into(),
+            text: "如何解释？".into(),
+        }];
+        let mut values = FormValues::from([
+            ("question".into(), FieldValue::Text("解释".into())),
+            ("details".into(), FieldValue::Checked(true)),
+            (
+                "notes".into(),
+                FieldValue::Text("补充\n${selection}".into()),
+            ),
+        ]);
+        assert_eq!(
+            follow_up_text(&questions, "编译", "**build**\n\n${notes}", &values),
+            "> 编译\n> **build**\n> \n> ${notes}\n如何解释？\n补充\n${selection}"
+        );
+        values.insert("details".into(), FieldValue::Checked(false));
+        values.insert("notes".into(), FieldValue::Text(String::new()));
+        assert_eq!(
+            follow_up_text(&questions, "编译", "private", &values),
+            "> 编译\n如何解释？"
         );
     }
 }

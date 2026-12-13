@@ -861,10 +861,13 @@ mod tests {
             file.path(),
             r#"
             input = {templates = {{label="Explain", text="why ${selection}"}},
+                     follow_up = {{label="Explain", text="Why did this happen?"},
+                                  {label="Next", text="What next?"}},
                      commands = {{name="pwd", text="pwd"}},
                      review = {program="bash", prompt="status$ "}}
             function handle(e)
                 input.templates[1].text = e.records[1]
+                input.follow_up[1].text = e.records[1]
                 input.commands[1].text = e.records[1]
                 input.review.prompt = "Allow? "
                 return {readonly=false, blocks={}, input=input}
@@ -884,6 +887,7 @@ mod tests {
             if initial {
                 let config = update.input.unwrap();
                 assert_eq!(&*config.templates[0].text, "why ${selection}");
+                assert_eq!(&*config.follow_up[0].text, "Why did this happen?");
                 assert_eq!(&*config.commands[0].text, "pwd");
                 assert_eq!(config.review.unwrap().prompt, "status$ ");
             } else {
@@ -921,6 +925,15 @@ mod tests {
                 "unique names",
             ),
             ("commands={{name='a',text='x\\27'}}", "printable"),
+            ("follow_up={{label='A',text='why'}}", "two to six"),
+            (
+                "follow_up={{label='A',text='1'},{label='A',text='2'}}",
+                "distinct",
+            ),
+            (
+                "follow_up={{label='A',text='why'},{label='B',text='${selection}'}}",
+                "one-line question",
+            ),
         ] {
             fs::write(
                 file.path(),

@@ -85,6 +85,26 @@ input = {
 
 提示行匹配只能检查可见文字和光标，无法证明程序内部输入为空、正在编辑文字或没有等待确认。主屏程序也可能把粘贴当成操作。只在熟悉的文本提示符使用复核，登录、授权和确认应回原屏处理。
 
+### 自定义追问
+
+在[上面的 Bash 示例](#编写启动适配器)里运行 `true` 和 `(exit 7)`，按 F6 和 Ctrl+Shift+E。在退出码为 7 的卡片上点 **Follow up…**，选 **Diagnose**，输入备注，点 **Add to draft**。草稿会追加该卡片的标题、退出状态、完整问题和备注。关闭 Quote details 会省去退出状态。多行追问可复制，Bash 的单行粘贴限制仍然生效。
+
+[![针对实际 Bash 退出结果选择排查问题并填写中文备注](images/native-follow-up.png)](images/native-follow-up.png)
+
+在安装副本的顶层 `input` 表内设置 `follow_up`。例如，把 [status.adapter.lua](../plugins/status.adapter.lua) 里的同名字段替换成下面这组，保存后按 **F5**。
+
+```lua
+follow_up = {
+    {label = "解释", text = "这个退出码能说明什么？"},
+    {label = "排查", text = "排查这个问题还需要哪些信息？"},
+    {label = "复现", text = "如何在干净的 Shell 里复现这个结果？"}
+},
+```
+
+提供 2 到 6 个问题。标签遵循上面的按钮规则，在这组问题中保持唯一。每个问题是一行非空文字，最多 240 个码点，不支持 `${selection}`。选择问题时可以预览全文。客户端在首次调用 `handle` 前读取问题，后续事件不能改写它们。手动绑定的事件插件和未声明问题的适配器使用内置问题。
+
+追问适用于 `kind="activity"` 且状态不是 `attention` 的卡片。进度更新保留填写中的备注。标题、状态、正文或 ID 变化时，需要复制备注并重新打开表单。请为不同任务分配不同的 ID。客户端无法区分所有可见信息及 ID 都相同的任务。
+
 ### 草稿历史与补全
 
 在可编辑的 Reader 草稿中试用。原始终端仍把 Ctrl+R、Tab 等按键交给前台程序。
@@ -242,14 +262,14 @@ return {
 - `state` 必填，可用 `pending`、`started`、`running`、`finished`、`failed`、`attention`、`unknown`。只知道开始事件时用 started，明确报告执行中时用 running。finished 表示已结束，失败请单列为 failed。
 - `progress` 可省略。已知时给 0 到 100 的整数，达到 100 也不会自动改状态。卡片折叠后进度仍可见。只变更进度时保留选区和折叠状态，正文或状态变化时恢复展开。每个并发任务应使用不同且稳定的 `id`。
 - 至少两张任务卡时显示统计栏。Collapse finished 只影响 finished，Expand finished 展开所有 finished。待检查数只统计 failed 和 attention。折叠不会改变草稿、PTY 或插件的运行状态。
-- [Rust 接口](../native-ui/plugin-api/src/lib.rs) 对应 `SectionKind::Activity { state: ActivityState::Running, progress: Some(80) }`。JSON 中 `kind`、`state` 和 `progress` 与 `start` 同级。标题、状态和进度不进入正文，需复制或引用的信息请放在 `blocks` 里。
+- [Rust 接口](../native-ui/plugin-api/src/lib.rs) 对应 `SectionKind::Activity { state: ActivityState::Running, progress: Some(80) }`。JSON 中 `kind`、`state` 和 `progress` 与 `start` 同级。Copy 和 Quote 使用 `blocks` 正文。事件视图里的 [Follow up…](#自定义追问) 会额外引用标题，状态和进度只有写入正文才会被引用。
 - [Bash 示例](../plugins/status.adapter.lua) 使用真实退出码。[tasks.lua](../plugins/tasks.lua) 用任务名称作键，同名任务共享一张卡。需要区分同名调用时改用事件源提供的稳定编号。[工具卡片](agents.md#工具调用卡片)也使用相同接口。
 
 ## 给一张卡片添加操作
 
 点 [commands.lua 的 Explain code 或 Review diff](images/native-split.png)，将这段代码或 Diff 组成一条待编辑的问题。这个示例只准备文字，不会启动模型。在独立 Rust 示例里，连续两段以上的 HTTPS 链接会合成一张卡片。点 Extract URLs 可把每行第一个网址提到草稿末尾。
 
-每个分组可以指定一个 `action`。没有表单时，点击按钮会直接调用插件的文本变换接口。此时 `event.text` 只有卡片正文，段落之间用换行分隔。即使草稿为空也可以点击。用户已有的草稿不会随这次请求发给插件。以下两段分别放在 Lua 的分组声明和 `handle` 的开头。
+屏幕插件的每个分组可以指定一个 `action`。没有表单时，点击按钮会直接调用插件的文本变换接口。此时 `event.text` 只有卡片正文，段落之间用换行分隔。即使草稿为空也可以点击。用户已有的草稿不会随这次请求发给插件。以下两段分别放在 Lua 的分组声明和 `handle` 的开头。
 
 ```lua
 -- 一个 sections 元素
@@ -288,7 +308,7 @@ git --no-pager diff --no-index <(printf 'start\n2\nend\n') <(printf 'start\n5\ne
 
 [![在实际 Git 变更下方填写中英文审查备注](images/native-form.png)](images/native-form.png)
 
-**插件能看到什么**　打开表单、选项变化和文字编辑都由客户端处理。屏幕插件仍会接收可见终端输出。只有点 Add to draft 时，这次请求才会包含字段值和对应卡片的全部正文。已有草稿不会随表单交给插件。独立可执行程序仍有当前用户权限，请只运行可信插件。事件适配器、只读窗口和不可编辑的终端状态不提供表单入口。
+**插件能看到什么**　打开表单、选项变化和文字编辑都由客户端处理。屏幕插件仍会接收可见终端输出。只有点 Add to draft 时，这次请求才会包含字段值和对应卡片的全部正文。已有草稿不会随表单交给插件。独立可执行程序仍有当前用户权限，请只运行可信插件。只读窗口和不可编辑的终端状态没有屏幕插件表单。事件卡片使用[本地追问](#自定义追问)，字段值不交给事件插件。
 
 **内容变化时**　同一张卡片在视口中移动不会丢掉备注。提交时若卡片消失、正文、标题或操作发生改变，窗口会提示复制备注并重新打开。已提交后取消无法撤回发给插件的数据。若返回时已取消，或终端帧、主草稿、表单值已变化，旧结果不会写入草稿。
 

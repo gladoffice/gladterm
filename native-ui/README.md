@@ -52,6 +52,8 @@ ln -s /usr/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0 native-ui/target/lib/libxk
 
 **任务卡片**　两张以上的任务卡会显示统计栏。点 Collapse finished 批量折叠已结束的任务，Expand finished 展开。进度更新保留选区，正文或状态变化后重新展开对应卡片。[插件用法](../docs/worker.md#任务卡片) · [各工具事件的含义](../docs/agents.md#工具调用卡片)
 
+**本地追问**　在事件视图按 Ctrl+Shift+E，点任务卡片的 [Follow up…](../docs/agents.md#针对一次工具调用追问)。选择问题，决定是否引用详情，填写备注后点 Add to draft。问题和备注只追加到草稿，事件插件收不到它们。[自定义问题](../docs/worker.md#自定义追问)
+
 **阅读布局**　[内置 Reader](../docs/images/native-rich-reader.png) 支持行内 Markdown 和 Rust、Python、JavaScript、JSON 代码高亮。Diff 标出新旧行号和单行替换里的变化。Changes only 隐藏上下文，Show context 恢复。带 Markdown 的消息卡可在 Source 和 Preview 间切换。插件可指定成组的段落，选择普通卡片、带行号的代码块或 Diff，给[每张卡片添加操作](../docs/worker.md#给一张卡片添加操作)，还能设置本地草稿的行数、字体和位置。[试用可侧排的输入区](../docs/worker.md#编排输出和输入区)。调整窗口和折叠卡片都不会向 PTY 发送鼠标事件。F6 返回网格后按实际窗口更新终端尺寸。
 
 **网格操作**　单击取消选择，拖选后用 Ctrl+Shift+C 或 Ctrl+Insert 复制。双击按空白和标点选择，保留路径、URL 和组合字符。三击选择可见的逻辑行，跨越自动折行。应用接管鼠标时按住 Shift 选择。选中行的内容、样式或折行变化，或滚动和调整行列数时，选区失效。

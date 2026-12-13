@@ -255,16 +255,27 @@ impl Reader {
                         .join("\n"),
                 )
             };
-            if self.mode == EditorMode::Plugin
-                && self.form.is_none()
-                && let Some(action) = &section.action
+            let caption = match self.mode {
+                EditorMode::Local
+                    if matches!(section.kind,
+                        SectionKind::Activity { state, .. } if state != ActivityState::Attention
+                    ) =>
+                {
+                    Some("Follow up…".to_owned())
+                }
+                EditorMode::Plugin => section.action.as_ref().map(|action| {
+                    if action.fields.is_empty() {
+                        action.button.label.clone()
+                    } else {
+                        format!("{}…", action.button.label)
+                    }
+                }),
+                _ => None,
+            };
+            if self.form.is_none()
+                && let Some(caption) = caption
             {
                 let body = body.clone();
-                let caption = if action.fields.is_empty() {
-                    action.button.label.clone()
-                } else {
-                    format!("{}…", action.button.label)
-                };
                 bar = bar.child(
                     button("custom")
                         .child(caption)

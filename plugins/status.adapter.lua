@@ -28,6 +28,11 @@ input = {
         {label = "Bash help", text = "help ${selection}"},
         {label = "List files", text = "ls -la"}
     },
+    follow_up = {
+        {label = "Exit status", text = "What does this exit status tell us?"},
+        {label = "Diagnose", text = "Which details would help diagnose this result?"},
+        {label = "Reproduce", text = "How could I reproduce this result in a clean shell?"}
+    },
     commands = {
         {name = "branch", text = "git branch --show-current"},
         {name = "files", text = "ls -la"},

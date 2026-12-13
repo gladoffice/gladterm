@@ -524,8 +524,7 @@ impl Client {
                         cx,
                     );
                 } else {
-                    self.reader.close_form(window, cx);
-                    self.reader.append(&text, window, cx);
+                    self.reader.add_to_draft(&text, window, cx);
                     self.status("Added to the local draft. Review before pasting.", cx);
                 }
             }

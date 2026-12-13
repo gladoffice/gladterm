@@ -7,8 +7,9 @@ from pathlib import Path
 
 import flow
 from editor import clipboard
-from events import copy, open_draft
+from events import copy, draft_open, open_draft
 from flow import capture, click, screen, wait, x
+from forms import form, open_form, submit
 from layout import drag, headers
 
 from plugins import copy_draft
@@ -22,6 +23,81 @@ class Activities(flow.Desktop):
     def emit(self, **record):
         with self.log.open("a") as out:
             print(json.dumps(record, ensure_ascii=False), file=out)
+
+    def test_follow_up_survives_progress_but_rejects_replaced_result(self):
+        def build(status, percent):
+            self.emit(
+                task="Build", status=status, progress=percent, detail="Step **3**"
+            )
+
+        build("running", 15)
+        # A log reader that only handles events. A draft request would stop it.
+        with self.window("--events", self.log, plugin=flow.ROOT / "plugins/tasks.lua"):
+            before = self.frame()
+            x("key", "F6")
+            wait("build card", headers)
+            open_draft()
+            open_form()
+            x("type", "local")
+            build("running", 80)
+            wait(
+                "new progress before adding",
+                lambda: screen().getpixel((700, headers()[0] + 23)) == (157, 207, 255),
+            )
+            submit()
+            wait("question in draft", draft_open)
+            expected = "> Build\n> Step **3**\nWhat does this activity mean?\nlocal"
+            self.assertEqual(copy_draft(), expected)
+            open_form()
+            x("type", "new note")
+            build("failed", 80)
+            wait(
+                "same detail now failed",
+                lambda: screen().getpixel((700, headers()[0] + 23)) == (255, 172, 179),
+            )
+            submit()
+            self.assertTrue(form())
+            self.assertEqual(copy_draft(), "new note")
+            x("key", "Escape")
+            wait("back to prior draft", draft_open)
+            self.assertEqual(copy_draft(), expected)
+            self.assertEqual(before, self.frame())
+
+    def test_acp_follow_up_keeps_its_tool_when_a_message_arrives(self):
+        def update(**fields):
+            self.emit(
+                method="session/update", params={"sessionId": "s", "update": fields}
+            )
+
+        update(
+            sessionUpdate="tool_call",
+            toolCallId="one",
+            title="Read guide",
+            status="completed",
+            rawInput="private",
+            rawOutput="secret",
+        )
+        with self.window("--events", self.log):
+            before = self.frame()
+            x("key", "F6")
+            wait("ACP tool", headers)
+            open_draft()
+            open_form()
+            click(250, 604)
+            x("type", "Focus on setup.")
+            update(
+                sessionUpdate="agent_message_chunk",
+                content={"type": "text", "text": "Other message"},
+            )
+            wait("unrelated card appeared", lambda: len(headers()) == 2)
+            submit()
+            wait("tool question", draft_open)
+            self.assertEqual(
+                copy_draft(),
+                "> Read guide\n> Read guide   ·   completed\n"
+                "What should I check next, and why?\nFocus on setup.",
+            )
+            self.assertEqual(before, self.frame())
 
     def test_acp_compact_observer_retains_tool_title_and_only_copies_public_detail(
         self,
@@ -97,6 +173,18 @@ class Activities(flow.Desktop):
             self.assertEqual(copy(0), "Read   ·   PreToolUse")
             self.assertNotIn("private", self.log.read_text())
             x("key", "y", "Return")
+            self.assertEqual(before, self.frame())
+            open_draft()
+            click(734, headers()[3])
+            self.assertFalse(form(), "Permission cards cannot open a question form")
+            click(42, headers()[2])
+            open_form(2)
+            submit()
+            wait("Claude hook question", draft_open)
+            self.assertEqual(
+                copy_draft(),
+                "> Read\n> Read   ·   PostToolUse\nWhat does this activity mean?",
+            )
             self.assertEqual(before, self.frame())
 
     def test_progress_preserves_selection_and_bulk_fold_reveals_failures(self):
@@ -219,6 +307,10 @@ class Activities(flow.Desktop):
                 "both folded",
                 lambda: screen().getpixel((880, headers()[0])) == (28, 42, 60),
             )
+            open_draft()
+            click(42, headers()[0])
+            open_form()
+            x("type", "previous turn")
             self.emit(event="turn/started", threadId="s", turnId="b")
             tool("one", "completed", "b")
             wait(
@@ -228,6 +320,11 @@ class Activities(flow.Desktop):
                     and screen().getpixel((879, headers()[0])) != (28, 42, 60)
                 ),
             )
+            submit()
+            self.assertTrue(form())
+            self.assertEqual(copy_draft(), "previous turn")
+            x("key", "Escape", "ctrl+shift+e")
+            wait("hide the local editor", lambda: not draft_open() and not form())
             self.assertEqual(copy(), finished)
             self.assertEqual(before, self.frame())
 

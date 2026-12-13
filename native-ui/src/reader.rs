@@ -405,7 +405,8 @@ impl Reader {
         })
     }
 
-    pub fn append(&self, text: &str, window: &mut Window, cx: &mut App) {
+    pub fn add_to_draft(&mut self, text: &str, window: &mut Window, cx: &mut App) {
+        self.form = None;
         self.editor.update(cx, |draft, cx| {
             draft.append(text, cx);
             window.focus(&draft.focus, cx);

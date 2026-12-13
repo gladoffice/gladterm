@@ -14,6 +14,8 @@ sys.path.insert(0, str(Path("native-ui/tests").resolve()))
 import flow
 from editor import clipboard
 from events import draft_open, open_draft, review_available
+from forms import open_form, paste, submit
+from layout import headers
 
 from plugins import command, copy_draft
 
@@ -59,6 +61,52 @@ class Draft(flow.Desktop):
         flow.wait("isolated daemon", Path(flow.SOCKET).is_socket)
         cls.api = flow.Connection(flow.SOCKET)
         cls.addClassCleanup(cls.api.close)
+
+    def test_follow_up_only_reaches_stock_codex_after_explicit_review(self):
+        # Local records exercise the tool UI without invoking a model.
+        path = Path.home() / "tool-events"
+        with path.open("w") as out:
+            for entry in [
+                {
+                    "event": "item/completed",
+                    "item": "commandExecution",
+                    "itemId": "tool",
+                    "command": "private",
+                    "aggregatedOutput": "secret",
+                },
+                {"event": "turn/completed", "status": "completed"},
+            ]:
+                print(
+                    json.dumps(dict(threadId="demo", turnId="one", **entry)), file=out
+                )
+        self.start("/opt/codex", "--no-daemon")
+        flow.wait("empty Codex", lambda: "Ask Codex to do anything" in self.raw())
+        with self.window("--events", path):
+            flow.x("key", "F6")
+            flow.wait("one completed tool", headers)
+            open_draft()
+            open_form()
+            flow.click(145, 604)
+            paste("请列出验证方法。")
+            submit()
+            flow.wait("local question ready", review_available)
+            prompt = (
+                "> Shell command\n> commandExecution   ·   Finished\n"
+                "What risks or unexpected effects should I check?\n请列出验证方法。"
+            )
+            self.assertEqual(copy_draft(), prompt)
+            self.assertIn("Ask Codex to do anything", self.raw())
+            flow.click(718, 663)
+            flow.wait("explicit review", flow.review)
+            self.assertNotIn("What risks", self.raw())
+            flow.click(865, 25)
+            flow.wait(
+                "pasted into original TUI", lambda: "请列出验证方法。" in self.raw()
+            )
+            flow.x("type", " more")
+            flow.wait(
+                "unsent and editable", lambda: "请列出验证方法。 more" in self.raw()
+            )
 
     def test_event_review_withdrawn_for_approval_and_nonempty_prompt(self):
         # Exercise negative states with a real idle Codex prompt and a local

@@ -11,6 +11,7 @@ from actions import buttons
 from crash import window
 from editor import clipboard
 from events import copy
+from forms import form, open_form, paste, submit
 from layout import headers
 
 from plugins import command, copy_draft, plugin
@@ -40,6 +41,45 @@ class Adapters(flow.Desktop):
         self.addCleanup(self.api.call, "close", id=self.sid)
         flow.wait("interactive Bash", lambda: "bracketed" in self.frame()["modes"])
         return Path.home() / ".config/gladterm/plugins" / name
+
+    def test_follow_up_uses_installed_questions_and_real_bash_result(self):
+        installed = self.status_session()
+        with self.window():
+            command("true")
+            command("(exit 7)")
+            flow.wait("two results", lambda: self.raw().count("status$") == 3)
+            before = self.frame()
+            open_editor()
+            flow.wait("recent prompts", lambda: len(headers()) == 2)
+            flow.x("type", "Build report")
+            open_form()
+            flow.click(158, 603)
+            paste("请说明还需要哪些信息。")
+            flow.capture("follow-up")
+            submit()
+            flow.wait("question added", three_rows)
+            first = (
+                "Build report\n> Prompt 2\n> Exit status 7\n"
+                "Which details would help diagnose this result?\n请说明还需要哪些信息。"
+            )
+            self.assertEqual(copy_draft(), first)
+            installed.write_text(
+                installed.read_text().replace(
+                    "What does this exit status tell us?", "如何解释这个退出码？"
+                )
+            )
+            flow.x("key", "F5")
+            flow.wait("reloaded", lambda: len(headers()) == 2 and three_rows())
+            open_form(1)
+            flow.click(133, 643)
+            submit()
+            flow.wait("draft without details", lambda: not form())
+            self.assertEqual(copy_draft(), first + "\n> Prompt 1\n如何解释这个退出码？")
+            flow.click(720, 710)
+            self.assertFalse(
+                flow.review(), "Multi-line text cannot be pasted into Bash"
+            )
+            self.assertEqual(self.frame(), before)
 
     def test_slash_picker_expands_a_line_without_taking_over_enter(self):
         self.status_session()
@@ -206,6 +246,8 @@ class Adapters(flow.Desktop):
         installed = self.status_session()
         (log,) = Path.home().glob("events-*/events.jsonl")
         with self.window("--events", log, plugin=installed):
+            command("false")
+            flow.wait("exit recorded", lambda: self.raw().count("status$") == 2)
             open_editor()
             flow.x("type", "local")
             flow.x("key", "alt+1")
@@ -213,6 +255,14 @@ class Adapters(flow.Desktop):
             self.assertEqual(clipboard(), "local")
             self.assertFalse(can_review())
             self.assertNotIn("local", self.raw())
+            open_form()
+            submit()
+            flow.wait("built-in question only", three_rows)
+            self.assertEqual(
+                copy_draft(),
+                "local\n> Prompt 1\n> Exit status 1\nWhat does this activity mean?",
+            )
+            self.assertFalse(can_review())
 
     def test_readonly_result_keeps_unicode_templates_local(self):
         installed = self.status_session()

@@ -117,7 +117,7 @@ impl Client {
             let mut initial = true;
             while let Ok(update) = receiver.recv().await {
                 let result = this.update_in(cx, |this, window, cx| match update {
-                    Ok((doc, lines, bindings)) => {
+                    Ok((mut doc, lines, bindings)) => {
                         let Mode::Reader(Projection::Events {
                             writable,
                             composer,
@@ -128,6 +128,10 @@ impl Client {
                             return;
                         };
                         *writable = !doc.readonly;
+                        // Event data can describe a task, never an editor action.
+                        for section in &mut doc.sections {
+                            section.action = None;
+                        }
                         this.reader.document(doc.blocks, doc.sections, lines);
                         if initial {
                             // Never move the editor under the user's caret on a live update.

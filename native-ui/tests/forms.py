@@ -23,8 +23,8 @@ def form():
     return count((58, 48, 85), (10, 480, 250, 810)) > 250
 
 
-def open_form():
-    y = wait("card header", headers)[0]
+def open_form(index=0):
+    y = wait("card header", headers)[index]
     image = screen()
     left = next(px for px in range(510, 790) if image.getpixel((px, y - 6)) == PURPLE)
     click(left + 12, y)

@@ -396,8 +396,22 @@ impl Session {
         if data.is_empty() {
             return Ok(());
         }
-        q.extend(data);
-        self.wake.notify_one();
+        // Most keystrokes fit in one nonblocking write. Avoid a trip around
+        // every busy PTY before delivery, but never pass queued input or VT
+        // replies. The pump drains any unwritten suffix in order.
+        let written = if q.is_empty() {
+            match pty.try_io(Interest::WRITABLE, |mut file| file.write(&data)) {
+                Ok(n) => n,
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => 0,
+                Err(e) => return Err(e),
+            }
+        } else {
+            0
+        };
+        if written < data.len() {
+            q.extend(&data[written..]);
+            self.wake.notify_one();
+        }
         if self.screen.borrow().offset() != 0 {
             self.screen.borrow_mut().scroll(i32::MIN);
             self.bump();

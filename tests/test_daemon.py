@@ -288,6 +288,33 @@ with open("raw.txt","wb") as file:
         self.wait_for(exited=True)
         self.assertEqual((Path(self.path).parent / "raw.txt").read_bytes(), data)
 
+    def test_enter_follows_all_pasted_text_even_when_the_pty_is_full(self):
+        # Leave the slave unread until both requests have been accepted. The
+        # first write cannot fit the entire paste in the Linux PTY buffer.
+        self.spawn(r"""
+import os, time, tty
+from pathlib import Path
+tty.setraw(0)
+print("ready", flush=True)
+while not Path("resume").exists():
+    time.sleep(0.01)
+data = bytearray()
+while b"\r" not in data:
+    data.extend(os.read(0, 8192))
+Path("paste.txt").write_bytes(data)
+print("saved", flush=True)
+""")
+        frame = self.wait_for("ready")
+        owner = Connection(self.path)
+        self.addCleanup(owner.close)
+        paste = "".join(f"第{i}行\n" for i in range(6000)).encode()
+        owner.call("input", id=self.sid, data=list(paste), expected=frame["seq"])
+        owner.call("input", id=self.sid, data=[13])
+        home = Path(self.path).parent
+        (home / "resume").touch()
+        self.wait_for("saved", exited=True)
+        self.assertEqual((home / "paste.txt").read_bytes(), paste + b"\r")
+
     def test_child_inherits_only_standard_terminal_descriptors(self):
         self.spawn("""
 import os

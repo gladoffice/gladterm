@@ -1,6 +1,7 @@
 //! Optional, ordered decorations on the projected document. Rules have no
 //! callback, no draft input and no way to name a PTY operation.
 use crate::worker::Block;
+use gladterm_plugin::Link;
 use serde::Deserialize;
 use std::{fs::File, io::Read, os::unix::fs::OpenOptionsExt};
 use unicode_segmentation::UnicodeSegmentation;
@@ -102,21 +103,26 @@ pub fn apply(rules: &[Rule], blocks: &mut [Block], readonly: &mut bool) -> Resul
                 if !rule.copy {
                     break;
                 }
-                if let Some(&(_, end)) = block.links.iter().find(|&&(s, e)| a < e && s < b) {
+                if let Some((_, end)) = block
+                    .links
+                    .iter()
+                    .map(Link::bounds)
+                    .find(|&(s, e)| a < e && s < b)
+                {
                     // Any later occurrence of this literal starting before
                     // the conflicting link ends would still intersect it.
                     from = edges[edges.partition_point(|p| p.1 < end)].0;
                 } else {
                     buttons += 1;
                     if buttons > 64 {
-                        return Err("More than 64 Copy buttons. Narrow your rules.".into());
+                        return Err("More than 64 inline ranges. Narrow your rules.".into());
                     }
-                    block.links.push((a, b));
+                    block.links.push(Link::Copy(a, b));
                     from = right;
                 }
             }
         }
-        block.links.sort_unstable();
+        block.links.sort_unstable_by_key(Link::bounds);
     }
     Ok(())
 }
@@ -124,7 +130,7 @@ pub fn apply(rules: &[Rule], blocks: &mut [Block], readonly: &mut bool) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn render(text: &str, links: Vec<(usize, usize)>, json: &str) -> Result<(Block, bool), String> {
+    fn render(text: &str, links: Vec<Link>, json: &str) -> Result<(Block, bool), String> {
         let rules: Vec<Rule> = serde_json::from_str(json).unwrap();
         let mut block = Block {
             text: text.to_owned(),
@@ -141,8 +147,8 @@ mod tests {
             {"find":"aa","style":"accent","copy":true},
             {"find":"a","style":"removed","readonly":true}
         ]"#;
-        let (block, lock) = render("aaa", vec![(0, 1)], rules).unwrap();
-        assert_eq!(block.links, [(0, 1), (1, 3)]);
+        let (block, lock) = render("aaa", vec![Link::Copy(0, 1)], rules).unwrap();
+        assert_eq!(block.links, [Link::Copy(0, 1), Link::Copy(1, 3)]);
         assert_eq!(block.style, "accent");
         assert!(lock);
     }
@@ -154,12 +160,15 @@ mod tests {
             r#"[{"find":"👩","copy":true},{"find":"e","copy":true},{"find":"👩‍💻","copy":true}]"#,
         )
         .unwrap();
-        assert_eq!(block.links, [(2, 5)]);
+        assert_eq!(block.links, [Link::Copy(2, 5)]);
     }
     #[test]
     fn a_rejected_document_spends_none_of_the_next_budget() {
         let rule = r#"[{"find":"a","copy":true}]"#;
         assert!(render(&"a".repeat(65), vec![], rule).is_err());
-        assert_eq!(render("a", vec![], rule).unwrap().0.links, [(0, 1)]);
+        assert_eq!(
+            render("a", vec![], rule).unwrap().0.links,
+            [Link::Copy(0, 1)]
+        );
     }
 }

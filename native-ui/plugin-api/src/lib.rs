@@ -18,8 +18,8 @@ pub enum Request {
         initial: bool,
         records: Vec<serde_json::Value>,
     },
-    /// Transform is None. A named action transforms the current draft or, for
-    /// a section button, just that section's body without reading the draft.
+    /// Transform is None. A named action receives the draft, a section's
+    /// body, or just the matching text of an inline button.
     Draft {
         text: String,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -71,14 +71,49 @@ pub struct SectionAction {
     pub fields: Vec<Field>,
 }
 
+/// One range of text, addressed by Unicode scalar offsets, end exclusive.
+/// Copy uses a pair on the wire. An action can optionally keep Copy beside it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Link {
+    Copy(usize, usize),
+    Action {
+        start: usize,
+        stop: usize,
+        #[serde(default)]
+        copy: bool,
+        #[serde(flatten)]
+        action: Box<SectionAction>,
+    },
+}
+
+impl Link {
+    pub fn bounds(&self) -> (usize, usize) {
+        match self {
+            Self::Copy(start, stop) | Self::Action { start, stop, .. } => (*start, *stop),
+        }
+    }
+
+    pub fn copies(&self) -> bool {
+        matches!(self, Self::Copy(..) | Self::Action { copy: true, .. })
+    }
+
+    pub fn action(&self) -> Option<&SectionAction> {
+        match self {
+            Self::Copy(..) => None,
+            Self::Action { action, .. } => Some(action),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Block {
     /// body, markdown, title, label, code, accent, added or removed.
     pub style: String,
     pub text: String,
-    /// Copy ranges in Unicode scalar offsets, end exclusive, on grapheme boundaries.
+    /// Ordered, disjoint ranges on grapheme boundaries.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub links: Vec<(usize, usize)>,
+    pub links: Vec<Link>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

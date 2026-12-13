@@ -235,7 +235,7 @@ return {
 }
 ```
 
-- 第三方插件按段落选择 Markdown。例如 ``{text = "请检查 **配置** 和 `main`", style = "markdown"}``。普通 `body` 保持字面值。卡片内每段仍对应一条逻辑行。Copy 区间若跨越被隐藏的标记或排版后切入同一个字素，整行保留原文。
+- 第三方插件按段落选择 Markdown。例如 ``{text = "请检查 **配置** 和 `main`", style = "markdown"}``。普通 `body` 保持字面值。卡片内每段仍对应一条逻辑行。行内操作区间若跨越被隐藏的标记或排版后切入同一个字素，整行保留原文。
 - 代码组可以用 `title = "rust"` 或带扩展名的标题，例如 `cat main.rs`。除完整语言名外也识别 `rs py js jsx mjs`。识别语言只读取标题，不访问文件。
 - `start` 是从零开始的段落编号，`count` 是正整数，组必须按顺序排列、互不重叠、不能越界。`kind` 可用 `card`、`code`、`diff`、[`activity`](#任务卡片)。Diff 的增删色用段落的 `added` 和 `removed` 样式指定。
 - `id` 由 1 到 32 个 ASCII 字母、数字、横线或下划线组成，同一屏中不能重复。相同 ID 的标题、类型、操作、正文、链接和样式都保持一致时才沿用折叠、原文或筛选状态。重新加载或离开 Reader 后重置。
@@ -264,6 +264,38 @@ return {
 - 至少两张任务卡时显示统计栏。Collapse finished 只影响 finished，Expand finished 展开所有 finished。待检查数只统计 failed 和 attention。折叠不会改变草稿、PTY 或插件的运行状态。
 - [Rust 接口](../native-ui/plugin-api/src/lib.rs) 对应 `SectionKind::Activity { state: ActivityState::Running, progress: Some(80) }`。JSON 中 `kind`、`state` 和 `progress` 与 `start` 同级。Copy 和 Quote 使用 `blocks` 正文。事件视图里的 [Follow up…](#自定义追问) 会额外引用标题，状态和进度只有写入正文才会被引用。
 - [Bash 示例](../plugins/status.adapter.lua) 使用真实退出码。[tasks.lua](../plugins/tasks.lua) 用任务名称作键，同名任务共享一张卡。需要区分同名调用时改用事件源提供的稳定编号。[工具卡片](agents.md#工具调用卡片)也使用相同接口。
+
+## 在文字旁插入操作
+
+在仓库根执行下面的命令，后台尚未启动时先在另一个窗口运行 `./gladterm serve`。
+
+```sh
+./gladterm open --ui gpui --plugin "$PWD/plugins/inline.lua" -- sh -c 'printf "%s\n" "# Release checklist" "**构建**  Track #42 before merging the fix for #107 today." && exec bash --noprofile --norc -i'
+```
+
+按 F6，点 **#107** 后的 **Ask…**，选择问题并填写备注。点 **Add to draft** 后，问题只引用 #107，之前的草稿保留。拖选整行按 Ctrl+C，剪贴板只有可见正文。缩窄窗口时按钮跟着段落重新排版。[实际窗口](images/native-inline.png) · [完整脚本](../plugins/inline.lua)
+
+给 `blocks` 中的段落加一个 `links` 列表。这里的 `start = 3` 跳过两个汉字和一个空格，`stop = 6` 指向末尾之后。
+
+```lua
+{text = "工单 #42", style = "body", links = {
+    {start = 3, stop = 6, copy = true, id = "ask", label = "Ask"}
+}}
+```
+
+在 `handle(event)` 中处理点击。此例没有字段，点击即生成草稿。需要表单时，给同一个对象加上[和卡片相同的 fields](#给卡片操作加表单)。宿主给表单按钮加省略号，用户提交时才发出请求。
+
+```lua
+if event.kind == "draft" and event.action == "ask" then
+    return {text = "请说明 " .. event.text .. " 的下一步。"}
+end
+```
+
+- 本次草稿请求的 `text` 只有匹配文字，表单值在 `fields`。插件处理屏幕时仍能看到传入的整屏文本。请求不含已有草稿。回复追加到本地编辑器，发送仍需单独操作。
+- 每个区间可声明一个操作，`copy = true` 同时显示宿主的 Copy。单独的 `{3, 6}` 只显示 Copy。操作名不能是 Copy，其他命名规则与[草稿操作](#添加草稿操作)相同。不同区间可以使用同一个操作 ID。后加的 JSON 规则遇到已占用的区间会跳过冲突的 Copy。
+- 只有可编辑的屏幕插件能触发自定义操作。观察端、历史和事件视图只保留声明的 Copy。Markdown 无法保留完整匹配文字时，该行显示原文。拖选及引用不包含按钮文字。
+- 相同文字可能出现多次。行内表单绑定打开时的终端帧，哪怕只更新了其他行也会拒绝提交。可复制备注、取消并重新打开。需要跨帧填写时，使用具有稳定 ID 的卡片。等待回复时，画面、草稿或字段变化都会取消本次追加。
+- [Rust 示例](../native-ui/examples/rust_lens.rs) 在 HTTPS 链接旁增加 **Cite**，点击可将 `<网址>` 加入草稿。Rust 插件的 `Block.links` 现在使用 `Vec<Link>`，复制区间写作 `Link::Copy(start, stop)`，自定义操作使用 `Link::Action`。Lua 和 JSON 的纯复制区间仍用二元数组。
 
 ## 排列信息字段和按钮
 
@@ -442,7 +474,7 @@ gladterm-plugin = { path = "/path/to/gladterm/native-ui/plugin-api" }
 
 ## 事件与返回值
 
-下表用 JSON 表示数据形状。Lua 传递 table，列表从下标 1 开始。Copy 区间从 0 开始。内置 Rust 通过线程通道移动请求，内置实现直接复用字符串。Lua 只在自己的工作线程里创建虚拟机并转换数据。两者都不需要解释器子进程，也不在每次请求时编码 JSON。
+下表用 JSON 表示数据形状。Lua 传递 table，列表从下标 1 开始。行内区间从 0 开始。内置 Rust 通过线程通道移动请求，内置实现直接复用字符串。Lua 只在自己的工作线程里创建虚拟机并转换数据。两者都不需要解释器子进程，也不在每次请求时编码 JSON。
 
 | 输入事件 | 宿主期待的返回值 |
 |---|---|
@@ -454,9 +486,9 @@ gladterm-plugin = { path = "/path/to/gladterm/native-ui/plugin-api" }
 
 屏幕输入是 VT 解析之后的可见文本，按软换行拼接，可能从历史或逻辑行中部开始。刷新允许合并。没有输出流的逐字保证，也没有对外部工具的执行授权。第一次载入和历史滚动都可能收到相同文字。不要在屏幕匹配时触发副作用。
 
-段落样式可选 `body markdown title label code accent added removed`。可选的 `links` 表示为该文本区间插入 Copy 按钮，不会导航。每对为按 Unicode 码点计的左闭右开区间，必须递增且不重叠。它指向插件返回的原始段落，Markdown 排版时由宿主换算到可见文字，无法反算 PTY 坐标。不要把它当 UTF-8 字节、UTF-16 单元或终端列。URL 识别属于默认插件，可能只复制到视口边界，未使用 OSC 8 隐含地址。
+段落样式可选 `body markdown title label code accent added removed`。可选的 `links` 用于[插入 Copy 或自定义操作](#在文字旁插入操作)，不会导航。每项使用按 Unicode 码点计的左闭右开区间，边界必须落在完整字素之间，各项依次递增且不重叠。它指向插件返回的原始段落，Markdown 排版时由宿主换算到可见文字，无法反算 PTY 坐标。不要把它当 UTF-8 字节、UTF-16 单元或终端列。URL 识别属于默认插件，可能只复制到视口边界，未使用 OSC 8 隐含地址。
 
-每次最多 200 段、65,536 码点（含信息字段的标签和值）、64 个行内 Copy 按钮和 3 个草稿操作。每个分组还可声明 3 个卡片操作。[GPUI Worker](../native-ui/src/worker.rs) 校验结果后才叠加规则。远程终端的屏幕文本同样是外部输入。不要根据文字匹配自动授权、发送命令或者执行外部代码。需要独立的工具调用状态和编辑器状态时，参见[应用适配的已验证范围](agents.md)。
+每次最多 200 段、65,536 码点（含信息字段的标签和值）、64 个行内区间和 3 个草稿操作。每个分组还可声明 3 个卡片操作。[GPUI Worker](../native-ui/src/worker.rs) 校验结果后才叠加规则。远程终端的屏幕文本同样是外部输入。不要根据文字匹配自动授权、发送命令或者执行外部代码。需要独立的工具调用状态和编辑器状态时，参见[应用适配的已验证范围](agents.md)。
 
 ## Lua 运行边界
 
@@ -496,7 +528,7 @@ done
 
 ### 增加草稿操作后的实测
 
-以上表格是加入操作按钮前的基线。新版 Rust 示例还返回两个操作，基准只比较段落、Copy 范围和普通 Transform 的结果。创建进程移入工作线程后，测量程序从所有线程的 children 读取子进程。使用上面的 urls 命令和 CPU 12、13 单次顺序运行，新版独立 Rust 示例报告宿主 PSS 增量 378 KiB，插件子进程 573 KiB。
+以上表格是加入操作按钮前的基线。当前 Rust 示例还返回草稿、卡片和行内操作，基准只比较段落、Copy 范围和普通 Transform 的结果。创建进程移入工作线程后，测量程序从所有线程的 children 读取子进程。使用上面的 urls 命令和 CPU 12、13 单次顺序运行，新版独立 Rust 示例报告宿主 PSS 增量 378 KiB，插件子进程 573 KiB。
 
 为区分宿主开销与插件实现变化，另取增加动作接口前后的两个 release 版 rule_cost，对同一份未声明操作的插件，按旧、新、新、旧顺序运行。用 `taskset -c 4,6`，保留每个进程开头和结尾零规则档的热请求 p50。每格是四个 p50 的最小和最大值，单位 µs。
 

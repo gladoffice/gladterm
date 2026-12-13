@@ -1,20 +1,28 @@
 //! Screen forms share a snapshot on Add. Event follow-ups never leave the editor.
 use super::{Client, Draft, Reader, Template};
 use crate::{Mode, Projection};
-use gladterm_plugin::{Composer, Control, Field, FieldValue, FormValues, Section};
+use gladterm_plugin::{Composer, Control, Field, FieldValue, FormValues, Section, SectionAction};
 use gpui::{App, Context, Div, Entity, FontWeight, MouseButton, Window, div, prelude::*, px, rgb};
 use std::collections::BTreeMap;
 
 enum Destination {
-    Plugin(usize),
+    Plugin {
+        section: Section,
+        button: usize,
+    },
+    Inline {
+        seq: u64,
+        action: SectionAction,
+    },
     FollowUp {
+        section: Section,
         questions: Vec<Template>,
         fields: Vec<Field>,
     },
 }
 
 impl Destination {
-    fn follow_up(presets: &[Template]) -> Self {
+    fn follow_up(section: Section, presets: &[Template]) -> Self {
         let questions = if presets.is_empty() {
             [
                 ("Explain", "What does this activity mean?"),
@@ -54,12 +62,17 @@ impl Destination {
                 },
             },
         ];
-        Self::FollowUp { questions, fields }
+        Self::FollowUp {
+            section,
+            questions,
+            fields,
+        }
     }
 
-    fn fields<'a>(&'a self, section: &'a Section) -> &'a [Field] {
+    fn fields(&self) -> &[Field] {
         match self {
-            Self::Plugin(i) => &section.actions[*i].fields,
+            Self::Plugin { section, button } => &section.actions[*button].fields,
+            Self::Inline { action, .. } => &action.fields,
             Self::FollowUp { fields, .. } => fields,
         }
     }
@@ -95,7 +108,6 @@ fn follow_up_text(questions: &[Template], title: &str, body: &str, values: &Form
 }
 
 pub(super) struct Form {
-    section: Section,
     destination: Destination,
     body: String,
     choices: FormValues,
@@ -103,10 +115,10 @@ pub(super) struct Form {
 }
 
 impl Form {
-    fn new(section: &Section, body: String, destination: Destination, cx: &mut App) -> Self {
+    fn new(body: String, destination: Destination, cx: &mut App) -> Self {
         let mut choices = FormValues::new();
         let mut editors = BTreeMap::new();
-        for field in destination.fields(section) {
+        for field in destination.fields() {
             let value = match &field.control {
                 Control::Choice { options } => FieldValue::Text(options[0].clone()),
                 Control::Toggle { checked } => FieldValue::Checked(*checked),
@@ -129,7 +141,6 @@ impl Form {
             choices.insert(field.id.clone(), value);
         }
         Self {
-            section: section.clone(),
             destination,
             body,
             choices,
@@ -157,10 +168,15 @@ impl Form {
 
     // Ignore unrelated output and movement of the card. Do not mix options
     // written for an earlier revision with new text or a new callback.
-    fn matches(&self, reader: &Reader) -> bool {
+    fn matches(&self, reader: &Reader, seq: u64) -> bool {
+        let original = match &self.destination {
+            Destination::Plugin { section, .. } | Destination::FollowUp { section, .. } => section,
+            // Inline occurrences have no stable identity across frames.
+            Destination::Inline { seq: opened, .. } => return *opened == seq,
+        };
         reader.layout.sections.iter().any(|s| {
-            s.id == self.section.id
-                && super::layout::same_view(s, &self.section)
+            s.id == original.id
+                && super::layout::same_view(s, original)
                 && reader.blocks[s.start..s.start + s.count]
                     .iter()
                     .map(|b| b.text.as_str())
@@ -169,15 +185,23 @@ impl Form {
     }
 
     pub(super) fn panel(&self, side: bool, window: &Window, cx: &Context<Client>) -> Div {
-        let (badge, label, notice) = match &self.destination {
-            Destination::Plugin(i) => (
+        let (badge, label, title, notice) = match &self.destination {
+            Destination::Plugin { section, button } => (
                 "PLUGIN FORM",
-                self.section.actions[*i].button.label.as_str(),
+                section.actions[*button].button.label.as_str(),
+                section.title.as_str(),
                 "Shares this card and fields with the plugin",
             ),
-            Destination::FollowUp { .. } => (
+            Destination::Inline { action, .. } => (
+                "INLINE FORM",
+                action.button.label.as_str(),
+                self.body.as_str(),
+                "Shares this match and fields with the plugin",
+            ),
+            Destination::FollowUp { section, .. } => (
                 "LOCAL DRAFT",
                 "Follow up",
+                section.title.as_str(),
                 "Only edits your draft. Nothing is sent.",
             ),
         };
@@ -191,7 +215,7 @@ impl Form {
             .overflow_y_scroll()
             .px_5()
             .py_2();
-        for (i, field) in self.destination.fields(&self.section).iter().enumerate() {
+        for (i, field) in self.destination.fields().iter().enumerate() {
             let caption = match &self.destination {
                 Destination::FollowUp { questions, .. } if field.id == "question" => {
                     selected_question(questions, &self.choices).to_owned()
@@ -300,7 +324,7 @@ impl Form {
                     .truncate()
                     .text_size(px(15.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(format!("{label}    ·    {}", self.section.title)),
+                    .child(format!("{label}    ·    {title}")),
             );
         let footer = div()
             .flex()
@@ -378,14 +402,17 @@ impl Client {
             if let Err(message) = self.reader.editable_text(cx) {
                 return self.status(message, cx);
             }
-            Destination::follow_up(input.as_ref().map_or(&[], |input| &input.follow_up))
+            Destination::follow_up(
+                self.reader.layout.sections[index].clone(),
+                input.as_ref().map_or(&[], |input| &input.follow_up),
+            )
         } else {
             if let Err(message) = self.editor(cx) {
                 return self.status(message, cx);
             }
             let action = &self.reader.layout.sections[index].actions[button];
             if action.fields.is_empty() {
-                return self.send_section(
+                return self.send_action(
                     action.button.id.clone(),
                     body,
                     FormValues::new(),
@@ -393,13 +420,45 @@ impl Client {
                     cx,
                 );
             }
-            Destination::Plugin(button)
+            Destination::Plugin {
+                section: self.reader.layout.sections[index].clone(),
+                button,
+            }
         };
-        let section = &self.reader.layout.sections[index];
-        let form = Form::new(section, body, destination, cx);
+        self.open_form(body, destination, window, cx);
+    }
+
+    pub(super) fn inline_action(
+        &mut self,
+        action: SectionAction,
+        body: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.handoff.is_some() || self.reader.form_open() {
+            return;
+        }
+        if action.fields.is_empty() {
+            return self.send_action(action.button.id, body, FormValues::new(), window, cx);
+        }
+        let seq = match self.editor(cx) {
+            Ok((_, seq, _)) => seq,
+            Err(e) => return self.status(e, cx),
+        };
+        self.open_form(body, Destination::Inline { seq, action }, window, cx);
+    }
+
+    fn open_form(
+        &mut self,
+        body: String,
+        destination: Destination,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let form = Form::new(body, destination, cx);
         let focus = form
             .destination
-            .fields(section)
+            .fields()
             .iter()
             .find_map(|f| form.editors.get(&f.id))
             .map_or(&self.reader.focus, |e| &e.read(cx).focus)
@@ -425,9 +484,9 @@ impl Client {
         let Some(form) = &self.reader.form else {
             return;
         };
-        if !form.matches(&self.reader) {
+        if !form.matches(&self.reader, self.frame.seq) {
             return self.status(
-                "Card changed. Copy your notes, cancel and reopen the form.",
+                "Source changed. Copy your notes, cancel and reopen the form.",
                 cx,
             );
         }
@@ -435,26 +494,24 @@ impl Client {
             Ok(values) => values,
             Err(e) => return self.status(e, cx),
         };
-        match &form.destination {
-            Destination::Plugin(i) => self.send_section(
-                form.section.actions[*i].button.id.clone(),
-                form.body.clone(),
-                fields,
-                window,
-                cx,
-            ),
-            Destination::FollowUp { questions, .. } => {
+        let id = match &form.destination {
+            Destination::Plugin { section, button } => section.actions[*button].button.id.clone(),
+            Destination::Inline { action, .. } => action.button.id.clone(),
+            Destination::FollowUp {
+                section, questions, ..
+            } => {
                 if self.handoff.is_some() {
                     return self.status("Finish switching views before adding a question.", cx);
                 }
                 if let Err(message) = self.reader.editable_text(cx) {
                     return self.status(message, cx);
                 }
-                let text = follow_up_text(questions, &form.section.title, &form.body, &fields);
+                let text = follow_up_text(questions, &section.title, &form.body, &fields);
                 self.reader.add_to_draft(&text, window, cx);
-                self.status("Added to the local draft. Review before sharing.", cx);
+                return self.status("Added to the local draft. Review before sharing.", cx);
             }
-        }
+        };
+        self.send_action(id, form.body.clone(), fields, window, cx);
     }
 }
 

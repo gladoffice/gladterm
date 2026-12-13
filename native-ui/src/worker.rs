@@ -77,7 +77,7 @@ fn valid_label(label: &str) -> bool {
 
 fn validate_fields(fields: &[Field]) -> Result<(), String> {
     if fields.len() > MAX_FIELDS {
-        return Err("Use at most six fields per section action".into());
+        return Err("Use at most six fields per action".into());
     }
     for (i, field) in fields.iter().enumerate() {
         if !valid_id(&field.id)
@@ -231,7 +231,16 @@ fn validate(screen: bool, result: &Reply) -> Result<(), String> {
                 let edges = rules::boundaries(&block.text);
                 let split = |i| edges.binary_search_by_key(&i, |p| p.1).is_err();
                 let mut pos = 0;
-                for &(start, end) in &block.links {
+                for link in &block.links {
+                    let (start, end) = link.bounds();
+                    if let Some(action) = link.action() {
+                        validate_fields(&action.fields)?;
+                        if !valid_action(&action.button)
+                            || action.button.label.eq_ignore_ascii_case("copy")
+                        {
+                            return Err("Give the inline action a valid ID and a short label other than Copy".into());
+                        }
+                    }
                     buttons += 1;
                     if start < pos
                         || start >= end
@@ -240,7 +249,7 @@ fn validate(screen: bool, result: &Reply) -> Result<(), String> {
                         || split(start)
                         || split(end)
                     {
-                        return Err("Invalid copy range or too many buttons".into());
+                        return Err("Use up to 64 ordered, non-overlapping inline ranges on grapheme boundaries".into());
                     }
                     pos = end;
                 }
@@ -664,6 +673,30 @@ mod tests {
     }
 
     #[test]
+    fn inline_actions_share_grapheme_and_field_validation_with_the_host() {
+        use serde_json::json;
+        let action = json!({"start":1,"stop":4,"id":"ask","label":"Ask","copy":true});
+        let check = |links| {
+            let frame = json!([null,{"readonly":false,"blocks":[{"style":"body","text":"前👩‍💻X","links":links}]}]);
+            validate(true, &decode(&serde_json::to_vec(&frame).unwrap()).unwrap()).is_ok()
+        };
+        assert!(check(json!([action, [4, 5]])));
+        assert!(!check(json!([action, [1, 4]])));
+        for (key, value) in [
+            ("stop", json!(2)),
+            ("label", json!("Copy")),
+            (
+                "fields",
+                json!([{"id":"q","label":"Question","kind":"choice","options":[]}]),
+            ),
+        ] {
+            let mut invalid = action.clone();
+            invalid[key] = value;
+            assert!(!check(json!([invalid])));
+        }
+    }
+
+    #[test]
     fn copy_does_not_split_a_grapheme_after_the_renderer() {
         let json =
             r#"[null,{"blocks":[{"style":"body","text":"é","links":[[0,1]]}],"readonly":false}]"#;
@@ -685,7 +718,7 @@ mod tests {
             else {
                 panic!()
             };
-            assert_eq!(blocks[0].links, [(2, 21)]);
+            assert_eq!(blocks[0].links, [gladterm_plugin::Link::Copy(2, 21)]);
             worker.draft("/upper coding".into(), None).unwrap();
             assert_eq!(
                 rx.recv_blocking().unwrap().unwrap().reply,

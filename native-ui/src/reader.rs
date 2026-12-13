@@ -69,8 +69,8 @@ fn selected_text(text: String, selected: Range<usize>) -> StyledText {
 }
 
 // Plugin offsets count Unicode scalar values. Convert monotonically, only
-// splitting at Copy boundaries. No per-word or per-character elements.
-fn fragments(block: &Block) -> Vec<(Range<usize>, bool)> {
+// splitting around visible controls. No per-word or per-character elements.
+fn fragments(block: &Block, interactive: bool) -> Vec<(Range<usize>, Option<usize>)> {
     let mut result = Vec::new();
     let mut chars = block.text.char_indices();
     let mut scalar = 0;
@@ -82,16 +82,20 @@ fn fragments(block: &Block) -> Vec<(Range<usize>, bool)> {
         chars.offset()
     };
     let mut end = 0;
-    for &(a, b) in &block.links {
+    for (i, link) in block.links.iter().enumerate() {
+        if !interactive && !link.copies() {
+            continue;
+        }
+        let (a, b) = link.bounds();
         let start = at(a);
         if end < start {
-            result.push((end..start, false));
+            result.push((end..start, None));
         }
         end = at(b);
-        result.push((start..end, true));
+        result.push((start..end, Some(i)));
     }
     if end < block.text.len() {
-        result.push((end..block.text.len(), false));
+        result.push((end..block.text.len(), None));
     }
     result
 }
@@ -311,6 +315,11 @@ impl Reader {
                 .update(cx, |draft, cx| draft.configure(composer, cx));
         }
         if self.mode != mode {
+            // Inline actions affect wrapping even when the text is unchanged.
+            if self.mode == EditorMode::Plugin || mode == EditorMode::Plugin {
+                self.rows
+                    .remeasure_items(0..self.layout.len(self.blocks.len()));
+            }
             self.form = None;
             if mode == EditorMode::Hidden {
                 self.editor.update(cx, Draft::reset);
@@ -511,7 +520,6 @@ impl Reader {
     }
 
     fn render_row(&self, row: usize, cx: &Context<Client>) -> gpui::AnyElement {
-        let mut copy_id = 0usize;
         let (index, section) = match self.layout.row(row) {
             Row::Header(i) => return self.section_header(i, cx),
             Row::Text { block, section } => (block, section),
@@ -526,7 +534,8 @@ impl Reader {
         };
         let mut line = paragraph(style);
         let mut spans = Vec::new();
-        for (range, link) in fragments(block) {
+        let interactive = self.mode == EditorMode::Plugin;
+        for (range, link) in fragments(block, interactive) {
             let selected = self
                 .selection
                 .as_ref()
@@ -538,13 +547,13 @@ impl Reader {
                     .flex_none()
                     .max_w_full()
                     .whitespace_normal()
-                    .when(link, |s| s.text_color(rgb(0x82baff)).underline())
+                    .when(link.is_some(), |s| s.text_color(rgb(0x82baff)).underline())
                     .child(styled),
             );
-            if link {
-                let source = self.layout.clone();
-                let copy = div()
-                    .id(("copy", copy_id))
+            let Some(i) = link else { continue };
+            let button = |name: &'static str| {
+                div()
+                    .id((name, i))
                     .mx_1()
                     .px_2()
                     .rounded_md()
@@ -554,13 +563,19 @@ impl Reader {
                     .text_size(px(12.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .line_height(px(23.))
-                    .text_color(rgb(0x9fd2ff))
-                    .bg(rgb(0x213753))
-                    .hover(|s| s.bg(rgb(0x2d4d70)))
                     .on_mouse_down(MouseButton::Left, |_, window, cx| {
                         window.prevent_default();
                         cx.stop_propagation();
                     })
+            };
+            let link = &block.links[i];
+            if link.copies() {
+                let source = self.layout.clone();
+                let range = range.clone();
+                let copy = button("copy")
+                    .text_color(rgb(0x9fd2ff))
+                    .bg(rgb(0x213753))
+                    .hover(|s| s.bg(rgb(0x2d4d70)))
                     .child("Copy")
                     .on_click(cx.listener(move |client, _, _, cx| {
                         if Rc::ptr_eq(&source, &client.reader.layout) {
@@ -573,7 +588,32 @@ impl Reader {
                         }
                     }));
                 line = line.child(copy);
-                copy_id += 1;
+            }
+            if interactive && let Some(action) = link.action() {
+                let source = self.layout.clone();
+                let mut label = action.button.label.clone();
+                if !action.fields.is_empty() {
+                    label.push('…');
+                }
+                line = line.child(
+                    button("inline")
+                        .text_color(rgb(0xd6c6ff))
+                        .bg(rgb(0x302b49))
+                        .hover(|s| s.bg(rgb(0x443765)))
+                        .child(label)
+                        .on_click(cx.listener(move |client, _, window, cx| {
+                            if Rc::ptr_eq(&source, &client.reader.layout) {
+                                let shown = source.visible(&client.reader.blocks, row).unwrap();
+                                let action = shown.links[i].action().unwrap().clone();
+                                client.inline_action(
+                                    action,
+                                    shown.text[range.clone()].to_owned(),
+                                    window,
+                                    cx,
+                                );
+                            }
+                        })),
+                );
             }
         }
         let line = self.selectable(row, line, spans, cx);
@@ -883,7 +923,10 @@ mod tests {
             Block {
                 text: "前🙂abcd".into(),
                 style: "body".into(),
-                links: vec![(2, 4), (4, 6)],
+                links: vec![
+                    gladterm_plugin::Link::Copy(2, 4),
+                    gladterm_plugin::Link::Copy(4, 6),
+                ],
             },
             Block {
                 text: "后缀".into(),
@@ -891,8 +934,11 @@ mod tests {
                 links: vec![],
             },
         ];
-        let pieces = fragments(&blocks[0]);
-        assert_eq!(pieces, vec![(0..7, false), (7..9, true), (9..11, true)]);
+        let pieces = fragments(&blocks[0], true);
+        assert_eq!(
+            pieces,
+            vec![(0..7, None), (7..9, Some(0)), (9..11, Some(1))]
+        );
         let selected = Selection {
             head: (0, 3),
             anchor: (1, 3),

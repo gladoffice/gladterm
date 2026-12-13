@@ -195,13 +195,13 @@ fn main() {
             format!("中文 [{i:02}] {}{suffix}", "x".repeat(92 - suffix.len()))
         })
         .collect();
-    let blank: Vec<_> = lines
+    let mut blank: Vec<_> = lines
         .iter()
         .map(|text| Block {
             style: "body".into(),
             text: text.clone(),
             links: if text.ends_with("https://example.org/") {
-                vec![(80, 100)]
+                vec![gladterm_plugin::Link::Copy(80, 100)]
             } else {
                 vec![]
             },
@@ -239,6 +239,17 @@ fn main() {
             expected.iter().map(|b| b.links.len()).sum::<usize>(),
             n.min(40) + if include_urls { 5 } else { 0 }
         );
+        // Use the plugin's own URL actions for the isolated rule pass. Check
+        // their Copy ranges against the fixture before retaining the metadata.
+        if first && include_urls {
+            for (base, block) in blank.iter_mut().zip(&expected) {
+                if let [link] = block.links.as_slice() {
+                    assert!(link.copies());
+                    assert_eq!(base.links[0].bounds(), link.bounds());
+                    base.links.clone_from(&block.links);
+                }
+            }
+        }
         worker.draft("/upper ok".into(), None).unwrap();
         assert_eq!(
             rx.recv_blocking().unwrap().unwrap().reply,
@@ -291,7 +302,11 @@ fn main() {
         let start = Instant::now();
         rules::apply(&rules, &mut blocks, &mut false).unwrap();
         samples.push(start.elapsed().as_nanos());
-        assert!(blocks.iter().all(|block| block.links == [(0, 64)]));
+        assert!(
+            blocks
+                .iter()
+                .all(|block| block.links == [gladterm_plugin::Link::Copy(0, 64)])
+        );
     }
     println!("overlap {} us", summary(&mut samples));
 }

@@ -1,6 +1,6 @@
 use super::*;
 use crate::worker::lens::paragraph;
-use gladterm_plugin::Section;
+use gladterm_plugin::{Link, Section};
 
 #[test]
 fn markdown_keeps_copy_ranges_after_unicode_and_nested_emphasis() {
@@ -12,7 +12,7 @@ fn markdown_keeps_copy_ranges_after_unicode_and_nested_emphasis() {
         shown.text,
         "中文🙂 hello with path and Guide  https://example.org/a"
     );
-    let (a, b) = shown.links[0];
+    let (a, b) = shown.links[0].bounds();
     assert_eq!(
         shown.text.chars().skip(a).take(b - a).collect::<String>(),
         "https://example.org/a"
@@ -40,6 +40,21 @@ fn markdown_keeps_copy_ranges_after_unicode_and_nested_emphasis() {
 }
 
 #[test]
+fn markdown_moves_an_inline_action_only_with_its_entire_literal() {
+    let mut block = paragraph("**中文** and #13".into(), "markdown");
+    block.links =
+        serde_json::from_str(r#"[{"start":11,"stop":14,"id":"issue","label":"Ask","copy":true}]"#)
+            .unwrap();
+    let shown = markdown::project(&block).unwrap().display.unwrap();
+    let link = &shown.links[0];
+    assert_eq!(link.bounds(), (7, 10));
+    assert!(link.copies());
+    assert_eq!(link.action(), block.links[0].action());
+    block.text = "**中文** and *a*".into();
+    assert!(markdown::project(&block).is_none());
+}
+
+#[test]
 fn markdown_copy_preserves_balanced_parentheses_and_adjacent_links() {
     let a = "https://example.org/Rust_(语言)";
     let b = "https://example.org/help?";
@@ -50,7 +65,10 @@ fn markdown_copy_preserves_balanced_parentheses_and_adjacent_links() {
         let urls: Vec<_> = text
             .links
             .iter()
-            .map(|&(i, j)| text.text.chars().skip(i).take(j - i).collect::<String>())
+            .map(|link| {
+                let (i, j) = link.bounds();
+                text.text.chars().skip(i).take(j - i).collect::<String>()
+            })
             .collect();
         assert_eq!(urls, [a, b]);
     }
@@ -71,10 +89,10 @@ fn unsupported_markdown_or_conflicting_copy_ranges_remain_literal() {
         );
     }
     let mut block = paragraph("**a** and b".into(), "markdown");
-    block.links = vec![(0, 5)];
+    block.links = vec![Link::Copy(0, 5)];
     assert!(markdown::project(&block).is_none());
     let mut block = paragraph("**a**\u{301}".into(), "markdown");
-    block.links = vec![(2, 3)];
+    block.links = vec![Link::Copy(2, 3)];
     assert!(markdown::project(&block).is_none());
 }
 

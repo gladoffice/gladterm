@@ -1,6 +1,6 @@
 //! Native version of the default Lens. Reuse the owned viewport strings.
 use super::{Block, Reply, Request, Screen};
-use gladterm_plugin::{Composer, Section, SectionKind};
+use gladterm_plugin::{Composer, Link, Section, SectionKind};
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -42,7 +42,7 @@ pub(super) fn paragraph(text: String, style: &str) -> Block {
         };
         let count = url.chars().count();
         if count > "https://".len() {
-            links.push((scalar, scalar + count));
+            links.push(Link::Copy(scalar, scalar + count));
         }
         // Only ASCII punctuation was trimmed, so each discarded byte is one scalar.
         scalar += count + end - url.len();

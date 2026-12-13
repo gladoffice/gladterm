@@ -2,7 +2,7 @@
 //! For trusted scripts only. Hooks cannot interrupt a running C function.
 use super::{Block, DraftAction, MAX_ACTIONS, Reply, Request, Screen};
 use gladterm_plugin::{
-    ActivityState, Composer, Control, Fact, Field, Section, SectionAction, SectionKind,
+    ActivityState, Composer, Control, Fact, Field, Link, Section, SectionAction, SectionKind,
 };
 use mlua::{Error, LuaSerdeExt, Result, Table, Value};
 use serde::{Deserialize, de::value::StrDeserializer};
@@ -221,7 +221,16 @@ fn screen(reply: Table) -> Result<Reply> {
             }
             for n in 1..=pairs.raw_len() {
                 let pair = pairs.raw_get::<Table>(n)?;
-                links.push((pair.raw_get(1)?, pair.raw_get(2)?));
+                links.push(if pair.raw_get::<Value>("id")?.is_nil() {
+                    Link::Copy(pair.raw_get(1)?, pair.raw_get(2)?)
+                } else {
+                    Link::Action {
+                        start: pair.raw_get("start")?,
+                        stop: pair.raw_get("stop")?,
+                        copy: flag(&pair, "copy")?,
+                        action: Box::new(section_action(pair)?),
+                    }
+                });
             }
         }
         blocks.push(Block {

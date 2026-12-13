@@ -31,7 +31,7 @@ const COMPOSING: &str = "Finish composing or press Escape first.";
 enum Pending {
     Screen(u64),
     Draft(String),
-    Section {
+    Action {
         seq: u64,
         before: String,
         fields: gladterm_plugin::FormValues,
@@ -502,7 +502,7 @@ impl Client {
                 }
             }
             (
-                Some(Pending::Section {
+                Some(Pending::Action {
                     seq,
                     before,
                     fields,
@@ -515,12 +515,12 @@ impl Client {
                     || !self.reader.matches_form(&fields, cx)
                 {
                     self.status(
-                        "Screen, form or draft changed. Review the card and try again.",
+                        "Screen, form or draft changed. Review the source and try again.",
                         cx,
                     );
                 } else if text.is_empty() {
                     self.status(
-                        "The plugin returned no text. Check the section or plugin.",
+                        "The plugin returned no text. Check the source or plugin.",
                         cx,
                     );
                 } else {
@@ -544,7 +544,7 @@ impl Client {
         }
     }
 
-    fn send_section(
+    fn send_action(
         &mut self,
         id: String,
         body: String,
@@ -553,7 +553,7 @@ impl Client {
         cx: &mut Context<Self>,
     ) {
         if self.handoff.is_some() {
-            return self.status("Finish switching views before using a section action.", cx);
+            return self.status("Finish switching views before using an action.", cx);
         }
         match self.editor(cx) {
             Ok((ext, seq, before)) => match ext.worker.enqueue(worker::Request::Draft {
@@ -562,7 +562,7 @@ impl Client {
                 fields: fields.clone(),
             }) {
                 Ok(()) => {
-                    ext.pending = Some(Pending::Section {
+                    ext.pending = Some(Pending::Action {
                         seq,
                         before: before.into(),
                         fields,

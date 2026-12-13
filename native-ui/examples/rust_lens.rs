@@ -1,6 +1,6 @@
 //! A standalone plugin. Its only direct dependency is gladterm-plugin.
 use gladterm_plugin::{
-    Block, Composer, Control, DraftAction, Fact, Field, FieldValue, Reply, Request, Screen,
+    Block, Composer, Control, DraftAction, Fact, Field, FieldValue, Link, Reply, Request, Screen,
     Section, SectionAction, SectionKind, serve,
 };
 use std::collections::HashSet;
@@ -124,6 +124,7 @@ fn handle(request: Request) -> Result<Reply, String> {
                         .collect::<Vec<_>>()
                         .join("\n")
                 }
+                Some("cite") => format!("<{text}>"),
                 Some("upper") => text.to_uppercase(),
                 Some("lower") => text.to_lowercase(),
                 None => text
@@ -150,7 +151,18 @@ fn handle(request: Request) -> Result<Reply, String> {
                 let mut links = vec![];
                 if let Some((at, url)) = url(&text) {
                     let start = text[..at].chars().count();
-                    links.push((start, start + url.chars().count()));
+                    links.push(Link::Action {
+                        start,
+                        stop: start + url.chars().count(),
+                        copy: true,
+                        action: Box::new(SectionAction {
+                            button: DraftAction {
+                                id: "cite".into(),
+                                label: "Cite".into(),
+                            },
+                            fields: vec![],
+                        }),
+                    });
                 }
                 blocks.push(Block {
                     style: style.into(),

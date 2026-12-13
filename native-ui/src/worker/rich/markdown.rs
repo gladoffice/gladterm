@@ -2,17 +2,13 @@
 //! entire source line visible, including image syntax, HTML and unknown URLs.
 use super::{Emphasis, Ink, Line};
 use crate::rules;
-use gladterm_plugin::Block;
+use gladterm_plugin::{Block, Link};
 use pulldown_cmark::{Event, HeadingLevel, LinkType, Options, Parser, Tag, TagEnd};
 use std::ops::Range;
 
-// Remap a plugin's Copy range only if its complete source text survives inside
+// Remap an inline range only if its complete source text survives inside
 // one literal and the new endpoints are still grapheme boundaries.
-fn remap(
-    block: &Block,
-    text: &str,
-    pieces: &[(Range<usize>, usize)],
-) -> Option<Vec<(usize, usize)>> {
+fn remap(block: &Block, text: &str, pieces: &[(Range<usize>, usize)]) -> Option<Vec<Link>> {
     if block.links.is_empty() {
         return Some(vec![]);
     }
@@ -33,13 +29,23 @@ fn remap(
     block
         .links
         .iter()
-        .map(|&(a, b)| {
+        .map(|link| {
+            let (a, b) = link.bounds();
             let range = byte(a)?..byte(b)?;
             let (piece, base) = pieces
                 .iter()
                 .find(|(r, _)| r.start <= range.start && range.end <= r.end)?;
             let start = base + (range.start - piece.start);
-            Some((scalar(start)?, scalar(start + range.len())?))
+            let (start, stop) = (scalar(start)?, scalar(start + range.len())?);
+            Some(match link {
+                Link::Copy(..) => Link::Copy(start, stop),
+                Link::Action { copy, action, .. } => Link::Action {
+                    start,
+                    stop,
+                    copy: *copy,
+                    action: action.clone(),
+                },
+            })
         })
         .collect()
 }

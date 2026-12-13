@@ -356,7 +356,10 @@ impl Client {
             .py(px(Y))
             .overflow_hidden()
             .child(canvas);
-        if matches!(self.mode, Mode::Review { .. } | Mode::Sending { .. }) {
+        if matches!(
+            self.mode,
+            Mode::Review { .. } | Mode::Sending { .. } | Mode::Disconnected
+        ) {
             return body;
         }
         let mut body = body

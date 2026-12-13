@@ -66,3 +66,15 @@ Rust 服务和 Rust 客户端是两个独立构建，终端和文档的数据约
 现在选择文档时会收起旧草稿选区，再引用从当前光标插入。两个客户端的工具栏在草稿非空且编辑器隐藏时提供 Copy draft。复制不会请求投影、解除暂停、发按键或重启程序。只有显式操作才把内容放进系统剪贴板。关窗或客户端崩溃仍会丢失本地文字。
 
 [GPUI 编辑实验](../native-ui/tests/editor.py)保留全选状态后拖选三个段落并引用，检查原文和引用同时存在。[GPUI 窗口](../native-ui/tests/flow.py)与 [GTK 窗口](../tests/test_window.py)在 Ctrl+D 退出 Bash 后通过实际剪贴板取回草稿，检查原屏未收到文字。GPUI 还在下一次 F5 载入异常脚本后再次取回相同内容。
+
+## 后台崩溃与同编号重用
+
+[![后台断开后只保留最后画面和复制草稿](images/native-disconnected.png)](images/native-disconnected.png)
+
+```sh
+LOOM_ENGINE=ghostty native-ui/tests/run.sh native-ui/tests/crash.py
+```
+
+[隔离的窗口实验](../native-ui/tests/crash.py)为这个测试自己的两个 Bash 启动专用后台，在 Reader 写入一个未发送的草稿，再强制结束后台。两个 Bash 都退出并由测试进程回收，Unix socket 文件仍在。测试在确认私有后台已经退出后，清理测试自己的路径，启动同地址的新后台和编号相同的新 Bash。旧窗口的 F6 与键入都没有进入新会话，仍能点击 Copy draft 取回原文。在新连接的窗口输入运算，得到 56。
+
+GPUI 后台连接关闭后进入单独的 Disconnected 状态，明确标示最后画面，不再启用 Reader、键鼠输入或发送草稿。恢复必须查看当前的 `./loom list` 并明确打开新窗口。关闭客户端时 PTY 可继续运行，但后台本身是单一故障点。当前 ID 仅在后台进程寿命内有效。若以后加入自动重连或远程共享，需要先区分后台世代、会话和终端控制权，不能凭编号恢复发送。

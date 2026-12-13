@@ -40,6 +40,8 @@ enum Mode {
     Terminal,
     // Unexpected fallback must never turn draft typing into shell input.
     Paused,
+    // A replacement daemon may reuse both the socket path and session ID.
+    Disconnected,
     Reader(Extension),
     Review { seq: u64, draft: String },
     // Queueing a paste is not acceptance by the daemon. A following Enter
@@ -313,7 +315,7 @@ impl Client {
 
     fn key(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let k = &e.keystroke;
-        if matches!(self.mode, Mode::Sending { .. }) {
+        if matches!(self.mode, Mode::Sending { .. } | Mode::Disconnected) {
             cx.stop_propagation();
             return;
         }
@@ -432,35 +434,39 @@ impl Client {
         } else {
             ""
         };
-        bar.child(
-            div()
-                .font_weight(FontWeight::BOLD)
-                .text_color(rgb(0x84e6ce))
-                .child("▰   LOOM"),
-        )
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .truncate()
-                .ml_2()
-                .text_size(px(13.))
-                .text_color(rgb(0x95aac2))
-                .child(format!("/   PTY  {:02}{input_hint}", self.id)),
-        )
-        .when(self.reader.hidden_draft(cx).is_some(), |bar| {
-            bar.child(
-                button("Copy draft", 100., false).on_click(cx.listener(|this, _, _, cx| {
-                    if let Some(text) = this.reader.hidden_draft(cx) {
-                        cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.to_owned()));
-                        if !matches!(this.mode, Mode::Paused) {
-                            this.status("Copied local draft. Terminal input unchanged.", cx);
-                        }
-                    }
-                })),
+        let bar = bar
+            .child(
+                div()
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(rgb(0x84e6ce))
+                    .child("▰   LOOM"),
             )
-        })
-        .child(
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .ml_2()
+                    .text_size(px(13.))
+                    .text_color(rgb(0x95aac2))
+                    .child(format!("/   PTY  {:02}{input_hint}", self.id)),
+            )
+            .when(self.reader.hidden_draft(cx).is_some(), |bar| {
+                bar.child(button("Copy draft", 100., false).on_click(cx.listener(
+                    |this, _, _, cx| {
+                        if let Some(text) = this.reader.hidden_draft(cx) {
+                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.to_owned()));
+                            if !matches!(this.mode, Mode::Paused | Mode::Disconnected) {
+                                this.status("Copied local draft. Terminal input unchanged.", cx);
+                            }
+                        }
+                    },
+                )))
+            });
+        if matches!(self.mode, Mode::Disconnected) {
+            return bar.child(div().text_color(rgb(0xffacb3)).child("Disconnected"));
+        }
+        bar.child(
             button("Terminal", 106., !reading)
                 .on_click(cx.listener(|this, _, w, cx| this.show_grid(w, cx))),
         )
@@ -503,6 +509,7 @@ impl Render for Client {
             |f| {
                 let state = match &f.exit {
                     Some(status) => status.clone(),
+                    None if matches!(self.mode, Mode::Disconnected) => "OFFLINE".to_owned(),
                     None if f.offset > 0 => format!("↑ {} / {}", f.offset, f.history),
                     None => "LIVE".to_owned(),
                 };
@@ -610,9 +617,9 @@ fn main() -> Result<()> {
                             }
                         }
                         let _ = this.update_in(cx, |client, window, cx| {
-                            client.switch(Mode::Paused, window, cx);
+                            client.switch(Mode::Disconnected, window, cx);
                             client.status(
-                                "Disconnected. Check loomd and reattach to this session.",
+                                "Last known screen. Check ./loom list and open a new window.",
                                 cx,
                             );
                         });

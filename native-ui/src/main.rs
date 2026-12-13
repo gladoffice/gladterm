@@ -17,7 +17,7 @@ use grid::Grid;
 use reader::Reader;
 use std::rc::Rc;
 use tabs::{Action, Settings, Tabs};
-use wire::{Access, Frame, View};
+use wire::{Access, Foreground, Frame, View};
 use worker::{Reply, Worker};
 
 const BAR: f32 = 52.;
@@ -35,11 +35,13 @@ enum Pending {
 }
 
 enum Projection {
+    Resolving { _task: Task<()> },
     Screen(Extension),
     Events { _task: Task<()> },
 }
 
 struct Extension {
+    target: Option<Foreground>,
     worker: Worker,
     _replies: Task<()>,
     pending: Option<Pending>,
@@ -65,6 +67,7 @@ enum Mode {
     Disconnected,
     Reader(Projection),
     Review {
+        target: Option<Foreground>,
         seq: u64,
         preview: String,
         data: Vec<u8>,
@@ -112,6 +115,30 @@ async fn fcitx_inactive() -> zbus::Result<bool> {
         .call_with_flags("State", MethodFlags::NoAutoStart.into(), &())
         .await?;
     Ok(state == Some(1))
+}
+
+impl Foreground {
+    fn can_paste(&self, frame: &Frame) -> bool {
+        if !frame.mode("bracketed") || frame.offset != 0 || frame.exit.is_some() {
+            return false;
+        }
+        match self.program.as_str() {
+            "claude" => false,
+            "codex" => {
+                // A narrow hint for the tested English idle screen. It can
+                // only offer a review, never authorize a paste or an Enter.
+                let Some((2, row)) = frame.cursor else {
+                    return false;
+                };
+                frame.mode("alt")
+                    && frame.lines.get(row).is_some_and(|line| {
+                        let text: String = line.iter().map(|run| run.1.as_str()).collect();
+                        text.trim_end() == "› Ask Codex to do anything"
+                    })
+            }
+            _ => !frame.mode("alt") && !frame.reports_mouse(),
+        }
+    }
 }
 
 impl Client {
@@ -251,7 +278,53 @@ impl Client {
         if selection.plugin == "events" {
             return self.follow_events(window, cx);
         }
-        let (worker, rx) = match Worker::start(&selection.plugin, selection.rules.clone()) {
+        if selection.plugin != "auto" {
+            return self.open_reader(selection.plugin.clone(), None, window, cx);
+        }
+        if self.view.watching() || self.observe || self.frame.exit.is_some() {
+            return self.open_reader("builtin".into(), None, window, cx);
+        }
+        let rx = match self.view.foreground() {
+            Ok(rx) => rx,
+            Err(e) => return self.pause(&e, window, cx),
+        };
+        // A tab switch, F5 or F6 drops the pending job with this projection.
+        let resolve = cx.background_spawn(async move {
+            if let Some(target) = rx
+                .recv()
+                .await
+                .map_err(|_| "Disconnected. Reopen this session.")??
+                && let Some(plugin) =
+                    plugins::automatic(&target.program).map_err(|e| format!("{e:#}"))?
+            {
+                return Ok((plugin, Some(target)));
+            }
+            Ok::<_, String>(("builtin".into(), None))
+        });
+        let task = cx.spawn_in(window, async move |this, cx| {
+            let result = resolve.await;
+            let _ = this.update_in(cx, |this, window, cx| match result {
+                Ok((plugin, target)) => this.open_reader(plugin, target, window, cx),
+                Err(e) => this.pause(&e, window, cx),
+            });
+        });
+        self.switch(
+            Mode::Reader(Projection::Resolving { _task: task }),
+            window,
+            cx,
+        );
+        self.status("Checking the foreground application…", cx);
+    }
+
+    fn open_reader(
+        &mut self,
+        plugin: String,
+        target: Option<Foreground>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let rules = self.plugins.as_ref().unwrap().rules.clone();
+        let (worker, rx) = match Worker::start(&plugin, rules) {
             Ok(worker) => worker,
             Err(e) => return self.pause(&format!("Cannot start plugin: {e}"), window, cx),
         };
@@ -270,6 +343,7 @@ impl Client {
         });
         self.switch(
             Mode::Reader(Projection::Screen(Extension {
+                target,
                 worker,
                 _replies: replies,
                 pending: None,
@@ -323,7 +397,11 @@ impl Client {
             return Ok(());
         };
         let frame = &self.frame;
-        if !self.view.watching() && !self.observe && (frame.mode("alt") || frame.reports_mouse()) {
+        if ext.target.is_none()
+            && !self.view.watching()
+            && !self.observe
+            && (frame.mode("alt") || frame.reports_mouse())
+        {
             return Err("Interactive screen. Use Terminal.".to_owned());
         }
         if ext.pending.is_none() && ext.rendered != Some(frame.seq) {
@@ -350,9 +428,21 @@ impl Client {
                     || doc.readonly
                     || frame.exit.is_some()
                     || frame.offset != 0
-                    || !frame.mode("bracketed");
+                    || (ext.target.is_none() && !frame.mode("bracketed"));
                 ext.rendered = Some(seq);
                 self.reader.project(doc, locked, window, cx);
+                if let Some(target) = &ext.target
+                    && !locked
+                {
+                    let hint = if target.can_paste(frame) {
+                        "Review on the original screen   ·   No Enter added"
+                    } else {
+                        "Copy draft   ·   F6 to check the original prompt"
+                    };
+                    let status = format!("Auto   ·   {}   ·   {hint}", target.program);
+                    self.status(status, cx);
+                    return self.project();
+                }
                 let hint = if self.view.watching() {
                     "Watching   ·   F6 returns to the shared screen"
                 } else if locked {
@@ -446,10 +536,40 @@ impl Client {
         }
     }
 
+    fn target(&self) -> Option<&Foreground> {
+        match &self.mode {
+            Mode::Reader(Projection::Screen(ext)) => ext.target.as_ref(),
+            _ => None,
+        }
+    }
+
+    fn copy_draft(&mut self, cx: &mut Context<Self>) {
+        match self.reader.editable_text(cx) {
+            Ok("") => self.status("Type a draft first.", cx),
+            Ok(text) => {
+                cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.to_owned()));
+                self.status(
+                    "Copied locally. Check the original prompt with F6 before pasting.",
+                    cx,
+                );
+            }
+            Err(e) => self.status(e, cx),
+        }
+    }
+
     fn review(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self
+            .target()
+            .is_some_and(|target| !target.can_paste(&self.frame))
+        {
+            return self.status("Prompt changed. Check Terminal or copy the draft.", cx);
+        }
+        let codex = self
+            .target()
+            .is_some_and(|target| target.program == "codex");
         match self.draft(cx) {
             Ok((_, seq, draft)) => {
-                if let Err(e) = reader::check_paste(&draft) {
+                if let Err(e) = reader::check_paste(&draft, codex) {
                     return self.status(e, cx);
                 }
                 let data = format!("\x1b[200~{draft}\x1b[201~").into_bytes();
@@ -467,7 +587,17 @@ impl Client {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.switch(Mode::Review { seq, preview, data }, window, cx);
+        let target = self.target().cloned();
+        self.switch(
+            Mode::Review {
+                seq,
+                preview,
+                data,
+                target,
+            },
+            window,
+            cx,
+        );
         self.status(
             "Check the prompt. Paste only into a text editor. No Enter is added.",
             cx,
@@ -490,7 +620,11 @@ impl Client {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let rx = match self.view.guarded(data, seq) {
+        let target = match &self.mode {
+            Mode::Review { target, .. } => target.clone(),
+            _ => None,
+        };
+        let rx = match self.view.guarded(data, seq, target) {
             Ok(rx) => rx,
             Err(error) => return self.pause(&error, window, cx),
         };
@@ -500,10 +634,10 @@ impl Client {
                 .await
                 .unwrap_or_else(|_| Err("Paste result unknown. Check the prompt.".into()));
             let _ = this.update_in(cx, |this, window, cx| match result {
-                Ok(()) if this.xim => {
+                Ok(_) if this.xim => {
                     this.pause("Check terminal input before pressing Enter.", window, cx)
                 }
-                Ok(()) => {
+                Ok(_) => {
                     this.switch(Mode::Terminal, window, cx);
                     this.status("Check terminal input before pressing Enter.", cx);
                     this.resize(window, cx);
@@ -756,7 +890,10 @@ impl Render for Client {
             .line_height(px(22.))
             .child(self.toolbar(window, cx));
         let root = if matches!(self.mode, Mode::Reader(_)) {
-            root.child(self.reader.render(window, cx))
+            let copy_only = self
+                .target()
+                .is_some_and(|target| !target.can_paste(&self.frame));
+            root.child(self.reader.render(copy_only, window, cx))
         } else {
             root.child(self.grid(cx))
         };
@@ -821,7 +958,7 @@ fn main() -> Result<()> {
         .map(|arg| arg.parse::<u64>())
         .transpose()
         .context(usage)?;
-    let mut plugin = "builtin".to_owned();
+    let mut plugin = None;
     let mut rich = false;
     let mut observe = false;
     let mut events = None;
@@ -830,7 +967,7 @@ fn main() -> Result<()> {
     let mut rules = Vec::new();
     while let Some(arg) = args.next() {
         match arg.as_str() {
-            "--plugin" => plugin = args.next().context(usage)?,
+            "--plugin" => plugin = Some(args.next().context(usage)?),
             "--rich" => rich = true,
             "--observe" => observe = true,
             "--events" => events = Some(std::path::absolute(args.next().context(usage)?)?),
@@ -840,10 +977,17 @@ fn main() -> Result<()> {
             _ => bail!("{usage}"),
         }
     }
-    let feed = events.map(|path| feed::Source {
-        path,
-        plugin: std::mem::replace(&mut plugin, "events".into()),
-    });
+    let (plugin, feed) = if let Some(path) = events {
+        (
+            "events".into(),
+            Some(feed::Source {
+                path,
+                plugin: plugin.unwrap_or_else(|| "builtin".into()),
+            }),
+        )
+    } else {
+        (plugin.unwrap_or_else(|| "auto".into()), None)
+    };
     let session = id
         .map(|id| {
             async_io::block_on(wire::Session::connect(

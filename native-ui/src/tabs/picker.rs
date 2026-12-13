@@ -26,6 +26,7 @@ impl Picker {
             Err(e) => (vec![], Some(format!("{e:#}"))),
         };
         files.insert(0, (Kind::Builtin, "builtin".into()));
+        files.insert(1, (Kind::Auto, "auto".into()));
         if event_label.is_some() {
             files.insert(1, (Kind::Events, "events".into()));
         }
@@ -84,6 +85,8 @@ impl Picker {
         for (i, (kind, file)) in self.files.iter().enumerate() {
             let name = if *kind == Kind::Builtin {
                 "Rust Lens"
+            } else if *kind == Kind::Auto {
+                "Match foreground app"
             } else if *kind == Kind::Events {
                 "Session events"
             } else {
@@ -151,6 +154,8 @@ impl Picker {
             error.as_str()
         } else if self.choice.plugin == "events" {
             "Read-only local file. Use F6 for input and permissions."
+        } else if self.choice.plugin == "auto" {
+            "Uses installed NAME.auto.lua, Codex, Claude Code or Rust Lens."
         } else if self.choice.plugin == "builtin" {
             "Install local files with ./gladterm plugin install FILE"
         } else if self.choice.plugin.ends_with(".lua") {
@@ -190,6 +195,8 @@ impl Picker {
                 .text_color(rgb(0xa6b8cf))
                 .child(div().truncate().child(if *kind == Kind::Builtin {
                     "Rust Lens   ·   Runs inside GladTerm".into()
+                } else if *kind == Kind::Auto {
+                    "Match when opening Reader   ·   F5 to check again".into()
                 } else if *kind == Kind::Events {
                     self.event_label.clone().unwrap()
                 } else {

@@ -18,6 +18,8 @@ Linux 上的 Rust + GPUI 终端。一个窗口可以打开多个真实 PTY。按
 
 **折叠输出，引用整块**　在原屏显示带代码围栏的 Markdown 或统一格式的 Git Diff，按 **F6**。点[代码块或 Diff 标题](docs/images/native-code.png)折叠正文，Copy 复制整块，Quote 将正文引用到草稿。用 [commands.lua](plugins/commands.lua) 还可以按命令分组，在[宽窗口](docs/images/native-split.png)把草稿移到右侧。点击 Review diff 会把审查问题和变更内容一起追加到草稿。[试用步骤和插件接口](docs/worker.md#编排输出和输入区)
 
+**按前台程序切换 Reader**　用新版后台启动一个 Shell，运行 `codex`，等原始输入框出现后按 **F6**。在[独立草稿](docs/images/native-prompt-codex.png)里编辑多行中英文，点击 Review paste 回到原屏核对，再点 Paste once。是否提交由你在原程序里决定。已有输入或无法确认空提示时，只提供复制。支持[自己的 Lua 适配器](docs/worker.md#按前台程序选择适配器)。[匹配范围和限制](docs/agents.md#在原版应用里交接草稿)。
+
 **实时事件卡片**　用 `./gladterm attach 1 --events /绝对路径/会话.jsonl` 绑定控制端本地文件，按 F6 查看，复制或折叠回复，再按 F6 回到原程序。支持[仓库里的 Codex、Claude Code 桥和 ACP 通知](docs/agents.md)，也可以[用 Lua 接自己的事件格式](docs/worker.md#用-lua-接自己的事件文件)。只读，需明确选择文件，不会自动搜索聊天记录。
 
 **自定义草稿操作**　安装 [review.lua](plugins/review.lua) 后，选中它并点 Apply。输入一段文字，用 **Alt+1** 加上审查请求，**Alt+3** 移除前缀。[实际界面](docs/images/native-actions.png) · [Rust 插件接口](native-ui/plugin-api/src/lib.rs) · [开发说明](docs/worker.md#添加草稿操作)

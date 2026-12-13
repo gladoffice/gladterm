@@ -237,7 +237,7 @@ type Response = Result<Reply, String>;
 impl Worker {
     pub fn start(plugin: &str, paths: Vec<String>) -> io::Result<(Self, Receiver<Response>)> {
         let external = match plugin {
-            "builtin" => None,
+            "builtin" | "codex" | "claude" => None,
             p if p.ends_with(".lua") => None,
             p if p.ends_with(".py") || Path::new(p).is_absolute() => Some(UnixStream::pair()?),
             _ => {
@@ -308,6 +308,11 @@ impl Worker {
                         } else {
                             lens::project(request, &mut agent)?
                         };
+                        if let Reply::Screen(ref mut doc) = reply
+                            && matches!(plugin.as_str(), "codex" | "claude")
+                        {
+                            lens::prompt(&plugin, doc);
+                        }
                         validate(screen, &reply)?;
                         if let Reply::Screen(doc) = &mut reply {
                             rules::apply(&rules, &mut doc.blocks, &mut doc.readonly)?;

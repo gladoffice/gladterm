@@ -225,6 +225,12 @@ impl SessionList {
     }
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Foreground {
+    pub group: u32,
+    pub program: String,
+}
+
 #[derive(Serialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 enum Command {
@@ -233,8 +239,13 @@ enum Command {
         id: u64,
         instance: Option<String>,
     },
+    Foreground {
+        id: u64,
+    },
     Input {
         id: u64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        target: Option<Foreground>,
         data: Vec<u8>,
         expected: Option<u64>,
     },
@@ -249,7 +260,8 @@ enum Command {
     },
 }
 type Accepted = Result<(), String>;
-type Outbound = (Command, Option<Sender<Accepted>>);
+type Response = Result<Option<Foreground>, String>;
+type Outbound = (Command, Option<Sender<Response>>);
 pub struct View {
     pub access: Access,
     id: u64,
@@ -382,7 +394,7 @@ impl Session {
 }
 
 impl View {
-    fn send(&self, msg: Command, completion: Option<Sender<Accepted>>) -> Accepted {
+    fn send(&self, msg: Command, completion: Option<Sender<Response>>) -> Accepted {
         if self.commands.is_closed() {
             return Err("Disconnected. Reattach to the session.".into());
         }
@@ -395,10 +407,16 @@ impl View {
             .try_send((msg, completion))
             .map_err(|_| "Input dropped. Wait for the process to catch up.".into())
     }
-    pub fn change_access(&self, next: Access) -> Result<Receiver<Accepted>, String> {
+    fn request(&self, command: Command) -> Result<Receiver<Response>, String> {
         let (done, rx) = async_channel::bounded(1);
-        self.send(next.command(self.id, None), Some(done))?;
+        self.send(command, Some(done))?;
         Ok(rx)
+    }
+    pub fn foreground(&self) -> Result<Receiver<Response>, String> {
+        self.request(Command::Foreground { id: self.id })
+    }
+    pub fn change_access(&self, next: Access) -> Result<Receiver<Response>, String> {
+        self.request(next.command(self.id, None))
     }
     pub fn watching(&self) -> bool {
         self.access == Access::Watch
@@ -409,23 +427,25 @@ impl View {
                 id: self.id,
                 data,
                 expected: None,
+                target: None,
             },
             None,
         )
     }
     // A queued request can still be rejected by the daemon. While awaiting
     // this result the UI must not forward subsequent keys to the PTY.
-    pub fn guarded(&self, data: Vec<u8>, expected: u64) -> Result<Receiver<Accepted>, String> {
-        let (done, rx) = async_channel::bounded(1);
-        self.send(
-            Command::Input {
-                id: self.id,
-                data,
-                expected: Some(expected),
-            },
-            Some(done),
-        )?;
-        Ok(rx)
+    pub fn guarded(
+        &self,
+        data: Vec<u8>,
+        expected: u64,
+        target: Option<Foreground>,
+    ) -> Result<Receiver<Response>, String> {
+        self.request(Command::Input {
+            id: self.id,
+            data,
+            expected: Some(expected),
+            target,
+        })
     }
     pub fn scroll(&self, delta: i32) -> Accepted {
         self.send(Command::Scroll { id: self.id, delta }, None)
@@ -471,14 +491,17 @@ async fn write_commands(
         if queue.is_closed() {
             break;
         }
-        let response: Value = serde_json::from_slice(&control.call(&request).await?)?;
-        let accepted = if response["ok"] == true {
-            Ok(())
+        #[derive(Deserialize)]
+        struct Answer {
+            ok: Option<bool>,
+            error: Option<String>,
+            target: Option<Foreground>,
+        }
+        let response: Answer = serde_json::from_slice(&control.call(&request).await?)?;
+        let accepted = if response.ok == Some(true) {
+            Ok(response.target)
         } else {
-            Err(response["error"]
-                .as_str()
-                .unwrap_or("Command rejected")
-                .to_owned())
+            Err(response.error.unwrap_or_else(|| "Command rejected".into()))
         };
         if let Some(done) = done {
             let _ = done.try_send(accepted);

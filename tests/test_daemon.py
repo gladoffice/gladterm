@@ -123,6 +123,33 @@ print(f"got {data} at {w}x{h}")
         self.assertNotIn("old", visible(done))
         self.assertIn("error", self.type_bytes(b"\r"))
 
+    def test_foreground_exec_invalidates_review_without_a_redraw(self):
+        with tempfile.TemporaryDirectory() as work:
+            trigger = Path(work) / "switch"
+            os.mkfifo(trigger)
+            pid = self.spawn(f"""
+import os
+print("ready", flush=True)
+with open({str(trigger)!r}) as signal:
+    signal.read()
+os.execl("/bin/cat", "cat")
+""")
+            frame = self.wait_for("ready")
+            before = self.rpc("foreground", id=self.sid)["target"]
+            self.assertEqual(before["group"], pid)
+            self.assertEqual(before["program"], Path("/usr/bin/python3").resolve().name)
+            trigger.write_text("switch")
+            deadline = time.monotonic() + 3
+            while (after := self.rpc("foreground", id=self.sid)["target"]) == before:
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(0.01)
+            self.assertEqual(after, {"group": pid, "program": "cat"})
+            guard = {"expected": frame["seq"]}
+            stale = self.type_bytes(b"old\r", target=before, **guard)
+            self.assertIn("Foreground", stale["error"])
+            self.assertIn("ok", self.type_bytes(b"new\r", target=after, **guard))
+            self.assertNotIn("old", visible(self.wait_for("new")))
+
     def test_split_utf8_and_csi_survive_detach_and_alternate_screen(self):
         self.spawn(r"""
 import os, tty

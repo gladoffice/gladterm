@@ -1,6 +1,6 @@
 # 写一个可热重载的插件
 
-GPUI 在打开 Reader 时，默认使用 [Rust Lens](../native-ui/src/lens.rs)。它会识别标题、链接、Diff 和已测试的 Claude Code 主题选择页，也提供本地 `/upper` 变换。可以用 `--plugin` 换成自己的 Lua 脚本或预编译的 Rust 程序。三种方式都能[叠加 JSON 规则](extensions.md)。一次只选择一个投影实现。原始网格没有插件工作线程。
+GPUI 默认按前台程序选择适配器。没有匹配项时使用 [Rust Lens](../native-ui/src/lens.rs)。它会识别标题、链接、Diff 和已测试的 Claude Code 主题选择页，也提供本地 `/upper` 变换。可以用 `--plugin` 换成自己的 Lua 脚本或预编译的 Rust 程序。三种方式都能[叠加 JSON 规则](extensions.md)。一次只选择一个投影实现。原始网格没有插件工作线程。
 
 ## 管理当前标签的插件
 
@@ -21,7 +21,29 @@ GPUI 在打开 Reader 时，默认使用 [Rust Lens](../native-ui/src/lens.rs)�
 
 插件目录为 `$XDG_CONFIG_HOME/gladterm/plugins`，未设置绝对路径时用 `~/.config/gladterm/plugins`。如果主目录也是相对路径，管理命令会要求设置绝对路径。仅列出普通文件，卸载只接受列表中本地文件的文件名。文件名用 ASCII 字母、数字、点、横线和下划线，以字母或数字开头。Lua 用 .lua，规则用 .json。安装无扩展名的可执行文件必须指定 `--native`，仅用于完全信任的本地程序。安装不会覆盖同名文件。Reader 在应用时检查脚本和规则内容。不要将插件目录交给不可信的进程写入。
 
-选择仅在当前标签存活期间保留。新建、重新连接和按 R 恢复的标签都从内置版本开始，除非启动命令显式指定文件。下方的 `--plugin` 和 `--rules` 适合直接开发，可在面板里切换到已安装的插件。
+选择仅在当前标签存活期间保留。新建、重新连接和按 R 恢复的标签都从自动匹配开始，除非启动命令显式指定文件。下方的 `--plugin` 和 `--rules` 适合直接开发，可在面板里切换到已安装的插件。
+
+## 按前台程序选择适配器
+
+Linux 上，选择 [Match foreground app](images/native-prompt-plugins.png) 后，每次打开 Reader、按 F5 或恢复阅读标签都会重新匹配。默认按以下顺序选取。
+
+1. 只在本机插件目录查找同名的 `程序名.auto.lua` 普通文件。例如 `codex.auto.lua` 可覆盖内置 Codex 适配器。不要把不希望自动启用的脚本命名成这种形式。
+2. 内置 Codex、Claude Code 使用[本地草稿](agents.md#在原版应用里交接草稿)。其他程序使用 Rust Lens。
+3. 在 Ctrl+Shift+P 面板选 Rust Lens、明确选择脚本或用 `--plugin` 打开时，直接使用指定插件。只读观察、已退出的 PTY 和 Session events 不会自动匹配 Lua。文件有误会暂停输入，可改选 Rust Lens 或 Disable。
+
+例如，给 Bash 的 Reader 安装一个自动提供审查和解释模板的脚本。
+
+```bash
+d=$(mktemp -d)
+cp plugins/review.lua "$d/bash.auto.lua"
+./gladterm plugin install "$d/bash.auto.lua"
+rm -r "${d:?}"
+./gladterm open -- bash --noprofile --norc -i
+```
+
+按 F6，输入 `shutdown order` 后按 Alt+2，草稿会增加解释请求。原屏不变。想取消自动匹配时，运行 `./gladterm plugin remove bash.auto.lua`，在 Reader 里按 F5。自动匹配使用同一份 screen 和 draft API，仍可叠加规则。自动匹配的交互式 TUI 可使用本地草稿，只有符合宿主复核条件时才能交接，其余场景可复制。手动选择的通用插件仍会在备用屏或鼠标接管时暂停。
+
+后台从 PTY 的前台进程组取组长可执行文件名，只返回组号和文件名。独立版 Claude 的 `claude/versions/版本号` 识别为 `claude`。脚本解释器、命令包装、管道、嵌套 tmux 或 ssh 可能只识别出外层。打开 Reader 时还未完成启动，可等原屏稳定后按 F5。已启用的脚本在本次阅读期间会收到后续网格内容，包括中途换程序后的内容，自动匹配不持续监控进程。程序名和远程端都无法证明应用身份。不要交给脚本任何超出信任范围的文本。自动匹配不启动外部可执行文件或 Python。
 
 ## 先试一个 Lua 插件
 

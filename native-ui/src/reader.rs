@@ -20,16 +20,20 @@ use gpui::{
 use std::{ops::Range, rc::Rc};
 use unicode_general_category::{GeneralCategory, get_general_category};
 
-pub fn check_paste(text: &str) -> Result<(), &'static str> {
+pub fn check_paste(text: &str, multiline: bool) -> Result<(), &'static str> {
     use GeneralCategory::*;
     if text.len() > 8192 {
         return Err("Shorten the draft to 8 KiB before pasting.");
     }
-    // Same printable-line policy as the GTK client. In particular, prevent
-    // controls, bidi overrides and invisible separators in the review preview.
+    // Only the checked Codex prompt gets interior LF. Never add a
+    // terminator or pass an embedded bracketed-paste terminator.
+    if multiline && text.ends_with('\n') {
+        return Err("Remove the trailing newline before reviewing your prompt.");
+    }
     if text.is_empty()
         || text.chars().any(|ch| {
             ch != ' '
+                && !(multiline && ch == '\n')
                 && matches!(
                     get_general_category(ch),
                     Control
@@ -42,7 +46,11 @@ pub fn check_paste(text: &str) -> Result<(), &'static str> {
                 )
         })
     {
-        return Err("Use one printable line. Remove newlines, controls and invisible separators.");
+        return Err(if multiline {
+            "Remove controls and invisible separators before pasting."
+        } else {
+            "Use one printable line. Remove newlines, controls and invisible separators."
+        });
     }
     Ok(())
 }
@@ -472,6 +480,7 @@ impl Reader {
 
     pub fn render(
         &mut self,
+        copy_only: bool,
         window: &mut Window,
         cx: &mut Context<Client>,
     ) -> impl IntoElement + use<> {
@@ -569,6 +578,14 @@ impl Reader {
             panel = panel.border_t_1();
             tools = tools.child(label.flex_1());
         }
+        let handoff = if copy_only {
+            button("Copy draft", 124.)
+                .on_click(cx.listener(|client, _, _, cx| client.copy_draft(cx)))
+        } else {
+            button("Review paste", 124.).on_click(cx.listener(|client, _, window, cx| {
+                client.request(crate::Handoff::Review, window, cx)
+            }))
+        };
         let tools =
             tools
                 .child(button("Quote selection", 138.).on_click(cx.listener(
@@ -581,13 +598,10 @@ impl Reader {
                     cx.listener(|client, _, window, cx| client.transform(None, window, cx)),
                 ))
                 .child(
-                    button("Review paste", 124.)
+                    handoff
                         .bg(rgb(0x84e6ce))
                         .text_color(rgb(0x102723))
-                        .hover(|s| s.bg(rgb(0xa6f6e1)))
-                        .on_click(cx.listener(|client, _, window, cx| {
-                            client.request(crate::Handoff::Review, window, cx)
-                        })),
+                        .hover(|s| s.bg(rgb(0xa6f6e1))),
                 );
         reader.child(
             panel
@@ -642,8 +656,8 @@ mod tests {
 
     #[test]
     fn paste_only_accepts_one_printable_line_up_to_8_kib() {
-        assert!(check_paste("   中文 🙂 e\u{301}").is_ok());
-        assert!(check_paste(&"é".repeat(4096)).is_ok());
+        assert!(check_paste("   中文 🙂 e\u{301}", false).is_ok());
+        assert!(check_paste(&"é".repeat(4096), false).is_ok());
         for text in [
             "",
             "a\nb",
@@ -653,7 +667,15 @@ mod tests {
             "\u{85}",
             &"a".repeat(8193),
         ] {
-            assert!(check_paste(text).is_err());
+            assert!(check_paste(text, false).is_err());
+        }
+    }
+
+    #[test]
+    fn codex_multiline_refuses_terminal_controls_and_trailing_enter() {
+        assert!(check_paste("中文\nsecond line", true).is_ok());
+        for text in ["line\n", "a\rb", "a\n\x1b[201~", "a\t", "a\u{202e}b"] {
+            assert!(check_paste(text, true).is_err());
         }
     }
 

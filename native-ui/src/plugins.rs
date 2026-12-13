@@ -16,7 +16,7 @@ pub struct Selection {
 impl Default for Selection {
     fn default() -> Self {
         Self {
-            plugin: "builtin".into(),
+            plugin: "auto".into(),
             rules: vec![],
         }
     }
@@ -37,6 +37,7 @@ fn directory() -> Result<PathBuf> {
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
+    Auto,
     Builtin,
     Events,
     Lua,
@@ -46,6 +47,7 @@ pub enum Kind {
 impl Kind {
     pub fn label(self) -> &'static str {
         match self {
+            Self::Auto => "Auto",
             Self::Builtin => "Built-in",
             Self::Events => "Events",
             Self::Lua => "Lua",
@@ -69,6 +71,29 @@ fn kind(name: &str) -> Option<Kind> {
         Some(s) if s == "json" => Some(Kind::Rules),
         None => Some(Kind::Program),
         _ => None,
+    }
+}
+
+// A remote PTY can influence the program name. Only an explicitly named,
+// installed Lua adapter is eligible. Never derive an executable path from it.
+pub fn automatic(program: &str) -> Result<Option<String>> {
+    let name = format!("{program}.auto.lua");
+    if kind(&name) != Some(Kind::Lua) {
+        return Ok(None);
+    }
+    let file = directory()?.join(name);
+    match file.symlink_metadata() {
+        Ok(meta) => {
+            ensure!(meta.is_file(), "Use a regular file for {}", file.display());
+            Ok(Some(file.into_os_string().into_string().map_err(|_| {
+                anyhow::anyhow!("Choose a UTF-8 configuration directory.")
+            })?))
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(match program {
+            "codex" | "claude" => Some(program.to_owned()),
+            _ => None,
+        }),
+        Err(e) => Err(e).context(format!("Cannot inspect {}", file.display())),
     }
 }
 
@@ -139,10 +164,17 @@ fn install(path: &str, native: bool) -> Result<()> {
     tmp.persist_noclobber(&dest).map_err(|e| e.error).with_context(|| format!(
         "Cannot install at {}. To replace an existing copy, remove it with ./gladterm plugin remove {name} first.",dest.display()
     ))?;
-    println!(
-        "Installed {}. Select it with Ctrl+Shift+P in a tab.",
-        dest.display()
-    );
+    if let Some(program) = name.strip_suffix(".auto.lua") {
+        println!(
+            "Installed {}. Auto will use it for {program} when you open Reader.",
+            dest.display()
+        );
+    } else {
+        println!(
+            "Installed {}. Select it with Ctrl+Shift+P in a tab.",
+            dest.display()
+        );
+    }
     Ok(())
 }
 

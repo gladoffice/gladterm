@@ -42,8 +42,12 @@ enum Request {
         instance: Option<String>,
         id: u64,
     },
+    Foreground {
+        id: u64,
+    },
     Input {
         id: u64,
+        target: Option<session::Foreground>,
         data: Vec<u8>,
         expected: Option<u64>,
     },
@@ -189,9 +193,18 @@ impl Server {
                 *base = (delta && frame.cacheable()).then_some((id, frame));
                 return Ok(bytes);
             }
-            Request::Input { id, data, expected } => self
+            Request::Foreground { id } => {
+                let target = self.session(id)?.foreground();
+                return Ok(serde_json::to_vec(&json!({"ok":true, "target":target}))?);
+            }
+            Request::Input {
+                id,
+                data,
+                expected,
+                target,
+            } => self
                 .session(id)?
-                .control(writer()?, |s| s.input(data, expected))?,
+                .control(writer()?, |s| s.input(data, expected, target))?,
             Request::Resize { id, cols, rows } => self
                 .session(id)?
                 .control(writer()?, |s| s.resize(Size(cols, rows)))?,

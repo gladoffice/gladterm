@@ -98,7 +98,11 @@ def exercise(api, wid, folder):
     x("key", "Down", "space", "End", "space")
     capture("plugins")
     assert not workers() and not native()
-    click(697, 592)
+    # The panel grows with the installed catalog. Hit the painted Apply
+    # button instead of assuming a fixed number of rows.
+    image = screen()
+    y = next(y for y in range(740, 410, -1) if image.getpixel((675, y)) == (132, 230, 206))
+    click(697, y - 14)
     wait("combined Lua and rules", lambda: editable() and decorated())
     x("type", "/upper sample")
     click(733, 711)

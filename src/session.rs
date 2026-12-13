@@ -58,6 +58,14 @@ async fn sync_timer(deadline: Option<Instant>) {
     }
 }
 
+// A routing hint and an additional paste precondition. Process names are
+// neither proof of identity nor evidence that a program is accepting text.
+#[derive(serde::Deserialize, serde::Serialize, PartialEq)]
+pub struct Foreground {
+    group: u32,
+    program: String,
+}
+
 pub struct Session {
     pub pid: u32,
     controller: RefCell<Weak<()>>,
@@ -272,7 +280,42 @@ impl Session {
         Ok(Some(frame))
     }
 
-    pub fn input(&self, data: Vec<u8>, expected: Option<u64>) -> io::Result<()> {
+    // Resolve only on a Reader request or a reviewed handoff. Do not query
+    // procfs on every PTY read, render or keystroke. Never return argv or paths.
+    #[cfg(target_os = "linux")]
+    pub fn foreground(&self) -> Option<Foreground> {
+        let pty = self.master.upgrade()?;
+        let group = termios::tcgetpgrp(pty.get_ref())
+            .ok()?
+            .as_raw_nonzero()
+            .get() as u32;
+        let exe = std::fs::read_link(format!("/proc/{group}/exe")).ok()?;
+        let name = exe.file_name()?.to_str()?;
+        // Claude's standalone installer symlinks to claude/versions/<version>.
+        let program = if exe.parent()?.ends_with("claude/versions")
+            && name.starts_with(|c: char| c.is_ascii_digit())
+        {
+            "claude"
+        } else {
+            name
+        };
+        Some(Foreground {
+            group,
+            program: program.to_owned(),
+        })
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    pub fn foreground(&self) -> Option<Foreground> {
+        None
+    }
+
+    pub fn input(
+        &self,
+        data: Vec<u8>,
+        expected: Option<u64>,
+        target: Option<Foreground>,
+    ) -> io::Result<()> {
         let pty = self.master()?;
         if self.hung_up.get() {
             return Err(io::Error::other(
@@ -286,6 +329,11 @@ impl Session {
         }) {
             return Err(io::Error::other(
                 "screen changed; review the new frame before pasting",
+            ));
+        }
+        if target.is_some() && self.foreground() != target {
+            return Err(io::Error::other(
+                "Foreground application changed. Reopen Reader and check the prompt.",
             ));
         }
         // Linux N_TTY discards characters past 4095 bytes even if

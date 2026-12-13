@@ -1,6 +1,6 @@
 //! Native version of the default Lens. Reuse the owned viewport strings.
 use super::{Block, Reply, Request, Screen};
-use gladterm_plugin::{Section, SectionKind};
+use gladterm_plugin::{Composer, Section, SectionKind};
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -33,6 +33,59 @@ pub(super) fn paragraph(text: String, style: &str) -> Block {
         text,
         links,
     }
+}
+
+// Keep the workspace, original prompt, status and warnings in view. Only
+// compact the decorative block on the known Codex welcome screen.
+fn codex_welcome(doc: &mut Screen) {
+    let [title, directory, rest @ ..] = doc.blocks.as_slice() else {
+        return;
+    };
+    let Some(name) = title.text.trim().strip_prefix(">_ ") else {
+        return;
+    };
+    if !name.starts_with("OpenAI Codex (v") || !doc.sections.is_empty() {
+        return;
+    }
+    let art = rest
+        .iter()
+        .take_while(|block| {
+            block
+                .text
+                .chars()
+                .all(|c| matches!(c, ' ' | '\u{2800}'..='\u{28ff}'))
+        })
+        .count();
+    let Some(input) = rest.get(art) else { return };
+    if art < 5 || !input.text.trim_start().starts_with("› ") {
+        return;
+    }
+    let header = [
+        paragraph(name.into(), "title"),
+        paragraph(directory.text.trim().into(), "code"),
+        paragraph("Original prompt".into(), "label"),
+        paragraph(input.text.trim().into(), "body"),
+    ];
+    doc.blocks.splice(..3 + art, header);
+}
+
+pub(super) fn prompt(program: &str, doc: &mut Screen) {
+    if doc.readonly {
+        return;
+    }
+    let name = if program == "codex" {
+        codex_welcome(doc);
+        "Codex"
+    } else {
+        "Claude Code"
+    };
+    doc.composer = Some(Composer {
+        label: format!("{name} · Local draft"),
+        placeholder: "Write a prompt or quote text above. Enter adds a line.".into(),
+        rows: 5,
+        monospace: false,
+        side: true,
+    });
 }
 
 fn theme_picker(lines: &[String]) -> Option<Reply> {
@@ -218,6 +271,41 @@ mod tests {
             panic!()
         };
         s
+    }
+
+    #[test]
+    fn codex_welcome_keeps_warnings_and_unknown_output() {
+        let mut lines = [
+            ">_ OpenAI Codex (v0.177.4)",
+            "  /example",
+            "⣾",
+            "⣿",
+            "⣤",
+            "⣿",
+            "⣾",
+            "› draft",
+            "1 warning",
+        ];
+        let mut doc = render(&lines);
+        prompt("codex", &mut doc);
+        assert_eq!(
+            doc.blocks
+                .iter()
+                .map(|b| b.text.as_str())
+                .collect::<Vec<_>>(),
+            [
+                "OpenAI Codex (v0.177.4)",
+                "/example",
+                "Original prompt",
+                "› draft",
+                "1 warning"
+            ]
+        );
+        lines[4] = "Check changes";
+        let mut unknown = render(&lines);
+        let before = unknown.blocks.clone();
+        prompt("codex", &mut unknown);
+        assert_eq!(unknown.blocks, before);
     }
 
     #[test]

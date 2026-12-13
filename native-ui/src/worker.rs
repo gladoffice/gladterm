@@ -1,5 +1,9 @@
-//! Trusted Python extensions share the GTK wire format. One outstanding request,
-//! one IO thread per enabled Reader. Python stdout is never a protocol stream.
+//! One thread per enabled Reader. Only external plugins use IPC.
+#[path = "lens.rs"]
+mod lens;
+#[path = "lua.rs"]
+mod lua;
+
 use crate::rules;
 use async_channel::Receiver;
 use serde::{Deserialize, Serialize};
@@ -7,12 +11,16 @@ use std::{
     io::{self, Read, Write},
     net::Shutdown,
     os::{
-        fd::AsRawFd,
+        fd::{AsRawFd, OwnedFd},
         unix::{net::UnixStream, process::CommandExt},
     },
     path::Path,
     process::{self, Child, Command, Stdio},
-    sync::mpsc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -39,15 +47,18 @@ enum Request {
     Draft { text: String },
 }
 
-fn decode(request: &Request, bytes: &[u8]) -> Result<Reply, String> {
+fn decode(bytes: &[u8]) -> Response {
     let (error, result): (Option<String>, Option<Reply>) =
         serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
     if let Some(error) = error {
         return Err(error);
     }
-    let result = result.ok_or("Empty plugin result")?;
-    match (request, &result) {
-        (Request::Screen { .. }, Reply::Screen { blocks, .. }) => {
+    result.ok_or_else(|| "Empty plugin result".to_owned())
+}
+
+fn validate(screen: bool, result: &Reply) -> Result<(), String> {
+    match (screen, result) {
+        (true, Reply::Screen { blocks, .. }) => {
             if blocks.len() > 200 {
                 return Err("Plugin returned more than 200 paragraphs".into());
             }
@@ -83,11 +94,10 @@ fn decode(request: &Request, bytes: &[u8]) -> Result<Reply, String> {
                 }
             }
         }
-        (Request::Draft { .. }, Reply::Draft { text })
-            if !text.contains('\0') && text.len() <= 65536 => {}
+        (false, Reply::Draft { text }) if !text.contains('\0') && text.len() <= 65536 => {}
         _ => return Err("Invalid plugin result for this request".into()),
     }
-    Ok(result)
+    Ok(())
 }
 
 struct ChildGroup(Child);
@@ -102,68 +112,147 @@ impl Drop for ChildGroup {
     }
 }
 
+fn python(plugin: &str) -> io::Result<(UnixStream, ChildGroup)> {
+    let (channel, peer) = UnixStream::pair()?;
+    let fd = peer.as_raw_fd();
+    let mut cmd = Command::new("/usr/bin/python3");
+    cmd.args(["-I", "-B"])
+        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui/worker.py"))
+        .arg(plugin)
+        .arg(fd.to_string())
+        .arg(process::id().to_string())
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(0);
+    // SAFETY: fcntl is async-signal-safe. Inherit just the worker socket,
+    // in this child only, without exposing it to concurrent spawns.
+    unsafe {
+        cmd.pre_exec(move || {
+            if libc::fcntl(fd, libc::F_SETFD, 0) == -1 {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    let child = ChildGroup(cmd.spawn()?);
+    drop(peer);
+    Ok((channel, child))
+}
+
+// A trusted standalone program reads requests from stdin and writes replies
+// to stdout. Use the same cancellation, validation and timeout as Python.
+fn executable(path: &str) -> io::Result<(UnixStream, ChildGroup)> {
+    let (channel, peer) = UnixStream::pair()?;
+    let mut cmd = Command::new(path);
+    cmd.stdin(OwnedFd::from(peer.try_clone()?))
+        .stdout(OwnedFd::from(peer))
+        .stderr(Stdio::null())
+        .process_group(0);
+    #[cfg(target_os = "linux")]
+    {
+        let parent = process::id();
+        // SAFETY: the child performs only the Linux prctl and getppid syscalls
+        // before exec. Detect a parent exit that raced installation.
+        unsafe {
+            cmd.pre_exec(move || {
+                if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) < 0 {
+                    return Err(io::Error::last_os_error());
+                }
+                if libc::getppid() as u32 != parent {
+                    return Err(io::Error::from_raw_os_error(libc::ESRCH));
+                }
+                Ok(())
+            });
+        }
+    }
+    Ok((channel, ChildGroup(cmd.spawn()?)))
+}
+
 pub struct Worker {
     send: mpsc::SyncSender<Request>,
-    socket: UnixStream,
+    socket: Option<UnixStream>,
+    stopped: Arc<AtomicBool>,
 }
 
 type Response = Result<Reply, String>;
 
 impl Worker {
     pub fn start(plugin: &str, paths: Vec<String>) -> io::Result<(Self, Receiver<Response>)> {
-        let (mut channel, peer) = UnixStream::pair()?;
-        let socket = channel.try_clone()?;
-        let fd = peer.as_raw_fd();
-        let mut cmd = Command::new("/usr/bin/python3");
-        cmd.args(["-I", "-B"])
-            .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui/worker.py"))
-            .arg(plugin)
-            .arg(fd.to_string())
-            .arg(process::id().to_string())
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .process_group(0);
-        // SAFETY: fcntl is async-signal-safe. Inherit just the worker socket,
-        // in this child only, without exposing it to concurrent spawns.
-        unsafe {
-            cmd.pre_exec(move || {
-                if libc::fcntl(fd, libc::F_SETFD, 0) == -1 {
-                    return Err(io::Error::last_os_error());
-                }
-                Ok(())
-            });
-        }
-        let child = ChildGroup(cmd.spawn()?);
-        drop(peer);
+        let mut external = match plugin {
+            "builtin" => None,
+            p if p.ends_with(".lua") => None,
+            p if p.ends_with(".py") => Some(python(p)?),
+            p if Path::new(p).is_absolute() => Some(executable(p)?),
+            _ => {
+                return Err(io::Error::other(
+                    "Choose a Lua or Python script, or an absolute executable path",
+                ));
+            }
+        };
+        let socket = external
+            .as_ref()
+            .map(|(channel, _)| channel.try_clone())
+            .transpose()?;
+        let stopped = Arc::new(AtomicBool::new(false));
+        let cancelled = stopped.clone();
+        let plugin = plugin.to_owned();
         let (send, requests) = mpsc::sync_channel(1);
         let (results, rx) = async_channel::bounded(1);
         thread::Builder::new()
             .name("loom-plugin".into())
             .spawn(move || {
-                let _guard = child;
-                let rules = match rules::load(&paths) {
-                    Ok(rules) => rules,
-                    Err(message) => {
-                        let _ = results.send_blocking(Err(message));
-                        return;
+                let run = || -> Result<(), String> {
+                    // Start parsing only after the first queued request. A
+                    // syntax error must reach the caller as the actual error,
+                    // not as a race with a disconnected request channel.
+                    let mut requests = requests.into_iter().peekable();
+                    if requests.peek().is_none() {
+                        return Ok(());
                     }
-                };
-                for (index, request) in requests.into_iter().enumerate() {
-                    let ms = if index == 0 { 1000 } else { 350 };
-                    let result = exchange(&mut channel, &request, ms).and_then(|mut reply| {
+                    let rules = rules::load(&paths)?;
+                    let script = if plugin.ends_with(".lua") {
+                        Some(
+                            lua::Plugin::load(&plugin, cancelled.clone())
+                                .map_err(|e| e.to_string())?,
+                        )
+                    } else {
+                        None
+                    };
+                    for (index, request) in requests.enumerate() {
+                        if cancelled.load(Ordering::Relaxed) {
+                            break;
+                        }
+                        let screen = matches!(&request, Request::Screen { .. });
+                        let mut reply = if let Some((channel, _)) = &mut external {
+                            exchange(channel, &request, if index == 0 { 1000 } else { 350 })?
+                        } else if let Some(script) = &script {
+                            script.project(request).map_err(|e| e.to_string())?
+                        } else {
+                            lens::project(request)
+                        };
+                        validate(screen, &reply)?;
                         if let Reply::Screen { blocks, readonly } = &mut reply {
                             rules::apply(&rules, blocks, readonly)?;
                         }
-                        Ok(reply)
-                    });
-                    let failed = result.is_err();
-                    if results.send_blocking(result).is_err() || failed {
-                        break;
+                        if results.send_blocking(Ok(reply)).is_err() {
+                            break;
+                        }
                     }
+                    Ok(())
+                };
+                if let Err(message) = run() {
+                    let _ = results.send_blocking(Err(message));
                 }
             })?;
-        Ok((Self { send, socket }, rx))
+        Ok((
+            Self {
+                send,
+                socket,
+                stopped,
+            },
+            rx,
+        ))
     }
     fn enqueue(&self, request: Request) -> Result<(), String> {
         self.send
@@ -181,7 +270,10 @@ impl Worker {
 impl Drop for Worker {
     fn drop(&mut self) {
         // Wake a blocked read immediately on F5/F6, including a hung handle().
-        let _ = self.socket.shutdown(Shutdown::Both);
+        self.stopped.store(true, Ordering::Relaxed);
+        if let Some(socket) = &self.socket {
+            let _ = socket.shutdown(Shutdown::Both);
+        }
     }
 }
 
@@ -228,15 +320,17 @@ fn exchange(stream: &mut UnixStream, request: &Request, ms: u64) -> Response {
         }
         _ => e.to_string(),
     })?;
-    decode(request, &bytes)
+    decode(&bytes)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{fs, path::PathBuf};
+    const PYTHON: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../plugins/lens.py");
+
     #[test]
     fn copy_ranges_count_scalars_and_cannot_overlap() {
-        let req = Request::Screen { lines: vec![] };
         for (pairs, accepted) in [
             ("[[1,3]]", true),
             ("[[0,4]]", false),
@@ -245,35 +339,159 @@ mod tests {
             let json = format!(
                 r#"[null,{{"blocks":[{{"style":"body","text":"中👍e","links":{pairs}}}],"readonly":false}}]"#
             );
-            assert_eq!(decode(&req, json.as_bytes()).is_ok(), accepted);
+            assert_eq!(
+                validate(true, &decode(json.as_bytes()).unwrap()).is_ok(),
+                accepted
+            );
         }
     }
 
     #[test]
     fn copy_does_not_split_a_grapheme_after_the_renderer() {
-        let request = Request::Screen { lines: vec![] };
         let json =
             r#"[null,{"blocks":[{"style":"body","text":"é","links":[[0,1]]}],"readonly":false}]"#;
-        assert!(decode(&request, json.as_bytes()).is_err());
+        assert!(validate(true, &decode(json.as_bytes()).unwrap()).is_err());
     }
 
     #[test]
     fn lens_reads_the_screen_and_transforms_the_local_draft() {
-        let plugin = concat!(env!("CARGO_MANIFEST_DIR"), "/../plugins/lens.py");
-        let (worker, rx) = Worker::start(plugin, vec![]).unwrap();
-        worker
-            .screen(vec!["中 https://example.org".into()])
-            .unwrap();
-        let Reply::Screen { blocks, .. } = rx.recv_blocking().unwrap().unwrap() else {
-            panic!()
-        };
-        assert_eq!(blocks[0].links, [(2, 21)]);
-        worker.draft("/upper coding".into()).unwrap();
-        assert_eq!(
-            rx.recv_blocking().unwrap().unwrap(),
-            Reply::Draft {
-                text: "CODING".into()
+        for plugin in [
+            "builtin",
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../plugins/lens.lua"),
+            PYTHON,
+        ] {
+            let (worker, rx) = Worker::start(plugin, vec![]).unwrap();
+            worker
+                .screen(vec!["中 https://example.org".into()])
+                .unwrap();
+            let Reply::Screen { blocks, .. } = rx.recv_blocking().unwrap().unwrap() else {
+                panic!()
+            };
+            assert_eq!(blocks[0].links, [(2, 21)]);
+            worker.draft("/upper coding".into()).unwrap();
+            assert_eq!(
+                rx.recv_blocking().unwrap().unwrap(),
+                Reply::Draft {
+                    text: "CODING".into()
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn native_projection_matches_python_for_links_theme_and_text() {
+        let project = |name| {
+            let (worker, rx) = Worker::start(name, vec![]).unwrap();
+            let mut replies = vec![];
+            for lines in [
+                vec![
+                    " # title",
+                    "## label",
+                    "# 🙂 https://a.b/中. http://x.y! 'https://x.y'",
+                    "http protocol http://x foohttps://example.org.,<https://另一个> https://",
+                    "$ input",
+                    "- old",
+                    "+ new",
+                    ">>> code",
+                    " ",
+                    "body",
+                ],
+                vec![
+                    "Welcome to Claude Code",
+                    "Choose the text style",
+                    "❯ Dark mode",
+                    "Light mode",
+                    "1 + code",
+                    "2 - removed",
+                ],
+                vec![
+                    "Welcome to Claude Code",
+                    "Choose the text style",
+                    "still plain",
+                ],
+            ] {
+                worker
+                    .screen(lines.into_iter().map(str::to_owned).collect())
+                    .unwrap();
+                replies.push(rx.recv_blocking().unwrap().unwrap());
             }
-        );
+            worker.draft("/upper straße 你好".into()).unwrap();
+            replies.push(rx.recv_blocking().unwrap().unwrap());
+            replies
+        };
+        assert_eq!(project("builtin"), project(PYTHON));
+    }
+
+    fn filename(name: &str) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("target/{name}-{}.lua", process::id()))
+    }
+
+    #[test]
+    fn lua_stops_at_instruction_and_memory_limits_and_can_reload() {
+        let path = filename("limits");
+        for (src, error) in [
+            ("this is not Lua", "syntax error"),
+            ("while true do end", "execution limit"),
+            ("function handle() while true do end end", "execution limit"),
+            (
+                "function handle() error('script failure') end",
+                "script failure",
+            ),
+            (
+                "function handle() return {text=string.rep('x', 16000000)} end",
+                "memory",
+            ),
+            ("function handle() return {text='ok'} end", ""),
+        ] {
+            fs::write(&path, src).unwrap();
+            let (worker, rx) = Worker::start(path.to_str().unwrap(), vec![]).unwrap();
+            worker.draft("before".to_owned()).unwrap();
+            let response = rx.recv_blocking().unwrap();
+            if error.is_empty() {
+                assert_eq!(
+                    response.unwrap(),
+                    Reply::Draft {
+                        text: "ok".to_owned()
+                    }
+                );
+            } else {
+                let reason = response.unwrap_err();
+                assert!(reason.contains(error), "{reason}");
+                assert!(rx.recv_blocking().is_err());
+            }
+        }
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn lua_persistent_state_close_and_reopen_use_separate_vms() {
+        let path = filename("reload");
+        fs::write(&path, r#"
+            assert(not (pcall or xpcall or coroutine or io or require or load or dofile or os or debug or setmetatable))
+            local n = 0
+            function handle(event)
+                n = n + 1
+                if event.text == "loop" then while true do end end
+                return {text = tostring(n) .. event.text}
+            end
+        "#).unwrap();
+        for _ in 0..2 {
+            let (worker, rx) = Worker::start(path.to_str().unwrap(), vec![]).unwrap();
+            for i in [1, 2] {
+                worker.draft("字".to_owned()).unwrap();
+                assert_eq!(
+                    rx.recv_blocking().unwrap().unwrap(),
+                    Reply::Draft {
+                        text: format!("{i}字")
+                    }
+                );
+            }
+            worker.draft("loop".to_owned()).unwrap();
+            drop(worker);
+            while let Ok(response) = rx.recv_blocking() {
+                assert!(response.is_err());
+            }
+        }
+        fs::remove_file(path).unwrap();
     }
 }

@@ -616,11 +616,11 @@ impl Render for Client {
 }
 
 fn main() -> Result<()> {
-    let usage = "Usage: loom-ui SOCKET ID [--plugin plugins/lens.py] [--rich] [--observe] [--rules FILE]...";
+    let usage = "Usage: loom-ui SOCKET ID [--plugin FILE] [--rich] [--observe] [--rules FILE]...";
     let mut args = std::env::args().skip(1);
     let path = args.next().context(usage)?;
     let id = args.next().context(usage)?.parse::<u64>().context(usage)?;
-    let mut plugin = concat!(env!("CARGO_MANIFEST_DIR"), "/../plugins/lens.py").to_owned();
+    let mut plugin = "builtin".to_owned();
     let mut rich = false;
     let mut observe = false;
     let mut rules = Vec::new();

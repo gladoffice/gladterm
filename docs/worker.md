@@ -1,6 +1,107 @@
 # 写一个可热重载的插件
 
-[默认的 Lens](../plugins/lens.py) 和其他本机脚本走同一个接口。目前一个 Reader 加载一个可信脚本。GPUI 还可[叠加多份 JSON 规则](extensions.md)。服务只认识 PTY，不知道 Claude、Diff 或链接。只有用户明确打开 Reader 或传入 `--rich` 才会启动插件进程。
+GPUI 在打开 Reader 时，默认使用 [Rust Lens](../native-ui/src/lens.rs)。它会识别标题、链接、Diff 和已测试的 Claude Code 主题选择页，也提供本地 `/upper` 变换。可以用 `--plugin` 换成自己的 Lua 脚本或预编译的 Rust 程序。三种方式都能[叠加 JSON 规则](extensions.md)。一次只选择一个投影实现。原始网格没有插件工作线程。
+
+## 先试一个 Lua 插件
+
+先启动 `./loom serve`。在仓库根执行以下命令。
+
+```sh
+./loom open --ui gpui --plugin "$PWD/plugins/lens.lua" -- bash --noprofile --norc -i
+```
+
+在新窗口输入 `cat tests/guide.txt` 后按 F6。启用 X11 外部输入法时依照页脚提示完成切换。在链接后点击 Copy，检查剪贴板里的网址。在草稿里输入 `/upper hello` 并点击 Transform。预期草稿变为 `HELLO`，终端没有新增输入。改动 [lens.lua](../plugins/lens.lua) 的标题样式后，按 F5 重载。示例只处理每段的首个 HTTPS 链接，演示中使用空格分隔网址。Lua 自带的 upper 只适合这里的英文示例。回到完整的内置版本时，重新连接并省略 `--plugin`。
+
+自定义脚本必须定义 `handle(event)`。下例给每个非空标题加上复制按钮，其余段落保持原样。
+
+```lua
+function handle(event)
+    if event.kind == "draft" then return {text = event.text} end
+    local blocks = {}
+    for _, text in ipairs(event.lines) do
+        if text:sub(1, 2) == "# " and #text > 2 then
+            local title = text:sub(3)
+            blocks[#blocks + 1] = {
+                text = title, style = "title",
+                links = {{0, utf8.len(title)}}
+            }
+        elseif text ~= "" then
+            blocks[#blocks + 1] = {text = text, style = "body"}
+        end
+    end
+    return {blocks = blocks, readonly = false}
+end
+```
+
+## 用 Rust 编写独立插件
+
+[示例程序](../native-ui/examples/rust_lens.rs)只使用标准库和 serde_json。它可以独立编译，示例放在客户端的 examples 下方便直接试用。启动服务后在控制端执行以下命令。
+
+```sh
+./native-ui/build.sh --example rust_lens
+./loom open --plugin "$PWD/native-ui/target/release/examples/rust_lens" -- bash --noprofile --norc -i
+```
+
+与上面相同，运行 `cat tests/guide.txt` 后用 F6 进入 Reader。改 Rust 代码后先重新编译再按 F5。路径指向可执行程序，`.lua` 和 `.py` 后缀留给脚本。宿主不会编译 `.rs` 源文件，也不加载第三方动态库。
+
+进程从标准输入逐行读取 UTF-8 JSON 请求，按顺序向标准输出写一行 JSON 并刷新。请求体见下表。回复用两元素数组打包，成功时为 `[null,{"blocks":[{"text":"Hello","style":"title"}],"readonly":false}]` 或 `[null,{"text":"HELLO"}]`，出错时为 `["说明如何修正",null]`。标准输出专用于协议，标准错误丢弃。每方向每条消息含换行最多 1 MiB，一次只有一个请求在途。首次交换超时 1 秒，此后 350 毫秒，计时不包括创建进程和读取规则。重载、关闭或切到别的标签会结束这次实例，回到 Reader 会重新启动。需要跨标签切换保留的信息不能只放在插件内存中。
+
+**只执行信任的程序。** 宿主用独立进程组回收插件。独立运行可隔离普通崩溃，插件仍继承控制端用户权限和环境，能自行读文件、联网、派生进程。可信的应用适配器可以结合程序正式提供的事件源生成段落和只读状态。宿主提供的是现成编辑器和段落组件，尚无任意控件注册、应用内部输入状态同步或代为批准操作的接口。
+
+## 事件与返回值
+
+下表用 JSON 表示数据形状。Lua 传递 table，列表从下标 1 开始。Copy 区间从 0 开始。内置 Rust 通过线程通道移动请求，内置实现直接复用字符串。Lua 只在自己的工作线程里创建虚拟机并转换数据。两者都不需要解释器子进程，也不在每次请求时编码 JSON。
+
+| 输入事件 | 宿主期待的返回值 |
+|---|---|
+| `{"kind":"screen","lines":["…"]}` | `{"blocks":[…],"readonly":true}`，每块是一个段落。只读时隐藏草稿区。即使为 false，宿主仍会检查当前历史偏移、程序是否退出和 bracketed paste 模式 |
+| `{"kind":"draft","text":"…"}` | `{"text":"…"}`。只有点 Transform 才给插件草稿。变换期间用户新编辑的内容优先 |
+
+屏幕输入是 VT 解析之后的可见文本，按软换行拼接，可能从历史或逻辑行中部开始。刷新允许合并。没有输出流的逐字保证，也没有对外部工具的执行授权。第一次载入和历史滚动都可能收到相同文字。不要在屏幕匹配时触发副作用。
+
+段落样式可选 `body title label code accent added removed`。可选的 `links` 表示为该文本区间插入 Copy 按钮，不会导航。每对为按 Unicode 码点计的左闭右开区间，必须递增且不重叠。它指向该段落的显示文本，无法反算 PTY 坐标。不要把它当 UTF-8 字节、UTF-16 单元或终端列。URL 识别属于默认插件，可能只复制到视口边界，未使用 OSC 8 隐含地址。
+
+每次最多 200 段、65,536 码点、64 个按钮。[GPUI Worker](../native-ui/src/worker.rs) 校验结果后才叠加规则。远程终端的屏幕文本同样是外部输入。不要根据文字匹配自动授权、发送命令或者执行外部代码。需要独立的工具调用状态和编辑器状态时，参见[应用适配的已验证范围](agents.md)。
+
+## Lua 运行边界
+
+[脚本宿主](../native-ui/src/lua.rs) 使用 mlua 0.12.3 和 Lua 5.4。运行环境只提供 assert、error、ipairs、next、pairs、select、tonumber、tostring、type、math、utf8 和经过裁剪的 string、table。string.find 总是按字面值查找，位置按字节，不能直接用作 Copy 的码点索引。没有 string.match、gmatch、gsub、dump、table.move、文件访问、系统调用、加载其他模块、协程、可设置的元表或 pcall 与 xpcall。若脚本保留跨帧状态，F5 会重新创建状态。该运行环境只适用于 Reader 插件，服务端启动脚本有自己的作用范围。
+
+脚本源文件上限为 256 KiB，Lua 虚拟机堆上限为 8 MiB。初始化和每次调用分别有约 200 万条虚拟机指令与 100 ms 的预算。每 1,000 条指令检查一次，并检查停用请求。脚本出错或耗尽预算会结束该次插件实例。Lua 状态销毁后归还其持有的内存，分配器可能保留空闲页。**只运行受信任的本地脚本。** 指令钩子不能在读取文件、编译、C 函数内部立即打断运行。宿主自己的 Rust 对象和运行时库也不计入 Lua 堆限额。进程内插件没有操作系统级故障隔离。
+
+## 内置 Rust、Lua、独立 Rust 与 Python 同负载测量
+
+[实验程序](../native-ui/examples/rule_cost.rs)对实际的 GPUI Worker 发送相同的 40 行、每行 100 个码点的文本。每行含中文，每 8 行有一个 HTTPS 地址。四种实现都会校验 5 个链接的文字与位置，核对各档规则的整份结果，并执行一次 `/upper` 草稿变换。这里只要求在该输入上输出相同，Lua 和独立 Rust 示例的识别范围比完整 Lens 小。复现命令在仓库根执行，按本机可用逻辑核调整绑定。
+
+```sh
+./native-ui/build.sh --example rule_cost --example rust_lens
+ext="$PWD/native-ui/target/release/examples/rust_lens"
+for p in builtin plugins/lens.lua "$ext" plugins/lens.py plugins/lens.py "$ext" plugins/lens.lua builtin
+do
+    taskset -c 12,13 native-ui/target/release/examples/rule_cost "$p" urls
+done
+```
+
+每行单独启动一次基准进程，按执行顺序列出。首帧从启动 Worker 算起。热请求含输入拷贝、跨线程排队、投影、返回校验和规则计算，独立 Rust 和 Python 还计入 JSON 编解码与进程间通信。每档预热 40 次，取 300 次热请求升序第 151、286 个值作为 p50 和 p95 估算。PSS 是第一档结束后宿主相对开始的增量与插件子进程总量。下表 0 规则取首档，64 条规则中 40 条命中，每条多一个 Copy。
+
+| 路径 | 首帧 ms | 0 规则热 p50 / p95 µs | 64 规则热 p50 / p95 µs | PSS 宿主增量 / 子进程 KiB |
+|---|---:|---:|---:|---:|
+| 内置 Rust | 0.167 | 21.3 / 24.5 | 208.4 / 219.3 | 301 / 0 |
+| Lua | 0.440 | 86.7 / 103.7 | 278.8 / 321.6 | 624 / 0 |
+| 独立 Rust | 1.011 | 109.5 / 120.9 | 303.9 / 322.1 | 197 / 705 |
+| Python | 29.579 | 161.6 / 190.7 | 471.6 / 492.6 | 224 / 9,821 |
+| Python | 42.850 | 232.4 / 251.3 | 605.6 / 627.8 | 200 / 9,828 |
+| 独立 Rust | 1.586 | 190.3 / 202.5 | 557.4 / 573.2 | 221 / 685 |
+| Lua | 0.627 | 153.0 / 174.8 | 554.6 / 617.9 | 637 / 0 |
+| 内置 Rust | 0.212 | 35.8 / 43.1 | 409.4 / 469.0 | 149 / 0 |
+
+**实测限制**　Ubuntu x86-64，i7-12700H，release 编译。未锁频，主机有其他操作，64 条规则单独计算的 p50 从 186.8 到 345.7 µs。主机调度、频率、共享页的影响不可忽略。实验没有 PTY、GUI、排版或 GPU，不能推算最终键入延迟。内存口径也不代表每开一个标签都会新增同样的量。首次试验用正则匹配地址，Rust 首帧为 0.686–1.505 ms、PSS 增量 944–981 KiB。改为直接扫描后两者都降低，但不能将全部时间差归因于这一项修改。
+
+**决定**　固定的默认投影使用 Rust。一般用户脚本先用 Lua，单纯改颜色或添加按钮先用 JSON 规则。该负载下，零规则时嵌入式 Lua 两轮都比独立 Rust 快，进程边界、数据转换和实现差异都影响结果。64 条规则时，匹配已占去较多时间，第二轮两个实现的中位数接近。需要文件访问、原生库或进程隔离时选择独立 Rust。对复杂分析先用真实数据衡量节约的计算时间能否覆盖通信成本。避免对每行、每个字符或每个后台 PTY 分别跨进程请求。Python 适配器保留给明确选择它们的用户和实验。
+
+## Python 对照路径
+
+GPUI 显式选择 `.py` 文件时才启动 Python 插件进程。GTK 对照客户端继续使用 Python。原始 [Python Lens](../plugins/lens.py) 和 [Codex](../plugins/turns.py)、[Claude](../plugins/claude.py) 读事件的实验脚本可以在这个路径复现。后两项依赖本机事件文件，Lua 受限插件只能读取宿主给它的事件。
 
 将下例保存为自己的 `headings.py`，运行 `./loom open --plugin "$PWD/headings.py" -- bash --noprofile --norc -i`，在新窗口输入 `cat tests/guide.txt` 后按 F6。点标题后的 Copy 可以复制标题。编辑脚本修改样式后，按 F5 重载。Transform 只改本地草稿。
 
@@ -19,18 +120,7 @@ def handle(event):
     return {"blocks": blocks, "readonly": False}
 ```
 
-| 输入事件 | 宿主期待的返回值 |
-|---|---|
-| `{"kind":"screen","lines":["…"]}` | `{"blocks":[…],"readonly":true}`，每块是一个段落。只读时隐藏草稿区。即使为 false，宿主仍会检查当前历史偏移、程序是否退出和 bracketed paste 模式 |
-| `{"kind":"draft","text":"…"}` | `{"text":"…"}`。只有点 Transform 才给插件草稿。变换期间用户新编辑的内容优先 |
-
-屏幕输入是 VT 解析之后的可见文本，按软换行拼接，可能从历史或逻辑行中部开始。刷新允许合并。没有输出流的逐字保证，也没有对外部工具的执行授权。第一次载入和历史滚动都可能收到相同文字。不要在屏幕匹配时触发副作用。
-
-段落样式可选 `body title label code accent added removed`。可选的 `links` 表示为该文本区间插入 Copy 按钮，不会导航。每对为按 Unicode 码点计的左闭右开区间，必须递增且不重叠。它指向该段落的显示文本，无法反算 PTY 坐标。不要把它当 UTF-8 字节、UTF-16 单元或终端列。URL 识别属于默认插件，可能只复制到视口边界，未使用 OSC 8 隐含地址。
-
-当前每次最多 200 段、65,536 码点、64 个按钮。[Document](../ui/document.py) 在改动可见缓冲前校验数据。普通段落按行替换，锚点变化重建缓冲，停用释放旧文档和子进程。超出预算或插件错误会切回原始视图并提示原因。过载时优先退回只读短摘要或缩小匹配范围。
-
-## 可信本地扩展的进程边界
+## GTK 对照客户端中的 Python 进程边界
 
 [Worker](../ui/worker.py) 在 Linux 上用 GLib 默认主循环调度。只加载自己审过的 Python 文件。**插件继承用户权限和环境，能访问文件、网络和终端内容。** 单独解释器、`-I`、进程组和资源限制只减小误操作或故障的影响。不要让仓库、终端输出或远程会话决定要执行的代码路径。
 

@@ -100,10 +100,9 @@ class Flow(unittest.TestCase):
         return "\n".join("".join(r[1] for r in row) for row in self.frame()["lines"])
 
     @contextmanager
-    def window(self, *args):
-        app = sp.Popen(
-            [*CLI, "attach", "--ui", "gpui", "--plugin", PLUGIN, *args, str(self.sid)]
-        )
+    def window(self, *args, plugin=None):
+        options = ["--plugin", plugin] if plugin else []
+        app = sp.Popen([*CLI, "attach", "--ui", "gpui", *options, *args, str(self.sid)])
         try:
             win = x("search", "--sync", "--onlyvisible", "--pid", app.pid).splitlines()[
                 0
@@ -135,8 +134,23 @@ class Flow(unittest.TestCase):
         return fd
 
     def test_inline_copy_transform_and_paste_into_same_shell(self):
+        self.copy_transform_and_paste(None)
+
+    def test_lua_reader_and_local_draft(self):
+        self.copy_transform_and_paste(ROOT / "plugins/lens.lua")
+
+    @unittest.skipUnless(
+        (ROOT / "native-ui/target/release/examples/rust_lens").exists(),
+        "build --example rust_lens",
+    )
+    def test_rust_process_reader_and_local_draft(self):
+        self.copy_transform_and_paste(
+            ROOT / "native-ui/target/release/examples/rust_lens"
+        )
+
+    def copy_transform_and_paste(self, plugin):
         self.shell()
-        with self.window():
+        with self.window(plugin=plugin):
             before = self.frame()
             x("key", "F6")
             wait("Reader editor", editable)
@@ -178,7 +192,7 @@ class Flow(unittest.TestCase):
             x("type", "echo $((6*7))")
             x("key", "Return")
             wait("shell still interactive", lambda: "\n42\n" in self.raw())
-        with self.window():
+        with self.window(plugin=plugin):
             x("type", "echo $((7*7))")
             x("key", "Return")
             wait("reattach", lambda: "\n49\n" in self.raw())
@@ -266,7 +280,7 @@ class Flow(unittest.TestCase):
 
     def test_recover_local_draft_after_exit_and_plugin_failure(self):
         self.shell()
-        with self.window():
+        with self.window(plugin=PLUGIN):
             x("key", "F6")
             wait("editor", editable)
             x("type", "recover my draft")
@@ -304,7 +318,7 @@ class Flow(unittest.TestCase):
 
     def test_reloading_a_broken_plugin_suspends_input(self):
         self.shell()
-        with self.window():
+        with self.window(plugin=PLUGIN):
             for source in [
                 "raise RuntimeError('broken')",
                 "import os; os._exit(5)",
@@ -325,6 +339,33 @@ class Flow(unittest.TestCase):
                 wait("raw input resumes", lambda: "\n16\n" in self.raw())
                 x("key", "ctrl+l")
                 wait("screen cleared", lambda: "\n16\n" not in self.raw())
+
+    def test_lua_loop_releases_the_reader_and_never_takes_over_input(self):
+        self.shell()
+        script = Path.home() / "projection.lua"
+        shutil.copy(ROOT / "plugins/lens.lua", script)
+        with self.window(plugin=script):
+            x("key", "F6")
+            wait("editable Lua projection", editable)
+            x("type", "keep this")
+            script.write_text("function handle(event) while true do end end")
+            x("key", "F5")
+            wait("suspended after Lua loop", lambda: not reader())
+            x("type", "ignored")
+            sleep(0.2)
+            self.assertNotIn("ignored", self.raw())
+            shutil.copy(ROOT / "plugins/lens.lua", script)
+            x("key", "F6")
+            wait("corrected plugin", editable)
+            x("key", "ctrl+a", "ctrl+c")
+            self.assertEqual(
+                sp.check_output(["xclip", "-selection", "clipboard", "-o"], timeout=4),
+                b"keep this",
+            )
+            x("key", "F6")
+            x("type", "echo $((7*9))")
+            x("key", "Return")
+            wait("working original shell", lambda: "\n63\n" in self.raw())
 
     def test_changed_prompt_never_receives_the_following_enter(self):
         trigger = self.output_trigger()

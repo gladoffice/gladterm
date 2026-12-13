@@ -17,24 +17,63 @@ fn summary(samples: &mut [u128]) -> String {
     )
 }
 
+fn pss(pid: &str) -> i64 {
+    let stats = fs::read_to_string(format!("/proc/{pid}/smaps_rollup")).unwrap();
+    stats
+        .lines()
+        .find(|line| line.starts_with("Pss:"))
+        .unwrap()
+        .split_whitespace()
+        .nth(1)
+        .unwrap()
+        .parse()
+        .unwrap()
+}
+
+fn memory(before: i64) {
+    // The benchmark runs in a fresh process. Include children separately.
+    let pid = std::process::id();
+    let children = fs::read_to_string(format!("/proc/self/task/{pid}/children")).unwrap();
+    let child: i64 = children.split_whitespace().map(pss).sum();
+    println!(
+        "PSS after warmup: host delta {} KiB, child {child} KiB",
+        pss("self") - before
+    );
+}
+
 fn main() {
     let path = format!(
         "{}/target/rules-{}.json",
         env!("CARGO_MANIFEST_DIR"),
         std::process::id()
     );
-    let plugin = concat!(env!("CARGO_MANIFEST_DIR"), "/../plugins/lens.py");
+    let plugin = std::env::args().nth(1).unwrap_or_else(|| "builtin".into());
+    println!("Plugin {plugin}");
+    let include_urls = std::env::args().nth(2).as_deref() == Some("urls");
     let lines: Vec<String> = (0..40)
-        .map(|i| format!("中文 [{i:02}] {}", "x".repeat(92)))
+        .map(|i| {
+            let suffix = if include_urls && i % 8 == 0 {
+                "https://example.org/"
+            } else {
+                ""
+            };
+            format!("中文 [{i:02}] {}{suffix}", "x".repeat(92 - suffix.len()))
+        })
         .collect();
     let blank: Vec<_> = lines
         .iter()
         .map(|text| Block {
             style: "body".into(),
             text: text.clone(),
-            links: vec![],
+            links: if text.ends_with("https://example.org/") {
+                vec![(80, 100)]
+            } else {
+                vec![]
+            },
         })
         .collect();
+    let before = pss("self");
+    let mut first = true;
     for n in [0, 1, 4, 16, 64, 16, 4, 1, 0] {
         let config: Vec<_> = (0..n)
             .map(|i| json!({"find":format!("[{i:02}]"),"copy":true,"style":"accent"}))
@@ -43,7 +82,7 @@ fn main() {
         let paths = if n > 0 { vec![path.clone()] } else { vec![] };
         let rules = rules::load(&paths).unwrap();
         let start = Instant::now();
-        let (worker, rx) = Worker::start(plugin, paths).unwrap();
+        let (worker, rx) = Worker::start(&plugin, paths).unwrap();
         let project = || {
             worker.screen(lines.clone()).unwrap();
             let Reply::Screen {
@@ -59,7 +98,7 @@ fn main() {
         let cold = start.elapsed().as_micros();
         assert_eq!(
             expected.iter().map(|b| b.links.len()).sum::<usize>(),
-            n.min(40)
+            n.min(40) + if include_urls { 5 } else { 0 }
         );
         worker.draft("/upper ok".into()).unwrap();
         assert_eq!(
@@ -82,6 +121,10 @@ fn main() {
                 rpc.push(whole);
                 local.push(cpu);
             }
+        }
+        if first {
+            memory(before);
+            first = false;
         }
         println!(
             "{n} rules, cold {cold} us, rules {} us, worker {} us",

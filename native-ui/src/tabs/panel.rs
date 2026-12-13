@@ -30,7 +30,9 @@ impl Tabs {
     }
 
     pub(super) fn should_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let active = &self.pages[self.current].1;
+        let Some((_, active)) = self.pages.get(self.current) else {
+            return true;
+        };
         if active.read(cx).composing(cx) {
             active.update(cx, |page, cx| page.status(crate::COMPOSING, cx));
             return false;
@@ -62,34 +64,39 @@ impl Tabs {
         cx.spawn_in(window, async move |this, cx| {
             let result = job.await;
             let _ = this.update_in(cx, |this, w, cx| {
-                let current = this.pages[this.current].0;
                 let panel = match result {
-                    Ok(list) => {
-                        let Some(selected) = list
-                            .entries
-                            .iter()
-                            .position(|s| s.id == current && s.controlled)
-                        else {
-                            return this.present(
-                                Panel::Error("The current session is no longer connected.".into()),
-                                w,
-                                cx,
-                            );
-                        };
-                        let scroll = ScrollHandle::new();
-                        scroll.scroll_to_item(selected);
-                        Panel::Sessions {
-                            list,
-                            selected,
-                            scroll,
-                        }
-                    }
+                    Ok(list) => this.session_panel(list),
                     Err(e) => Panel::Error(e.to_string()),
                 };
                 this.present(panel, w, cx);
             });
         })
         .detach();
+    }
+
+    fn session_panel(&self, list: wire::SessionList) -> Panel {
+        let selected = if let Some((current, _)) = self.pages.get(self.current) {
+            let Some(i) = list
+                .entries
+                .iter()
+                .position(|s| s.id == *current && s.controlled)
+            else {
+                return Panel::Error("The current session is no longer connected.".into());
+            };
+            i
+        } else {
+            list.entries
+                .iter()
+                .position(|s| !s.controlled && s.exit.is_none())
+                .unwrap_or(0)
+        };
+        let scroll = ScrollHandle::new();
+        scroll.scroll_to_item(selected);
+        Panel::Sessions {
+            list,
+            selected,
+            scroll,
+        }
     }
 
     fn choose(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
@@ -110,10 +117,23 @@ impl Tabs {
 
     fn panel_key(&mut self, key: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         cx.stop_propagation();
-        if key.keystroke.modifiers != gpui::Modifiers::default() || !window.is_window_active() {
+        if !window.is_window_active() {
             return;
         }
+        let modifiers = key.keystroke.modifiers;
         let key = key.keystroke.key.as_str();
+        if key == "t"
+            && modifiers.control
+            && modifiers.shift
+            && !modifiers.alt
+            && !modifiers.platform
+            && matches!(self.panel, Some(Panel::Sessions { .. }))
+        {
+            return self.open(None, window, cx);
+        }
+        if modifiers != gpui::Modifiers::default() {
+            return;
+        }
         if key == "escape" && !matches!(self.panel, Some(Panel::Busy)) {
             return self.show(window, cx);
         }
@@ -122,6 +142,7 @@ impl Tabs {
             selected,
             scroll,
         }) = &mut self.panel
+            && !list.entries.is_empty()
         {
             let last = list.entries.len() - 1;
             *selected = match key {
@@ -239,9 +260,9 @@ impl Tabs {
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(label)
         };
-        let back = |label: &'static str| {
+        let button = |label: &'static str| {
             div()
-                .id("back")
+                .id(label)
                 .cursor_pointer()
                 .rounded_md()
                 .py_1()
@@ -249,7 +270,12 @@ impl Tabs {
                 .bg(rgb(0x24364b))
                 .hover(|s| s.bg(rgb(0x304962)))
                 .child(label)
-                .on_click(cx.listener(|this, _, w, cx| this.show(w, cx)))
+        };
+        let back = |label| button(label).on_click(cx.listener(|this, _, w, cx| this.show(w, cx)));
+        let close = if self.pages.is_empty() {
+            "Close"
+        } else {
+            "Back"
         };
         let actions = || div().flex().justify_end().items_center().gap_3();
         let content = match panel {
@@ -257,8 +283,10 @@ impl Tabs {
             Panel::Error(e) => card
                 .child(heading("Could not connect"))
                 .child(e.clone())
-                .child("Check ./gladterm list before retrying.")
-                .child(actions().child(back("Back"))),
+                .child("Check the socket and start ./gladterm serve if needed.")
+                .child(actions().child(back(close)).child(
+                    button("Retry list").on_click(cx.listener(|this, _, w, cx| this.browse(w, cx))),
+                )),
             Panel::Detach | Panel::DiscardWindow(_) => {
                 let (title, message, label) = match panel {
                     Panel::DiscardWindow(count) => (
@@ -309,16 +337,33 @@ impl Tabs {
                         .flex()
                         .flex_none()
                         .items_center()
+                        .gap_3()
                         .child(heading("Sessions"))
-                        .child(back("Back")),
+                        .child(
+                            button("New shell")
+                                .text_color(rgb(0x84e6ce))
+                                .on_click(cx.listener(|this, _, w, cx| this.open(None, w, cx))),
+                        )
+                        .child(back(close)),
                 )
-                .child(self.session_rows(list, *selected, scroll, cx))
+                .when(list.entries.is_empty(), |s| {
+                    s.child("No sessions yet. Choose New shell to start one.")
+                })
+                .when(!list.entries.is_empty(), |s| {
+                    s.child(self.session_rows(list, *selected, scroll, cx))
+                })
                 .child(
                     div()
                         .flex_none()
                         .text_size(px(13.))
                         .text_color(rgb(0x9eb3ce))
-                        .child("↑ ↓   Choose        Enter   Open        Esc   Back"),
+                        .child(if list.entries.is_empty() {
+                            "Ctrl Shift T   New shell"
+                        } else if self.pages.is_empty() {
+                            "↑ ↓   Choose        Enter   Open        Ctrl Shift T   New shell"
+                        } else {
+                            "↑ ↓   Choose        Enter   Open        Esc   Back"
+                        }),
                 ),
         };
         root.child(content)

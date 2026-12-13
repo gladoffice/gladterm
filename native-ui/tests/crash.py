@@ -45,8 +45,9 @@ def shell(api):
 
 
 @contextmanager
-def window(sid, cli=CLI):
-    with sp.Popen([*cli, "attach", "--ui", "gpui", str(sid)]) as app:
+def window(sid=None, cli=CLI):
+    args = [] if sid is None else ["attach", "--ui", "gpui", str(sid)]
+    with sp.Popen([*cli, *args]) as app:
         try:
             win = x("search", "--sync", "--onlyvisible", "--pid", app.pid).splitlines()[
                 0
@@ -64,7 +65,11 @@ def exercise():
     with serve() as (daemon, original):
         sessions = [shell(original) for _ in range(2)]
         sid = sessions[0]["id"]
-        with window(sid):
+        with window() as picker, window(sid):
+            wait(
+                "session list",
+                lambda: x("getwindowname", picker) == "GladTerm · Sessions",
+            )
             x("key", "F6")
             wait("editable Reader", editable)
             x("type", "draft survives disconnect")
@@ -99,6 +104,17 @@ def exercise():
                     ["xclip", "-selection", "clipboard", "-o"], timeout=3
                 )
                 assert text == b"draft survives disconnect", text
+                # The old list still contains ID 1, now reused by a different service.
+                x("windowfocus", picker, "key", "Home", "Return")
+                wait(
+                    "stale picker refused",
+                    lambda: (
+                        x("getwindowname", picker) == "GladTerm · Connection failed"
+                    ),
+                )
+                x("type", "wrong session")
+                assert not replacement.call("list")["sessions"][0]["controlled"]
+                assert "wrong session" not in visible()
                 with window(sid):
                     x("type", "echo $((7*8))")
                     x("key", "Return")

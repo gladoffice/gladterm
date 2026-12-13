@@ -97,13 +97,28 @@ def exercise(api):
         browse()
         x("key", "Down", "Return")
         title("Session 3")
+        api.call("spawn", argv=["/usr/bin/printf", "archived"], cols=100, rows=40)
+        wait("finished PTY", lambda: sessions()[5]["exit"] is not None)
         browse()
         capture("sessions")
-        x("key", "End", "Return")
+        x("key", "Down", "Return")
         sleep(0.15)
         assert x("getwindowname", wid) == "GladTerm · Sessions"
-        x("key", "Escape")
+        x("key", "End", "Return")
+        title("Session 5")
+        wait(
+            "last screen",
+            lambda: screen().crop((20, 64, 92, 82)).getextrema()[0][1] > 160,
+        )
+        x("mousemove", 40, 72, "click", "--repeat", 2, 1, "key", "ctrl+shift+c")
+        assert (
+            sp.check_output(["xclip", "-selection", "clipboard", "-o"], timeout=4)
+            == b"archived"
+        )
+        x("key", "ctrl+shift+w")
         title("Session 3")
+        wait("released finished PTY", lambda: not sessions()[5]["controlled"])
+        api.call("close", id=5)
 
         close_window(wid)
         title("Unsaved drafts")
@@ -134,7 +149,7 @@ def exercise(api):
         assert all(s["exit"] is None for s in sessions().values())
         assert "keep draft" not in raw(2)
     print(
-        "Bash PID and state retained, 4 PTYs, stale claim rejected, hidden draft recovered and explicitly discarded."
+        "Bash PID and state retained, 4 live PTYs, finished output copied, stale claim rejected, hidden draft recovered and explicitly discarded."
     )
 
 

@@ -10,7 +10,8 @@ use std::{
     time::Duration,
 };
 
-const HELP: &str = "Usage: gladterm [--socket PATH] COMMAND
+const HELP: &str = "Usage: gladterm [--socket PATH] [COMMAND]
+  Without a command, open the GPUI session picker.
   serve [--engine alacritty|ghostty]
   list
   close ID
@@ -147,8 +148,15 @@ fn run(args: &[String]) -> Result<()> {
         [flag, path, rest @ ..] if flag == "--socket" => (absolute(path)?, rest),
         _ => (default.clone(), args),
     };
+    let root = bin
+        .ancestors()
+        .nth(2)
+        .ok_or("Run ./gladterm from the project tree.");
     let Some((action, rest)) = args.split_first() else {
-        return Err(HELP.into());
+        let err = Command::new(root?.join("native-ui/target/release/gladterm-ui"))
+            .arg(socket)
+            .exec();
+        return Err(format!("Cannot open sessions ({err}). Run ./native-ui/build.sh.").into());
     };
     match (action.as_str(), rest) {
         ("serve", []) | ("serve", [_, _]) => {
@@ -197,13 +205,7 @@ fn run(args: &[String]) -> Result<()> {
             call(&socket, json!({"op":"close","id":session_id(id)?}))?;
             Ok(())
         }
-        ("open" | "attach", _) => {
-            let root = bin
-                .ancestors()
-                .nth(2)
-                .ok_or("Run ./gladterm from the project tree.")?;
-            window(root, &socket, action == "open", rest)
-        }
+        ("open" | "attach", _) => window(root?, &socket, action == "open", rest),
         ("-h" | "--help", []) => {
             println!("{HELP}");
             Ok(())

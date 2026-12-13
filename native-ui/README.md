@@ -24,7 +24,9 @@ ln -s /usr/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0 native-ui/target/lib/libxk
 ./native-ui/build.sh
 ```
 
-另开一个终端执行以下命令。第一条打开新会话，关闭窗口后用后两条查找和重新连接会话。将末尾的 1 替换为实际编号。
+另开一个终端运行 **`./gladterm`** 打开会话列表。按回车接回选中的会话，点 New shell 或按 Ctrl+Shift+T 创建新会话。初始列表优先选中空闲且仍在运行的会话。直接关掉列表不会接管任何会话。若后台尚未启动，在另一个终端运行 `./gladterm serve` 后点 Retry list。指定服务器可用 `./gladterm --socket 路径`。
+
+也可以直接打开程序，关闭窗口后用后两条命令查找和重新连接会话。将末尾的 1 替换为实际编号。
 
 ```bash
 ./gladterm open --ui gpui -- /bin/bash --noprofile --norc -i
@@ -50,7 +52,7 @@ Ctrl+Shift+W 或 × 分离当前标签。正常关闭窗口会分离其中所有
 
 [真实 Fcitx5/Rime 测试](../research/ime/native.md)覆盖隐藏候选、鼠标点击和延迟回车。依赖输入法有序转发并在合成时消费 Esc。[GPUI 0.3.0 的 X11 接口](https://docs.rs/crate/gpui_platform_linux/0.3.0/source/src/linux/x11/client.rs#1534)没有把原始输入目标的身份交给控件。其他输入法、失焦重连和输入法服务崩溃仍需单独验证。
 
-可直接执行 `native-ui/target/release/gladterm-ui SOCKET ID [--plugin PATH] [--rich] [--observe] [--rules FILE]...`。默认使用内置 Rust。可显式选择可信的 Lua 脚本或预编译程序，详见[插件接口和性能对照](../docs/worker.md)。只有选择 .py 脚本时才运行 Python 并按编译时仓库路径定位 worker.py，移动仓库后这个对照路径需要重新构建。插件操作屏幕文本和显式提交的本地草稿，无法知道前台程序是否确实处于安全的文本编辑状态。复核粘贴前请检查实际提示内容。粘贴不会自动发送 Enter。
+可直接执行 `native-ui/target/release/gladterm-ui SOCKET [ID [--plugin PATH] [--rich] [--observe] [--rules FILE]...]`。默认使用内置 Rust。可显式选择可信的 Lua 脚本或预编译程序，详见[插件接口和性能对照](../docs/worker.md)。只有选择 .py 脚本时才运行 Python 并按编译时仓库路径定位 worker.py，移动仓库后这个对照路径需要重新构建。插件操作屏幕文本和显式提交的本地草稿，无法知道前台程序是否确实处于安全的文本编辑状态。复核粘贴前请检查实际提示内容。粘贴不会自动发送 Enter。
 
 ## 检查
 
@@ -68,13 +70,16 @@ native-ui/tests/run.sh native-ui/tests/flow.py
 native-ui/tests/run.sh native-ui/tests/crash.py
 native-ui/tests/run.sh native-ui/tests/tabs.py
 native-ui/tests/run.sh native-ui/tests/sessions.py
+native-ui/tests/run.sh native-ui/tests/launcher.py
 # 需要先按 docs/vt.md 构建带 Ghostty 的服务
 GLADTERM_ENGINE=ghostty native-ui/tests/run.sh native-ui/tests/tabs.py --scale
 ./native-ui/build.sh --example shape_cache
 native-ui/tests/run.sh -c 'import os; os.execl("native-ui/target/release/examples/shape_cache","shape_cache")'
 ```
 
-[会话与草稿](tests/sessions.py)通过窗口管理器的关闭请求分离 Bash，再接回相同 PID 并用保留的变量算出 56。另一连接抢先接管时，窗口报告冲突，错误面板的按键没进入后台。后台标签有草稿时取消关窗能复制出原文，明确丢弃后两个控制权释放，四个进程仍存活。Alacritty 和 Ghostty 各验证一次。Ghostty 的 50 标签测试还从列表末尾用 Home 回到开头，实际点击第一行后继续切换。
+[无参数启动](tests/launcher.py)在临时 HOME 里先开窗口再启动后台，点 Retry list 后从空列表创建 Shell。关窗再接回同一 PID，只执行了一次启动脚本。主动新建第二个标签后脚本才再次执行。[后台替换](tests/crash.py)在列表打开后重启测试服务，验证旧列表无法接管重用了相同编号的新会话。
+
+[会话与草稿](tests/sessions.py)通过窗口管理器的关闭请求分离 Bash，再接回相同 PID 并用保留的变量算出 56。另一连接抢先接管时，窗口报告冲突，错误面板的按键没进入后台。后台标签有草稿时取消关窗能复制出原文，明确丢弃后两个控制权释放，四个进程仍存活。Alacritty 和 Ghostty 各验证一次。另在 Alacritty 上接回已结束的第五个会话，从最后一屏双击复制出 archived。Ghostty 的 50 标签测试还从列表末尾用 Home 回到开头，实际点击第一行后继续切换。
 
 [多标签窗口](tests/tabs.py)在 Xvfb 和 Mesa 软件渲染下以 Alacritty 创建 5 个 Bash、执行 5 次启动脚本。通过鼠标和快捷键切换，复制出两个标签中不同的草稿，确认分离后 Shell 仍在。在慢启动时复现了两次首个 Bash 显示算式却没收到回车。追踪看到文字到达控制连接，第一枚回车未到。原先首帧尚未处理时只允许普通文本，现在窗口创建前或打开标签的后台任务内先接收首帧，再接受键盘输入。[输入法测试](../research/ime/native.md)另覆盖切页时的候选词归属。
 

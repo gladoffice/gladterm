@@ -681,10 +681,14 @@ impl Render for Client {
 
 fn main() -> Result<()> {
     let usage =
-        "Usage: gladterm-ui SOCKET ID [--plugin FILE] [--rich] [--observe] [--rules FILE]...";
+        "Usage: gladterm-ui SOCKET [ID [--plugin FILE] [--rich] [--observe] [--rules FILE]...]";
     let mut args = std::env::args().skip(1);
     let path = args.next().context(usage)?;
-    let id = args.next().context(usage)?.parse::<u64>().context(usage)?;
+    let id = args
+        .next()
+        .map(|arg| arg.parse::<u64>())
+        .transpose()
+        .context(usage)?;
     let mut plugin = "builtin".to_owned();
     let mut rich = false;
     let mut observe = false;
@@ -698,7 +702,7 @@ fn main() -> Result<()> {
             _ => bail!("{usage}"),
         }
     }
-    let session = View::connect(&path, id)?;
+    let session = id.map(|id| View::connect(&path, id)).transpose()?;
     gpui_platform::application().run(move |cx: &mut App| {
         let bounds = Bounds::centered(None, grid::initial_size(), cx);
         cx.on_window_closed(|cx, _| cx.quit()).detach();

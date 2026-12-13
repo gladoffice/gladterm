@@ -47,7 +47,7 @@ pub struct Tabs {
 impl Tabs {
     pub fn new(
         path: String,
-        first: wire::Session,
+        first: Option<wire::Session>,
         options: Settings,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -66,7 +66,10 @@ impl Tabs {
                 .update(cx, |tabs, cx| tabs.should_close(w, cx))
                 .unwrap_or(true)
         });
-        tabs.add(first, options, window, cx);
+        match first {
+            Some(session) => tabs.add(session, options, window, cx),
+            None => tabs.browse(window, cx),
+        }
         tabs
     }
 
@@ -162,6 +165,9 @@ impl Tabs {
     }
 
     fn show(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.pages.is_empty() {
+            return window.remove_window();
+        }
         self.panel = None;
         let (id, page) = &self.pages[self.current];
         window.set_window_title(&format!("GladTerm · Session {id}"));

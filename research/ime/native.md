@@ -16,6 +16,8 @@
 
 **实测**　在默认配置输入 `ab你好` 后合成 `nihao`，先按 F6 再按空格，原屏未新增字节，草稿实际复制为 `ab你好你好`。输入法进程暂停期间排队 F6 和空格也得到同一结果。改用 Esc 取消候选只留下 `ab你好`。点击工具栏最初丢掉了草稿焦点，阻止按钮默认抢焦后，鼠标用例同样保留了选词。失焦再聚焦后没有执行之前的切换请求，继续输入 x 得到 `ab你好x`。异常回退、粘贴后紧随的回车和延迟回车未进入原始 PTY。以上仅说明所列时序在当前实现下通过。其他输入法未必会先消费 Esc，连续按 Esc 可能把多余的按键发给应用。应用不能恢复从未收到的预编辑，特别是平台抢先重置的鼠标路径。
 
+新建标签也使用同一交接方式。默认 XIM 下在草稿合成 `nihao`，先按 Ctrl+Shift+T 再按空格，复制得到 `ab你好你好`。按 Esc 后进入新标签，用 Ctrl+PageUp 和 Esc 切回，草稿不变，原 PTY 没有新增字节。
+
 原先直接切换的失败记录和平台重置对照保留在下文。用当前构建运行 `control-queued` 会验证新交接。再次构建独立的 reset 探针时，新交接仍在，测试检查预编辑已丢失而原草稿不变。
 
 ## 复现
@@ -44,6 +46,7 @@ research/ime/native.sh control-queued
 research/ime/native.sh mouse
 research/ime/native.sh cancel
 research/ime/native.sh refocus
+research/ime/native.sh tab
 research/ime/native.sh boundaries
 research/ime/native.sh pending
 ```

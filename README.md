@@ -1,6 +1,12 @@
 # Loom · 可编程终端架构原型
 
-在同一个真实 PTY 上，按 **F6** 在字符网格和可重排的阅读视图之间切换。关闭窗口后进程继续运行。Rust 服务持有终端状态。GTK 和 GPUI 客户端按需启动本机插件，把可见内容变为可选择的段落、Diff 和行内按钮。应用仍由用户在原始终端操作。
+Linux 上的 Rust + GPUI 终端。一个窗口可以打开多个真实 PTY。按 **F6** 在字符网格和可重排的阅读视图之间切换。关闭窗口后，Rust 后台继续运行原程序并维护终端状态。默认启动器和阅读插件均使用 Rust，日常运行不需要 Python。
+
+[构建与启动](native-ui/README.md) · [全局启动脚本](docs/startup.md) · [用 Lua 或 Rust 开发插件](docs/worker.md) · [通过 SSH 控制另一台机器](docs/remote.md)
+
+[![GPUI 的四个标签，Bash 实际输出的链接带有行内按钮，下方是独立的本地草稿](docs/images/native-tabs.png)](docs/images/native-tabs.png)
+
+**Ctrl+Shift+T** 或 **＋** 新建标签，**Ctrl+PageUp / PageDown** 或点击标签切换，**Ctrl+Shift+W** 或 **×** 只分离当前标签。每个标签有自己的草稿。分离时若有草稿，需要再次确认丢弃。直接关闭整个窗口会丢失所有本地草稿。可用 `./loom list` 和 `./loom attach 1` 在新窗口接管已分离的会话。使用 X11 外部输入法时，按页脚提示完成选词后按 Esc 交接。
 
 **建议先读[架构结论与 MVP 范围](docs/conclusions.md)。** [首轮架构研究](docs/architecture.md)保留当时的假设，后续决策见[终端引擎](docs/vt.md)、[原生客户端](docs/client.md)、[代理接入](docs/agents.md)和[插件组合](docs/extensions.md)。
 
@@ -16,7 +22,7 @@
 
 [原版 Codex 和本地模型](docs/agents.md) 已跑通真实问答、流式事件、阅读与中断。可在相同 PTY 里按 F6 来回切换。[Claude Code 协作接口](research/claude-live/README.md)已完成离线启动和拒绝路径，尚未验证云端对话。
 
-[组合插件](docs/extensions.md)可用多份 JSON 规则为现有段落改样式、添加可点击的中文和希腊文复制按钮。在下面的 GPUI 启动命令中，给 `--ui gpui` 后面加上 `--rules plugins/guide.json`。
+[组合插件](docs/extensions.md)可用多份 JSON 规则为现有段落改样式、添加可点击的中文和希腊文复制按钮。在下方的启动命令中，给 `open` 后面加上 `--rules plugins/guide.json`。
 
 ## 每次新建终端运行自己的脚本
 
@@ -29,25 +35,13 @@ print("Starting " .. argv[1])
 
 脚本有本人账户的权限。可设置启动目录和参数，支持临时禁用。见[启动脚本、故障恢复和启动耗时](docs/startup.md)。
 
-## 使用 GPUI
-
-默认打开 GPUI，GTK 仅作为对照。先按 [原生构建说明](native-ui/README.md) 安装独立工具链和显示依赖。下方的服务启动方法对两个客户端都适用。服务已运行时，在仓库根执行以下命令。
-
-```sh
-./native-ui/build.sh
-./loom open --ui gpui -- bash --noprofile --norc -i
-./loom attach --ui gpui --rich 1
-```
-
-[真实原生窗口](docs/client.md)支持随窗口缩放网格、选择、草稿、变换和复核。使用 X11 外部输入法时，先完成或取消选词。按 F6 或点击切换按钮后，按页脚提示用 Esc 完成交接。网格粘贴也需点 Paste once。[输入法实测与限制](research/ime/native.md)。
-
 ## 运行
 
-目前支持 Linux，验证环境为 Ubuntu 26.04.1 x86-64、Rust 1.94、系统 Python 3.14 和 GTK 3，GTK 对照使用 X11。核心构建不编译研究目录。需要 Rust 和系统包，以下是 Debian 系发行版的安装示例。
+目前支持 Linux，验证环境为 Ubuntu 26.04.1 x86-64。先按[原生构建说明](native-ui/README.md)安装显示依赖和 GPUI 所需的 Rust 1.100.1。核心构建不编译研究目录。以下命令从仓库根执行。
 
 ```sh
-sudo apt install build-essential python3-gi python3-gi-cairo gir1.2-gtk-3.0 fonts-dejavu-core fonts-lato fonts-noto-cjk
 cargo build --release --locked
+./native-ui/build.sh
 ./loom serve
 ```
 
@@ -59,20 +53,21 @@ cargo build --release --locked --features ghostty
 ./loom serve --engine ghostty
 ```
 
-保持所选服务运行。在另一个终端进入同一仓库。下面用显式 GTK 运行对照，安装并编译原生客户端后可省略 `--ui gtk`。
+保持所选服务运行。在另一个终端进入同一仓库。
 
 ```sh
-./loom open --ui gtk -- bash --noprofile --norc -i
+./loom open -- bash --noprofile --norc -i
 ```
 
 1. 在新窗口输入 `cat tests/guide.txt` 并回车，按 F6。点链接后的 Copy，选中一段文字后点 Quote selection。按钮参与排版，复制文本时不带按钮标签。
 2. 在 Local draft 中试用 `/upper hello`，点 Transform。变换结果只写回本地草稿。点 Review paste 先查看原屏。**只在确认前台正在编辑文本时点 Paste once**。不会附加回车。在 Bash 用 Ctrl+C 放弃这段测试输入。
-3. F6 停用阅读插件，F5 在 Reader 内重新加载。原屏用 Ctrl+Shift+C/V 复制粘贴，Shift+PageUp/PageDown 查看历史。F6 为宿主保留，Shift+F6 在原屏向应用发送 F6。备用屏和捕获鼠标的程序回到网格。插件异常时点击网格再继续。
-4. 关闭窗口，执行 `./loom list`，用打印的编号重新连接。命令继承 **服务进程** 的目录和环境。GTK 使用 100×40 初始网格，拖动 GTK 窗口只改变显示空间。后台另有 resize 命令。
+3. F6 停用阅读插件，F5 在 Reader 内重新加载。原屏用 Ctrl+Shift+C/V 复制粘贴，Shift+PageUp/PageDown 查看历史。F6 为宿主保留，Shift+F6 在原屏向应用发送 F6。备用屏和捕获鼠标的程序回到网格。插件异常时按页脚提示恢复键入。X11 外部输入法下，网格粘贴也需要点 Paste once。[输入法实测与限制](research/ime/native.md)。
+4. 关闭窗口，执行 `./loom list`，用打印的编号重新连接。命令继承 **服务进程** 的目录和环境。GPUI 网格随窗口缩放。GTK 是单会话对照客户端，使用固定的初始网格。可另装 python3-gi、python3-gi-cairo 和 gir1.2-gtk-3.0 后用 `--ui gtk` 运行。
 
 ```sh
-./loom attach 1 --ui gtk
-./loom attach 1 --ui gtk --rich --plugin "$PWD/plugins/lens.py"
+./loom attach 1
+# 或使用自己的插件，在 Reader 中打开该会话
+./loom attach 1 --rich --plugin "$PWD/plugins/lens.lua"
 ./loom open --detach -- bash --noprofile --norc -i
 ./loom list
 # 确认该会话不再需要后关闭并释放历史
@@ -90,7 +85,7 @@ cargo build --release --locked --features ghostty
 ## 自动测试与复现
 
 ```sh
-sudo apt install xvfb xauth xdotool vim-tiny python3-numpy
+sudo apt install xvfb xauth xdotool xclip vim-tiny python3-numpy python3-pil python3-gi python3-gi-cairo gir1.2-gtk-3.0
 cargo test --release --locked
 cargo clippy --locked --release --all-targets -- -D warnings
 sh -n loom
@@ -102,7 +97,7 @@ tests/run.sh
 LOOM_CLAUDE="$(command -v claude)" LOOM_CAPTURE=1 tests/run.sh tests.test_window
 ```
 
-`tests/run.sh` 创建隔离的 Xvfb 和 HOME，不向个人桌面注入事件。Claude 测试只操作方向键和本地视图，未对 CLI 做网络封锁。没有 Claude 时跳过该项。双引擎版实测 9 项 Rust 单测，另显式运行 1 项录制回放。最近分别验证两个引擎各 22 项后台黑盒测试、18 项 GTK 与插件测试、15 项 GPUI 单测及单独的窗口用例。覆盖 Vim 临时文件保存、Claude 主题变化、Bash 故障恢复和复制粘贴。这里没有 Web 客户端或浏览器 E2E。中文输入使用单独的真实输入法实验。
+`tests/run.sh` 创建隔离的 Xvfb 和 HOME，不向个人桌面注入事件。Claude 测试只操作方向键和本地视图，未对 CLI 做网络封锁。没有 Claude 时跳过该项。原生窗口另见[GPUI 测试与多标签资源测量](native-ui/README.md#检查)，包括 Vim 临时文件保存、Claude 主题变化、Bash 故障恢复和复制粘贴。这里没有 Web 客户端或浏览器 E2E。中文输入使用单独的真实输入法实验。
 
 | 想验证的问题 | 入口 |
 |---|---|

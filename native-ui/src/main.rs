@@ -1,7 +1,8 @@
-//! One live daemon view, one local draft, at most one disposable plugin worker.
+//! A window shares one renderer. Each tab owns its session and local draft.
 mod grid;
 mod reader;
 mod rules;
+mod tabs;
 mod wire;
 mod worker;
 
@@ -13,13 +14,13 @@ use gpui::{
 use grid::Grid;
 use reader::Reader;
 use std::rc::Rc;
+use tabs::{Action, Settings, Tabs};
 use wire::{Frame, View};
 use worker::{Reply, Worker};
 
 const BAR: f32 = 52.;
 const FOOTER: f32 = 30.;
-const HELP: &str =
-    "F6   Reader     ·     Ctrl Shift C / V   Copy / paste     ·     Close to detach";
+const HELP: &str = "F6  Reader   ·   Ctrl Shift T / W  New / detach   ·   Ctrl PgUp / PgDn  Switch";
 const COMPOSING: &str = "Finish composing or press Escape first.";
 
 // Frame updates coalesce while the plugin is busy. Draft results must still
@@ -44,10 +45,13 @@ enum Handoff {
     Reader,
     Terminal,
     Review,
+    Tab(Action),
+    Discard,
 }
 
 enum Mode {
     Terminal,
+    Sleeping,
     // Unexpected fallback must never turn draft typing into shell input.
     Paused,
     // A replacement daemon may reuse both the socket path and session ID.
@@ -66,7 +70,8 @@ enum Mode {
 }
 
 struct Client {
-    id: u64,
+    tabs: gpui::WeakEntity<Tabs>,
+    active: bool,
     focus: FocusHandle,
     xim: bool,
     handoff: Option<Handoff>,
@@ -97,7 +102,9 @@ impl Client {
         self.mode = mode;
         self.reader.reset(cx);
         self.grid = Grid::default();
-        window.focus(&self.focus, cx);
+        if self.active {
+            window.focus(&self.focus, cx);
+        }
         if self.xim && matches!(self.mode, Mode::Terminal) {
             window.invalidate_character_coordinates();
         }
@@ -130,7 +137,12 @@ impl Client {
         if self.composing(cx) {
             return self.status(COMPOSING, cx);
         }
-        if self.xim {
+        if matches!(next, Handoff::Tab(Action::Detach))
+            && matches!(self.handoff, Some(Handoff::Discard))
+        {
+            self.handoff = None;
+            cx.emit(Action::Detach);
+        } else if self.xim {
             self.handoff = Some(next);
             cx.notify();
         } else {
@@ -144,6 +156,11 @@ impl Client {
             Handoff::Reader => self.enable(window, cx),
             Handoff::Terminal => self.terminal(window, cx),
             Handoff::Review => self.review(window, cx),
+            Handoff::Tab(Action::Detach) if self.reader.has_draft(cx) => {
+                self.handoff = Some(Handoff::Discard)
+            }
+            Handoff::Discard => {} // Escape cancels the discard prompt.
+            Handoff::Tab(action) => cx.emit(action),
         }
         cx.notify();
     }
@@ -199,7 +216,8 @@ impl Client {
     }
 
     fn update(&mut self, frame: Frame, window: &mut Window, cx: &mut Context<Self>) {
-        if self.xim
+        if self.active
+            && self.xim
             && matches!(self.mode, Mode::Terminal)
             && window.is_window_active()
             && self
@@ -363,9 +381,7 @@ impl Client {
 
     fn key(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let k = &e.keystroke;
-        if !window.is_window_active()
-            || matches!(self.mode, Mode::Sending { .. } | Mode::Disconnected)
-        {
+        if !self.active || !window.is_window_active() || matches!(self.mode, Mode::Sending { .. }) {
             cx.stop_propagation();
             return;
         }
@@ -377,13 +393,21 @@ impl Client {
             cx.stop_propagation();
             return;
         }
+        if !matches!(self.mode, Mode::Review { .. })
+            && let Some(action) = self.shortcut(e, cx)
+        {
+            self.request(Handoff::Tab(action), window, cx);
+            cx.stop_propagation();
+            return;
+        }
         match k.key.as_str() {
-            _ if escape && self.xim && matches!(self.mode, Mode::Paused) => {
-                self.terminal(window, cx)
-            }
             "f6" if self.handoff.is_some() => {
                 self.handoff = None;
                 cx.notify();
+            }
+            _ if matches!(self.mode, Mode::Disconnected) => {}
+            _ if escape && self.xim && matches!(self.mode, Mode::Paused) => {
+                self.terminal(window, cx)
             }
             "f6" if matches!(self.mode, Mode::Reader(_) | Mode::Review { .. }) => {
                 self.show_grid(window, cx)
@@ -404,6 +428,9 @@ impl Client {
     }
 
     fn resize(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.active {
+            return;
+        }
         let dims = grid::dimensions(window.viewport_size());
         if matches!(self.mode, Mode::Review { .. })
             && self
@@ -494,40 +521,25 @@ impl Client {
                 );
         }
         let reading = matches!(self.mode, Mode::Reader(_));
-        let input_hint = if self.xim {
-            "   ·   F6 then Esc to switch"
-        } else {
-            ""
-        };
-        let bar = bar
-            .child(
-                div()
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(rgb(0x84e6ce))
-                    .child("▰   LOOM"),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .ml_2()
-                    .text_size(px(13.))
-                    .text_color(rgb(0x95aac2))
-                    .child(format!("/   PTY  {:02}{input_hint}", self.id)),
-            )
-            .when(self.reader.hidden_draft(cx).is_some(), |bar| {
-                bar.child(button("Copy draft", 100., false).on_click(cx.listener(
-                    |this, _, _, cx| {
-                        if let Some(text) = this.reader.hidden_draft(cx) {
-                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.to_owned()));
-                            if !matches!(this.mode, Mode::Paused | Mode::Disconnected) {
-                                this.status("Copied local draft. Terminal input unchanged.", cx);
+        let bar =
+            bar.child(self.tab_strip(cx))
+                .when(self.reader.hidden_draft(cx).is_some(), |bar| {
+                    bar.child(button("Copy draft", 100., false).on_click(cx.listener(
+                        |this, _, _, cx| {
+                            if let Some(text) = this.reader.hidden_draft(cx) {
+                                cx.write_to_clipboard(gpui::ClipboardItem::new_string(
+                                    text.to_owned(),
+                                ));
+                                if !matches!(this.mode, Mode::Paused | Mode::Disconnected) {
+                                    this.status(
+                                        "Copied local draft. Terminal input unchanged.",
+                                        cx,
+                                    );
+                                }
                             }
-                        }
-                    },
-                )))
-            });
+                        },
+                    )))
+                });
         if matches!(self.mode, Mode::Disconnected) {
             return bar.child(div().text_color(rgb(0xffacb3)).child("Disconnected"));
         }
@@ -587,6 +599,12 @@ impl Render for Client {
             }
             Some(Handoff::Terminal) => "Finish or cancel IME. Esc opens Terminal · F6 stays here.",
             Some(Handoff::Review) => "Finish or cancel IME. Esc reviews the draft · F6 stays here.",
+            Some(Handoff::Discard) => {
+                "Ctrl Shift W again to discard draft and detach · Esc to keep editing."
+            }
+            Some(Handoff::Tab(_)) => {
+                "Finish or cancel IME. Esc confirms tab change · F6 stays here."
+            }
             None => &self.notice,
         };
         root.child(
@@ -644,66 +662,22 @@ fn main() -> Result<()> {
                 ..Default::default()
             },
             move |window, cx| {
-                window.set_window_title(&format!("Loom · Session {id}"));
                 if std::env::var_os("LOOM_GPU").is_some() {
                     window.on_next_frame(|w, _| eprintln!("GPU {:?}", w.gpu_specs()));
                 }
                 cx.new(|cx| {
-                    let focus = cx.focus_handle();
-                    window.focus(&focus, cx);
-                    let mut client = Client {
-                        id,
-                        focus,
-                        xim: cx.compositor_name() == "X11"
-                            && std::env::var("XMODIFIERS").is_ok_and(|value| {
-                                value
-                                    .strip_prefix("@im=")
-                                    .is_some_and(|im| !im.is_empty() && im != "none")
-                            }),
-                        view,
-                        frame: None,
-                        viewport: grid::dimensions(window.viewport_size()),
-                        plugin,
-                        rules,
-                        observe,
-                        mode: Mode::Terminal,
-                        handoff: None,
-                        grid: Grid::default(),
-                        reader: Reader::new(cx),
-                        notice: HELP.to_owned(),
-                    };
-                    cx.observe_window_bounds(window, Client::resize).detach();
-                    cx.observe_window_activation(window, Client::activation)
-                        .detach();
-                    cx.observe_window_visibility(window, |this, visibility, _, _| {
-                        this.view.set_visible(visibility.is_visible())
-                    })
-                    .detach();
-                    cx.spawn_in(window, async move |this, cx| {
-                        while let Ok(message) = frames.recv().await {
-                            if this
-                                .update_in(cx, |client, window, cx| match message {
-                                    Ok(frame) => client.update(frame, window, cx),
-                                    Err(e) => client.pause(&e, window, cx),
-                                })
-                                .is_err()
-                            {
-                                return;
-                            }
-                        }
-                        let _ = this.update_in(cx, |client, window, cx| {
-                            client.switch(Mode::Disconnected, window, cx);
-                            client.status(
-                                "Last known screen. Check ./loom list and open a new window.",
-                                cx,
-                            );
-                        });
-                    })
-                    .detach();
-                    if rich {
-                        client.enable(window, cx);
-                    }
-                    client
+                    Tabs::new(
+                        path,
+                        (view, frames),
+                        Settings {
+                            plugin,
+                            rules,
+                            rich,
+                            observe,
+                        },
+                        window,
+                        cx,
+                    )
                 })
             },
         )

@@ -221,6 +221,10 @@ impl Reader {
         self.editor.read(cx).composing()
     }
 
+    pub fn has_draft(&self, cx: &App) -> bool {
+        !self.editor.read(cx).text().is_empty()
+    }
+
     pub fn hidden_draft<'a>(&self, cx: &'a App) -> Option<&'a str> {
         let text = self.editor.read(cx).text();
         (self.readonly && !text.is_empty()).then_some(text)

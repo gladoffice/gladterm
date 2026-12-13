@@ -212,6 +212,23 @@ def exercise(client, sid, win, case, screenshot):
     draft = copy_draft()
     assert draft == "ab你好", draft
     print("Local draft", repr(draft), flush=True)
+    if case == "tab":
+        key(*"nihao")
+        key("ctrl+shift+t")
+        assert reader(), "New shell opened with a candidate pending"
+        key("space")
+        expect(direct)
+        activate("keyboard-us")
+        assert copy_draft() == draft + "你好"
+        key("Escape")
+        until("new tab", lambda: "Session 2" in xdo("getwindowname", win))
+        assert not reader()
+        key("ctrl+Page_Up", "Escape")
+        until("previous tab", reader)
+        assert copy_draft() == draft + "你好"
+        expect(direct)
+        print("Candidate stayed in the first draft across a tab switch.")
+        return
     if case == "refocus":
         activate("keyboard-us")
         key("F6")
@@ -341,7 +358,7 @@ def check(client, path, case, screenshot):
     # Xvfb uses PointerRoot. A pointer inside the mapped window focuses it
     # immediately, even before an explicit windowfocus request.
     xdo("mousemove", *(("640", "512") if early else ("0", "0")))
-    plugin = Path("plugins/lens.py")
+    plugin = "plugins/lens.py" if case.startswith(("gtk", "reset")) else "builtin"
     if case == "failure":
         plugin = Path.home() / "fail.py"
         plugin.write_text(FAIL_ON_OUTPUT)
@@ -384,6 +401,7 @@ if __name__ == "__main__":
             "flow",
             "boundaries",
             "focus",
+            "tab",
             "refocus",
             "immediate",
             "warm-focus",

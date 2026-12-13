@@ -88,10 +88,11 @@ def exercise():
                         "".join(run[1] for run in row) for row in frame["lines"]
                     )
 
-                x("key", "F6")
+                x("key", "ctrl+shift+t", "F6")
                 x("type", "ignored")
                 sleep(0.25)
                 assert not reader() and "ignored" not in visible()
+                assert len(replacement.call("list")["sessions"]) == 1
                 capture("disconnected")
                 click(740, 25)
                 text = sp.check_output(

@@ -1,5 +1,5 @@
-//! One pull reader and one ordered control stream per attached window.
-//! Only the pull reader holds the delta base. Dropping the window releases both.
+//! One pull reader and one ordered control stream per attached tab.
+//! Only the pull reader holds the delta base. Dropping the tab releases both.
 use async_channel::{Receiver, Sender};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -126,6 +126,7 @@ impl Connection {
 }
 
 type Event = Result<Frame, String>;
+pub type Session = (View, Receiver<Event>);
 #[derive(Serialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 enum Command {
@@ -147,15 +148,34 @@ enum Command {
 type Accepted = Result<(), String>;
 type Outbound = (Command, Option<Sender<Accepted>>);
 pub struct View {
-    id: u64,
+    pub id: u64,
     commands: Sender<Outbound>,
     visible: Arc<AtomicBool>,
     reader: Thread,
     events: Sender<Event>,
 }
 impl View {
-    pub fn connect(path: &str, id: u64) -> io::Result<(Self, Receiver<Event>)> {
+    pub fn shell(path: &str, (cols, rows): (usize, usize)) -> io::Result<Session> {
         let mut control = Connection::open(path)?;
+        let response: Value = serde_json::from_slice(&control.call(&json!({
+            "op":"spawn", "argv":[], "cols":cols, "rows":rows
+        }))?)?;
+        let id = response["id"].as_u64().ok_or_else(|| {
+            io::Error::other(
+                response["error"]
+                    .as_str()
+                    .unwrap_or("Cannot create shell")
+                    .to_owned(),
+            )
+        })?;
+        Self::attach(path, id, control)
+    }
+
+    pub fn connect(path: &str, id: u64) -> io::Result<Session> {
+        Self::attach(path, id, Connection::open(path)?)
+    }
+
+    fn attach(path: &str, id: u64, mut control: Connection) -> io::Result<Session> {
         let response: Value =
             serde_json::from_slice(&control.call(&json!({"op":"claim","id":id}))?)?;
         if response["ok"] != true {

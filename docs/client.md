@@ -1,5 +1,7 @@
 # 第三阶段 · 选择客户端与输入边界
 
+> 本页记录第三阶段的实现和基准。后续 GPUI 已改用内置 Rust 插件，并加入多标签和 XIM 交接。当前使用方式见[原生客户端](../native-ui/README.md)。
+
 **判断**　把 Rust + GPUI 的客户端作为 Linux MVP 的主开发分支，保留 GTK 作为对照，暂不锁定产品框架。GPUI 已能在一个窗口里承载真实网格、跨行选择、列表、行内交互和本地编辑器。代价是自己负责输入法、命中测试和大量编辑行为，软件渲染也明显比 GTK 重。若目标机器主要依赖软件图形栈，应优先使用 GTK。不能承诺 GPUI 已达到日用终端的延迟、中文兼容和读屏要求。
 
 构建见 [native-ui](../native-ui/README.md)。相关功能都用和 GTK 相同的 `loomd`、Lens 和 Python 工作进程协议。下列验证从项目根运行，X11 交互另需 Xvfb、xauth、xdotool、xclip、Pillow、Vim 和 Mesa 软件 Vulkan。机器没有安装 Claude Code 时只跳过相关场景。选择 ghostty 需要先[构建双引擎版](vt.md)。

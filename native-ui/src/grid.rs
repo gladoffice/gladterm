@@ -382,7 +382,7 @@ impl Client {
     }
 
     fn accepts_input(&self) -> bool {
-        matches!(self.mode, Mode::Terminal) && self.handoff.is_none()
+        self.active && matches!(self.mode, Mode::Terminal) && self.handoff.is_none()
     }
 
     pub fn raw(&mut self, data: Vec<u8>, cx: &mut Context<Self>) {
@@ -395,6 +395,9 @@ impl Client {
     }
 
     pub fn activation(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.active {
+            return;
+        }
         if !window.is_window_active() {
             self.handoff = None;
         }

@@ -1,13 +1,13 @@
 # 第五阶段 · 组合插件的最小接口
 
-**实现**　GPUI 的一个 Reader 可以同时启用一个[可信 Python 投影](worker.md)和多份 JSON 规则。前者决定文档结构，后者只能给已有文字加样式或复制按钮、请求隐藏草稿。原始模式没有规则文件读取、扫描、插件进程或插件线程。仅保留命令行路径。GTK 对照保持单脚本。
+**实现**　GPUI 的一个 Reader 可以同时启用一种[投影插件](worker.md)（现默认内置 Rust）和多份 JSON 规则。前者决定文档结构，后者只能给已有文字加样式或复制按钮、请求隐藏草稿。原始模式没有规则文件读取、扫描、插件进程或插件线程。仅保留命令行路径。GTK 对照保持单脚本。
 
 ```sh
 ./native-ui/build.sh
 ./loom open --ui gpui --rules plugins/guide.json -- bash --noprofile --norc -i
 ```
 
-在终端运行 `cat tests/guide.txt` 后按 F6。两个 URL 来自 Lens 脚本。XTerm 段落背景、中文和希腊文两个按钮来自[独立规则](../plugins/guide.json)。下图还加载了下方第二份文件。
+在终端运行 `cat tests/guide.txt` 后按 F6。两个 URL 来自 Lens。XTerm 段落背景、中文和希腊文两个按钮来自[独立规则](../plugins/guide.json)。下图还加载了下方第二份文件。
 
 [![两个规则文件装饰同一个 Lens 文档](images/native-rules.png)](images/native-rules.png)
 
@@ -24,10 +24,10 @@
 
 - 文件是有序数组，使用可读的常规 UTF-8 文件。按命令行、文件内先后顺序生效。非空字面量区分大小写，无 Unicode 归一化。在投影后的一段内查找，不能跨段。两端都必须是扩展字素簇边界。原脚本的按钮在 GPUI 中也要满足这个约束，避免拆开组合音标和 ZWJ emoji。
 - 第一个命中且含 `style` 的规则覆盖段落样式。脚本的 Copy 区间优先，其余依次取无交叠的匹配。被拒的匹配不影响后来合法的区间。只读是逻辑或，任何一份要求只读都生效。不会更改原文、目标 URL、原始 VT、输入模式。规则没有访问草稿的 API。**不能用匹配判断能否安全提交**。文档可乱序过时，投影也可省略提示。
-- 每文件 64 KiB，合计 64 条。按钮总计 64 个，沿用[文档预算](worker.md)。超出或语法不符时整份投影失败，不显示一半结果。F5 重建整个 Reader 工作进程和规则集，F6 或故障会关闭工作进程、释放解析结果。没有常驻监控、跨会话共享状态或常驻解释器。每份规则能通过改成空数组停用。编辑文件后要手动重载。
+- 每文件 64 KiB，合计 64 条。按钮总计 64 个，沿用[文档预算](worker.md)。超出或语法不符时整份投影失败，不显示一半结果。F5 重建整个 Reader 插件实例和规则集，F6 或故障会关闭实例、释放解析结果。没有常驻监控、跨会话共享状态或常驻解释器。每份规则能通过改成空数组停用。编辑文件后要手动重载。
 - 只有看到有效结果时才更新 UI。用户可能看到前一帧，复核草稿要求最新屏幕版本已投影且没有未完成请求。规则计算在工作线程，独立于 PTY 和 UI。不对所有输入承诺墙钟上限，尤其是读取慢文件系统、极长字符串和大量无效字素匹配。F5/F6 关闭旧通信，无法抢占任意宿主计算。只选可信本地文件。Python 仍有用户权限，JSON 规则不加载代码。
 
-## 实测成本
+## 第五阶段的 Python 对照成本
 
 [实际客户端路径](../native-ui/examples/rule_cost.rs) 使用 release 的 Worker、Lens、JSON 输入输出和本次[规则函数](../native-ui/src/rules.rs)。同一 40×100 码点合成文档，含中文，每行独有一个标记。第 i 条查第 i 个标记，设置样式并插入按钮。每轮验证规则单独运行与经过进程的结果一致。每种配置新建进程，预热 40 次，采样 300 次。表中为按顺序 0→1→4→16→64 的第一程。CPU 10、11，i7-12700H，本机有轻载后台测试，频率浮动。无 PTY、窗口布局、GPU 和输入计时。首帧包括进程启动和规则加载，单次读数。零规则行仍执行 Lens，纯网格没有此请求。
 
@@ -43,7 +43,7 @@
 
 ```sh
 ./native-ui/build.sh --example rule_cost
-taskset -c 10,11 native-ui/target/release/examples/rule_cost
+taskset -c 10,11 native-ui/target/release/examples/rule_cost plugins/lens.py
 native-ui/tests/run.sh native-ui/tests/flow.py Flow.test_combine_and_reload_reader_rules_without_editing_bash
 ```
 

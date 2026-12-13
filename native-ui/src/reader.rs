@@ -9,7 +9,7 @@ use layout::{Layout, Row};
 
 use crate::{
     Client,
-    worker::{Block, DraftAction, Template},
+    worker::{AdapterInput, Block, DraftAction, Template},
 };
 use editor::Draft;
 use gpui::{
@@ -253,14 +253,18 @@ impl Reader {
         &mut self,
         open: bool,
         layout: Option<Composer>,
-        templates: &[Template],
+        input: Option<&AdapterInput>,
         window: &mut Window,
         cx: &mut Context<Client>,
     ) {
         self.actions.clear();
         let mode = if open {
-            self.actions
-                .extend(templates.iter().cloned().map(Edit::Insert));
+            if let Some(input) = input {
+                self.actions
+                    .extend(input.templates.iter().cloned().map(Edit::Insert));
+                self.editor
+                    .update(cx, |draft, _| draft.set_commands(&input.commands));
+            }
             EditorMode::Local
         } else {
             EditorMode::Hidden
@@ -317,7 +321,18 @@ impl Reader {
         self.rows.reset(0);
         self.selection = None;
         self.mode = EditorMode::Hidden;
-        self.editor.update(cx, Draft::reset);
+        self.editor.update(cx, |draft, cx| {
+            draft.set_commands(&[]);
+            draft.reset(cx);
+        });
+    }
+
+    pub fn remember(&self, cx: &mut App) -> Result<(), &'static str> {
+        self.editor.update(cx, |draft, _| draft.remember())
+    }
+
+    pub fn visible(&self) -> bool {
+        self.mode != EditorMode::Hidden
     }
 
     pub fn composing(&self, cx: &App) -> bool {
@@ -351,6 +366,8 @@ impl Reader {
         let text = self.editor.read(cx).text();
         if self.mode == EditorMode::Hidden {
             Err("Use Terminal to interact with this screen.")
+        } else if self.editor.read(cx).searching() {
+            Err("Choose a draft or press Esc to close history first.")
         } else if self.composing(cx) {
             Err("Finish composing or press Escape first.")
         } else {
@@ -360,7 +377,7 @@ impl Reader {
 
     pub fn transformed(&mut self, before: &str, text: String, cx: &mut App) -> bool {
         self.editor.update(cx, |draft, cx| {
-            if draft.composing() || draft.text() != before {
+            if draft.composing() || draft.searching() || draft.text() != before {
                 return false;
             }
             draft.set_text(text, cx);
@@ -400,9 +417,7 @@ impl Reader {
         window: &mut Window,
         cx: &mut App,
     ) -> Result<(), &'static str> {
-        if self.mode == EditorMode::Hidden || self.composing(cx) {
-            return Err("Use an editable draft and finish composing first.");
-        }
+        self.editable_text(cx)?;
         let quote = format!("> {}\n", text.replace('\n', "\n> "));
         self.editor.update(cx, |draft, cx| {
             draft.reset(cx);
@@ -626,18 +641,39 @@ impl Reader {
             .py(px(12.))
             .border_color(rgb(0x273546))
             .bg(rgb(0x151f2c));
-        if side {
-            panel = panel.w(px(480.)).h_full().border_l_1().child(
-                label
-                    .text_size(px(18.))
-                    .text_color(rgb(0xe4efff))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .mb_2(),
+        if self.editor.read(cx).searching() {
+            return reader.child(
+                panel
+                    .when(side, |p| p.w(px(480.)).h_full().border_l_1())
+                    .when(!side, |p| p.border_t_1())
+                    .child(self.editor.clone()),
             );
+        }
+        let compact = !side && window.viewport_size().width < px(660.);
+        let history = if compact {
+            button("History", 76.)
+        } else {
+            button("History   Ctrl R", 130.)
+        }
+        .on_click(cx.listener(|client, _, window, cx| client.toggle_history(window, cx)));
+        let heading = div()
+            .flex()
+            .flex_1()
+            .min_w_0()
+            .items_center()
+            .gap_2()
+            .when(!compact, |s| s.child(label.flex_1()))
+            .child(history);
+        if side {
+            panel = panel
+                .w(px(480.))
+                .h_full()
+                .border_l_1()
+                .child(heading.flex_none().mb_2());
             tools = tools.justify_between();
         } else {
             panel = panel.border_t_1();
-            tools = tools.child(label.flex_1());
+            tools = tools.child(heading);
         }
         let copy = || {
             button("Copy draft", 124.)
@@ -727,6 +763,18 @@ impl Reader {
 }
 
 impl Client {
+    pub(super) fn toggle_history(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.composing(cx) {
+            return self.status(crate::COMPOSING, cx);
+        }
+        if self.handoff.is_none() {
+            self.reader
+                .editor
+                .update(cx, |draft, cx| draft.toggle_history(window, cx));
+            cx.notify();
+        }
+    }
+
     pub(super) fn draft_action(
         &mut self,
         index: usize,

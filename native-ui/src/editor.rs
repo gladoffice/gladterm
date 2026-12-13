@@ -9,6 +9,9 @@ use std::{cell::Cell, ops::Range, rc::Rc};
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::selected_text;
+#[path = "editor/suggestions.rs"]
+mod suggestions;
+use suggestions::Suggestions;
 
 struct Composition {
     range: Range<usize>,
@@ -133,6 +136,7 @@ pub(super) struct Draft {
     pub focus: FocusHandle,
     pub composer: Option<gladterm_plugin::Composer>,
     buffer: Buffer,
+    suggestions: Suggestions,
     layout: Option<TextLayout>,
     last_caret: Rc<Cell<Option<Bounds<Pixels>>>>,
     scroll: ScrollHandle,
@@ -146,6 +150,7 @@ impl Draft {
             focus: cx.focus_handle(),
             composer: None,
             buffer: Buffer::default(),
+            suggestions: Suggestions::default(),
             layout: None,
             last_caret: Rc::default(),
             scroll: ScrollHandle::new(),
@@ -155,7 +160,29 @@ impl Draft {
     }
 
     pub fn text(&self) -> &str {
-        &self.buffer.text
+        let draft = self.suggestions.original.as_ref().unwrap_or(&self.buffer);
+        &draft.text
+    }
+
+    pub fn searching(&self) -> bool {
+        self.suggestions.original.is_some()
+    }
+
+    pub fn remember(&mut self) -> Result<(), &'static str> {
+        if self.searching() {
+            return Err("Choose a draft or press Esc to close history first.");
+        }
+        if self.composing() {
+            return Err(crate::COMPOSING);
+        }
+        self.suggestions.remember(&self.buffer.text)
+    }
+
+    pub fn set_commands(&mut self, commands: &[crate::worker::SlashCommand]) {
+        self.suggestions.commands = commands.to_vec();
+        if !commands.is_empty() {
+            self.suggestions.refresh(&self.buffer);
+        }
     }
 
     pub fn side(&self, window: &Window) -> bool {
@@ -176,7 +203,9 @@ impl Draft {
     }
 
     pub fn reset(&mut self, cx: &mut Context<Self>) {
+        self.suggestions.cancel(&mut self.buffer);
         self.buffer.reset_selection();
+        self.layout = None;
         self.last_caret.set(None);
         cx.notify();
     }
@@ -209,6 +238,7 @@ impl Draft {
     }
 
     fn changed(&mut self, cx: &mut Context<Self>) {
+        self.suggestions.refresh(&self.buffer);
         self.layout = None;
         self.reveal = true;
         cx.notify();
@@ -228,6 +258,9 @@ impl Draft {
             self.buffer.anchor = index;
         }
         self.buffer.head = index;
+        if !self.searching() {
+            self.suggestions.dismiss();
+        }
         self.reveal = true;
         window.notify_text_selection_changed(&self.focus);
         cx.notify();
@@ -235,6 +268,10 @@ impl Draft {
 
     fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         if self.buffer.mark.is_some() {
+            return;
+        }
+        if self.suggestion_key(event, window, cx) {
+            cx.stop_propagation();
             return;
         }
         let k = &event.keystroke;
@@ -338,6 +375,9 @@ impl EntityInputHandler for Draft {
     ) {
         self.buffer
             .set_selection(from_utf16(&self.buffer.text, range));
+        if !self.searching() {
+            self.suggestions.dismiss();
+        }
         window.notify_text_selection_changed(&self.focus);
         cx.notify();
     }
@@ -432,8 +472,14 @@ impl Render for Draft {
         let editor = self.composer.as_ref();
         let side = self.side(window);
         let rows = editor.map_or(3, |c| c.rows);
+        let choices = self.suggestions.visible_rows(window);
+        let menu_height = if choices == 0 {
+            px(0.)
+        } else {
+            px(16. + 32. * choices as f32)
+        };
         let height = px(24. + 22. * f32::from(rows))
-            .min((window.viewport_size().height - px(270.)).max(px(46.)));
+            .min((window.viewport_size().height - px(270.) - menu_height).max(px(46.)));
         // A trailing space reserves one caret box on the last (possibly empty) line.
         let text = format!("{} ", buf.text);
         let styled = if let Some(mark) = &buf.mark {
@@ -493,12 +539,15 @@ impl Render for Draft {
         .left_0()
         .size_full();
 
-        div()
+        let input = div()
             .id("draft")
             .track_focus(&self.focus)
             .track_scroll(&self.scroll)
-            .when(side, |s| s.flex_1().min_h_0())
+            .when(side && !self.searching(), |s| s.flex_1().min_h_0())
             .when(!side, |s| s.h(height))
+            .when(self.searching(), |s| {
+                s.h(px(48.)).border_color(rgb(0x84e6ce))
+            })
             .when(editor.is_some_and(|c| c.monospace), |s| {
                 s.font_family(crate::MONO)
             })
@@ -509,7 +558,7 @@ impl Render for Draft {
             .text_color(rgb(0xe5edfa))
             .bg(rgb(0x10151e))
             .border_1()
-            .border_color(rgb(0x334457))
+            .when(!self.searching(), |s| s.border_color(rgb(0x334457)))
             .rounded_md()
             .px_3()
             .py_2()
@@ -541,20 +590,34 @@ impl Render for Draft {
                     .relative()
                     .w_full()
                     .child(styled)
-                    .when_some(editor.filter(|_| buf.text.is_empty()), |s, c| {
-                        s.child(
-                            div()
-                                .absolute()
-                                .top_0()
-                                .left(px(4.))
-                                .right_0()
-                                .truncate()
-                                .text_color(rgb(0x899cb5))
-                                .child(c.placeholder.clone()),
-                        )
-                    })
+                    .when(
+                        buf.text.is_empty() && (self.searching() || editor.is_some()),
+                        |s| {
+                            s.child(
+                                div()
+                                    .absolute()
+                                    .top_0()
+                                    .left(px(4.))
+                                    .right_0()
+                                    .truncate()
+                                    .text_color(rgb(0x899cb5))
+                                    .child(if self.searching() {
+                                        "Search this tab’s saved drafts…".to_owned()
+                                    } else {
+                                        editor.unwrap().placeholder.clone()
+                                    }),
+                            )
+                        },
+                    )
                     .child(cursor),
-            )
+            );
+        div()
+            .flex()
+            .flex_col()
+            .min_h_0()
+            .when(side && !self.searching(), |s| s.flex_1())
+            .when_some(self.suggestion_panel(choices, cx), |s, menu| s.child(menu))
+            .child(input)
     }
 }
 

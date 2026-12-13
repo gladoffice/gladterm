@@ -28,6 +28,12 @@ input = {
         {label = "Bash help", text = "help ${selection}"},
         {label = "List files", text = "ls -la"}
     },
+    commands = {
+        {name = "branch", text = "git branch --show-current"},
+        {name = "files", text = "ls -la"},
+        {name = "help", text = "help ${selection}"},
+        {name = "status", text = "git status --short"}
+    },
     review = {program = "bash", prompt = "status$ "}
 }
 
@@ -60,7 +66,7 @@ function handle(event)
     end
     return {
         readonly = false, blocks = blocks, sections = sections,
-        composer = {label = "Shell draft", placeholder = "Try Alt 1 for pwd, or select a builtin and press Alt 2",
+        composer = {label = "Shell draft", placeholder = "Type / for commands or press Alt 1 for pwd",
                     rows = 3, monospace = true, side = false}
     }
 end

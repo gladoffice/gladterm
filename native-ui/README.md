@@ -44,6 +44,8 @@ ln -s /usr/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0 native-ui/target/lib/libxk
 
 **用户启动适配器**　用 `./gladterm plugin install plugins/status.adapter.lua` 安装可信的 Bash 示例，运行 `./gladterm run status`。按 F6 查看提示符和命令退出码，Ctrl+Shift+E 打开三行草稿框。Alt+1 到 Alt+3 插入[本地模板](../docs/worker.md#输入模板和原屏复核)，匹配 Bash 空提示时可回原屏复核粘贴。从会话列表接回后，F6 仍使用已安装的同名适配器。[开发和卸载](../docs/worker.md#编写启动适配器)
 
+**草稿历史**　在可编辑的 Reader 里按 Ctrl+S 保存，Ctrl+R 搜索，Esc 取消。点 Copy draft 或复核粘贴成功后也会自动收录。每个标签最多保留 32 条，分离或关窗就清空。草稿输入至少三个字符后会提示匹配的历史前缀。启动适配器还能定义以 `/` 开头的命令。Tab 接受补全，回车仍换行。[用法和边界](../docs/worker.md#草稿历史与补全)
+
 **本地事件**　给 `open` 或 `attach` 加 `--events FILE`，F6 打开事件流。可用 `--rich` 直接打开。点 Draft 或按 Ctrl+Shift+E 展开本地输入区，点 Quote 引用当时的正文。卡片更新不覆盖草稿。Ctrl+Shift+P 在 Session events 和 Rust Lens 间切换。前者跟随本机追加的 JSONL，后者读取终端网格。第三方插件只有通过 `--events FILE --plugin FILE` 显式配对才会收到记录。符合条件的 Codex 可在原屏复核粘贴，其他来源可复制。发送和权限操作留在原屏。[事件来源和实测范围](../docs/agents.md) · [Lua 样例](../docs/worker.md#用-lua-接自己的事件文件)。
 
 **阅读布局**　内置 Reader 可以折叠[代码围栏和统一 Diff](../docs/images/native-code.png)。插件可指定成组的段落，选择普通卡片、带行号的代码块或 Diff，给[每张卡片添加操作](../docs/worker.md#给一张卡片添加操作)，还能设置本地草稿的行数、字体和位置。[试用可侧排的输入区](../docs/worker.md#编排输出和输入区)。调整窗口和折叠卡片都不会向 PTY 发送鼠标事件。F6 返回网格后按实际窗口更新终端尺寸。
@@ -89,6 +91,7 @@ rustup run 1.100.1 cargo test --release --locked -j4 --manifest-path native-ui/C
 rustup run 1.100.1 cargo clippy --release --locked -j4 --manifest-path native-ui/Cargo.toml --workspace --all-targets --no-deps -- -D warnings
 native-ui/tests/run.sh native-ui/tests/grid.py
 native-ui/tests/run.sh native-ui/tests/editor.py
+native-ui/tests/run.sh native-ui/tests/history.py
 ./native-ui/build.sh --example rust_lens
 native-ui/tests/run.sh native-ui/tests/flow.py
 native-ui/tests/run.sh native-ui/tests/events.py
@@ -105,6 +108,7 @@ native-ui/tests/run.sh native-ui/tests/layout.py --redraw
 native-ui/tests/run.sh native-ui/tests/layout.py
 # 另需 Fcitx5 和 Rime
 research/ime/native.sh --on-the-spot split
+research/ime/native.sh --on-the-spot history
 native-ui/tests/run.sh native-ui/tests/crash.py
 native-ui/tests/run.sh native-ui/tests/tabs.py
 native-ui/tests/run.sh native-ui/tests/sessions.py

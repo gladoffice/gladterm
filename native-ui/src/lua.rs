@@ -15,6 +15,12 @@ pub struct Template {
     pub text: Arc<str>,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct SlashCommand {
+    pub name: Arc<str>,
+    pub text: Arc<str>,
+}
+
 #[derive(Debug)]
 pub struct Prompt {
     pub program: String,
@@ -24,7 +30,21 @@ pub struct Prompt {
 #[derive(Debug)]
 pub struct AdapterInput {
     pub templates: Vec<Template>,
+    pub commands: Vec<SlashCommand>,
     pub review: Option<Prompt>,
+}
+
+fn expansion(item: &Table) -> Result<Arc<str>> {
+    let text = field(item, "text", 8192)?;
+    if text.is_empty()
+        || text.chars().any(|c| c.is_control() && c != '\n')
+        || text.matches("${selection}").count() > 1
+    {
+        return Err(Error::runtime(
+            "Use printable template text, line breaks and at most one ${selection}",
+        ));
+    }
+    Ok(text.into())
 }
 
 // Snapshot before the first handle(events). No data from the event stream
@@ -43,18 +63,28 @@ fn input(config: Table) -> Result<Box<AdapterInput>> {
                     "Give input templates distinct short button names",
                 ));
             }
-            let text = field(&item, "text", 8192)?;
-            if text.is_empty()
-                || text.chars().any(|c| c.is_control() && c != '\n')
-                || text.matches("${selection}").count() > 1
-            {
-                return Err(Error::runtime(
-                    "Use printable template text, line breaks and at most one ${selection}",
-                ));
-            }
             templates.push(Template {
                 label,
-                text: text.into(),
+                text: expansion(&item)?,
+            });
+        }
+    }
+    let mut commands: Vec<SlashCommand> = vec![];
+    if let Some(items) = config.raw_get::<Option<Table>>("commands")? {
+        if items.raw_len() > 64 {
+            return Err(Error::runtime("Define at most 64 slash commands"));
+        }
+        for i in 1..=items.raw_len() {
+            let item = items.raw_get::<Table>(i)?;
+            let name = field(&item, "name", 32)?;
+            if !super::valid_id(&name) || commands.iter().any(|c| *c.name == name) {
+                return Err(Error::runtime(
+                    "Give slash commands unique names using ASCII letters, digits, - or _ without the slash",
+                ));
+            }
+            commands.push(SlashCommand {
+                name: name.into(),
+                text: expansion(&item)?,
             });
         }
     }
@@ -78,7 +108,11 @@ fn input(config: Table) -> Result<Box<AdapterInput>> {
     } else {
         None
     };
-    Ok(Box::new(AdapterInput { templates, review }))
+    Ok(Box::new(AdapterInput {
+        templates,
+        commands,
+        review,
+    }))
 }
 
 impl Plugin {

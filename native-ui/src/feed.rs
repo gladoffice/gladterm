@@ -74,9 +74,8 @@ impl Client {
             composer, input, ..
         }) = &self.mode
         {
-            let templates = input.as_ref().map_or(&[][..], |i| i.templates.as_slice());
             self.reader
-                .local_draft(open, composer.clone(), templates, window, cx);
+                .local_draft(open, composer.clone(), input.as_deref(), window, cx);
         }
     }
 

@@ -249,6 +249,23 @@ def exercise(client, sid, win, case, screenshot):
     draft = copy_draft()
     assert draft == "ab你好", draft
     print("Local draft", repr(draft), flush=True)
+    if case == "history":
+        activate("keyboard-us")
+        # A second, newer entry ensures that only an actual Chinese match
+        # restores the first one. Search and recall must stay off the PTY.
+        key("ctrl+s", "ctrl+a", "x", "y", "z", "ctrl+s", "ctrl+r")
+        until("history search", lambda: not reader())
+        activate("rime")
+        key(*"nihao")
+        expect(direct)
+        key("space")
+        activate("keyboard-us")
+        key("Return")
+        until("restored editor", reader)
+        assert copy_draft() == draft
+        expect(direct)
+        print("Rime found the older Chinese draft. Raw PTY input stayed unchanged.")
+        return
     if case == "split":
         key(*"nihao")
         xdo("windowsize", win, 1170, h)
@@ -484,6 +501,7 @@ if __name__ == "__main__":
             "tab",
             "sessions",
             "split",
+            "history",
             "refocus",
             "immediate",
             "warm-focus",

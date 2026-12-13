@@ -9,7 +9,7 @@ mod lua;
 use crate::rules;
 use async_channel::Receiver;
 pub use gladterm_plugin::{Block, DraftAction, Reply, Request, Screen};
-pub use lua::{AdapterInput, Prompt, Template};
+pub use lua::{AdapterInput, Prompt, SlashCommand, Template};
 use std::{
     io::{self, Read, Write},
     net::Shutdown,
@@ -635,9 +635,11 @@ mod tests {
             file.path(),
             r#"
             input = {templates = {{label="Explain", text="why ${selection}"}},
+                     commands = {{name="pwd", text="pwd"}},
                      review = {program="bash", prompt="status$ "}}
             function handle(e)
                 input.templates[1].text = e.records[1]
+                input.commands[1].text = e.records[1]
                 input.review.prompt = "Allow? "
                 return {readonly=false, blocks={}, input=input}
             end
@@ -656,6 +658,7 @@ mod tests {
             if initial {
                 let config = update.input.unwrap();
                 assert_eq!(&*config.templates[0].text, "why ${selection}");
+                assert_eq!(&*config.commands[0].text, "pwd");
                 assert_eq!(config.review.unwrap().prompt, "status$ ");
             } else {
                 assert!(update.input.is_none());
@@ -686,6 +689,12 @@ mod tests {
             ("review={program='bash',prompt='  '}", "ASCII prompt"),
             ("review={program='codex',prompt='> '}", "dedicated"),
             ("review={program='claude',prompt='> '}", "dedicated"),
+            ("commands={{name='/bad',text='x'}}", "without the slash"),
+            (
+                "commands={{name='a',text='x'},{name='a',text='y'}}",
+                "unique names",
+            ),
+            ("commands={{name='a',text='x\\27'}}", "printable"),
         ] {
             fs::write(
                 file.path(),

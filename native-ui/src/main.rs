@@ -77,6 +77,7 @@ enum Mode {
     Reader(Projection),
     Review {
         target: Option<Foreground>,
+        draft: bool,
         seq: u64,
         preview: String,
         data: Vec<u8>,
@@ -602,10 +603,12 @@ impl Client {
             Ok("") => self.status("Type a draft first.", cx),
             Ok(text) => {
                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.to_owned()));
-                self.status(
-                    "Copied locally. Check the original prompt with F6 before pasting.",
-                    cx,
-                );
+                let message = if self.reader.remember(cx).is_ok() {
+                    "Copied and saved in this tab’s history. Check the prompt with F6 before pasting."
+                } else {
+                    "Copied. History keeps nonblank drafts up to 8 KiB."
+                };
+                self.status(message, cx);
             }
             Err(e) => self.status(e, cx),
         }
@@ -645,8 +648,10 @@ impl Client {
         cx: &mut Context<Self>,
     ) {
         let target = self.target().cloned();
+        let draft = matches!(self.mode, Mode::Reader(_));
         self.switch(
             Mode::Review {
+                draft,
                 seq,
                 preview,
                 data,
@@ -677,9 +682,9 @@ impl Client {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let target = match &self.mode {
-            Mode::Review { target, .. } => target.clone(),
-            _ => None,
+        let (target, draft) = match &self.mode {
+            Mode::Review { target, draft, .. } => (target.clone(), *draft),
+            _ => (None, false),
         };
         let rx = match self.view.guarded(data, seq, target) {
             Ok(rx) => rx,
@@ -690,16 +695,22 @@ impl Client {
                 .recv()
                 .await
                 .unwrap_or_else(|_| Err("Paste result unknown. Check the prompt.".into()));
-            let _ = this.update_in(cx, |this, window, cx| match result {
-                Ok(_) if this.xim => {
-                    this.pause("Check terminal input before pressing Enter.", window, cx)
+            let _ = this.update_in(cx, |this, window, cx| {
+                if draft && result.is_ok() {
+                    // The draft is frozen throughout Review and Sending.
+                    let _ = this.reader.remember(cx);
                 }
-                Ok(_) => {
-                    this.switch(Mode::Terminal, window, cx);
-                    this.status("Check terminal input before pressing Enter.", cx);
-                    this.resize(window, cx);
+                match result {
+                    Ok(_) if this.xim => {
+                        this.pause("Check terminal input before pressing Enter.", window, cx)
+                    }
+                    Ok(_) => {
+                        this.switch(Mode::Terminal, window, cx);
+                        this.status("Check terminal input before pressing Enter.", cx);
+                        this.resize(window, cx);
+                    }
+                    Err(error) => this.pause(&error, window, cx),
                 }
-                Err(error) => this.pause(&error, window, cx),
             });
         });
         self.switch(Mode::Sending { _reply: reply }, window, cx);
@@ -728,6 +739,26 @@ impl Client {
             && let Some(action) = self.shortcut(e, cx)
         {
             self.keyboard_switch(Handoff::Tab(action), window, cx);
+            cx.stop_propagation();
+            return;
+        }
+        if self.handoff.is_none()
+            && self.reader.visible()
+            && !e.prefer_character_input
+            && k.modifiers == gpui::Modifiers::control()
+            && matches!(k.key.as_str(), "r" | "s")
+        {
+            if !e.is_held {
+                if k.key == "r" {
+                    self.toggle_history(window, cx);
+                } else {
+                    let message = match self.reader.remember(cx) {
+                        Ok(()) => "Saved in this tab’s history. Press Ctrl R to search.",
+                        Err(error) => error,
+                    };
+                    self.status(message, cx);
+                }
+            }
             cx.stop_propagation();
             return;
         }
@@ -886,6 +917,7 @@ impl Client {
                     |this, _, _, cx| {
                         if let Some(text) = this.reader.hidden_draft(cx) {
                             cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.to_owned()));
+                            let _ = this.reader.remember(cx);
                             if !matches!(this.mode, Mode::Paused | Mode::Disconnected) {
                                 this.status("Copied local draft. Terminal input unchanged.", cx);
                             }

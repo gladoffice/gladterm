@@ -26,6 +26,8 @@ Linux 上的 Rust + GPUI 终端。一个窗口可以打开多个真实 PTY。按
 
 **用 Lua 接自己的程序**　先阅读 [Bash 示例](plugins/status.adapter.lua)。启动适配器可以执行本机命令。用 `./gladterm plugin install plugins/status.adapter.lua` 安装，再运行 `./gladterm run status`。在新窗口里运行 `true` 和 `false`，按 F6 查看两张退出状态卡片。按 Ctrl+Shift+E 打开[带模板的草稿框](docs/images/native-adapter-input.png)，Alt+1 插入 `pwd`，Ctrl+A 后按 Alt+2 生成 `help pwd`。用 Review paste 核对原屏，Paste once 只粘贴，回车由你决定。[编写启动适配器](docs/worker.md#编写启动适配器)
 
+**找回草稿**　在可编辑的 Reader 中按 **Ctrl+S** 暂存，按 **Ctrl+R** [搜索当前标签的历史](docs/images/native-draft-history.png)。输入至少三个字符后可用 Tab 接受前缀补全。Bash 示例还支持[斜杠命令](docs/images/native-slash-commands.png)，在空行键入 `/br` 再按 Tab 就能得到 `git branch --show-current`。补全只改草稿。[历史范围与命令配置](docs/worker.md#草稿历史与补全)
+
 **自选事件来源**　用 `./gladterm attach 1 --events /绝对路径/会话.jsonl` 绑定控制端文件。支持[Codex、Claude Code 桥和 ACP 通知](docs/agents.md)，也可以[用 Lua 接自己的事件格式](docs/worker.md#用-lua-接自己的事件文件)。不会自动搜索聊天记录。
 
 **自定义草稿操作**　安装 [review.lua](plugins/review.lua) 后，选中它并点 Apply。输入一段文字，用 **Alt+1** 加上审查请求，**Alt+3** 移除前缀。[实际界面](docs/images/native-actions.png) · [Rust 插件接口](native-ui/plugin-api/src/lib.rs) · [开发说明](docs/worker.md#添加草稿操作)

@@ -41,6 +41,98 @@ class Adapters(flow.Desktop):
         flow.wait("interactive Bash", lambda: "bracketed" in self.frame()["modes"])
         return Path.home() / ".config/gladterm/plugins" / name
 
+    def test_slash_picker_expands_a_line_without_taking_over_enter(self):
+        self.status_session()
+        with self.window():
+            command("true")
+            command("false")
+            open_editor()
+            flow.wait("empty Bash prompt", can_review)
+            before = self.raw()
+            flow.x("type", "/")
+            flow.wait(
+                "command choices",
+                lambda: flow.count((34, 70, 80), (25, 490, 915, 735)) > 5000,
+            )
+            flow.capture("slash-commands")
+            flow.x("key", "Down", "Tab")
+            self.assertEqual(copy_draft(), "ls -la")
+            flow.x("type", "/he")
+            flow.x("key", "Tab")
+            flow.x("type", "pwd")
+            self.assertEqual(copy_draft(), "help pwd")
+            flow.x("type", "/status")
+            flow.x("key", "Return")
+            flow.x("type", "/br")
+            flow.x("key", "Tab")
+            self.assertEqual(copy_draft(), "/status\ngit branch --show-current")
+            flow.x("type", "/files")
+            flow.x("key", "Escape", "Tab")
+            self.assertEqual(copy_draft(), "/files")
+            self.assertEqual(self.raw(), before)
+
+    def test_command_picker_keeps_the_caret_visible_in_a_compact_window(self):
+        self.status_session()
+        with self.window() as app:
+            open_editor()
+            wid = flow.x("search", "--onlyvisible", "--pid", app.pid).splitlines()[0]
+            flow.x("windowsize", wid, 540, 360)
+            flow.x("type", "/")
+            flow.wait(
+                "commands at minimum size",
+                lambda: flow.count((34, 70, 80), (20, 72, 515, 325)) > 2500,
+            )
+            # Text cursor and the input border must still be above the footer.
+            self.assertGreater(flow.count((132, 230, 206), (38, 231, 66, 316)), 20)
+            self.assertGreater(flow.count((51, 68, 87), (20, 310, 518, 326)), 350)
+            flow.x("key", "Up", "Tab")
+            self.assertEqual(copy_draft(), "git status --short")
+            self.assertNotIn("git status", self.raw())
+            flow.x("type", "/")
+            flow.wait(
+                "first command",
+                lambda: flow.count((34, 70, 80), (26, 194, 515, 220)) > 2500,
+            )
+            flow.x(
+                "mousemove",
+                150,
+                210,
+                "click",
+                "--repeat",
+                2,
+                "5",
+                "mousemove",
+                700,
+                500,
+            )
+            flow.x("key", "Tab")
+            self.assertEqual(copy_draft(), "help ")
+
+    def test_confirmed_paste_is_recalled_but_cancelled_review_is_not(self):
+        self.status_session()
+        with self.window():
+            open_editor()
+            flow.wait("Bash prompt", can_review)
+            flow.x("type", "cancelled")
+            flow.click(720, 710)
+            flow.wait("first review", flow.review)
+            flow.x("key", "Escape")
+            flow.wait("back to Bash", lambda: not flow.review())
+            flow.x("key", "F6")
+            flow.wait("reopened", can_review)
+            flow.x("key", "ctrl+a", "alt+1")
+            flow.click(720, 710)
+            flow.wait("second review", flow.review)
+            flow.click(860, 25)
+            flow.wait("accepted paste", lambda: "status$ pwd" in self.raw())
+            flow.x("key", "F6")
+            flow.wait("shell draft", three_rows)
+            flow.x("key", "ctrl+a")
+            flow.x("type", "scratch")
+            flow.x("key", "ctrl+r", "Down", "Return")
+            self.assertEqual(copy_draft(), "pwd")
+            self.assertIn("status$ pwd", self.raw())
+
     def test_select_text_apply_template_and_paste_without_enter(self):
         self.status_session()
         with self.window():

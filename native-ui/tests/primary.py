@@ -16,6 +16,31 @@ def primary():
 
 
 class Primary(Desktop):
+    def test_motion_reports_cells_not_pixels(self):
+        path = Path.home() / "motion"
+        self.start(
+            "sh",
+            "-ec",
+            r"""
+            stty raw -echo
+            : >motion
+            printf '\033[?1003h\033[?1006h'
+            exec tee motion >/dev/null
+        """,
+        )
+        wait("motion reporting", lambda: "mouse_motion" in self.frame()["modes"])
+        with self.window():
+            # Nine pixels per column. Keep crossing the same two cells.
+            for col in (21, 22, 23, 24, 30, 31, 32, 24):
+                x("mousemove", col, 72, "sleep", "0.035")
+            x("key", "z")
+            wait("motion followed by typing", lambda: path.read_bytes().endswith(b"z"))
+            start = b"\x1b[<35;1;1M"
+            reports = path.read_bytes()
+            self.assertEqual(
+                reports[reports.index(start) :], start + b"\x1b[<35;2;1M" + start + b"z"
+            )
+
     def test_select_then_paste_without_sharing_the_regular_clipboard(self):
         path = Path.home() / "bytes"
         self.start(

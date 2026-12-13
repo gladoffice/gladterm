@@ -899,7 +899,7 @@ impl Client {
                 return self.terminal_key(k, window, cx);
             }
             "f6" if k.modifiers.shift && matches!(self.mode, Mode::Terminal) => {
-                self.raw(b"\x1b[17~".to_vec(), cx)
+                self.raw(b"\x1b[17~".to_vec(), window, cx)
             }
             "f6" => self.keyboard_switch(Handoff::Reader, window, cx),
             "f5" if matches!(self.mode, Mode::Reader(_)) => self.enable(window, cx),

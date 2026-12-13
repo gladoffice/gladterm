@@ -74,6 +74,8 @@ ln -s /usr/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0 native-ui/target/lib/libxk
 
 Ctrl+= 和 Ctrl+- 调整当前标签，Ctrl+0 回到配置的字号。恢复窗口时保留各标签上次的字号。滚轮设置只影响普通历史滚动，应用自己的鼠标事件和备用屏按键保持原样。
 
+**慢连接上的输入**　第一键直接发送。等待后台回复期间积压的相邻原始输入可以一起发送，不越过粘贴复核、滚动或调整窗口的请求。鼠标移动在同一个字符格内不重复发相同的坐标。如果客户端队列已满，终端会暂停键入。按页脚提示恢复后，请先检查或清除原程序里不完整的命令。若后台拒绝了部分按键，连接会断开，后续排队的回车不会重发。
+
 **网格操作**　单击取消选择，拖选后用 Ctrl+Shift+C 或 Ctrl+Insert 复制。双击按空白和标点选择，保留路径、URL 和组合字符。三击选择可见的逻辑行，跨越自动折行。应用接管鼠标时按住 Shift 选择。选中行的内容、样式或折行变化，或滚动和调整行列数时，选区失效。
 
 普通屏上 Shift+Home / End 到历史开头和最新一屏，Shift+PageUp / PageDown 翻页。备用屏仍接收这些组合键。Ctrl+= 或 Ctrl++ 放大当前标签的网格，Ctrl+- 缩小，Ctrl+0 重置。范围 10–32 px，默认 15 px。字号变化会更新前台程序看到的行列数，Reader 布局保持独立。
@@ -119,6 +121,8 @@ rustup run 1.100.1 cargo test --release --locked -j4 --manifest-path native-ui/C
 rustup run 1.100.1 cargo clippy --release --locked -j4 --manifest-path native-ui/Cargo.toml --workspace --all-targets --no-deps -- -D warnings
 native-ui/tests/run.sh native-ui/tests/daily.py
 native-ui/tests/run.sh native-ui/tests/grid.py
+native-ui/tests/run.sh native-ui/tests/primary.py
+native-ui/tests/run.sh native-ui/tests/pressure.py
 native-ui/tests/run.sh native-ui/tests/editor.py
 native-ui/tests/run.sh native-ui/tests/history.py
 ./native-ui/build.sh --example rust_lens

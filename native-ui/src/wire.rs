@@ -468,9 +468,9 @@ impl View {
         {
             return Err("Paste in chunks smaller than 128 KiB.".into());
         }
-        self.commands
-            .try_send((msg, completion))
-            .map_err(|_| "Input dropped. Wait for the process to catch up.".into())
+        self.commands.try_send((msg, completion)).map_err(|_| {
+            "Queue full. Some input was lost. Check the line before pressing Enter.".into()
+        })
     }
     fn request(&self, command: Command) -> Result<Receiver<Response>, String> {
         let (done, rx) = async_channel::bounded(1);
@@ -558,17 +558,50 @@ async fn write_commands(
     queue: Receiver<Outbound>,
     output: &Sender<Event>,
 ) -> io::Result<()> {
+    let mut pending = None;
     loop {
         // With no outstanding request, a readable control stream means
         // disconnect or a protocol error. Watch it even while frames sleep.
-        let next = future::or(async { Ok(queue.recv().await) }, async {
-            control.0.fill_buf().await?;
-            Err(io::Error::other("unexpected reply or daemon disconnected"))
-        })
-        .await?;
-        let Ok((request, done)) = next else { break };
+        let (mut request, done) = if let Some(first) = pending.take() {
+            first
+        } else {
+            let next = future::or(async { Ok(queue.recv().await) }, async {
+                control.0.fill_buf().await?;
+                Err(io::Error::other("unexpected reply or daemon disconnected"))
+            })
+            .await?;
+            let Ok(command) = next else { break };
+            command
+        };
         if queue.is_closed() {
             break;
+        }
+        // Never delay the first key. Only combine raw bytes that already
+        // queued up during the preceding round trip. A control command or
+        // a reviewed paste must keep its exact position and its own reply.
+        if let Command::Input {
+            data,
+            expected: None,
+            ..
+        } = &mut request
+        {
+            for _ in 0..queue.len() {
+                let Ok(next) = queue.try_recv() else { break };
+                match next {
+                    (
+                        Command::Input {
+                            data: more,
+                            expected: None,
+                            ..
+                        },
+                        None,
+                    ) if data.len() + more.len() <= 4095 => data.extend(more),
+                    other => {
+                        pending = Some(other);
+                        break;
+                    }
+                }
+            }
         }
         #[derive(Deserialize)]
         struct Answer {
@@ -584,10 +617,15 @@ async fn write_commands(
         };
         if let Some(done) = done {
             let _ = done.try_send(accepted);
-        } else if let Err(e) = accepted
-            && output.send(Err(e)).await.is_err()
-        {
-            break;
+        } else if let Err(e) = accepted {
+            // A queued Return cannot follow a rejected prefix. Drop the
+            // stream and any remaining input before another key can be sent.
+            if matches!(request, Command::Input { .. }) {
+                return Err(io::Error::other(format!("Input rejected: {e}")));
+            }
+            if output.send(Err(e)).await.is_err() {
+                break;
+            }
         }
     }
     Ok(())

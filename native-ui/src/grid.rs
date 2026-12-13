@@ -133,6 +133,7 @@ pub struct Grid {
     selection: Option<Span>,
     drag: Option<(Span, usize)>,
     button: Option<u8>,
+    last_motion: Option<(Cell, Modifiers)>,
     wheel: f32,
     pub mark: String,
 }
@@ -330,6 +331,9 @@ impl Grid {
         }
         if !new.reports_mouse() {
             self.button = None;
+        }
+        if f.modes != new.modes || (f.cols, f.rows) != (new.cols, new.rows) {
+            self.last_motion = None;
         }
     }
 
@@ -556,12 +560,14 @@ impl Client {
             && self.handoff.is_none()
     }
 
-    pub fn raw(&mut self, data: Vec<u8>, cx: &mut Context<Self>) {
+    pub fn raw(&mut self, data: Vec<u8>, window: &mut Window, cx: &mut Context<Self>) {
         if !data.is_empty()
             && self.accepts_input()
+            && self.frame.exit.is_none()
             && let Err(e) = self.view.input(data)
         {
-            self.status(e, cx);
+            // Continuing after a missing byte could execute a different command.
+            self.pause(&e, window, cx);
         }
     }
 
@@ -572,6 +578,7 @@ impl Client {
         if !window.is_window_active() {
             self.ime_check = None;
             self.handoff = None;
+            self.grid.last_motion = None;
         }
         if self.frame.mode("focus") {
             self.raw(
@@ -581,6 +588,7 @@ impl Client {
                     b"\x1b[O"
                 }
                 .to_vec(),
+                window,
                 cx,
             );
         }
@@ -639,7 +647,7 @@ impl Client {
                 self.status(e, cx);
             }
         } else if let Some(data) = frame.key(stroke) {
-            self.raw(data, cx);
+            self.raw(data, window, cx);
         } else {
             return;
         }
@@ -654,6 +662,7 @@ impl Client {
         let frame = &self.frame;
         self.grid.selection = None;
         self.grid.drag = None;
+        self.grid.last_motion = None;
         let point = self.grid.metrics.cell(frame, e.position);
         if !self.view.watching() && !e.modifiers.shift && frame.reports_mouse() {
             let button = match e.button {
@@ -663,7 +672,7 @@ impl Client {
                 _ => return,
             };
             self.grid.button = Some(button);
-            self.raw(frame.mouse(point, e.modifiers, button, false), cx);
+            self.raw(frame.mouse(point, e.modifiers, button, false), window, cx);
         } else if e.button == MouseButton::Middle {
             if let Some(item) = cx.read_from_primary() {
                 self.paste(item, window, cx);
@@ -676,8 +685,9 @@ impl Client {
         cx.notify();
     }
 
-    fn up(&mut self, e: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn up(&mut self, e: &MouseUpEvent, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(button) = self.grid.button.take() {
+            self.grid.last_motion = None;
             let frame = &self.frame;
             self.raw(
                 frame.mouse(
@@ -686,6 +696,7 @@ impl Client {
                     button,
                     true,
                 ),
+                window,
                 cx,
             );
         } else if e.button == MouseButton::Left
@@ -696,7 +707,7 @@ impl Client {
         }
     }
 
-    fn motion(&mut self, e: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn motion(&mut self, e: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
         let frame = &self.frame;
         let point = self.grid.metrics.cell(frame, e.position);
         if let Some(((start, end), clicks)) = self.grid.drag
@@ -713,6 +724,12 @@ impl Client {
             && (frame.mode("mouse_motion")
                 || frame.mode("mouse_drag") && self.grid.button.is_some())
         {
+            // These protocols report character cells. Sub-cell pointer
+            // movement would send identical bytes ahead of the next key.
+            if self.grid.last_motion == Some((point, e.modifiers)) {
+                return;
+            }
+            self.grid.last_motion = Some((point, e.modifiers));
             self.raw(
                 frame.mouse(
                     point,
@@ -720,12 +737,15 @@ impl Client {
                     32 + self.grid.button.unwrap_or(3),
                     false,
                 ),
+                window,
                 cx,
             );
+        } else {
+            self.grid.last_motion = None;
         }
     }
 
-    fn wheel(&mut self, e: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn wheel(&mut self, e: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
         let frame = &self.frame;
         if !self.accepts_input() {
             return;
@@ -763,6 +783,7 @@ impl Client {
                         false,
                     )
                     .repeat(steps.unsigned_abs() as usize),
+                window,
                 cx,
             );
         } else if arrows {
@@ -772,6 +793,7 @@ impl Client {
                 format!("\x1b{prefix}{arrow}")
                     .repeat(steps.unsigned_abs() as usize)
                     .into_bytes(),
+                window,
                 cx,
             );
         } else if let Err(e) = self.view.scroll(steps) {
@@ -857,7 +879,7 @@ impl EntityInputHandler for Client {
                     cx,
                 );
             }
-            self.raw(text.as_bytes().to_vec(), cx);
+            self.raw(text.as_bytes().to_vec(), window, cx);
         }
     }
 

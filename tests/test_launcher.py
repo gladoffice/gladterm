@@ -1,11 +1,14 @@
 """Run ./gladterm from an unrelated directory with a private runtime directory."""
 
 import os
+import resource
+import socket
 import subprocess as sp
 import tempfile
 import time
 import unittest
-from contextlib import closing
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack, closing
 from pathlib import Path
 
 from tests.test_daemon import visible
@@ -24,6 +27,9 @@ class LauncherTests(unittest.TestCase):
             "PATH": "/usr/bin:/bin",
         }
         self.socket = self.home / f"gladterm-{os.getuid()}/control"
+        self.daemon = self.start_server()
+
+    def start_server(self):
         daemon = sp.Popen(
             [ROOT / "gladterm", "serve", "--engine", os.getenv("GLADTERM_ENGINE", "alacritty")],
             cwd=self.home,
@@ -36,6 +42,7 @@ class LauncherTests(unittest.TestCase):
             self.assertIsNone(daemon.poll())
             self.assertLess(time.monotonic(), deadline, "gladtermd startup")
             time.sleep(0.01)
+        return daemon
 
     def cli(self, *args, check=True, cwd=None):
         return sp.run(
@@ -47,6 +54,87 @@ class LauncherTests(unittest.TestCase):
             text=True,
             check=check,
         )
+
+    def test_existing_shell_survives_descriptor_pressure_and_new_connections_recover(self):
+        sid = self.cli(
+            "open", "--detach", "--", "/bin/sh", "-c",
+            'read n; echo "result $((n*2))"; read line',
+        ).stdout.strip()
+        with closing(Connection(str(self.socket))) as owner:
+            owner.call("claim", id=int(sid))
+            pid = self.daemon.pid
+            limit = 48
+            _, hard = resource.prlimit(pid, resource.RLIMIT_NOFILE)
+            resource.prlimit(pid, resource.RLIMIT_NOFILE, (limit, hard))
+            with ExitStack() as stack:
+                for _ in range(limit):
+                    conn = stack.enter_context(socket.socket(socket.AF_UNIX))
+                    conn.settimeout(1)
+                    conn.connect(str(self.socket))
+                deadline = time.monotonic() + 2
+                while len(list(Path(f"/proc/{pid}/fd").iterdir())) < limit:
+                    self.assertIsNone(self.daemon.poll())
+                    self.assertLess(time.monotonic(), deadline, "descriptor pressure")
+                    time.sleep(0.01)
+                owner.call("input", id=int(sid), data=list(b"21\r"))
+                self.wait_for_screen(owner, sid, "result 42")
+            self.assertIn("running controlled", self.cli("list").stdout)
+        self.cli("close", sid)
+        self.cli("stop")
+        self.assertEqual(self.daemon.wait(timeout=2), 0)
+
+    def test_saturated_socket_reports_busy_without_starting_another_service(self):
+        path = self.home / "queue"
+        with socket.socket(socket.AF_UNIX) as server, socket.socket(socket.AF_UNIX) as pending:
+            server.bind(str(path))
+            server.listen(0)
+            pending.connect(str(path))
+            result = self.cli("--socket", path, "open", "--detach", check=False)
+            self.assertIn("busy", result.stderr)
+            self.assertEqual(self.cli("list").stdout, "")
+
+    def test_idle_stop_racing_new_local_shells_keeps_every_opened_session(self):
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            stop = pool.submit(self.cli, "stop", check=False)
+            launches = [
+                pool.submit(self.cli, "open", "--detach", "--", "/bin/sh")
+                for _ in range(2)
+            ]
+        with closing(Connection(str(self.socket))) as api:
+            sessions = api.call("list")["sessions"]
+            try:
+                # Either stop won and open started a new daemon, or stop
+                # refused to terminate the daemon serving the new sessions.
+                if stop.result().returncode:
+                    self.assertIn("Sessions remain", stop.result().stderr)
+                self.assertEqual(sorted(int(f.result().stdout) for f in launches), [1, 2])
+                self.assertEqual(sorted(s["id"] for s in sessions), [1, 2])
+                for sid in (1, 2):
+                    api.call("claim", id=sid)
+                    api.call("input", id=sid, data=list(b"echo $((6*9))\r"))
+                    self.wait_for_screen(api, sid, "\n54\n")
+            finally:
+                for session in sessions:
+                    api.call("close", id=session["id"])
+                self.cli("stop")
+
+    def test_stopping_old_service_preserves_replacement_socket_and_shell(self):
+        with closing(Connection(str(self.socket))) as old:
+            first = self.cli("open", "--detach", "--", "/bin/sh").stdout.strip()
+            old_instance = old.call("list")["instance"]
+            self.socket.unlink()
+            self.start_server()
+            second = self.cli("open", "--detach", "--", "/bin/sh").stdout.strip()
+            self.assertEqual(first, second)
+            old.call("close", id=int(first))
+            old.call("stop_idle")
+            self.assertEqual(self.daemon.wait(timeout=2), 0)
+        with closing(Connection(str(self.socket))) as current:
+            self.assertNotEqual(current.call("list")["instance"], old_instance)
+            with self.assertRaisesRegex(ValueError, "service changed"):
+                current.call("claim", id=int(second), instance=old_instance)
+        self.assertIn("running detached", self.cli("list").stdout)
+        self.cli("close", second)
 
     def test_project_paths_are_local_to_each_invocation(self):
         project = self.home / "另一个项目 $HOME"

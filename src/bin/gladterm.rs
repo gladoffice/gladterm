@@ -4,6 +4,7 @@ mod plugin_paths;
 
 use rustix_openpty::rustix::process::{getuid, setsid};
 use serde_json::{Value, json};
+use socket2::{Domain, SockAddr, Socket, Type};
 use std::{
     env, fs,
     io::{self, BufRead, BufReader, Write},
@@ -39,10 +40,26 @@ GPUI only: --watch (read-only tab), --rules FILE (repeatable), --observe (read-o
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
+fn connect(path: &Path) -> io::Result<UnixStream> {
+    // On Linux a blocking Unix connect waits indefinitely on a full listen
+    // queue. SO_RCVTIMEO and SO_SNDTIMEO on an established stream are too late.
+    let stream = Socket::new(Domain::UNIX, Type::STREAM, None)?;
+    stream.set_nonblocking(true)?;
+    stream.connect(&SockAddr::unix(path)?).map_err(|e| {
+        if e.kind() == io::ErrorKind::WouldBlock {
+            io::Error::other("Session service busy. Close unused windows and retry.")
+        } else {
+            e
+        }
+    })?;
+    stream.set_nonblocking(false)?;
+    Ok(stream.into())
+}
+
 fn call(socket: &Path, request: Value) -> Result<Value> {
-    let mut stream = UnixStream::connect(socket).map_err(|e| {
+    let mut stream = connect(socket).map_err(|e| {
         format!(
-            "Cannot connect to {} ({e}). Check ./gladterm serve and the socket path.",
+            "Cannot connect to {} ({e}). Check the service and socket path.",
             socket.display()
         )
     })?;
@@ -53,7 +70,9 @@ fn call(socket: &Path, request: Value) -> Result<Value> {
     bytes.push(b'\n');
     stream.write_all(&bytes)?;
     bytes.clear();
-    BufReader::new(stream).read_until(b'\n', &mut bytes)?;
+    BufReader::new(stream)
+        .read_until(b'\n', &mut bytes)
+        .map_err(|e| format!("No service reply ({e}). Check gladterm list before retrying."))?;
     if !bytes.ends_with(b"\n") {
         return Err("Daemon disconnected. Check ./gladterm list before retrying.".into());
     }
@@ -88,13 +107,16 @@ fn private_dir(path: &Path) -> io::Result<fs::File> {
     Ok(dir)
 }
 
-fn start_local(bin: &Path, socket: &Path) -> Result<()> {
-    // Serialize first launches until the winner is listening. No lock is
-    // carried into the service or held by a running GUI.
-    let dir = private_dir(socket.parent().unwrap())?;
+fn lock_runtime(path: &Path) -> io::Result<fs::File> {
+    let dir = private_dir(path)?;
     dir.lock()?;
-    match UnixStream::connect(socket) {
-        Ok(_) => return Ok(()),
+    Ok(dir)
+}
+
+fn start_local(bin: &Path, socket: &Path) -> Result<fs::File> {
+    let dir = lock_runtime(socket.parent().unwrap())?;
+    match connect(socket) {
+        Ok(_) => return Ok(dir),
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
         Err(e)
             if e.kind() == io::ErrorKind::ConnectionRefused
@@ -118,8 +140,8 @@ fn start_local(bin: &Path, socket: &Path) -> Result<()> {
     let mut daemon = command.spawn()?;
     let deadline = Instant::now() + Duration::from_secs(4);
     loop {
-        if UnixStream::connect(socket).is_ok() {
-            return Ok(());
+        if connect(socket).is_ok() {
+            return Ok(dir);
         }
         if daemon.try_wait()?.is_some() || Instant::now() >= deadline {
             return Err(
@@ -282,10 +304,12 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
         } else if local {
             request["cwd"] = serde_json::to_value(env::current_dir()?)?;
         }
-        if local {
-            start_local(bin, socket)?;
-        }
-        let response = call(socket, request)?;
+        // Keep stop from removing the listener between discovery and spawn.
+        // Never repeat a spawn when a reply goes missing.
+        let response = {
+            let _launch = local.then(|| start_local(bin, socket)).transpose()?;
+            call(socket, request)?
+        };
         let id = response["id"].as_u64().ok_or("Missing session ID")?;
         println!("{id}");
         io::stdout().flush()?;
@@ -366,6 +390,7 @@ fn run(args: &[String]) -> Result<()> {
                 .into())
         }
         ("stop", []) if local => {
+            let _shutdown = lock_runtime(&runtime)?;
             let node = socket
                 .symlink_metadata()
                 .map_err(|e| format!("Check gladterm list before stopping the service ({e})."))?;

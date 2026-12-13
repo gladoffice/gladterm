@@ -85,6 +85,8 @@ cargo build --release --locked
 
 首次打开列表或用 `open`、`codex`、`claude`、`run` 创建本地会话时，启动器按需启动后台。关闭窗口后仍可接回。后台继承首次启动时的环境。本机 `gladterm open` 从调用它的目录启动，可用 `gladterm open --cd ~/项目` 指定。新标签沿用当前标签的起始目录，之后在 Shell 里执行的 cd 不影响它。使用 `--socket` 始终需要明确指定的服务或 SSH 隧道，连接失败时不会改用本机后台。`attach`、`list`、`close` 和插件管理也不会启动服务。
 
+若新连接提示服务忙，可先用 Ctrl+Shift+W 分离暂时不用的标签，释放连接后再试。若 `open` 已发送请求但没有收到回复，先用 `gladterm list` 检查新会话是否已经创建，避免重复执行命令。指定了 `--socket` 时，查询也要带同一路径。
+
 更新时重新构建、再运行安装脚本。已打开的窗口和后台继续使用各自的旧版本。需要切换后台版本时，先用 `gladterm list` 检查会话，完成工作后对每个不再需要的会话运行 `gladterm close ID`，再执行 `gladterm stop`。只要还有会话，包括已退出程序的最后一屏，后台都会拒绝停止。下次启动自动使用新版本。
 
 卸载前建议按上面步骤结束服务。运行 `scripts/install.sh --uninstall` 移除 `~/.local/lib/gladterm` 下的安装文件、命令入口和 `${XDG_DATA_HOME:-~/.local/share}/applications/gladterm.desktop`。运行中的进程、用户配置、插件和窗口记录会保留。安装、升级和卸载在独立 HOME 和 Xvfb 中用 `native-ui/tests/run.sh native-ui/tests/install.py` 验证。

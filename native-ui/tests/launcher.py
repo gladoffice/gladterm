@@ -81,7 +81,37 @@ argv = {"/bin/bash", "--noprofile", "--norc", "-i"}
                         x("key", "ctrl+shift+t")
                         title("Session 2")
                         wait("second startup", lambda: calls.read_text() == "xx")
-                        assert len(sessions()) == 2
+                        x("type", "n=9")
+                        x("key", "Return", "ctrl+shift+w")
+                        title("Session 1")
+                        wait(
+                            "second tab released",
+                            lambda: sum(s["controlled"] for s in sessions()) == 1,
+                        )
+                        x("type", "echo $((n*8))")
+                        x("key", "Return")
+                        wait("original shell after detach", lambda: "\n88\n" in raw())
+                        with window(sid=2, cli=cli) as other:
+                            wait(
+                                "second shell reattached",
+                                lambda: (
+                                    x("getwindowname", other) == "GladTerm · Session 2"
+                                ),
+                            )
+                            x("type", "echo $((n*8))")
+                            x("key", "Return")
+                            wait(
+                                "detached shell preserved",
+                                lambda: (
+                                    "\n72\n"
+                                    in visible(api.call("poll", id=2, after=0, wait=0))
+                                ),
+                            )
+                        wait(
+                            "killed GUI released its tab",
+                            lambda: sum(s["controlled"] for s in sessions()) == 1,
+                        )
+                        assert len(sessions()) == 2 and calls.read_text() == "xx"
             except Exception:
                 screen().save("native-ui/target/failed-launcher.png")
                 raise

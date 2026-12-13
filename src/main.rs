@@ -94,6 +94,13 @@ struct Server {
     idle_trim: Cell<Option<tokio::task::JoinHandle<()>>>,
 }
 impl Server {
+    fn cancel_idle_trim(&self) {
+        #[cfg(all(target_os = "linux", target_env = "gnu"))]
+        if let Some(trim) = self.idle_trim.take() {
+            trim.abort();
+        }
+    }
+
     fn check_instance(&self, expected: Option<String>) -> io::Result<()> {
         if expected.is_some_and(|id| id != self.instance) {
             return Err(io::Error::other(
@@ -188,10 +195,7 @@ impl Server {
                     self.engine,
                     events.map(|reader| (self.directory.as_path(), reader)),
                 )?;
-                #[cfg(all(target_os = "linux", target_env = "gnu"))]
-                if let Some(trim) = self.idle_trim.take() {
-                    trim.abort();
-                }
+                self.cancel_idle_trim();
                 let id = self.next.get() + 1;
                 self.next.set(id);
                 let pid = s.pid;
@@ -387,7 +391,17 @@ async fn serve(engine: Engine, path: PathBuf) -> io::Result<()> {
                         if let Err(e) = result { eprintln!("client task failed: {e}"); }
                     }
                     accepted = listener.accept() => {
-                        let (stream, _) = accepted?;
+                        let stream = match accepted {
+                            Ok((stream, _)) => stream,
+                            // A full descriptor table leaves the listener readable.
+                            // Back off without stopping PTYs or established clients.
+                            Err(e) if matches!(e.raw_os_error(), Some(libc::EMFILE | libc::ENFILE | libc::ENOBUFS | libc::ENOMEM)) => {
+                                tokio::time::sleep(Duration::from_millis(100)).await;
+                                continue;
+                            }
+                            Err(e) if matches!(e.kind(), io::ErrorKind::ConnectionAborted | io::ErrorKind::Interrupted) => continue,
+                            Err(e) => return Err(e),
+                        };
                         let srv = server.clone();
                         clients.spawn_local(async move {
                             if let Err(e) = srv.serve(stream).await {
@@ -398,6 +412,7 @@ async fn serve(engine: Engine, path: PathBuf) -> io::Result<()> {
                 }
             }
             clients.shutdown().await;
+            server.cancel_idle_trim();
             for s in server.sessions.borrow().values() {
                 s.close();
             }

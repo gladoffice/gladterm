@@ -22,6 +22,8 @@ Linux 上的 Rust + GPUI 终端。一个窗口可以打开多个真实 PTY。按
 
 **一键启动 Codex**　启动同版本的本地后台后，运行 `./gladterm codex`，或用 `./gladterm codex --cd ~/项目` 指定工作目录。在原版 Codex 里提问，按 **F6** 看实时回复，按 **Ctrl+Shift+E** 展开[草稿](docs/images/native-events-draft.png)，点 **Quote** 引用。重新接回这个会话时自动绑定。此模式会在本机暂存明文回复，见[保存范围和清理方法](docs/agents.md#一键启动-codex)。只想使用原屏和网格插件时用 `./gladterm open -- codex`。
 
+**一键启动 Claude Code**　运行 `./gladterm claude` 或 `./gladterm claude --cd ~/项目`，自动为原版 CLI 配置本次会话的观察钩子。按 **F6** 看事件，在草稿里引用并复制，回原屏自行粘贴和发送。此模式会在本机暂存明文回复。已验证真实启动和窗口重连，回复卡片用样例验证。[使用方法和数据范围](docs/agents.md#一键启动-claude-code)。
+
 **自选事件来源**　用 `./gladterm attach 1 --events /绝对路径/会话.jsonl` 绑定控制端文件。支持[Codex、Claude Code 桥和 ACP 通知](docs/agents.md)，也可以[用 Lua 接自己的事件格式](docs/worker.md#用-lua-接自己的事件文件)。不会自动搜索聊天记录。
 
 **自定义草稿操作**　安装 [review.lua](plugins/review.lua) 后，选中它并点 Apply。输入一段文字，用 **Alt+1** 加上审查请求，**Alt+3** 移除前缀。[实际界面](docs/images/native-actions.png) · [Rust 插件接口](native-ui/plugin-api/src/lib.rs) · [开发说明](docs/worker.md#添加草稿操作)
@@ -94,7 +96,7 @@ cargo build --release --locked --features ghostty
 ./gladterm close 1
 ```
 
-可用 `./gladterm open -- claude` 或 `./gladterm open -- vim` 启动已安装的程序，沿用程序自身的登录和权限流程。Claude 增强仅识别实测版本的英文首次运行主题页。已有账号不一定经过该页，**无需重置个人配置**，可用下文的隔离测试重现。
+可用 `./gladterm open -- claude` 或 `./gladterm open -- vim` 启动已安装的程序，沿用程序自身的登录和权限流程。这里不会添加观察钩子。Claude 的主题页网格投影只识别实测版本的英文初始界面。已有账号不一定经过该页，**无需重置个人配置**，可用下文的隔离测试重现。
 
 ### 信任与生命周期
 

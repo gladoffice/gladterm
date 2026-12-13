@@ -1,6 +1,6 @@
 # 在终端里阅读应用事件
 
-平时从 Shell 运行原版程序，按 F6 查看当前画面和本地草稿。想读实时事件，可以通过 GladTerm 启动 Codex，也可以自行绑定事件文件。两种视图共用当前标签的草稿。程序识别本身不读取事件文件。
+平时从 Shell 运行原版程序，按 F6 查看当前画面和本地草稿。想读实时事件，可以通过 GladTerm 启动 Codex 或 Claude Code，也可以自行绑定事件文件。两种视图共用当前标签的草稿。程序识别本身不读取事件文件。
 
 ## 一键启动 Codex
 
@@ -22,6 +22,27 @@
 **切换对话**　执行 `/new` 时可能还会看到上一轮卡片。检测到另一个主对话开始活动后，读取事件会提示 Conversation changed 并暂停输入。点击原屏即可继续操作。想让新对话也有实时卡片，请另开 `./gladterm codex`。
 
 [Rust 启动器](../src/bin/gladterm-codex)通过独立的本地连接使用 [Codex app-server 协议](https://developers.openai.com/codex/app-server/)。观察端只核验线程、订阅和筛选事件，不创建轮次或答复审批。连接本身具备更高权限。只在[隔离的本地模型](../research/codex-live/README.md)上验证过问答和窗口重连，云账号、真实工具审批及不同版本仍需验证。
+
+## 一键启动 Claude Code
+
+在 Linux 上[构建并启动本地后台](../native-ui/README.md#构建和运行)。确保后台的 PATH 能找到 `claude`。在另一个终端运行 `./gladterm claude`，默认使用调用端当前工作目录。也可以指定项目，或先在后台启动再接回。
+
+```bash
+./gladterm claude --cd ~/项目
+# 或分离启动
+sid=$(./gladterm claude --cd ~/项目 --detach)
+./gladterm attach "$sid"
+```
+
+1. 在原版 CLI 里完成登录、信任确认和提问。按 **F6** 查看会话事件。首次运行的主题页、登录页和禁止用户钩子的环境可能没有事件。此时按 F6 回原屏，不要据此重发问题。
+2. 按 **Ctrl+Shift+E** 展开草稿，点 **Quote** 引用回复。用 **Copy draft** 复制，按 F6 回原屏检查输入框，再自行粘贴和发送。Claude 草稿仅在窗口内编辑。切换视图不触发发送或权限选择。
+3. 关闭窗口后可从会话列表或用 `./gladterm attach ID` 接回。本机控制窗口自动选择 Session events。要结束会话并清理临时设置和事件文件，用 `./gladterm list` 确认编号后运行 `./gladterm close ID`。普通 `./gladterm open -- claude` 不加 GladTerm 钩子。
+
+**数据与权限**　[Rust 启动器](../src/bin/gladterm-claude.rs)通过 [`--settings`](https://code.claude.com/docs/en/cli-reference) 加载本次会话的命令钩子。不会改写个人或项目配置。每次钩子调用只写筛选后的 JSONL，不向 Claude Code 返回内容或审批决定。记录包含助手回复、工具名、阶段、批次和会话编号。带 `agent_id` 的子代理事件会跳过。不会复制用户提问字段、工具参数、执行结果和审批详情，助手文字本身仍可能包含这些信息。
+
+**保存范围**　控制套接字旁的私有目录（0700）内有 `settings.json` 和明文 `events.jsonl`（0600）。关闭窗口、关闭阅读视图或禁用插件都不会停止上游钩子。每个会话的日志上限为 1 MiB，超限或记录无法解析时停止跟随，可继续操作原屏。正常停止后台也会清理，后台被强制终止可能留下文件。事件文件不会随 SSH 自动传输。若同一窗口内换了会话编号，Reader 会拒绝混合记录，请另开 `./gladterm claude`。
+
+**验证范围**　[隔离测试](../research/claude-live/README.md)使用原版 2.1.346 验证了首次运行主题页、启动事件、用户钩子共存、并行项目和重新连接。回复、工具和审批事件使用本地样例。尚未用已登录账号验证真实对话和审批。
 
 ## 在原版应用里交接草稿
 
@@ -49,7 +70,7 @@
 | 来源 | 需要的文件 | 这次验证到哪里 |
 |---|---|---|
 | Codex | `gladterm codex` 自动绑定，或手动指定[实验观察端](../research/codex-live/observe.js)启用正文的 JSONL | 原版 TUI 与观察端共用 app-server，本地真实问答、复制、重载、引用和原屏复核 |
-| Claude Code | [设置钩子](../research/claude-live/settings.py)转发给 [listen.py](../research/claude-live/listen.py) 的记录 | 原版离线 [SessionStart](images/native-events-claude.png)。对话增量、空末批和权限提示用测试数据验证 |
+| Claude Code | `gladterm claude` 自动绑定，或手动指定[实验监听端](../research/claude-live/listen.py)的文件 | 原版离线 [SessionStart](images/native-events-claude.png)。对话增量、空末批和权限提示用测试数据验证 |
 | ACP | 每行一条 JSON-RPC `session/update` 通知 | 独立实验客户端完成真实本地问答，GPUI [回放文本通知](images/native-events-acp.png)。没有接管已有 CLI |
 | 自定义 | 每行一个自己的 JSON 对象，另传 `--plugin FILE` | [Lua 任务卡](../plugins/tasks.lua) 实时更新，切换标签无串读。Rust 进程接口见 [Request::Events](../native-ui/plugin-api/src/lib.rs) |
 
@@ -108,6 +129,8 @@
 独立 tmux 探针在第二轮第 8 批后按 Esc，约 251 ms 后原屏和事件都显示中断。该时间不衡量 GUI 每批的呈现延迟，也未保证每一批都绘制。
 
 ## Claude Code 接入
+
+日常使用见[一键启动 Claude Code](#一键启动-claude-code)。本节保留早期 Mod 和独立监听程序的对照实验。请勿在同一次启动中重复安装观察钩子。
 
 - [真实主题页](client.md)用网格投影。无需账号、额外插件或模型。它只能识别实测语言和版本的这个界面。本次禁网首次启动会在主题页前因连接检查退出，临时 HOME 允许正常联网后单独跑通主题选择。启动钩子用例仍可完全离线。
 - [Mod 和设置钩子](../research/claude-live/README.md)各自连通了隔离启动中的原版进程。Mod 通过官方 prompt 接口得到空文本和零光标，随后插入返回 `no_composer`。读取成功不能证明能够编辑。Mod 只实现读和显式插入，不开放发送。查看器不自动重试插入。

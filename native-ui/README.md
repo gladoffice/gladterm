@@ -40,7 +40,7 @@ ln -s /usr/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0 native-ui/target/lib/libxk
 
 **前台程序**　默认由 Match foreground app 选择[应用适配器](../docs/worker.md#按前台程序选择适配器)。须同时构建新版本的后台和客户端。进入 Codex 后按 F6 可在[本地草稿](../docs/agents.md#在原版应用里交接草稿)编辑和引用文字。选择 Rust Lens 可固定为通用投影。切换程序后 F5 重新识别。
 
-**Codex 实时回复**　在 Linux 上运行 `./gladterm codex` 或 `./gladterm codex --cd ~/项目`。原版 Codex 由后台环境启动。本地控制窗口自动选中 Session events，按 F6 阅读。回复会明文暂存到会话关闭为止。[使用和清理](../docs/agents.md#一键启动-codex)。
+**应用事件**　在 Linux 上运行 [`./gladterm codex`](../docs/agents.md#一键启动-codex) 或 [`./gladterm claude`](../docs/agents.md#一键启动-claude-code)。都可以加 `--cd ~/项目` 选择目录。原版程序由后台环境启动。本地控制窗口自动选中 Session events，按 F6 阅读。回复会明文暂存到会话关闭为止。Claude Code 的草稿只支持复制，请在原屏自行粘贴。
 
 **本地事件**　给 `open` 或 `attach` 加 `--events FILE`，F6 打开事件流。可用 `--rich` 直接打开。点 Draft 或按 Ctrl+Shift+E 展开本地输入区，点 Quote 引用当时的正文。卡片更新不覆盖草稿。Ctrl+Shift+P 在 Session events 和 Rust Lens 间切换。前者跟随本机追加的 JSONL，后者读取终端网格。第三方插件只有通过 `--events FILE --plugin FILE` 显式配对才会收到记录。符合条件的 Codex 可在原屏复核粘贴，其他来源可复制。发送和权限操作留在原屏。[事件来源和实测范围](../docs/agents.md) · [Lua 样例](../docs/worker.md#用-lua-接自己的事件文件)。
 

@@ -17,6 +17,7 @@ const HELP: &str = "Usage: gladterm [--socket PATH] [COMMAND]
   close ID
   open [OPTIONS] [--detach] [-- COMMAND ...]
   codex [--cd DIR] [--detach]   Start Codex with private local events (Linux)
+  claude [--cd DIR] [--detach]  Start Claude Code with private local events (Linux)
   attach ID [--watch] [OPTIONS]
   plugin install [--native] FILE | plugin list | plugin remove NAME
 
@@ -58,7 +59,7 @@ fn session_id(s: &str) -> Result<u64> {
 
 fn window(root: &Path, socket: &Path, action: &str, mut args: &[String]) -> Result<()> {
     let open = action != "attach";
-    let codex = action == "codex";
+    let managed = matches!(action, "codex" | "claude");
     let mut project = None;
     let mut id = None;
     let mut ui = "gpui";
@@ -75,7 +76,7 @@ fn window(root: &Path, socket: &Path, action: &str, mut args: &[String]) -> Resu
         args = rest;
         match flag.as_str() {
             "--detach" if open => detach = true,
-            "--cd" if codex => {
+            "--cd" if managed => {
                 let (dir, rest) = args.split_first().ok_or("--cd needs a directory")?;
                 project = Some(absolute(dir)?);
                 args = rest;
@@ -84,7 +85,9 @@ fn window(root: &Path, socket: &Path, action: &str, mut args: &[String]) -> Resu
                 println!("{HELP}");
                 return Ok(());
             }
-            _ if codex => return Err("Use gladterm codex [--cd DIR] [--detach]".into()),
+            _ if managed => {
+                return Err(format!("Use gladterm {action} [--cd DIR] [--detach]").into());
+            }
             "--" if open => break,
             "--rich" => rich = true,
             "--observe" => native.push(flag.as_str()),
@@ -124,13 +127,16 @@ fn window(root: &Path, socket: &Path, action: &str, mut args: &[String]) -> Resu
     let mut instance = None;
     let id = if open {
         let mut request = json!({"op":"spawn", "argv":args, "cols":100, "rows":40});
-        if codex {
-            let launcher = env::current_exe()?.with_file_name("gladterm-codex");
+        if managed {
+            let launcher = env::current_exe()?.with_file_name(format!("gladterm-{action}"));
             if !launcher.is_file() {
-                return Err("Build the Codex adapter with cargo build --release --locked.".into());
+                return Err(format!(
+                    "Build the {action} adapter with cargo build --release --locked."
+                )
+                .into());
             }
-            let cwd = project.unwrap_or(env::current_dir()?);
-            request["argv"] = json!([launcher, cwd]);
+            let cwd = project.map_or_else(env::current_dir, Ok)?;
+            request["argv"] = serde_json::to_value([launcher, cwd])?;
             request["events"] = json!(true);
         }
         let response = call(socket, request)?;
@@ -254,7 +260,7 @@ fn run(args: &[String]) -> Result<()> {
             call(&socket, json!({"op":"close","id":session_id(id)?}))?;
             Ok(())
         }
-        ("open" | "attach" | "codex", _) => window(root?, &socket, action, rest),
+        ("open" | "attach" | "codex" | "claude", _) => window(root?, &socket, action, rest),
         ("-h" | "--help", []) => {
             println!("{HELP}");
             Ok(())

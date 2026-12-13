@@ -84,21 +84,24 @@ class LauncherTests(unittest.TestCase):
                     return
         self.fail(f"Missing terminal output {text!r} in {last!r}")
 
-    def test_codex_private_log_cleanup_and_project_error(self):
+    def test_private_log_cleanup_and_project_error(self):
         private = self.socket.parent
-        bad = self.cli("codex", "--remote", "unix:///unused", check=False)
-        self.assertNotEqual(bad.returncode, 0)
-        self.assertEqual(self.cli("list").stdout, "")
-        sid = self.cli("codex", "--cd", "missing project", "--detach").stdout.strip()
-        with closing(Connection(str(self.socket))) as control:
-            self.wait_for_screen(control, sid, "Check the project passed to --cd")
-            directory = private / control.call("claim", id=int(sid))["events"]
-            self.assertTrue((directory / "events.jsonl").is_file())
-        self.cli("close", sid)
-        deadline = time.monotonic() + 3
-        while directory.exists() and time.monotonic() < deadline:
-            time.sleep(0.01)
-        self.assertFalse(directory.exists())
+        for app, flag in [("codex", "--remote"), ("claude", "--settings")]:
+            with self.subTest(app=app):
+                bad = self.cli(app, flag, "unused", check=False)
+                self.assertIn(f"Use gladterm {app}", bad.stderr)
+                self.assertNotEqual(bad.returncode, 0)
+                self.assertEqual(self.cli("list").stdout, "")
+                sid = self.cli(app, "--cd", "missing project", "--detach").stdout.strip()
+                with closing(Connection(str(self.socket))) as control:
+                    self.wait_for_screen(control, sid, "Check the project passed to --cd")
+                    directory = private / control.call("claim", id=int(sid))["events"]
+                    self.assertTrue((directory / "events.jsonl").is_file())
+                self.cli("close", sid)
+                deadline = time.monotonic() + 3
+                while directory.exists() and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                self.assertFalse(directory.exists())
         shell = self.cli("open", "--detach", "/bin/sh").stdout.strip()
         with closing(Connection(str(self.socket))) as control:
             self.assertNotIn("events", control.call("claim", id=int(shell)))

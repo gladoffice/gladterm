@@ -1,4 +1,44 @@
-# 从原版 Claude Code 读取事件、按需插入草稿
+# 从原版 Claude Code 读取事件
+
+日常使用见[一键启动 Claude Code](../../docs/agents.md#一键启动-claude-code)。`./gladterm claude` 使用独立的 [Rust 程序](../../src/bin/gladterm-claude.rs)生成本次会话的设置文件，随后用 `exec` 把 PTY 交给原版 CLI。Claude Code 按需启动同一个二进制读取钩子输入。命令中只有固定形式的参数和经过 shell 转义的绝对路径。钩子只向会话日志追加筛选后的数据，不向标准输出写任何指令。此路径没有常驻监听器，也不需要 Python、jq 或 socat。
+
+## 复现自动绑定
+
+先[构建后台和原生客户端](../../native-ui/README.md#构建和运行)。下面的测试使用独立版 Claude Code、bubblewrap 以及 GPUI 的 Xvfb 测试环境。只挂载临时 HOME、测试目录、系统工具、必要的二进制和只读机器策略。测试不登录或向模型发请求。
+
+```bash
+# 默认禁网。测试程序给原版 CLI 加 --init-only。
+GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh research/claude-live/managed.py
+# 可选，允许原版首次启动的联网检查，仅在主题页操作。
+GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh research/claude-live/managed.py --theme
+```
+
+在 Linux x86-64、Claude Code 2.1.346、GPUI 和 Mesa 软件渲染环境中运行了以下[测试](managed.py)。
+
+| 用例 | 实测范围 |
+|---|---|
+| `test_start_reconnect_and_quote` | 原版 CLI 发出 SessionStart，按 F6 选取并复制启动状态，重连后仍能读到。随后用本地构造的 MessageDisplay 调用真实生成的命令，验证中文、Emoji、空末批、整卡复制、引用和独立草稿。关闭会话后文件被删除。 |
+| `test_user_hooks_and_separate_projects` | 两个项目用 `--detach` 并行启动。临时用户设置中的另一个 SessionStart 钩子分别记下了两个工作目录，原设置内容未变。GladTerm 两份日志的会话编号不同。 |
+| `test_theme` | 直接启动原版交互 CLI。切换主题选项，按 F6 打开事件视图，写入本地草稿。返回原屏后草稿没有进入 CLI，仍能用方向键切回 Auto。禁网的首次启动会在主题页之前因连接检查退出。 |
+
+这三项没有验证登录后对话、真实工具调用和权限确认。启动记录只表示收到了回调，不能说明输入框可用。钩子没有历史补发。不要根据卡片缺失自动重试或推断原程序已停止。
+
+## 显示钩子的开销
+
+[MessageDisplay](https://code.claude.com/docs/en/hooks#messagedisplay) 会让终端显示等待钩子返回。[对照脚本](hook_cost.py)给原实验命令和新命令输入同一批 528 字节的中英文及 Emoji。固定在本机逻辑核 14、15，预热各 5 次，交替先后顺序各测 100 次，逐条比对两份输出。复现时可按机器调整核心编号。需要 jq、socat 和 Python。
+
+```bash
+taskset -c 14,15 /usr/bin/python3 -I -B research/claude-live/hook_cost.py
+```
+
+| 通过 Bash 调用的命令 | 中位数 | P95 |
+|---|---:|---:|
+| jq 与 socat 转发给常驻 Python 监听器 | 14.255 ms | 19.857 ms |
+| Rust 命令钩子直接写文件 | 5.634 ms | 7.835 ms |
+
+计时从测试进程启动 Bash 到该命令退出，包含进程创建、传入数据和等待退出。原路径的监听器可能稍后才完成落盘。未计入 Claude Code 调度、模型和 GUI 绘制时间。单次短命令仍有启动成本，真实长回答的累计延迟待测。
+
+## 早期 Mod 与独立监听程序
 
 [Mod](draft-bridge/hooks/register.ts) 在用户已启动的原版 CLI 内接收 [官方事件](https://code.claude.com/docs/en/plugins/mods/overview)。查看器可以请求读取一次草稿或在当前光标插入一次文本。插件不写 PTY、不提交、不响应审批、不改请求和模型，不收集凭据。打字时只向查看器发送长度与光标信息。助手显示文字会发给本机查看器，可能包含用户的敏感信息。
 

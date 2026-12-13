@@ -5,6 +5,7 @@ import argparse
 import os
 import subprocess
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, closing, contextmanager
 from pathlib import Path
 from time import monotonic as now
@@ -357,6 +358,23 @@ def input_probe(binary, engine):
         bench.reap(c, pid, sessions)
 
 
+def foreground(binary, engine, reverse):
+    with server(binary, engine) as (c, pid, _), ThreadPoolExecutor(1) as pool:
+        bench.report("run", engine=engine, reverse=reverse)
+        sessions = bench.spawn(c, pid, 100, idle=False)
+        writers = list(sessions)[-12:]
+        bench.painters(c, writers)
+        bench.measure(c, pid, sessions, "quiet")
+        modes = ["hidden", "observed", "saturated"]
+        if reverse:
+            modes.reverse()
+        for mode in modes:
+            bench.measure(
+                c, pid, sessions, mode, writers, pool=pool if mode == "observed" else None
+            )
+        bench.reap(c, pid, sessions)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bin", type=Path, default=bench.HERE.parents[1] / "target/release/loomd")
@@ -366,6 +384,9 @@ def main():
     )
     group.add_argument(
         "--input", action="store_true", help="Check for redundant replies after input"
+    )
+    group.add_argument(
+        "--foreground", action="store_true", help="100 PTYs with 12 redraw streams"
     )
     args = parser.parse_args()
     bench.report(
@@ -380,7 +401,8 @@ def main():
             input_probe(args.bin.resolve(), engine)
         return
     for index, engine in enumerate(("alacritty", "ghostty", "ghostty", "alacritty")):
-        trial(args.bin.resolve(), engine, index >= 2)
+        experiment = foreground if args.foreground else trial
+        experiment(args.bin.resolve(), engine, index >= 2)
 
 
 if __name__ == "__main__":

@@ -26,7 +26,7 @@
 )
 ```
 
-需要查看 GPUI 中的同一进程时，先按[原生客户端说明](../../native-ui/README.md)构建，再运行[窗口用例](gui.py)。该用例使用独立 Xvfb 和[只读插件](../../plugins/turns.py)。
+需要查看 GPUI 中的同一进程时，先按[原生客户端说明](../../native-ui/README.md)构建，再运行[窗口用例](gui.py)。该用例使用独立 Xvfb 和[内置 Rust 适配器](../../native-ui/src/agent.rs)。它用 `--events` 显式绑定本机文件，按 F6 即可观察。在实际窗口中点击 Copy、重载并再次复制，切回原始 TUI 后继续编辑。
 
 ```sh
 native-ui/tests/run.sh research/codex-live/gui.py \
@@ -34,7 +34,48 @@ native-ui/tests/run.sh research/codex-live/gui.py \
   --codex "$(command -v codex)" --node "$(command -v node)"
 ```
 
-## 一次真实输入到可见结果
+### 当前 GPUI 路径
+
+[窗口实测](../../docs/agents.md)收到 14 个增量，最终消息与原屏、两次卡片复制一致。观察端若订阅较晚，可能只收到正文后半段。测试检查消息增量与完成项的线程、轮次、项编号，并验证可见增量拼接是完整项的尾部。
+
+这次测试的 CPU 较忙。首次运行时本地服务提前结束，Codex 报轮次失败，没有完成项。随后改用三线程、单槽和 16,384 上下文。保留仓库里原有的双槽服务脚本，复现本次参数可在仓库根执行下方命令代替第 1 步。使用本机可用核心，端口取实际启动日志的值。
+
+```bash
+(
+  set -e
+  mkdir -p target
+  d=$(mktemp -d "$PWD/target/local-model.XXXXXXXX")
+  trap 'rm -r "${d:?}"' EXIT
+  sed -e 's/--threads 2 --threads-batch 2/--threads 3 --threads-batch 3/' \
+      -e 's/--parallel 2 --ctx-size 65536/--parallel 1 --ctx-size 16384/' \
+      research/inference/serve.sh > "$d/serve.sh"
+  taskset -c 0,4,8 bash "$d/serve.sh"
+)
+```
+
+## 单独验证 ACP
+
+[实验客户端](acp.py)使用独立的 `codex-acp` 进程，按 [ACP v1](https://agentclientprotocol.com/protocol/v1/prompt-turn) 初始化，创建一个新会话，提交与上述 TUI 相同的固定问题。它只保留提交后收到的文本通知。遇到要求客户端执行操作或处理授权的请求立即退出。代理运行在单独的 Linux 命名空间，仅可通过本机模型桥访问测试服务。**不要把登录凭证用作测试密钥。**
+
+Linux x86-64 可用 npm 取得此次测试的二进制，先审阅[该项目](https://github.com/zed-industries/codex-acp)再运行。只解压到临时目录。以下命令使用已经运行的本机模型，端口改为实际值。
+
+```bash
+(
+  set -e
+  d=$(mktemp -d)
+  trap 'rm -r "${d:?}"' EXIT
+  (cd "$d" && npm pack --ignore-scripts --silent @zed-industries/codex-acp-linux-x64@0.16.0 &&
+    tar -xzf ./*.tgz package/bin/codex-acp && chmod u+x package/bin/codex-acp)
+  timeout 620 /usr/bin/python3 -I -B research/codex-live/acp.py \
+    --port 38111 --key-file "$PWD/target/inference/api-key" \
+    --agent "$d/package/bin/codex-acp" --events "$d/answer.jsonl"
+  native-ui/tests/run.sh research/codex-live/acp_gui.py "$d/answer.jsonl"
+)
+```
+
+第一次配置沿用了 Codex CLI 的 `agents.enabled = false`，0.16.0 加载失败，实验客户端移除了该项。第二次完成握手和创建会话，180 秒期限内只看到模型元数据警告。使用上述单槽参数和更长的截止时间后得到 `end_turn`。本机服务日志记录的这次推理约 149 秒。收到 1 段元数据警告及 14 段回答，均没有消息编号。未把警告当成模型回答。窗口测试在独立 Bash 上回放已完成的文件，[复制 15 段原文](../../docs/images/native-events-acp.png)，按 F6 返回后原屏未改变。这里只测了文本通路，未验证 ACP 实时会话控制、用户权限或恢复能力。
+
+## 早期 tmux 实验
 
 | 动作 | PTY 上看到的结果 | 观察程序得到的结果 |
 | --- | --- | --- |
@@ -60,5 +101,5 @@ native-ui/tests/run.sh research/codex-live/gui.py \
 - [启动脚本](run.py)用全新的环境变量表和 `bwrap --unshare-all`，只挂载系统工具、指定二进制、实验脚本、私有模型套接字和新建的事件文件。HOME、CODEX_HOME、`/example` 都随命名空间销毁。只信任新建的 `/example`。内外两个 socat 只转送字节，唯一通向宿主网络的连接目标为指定的 `127.0.0.1:端口`。没有挂载个人配置或凭据。启动时 Codex 警告嵌套 Linux 沙箱缺少用户命名空间权限，模型也没有官方元数据。没有为消除警告而放宽授权。
 - [内部启动器](inside.py)在私有环回地址启动 `codex app-server --listen ws://127.0.0.1:8888` 和 `codex --remote ws://127.0.0.1:8888`。[官方 app-server 协议](https://developers.openai.com/codex/app-server/)支持这两个入口。这个监听地址仅存在于隔离环境中。退出后服务和会话一起销毁，屏幕上的重连命令不再适用。
 - [观察程序](observe.js)以独立客户端身份初始化，只查找这个实验唯一的持久线程并调用一次 `thread/resume` 订阅。实测未提交时 `thread/loaded/list` 虽有 ID，但立即恢复报 `no rollout found`。因此等到 `thread/list` 已可见才订阅。首轮可能缺少 `turn/started` 或一部分增量，`observer/ready` 只说明观察者连接成功。收到完整的 `item/completed` 才能覆盖已见片段。不能从缺失事件推断提交失败。
-- 其他后台工作也会改变状态。曾在原屏仍显示 Working 时收到 `idle`。现在按线程过滤通知，并用 `turn/completed` 判断本轮结束。只支持一个实验线程，不支持在同一 TUI 里切换对话。观察程序退出时记录 `observer/error`，保留原始 TUI。
+- 其他后台工作也会改变状态。曾在原屏仍显示 Working 时收到 `idle`。现在按线程过滤通知，并用 `turn/completed` 判断本轮结束。只支持一个实验线程，不支持在同一 TUI 里切换对话。在 TUI 仍运行时，观察程序退出会记录 `observer/error`，保留原始 TUI。单次实验文件最多 1 MiB，接近上限时观察程序主动退出。手工实验后删除本次临时目录。
 - 连接 app-server 的进程本身具有更高权限。`thread/resume` 会订阅事件，并非权限受限的只读接口。实验代码不创建轮次、不发按键、不响应审批，只向文件写筛选后的 JSONL。不要把此套接字交给普通插件。文件由本地受信任的实验进程共享，不能用作审批依据。正式接入仍需验证观察者加入或断开时对真实待审批请求的影响。

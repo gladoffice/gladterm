@@ -1,0 +1,240 @@
+//! Only a tab with an explicit local binding can open a feed. The reader task
+//! owns the watcher and the worker. Neither depends on PTY repaint cadence.
+use crate::{
+    Client, Mode, Projection, Worker,
+    worker::{Reply, Request, Screen},
+};
+use anyhow::Result;
+use gpui::{AppContext, Context, Window};
+use std::path::PathBuf;
+
+#[derive(Clone)]
+pub struct Source {
+    pub path: PathBuf,
+    pub plugin: String,
+}
+
+impl Client {
+    pub(super) fn follow_events(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(source) = self.feed.clone() else {
+            return self.pause(
+                "Attach with --events FILE to read a local event log.",
+                window,
+                cx,
+            );
+        };
+        let rules = self.plugins.as_ref().unwrap().rules.clone();
+        let (sender, receiver) = async_channel::bounded(1);
+        let work = cx.background_spawn(async move {
+            if let Err(e) = source.follow(rules, &sender).await {
+                let _ = sender.send(Err(format!("{e:#}"))).await;
+            }
+        });
+        let task = cx.spawn_in(window, async move |this, cx| {
+            let _work = work;
+            while let Ok(update) = receiver.recv().await {
+                let result = this.update_in(cx, |this, window, cx| match update {
+                    Ok(doc) => {
+                        this.reader.project(doc, true, window, cx);
+                        this.status(
+                            "Local event log   ·   Read only   ·   F6 for input and permissions",
+                            cx,
+                        );
+                    }
+                    Err(e) => this.pause(&e, window, cx),
+                });
+                if result.is_err() {
+                    break;
+                }
+            }
+        });
+        self.switch(Mode::Reader(Projection::Events { _task: task }), window, cx);
+        self.status("Opening local event log…", cx);
+    }
+}
+
+impl Source {
+    #[cfg(not(target_os = "linux"))]
+    async fn follow(
+        self,
+        _: Vec<String>,
+        _: &async_channel::Sender<Result<Screen, String>>,
+    ) -> Result<()> {
+        anyhow::bail!("Local event logs require Linux. Use Terminal or select Rust Lens.")
+    }
+
+    #[cfg(target_os = "linux")]
+    async fn follow(
+        self,
+        rules: Vec<String>,
+        sender: &async_channel::Sender<Result<Screen, String>>,
+    ) -> Result<()> {
+        let mut tail = log::Tail::open(&self.path)?;
+        let (worker, replies) = Worker::start(&self.plugin, rules)?;
+        let mut initial = true;
+        loop {
+            let records = tail.read()?;
+            if initial || !records.is_empty() {
+                worker
+                    .enqueue(Request::Events { initial, records })
+                    .map_err(anyhow::Error::msg)?;
+                let Reply::Screen(doc) = replies.recv().await?.map_err(anyhow::Error::msg)? else {
+                    anyhow::bail!("Return a screen for an events request.");
+                };
+                if sender.send(Ok(doc)).await.is_err() {
+                    return Ok(());
+                }
+                initial = false;
+            }
+            tail.changed().await?;
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+mod log {
+    use super::*;
+    use anyhow::{Context as _, ensure};
+    use async_io::Async;
+    use futures_lite::io::AsyncReadExt;
+    use inotify::{Inotify, WatchMask};
+    use std::{
+        fs::File,
+        io::Read,
+        os::{
+            fd::{AsRawFd, OwnedFd},
+            unix::fs::{MetadataExt, OpenOptionsExt},
+        },
+        path::Path,
+    };
+
+    pub struct Tail<'a> {
+        path: &'a Path,
+        file: File,
+        watcher: Async<File>,
+        partial: Vec<u8>,
+        bytes: u64,
+        line: usize,
+    }
+
+    impl<'a> Tail<'a> {
+        pub fn open(path: &'a Path) -> Result<Self> {
+            let file = File::options()
+                .read(true)
+                .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW)
+                .open(path)
+                .context("Check the local --events file and reopen Reader")?;
+            ensure!(
+                file.metadata()?.is_file(),
+                "Use a regular JSONL file with --events."
+            );
+            let watch = Inotify::init()?;
+            // Bind to the opened inode before the initial read, even if a
+            // writer is already appending. The path must keep naming it.
+            watch.watches().add(
+                format!("/proc/self/fd/{}", file.as_raw_fd()),
+                WatchMask::MODIFY
+                    | WatchMask::ATTRIB
+                    | WatchMask::MOVE_SELF
+                    | WatchMask::DELETE_SELF,
+            )?;
+            let watcher = Async::new(File::from(OwnedFd::from(watch)))?;
+            Ok(Self {
+                path,
+                file,
+                watcher,
+                partial: vec![],
+                bytes: 0,
+                line: 0,
+            })
+        }
+
+        pub fn read(&mut self) -> Result<Vec<serde_json::Value>> {
+            const LIMIT: u64 = 1024 * 1024;
+            let current = self
+                .path
+                .symlink_metadata()
+                .context("Event log missing. Check Terminal.")?;
+            let opened = self.file.metadata()?;
+            ensure!(
+                current.dev() == opened.dev()
+                    && current.ino() == opened.ino()
+                    && current.len() >= self.bytes,
+                "Event log changed or truncated. Check its source before reopening."
+            );
+            let start = self.partial.len();
+            let n = Read::by_ref(&mut self.file)
+                .take(LIMIT + 1 - self.bytes)
+                .read_to_end(&mut self.partial)?;
+            self.bytes += n as u64;
+            ensure!(
+                self.bytes <= LIMIT,
+                "Event log exceeds 1 MiB. Continue in Terminal or attach a shorter log."
+            );
+            let mut rows = Vec::new();
+            if let Some(last) = self.partial[start..].iter().rposition(|b| *b == b'\n') {
+                let end = start + last;
+                for line in self.partial[..end].split(|b| *b == b'\n') {
+                    self.line += 1;
+                    let row: serde_json::Value = serde_json::from_slice(line)
+                        .with_context(|| format!("Check event log line {}", self.line))?;
+                    ensure!(
+                        row.is_object(),
+                        "Use a JSON object at event log line {}.",
+                        self.line
+                    );
+                    rows.push(row);
+                }
+                self.partial.drain(..=end);
+            }
+            Ok(rows)
+        }
+
+        pub async fn changed(&mut self) -> Result<()> {
+            let mut notifications = [0u8; 4096];
+            self.watcher.read(&mut notifications).await?;
+            Ok(())
+        }
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::log::Tail;
+    use std::{fs, io::Write, os::unix::fs::symlink};
+
+    #[test]
+    fn initial_read_then_only_new_complete_records() {
+        let mut file = tempfile::NamedTempFile::new().unwrap();
+        file.write_all(b"{\"a\":1}\n{\"b\":").unwrap();
+        let path = file.path().to_owned();
+        let mut tail = Tail::open(&path).unwrap();
+        assert_eq!(tail.read().unwrap(), [serde_json::json!({"a":1})]);
+        file.write_all(b"2}").unwrap();
+        assert!(tail.read().unwrap().is_empty());
+        file.write_all(b"\n[]\n").unwrap();
+        assert!(tail.read().unwrap_err().to_string().contains("line 3"));
+    }
+
+    #[test]
+    fn reject_oversized_and_indirect_sources() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("log");
+        fs::File::create(&path)
+            .unwrap()
+            .set_len(1024 * 1024 + 1)
+            .unwrap();
+        assert!(
+            Tail::open(&path)
+                .unwrap()
+                .read()
+                .unwrap_err()
+                .to_string()
+                .contains("1 MiB")
+        );
+        let link = dir.path().join("link");
+        symlink(&path, &link).unwrap();
+        assert!(Tail::open(&link).is_err());
+        assert!(Tail::open(dir.path()).is_err());
+    }
+}

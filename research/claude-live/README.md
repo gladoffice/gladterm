@@ -10,6 +10,8 @@
 
 ```sh
 /usr/bin/python3 -I -B research/claude-live/probe.py
+# 另需已构建的 GladTerm 和 Xvfb 测试环境
+GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh research/claude-live/gui.py
 ```
 
 Ubuntu 26.04、Claude Code 2.1.346、Python 3.14.4、bubblewrap 0.11.1、socat 1.8.1.1、jq 1.8.1，进程限制在逻辑核 14、15。3 条测试通过。两条启动 CLI，一条单独测转发命令。
@@ -22,6 +24,8 @@ Ubuntu 26.04、Claude Code 2.1.346、Python 3.14.4、bubblewrap 0.11.1、socat 1
 
 原版 `claude plugin validate` 本地检查通过。市场上架另有审查，示例未设置发行许可和市场图标。用 [2.1.346 的类型声明](https://github.com/anthropics/claude-code/blob/v2.1.346/mods/types/claude-code.d.ts) 与 TypeScript 5.9.3 做过严格检查。可沿用[上一阶段的临时安装办法](../harness/README.md)，把检查文件改为 `research/claude-live/draft-bridge/hooks/register.ts`。
 
+[窗口测试](gui.py)通过原版 `--init-only` 调用设置钩子，在 GPUI 中选择并复制出“Claude Code”和“Session started”两行。CLI 完成后回到同一个 PTY 的 Bash，验证只读期间没有误输入，切回能执行命令。这条测试只验证真实启动事件。[窗口截图](../../docs/images/native-events-claude.png)。
+
 ## 接入同一个终端进程
 
 每个 PTY 启动前，在权限 0700 的独立临时目录创建一个 AF_UNIX SOCK_STREAM 监听端，路径赋给该 CLI 子进程的 `GLADTERM_CLAUDE_SOCKET`。以绝对路径传入，只用英文字母、数字、斜杠、点、下划线和短横线。结束时关闭连接并清理目录。同一用户下的其他进程仍可能访问它，不能用这条通路判断身份或批准操作。仅供用户审阅并明确选择的查看器使用。
@@ -29,7 +33,7 @@ Ubuntu 26.04、Claude Code 2.1.346、Python 3.14.4、bubblewrap 0.11.1、socat 1
 - **交互模式**　给原版 CLI 增加 `--plugin-dir /绝对路径/research/claude-live/draft-bridge`。Mod 通过[官方子进程 API](https://github.com/anthropics/claude-code/blob/v2.1.346/mods/types/claude-code.d.ts#L5163-L5212) 打开一个 socat 子进程，向查看器建立持久双向连接。CLI、会话及权限决定仍由原进程管理。
 - **只观察事件**　经用户选择且[管理策略](https://code.claude.com/docs/en/plugins/mods/admin)允许时，单独运行 `python3 -I -B research/claude-live/settings.py`，将标准输出保存到该临时目录的 settings.json，给原版 CLI 增加 `--settings /绝对路径/settings.json`。每次事件由短命令新连一次并主动关闭。不能发送草稿命令。不要和上述 Mod 同时启用，两者会重复转发部分事件。
 
-每行一条 UTF-8 JSON，按换行切分，不能假设一次读取就是完整一行。两种通路都不把内容写入磁盘。查看器应按普通文本显示，不能把收到的内容解释成命令、终端控制序列或按钮行为。
+每行一条 UTF-8 JSON，按换行切分，不能假设一次读取就是完整一行。钩子通过 socket 发送。用于 GPUI 的 [listen.py](listen.py) 会把收到的消息明文写入指定临时目录的 events 文件，测试后删除该目录。设置钩子在下表的事件中额外携带 `session_id`，供 Reader 检查混入其他会话的情况。查看器应按普通文本显示，不能把收到的内容解释成命令、终端控制序列或按钮行为。
 
 | 方向 | 结构与含义 |
 | --- | --- |

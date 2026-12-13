@@ -85,7 +85,9 @@ class Viewer(unittest.TestCase):
         settings.write_bytes(self.settings())
         with self.cli("--init-only", "--settings", settings) as cli:
             self.assertEqual(cli.wait(timeout=12), 0)
-        self.assertEqual(self.receive(), {"event": "ready", "settings": True})
+        event = self.receive()
+        self.assertTrue(event.pop("session_id"))
+        self.assertEqual(event, {"event": "ready", "settings": True})
 
     def receive(self):
         link, _ = self.server.accept()
@@ -100,12 +102,13 @@ class Viewer(unittest.TestCase):
 
         def observe(name, **fields):
             start = time.perf_counter_ns()
-            data = {"hook_event_name": name, "cwd": "/sample", **fields}
+            data = {"hook_event_name": name, "cwd": "/sample", "session_id": "local", **fields}
             command = hooks[name][0]["hooks"][0]["command"]
             result = sp.run(["/bin/bash", "-c", command], cwd=self.project, env=self.env, text=True,
                             input=json.dumps(data), capture_output=True, timeout=3, check=True)
             self.assertEqual(result.stdout, "")
             payload = self.receive()
+            self.assertEqual(payload.pop("session_id"), "local")
             times.append((time.perf_counter_ns() - start) / 1e6)
             return payload
 

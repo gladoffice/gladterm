@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const out = fs.openSync('/events', 'a');
 const include = process.argv.includes('--include-text');
 const ws = new WebSocket('ws://127.0.0.1:8888');
+let bytes = fs.fstatSync(out).size;
 let thread;
 let active = false;
 let listing = false;
@@ -16,7 +17,11 @@ function publish(event, fields = {}, text = undefined) {
         fields.bytes = Buffer.byteLength(text);
         if (include) fields.text = text;
     }
-    fs.writeSync(out, JSON.stringify({event, ...fields}) + '\n');
+    const row = JSON.stringify({event, threadId: thread, ...fields}) + '\n';
+    bytes += Buffer.byteLength(row);
+    // Reserve room for inside.py to publish observer/error on disconnect.
+    if (bytes > 1024 * 1024 - 64) process.exit(1);
+    fs.writeSync(out, row);
 }
 
 function list() {
@@ -24,7 +29,7 @@ function list() {
     send(2, 'thread/list', {modelProviders: ['local']});
 }
 
-function onEvent(method, p) {
+function onEvent(method, p, id) {
     // A new TUI thread has no rollout to resume until its first message.
     if (!thread && method === 'thread/status/changed' && p.status.type === 'active') {
         active = true;
@@ -35,15 +40,15 @@ function onEvent(method, p) {
     switch (method) {
         case 'item/started':
         case 'item/completed':
-            publish(method, {item: p.item.type}, method === 'item/completed' &&
+            publish(method, {turnId: p.turnId, itemId: p.item.id, item: p.item.type}, method === 'item/completed' &&
                     p.item.type === 'agentMessage' ? p.item.text : undefined);
             break;
         case 'item/agentMessage/delta':
-            publish(method, {item: 'agentMessage'}, p.delta);
+            publish(method, {turnId: p.turnId, itemId: p.itemId, item: 'agentMessage'}, p.delta);
             break;
         case 'turn/started':
         case 'turn/completed':
-            publish(method, {status: p.turn.status});
+            publish(method, {turnId: p.turn.id, status: p.turn.status});
             break;
         case 'thread/status/changed':
             publish(method, {status: p.status.type, flags: p.status.activeFlags || []});
@@ -53,6 +58,8 @@ function onEvent(method, p) {
         case 'item/fileChange/requestApproval':
         case 'item/commandExecution/requestApproval':
         case 'serverRequest/resolved':
+            publish(method, {requestId: p.requestId ?? id});
+            break;
         case 'error':
             publish(method);
             break;
@@ -64,7 +71,7 @@ ws.onopen = () => send(1, 'initialize', {
 });
 ws.onmessage = ({data}) => {
     const {method, id, result, error, params} = JSON.parse(data);
-    if (method) return onEvent(method, params);
+    if (method) return onEvent(method, params, id);
     if (error) throw Error(error.message);
     if (id === 1) {
         send(undefined, 'initialized');

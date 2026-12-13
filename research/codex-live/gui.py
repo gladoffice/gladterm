@@ -3,7 +3,6 @@
 import argparse
 import json
 import os
-import shutil
 import subprocess as sp
 import sys
 import unittest
@@ -14,40 +13,24 @@ sys.path.insert(0, str(Path("native-ui/tests").resolve()))
 import flow
 
 EVENTS = Path.home() / "codex.jsonl"
-ROOT = Path.cwd()
 
 
 def records():
     return [json.loads(line) for line in EVENTS.read_bytes().split(b"\n")[:-1]]
 
 
-def select():
-    flow.x(
-        "mousemove",
-        30,
-        90,
-        "mousedown",
-        1,
-        "sleep",
-        0.2,
-        "mousemove",
-        891,
-        203,
-        "sleep",
-        0.2,
-        "mouseup",
-        1,
-        "key",
-        "ctrl+c",
-    )
+def copy_reply():
+    from layout import headers
+
+    y = flow.wait("assistant card", headers)[-1]
+    flow.click(878, y)
     return sp.check_output(
         ["xclip", "-selection", "clipboard", "-o"], timeout=4
     ).decode()
 
 
-class Codex(flow.Flow):
+class Codex(flow.Desktop):
     def test_local_turn(self):
-        os.environ["GLADTERM_AGENT_EVENTS"] = str(EVENTS)
         self.start(
             "taskset",
             "-c",
@@ -68,10 +51,9 @@ class Codex(flow.Flow):
             args.node,
             "--include-text",
         )
-        shutil.copy(ROOT / "plugins/turns.py", flow.PLUGIN)
         try:
             flow.wait("Codex", lambda: "Ask Codex" in self.raw())
-            with self.window("--observe"):
+            with self.window("--events", str(EVENTS)):
                 prompt = "Name three colors in one short sentence. /no_think"
                 sp.run(
                     ["xclip", "-selection", "clipboard", "-i"],
@@ -87,47 +69,51 @@ class Codex(flow.Flow):
                 flow.wait("observer", flow.reader)
                 start = monotonic()
                 while not any(r["event"] == "turn/completed" for r in records()):
-                    self.assertLess(monotonic() - start, 180)
+                    self.assertLess(monotonic() - start, 600)
                     self.assertTrue(flow.reader())
                     sleep(0.2)
-                reply = next(
-                    r["text"]
-                    for r in reversed(records())
+                rows = records()
+                done = next(r for r in rows if r["event"] == "turn/completed")
+                self.assertEqual(done["status"], "completed")
+                message = next(
+                    r
+                    for r in reversed(rows)
                     if r["event"] == "item/completed" and r["item"] == "agentMessage"
                 )
+                deltas = [r for r in rows if r["event"] == "item/agentMessage/delta"]
+                self.assertTrue(deltas)
+                for key in ("threadId", "turnId"):
+                    self.assertTrue(done[key])
+                    self.assertEqual(done[key], message[key])
+                for key in ("threadId", "turnId", "itemId"):
+                    self.assertTrue(message[key])
+                    self.assertEqual({d[key] for d in deltas}, {message[key]})
+                reply = message["text"]
                 self.assertTrue(reply)
-                self.assertEqual(
-                    next(
-                        r["status"] for r in records() if r["event"] == "turn/completed"
-                    ),
-                    "completed",
-                )
+                # A late subscription may only see the tail of this message.
+                self.assertTrue(reply.endswith("".join(d["text"] for d in deltas)))
                 flow.wait("TUI response", lambda: reply in self.raw())
                 flow.wait(
                     "completed status",
                     lambda: flow.count((25, 56, 49), (10, 90, 930, 210)) > 1500,
                 )
                 self.assertFalse(flow.editable())
-                flow.capture("codex-reader")
-                self.assertEqual(
-                    select().splitlines(), ["Codex", "Completed", "ASSISTANT", reply]
-                )
+                flow.capture("events-codex")
+                self.assertEqual(copy_reply(), reply.rstrip("\n"))
                 flow.x("key", "F5")
                 sleep(0.7)
-                self.assertEqual(
-                    select().splitlines(), ["Codex", "Completed", "ASSISTANT", reply]
-                )
+                self.assertEqual(copy_reply(), reply.rstrip("\n"))
                 flow.x("type", "ignored")
                 flow.x("key", "F6")
                 flow.wait("original Codex", lambda: not flow.reader())
                 self.assertNotIn("ignored", self.raw())
-                flow.capture("codex-grid")
+                flow.capture("events-codex-grid")
                 flow.x("type", "new draft")
                 flow.wait("TUI input works again", lambda: "new draft" in self.raw())
                 print(
                     "Verified",
                     reply,
-                    sum(r["event"].endswith("/delta") for r in records()),
+                    len(deltas),
                     "deltas",
                 )
         except Exception:

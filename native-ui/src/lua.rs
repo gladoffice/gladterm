@@ -3,7 +3,8 @@
 use super::{Block, DraftAction, MAX_ACTIONS, Reply, Request, Screen};
 use gladterm_plugin::{Composer, Section, SectionKind};
 use mlua::{
-    Error, Function, HookTriggers, Lua, Result, StdLib, Table, Value, VmState, chunk::ChunkMode,
+    Error, Function, HookTriggers, Lua, LuaSerdeExt, Result, StdLib, Table, Value, VmState,
+    chunk::ChunkMode,
 };
 use std::{
     cell::Cell,
@@ -105,6 +106,12 @@ impl Plugin {
                 event.raw_set("lines", self.lua.create_sequence_from(lines)?)?;
                 screen(self.handle.call(event)?)
             }
+            Request::Events { initial, records } => {
+                event.raw_set("kind", "events")?;
+                event.raw_set("initial", initial)?;
+                event.raw_set("records", self.lua.to_value(&records)?)?;
+                screen(self.handle.call(event)?)
+            }
             Request::Draft { text, action } => {
                 event.raw_set("kind", "draft")?;
                 event.raw_set("text", text)?;
@@ -127,7 +134,7 @@ fn screen(reply: Table) -> Result<Reply> {
         return Err(Error::runtime("Return readonly as a boolean"));
     };
     let rows = reply.raw_get::<Table>("blocks")?;
-    if rows.raw_len() > 200 {
+    if rows.raw_len() > super::MAX_BLOCKS {
         return Err(Error::runtime("Return at most 200 blocks"));
     }
     let mut blocks = Vec::with_capacity(rows.raw_len());

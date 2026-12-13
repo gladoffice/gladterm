@@ -38,6 +38,7 @@ fn directory() -> Result<PathBuf> {
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
     Builtin,
+    Events,
     Lua,
     Program,
     Rules,
@@ -46,6 +47,7 @@ impl Kind {
     pub fn label(self) -> &'static str {
         match self {
             Self::Builtin => "Built-in",
+            Self::Events => "Events",
             Self::Lua => "Lua",
             Self::Program => "Process",
             Self::Rules => "Rules",

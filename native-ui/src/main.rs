@@ -1,4 +1,5 @@
 //! A window shares one renderer. Each tab owns its session and local draft.
+mod feed;
 mod grid;
 mod plugins;
 mod reader;
@@ -33,6 +34,11 @@ enum Pending {
     Section { seq: u64, before: String },
 }
 
+enum Projection {
+    Screen(Extension),
+    Events { _task: Task<()> },
+}
+
 struct Extension {
     worker: Worker,
     _replies: Task<()>,
@@ -57,7 +63,7 @@ enum Mode {
     Paused,
     // A replacement daemon may reuse both the socket path and session ID.
     Disconnected,
-    Reader(Extension),
+    Reader(Projection),
     Review {
         seq: u64,
         preview: String,
@@ -82,6 +88,7 @@ struct Client {
     viewport: Option<(usize, usize)>,
     plugins: Option<plugins::Selection>,
     observe: bool,
+    feed: Option<feed::Source>,
     mode: Mode,
     grid: Grid,
     reader: Reader,
@@ -241,6 +248,9 @@ impl Client {
         let Some(selection) = &self.plugins else {
             return self.request(Handoff::Tab(Action::Plugins), window, cx);
         };
+        if selection.plugin == "events" {
+            return self.follow_events(window, cx);
+        }
         let (worker, rx) = match Worker::start(&selection.plugin, selection.rules.clone()) {
             Ok(worker) => worker,
             Err(e) => return self.pause(&format!("Cannot start plugin: {e}"), window, cx),
@@ -259,12 +269,12 @@ impl Client {
             }
         });
         self.switch(
-            Mode::Reader(Extension {
+            Mode::Reader(Projection::Screen(Extension {
                 worker,
                 _replies: replies,
                 pending: None,
                 rendered: None,
-            }),
+            })),
             window,
             cx,
         );
@@ -277,7 +287,16 @@ impl Client {
     fn update(&mut self, frame: Frame, window: &mut Window, cx: &mut Context<Self>) {
         // Preserve the latest paste guard even when no paint is necessary.
         // Review must still invalidate and Reader must still see revisions.
-        if matches!(self.mode, Mode::Terminal) && self.frame.same_grid(&frame) {
+        // Events have their own updates. Only repaint a changed PTY meter.
+        let previous = &self.frame;
+        if matches!(self.mode, Mode::Terminal) && previous.same_grid(&frame)
+            || matches!(self.mode, Mode::Reader(Projection::Events { .. }))
+                && previous.exit == frame.exit
+                && previous.cols == frame.cols
+                && previous.rows == frame.rows
+                && previous.offset == frame.offset
+                && (frame.offset == 0 || previous.history == frame.history)
+        {
             self.frame = Rc::new(frame);
             return;
         }
@@ -300,7 +319,7 @@ impl Client {
     }
 
     fn project(&mut self) -> Result<(), String> {
-        let Mode::Reader(ext) = &mut self.mode else {
+        let Mode::Reader(Projection::Screen(ext)) = &mut self.mode else {
             return Ok(());
         };
         let frame = &self.frame;
@@ -320,7 +339,7 @@ impl Client {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<(), String> {
-        let Mode::Reader(ext) = &mut self.mode else {
+        let Mode::Reader(Projection::Screen(ext)) = &mut self.mode else {
             return Ok(());
         };
         match (ext.pending.take(), reply) {
@@ -375,7 +394,7 @@ impl Client {
     }
 
     fn editor<'a>(&mut self, cx: &'a App) -> Result<(&mut Extension, u64, &'a str), &'static str> {
-        if let Mode::Reader(ext) = &mut self.mode
+        if let Mode::Reader(Projection::Screen(ext)) = &mut self.mode
             && ext.pending.is_none()
             && ext.rendered == Some(self.frame.seq)
         {
@@ -791,7 +810,7 @@ impl Render for Client {
 }
 
 fn main() -> Result<()> {
-    let usage = "Usage: gladterm-ui SOCKET [ID [--watch] [--instance ID] [--plugin FILE] [--rich] [--observe] [--rules FILE]...]";
+    let usage = "Usage: gladterm-ui SOCKET [ID [--watch] [--instance ID] [--plugin FILE] [--rich] [--observe] [--events FILE] [--rules FILE]...]";
     let mut args = std::env::args().skip(1);
     let path = args.next().context(usage)?;
     if path == "--plugins" {
@@ -805,6 +824,7 @@ fn main() -> Result<()> {
     let mut plugin = "builtin".to_owned();
     let mut rich = false;
     let mut observe = false;
+    let mut events = None;
     let mut access = Access::Control;
     let mut instance = None;
     let mut rules = Vec::new();
@@ -813,12 +833,17 @@ fn main() -> Result<()> {
             "--plugin" => plugin = args.next().context(usage)?,
             "--rich" => rich = true,
             "--observe" => observe = true,
+            "--events" => events = Some(std::path::absolute(args.next().context(usage)?)?),
             "--watch" => access = Access::Watch,
             "--instance" => instance = Some(args.next().context(usage)?),
             "--rules" => rules.push(args.next().context(usage)?),
             _ => bail!("{usage}"),
         }
     }
+    let feed = events.map(|path| feed::Source {
+        path,
+        plugin: std::mem::replace(&mut plugin, "events".into()),
+    });
     let session = id
         .map(|id| {
             async_io::block_on(wire::Session::connect(
@@ -851,6 +876,7 @@ fn main() -> Result<()> {
                             plugins: plugins::Selection { plugin, rules },
                             rich,
                             observe,
+                            feed,
                             metrics: grid::Metrics::default(),
                         },
                         window,

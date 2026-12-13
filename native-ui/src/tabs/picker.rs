@@ -9,18 +9,26 @@ use std::path::Path;
 pub(super) struct Picker {
     files: Vec<(Kind, String)>,
     choice: Selection,
+    event_label: Option<String>,
     cursor: usize,
     scroll: ScrollHandle,
     error: Option<String>,
 }
 
 impl Picker {
-    fn new(choice: Selection, files: anyhow::Result<Vec<(Kind, String)>>) -> Self {
+    fn new(
+        choice: Selection,
+        event_label: Option<String>,
+        files: anyhow::Result<Vec<(Kind, String)>>,
+    ) -> Self {
         let (mut files, error) = match files {
             Ok(files) => (files, None),
             Err(e) => (vec![], Some(format!("{e:#}"))),
         };
         files.insert(0, (Kind::Builtin, "builtin".into()));
+        if event_label.is_some() {
+            files.insert(1, (Kind::Events, "events".into()));
+        }
         // Explicit --plugin and --rules paths can live outside the catalog.
         if !files
             .iter()
@@ -46,6 +54,7 @@ impl Picker {
         scroll.scroll_to_item(cursor);
         Self {
             files,
+            event_label,
             choice,
             cursor,
             scroll,
@@ -75,6 +84,8 @@ impl Picker {
         for (i, (kind, file)) in self.files.iter().enumerate() {
             let name = if *kind == Kind::Builtin {
                 "Rust Lens"
+            } else if *kind == Kind::Events {
+                "Session events"
             } else {
                 Path::new(file)
                     .file_name()
@@ -138,6 +149,8 @@ impl Picker {
         };
         let note = if let Some(error) = &self.error {
             error.as_str()
+        } else if self.choice.plugin == "events" {
+            "Read-only local file. Use F6 for input and permissions."
         } else if self.choice.plugin == "builtin" {
             "Install local files with ./gladterm plugin install FILE"
         } else if self.choice.plugin.ends_with(".lua") {
@@ -177,6 +190,8 @@ impl Picker {
                 .text_color(rgb(0xa6b8cf))
                 .child(div().truncate().child(if *kind == Kind::Builtin {
                     "Rust Lens   ·   Runs inside GladTerm".into()
+                } else if *kind == Kind::Events {
+                    self.event_label.clone().unwrap()
                 } else {
                     file.clone()
                 }))
@@ -216,15 +231,15 @@ impl Picker {
 impl Tabs {
     pub(super) fn pick_plugins(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.present(Panel::Busy, window, cx);
-        let choice = self.pages[self.current]
-            .1
-            .read(cx)
-            .plugins
-            .clone()
-            .unwrap_or_default();
+        let page = self.pages[self.current].1.read(cx);
+        let choice = page.plugins.clone().unwrap_or_default();
+        let event_label = page
+            .feed
+            .as_ref()
+            .map(|feed| format!("{}  ·  {}", feed.plugin, feed.path.display()));
         let files = cx.background_spawn(async { plugins::installed() });
         cx.spawn_in(window, async move |this, cx| {
-            let picker = Picker::new(choice, files.await);
+            let picker = Picker::new(choice, event_label, files.await);
             let _ = this.update_in(cx, |this, w, cx| {
                 this.finish_pending(Some(Panel::Plugins(picker)), w, cx)
             });

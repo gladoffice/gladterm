@@ -1,6 +1,6 @@
 //! Typed Reader interface shared by the host and local Rust plugins.
 //! Run a standalone executable with [serve]. Reserve stdout for the protocol.
-//! A plugin sees visible text and explicitly requested draft transformations.
+//! Choose a viewport with explicit draft transformations or a read-only event log.
 //! Screen requests may be coalesced or repeated, including on scroll and reload.
 use serde::{Deserialize, Serialize};
 use std::io::{self, BufRead, Write};
@@ -10,6 +10,13 @@ use std::io::{self, BufRead, Write};
 pub enum Request {
     /// Visible logical lines after terminal parsing and soft-wrap joining.
     Screen { lines: Vec<String> },
+    /// Only for an explicit --events binding. First batch after opening a
+    /// Reader includes existing records. Reload may replay the whole file.
+    /// No terminal lines, draft requests, or input authority on this path.
+    Events {
+        initial: bool,
+        records: Vec<serde_json::Value>,
+    },
     /// Transform is None. A named action transforms the current draft or, for
     /// a section button, just that section's body without reading the draft.
     Draft {

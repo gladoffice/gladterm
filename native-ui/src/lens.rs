@@ -4,7 +4,7 @@ use gladterm_plugin::{Section, SectionKind};
 use regex::Regex;
 use std::sync::LazyLock;
 
-fn paragraph(text: String, style: &str) -> Block {
+pub(super) fn paragraph(text: String, style: &str) -> Block {
     let mut links = Vec::new();
     let mut tail = text.as_str();
     let mut scalar = 0;
@@ -113,8 +113,9 @@ fn hunk(header: &str, lines: &[String]) -> Option<usize> {
     (n > 0).then_some(n)
 }
 
-pub(super) fn project(request: Request) -> Reply {
-    match request {
+pub(super) fn project(request: Request, agent: &mut super::agent::Reader) -> Result<Reply, String> {
+    Ok(match request {
+        Request::Events { records, .. } => Reply::Screen(agent.update(records)?),
         Request::Draft { text, .. } => Reply::Draft {
             text: match text.strip_prefix("/upper ") {
                 Some(t) => t.to_uppercase(),
@@ -123,7 +124,7 @@ pub(super) fn project(request: Request) -> Reply {
         },
         Request::Screen { lines } => {
             if let Some(picker) = theme_picker(&lines) {
-                return picker;
+                return Ok(picker);
             }
             let mut blocks = Vec::with_capacity(lines.len());
             let mut sections = vec![];
@@ -199,7 +200,7 @@ pub(super) fn project(request: Request) -> Reply {
                 ..Screen::default()
             })
         }
-    }
+    })
 }
 
 #[cfg(test)]
@@ -207,9 +208,13 @@ mod tests {
     use super::*;
 
     fn render(lines: &[&str]) -> Screen {
-        let Reply::Screen(s) = project(Request::Screen {
-            lines: lines.iter().map(|s| s.to_string()).collect(),
-        }) else {
+        let Reply::Screen(s) = project(
+            Request::Screen {
+                lines: lines.iter().map(|s| s.to_string()).collect(),
+            },
+            &mut Default::default(),
+        )
+        .unwrap() else {
             panic!()
         };
         s

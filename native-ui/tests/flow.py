@@ -79,7 +79,7 @@ def discard_draft():
     click(x0 + 10, y0 + 10)
 
 
-class Flow(unittest.TestCase):
+class Desktop(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if os.getenv("GLADTERM_NATIVE_TEST") != "1":
@@ -150,6 +150,8 @@ class Flow(unittest.TestCase):
         self.addCleanup(os.close, fd)
         return fd
 
+
+class Flow(Desktop):
     def test_inline_copy_transform_and_paste_into_same_shell(self):
         self.copy_transform_and_paste(None)
 

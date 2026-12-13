@@ -129,6 +129,38 @@ end
 - 只有可编辑的 Reader 会显示这些操作和接收对应快捷键。观察端、滚动历史、已结束的程序和要求只读的插件没有这组按钮。切到原始网格后 Alt 数字仍由程序接收。
 - 点击时需要有非空草稿且屏幕投影已更新。插件收到当时的草稿文本。若回复时草稿文字已经变化或正在合成文字，保留用户输入。按钮没有向终端发按键或批准操作的接口。独立可执行程序仍有本机用户权限。
 
+## 用 Lua 接自己的事件文件
+
+先在本机运行 `./gladterm serve`。下面的例子会新建 Bash，显示一张任务卡，再更新同一张卡。所有命令都从仓库根执行。在新窗口点 Copy 可复制正文，按 F6 可回到 Bash。输入 `exit` 结束测试 Shell 并关闭窗口，最后清理这次的测试会话和临时文件。
+
+```bash
+d=$(mktemp -d)
+printf '%s\n' '{"task":"Build","status":"running","detail":"Compiling"}' > "$d/build.jsonl"
+sid=$(./gladterm open --detach -- bash --noprofile --norc -i)
+./gladterm attach "$sid" --rich --events "$d/build.jsonl" --plugin "$PWD/plugins/tasks.lua" &
+viewer=$!
+# 在启动命令的终端中，等看到卡片后执行下一行
+printf '%s\n' '{"task":"Build","status":"done","detail":"测试通过"}' >> "$d/build.jsonl"
+# 测试完成并关窗后执行
+wait "$viewer"
+./gladterm close "${sid:?}"
+rm -r "${d:?}"
+```
+
+还可以在关窗前连续更新同一任务。本次用 `open --rich` 和空文件启动，连续追加 1,000 条后只有一张卡，点击 Copy 得到 `step 999`。F6 返回 Bash，计算 7 × 9 得到 63。这里只验证最后一次更新可见，不要求逐帧画出中间状态。
+
+```bash
+for i in {0..999}; do
+  printf '{"task":"Build","status":"running","detail":"step %d"}\n' "$i"
+done >> "$d/build.jsonl"
+```
+
+[示例脚本](../plugins/tasks.lua)维护任务出现顺序和每个任务最新的内容。可以改成自己的字段和分组。事件来自文件，原屏更新不会重复触发脚本。文件名和脚本由客户端显式指定，默认内置实现只理解[列出的三类来源](agents.md)。从插件面板换到普通插件后，普通插件只会收到原屏投影及用户显式操作。恢复 Session events 才会重新读取文件。
+
+- Linux 本机使用 inotify。文件需事先存在，最后一级不能是符号链接。每行一个 UTF-8 JSON 对象，换行后才交付。只追加，整份最多 1 MiB。文件更换、可观测的截短、格式错误或超限会暂停输入并释放监听。不能检测两次读取间同一文件的所有原地改写。
+- 打开时新建插件实例，第一次 `initial=true`，记录可以为空。此后追加的行按读取批次交付，不保证一行触发一次。F5、切回标签、重新打开都会重读历史。按内容重建视图，避免据此执行外部操作。切到网格后由上游自行管理写入和清理。
+- 只读由宿主强制执行。即便返回 `readonly=false`，也没有编辑器、草稿请求或写回通道。脚本得到该文件中的**全部字段**，只交给受信任的代码。独立程序的操作系统权限仍然不受此限制。长日志还会受下文的文档、Lua 内存及进程消息上限约束。
+
 ## 用 Rust 编写独立插件
 
 [示例程序](../native-ui/examples/rust_lens.rs)与内置 Lens 使用同一个 [gladterm-plugin 接口](../native-ui/plugin-api/src/lib.rs)。这个本地 crate 仅直接依赖 serde 和 serde_json。另建 Rust 二进制项目时可在它的 `Cargo.toml` 中使用以下依赖，替换为本机路径。将示例复制到 `src/main.rs` 即可独立构建。用 `serve(handle)` 处理事件并返回 `Result<Reply, String>`，宿主负责校验返回值。接口仍在开发中，尚未发布到 crates.io。
@@ -157,6 +189,7 @@ gladterm-plugin = { path = "/path/to/gladterm/native-ui/plugin-api" }
 
 | 输入事件 | 宿主期待的返回值 |
 |---|---|
+| `{"kind":"events","initial":true,"records":[{"task":"Build","detail":"Running"}]}` | `{"blocks":[…],"readonly":true}`。Rust 对应 `Request::Events`，可使用 sections。只在显式绑定事件文件时取代 screen 和 draft |
 | `{"kind":"screen","lines":["…"]}` | `{"blocks":[…],"readonly":false,"actions":[{"id":"upper","label":"Uppercase"}]}`。actions、sections 和 composer 可省略。宿主还会检查访问权限、历史偏移、程序是否退出和 bracketed paste 模式 |
 | `{"kind":"draft","text":"…"}` | `{"text":"…"}`。用户点击 Transform 时发送 |
 | `{"kind":"draft","text":"…","action":"upper"}` | `{"text":"…"}`。用户触发指定操作时发送。Rust 示例用 Alt+1 转大写，Alt+2 转小写 |

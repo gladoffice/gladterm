@@ -15,6 +15,7 @@ for tool in ("PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionReque
 
 
 def hook(projection):
+    projection += " + {session_id}"
     # socat parses options in its address. Limit that argument to a simple Unix path.
     command = (
         '[[ "$GLADTERM_CLAUDE_SOCKET" =~ ^/[a-zA-Z0-9._/-]+$ ]] && '

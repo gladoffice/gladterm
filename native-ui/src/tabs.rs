@@ -25,6 +25,7 @@ impl EventEmitter<Action> for Client {}
 pub struct Settings {
     pub plugins: plugins::Selection,
     pub observe: bool,
+    pub feed: Option<super::feed::Source>,
     pub rich: bool,
     pub metrics: grid::Metrics,
 }
@@ -282,6 +283,7 @@ impl Client {
             frame: frame.into(),
             plugins: Some(settings.plugins),
             observe: settings.observe,
+            feed: settings.feed,
             mode: if settings.rich {
                 Mode::Sleeping
             } else {

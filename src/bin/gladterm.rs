@@ -20,7 +20,8 @@ const HELP: &str = "Usage: gladterm [--socket PATH] [COMMAND]
   plugin install [--native] FILE | plugin list | plugin remove NAME
 
 Options: --ui gpui|gtk (default gpui), --rich, --plugin FILE
-GPUI only: --watch (read-only tab), --rules FILE (repeatable), --observe (read-only Reader)";
+GPUI only: --watch (read-only tab), --rules FILE (repeatable), --observe (read-only Reader)
+           --events FILE (follow a local JSONL file in a read-only Reader)";
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -61,6 +62,7 @@ fn window(root: &Path, socket: &Path, open: bool, mut args: &[String]) -> Result
     let mut rich = false;
     let mut detach = false;
     let mut native = Vec::new();
+    let mut events = None;
     while let Some((flag, rest)) = args.split_first() {
         // Preserve all child arguments verbatim from the program name onward.
         if open && !flag.starts_with('-') {
@@ -73,7 +75,7 @@ fn window(root: &Path, socket: &Path, open: bool, mut args: &[String]) -> Result
             "--rich" => rich = true,
             "--observe" => native.push(flag.as_str()),
             "--watch" if !open => native.push(flag.as_str()),
-            "--ui" | "--plugin" | "--rules" => {
+            "--ui" | "--plugin" | "--rules" | "--events" => {
                 let Some((value, rest)) = args.split_first() else {
                     return Err(format!("{flag} needs a value").into());
                 };
@@ -81,6 +83,7 @@ fn window(root: &Path, socket: &Path, open: bool, mut args: &[String]) -> Result
                 match flag.as_str() {
                     "--ui" => ui = value,
                     "--plugin" => plugin = Some(value),
+                    "--events" => events = Some(value),
                     _ => native.extend([flag.as_str(), value.as_str()]),
                 }
             }
@@ -95,9 +98,15 @@ fn window(root: &Path, socket: &Path, open: bool, mut args: &[String]) -> Result
             _ => return Err("Attach accepts one session ID.".into()),
         }
     }
+    if let Some(file) = events {
+        if detach {
+            return Err("Use --events FILE on attach to bind a local event log.".into());
+        }
+        native.extend(["--events", file.as_str()]);
+    }
     match ui {
         "gtk" if !native.is_empty() => {
-            return Err("--watch, --observe and --rules require GPUI".into());
+            return Err("--watch, --observe, --events and --rules require GPUI".into());
         }
         "gtk" | "gpui" => {}
         _ => return Err("Choose --ui gpui or --ui gtk".into()),

@@ -1,4 +1,6 @@
 //! One thread per enabled Reader. Only external plugins use IPC.
+#[path = "agent.rs"]
+mod agent;
 #[path = "lens.rs"]
 mod lens;
 #[path = "lua.rs"]
@@ -26,6 +28,7 @@ use std::{
 };
 const LIMIT: usize = 1024 * 1024;
 const MAX_ACTIONS: usize = 3;
+const MAX_BLOCKS: usize = 200;
 
 fn decode(bytes: &[u8]) -> Response {
     let (error, result): (Option<String>, Option<Reply>) =
@@ -104,7 +107,7 @@ fn validate(screen: bool, result: &Reply) -> Result<(), String> {
             let Screen {
                 blocks, actions, ..
             } = document;
-            if blocks.len() > 200 {
+            if blocks.len() > MAX_BLOCKS {
                 return Err("Plugin returned more than 200 paragraphs".into());
             }
             validate_layout(document)?;
@@ -292,17 +295,18 @@ impl Worker {
                     } else {
                         None
                     };
+                    let mut agent = agent::Reader::default();
                     for (index, request) in requests.enumerate() {
                         if cancelled.load(Ordering::Relaxed) {
                             break;
                         }
-                        let screen = matches!(&request, Request::Screen { .. });
+                        let screen = !matches!(&request, Request::Draft { .. });
                         let mut reply = if let Some((channel, _)) = &mut external {
                             exchange(channel, &request, if index == 0 { 1000 } else { 350 })?
                         } else if let Some(script) = &script {
                             script.project(request).map_err(|e| e.to_string())?
                         } else {
-                            lens::project(request)
+                            lens::project(request, &mut agent)?
                         };
                         validate(screen, &reply)?;
                         if let Reply::Screen(doc) = &mut reply {
@@ -327,7 +331,7 @@ impl Worker {
             rx,
         ))
     }
-    fn enqueue(&self, request: Request) -> Result<(), String> {
+    pub fn enqueue(&self, request: Request) -> Result<(), String> {
         self.send
             .try_send(request)
             .map_err(|_| "Plugin busy or stopped. Reload with F5.".into())

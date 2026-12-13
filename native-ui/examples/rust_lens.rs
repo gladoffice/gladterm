@@ -50,6 +50,7 @@ fn handle(request: Request) -> Result<Reply, String> {
             };
             Ok(Reply::Draft { text })
         }
+        Request::Events { .. } => Err("Use this plugin without --events.".into()),
         Request::Screen { lines } => {
             let mut blocks = Vec::new();
             for mut text in lines {

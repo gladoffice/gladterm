@@ -11,7 +11,7 @@ cargo build --release --locked
 RUSTUP_HOME="$PWD/target/toolchain" rustup toolchain install 1.100.1 \
     --profile minimal --component rustfmt,clippy --no-self-update
 ./native-ui/build.sh
-./gladterm serve
+./gladterm open
 ```
 
 临时工具链放在仓库的 target/toolchain。已通过 rustup 安装 1.100.1 的机器可跳过安装。构建脚本优先使用显式 RUSTUP_HOME，然后查找仓库的临时工具链。编译锁定的 GPUI 0.3.0 时，旧版 Rust 1.99 在第一阶段实验中遇到了尚未稳定的 API。
@@ -24,7 +24,7 @@ ln -s /usr/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0 native-ui/target/lib/libxk
 ./native-ui/build.sh
 ```
 
-另开一个终端运行 **`./gladterm`** 打开会话列表。按回车接回选中的会话，点 New shell 或按 Ctrl+Shift+T 创建新会话。初始列表优先选中空闲且仍在运行的会话。直接关掉列表不会接管任何会话。若后台尚未启动，在另一个终端运行 `./gladterm serve` 后点 Retry list。指定服务器可用 `./gladterm --socket 路径`。
+运行 **`./gladterm`** 打开会话列表，或用 **`./gladterm open`** 直接新建 Shell。默认本机服务会按需启动。按回车接回选中的会话，点 New shell 或按 Ctrl+Shift+T 创建新会话。初始列表优先选中空闲且仍在运行的会话。直接关掉列表不会接管任何会话。指定服务器可用 `./gladterm --socket 路径`，连接失败时请先启动对应的服务或恢复隧道，再点 Retry list。
 
 也可以直接打开程序，关闭窗口后用后两条命令查找和重新连接会话。将末尾的 1 替换为实际编号。
 
@@ -58,6 +58,8 @@ ln -s /usr/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0 native-ui/target/lib/libxk
 
 **阅读布局**　[内置 Reader](../docs/images/native-rich-reader.png) 支持行内 Markdown 和 Rust、Python、JavaScript、JSON 代码高亮。Diff 标出新旧行号和单行替换里的变化。Changes only 隐藏上下文，Show context 恢复。带 Markdown 的消息卡可在 Source 和 Preview 间切换。插件可指定成组的段落，选择普通卡片、带行号的代码块或 Diff，给[每张卡片添加操作](../docs/worker.md#给一张卡片添加操作)，还能设置本地草稿的行数、字体和位置。[试用可侧排的输入区](../docs/worker.md#编排输出和输入区)。调整窗口和折叠卡片都不会向 PTY 发送鼠标事件。F6 返回网格后按实际窗口更新终端尺寸。
 
+**Linux 选择与粘贴**　网格选中文字后松开鼠标会写入系统主选区（PRIMARY）。中键或 Shift+Insert 粘贴主选区，Ctrl+Shift+V 仍用普通剪贴板。两者都检查终端控制字符和粘贴模式。应用接管鼠标时，中键交给应用，按住 Shift 可临时选择。主选区可被其他桌面应用读取，选择私密文字时请留意。
+
 **网格操作**　单击取消选择，拖选后用 Ctrl+Shift+C 或 Ctrl+Insert 复制。双击按空白和标点选择，保留路径、URL 和组合字符。三击选择可见的逻辑行，跨越自动折行。应用接管鼠标时按住 Shift 选择。选中行的内容、样式或折行变化，或滚动和调整行列数时，选区失效。
 
 普通屏上 Shift+Home / End 到历史开头和最新一屏，Shift+PageUp / PageDown 翻页。备用屏仍接收这些组合键。Ctrl+= 或 Ctrl++ 放大当前标签的网格，Ctrl+- 缩小，Ctrl+0 重置。范围 10–32 px，默认 15 px。字号变化会更新前台程序看到的行列数，Reader 布局保持独立。
@@ -68,13 +70,13 @@ ln -s /usr/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0 native-ui/target/lib/libxk
 
 Ctrl+Shift+W 或 × 分离当前标签。正常关闭窗口会分离其中所有标签。若受影响的标签里有本地草稿，会出现[丢弃确认](../docs/images/native-close.png)。按 Esc 或点 Keep editing 保留，只有点红色按钮才会丢弃。草稿不写到磁盘，进程崩溃或被强制关闭时无法恢复。后台服务存活时可用 `./gladterm attach ID` 在新窗口接回会话，其他标签按需接入。结束并回收会话用 `./gladterm close ID`。在 Linux glibc 上，移除最后一个会话后持续空闲 3 秒，后台会尝试[归还空闲内存](../bench/soak.md#mvp-清空会话后的内存)。若创建后没能接管，用 `./gladterm list` 查找是否存在已分离的新会话。
 
-**X11 输入法交接**　使用 Fcitx5（`XMODIFIERS=@im=fcitx`）且输入法报告未激活时，F6 和标签快捷键可以直接切换。等待期间先看窗口下方的提示。开启中文输入、用鼠标切换，或状态不可用时，仍需先完成选词或取消候选，再按一次无修饰的 Esc 确认。F6 撤销待处理的切换。预编辑可见时先完成或取消合成，再发起切换。在草稿里还能用空格选词。离开终端时暂停输入，切换前请先在终端完成选词。
+**X11 输入法交接**　使用 Fcitx5（`XMODIFIERS=@im=fcitx`）时，输入法未激活可直接按 F6 和标签快捷键切换。Rime 开启行内预编辑（UseOnTheSpot）后，窗口实际收到过预编辑、且当前已完成选词时，也可直接切换。其他输入法、隐藏候选、鼠标切换或状态不可用时，看页脚提示完成选词或取消候选，再按一次无修饰的 Esc 确认。F6 撤销待处理的切换。预编辑可见时先完成或取消合成，再发起切换。在草稿里还能用空格选词。离开终端时暂停输入，切换前请先在终端完成选词。
 
 点 Review paste 后也用 Esc 进入复核。网格的 Ctrl+Shift+V 直接进入复核，点击 Paste once 才会发给终端。粘贴后和插件异常后，按页脚提示用 Esc 恢复键入。输入法可能先消耗一次 Esc，看到仍在等待时再按一次。Esc 在正常交互的原屏仍会传给应用。
 
 [真实 Fcitx5/Rime 测试](../research/ime/native.md)覆盖隐藏候选、鼠标点击和延迟回车。依赖输入法有序转发并在合成时消费 Esc。[GPUI 0.3.0 的 X11 接口](https://docs.rs/crate/gpui_platform_linux/0.3.0/source/src/linux/x11/client.rs#1534)没有把原始输入目标的身份交给控件。其他输入法、失焦重连和输入法服务崩溃仍需单独验证。
 
-可直接执行 `native-ui/target/release/gladterm-ui SOCKET [ID [--watch] [--plugin PATH] [--rich] [--observe] [--events FILE] [--rules FILE]...]`。默认自动匹配。可显式选择可信的 Lua 脚本或预编译程序，详见[插件接口和性能对照](../docs/worker.md)。只有选择 .py 脚本时才运行 Python 并按编译时仓库路径定位 worker.py，移动仓库后这个对照路径需要重新构建。插件操作屏幕文本和显式提交的本地草稿，无法知道前台程序是否确实处于安全的文本编辑状态。复核粘贴前请检查实际提示内容。粘贴不会自动发送 Enter。
+可直接执行 `native-ui/target/release/gladterm-ui SOCKET [ID [--watch] [--plugin PATH] [--rich] [--observe] [--events FILE] [--rules FILE]...]`。默认自动匹配。可显式选择可信的 Lua 脚本或预编译程序，详见[插件接口和性能对照](../docs/worker.md)。只有选择 .py 脚本时才运行 Python。安装版优先使用应用目录里的 ui/worker.py，源码构建从编译时的仓库路径读取。插件操作屏幕文本和显式提交的本地草稿，无法知道前台程序是否确实处于安全的文本编辑状态。复核粘贴前请检查实际提示内容。粘贴不会自动发送 Enter。
 
 ## 恢复上次窗口
 

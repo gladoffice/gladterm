@@ -167,6 +167,29 @@ def exercise(client, sid, win, case, screenshot):
         print("Unavailable controller kept manual confirmation.")
         return
 
+    if case == "inline-switch":
+        assert inline
+        key("F6")
+        until("Reader with active Rime", reader)
+        key(*"zhongwen", "space")
+        assert copy_draft() == "中文"
+        key(*"nihao")
+        key("ctrl+shift+t")
+        assert reader(), "Tab stole the pending candidate"
+        key("space")
+        assert copy_draft() == "中文你好"
+        key("ctrl+shift+t")
+        until("new tab", lambda: "Session 2" in xdo("getwindowname", win))
+        key("ctrl+Page_Up")
+        until("restored draft with active Rime", reader)
+        assert copy_draft() == "中文你好"
+        key("F6")
+        until("original terminal", lambda: not reader())
+        key(*"zhongwen", "space")
+        expect(direct + "中文".encode())
+        print("Inline Rime switched only between committed words, without Escape.")
+        return
+
     if case == "latin":
         activate("keyboard-us")
         key("F6")
@@ -237,7 +260,8 @@ def exercise(client, sid, win, case, screenshot):
         if case == "refocus":
             key("Return")
             expect(direct)
-        key("Escape")
+        if not inline:
+            key("Escape")
     until("Reader draft", reader)
     if gtk:
         click(100, h - 80)
@@ -405,9 +429,11 @@ def exercise(client, sid, win, case, screenshot):
         )
         assert actual == expected, (actual, expected)
         if case == "pending" and inline:
-            # F6 was blocked while a preedit was visible.
+            # F6 was blocked while a preedit was visible. The next F6
+            # after commitment switches directly, so Esc would hit the PTY.
             key("F6")
-        key("Escape")
+        else:
+            key("Escape")
         until("Terminal", lambda: not reader())
         key("z")
         expect(direct + b"z")
@@ -520,6 +546,7 @@ if __name__ == "__main__":
             "boundaries",
             "focus",
             "latin",
+            "inline-switch",
             "unavailable",
             "tab",
             "sessions",

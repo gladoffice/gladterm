@@ -113,10 +113,21 @@ struct Client {
     notice: String,
 }
 
+// GPUI uses one XIM context for this window. A saved Fcitx configuration
+// alone is not proof of inline preedit: changing it requires a restart.
+struct InlinePreedit;
+impl gpui::Global for InlinePreedit {}
+
+fn observe_preedit(text: &str, cx: &mut App) {
+    if !text.is_empty() && !cx.has_global::<InlinePreedit>() {
+        cx.set_global(InlinePreedit);
+    }
+}
+
 // Fcitx5's controller reports 1 for inactive, 2 for active, 0 when it
 // cannot identify a focused context. Never start a service to ask.
 #[cfg(target_os = "linux")]
-async fn fcitx_inactive() -> zbus::Result<bool> {
+async fn shortcut_ready(inline: bool) -> zbus::Result<bool> {
     use zbus::proxy::{Builder, CacheProperties, MethodFlags, Proxy};
     let bus = zbus::Connection::session().await?;
     let controller = Builder::<Proxy>::new(&bus)
@@ -129,7 +140,31 @@ async fn fcitx_inactive() -> zbus::Result<bool> {
     let state: Option<i32> = controller
         .call_with_flags("State", MethodFlags::NoAutoStart.into(), &())
         .await?;
-    Ok(state == Some(1))
+    if state != Some(2) || !inline {
+        return Ok(state == Some(1));
+    }
+    // Only the tested Rime inline path reports the candidate to our
+    // composing() guard. Other engines may keep an invisible candidate.
+    let flags = MethodFlags::NoAutoStart.into();
+    let engine: Option<String> = controller
+        .call_with_flags("CurrentInputMethod", flags, &())
+        .await?;
+    if engine.as_deref() != Some("rime") {
+        return Ok(false);
+    }
+    use std::collections::HashMap;
+    use zbus::zvariant::OwnedValue;
+    type Options = HashMap<String, OwnedValue>;
+    type Schema = Vec<(String, Vec<(String, String, String, OwnedValue, Options)>)>;
+    let config: Option<(OwnedValue, Schema)> = controller
+        .call_with_flags("GetConfig", flags, &("fcitx://config/addon/xim",))
+        .await?;
+    Ok(config
+        .and_then(|(values, _)| Options::try_from(values).ok())
+        .and_then(|mut values| values.remove("UseOnTheSpot"))
+        .and_then(|value| String::try_from(value).ok())
+        .as_deref()
+        == Some("True"))
 }
 
 impl Foreground {
@@ -221,12 +256,12 @@ impl Client {
         // keyboard events. A click can overtake a pending Enter.
         #[cfg(target_os = "linux")]
         if self.handoff.is_some() && std::env::var("XMODIFIERS").is_ok_and(|v| v == "@im=fcitx") {
-            let state = cx.background_spawn(fcitx_inactive());
+            let state = cx.background_spawn(shortcut_ready(cx.has_global::<InlinePreedit>()));
             let deadline = cx
                 .background_executor()
                 .timer(std::time::Duration::from_millis(150));
             self.ime_check = Some(cx.spawn_in(window, async move |this, cx| {
-                let inactive =
+                let ready =
                     futures_lite::future::or(async { matches!(state.await, Ok(true)) }, async {
                         deadline.await;
                         false
@@ -235,7 +270,7 @@ impl Client {
                 let _ = this.update_in(cx, |this, window, cx| {
                     this.ime_check = None;
                     cx.notify();
-                    if inactive
+                    if ready
                         && this.active
                         && window.is_window_active()
                         && let Some(pending) = this.handoff

@@ -275,9 +275,17 @@ impl Drop for ChildGroup {
 
 fn python(plugin: &str, peer: UnixStream) -> io::Result<ChildGroup> {
     let fd = peer.as_raw_fd();
+    let installed = std::env::current_exe()?
+        .with_file_name("ui")
+        .join("worker.py");
+    let script = if installed.is_file() {
+        installed
+    } else {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui/worker.py")
+    };
     let mut cmd = Command::new("/usr/bin/python3");
     cmd.args(["-I", "-B"])
-        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui/worker.py"))
+        .arg(script)
         .arg(plugin)
         .arg(fd.to_string())
         .arg(process::id().to_string())

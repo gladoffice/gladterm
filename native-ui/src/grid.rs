@@ -187,7 +187,12 @@ impl Frame {
             "tab" => vec![b'\t'],
             _ if m.control => vec![match key {
                 "space" | "2" => 0,
-                "/" => 31,
+                "3" => 27,
+                "4" => 28,
+                "5" => 29,
+                "6" => 30,
+                "/" | "7" => 31,
+                "8" => 127,
                 k if matches!(k.as_bytes(), [b'@'..=b'_' | b'a'..=b'z']) => k.as_bytes()[0] & 31,
                 _ => return None,
             }],
@@ -547,6 +552,10 @@ impl Client {
             if let Some(item) = cx.read_from_clipboard() {
                 self.paste(item, window, cx);
             }
+        } else if m == Modifiers::shift() && key == "insert" {
+            if let Some(item) = cx.read_from_primary() {
+                self.paste(item, window, cx);
+            }
         } else if m.shift
             && !m.control
             && !m.alt
@@ -589,6 +598,10 @@ impl Client {
             };
             self.grid.button = Some(button);
             self.raw(frame.mouse(point, e.modifiers, button, false), cx);
+        } else if e.button == MouseButton::Middle {
+            if let Some(item) = cx.read_from_primary() {
+                self.paste(item, window, cx);
+            }
         } else if e.button == MouseButton::Left {
             let anchor = frame.span(point, e.click_count);
             self.grid.drag = Some((anchor, e.click_count));
@@ -609,8 +622,11 @@ impl Client {
                 ),
                 cx,
             );
-        } else if e.button == MouseButton::Left {
-            self.grid.drag = None;
+        } else if e.button == MouseButton::Left
+            && self.grid.drag.take().is_some()
+            && let Some(text) = self.grid.selected(&self.frame)
+        {
+            cx.write_to_primary(ClipboardItem::new_string(text));
         }
     }
 
@@ -788,6 +804,7 @@ impl EntityInputHandler for Client {
         cx: &mut Context<Self>,
     ) {
         if self.accepts_input() && self.focus.is_focused(window) && window.is_window_active() {
+            crate::observe_preedit(text, cx);
             self.grid.mark = text.to_owned();
             cx.notify();
         }

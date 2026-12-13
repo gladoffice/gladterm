@@ -433,6 +433,7 @@ impl EntityInputHandler for Draft {
             return;
         }
         let bytes = range.map(|r| from_utf16(&self.buffer.text, r));
+        crate::observe_preedit(text, cx);
         self.buffer.preedit(bytes, text, selected);
         window.notify_text_input_changed(&self.focus);
         self.changed(cx);

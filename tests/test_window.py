@@ -177,6 +177,27 @@ class WindowTests(unittest.TestCase):
         self.x("key", "Return")
         self.until(lambda: "\n42\n" in self.raw())
 
+    def test_recover_local_draft_after_exit(self):
+        self.start()
+        self.until(lambda: "bracketed" in self.w.frame["modes"])
+        self.x("key", "F6")
+        self.until(lambda: self.w.editor.get_mapped())
+        self.click(self.w.editor)
+        self.x("type", "recover my draft")
+        self.x("key", "F6")
+        self.until(lambda: self.w.grid.has_focus())
+        self.x("key", "ctrl+d")
+        self.until(lambda: self.w.frame["exit"])
+        self.x("key", "F6")
+        self.until(lambda: self.w.worker and self.w.rendered == self.w.frame["seq"])
+        self.assertFalse(self.w.composer.get_visible())
+        self.click(self.w.recover)
+        self.assertEqual(
+            Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).wait_for_text(),
+            "recover my draft",
+        )
+        self.assertNotIn("recover my draft", self.raw())
+
     def test_reload_and_plugin_failures_preserve_the_same_shell(self):
         self.start()
         self.until(lambda: "bracketed" in self.w.frame["modes"])

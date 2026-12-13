@@ -448,6 +448,18 @@ impl Client {
                 .text_color(rgb(0x95aac2))
                 .child(format!("/   PTY  {:02}{input_hint}", self.id)),
         )
+        .when(self.reader.hidden_draft(cx).is_some(), |bar| {
+            bar.child(
+                button("Copy draft", 100., false).on_click(cx.listener(|this, _, _, cx| {
+                    if let Some(text) = this.reader.hidden_draft(cx) {
+                        cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.to_owned()));
+                        if !matches!(this.mode, Mode::Paused) {
+                            this.status("Copied local draft. Terminal input unchanged.", cx);
+                        }
+                    }
+                })),
+            )
+        })
         .child(
             button("Terminal", 106., !reading)
                 .on_click(cx.listener(|this, _, w, cx| this.show_grid(w, cx))),

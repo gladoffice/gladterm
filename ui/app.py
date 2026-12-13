@@ -91,6 +91,8 @@ class Window(Gtk.Window):
             True,
             0,
         )
+        self.recover = button("Copy draft", self.copy_draft)
+        bar.add(self.recover)
         self.raw = button("Terminal", self.disable)
         self.rich = button("Reader", self.enable)
         self.reload = button("Reload", self.enable)
@@ -244,6 +246,7 @@ class Window(Gtk.Window):
         changing = self.worker or self.review.get_visible() or self.handoff or error
         self.reset()
         self.handoff = bool(changing and not resume and self.external_im())
+        self.recover.set_visible(self.editor.get_buffer().get_char_count() > 0)
         self.stack.set_visible_child_name("grid")
         self.raw.set_name("selected")
         self.rich.set_name("reader")
@@ -329,6 +332,9 @@ class Window(Gtk.Window):
             or "bracketed" not in frame["modes"]
         )
         self.composer.set_visible(not locked)
+        self.recover.set_visible(
+            bool(locked) and self.editor.get_buffer().get_char_count() > 0
+        )
         self.status(
             "Read only   ·   F6 to interact in Terminal"
             if locked
@@ -339,6 +345,11 @@ class Window(Gtk.Window):
 
     def composing(self, _, text):
         self.preedit = text
+
+    def copy_draft(self):
+        Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(text_of(self.editor), -1)
+        if self.worker:
+            self.status("Copied local draft. Terminal input unchanged.")
 
     def quote(self):
         text = self.document.selection()
@@ -398,6 +409,7 @@ class Window(Gtk.Window):
         self.reset()
         self.reviewing = (seq, draft)
         self.bar.hide()
+        self.recover.set_visible(self.editor.get_buffer().get_char_count() > 0)
         self.stack.set_visible_child_name("grid")
         self.grid.set_sensitive(False)
         self.preview.set_text("Paste  →   " + draft)

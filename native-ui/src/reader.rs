@@ -221,6 +221,11 @@ impl Reader {
         self.editor.read(cx).composing()
     }
 
+    pub fn hidden_draft<'a>(&self, cx: &'a App) -> Option<&'a str> {
+        let text = self.editor.read(cx).text();
+        (self.readonly && !text.is_empty()).then_some(text)
+    }
+
     pub fn draft(&self, cx: &App) -> Result<String, &'static str> {
         let text = self.editor.read(cx).text();
         if self.readonly {
@@ -302,6 +307,9 @@ impl Reader {
                     if !reader.composing(cx)
                         && let Some(pos) = hit(reader, event.position)
                     {
+                        // Selecting in the document ends the old selection
+                        // in the draft. Quoting must not overwrite it later.
+                        reader.editor.update(cx, Draft::reset);
                         window.focus(&reader.focus, cx);
                         reader.selection = Some(Selection {
                             anchor: pos,

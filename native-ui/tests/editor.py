@@ -59,7 +59,7 @@ def exercise(pid):
     wait_for("Reader with local draft", reader)
     keys("k", "e", "e", "p")
     check_draft("keep")
-    keys("Right")
+    # Leave the draft selected. A new document selection must supersede it.
     # From the title to the right margin after the first URL and its suffix.
     xdo(
         "mousemove",

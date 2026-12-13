@@ -255,6 +255,44 @@ class Flow(unittest.TestCase):
             x("key", "Return")
             wait("same shell still responds", lambda: "\n81\n" in self.raw())
 
+    def test_recover_local_draft_after_exit_and_plugin_failure(self):
+        self.shell()
+        with self.window():
+            x("key", "F6")
+            wait("editor", editable)
+            x("type", "recover my draft")
+            x("key", "F6")
+            wait("back to Bash", lambda: not reader())
+            x("key", "ctrl+d")
+            wait("Bash exit", lambda: self.frame()["exit"])
+            x("key", "F6")
+            wait(
+                "final document",
+                lambda: reader() and count((21, 54, 48), (10, 100, 930, 650)) > 1500,
+            )
+            self.assertFalse(editable())
+
+            def recover():
+                sp.run(
+                    ["xclip", "-selection", "clipboard", "-i"],
+                    input=b"empty",
+                    check=True,
+                )
+                click(550, 25)
+                self.assertEqual(
+                    sp.check_output(
+                        ["xclip", "-selection", "clipboard", "-o"], timeout=4
+                    ),
+                    b"recover my draft",
+                )
+                self.assertNotIn("recover my draft", self.raw())
+
+            recover()
+            PLUGIN.write_text("raise RuntimeError('broken')")
+            x("key", "F5")
+            wait("paused grid", lambda: not reader())
+            recover()
+
     def test_reloading_a_broken_plugin_suspends_input(self):
         self.shell()
         with self.window():

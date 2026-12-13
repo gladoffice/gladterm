@@ -239,11 +239,13 @@ def exports(c, pid, home, reverse):
 
 
 @contextmanager
-def server(binary, engine):
+def server(binary, engine, *, startup=None):
     with tempfile.TemporaryDirectory() as tmp:
         home = Path(tmp)
         path = home / "sock"
         env = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PS1": "bench> ", "HOME": tmp}
+        if startup is not None:
+            env["LOOM_STARTUP_EXEC"] = startup
         with subprocess.Popen([binary, "--engine", engine, path], cwd=tmp, env=env) as daemon:
             try:
                 deadline = now() + 5

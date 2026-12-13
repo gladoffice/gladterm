@@ -25,15 +25,20 @@ os.execvp(argv[0], argv)
 
 
 def measure(engine):
-    results = {"plain": [], "lua": [], "python": []}
-    with server(BINARY, engine) as (client, _, home):
+    results = {"plain": [], "rust": [], "lua": [], "python": []}
+    launcher = BINARY.parent / "examples/startup"
+    with (
+        server(BINARY, engine) as (base, _, home),
+        server(BINARY, engine, startup=launcher) as (native, _, _),
+    ):
         script = home / ".config/loom/startup.lua"
         script.parent.mkdir(parents=True)
         comparison = script.with_suffix(".py")
         comparison.write_text('import os\nos.environ["PS1"] = "ready> "\n')
         python = ["/usr/bin/python3", "-I", "-B", "-c", PYTHON, str(comparison), *SHELL]
         for i in range(22):
-            for mode in ("plain", "lua", "python", "python", "lua", "plain"):
+            for mode in (*results, *reversed(results)):
+                client = native if mode == "rust" else base
                 if mode == "lua":
                     script.write_text('env.PS1 = "ready> "\n')
                 else:

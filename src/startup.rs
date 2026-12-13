@@ -1,4 +1,4 @@
-//! A trusted per-user script runs in the new PTY, never in the service reactor.
+//! A trusted per-user launcher runs in the new PTY, never in the service reactor.
 use mlua::{Lua, Table};
 use std::{
     env,
@@ -10,9 +10,6 @@ use std::{
 use tokio::process::Command;
 
 fn script() -> io::Result<Option<PathBuf>> {
-    if env::var_os("LOOM_NO_STARTUP").is_some_and(|v| v == "1") {
-        return Ok(None);
-    }
     let absolute = |name| {
         env::var_os(name)
             .map(PathBuf::from)
@@ -36,7 +33,17 @@ fn script() -> io::Result<Option<PathBuf>> {
 }
 
 pub fn command(argv: &[String]) -> io::Result<Command> {
-    if let Some(path) = script()? {
+    let disabled = env::var_os("LOOM_NO_STARTUP").is_some_and(|v| v == "1");
+    if !disabled && let Some(path) = env::var_os("LOOM_STARTUP_EXEC") {
+        if !Path::new(&path).is_absolute() {
+            return Err(io::Error::other(
+                "Set LOOM_STARTUP_EXEC to an absolute path or unset it",
+            ));
+        }
+        let mut cmd = Command::new(path);
+        cmd.args(argv);
+        Ok(cmd)
+    } else if !disabled && let Some(path) = script()? {
         // On Linux reopen this exact build, even if the executable was replaced.
         #[cfg(target_os = "linux")]
         let mut cmd = Command::new("/proc/self/exe");

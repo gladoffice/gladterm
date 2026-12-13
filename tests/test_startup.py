@@ -14,6 +14,7 @@ from tests.test_daemon import visible
 from ui.wire import Connection
 
 ROOT = Path(__file__).resolve().parents[1]
+RUST_LAUNCHER = ROOT / "target/release/examples/startup"
 
 
 class StartupTests(unittest.TestCase):
@@ -144,6 +145,28 @@ print("Welcome")
     def test_recovery_switch_skips_a_broken_script(self):
         self.script.write_text('error("broken profile")')
         self.serve(LOOM_NO_STARTUP="1")
+        self.screen(self.open("/bin/echo", "recovered"), "recovered")
+
+    @unittest.skipUnless(RUST_LAUNCHER.exists(), "build --release --example startup")
+    def test_rust_launcher_sets_bash_prompt_and_preserves_pid_and_arguments(self):
+        self.script.write_text('error("two launchers ran")')
+        self.serve(LOOM_STARTUP_EXEC=RUST_LAUNCHER)
+        sid = self.open("/bin/bash", "--noprofile", "--norc", "-i", "-s", "中文 $HOME")
+        self.screen(sid, "ready>", status=None)
+        with closing(Connection(str(self.socket))) as client:
+            pid = client.call("list")["sessions"][0]["pid"]
+            client.call("input", id=sid, data=list(b'echo "$$ $1"; exit\r'))
+        self.screen(sid, f"{pid} 中文 $HOME")
+
+    def test_invalid_launcher_does_not_run_a_project_program(self):
+        self.serve(LOOM_STARTUP_EXEC="project-launcher")
+        with closing(Connection(str(self.socket))) as client:
+            with self.assertRaisesRegex(ValueError, "absolute path"):
+                client.call("spawn", argv=["/bin/true"], cols=100, rows=40)
+            self.assertEqual(client.call("list")["sessions"], [])
+
+    def test_recovery_also_disables_the_native_launcher(self):
+        self.serve(LOOM_STARTUP_EXEC="/bin/false", LOOM_NO_STARTUP="1")
         self.screen(self.open("/bin/echo", "recovered"), "recovered")
 
     def test_empty_command_uses_the_servers_shell_before_startup(self):

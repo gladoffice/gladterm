@@ -41,7 +41,14 @@ fn open(size: Size, argv: &[String]) -> io::Result<(AsyncFd<File>, Child)> {
             Ok(())
         });
     }
-    Ok((master, cmd.spawn()?))
+    let child = cmd.spawn().map_err(|e| {
+        let program = cmd.as_std().get_program();
+        io::Error::new(
+            e.kind(),
+            format!("Cannot start {program:?}. Check the path and permissions. {e}"),
+        )
+    })?;
+    Ok((master, child))
 }
 
 async fn sync_timer(deadline: Option<Instant>) {

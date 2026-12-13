@@ -33,7 +33,7 @@ env.EDITOR = "vim"
 print("Starting " .. argv[1])
 ```
 
-脚本有本人账户的权限。可设置启动目录和参数，支持临时禁用。见[启动脚本、故障恢复和启动耗时](docs/startup.md)。
+也可用 Rust 编写[启动程序](examples/startup.rs)，先编译，再用 `LOOM_STARTUP_EXEC` 为后台指定绝对路径，此时跳过 Lua。两者都有本人账户的权限。见[启动配置、故障恢复和实测耗时](docs/startup.md)。
 
 ## 运行
 
@@ -90,6 +90,7 @@ cargo test --release --locked
 cargo clippy --locked --release --all-targets -- -D warnings
 sh -n loom
 ruff check ui tests plugins bench
+cargo build --release --locked --example startup
 ./native-ui/build.sh
 tests/run.sh
 

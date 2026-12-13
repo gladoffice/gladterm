@@ -1,13 +1,19 @@
 //! The panel takes focus away from the entire PTY, including the text input handler.
-use super::{Access, Tabs, wire};
+use super::{Access, Tabs, wire, workspace::Workspace};
 use gpui::{
     Context, Div, FontWeight, KeyDownEvent, ScrollHandle, Window, div, prelude::*, px, rgb,
 };
 
 pub(super) enum Panel {
     Busy,
+    Closing,
+    Restoring {
+        _job: gpui::Task<()>,
+    },
+    SaveFailed(String),
     Sessions {
         list: wire::SessionList,
+        workspace: Result<Option<Workspace>, String>,
         selected: usize,
         scroll: ScrollHandle,
     },
@@ -20,6 +26,9 @@ impl Tabs {
     pub(super) fn present(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
         window.set_window_title(match panel {
             Panel::Busy => "GladTerm · Connecting",
+            Panel::Closing => "GladTerm · Closing",
+            Panel::Restoring { .. } => "GladTerm · Restoring",
+            Panel::SaveFailed(_) => "GladTerm · Save failed",
             Panel::Sessions { .. } => "GladTerm · Sessions",
             Panel::DiscardWindow(_) | Panel::Detach => "GladTerm · Unsaved drafts",
             Panel::Error(_) => "GladTerm · Connection failed",
@@ -33,6 +42,12 @@ impl Tabs {
         let Some((_, active)) = self.pages.get(self.current) else {
             return true;
         };
+        // A pending claim, release or new tab can change the layout we're
+        // about to save. Keep input suspended until the service responds.
+        if matches!(self.panel, Some(Panel::Busy | Panel::Closing)) {
+            self.present(Panel::Closing, window, cx);
+            return false;
+        }
         if active.read(cx).composing(cx) {
             active.update(cx, |page, cx| page.status(crate::COMPOSING, cx));
             return false;
@@ -43,12 +58,9 @@ impl Tabs {
             .filter(|(_, c)| c.read(cx).reader.has_draft(cx))
             .count();
         if count == 0 {
-            return true;
+            return self.save_before_close(window, cx);
         }
-        if !matches!(
-            self.panel,
-            Some(Panel::Busy | Panel::DiscardWindow(_) | Panel::Detach)
-        ) {
+        if !matches!(self.panel, Some(Panel::DiscardWindow(_) | Panel::Detach)) {
             if self.panel.is_none() {
                 active.update(cx, |page, cx| page.hide(window, cx));
             }
@@ -57,24 +69,56 @@ impl Tabs {
         false
     }
 
+    pub(super) fn finish_connection(
+        &mut self,
+        panel: Option<Panel>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if matches!(self.panel, Some(Panel::Closing)) {
+            self.panel = None;
+            if self.should_close(window, cx) {
+                window.remove_window();
+            }
+        } else if let Some(panel) = panel {
+            self.present(panel, window, cx);
+        } else {
+            self.show(window, cx);
+        }
+    }
+
     pub(super) fn browse(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.present(Panel::Busy, window, cx);
         let path = self.path.clone();
-        let job = cx.background_spawn(async move { wire::SessionList::load(&path).await });
+        let startup = self.pages.is_empty();
+        let job = cx.background_spawn(async move {
+            wire::SessionList::load(&path).await.map(|list| {
+                let workspace = if startup {
+                    Workspace::load(&list).map_err(|e| e.to_string())
+                } else {
+                    Ok(None)
+                };
+                (list, workspace)
+            })
+        });
         cx.spawn_in(window, async move |this, cx| {
             let result = job.await;
-            let _ = this.update_in(cx, |this, w, cx| {
-                let panel = match result {
-                    Ok(list) => this.session_panel(list),
-                    Err(e) => Panel::Error(e.to_string()),
-                };
-                this.present(panel, w, cx);
+            let _ = this.update_in(cx, |this, w, cx| match result {
+                Ok((list, workspace)) => {
+                    let panel = this.session_panel(list, workspace);
+                    this.finish_connection(Some(panel), w, cx);
+                }
+                Err(e) => this.present(Panel::Error(e.to_string()), w, cx),
             });
         })
         .detach();
     }
 
-    fn session_panel(&mut self, list: wire::SessionList) -> Panel {
+    fn session_panel(
+        &mut self,
+        list: wire::SessionList,
+        workspace: Result<Option<Workspace>, String>,
+    ) -> Panel {
         if self.pages.is_empty() {
             self.instance = Some(list.instance.clone());
         } else if self.instance.as_ref() != Some(&list.instance) {
@@ -95,6 +139,7 @@ impl Tabs {
         scroll.scroll_to_item(selected);
         Panel::Sessions {
             list,
+            workspace,
             selected,
             scroll,
         }
@@ -140,16 +185,23 @@ impl Tabs {
         if modifiers != gpui::Modifiers::default() {
             return;
         }
+        if key == "r" {
+            return self.restore(window, cx);
+        }
+        if key == "escape" && matches!(self.panel, Some(Panel::Restoring { .. })) {
+            return self.browse(window, cx);
+        }
         if key == "f5" && matches!(self.panel, Some(Panel::Sessions { .. })) {
             return self.browse(window, cx);
         }
-        if key == "escape" && !matches!(self.panel, Some(Panel::Busy)) {
+        if key == "escape" && !matches!(self.panel, Some(Panel::Busy | Panel::Closing)) {
             return self.show(window, cx);
         }
         if let Some(Panel::Sessions {
             list,
             selected,
             scroll,
+            ..
         }) = &mut self.panel
             && !list.entries.is_empty()
         {
@@ -290,6 +342,15 @@ impl Tabs {
         let actions = || div().flex().justify_end().items_center().gap_3();
         let content = match panel {
             Panel::Busy => return root.child("Connecting…"),
+            Panel::Closing => return root.child("Finishing the session change before closing…"),
+            Panel::Restoring { .. } => return root.child("Restoring tabs…    Esc   Cancel"),
+            Panel::SaveFailed(e) => card
+                .child(heading("Could not save this window"))
+                .child(e.clone())
+                .child("Check your state directory permissions and available space.")
+                .child(actions().child(back("Back")).child(
+                    button("Close without saving").on_click(cx.listener(|_, _, w, _| w.remove_window())),
+                )),
             Panel::Error(e) => card
                 .child(heading("Could not connect"))
                 .child(e.clone())
@@ -329,16 +390,21 @@ impl Tabs {
                                 .bg(rgb(0x432733))
                                 .hover(|s| s.bg(rgb(0x61313a)))
                                 .child(label)
-                                .on_click(cx.listener(|this, _, w, cx| match this.panel {
-                                    Some(Panel::Detach) => this.detach(w, cx),
-                                    Some(Panel::DiscardWindow(_)) => w.remove_window(),
-                                    _ => {}
+                                .on_click(cx.listener(|this, _, w, cx| {
+                                    if matches!(this.panel, Some(Panel::Detach)) {
+                                        this.detach(w, cx);
+                                    } else if matches!(this.panel, Some(Panel::DiscardWindow(_)))
+                                        && this.save_before_close(w, cx)
+                                    {
+                                        w.remove_window();
+                                    }
                                 })),
                         ),
                     )
             }
             Panel::Sessions {
                 list,
+                workspace,
                 selected,
                 scroll,
             } => card
@@ -350,9 +416,21 @@ impl Tabs {
                         .gap_3()
                         .child(heading("Sessions"))
                         .when_some(self.pages.get(self.current), |row, (id, current)| {
-                            let action = if current.read(cx).view.watching() { "Take control" } else { "Release" };
-                            row.child(button(action).flex().gap_1().items_center().whitespace_nowrap().text_color(rgb(0xffd69a)).child(format!("PTY {id}"))
-                                .on_click(cx.listener(|this,_,w,cx| this.change_access(w,cx))))
+                            let action = if current.read(cx).view.watching() {
+                                "Take control"
+                            } else {
+                                "Release"
+                            };
+                            row.child(
+                                button(action)
+                                    .flex()
+                                    .gap_1()
+                                    .items_center()
+                                    .whitespace_nowrap()
+                                    .text_color(rgb(0xffd69a))
+                                    .child(format!("PTY {id}"))
+                                    .on_click(cx.listener(|this, _, w, cx| this.change_access(w, cx))),
+                            )
                         })
                         .child(
                             button("New shell")
@@ -361,6 +439,38 @@ impl Tabs {
                         )
                         .child(back(close)),
                 )
+                .map(|card| match workspace {
+                    Ok(Some(layout)) => card.child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .gap_3()
+                            .p_3()
+                            .rounded_md()
+                            .bg(rgb(0x1a3039))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .flex()
+                                    .flex_col()
+                                    .gap_1()
+                                    .child(div().font_weight(FontWeight::SEMIBOLD).child("Last window"))
+                                    .child(div().text_size(px(13.)).text_color(rgb(0xa6b8cf)).child(layout.summary())),
+                            )
+                            .child(
+                                button("Restore    R")
+                                    .bg(rgb(0x84e6ce))
+                                    .text_color(rgb(0x102723))
+                                    .hover(|s| s.bg(rgb(0xa6f6e1)))
+                                    .on_click(cx.listener(|this, _, w, cx| this.restore(w, cx))),
+                            ),
+                    ),
+                    Ok(None) => card,
+                    Err(error) => card.child(div().text_color(rgb(0xffd69a)).child(format!(
+                        "Cannot read last-window.json ({error}). Open a session below or fix the file and press F5."
+                    ))),
+                })
                 .when(list.entries.is_empty(), |s| {
                     s.child("No sessions yet. Choose New shell to start one.")
                 })

@@ -16,7 +16,7 @@ const Y: f32 = 12.;
 
 #[derive(Clone, Copy)]
 pub struct Metrics {
-    font: f32,
+    pub(super) font: f32,
     cw: f32,
     ch: f32,
 }
@@ -28,7 +28,7 @@ impl Default for Metrics {
 }
 
 impl Metrics {
-    fn new(font: f32) -> Self {
+    pub(super) fn new(font: f32) -> Self {
         let font = font.clamp(10., 32.);
         Self {
             font,
@@ -237,6 +237,13 @@ fn paste(text: &str, bracketed: bool) -> Result<Vec<u8>, &'static str> {
 }
 
 impl Grid {
+    pub fn new(metrics: Metrics) -> Self {
+        Self {
+            metrics,
+            ..Self::default()
+        }
+    }
+
     pub fn reset(&mut self) {
         *self = Self {
             metrics: self.metrics,

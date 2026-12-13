@@ -44,7 +44,7 @@ ln -s /usr/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0 native-ui/target/lib/libxk
 
 **接回会话**　在网格点 Sessions，或在网格、Reader 按 Ctrl+Shift+O 打开[会话列表](../docs/images/native-sessions.png)。按 ↑ ↓ 或 Home / End 选择，按 Enter 打开，或直接点击一行。Switch 切到已有标签，Attach 把后台会话接到新标签，View 查看已结束程序的最后一屏。Watch 表示已有控制端，打开时只读。选择未打开的会话按 W 也可只读。主控在列表中点 Release，对端点 Take control 即可[交接](../docs/remote.md#在两端交接)。打开列表会暂停当前标签的输入和阅读插件。列表按 F5 刷新，接管时仍由服务端检查控制权。接回会话沿用原进程，不重跑启动脚本。
 
-Ctrl+Shift+W 或 × 分离当前标签。正常关闭窗口会分离其中所有标签。若受影响的标签里有本地草稿，会出现[丢弃确认](../docs/images/native-close.png)。按 Esc 或点 Keep editing 保留，只有点红色按钮才会丢弃。草稿不写到磁盘，进程崩溃或被强制关闭时无法恢复。后台服务存活时可用 `./gladterm attach ID` 在新窗口接回会话，其他标签按需接入。窗口布局不自动保存。结束并回收会话用 `./gladterm close ID`。在 Linux glibc 上，移除最后一个会话后持续空闲 3 秒，后台会尝试[归还空闲内存](../bench/soak.md#mvp-清空会话后的内存)。若创建后没能接管，用 `./gladterm list` 查找是否存在已分离的新会话。
+Ctrl+Shift+W 或 × 分离当前标签。正常关闭窗口会分离其中所有标签。若受影响的标签里有本地草稿，会出现[丢弃确认](../docs/images/native-close.png)。按 Esc 或点 Keep editing 保留，只有点红色按钮才会丢弃。草稿不写到磁盘，进程崩溃或被强制关闭时无法恢复。后台服务存活时可用 `./gladterm attach ID` 在新窗口接回会话，其他标签按需接入。结束并回收会话用 `./gladterm close ID`。在 Linux glibc 上，移除最后一个会话后持续空闲 3 秒，后台会尝试[归还空闲内存](../bench/soak.md#mvp-清空会话后的内存)。若创建后没能接管，用 `./gladterm list` 查找是否存在已分离的新会话。
 
 **X11 输入法交接**　使用 Fcitx5（`XMODIFIERS=@im=fcitx`）且输入法报告未激活时，F6 和标签快捷键可以直接切换。等待期间先看窗口下方的提示。开启中文输入、用鼠标切换，或状态不可用时，仍需先完成选词或取消候选，再按一次无修饰的 Esc 确认。F6 撤销待处理的切换。预编辑可见时先完成或取消合成，再发起切换。在草稿里还能用空格选词。离开终端时暂停输入，切换前请先在终端完成选词。
 
@@ -53,6 +53,18 @@ Ctrl+Shift+W 或 × 分离当前标签。正常关闭窗口会分离其中所有
 [真实 Fcitx5/Rime 测试](../research/ime/native.md)覆盖隐藏候选、鼠标点击和延迟回车。依赖输入法有序转发并在合成时消费 Esc。[GPUI 0.3.0 的 X11 接口](https://docs.rs/crate/gpui_platform_linux/0.3.0/source/src/linux/x11/client.rs#1534)没有把原始输入目标的身份交给控件。其他输入法、失焦重连和输入法服务崩溃仍需单独验证。
 
 可直接执行 `native-ui/target/release/gladterm-ui SOCKET [ID [--watch] [--plugin PATH] [--rich] [--observe] [--rules FILE]...]`。默认使用内置 Rust。可显式选择可信的 Lua 脚本或预编译程序，详见[插件接口和性能对照](../docs/worker.md)。只有选择 .py 脚本时才运行 Python 并按编译时仓库路径定位 worker.py，移动仓库后这个对照路径需要重新构建。插件操作屏幕文本和显式提交的本地草稿，无法知道前台程序是否确实处于安全的文本编辑状态。复核粘贴前请检查实际提示内容。粘贴不会自动发送 Enter。
+
+## 恢复上次窗口
+
+1. 用窗口管理器关闭一个包含两个或更多标签的窗口。若有未发送的草稿，先确认是否丢弃。取消关闭不会写入布局。Ctrl+Shift+W 是分离单个标签，不会保存窗口。
+2. 保持原后台服务运行。在同一控制端运行 `./gladterm`，或通过 `./gladterm --socket 路径` 连接原服务。新建 SSH 隧道后本地 socket 路径可以不同。
+3. 在[启动列表](../docs/images/native-restore.png)核对可恢复数量、活动 PTY 和只读数量。按 **R** 或点 **Restore**。想单独接回一个会话仍可直接用 Enter。恢复中按 Esc 取消。
+
+[恢复的窗口](../docs/images/native-restored.png)保留顺序、当前标签、各自的网格字号和只读设置。所有标签从原屏开始，隐藏标签首次选中前不会调整 PTY 大小。之前只读的标签保持只读，已被其他客户端控制的会话以观察模式打开。已移除的会话跳过，若原活动标签已移除则预览改为第一项。若从列表加载到实际恢复之间有人抢先接管，客户端释放这批连接，点 Retry list 重新查看。后台重启后即使会话编号相同也不会提供旧布局。
+
+本机仅保留最近一次正常关闭的多标签布局，单标签关窗不覆盖。保存位置为 `$XDG_STATE_HOME/gladterm/last-window.json`，默认 `~/.local/state/gladterm/last-window.json`，以私有临时文件原子替换。只记录服务实例、活动编号和各标签的编号、访问模式、字号和 Reader 只读标志。不会从文件启动任何命令或插件。没有保存本地草稿、窗口尺寸、滚动内容或插件参数。它不能恢复崩溃时尚未保存的布局，也不能让进程跨后台重启存活。
+
+交接中关窗会等后台确认权限变更，再保存布局。若保存失败，按 Esc 返回原窗口继续工作，或点 Close without saving 放弃保存。本地文件损坏时，仍可在列表里单独接回会话，修复文件后按 F5 刷新。
 
 ## 检查
 
@@ -71,8 +83,14 @@ native-ui/tests/run.sh native-ui/tests/crash.py
 native-ui/tests/run.sh native-ui/tests/tabs.py
 native-ui/tests/run.sh native-ui/tests/sessions.py
 native-ui/tests/run.sh native-ui/tests/launcher.py
+native-ui/tests/run.sh native-ui/tests/workspace.py --failures
+native-ui/tests/run.sh native-ui/tests/workspace.py --handoff
+# 下两项另需按 docs/remote.md 准备独立 OpenSSH 测试环境
+native-ui/tests/run.sh native-ui/tests/sharing.py
+native-ui/tests/run.sh native-ui/tests/workspace.py
 # 需要先按 docs/vt.md 构建带 Ghostty 的服务
 GLADTERM_ENGINE=ghostty native-ui/tests/run.sh native-ui/tests/tabs.py --scale
+GLADTERM_ENGINE=ghostty taskset -c 0,2,4,6 native-ui/tests/run.sh native-ui/tests/workspace.py --scale
 ./native-ui/build.sh --example shape_cache
 native-ui/tests/run.sh -c 'import os; os.execl("native-ui/target/release/examples/shape_cache","shape_cache")'
 ```
@@ -82,6 +100,10 @@ native-ui/tests/run.sh -c 'import os; os.execl("native-ui/target/release/example
 [会话与草稿](tests/sessions.py)通过窗口管理器的关闭请求分离 Bash，再接回相同 PID 并用保留的变量算出 56。另一连接抢先接管时，窗口报告冲突，错误面板的按键没进入后台。后台标签有草稿时取消关窗能复制出原文，明确丢弃后两个控制权释放，四个进程仍存活。Alacritty 和 Ghostty 各验证一次。另在 Alacritty 上接回已结束的第五个会话，从最后一屏双击复制出 archived。Ghostty 的 50 标签测试还从列表末尾用 Home 回到开头，实际点击第一行后继续切换。
 
 [多标签窗口](tests/tabs.py)在 Xvfb 和 Mesa 软件渲染下以 Alacritty 创建 5 个 Bash、执行 5 次启动脚本。通过鼠标和快捷键切换，复制出两个标签中不同的草稿，确认分离后 Shell 仍在。在慢启动时复现了两次首个 Bash 显示算式却没收到回车。追踪看到文字到达控制连接，第一枚回车未到。原先首帧尚未处理时只允许普通文本，现在窗口创建前或打开标签的后台任务内先接收首帧，再接受键盘输入。[输入法测试](../research/ime/native.md)另覆盖切页时的候选词归属。
+
+[窗口恢复测试](tests/workspace.py)从本机关闭窗口，经新 SSH 隧道恢复 PTY 2、1、3。第 2 个 Bash 保留变量与 16 px 字号，另两个只读。换服务重用 ID 后旧布局没有出现。Ghostty、Xvfb、四个逻辑核下，100 个真实 PTY 的一次恢复用时约 80 ms，计时从按 R 到标题显示原先选中的 PTY 99，不含首次打开列表或显示器呈现。随后核对 100 个控制权，向第 99 个发送算式并从该 PTY 读到 81。
+
+`--failures` 验证无法写入、损坏文件、取消恢复后再次点击 Restore。用 `--handoff` 在观察端打开列表时让主控把 PTY 改成 72 列 20 行。接管后运行 `stty size`，返回新窗口的 40 行 100 列。随后暂停测试服务，点 Release 并立即关闭窗口。服务恢复、关窗完成后再次打开布局，该标签仍为只读。
 
 ### 大量标签
 

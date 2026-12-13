@@ -76,7 +76,7 @@ struct Client {
     ime_check: Option<Task<()>>,
     view: View,
     frame: Rc<Frame>,
-    viewport: (usize, usize),
+    viewport: Option<(usize, usize)>,
     plugin: String,
     rules: Vec<String>,
     observe: bool,
@@ -497,12 +497,12 @@ impl Client {
                 cx,
             );
         }
-        if self.viewport == dims || !matches!(self.mode, Mode::Terminal) {
+        if self.viewport == Some(dims) || !matches!(self.mode, Mode::Terminal) {
             return;
         }
-        self.viewport = dims;
-        if let Err(e) = self.view.resize(dims.0, dims.1) {
-            self.status(e, cx);
+        match self.view.resize(dims.0, dims.1) {
+            Ok(()) => self.viewport = Some(dims),
+            Err(e) => self.status(e, cx),
         }
     }
 
@@ -751,6 +751,7 @@ fn main() -> Result<()> {
                             rules,
                             rich,
                             observe,
+                            metrics: grid::Metrics::default(),
                         },
                         window,
                         cx,

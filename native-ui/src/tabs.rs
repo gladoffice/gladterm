@@ -1,5 +1,6 @@
 //! Only the selected tab owns window focus, geometry and a live projection.
 mod panel;
+mod workspace;
 use super::{Access, Client, Grid, HELP, Handoff, Mode, Reader, grid, wire};
 use gpui::{
     App, Context, Div, Entity, EventEmitter, FontWeight, KeyDownEvent, MouseButton, ScrollHandle,
@@ -25,6 +26,7 @@ pub struct Settings {
     pub rules: Vec<String>,
     pub observe: bool,
     pub rich: bool,
+    pub metrics: grid::Metrics,
 }
 
 impl Default for Settings {
@@ -34,6 +36,7 @@ impl Default for Settings {
             rules: vec![],
             observe: false,
             rich: false,
+            metrics: grid::Metrics::default(),
         }
     }
 }
@@ -85,17 +88,26 @@ impl Tabs {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.panel = None;
         self.instance = Some(session.instance.clone());
+        self.push(session, settings, window, cx);
+        self.current = self.pages.len() - 1;
+        self.finish_connection(None, window, cx);
+    }
+
+    // Create inactive tabs first. Restoring a window must never briefly
+    // resize every hidden PTY or send a focus report to each program.
+    fn push(
+        &mut self,
+        session: wire::Session,
+        settings: Settings,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let id = session.id;
         let tabs = cx.weak_entity();
         let client = cx.new(|cx| Client::new(tabs, session, settings, window, cx));
         cx.subscribe_in(&client, window, Self::action).detach();
         self.pages.push((id, client));
-        self.current = self.pages.len() - 1;
-        self.scroll.scroll_to_item(self.current);
-        self.title(window, cx);
-        cx.notify();
     }
 
     fn title(&self, window: &mut Window, cx: &App) {
@@ -207,10 +219,12 @@ impl Tabs {
                 }
                 tabs.pages[tabs.current].1.update(cx, |page, cx| {
                     page.view.access = next;
-                    page.viewport = (page.frame.cols, page.frame.rows);
+                    // Another controller may have resized behind the picker
+                    // while frame polling was suspended.
+                    page.viewport = None;
                     page.status(if page.view.watching() { WATCHING } else { HELP }, cx);
                 });
-                tabs.show(window, cx);
+                tabs.finish_connection(None, window, cx);
             });
         })
         .detach();
@@ -261,10 +275,9 @@ impl Client {
     ) -> Self {
         let (view, frame, updates) = session.start(cx.background_executor());
         let focus = cx.focus_handle();
-        window.focus(&focus, cx);
-        let mut client = Client {
+        let client = Client {
             tabs,
-            active: true,
+            active: false,
             focus,
             xim: cx.compositor_name() == "X11"
                 && std::env::var("XMODIFIERS").is_ok_and(|value| {
@@ -274,23 +287,24 @@ impl Client {
                 }),
             notice: if view.watching() { WATCHING } else { HELP }.to_owned(),
             view,
-            viewport: (frame.cols, frame.rows),
+            viewport: Some((frame.cols, frame.rows)),
             frame: frame.into(),
             plugin: settings.plugin,
             rules: settings.rules,
             observe: settings.observe,
-            mode: Mode::Terminal,
+            mode: if settings.rich {
+                Mode::Sleeping
+            } else {
+                Mode::Terminal
+            },
             handoff: None,
             ime_check: None,
-            grid: Grid::default(),
+            grid: Grid::new(settings.metrics),
             reader: Reader::new(cx),
         };
         cx.observe_window_bounds(window, Client::resize).detach();
         cx.observe_window_activation(window, Client::activation)
             .detach();
-        client
-            .view
-            .set_pacing(window.is_visible(), window.refresh_interval(cx));
         cx.observe_window_visibility(window, |this, visibility, window, cx| {
             this.view.set_pacing(
                 this.active && visibility.is_visible(),
@@ -326,11 +340,6 @@ impl Client {
             });
         })
         .detach();
-        if settings.rich {
-            client.enable(window, cx);
-        } else {
-            client.resize(window, cx);
-        }
         client
     }
 

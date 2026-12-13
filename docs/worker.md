@@ -1,6 +1,6 @@
 # 写一个可热重载的插件
 
-[默认的 Lens](../plugins/lens.py) 和其他本机脚本走同一个接口。目前一个 Reader 加载一个可信脚本。服务只认识 PTY，不知道 Claude、Diff 或链接。只有用户明确打开 Reader 或传入 `--rich` 才会启动插件进程。
+[默认的 Lens](../plugins/lens.py) 和其他本机脚本走同一个接口。目前一个 Reader 加载一个可信脚本。GPUI 还可[叠加多份 JSON 规则](extensions.md)。服务只认识 PTY，不知道 Claude、Diff 或链接。只有用户明确打开 Reader 或传入 `--rich` 才会启动插件进程。
 
 将下例保存为自己的 `headings.py`，运行 `./loom open --plugin "$PWD/headings.py" -- bash --noprofile --norc -i`，在新窗口输入 `cat tests/guide.txt` 后按 F6。点标题后的 Copy 可以复制标题。编辑脚本修改样式后，按 F5 重载。Transform 只改本地草稿。
 

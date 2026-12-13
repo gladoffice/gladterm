@@ -205,6 +205,56 @@ class Flow(unittest.TestCase):
             x("key", "Return")
             wait("quit unchanged buffer", lambda: "alt" not in self.frame()["modes"])
 
+    def test_combine_and_reload_reader_rules_without_editing_bash(self):
+        self.shell()
+        extra = Path.home() / "extra.json"
+        extra.write_text(
+            '[{"find":"XTerm","style":"removed"},{"find":"中文","readonly":true}]'
+        )
+        with self.window("--rules", ROOT / "plugins/guide.json", "--rules", extra):
+            before = self.frame()
+            x("key", "F6")
+
+            def decorated():
+                return count((25, 56, 49), (10, 100, 930, 650)) > 1500
+
+            wait("first file wins the style", decorated)
+            self.assertFalse(editable())
+            # Look up the last Copy by its painted location on the Greek text row.
+            shot = screen()
+            pos = next(
+                (x, y)
+                for y in range(600, 180, -1)
+                for x in range(900, 40, -1)
+                if shot.getpixel((x, y)) == (33, 55, 83)
+            )
+            capture("rules")
+            click(pos[0] - 12, pos[1] - 10)
+            self.assertEqual(
+                sp.check_output(
+                    ["xclip", "-selection", "clipboard", "-o"], timeout=4
+                ).decode(),
+                "Ελληνικά",
+            )
+            extra.write_text("[]")
+            x("key", "F5")
+            wait("lock removed", editable)
+            self.assertTrue(decorated())
+            extra.write_text('[{"find":"","copy":true}]')
+            x("key", "F5")
+            wait("invalid rule has paused input", lambda: not reader())
+            x("type", "ignored")
+            sleep(0.2)
+            self.assertEqual(self.frame()["lines"], before["lines"])
+            extra.write_text("[]")
+            x("key", "F6")
+            wait("fixed Reader", editable)
+            x("key", "F6")
+            wait("original shell", lambda: not reader())
+            x("type", "echo $((9*9))")
+            x("key", "Return")
+            wait("same shell still responds", lambda: "\n81\n" in self.raw())
+
     def test_reloading_a_broken_plugin_suspends_input(self):
         self.shell()
         with self.window():

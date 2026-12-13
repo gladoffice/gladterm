@@ -1,6 +1,7 @@
 //! One live daemon view, one local draft, at most one disposable plugin worker.
 mod grid;
 mod reader;
+mod rules;
 mod wire;
 mod worker;
 
@@ -54,6 +55,7 @@ struct Client {
     frame: Option<Rc<Frame>>,
     viewport: (usize, usize),
     plugin: String,
+    rules: Vec<String>,
     observe: bool,
     mode: Mode,
     grid: Grid,
@@ -125,7 +127,7 @@ impl Client {
         if self.composing(cx) {
             return self.status(COMPOSING, cx);
         }
-        let (worker, rx) = match Worker::start(&self.plugin) {
+        let (worker, rx) = match Worker::start(&self.plugin, self.rules.clone()) {
             Ok(worker) => worker,
             Err(e) => return self.pause(&format!("Cannot start plugin: {e}"), window, cx),
         };
@@ -521,18 +523,20 @@ impl Render for Client {
 }
 
 fn main() -> Result<()> {
-    let usage = "Usage: loom-ui SOCKET ID [--plugin plugins/lens.py] [--rich] [--observe]";
+    let usage = "Usage: loom-ui SOCKET ID [--plugin plugins/lens.py] [--rich] [--observe] [--rules FILE]...";
     let mut args = std::env::args().skip(1);
     let path = args.next().context(usage)?;
     let id = args.next().context(usage)?.parse::<u64>().context(usage)?;
     let mut plugin = concat!(env!("CARGO_MANIFEST_DIR"), "/../plugins/lens.py").to_owned();
     let mut rich = false;
     let mut observe = false;
+    let mut rules = Vec::new();
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--plugin" => plugin = args.next().context(usage)?,
             "--rich" => rich = true,
             "--observe" => observe = true,
+            "--rules" => rules.push(args.next().context(usage)?),
             _ => bail!("{usage}"),
         }
     }
@@ -567,6 +571,7 @@ fn main() -> Result<()> {
                         frame: None,
                         viewport: grid::dimensions(window.viewport_size()),
                         plugin,
+                        rules,
                         observe,
                         mode: Mode::Terminal,
                         grid: Grid::default(),

@@ -1,5 +1,6 @@
 //! Trusted Python extensions share the GTK wire format. One outstanding request,
 //! one IO thread per enabled Reader. Python stdout is never a protocol stream.
+use crate::rules;
 use async_channel::Receiver;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -57,17 +58,25 @@ fn decode(request: &Request, bytes: &[u8]) -> Result<Reply, String> {
                 size += n;
                 if size > 65536
                     || block.text.contains(['\0', '\r', '\n', '\u{2029}'])
-                    || !matches!(
-                        block.style.as_str(),
-                        "body" | "title" | "label" | "accent" | "code" | "added" | "removed"
-                    )
+                    || !rules::valid_style(&block.style)
                 {
                     return Err("Invalid plugin paragraph, style or document size".into());
                 }
+                if block.links.is_empty() {
+                    continue;
+                }
+                let edges = rules::boundaries(&block.text);
+                let split = |i| edges.binary_search_by_key(&i, |p| p.1).is_err();
                 let mut pos = 0;
                 for &(start, end) in &block.links {
                     buttons += 1;
-                    if start < pos || start >= end || end > n || buttons > 64 {
+                    if start < pos
+                        || start >= end
+                        || end > n
+                        || buttons > 64
+                        || split(start)
+                        || split(end)
+                    {
                         return Err("Invalid copy range or too many buttons".into());
                     }
                     pos = end;
@@ -101,7 +110,7 @@ pub struct Worker {
 type Response = Result<Reply, String>;
 
 impl Worker {
-    pub fn start(plugin: &str) -> io::Result<(Self, Receiver<Response>)> {
+    pub fn start(plugin: &str, paths: Vec<String>) -> io::Result<(Self, Receiver<Response>)> {
         let (mut channel, peer) = UnixStream::pair()?;
         let socket = channel.try_clone()?;
         let fd = peer.as_raw_fd();
@@ -133,9 +142,21 @@ impl Worker {
             .name("loom-plugin".into())
             .spawn(move || {
                 let _guard = child;
+                let rules = match rules::load(&paths) {
+                    Ok(rules) => rules,
+                    Err(message) => {
+                        let _ = results.send_blocking(Err(message));
+                        return;
+                    }
+                };
                 for (index, request) in requests.into_iter().enumerate() {
                     let ms = if index == 0 { 1000 } else { 350 };
-                    let result = exchange(&mut channel, &request, ms);
+                    let result = exchange(&mut channel, &request, ms).and_then(|mut reply| {
+                        if let Reply::Screen { blocks, readonly } = &mut reply {
+                            rules::apply(&rules, blocks, readonly)?;
+                        }
+                        Ok(reply)
+                    });
                     let failed = result.is_err();
                     if results.send_blocking(result).is_err() || failed {
                         break;
@@ -229,9 +250,17 @@ mod tests {
     }
 
     #[test]
+    fn copy_does_not_split_a_grapheme_after_the_renderer() {
+        let request = Request::Screen { lines: vec![] };
+        let json =
+            r#"[null,{"blocks":[{"style":"body","text":"é","links":[[0,1]]}],"readonly":false}]"#;
+        assert!(decode(&request, json.as_bytes()).is_err());
+    }
+
+    #[test]
     fn lens_reads_the_screen_and_transforms_the_local_draft() {
         let plugin = concat!(env!("CARGO_MANIFEST_DIR"), "/../plugins/lens.py");
-        let (worker, rx) = Worker::start(plugin).unwrap();
+        let (worker, rx) = Worker::start(plugin, vec![]).unwrap();
         worker
             .screen(vec!["中 https://example.org".into()])
             .unwrap();

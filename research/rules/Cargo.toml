@@ -1,0 +1,13 @@
+[package]
+name = "reader-rules"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+aho-corasick = "1"
+memchr = "2"
+unicode-segmentation = "1"
+
+[dev-dependencies]
+serde_json = "1"

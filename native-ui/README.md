@@ -38,7 +38,7 @@ ln -s /usr/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0 native-ui/target/lib/libxk
 
 **切页前先选词或按 Esc 取消候选**。实测 Fcitx5 XIM 的 UseOnTheSpot=False 时，草稿中键入拼音、按 F6 回到终端、再按空格可能将整段候选词提交给 PTY。应用收到的预编辑字符串为空，不代表输入法没有候选词。
 
-可直接执行 `native-ui/target/release/loom-ui SOCKET ID [--plugin PATH] [--rich]`。只允许加载可信的本地 Python 代码。默认插件和 worker.py 按编译时的仓库目录定位。移动目录需要重新构建。插件操作屏幕文本和显式提交的本地草稿，无法知道前台程序是否确实处于安全的文本编辑状态。复核粘贴前请检查实际提示内容。粘贴不会自动发送 Enter。
+可直接执行 `native-ui/target/release/loom-ui SOCKET ID [--plugin PATH] [--rich] [--observe] [--rules FILE]...`。只允许加载可信的本地 Python 代码。默认插件和 worker.py 按编译时的仓库目录定位。移动目录需要重新构建。插件操作屏幕文本和显式提交的本地草稿，无法知道前台程序是否确实处于安全的文本编辑状态。复核粘贴前请检查实际提示内容。粘贴不会自动发送 Enter。
 
 ## 检查
 

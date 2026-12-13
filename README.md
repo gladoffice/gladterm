@@ -16,6 +16,8 @@
 
 [原版 Codex 和本地模型](docs/agents.md) 已跑通真实问答、流式事件、阅读与中断。可在相同 PTY 里按 F6 来回切换。[Claude Code 协作接口](research/claude-live/README.md)已完成离线启动和拒绝路径，尚未验证云端对话。
 
+[组合插件](docs/extensions.md)可用多份 JSON 规则为现有段落改样式、添加可点击的中文和希腊文复制按钮。在下面的 GPUI 启动命令中，给 `--ui gpui` 后面加上 `--rules plugins/guide.json`。
+
 ## 使用 GPUI
 
 先按 [原生构建说明](native-ui/README.md) 安装独立工具链和显示依赖。下方的服务启动方法对两个客户端都适用。服务已运行时，在仓库根执行以下命令。

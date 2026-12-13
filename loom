@@ -21,6 +21,12 @@ for name in ("open", "attach"):
     p.add_argument("--plugin", default=str(root / "plugins/lens.py"))
     p.add_argument("--rich", action="store_true")
     p.add_argument(
+        "--rules",
+        action="append",
+        default=[],
+        help="GPUI Reader JSON decorations, in priority order",
+    )
+    p.add_argument(
         "--observe",
         action="store_true",
         help="GPUI only. Allow a read-only Reader even for interactive screens.",
@@ -32,8 +38,12 @@ for name in ("open", "attach"):
     else:
         p.add_argument("id", type=int)
 args = parser.parse_args()
-if getattr(args, "observe", False) and args.ui != "gpui":
-    parser.error("--observe requires --ui gpui")
+if (
+    args.action in ("open", "attach")
+    and (args.observe or args.rules)
+    and args.ui != "gpui"
+):
+    parser.error("--observe and --rules require --ui gpui")
 try:
     if args.action == "serve":
         if args.socket == str(runtime / "control"):
@@ -71,6 +81,8 @@ try:
                 argv.append("--rich")
             if args.observe:
                 argv.append("--observe")
+            for path in args.rules:
+                argv.extend(["--rules", path])
             os.execv(program, argv)
         from ui.app import run
 

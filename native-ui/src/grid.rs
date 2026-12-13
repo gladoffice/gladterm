@@ -328,7 +328,7 @@ impl Client {
         let grid = self.grid.clone();
         let frame = self.frame.clone();
         let focus = self.focus.clone();
-        let input = matches!(self.mode, Mode::Terminal).then(|| cx.entity());
+        let input = self.accepts_input().then(|| cx.entity());
         let canvas = canvas(
             |_, _, _| (),
             move |bounds, (), window, cx| {
@@ -356,10 +356,12 @@ impl Client {
             .py(px(Y))
             .overflow_hidden()
             .child(canvas);
-        if matches!(
-            self.mode,
-            Mode::Review { .. } | Mode::Sending { .. } | Mode::Disconnected
-        ) {
+        if self.handoff.is_some()
+            || matches!(
+                self.mode,
+                Mode::Review { .. } | Mode::Sending { .. } | Mode::Disconnected
+            )
+        {
             return body;
         }
         let mut body = body
@@ -379,9 +381,13 @@ impl Client {
         body
     }
 
+    fn accepts_input(&self) -> bool {
+        matches!(self.mode, Mode::Terminal) && self.handoff.is_none()
+    }
+
     pub fn raw(&mut self, data: Vec<u8>, cx: &mut Context<Self>) {
         if !data.is_empty()
-            && matches!(self.mode, Mode::Terminal)
+            && self.accepts_input()
             && let Err(e) = self.view.input(data)
         {
             self.status(e, cx);
@@ -389,6 +395,9 @@ impl Client {
     }
 
     pub fn activation(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !window.is_window_active() {
+            self.handoff = None;
+        }
         if self.frame.as_ref().is_some_and(|f| f.mode("focus")) {
             self.raw(
                 if window.is_window_active() {
@@ -539,14 +548,21 @@ impl Client {
 // An append-only sink. Already committed PTY input cannot be edited or queried by an IME.
 impl EntityInputHandler for Client {
     fn paste(&mut self, item: ClipboardItem, window: &mut Window, cx: &mut Context<Self>) {
-        if matches!(self.mode, Mode::Terminal)
+        if self.accepts_input()
             && self.focus.is_focused(window)
+            && window.is_window_active()
             && let (Some(frame), Some(text)) = (&self.frame, item.text())
         {
             if !self.grid.mark.is_empty() {
                 return self.status(super::COMPOSING, cx);
             }
             match paste(&text, frame.mode("bracketed")) {
+                Ok(data) if self.xim => {
+                    if data.len() > 128 * 1024 {
+                        return self.status("Paste in chunks smaller than 128 KiB.", cx);
+                    }
+                    self.preview(frame.seq, text, data, window, cx);
+                }
                 Ok(data) => self.guarded_paste(data, frame.seq, window, cx),
                 Err(e) => self.status(e, cx),
             }
@@ -598,10 +614,7 @@ impl EntityInputHandler for Client {
         if !self.grid.mark.is_empty() {
             self.unmark_text(window, cx);
         }
-        if matches!(self.mode, Mode::Terminal)
-            && self.focus.is_focused(window)
-            && window.is_window_active()
-        {
+        if self.accepts_input() && self.focus.is_focused(window) && window.is_window_active() {
             if text.chars().any(char::is_control) {
                 return self.status(
                     "Input contains control characters. Use Ctrl Shift V to paste.",
@@ -620,7 +633,7 @@ impl EntityInputHandler for Client {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if matches!(self.mode, Mode::Terminal) && self.focus.is_focused(window) {
+        if self.accepts_input() && self.focus.is_focused(window) && window.is_window_active() {
             self.grid.mark = text.to_owned();
             cx.notify();
         }

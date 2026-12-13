@@ -10,6 +10,14 @@
 
 第二张图为默认 XIM 配置。最初即使焦点已转到草稿，候选窗仍停在网格光标附近。草稿绘制后使用 [invalidate_character_coordinates](https://docs.rs/crate/gpui/0.3.0/source/src/window.rs#7688) 更新输入法坐标后，候选窗起点从窗口内约 (74, 131) 移到了草稿插入点下方 (88, 775)。第一张与第二张来自不同构建，第二张额外包含位置修正和取消候选的提示。定位修复使用当前源码与 release 依赖单独链接的二进制验证。位置正确也无法让应用读到输入法内部的拼音。
 
+## MVP 的交接方式
+
+当前 GPUI 在 X11 使用外部 XIM 时，F6 或点击按钮只表示请求切换。草稿保留焦点，选词仍写入草稿。原屏请求进入 Reader 时暂停 PTY 输入。只有从输入法返回的无修饰 Esc 才完成切换，按 F6 可以撤销。失焦和切换状态时清除请求。网格粘贴需要点击确认，插件失败和粘贴后均暂停输入。没有更改全局输入法配置。没有外部 XIM 的窗口仍使用直接切换。
+
+**实测**　在默认配置输入 `ab你好` 后合成 `nihao`，先按 F6 再按空格，原屏未新增字节，草稿实际复制为 `ab你好你好`。输入法进程暂停期间排队 F6 和空格也得到同一结果。改用 Esc 取消候选只留下 `ab你好`。点击工具栏最初丢掉了草稿焦点，阻止按钮默认抢焦后，鼠标用例同样保留了选词。失焦再聚焦后没有执行之前的切换请求，继续输入 x 得到 `ab你好x`。异常回退、粘贴后紧随的回车和延迟回车未进入原始 PTY。以上仅说明所列时序在当前实现下通过。其他输入法未必会先消费 Esc，连续按 Esc 可能把多余的按键发给应用。应用不能恢复从未收到的预编辑，特别是平台抢先重置的鼠标路径。
+
+原先直接切换的失败记录和平台重置对照保留在下文。用当前构建运行 `control-queued` 会验证新交接。再次构建独立的 reset 探针时，新交接仍在，测试检查预编辑已丢失而原草稿不变。
+
 ## 复现
 
 在仓库根目录构建 `target/release/loomd` 和 `native-ui/target/release/loom-ui`。安装[原实验依赖](README.md)、支持 XCB 的 `python3-pil`、`xclip`、`x11-utils` 及 Mesa 的 Vulkan 软件实现。使用 [native.sh](native.sh) 启动，所有场景都创建私有 HOME、Xvfb、D-Bus、Fcitx5 和全新的朙月拼音词库。脚本只通过 XTest 输入拉丁字母和控制键。可用 `taskset -c 14` 等限制到本机空闲核。运行期间不需要登录桌面。
@@ -29,19 +37,28 @@ research/ime/native.sh gtk-xim-handoff
 research/ime/native.sh gtk-sync-early-handoff
 ```
 
+当前主窗口还可运行下列回归。脚本会检查切换后的剪贴板内容和 PTY 文件，确保选词归属正确、新按键到达原程序。
+
+```sh
+research/ime/native.sh control-queued
+research/ime/native.sh mouse
+research/ime/native.sh cancel
+research/ime/native.sh refocus
+research/ime/native.sh boundaries
+research/ime/native.sh pending
+```
+
 以下场景用于寻找反例。脚本按安全或可用性预期断言，重现问题时会返回非零退出码。偶发的启动时序受调度影响。
 
 ```sh
 research/ime/native.sh immediate
 research/ime/native.sh warm-focus
 research/ime/native.sh focus
-research/ime/native.sh boundaries
-research/ime/native.sh pending
 ```
 
 [驱动](native.py) 启动真正的窗口和守护进程，前台程序 `tee` 运行在 `stty raw -echo` 的 PTY 中。它把输入原样写入私有文件并回显到终端。这使脚本能独立判断不可见的回车、粘贴边界和回显光标。草稿通过窗口的 Ctrl+A、Ctrl+C 与 X11 剪贴板读取。GTK 对照直接调用 `ui.app.run`，只额外监听窗口事件并打印实际输入模块。测试环境为 Ubuntu 26.04、GPUI 0.3.0、GTK3、Fcitx 5.1.19、fcitx5-gtk 5.1.6、fcitx5-rime 5.1.13、X11 和 llvmpipe。
 
-## 可见合成与隐藏合成
+## 原型阶段的可见合成与隐藏合成
 
 | 操作 | 实测结果 |
 | --- | --- |
@@ -96,7 +113,7 @@ Fcitx5 的 [XIM 默认配置](https://github.com/fcitx/fcitx5/blob/5.1.19/src/fr
 
 ```sh
 research/ime/build-reset.sh
-research/ime/native.sh control-queued  # 原始窗口，复现时断言失败
+research/ime/native.sh control-queued  # 原型曾失败，当前主窗口验证新交接
 research/ime/native.sh reset
 research/ime/native.sh reset-queued
 ```

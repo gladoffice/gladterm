@@ -48,6 +48,8 @@ research/ime/native.sh --on-the-spot boundaries
 
 ## 中文输入和焦点是发行阻断项
 
+**MVP 更新**　GPUI 的 XIM 手动交接已改为明确请求和 Esc 确认。选词期间保持草稿焦点，网格暂停接受键入。详见[当前操作](../native-ui/README.md)与[复现](../research/ime/native.md)。下文记录首轮原型的问题和当时做法。
+
 [真实 Fcitx5 + Rime 用例、截图与反例](../research/ime/native.md)区分了两个不同的问题。
 
 1. **延迟按键**。草稿中的 Enter 经过输入法，鼠标先切到终端。恢复输入法后回车曾进入 PTY。XIM 环境下，鼠标或异步切回后先暂停，按 F6 接管。GTK 的 fcitx 模块还能让 F6 比旧回车先到。利用原始 GDK 事件时间拒绝更早的按键后，这组复现通过。GPUI 依赖同一键盘通路的事件顺序。

@@ -117,6 +117,7 @@ def geometry(window):
 def exercise(client, sid, win, case, screenshot):
     x, y, w, h = geometry(win)
     gtk = case.startswith("gtk")
+    inline = (Path.home() / ".config/fcitx5/conf/xim.conf").exists()
     print("Geometry", x, y, w, h, flush=True)
 
     def image():
@@ -173,14 +174,33 @@ def exercise(client, sid, win, case, screenshot):
         key(*"nihao")
         key("ctrl+shift+v")
         expect(direct)
-        key("F6")
-        assert not reader(), "Reader opened during terminal composition"
-        key("space")
-        direct += "你好".encode()
-        expect(direct)
-        print("Esc, clipboard and F6 preserved the terminal commit boundary.")
+        if inline:
+            key("F6")
+            assert not reader(), "Reader opened during terminal composition"
+            key("space")
+            direct += "你好".encode()
+            expect(direct)
+        else:
+            # A hidden candidate means paste requires explicit mouse review.
+            click(w - 177, 26)
+            key("space", "Return")
+            expect(direct)
+            activate("keyboard-us")
+            key("Escape", "ctrl+shift+v")
+            expect(direct)
+            click(w - 76, 26)
+            key("Return")
+            direct += b"\x1b[200~unsafe\x1b[201~"
+            expect(direct)
+            key("Escape")
+        print("Unconfirmed clipboard input never reached the PTY.")
 
     key("F6")
+    if not gtk:
+        if case == "refocus":
+            key("Return")
+            expect(direct)
+        key("Escape")
     until("Reader draft", reader)
     if gtk:
         click(100, h - 80)
@@ -192,6 +212,19 @@ def exercise(client, sid, win, case, screenshot):
     draft = copy_draft()
     assert draft == "ab你好", draft
     print("Local draft", repr(draft), flush=True)
+    if case == "refocus":
+        activate("keyboard-us")
+        key("F6")
+        root = re.search(r"Window id: (0x[0-9a-f]+)", run("xwininfo", "-root"))[1]
+        xdo("windowfocus", root)
+        sleep(0.5)
+        xdo("windowfocus", win)
+        sleep(0.5)
+        key("Escape", "x")
+        expect(direct)
+        assert reader() and copy_draft() == draft + "x"
+        print("Focus loss cancelled the switch, draft editing resumed.")
+        return
     if case.endswith("handoff"):
         activate("keyboard-us")
         with delayed_xim():
@@ -200,12 +233,12 @@ def exercise(client, sid, win, case, screenshot):
             click(w - (255 if gtk else 275), 26)
             print("Terminal visible while Fcitx5 paused", not reader(), flush=True)
             if "early-" in case:
-                key("F6")
+                key("F6" if gtk else "Escape")
         sleep(0.5)
-        until("Terminal", lambda: not reader())
         expect(direct)
         if "early-" not in case:
-            key("F6")
+            key("F6" if gtk else "Escape")
+        until("Terminal", lambda: not reader())
         if gtk:
             print("Grid after F6", run("fcitx5-remote", "-n"), flush=True)
             activate("keyboard-us")
@@ -215,46 +248,61 @@ def exercise(client, sid, win, case, screenshot):
         return
     key(*"nihao")
     expect(direct)
-    if case in {"reset", "reset-queued", "control-queued"}:
-        if case == "reset":
-            key("F6")
-            until("Terminal", lambda: not reader())
-            key("space")
-        else:
+    if case in {
+        "reset",
+        "reset-queued",
+        "control-queued",
+        "pending",
+        "mouse",
+        "cancel",
+    }:
+        if case.endswith("queued"):
             with delayed_xim():
                 key("F6", "space")
-            until("Terminal", lambda: not reader())
-            sleep(.5)
-        print("PTY after switching and space", RECEIVED.read_bytes(), flush=True)
-        expect(direct + b" ")
-        activate("keyboard-us")
-        key("F6")
-        until("return to editor", reader)
-        assert copy_draft() == draft
-        print("No candidate in PTY. Existing draft intact, unconfirmed nihao gone.")
-        return
-    if case == "pending":
-        key("F6")
-        print("Still in Reader after F6", reader(), flush=True)
-        key("space")
+            sleep(0.5)
+        else:
+            if case == "mouse":
+                click(w - 275, 26)
+            else:
+                key("F6")
+            assert reader(), "Switched before the IME returned Escape"
+            key("Escape" if case == "cancel" else "space")
         expect(direct)
+        assert reader(), "Lost the draft while choosing a candidate"
+        activate("keyboard-us")
+        actual = copy_draft()
+        expected = (
+            draft if case.startswith("reset") or case == "cancel" else draft + "你好"
+        )
+        assert actual == expected, (actual, expected)
+        if case == "pending" and inline:
+            # F6 was blocked while a preedit was visible.
+            key("F6")
+        key("Escape")
+        until("Terminal", lambda: not reader())
+        key("z")
+        expect(direct + b"z")
+        key("F6", "Escape")
+        until("return to editor", reader)
+        assert copy_draft() == expected
+        print("Draft after view switch", repr(actual), "PTY received only z")
         return
     if case == "failure":
-        # Another view creates output that makes this projection fail.
-        client.call(op="input", id=sid, data=list(b"FAIL"))
+        # A background job creates output while the user is composing.
+        (Path.home() / "fail").write_text("now\n")
         until("paused terminal", lambda: not reader())
         key("space", "Return")
-        expect(direct + b"FAIL")
+        expect(direct)
         click(120, 120)
         activate("keyboard-us")
-        key("F6")
+        key("Escape")
         key("z")
-        expect(direct + b"FAILz")
-        print("Failed projection paused input until F6.")
+        expect(direct + b"z")
+        print("Failed projection paused input until Escape.")
         return
     if screenshot:
         image().save(screenshot)
-    if case == "boundaries":
+    if case == "boundaries" and inline:
         key("F6")
         assert reader(), "Terminal opened during draft composition"
         key("Escape")
@@ -267,18 +315,24 @@ def exercise(client, sid, win, case, screenshot):
         key("Escape")
     click(w - 86, h - 155)
     expect(direct)
+    if not gtk:
+        key("Escape")
     click(w - 76, 26)
     paste = b"\x1b[200~" + draft.encode() + b"\x1b[201~"
     expect(direct + paste)
     print("Confirmed once, no Enter", paste.hex())
     activate("keyboard-us")
-    key("F6")
+    key("F6" if gtk else "Escape")
     key("z")
     expect(direct + paste + b"z")
 
 
 def check(client, path, case, screenshot):
-    sid = client.call(op="spawn", cols=100, rows=40, argv=["sh", "-ec", ECHO])["id"]
+    command = ECHO
+    if case == "failure":
+        os.mkfifo(Path.home() / "fail")
+        command = '(read trigger < "$HOME/fail"; printf FAIL) &\n' + ECHO
+    sid = client.call(op="spawn", cols=100, rows=40, argv=["sh", "-ec", command])["id"]
     client.see(sid, "raw>")
     until("XIM server", lambda: "@server=fcitx" in run("xprop", "-root", "XIM_SERVERS"))
     early = case in {"immediate", "warm-focus"}
@@ -330,10 +384,13 @@ if __name__ == "__main__":
             "flow",
             "boundaries",
             "focus",
+            "refocus",
             "immediate",
             "warm-focus",
             "handoff",
             "pending",
+            "mouse",
+            "cancel",
             "control-queued",
             "reset",
             "reset-queued",

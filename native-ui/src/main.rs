@@ -36,6 +36,16 @@ struct Extension {
     rendered: Option<u64>,
 }
 
+// XIM can keep candidates private. F6 requests a change, but only an
+// Escape returned by the input method completes it. Until then the draft
+// can still accept the current candidate and PTY input stays suspended.
+#[derive(Clone, Copy)]
+enum Handoff {
+    Reader,
+    Terminal,
+    Review,
+}
+
 enum Mode {
     Terminal,
     // Unexpected fallback must never turn draft typing into shell input.
@@ -43,16 +53,23 @@ enum Mode {
     // A replacement daemon may reuse both the socket path and session ID.
     Disconnected,
     Reader(Extension),
-    Review { seq: u64, draft: String },
+    Review {
+        seq: u64,
+        preview: String,
+        data: Vec<u8>,
+    },
     // Queueing a paste is not acceptance by the daemon. A following Enter
     // must not reach a changed prompt while the sequence check is pending.
-    Sending { _reply: Task<()> },
+    Sending {
+        _reply: Task<()>,
+    },
 }
 
 struct Client {
     id: u64,
     focus: FocusHandle,
     xim: bool,
+    handoff: Option<Handoff>,
     view: View,
     frame: Option<Rc<Frame>>,
     viewport: (usize, usize),
@@ -76,6 +93,7 @@ impl Client {
     }
 
     fn switch(&mut self, mode: Mode, window: &mut Window, cx: &mut Context<Self>) {
+        self.handoff = None;
         self.mode = mode;
         self.reader.reset(cx);
         self.grid = Grid::default();
@@ -101,22 +119,40 @@ impl Client {
     fn pause(&mut self, reason: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.switch(Mode::Paused, window, cx);
         let resume = if self.xim {
-            "Cancel IME candidates with Esc, then F6 to resume"
+            "Esc resumes typing · Cancel IME first"
         } else {
             "Click terminal to resume"
         };
         self.status(format!("{resume}   ·   {reason}"), cx);
     }
 
-    // X11 sends keys through XIM but dispatches clicks immediately. A key
-    // delayed in the input method has no originating focus ID on return.
-    // Wait for F6 on the same input path before enabling terminal input.
+    fn request(&mut self, next: Handoff, window: &mut Window, cx: &mut Context<Self>) {
+        if self.composing(cx) {
+            return self.status(COMPOSING, cx);
+        }
+        if self.xim {
+            self.handoff = Some(next);
+            cx.notify();
+        } else {
+            self.complete(next, window, cx);
+        }
+    }
+
+    fn complete(&mut self, next: Handoff, window: &mut Window, cx: &mut Context<Self>) {
+        self.handoff = None;
+        match next {
+            Handoff::Reader => self.enable(window, cx),
+            Handoff::Terminal => self.terminal(window, cx),
+            Handoff::Review => self.review(window, cx),
+        }
+        cx.notify();
+    }
+
     fn show_grid(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.xim && !matches!(self.mode, Mode::Terminal | Mode::Sending { .. }) {
-            if self.composing(cx) {
-                return self.status(COMPOSING, cx);
-            }
-            self.pause("Terminal input paused for the input method.", window, cx);
+        if matches!(self.mode, Mode::Reader(_)) {
+            self.request(Handoff::Terminal, window, cx);
+        } else if self.xim && !matches!(self.mode, Mode::Terminal) {
+            self.pause("Terminal input paused.", window, cx);
         } else {
             self.terminal(window, cx);
         }
@@ -262,23 +298,35 @@ impl Client {
                 if let Err(e) = reader::check_paste(&draft) {
                     return self.status(e, cx);
                 }
-                self.switch(Mode::Review { seq, draft }, window, cx);
-                self.status(
-                    "Check the prompt. Paste only into a text editor. No Enter is added.",
-                    cx,
-                );
-                self.resize(window, cx);
+                let data = format!("\x1b[200~{draft}\x1b[201~").into_bytes();
+                self.preview(seq, draft, data, window, cx);
             }
             Err(e) => self.status(e, cx),
         }
     }
 
+    fn preview(
+        &mut self,
+        seq: u64,
+        preview: String,
+        data: Vec<u8>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.switch(Mode::Review { seq, preview, data }, window, cx);
+        self.status(
+            "Check the prompt. Paste only into a text editor. No Enter is added.",
+            cx,
+        );
+        self.resize(window, cx);
+    }
+
     fn confirm(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Mode::Review { seq, draft } = &self.mode else {
+        let Mode::Review { seq, data, .. } = &mut self.mode else {
             return;
         };
-        let data = format!("\x1b[200~{draft}\x1b[201~").into_bytes();
-        self.guarded_paste(data, *seq, window, cx);
+        let (seq, data) = (*seq, std::mem::take(data));
+        self.guarded_paste(data, seq, window, cx);
     }
 
     fn guarded_paste(
@@ -315,22 +363,38 @@ impl Client {
 
     fn key(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let k = &e.keystroke;
-        if matches!(self.mode, Mode::Sending { .. } | Mode::Disconnected) {
+        if !window.is_window_active()
+            || matches!(self.mode, Mode::Sending { .. } | Mode::Disconnected)
+        {
+            cx.stop_propagation();
+            return;
+        }
+        let escape = k.key == "escape" && k.modifiers == gpui::Modifiers::default();
+        if escape && let Some(next) = self.handoff {
+            if !self.composing(cx) {
+                self.complete(next, window, cx);
+            }
             cx.stop_propagation();
             return;
         }
         match k.key.as_str() {
-            "f6" if matches!(self.mode, Mode::Reader(_) | Mode::Review { .. })
-                || self.xim && matches!(self.mode, Mode::Paused) =>
-            {
+            _ if escape && self.xim && matches!(self.mode, Mode::Paused) => {
                 self.terminal(window, cx)
+            }
+            "f6" if self.handoff.is_some() => {
+                self.handoff = None;
+                cx.notify();
+            }
+            "f6" if matches!(self.mode, Mode::Reader(_) | Mode::Review { .. }) => {
+                self.show_grid(window, cx)
             }
             "f6" if k.modifiers.shift && matches!(self.mode, Mode::Terminal) => {
                 self.raw(b"\x1b[17~".to_vec(), cx)
             }
-            "f6" => self.enable(window, cx),
+            "f6" => self.request(Handoff::Reader, window, cx),
             "f5" if matches!(self.mode, Mode::Reader(_)) => self.enable(window, cx),
             "escape" if matches!(self.mode, Mode::Review { .. }) => self.show_grid(window, cx),
+            _ if self.handoff.is_some() && matches!(self.mode, Mode::Terminal) => {}
             _ if matches!(self.mode, Mode::Terminal) && self.grid.mark.is_empty() => {
                 return self.terminal_key(k, window, cx);
             }
@@ -386,6 +450,7 @@ impl Client {
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_size(px(14.))
                 .cursor_pointer()
+                .on_mouse_down(gpui::MouseButton::Left, |_, win, _| win.prevent_default())
                 .child(label)
                 .when(selected, |s| {
                     s.bg(rgb(0x84e6ce))
@@ -399,7 +464,7 @@ impl Client {
         if matches!(self.mode, Mode::Sending { .. }) {
             return bar.child("Pasting…");
         }
-        if let Mode::Review { draft, .. } = &self.mode {
+        if let Mode::Review { preview, .. } = &self.mode {
             return bar
                 .child(
                     div()
@@ -417,7 +482,7 @@ impl Client {
                         .font_family("DejaVu Sans Mono")
                         .whitespace_normal()
                         .line_height(px(19.))
-                        .child(draft.clone()),
+                        .child(preview.clone()),
                 )
                 .child(
                     button("Cancel", 90., false)
@@ -430,7 +495,7 @@ impl Client {
         }
         let reading = matches!(self.mode, Mode::Reader(_));
         let input_hint = if self.xim {
-            "   ·   Esc to cancel IME candidates before F6"
+            "   ·   F6 then Esc to switch"
         } else {
             ""
         };
@@ -472,7 +537,7 @@ impl Client {
         )
         .child(
             button("Reader", 94., reading)
-                .on_click(cx.listener(|this, _, w, cx| this.enable(w, cx))),
+                .on_click(cx.listener(|this, _, w, cx| this.request(Handoff::Reader, w, cx))),
         )
         .child(
             button("Reload", 88., false)
@@ -516,6 +581,14 @@ impl Render for Client {
                 format!("{} × {}   /   {}  {}", f.cols, f.rows, state, f.seq)
             },
         );
+        let notice = match self.handoff {
+            Some(Handoff::Reader) => {
+                "Typing paused. Cancel IME first. Esc opens Reader · F6 stays here."
+            }
+            Some(Handoff::Terminal) => "Finish or cancel IME. Esc opens Terminal · F6 stays here.",
+            Some(Handoff::Review) => "Finish or cancel IME. Esc reviews the draft · F6 stays here.",
+            None => &self.notice,
+        };
         root.child(
             div()
                 .flex()
@@ -534,7 +607,8 @@ impl Render for Client {
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .child(self.notice.clone()),
+                        .when(self.handoff.is_some(), |s| s.text_color(rgb(0xffd69a)))
+                        .child(notice.to_owned()),
                 )
                 .child(div().flex_none().child(meter)),
         )
@@ -593,6 +667,7 @@ fn main() -> Result<()> {
                         rules,
                         observe,
                         mode: Mode::Terminal,
+                        handoff: None,
                         grid: Grid::default(),
                         reader: Reader::new(cx),
                         notice: HELP.to_owned(),

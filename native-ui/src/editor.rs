@@ -321,7 +321,7 @@ impl EntityInputHandler for Draft {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.focus.is_focused(window) {
+        if !self.focus.is_focused(window) || (!window.is_window_active() && !text.is_empty()) {
             return;
         }
         let bytes = range.map(|r| from_utf16(&self.buffer.text, r));
@@ -342,7 +342,7 @@ impl EntityInputHandler for Draft {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.focus.is_focused(window) {
+        if !self.focus.is_focused(window) || (!window.is_window_active() && !text.is_empty()) {
             return;
         }
         let bytes = range.map(|r| from_utf16(&self.buffer.text, r));

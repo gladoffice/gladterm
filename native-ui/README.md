@@ -34,9 +34,11 @@ ln -s /usr/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0 native-ui/target/lib/libxk
 
 在新窗口中键入 `cat tests/guide.txt` 后回车，再按 F6。Reader 支持选中文本、复制 URL 和引用到本地草稿。F5 重载插件。F6 返回终端，Shift+F6 在终端内发送应用的 F6。Ctrl+Shift+C/V 复制和粘贴，应用接管鼠标时按 Shift 拖选。原始网格按窗口大小调整 PTY，Reader 布局变化不会改变 PTY 尺寸。插件失败后按页脚提示恢复键入。
 
-**X11 输入法交接**。当 XMODIFIERS 指定 XIM 服务时，通过鼠标返回网格、完成粘贴或插件出错后，先按 F6 才能继续键入。直接按 F6 切换视图仍然只需一次。原因是 [GPUI 0.3.0 的 X11 事件处理](https://docs.rs/crate/gpui_platform_linux/0.3.0/source/src/linux/x11/client.rs#1534) 会将按键交给输入法，鼠标点击可以先到达。返回的按键没有原始编辑区域的身份信息。等待同一键盘通路的 F6 降低了旧草稿按键进入终端的风险。此策略依赖输入法有序转发，不保证能识别未向客户端暴露的组合状态，也未覆盖任意输入法崩溃重连。
+**X11 输入法交接**　当 XMODIFIERS 指定 XIM 服务时，按 F6 或点击切换按钮先提出切换请求。看窗口底部的黄色提示，完成选词或取消候选后，按无修饰的 Esc 完成切换。F6 撤销请求。若有可见预编辑，先选词或按 Esc 结束合成，再发起切换。在草稿里还能用空格选词。离开终端时暂停输入，切换前请先在终端完成选词。
 
-**切页前先选词或按 Esc 取消候选**。实测 Fcitx5 XIM 的 UseOnTheSpot=False 时，草稿中键入拼音、按 F6 回到终端、再按空格可能将整段候选词提交给 PTY。应用收到的预编辑字符串为空，不代表输入法没有候选词。
+点 Review paste 后也用 Esc 进入复核。网格的 Ctrl+Shift+V 直接进入复核，点击 Paste once 才会发给终端。粘贴后和插件异常后，按页脚提示用 Esc 恢复键入。输入法可能先消耗一次 Esc，看到仍在等待时再按一次。Esc 在正常交互的原屏仍会传给应用。
+
+[真实 Fcitx5/Rime 测试](../research/ime/native.md)覆盖隐藏候选、鼠标点击和延迟回车。依赖输入法有序转发并在合成时消费 Esc。[GPUI 0.3.0 的 X11 接口](https://docs.rs/crate/gpui_platform_linux/0.3.0/source/src/linux/x11/client.rs#1534)没有把原始输入目标的身份交给控件。其他输入法、失焦重连和输入法服务崩溃仍需单独验证。
 
 可直接执行 `native-ui/target/release/loom-ui SOCKET ID [--plugin PATH] [--rich] [--observe] [--rules FILE]...`。只允许加载可信的本地 Python 代码。默认插件和 worker.py 按编译时的仓库目录定位。移动目录需要重新构建。插件操作屏幕文本和显式提交的本地草稿，无法知道前台程序是否确实处于安全的文本编辑状态。复核粘贴前请检查实际提示内容。粘贴不会自动发送 Enter。
 

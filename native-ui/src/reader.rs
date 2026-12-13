@@ -477,7 +477,9 @@ impl Reader {
                     .bg(rgb(0x84e6ce))
                     .text_color(rgb(0x102723))
                     .hover(|s| s.bg(rgb(0xa6f6e1)))
-                    .on_click(cx.listener(|client, _, window, cx| client.review(window, cx))),
+                    .on_click(cx.listener(|client, _, window, cx| {
+                        client.request(crate::Handoff::Review, window, cx)
+                    })),
             );
         reader.child(
             div()

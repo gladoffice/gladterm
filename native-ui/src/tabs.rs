@@ -104,7 +104,7 @@ impl Tabs {
             Action::Open => {
                 self.opening = true;
                 cx.notify();
-                let dims = grid::dimensions(window.viewport_size());
+                let dims = grid::Metrics::default().dimensions(window.viewport_size());
                 let path = self.path.clone();
                 let job = cx.background_spawn(async move { View::shell(&path, dims) });
                 cx.spawn_in(window, async move |this, cx| {
@@ -201,7 +201,7 @@ impl Client {
                 }),
             view,
             frame: None,
-            viewport: grid::dimensions(window.viewport_size()),
+            viewport: grid::Metrics::default().dimensions(window.viewport_size()),
             plugin: settings.plugin,
             rules: settings.rules,
             observe: settings.observe,

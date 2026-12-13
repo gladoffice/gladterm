@@ -101,7 +101,7 @@ impl Client {
         self.handoff = None;
         self.mode = mode;
         self.reader.reset(cx);
-        self.grid = Grid::default();
+        self.grid.reset();
         if self.active {
             window.focus(&self.focus, cx);
         }
@@ -216,6 +216,14 @@ impl Client {
     }
 
     fn update(&mut self, frame: Frame, window: &mut Window, cx: &mut Context<Self>) {
+        // Preserve the latest paste guard even when no paint is necessary.
+        // Review must still invalidate and Reader must still see revisions.
+        if matches!(self.mode, Mode::Terminal)
+            && self.frame.as_ref().is_some_and(|old| old.same_grid(&frame))
+        {
+            self.frame = Some(Rc::new(frame));
+            return;
+        }
         if self.active
             && self.xim
             && matches!(self.mode, Mode::Terminal)
@@ -431,7 +439,7 @@ impl Client {
         if !self.active {
             return;
         }
-        let dims = grid::dimensions(window.viewport_size());
+        let dims = self.grid.metrics.dimensions(window.viewport_size());
         if matches!(self.mode, Mode::Review { .. })
             && self
                 .frame
@@ -590,7 +598,7 @@ impl Render for Client {
                     None if f.offset > 0 => format!("↑ {} / {}", f.offset, f.history),
                     None => "LIVE".to_owned(),
                 };
-                format!("{} × {}   /   {}  {}", f.cols, f.rows, state, f.seq)
+                format!("{} × {}   /   {}", f.cols, f.rows, state)
             },
         );
         let notice = match self.handoff {

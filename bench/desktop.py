@@ -36,8 +36,8 @@ def until(check):
 
 
 @contextmanager
-def controls():
-    window = xdo("search", "--sync", "--onlyvisible", "--name", "GladTerm.*Session")
+def controls(title="GladTerm.*Session"):
+    window = xdo("search", "--sync", "--onlyvisible", "--name", title)
     xdo("windowmove", window, "0", "0", "windowfocus", window)
     x = c.CDLL("libX11.so.6")
     xt = c.CDLL("libXtst.so.6")
@@ -75,10 +75,11 @@ def timed(press, symbol, grab, wanted):
     return round((now() - start) * 1000, 2)
 
 
-def keyboard(name, client, sid, press, grab):
+def keyboard(name, press, grab, *, check=None):
     blank = grab()
     press(ord("x"))
-    client.see(sid, "$ x")
+    if check:
+        check()
     sleep(0.4)
     typed = grab()
     if typed == blank:
@@ -92,7 +93,7 @@ def keyboard(name, client, sid, press, grab):
             sleep(rng.uniform(0, 0.035))
             times.append(timed(press, symbol, grab, image))
     times.sort()
-    report(name + "/bash", events=len(times), ms=[times[i] for i in [49, 94, 98, 99]])
+    report(name, events=len(times), ms=[times[i] for i in [49, 94, 98, 99]])
 
 
 def worker(gui):
@@ -161,7 +162,7 @@ def exercise(name, sock, daemon, client):
         report(
             name + "/env", load=os.getloadavg(), geo=xdo("getwindowgeometry", window)
         )
-        keyboard(name, client, sid, press, grab)
+        keyboard(name + "/bash", press, grab, check=lambda: client.see(sid, "$ x"))
         cmd = shlex.join([sys.executable, str(HERE), "--paint"])
         xdo("type", "--delay", "10", r"printf '\033[2J\033[H' && exec " + cmd)
         xdo("key", "Return")

@@ -11,30 +11,69 @@ use gpui::{
 };
 use std::ops::Range;
 
-const CW: f32 = 9.;
-const CH: f32 = 19.;
 const X: f32 = 20.;
 const Y: f32 = 12.;
 
-pub fn initial_size() -> Size<Pixels> {
-    size(px(CW * 100. + 2. * X), px(CH * 40. + 2. * Y + BAR + FOOTER))
+#[derive(Clone, Copy)]
+pub struct Metrics {
+    font: f32,
+    cw: f32,
+    ch: f32,
 }
 
-pub fn dimensions(viewport: Size<Pixels>) -> (usize, usize) {
-    let columns = (f32::from(viewport.width) - 2. * X) / CW;
-    let rows = (f32::from(viewport.height) - 2. * Y - BAR - FOOTER) / CH;
-    (
-        columns.clamp(2., 400.) as usize,
-        rows.clamp(1., 200.) as usize,
+impl Default for Metrics {
+    fn default() -> Self {
+        Self::new(15.)
+    }
+}
+
+impl Metrics {
+    fn new(font: f32) -> Self {
+        let font = font.clamp(10., 32.);
+        Self {
+            font,
+            cw: (font * 0.6).round(),
+            ch: (font * 1.25).ceil(),
+        }
+    }
+
+    pub fn dimensions(self, viewport: Size<Pixels>) -> (usize, usize) {
+        let columns = (f32::from(viewport.width) - 2. * X) / self.cw;
+        let rows = (f32::from(viewport.height) - 2. * Y - BAR - FOOTER) / self.ch;
+        (
+            columns.clamp(2., 400.) as usize,
+            rows.clamp(1., 200.) as usize,
+        )
+    }
+
+    fn cell(self, frame: &Frame, pos: Point<Pixels>) -> Cell {
+        let row = ((f32::from(pos.y) - BAR - Y) / self.ch) as usize;
+        let col = ((f32::from(pos.x) - X) / self.cw) as usize;
+        (row.min(frame.rows - 1), col.min(frame.cols - 1))
+    }
+
+    fn offset(self, x: usize, y: usize) -> Point<Pixels> {
+        point(px(x as f32 * self.cw), px(y as f32 * self.ch))
+    }
+}
+
+pub fn initial_size() -> Size<Pixels> {
+    let m = Metrics::default();
+    size(
+        px(m.cw * 100. + 2. * X),
+        px(m.ch * 40. + 2. * Y + BAR + FOOTER),
     )
 }
 
 // Row first so ordinary tuple ordering is reading order.
 type Cell = (usize, usize);
+type Span = (Cell, Cell);
 
 #[derive(Default, Clone)]
 pub struct Grid {
-    selection: Option<(Cell, Cell)>,
+    pub metrics: Metrics,
+    selection: Option<Span>,
+    drag: Option<(Span, usize)>,
     button: Option<u8>,
     wheel: f32,
     pub mark: String,
@@ -45,10 +84,49 @@ impl Frame {
         self.mode("mouse_click") || self.mode("mouse_drag") || self.mode("mouse_motion")
     }
 
-    fn cell(&self, pos: Point<Pixels>) -> Cell {
-        let row = ((f32::from(pos.y) - BAR - Y) / CH) as usize;
-        let col = ((f32::from(pos.x) - X) / CW) as usize;
-        (row.min(self.rows - 1), col.min(self.cols - 1))
+    // Work on cell positions, not UTF-8 byte offsets. Each non-ASCII run is
+    // one rendered cell (possibly wide, possibly with combining characters).
+    fn separator(&self, (row, col): Cell) -> bool {
+        let line = &self.lines[row];
+        let i = line.partition_point(|run| run.0 + run.5 <= col);
+        let Some(Run(x, text, _, _, _, width)) = line.get(i) else {
+            return true;
+        };
+        if col < *x {
+            return true;
+        }
+        let at = if text.is_ascii() && text.len() == *width {
+            col - x
+        } else {
+            0
+        };
+        text[at..].starts_with(|c: char| c.is_whitespace() || "()[]{}<>\"',;|".contains(c))
+    }
+
+    fn span(&self, at: Cell, clicks: usize) -> Span {
+        if clicks == 1 || (clicks == 2 && self.separator(at)) {
+            return (at, at);
+        }
+        let (mut first, mut last) = (at.0, at.0);
+        while first > 0 && self.wraps.contains(&(first - 1)) {
+            first -= 1;
+        }
+        while last + 1 < self.rows && self.wraps.contains(&last) {
+            last += 1;
+        }
+        if clicks >= 3 {
+            return ((first, 0), (last, self.cols - 1));
+        }
+        let pos = |n: usize| (n / self.cols, n % self.cols);
+        let mut a = at.0 * self.cols + at.1;
+        let mut b = a;
+        while a > first * self.cols && !self.separator(pos(a - 1)) {
+            a -= 1;
+        }
+        while b + 1 < (last + 1) * self.cols && !self.separator(pos(b + 1)) {
+            b += 1;
+        }
+        (pos(a), pos(b))
     }
 
     fn key(&self, stroke: &Keystroke) -> Option<Vec<u8>> {
@@ -123,8 +201,7 @@ impl Frame {
         Some(bytes)
     }
 
-    fn mouse(&self, pos: Point<Pixels>, mods: Modifiers, button: u8, up: bool) -> Vec<u8> {
-        let (row, col) = self.cell(pos);
+    fn mouse(&self, (row, col): Cell, mods: Modifiers, button: u8, up: bool) -> Vec<u8> {
         let flags = 8 * mods.alt as u8 + 16 * mods.control as u8;
         if self.mode("sgr_mouse") {
             let end = if up { 'm' } else { 'M' };
@@ -160,16 +237,28 @@ fn paste(text: &str, bracketed: bool) -> Result<Vec<u8>, &'static str> {
 }
 
 impl Grid {
+    pub fn reset(&mut self) {
+        *self = Self {
+            metrics: self.metrics,
+            ..Self::default()
+        };
+    }
+
     pub fn invalidate(&mut self, old: Option<&Frame>, new: &Frame) {
-        if self.selection.is_some()
+        if let Some((a, b)) = self.selection.or_else(|| self.drag.map(|(span, _)| span))
             && old.is_some_and(|f| {
                 f.offset != new.offset
                     || f.cols != new.cols
-                    || f.wraps != new.wraps
-                    || f.lines != new.lines
+                    || f.rows != new.rows
+                    || f.mode("alt") != new.mode("alt")
+                    || (a.0.min(b.0)..=a.0.max(b.0)).any(|row| {
+                        f.lines[row] != new.lines[row]
+                            || f.wraps.contains(&row) != new.wraps.contains(&row)
+                    })
             })
         {
             self.selection = None;
+            self.drag = None;
         }
         if !new.reports_mouse() {
             self.button = None;
@@ -231,7 +320,7 @@ impl Grid {
     }
 }
 
-fn shape(text: &str, flags: u8, fg: gpui::Rgba, window: &Window) -> gpui::ShapedLine {
+fn shape(m: Metrics, text: &str, flags: u8, fg: gpui::Rgba, window: &Window) -> gpui::ShapedLine {
     let mut face = font("DejaVu Sans Mono");
     if flags & 1 != 0 {
         face.weight = FontWeight::BOLD;
@@ -249,9 +338,9 @@ fn shape(text: &str, flags: u8, fg: gpui::Rgba, window: &Window) -> gpui::Shaped
     };
     window.text_system().shape_line(
         text.to_owned().into(),
-        px(15.),
+        px(m.font),
         &[run],
-        text.is_ascii().then_some(px(CW)),
+        text.is_ascii().then_some(px(m.cw)),
     )
 }
 
@@ -264,10 +353,11 @@ impl Grid {
         window: &mut Window,
         cx: &mut App,
     ) -> anyhow::Result<()> {
+        let m = self.metrics;
         let rect = |x: usize, y: usize, width: usize| {
             Bounds::new(
-                bounds.origin + point(px(x as f32 * CW), px(y as f32 * CH)),
-                size(px(width as f32 * CW), px(CH)),
+                bounds.origin + m.offset(x, y),
+                size(px(width as f32 * m.cw), px(m.ch)),
             )
         };
         for (row, runs) in frame.lines.iter().enumerate() {
@@ -278,12 +368,19 @@ impl Grid {
                 }
                 let fg = rgb(*fg);
                 if !text.trim().is_empty() {
-                    let line = shape(text, *flags, fg, window);
+                    let line = shape(m, text, *flags, fg, window);
                     window.with_content_mask(Some(ContentMask { bounds: area }), |window| {
-                        line.paint(area.origin, px(CH), gpui::TextAlign::Left, None, window, cx)
+                        line.paint(
+                            area.origin,
+                            px(m.ch),
+                            gpui::TextAlign::Left,
+                            None,
+                            window,
+                            cx,
+                        )
                     })?;
                 }
-                for (bit, dy) in [(4, 17.), (8, 10.)] {
+                for (bit, dy) in [(4, m.ch - 2.), (8, (m.ch / 2.).round())] {
                     if flags & bit != 0 {
                         let origin = area.origin + point(px(0.), px(dy));
                         window.paint_quad(fill(
@@ -303,21 +400,21 @@ impl Grid {
             window.paint_quad(outline(area, rgb(0x84e6ce), Default::default()));
             if active {
                 window.paint_quad(fill(
-                    Bounds::new(area.origin, size(px(2.), px(CH))),
+                    Bounds::new(area.origin, size(px(2.), px(m.ch))),
                     rgb(0x84e6ce),
                 ));
             }
         }
         if !self.mark.is_empty() {
-            let line = shape(&self.mark, 0, rgb(0x10151e), window);
+            let line = shape(m, &self.mark, 0, rgb(0x10151e), window);
             let (x, y) = frame.cursor.unwrap_or((0, frame.rows - 1));
             let mut origin = rect(x, y, 1).origin;
             origin.x = origin.x.min(bounds.right() - line.width).max(bounds.left());
             window.paint_quad(fill(
-                Bounds::new(origin, size(line.width, px(CH))),
+                Bounds::new(origin, size(line.width, px(m.ch))),
                 rgb(0xd9e2ef),
             ));
-            line.paint(origin, px(CH), gpui::TextAlign::Left, None, window, cx)?;
+            line.paint(origin, px(m.ch), gpui::TextAlign::Left, None, window, cx)?;
         }
         Ok(())
     }
@@ -368,13 +465,14 @@ impl Client {
             .on_any_mouse_down(cx.listener(Self::down))
             .capture_any_mouse_up(cx.listener(Self::up))
             .on_mouse_move(cx.listener(Self::motion))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(Self::up))
             .on_scroll(cx.listener(Self::wheel));
         if self
             .frame
             .as_ref()
             .is_some_and(|frame| frame.reports_mouse())
         {
-            for button in [MouseButton::Left, MouseButton::Middle, MouseButton::Right] {
+            for button in [MouseButton::Middle, MouseButton::Right] {
                 body = body.on_mouse_up_out(button, cx.listener(Self::up));
             }
         }
@@ -426,7 +524,18 @@ impl Client {
         };
         let m = stroke.modifiers;
         let key = stroke.key.as_str();
-        if m.shift && m.control && key == "c" {
+        if m.control && !m.alt && matches!(key, "=" | "+" | "-" | "0") {
+            let metrics = &mut self.grid.metrics;
+            *metrics = match key {
+                "0" => Metrics::default(),
+                "-" => Metrics::new(metrics.font - 1.),
+                _ => Metrics::new(metrics.font + 1.),
+            };
+            let font = metrics.font;
+            self.status(format!("Font size {font} px   ·   Ctrl 0 resets"), cx);
+            self.resize(window, cx);
+            window.invalidate_character_coordinates();
+        } else if m.control && ((m.shift && key == "c") || key == "insert") {
             if let Some(text) = self.grid.selected(frame) {
                 cx.write_to_clipboard(ClipboardItem::new_string(text));
                 self.status("Copied terminal selection.", cx);
@@ -435,9 +544,20 @@ impl Client {
             if let Some(item) = cx.read_from_clipboard() {
                 self.paste(item, window, cx);
             }
-        } else if m.shift && matches!(key, "pageup" | "pagedown") {
+        } else if m.shift
+            && !m.control
+            && !m.alt
+            && !frame.mode("alt")
+            && matches!(key, "pageup" | "pagedown" | "home" | "end")
+        {
             let rows = frame.rows as i32;
-            if let Err(e) = self.view.scroll(if key == "pageup" { rows } else { -rows }) {
+            let delta = match key {
+                "pageup" => rows,
+                "pagedown" => -rows,
+                "home" => frame.history as i32,
+                _ => -(frame.offset as i32),
+            };
+            if let Err(e) = self.view.scroll(delta) {
                 self.status(e, cx);
             }
         } else if let Some(data) = frame.key(stroke) {
@@ -457,6 +577,8 @@ impl Client {
             return;
         };
         self.grid.selection = None;
+        self.grid.drag = None;
+        let point = self.grid.metrics.cell(frame, e.position);
         if !e.modifiers.shift && frame.reports_mouse() {
             let button = match e.button {
                 MouseButton::Left => 0,
@@ -465,17 +587,28 @@ impl Client {
                 _ => return,
             };
             self.grid.button = Some(button);
-            self.raw(frame.mouse(e.position, e.modifiers, button, false), cx);
+            self.raw(frame.mouse(point, e.modifiers, button, false), cx);
         } else if e.button == MouseButton::Left {
-            let point = frame.cell(e.position);
-            self.grid.selection = Some((point, point));
+            let anchor = frame.span(point, e.click_count);
+            self.grid.drag = Some((anchor, e.click_count));
+            self.grid.selection = (e.click_count >= 2).then_some(anchor);
         }
         cx.notify();
     }
 
     fn up(&mut self, e: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
         if let (Some(frame), Some(button)) = (&self.frame, self.grid.button.take()) {
-            self.raw(frame.mouse(e.position, e.modifiers, button, true), cx);
+            self.raw(
+                frame.mouse(
+                    self.grid.metrics.cell(frame, e.position),
+                    e.modifiers,
+                    button,
+                    true,
+                ),
+                cx,
+            );
+        } else if e.button == MouseButton::Left {
+            self.grid.drag = None;
         }
     }
 
@@ -483,18 +616,24 @@ impl Client {
         let Some(frame) = &self.frame else {
             return;
         };
-        if let Some((anchor, _)) = self.grid.selection
+        let point = self.grid.metrics.cell(frame, e.position);
+        if let Some(((start, end), clicks)) = self.grid.drag
             && e.dragging()
         {
-            self.grid.selection = Some((anchor, frame.cell(e.position)));
-            cx.notify();
+            let (left, right) = frame.span(point, clicks);
+            let selection =
+                (clicks > 1 || point != start).then_some((start.min(left), end.max(right)));
+            if selection != self.grid.selection {
+                self.grid.selection = selection;
+                cx.notify();
+            }
         } else if !e.modifiers.shift
             && (frame.mode("mouse_motion")
                 || frame.mode("mouse_drag") && self.grid.button.is_some())
         {
             self.raw(
                 frame.mouse(
-                    e.position,
+                    point,
                     e.modifiers,
                     32 + self.grid.button.unwrap_or(3),
                     false,
@@ -511,21 +650,34 @@ impl Client {
         if !matches!(self.mode, Mode::Terminal) {
             return;
         }
+        let reporting = !e.modifiers.shift && frame.reports_mouse();
+        let arrows = !e.modifiers.shift && frame.mode("alt") && frame.mode("alternate_scroll");
         self.grid.wheel += match e.delta {
-            ScrollDelta::Pixels(p) => f32::from(p.y) / CH,
-            // GPUI 0.3.0's X11 and Wayland backends emit three lines per notch.
-            ScrollDelta::Lines(p) => (if e.modifiers.shift { p.x } else { p.y }) / 3.,
+            ScrollDelta::Pixels(p) => f32::from(p.y) / self.grid.metrics.ch,
+            // A wheel notch is three lines in GPUI but one event in a TUI.
+            ScrollDelta::Lines(p) => {
+                let lines = if e.modifiers.shift && p.y == 0. {
+                    p.x
+                } else {
+                    p.y
+                };
+                if reporting || arrows {
+                    lines / 3.
+                } else {
+                    lines
+                }
+            }
         };
         let steps = self.grid.wheel.trunc() as i32;
         self.grid.wheel -= steps as f32;
         if steps == 0 {
             return;
         }
-        if !e.modifiers.shift && frame.reports_mouse() {
+        if reporting {
             self.raw(
                 frame
                     .mouse(
-                        e.position,
+                        self.grid.metrics.cell(frame, e.position),
                         e.modifiers,
                         if steps > 0 { 64 } else { 65 },
                         false,
@@ -533,7 +685,7 @@ impl Client {
                     .repeat(steps.unsigned_abs() as usize),
                 cx,
             );
-        } else if !e.modifiers.shift && frame.mode("alt") && frame.mode("alternate_scroll") {
+        } else if arrows {
             let prefix = if frame.mode("app_cursor") { "O" } else { "[" };
             let arrow = if steps > 0 { "A" } else { "B" };
             self.raw(
@@ -542,7 +694,7 @@ impl Client {
                     .into_bytes(),
                 cx,
             );
-        } else if let Err(e) = self.view.scroll(3 * steps) {
+        } else if let Err(e) = self.view.scroll(steps) {
             self.status(e, cx);
         }
     }
@@ -651,9 +803,10 @@ impl EntityInputHandler for Client {
     ) -> Option<Bounds<Pixels>> {
         let frame = self.frame.as_ref()?;
         let (x, y) = frame.cursor.unwrap_or((0, frame.rows - 1));
+        let m = self.grid.metrics;
         Some(Bounds::new(
-            bounds.origin + point(px(x as f32 * CW), px(y as f32 * CH)),
-            size(px(CW), px(CH)),
+            bounds.origin + m.offset(x, y),
+            size(px(m.cw), px(m.ch)),
         ))
     }
 
@@ -708,6 +861,40 @@ mod tests {
     }
 
     #[test]
+    fn word_and_line_cross_soft_wrap_but_stop_before_a_hard_break() {
+        let mut f = frame();
+        let mut grid = Grid {
+            selection: Some(f.span((0, 3), 2)),
+            ..Grid::default()
+        };
+        assert_eq!(grid.selected(&f).as_deref(), Some("go中e\u{301}"));
+        grid.selection = Some(f.span((1, 1), 3));
+        assert_eq!(grid.selected(&f).as_deref(), Some("go中e\u{301} go"));
+        let mut changed = f.clone();
+        changed.seq += 1;
+        assert!(f.same_grid(&changed));
+        changed.lines[2] = vec![].into();
+        assert!(!f.same_grid(&changed));
+        grid.invalidate(Some(&f), &changed);
+        assert!(grid.selection.is_some());
+        f.wraps.clear();
+        grid.invalidate(Some(&changed), &f);
+        assert!(grid.selection.is_none());
+    }
+
+    #[test]
+    fn double_click_stops_at_angle_brackets_across_a_wrap() {
+        let mut f = frame();
+        f.lines[0] = vec![Run(0, " <http".into(), 0, 0, 0, 6)].into();
+        f.lines[1] = vec![Run(0, "://x>".into(), 0, 0, 0, 5)].into();
+        let g = Grid {
+            selection: Some(f.span((1, 3), 2)),
+            ..Grid::default()
+        };
+        assert_eq!(g.selected(&f).as_deref(), Some("http://x"));
+    }
+
+    #[test]
     fn paste_cannot_inject_bracket_terminator_or_implicit_return() {
         assert!(paste("echo hi\n", false).is_err());
         assert!(paste("hi\x1b[201~", true).is_err());
@@ -727,7 +914,7 @@ mod tests {
         frame.modes = vec!["app_cursor".into(), "sgr_mouse".into()];
         assert_eq!(encode(&frame, "up"), b"\x1bOA");
         assert_eq!(encode(&frame, "ctrl-right"), b"\x1b[1;5C");
-        let p = point(px(X + CW), px(BAR + Y + CH));
+        let p = Metrics::default().cell(&frame, point(px(X + 9.), px(BAR + Y + 19.)));
         assert_eq!(
             frame.mouse(p, Modifiers::default(), 0, true),
             b"\x1b[<0;2;2m"

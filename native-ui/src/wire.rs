@@ -55,6 +55,20 @@ impl Frame {
         self.modes.iter().any(|m| m == name)
     }
 
+    // A redraw or an input-only revision can advance seq without changing
+    // what the terminal shows. Delta frames share unchanged rows by Arc.
+    pub fn same_grid(&self, next: &Self) -> bool {
+        self.cursor == next.cursor
+            && self.cols == next.cols
+            && self.rows == next.rows
+            && self.offset == next.offset
+            && self.history == next.history
+            && self.exit == next.exit
+            && self.modes == next.modes
+            && self.wraps == next.wraps
+            && self.lines == next.lines
+    }
+
     pub fn logical_lines(&self) -> Vec<String> {
         let mut lines = Vec::new();
         let mut current = String::new();

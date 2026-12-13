@@ -98,6 +98,29 @@ GTK 对照在 Sway 中切换工作区后，Reader 的 GUI 仍用 77.49% 单核�
 
 发布版 gladterm-ui 在 Sway 上实际选择 Intel Iris Xe。用 `--interact` 启动同一个 100×40 PTY，私有指针点击文档中的首个 Copy，wl-paste 读回 `https://example.org`。F5 后看到不同 PID 的 worker。F6 后 worker 退出，向仍在运行的程序发 `set 273`，终端像素解码为 273。此处程序没有开启 bracketed paste，Reader 标为只读，点击复制仍可用。此操作没有验证实体键盘、输入法或设备重置。
 
+### Wayland 中文输入与焦点切换
+
+[input.py](input.py) 复用上面的 Sway 和采集程序，另需 dbus-daemon、wtype、wl-paste、Fcitx5 的 Wayland 前端、fcitx5-remote、fcitx5-rime 和 rime-data-luna-pinyin。使用上文临时解包的目录 `$d`，或在已装 Sway 的机器上省略 `GLADTERM_WLR`。首次加载会在临时 HOME 编译词库。
+
+```sh
+GLADTERM_WLR="$d/usr" research/display/input.py --screenshot /tmp/gladterm-wayland-rime.png
+GLADTERM_WLR="$d/usr" research/display/input.py --handoff
+```
+
+实测环境为 Intel Iris Xe、Mesa 26.0.8、Sway 1.11、940×866 虚拟输出、Fcitx 5.1.19 和 fcitx5-rime 5.1.13。独立会话总线不激活外部服务。Xwayland 关闭，wtype 发送拼音和按键。脚本同时检查 GPU 设备和 i915 渲染计数、窗口像素、Wayland 事件、剪贴板与 PTY 原始字节。这里用虚拟键盘和鼠标，没有验证实体设备、桌面环境的全局快捷键或其他合成器。
+
+原始终端中按空格提交“你好”，F6 进入 Reader。拼写 `zhongwen` 时按 Ctrl+Shift+T 保留草稿和当前标签，提交后再次按下才新建 Bash。算式结果为 63。Ctrl+PageUp 返回后复制草稿得到 `draft 中文`。F6 回到原始终端继续输入，终端程序仅收到 `xy你好z`。两个中文词都经过 text-input-v3 的 commit_string。下图来自临时会话，测试内容均由脚本生成。
+
+![原始终端中的你好和 Reader 草稿中的 Rime 候选框](wayland-rime.png)
+
+`--handoff` 单独验证鼠标点击先于按键到达的情况。即使 Fcitx 使用英文键盘，合成器也会先把 Return 发给输入法。暂停实验自己的 Fcitx 子进程，在草稿里按回车、点击 Terminal 再恢复该进程，旧版会把一个 `0d` 送到原始 PTY。脚本要求从私有合成器日志中看到输入法先收到按键、窗口收到点击、按键随后转发给窗口的顺序。只在测试里读取临时日志。
+
+修复后，Reader 切回 Terminal 和点击另一个标签都能把延迟的回车留在原处。按 F6 可取消待切换，取消后输入 `a`，复制出的草稿包含 `draft`、换行和 `a`。输入法恢复后按一次 Esc 可完成切换。在 Review paste 后按 Esc 进入复核，再点击 Paste once。此时按 Return 没有向 PTY 追加回车，按 Esc 才能继续输入。整轮 PTY 实收 `zx`、带 bracketed paste 边界的 `ok` 和 `q`。
+
+**限制**。另一轮虚拟键盘试验中，在两个原始终端之间切换，Fcitx 尚未恢复就按下 Esc，恢复后没有切到目标标签。协议日志中只见输入法转发一次按键，不能据此判断实体键盘表现。如果输入法卡住，请等它恢复，再根据当前界面的提示操作。
+
+应用无法从 [text-input-v3 的 done](https://wayland.app/protocols/text-input-unstable-v3) 得知输入法是否还有未转发按键。其 serial 计数的是应用提交。请求 [grab_keyboard](https://wayland.app/protocols/input-method-unstable-v2) 的是输入法，普通窗口没有对应的查询请求。[wl_display.sync](https://wayland.app/protocols/wayland#wl_display:request:sync) 也不能等待另一个客户端未来才发送的请求。我们在这个组合下用后续按键明确切换焦点，仍需检验其他输入法的事件顺序。
+
 ## 四个 Shell 的窗口边际成本
 
 正式测量选用含可变行高 List 的发布版，Sway 原生 Wayland，Intel GPU，940×866，默认 Alacritty 引擎，普通终端无插件。表中单位均为 KiB。

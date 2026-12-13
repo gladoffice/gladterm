@@ -54,6 +54,49 @@ function handle(event)
 end
 ```
 
+## 编排输出和输入区
+
+**内置 Reader**　在 Bash 运行下面的命令后按 F6。点标题收起或展开，[Copy 和 Quote](images/native-code.png) 分别复制正文、把每行加上引用前缀插入本地草稿。选中多个段落按 Ctrl+C 时，隐藏的正文、卡片标题、行号和按钮不会混入选区。折叠或正文变化会清除原来的文档选区。
+
+```sh
+printf '%s\n' '# Retry policy' '```rust' 'fn retries() -> u8 {' '    2' '}' '```' 'End of example.'
+```
+
+识别范围限于当前可见的逻辑行。开头是三个反引号和可选的短语言名，结尾一行只有三个反引号。统一 Diff 按 `@@` 标头的旧、新行数分别计数，每个完整的变更段单独成组。开头缺失、输出未完或滚出视口时可能只显示普通段落。复制的是投影后的文本，原文件的行尾空白、换行编码和不可见内容无法保证还原。
+
+**自定义布局**　在仓库根目录执行以下命令，确保后台已启动。
+
+```sh
+./gladterm open --plugin "$PWD/plugins/commands.lua" -- env 'PS1=$ ' bash --noprofile --norc -i
+```
+
+新窗口中依次运行 `cat /etc/os-release` 和 `printf 'https://example.org/  Docs\n'`，然后按 F6。点 [Quote](images/native-layout.png)，拉宽窗口查看[右侧输入区](images/native-split.png)，再按 Alt+2 把引用合成一行。草稿和输入法仍由宿主管理。点击 Review paste 后需要在原屏复核并再次确认，粘贴不附加回车。
+
+[示例脚本](../plugins/commands.lua)用行首的 `$ ` 猜测命令边界，把 `cat` 输出视作代码，把 `git diff` 输出视作 Diff。提示符变化或输出中含有相同前缀都可能导致分组错误。程序的权限提示、输入状态和命令是否成功不能由这种匹配判定。
+
+Lua 和独立程序都能在屏幕结果中附加 `sections` 和 `composer`。例如以下 Lua 返回值把前两段排成一个代码块，第三段保持独立。
+
+```lua
+return {
+    readonly = false,
+    blocks = {
+        {text = "local value = 2", style = "code"},
+        {text = "print(value)", style = "code"},
+        {text = "2", style = "body"}
+    },
+    sections = {{id = "sample", title = "Lua", kind = "code", start = 0, count = 2}},
+    composer = {
+        label = "笔记", placeholder = "输入问题或引用输出",
+        rows = 5, monospace = true, side = true
+    }
+}
+```
+
+- `start` 是从零开始的段落编号，`count` 是正整数，组必须按顺序排列、互不重叠、不能越界。`kind` 可用 `card`、`code`、`diff`。Diff 的增删色用段落的 `added` 和 `removed` 样式指定。
+- `id` 由 1 到 32 个 ASCII 字母、数字、横线或下划线组成，同一屏中不能重复。相同 ID 的标题、类型和各段正文及样式都保持一致时才沿用折叠状态。重新加载或离开 Reader 后重置。
+- 标题和输入提示各最多 120 个码点，输入区名称最多 32 个，均须单行且非空。`rows` 可设为 1 到 8，实际高度受窗口限制。`monospace` 和 `side` 默认关闭。开启侧排后，窗口宽度至少 1040 逻辑像素时，输入区靠右并占满可用高度。只读状态隐藏编辑器和引用操作，仍可复制。
+- Rust 开发者使用 `Reply::Screen(Screen { blocks, ..Screen::default() })`，可填写 `sections`、`composer`、`actions` 和 `readonly`。旧版结构体变体的调用方需改用这个写法并重新编译。已有 JSON 屏幕回复可以省略新增字段。
+
 ## 添加草稿操作
 
 在控制端执行 `./gladterm plugin install plugins/review.lua`，在 Bash 标签中按 Ctrl+Shift+P，选中 review.lua 后点 Apply。在草稿里输入一段文字，点击 [Draft actions 的按钮](images/native-actions.png) 或按 Alt+1、Alt+2、Alt+3，依次对应审查模板、解释模板、移除模板前缀。操作修改本地草稿。只有点击 Review paste，检查原屏并确认 Paste once 才会尝试粘贴。
@@ -92,7 +135,7 @@ gladterm-plugin = { path = "/path/to/gladterm/native-ui/plugin-api" }
 
 | 输入事件 | 宿主期待的返回值 |
 |---|---|
-| `{"kind":"screen","lines":["…"]}` | `{"blocks":[…],"readonly":false,"actions":[{"id":"upper","label":"Uppercase"}]}`。actions 可省略。宿主还会检查访问权限、历史偏移、程序是否退出和 bracketed paste 模式 |
+| `{"kind":"screen","lines":["…"]}` | `{"blocks":[…],"readonly":false,"actions":[{"id":"upper","label":"Uppercase"}]}`。actions、sections 和 composer 可省略。宿主还会检查访问权限、历史偏移、程序是否退出和 bracketed paste 模式 |
 | `{"kind":"draft","text":"…"}` | `{"text":"…"}`。用户点击 Transform 时发送 |
 | `{"kind":"draft","text":"…","action":"upper"}` | `{"text":"…"}`。用户触发指定操作时发送。Rust 示例用 Alt+1 转大写，Alt+2 转小写 |
 
@@ -100,7 +143,7 @@ gladterm-plugin = { path = "/path/to/gladterm/native-ui/plugin-api" }
 
 段落样式可选 `body title label code accent added removed`。可选的 `links` 表示为该文本区间插入 Copy 按钮，不会导航。每对为按 Unicode 码点计的左闭右开区间，必须递增且不重叠。它指向该段落的显示文本，无法反算 PTY 坐标。不要把它当 UTF-8 字节、UTF-16 单元或终端列。URL 识别属于默认插件，可能只复制到视口边界，未使用 OSC 8 隐含地址。
 
-每次最多 200 段、65,536 码点、64 个 Copy 按钮和 3 个草稿操作。[GPUI Worker](../native-ui/src/worker.rs) 校验结果后才叠加规则。远程终端的屏幕文本同样是外部输入。不要根据文字匹配自动授权、发送命令或者执行外部代码。需要独立的工具调用状态和编辑器状态时，参见[应用适配的已验证范围](agents.md)。
+每次最多 200 段、65,536 码点、64 个行内 Copy 按钮和 3 个草稿操作。[GPUI Worker](../native-ui/src/worker.rs) 校验结果后才叠加规则。远程终端的屏幕文本同样是外部输入。不要根据文字匹配自动授权、发送命令或者执行外部代码。需要独立的工具调用状态和编辑器状态时，参见[应用适配的已验证范围](agents.md)。
 
 ## Lua 运行边界
 

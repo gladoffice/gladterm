@@ -90,11 +90,11 @@ fn main() {
         let (worker, rx) = Worker::start(&plugin, paths).unwrap();
         let project = || {
             worker.screen(lines.clone()).unwrap();
-            let Reply::Screen {
+            let Reply::Screen(worker::Screen {
                 blocks,
                 readonly: false,
                 ..
-            } = rx.recv_blocking().unwrap().unwrap()
+            }) = rx.recv_blocking().unwrap().unwrap()
             else {
                 panic!()
             };

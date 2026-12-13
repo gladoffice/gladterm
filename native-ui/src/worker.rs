@@ -6,7 +6,7 @@ mod lua;
 
 use crate::rules;
 use async_channel::Receiver;
-pub use gladterm_plugin::{Block, DraftAction, Reply, Request};
+pub use gladterm_plugin::{Block, DraftAction, Reply, Request, Screen};
 use std::{
     io::{self, Read, Write},
     net::Shutdown,
@@ -36,23 +36,65 @@ fn decode(bytes: &[u8]) -> Response {
     result.ok_or_else(|| "Empty plugin result".to_owned())
 }
 
+fn valid_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 32
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+}
+
+fn caption(text: &str, max: usize) -> bool {
+    !text.trim().is_empty()
+        && text.chars().count() <= max
+        && !text.chars().any(|c| {
+            c.is_control() || matches!(c,'\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        })
+}
+
+fn validate_layout(screen: &Screen) -> Result<(), String> {
+    if let Some(editor) = &screen.composer
+        && (!(1..=8).contains(&editor.rows)
+            || !caption(&editor.label, 32)
+            || !caption(&editor.placeholder, 120))
+    {
+        return Err("Use 1–8 editor rows, a short label and a single-line placeholder".into());
+    }
+    if screen.sections.is_empty() {
+        return Ok(());
+    }
+    let mut end = 0;
+    let mut ids = std::collections::HashSet::new();
+    for section in &screen.sections {
+        if section.start < end
+            || section.count == 0
+            || section.count > screen.blocks.len().saturating_sub(section.start)
+        {
+            return Err("Use ordered, non-overlapping sections inside the document".into());
+        }
+        if !valid_id(&section.id) || !ids.insert(&section.id) || !caption(&section.title, 120) {
+            return Err("Give every section a unique ID and a short title".into());
+        }
+        end = section.start + section.count;
+    }
+    Ok(())
+}
+
 fn validate(screen: bool, result: &Reply) -> Result<(), String> {
     match (screen, result) {
-        (
-            true,
-            Reply::Screen {
+        (true, Reply::Screen(document)) => {
+            let Screen {
                 blocks, actions, ..
-            },
-        ) => {
+            } = document;
+            if blocks.len() > 200 {
+                return Err("Plugin returned more than 200 paragraphs".into());
+            }
+            validate_layout(document)?;
             if actions.len() > MAX_ACTIONS {
                 return Err("Return at most three local draft actions".into());
             }
             for (i, DraftAction { id, label }) in actions.iter().enumerate() {
-                if id.is_empty()
-                    || id.len() > 32
-                    || !id
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+                if !valid_id(id)
                     || actions[..i]
                         .iter()
                         .any(|a| a.id == *id || a.label == *label)
@@ -65,9 +107,6 @@ fn validate(screen: bool, result: &Reply) -> Result<(), String> {
                 {
                     return Err("Use unique action IDs and short, distinct button names".into());
                 }
-            }
-            if blocks.len() > 200 {
-                return Err("Plugin returned more than 200 paragraphs".into());
             }
             let mut size = 0;
             let mut buttons = 0;
@@ -254,11 +293,8 @@ impl Worker {
                             lens::project(request)
                         };
                         validate(screen, &reply)?;
-                        if let Reply::Screen {
-                            blocks, readonly, ..
-                        } = &mut reply
-                        {
-                            rules::apply(&rules, blocks, readonly)?;
+                        if let Reply::Screen(doc) = &mut reply {
+                            rules::apply(&rules, &mut doc.blocks, &mut doc.readonly)?;
                         }
                         if results.send_blocking(Ok(reply)).is_err() {
                             break;
@@ -355,17 +391,77 @@ mod tests {
     const PYTHON: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../plugins/lens.py");
 
     #[test]
+    fn reject_invalid_ranges_duplicate_ids_and_misleading_captions() {
+        use gladterm_plugin::{Section, SectionKind};
+        let group = |id: &str, start, count| Section {
+            id: id.into(),
+            title: "Output".into(),
+            kind: SectionKind::Code,
+            start,
+            count,
+        };
+        let mut doc = Screen {
+            blocks: vec![
+                Block {
+                    text: "ok".into(),
+                    style: "body".into(),
+                    links: vec![]
+                };
+                2
+            ],
+            sections: vec![group("a", 0, 1), group("b", 1, 1)],
+            ..Screen::default()
+        };
+        assert!(validate_layout(&doc).is_ok());
+        for invalid in [
+            group("a", 1, 1),
+            group("b", 0, 1),
+            group("b", 1, 0),
+            group("b", usize::MAX, 1),
+            group("b", 1, usize::MAX),
+        ] {
+            doc.sections[1] = invalid;
+            assert!(validate_layout(&doc).is_err());
+        }
+        doc.sections[1] = group("b", 1, 1);
+        doc.sections[1].title = "bold\u{202e}abc".into();
+        assert!(validate_layout(&doc).is_err());
+    }
+
+    #[test]
+    fn editor_height_and_caption_are_checked_without_sections() {
+        let mut doc = Screen::default();
+        for (rows, label, valid) in [
+            (0, "Edit", false),
+            (1, "编写", true),
+            (8, "Edit", true),
+            (9, "Edit", false),
+            (4, "A\nB", false),
+        ] {
+            doc.composer = Some(gladterm_plugin::Composer {
+                label: label.into(),
+                placeholder: "Type".into(),
+                rows,
+                monospace: false,
+                side: true,
+            });
+            assert_eq!(validate_layout(&doc).is_ok(), valid);
+        }
+    }
+
+    #[test]
     fn only_distinct_named_actions_reach_the_draft() {
-        let screen = |items: &[(&str, &str)]| Reply::Screen {
-            blocks: vec![],
-            readonly: false,
-            actions: items
-                .iter()
-                .map(|(id, label)| DraftAction {
-                    id: id.to_string(),
-                    label: label.to_string(),
-                })
-                .collect(),
+        let screen = |items: &[(&str, &str)]| {
+            Reply::Screen(Screen {
+                actions: items
+                    .iter()
+                    .map(|(id, label)| DraftAction {
+                        id: id.to_string(),
+                        label: label.to_string(),
+                    })
+                    .collect(),
+                ..Screen::default()
+            })
         };
         let review = ("review", "审查");
         assert!(validate(true, &screen(&[review, ("fix", "Suggest fixes")])).is_ok());
@@ -417,7 +513,7 @@ mod tests {
             worker
                 .screen(vec!["中 https://example.org".into()])
                 .unwrap();
-            let Reply::Screen { blocks, .. } = rx.recv_blocking().unwrap().unwrap() else {
+            let Reply::Screen(Screen { blocks, .. }) = rx.recv_blocking().unwrap().unwrap() else {
                 panic!()
             };
             assert_eq!(blocks[0].links, [(2, 21)]);

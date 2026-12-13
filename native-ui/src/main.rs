@@ -21,6 +21,7 @@ use worker::{Reply, Worker};
 
 const BAR: f32 = 52.;
 const FOOTER: f32 = 30.;
+const MONO: &str = "DejaVu Sans Mono";
 const HELP: &str = "F6  Reader   ·   Ctrl Shift T / W  New / detach   ·   Ctrl PgUp / PgDn  Switch";
 const COMPOSING: &str = "Finish composing or press Escape first.";
 
@@ -322,23 +323,16 @@ impl Client {
             return Ok(());
         };
         match (ext.pending.take(), reply) {
-            (
-                Some(Pending::Screen(seq)),
-                Reply::Screen {
-                    blocks,
-                    readonly,
-                    actions,
-                },
-            ) => {
+            (Some(Pending::Screen(seq)), Reply::Screen(doc)) => {
                 let frame = &self.frame;
                 let locked = self.view.watching()
                     || self.observe
-                    || readonly
+                    || doc.readonly
                     || frame.exit.is_some()
                     || frame.offset != 0
                     || !frame.mode("bracketed");
                 ext.rendered = Some(seq);
-                self.reader.project(blocks, locked, actions, window, cx);
+                self.reader.project(doc, locked, window, cx);
                 let hint = if self.view.watching() {
                     "Watching   ·   F6 returns to the shared screen"
                 } else if locked {
@@ -592,7 +586,7 @@ impl Client {
                         .min_w_0()
                         .max_h(px(48.))
                         .overflow_y_scroll()
-                        .font_family("DejaVu Sans Mono")
+                        .font_family(MONO)
                         .whitespace_normal()
                         .line_height(px(19.))
                         .child(preview.clone()),

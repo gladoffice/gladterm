@@ -2,6 +2,10 @@
 //! to this document only. Neither wrapping nor inline controls create PTY cells.
 #[path = "editor.rs"]
 mod editor;
+mod layout;
+mod sections;
+use gladterm_plugin::Screen;
+use layout::{Layout, Row};
 
 use crate::{
     Client,
@@ -110,22 +114,22 @@ fn paragraph(style: &str) -> Div {
             .text_color(rgb(0x84e6ce))
             .bg(rgb(0x193831)),
         "added" => row
-            .font_family("monospace")
+            .font_family(crate::MONO)
             .text_color(rgb(0x94e9c2))
             .bg(rgb(0x153630)),
         "removed" => row
-            .font_family("monospace")
+            .font_family(crate::MONO)
             .text_color(rgb(0xffacb3))
             .bg(rgb(0x38232e)),
         "code" => row
-            .font_family("monospace")
+            .font_family(crate::MONO)
             .text_size(px(15.))
             .text_color(rgb(0xb6c8e3)),
         _ => row,
     }
 }
 
-type Position = (usize, usize); // block index, UTF-8 byte in that block
+type Position = (usize, usize); // visible row index, UTF-8 byte in its block
 struct Selection {
     anchor: Position,
     head: Position,
@@ -145,16 +149,16 @@ impl Selection {
         local(self.anchor.min(self.head))..local(self.anchor.max(self.head))
     }
 
-    fn text(&self, blocks: &[Block]) -> String {
+    fn text(&self, blocks: &[Block], layout: &Layout) -> String {
         if self.anchor == self.head {
             return String::new();
         }
         let start = self.anchor.0.min(self.head.0);
         let end = self.anchor.0.max(self.head.0);
         (start..=end)
-            .map(|row| {
-                let text = &blocks[row].text;
-                &text[self.within(row, 0..text.len())]
+            .filter_map(|row| {
+                let text = &blocks[layout.row(row).block()?].text;
+                Some(&text[self.within(row, 0..text.len())])
             })
             .collect::<Vec<_>>()
             .join("\n")
@@ -162,7 +166,8 @@ impl Selection {
 }
 
 pub struct Reader {
-    blocks: Rc<Vec<Block>>,
+    blocks: Vec<Block>,
+    layout: Rc<Layout>,
     actions: Vec<DraftAction>,
     rows: ListState,
     readonly: bool,
@@ -174,7 +179,8 @@ pub struct Reader {
 impl Reader {
     pub fn new(cx: &mut App) -> Self {
         Self {
-            blocks: Rc::default(),
+            blocks: vec![],
+            layout: Rc::default(),
             actions: vec![],
             rows: ListState::new(0, ListAlignment::Top, px(100.)),
             readonly: true,
@@ -186,24 +192,33 @@ impl Reader {
 
     pub fn project(
         &mut self,
-        blocks: Vec<Block>,
+        screen: Screen,
         readonly: bool,
-        actions: Vec<DraftAction>,
         window: &mut Window,
         cx: &mut Context<Client>,
     ) {
-        if blocks != *self.blocks {
-            // Keep the viewport at the same paragraph when the screen streams.
-            // A changed paragraph can reflow even if it is currently off-screen.
-            if blocks.len() != self.blocks.len() {
-                let top = self.rows.logical_scroll_top();
-                self.rows.reset(blocks.len());
-                self.rows.scroll_to(top);
+        let Screen {
+            blocks,
+            sections,
+            actions,
+            composer,
+            ..
+        } = screen;
+        if blocks != self.blocks || sections != self.layout.sections {
+            let layout = self.layout.project(&self.blocks, &blocks, sections);
+            let count = layout.len(blocks.len());
+            if count != self.layout.len(self.blocks.len()) {
+                self.reflow(count);
             } else {
-                self.rows.remeasure_items(0..blocks.len());
+                self.rows.remeasure_items(0..count);
             }
-            self.blocks = Rc::new(blocks);
+            self.layout = Rc::new(layout);
+            self.blocks = blocks;
             self.selection = None;
+        }
+        if self.editor.read(cx).composer != composer {
+            self.editor
+                .update(cx, |draft, cx| draft.configure(composer, cx));
         }
         if readonly && !self.readonly {
             self.editor.update(cx, Draft::reset);
@@ -216,8 +231,19 @@ impl Reader {
         cx.notify();
     }
 
+    fn reflow(&self, count: usize) {
+        let top = self.rows.logical_scroll_top();
+        self.rows.reset(count);
+        self.rows.scroll_to(top);
+    }
+
     pub fn reset(&mut self, cx: &mut Context<Client>) {
-        self.blocks = Rc::default();
+        self.blocks = Vec::new();
+        self.layout = Rc::default();
+        if self.editor.read(cx).composer.is_some() {
+            self.editor
+                .update(cx, |draft, cx| draft.configure(None, cx));
+        }
         self.actions.clear();
         self.rows.reset(0);
         self.selection = None;
@@ -278,7 +304,7 @@ impl Reader {
     fn selection_text(&self) -> String {
         self.selection
             .as_ref()
-            .map(|s| s.text(&self.blocks))
+            .map(|s| s.text(&self.blocks, &self.layout))
             .unwrap_or_default()
     }
 
@@ -290,8 +316,21 @@ impl Reader {
         if text.is_empty() {
             return Err("Select text in Reader first.");
         }
+        self.insert_quote(&text, window, cx)
+    }
+
+    fn insert_quote(
+        &self,
+        text: &str,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Result<(), &'static str> {
+        if self.readonly || self.composing(cx) {
+            return Err("Use an editable draft and finish composing first.");
+        }
         let quote = format!("> {}\n", text.replace('\n', "\n> "));
         self.editor.update(cx, |draft, cx| {
+            draft.reset(cx);
             window.focus(&draft.focus, cx);
             draft.insert(&quote, cx);
             window.notify_text_input_changed(&draft.focus);
@@ -307,10 +346,10 @@ impl Reader {
         cx: &Context<Client>,
     ) -> Div {
         // A projection may be replaced between painting and event dispatch.
-        let source = self.blocks.clone();
+        let source = self.layout.clone();
         let spans = Rc::new(spans);
         let hit = move |reader: &Reader, p: Point<Pixels>| {
-            if !Rc::ptr_eq(&source, &reader.blocks) {
+            if !Rc::ptr_eq(&source, &reader.layout) {
                 return None;
             }
             // The empty margin to the right selects through the final letter.
@@ -362,7 +401,11 @@ impl Reader {
 
     fn render_row(&self, row: usize, cx: &Context<Client>) -> gpui::AnyElement {
         let mut copy_id = 0usize;
-        let block = &self.blocks[row];
+        let (index, section) = match self.layout.row(row) {
+            Row::Header(i) => return self.section_header(i, cx),
+            Row::Text { block, section } => (block, section),
+        };
+        let block = &self.blocks[index];
         let mut line = paragraph(&block.style);
         let mut spans = Vec::new();
         for (range, link) in fragments(block) {
@@ -381,7 +424,7 @@ impl Reader {
                     .child(styled),
             );
             if link {
-                let text = block.text[range].to_owned();
+                let source = self.layout.clone();
                 let copy = div()
                     .id(("copy", copy_id))
                     .mx_1()
@@ -402,28 +445,37 @@ impl Reader {
                     })
                     .child("Copy")
                     .on_click(cx.listener(move |client, _, _, cx| {
-                        cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
-                        client.status("Copied visible text to clipboard.", cx);
+                        if Rc::ptr_eq(&source, &client.reader.layout) {
+                            cx.write_to_clipboard(ClipboardItem::new_string(
+                                client.reader.blocks[index].text[range.clone()].to_owned(),
+                            ));
+                            client.status("Copied visible text to clipboard.", cx);
+                        }
                     }));
                 line = line.child(copy);
                 copy_id += 1;
             }
         }
-        self.selectable(row, line, spans, cx)
-            .id(("row", row))
-            .into_any()
+        let line = self.selectable(row, line, spans, cx);
+        let line = match section {
+            Some(i) => self.section_line(line, i, index),
+            None => line,
+        };
+        line.id(("row", row)).into_any()
     }
 
     pub fn render(
         &mut self,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Client>,
     ) -> impl IntoElement + use<> {
+        let side = !self.readonly && self.editor.read(cx).side(window);
         let document = div()
             .id("document")
             .line_height(px(20.))
             .track_focus(&self.focus)
             .flex_1()
+            .min_w_0()
             .min_h_0()
             .flex()
             .overflow_hidden()
@@ -449,7 +501,7 @@ impl Reader {
             }));
         let reader = div()
             .flex()
-            .flex_col()
+            .when(!side, |s| s.flex_col())
             .flex_1()
             .min_h_0()
             .w_full()
@@ -475,20 +527,44 @@ impl Reader {
                 .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
                 .child(label)
         };
+        let label = div()
+            .min_w_0()
+            .truncate()
+            .text_size(px(14.))
+            .text_color(rgb(0xb8c9dd))
+            .child(
+                self.editor
+                    .read(cx)
+                    .composer
+                    .as_ref()
+                    .map(|c| c.label.clone())
+                    .unwrap_or_else(|| "Local draft     ·     Review before pasting".into()),
+            );
+        let mut tools = div().flex().gap(px(8.)).items_center();
+        let mut panel = div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .gap(px(8.))
+            .px(px(24.))
+            .py(px(12.))
+            .border_color(rgb(0x273546))
+            .bg(rgb(0x151f2c));
+        if side {
+            panel = panel.w(px(480.)).h_full().border_l_1().child(
+                label
+                    .text_size(px(18.))
+                    .text_color(rgb(0xe4efff))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .mb_2(),
+            );
+            tools = tools.justify_between();
+        } else {
+            panel = panel.border_t_1();
+            tools = tools.child(label.flex_1());
+        }
         let tools =
-            div()
-                .flex()
-                .gap(px(8.))
-                .items_center()
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .truncate()
-                        .text_size(px(14.))
-                        .text_color(rgb(0xb8c9dd))
-                        .child("Local draft     ·     Review before pasting"),
-                )
+            tools
                 .child(button("Quote selection", 138.).on_click(cx.listener(
                     |client, _, window, cx| match client.reader.quote(window, cx) {
                         Ok(()) => client.status("Inserted quoted text into the local draft.", cx),
@@ -508,16 +584,7 @@ impl Reader {
                         })),
                 );
         reader.child(
-            div()
-                .flex()
-                .flex_col()
-                .flex_none()
-                .gap(px(8.))
-                .px(px(24.))
-                .py(px(12.))
-                .border_t_1()
-                .border_color(rgb(0x273546))
-                .bg(rgb(0x151f2c))
+            panel
                 .when(!self.actions.is_empty(), |s| s.child(self.action_bar(cx)))
                 .child(tools)
                 .child(self.editor.clone()),
@@ -604,6 +671,6 @@ mod tests {
             head: (0, 3),
             anchor: (1, 3),
         };
-        assert_eq!(selected.text(&blocks), "🙂abcd\n后");
+        assert_eq!(selected.text(&blocks, &Layout::default()), "🙂abcd\n后");
     }
 }

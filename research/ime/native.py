@@ -127,7 +127,11 @@ def exercise(client, sid, win, case, screenshot):
         if gtk:
             return image().getpixel((w // 2, h - 80)) == (32, 43, 61)
         # A patch inside Review paste, clear of the text, corners and hover.
-        return image().getpixel((w - 138, h - 155)) == (132, 230, 206)
+        return image().getpixel((w - 138, h - (199 if case == "split" else 155))) == (
+            132,
+            230,
+            206,
+        )
 
     def click(a, b):
         xdo("mousemove", "--window", win, a, b, "sleep", "0.12", "click", 1)
@@ -174,7 +178,9 @@ def exercise(client, sid, win, case, screenshot):
         key("z")
         expect(direct + b"z")
         key("ctrl+shift+t")
-        until("new tab without Escape", lambda: "Session 2" in xdo("getwindowname", win))
+        until(
+            "new tab without Escape", lambda: "Session 2" in xdo("getwindowname", win)
+        )
         key("ctrl+Page_Up")
         until("return without Escape", lambda: "Session 1" in xdo("getwindowname", win))
         key("F6")
@@ -243,6 +249,23 @@ def exercise(client, sid, win, case, screenshot):
     draft = copy_draft()
     assert draft == "ab你好", draft
     print("Local draft", repr(draft), flush=True)
+    if case == "split":
+        key(*"nihao")
+        xdo("windowsize", win, 1170, h)
+        until("side editor", lambda: image().getpixel((795, 400)) == (16, 21, 30))
+        key("space")
+        activate("keyboard-us")
+        assert copy_draft() == draft + "你好"
+        activate("rime")
+        key(*"zhongwen")
+        xdo("windowsize", win, w, h)
+        until("bottom editor", reader)
+        key("space")
+        activate("keyboard-us")
+        assert copy_draft() == draft + "你好中文"
+        expect(direct)
+        print("Both Rime candidates survived editor reflow and stayed out of the PTY.")
+        return
     if case == "sessions":
         key(*"nihao")
         key("ctrl+shift+o")
@@ -410,6 +433,8 @@ def check(client, path, case, screenshot):
     # immediately, even before an explicit windowfocus request.
     xdo("mousemove", *(("640", "512") if early else ("0", "0")))
     plugin = "plugins/lens.py" if case.startswith(("gtk", "reset")) else "builtin"
+    if case == "split":
+        plugin = "plugins/commands.lua"
     if case == "failure":
         plugin = Path.home() / "fail.py"
         plugin.write_text(FAIL_ON_OUTPUT)
@@ -458,6 +483,7 @@ if __name__ == "__main__":
             "unavailable",
             "tab",
             "sessions",
+            "split",
             "refocus",
             "immediate",
             "warm-focus",

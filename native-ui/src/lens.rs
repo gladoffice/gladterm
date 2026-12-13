@@ -1,5 +1,6 @@
 //! Native version of the default Lens. Reuse the owned viewport strings.
-use super::{Block, Reply, Request};
+use super::{Block, Reply, Request, Screen};
+use gladterm_plugin::{Section, SectionKind};
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -73,11 +74,43 @@ fn theme_picker(lines: &[String]) -> Option<Reply> {
     blocks.extend(options);
     blocks.push(paragraph("CODE PREVIEW".into(), "label"));
     blocks.extend(diff);
-    Some(Reply::Screen {
+    Some(Reply::Screen(Screen {
         blocks,
         readonly: true,
-        actions: vec![],
-    })
+        ..Screen::default()
+    }))
+}
+
+// Consume exactly one complete unified hunk. Never include a following
+// prompt or unrelated output just because it starts with a space or '+'.
+fn hunk(header: &str, lines: &[String]) -> Option<usize> {
+    let (ranges, _) = header.strip_prefix("@@ -")?.split_once(" @@")?;
+    let (old, new) = ranges.split_once(" +")?;
+    let count = |range: &str| {
+        let (start, count) = range.split_once(',').unwrap_or((range, "1"));
+        start.parse::<usize>().ok()?;
+        count.parse::<usize>().ok()
+    };
+    let (mut old, mut new) = (count(old)?, count(new)?);
+    let mut n = 0;
+    while old > 0 || new > 0 {
+        let text = lines.get(n)?;
+        match text.as_bytes().first() {
+            Some(b'-') => old = old.checked_sub(1)?,
+            Some(b'+') => new = new.checked_sub(1)?,
+            Some(b' ') | None => {
+                old = old.checked_sub(1)?;
+                new = new.checked_sub(1)?;
+            }
+            _ if text.starts_with("\\ ") && n > 0 => {}
+            _ => return None,
+        }
+        n += 1;
+    }
+    if lines.get(n).is_some_and(|s| s.starts_with("\\ ")) {
+        n += 1;
+    }
+    (n > 0).then_some(n)
 }
 
 pub(super) fn project(request: Request) -> Reply {
@@ -93,7 +126,52 @@ pub(super) fn project(request: Request) -> Reply {
                 return picker;
             }
             let mut blocks = Vec::with_capacity(lines.len());
-            for mut text in lines {
+            let mut sections = vec![];
+            let mut lines = lines.into_iter();
+            while let Some(mut text) = lines.next() {
+                let start = blocks.len();
+                if let Some(lang) = text.strip_prefix("```")
+                    && lang.len() <= 32
+                    && lang
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"_+.-#".contains(&b))
+                    && let Some(n) = lines.as_slice().iter().position(|s| s == "```")
+                    && n > 0
+                {
+                    sections.push(Section {
+                        id: format!("code-{}", sections.len()),
+                        title: if lang.is_empty() {
+                            "Source".into()
+                        } else {
+                            lang.into()
+                        },
+                        kind: SectionKind::Code,
+                        start,
+                        count: n,
+                    });
+                    blocks.extend(lines.by_ref().take(n).map(|s| paragraph(s, "code")));
+                    lines.next();
+                    continue;
+                }
+                if let Some(n) = hunk(&text, lines.as_slice()) {
+                    sections.push(Section {
+                        id: format!("diff-{}", sections.len()),
+                        title: "Changes".into(),
+                        kind: SectionKind::Diff,
+                        start,
+                        count: n + 1,
+                    });
+                    blocks.push(paragraph(text, "code"));
+                    for line in lines.by_ref().take(n) {
+                        let style = match line.as_bytes().first() {
+                            Some(b'+') => "added",
+                            Some(b'-') => "removed",
+                            _ => "code",
+                        };
+                        blocks.push(paragraph(line, style));
+                    }
+                    continue;
+                }
                 let style = if text.starts_with("# ") {
                     text.drain(..2);
                     "title"
@@ -113,11 +191,72 @@ pub(super) fn project(request: Request) -> Reply {
                     blocks.push(paragraph(text, style));
                 }
             }
-            Reply::Screen {
+            Reply::Screen(Screen {
                 blocks,
-                readonly: false,
-                actions: vec![],
-            }
+                sections,
+                ..Screen::default()
+            })
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn render(lines: &[&str]) -> Screen {
+        let Reply::Screen(s) = project(Request::Screen {
+            lines: lines.iter().map(|s| s.to_string()).collect(),
+        }) else {
+            panic!()
+        };
+        s
+    }
+
+    #[test]
+    fn incomplete_code_and_diff_stay_visible_as_plain_lines() {
+        let s = render(&["```rs", "fn hi()", "@@ -1,2 +1,2 @@", "-old", "+new", "$"]);
+        assert!(s.sections.is_empty());
+        assert_eq!(s.blocks[0].text, "```rs");
+        assert_eq!(s.blocks.last().unwrap().text, "$");
+    }
+
+    #[test]
+    fn diff_stops_at_declared_counts_including_zero_and_implicit_one() {
+        let s = render(&[
+            "@@ -0,0 +1 @@",
+            "+added",
+            "+ next command",
+            "@@ -3 +3 @@",
+            "-old",
+            r"\ No newline at end of file",
+            "+new",
+            "$",
+        ]);
+        assert_eq!(s.sections.len(), 2);
+        assert_eq!((s.sections[0].start, s.sections[0].count), (0, 2));
+        assert_eq!(s.blocks[2].text, "+ next command");
+        assert_eq!((s.sections[1].start, s.sections[1].count), (3, 4));
+        assert_eq!(s.blocks[7].text, "$");
+    }
+
+    #[test]
+    fn fenced_source_preserves_blank_lines_and_diff_like_literals() {
+        let s = render(&[
+            "```diff",
+            "@@ -1 +1 @@",
+            "-foo",
+            "+bar",
+            "",
+            "  x",
+            "```",
+            "$",
+        ]);
+        assert_eq!(s.sections.len(), 1);
+        assert_eq!(s.sections[0].kind, SectionKind::Code);
+        assert_eq!(s.sections[0].count, 5);
+        assert_eq!(s.blocks[3].text, "");
+        assert_eq!(s.blocks[4].text, "  x");
+        assert_eq!(s.blocks[5].text, "$");
     }
 }

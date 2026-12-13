@@ -326,7 +326,7 @@ impl Grid {
 }
 
 fn shape(m: Metrics, text: &str, flags: u8, fg: gpui::Rgba, window: &Window) -> gpui::ShapedLine {
-    let mut face = font("DejaVu Sans Mono");
+    let mut face = font(crate::MONO);
     if flags & 1 != 0 {
         face.weight = FontWeight::BOLD;
     }

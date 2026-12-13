@@ -1,5 +1,5 @@
 //! A standalone plugin. Its only direct dependency is gladterm-plugin.
-use gladterm_plugin::{Block, DraftAction, Reply, Request, serve};
+use gladterm_plugin::{Block, Composer, DraftAction, Reply, Request, Screen, serve};
 
 fn handle(request: Request) -> Result<Reply, String> {
     match request {
@@ -39,9 +39,15 @@ fn handle(request: Request) -> Result<Reply, String> {
                     links,
                 });
             }
-            Ok(Reply::Screen {
+            Ok(Reply::Screen(Screen {
                 blocks,
-                readonly: false,
+                composer: Some(Composer {
+                    label: "Text tools".into(),
+                    placeholder: "Type a draft to change its case".into(),
+                    rows: 3,
+                    monospace: true,
+                    side: true,
+                }),
                 actions: vec![
                     DraftAction {
                         id: "upper".into(),
@@ -52,7 +58,8 @@ fn handle(request: Request) -> Result<Reply, String> {
                         label: "Lowercase".into(),
                     },
                 ],
-            })
+                ..Screen::default()
+            }))
         }
     }
 }

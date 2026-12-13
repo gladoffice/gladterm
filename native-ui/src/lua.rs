@@ -1,6 +1,7 @@
 //! One Lua state per active Reader, confined to its worker thread.
 //! For trusted scripts only. Hooks cannot interrupt a running C function.
-use super::{Block, DraftAction, MAX_ACTIONS, Reply, Request};
+use super::{Block, DraftAction, MAX_ACTIONS, Reply, Request, Screen};
+use gladterm_plugin::{Composer, Section, SectionKind};
 use mlua::{
     Error, Function, HookTriggers, Lua, Result, StdLib, Table, Value, VmState, chunk::ChunkMode,
 };
@@ -175,9 +176,59 @@ fn screen(reply: Table) -> Result<Reply> {
             });
         }
     }
-    Ok(Reply::Screen {
+    let mut sections = Vec::new();
+    if let Some(groups) = reply.raw_get::<Option<Table>>("sections")? {
+        if groups.raw_len() > blocks.len() {
+            return Err(Error::runtime(
+                "Each section must contain at least one block",
+            ));
+        }
+        for i in 1..=groups.raw_len() {
+            let group: Table = groups.raw_get(i)?;
+            let kind = match group.raw_get::<mlua::LuaString>("kind")?.to_str()?.as_ref() {
+                "card" => SectionKind::Card,
+                "code" => SectionKind::Code,
+                "diff" => SectionKind::Diff,
+                _ => return Err(Error::runtime("Choose card, code or diff for section kind")),
+            };
+            sections.push(Section {
+                id: field(&group, "id", 32)?,
+                title: field(&group, "title", 480)?,
+                kind,
+                start: group.raw_get("start")?,
+                count: group.raw_get("count")?,
+            });
+        }
+    }
+    let composer = if let Some(editor) = reply.raw_get::<Option<Table>>("composer")? {
+        let flag = |key| match editor.raw_get::<Value>(key)? {
+            Value::Nil => Ok(false),
+            Value::Boolean(value) => Ok(value),
+            _ => Err(Error::runtime(format!("Expected true or false for {key}"))),
+        };
+        Some(Composer {
+            label: field(&editor, "label", 128)?,
+            placeholder: field(&editor, "placeholder", 480)?,
+            rows: editor.raw_get("rows")?,
+            monospace: flag("monospace")?,
+            side: flag("side")?,
+        })
+    } else {
+        None
+    };
+    Ok(Reply::Screen(Screen {
         blocks,
         readonly,
         actions,
-    })
+        sections,
+        composer,
+    }))
+}
+
+fn field(table: &Table, key: &str, max_bytes: usize) -> Result<String> {
+    let text: mlua::LuaString = table.raw_get(key)?;
+    if text.as_bytes().len() > max_bytes {
+        return Err(Error::runtime(format!("Shorten {key}")));
+    }
+    Ok(text.to_str()?.to_owned())
 }

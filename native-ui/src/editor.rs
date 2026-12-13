@@ -116,27 +116,44 @@ fn from_utf16(text: &str, units: Range<usize>) -> Range<usize> {
 
 pub(super) struct Draft {
     pub focus: FocusHandle,
+    pub composer: Option<gladterm_plugin::Composer>,
     buffer: Buffer,
     layout: Option<TextLayout>,
     last_caret: Rc<Cell<Option<Bounds<Pixels>>>>,
     scroll: ScrollHandle,
     reveal: bool,
+    viewport: gpui::Size<Pixels>,
 }
 
 impl Draft {
     pub fn new(cx: &App) -> Self {
         Self {
             focus: cx.focus_handle(),
+            composer: None,
             buffer: Buffer::default(),
             layout: None,
             last_caret: Rc::default(),
             scroll: ScrollHandle::new(),
             reveal: false,
+            viewport: Default::default(),
         }
     }
 
     pub fn text(&self) -> &str {
         &self.buffer.text
+    }
+
+    pub fn side(&self, window: &Window) -> bool {
+        window.viewport_size().width >= px(1040.) && self.composer.as_ref().is_some_and(|c| c.side)
+    }
+
+    pub fn configure(
+        &mut self,
+        composer: Option<gladterm_plugin::Composer>,
+        cx: &mut Context<Self>,
+    ) {
+        self.composer = composer;
+        self.changed(cx);
     }
 
     pub fn composing(&self) -> bool {
@@ -380,8 +397,13 @@ impl EntityInputHandler for Draft {
 }
 
 impl Render for Draft {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let buf = &self.buffer;
+        let editor = self.composer.as_ref();
+        let side = self.side(window);
+        let rows = editor.map_or(3, |c| c.rows);
+        let height = px(24. + 22. * f32::from(rows))
+            .min((window.viewport_size().height - px(270.)).max(px(46.)));
         // A trailing space reserves one caret box on the last (possibly empty) line.
         let text = format!("{} ", buf.text);
         let styled = if let Some(mark) = &buf.mark {
@@ -405,7 +427,8 @@ impl Render for Draft {
         let focus = self.focus.clone();
         let entity = cx.entity();
         let scroll = self.scroll.clone();
-        let reveal = std::mem::take(&mut self.reveal);
+        let reveal = std::mem::take(&mut self.reveal) || self.viewport != window.viewport_size();
+        self.viewport = window.viewport_size();
         let last_caret = self.last_caret.clone();
         let cursor = canvas(
             |_, _, _| (),
@@ -444,7 +467,11 @@ impl Render for Draft {
             .id("draft")
             .track_focus(&self.focus)
             .track_scroll(&self.scroll)
-            .h(px(90.))
+            .when(side, |s| s.flex_1().min_h_0())
+            .when(!side, |s| s.h(height))
+            .when(editor.is_some_and(|c| c.monospace), |s| {
+                s.font_family(crate::MONO)
+            })
             .w_full()
             .overflow_y_scroll()
             .text_size(px(16.))
@@ -479,7 +506,25 @@ impl Render for Draft {
                     this.move_to(index, true, window, cx);
                 }
             }))
-            .child(div().relative().w_full().child(styled).child(cursor))
+            .child(
+                div()
+                    .relative()
+                    .w_full()
+                    .child(styled)
+                    .when_some(editor.filter(|_| buf.text.is_empty()), |s, c| {
+                        s.child(
+                            div()
+                                .absolute()
+                                .top_0()
+                                .left(px(4.))
+                                .right_0()
+                                .truncate()
+                                .text_color(rgb(0x899cb5))
+                                .child(c.placeholder.clone()),
+                        )
+                    })
+                    .child(cursor),
+            )
     }
 }
 

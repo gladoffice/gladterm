@@ -36,18 +36,57 @@ pub struct DraftAction {
     pub label: String,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SectionKind {
+    Card,
+    Code,
+    Diff,
+}
+
+/// Group consecutive blocks. Sections are sorted, nonempty and never overlap.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Section {
+    /// Stable within the projection. A change to the contents reopens a fold.
+    pub id: String,
+    pub title: String,
+    pub kind: SectionKind,
+    /// Zero-based index in Screen::blocks, independent of PTY coordinates.
+    pub start: usize,
+    pub count: usize,
+}
+
+/// The application owns the editor buffer, IME, clipboard and paste confirmation.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Composer {
+    pub label: String,
+    pub placeholder: String,
+    /// Requested number of text rows, from 1 to 8. Clamped to available space.
+    pub rows: u8,
+    #[serde(default)]
+    pub monospace: bool,
+    /// Prefer a side-by-side editor when the window is wide enough.
+    #[serde(default)]
+    pub side: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Screen {
+    pub blocks: Vec<Block>,
+    pub readonly: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sections: Vec<Section>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub actions: Vec<DraftAction>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub composer: Option<Composer>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Reply {
-    Screen {
-        blocks: Vec<Block>,
-        readonly: bool,
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        actions: Vec<DraftAction>,
-    },
-    Draft {
-        text: String,
-    },
+    Screen(Screen),
+    Draft { text: String },
 }
 
 /// Serve requests in order until the Reader closes. No GUI or async runtime needed.

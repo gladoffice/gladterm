@@ -8,7 +8,7 @@ use std::{
     os::unix::net::UnixStream,
     sync::{
         Arc,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicU32, Ordering},
     },
     thread::{self, Thread},
     time::{Duration, Instant},
@@ -140,7 +140,12 @@ impl Connection {
 }
 
 type Event = Result<Frame, String>;
-pub type Session = (View, Receiver<Event>);
+pub struct Session {
+    pub view: View,
+    pub frame: Frame,
+    pub updates: Receiver<Event>,
+}
+
 #[derive(Serialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 enum Command {
@@ -164,7 +169,7 @@ type Outbound = (Command, Option<Sender<Accepted>>);
 pub struct View {
     pub id: u64,
     commands: Sender<Outbound>,
-    visible: Arc<AtomicBool>,
+    interval_us: Arc<AtomicU32>,
     reader: Thread,
     events: Sender<Event>,
 }
@@ -240,14 +245,14 @@ impl View {
                     }
                 }
             })?;
-        let visible = Arc::new(AtomicBool::new(true));
-        let active = visible.clone();
+        let interval_us = Arc::new(AtomicU32::new(16_667));
+        let pace = interval_us.clone();
         let output = events.clone();
         let input = commands.clone();
         let reader = thread::Builder::new()
             .name("gladterm-frames".into())
             .spawn(move || {
-                if let Err(e) = poll(&mut frames, id, &active, &output) {
+                if let Err(e) = poll(&mut frames, id, &pace, &output) {
                     input.close();
                     let _ = output.send_blocking(Err(e.to_string()));
                     output.close();
@@ -255,16 +260,24 @@ impl View {
             })?
             .thread()
             .clone();
-        Ok((
-            Self {
-                id,
-                commands,
-                visible,
-                reader,
-                events,
-            },
-            receiver,
-        ))
+        let view = Self {
+            id,
+            commands,
+            interval_us,
+            reader,
+            events,
+        };
+        // Connect off the UI thread. The first key must have the same modes
+        // as the first frame, even when X11 sends keys during window creation.
+        let frame = receiver
+            .recv_blocking()
+            .map_err(io::Error::other)?
+            .map_err(io::Error::other)?;
+        Ok(Session {
+            view,
+            frame,
+            updates: receiver,
+        })
     }
 
     fn send(&self, msg: Command, completion: Option<Sender<Accepted>>) -> Accepted {
@@ -317,9 +330,14 @@ impl View {
             None,
         )
     }
-    pub fn set_visible(&self, visible: bool) {
-        self.visible.store(visible, Ordering::Release);
-        if visible {
+    // Zero suspends polling. A missing display rate retains the 60 Hz default.
+    pub fn set_pacing(&self, visible: bool, refresh: Option<Duration>) {
+        let us = if visible {
+            refresh.map_or(16_667, |d| d.as_micros().clamp(8_333, 33_333) as u32)
+        } else {
+            0
+        };
+        if self.interval_us.swap(us, Ordering::AcqRel) == 0 && visible {
             self.reader.unpark();
         }
     }
@@ -336,13 +354,14 @@ impl Drop for View {
 fn poll(
     conn: &mut Connection,
     id: u64,
-    visible: &AtomicBool,
+    interval_us: &AtomicU32,
     output: &Sender<Event>,
 ) -> io::Result<()> {
     let mut seq = 0;
     let mut base = Vec::new();
     while !output.is_closed() {
-        if !visible.load(Ordering::Acquire) {
+        let interval = interval_us.load(Ordering::Acquire);
+        if interval == 0 {
             thread::park();
             continue;
         }
@@ -369,7 +388,7 @@ fn poll(
         if output.send_blocking(Ok(frame)).is_err() {
             break;
         }
-        thread::sleep(Duration::from_micros(16667).saturating_sub(start.elapsed()));
+        thread::sleep(Duration::from_micros(interval.into()).saturating_sub(start.elapsed()));
     }
     Ok(())
 }

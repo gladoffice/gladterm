@@ -66,7 +66,7 @@ impl Tabs {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let id = session.0.id;
+        let id = session.view.id;
         let tabs = cx.weak_entity();
         let client = cx.new(|cx| Client::new(tabs, session, settings, window, cx));
         cx.subscribe_in(&client, window, Self::action).detach();
@@ -151,7 +151,8 @@ impl Tabs {
         self.scroll.scroll_to_item(self.current);
         page.update(cx, |page, cx| {
             page.active = true;
-            page.view.set_visible(window.is_visible());
+            page.view
+                .set_pacing(window.is_visible(), window.refresh_interval(cx));
             if matches!(page.mode, Mode::Sleeping) {
                 page.enable(window, cx);
             } else {
@@ -182,7 +183,11 @@ impl Render for Tabs {
 impl Client {
     fn new(
         tabs: gpui::WeakEntity<Tabs>,
-        (view, frames): wire::Session,
+        wire::Session {
+            view,
+            frame,
+            updates,
+        }: wire::Session,
         settings: Settings,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -200,8 +205,8 @@ impl Client {
                         .is_some_and(|im| !im.is_empty() && im != "none")
                 }),
             view,
-            frame: None,
-            viewport: grid::Metrics::default().dimensions(window.viewport_size()),
+            viewport: (frame.cols, frame.rows),
+            frame: frame.into(),
             plugin: settings.plugin,
             rules: settings.rules,
             observe: settings.observe,
@@ -215,13 +220,25 @@ impl Client {
         cx.observe_window_bounds(window, Client::resize).detach();
         cx.observe_window_activation(window, Client::activation)
             .detach();
-        cx.observe_window_visibility(window, |this, visibility, _, _| {
-            this.view
-                .set_visible(this.active && visibility.is_visible())
+        client
+            .view
+            .set_pacing(window.is_visible(), window.refresh_interval(cx));
+        cx.observe_window_visibility(window, |this, visibility, window, cx| {
+            this.view.set_pacing(
+                this.active && visibility.is_visible(),
+                window.refresh_interval(cx),
+            )
+        })
+        .detach();
+        cx.observe_window_display(window, |this, window, cx| {
+            this.view.set_pacing(
+                this.active && window.is_visible(),
+                window.refresh_interval(cx),
+            )
         })
         .detach();
         cx.spawn_in(window, async move |this, cx| {
-            while let Ok(message) = frames.recv().await {
+            while let Ok(message) = updates.recv().await {
                 if this
                     .update_in(cx, |client, window, cx| match message {
                         Ok(frame) => client.update(frame, window, cx),
@@ -243,16 +260,18 @@ impl Client {
         .detach();
         if settings.rich {
             client.enable(window, cx);
+        } else {
+            client.resize(window, cx);
         }
         client
     }
 
     fn hide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.frame.as_ref().is_some_and(|f| f.mode("focus")) {
+        if self.frame.mode("focus") {
             self.raw(b"\x1b[O".to_vec(), cx);
         }
         self.active = false;
-        self.view.set_visible(false);
+        self.view.set_pacing(false, None);
         self.ime_check = None;
         self.handoff = None;
         if matches!(self.mode, Mode::Reader(_)) {

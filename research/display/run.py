@@ -75,7 +75,7 @@ def display(home, args):
         config = home / "config"
         config.write_text(
             f"xwayland {xwayland}\ndefault_border none\n"
-            f"output HEADLESS-1 mode {w}x{h}@60Hz\nexec env > {home}/vars\n"
+            f"output HEADLESS-1 mode {w}x{h}@{args.refresh}Hz\nexec env > {home}/vars\n"
         )
         command = ["sway", "-c", config]
     env = {
@@ -119,7 +119,7 @@ def display(home, args):
                         "HEADLESS-1",
                         "--on",
                         "--custom-mode",
-                        f"{w}x{h}@60Hz",
+                        f"{w}x{h}@{args.refresh}Hz",
                     ],
                     env=env,
                     check=True,
@@ -596,6 +596,7 @@ def main():
         "--probe", action="store_true", help="X11 inline layout control"
     )
     parser.add_argument("--mode", choices=["grid", "reader"])
+    parser.add_argument("--refresh", type=int, choices=[60, 120], default=60)
     parser.add_argument(
         "--focus",
         action="store_true",

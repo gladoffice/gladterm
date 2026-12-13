@@ -244,18 +244,16 @@ impl Grid {
         };
     }
 
-    pub fn invalidate(&mut self, old: Option<&Frame>, new: &Frame) {
+    pub fn invalidate(&mut self, f: &Frame, new: &Frame) {
         if let Some((a, b)) = self.selection.or_else(|| self.drag.map(|(span, _)| span))
-            && old.is_some_and(|f| {
-                f.offset != new.offset
-                    || f.cols != new.cols
-                    || f.rows != new.rows
-                    || f.mode("alt") != new.mode("alt")
-                    || (a.0.min(b.0)..=a.0.max(b.0)).any(|row| {
-                        f.lines[row] != new.lines[row]
-                            || f.wraps.contains(&row) != new.wraps.contains(&row)
-                    })
-            })
+            && (f.offset != new.offset
+                || f.cols != new.cols
+                || f.rows != new.rows
+                || f.mode("alt") != new.mode("alt")
+                || (a.0.min(b.0)..=a.0.max(b.0)).any(|row| {
+                    f.lines[row] != new.lines[row]
+                        || f.wraps.contains(&row) != new.wraps.contains(&row)
+                }))
         {
             self.selection = None;
             self.drag = None;
@@ -432,15 +430,13 @@ impl Client {
                 if let Some(entity) = input {
                     window.handle_input(&focus, ElementInputHandler::new(bounds, entity), cx);
                 }
-                if let Some(frame) = frame
-                    && let Err(e) = grid.paint(
-                        &frame,
-                        bounds,
-                        focus.is_focused(window) && window.is_window_active(),
-                        window,
-                        cx,
-                    )
-                {
+                if let Err(e) = grid.paint(
+                    &frame,
+                    bounds,
+                    focus.is_focused(window) && window.is_window_active(),
+                    window,
+                    cx,
+                ) {
                     eprintln!("Cannot draw terminal text: {e}");
                 }
             },
@@ -467,11 +463,7 @@ impl Client {
             .on_mouse_move(cx.listener(Self::motion))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::up))
             .on_scroll(cx.listener(Self::wheel));
-        if self
-            .frame
-            .as_ref()
-            .is_some_and(|frame| frame.reports_mouse())
-        {
+        if self.frame.reports_mouse() {
             for button in [MouseButton::Middle, MouseButton::Right] {
                 body = body.on_mouse_up_out(button, cx.listener(Self::up));
             }
@@ -500,7 +492,7 @@ impl Client {
             self.ime_check = None;
             self.handoff = None;
         }
-        if self.frame.as_ref().is_some_and(|f| f.mode("focus")) {
+        if self.frame.mode("focus") {
             self.raw(
                 if window.is_window_active() {
                     b"\x1b[I"
@@ -520,9 +512,7 @@ impl Client {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(frame) = &self.frame else {
-            return;
-        };
+        let frame = &self.frame;
         let m = stroke.modifiers;
         let key = stroke.key.as_str();
         if m.control && !m.alt && matches!(key, "=" | "+" | "-" | "0") {
@@ -574,9 +564,7 @@ impl Client {
             self.show_grid(window, cx);
             return;
         }
-        let Some(frame) = &self.frame else {
-            return;
-        };
+        let frame = &self.frame;
         self.grid.selection = None;
         self.grid.drag = None;
         let point = self.grid.metrics.cell(frame, e.position);
@@ -598,7 +586,8 @@ impl Client {
     }
 
     fn up(&mut self, e: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
-        if let (Some(frame), Some(button)) = (&self.frame, self.grid.button.take()) {
+        if let Some(button) = self.grid.button.take() {
+            let frame = &self.frame;
             self.raw(
                 frame.mouse(
                     self.grid.metrics.cell(frame, e.position),
@@ -614,9 +603,7 @@ impl Client {
     }
 
     fn motion(&mut self, e: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
-        let Some(frame) = &self.frame else {
-            return;
-        };
+        let frame = &self.frame;
         let point = self.grid.metrics.cell(frame, e.position);
         if let Some(((start, end), clicks)) = self.grid.drag
             && e.dragging()
@@ -645,9 +632,7 @@ impl Client {
     }
 
     fn wheel(&mut self, e: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
-        let Some(frame) = &self.frame else {
-            return;
-        };
+        let frame = &self.frame;
         if !matches!(self.mode, Mode::Terminal) {
             return;
         }
@@ -707,8 +692,9 @@ impl EntityInputHandler for Client {
         if self.accepts_input()
             && self.focus.is_focused(window)
             && window.is_window_active()
-            && let (Some(frame), Some(text)) = (&self.frame, item.text())
+            && let Some(text) = item.text()
         {
+            let frame = &self.frame;
             if !self.grid.mark.is_empty() {
                 return self.status(super::COMPOSING, cx);
             }
@@ -802,7 +788,7 @@ impl EntityInputHandler for Client {
         _: &mut Window,
         _: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
-        let frame = self.frame.as_ref()?;
+        let frame = &self.frame;
         let (x, y) = frame.cursor.unwrap_or((0, frame.rows - 1));
         let m = self.grid.metrics;
         Some(Bounds::new(
@@ -876,10 +862,10 @@ mod tests {
         assert!(f.same_grid(&changed));
         changed.lines[2] = vec![].into();
         assert!(!f.same_grid(&changed));
-        grid.invalidate(Some(&f), &changed);
+        grid.invalidate(&f, &changed);
         assert!(grid.selection.is_some());
         f.wraps.clear();
-        grid.invalidate(Some(&changed), &f);
+        grid.invalidate(&changed, &f);
         assert!(grid.selection.is_none());
     }
 

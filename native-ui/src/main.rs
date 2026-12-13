@@ -76,7 +76,7 @@ struct Client {
     handoff: Option<Handoff>,
     ime_check: Option<Task<()>>,
     view: View,
-    frame: Option<Rc<Frame>>,
+    frame: Rc<Frame>,
     viewport: (usize, usize),
     plugin: String,
     rules: Vec<String>,
@@ -274,25 +274,20 @@ impl Client {
     fn update(&mut self, frame: Frame, window: &mut Window, cx: &mut Context<Self>) {
         // Preserve the latest paste guard even when no paint is necessary.
         // Review must still invalidate and Reader must still see revisions.
-        if matches!(self.mode, Mode::Terminal)
-            && self.frame.as_ref().is_some_and(|old| old.same_grid(&frame))
-        {
-            self.frame = Some(Rc::new(frame));
+        if matches!(self.mode, Mode::Terminal) && self.frame.same_grid(&frame) {
+            self.frame = Rc::new(frame);
             return;
         }
         if self.active
             && self.xim
             && matches!(self.mode, Mode::Terminal)
             && window.is_window_active()
-            && self
-                .frame
-                .as_ref()
-                .is_some_and(|old| old.cursor != frame.cursor)
+            && self.frame.cursor != frame.cursor
         {
             window.invalidate_character_coordinates();
         }
-        self.grid.invalidate(self.frame.as_deref(), &frame);
-        self.frame = Some(Rc::new(frame));
+        self.grid.invalidate(&self.frame, &frame);
+        self.frame = Rc::new(frame);
         if matches!(self.mode, Mode::Review { .. }) {
             self.pause("Screen changed. Review the new prompt.", window, cx);
         } else if let Err(e) = self.project() {
@@ -302,9 +297,10 @@ impl Client {
     }
 
     fn project(&mut self) -> Result<(), String> {
-        let (Mode::Reader(ext), Some(frame)) = (&mut self.mode, &self.frame) else {
+        let Mode::Reader(ext) = &mut self.mode else {
             return Ok(());
         };
+        let frame = &self.frame;
         if !self.observe && (frame.mode("alt") || frame.reports_mouse()) {
             return Err("Interactive screen. Use Terminal.".to_owned());
         }
@@ -326,7 +322,7 @@ impl Client {
         };
         match (ext.pending.take(), reply) {
             (Some(Pending::Screen(seq)), Reply::Screen { blocks, readonly }) => {
-                let frame = self.frame.as_ref().unwrap();
+                let frame = &self.frame;
                 let locked = self.observe
                     || readonly
                     || frame.exit.is_some()
@@ -354,11 +350,11 @@ impl Client {
     }
 
     fn draft(&mut self, cx: &App) -> Result<(&mut Extension, u64, String), &'static str> {
-        if let (Mode::Reader(ext), Some(frame)) = (&mut self.mode, &self.frame)
+        if let Mode::Reader(ext) = &mut self.mode
             && ext.pending.is_none()
-            && ext.rendered == Some(frame.seq)
+            && ext.rendered == Some(self.frame.seq)
         {
-            Ok((ext, frame.seq, self.reader.draft(cx)?))
+            Ok((ext, self.frame.seq, self.reader.draft(cx)?))
         } else {
             Err("Wait for a stable screen and review it.")
         }
@@ -497,15 +493,12 @@ impl Client {
     }
 
     fn resize(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.active {
+        if !self.active || self.frame.exit.is_some() {
             return;
         }
         let dims = self.grid.metrics.dimensions(window.viewport_size());
         if matches!(self.mode, Mode::Review { .. })
-            && self
-                .frame
-                .as_ref()
-                .is_some_and(|frame| frame.cols > dims.0 || frame.rows > dims.1)
+            && (self.frame.cols > dims.0 || self.frame.rows > dims.1)
         {
             return self.pause(
                 "The full prompt must fit. Enlarge the window and review again.",
@@ -650,18 +643,16 @@ impl Render for Client {
         } else {
             root.child(self.grid(cx))
         };
-        let meter = self.frame.as_ref().map_or_else(
-            || "Connecting…".to_owned(),
-            |f| {
-                let state = match &f.exit {
-                    Some(status) => status.clone(),
-                    None if matches!(self.mode, Mode::Disconnected) => "OFFLINE".to_owned(),
-                    None if f.offset > 0 => format!("↑ {} / {}", f.offset, f.history),
-                    None => "LIVE".to_owned(),
-                };
-                format!("{} × {}   /   {}", f.cols, f.rows, state)
-            },
-        );
+        let meter = {
+            let f = &self.frame;
+            let state = match &f.exit {
+                Some(status) => status.clone(),
+                None if matches!(self.mode, Mode::Disconnected) => "OFFLINE".to_owned(),
+                None if f.offset > 0 => format!("↑ {} / {}", f.offset, f.history),
+                None => "LIVE".to_owned(),
+            };
+            format!("{} × {}   /   {}", f.cols, f.rows, state)
+        };
         let notice = match self.handoff {
             _ if self.ime_check.is_some() => "Checking input method…",
             Some(Handoff::Reader) => {
@@ -722,7 +713,7 @@ fn main() -> Result<()> {
             _ => bail!("{usage}"),
         }
     }
-    let (view, frames) = View::connect(&path, id)?;
+    let session = View::connect(&path, id)?;
     gpui_platform::application().run(move |cx: &mut App| {
         let bounds = Bounds::centered(None, grid::initial_size(), cx);
         cx.on_window_closed(|cx, _| cx.quit()).detach();
@@ -740,7 +731,7 @@ fn main() -> Result<()> {
                 cx.new(|cx| {
                     Tabs::new(
                         path,
-                        (view, frames),
+                        session,
                         Settings {
                             plugin,
                             rules,

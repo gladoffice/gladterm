@@ -71,7 +71,9 @@ GLADTERM_ENGINE=ghostty native-ui/tests/run.sh native-ui/tests/tabs.py --scale
 native-ui/tests/run.sh -c 'import os; os.execl("native-ui/target/release/examples/shape_cache","shape_cache")'
 ```
 
-[多标签窗口](tests/tabs.py)在 Xvfb 和 Mesa 软件渲染下以 Alacritty 创建 5 个 Bash、执行 5 次启动脚本。通过鼠标和快捷键切换，复制出两个标签中不同的草稿，确认分离后 Shell 仍在。偶发一次首个 Bash 已显示算式但未出结果，此时还没切过标签，单独重跑通过，未确定原因。[输入法测试](../research/ime/native.md)另覆盖切页时的候选词归属。
+[多标签窗口](tests/tabs.py)在 Xvfb 和 Mesa 软件渲染下以 Alacritty 创建 5 个 Bash、执行 5 次启动脚本。通过鼠标和快捷键切换，复制出两个标签中不同的草稿，确认分离后 Shell 仍在。在慢启动时复现了两次首个 Bash 显示算式却没收到回车。追踪看到文字到达控制连接，第一枚回车未到。原先首帧尚未处理时只允许普通文本，现在窗口创建前或打开标签的后台任务内先接收首帧，再接受键盘输入。[输入法测试](../research/ime/native.md)另覆盖切页时的候选词归属。
+
+更新后以 Alacritty 再跑 1 → 50 → 1 个标签，三个采样点 GUI PSS 分别为 149,016、152,935、152,389 KiB，线程 48、146、48，打开的文件描述符 32、130、32。每标签两线程仍需后续优化。可见标签的更新频率跟随显示器，实测代价见[高刷新率对照](../research/display/README.md#高刷新率下的网格更新)。
 
 同一窗口的 Ghostty 扩缩测试如下。程序在第 50 个和第 1 个标签中分别计算，随后分离 49 个，确认控制权已释放，剩下的 Bash 还能继续计算。只采样 GUI 进程，未包含后台和 50 个 Shell。无插件子进程。
 

@@ -65,7 +65,7 @@ function handle(event)
                 sections[#sections+1] = {
                     id = "command-" .. tostring(#sections+1), kind = kind,
                     title = command, start = #blocks, count = last-i,
-                    action = buttons[kind]
+                    actions = {buttons[kind]}
                 }
                 for n=i+1,last do add(blocks, lines[n], kind) end
             end

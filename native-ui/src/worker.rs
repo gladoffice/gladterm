@@ -32,6 +32,7 @@ use std::{
 };
 const LIMIT: usize = 1024 * 1024;
 const MAX_ACTIONS: usize = 3;
+const MAX_FACTS: usize = 6;
 const MAX_BLOCKS: usize = 200;
 const MAX_FIELDS: usize = 6;
 const MAX_CHOICES: usize = 6;
@@ -140,9 +141,29 @@ fn validate_layout(screen: &Screen) -> Result<(), String> {
         ) {
             return Err("Set progress to an integer from 0 to 100 or omit it".into());
         }
-        if let Some(action) = &section.action {
+        if section.facts.len() > MAX_FACTS {
+            return Err("Use at most six facts on a card".into());
+        }
+        for (i, fact) in section.facts.iter().enumerate() {
+            if !caption(&fact.label, 24)
+                || !caption(&fact.value, 160)
+                || section.facts[..i].iter().any(|f| f.label == fact.label)
+            {
+                return Err("Use distinct fact labels up to 24 characters and single-line values up to 160 characters".into());
+            }
+        }
+        if section.actions.len() > MAX_ACTIONS {
+            return Err("Use at most three actions on a card".into());
+        }
+        for (i, action) in section.actions.iter().enumerate() {
             validate_fields(&action.fields)?;
             let action = &action.button;
+            if section.actions[..i]
+                .iter()
+                .any(|a| a.button.id == action.id || a.button.label == action.label)
+            {
+                return Err("Use distinct action IDs and button names on each card".into());
+            }
             let reserved: &[&str] = match section.kind {
                 SectionKind::Code => &["Copy", "Quote"],
                 SectionKind::Card | SectionKind::Activity { .. } => {
@@ -188,7 +209,12 @@ fn validate(screen: bool, result: &Reply) -> Result<(), String> {
                     return Err("Use unique action IDs and short, distinct button names".into());
                 }
             }
-            let mut size = 0;
+            let mut size = document
+                .sections
+                .iter()
+                .flat_map(|s| &s.facts)
+                .map(|f| f.label.chars().count() + f.value.chars().count())
+                .sum::<usize>();
             let mut buttons = 0;
             for block in blocks {
                 let n = block.text.chars().count();
@@ -506,7 +532,8 @@ mod tests {
             id: id.into(),
             title: "Output".into(),
             kind: SectionKind::Code,
-            action: None,
+            facts: vec![],
+            actions: vec![],
             start,
             count,
         };
@@ -541,13 +568,13 @@ mod tests {
             (SectionKind::Diff, "Show context"),
         ] {
             doc.sections[1].kind = kind;
-            doc.sections[1].action = Some(gladterm_plugin::SectionAction {
+            doc.sections[1].actions = vec![gladterm_plugin::SectionAction {
                 button: DraftAction {
                     id: "local".into(),
                     label: label.into(),
                 },
                 fields: vec![],
-            });
+            }];
             assert!(validate_layout(&doc).is_err());
         }
         for (label, valid) in [
@@ -556,13 +583,13 @@ mod tests {
             ("Read\n", false),
             ("提取网址", true),
         ] {
-            doc.sections[1].action = Some(gladterm_plugin::SectionAction {
+            doc.sections[1].actions = vec![gladterm_plugin::SectionAction {
                 button: DraftAction {
                     id: "urls".into(),
                     label: label.into(),
                 },
                 fields: vec![],
-            });
+            }];
             assert_eq!(validate_layout(&doc).is_ok(), valid);
         }
         doc.sections[1].title = "bold\u{202e}abc".into();
@@ -729,11 +756,12 @@ mod tests {
               assert(e.fields==nil and e.text==nil)
               return { readonly=false,blocks={{text=e.lines[1],style="code"}},
                 sections={{id="one",title="Review",start=0,count=1,kind="card",
-                  action={id="ask",label="Ask",fields={
+                  facts={{label="Result",value="通过",wide=true}},
+                  actions={{id="quote_plain",label="Plain"},{id="ask",label="Ask",fields={
                     {id="mode",label="Mode",kind="choice",options={"Long","Short"}},
                     {id="tests",label="Tests",kind="toggle",checked=true},
                     {id="notes",label="Notes",kind="text"}
-                  }}}}}
+                  }}}}}}
             end
             assert(e.kind=="draft" and e.action=="ask" and e.fields.tests==false)
             return {text=e.fields.mode.." "..e.fields.notes.." "..e.text}
@@ -746,9 +774,11 @@ mod tests {
         let first = rx.recv_blocking().unwrap().unwrap().reply;
         let json = serde_json::to_value(&first).unwrap();
         assert_eq!(
-            json["sections"][0]["action"]["fields"][0]["options"][1],
+            json["sections"][0]["actions"][1]["fields"][0]["options"][1],
             "Short"
         );
+        assert_eq!(json["sections"][0]["facts"][0]["value"], "通过");
+        assert_eq!(json["sections"][0]["facts"][0]["wide"], true);
         assert_eq!(serde_json::from_value::<Reply>(json).unwrap(), first);
         worker
             .enqueue(Request::Draft {
@@ -767,6 +797,47 @@ mod tests {
             Reply::Draft {
                 text: "Short 中文 source".into()
             }
+        );
+    }
+
+    #[test]
+    fn card_rejects_duplicate_buttons_and_invalid_summary_values() {
+        let decode_card = |facts: serde_json::Value, actions: serde_json::Value| {
+            let reply = serde_json::from_value(serde_json::json!({
+                "readonly":false, "blocks":[{"style":"body","text":"output"}],
+                "sections":[{"id":"a","kind":"card","title":"Run","start":0,"count":1,
+                    "facts":facts,"actions":actions}]
+            }))
+            .unwrap();
+            validate(true, &reply)
+        };
+        use serde_json::json;
+        let a = json!({"id":"first", "label":"Ask"});
+        let b = json!({"id":"second","label":"Test"});
+        let fact = json!({"label":"Status", "value":"成功"});
+        assert!(decode_card(json!([fact]), json!([a, b])).is_ok());
+        for other in [
+            json!({"id":"second","label":"Ask"}),
+            json!({"id":"first","label":"Test"}),
+        ] {
+            assert!(
+                decode_card(json!([]), json!([a, other]))
+                    .unwrap_err()
+                    .contains("distinct")
+            );
+        }
+        for facts in [
+            json!([fact, fact]),
+            json!([{"label":"Result","value":"x\ny"}]),
+            json!([{"label":"Name","value":"界".repeat(161)}]),
+            json!(vec![&fact; MAX_FACTS + 1]),
+        ] {
+            assert!(decode_card(facts, json!([])).unwrap_err().contains("fact"));
+        }
+        assert!(
+            decode_card(json!([]), json!(vec![&a; MAX_ACTIONS + 1]))
+                .unwrap_err()
+                .contains("three")
         );
     }
 

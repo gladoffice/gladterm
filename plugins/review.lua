@@ -16,6 +16,47 @@ local review = {
     },
 }
 
+local hunk_actions = {
+    review,
+    {id = "plan", label = "Test plan"},
+    {id = "explain_hunk", label = "Explain", fields = {
+        {id = "audience", label = "Audience", kind = "choice",
+         options = {"New contributor", "Maintainer"}},
+        {id = "question", label = "Question", kind = "text", placeholder = "What needs clarification?"},
+    }},
+}
+
+-- Read only the ranges printed by Git. A cropped viewport may omit lines.
+local function range(s)
+    local comma = s:find(",")
+    local first = tonumber(comma and s:sub(1, comma-1) or s)
+    local count = 1
+    if comma then count = tonumber(s:sub(comma+1)) end
+    if not first or not count then return end
+    if count == 0 then return "Empty", count end
+    if count == 1 then return "Line " .. first, count end
+    return "Lines " .. first .. "–" .. (first + count - 1), count
+end
+
+local function facts(text)
+    local split = text:find(" +", 5)
+    local stop = text:find(" @@", 5)
+    if not split or not stop then return {} end
+    local before, old = range(text:sub(5, split-1))
+    local after, new = range(text:sub(split+2, stop-1))
+    if not before or not after then return {} end
+    local info = {
+        {label = "Before", value = before},
+        {label = "After", value = after},
+        {label = "Net lines", value = (new > old and "+" or "") .. (new - old)},
+    }
+    local context = text:sub(stop+4)
+    if #context > 0 and utf8.len(context) <= 160 then
+        info[#info+1] = {label = "Hunk context", value = context, wide = true}
+    end
+    return info
+end
+
 function handle(event)
     if event.kind == "draft" then
         local text = event.text
@@ -24,6 +65,13 @@ function handle(event)
             local prompt = "Review this change. Focus on " .. f.focus .. "."
             if f.tests then prompt = prompt .. " Suggest tests." end
             if f.notes ~= "" then prompt = prompt .. "\n" .. f.notes end
+            return {text = prompt .. "\n" .. text}
+        elseif event.action == "plan" then
+            return {text = "Suggest a focused test plan for this change.\n" .. text}
+        elseif event.action == "explain_hunk" then
+            local f = event.fields
+            local prompt = "Explain this change for a " .. f.audience .. "."
+            if f.question ~= "" then prompt = prompt .. "\n" .. f.question end
             return {text = prompt .. "\n" .. text}
         elseif event.action == "clear_prefix" then
             for _, prefix in pairs(templates) do
@@ -44,7 +92,7 @@ function handle(event)
         local mark = text:sub(1,1)
         if text:sub(1,4) == "@@ -" then
             hunk = {id="hunk-"..#sections, title="Changes", kind="diff",
-                    start=#blocks, count=0, action=review}
+                    start=#blocks, count=0, facts=facts(text), actions=hunk_actions}
             sections[#sections+1] = hunk
         elseif mark ~= "+" and mark ~= "-" and mark ~= " " and mark ~= "\\" then
             hunk = nil

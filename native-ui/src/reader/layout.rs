@@ -38,7 +38,8 @@ pub(super) fn same_view(before: &Section, after: &Section) -> bool {
     };
     same_kind
         && before.title == after.title
-        && before.action == after.action
+        && before.facts == after.facts
+        && before.actions == after.actions
         && before.count == after.count
 }
 
@@ -244,7 +245,8 @@ mod tests {
             kind: SectionKind::Diff,
             start: 0,
             count: 4,
-            action: None,
+            facts: vec![],
+            actions: vec![],
         };
         let mut lines: [Line; 4] = Default::default();
         crate::worker::rich::diff::decorate(&blocks, &mut lines);
@@ -274,7 +276,8 @@ mod tests {
             id: "work".into(),
             title: "Build".into(),
             kind: SectionKind::Card,
-            action: None,
+            facts: vec![],
+            actions: vec![],
             start,
             count: 1,
         };

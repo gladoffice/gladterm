@@ -184,7 +184,8 @@ pub(super) fn project(request: Request, agent: &mut super::agent::Reader) -> Res
                             lang.into()
                         },
                         kind: SectionKind::Code,
-                        action: None,
+                        facts: vec![],
+                        actions: vec![],
                         start,
                         count: n,
                     });
@@ -200,7 +201,8 @@ pub(super) fn project(request: Request, agent: &mut super::agent::Reader) -> Res
                         id: format!("diff-{}", sections.len()),
                         title: "Changes".into(),
                         kind: SectionKind::Diff,
-                        action: None,
+                        facts: vec![],
+                        actions: vec![],
                         start,
                         count: n + 1,
                     });

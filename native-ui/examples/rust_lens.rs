@@ -1,8 +1,9 @@
 //! A standalone plugin. Its only direct dependency is gladterm-plugin.
 use gladterm_plugin::{
-    Block, Composer, Control, DraftAction, Field, FieldValue, Reply, Request, Screen, Section,
-    SectionAction, SectionKind, serve,
+    Block, Composer, Control, DraftAction, Fact, Field, FieldValue, Reply, Request, Screen,
+    Section, SectionAction, SectionKind, serve,
 };
+use std::collections::HashSet;
 
 fn url(line: &str) -> Option<(usize, &str)> {
     let at = line.find("https://")?;
@@ -46,13 +47,39 @@ fn link_groups(blocks: &[Block]) -> Vec<Section> {
                     fields: vec![],
                 }
             };
+            let mut actions = vec![action];
+            let mut facts = vec![];
+            if run.len() > 1 {
+                let unique = run
+                    .iter()
+                    .filter_map(|b| url(&b.text).map(|p| p.1))
+                    .collect::<HashSet<_>>()
+                    .len();
+                for (label, count) in [("Linked lines", run.len()), ("Distinct URLs", unique)] {
+                    facts.push(Fact {
+                        label: label.into(),
+                        value: count.to_string(),
+                        wide: false,
+                    });
+                }
+                if unique < run.len() {
+                    actions.push(SectionAction {
+                        button: DraftAction {
+                            id: "unique".into(),
+                            label: "Unique URLs".into(),
+                        },
+                        fields: vec![],
+                    });
+                }
+            }
             groups.push(Section {
                 id: format!("links-{}", groups.len()),
                 kind: SectionKind::Card,
                 title: "Links".into(),
                 start,
                 count: run.len(),
-                action: Some(action),
+                facts,
+                actions,
             });
         }
         start += run.len();
@@ -88,12 +115,15 @@ fn handle(request: Request) -> Result<Reply, String> {
                         format!("{label}  {link}")
                     }
                 }
-                Some("urls") => text
-                    .lines()
-                    .filter_map(url)
-                    .map(|(_, value)| value)
-                    .collect::<Vec<_>>()
-                    .join("\n"),
+                Some(id @ ("urls" | "unique")) => {
+                    let mut seen = HashSet::new();
+                    text.lines()
+                        .filter_map(url)
+                        .map(|(_, value)| value)
+                        .filter(|value| id == "urls" || seen.insert(*value))
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                }
                 Some("upper") => text.to_uppercase(),
                 Some("lower") => text.to_lowercase(),
                 None => text

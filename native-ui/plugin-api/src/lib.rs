@@ -117,6 +117,16 @@ pub enum SectionKind {
     },
 }
 
+/// A copyable summary value. The source remains in the section's blocks.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Fact {
+    pub label: String,
+    pub value: String,
+    /// Start a full-width row instead of sharing space with other facts.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub wide: bool,
+}
+
 /// Group consecutive blocks. Sections are sorted, nonempty and never overlap.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Section {
@@ -128,9 +138,12 @@ pub struct Section {
     /// Zero-based index in Screen::blocks, independent of PTY coordinates.
     pub start: usize,
     pub count: usize,
-    /// Optional local action. The host appends its result to the draft.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub action: Option<SectionAction>,
+    /// Responsive columns between the header and the source.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub facts: Vec<Fact>,
+    /// Screen plugins only. Each button can open its own form.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub actions: Vec<SectionAction>,
 }
 
 /// The application owns the editor buffer, IME, clipboard and paste confirmation.

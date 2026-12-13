@@ -199,10 +199,10 @@ impl Reader {
             .rounded_t_md()
             .when(folded && progress.is_none(), |s| s.rounded_b_md())
             .child(toggle);
+        let mut group = None;
         if !folded {
-            let button = |id: &'static str| {
+            let button = || {
                 div()
-                    .id(id)
                     .px_2()
                     .py_1()
                     .rounded_md()
@@ -232,7 +232,8 @@ impl Reader {
             if let Some(label) = view {
                 let source = source.clone();
                 bar = bar.child(
-                    button("view")
+                    button()
+                        .id("view")
                         .child(label)
                         .when(alternate, |s| s.bg(rgb(0x224650)).text_color(rgb(0x91ead2)))
                         .on_click(cx.listener(move |client, _, _, cx| {
@@ -255,44 +256,53 @@ impl Reader {
                         .join("\n"),
                 )
             };
-            let caption = match self.mode {
-                EditorMode::Local
-                    if matches!(section.kind,
-                        SectionKind::Activity { state, .. } if state != ActivityState::Attention
-                    ) =>
-                {
-                    Some("Follow up…".to_owned())
-                }
-                EditorMode::Plugin => section.action.as_ref().map(|action| {
-                    if action.fields.is_empty() {
-                        action.button.label.clone()
-                    } else {
-                        format!("{}…", action.button.label)
-                    }
-                }),
-                _ => None,
+            let custom = |i: usize, caption: String| {
+                let body = body.clone();
+                button()
+                    .id(("custom", i))
+                    .child(caption)
+                    .text_color(rgb(0xd6c6ff))
+                    .bg(rgb(0x302b49))
+                    .hover(|s| s.bg(rgb(0x443765)))
+                    .on_click(cx.listener(move |client, _, w, cx| {
+                        if let Some(text) = body(&client.reader) {
+                            client.section_action(index, i, text, w, cx);
+                        }
+                    }))
             };
             if self.form.is_none()
-                && let Some(caption) = caption
+                && self.mode == EditorMode::Local
+                && matches!(section.kind,
+                    SectionKind::Activity { state, .. } if state != ActivityState::Attention
+                )
             {
-                let body = body.clone();
-                bar = bar.child(
-                    button("custom")
-                        .child(caption)
-                        .max_w(px(144.))
-                        .truncate()
-                        .text_color(rgb(0xd6c6ff))
-                        .bg(rgb(0x302b49))
-                        .hover(|s| s.bg(rgb(0x443765)))
-                        .on_click(cx.listener(move |client, _, w, cx| {
-                            if let Some(text) = body(&client.reader) {
-                                client.section_action(index, text, w, cx);
-                            }
-                        })),
-                );
+                bar = bar.child(custom(0, "Follow up…".into()));
+            }
+            if self.form.is_none() && self.mode == EditorMode::Plugin {
+                let mut buttons = section.actions.iter().enumerate().map(|(i, action)| {
+                    let mut caption = action.button.label.clone();
+                    if !action.fields.is_empty() {
+                        caption.push('…');
+                    }
+                    custom(i, caption)
+                });
+                if buttons.len() > 1 {
+                    group = Some(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .gap_2()
+                            .px_3()
+                            .py_2()
+                            .bg(rgb(0x151f2c))
+                            .children(buttons),
+                    );
+                } else if let Some(action) = buttons.next() {
+                    bar = bar.child(action.max_w(px(144.)).truncate());
+                }
             }
             let copy = body.clone();
-            bar = bar.child(button("copy").child("Copy").on_click(cx.listener(
+            bar = bar.child(button().id("copy").child("Copy").on_click(cx.listener(
                 move |client, _, _, cx| {
                     if let Some(text) = copy(&client.reader) {
                         cx.write_to_clipboard(ClipboardItem::new_string(text));
@@ -304,7 +314,7 @@ impl Reader {
                 },
             )));
             if self.mode != EditorMode::Hidden && self.form.is_none() {
-                bar = bar.child(button("quote").child("Quote").on_click(cx.listener(
+                bar = bar.child(button().id("quote").child("Quote").on_click(cx.listener(
                     move |client, _, w, cx| {
                         if let Some(text) = body(&client.reader) {
                             let message = match client.reader.insert_quote(&text, w, cx) {
@@ -318,6 +328,7 @@ impl Reader {
             }
         }
         div()
+            .id(("card", index))
             .pt_2()
             .child(bar)
             .when_some(progress, |row, n| {
@@ -329,7 +340,75 @@ impl Reader {
                         .child(div().h_full().w(relative(f32::from(n) / 100.)).bg(rgb(ink))),
                 )
             })
+            .when(!folded && !section.facts.is_empty(), |row| {
+                row.child(self.facts(index, cx))
+            })
+            .children(group)
             .into_any()
+    }
+
+    fn facts(&self, index: usize, cx: &Context<Client>) -> Div {
+        let cells = self.layout.sections[index]
+            .facts
+            .iter()
+            .enumerate()
+            .map(|(i, fact)| {
+                let source = self.layout.clone();
+                div()
+                    .id(("fact", i))
+                    .when(fact.wide, |cell| cell.w_full().flex_none())
+                    .when(!fact.wide, |cell| cell.flex_1().min_w(px(184.)))
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .rounded_md()
+                    .px_3()
+                    .py_2()
+                    .bg(rgb(0x1b2a3c))
+                    .hover(|s| s.bg(rgb(0x263c54)))
+                    .cursor_pointer()
+                    .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                    .on_click(cx.listener(move |client, _, _, cx| {
+                        if Rc::ptr_eq(&source, &client.reader.layout) {
+                            let value = &source.sections[index].facts[i].value;
+                            cx.write_to_clipboard(ClipboardItem::new_string(value.clone()));
+                            client.status("Copied field value.", cx);
+                        }
+                    }))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .text_size(px(12.))
+                            .text_color(rgb(0x9eb3ce))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .child(fact.label.clone()),
+                            )
+                            .child(div().text_color(rgb(0x82baff)).child("Copy")),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(15.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(0xe4efff))
+                            .whitespace_normal()
+                            .child(fact.value.clone()),
+                    )
+            });
+        div()
+            .flex()
+            .flex_wrap()
+            .gap_2()
+            .px_3()
+            .pt_2()
+            .pb_1()
+            .bg(rgb(0x151f2c))
+            .children(cells)
     }
 
     pub(super) fn section_line(

@@ -130,7 +130,7 @@ impl Client {
                         *writable = !doc.readonly;
                         // Event data can describe a task, never an editor action.
                         for section in &mut doc.sections {
-                            section.action = None;
+                            section.actions.clear();
                         }
                         this.reader.document(doc.blocks, doc.sections, lines);
                         if initial {

@@ -117,7 +117,8 @@ fn fenced_card_syntax_crosses_lines_but_never_message_boundaries() {
         kind: SectionKind::Card,
         start,
         count,
-        action: None,
+        facts: vec![],
+        actions: vec![],
     };
     let mut doc = Screen {
         blocks: ["```rust", "/* start", "中 **literal** */", "```"]
@@ -222,7 +223,8 @@ fn same_card_repaints_when_grammar_or_a_preceding_line_changes() {
             title: "rust".into(),
             start: 0,
             count: 3,
-            action: None,
+            facts: vec![],
+            actions: vec![],
         }],
         ..Default::default()
     };

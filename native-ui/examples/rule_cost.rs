@@ -46,7 +46,7 @@ fn memory(before: i64) {
     );
 }
 
-// Compare adjacent ABBA samples inside one VM so that frequency changes
+// Compare adjacent ABCCBA samples inside one VM so that frequency changes
 // between separate benchmark processes don't dominate the difference.
 fn card_cost(lines: &[String], expected: &[Block]) {
     let script = tempfile::Builder::new().suffix(".lua").tempfile().unwrap();
@@ -56,29 +56,39 @@ fn card_cost(lines: &[String], expected: &[Block]) {
 local base, step = handle, 0
 function handle(e)
     local result = base(e)
-    if step == 1 or step == 2 then
+    if step > 0 and step < 5 then
         local groups = {}
         for start = 0, #result.blocks - 4, 4 do
             groups[#groups + 1] = {
                 id = "part-" .. start, kind = "code", title = "Source",
                 start = start, count = 4,
-                action = {id = "review", label = "Review"}
+                actions = {{id = "review", label = "Review"}}
             }
+            if step == 2 or step == 3 then
+                local card = groups[#groups]
+                card.facts = {{label="Lines", value="4"}, {label="Source", value="Shell"},
+                              {label="Offset", value=tostring(start)}}
+                card.actions[2] = {id="explain",label="Explain"}
+                card.actions[3] = {id="ask",label="Ask",fields={
+                    {id="notes",label="Notes",kind="text"}
+                }}
+            end
         end
         result.sections = groups
     end
-    step = (step + 1) % 4
+    step = (step + 1) % 6
     return result
 end
 "#
     );
     fs::write(script.path(), lua).unwrap();
     let (worker, rx) = Worker::start(script.path().to_str().unwrap(), vec![]).unwrap();
-    let mut samples = [vec![], vec![]];
+    let mut samples = [vec![], vec![], vec![]];
     let mut delta = vec![];
+    let mut extra = vec![];
     for round in 0..525 {
-        let mut pair = [0i128; 2];
-        for variant in [0, 1, 1, 0] {
+        let mut pair = [0i128; 3];
+        for variant in [0, 1, 2, 2, 1, 0] {
             let start = Instant::now();
             worker.screen(lines.to_vec()).unwrap();
             let Reply::Screen(doc) = rx.recv_blocking().unwrap().unwrap().reply else {
@@ -86,7 +96,11 @@ end
             };
             let elapsed = start.elapsed().as_nanos();
             assert_eq!(doc.blocks, expected);
-            assert_eq!(doc.sections.len(), 10 * variant);
+            assert_eq!(doc.sections.len(), if variant == 0 { 0 } else { 10 });
+            for card in &doc.sections {
+                assert_eq!(card.actions.len(), if variant == 1 { 1 } else { 3 });
+                assert_eq!(card.facts.len(), if variant == 1 { 0 } else { 3 });
+            }
             if round >= 25 {
                 samples[variant].push(elapsed);
                 pair[variant] += elapsed as i128;
@@ -94,14 +108,18 @@ end
         }
         if round >= 25 {
             delta.push((pair[1] - pair[0]) / 2);
+            extra.push((pair[2] - pair[1]) / 2);
         }
     }
     delta.sort_unstable();
+    extra.sort_unstable();
     println!(
-        "plain {} us, 10 cards {} us, paired median delta {:+.1} us",
+        "p50/p95 plain {} us, 10 cards {} us, 10 with facts + actions {} us, paired median deltas {:+.1} us and {:+.1} us",
         summary(&mut samples[0]),
         summary(&mut samples[1]),
-        delta[delta.len() / 2] as f64 / 1000.
+        summary(&mut samples[2]),
+        delta[delta.len() / 2] as f64 / 1000.,
+        extra[extra.len() / 2] as f64 / 1000.
     );
 }
 

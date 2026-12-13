@@ -48,7 +48,7 @@ ln -s /usr/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0 native-ui/target/lib/libxk
 
 **本地事件**　给 `open` 或 `attach` 加 `--events FILE`，F6 打开事件流。可用 `--rich` 直接打开。点 Draft 或按 Ctrl+Shift+E 展开本地输入区，点 Quote 引用当时的正文。卡片更新不覆盖草稿。Ctrl+Shift+P 在 Session events 和 Rust Lens 间切换。前者跟随本机追加的 JSONL，后者读取终端网格。第三方插件只有通过 `--events FILE --plugin FILE` 显式配对才会收到记录。符合条件的 Codex 可在原屏复核粘贴，其他来源可复制。发送和权限操作留在原屏。[事件来源和实测范围](../docs/agents.md) · [Lua 样例](../docs/worker.md#用-lua-接自己的事件文件)。
 
-**插件表单**　可编辑的屏幕插件可以给卡片按钮加单选、开关和多行文本框。点带省略号的按钮填写，Enter 换行，Add to draft 交给插件生成草稿。Esc 取消。切换标签、离开 Reader 或 F5 重载会丢弃未提交字段。[Git 审查和链接格式示例](../docs/worker.md#给卡片操作加表单)
+**插件卡片**　用 [facts 和 actions](../docs/worker.md#排列信息字段和按钮) 添加自动分栏的摘要、整行信息和按钮组。点击字段复制值。屏幕插件的每个按钮都可以有自己的表单。点带省略号的按钮填写，Enter 换行，Add to draft 交给插件生成草稿。Esc 取消。切换标签、离开 Reader 或 F5 重载会丢弃未提交字段。[Git 审查和链接格式示例](../docs/worker.md#给卡片操作加表单)
 
 **任务卡片**　两张以上的任务卡会显示统计栏。点 Collapse finished 批量折叠已结束的任务，Expand finished 展开。进度更新保留选区，正文或状态变化后重新展开对应卡片。[插件用法](../docs/worker.md#任务卡片) · [各工具事件的含义](../docs/agents.md#工具调用卡片)
 

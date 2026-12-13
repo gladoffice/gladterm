@@ -265,16 +265,45 @@ return {
 - [Rust 接口](../native-ui/plugin-api/src/lib.rs) 对应 `SectionKind::Activity { state: ActivityState::Running, progress: Some(80) }`。JSON 中 `kind`、`state` 和 `progress` 与 `start` 同级。Copy 和 Quote 使用 `blocks` 正文。事件视图里的 [Follow up…](#自定义追问) 会额外引用标题，状态和进度只有写入正文才会被引用。
 - [Bash 示例](../plugins/status.adapter.lua) 使用真实退出码。[tasks.lua](../plugins/tasks.lua) 用任务名称作键，同名任务共享一张卡。需要区分同名调用时改用事件源提供的稳定编号。[工具卡片](agents.md#工具调用卡片)也使用相同接口。
 
+## 排列信息字段和按钮
+
+在 [Git 审查示例](#给卡片操作加表单)中，变更段标题下方会显示修改前后的行号范围和净增行数。Git 在 `@@` 后面提供函数名等上下文时，它会单独占一行。点任一字段复制值。点 **Test plan** 直接追加测试问题，**Review…** 和 **Explain…** 分别打开审查和解释表单。
+
+[![实际 Git Diff 上方的三列摘要、整行函数名和三个操作](images/native-card-layout.png)](images/native-card-layout.png)
+
+下面是一个 `sections` 元素。`facts` 里的字段按声明顺序平分一行，空间不够时自动换行。`wide = true` 独占一行。字段会随标题折叠。它们只参与阅读视图的排版，点 **Copy**、**Quote** 或提交表单取的仍是卡片原文。需要交给插件处理的文字请放进正文。
+
+```lua
+{
+    id = "build", kind = "card", title = "Build", start = 0, count = 2,
+    facts = {
+        {label = "目标", value = "Linux"},
+        {label = "耗时", value = "12 s"},
+        {label = "输出", value = "target/release/example", wide = true}
+    },
+    actions = {
+        {id = "diagnose", label = "排查"},
+        {id = "summarize", label = "摘要"}
+    }
+}
+```
+
+每组最多 6 个字段，标签互不重复，最长 24 个码点。值是最多 160 个码点的非空单行文字。每张卡片最多 3 个操作。单个操作位于标题栏，多个操作在正文上方单独排成一组。折叠、切换视图和重载时无需保存字段，下一份投影决定当前内容。只读窗口可以复制字段值。事件插件可以声明字段，操作由客户端提供[本地追问](#自定义追问)。
+
+Rust 用 `Section.facts: Vec<Fact>` 和 `Section.actions: Vec<SectionAction>`。在 [Rust Lens](../native-ui/examples/rust_lens.rs) 中，连续多行链接会显示行数和不同网址数。出现重复链接时点 **Unique URLs**，按首次出现顺序追加去重后的网址。示例每行只识别第一个 HTTPS 网址。
+
+**更新自己的插件**　把卡片里的 `action = {id = "ask", label = "Ask"}` 改为 `actions = {{id = "ask", label = "Ask"}}`。Rust 插件改用 `actions: vec![action]`，没有摘要时填 `facts: vec![]` 并重新编译。已安装的插件需要更新安装副本，按 F5 重载。点击时收到的 `event.action` 仍是单个操作 ID。
+
 ## 给一张卡片添加操作
 
 点 [commands.lua 的 Explain code 或 Review diff](images/native-split.png)，将这段代码或 Diff 组成一条待编辑的问题。这个示例只准备文字，不会启动模型。在独立 Rust 示例里，连续两段以上的 HTTPS 链接会合成一张卡片。点 Extract URLs 可把每行第一个网址提到草稿末尾。
 
-屏幕插件的每个分组可以指定一个 `action`。没有表单时，点击按钮会直接调用插件的文本变换接口。此时 `event.text` 只有卡片正文，段落之间用换行分隔。即使草稿为空也可以点击。用户已有的草稿不会随这次请求发给插件。以下两段分别放在 Lua 的分组声明和 `handle` 的开头。
+屏幕插件在每个分组的 `actions` 列表中声明操作。没有表单时，点击按钮会直接调用插件的文本变换接口。此时 `event.text` 只有卡片正文，段落之间用换行分隔。即使草稿为空也可以点击。用户已有的草稿不会随这次请求发给插件。以下两段分别放在 Lua 的分组声明和 `handle` 的开头。
 
 ```lua
 -- 一个 sections 元素
 { id = "source", kind = "code", title = "Lua", start = 0, count = 2,
-  action = { id = "explain_code", label = "准备提问" } }
+  actions = {{ id = "explain_code", label = "准备提问" }} }
 ```
 
 ```lua
@@ -301,7 +330,7 @@ end
 git --no-pager diff --no-index <(printf 'start\n2\nend\n') <(printf 'start\n5\nend\n')
 ```
 
-1. 按 **F6**，在草稿里先写一句背景说明。点变更段标题旁的 **Review…**。
+1. 按 **F6**，在草稿里先写一句背景说明。点行号摘要下方的 **Review…**。
 2. 选择 Performance，点 Suggest tests 旁的开关，填写备注。Enter 只换行。窗口宽度达到 1040 逻辑像素时，表单会移到右侧。
 3. 点 **Add to draft**。原草稿后会追加问题和变更段全文，包括 Changes only 隐藏的上下文。此操作不调用模型、不粘贴、不发送回车。示例按可见的 `@@ -` 标记和行前缀分组，不能用于恢复完整补丁。
 4. 点 **Cancel** 或按 **Esc** 放弃填写。F5 重载、切换标签、关闭或离开 Reader 都会清除临时字段。想保留备注请先复制。原有本地草稿独立保存。
@@ -310,14 +339,14 @@ git --no-pager diff --no-index <(printf 'start\n2\nend\n') <(printf 'start\n5\ne
 
 **插件能看到什么**　打开表单、选项变化和文字编辑都由客户端处理。屏幕插件仍会接收可见终端输出。只有点 Add to draft 时，这次请求才会包含字段值和对应卡片的全部正文。已有草稿不会随表单交给插件。独立可执行程序仍有当前用户权限，请只运行可信插件。只读窗口和不可编辑的终端状态没有屏幕插件表单。事件卡片使用[本地追问](#自定义追问)，字段值不交给事件插件。
 
-**内容变化时**　同一张卡片在视口中移动不会丢掉备注。提交时若卡片消失、正文、标题或操作发生改变，窗口会提示复制备注并重新打开。已提交后取消无法撤回发给插件的数据。若返回时已取消，或终端帧、主草稿、表单值已变化，旧结果不会写入草稿。
+**内容变化时**　同一张卡片在视口中移动不会丢掉备注。提交时若卡片消失，或正文、标题、摘要、操作列表发生改变，窗口会提示复制备注并重新打开。已提交后取消无法撤回发给插件的数据。若返回时已取消，或终端帧、主草稿、表单值已变化，旧结果不会写入草稿。
 
 ### 声明字段
 
-给 `sections` 中的 `action` 增加 `fields`。数组顺序就是显示顺序。每个表单最多六个字段。字段 ID 遵循分组的 ID 规则，标签最多 24 个码点，同一表单内 ID 和标签各自唯一。
+给分组 `actions` 中的按钮增加 `fields`。数组顺序就是显示顺序。每个表单最多六个字段。字段 ID 遵循分组的 ID 规则，标签最多 24 个码点，同一表单内 ID 和标签各自唯一。
 
 ```lua
-action = {
+actions = {{
     id = "hunk", label = "Review",
     fields = {
         {id = "focus", label = "Review focus", kind = "choice",
@@ -326,7 +355,7 @@ action = {
         {id = "notes", label = "Additional context", kind = "text",
          placeholder = "Optional constraints or questions"},
     }
-}
+}}
 ```
 
 | kind | 初始值和限制 | 提交的值 |
@@ -427,7 +456,7 @@ gladterm-plugin = { path = "/path/to/gladterm/native-ui/plugin-api" }
 
 段落样式可选 `body markdown title label code accent added removed`。可选的 `links` 表示为该文本区间插入 Copy 按钮，不会导航。每对为按 Unicode 码点计的左闭右开区间，必须递增且不重叠。它指向插件返回的原始段落，Markdown 排版时由宿主换算到可见文字，无法反算 PTY 坐标。不要把它当 UTF-8 字节、UTF-16 单元或终端列。URL 识别属于默认插件，可能只复制到视口边界，未使用 OSC 8 隐含地址。
 
-每次最多 200 段、65,536 码点、64 个行内 Copy 按钮和 3 个草稿操作。每个分组还可以有一个卡片操作。[GPUI Worker](../native-ui/src/worker.rs) 校验结果后才叠加规则。远程终端的屏幕文本同样是外部输入。不要根据文字匹配自动授权、发送命令或者执行外部代码。需要独立的工具调用状态和编辑器状态时，参见[应用适配的已验证范围](agents.md)。
+每次最多 200 段、65,536 码点（含信息字段的标签和值）、64 个行内 Copy 按钮和 3 个草稿操作。每个分组还可声明 3 个卡片操作。[GPUI Worker](../native-ui/src/worker.rs) 校验结果后才叠加规则。远程终端的屏幕文本同样是外部输入。不要根据文字匹配自动授权、发送命令或者执行外部代码。需要独立的工具调用状态和编辑器状态时，参见[应用适配的已验证范围](agents.md)。
 
 ## Lua 运行边界
 
@@ -488,7 +517,15 @@ done
 taskset -c 4,6 native-ui/target/release/examples/rule_cost --cards urls
 ```
 
-[rule_cost](../native-ui/examples/rule_cost.rs) 复用 lens.lua，按普通、分组、分组、普通为一轮，每次都核对正文与链接完全相同。分组时每四段生成一张代码卡片和一个操作。预热 25 轮后记录 500 轮，每种情况 1000 个样本。当前 Linux 机器实测普通路径 p50 / p95 为 678 / 1013 µs，增加分组后为 890 / 1218 µs。逐轮计算两次分组均值减去两次普通均值，500 个差值的中位数为 **+166 µs**。
+[rule_cost](../native-ui/examples/rule_cost.rs) 复用 lens.lua，在同一个 Lua 实例中依次执行 A、B、C、C、B、A，每次核对正文、链接、卡片、字段和按钮数量。预热 25 轮后记录 500 轮，每种情况 1000 个样本。每轮对同类两次耗时取平均，最后一列给出相邻方案的 500 个配对差值的中位数。
+
+| 同一批 40 行、5 个链接 | p50（µs） | p95（µs） | 相对上一行的配对中位增量（µs） |
+|---|---:|---:|---:|
+| A 普通段落 | 106.5 | 167.4 | — |
+| B 每 4 段一张卡，每卡 1 个操作 | 130.2 | 218.3 | +28.8 |
+| C 每卡 3 个信息字段、3 个操作，其中 1 个有文本框 | 215.1 | 369.5 | +80.8 |
+
+数值来自本次 Linux 发布构建，绑核 4 和 6，未锁频。此前四轮交替版本的普通路径 p50 为 678 µs，分组后为 890 µs，配对中位增量为 166 µs。两次运行的基线差异很大，只比较同一次运行内的方案。
 
 测量含输入复制、排队、Lua 构造、转换和校验，到主线程收到投影为止。未点击按钮，也未测 PTY、GPUI 布局、字形整形、绘制和键入延迟。这个结果只描述该负载，不应据此推断高帧率重绘或多窗口的成本。
 

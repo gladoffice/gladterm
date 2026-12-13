@@ -6,7 +6,7 @@ use gpui::{App, Context, Div, Entity, FontWeight, MouseButton, Window, div, prel
 use std::collections::BTreeMap;
 
 enum Destination {
-    Plugin,
+    Plugin(usize),
     FollowUp {
         questions: Vec<Template>,
         fields: Vec<Field>,
@@ -59,7 +59,7 @@ impl Destination {
 
     fn fields<'a>(&'a self, section: &'a Section) -> &'a [Field] {
         match self {
-            Self::Plugin => &section.action.as_ref().unwrap().fields,
+            Self::Plugin(i) => &section.actions[*i].fields,
             Self::FollowUp { fields, .. } => fields,
         }
     }
@@ -170,9 +170,9 @@ impl Form {
 
     pub(super) fn panel(&self, side: bool, window: &Window, cx: &Context<Client>) -> Div {
         let (badge, label, notice) = match &self.destination {
-            Destination::Plugin => (
+            Destination::Plugin(i) => (
                 "PLUGIN FORM",
-                self.section.action.as_ref().unwrap().button.label.as_str(),
+                self.section.actions[*i].button.label.as_str(),
                 "Shares this card and fields with the plugin",
             ),
             Destination::FollowUp { .. } => (
@@ -366,6 +366,7 @@ impl Client {
     pub(super) fn section_action(
         &mut self,
         index: usize,
+        button: usize,
         body: String,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -382,7 +383,7 @@ impl Client {
             if let Err(message) = self.editor(cx) {
                 return self.status(message, cx);
             }
-            let action = self.reader.layout.sections[index].action.as_ref().unwrap();
+            let action = &self.reader.layout.sections[index].actions[button];
             if action.fields.is_empty() {
                 return self.send_section(
                     action.button.id.clone(),
@@ -392,7 +393,7 @@ impl Client {
                     cx,
                 );
             }
-            Destination::Plugin
+            Destination::Plugin(button)
         };
         let section = &self.reader.layout.sections[index];
         let form = Form::new(section, body, destination, cx);
@@ -435,8 +436,8 @@ impl Client {
             Err(e) => return self.status(e, cx),
         };
         match &form.destination {
-            Destination::Plugin => self.send_section(
-                form.section.action.as_ref().unwrap().button.id.clone(),
+            Destination::Plugin(i) => self.send_section(
+                form.section.actions[*i].button.id.clone(),
                 form.body.clone(),
                 fields,
                 window,

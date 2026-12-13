@@ -2,7 +2,7 @@
 //! For trusted scripts only. Hooks cannot interrupt a running C function.
 use super::{Block, DraftAction, MAX_ACTIONS, Reply, Request, Screen};
 use gladterm_plugin::{
-    ActivityState, Composer, Control, Field, Section, SectionAction, SectionKind,
+    ActivityState, Composer, Control, Fact, Field, Section, SectionAction, SectionKind,
 };
 use mlua::{Error, LuaSerdeExt, Result, Table, Value};
 use serde::{Deserialize, de::value::StrDeserializer};
@@ -272,31 +272,47 @@ fn screen(reply: Table) -> Result<Reply> {
                     ));
                 }
             };
+            let mut facts = vec![];
+            if let Some(items) = group.raw_get::<Option<Table>>("facts")? {
+                if items.raw_len() > super::MAX_FACTS {
+                    return Err(Error::runtime("Use at most six facts on a card"));
+                }
+                for n in 1..=items.raw_len() {
+                    let item: Table = items.raw_get(n)?;
+                    facts.push(Fact {
+                        label: field(&item, "label", 96)?,
+                        value: field(&item, "value", 640)?,
+                        wide: flag(&item, "wide")?,
+                    });
+                }
+            }
+            let mut buttons = vec![];
+            if let Some(items) = group.raw_get::<Option<Table>>("actions")? {
+                if items.raw_len() > MAX_ACTIONS {
+                    return Err(Error::runtime("Use at most three actions on a card"));
+                }
+                for n in 1..=items.raw_len() {
+                    buttons.push(section_action(items.raw_get(n)?)?);
+                }
+            }
             sections.push(Section {
                 id: field(&group, "id", 32)?,
                 title: field(&group, "title", 480)?,
                 kind,
                 start: group.raw_get("start")?,
                 count: group.raw_get("count")?,
-                action: group
-                    .raw_get::<Option<Table>>("action")?
-                    .map(section_action)
-                    .transpose()?,
+                facts,
+                actions: buttons,
             });
         }
     }
     let composer = if let Some(editor) = reply.raw_get::<Option<Table>>("composer")? {
-        let flag = |key| match editor.raw_get::<Value>(key)? {
-            Value::Nil => Ok(false),
-            Value::Boolean(value) => Ok(value),
-            _ => Err(Error::runtime(format!("Expected true or false for {key}"))),
-        };
         Some(Composer {
             label: field(&editor, "label", 128)?,
             placeholder: field(&editor, "placeholder", 480)?,
             rows: editor.raw_get("rows")?,
-            monospace: flag("monospace")?,
-            side: flag("side")?,
+            monospace: flag(&editor, "monospace")?,
+            side: flag(&editor, "side")?,
         })
     } else {
         None
@@ -308,6 +324,14 @@ fn screen(reply: Table) -> Result<Reply> {
         sections,
         composer,
     }))
+}
+
+fn flag(item: &Table, key: &str) -> Result<bool> {
+    match item.raw_get::<Value>(key)? {
+        Value::Nil => Ok(false),
+        Value::Boolean(value) => Ok(value),
+        _ => Err(Error::runtime(format!("Expected true or false for {key}"))),
+    }
 }
 
 fn section_action(button: Table) -> Result<SectionAction> {
@@ -335,11 +359,7 @@ fn section_action(button: Table) -> Result<SectionAction> {
                     Control::Choice { options }
                 }
                 "toggle" => Control::Toggle {
-                    checked: match item.raw_get::<Value>("checked")? {
-                        Value::Nil => false,
-                        Value::Boolean(value) => value,
-                        _ => return Err(Error::runtime("Set checked to true or false")),
-                    },
+                    checked: flag(&item, "checked")?,
                 },
                 "text" => Control::Text {
                     placeholder: if item.raw_get::<Value>("placeholder")?.is_nil() {

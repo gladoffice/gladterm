@@ -375,7 +375,8 @@ impl Reader {
                         kind: SectionKind::Card,
                         start,
                         count: screen.blocks.len() - start,
-                        action: None,
+                        facts: vec![],
+                        actions: vec![],
                     });
                 }
                 Entry::Tool { name, phase, .. } => {
@@ -413,7 +414,8 @@ impl Reader {
                         },
                         start: screen.blocks.len(),
                         count: 1,
-                        action: None,
+                        facts: vec![],
+                        actions: vec![],
                     });
                     screen
                         .blocks
@@ -481,7 +483,7 @@ mod tests {
             json!({"event":"tool","phase":phase,"name":"Read","session_id":"one","input":"private"}));
         let screen = Reader::default().update(events.into()).unwrap();
         assert_eq!(screen.sections.len(), 4);
-        assert!(screen.readonly && screen.sections.iter().all(|s| s.action.is_none()));
+        assert!(screen.readonly && screen.sections.iter().all(|s| s.actions.is_empty()));
         assert_eq!(screen.sections[2].kind, activity(ActivityState::Failed));
         assert_eq!(screen.sections[3].kind, activity(ActivityState::Attention));
         assert_eq!(screen.blocks[1].text, "Check permissions in Terminal");

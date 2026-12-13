@@ -173,12 +173,12 @@ class Flow(Desktop):
             before = self.frame()
             x("key", "F6")
             wait("Reader editor", editable)
-            # Locate the first Copy by its painted background, then verify the
-            # actual clipboard text, not just the presence of the control.
+            # Scan the document for the first inline Copy. Card summaries
+            # take up space above the link and have their own Copy controls.
             shot = screen()
             pos = next(
                 (x, y)
-                for y in range(120, 260)
+                for y in range(52, 645)
                 for x in range(100, 900)
                 if shot.getpixel((x, y)) == (33, 55, 83)
             )

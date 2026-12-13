@@ -33,6 +33,8 @@ enum Request {
     Spawn {
         instance: Option<String>,
         argv: Vec<String>,
+        cwd: Option<PathBuf>,
+        cwd_from: Option<u64>,
         cols: u16,
         rows: u16,
         events: Option<String>,
@@ -157,6 +159,8 @@ impl Server {
             Request::Spawn {
                 instance,
                 mut argv,
+                cwd,
+                cwd_from,
                 cols,
                 rows,
                 events,
@@ -166,6 +170,13 @@ impl Server {
                 if self.stopping.get() {
                     return Err(io::Error::other("GladTerm is stopping. Try opening again."));
                 }
+                // New tabs inherit the launch directory on this host. Never
+                // take a path from terminal output or inspect a foreground PID.
+                let cwd = match (cwd, cwd_from) {
+                    (None, Some(id)) => self.session(id)?.cwd.clone(),
+                    (dir, None) => dir,
+                    _ => return Err(io::Error::other("Choose either cwd or cwd_from.")),
+                };
                 if argv.is_empty() {
                     let shell = std::env::var("SHELL").ok().filter(|s| !s.is_empty());
                     argv.push(shell.unwrap_or_else(|| "/bin/sh".into()));
@@ -173,6 +184,7 @@ impl Server {
                 let s = Session::start(
                     Size(cols, rows),
                     argv,
+                    cwd,
                     self.engine,
                     events.map(|reader| (self.directory.as_path(), reader)),
                 )?;

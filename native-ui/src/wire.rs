@@ -333,12 +333,14 @@ impl Session {
         path: &str,
         (cols, rows): (usize, usize),
         instance: Option<&str>,
+        parent: Option<u64>,
     ) -> io::Result<Session> {
         let mut control = Connection::open(path).await?;
         let response: Value = serde_json::from_slice(
             &control
                 .call(&json!({
-                    "op":"spawn", "instance":instance, "argv":[], "cols":cols, "rows":rows
+                    "op":"spawn", "instance":instance, "argv":[], "cols":cols, "rows":rows,
+                    "cwd_from":parent
                 }))
                 .await?,
         )?;

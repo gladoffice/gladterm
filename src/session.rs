@@ -9,7 +9,7 @@ use std::{
     fs::File,
     io::{self, Read, Write},
     os::unix::fs::{OpenOptionsExt, PermissionsExt},
-    path::Path,
+    path::{Path, PathBuf},
     rc::{Rc, Weak},
     time::{Duration, Instant},
 };
@@ -24,9 +24,16 @@ use tokio::{
 fn open(
     size: Size,
     argv: &[String],
+    cwd: Option<&Path>,
     events: Option<&Events>,
 ) -> io::Result<(AsyncFd<File>, Child)> {
     let mut cmd = crate::startup::command(argv)?;
+    if let Some(dir) = cwd {
+        if !dir.is_absolute() {
+            return Err(io::Error::other("Use an absolute start directory."));
+        }
+        cmd.current_dir(dir).env("PWD", dir);
+    }
     if let Some(events) = events {
         cmd.env("GLADTERM_EVENT_DIR", events.dir.path());
     }
@@ -54,7 +61,7 @@ fn open(
         let program = cmd.as_std().get_program();
         io::Error::new(
             e.kind(),
-            format!("Cannot start {program:?}. Check the path and permissions. {e}"),
+            format!("Cannot start {program:?}. Check the program, working directory and permissions. {e}"),
         )
     })?;
     Ok((master, child))
@@ -82,6 +89,7 @@ pub struct Events {
 
 pub struct Session {
     pub pid: u32,
+    pub cwd: Option<PathBuf>,
     pub events: Option<Events>,
     controller: RefCell<Weak<()>>,
     master: Weak<AsyncFd<File>>,
@@ -101,6 +109,7 @@ impl Session {
     pub fn start(
         size: Size,
         argv: Vec<String>,
+        cwd: Option<PathBuf>,
         engine: Engine,
         feed: Option<(&Path, String)>,
     ) -> io::Result<Rc<Self>> {
@@ -122,10 +131,11 @@ impl Session {
         } else {
             None
         };
-        let (pty, mut child) = open(size, &argv, events.as_ref())?;
+        let (pty, mut child) = open(size, &argv, cwd.as_deref(), events.as_ref())?;
         let pty = Rc::new(pty);
         let s = Rc::new(Self {
             pid: child.id().unwrap(),
+            cwd,
             events,
             controller: RefCell::default(),
             master: Rc::downgrade(&pty),

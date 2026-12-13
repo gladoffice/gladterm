@@ -83,7 +83,7 @@ cargo build --release --locked
 
 构建完后运行 `scripts/install.sh`。从应用菜单点 **GladTerm** 新建 Shell，或右键选 **Sessions** 接回会话。命令行运行 `~/.local/bin/gladterm` 也能打开列表。已将 `~/.local/bin` 加到 PATH 时可直接输入 `gladterm`。安装脚本不要求 root，不修改 PATH 或 Shell 配置。
 
-首次打开列表或用 `open`、`codex`、`claude`、`run` 创建本地会话时，启动器按需启动后台。关闭窗口后仍可接回。后台继承首次启动时的环境和目录。使用 `--socket` 始终需要明确指定的服务或 SSH 隧道，连接失败时不会改用本机后台。`attach`、`list`、`close` 和插件管理也不会启动服务。
+首次打开列表或用 `open`、`codex`、`claude`、`run` 创建本地会话时，启动器按需启动后台。关闭窗口后仍可接回。后台继承首次启动时的环境。本机 `gladterm open` 从调用它的目录启动，可用 `gladterm open --cd ~/项目` 指定。新标签沿用当前标签的起始目录，之后在 Shell 里执行的 cd 不影响它。使用 `--socket` 始终需要明确指定的服务或 SSH 隧道，连接失败时不会改用本机后台。`attach`、`list`、`close` 和插件管理也不会启动服务。
 
 更新时重新构建、再运行安装脚本。已打开的窗口和后台继续使用各自的旧版本。需要切换后台版本时，先用 `gladterm list` 检查会话，完成工作后对每个不再需要的会话运行 `gladterm close ID`，再执行 `gladterm stop`。只要还有会话，包括已退出程序的最后一屏，后台都会拒绝停止。下次启动自动使用新版本。
 
@@ -110,7 +110,7 @@ cargo build --release --locked --features ghostty
 1. 在新窗口输入 `cat tests/guide.txt` 并回车，按 F6。点链接后的 Copy，选中一段文字后点 Quote selection。按钮参与排版，复制文本时不带按钮标签。
 2. 在 Local draft 中试用 `/upper hello`，点 Transform。变换结果只写回本地草稿。点 Review paste 先查看原屏。**只在确认前台正在编辑文本时点 Paste once**。不会附加回车。在 Bash 用 Ctrl+C 放弃这段测试输入。
 3. F6 停用阅读插件，F5 在 Reader 内重新加载。原屏用 Ctrl+Shift+C/V 复制粘贴，Shift+PageUp/PageDown 查看历史。F6 为宿主保留，Shift+F6 在原屏向应用发送 F6。备用屏和捕获鼠标的程序回到网格。插件异常时按页脚提示恢复键入。X11 外部输入法下，网格粘贴也需要点 Paste once。[输入法实测与限制](research/ime/native.md)。
-4. 关闭窗口，执行 `./gladterm`，选中原会话并按 Enter。命令继承 **服务进程** 的目录和环境。GPUI 网格随窗口缩放。GTK 是单会话对照客户端，使用固定的初始网格。可另装 python3-gi、python3-gi-cairo 和 gir1.2-gtk-3.0 后用 `--ui gtk` 运行。
+4. 关闭窗口，执行 `./gladterm`，选中原会话并按 Enter。命令继承服务进程的环境。GPUI 网格随窗口缩放。GTK 是单会话对照客户端，使用固定的初始网格。可另装 python3-gi、python3-gi-cairo 和 gir1.2-gtk-3.0 后用 `--ui gtk` 运行。
 
 ```sh
 ./gladterm attach 1

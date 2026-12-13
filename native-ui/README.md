@@ -26,6 +26,8 @@ ln -s /usr/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0 native-ui/target/lib/libxk
 
 运行 **`./gladterm`** 打开会话列表，或用 **`./gladterm open`** 直接新建 Shell。默认本机服务会按需启动。按回车接回选中的会话，点 New shell 或按 Ctrl+Shift+T 创建新会话。初始列表优先选中空闲且仍在运行的会话。直接关掉列表不会接管任何会话。指定服务器可用 `./gladterm --socket 路径`，连接失败时请先启动对应的服务或恢复隧道，再点 Retry list。
 
+**项目目录**　在项目里执行 `./gladterm open`，或用 `./gladterm open --cd ~/项目`。从普通会话按 Ctrl+Shift+T，新标签沿用这次启动指定的目录，即使已经在 Shell 中执行过 cd。目录由后台保存，不解析提示符。全局启动脚本仍可改写工作目录。从没有选中标签的会话列表新建 Shell，或从使用专用启动器的标签新建 Shell，使用后台默认目录。指定 `--socket` 后，普通 open 默认也使用后台目录，`--cd` 必须填写主机上的绝对路径。
+
 也可以直接打开程序，关闭窗口后用后两条命令查找和重新连接会话。将末尾的 1 替换为实际编号。
 
 ```bash

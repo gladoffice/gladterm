@@ -37,16 +37,39 @@ class LauncherTests(unittest.TestCase):
             self.assertLess(time.monotonic(), deadline, "gladtermd startup")
             time.sleep(0.01)
 
-    def cli(self, *args, check=True):
+    def cli(self, *args, check=True, cwd=None):
         return sp.run(
             [ROOT / "gladterm", *args],
             env=self.env,
-            cwd=self.home,
+            cwd=cwd or self.home,
             timeout=5,
             capture_output=True,
             text=True,
             check=check,
         )
+
+    def test_project_paths_are_local_to_each_invocation(self):
+        project = self.home / "另一个项目 $HOME"
+        project.mkdir()
+        socket = ("--socket", str(self.socket))
+        cases = [
+            (project, ("open",), project),
+            (self.home, ("open", "--cd", project.name), project),
+            (project, (*socket, "open"), self.home),
+            (self.home, (*socket, "open", "--cd", str(project)), project),
+        ]
+        with closing(Connection(str(self.socket))) as control:
+            for cwd, args, expected in cases:
+                sid = self.cli(
+                    *args, "--detach", "--", "/bin/pwd", "-P", cwd=cwd
+                ).stdout.strip()
+                self.wait_for_screen(control, sid, str(expected) + "\n")
+                self.cli("close", sid)
+        relative = self.cli(*socket, "open", "--cd", "relative", "--detach", check=False)
+        self.assertIn("absolute host directory", relative.stderr)
+        missing = self.cli("open", "--cd", "missing", "--detach", check=False)
+        self.assertIn("working directory", missing.stderr)
+        self.assertEqual(self.cli("list").stdout, "")
 
     def test_detach_keeps_literal_arguments_and_lists_the_live_owner(self):
         self.assertEqual(self.socket.parent.stat().st_mode & 0o777, 0o700)

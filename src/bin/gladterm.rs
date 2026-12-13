@@ -25,7 +25,8 @@ const HELP: &str = "Usage: gladterm [--socket PATH] [COMMAND]
   stop                  Stop the local service only when no sessions remain
   list
   close ID
-  open [OPTIONS] [--detach] [-- COMMAND ...]
+  open [--cd DIR] [OPTIONS] [--detach] [-- COMMAND ...]
+      Starts in the caller's directory. With --socket, use an absolute host directory or the service default.
   codex [--cd DIR] [--detach]   Start Codex with private local events (Linux)
   claude [--cd DIR] [--detach]  Start Claude Code with private local events (Linux)
   run NAME [--cd DIR] [--detach] [-- ARG ...]   Run a trusted NAME.adapter.lua
@@ -198,8 +199,11 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
         args = rest;
         match flag.as_str() {
             "--detach" if open => detach = true,
-            "--cd" if managed => {
+            "--cd" if open => {
                 let (dir, rest) = args.split_first().ok_or("--cd needs a directory")?;
+                if !local && !managed && !Path::new(dir).is_absolute() {
+                    return Err("With --socket, pass an absolute host directory to --cd.".into());
+                }
                 project = Some(absolute(dir)?);
                 args = rest;
             }
@@ -273,6 +277,10 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
                 json!("builtin")
             };
             request["argv"] = Value::Array(argv);
+        } else if let Some(dir) = project {
+            request["cwd"] = serde_json::to_value(dir)?;
+        } else if local {
+            request["cwd"] = serde_json::to_value(env::current_dir()?)?;
         }
         if local {
             start_local(bin, socket)?;

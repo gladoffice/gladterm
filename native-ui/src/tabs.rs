@@ -176,10 +176,11 @@ impl Tabs {
         let dims = metrics.dimensions(window.viewport_size());
         let path = self.path.clone();
         let instance = self.instance.clone();
+        let parent = self.pages.get(self.current).map(|(id, _)| *id);
         let job = cx.background_spawn(async move {
             match resume {
                 Some((list, id, access)) => list.attach(&path, id, access).await,
-                None => wire::Session::shell(&path, dims, instance.as_deref()).await,
+                None => wire::Session::shell(&path, dims, instance.as_deref(), parent).await,
             }
         });
         cx.spawn_in(window, async move |this, cx| {

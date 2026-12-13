@@ -54,6 +54,7 @@ struct Client {
     frame: Option<Rc<Frame>>,
     viewport: (usize, usize),
     plugin: String,
+    observe: bool,
     mode: Mode,
     grid: Grid,
     reader: Reader,
@@ -182,7 +183,7 @@ impl Client {
         let (Mode::Reader(ext), Some(frame)) = (&mut self.mode, &self.frame) else {
             return Ok(());
         };
-        if frame.mode("alt") || frame.reports_mouse() {
+        if !self.observe && (frame.mode("alt") || frame.reports_mouse()) {
             return Err("Interactive screen. Use Terminal.".to_owned());
         }
         if ext.pending.is_none() && ext.rendered != Some(frame.seq) {
@@ -204,7 +205,8 @@ impl Client {
         match (ext.pending.take(), reply) {
             (Some(Pending::Screen(seq)), Reply::Screen { blocks, readonly }) => {
                 let frame = self.frame.as_ref().unwrap();
-                let locked = readonly
+                let locked = self.observe
+                    || readonly
                     || frame.exit.is_some()
                     || frame.offset != 0
                     || !frame.mode("bracketed");
@@ -519,16 +521,18 @@ impl Render for Client {
 }
 
 fn main() -> Result<()> {
-    let usage = "Usage: loom-ui SOCKET ID [--plugin plugins/lens.py] [--rich]";
+    let usage = "Usage: loom-ui SOCKET ID [--plugin plugins/lens.py] [--rich] [--observe]";
     let mut args = std::env::args().skip(1);
     let path = args.next().context(usage)?;
     let id = args.next().context(usage)?.parse::<u64>().context(usage)?;
     let mut plugin = concat!(env!("CARGO_MANIFEST_DIR"), "/../plugins/lens.py").to_owned();
     let mut rich = false;
+    let mut observe = false;
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--plugin" => plugin = args.next().context(usage)?,
             "--rich" => rich = true,
+            "--observe" => observe = true,
             _ => bail!("{usage}"),
         }
     }
@@ -563,6 +567,7 @@ fn main() -> Result<()> {
                         frame: None,
                         viewport: grid::dimensions(window.viewport_size()),
                         plugin,
+                        observe,
                         mode: Mode::Terminal,
                         grid: Grid::default(),
                         reader: Reader::new(cx),

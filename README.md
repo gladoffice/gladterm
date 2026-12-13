@@ -14,6 +14,8 @@
 |---|---|
 | [![引用](docs/images/reader.png)](docs/images/reader.png) | [![复核](docs/images/review.png)](docs/images/review.png) |
 
+[原版 Codex 和本地模型](docs/agents.md) 已跑通真实问答、流式事件、阅读与中断。可在相同 PTY 里按 F6 来回切换。[Claude Code 协作接口](research/claude-live/README.md)已完成离线启动和拒绝路径，尚未验证云端对话。
+
 ## 使用 GPUI
 
 先按 [原生构建说明](native-ui/README.md) 安装独立工具链和显示依赖。下方的服务启动方法对两个客户端都适用。服务已运行时，在仓库根执行以下命令。

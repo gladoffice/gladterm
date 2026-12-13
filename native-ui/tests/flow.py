@@ -100,9 +100,9 @@ class Flow(unittest.TestCase):
         return "\n".join("".join(r[1] for r in row) for row in self.frame()["lines"])
 
     @contextmanager
-    def window(self):
+    def window(self, *args):
         app = sp.Popen(
-            [*CLI, "attach", "--ui", "gpui", "--plugin", PLUGIN, str(self.sid)]
+            [*CLI, "attach", "--ui", "gpui", "--plugin", PLUGIN, *args, str(self.sid)]
         )
         try:
             win = x("search", "--sync", "--onlyvisible", "--pid", app.pid).splitlines()[
@@ -173,6 +173,37 @@ class Flow(unittest.TestCase):
             x("type", "echo $((7*7))")
             x("key", "Return")
             wait("reattach", lambda: "\n49\n" in self.raw())
+
+    @unittest.skipUnless(Path("/usr/bin/vim.tiny").exists(), "install vim-tiny")
+    def test_observer_locks_both_shell_and_alternate_screen(self):
+        self.shell()
+        with self.window("--observe"):
+            x("key", "F6")
+            wait(
+                "read-only projection",
+                lambda: count((21, 54, 48), (10, 100, 930, 650)) > 1500,
+            )
+            self.assertFalse(editable())
+            x("type", "ignored")
+            x("key", "F6")
+            wait("shell", lambda: not reader())
+            self.assertNotIn("ignored", self.raw())
+            x("type", "vim.tiny -Nu NONE -i NONE -n guide")
+            x("key", "Return")
+            wait("Vim", lambda: "alt" in self.frame()["modes"])
+            x("key", "F6")
+            wait(
+                "projected guide",
+                lambda: reader() and count((21, 54, 48), (10, 100, 930, 650)) > 1500,
+            )
+            self.assertFalse(editable())
+            x("type", "iignored")
+            x("key", "F6")
+            wait("Vim grid", lambda: not reader())
+            self.assertNotIn("ignored", self.raw())
+            x("type", ":q")
+            x("key", "Return")
+            wait("quit unchanged buffer", lambda: "alt" not in self.frame()["modes"])
 
     def test_reloading_a_broken_plugin_suspends_input(self):
         self.shell()

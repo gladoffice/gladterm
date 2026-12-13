@@ -20,6 +20,11 @@ for name in ("open", "attach"):
     p = actions.add_parser(name)
     p.add_argument("--plugin", default=str(root / "plugins/lens.py"))
     p.add_argument("--rich", action="store_true")
+    p.add_argument(
+        "--observe",
+        action="store_true",
+        help="GPUI only. Allow a read-only Reader even for interactive screens.",
+    )
     p.add_argument("--ui", choices=("gtk", "gpui"), default="gtk")
     if name == "open":
         p.add_argument("--detach", action="store_true")
@@ -27,6 +32,8 @@ for name in ("open", "attach"):
     else:
         p.add_argument("id", type=int)
 args = parser.parse_args()
+if getattr(args, "observe", False) and args.ui != "gpui":
+    parser.error("--observe requires --ui gpui")
 try:
     if args.action == "serve":
         if args.socket == str(runtime / "control"):
@@ -62,6 +69,8 @@ try:
             argv = ["loom-ui", args.socket, str(args.id), "--plugin", args.plugin]
             if args.rich:
                 argv.append("--rich")
+            if args.observe:
+                argv.append("--observe")
             os.execv(program, argv)
         from ui.app import run
 

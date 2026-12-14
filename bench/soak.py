@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Exercise a private Ghostty gladtermd on Linux. See soak.md."""
+"""Exercise a private gladtermd on Linux. See soak.md."""
 
 import argparse
 import ctypes
@@ -81,7 +81,8 @@ def cpu_ms(pid):
 
 
 class Soak:
-    def __init__(self, pid, path, log):
+    def __init__(self, pid, path, log, engine):
+        self.engine = engine
         self.pid = pid
         self.path = path
         self.log = log
@@ -180,6 +181,17 @@ class Soak:
                 # The last two live rows contain the end marker and the empty input line.
                 oldest = [f"history-{n}-{i:04d}" for i in range(19, 43)]
                 check(list(map(text, f["lines"])) == oldest, "oldest page mismatch")
+                if self.engine == "alacritty":
+                    snapshot = c.call(op="transcript", id=sid, instance=self.instance)
+                    check(
+                        snapshot["seq"] == f["seq"] and snapshot["offset"] == offset,
+                        "search changed the viewport",
+                    )
+                    check(
+                        snapshot["lines"][0] == [1000, oldest[0]]
+                        and snapshot["lines"][-2] == [0, f"end/{n}"],
+                        "search missed history or live output",
+                    )
             else:
                 check(f["lines"] == end["lines"], "live page mismatch")
 
@@ -226,6 +238,7 @@ class Soak:
 
     def exercise(self, seconds, period):
         with closing(bench.Client(self.path)) as c:
+            self.instance = c.call(op="list")["instance"]
             warm = self.spawn(c, SHELL + ["-i"])
             self.exit_and_remove(c, warm, "exit 0", "exit status: 0")
             self.sample(c, "empty")
@@ -289,7 +302,7 @@ def run(log, args):
                 os._exit(1)
 
         daemon = subprocess.Popen(
-            [binary, "--engine", "ghostty", path],
+            [binary, "--engine", args.engine, path],
             env=env,
             cwd=tmp,
             stdin=subprocess.DEVNULL,
@@ -297,18 +310,21 @@ def run(log, args):
             stderr=subprocess.DEVNULL,
             preexec_fn=die_with_driver,  # noqa: PLW1509 - single-threaded driver
         )
-        test = Soak(daemon.pid, path, log)
+        test = Soak(daemon.pid, path, log, args.engine)
         try:
             log(
                 "start",
                 driver=parent,
+                engine=args.engine,
                 daemon=daemon.pid,
                 seconds=args.seconds,
                 period=args.period,
                 utc=datetime.now(UTC).isoformat(timespec="seconds"),
             )
             os.unlink(binary)
-            wait_for(path.exists, "build a release gladtermd with --features ghostty")
+            wait_for(
+                path.exists, f"build a release gladtermd with {args.engine} support"
+            )
             test.exercise(args.seconds, args.period)
         finally:
             daemon.terminate()
@@ -330,9 +346,12 @@ def run(log, args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--engine", choices=("alacritty", "ghostty"), default="alacritty"
+    )
     parser.add_argument("--seconds", type=int, default=28800)
     parser.add_argument("--period", type=int, default=60)
-    parser.add_argument("--log", choices=("smoke", "long"), default="long")
+    parser.add_argument("--log", choices=("smoke", "long", "candidate"), default="long")
     args = parser.parse_args()
     if not (10 <= args.period <= args.seconds <= 28800):
         parser.error("require 10 <= period <= seconds <= 28800")
@@ -341,7 +360,7 @@ def main():
     os.nice(15)
     out = TARGET / "soak"
     out.mkdir(exist_ok=True)
-    with (out / f"{args.log}.jsonl").open("a") as stream:
+    with (out / f"{args.engine}-{args.log}.jsonl").open("a") as stream:
         fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
         stream.truncate(0)
         start = now()

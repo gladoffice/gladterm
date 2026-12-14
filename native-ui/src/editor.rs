@@ -144,6 +144,14 @@ pub(crate) struct Draft {
     pane: Option<gpui::Size<Pixels>>,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum TextEdit {
+    Cut,
+    Copy,
+    Paste,
+    SelectAll,
+}
+
 impl Draft {
     pub fn new(cx: &App) -> Self {
         Self {
@@ -272,6 +280,35 @@ impl Draft {
         cx.notify();
     }
 
+    pub(crate) fn has_selection(&self) -> bool {
+        !self.buffer.selection().is_empty()
+    }
+
+    pub(crate) fn edit(&mut self, command: TextEdit, window: &mut Window, cx: &mut Context<Self>) {
+        match command {
+            TextEdit::SelectAll => {
+                self.buffer.anchor = 0;
+                self.move_to(self.buffer.text.len(), true, window, cx);
+            }
+            TextEdit::Paste => {
+                if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+                    self.insert(&text, cx);
+                }
+            }
+            TextEdit::Copy | TextEdit::Cut => {
+                let range = self.buffer.selection();
+                if !range.is_empty() {
+                    cx.write_to_clipboard(ClipboardItem::new_string(
+                        self.buffer.text[range].to_owned(),
+                    ));
+                    if matches!(command, TextEdit::Cut) {
+                        self.insert("", cx);
+                    }
+                }
+            }
+        }
+    }
+
     fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         if self.buffer.mark.is_some() {
             return;
@@ -285,25 +322,10 @@ impl Draft {
         let selection = self.buffer.selection();
         let extend = k.modifiers.shift;
         match (k.modifiers.secondary(cx), key) {
-            (true, "a") => {
-                self.buffer.anchor = 0;
-                self.move_to(self.buffer.text.len(), true, window, cx);
-            }
-            (true, "v") => {
-                if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-                    self.insert(&text, cx);
-                }
-            }
-            (true, "c" | "x") => {
-                if !selection.is_empty() {
-                    cx.write_to_clipboard(ClipboardItem::new_string(
-                        self.buffer.text[selection].to_owned(),
-                    ));
-                    if key == "x" {
-                        self.insert("", cx);
-                    }
-                }
-            }
+            (true, "a") => self.edit(TextEdit::SelectAll, window, cx),
+            (true, "v") => self.edit(TextEdit::Paste, window, cx),
+            (true, "c") => self.edit(TextEdit::Copy, window, cx),
+            (true, "x") => self.edit(TextEdit::Cut, window, cx),
             (false, "enter") => self.insert("\n", cx),
             (false, "backspace" | "delete") => {
                 if selection.is_empty() {
@@ -572,6 +594,20 @@ impl Render for Draft {
             .cursor_text()
             .whitespace_normal()
             .on_key_down(cx.listener(Self::key))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|this, event: &MouseDownEvent, w, cx| {
+                    w.prevent_default();
+                    if !this.composing() {
+                        w.focus(&this.focus, cx);
+                        if !this.has_selection()
+                            && let Some(i) = this.hit(event.position)
+                        {
+                            this.move_to(i, false, w, cx);
+                        }
+                    }
+                }),
+            )
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, event: &MouseDownEvent, window, cx| {

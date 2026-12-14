@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Wayland virtual key-down to the first composited GPUI echo in a private Sway."""
+"""Wayland virtual key-down to composited terminal echo in a private Sway."""
 
 import argparse
 import os
@@ -21,6 +21,7 @@ from run import (
     display,
     drm,
     gpu,
+    memory,
     process,
     report,
     until,
@@ -62,7 +63,8 @@ def measure(screen, env, home, client, sid, args, mode):
     sleep(0.5)
     blank = frame()[1]
     press("x")
-    client.see(sid, "$ x")
+    if client:
+        client.see(sid, "$ x")
     typed = frame()[1]
     press("BackSpace")
     initial, erased = frame()
@@ -141,6 +143,7 @@ def measure(screen, env, home, client, sid, args, mode):
         }
     report(
         mode,
+        terminal="wezterm" if args.wezterm else "gladterm",
         events=len(times),
         output_hz=args.refresh,
         visible_ms=quantiles(shown - sent),
@@ -170,9 +173,6 @@ def exercise(home, screen, env, args, mode):
                 )
             )
         )
-        stack.enter_context(process(args.daemon, path, env=env, cwd=home))
-        until(path.is_socket)
-        client = stack.enter_context(closing(Client(path)))
         argv = (
             ["bash", "--noprofile", "--norc", "-i"]
             if mode == "bash"
@@ -183,27 +183,77 @@ def exercise(home, screen, env, args, mode):
                 "120" if mode == "flood" else "0",
             ]
         )
-        sid = client.call(op="spawn", cols=100, rows=40, argv=argv)["id"]
-        client.see(sid, "$")
+        if args.wezterm:
+            config = home / "wezterm.lua"
+            config.write_text("""local wezterm = require 'wezterm'
+return {
+  enable_wayland=true, front_end='OpenGL', enable_tab_bar=false,
+  check_for_updates=false, default_cursor_style='SteadyBlock',
+  font_size=11.25, dpi=96, font=wezterm.font('DejaVu Sans Mono'),
+  window_padding={left=20, right=20, top=64, bottom=82},
+  initial_cols=100, initial_rows=40, window_decorations='NONE',
+}""")
+            client = sid = daemon = None
+            command = [
+                "wezterm-gui",
+                "--config-file",
+                config,
+                "start",
+                "--always-new-process",
+                "--",
+                "sh",
+                "-c",
+                'stty size > "$HOME/size"; exec "$@"',
+                "sh",
+                *argv,
+            ]
+        else:
+            daemon = stack.enter_context(process(args.daemon, path, env=env, cwd=home))
+            until(path.is_socket)
+            client = stack.enter_context(closing(Client(path)))
+            sid = client.call(op="spawn", cols=100, rows=40, argv=argv)["id"]
+            client.see(sid, "$")
+            command = [args.ui, path, str(sid)]
         with log.open("wb") as stream:
             gui = stack.enter_context(
                 process(
-                    args.ui,
-                    path,
-                    str(sid),
+                    *command,
                     cwd=home,
                     env=client_env(env, args),
                     stdout=stream,
                     stderr=stream,
                 )
             )
-        gpu(log, args)
+        if args.wezterm:
+            size = home / "size"
+            until(lambda: size.exists() or not (Path("/proc") / str(gui)).exists())
+            if not size.exists() or size.read_text().strip() != "40 100":
+                raise RuntimeError(
+                    f"Check WezTerm grid {size.read_text() if size.exists() else ''}: {log.read_text()[-500:]}"
+                )
+        else:
+            gpu(log, args)
         until(lambda: drm(gui)[0] > 0)
+        start = drm(gui)[0]
         measure(screen, env, home, client, sid, args, mode)
+        work = drm(gui)[0] - start
+        if work <= 0:
+            raise RuntimeError("Intel render counter did not advance")
+        report(
+            "resources",
+            gui_pss_kib=memory(gui)["Pss"],
+            daemon_pss_kib=memory(daemon)["Pss"] if daemon else 0,
+            render_ms=round(work / 1e6, 2),
+        )
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--wezterm",
+        action="store_true",
+        help="compare WezTerm OpenGL on the same display",
+    )
     parser.add_argument(
         "--bin-dir", type=Path, help="directory with gladtermd and gladterm-ui"
     )

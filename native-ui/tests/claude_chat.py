@@ -3,6 +3,7 @@
 import json
 import os
 import subprocess as sp
+import sys
 import threading
 import time
 import uuid
@@ -130,6 +131,78 @@ def ready():
     return count((242, 161, 125), (500, 560, 940, 841)) > 440
 
 
+def measure_input(poll):
+    """Same CLI and conversation, alternating x and BackSpace. No submission."""
+    sys.path.insert(0, str(ROOT / "bench"))
+    from desktop import controls, keyboard, memory
+    from keystroke import Gdk
+
+    root = Gdk.get_default_root_window()
+    with controls() as (win, press, _, _):
+        pid = int(x("getwindowpid", win))
+        for view in ["chat", "original"]:
+            if view == "chat":
+                y = 690
+                assert ready()
+            else:
+                row = max(
+                    i
+                    for i, line in enumerate(poll()["lines"])
+                    if line and line[0][1] == "❯"
+                )
+                y = 64 + row * 19
+
+            def grab(top=y):
+                return Gdk.pixbuf_get_from_window(root, 20, top, 170, 19).get_pixels()
+
+            keyboard("claude/" + view, press, grab)
+            print(view, "GUI KiB", memory(pid), flush=True)
+            x("key", "F6")
+            wait("switch view", lambda current=view: reader() != (current == "chat"))
+            time.sleep(0.5)
+        wait("empty prompt after benchmark", ready)
+
+
+def menu(xpos, ypos, row):
+    x("mousemove", xpos, ypos, "click", 3)
+    wait(
+        "context menu", lambda: screen().getpixel((xpos + 8, ypos + 8)) == (27, 39, 55)
+    )
+    click(xpos + 55, ypos + 21 + row * 32)
+
+
+def selection_actions():
+    # Select the Markdown heading. Copy uses the displayed text without ##.
+    x(
+        "mousemove",
+        83,
+        271,
+        "mousedown",
+        1,
+        "sleep",
+        0.1,
+        "mousemove",
+        353,
+        271,
+        "sleep",
+        0.1,
+        "mouseup",
+        1,
+    )
+    heading = "A terminal with two views"
+    menu(153, 271, 0)
+    assert clipboard() == heading, repr(clipboard())
+    menu(172, 706, 2)  # paste
+    menu(172, 706, 3)  # select all
+    menu(172, 706, 0)  # cut
+    assert clipboard() == heading, repr(clipboard())
+    menu(155, 271, 1)  # quote the same selection
+    menu(172, 706, 3)
+    menu(172, 706, 1)
+    assert clipboard() == f"> {heading}\n", repr(clipboard())
+    x("key", "BackSpace")
+
+
 with sp.Popen([*CLI, "serve"], env=env, cwd=home) as proc:
     try:
         wait("server", Path(SOCKET).is_socket)
@@ -167,14 +240,16 @@ with sp.Popen([*CLI, "serve"], env=env, cwd=home) as proc:
                 assert log.read_text().count('"submitted"') == 1
                 click(815, 423)
                 assert clipboard() == RESPONSE.split("```rust\n")[1].split("\n```")[0]
-                x("key", "F6")
+                selection_actions()
+                click(664, 25)
                 wait("original terminal", lambda: not reader())
                 x("type", "kept")
                 wait(
                     "original prompt",
                     lambda: any("kept" in c[1] for l in poll()["lines"] for c in l),
                 )
-                x("key", "F6")
+                click(771, 25)
+                x("mousemove", 120, 80)
                 wait("chat reopens", reader)
                 time.sleep(0.4)
                 assert not ready()
@@ -195,6 +270,8 @@ with sp.Popen([*CLI, "serve"], env=env, cwd=home) as proc:
                 wait("ready after two turns", ready)
                 time.sleep(0.5)
                 shot("two-turns")
+                if "--measure" in sys.argv:
+                    measure_input(poll)
                 # Only the transcript should move. Keep the editor controls
                 # and the original CLI status line fixed under it.
                 before = screen()
@@ -203,7 +280,9 @@ with sp.Popen([*CLI, "serve"], env=env, cwd=home) as proc:
                 footer = (75, 755, 865, 835)
                 wait(
                     "scroll to earlier messages",
-                    lambda: screen().crop(body).tobytes() != before.crop(body).tobytes(),
+                    lambda: (
+                        screen().crop(body).tobytes() != before.crop(body).tobytes()
+                    ),
                 )
                 assert screen().crop(footer).tobytes() == before.crop(footer).tobytes()
                 # Test a hook arriving while a third draft is in progress.

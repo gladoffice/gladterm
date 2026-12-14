@@ -89,6 +89,11 @@ def exercise(conn, sid, gui, daemon):
     x("key", "ctrl+shift+c")
     copied = clipboard()
     assert copied == "中e\u0301".encode(), copied
+    # Shift-right-click keeps the selection and explicitly bypasses SGR mouse.
+    sp.run(["xclip", "-selection", "clipboard"], input=b"old", check=True)
+    x("keydown", "Shift_L", "click", "3", "keyup", "Shift_L")
+    x("sleep", "0.2", "mousemove", "95", "91", "click", "1")
+    until(lambda: clipboard() == copied)
     # Hold the reply while the next key arrives. Enter and mode switches must
     # stay blocked until this test daemon accepts the guarded paste.
     for stale in (False, True):
@@ -98,7 +103,11 @@ def exercise(conn, sid, gui, daemon):
                 # The ordered scroll will invalidate the visible sequence
                 # before the daemon considers the queued paste.
                 x("key", "shift+Page_Up")
-            x("key", "ctrl+shift+v")
+            if stale:
+                x("key", "ctrl+shift+v")
+            else:
+                x("keydown", "Shift_L", "click", "3", "keyup", "Shift_L")
+                x("sleep", "0.2", "mousemove", "129", "144", "click", "1")
             until(lambda: not terminal_active())
             x("key", "Return", "F6")
         finally:
@@ -111,7 +120,7 @@ def exercise(conn, sid, gui, daemon):
     sp.run(["xclip", "-selection", "clipboard"], input=b"X\x1b[201~", check=True)
     x("key", "ctrl+shift+v")
     x("key", "a", "Up", "ctrl+Right", "Return", "ctrl+c", "BackSpace", "alt+x")
-    x("mousemove", "33", "91", "click", "1", "click", "5")
+    x("mousemove", "33", "91", "click", "1", "click", "3", "click", "5")
     x("windowsize", wid, "850", "790")
 
     until(lambda: (f := frame())["cols"] == 90 and f["rows"] == 36)
@@ -122,7 +131,7 @@ def exercise(conn, sid, gui, daemon):
     received = bytes.fromhex("".join(lines[2:]))
     expected = (
         b"\x1b[200~" + copied + b"\x1b[201~a\x1bOA\x1b[1;5C\r\x03\x7f\x1bx"
-        b"\x1b[<0;2;2M\x1b[<0;2;2m\x1b[<65;2;2Mz"
+        b"\x1b[<0;2;2M\x1b[<0;2;2m\x1b[<2;2;2M\x1b[<2;2;2m\x1b[<65;2;2Mz"
     )
     assert received == expected, (received, expected)
     # Copy what the user sees, not just what the control connection returned.

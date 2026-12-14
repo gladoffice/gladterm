@@ -116,7 +116,9 @@ GLADTERM_WLR="$d/usr" research/display/input.py --find
 
 `--handoff` 单独验证鼠标点击先于按键到达的情况。即使 Fcitx 使用英文键盘，合成器也会先把 Return 发给输入法。暂停实验自己的 Fcitx 子进程，在草稿里按回车、点击 Terminal 再恢复该进程，旧版会把一个 `0d` 送到原始 PTY。脚本要求从私有合成器日志中看到输入法先收到按键、窗口收到点击、按键随后转发给窗口的顺序。只在测试里读取临时日志。
 
-修复后，Reader 切回 Terminal 和点击另一个标签都能把延迟的回车留在原处。按 F6 可取消待切换，取消后输入 `a`，复制出的草稿包含 `draft`、换行和 `a`。输入法恢复后按一次 Esc 可完成切换。在 Review paste 后按 Esc 进入复核，再点击 Paste once。此时按 Return 没有向 PTY 追加回车，按 Esc 才能继续输入。整轮 PTY 实收 `zx`、带 bracketed paste 边界的 `ok` 和 `q`。
+实测直接放行所有点击会再次把回车送入原始 PTY。现在鼠标切换前异步检查本机会话总线的 Fcitx5，等待最多 150 毫秒。输入法无响应时保留人工交接。收到响应只说明服务能处理请求，不能证明所有先前按键均已转发。其他输入法、无会话总线及不同合成器上的事件顺序仍需验证。
+
+修复后，Reader 切回 Terminal 和点击另一个标签都能把延迟的回车留在原处。按 F6 可取消待切换，取消后输入 `a`，复制出的草稿包含 `draft`、换行和 `a`。输入法恢复后按一次 Esc 可完成切换。正常点击 Terminal 和 Review paste 直接切换，不再额外按 Esc。点击 Paste once 后仍保留暂停。此时按 Return 没有向 PTY 追加回车，按 Esc 才能继续输入。整轮 PTY 实收 `zx`、带 bracketed paste 边界的 `ok` 和 `q`。
 
 `--find` 先在中文行后写入另一行 `tail`，让默认选中行与目标不同。Ctrl+Shift+F 打开查找，拼写中按 Esc 只取消输入法候选。再次输入“你好”并复制命中行，得到 `raw> xy你好`。F5 刷新、Enter 跳转后输入 x，PTY 只多出这个字符。再次拼写时让窗口失去键盘焦点，切回后 F6 仍能进入 Reader，未提交的拼音没有进入终端。脚本同时验证了合成器发出的 preedit、leave 和 enter。
 
@@ -152,6 +154,35 @@ GLADTERM_WLR="$d/usr" taskset -c 16-19 research/display/keys.py --refresh 60 --b
 **限制与反例**。三轮中 CPU 16 采样频率中位依次为 400、400、399 MHz，结束时系统一分钟负载依次为 16.40、12.77、13.26。实验没有控制其他任务，无法把全部差异归因于重绘，也没有测出正常频率下的日用延迟。早期高负载试跑中，100 次按键与 100 次变化都匹配，却有一次在下一键发出后才看到上一键的回显。脚本因此单独报告 `overlap`，保留这类长尾。另一次试跑期间后台程序被重新构建，已改为使用固定副本，不混合各版本的数据。
 
 复测原有 `native-ui/tests/run.sh bench/keystroke.py gpui` 时还发现，重载下 Xvfb 窗口映射后可能先显示纯色，再画出未聚焦提示符。之后键盘焦点生效，9×19 光标的 17 个像素改变。过去等待固定一秒就采下的空行可能再也不会出现。现在 Xvfb 的 GPUI 校准会等到焦点光标画出。该实验使用软件渲染和另一种采集时钟，数据没有和上表混用。
+
+## GladTerm 与 WezTerm 的输入回显
+
+在同一台 Iris Xe 上，把 WezTerm 20240203-110809-5046fc22 的独立 `wezterm-gui` 加进上述测试。用临时配置启用 Wayland 和 OpenGL，关闭标签栏，用边距对齐 940×866 窗口和 100×40 网格。两边均检查 i915 渲染计数增长。GladTerm 使用普通网格，未打开 Chat。下面的顺序得到 8 组各 50 次按键，每次都采到了预期的变化。120 Hz 指程序重绘频率，实收 119.94 至 120.04 Hz，合成器仍为 60 Hz。
+
+```sh
+taskset -c 0,2,4,6 research/display/keys.py --pairs 25 --mode bash flood
+taskset -c 0,2,4,6 research/display/keys.py --wezterm --pairs 25 --mode bash flood
+taskset -c 0,2,4,6 research/display/keys.py --wezterm --pairs 25 --mode bash flood
+taskset -c 0,2,4,6 research/display/keys.py --pairs 25 --mode bash flood
+```
+
+| 运行顺序 | Bash 首次回显 p50 / p95 毫秒 | 120 Hz 重绘时 p50 / p95 毫秒 | 重绘时采样间隔 p95 毫秒 | Bash GUI + 独立后台 PSS，KiB |
+|---|---:|---:|---:|---:|
+| GladTerm ① | 11.75 / 19.06 | 26.59 / 51.96 | 17.20 | 90,004 + 1,892 |
+| WezTerm ① | 24.67 / 33.17 | 27.18 / 47.90 | 17.08 | 80,755 |
+| WezTerm ② | 28.08 / 56.21 | 45.97 / 78.03 | 32.53 | 80,624 |
+| GladTerm ② | 16.01 / 40.73 | 55.40 / 91.85 | 35.67 | 91,304 + 1,857 |
+
+这两轮里，普通 Bash 的回显对 GladTerm 有利，持续重绘时 WezTerm 的 p95 更低。重绘时两者的 p95 差距小于各自的采样间隔 p95。按表中顺序，重绘时 CPU 0 采样频率中位数为 812、821、538、500 MHz。最后一次 GladTerm 从按键到程序读到的 p95 是 20.04 毫秒，从读到至首次采到回显为 73.56 毫秒。后者包含合成和采集等待。优先调查繁忙时回显排队，无法从这两轮推出某个渲染器普遍更快。PSS 是每组结束时的快照，不含 Shell、合成器或另计的 GPU 分配。WezTerm 这次没有独立后台进程。
+
+**软件渲染对照**。同机 Xvfb、同样绑核，每组 100 次。网格相同，窗口分别为 940×866 和 918×738。普通终端这组用的是交互修正前的发布构建。Bash 回显 p95 分别为 GladTerm 24.67、32.86 毫秒和 WezTerm 77.55、73.68 毫秒。重绘下分别为 89.53、89.41 和 131.41、156.23 毫秒。软件渲染下的排序不能外推到硬件加速。
+
+```sh
+taskset -c 0,2,4,6 native-ui/tests/run.sh bench/keystroke.py gpui wezterm wezterm gpui
+GLADTERM_CLAUDE="$(command -v claude)" taskset -c 0,2,4,6 native-ui/tests/run.sh native-ui/tests/claude_chat.py --measure
+```
+
+**Chat 输入框**。第二条命令在修正后的同一个 GladTerm 窗口和原版 Claude Code 2.1.347 会话中，使用临时 HOME 和本机固定流式回复。完成两轮 Markdown 对话后，先测 Chat 再切回原屏，各 100 次。回显 p50 / p95 分别为 48.96 / 75.22 和 51.06 / 89.02 毫秒。两个视图均已预热，GUI PSS 分别为 151,686 和 151,690 KiB，不能据此估算首次启用 Chat 的增量内存。仅测本地编辑回显，未测模型首字时间、长对话重排，也没有在真实 GPU 上比较这两个视图。
 
 ## 四个 Shell 的窗口边际成本
 

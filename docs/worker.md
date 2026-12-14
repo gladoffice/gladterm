@@ -2,6 +2,36 @@
 
 GPUI 默认按前台程序选择适配器。没有匹配项时使用 [Rust Lens](../native-ui/src/lens.rs)。它会识别标题、链接、Diff 和已测试的 Claude Code 主题选择页，也提供本地 `/upper` 变换。可以用 `--plugin` 换成自己的 Lua 脚本或预编译的 Rust 程序。三种方式都能[叠加 JSON 规则](extensions.md)。一次只选择一个投影实现。切回网格后，Reader 的工作线程会退出。
 
+## 扩展点一览
+
+以下是当前 Linux GPUI 客户端和后台公开给用户的入口。可以同时启用一个 Reader 和多份规则。选择其他 Reader 会替换当前投影。表中没有的回调名称不能直接写进脚本。
+
+| 位置 | 当前可以做什么 | 入口 |
+|---|---|---|
+| 每个新 PTY 执行目标程序前 | 设置参数、环境、工作目录，或启动包装程序。重新连接不会再次执行 | [全局启动脚本](startup.md)，Lua 或可执行程序 |
+| 指定程序启动前 | 取得项目目录、参数、独立日志路径，选择 CLI 并配置其公开事件源 | [启动适配器](#编写启动适配器)的 `launch(ctx)` |
+| 进入或重载 Reader | 按前台程序选择适配器，每个标签可以覆盖、禁用、重载 | [自动选择](#按前台程序选择适配器)、Plugins、F5 |
+| VT 解析后、Reader 排版前 | 处理可见逻辑行，隐藏、替换、重组段落，定义编辑器与只读状态。重绘可合并，滚动会重读 | [`screen`](#事件与返回值) |
+| 应用事件进入 Reader 时 | 处理显式绑定的事件文件，首批回放与后续追加分开处理，组织多轮消息和工具状态 | [`events`](#用-lua-接自己的事件文件)，含 `initial` 和 `records` |
+| 主投影完成、富文本排版前 | 按文字叠加样式、复制按钮或只读限制。规则不读取草稿 | [JSON 规则](extensions.md) |
+| 文档渲染和交互 | 段落、Markdown、代码、Diff、折叠卡、进度、信息字段、行内操作、按钮和表单 | [排版](#编排输出和输入区)、[行内操作](#在文字旁插入操作)、[表单](#给卡片操作加表单) |
+| 草稿编辑和复核 | 声明编辑区、模板、斜杠补全、追问和可复核提示符。明确点击或按快捷键触发变换，结果返回本地编辑器 | [输入模板](#输入模板和原屏复核)、[`draft`](#添加草稿操作)及其 `action`、`fields` |
+| 自定义停靠视图 | 打开时按项目根目录生成内容，用户点击后更新 | [Lua 视图](#添加自己的停靠视图)的 `open` 和 `click` |
+
+### 内置 Chat 和原版程序
+
+Claude Code 和 Codex 的托管会话使用内置 Rust 适配器。上表的屏幕、事件和草稿请求可以用于自己的 Reader。当前没有通用的插件链可以叠加在内置 Chat 的每次提交和每条回复上。普通终端也没有公开逐字节 PTY、VT 状态写入、任意按键、剪贴板、选择、菜单、GPU 绘制或任意会话生命周期回调。
+
+* [Claude 适配器](../src/bin/gladterm-claude.rs)登记 `SessionStart`、`UserPromptSubmit`、`MessageDisplay`、`PreToolUse`、`PostToolUse`、`PostToolUseFailure`、`PermissionRequest`、`PermissionDenied`、`Interrupt`、`Stop`、`StopFailure`。它只记录筛选后的观察结果。提交标记不带提问正文。官方的 [UserPromptSubmit](https://code.claude.com/docs/en/hooks#userpromptsubmit) 可以由用户自己的钩子阻止提交或添加上下文。[MessageDisplay](https://code.claude.com/docs/en/hooks#messagedisplay) 可以替换原版界面的增量显示，不能改变会话记录或模型上下文。该事件始于 [Claude Code 2.1.152](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md#21152)。
+* [Codex 适配器](../src/bin/gladterm-codex/events.rs)通过 [app-server](https://developers.openai.com/codex/app-server/) 观察线程状态、轮次开始和结束、项目开始和完成、助手增量、三类审批请求、请求解决和错误。没有调用 `turn/start` 或代答审批。Codex 自己的 [Hooks](https://developers.openai.com/codex/hooks/) 另行配置。
+* [Chat 提交](../native-ui/src/chat.rs)与[复核粘贴](../native-ui/src/main.rs)需分别处理。Claude 的 Send 会提交，Codex 复核后仍可以在原屏编辑。通过原始终端、其他客户端或工具引入的信息不会经过 Chat 草稿。
+
+### 如果要增加翻译或脱敏
+
+以下为扩展建议。输入时先让用户选择偏好语言，自动模式只统计自然语言，排除代码、路径和引用。短句或混合语言优先沿用会话偏好。若希望原模型直接按指定语言回答，可通过原程序的提交钩子添加语言偏好。若想保持原对话，按段异步翻译已完成的自然语言，保留原文、代码、链接目标和审批原文。历史回放不应再次向原模型提问。
+
+敏感信息需要在交给原程序之前检查。把修改后的内容交给用户复核，必须脱敏的路径在检测失败时保留草稿并停止发送。显示时遮盖只改变视图，原屏、日志、剪贴板和原程序上下文可能仍有原文。外部模型可由独立进程按需运行并在多个会话间共享，避免在绘制、每次按键或每个增量上运行推理。现有 Lua Reader 无法自行访问网络或启动模型。独立可执行插件具有本机用户权限，需要单独处理权限和数据边界。
+
 ## 添加自己的停靠视图
 
 想在终端旁常驻一组命令或检查清单，可以写一个本地 Lua 视图。它和标签的 Reader 独立，切换标签不会读入新标签的终端内容。试用 [snippets.lua](../plugins/views/snippets.lua) 时，在仓库根目录运行以下命令。

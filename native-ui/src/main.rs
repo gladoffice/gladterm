@@ -1,5 +1,6 @@
 //! A window shares one renderer. Each tab owns its session and local draft.
 mod chat;
+mod context_menu;
 mod dock_plugin;
 mod feed;
 mod grid;
@@ -112,6 +113,7 @@ struct Client {
     observe: bool,
     feed: Option<feed::Source>,
     chat: Option<Box<chat::Chat>>,
+    menu: Option<Box<context_menu::Menu>>,
     mode: Mode,
     grid: Grid,
     reader: Reader,
@@ -132,9 +134,20 @@ fn observe_preedit(text: &str, cx: &mut App) {
 // Fcitx5's controller reports 1 for inactive, 2 for active, 0 when it
 // cannot identify a focused context. Never start a service to ask.
 #[cfg(target_os = "linux")]
-async fn shortcut_ready(inline: bool) -> zbus::Result<bool> {
+async fn input_ready(wayland: bool, inline: bool) -> zbus::Result<bool> {
     use zbus::proxy::{Builder, CacheProperties, MethodFlags, Proxy};
     let bus = zbus::Connection::session().await?;
+    // Wayland does not say whether Fcitx grabbed the keyboard. If present,
+    // wait for its event loop even on the English layout. A hung input
+    // method must not deliver an old Return to a newly selected PTY.
+    if wayland
+        && !zbus::fdo::DBusProxy::new(&bus)
+            .await?
+            .name_has_owner("org.fcitx.Fcitx5".try_into()?)
+            .await?
+    {
+        return Ok(true);
+    }
     let controller = Builder::<Proxy>::new(&bus)
         .destination("org.fcitx.Fcitx5")?
         .path("/controller")?
@@ -145,6 +158,11 @@ async fn shortcut_ready(inline: bool) -> zbus::Result<bool> {
     let state: Option<i32> = controller
         .call_with_flags("State", MethodFlags::NoAutoStart.into(), &())
         .await?;
+    if wayland {
+        // GPUI receives Wayland preedit. composing() is checked again
+        // before switching. This is a liveness check, not a key serial.
+        return Ok(state.is_some());
+    }
     if state != Some(2) || !inline {
         return Ok(state == Some(1));
     }
@@ -207,6 +225,7 @@ impl Client {
     }
 
     fn switch(&mut self, mode: Mode, window: &mut Window, cx: &mut Context<Self>) {
+        self.menu = None;
         self.handoff = None;
         self.ime_check = None;
         self.mode = mode;
@@ -247,7 +266,7 @@ impl Client {
 
     fn pause(&mut self, reason: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.switch(Mode::Paused, window, cx);
-        let resume = if self.needs_barrier(cx) {
+        let resume = if self.needs_resume_key(cx) {
             "Esc resumes typing · Cancel IME first"
         } else {
             "Click terminal to resume"
@@ -255,19 +274,50 @@ impl Client {
         self.status(format!("{resume}   ·   {reason}"), cx);
     }
 
-    fn needs_barrier(&self, cx: &App) -> bool {
-        // A Wayland input method can hold keyboard events while pointer
-        // events go straight to us. Only move focus after a keyboard event.
+    fn needs_resume_key(&self, cx: &App) -> bool {
+        // After a failure, permission request or paste, a queued Enter must
+        // not resume terminal input. Ordinary navigation is handled separately.
         self.xim || cx.compositor_name() == "Wayland"
     }
 
+    fn check_pointer_input(&self, cx: &App) -> bool {
+        self.xim
+            || (cx.compositor_name() == "Wayland"
+                && std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_some())
+    }
+
     fn keyboard_switch(&mut self, next: Handoff, window: &mut Window, cx: &mut Context<Self>) {
-        self.begin_handoff(next, self.xim, window, cx);
-        // Only a keyboard shortcut passed back through XIM orders earlier
-        // keyboard events. A click can overtake a pending Enter.
+        self.begin_handoff(next, true, window, cx);
+    }
+
+    fn request(&mut self, next: Handoff, window: &mut Window, cx: &mut Context<Self>) {
+        self.begin_handoff(next, false, window, cx);
+    }
+
+    fn begin_handoff(
+        &mut self,
+        next: Handoff,
+        keyboard: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.ime_check = None;
+        if self.composing(cx) {
+            return self.status(COMPOSING, cx);
+        }
+        if !self.xim && (keyboard || !self.check_pointer_input(cx)) {
+            return self.complete(next, window, cx);
+        }
+        self.handoff = Some(next);
+        cx.notify();
         #[cfg(target_os = "linux")]
-        if self.handoff.is_some() && std::env::var("XMODIFIERS").is_ok_and(|v| v == "@im=fcitx") {
-            let state = cx.background_spawn(shortcut_ready(cx.has_global::<InlinePreedit>()));
+        if !self.xim || std::env::var("XMODIFIERS").is_ok_and(|v| v == "@im=fcitx") {
+            // Only a keyboard shortcut passed through XIM orders earlier
+            // input. For clicks require the inactive (keyboard) state.
+            let state = cx.background_spawn(input_ready(
+                !self.xim,
+                keyboard && cx.has_global::<InlinePreedit>(),
+            ));
             let deadline = cx
                 .background_executor()
                 .timer(std::time::Duration::from_millis(150));
@@ -294,29 +344,6 @@ impl Client {
         }
     }
 
-    fn request(&mut self, next: Handoff, window: &mut Window, cx: &mut Context<Self>) {
-        self.begin_handoff(next, self.needs_barrier(cx), window, cx);
-    }
-
-    fn begin_handoff(
-        &mut self,
-        next: Handoff,
-        wait: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.ime_check = None;
-        if self.composing(cx) {
-            return self.status(COMPOSING, cx);
-        }
-        if wait {
-            self.handoff = Some(next);
-            cx.notify();
-        } else {
-            self.complete(next, window, cx);
-        }
-    }
-
     fn complete(&mut self, next: Handoff, window: &mut Window, cx: &mut Context<Self>) {
         self.handoff = None;
         match next {
@@ -332,7 +359,7 @@ impl Client {
     fn show_grid(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if matches!(self.mode, Mode::Reader(_)) {
             self.request(Handoff::Terminal, window, cx);
-        } else if self.needs_barrier(cx) && !matches!(self.mode, Mode::Terminal) {
+        } else if self.needs_resume_key(cx) && !matches!(self.mode, Mode::Terminal) {
             self.pause("Terminal input paused.", window, cx);
         } else {
             self.terminal(window, cx);
@@ -815,7 +842,7 @@ impl Client {
                     let _ = this.reader.remember(cx);
                 }
                 match result {
-                    Ok(_) if this.xim || (draft && this.needs_barrier(cx)) => {
+                    Ok(_) if this.xim || (draft && this.needs_resume_key(cx)) => {
                         this.pause("Check terminal input before pressing Enter.", window, cx)
                     }
                     Ok(_) => {
@@ -832,6 +859,13 @@ impl Client {
     }
 
     fn key(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.menu.take().is_some() {
+            cx.notify();
+            if e.keystroke.key == "escape" {
+                cx.stop_propagation();
+                return;
+            }
+        }
         // Later input supersedes a pending automatic handoff.
         if self.ime_check.take().is_some() {
             cx.notify();
@@ -920,7 +954,7 @@ impl Client {
                 self.keyboard_switch(Handoff::Tab(Action::Reconnect), window, cx)
             }
             _ if matches!(self.mode, Mode::Disconnected) => {}
-            _ if escape && self.needs_barrier(cx) && matches!(self.mode, Mode::Paused) => {
+            _ if escape && self.needs_resume_key(cx) && matches!(self.mode, Mode::Paused) => {
                 self.terminal(window, cx)
             }
             "f6" if matches!(self.mode, Mode::Reader(_)) => {
@@ -1041,6 +1075,17 @@ impl Client {
         }
         let reading = matches!(self.mode, Mode::Reader(_));
         let bar = bar
+            .on_mouse_down(gpui::MouseButton::Left, |event, w, _| {
+                if w.default_prevented() {
+                    return;
+                }
+                w.prevent_default();
+                if event.click_count == 2 {
+                    w.zoom_window();
+                } else {
+                    w.start_window_move();
+                }
+            })
             .child(self.tab_strip(tabs, cx))
             .when(
                 window.viewport_size().width >= px(820.)
@@ -1179,7 +1224,10 @@ impl Render for Client {
             }
             None => &self.notice,
         };
-        root.child(
+        root.when_some(self.menu.as_deref(), |root, menu| {
+            root.child(menu.render(self, cx))
+        })
+        .child(
             div()
                 .flex()
                 .flex_none()

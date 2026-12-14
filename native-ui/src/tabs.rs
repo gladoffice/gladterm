@@ -427,6 +427,7 @@ impl Client {
             plugins: Some(settings.plugins),
             observe: settings.observe,
             chat,
+            menu: None,
             feed: settings.feed,
             mode: if settings.rich {
                 Mode::Sleeping

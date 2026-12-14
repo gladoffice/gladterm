@@ -412,6 +412,7 @@ impl Client {
                 .editor
                 .update(cx, |editor, _| editor.set_pane(size(px(width), px(pane.h))));
             let mut compose = div()
+                .on_mouse_down(MouseButton::Right, cx.listener(Client::draft_menu))
                 .flex_none()
                 .mx(pad + px(if compact { 8. } else { 24. }))
                 .mb_3()

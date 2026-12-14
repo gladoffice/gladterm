@@ -17,7 +17,7 @@ use crate::{
         rich::{Gutter, Line},
     },
 };
-pub(crate) use editor::Draft;
+pub(crate) use editor::{Draft, TextEdit};
 use gpui::{
     App, ClipboardItem, Context, Div, Entity, FocusHandle, FontWeight, HighlightStyle,
     KeyDownEvent, ListAlignment, ListState, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels,
@@ -204,7 +204,7 @@ pub struct Reader {
     mode: EditorMode,
     selection: Option<Selection>,
     focus: FocusHandle,
-    editor: Entity<Draft>,
+    pub(crate) editor: Entity<Draft>,
     form: Option<Box<form::Form>>,
 }
 
@@ -428,7 +428,7 @@ impl Reader {
         });
     }
 
-    fn selection_text(&self) -> String {
+    pub(crate) fn selection_text(&self) -> String {
         self.selection
             .as_ref()
             .map(|s| s.text(&self.blocks, &self.layout))
@@ -446,7 +446,7 @@ impl Reader {
         self.insert_quote(&text, window, cx)
     }
 
-    fn insert_quote(
+    pub(crate) fn insert_quote(
         &self,
         text: &str,
         window: &mut Window,
@@ -653,6 +653,7 @@ impl Reader {
     fn scroller(&self, cx: &Context<Client>) -> gpui::Stateful<Div> {
         div()
             .id("document")
+            .on_mouse_down(MouseButton::Right, cx.listener(Client::document_menu))
             .line_height(px(20.))
             .track_focus(&self.focus)
             .flex_1()
@@ -763,6 +764,7 @@ impl Reader {
             );
         let mut tools = div().flex().gap(px(8.)).items_center();
         let mut panel = div()
+            .on_mouse_down(MouseButton::Right, cx.listener(Client::draft_menu))
             .flex()
             .flex_col()
             .flex_none()

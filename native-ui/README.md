@@ -38,6 +38,8 @@ ln -s /usr/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0 native-ui/target/lib/libxk
 
 在新窗口中键入 `cat tests/guide.txt` 后回车，再按 F6。Reader 支持选中文本、复制 URL 和引用到本地草稿。F5 重载插件。F6 返回终端，Shift+F6 在终端内发送应用的 F6。Ctrl+Shift+C/V 复制和粘贴，应用接管鼠标时按 Shift 拖选。原始网格按窗口大小调整 PTY，Reader 布局变化不会改变 PTY 尺寸。插件失败后按页脚提示恢复键入。
 
+**鼠标**　拖动顶栏空白处移动窗口，双击请求最大化或还原。Plugins 打开当前标签的设置面板，按 Esc 返回。Chat 或 Reader 里先拖选再右键，可复制可见文字，输入区打开时还可引用到草稿。输入框的右键菜单支持剪切、复制、粘贴和全选。在普通终端用右键复制或粘贴。程序接管鼠标时用 Shift+右键。菜单粘贴和快捷键使用相同检查，不附加回车。
+
 **插件**　Ctrl+Shift+P 在当前标签切换 Reader、叠加规则或停用插件。停用后 F6 交给前台应用。安装示例用 `./gladterm plugin install plugins/review.lua`，选中后点 Apply。草稿上的 [Alt+1 到 Alt+3](../docs/images/native-actions.png) 由脚本定义。[开发接口和使用方法](../docs/worker.md)。
 
 **前台程序**　默认由 Match foreground app 选择[应用适配器](../docs/worker.md#按前台程序选择适配器)。须同时构建新版本的后台和客户端。进入 Codex 后按 F6 可在[本地草稿](../docs/agents.md#在原版应用里交接草稿)编辑和引用文字。选择 Rust Lens 可固定为通用投影。切换程序后 F5 重新识别。
@@ -117,11 +119,11 @@ Ctrl+Shift+W 或顶部 × 分离当前窗格。正常关闭窗口会分离其中
 
 **连接中断**　[恢复连接](../docs/remote.md)后，在离线标签按 F5 或点 Reconnect。仅接回同一个服务实例的同一 PTY，保留本地草稿。主控先暂停输入，按页脚提示恢复。若后台已经重启，请先用 Copy draft 取回草稿，再重新打开会话列表。
 
-**Wayland 输入法交接**　优先使用 F6 和标签快捷键。鼠标点击可能早于输入法转发的上一个按键。在原屏和 Reader 之间点击切换、点标签、进入草稿粘贴复核时，先结束选词，按 Esc 确认，或 F6 取消切换。确认粘贴后用 Esc 恢复输入。若输入法卡住，请等它恢复再操作。[独立 Sway 与 Fcitx5 实验](../research/display/README.md)
+**Wayland 输入法交接**　通常单击即可进入 Terminal、Reader、Chat、Plugins 或其他标签。输入法正在组词时先完成或取消。检测到 Fcitx5 时，鼠标切换会异步检查它是否响应。超时后看页脚提示，Esc 确认或 F6 取消。确认粘贴后用 Esc 恢复输入。若输入法卡住，请等它恢复再操作。[独立 Sway 与 Fcitx5 实验](../research/display/README.md)
 
-**X11 输入法交接**　使用 Fcitx5（`XMODIFIERS=@im=fcitx`）时，输入法未激活可直接按 F6 和标签快捷键切换。Rime 开启行内预编辑（UseOnTheSpot）后，窗口实际收到过预编辑、且当前已完成选词时，也可直接切换。其他输入法、隐藏候选、鼠标切换或状态不可用时，看页脚提示完成选词或取消候选，再按一次无修饰的 Esc 确认。F6 撤销待处理的切换。预编辑可见时先完成或取消合成，再发起切换。在草稿里还能用空格选词。离开终端时暂停输入，切换前请先在终端完成选词。
+**X11 输入法交接**　使用 Fcitx5（`XMODIFIERS=@im=fcitx`）时，输入法未激活可直接点击或用 F6 和标签快捷键切换。Rime 开启行内预编辑（UseOnTheSpot）后，窗口实际收到过预编辑、且当前已完成选词时，也可直接切换。其他输入法、隐藏候选、激活输入法时的鼠标切换或状态不可用时，看页脚提示完成选词或取消候选，再按一次无修饰的 Esc 确认。F6 撤销待处理的切换。预编辑可见时先完成或取消合成，再发起切换。在草稿里还能用空格选词。离开终端时暂停输入，切换前请先在终端完成选词。
 
-点 Review paste 后也用 Esc 进入复核。网格的 Ctrl+Shift+V 直接进入复核，点击 Paste once 才会发给终端。粘贴后和插件异常后，按页脚提示用 Esc 恢复键入。输入法可能先消耗一次 Esc，看到仍在等待时再按一次。Esc 在正常交互的原屏仍会传给应用。
+点 Review paste 后若提示等待，按 Esc 进入复核。网格的 Ctrl+Shift+V 直接进入复核，点击 Paste once 才会发给终端。粘贴后和插件异常后，按页脚提示用 Esc 恢复键入。输入法可能先消耗一次 Esc，看到仍在等待时再按一次。Esc 在正常交互的原屏仍会传给应用。
 
 [真实 Fcitx5/Rime 测试](../research/ime/native.md)覆盖隐藏候选、鼠标点击和延迟回车。依赖输入法有序转发并在合成时消费 Esc。[GPUI 0.3.0 的 X11 接口](https://docs.rs/crate/gpui_platform_linux/0.3.0/source/src/linux/x11/client.rs#1534)没有把原始输入目标的身份交给控件。其他输入法、失焦重连和输入法服务崩溃仍需单独验证。
 
@@ -140,6 +142,8 @@ Ctrl+Shift+W 或顶部 × 分离当前窗格。正常关闭窗口会分离其中
 交接中关窗会等后台确认权限变更，再保存布局。若保存失败，按 Esc 返回原窗口继续工作，或点 Close without saving 放弃保存。本地文件损坏时，仍可在列表里单独接回会话，修复文件后按 F5 刷新。
 
 ## 检查
+
+用 `native-ui/tests/run.sh native-ui/tests/toolbar.py` 在 Xvfb 中启动独立的 Weston 桌面，检查面板、视图切换、原 Bash 回显和窗口拖动。需要 Weston 14、NumPy 和下列 X11 测试依赖。用 `GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh native-ui/tests/claude_chat.py --measure` 在本地固定响应的两轮对话后，测同一 CLI 的 Chat 输入框和原输入框。测量沿用[按键到像素](../bench/desktop.md)方法，另需 PyGObject 和 GDK 3。
 
 以下命令假设使用上面的仓库内工具链。X11 交互测试另需 Xvfb、xauth、xdotool、xclip、python3-gi、gir1.2-gtk-3.0 和 python3-pil。测试脚本使用独立显示器和临时 HOME。若 Mesa 的 lvp_icd.json 路径不同，调整 [run.sh](tests/run.sh) 的 VK_DRIVER_FILES。
 

@@ -8,7 +8,7 @@ Linux 上的 Rust + GPUI 终端。一个窗口可以打开多个真实 PTY。按
 
 **Ctrl+Shift+L** 打开 [Layout 菜单](native-ui/README.md#分屏和停靠视图)。按 **R / B** [向右或向下分屏](docs/images/native-panes.png)，**Y** 停靠[原版 Yazi](docs/images/native-yazi-dock.png)，**F** 浏览[项目目录和源码](docs/images/native-builtin-code.png)，**X** 看 [Hex](docs/images/native-builtin-hex.png)，**H / D** 看 [Git 历史和 Diff](docs/images/native-builtin-diff.png)。左、右、底部停靠区默认收起，支持[自定义 Lua 视图](docs/worker.md#添加自己的停靠视图)。
 
-**Ctrl+Shift+F** [查找最近输出](docs/images/native-find.png)，↑ ↓ 选择，Ctrl+Shift+C 复制整行，Enter 跳转。**Ctrl+Tab** 循环切换，**Ctrl+Alt+1～9** 直达标签。[字体与滚轮设置](native-ui/README.md)可为所有新窗口生效。Wayland 下使用鼠标切换输入区时，按页脚提示用 Esc 确认。
+**Ctrl+Shift+F** [查找最近输出](docs/images/native-find.png)，↑ ↓ 选择，Ctrl+Shift+C 复制整行，Enter 跳转。**Ctrl+Tab** 循环切换，**Ctrl+Alt+1～9** 直达标签。[字体与滚轮设置](native-ui/README.md)可为所有新窗口生效。拖动顶栏空白处移动窗口。选中文字后右键复制，输入框里右键剪切、复制、粘贴或全选。应用接管鼠标时用 Shift+右键。
 
 **双击选词，三击选行**，Ctrl+Shift+C 复制。Ctrl+= / Ctrl+- 调整当前网格字号，Ctrl+0 重置。Shift+Home / End 跳到历史开头或最新一屏。
 
@@ -39,6 +39,8 @@ Linux 上的 Rust + GPUI 终端。一个窗口可以打开多个真实 PTY。按
 **找回草稿**　在可编辑的 Reader 中按 **Ctrl+S** 暂存，按 **Ctrl+R** [搜索当前标签的历史](docs/images/native-draft-history.png)。输入至少三个字符后可用 Tab 接受前缀补全。Bash 示例还支持[斜杠命令](docs/images/native-slash-commands.png)，在空行键入 `/br` 再按 Tab 就能得到 `git branch --show-current`。补全只改草稿。[历史范围与命令配置](docs/worker.md#草稿历史与补全)
 
 **自选事件来源**　用 `./gladterm attach 1 --events /绝对路径/会话.jsonl` 绑定控制端文件。支持[Codex、Claude Code 桥和 ACP 通知](docs/agents.md)，也可以[用 Lua 接自己的事件格式](docs/worker.md#用-lua-接自己的事件文件)。不会自动搜索聊天记录。
+
+[查找插件扩展点及其权限范围](docs/worker.md#扩展点一览)
 
 **自定义草稿操作**　安装 [review.lua](plugins/review.lua) 后，选中它并点 Apply。输入一段文字，用 **Alt+1** 加上审查请求，**Alt+3** 移除前缀。[实际界面](docs/images/native-actions.png) · [Rust 插件接口](native-ui/plugin-api/src/lib.rs) · [开发说明](docs/worker.md#添加草稿操作)
 

@@ -27,6 +27,7 @@ impl Client {
             self.active = false;
             self.grid.cancel_gesture();
             self.ime_check = None;
+            self.menu = None;
             self.handoff = None;
             cx.notify();
         }
@@ -242,7 +243,7 @@ impl Tabs {
             cx.stop_propagation();
             return;
         }
-        if source.read(cx).needs_barrier(cx) || source.read(cx).composing(cx) {
+        if source.read(cx).check_pointer_input(cx) || source.read(cx).composing(cx) {
             w.prevent_default();
             cx.stop_propagation();
             source.update(cx, |p, cx| {

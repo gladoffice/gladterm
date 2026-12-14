@@ -143,7 +143,7 @@ def exercise(home, screen, env, args):
         key("a")
         assert copy_draft() == "draft\na"
         click(665)
-        key("-k", "Escape")
+        # A responsive IME should allow normal clicks without an extra key.
         until(lambda: not reader())
         key("z")
         client.see(sid, "raw> z")
@@ -168,7 +168,6 @@ def exercise(home, screen, env, args):
         key("-M", "ctrl", "-k", "a", "-m", "ctrl", "ok")
         assert copy_draft() == "ok"
         click(853, 711)  # Review paste
-        key("-k", "Escape")
         until(lambda: (screen.grab(810, 8, 114, 36)[1] == 230).sum() > 1200)
         click(865)  # Paste once
         expected = b"zx\x1b[200~ok\x1b[201~"

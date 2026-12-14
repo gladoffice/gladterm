@@ -604,6 +604,7 @@ impl Client {
             return;
         }
         if !window.is_window_active() {
+            self.menu = None;
             self.ime_check = None;
             self.handoff = None;
             self.grid.last_motion = None;
@@ -679,11 +680,15 @@ impl Client {
             return;
         }
         let frame = &self.frame;
+        let report = !self.view.watching() && !e.modifiers.shift && frame.reports_mouse();
+        if e.button == MouseButton::Right && !report {
+            return self.grid_menu(self.grid.selected(frame), e, window, cx);
+        }
         self.grid.selection = None;
         self.grid.drag = None;
         self.grid.last_motion = None;
         let point = self.cell(e.position);
-        if !self.view.watching() && !e.modifiers.shift && frame.reports_mouse() {
+        if report {
             let button = match e.button {
                 MouseButton::Left => 0,
                 MouseButton::Middle => 1,

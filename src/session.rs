@@ -2,12 +2,17 @@
 use crate::screen::{Engine, Frame, MAX_PENDING, Replies, Screen, Size};
 use rustix_openpty::{
     openpty,
-    rustix::{fs, io::Errno, process, stdio, termios},
+    rustix::{
+        fs,
+        io::{Errno, read},
+        process, stdio, termios,
+    },
 };
 use std::{
     cell::{Cell, RefCell},
     fs::File,
-    io::{self, Read, Write},
+    io::{self, Write},
+    mem::MaybeUninit,
     os::unix::fs::{OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
     rc::{Rc, Weak},
@@ -229,14 +234,15 @@ impl Session {
                 }), if writing => {
                     self.replies.queue.borrow_mut().drain(..n?);
                 }
-                result = pty.async_io(Interest::READABLE, |mut file| {
-                    // Parse synchronously so parked PTYs keep no read buffer.
-                    let mut buf = [0; 16384];
-                    let n = file.read(&mut buf)?;
-                    if n > 0 {
-                        self.screen.borrow_mut().advance(&buf[..n]);
+                result = pty.async_io(Interest::READABLE, |file| {
+                    // Keep the buffer off parked tasks. rustix returns just
+                    // the initialized prefix, even for one-byte echoes.
+                    let mut buf = [MaybeUninit::<u8>::uninit(); 16384];
+                    let (data, _) = read(file, &mut buf)?;
+                    if !data.is_empty() {
+                        self.screen.borrow_mut().advance(data);
                     }
-                    Ok(n)
+                    Ok(data.len())
                 }) => {
                     match result {
                         Ok(0) => break,

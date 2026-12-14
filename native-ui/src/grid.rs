@@ -560,7 +560,7 @@ impl Client {
             && self.handoff.is_none()
     }
 
-    pub fn raw(&mut self, data: Vec<u8>, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn raw(&mut self, data: Vec<u8>, window: &mut Window, cx: &mut Context<Self>) {
         if !data.is_empty()
             && self.accepts_input()
             && self.frame.exit.is_none()
@@ -568,6 +568,16 @@ impl Client {
         {
             // Continuing after a missing byte could execute a different command.
             self.pause(&e, window, cx);
+        }
+    }
+
+    pub fn report_focus(&mut self, active: bool, cx: &mut Context<Self>) {
+        if self.accepts_input()
+            && self.frame.mode("focus")
+            && self.frame.exit.is_none()
+            && let Err(e) = self.view.focus(active)
+        {
+            self.status(e, cx);
         }
     }
 
@@ -580,18 +590,7 @@ impl Client {
             self.handoff = None;
             self.grid.last_motion = None;
         }
-        if self.frame.mode("focus") {
-            self.raw(
-                if window.is_window_active() {
-                    b"\x1b[I"
-                } else {
-                    b"\x1b[O"
-                }
-                .to_vec(),
-                window,
-                cx,
-            );
-        }
+        self.report_focus(window.is_window_active(), cx);
         cx.notify();
     }
 
@@ -640,8 +639,10 @@ impl Client {
             let delta = match key {
                 "pageup" => rows,
                 "pagedown" => -rows,
-                "home" => frame.history as i32,
-                _ => -(frame.offset as i32),
+                // The service clamps to its current history. This frame can
+                // predate a queued scroll, especially over a remote link.
+                "home" => i32::MAX,
+                _ => i32::MIN,
             };
             if let Err(e) = self.view.scroll(delta) {
                 self.status(e, cx);

@@ -292,6 +292,10 @@ pub struct Foreground {
 #[serde(tag = "op", rename_all = "snake_case")]
 enum Command {
     Watch,
+    Focus {
+        id: u64,
+        active: bool,
+    },
     Claim {
         id: u64,
         instance: Option<String>,
@@ -485,6 +489,15 @@ impl View {
     }
     pub fn watching(&self) -> bool {
         self.access == Access::Watch
+    }
+    pub fn focus(&self, active: bool) -> Accepted {
+        self.send(
+            Command::Focus {
+                id: self.id,
+                active,
+            },
+            None,
+        )
     }
     pub fn input(&self, data: Vec<u8>) -> Accepted {
         self.send(

@@ -411,9 +411,7 @@ impl Client {
     }
 
     fn hide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.frame.mode("focus") {
-            self.raw(b"\x1b[O".to_vec(), window, cx);
-        }
+        self.report_focus(false, cx);
         self.active = false;
         self.view.set_pacing(false, None);
         self.ime_check = None;

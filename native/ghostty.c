@@ -60,6 +60,11 @@ size_t gladtermvt_offset(Vt *vt) {
     return bar.total - bar.len - bar.offset;
 }
 
+bool gladtermvt_reports_focus(Vt *vt) {
+    GhosttyTerminalModeConfig mode = { .mode = GHOSTTY_MODE_FOCUS_EVENT };
+    return ghostty_terminal_get(vt->term, GHOSTTY_TERMINAL_DATA_MODE, &mode) == GHOSTTY_SUCCESS && mode.value;
+}
+
 void gladtermvt_scroll(Vt *vt, int32_t delta) {
     GhosttyTerminalScrollbar bar = scrollbar(vt);
     int64_t history = bar.total - bar.len;

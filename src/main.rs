@@ -49,6 +49,10 @@ enum Request {
     Foreground {
         id: u64,
     },
+    Focus {
+        id: u64,
+        active: bool,
+    },
     Input {
         id: u64,
         target: Option<session::Foreground>,
@@ -247,6 +251,9 @@ impl Server {
             Request::Foreground { id } => {
                 let target = self.session(id)?.foreground();
                 return Ok(serde_json::to_vec(&json!({"ok":true, "target":target}))?);
+            }
+            Request::Focus { id, active } => {
+                self.session(id)?.control(writer()?, |s| s.focus(active))?
             }
             Request::Input {
                 id,

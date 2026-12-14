@@ -425,18 +425,44 @@ impl Session {
                 "Line too long for canonical input. Use a file or shorten the line.",
             ));
         }
+        if data.is_empty() {
+            return Ok(());
+        }
+        self.write_pty(&pty, &data)?;
+        if self.screen.borrow().offset() != 0 {
+            self.screen.borrow_mut().scroll(i32::MIN);
+            self.bump();
+        } else {
+            // Invalidate all earlier paste reviews, including on no-echo PTYs.
+            // No pixels changed. Let output or the long-poll timeout wake readers.
+            self.seq.set(self.seq.get() + 1);
+        }
+        Ok(())
+    }
+
+    // Focus is a terminal protocol response, not a typed key. It neither
+    // returns to live output nor invalidates an unchanged search snapshot.
+    pub fn focus(&self, active: bool) -> io::Result<()> {
+        if self.hung_up.get()
+            || self.exit.borrow().is_some()
+            || !self.screen.borrow().reports_focus()
+        {
+            return Ok(());
+        }
+        let pty = self.master()?;
+        self.write_pty(&pty, if active { b"\x1b[I" } else { b"\x1b[O" })
+    }
+
+    fn write_pty(&self, pty: &AsyncFd<File>, data: &[u8]) -> io::Result<()> {
         let mut q = self.replies.queue.borrow_mut();
         if q.len() + data.len() > MAX_PENDING {
             return Err(io::Error::other("input queue full; wait for application"));
-        }
-        if data.is_empty() {
-            return Ok(());
         }
         // Most keystrokes fit in one nonblocking write. Avoid a trip around
         // every busy PTY before delivery, but never pass queued input or VT
         // replies. The pump drains any unwritten suffix in order.
         let written = if q.is_empty() {
-            match pty.try_io(Interest::WRITABLE, |mut file| file.write(&data)) {
+            match pty.try_io(Interest::WRITABLE, |mut file| file.write(data)) {
                 Ok(n) => n,
                 Err(e) if e.kind() == io::ErrorKind::WouldBlock => 0,
                 Err(e) => return Err(e),
@@ -447,14 +473,6 @@ impl Session {
         if written < data.len() {
             q.extend(&data[written..]);
             self.wake.notify_one();
-        }
-        if self.screen.borrow().offset() != 0 {
-            self.screen.borrow_mut().scroll(i32::MIN);
-            self.bump();
-        } else {
-            // Invalidate all earlier paste reviews, including on no-echo PTYs.
-            // No pixels changed. Let output or the long-poll timeout wake readers.
-            self.seq.set(self.seq.get() + 1);
         }
         Ok(())
     }

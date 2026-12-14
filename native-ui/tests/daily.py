@@ -2,6 +2,7 @@
 
 import json
 import os
+import signal
 import subprocess as sp
 import unittest
 from pathlib import Path
@@ -27,6 +28,56 @@ def copied(text):
 
 
 class Daily(Desktop):
+    def test_end_follows_home_before_the_next_frame(self):
+        self.log()
+        with self.window():
+            before = self.frame()["seq"]
+            self.daemon.send_signal(signal.SIGSTOP)
+            try:
+                x("key", "shift+Home", "shift+End")
+                sleep(0.25)
+            finally:
+                self.daemon.send_signal(signal.SIGCONT)
+            wait("history moved", lambda: self.frame()["seq"] > before)
+            wait("back at live output", lambda: self.frame()["offset"] == 0)
+
+    def test_focus_reports_preserve_history_and_search_position(self):
+        events = HOME / "focus"
+        self.start(
+            "sh",
+            "-ec",
+            r"""
+            seq 1 101
+            stty raw -echo
+            : >focus
+            printf '\033[?1004h'
+            exec tee focus >/dev/null
+        """,
+        )
+        wait("focus reports", lambda: "focus" in self.frame()["modes"])
+        with self.window():
+            x("key", "shift+Home")
+            wait("oldest screen", lambda: self.frame()["offset"] > 0)
+            original = self.frame()["offset"]
+            x("key", "ctrl+shift+f")
+            title("Find")
+            wait("focus out", lambda: events.read_bytes().endswith(b"\x1b[O"))
+            self.assertEqual(self.frame()["offset"], original)
+            paste("37")
+            copied("37")
+            x("key", "Return")
+            title(f"Session {self.sid}")
+            wait("focus in", lambda: events.read_bytes().endswith(b"\x1b[O\x1b[I"))
+            self.assertEqual(self.raw().splitlines()[0], "37")
+            x("key", "q")
+            wait(
+                "typing returns to live",
+                lambda: (
+                    self.frame()["offset"] == 0
+                    and events.read_bytes().endswith(b"\x1b[Iq")
+                ),
+            )
+
     def log(self, background=False):
         self.line = "a" * 95 + "build中文 on a wrapped line"
         text = [f"compile step {i:02}" for i in range(90)]

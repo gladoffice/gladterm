@@ -119,6 +119,7 @@ pub trait Screen {
     fn resize(&mut self, size: Size) -> io::Result<()>;
     fn scroll(&mut self, delta: i32);
     fn offset(&self) -> usize;
+    fn reports_focus(&self) -> bool;
     fn transcript(&self) -> io::Result<Vec<(usize, String)>> {
         Err(io::Error::other(
             "History search requires the Alacritty backend.",
@@ -185,6 +186,10 @@ fn glyph(row: &Row<Glyph>, x: usize, cols: usize) -> Option<(char, &[char], usiz
 }
 
 impl Screen for Alacritty {
+    fn reports_focus(&self) -> bool {
+        self.vt.mode().contains(M::FOCUS_IN_OUT)
+    }
+
     fn transcript(&self) -> io::Result<Vec<(usize, String)>> {
         // Snapshot only on demand. A line carries its distance above the live
         // viewport, so a client can navigate without altering any PTY input.
@@ -512,6 +517,17 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn disabled_focus_reporting_takes_effect_before_publishing_a_frame() {
+        for &engine in ENGINES {
+            let (mut screen, _) = engine.open(Size(10, 4)).unwrap();
+            screen.advance(b"\x1b[?1004h");
+            assert!(screen.reports_focus());
+            screen.advance(b"\x1b[?1004l");
+            assert!(!screen.reports_focus());
+        }
+    }
+
     #[test]
     fn history_joins_soft_wraps_and_never_moves_the_view_or_reveals_hidden_text() {
         let (mut s, _) = Engine::Alacritty.open(Size(6, 2)).unwrap();

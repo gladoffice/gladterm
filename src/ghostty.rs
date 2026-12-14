@@ -40,6 +40,7 @@ struct Glyph {
 }
 
 unsafe extern "C" {
+    fn gladtermvt_reports_focus(vt: Handle) -> bool;
     fn gladtermvt_new(
         out: *mut Handle,
         cols: u16,
@@ -172,6 +173,10 @@ impl Ghostty {
 }
 
 impl Screen for Ghostty {
+    fn reports_focus(&self) -> bool {
+        unsafe { gladtermvt_reports_focus(self.vt) }
+    }
+
     fn advance(&mut self, data: &[u8]) {
         unsafe { gladtermvt_write(self.vt, data.as_ptr(), data.len()) }
     }

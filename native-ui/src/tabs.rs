@@ -394,15 +394,17 @@ impl Client {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let mut chat = None;
         if settings.plugins.plugin == "auto"
             && let Some((path, plugin)) = session.events.take()
         {
             settings.plugins.plugin = "events".into();
+            chat = crate::chat::Chat::new(&plugin).map(Box::new);
             settings.feed = Some(super::feed::Source {
                 path,
-                installed_adapter: plugin != "builtin",
+                installed_adapter: plugin.ends_with(".adapter.lua"),
+                draft: chat.is_some(),
                 plugin,
-                draft: false,
             });
         }
         let (view, frame, updates) = session.start(cx.background_executor());
@@ -424,6 +426,7 @@ impl Client {
             frame: frame.into(),
             plugins: Some(settings.plugins),
             observe: settings.observe,
+            chat,
             feed: settings.feed,
             mode: if settings.rich {
                 Mode::Sleeping

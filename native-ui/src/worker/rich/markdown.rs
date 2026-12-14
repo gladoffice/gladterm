@@ -53,6 +53,7 @@ fn remap(block: &Block, text: &str, pieces: &[(Range<usize>, usize)]) -> Option<
 pub(super) fn project(block: &Block) -> Option<Line> {
     let source = block.text.as_str();
     if !(source.starts_with(['#', '>', '-', '+'])
+        || source.starts_with(|c: char| c.is_ascii_digit())
         || source
             .bytes()
             .any(|b| matches!(b, b'*' | b'_' | b'`' | b'~'))
@@ -92,6 +93,10 @@ pub(super) fn project(block: &Block) -> Option<Line> {
                 } else {
                     "label"
                 };
+                continue;
+            }
+            Event::Start(Tag::List(Some(n))) => {
+                text.push_str(&format!("{n}.  "));
                 continue;
             }
             Event::Start(Tag::List(None)) => {
@@ -172,4 +177,73 @@ pub(super) fn project(block: &Block) -> Option<Line> {
         spans,
         gutter: None,
     })
+}
+
+// GFM tables span multiple source lines. Keep their source rows, including
+// the separator, so whole-message copy and selection have stable coordinates.
+pub(in crate::worker) fn tables(blocks: &[Block], lines: &mut [Line]) {
+    if !blocks
+        .iter()
+        .any(|b| b.text.contains('|') && b.text.contains("---"))
+    {
+        return;
+    }
+    let source = blocks
+        .iter()
+        .map(|b| b.text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    let mut starts = vec![0];
+    starts.extend(source.match_indices('\n').map(|(i, _)| i + 1));
+    let mut parsed = Parser::new_ext(&source, Options::ENABLE_TABLES).into_offset_iter();
+    while let Some((event, range)) = parsed.next() {
+        let Event::Start(Tag::Table(columns)) = event else {
+            continue;
+        };
+        let start = starts.partition_point(|i| *i <= range.start) - 1;
+        let end = starts.partition_point(|i| *i < range.end);
+        if columns.len() > 8
+            || end - start < 2
+            || blocks[start..end].iter().any(|b| !b.links.is_empty())
+        {
+            continue;
+        }
+        let mut rows = Vec::new();
+        let mut cells = Vec::new();
+        let mut text = String::new();
+        let mut supported = true;
+        for (e, _) in parsed.by_ref() {
+            match e {
+                Event::End(TagEnd::Table) => break,
+                Event::Text(s) | Event::Code(s) => text.push_str(&s.replace('\t', " ")),
+                Event::End(TagEnd::TableCell) => cells.push(std::mem::take(&mut text)),
+                Event::End(TagEnd::TableHead | TagEnd::TableRow) => {
+                    let style = if rows.is_empty() {
+                        "table-head"
+                    } else {
+                        "table"
+                    };
+                    rows.push((style, cells.join("\t")));
+                    cells.clear();
+                }
+                Event::Start(Tag::Link { .. } | Tag::Image { .. })
+                | Event::InlineHtml(_)
+                | Event::Html(_) => supported = false,
+                _ => {}
+            }
+        }
+        if supported && rows.len() + 1 == end - start {
+            rows.insert(1, ("separator", String::new()));
+            for ((style, text), line) in rows.into_iter().zip(&mut lines[start..end]) {
+                *line = Line {
+                    display: Some(Box::new(Block {
+                        text,
+                        style: style.into(),
+                        links: vec![],
+                    })),
+                    ..Default::default()
+                };
+            }
+        }
+    }
 }

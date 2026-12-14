@@ -11,8 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path("native-ui/tests").resolve()))
 import flow
 from crash import window
-from events import copy, open_draft, review_available
-from layout import drag, headers
+from editor import clipboard
 
 from plugins import copy_draft
 
@@ -85,14 +84,7 @@ class Managed(flow.Desktop):
             self.assertEqual(set(ready), {"event", "session_id"})
             self.assertEqual(config.stat().st_mode & 0o777, 0o600)
             flow.x("key", "F6")
-            flow.wait(
-                "Claude Code started",
-                lambda: (
-                    flow.reader()
-                    and flow.count((25, 56, 49), (20, 110, 920, 161)) > 1600
-                ),
-            )
-            self.assertEqual(drag(90, 135), "Claude Code\nSession started")
+            flow.wait("Claude chat with original process exited", flow.reader)
             flow.x("key", "F6")
             flow.wait("original PTY", lambda: not flow.reader())
 
@@ -102,7 +94,6 @@ class Managed(flow.Desktop):
         with self.window():
             flow.x("key", "F6")
             flow.wait("restored event binding", flow.reader)
-            self.assertEqual(drag(90, 135), "Claude Code\nSession started")
             before = self.frame()
             # No real model connection. Run the generated hook command with
             # sample message batches to exercise the remainder of the pipeline.
@@ -126,13 +117,16 @@ class Managed(flow.Desktop):
                     timeout=3,
                 )
                 self.assertEqual(result.stdout, "")
-            flow.wait("sample assistant card", headers)
-            self.assertEqual(copy(), "first line\n第二行😀")
-            open_draft()
-            flow.click(878, headers()[0])
+            flow.wait(
+                "assistant message",
+                lambda: flow.count((17, 24, 35), (80, 170, 172, 226)) < 4920,
+            )
+            flow.click(772, 147)
+            self.assertEqual(clipboard(), "first line\n第二行😀")
+            flow.click(826, 147)
             flow.x("type", "Explain")
             self.assertEqual(copy_draft(), "> first line\n> 第二行😀\nExplain")
-            self.assertFalse(review_available())
+            self.assertLess(flow.count((242, 161, 125), (700, 650, 920, 840)), 440)
             self.assertEqual(before, self.frame())
         self.doCleanups()
         flow.wait("settings and log removed", lambda: not folder.exists())
@@ -192,10 +186,9 @@ class Managed(flow.Desktop):
             )
             flow.x("key", "F6")
             flow.wait("events", flow.reader)
-            open_draft()
             flow.x("type", "local only")
             self.assertEqual(copy_draft(), "local only")
-            self.assertFalse(review_available())
+            self.assertLess(flow.count((242, 161, 125), (700, 650, 920, 840)), 440)
             flow.x("key", "F6")
             flow.wait("original theme picker", lambda: not flow.reader())
             self.assertNotIn("local only", self.raw())

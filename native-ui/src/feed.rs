@@ -51,6 +51,7 @@ type Document = (
     Vec<Line>,
     Option<Box<AdapterInput>>,
     Option<Revision>,
+    Option<crate::worker::Conversation>,
 );
 
 impl Prompt {
@@ -120,6 +121,13 @@ impl Client {
     }
 
     fn event_hint(&mut self, cx: &mut Context<Self>) {
+        if self.in_chat() {
+            self.status(
+                "F6   Original terminal   ·   Ctrl Shift E   Composer   ·   Ctrl R   History",
+                cx,
+            );
+            return;
+        }
         let hint = match self.event_draft() {
             Some(true) => {
                 "Local draft   ·   Ctrl Shift E to hide   ·   F6 for terminal input and permissions"
@@ -157,7 +165,7 @@ impl Client {
             let mut initial = true;
             while let Ok(update) = receiver.recv().await {
                 let result = this.update_in(cx, |this, window, cx| match update {
-                    Ok((mut doc, lines, bindings, revision)) => {
+                    Ok((mut doc, lines, bindings, revision, conversation)) => {
                         let Mode::Reader(Projection::Events {
                             review,
                             composer,
@@ -168,21 +176,34 @@ impl Client {
                             return;
                         };
                         *review = if doc.readonly { None } else { revision };
+                        if initial && adapter {
+                            *composer = doc.composer.take();
+                            if installed {
+                                *input = bindings;
+                            }
+                        }
                         // Event data can describe a task, never an editor action.
                         for section in &mut doc.sections {
                             section.actions.clear();
                         }
+                        if let Some(state) = conversation && this.in_chat() {
+                            if !initial && state.permission {
+                                this.pause(
+                                    "Permission requested. Click the terminal to review. Draft kept in this tab.",
+                                    window, cx,
+                                );
+                                return;
+                            }
+                            this.receive_chat(state, &mut doc, cx);
+                        }
                         this.reader.document(doc.blocks, doc.sections, lines);
+                        if initial && this.in_chat() {
+                            this.reader.follow_chat();
+                        }
                         if initial {
                             // Never move the editor under the user's caret on a live update.
-                            if adapter {
-                                *composer = doc.composer;
-                                if installed {
-                                    *input = bindings;
-                                }
-                                if this.event_draft() == Some(true) {
-                                    this.configure_draft(true, window, cx);
-                                }
+                            if adapter && this.event_draft() == Some(true) {
+                                this.configure_draft(true, window, cx);
                             }
                             this.event_hint(cx);
                             initial = false;
@@ -196,12 +217,13 @@ impl Client {
                 }
             }
         });
+        let composer = self.chat.as_mut().map(|c| c.open());
         self.switch(
             Mode::Reader(Projection::Events {
                 _task: task,
                 target,
                 review: None,
-                composer: None,
+                composer,
                 input: None,
             }),
             window,
@@ -244,7 +266,13 @@ impl Source {
                     anyhow::bail!("Return a screen for an events request.");
                 };
                 if sender
-                    .send(Ok((doc, update.lines, update.input, revision)))
+                    .send(Ok((
+                        doc,
+                        update.lines,
+                        update.input,
+                        revision,
+                        update.conversation,
+                    )))
                     .await
                     .is_err()
                 {

@@ -30,6 +30,7 @@ fn settings(exe: &Path, log: &Path) -> Result<Value> {
     let mut hooks = json!({});
     for name in [
         "SessionStart",
+        "UserPromptSubmit",
         "MessageDisplay",
         "Interrupt",
         "Stop",
@@ -88,6 +89,8 @@ fn project(input: impl Read) -> Result<Option<Value>> {
         return Ok(None);
     }
     let mut event = match h.hook_event_name.as_str() {
+        // Keep prompts out of the replay log. The submitting window owns the text.
+        "UserPromptSubmit" => json!({"event":"submitted"}),
         "SessionStart" => json!({"event":"ready"}),
         "MessageDisplay" => json!({
             "event":"message",
@@ -185,7 +188,7 @@ mod tests {
                         json!({"event":"message","message_id":"m","index":1,"delta":"","final":true,"session_id":"one"})
                     );
                 }
-                "SessionStart" | "Stop" | "StopFailure" | "Interrupt" => {}
+                "SessionStart" | "UserPromptSubmit" | "Stop" | "StopFailure" | "Interrupt" => {}
                 _ => assert_eq!(
                     event,
                     json!({"event":"tool","phase":name,"name":"Read","session_id":"one"})

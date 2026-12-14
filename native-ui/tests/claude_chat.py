@@ -1,0 +1,242 @@
+"""Exercise the GPUI composer and stock Claude Code with a loopback SSE fixture."""
+
+import json
+import os
+import subprocess as sp
+import threading
+import time
+import uuid
+from contextlib import closing
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from crash import window
+from editor import clipboard
+from flow import CLI, ROOT, SOCKET, click, count, reader, screen, wait, x
+
+from ui.wire import Connection
+
+RESPONSE = """## A terminal with two views
+
+**One session**, two ways to work. A terminal grid and a chat can read from the same process.
+
+- Switch to the original screen with `F6`.
+- Use **Shift + Enter** to write a second line.
+
+```rust
+fn main() {
+    println!("Hello from GladTerm");
+}
+```
+
+| Component | State |
+| --- | --- |
+| PTY | Connected |
+| Renderer | GPUI |
+
+> 原始终端仍然掌管确认和授权。
+"""
+
+
+class Provider(BaseHTTPRequestHandler):
+    def do_POST(self):
+        data = json.loads(self.rfile.read(int(self.headers["content-length"])))
+        if "/v1/messages" not in self.path:
+            return self.send_error(404)
+        inputs.append(str(data["messages"][-1]))
+        msg = {
+            "type": "message",
+            "id": f"msg_{uuid.uuid4().hex}",
+            "role": "assistant",
+            "model": data["model"],
+            "content": [],
+            "stop_reason": None,
+            "stop_sequence": None,
+            "usage": {"input_tokens": 38, "output_tokens": 0},
+        }
+        self.send_response(200)
+        self.send_header("Content-type", "text/event-stream")
+        self.end_headers()
+
+        def event(t, **args):
+            self.wfile.write(
+                (
+                    "event: "
+                    + t
+                    + "\ndata: "
+                    + json.dumps(dict(type=t, **args))
+                    + "\n\n"
+                ).encode()
+            )
+            self.wfile.flush()
+
+        event("message_start", message=msg)
+        event(
+            "content_block_start", index=0, content_block={"type": "text", "text": ""}
+        )
+        event(
+            "content_block_delta",
+            index=0,
+            delta={"type": "text_delta", "text": RESPONSE},
+        )
+        event("content_block_stop", index=0)
+        event(
+            "message_delta",
+            delta={"stop_reason": "end_turn", "stop_sequence": None},
+            usage={"output_tokens": 30},
+        )
+        event("message_stop")
+
+    def do_GET(self):
+        self.send_error(404)
+
+
+if os.environ.get("GLADTERM_NATIVE_TEST") != "1":
+    raise RuntimeError("Run using native-ui/tests/run.sh")
+inputs = []
+server = ThreadingHTTPServer(("127.0.0.1", 0), Provider)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+home = Path.home()
+(home / "demo").mkdir()
+(home / "bin").mkdir()
+(home / "bin" / "claude").symlink_to(os.environ["GLADTERM_CLAUDE"])
+(home / ".claude.json").write_text(
+    json.dumps(
+        {
+            "customApiKeyResponses": {"approved": ["local-test-only"]},
+            "hasCompletedOnboarding": True,
+            "theme": "dark",
+            "projects": {str(home / "demo"): {"hasTrustDialogAccepted": True}},
+        }
+    )
+)
+env = {
+    "HOME": str(home),
+    "PATH": str(home / "bin") + ":/usr/bin:/bin",
+    "LANG": "C.UTF-8",
+    "ANTHROPIC_API_KEY": "local-test-only",
+    "ANTHROPIC_BASE_URL": "http://127.0.0.1:" + str(server.server_port),
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+    "DISABLE_AUTOUPDATER": "1",
+    "TERM": "xterm-256color",
+}
+
+
+def shot(name):
+    screen().save(ROOT / "native-ui/target" / ("chat-" + name + ".png"))
+
+
+def ready():
+    return count((242, 161, 125), (500, 560, 940, 841)) > 440
+
+
+with sp.Popen([*CLI, "serve"], env=env, cwd=home) as proc:
+    try:
+        wait("server", Path(SOCKET).is_socket)
+        sid = int(
+            sp.check_output(
+                [*CLI, "claude", "--cd", home / "demo", "--detach"], env=env
+            )
+        )
+        with closing(Connection(SOCKET)) as api, window(sid):
+
+            def poll():
+                return api.call("poll", id=sid, after=0, wait=0)
+
+            try:
+                wait("enabled Send button", ready)
+                time.sleep(0.25)
+                shot("initial")
+                x("type", "Show me a Rust example.")
+                x("key", "shift+Return")
+                x("type", "Include a short explanation.")
+                x("key", "Return")
+                log = next(home.glob("events-*/events.jsonl"))
+                wait("submitted to CLI", lambda: '"submitted"' in log.read_text())
+                wait("Stop event", lambda: '"Stop"' in log.read_text())
+                wait("send after answer", ready)
+                time.sleep(0.4)
+                shot("answer")
+                assert '"prompt"' not in log.read_text()
+                assert "Show me a Rust example." not in log.read_text()
+                assert any(
+                    "Show me a Rust example." in i
+                    and "Include a short explanation." in i
+                    for i in inputs
+                )
+                assert log.read_text().count('"submitted"') == 1
+                click(815, 423)
+                assert clipboard() == RESPONSE.split("```rust\n")[1].split("\n```")[0]
+                x("key", "F6")
+                wait("original terminal", lambda: not reader())
+                x("type", "kept")
+                wait(
+                    "original prompt",
+                    lambda: any("kept" in c[1] for l in poll()["lines"] for c in l),
+                )
+                x("key", "F6")
+                wait("chat reopens", reader)
+                time.sleep(0.4)
+                assert not ready()
+                x("type", "blocked")
+                x("key", "Return")
+                time.sleep(0.35)
+                assert log.read_text().count('"submitted"') == 1
+                x("key", "F6")
+                wait("return to edit", lambda: not reader())
+                x("key", "ctrl+u")
+                time.sleep(0.3)
+                x("key", "F6")
+                wait("empty prompt enabled", ready)
+                x("key", "ctrl+a")
+                x("type", "How about a table?")
+                click(815, 775)
+                wait("send button", lambda: log.read_text().count('"Stop"') == 2)
+                wait("ready after two turns", ready)
+                time.sleep(0.5)
+                shot("two-turns")
+                # Only the transcript should move. Keep the editor controls
+                # and the original CLI status line fixed under it.
+                before = screen()
+                x("mousemove", 480, 356, "click", "--repeat", 6, "4")
+                body = (75, 120, 795, 645)
+                footer = (75, 755, 865, 835)
+                wait(
+                    "scroll to earlier messages",
+                    lambda: screen().crop(body).tobytes() != before.crop(body).tobytes(),
+                )
+                assert screen().crop(footer).tobytes() == before.crop(footer).tobytes()
+                # Test a hook arriving while a third draft is in progress.
+                x("type", "unfinished")
+                first = json.loads(log.read_text().splitlines()[0])
+                with log.open("a") as out:
+                    print(
+                        json.dumps(
+                            {
+                                "session_id": first["session_id"],
+                                "event": "tool",
+                                "phase": "PermissionRequest",
+                                "name": "Read",
+                            }
+                        ),
+                        file=out,
+                    )
+                wait("permission opens paused grid", lambda: not reader())
+                x("key", "Return")
+                time.sleep(0.2)
+                assert log.read_text().count('"submitted"') == 2
+                print("two turns, terminal guard, permission handoff OK")
+            except Exception:
+                shot("failure")
+                print(poll()["cursor"], poll()["modes"])
+                print(
+                    "".join(c[1] for l in poll()["lines"] for c in l if c[1].strip())[
+                        -740:
+                    ]
+                )
+                for f in home.glob("events-*/events.jsonl"):
+                    print(f.read_text()[-470:])
+                raise
+    finally:
+        proc.terminate()
+        server.shutdown()

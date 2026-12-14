@@ -259,3 +259,25 @@ fn same_card_repaints_when_grammar_or_a_preceding_line_changes() {
             .contains(&(0..2, Ink::Keyword))
     );
 }
+
+#[test]
+fn gfm_table_in_a_reply_preserves_non_table_rows_and_escaped_pipes() {
+    let blocks = [
+        "A table:",
+        "",
+        "| Name | Value |",
+        "| --- | --- |",
+        r"| 中文 | a\|b |",
+        "",
+        "```",
+        "x | y",
+        "---|---",
+        "```",
+    ]
+    .map(|s| paragraph(s.into(), "body"));
+    let mut lines = blocks.each_ref().map(|_| Line::default());
+    markdown::tables(&blocks, &mut lines);
+    assert_eq!(lines[2].display.as_ref().unwrap().text, "Name\tValue");
+    assert_eq!(lines[4].display.as_ref().unwrap().text, "中文\ta|b");
+    assert!(lines[0].display.is_none() && lines[7].display.is_none());
+}

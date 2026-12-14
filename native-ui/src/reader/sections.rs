@@ -7,7 +7,7 @@ use gpui::{
 use std::rc::Rc;
 
 impl Reader {
-    fn change_view(
+    pub(super) fn change_view(
         &mut self,
         source: &Rc<Layout>,
         cx: &mut Context<Client>,

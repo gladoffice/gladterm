@@ -1,7 +1,7 @@
 //! Paint metadata is private to the client. Projection runs once on a validated
 //! worker reply, never during a mouse drag or while painting a GPUI row.
 pub(crate) mod diff;
-mod markdown;
+pub(super) mod markdown;
 pub(crate) mod syntax;
 
 use gladterm_plugin::{Block, Screen, SectionKind};

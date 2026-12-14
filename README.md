@@ -30,9 +30,9 @@ Linux 上的 Rust + GPUI 终端。一个窗口可以打开多个真实 PTY。按
 
 **按前台程序切换 Reader**　用新版后台启动一个 Shell，运行 `codex`，等原始输入框出现后按 **F6**。在[独立草稿](docs/images/native-prompt-codex.png)里编辑多行中英文，点击 Review paste 回到原屏核对，再点 Paste once。是否提交由你在原程序里决定。已有输入或无法确认空提示时，只提供复制。支持[自己的 Lua 适配器](docs/worker.md#按前台程序选择适配器)。[匹配范围和限制](docs/agents.md#在原版应用里交接草稿)。
 
-**一键启动 Codex**　启动同版本的本地后台后，运行 `./gladterm codex`，或用 `./gladterm codex --cd ~/项目` 指定工作目录。在原版 Codex 里提问，按 **F6** 看实时回复，按 **Ctrl+Shift+E** 展开[草稿](docs/images/native-events-draft.png)，点 **Quote** 引用。重新接回这个会话时自动绑定。此模式会在本机暂存明文回复，见[保存范围和清理方法](docs/agents.md#一键启动-codex)。只想使用原屏和网格插件时用 `./gladterm open -- codex`。
+**一键启动 Codex**　启动同版本的本地后台后，运行 `./gladterm codex`，或用 `./gladterm codex --cd ~/项目` 指定工作目录。在原版 Codex 里提问，按 **F6** 进入 Chat，点 **Quote** 引用回复。可复核粘贴，提交仍在原屏完成。重新接回这个会话时自动绑定。此模式会在本机暂存明文回复，见[保存范围和清理方法](docs/agents.md#一键启动-codex)。只想使用原屏和网格插件时用 `./gladterm open -- codex`。
 
-**一键启动 Claude Code**　运行 `./gladterm claude` 或 `./gladterm claude --cd ~/项目`，自动为原版 CLI 配置本次会话的观察钩子。按 **F6** 看事件，在草稿里引用并复制，回原屏自行粘贴和发送。此模式会在本机暂存明文回复。已验证真实启动和窗口重连，回复卡片用样例验证。[使用方法和数据范围](docs/agents.md#一键启动-claude-code)。
+**一键启动 Claude Code**　运行 `./gladterm claude` 或 `./gladterm claude --cd ~/项目`，自动为原版 CLI 配置本次会话的观察钩子。识别到空提示后自动进入 Chat。**Enter** 发送，**Shift+Enter** 换行，**F6** 回原屏操作命令、审批或查看完整状态。此模式会在本机暂存明文回复。[使用方法和数据范围](docs/agents.md#一键启动-claude-code)。
 
 **用 Lua 接自己的程序**　先阅读 [Bash 示例](plugins/status.adapter.lua)。启动适配器可以执行本机命令。用 `./gladterm plugin install plugins/status.adapter.lua` 安装，再运行 `./gladterm run status`。在新窗口里运行 `true` 和 `false`，按 F6 查看两张退出状态卡片。按 Ctrl+Shift+E 打开[带模板的草稿框](docs/images/native-adapter-input.png)，Alt+1 插入 `pwd`，Ctrl+A 后按 Alt+2 生成 `help pwd`。用 Review paste 核对原屏，Paste once 只粘贴，回车由你决定。[编写启动适配器](docs/worker.md#编写启动适配器)
 
@@ -56,7 +56,7 @@ Linux 上的 Rust + GPUI 终端。一个窗口可以打开多个真实 PTY。按
 |---|---|
 | [![引用](docs/images/reader.png)](docs/images/reader.png) | [![复核](docs/images/review.png)](docs/images/review.png) |
 
-[原版 Codex 和本地模型](docs/agents.md) 已跑通真实问答、流式事件、阅读与中断。可在相同 PTY 里按 F6 来回切换。[Claude Code 协作接口](research/claude-live/README.md)已完成离线启动和拒绝路径，尚未验证云端对话。
+[原版 Codex 和本地模型](docs/agents.md) 已跑通真实问答、流式事件、阅读与中断。可在相同 PTY 里按 F6 来回切换。[Claude Code 协作接口](research/claude-live/README.md)已用原版 CLI 和本地固定响应验证两轮对话，尚未验证云端对话。
 
 [组合插件](docs/extensions.md)可用多份 JSON 规则为现有段落改样式、添加可点击的中文和希腊文复制按钮。在下方的启动命令中，给 `open` 后面加上 `--rules plugins/guide.json`。
 

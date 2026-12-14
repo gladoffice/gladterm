@@ -1,4 +1,5 @@
 //! A window shares one renderer. Each tab owns its session and local draft.
+mod chat;
 mod dock_plugin;
 mod feed;
 mod grid;
@@ -110,6 +111,7 @@ struct Client {
     plugins: Option<plugins::Selection>,
     observe: bool,
     feed: Option<feed::Source>,
+    chat: Option<Box<chat::Chat>>,
     mode: Mode,
     grid: Grid,
     reader: Reader,
@@ -348,14 +350,14 @@ impl Client {
             return self.request(Handoff::Tab(Action::Plugins), window, cx);
         };
         let events = selection.plugin == "events";
+        let harness = self.chat.as_ref().map(|c| c.harness);
         let installed = self.feed.as_ref().is_some_and(|s| s.installed_adapter);
         let live = !self.view.watching() && !self.observe && self.frame.exit.is_none();
         if events {
             if !live
-                || self
-                    .feed
-                    .as_ref()
-                    .is_none_or(|s| s.plugin != "builtin" && !s.installed_adapter)
+                || self.feed.as_ref().is_none_or(|s| {
+                    s.plugin != "builtin" && !s.installed_adapter && harness.is_none()
+                })
             {
                 return self.follow_events(None, window, cx);
             }
@@ -380,6 +382,8 @@ impl Client {
                 let target = target.filter(|f| {
                     if installed {
                         !matches!(f.program.as_str(), "codex" | "claude")
+                    } else if let Some(h) = harness {
+                        h.program() == f.program
                     } else {
                         f.program == "codex"
                     }
@@ -458,9 +462,21 @@ impl Client {
         // Preserve the latest paste guard even when no paint is necessary.
         // Review must still invalidate and Reader must still see revisions.
         // Events only depend on the PTY meter and prompt eligibility.
+        if matches!(self.mode, Mode::Terminal)
+            && self.chat.as_ref().is_some_and(|c| c.open_when_ready)
+            && self.active
+            && !self.composing(cx)
+            && self.plugins.as_ref().is_some_and(|s| s.plugin == "events")
+            && chat::claude_prompt(&frame).is_some()
+        {
+            self.chat.as_mut().unwrap().open_when_ready = false;
+            self.frame = Rc::new(frame);
+            return self.enable(window, cx);
+        }
         let previous = &self.frame;
         if matches!(self.mode, Mode::Terminal) && previous.same_grid(&frame)
             || matches!(self.mode, Mode::Reader(Projection::Events { .. }))
+                && (!self.in_chat() || previous.same_grid(&frame))
                 && previous.exit == frame.exit
                 && previous.cols == frame.cols
                 && previous.rows == frame.rows
@@ -825,6 +841,17 @@ impl Client {
             cx.stop_propagation();
             return;
         }
+        if k.key == "enter"
+            && !e.prefer_character_input
+            && k.modifiers == gpui::Modifiers::default()
+            && self.enter_submits(window, cx)
+        {
+            if !e.is_held {
+                self.send_message(window, cx);
+            }
+            cx.stop_propagation();
+            return;
+        }
         let escape = k.key == "escape" && k.modifiers == gpui::Modifiers::default();
         if escape && let Some(next) = self.handoff {
             if !self.composing(cx) {
@@ -1046,13 +1073,14 @@ impl Client {
                     })),
             );
         }
-        bar.when_some(self.event_draft(), |bar, open| {
-            bar.child(
-                button("Draft", 78., open).on_click(
+        bar.when_some(
+            self.event_draft().filter(|_| !self.in_chat()),
+            |bar, open| {
+                bar.child(button("Draft", 78., open).on_click(
                     cx.listener(|this, _, w, cx| this.request(Handoff::EventDraft, w, cx)),
-                ),
-            )
-        })
+                ))
+            },
+        )
         .when(self.view.watching(), |bar| {
             bar.child(
                 button("Take control", 118., false)
@@ -1068,7 +1096,11 @@ impl Client {
         )
         .child(
             button(
-                if self.plugins.is_some() {
+                if self.chat.is_some()
+                    && self.plugins.as_ref().is_some_and(|p| p.plugin == "events")
+                {
+                    "Chat"
+                } else if self.plugins.is_some() {
                     "Reader"
                 } else {
                     "Off"
@@ -1109,7 +1141,9 @@ impl Render for Client {
             .font_family("sans-serif")
             .text_size(px(15.))
             .line_height(px(22.));
-        let root = if matches!(self.mode, Mode::Reader(_)) {
+        let root = if self.in_chat() {
+            root.child(self.render_chat(cx))
+        } else if matches!(self.mode, Mode::Reader(_)) {
             let copy_only = !self.can_review(&self.frame);
             let pane = self.area.unwrap();
             root.child(

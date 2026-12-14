@@ -12,6 +12,7 @@ enum Source {
 }
 
 enum Entry {
+    User(usize),
     Message {
         id: String,
         body: String,
@@ -24,8 +25,22 @@ enum Entry {
     },
 }
 
+/// Only the built-in adapter produces this state. Rendered text never grants
+/// permission to send. User prompts are not persisted by the event logger.
+#[derive(Clone, Copy, Default, Debug)]
+pub struct Conversation {
+    pub status: &'static str,
+    pub prompts: usize,
+    pub permission: bool,
+    pub idle: bool,
+}
+
 #[derive(Default)]
 pub(super) struct Reader {
+    pub(super) chat: bool,
+    pub(super) conversation: Conversation,
+    // Hook processes append in completion order, not necessarily display order.
+    waiting: std::collections::BTreeMap<(String, u64), (String, bool)>,
     source: Option<Source>,
     session: Option<String>,
     turn: Option<String>,
@@ -57,7 +72,7 @@ impl Reader {
         for r in records {
             let name = r["event"].as_str().unwrap_or("");
             let (source, session) = match name {
-                "message" | "tool" | "interrupt" | "hook" | "ready" => {
+                "submitted" | "message" | "tool" | "interrupt" | "hook" | "ready" => {
                     (Source::Claude, id(&r, "session_id")?)
                 }
                 "observer/changed" => {
@@ -103,11 +118,20 @@ impl Reader {
                 Source::Codex => self.codex(name, &r)?,
                 Source::Acp => self.acp(&r["params"]["update"])?,
             }
+            if self.chat && self.entries.len() > MAX_BLOCKS - 2 {
+                self.entries.remove(0);
+                self.first_entry += 1;
+            }
             if self.entries.len() > MAX_BLOCKS - 2 {
                 return Err(
                     "Too many events. Continue in Terminal or attach a shorter log.".into(),
                 );
             }
+        }
+        self.conversation.status = self.status;
+        if self.source == Some(Source::Codex) {
+            self.conversation.permission = !self.approvals.is_empty();
+            self.conversation.idle = self.codex_completed;
         }
         self.screen()
     }
@@ -163,8 +187,10 @@ impl Reader {
         {
             let id = id(r, "turnId")?;
             if name == "turn/started" && self.turn.as_deref() != Some(id) {
-                self.first_entry += self.entries.len();
-                self.entries.clear();
+                if !self.chat {
+                    self.first_entry += self.entries.len();
+                    self.entries.clear();
+                }
                 self.approvals.clear();
                 self.turn = Some(id.into());
             }
@@ -180,7 +206,13 @@ impl Reader {
                     "Observer connected"
                 }
             }
-            "turn/started" => self.status = "Working",
+            "turn/started" => {
+                self.status = "Working";
+                if self.chat {
+                    self.entries.push(Entry::User(self.conversation.prompts));
+                    self.conversation.prompts += 1;
+                }
+            }
             "item/agentMessage/delta" | "item/completed" if r["item"] == "agentMessage" => {
                 let done = name == "item/completed";
                 self.message(id(r, "itemId")?, field(r, "text")?, None, done)?;
@@ -226,15 +258,40 @@ impl Reader {
 
     fn claude(&mut self, name: &str, r: &Value) -> Result<(), String> {
         match name {
-            "ready" => self.status = "Session started",
+            "ready" => {
+                self.status = "Session started";
+                self.conversation.idle = true;
+            }
+            "submitted" => {
+                self.status = "Thinking";
+                self.conversation.idle = false;
+                if self.chat {
+                    self.entries.push(Entry::User(self.conversation.prompts));
+                }
+                self.conversation.prompts += 1;
+            }
             "message" => {
                 let i = r["index"].as_u64().ok_or("Check the Claude batch index.")?;
                 let done = r["final"].as_bool().ok_or("Check the Claude final flag.")?;
-                self.message(id(r, "message_id")?, field(r, "delta")?, Some(i), done)?;
-                self.status = if done { "Message received" } else { "Writing" };
+                let key = id(r, "message_id")?;
+                let delta = field(r, "delta")?;
+                if !self.chat {
+                    self.message(key, delta, Some(i), done)?;
+                } else {
+                    self.claude_batch(key, i, delta, done)?;
+                }
+                if !self.conversation.idle || self.conversation.prompts == 0 {
+                    self.status = if self.waiting.is_empty() && done {
+                        "Message received"
+                    } else {
+                        "Writing"
+                    };
+                }
             }
             "tool" => {
                 let phase = field(r, "phase")?;
+                self.conversation.idle = false;
+                self.conversation.permission = phase == "PermissionRequest";
                 self.status = if phase == "PermissionRequest" {
                     "Check permissions in Terminal"
                 } else {
@@ -246,8 +303,14 @@ impl Reader {
                     phase: phase.into(),
                 });
             }
-            "interrupt" => self.status = "Interrupted",
+            "interrupt" => {
+                self.conversation.permission = false;
+                self.conversation.idle = true;
+                self.status = "Interrupted";
+            }
             "hook" => {
+                self.conversation.permission = false;
+                self.conversation.idle = matches!(r["name"].as_str(), Some("Stop" | "StopFailure"));
                 self.status = match field(r, "name")? {
                     "Stop" => "Stopped",
                     "StopFailure" => "Failed",
@@ -255,6 +318,42 @@ impl Reader {
                 }
             }
             _ => unreachable!(),
+        }
+        Ok(())
+    }
+
+    fn claude_batch(&mut self, key: &str, i: u64, delta: &str, done: bool) -> Result<(), String> {
+        if !self
+            .entries
+            .iter()
+            .any(|entry| matches!(entry,Entry::Message{id,..} if id==key))
+        {
+            self.entries.push(Entry::Message {
+                id: key.into(),
+                body: String::new(),
+                next: Some(0),
+            });
+        }
+        let Some(Entry::Message { body, next, .. }) = self
+            .entries
+            .iter_mut()
+            .find(|entry| matches!(entry,Entry::Message{id,..} if id==key))
+        else {
+            unreachable!()
+        };
+        if next.is_none_or(|n| i < n)
+            || self
+                .waiting
+                .insert((key.into(), i), (delta.into(), done))
+                .is_some()
+        {
+            return Err("Repeated Claude batch. Check Terminal.".into());
+        }
+        while let Some(n) = *next
+            && let Some((text, last)) = self.waiting.remove(&(key.into(), n))
+        {
+            body.push_str(&text);
+            *next = (!last).then_some(n + 1);
         }
         Ok(())
     }
@@ -343,18 +442,72 @@ impl Reader {
             _ => "code",
         };
         let mut screen = Screen {
-            readonly: !self.codex_completed,
+            readonly: !(self.codex_completed
+                || self.chat
+                    && self.conversation.idle
+                    && !self.conversation.permission
+                    && self.waiting.is_empty()),
             blocks: vec![
                 paragraph(title.into(), "title"),
                 paragraph(status.into(), style),
             ],
             ..Screen::default()
         };
-        for (i, entry) in self.entries.iter().enumerate() {
+        if self.chat {
+            screen.blocks.clear();
+        }
+        // Keep the most recent complete messages in the virtual list. Never
+        // discard the active assistant's last lines when an answer is long.
+        let mut start_entry = 0;
+        let mut rows = 0;
+        let mut bytes = 0;
+        if self.chat {
+            for (i, entry) in self.entries.iter().enumerate().rev() {
+                let (n, len) = match entry {
+                    Entry::Message { body, .. } => (body.lines().count(), body.len()),
+                    Entry::Tool { name, phase, .. } => (1, name.len() + phase.len() + 8),
+                    Entry::User(_) => (1, 32),
+                };
+                if rows + n > MAX_BLOCKS || bytes + len > 65000 {
+                    start_entry = if i + 1 == self.entries.len() {
+                        i
+                    } else {
+                        i + 1
+                    };
+                    break;
+                }
+                rows += n;
+                bytes += len;
+            }
+        }
+        for (i, entry) in self.entries.iter().enumerate().skip(start_entry) {
             let i = self.first_entry + i;
             match entry {
+                Entry::User(n) => {
+                    screen.sections.push(Section {
+                        id: format!("user-{n}"),
+                        title: "You".into(),
+                        kind: SectionKind::Card,
+                        start: screen.blocks.len(),
+                        count: 1,
+                        facts: vec![],
+                        actions: vec![],
+                    });
+                    screen
+                        .blocks
+                        .push(paragraph("Sent from terminal".into(), "body"));
+                }
                 Entry::Message { body, .. } if !body.is_empty() => {
                     let start = screen.blocks.len();
+                    let body = if self.chat {
+                        let tail =
+                            &body[body.ceil_char_boundary(body.len().saturating_sub(65000))..];
+                        tail.rmatch_indices('\n')
+                            .nth(MAX_BLOCKS - 1)
+                            .map_or(tail, |(at, _)| &tail[at + 1..])
+                    } else {
+                        body.as_str()
+                    };
                     for line in body.lines() {
                         if screen.blocks.len() >= MAX_BLOCKS {
                             return Err(
@@ -516,6 +669,59 @@ mod tests {
         assert!(!locked("turn/completed", "completed"));
         assert!(locked("thread/status/changed", "active"));
         assert!(locked("thread/status/changed", "idle"));
+    }
+
+    #[test]
+    fn chat_reassembles_concurrent_hook_writes_and_blocks_approval() {
+        let mut reader = Reader {
+            chat: true,
+            ..Default::default()
+        };
+        let doc = reader
+            .update(vec![
+                json!({"event":"ready","session_id":"one"}),
+                json!({"event":"submitted","session_id":"one"}),
+                batch(1, "world", true),
+            ])
+            .unwrap();
+        assert!(doc.readonly);
+        assert_eq!(doc.blocks.len(), 1);
+        let doc = reader
+            .update(vec![
+                batch(0, "Hello ", false),
+                json!({"event":"hook","name":"Stop","session_id":"one"}),
+            ])
+            .unwrap();
+        assert_eq!(doc.blocks[1].text, "Hello world");
+        assert!(!doc.readonly);
+        assert_eq!(reader.conversation.prompts, 1);
+        let doc=reader.update(vec![json!({"event":"tool","phase":"PermissionRequest","name":"Bash","session_id":"one"})]).unwrap();
+        assert!(doc.readonly && reader.conversation.permission);
+        assert!(reader.update(vec![batch(0, "late", true)]).is_err());
+    }
+    #[test]
+    fn chat_keeps_completed_codex_turns_and_separate_approval_state() {
+        let mut r = Reader {
+            chat: true,
+            ..Default::default()
+        };
+        for turn in ["a", "b"] {
+            r.update(vec![
+             json!({"event":"turn/started","threadId":"t","turnId":turn}),
+             json!({"event":"item/completed","item":"agentMessage","itemId":turn,"threadId":"t","turnId":turn,"text":turn}),
+             json!({"event":"turn/completed","status":"completed","threadId":"t","turnId":turn})
+            ]).unwrap();
+        }
+        let doc = r.update(vec![]).unwrap();
+        assert_eq!(doc.blocks[1].text, "a");
+        assert_eq!(doc.blocks[3].text, "b");
+        assert_eq!(r.conversation.prompts, 2);
+        assert!(r.conversation.idle);
+        r.update(vec![
+            json!({"event":"item/permissions/requestApproval","threadId":"t","requestId":"req"}),
+        ])
+        .unwrap();
+        assert!(r.conversation.permission && !r.conversation.idle);
     }
 
     #[test]

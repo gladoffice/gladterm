@@ -210,7 +210,7 @@ fn local_events(socket: &str, name: &str) -> Option<PathBuf> {
 // Only an installed Lua adapter can be selected by name. Never pass a
 // program or a path from the service directly to Worker::start.
 fn local_reader(name: &str) -> Option<String> {
-    if name == "builtin" {
+    if matches!(name, "builtin" | "claude" | "codex") {
         return Some(name.to_owned());
     }
     let adapter = name.strip_suffix(".adapter.lua")?;

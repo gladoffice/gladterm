@@ -1,5 +1,6 @@
 //! A read-only projection of a validated plugin document. Text positions refer
 //! to this document only. Neither wrapping nor inline controls create PTY cells.
+mod chat;
 #[path = "editor.rs"]
 mod editor;
 mod form;
@@ -30,7 +31,7 @@ pub fn check_paste(text: &str, multiline: bool) -> Result<(), &'static str> {
     if text.len() > 8192 {
         return Err("Shorten the draft to 8 KiB before pasting.");
     }
-    // Only the checked Codex prompt gets interior LF. Never add a
+    // Only checked multiline prompts get interior LF. Never add a
     // terminator or pass an embedded bracketed-paste terminator.
     if multiline && text.ends_with('\n') {
         return Err("Remove the trailing newline before reviewing your prompt.");
@@ -333,9 +334,12 @@ impl Reader {
     }
 
     fn reflow(&self, count: usize) {
+        let follow = self.rows.is_following_tail();
         let top = self.rows.logical_scroll_top();
         self.rows.reset(count);
-        self.rows.scroll_to(top);
+        if !follow {
+            self.rows.scroll_to(top);
+        }
     }
 
     pub fn reset(&mut self, cx: &mut Context<Client>) {
@@ -347,6 +351,7 @@ impl Reader {
                 .update(cx, |draft, cx| draft.configure(None, cx));
         }
         self.actions.clear();
+        self.rows.set_follow_mode(gpui::FollowMode::Normal);
         self.rows.reset(0);
         self.selection = None;
         self.mode = EditorMode::Hidden;
@@ -519,9 +524,19 @@ impl Reader {
             )
     }
 
-    fn render_row(&self, row: usize, cx: &Context<Client>) -> gpui::AnyElement {
+    fn render_row(
+        &self,
+        row: usize,
+        chat: Option<crate::chat::Harness>,
+        cx: &Context<Client>,
+    ) -> gpui::AnyElement {
         let (index, section) = match self.layout.row(row) {
-            Row::Header(i) => return self.section_header(i, cx),
+            Row::Header(i) => {
+                return match chat {
+                    Some(h) => self.message_header(i, h, cx),
+                    None => self.section_header(i, cx),
+                };
+            }
             Row::Text { block, section } => (block, section),
         };
         let block = self.layout.visible(&self.blocks, row).unwrap();
@@ -532,7 +547,14 @@ impl Reader {
             Some(Gutter::Code(_) | Gutter::Hunk) => "code",
             _ => &block.style,
         };
-        let mut line = paragraph(style);
+        if chat.is_some() && matches!(style, "table" | "table-head") {
+            return self.table_row(row, block, marks, cx);
+        }
+        let mut line = if chat.is_some() {
+            self.message_line(index, section.unwrap(), style, gutter)
+        } else {
+            paragraph(style)
+        };
         let mut spans = Vec::new();
         let interactive = self.mode == EditorMode::Plugin;
         for (range, link) in fragments(block, interactive) {
@@ -616,24 +638,20 @@ impl Reader {
                 );
             }
         }
+        if chat.is_some() && style == "label" && self.blocks[index].text.starts_with("```") {
+            line = self.code_header(index, line, cx);
+        }
         let line = self.selectable(row, line, spans, cx);
-        let line = self.section_line(line, section, index, gutter);
+        let line = if chat.is_some() {
+            line
+        } else {
+            self.section_line(line, section, index, gutter)
+        };
         line.id(("row", row)).into_any()
     }
 
-    pub fn render(
-        &mut self,
-        copy_only: bool,
-        pane: gpui::Size<Pixels>,
-        cx: &mut Context<Client>,
-    ) -> impl IntoElement + use<> {
-        let side = if self.form.is_some() {
-            pane.width >= px(1040.)
-        } else {
-            self.mode != EditorMode::Hidden
-                && self.editor.update(cx, |draft, _| draft.set_pane(pane))
-        };
-        let document = div()
+    fn scroller(&self, cx: &Context<Client>) -> gpui::Stateful<Div> {
+        div()
             .id("document")
             .line_height(px(20.))
             .track_focus(&self.focus)
@@ -645,7 +663,15 @@ impl Reader {
             .child(
                 list(
                     self.rows.clone(),
-                    cx.processor(|client, row, _, cx| client.reader.render_row(row, cx)),
+                    cx.processor(|client, row, _, cx| {
+                        client.reader.render_row(
+                            row,
+                            client
+                                .in_chat()
+                                .then(|| client.chat.as_ref().unwrap().harness),
+                            cx,
+                        )
+                    }),
                 )
                 .flex_1()
                 .px_6()
@@ -661,7 +687,22 @@ impl Reader {
                     }
                     cx.stop_propagation();
                 }
-            }));
+            }))
+    }
+
+    pub fn render(
+        &mut self,
+        copy_only: bool,
+        pane: gpui::Size<Pixels>,
+        cx: &mut Context<Client>,
+    ) -> impl IntoElement + use<> {
+        let side = if self.form.is_some() {
+            pane.width >= px(1040.)
+        } else {
+            self.mode != EditorMode::Hidden
+                && self.editor.update(cx, |draft, _| draft.set_pane(pane))
+        };
+        let document = self.scroller(cx);
         let document = if self.layout.activities.total >= 2 {
             div()
                 .flex()

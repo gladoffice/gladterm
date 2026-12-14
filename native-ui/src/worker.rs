@@ -9,6 +9,7 @@ pub(crate) mod lua;
 pub mod rich;
 
 use crate::rules;
+pub use agent::Conversation;
 use async_channel::Receiver;
 pub use gladterm_plugin::{Block, DraftAction, Reply, Request, Screen};
 use gladterm_plugin::{Control, Field, SectionKind};
@@ -345,6 +346,7 @@ type Response = Result<Reply, String>;
 // Private to the native client. Plugin replies cannot supply input bindings.
 #[derive(Debug)]
 pub struct Update {
+    pub conversation: Option<Conversation>,
     pub reply: Reply,
     pub input: Option<Box<AdapterInput>>,
     pub lines: Vec<rich::Line>,
@@ -420,6 +422,8 @@ impl Worker {
                             break;
                         }
                         let screen = !matches!(&request, Request::Draft { .. });
+                        agent.chat = matches!(&request, Request::Events { .. })
+                            && matches!(plugin.as_str(), "codex" | "claude");
                         let mut reply = if let Some((channel, _)) = &mut external {
                             exchange(channel, &request, if index == 0 { 1000 } else { 350 })?
                         } else if let Some(script) = &script {
@@ -428,6 +432,7 @@ impl Worker {
                             lens::project(request, &mut agent)?
                         };
                         if let Reply::Screen(ref mut doc) = reply
+                            && !agent.chat
                             && matches!(plugin.as_str(), "codex" | "claude")
                         {
                             lens::prompt(&plugin, doc);
@@ -435,11 +440,26 @@ impl Worker {
                         validate(screen, &reply)?;
                         let lines = if let Reply::Screen(doc) = &mut reply {
                             rules::apply(&rules, &mut doc.blocks, &mut doc.readonly)?;
-                            painter.render(doc, builtin)
+                            let mut lines = painter.render(doc, builtin);
+                            if agent.chat {
+                                for section in &doc.sections {
+                                    if matches!(section.kind, SectionKind::Card)
+                                        && section.id.starts_with("message-")
+                                    {
+                                        let range = section.start..section.start + section.count;
+                                        rich::markdown::tables(
+                                            &doc.blocks[range.clone()],
+                                            &mut lines[range],
+                                        );
+                                    }
+                                }
+                            }
+                            lines
                         } else {
                             Vec::new()
                         };
                         let update = Update {
+                            conversation: agent.chat.then_some(agent.conversation),
                             reply,
                             input: input.take(),
                             lines,

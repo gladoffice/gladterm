@@ -296,7 +296,7 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
                 argv.extend(args.iter().cloned().map(Value::String));
                 json!(format!("{name}.adapter.lua"))
             } else {
-                json!("builtin")
+                json!(action)
             };
             request["argv"] = Value::Array(argv);
         } else if let Some(dir) = &project {

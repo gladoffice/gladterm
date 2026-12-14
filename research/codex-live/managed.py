@@ -15,7 +15,6 @@ from run import ENV
 sys.path.insert(0, str(Path("native-ui/tests").resolve()))
 import flow
 from crash import window
-from events import open_draft
 
 from plugins import copy_draft
 
@@ -205,7 +204,6 @@ class Managed(flow.Desktop):
                 flow.wait("unsent prompt", lambda: "draft in TUI" in self.raw())
                 flow.x("key", "F6")
                 flow.wait("waiting for events", flow.reader)
-                open_draft()
                 flow.x("type", "local only")
                 self.assertEqual(copy_draft(), "local only")
                 self.assertNotIn("local only", self.raw())
@@ -220,7 +218,6 @@ class Managed(flow.Desktop):
             self.assertIn("draft in TUI", self.raw())
             flow.x("key", "F6")
             flow.wait("event binding restored", flow.reader)
-            open_draft()
             flow.x("type", "second local")
             self.assertEqual(copy_draft(), "second local")
             self.assertNotIn(b"draft", log.read_bytes())

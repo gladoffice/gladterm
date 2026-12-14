@@ -9,7 +9,7 @@ from pathlib import Path
 from time import sleep
 
 from editor import clipboard
-from flow import CLI, Desktop, capture, wait, x
+from flow import CLI, Desktop, capture, reader, wait, x
 from forms import paste
 
 HOME = Path.home()
@@ -28,6 +28,30 @@ def copied(text):
 
 
 class Daily(Desktop):
+    def test_reader_tab_reports_focus_without_forwarding_draft(self):
+        events = HOME / "reader-focus"
+        self.start(
+            "sh",
+            "-ec",
+            r"stty raw -echo; printf 'notes\033[?1004h'; exec tee reader-focus >/dev/null",
+        )
+        wait("focus reports", lambda: "focus" in self.frame()["modes"])
+        with self.window():
+            x("key", "F6")
+            wait("Reader open", reader)
+            initial = events.read_bytes()
+            x("type", "draft")
+            x("key", "ctrl+shift+t")
+            title(f"Session {self.sid + 1}")
+            self.addCleanup(self.api.call, "close", id=self.sid + 1)
+            x("key", "ctrl+Page_Up")
+            title(f"Session {self.sid}")
+            wait("Reader restored", reader)
+            wait(
+                "focus restored",
+                lambda: events.read_bytes() == initial + b"\x1b[O\x1b[I",
+            )
+
     def test_end_follows_home_before_the_next_frame(self):
         self.log()
         with self.window():

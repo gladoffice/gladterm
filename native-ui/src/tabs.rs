@@ -294,8 +294,8 @@ impl Tabs {
             } else {
                 window.focus(&page.focus, cx);
                 page.resize(window, cx);
-                page.activation(window, cx);
             }
+            page.activation(window, cx);
         });
         cx.notify();
     }

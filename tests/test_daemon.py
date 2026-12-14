@@ -205,6 +205,36 @@ print("received", input())
             self.type_bytes(b"still responsive\r")
             self.wait_for("reply: still responsive", exited=True)
 
+    def test_foreground_typing_during_hidden_redraws_preserves_each_final_screen(self):
+        busy = []
+        for _ in range(4):
+            self.spawn(r"""
+import os, tty
+tty.setraw(0)
+frame = (b'\x1b[2;1Hbusy ' + b'=' * 60) * 64
+while not os.path.exists("stop-painters"):
+    os.write(1, frame)
+os.write(1, b'\x1b[3;17H\x1b[6n')
+reply = b''
+while not reply.endswith(b'R'):
+    reply += os.read(0, 32)
+assert reply == b'\x1b[3;17R', reply
+os.write(1, frame + '\x1b[?2026h\x1b[4;1H完成'.encode())
+""")
+            self.wait_for("busy")
+            busy.append(self.sid)
+
+        self.spawn("print('ready', flush=True); print('typed', input())")
+        self.wait_for("ready")
+        self.type_bytes("中文\r".encode())
+        self.wait_for("typed 中文", exited=True)
+
+        (Path(self.path).parent / "stop-painters").touch()
+        for self.sid in busy:
+            frame = self.wait_for("完成", exited=True)
+            self.assertEqual(frame["exit"], "exit status: 0")
+            self.assertEqual(frame["cursor"], [4, 3])
+
     def test_close_releases_pty_and_reaps_process_ignoring_hangup(self):
         pid = self.spawn("""
 import signal

@@ -215,7 +215,6 @@ impl Session {
     }
 
     async fn pump(&self, pty: &AsyncFd<File>) -> io::Result<()> {
-        let mut buf = [0; 16384];
         while !self.closed.get() {
             let deadline = self.screen.borrow().sync_deadline();
             let writing = !self.replies.queue.borrow().is_empty();
@@ -230,15 +229,22 @@ impl Session {
                 }), if writing => {
                     self.replies.queue.borrow_mut().drain(..n?);
                 }
-                result = pty.async_io(Interest::READABLE, |mut file| file.read(&mut buf)) => {
-                    let n = match result {
+                result = pty.async_io(Interest::READABLE, |mut file| {
+                    // Parse synchronously so parked PTYs keep no read buffer.
+                    let mut buf = [0; 16384];
+                    let n = file.read(&mut buf)?;
+                    if n > 0 {
+                        self.screen.borrow_mut().advance(&buf[..n]);
+                    }
+                    Ok(n)
+                }) => {
+                    match result {
                         Ok(0) => break,
-                        Ok(n) => n,
+                        Ok(_) => {}
                         // Linux returns EIO when the last slave closes.
                         Err(e) if e.raw_os_error() == Some(Errno::IO.raw_os_error()) => break,
                         Err(e) => return Err(e),
                     };
-                    self.screen.borrow_mut().advance(&buf[..n]);
                     if self.replies.overflow.get() {
                         return Err(io::Error::other("terminal reply queue full"));
                     }

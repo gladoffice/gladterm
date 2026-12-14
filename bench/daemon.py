@@ -238,12 +238,13 @@ def measure(c, daemon, sessions, name, writers=(), sample=False, pool=None):
     front = next(iter(sessions))
     seq = c.poll(front)["seq"]
     start = now() + 0.2
-    for sid in writers:
-        c.send(sid, f"{name} {start}")
+    for i, sid in enumerate(writers):
+        delay = i / len(writers) / HZ if name == "phased" else 0
+        c.send(sid, f"{name} {start + delay}")
     # Never mistake an earlier round's last frame for completion.
     after = {sid: c.see(sid, f"waiting/{name}")["seq"] for sid in writers}
     snapshots = wire_bytes = skipped = 0
-    timings, scheduled = [], []
+    timings, scheduled, submit, display = [], [], [], []
     if pool:
         reader = pool.submit(read_thread, c.socket.getpeername(), start, after)
     wait_until(start - 0.01)
@@ -256,8 +257,11 @@ def measure(c, daemon, sessions, name, writers=(), sample=False, pool=None):
         sent = now()
         skipped += sent - deadline > 0.02
         c.send(front, f"printf '{name}-%04d\\n' {i}")
+        accepted = now()
         seq = c.see(front, f"{name}-{i:04d}", seq)["seq"]
         end = now()
+        submit.append((accepted - sent) * 1000)
+        display.append((end - accepted) * 1000)
         timings.append((end - sent) * 1000)
         scheduled.append((end - deadline) * 1000)
         if sample and due(i):
@@ -280,6 +284,8 @@ def measure(c, daemon, sessions, name, writers=(), sample=False, pool=None):
         window_s=round(duration, 3),
         late=skipped,
         rtt_ms=percentiles(timings),
+        input_ack_ms=percentiles(submit),
+        after_ack_ms=percentiles(display),
         scheduled_ms=percentiles(scheduled),
         snapshots=snapshots,
         sampled_rx_bytes=wire_bytes,

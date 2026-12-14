@@ -5,6 +5,8 @@ use gpui::{
 };
 
 pub(super) enum Panel {
+    Layout(super::docks::Menu),
+    ViewError(String),
     Find(Box<super::find::Find>),
     Plugins(super::picker::Picker),
     Busy,
@@ -26,7 +28,12 @@ pub(super) enum Panel {
 
 impl Tabs {
     pub(super) fn present(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
+        if self.panel.is_none() {
+            self.suspend(window, cx);
+        }
         window.set_window_title(match panel {
+            Panel::Layout(_) => "GladTerm · Layout",
+            Panel::ViewError(_) => "GladTerm · View",
             Panel::Find(_) => "GladTerm · Find",
             Panel::Plugins(_) => "GladTerm · Plugins",
             Panel::Busy => "GladTerm · Connecting",
@@ -195,6 +202,9 @@ impl Tabs {
         if matches!(self.panel, Some(Panel::Plugins(_))) && key != "escape" {
             return self.plugin_key(key, window, cx);
         }
+        if key != "escape" && matches!(self.panel, Some(Panel::Layout(_))) {
+            return self.menu_key(key, window, cx);
+        }
         if key == "r" {
             return self.restore(window, cx);
         }
@@ -351,6 +361,8 @@ impl Tabs {
         };
         let actions = || div().flex().justify_end().items_center().gap_3();
         let content = match panel {
+            Panel::Layout(menu)=>menu.render(card,cx),
+            Panel::ViewError(e)=>card.child(heading("View unavailable")).child(e.clone()).child(actions().child(back(close))),
             Panel::Find(find) => find.render(card,self.pages[self.current].1.read(cx).view.watching(),cx),
             Panel::Plugins(picker) => picker.render(card, self.pages[self.current].0, cx),
             Panel::Busy => return root.child("Connecting…"),

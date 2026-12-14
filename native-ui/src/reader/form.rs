@@ -184,7 +184,7 @@ impl Form {
         })
     }
 
-    pub(super) fn panel(&self, side: bool, window: &Window, cx: &Context<Client>) -> Div {
+    pub(super) fn panel(&self, side: bool, height: gpui::Pixels, cx: &Context<Client>) -> Div {
         let (badge, label, title, notice) = match &self.destination {
             Destination::Plugin { section, button } => (
                 "PLUGIN FORM",
@@ -363,9 +363,7 @@ impl Form {
             .border_color(rgb(0x273546))
             .when(side, |s| s.w(px(460.)).h_full().border_l_1())
             .when(!side, |s| {
-                s.w_full()
-                    .h(px(320.).min(window.viewport_size().height * 0.56))
-                    .border_t_1()
+                s.w_full().h(px(320.).min(height * 0.56)).border_t_1()
             })
             .child(header)
             .child(rows)
@@ -374,6 +372,21 @@ impl Form {
 }
 
 impl Reader {
+    pub(crate) fn focus_input(&self, window: &mut Window, cx: &mut App) {
+        let target = if let Some(form) = &self.form {
+            form.destination
+                .fields()
+                .iter()
+                .find_map(|f| form.editors.get(&f.id))
+                .map_or(&self.focus, |e| &e.read(cx).focus)
+        } else if self.visible() {
+            &self.editor.read(cx).focus
+        } else {
+            &self.focus
+        };
+        window.focus(&target.clone(), cx);
+    }
+
     pub(crate) fn form_open(&self) -> bool {
         self.form.is_some()
     }
@@ -456,15 +469,8 @@ impl Client {
         cx: &mut Context<Self>,
     ) {
         let form = Form::new(body, destination, cx);
-        let focus = form
-            .destination
-            .fields()
-            .iter()
-            .find_map(|f| form.editors.get(&f.id))
-            .map_or(&self.reader.focus, |e| &e.read(cx).focus)
-            .clone();
-        window.focus(&focus, cx);
         self.reader.form = Some(Box::new(form));
+        self.reader.focus_input(window, cx);
         self.status(
             "Esc cancels. Closing or switching views discards these fields.",
             cx,

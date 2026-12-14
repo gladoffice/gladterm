@@ -1,4 +1,11 @@
-//! Only the selected tab owns window focus, geometry and a live projection.
+//! One keyboard target, independent visible PTYs, and window-wide docks.
+mod docks;
+pub(super) mod layout;
+mod surface;
+use docks::{Docks, Side};
+use layout::{Axis, Group};
+use std::path::PathBuf;
+use surface::{Drag, Geometry};
 mod find;
 mod panel;
 mod picker;
@@ -12,17 +19,28 @@ use panel::Panel;
 
 #[derive(Clone, Copy)]
 pub enum Action {
+    Layout,
+    Cycle,
+    Toggle(Side),
+    Split(Axis),
     Open,
     Access,
     Plugins,
     Find,
     Reconnect,
     Sessions,
-    Select(usize),
+    Select(u64),
     Detach,
 }
 
 impl EventEmitter<Action> for Client {}
+
+#[derive(Clone, Copy)]
+enum Placement {
+    Tab,
+    Split(Axis),
+    Yazi(Side),
+}
 
 #[derive(Default)]
 pub struct Settings {
@@ -38,6 +56,11 @@ pub struct Tabs {
     instance: Option<String>,
     pages: Vec<(u64, Entity<Client>)>,
     current: usize,
+    groups: Vec<Group>,
+    group: usize,
+    docks: Docks,
+    geometry: Geometry,
+    drag: Option<Drag>,
     scroll: ScrollHandle,
     panel: Option<Panel>,
     panel_focus: gpui::FocusHandle,
@@ -46,6 +69,7 @@ pub struct Tabs {
 impl Tabs {
     pub fn new(
         path: String,
+        project: PathBuf,
         first: Option<wire::Session>,
         options: Settings,
         window: &mut Window,
@@ -56,10 +80,21 @@ impl Tabs {
             instance: None,
             pages: vec![],
             current: 0,
+            groups: vec![],
+            group: 0,
+            docks: Docks::new(project),
+            geometry: Geometry::default(),
+            drag: None,
             scroll: ScrollHandle::new(),
             panel: None,
             panel_focus: cx.focus_handle(),
         };
+        cx.observe_window_bounds(window, |tabs: &mut Self, w, cx| {
+            if tabs.panel.is_none() {
+                tabs.reflow(w, cx);
+            }
+        })
+        .detach();
         let owner = cx.weak_entity();
         window.on_window_should_close(cx, move |w, cx| {
             owner
@@ -67,7 +102,7 @@ impl Tabs {
                 .unwrap_or(true)
         });
         match first {
-            Some(session) => tabs.add(session, options, window, cx),
+            Some(session) => tabs.add(session, options, Placement::Tab, window, cx),
             None => tabs.browse(window, cx),
         }
         tabs
@@ -77,10 +112,20 @@ impl Tabs {
         &mut self,
         session: wire::Session,
         settings: Settings,
+        placement: Placement,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let id = session.id;
         self.instance = Some(session.instance.clone());
+        match placement {
+            Placement::Tab => self.groups.push(Group::new(id)),
+            Placement::Split(axis) => {
+                let group = &mut self.groups[self.group];
+                group.tree.split(group.selected, id, axis);
+            }
+            Placement::Yazi(side) => self.docks.add_yazi(id, side),
+        }
         self.push(session, settings, window, cx);
         self.current = self.pages.len() - 1;
         self.finish_pending(None, window, cx);
@@ -99,6 +144,18 @@ impl Tabs {
         let tabs = cx.weak_entity();
         let client = cx.new(|cx| Client::new(tabs, session, settings, window, cx));
         cx.subscribe_in(&client, window, Self::action).detach();
+        // The global toolbar depends on mode changes, not on terminal frames.
+        let mut state = client.read(cx).toolbar_state(cx);
+        cx.observe(&client, move |tabs, child, cx| {
+            let next = child.read(cx).toolbar_state(cx);
+            if state != next {
+                state = next;
+                if tabs.pages.get(tabs.current).is_some_and(|p| p.0 == id) {
+                    cx.notify()
+                }
+            }
+        })
+        .detach();
         self.pages.push((id, client));
     }
 
@@ -121,7 +178,7 @@ impl Tabs {
     ) {
         if self.panel.is_some()
             || self.pages[self.current].1 != *source
-            || matches!(action, Action::Select(index) if *index == self.current)
+            || matches!(action, Action::Select(id) if *id == self.pages[self.current].0)
         {
             return;
         }
@@ -138,30 +195,50 @@ impl Tabs {
                 );
             });
         }
-        source.update(cx, |page, cx| page.hide(window, cx));
         match *action {
-            Action::Find => return self.find(window, cx),
-            Action::Reconnect => return self.reconnect(window, cx),
-            Action::Access => return self.change_access(window, cx),
-            Action::Open => return self.open(None, window, cx),
-            Action::Sessions => return self.browse(window, cx),
-            Action::Plugins => return self.pick_plugins(window, cx),
-            Action::Select(index) => self.current = index,
+            Action::Layout => self.layout_menu(window, cx),
+            Action::Toggle(side) => self.toggle(side, window, cx),
+            Action::Cycle => self.cycle(window, cx),
+            Action::Split(axis) => self.start_split(axis, window, cx),
+            Action::Find => self.find(window, cx),
+            Action::Reconnect => self.reconnect(window, cx),
+            Action::Access => self.change_access(window, cx),
+            Action::Open => self.open(None, window, cx),
+            Action::Sessions => self.browse(window, cx),
+            Action::Plugins => self.pick_plugins(window, cx),
+            Action::Select(id) => self.select(self.index(id), window, cx),
             Action::Detach if source.read(cx).reader.has_draft(cx) => {
-                return self.present(Panel::Detach, window, cx);
+                self.present(Panel::Detach, window, cx);
             }
-            Action::Detach => return self.detach(window, cx),
+            Action::Detach => self.detach(window, cx),
         }
-        self.show(window, cx);
     }
 
     fn detach(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let id = self.pages[self.current].0;
+        self.pages[self.current]
+            .1
+            .update(cx, |p, cx| p.hide(window, cx));
         self.pages.remove(self.current);
         if self.pages.is_empty() {
-            window.remove_window();
-            return;
+            return window.remove_window();
         }
-        self.current = self.current.min(self.pages.len() - 1);
+        if self.docks.yazi == Some(id) {
+            self.docks.remove_yazi();
+        } else {
+            let mut ids = self.pages.iter().map(|p| p.0).collect();
+            let old = self.groups.remove(self.group);
+            if let Some(g) = old.retain(&mut ids) {
+                self.groups.insert(self.group, g);
+            }
+            if self.groups.is_empty() {
+                // Detaching the last normal pane promotes the live Yazi pane.
+                self.docks.remove_yazi();
+                self.groups.push(Group::new(self.pages[0].0));
+            }
+            self.group = self.group.min(self.groups.len() - 1);
+        }
+        self.current = self.index(self.groups[self.group].selected);
         self.show(window, cx);
     }
 
@@ -171,16 +248,31 @@ impl Tabs {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.connect(resume, Placement::Tab, window, cx);
+    }
+
+    fn connect(
+        &mut self,
+        resume: Option<(wire::SessionList, u64, Access)>,
+        placement: Placement,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.present(Panel::Busy, window, cx);
         let metrics = grid::Metrics::configured(cx, None);
         let dims = metrics.dimensions(window.viewport_size());
         let path = self.path.clone();
         let instance = self.instance.clone();
-        let parent = self.pages.get(self.current).map(|(id, _)| *id);
+        let parent = self.groups.get(self.group).map(|g| g.selected);
+        let argv: &[&str] = if matches!(placement, Placement::Yazi(_)) {
+            &["yazi"]
+        } else {
+            &[]
+        };
         let job = cx.background_spawn(async move {
             match resume {
                 Some((list, id, access)) => list.attach(&path, id, access).await,
-                None => wire::Session::shell(&path, dims, instance.as_deref(), parent).await,
+                None => wire::Session::spawn(&path, dims, instance.as_deref(), parent, argv).await,
             }
         });
         cx.spawn_in(window, async move |this, cx| {
@@ -192,10 +284,18 @@ impl Tabs {
                         metrics,
                         ..Settings::default()
                     },
+                    placement,
                     window,
                     cx,
                 ),
-                Err(e) => this.present(Panel::Error(e.to_string()), window, cx),
+                Err(e) => {
+                    let panel = if matches!(placement, Placement::Yazi(_)) {
+                        Panel::ViewError(format!("Cannot start Yazi. Install yazi on the session host and check its PATH. {e}"))
+                    } else {
+                        Panel::Error(e.to_string())
+                    };
+                    this.finish_pending(Some(panel), window, cx);
+                }
             });
         })
         .detach();
@@ -282,33 +382,7 @@ impl Tabs {
             return window.remove_window();
         }
         self.panel = None;
-        self.title(window, cx);
-        let (_, page) = &self.pages[self.current];
-        self.scroll.scroll_to_item(self.current);
-        page.update(cx, |page, cx| {
-            page.active = true;
-            page.view
-                .set_pacing(window.is_visible(), window.refresh_interval(cx));
-            if matches!(page.mode, Mode::Sleeping) {
-                page.enable(window, cx);
-            } else {
-                window.focus(&page.focus, cx);
-                page.resize(window, cx);
-            }
-            page.activation(window, cx);
-        });
-        cx.notify();
-    }
-}
-
-impl Render for Tabs {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let root = div().size_full().bg(rgb(0x10151e));
-        if let Some(panel) = &self.panel {
-            root.child(self.render_panel(panel, cx))
-        } else {
-            root.child(self.pages[self.current].1.clone())
-        }
+        self.select(self.current, window, cx);
     }
 }
 
@@ -336,6 +410,7 @@ impl Client {
         let mut client = Client {
             tabs,
             active: false,
+            area: None,
             focus,
             xim: cx.compositor_name() == "X11"
                 && std::env::var("XMODIFIERS").is_ok_and(|value| {
@@ -361,19 +436,19 @@ impl Client {
             reader: Reader::new(cx),
         };
         client.notice = client.terminal_help().into();
-        cx.observe_window_bounds(window, Client::resize).detach();
+
         cx.observe_window_activation(window, Client::activation)
             .detach();
         cx.observe_window_visibility(window, |this, visibility, window, cx| {
             this.view.set_pacing(
-                this.active && visibility.is_visible(),
+                this.area.is_some() && visibility.is_visible(),
                 window.refresh_interval(cx),
             )
         })
         .detach();
         cx.observe_window_display(window, |this, window, cx| {
             this.view.set_pacing(
-                this.active && window.is_visible(),
+                this.area.is_some() && window.is_visible(),
                 window.refresh_interval(cx),
             )
         })
@@ -411,11 +486,9 @@ impl Client {
     }
 
     fn hide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.report_focus(false, cx);
-        self.active = false;
+        self.blur(cx);
+        self.area = None;
         self.view.set_pacing(false, None);
-        self.ime_check = None;
-        self.handoff = None;
         if matches!(self.mode, Mode::Reader(_)) {
             self.switch(Mode::Sleeping, window, cx);
         }
@@ -429,36 +502,41 @@ impl Client {
         }
         let state = self.tabs.upgrade()?;
         let tabs = state.read(cx);
-        let count = tabs.pages.len();
+        let count = tabs.groups.len();
         if m.alt {
             // Shift + digit is a layout-dependent symbol on Linux.
             if !m.shift
                 && let [digit @ b'1'..=b'9'] = stroke.key.as_bytes()
             {
                 let index = usize::from(*digit - b'1');
-                return (index < count).then_some(Action::Select(index));
+                return (index < count).then(|| tabs.group_action(index));
             }
             return None;
         }
         match (m.shift, stroke.key.as_str()) {
+            (true, "l") => Some(Action::Layout),
+            (true, "b") => Some(Action::Toggle(Side::Left)),
+            (true, "k") => Some(Action::Toggle(Side::Right)),
+            (true, "j") => Some(Action::Toggle(Side::Bottom)),
+            (true, "right") => Some(Action::Split(Axis::Across)),
+            (true, "down") => Some(Action::Split(Axis::Down)),
+            (true, "space") => Some(Action::Cycle),
             (true, "f") if matches!(self.mode, Mode::Terminal) => Some(Action::Find),
             (true, "o") => Some(Action::Sessions),
             (true, "p") => Some(Action::Plugins),
             (true, "t") => Some(Action::Open),
             (true, "w") => Some(Action::Detach),
             (false, "pageup") | (true, "tab") if count > 1 => {
-                Some(Action::Select((tabs.current + count - 1) % count))
+                Some(tabs.group_action((tabs.group + count - 1) % count))
             }
             (false, "pagedown" | "tab") if count > 1 => {
-                Some(Action::Select((tabs.current + 1) % count))
+                Some(tabs.group_action((tabs.group + 1) % count))
             }
             _ => None,
         }
     }
 
-    pub fn tab_strip(&self, cx: &mut Context<Self>) -> Div {
-        let owner = self.tabs.upgrade().unwrap();
-        let tabs = owner.read(cx);
+    pub fn tab_strip(&self, tabs: &Tabs, cx: &mut Context<Self>) -> Div {
         let mut row = div()
             .id("tabs")
             .flex_1()
@@ -468,7 +546,7 @@ impl Client {
             .overflow_x_scroll()
             .track_scroll(&tabs.scroll)
             .gap(px(4.));
-        let current = tabs.current;
+        let current = tabs.group;
         let button =
             |id: gpui::ElementId, action| {
                 div()
@@ -488,16 +566,21 @@ impl Client {
                         client.request(Handoff::Tab(action), w, cx)
                     }))
             };
-        for (index, (id, _)) in tabs.pages.iter().enumerate() {
+        for (index, group) in tabs.groups.iter().enumerate() {
+            let id = group.selected;
             row = row.child(
-                button(("session", index).into(), Action::Select(index))
+                button(("session", index).into(), tabs.group_action(index))
                     .px_3()
                     .when(index == current, |s| {
                         s.bg(rgb(0x293d54))
                             .text_color(rgb(0x84e6ce))
                             .font_weight(FontWeight::SEMIBOLD)
                     })
-                    .child(format!("PTY  {id}")),
+                    .child(if matches!(group.tree, layout::Tile::Pane(_)) {
+                        format!("PTY  {id}")
+                    } else {
+                        format!("▥  PTY  {id}")
+                    }),
             );
         }
         div()
@@ -507,6 +590,11 @@ impl Client {
             .items_center()
             .gap_1()
             .child(row)
+            .child(
+                button("layout".into(), Action::Layout)
+                    .px_2()
+                    .child("Layout"),
+            )
             .child(
                 button("new-tab".into(), Action::Open)
                     .w(px(32.))

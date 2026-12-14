@@ -45,9 +45,9 @@ impl Suggestions {
         self.wheel = 0.;
     }
 
-    pub fn visible_rows(&self, window: &Window) -> usize {
+    pub fn visible_rows(&self, height: gpui::Pixels) -> usize {
         // Keep at least one editable line below the picker and its toolbar.
-        let space = window.viewport_size().height - px(280.);
+        let space = height - px(280.);
         self.items
             .len()
             .min(((space / px(32.)) as usize).clamp(1, 4))

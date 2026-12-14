@@ -1,10 +1,12 @@
 //! A window shares one renderer. Each tab owns its session and local draft.
+mod dock_plugin;
 mod feed;
 mod grid;
 mod plugins;
 mod reader;
 mod rules;
 mod tabs;
+mod views;
 mod wire;
 mod worker;
 
@@ -97,6 +99,7 @@ enum Mode {
 struct Client {
     tabs: gpui::WeakEntity<Tabs>,
     active: bool,
+    area: Option<tabs::layout::Rect>,
     focus: FocusHandle,
     xim: bool,
     handoff: Option<Handoff>,
@@ -524,7 +527,8 @@ impl Client {
                     || frame.offset != 0
                     || (ext.target.is_none() && !frame.mode("bracketed"));
                 ext.rendered = Some(seq);
-                self.reader.project(doc, update.lines, locked, window, cx);
+                self.reader
+                    .project(doc, update.lines, locked, self.active.then_some(window), cx);
                 if let Some(target) = &ext.target
                     && !locked
                 {
@@ -561,7 +565,8 @@ impl Client {
                 }),
                 Reply::Draft { text },
             ) => {
-                if self.frame.seq != seq
+                if !self.active
+                    || self.frame.seq != seq
                     || self.handoff.is_some()
                     || self.reader.editable_text(cx) != Ok(before.as_str())
                     || !self.reader.matches_form(&fields, cx)
@@ -914,10 +919,14 @@ impl Client {
     }
 
     fn resize(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.active || self.view.watching() || self.frame.exit.is_some() {
+        let Some(area) = self.area else { return };
+        if self.view.watching() || self.frame.exit.is_some() {
             return;
         }
-        let dims = self.grid.metrics.dimensions(window.viewport_size());
+        let dims = self
+            .grid
+            .metrics
+            .dimensions(size(px(area.w), px(area.h + BAR)));
         if matches!(self.mode, Mode::Review { .. })
             && (self.frame.cols > dims.0 || self.frame.rows > dims.1)
         {
@@ -936,7 +945,7 @@ impl Client {
         }
     }
 
-    fn toolbar(&self, window: &Window, cx: &mut Context<Self>) -> Div {
+    fn toolbar(&self, window: &Window, tabs: &Tabs, cx: &mut Context<Self>) -> Div {
         let bar = div()
             .flex()
             .flex_none()
@@ -1005,7 +1014,7 @@ impl Client {
         }
         let reading = matches!(self.mode, Mode::Reader(_));
         let bar = bar
-            .child(self.tab_strip(cx))
+            .child(self.tab_strip(tabs, cx))
             .when(
                 window.viewport_size().width >= px(820.)
                     && !matches!(self.mode, Mode::Disconnected),
@@ -1087,7 +1096,7 @@ impl Client {
 }
 
 impl Render for Client {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let root = div()
             .track_focus(&self.focus)
             .capture_key_down(cx.listener(Self::key))
@@ -1099,11 +1108,14 @@ impl Render for Client {
             .text_color(rgb(0xd9e2ef))
             .font_family("sans-serif")
             .text_size(px(15.))
-            .line_height(px(22.))
-            .child(self.toolbar(window, cx));
+            .line_height(px(22.));
         let root = if matches!(self.mode, Mode::Reader(_)) {
             let copy_only = !self.can_review(&self.frame);
-            root.child(self.reader.render(copy_only, window, cx))
+            let pane = self.area.unwrap();
+            root.child(
+                self.reader
+                    .render(copy_only, size(px(pane.w), px(pane.h + BAR)), cx),
+            )
         } else {
             root.child(self.grid(cx))
         };
@@ -1154,7 +1166,12 @@ impl Render for Client {
                         .when(self.handoff.is_some(), |s| s.text_color(rgb(0xffd69a)))
                         .child(notice.to_owned()),
                 )
-                .child(div().flex_none().child(meter)),
+                .child(
+                    div()
+                        .flex_none()
+                        .when(self.active, |d| d.text_color(rgb(0x84e6ce)))
+                        .child(meter),
+                ),
         )
     }
 }
@@ -1171,6 +1188,7 @@ fn main() -> Result<()> {
         .map(|arg| arg.parse::<u64>())
         .transpose()
         .context(usage)?;
+    let mut project = std::env::current_dir()?;
     let mut plugin = None;
     let mut rich = false;
     let mut observe = false;
@@ -1180,6 +1198,7 @@ fn main() -> Result<()> {
     let mut rules = Vec::new();
     while let Some(arg) = args.next() {
         match arg.as_str() {
+            "--project" => project = args.next().context(usage)?.into(),
             "--plugin" => plugin = Some(args.next().context(usage)?),
             "--rich" => rich = true,
             "--observe" => observe = true,
@@ -1232,6 +1251,7 @@ fn main() -> Result<()> {
                 cx.new(|cx| {
                     Tabs::new(
                         path,
+                        project,
                         session,
                         Settings {
                             plugins: plugins::Selection { plugin, rules },

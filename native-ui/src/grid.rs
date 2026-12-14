@@ -105,7 +105,7 @@ impl Metrics {
     }
 
     fn cell(self, frame: &Frame, pos: Point<Pixels>) -> Cell {
-        let row = ((f32::from(pos.y) - BAR - Y) / self.ch) as usize;
+        let row = ((f32::from(pos.y) - Y) / self.ch) as usize;
         let col = ((f32::from(pos.x) - X) / self.cw) as usize;
         (row.min(frame.rows - 1), col.min(frame.cols - 1))
     }
@@ -308,6 +308,13 @@ impl Grid {
         }
     }
 
+    pub fn cancel_gesture(&mut self) {
+        self.drag = None;
+        self.button = None;
+        self.last_motion = None;
+        self.wheel = 0.;
+    }
+
     pub fn reset(&mut self) {
         *self = Self {
             metrics: self.metrics,
@@ -501,6 +508,13 @@ impl Grid {
 }
 
 impl Client {
+    fn cell(&self, position: Point<Pixels>) -> Cell {
+        let area = self.area.expect("mouse event on a visible grid");
+        self.grid
+            .metrics
+            .cell(&self.frame, position - point(px(area.x), px(area.y)))
+    }
+
     pub fn grid(&self, cx: &mut Context<Self>) -> Div {
         let grid = self.grid.clone();
         let frame = self.frame.clone();
@@ -668,7 +682,7 @@ impl Client {
         self.grid.selection = None;
         self.grid.drag = None;
         self.grid.last_motion = None;
-        let point = self.grid.metrics.cell(frame, e.position);
+        let point = self.cell(e.position);
         if !self.view.watching() && !e.modifiers.shift && frame.reports_mouse() {
             let button = match e.button {
                 MouseButton::Left => 0,
@@ -695,12 +709,7 @@ impl Client {
             self.grid.last_motion = None;
             let frame = &self.frame;
             self.raw(
-                frame.mouse(
-                    self.grid.metrics.cell(frame, e.position),
-                    e.modifiers,
-                    button,
-                    true,
-                ),
+                frame.mouse(self.cell(e.position), e.modifiers, button, true),
                 window,
                 cx,
             );
@@ -713,8 +722,11 @@ impl Client {
     }
 
     fn motion(&mut self, e: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.active {
+            return;
+        }
         let frame = &self.frame;
-        let point = self.grid.metrics.cell(frame, e.position);
+        let point = self.cell(e.position);
         if let Some(((start, end), clicks)) = self.grid.drag
             && e.dragging()
         {
@@ -782,7 +794,7 @@ impl Client {
             self.raw(
                 frame
                     .mouse(
-                        self.grid.metrics.cell(frame, e.position),
+                        self.cell(e.position),
                         e.modifiers,
                         if steps > 0 { 64 } else { 65 },
                         false,
@@ -1023,7 +1035,7 @@ mod tests {
         frame.modes = vec!["app_cursor".into(), "sgr_mouse".into()];
         assert_eq!(encode(&frame, "up"), b"\x1bOA");
         assert_eq!(encode(&frame, "ctrl-right"), b"\x1b[1;5C");
-        let p = Metrics::default().cell(&frame, point(px(X + 9.), px(BAR + Y + 19.)));
+        let p = Metrics::default().cell(&frame, point(px(X + 9.), px(Y + 19.)));
         assert_eq!(
             frame.mouse(p, Modifiers::default(), 0, true),
             b"\x1b[<0;2;2m"

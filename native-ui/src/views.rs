@@ -1,0 +1,624 @@
+//! Read-only project views. Selection belongs to the window, not a PTY.
+mod data;
+
+use data::{Document, Entry, Row, View};
+use gpui::{
+    AnyElement, ClipboardItem, Context, Div, EventEmitter, FontWeight, HighlightStyle,
+    ListHorizontalSizingBehavior, MouseButton, Stateful, StyledText, Task, UniformListScrollHandle,
+    div, prelude::*, px, rgb, uniform_list,
+};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub(crate) enum Kind {
+    Files,
+    Text,
+    Hex,
+    History,
+    Diff,
+}
+
+// Dropping the owner of the foreground task also drops its continuation.
+// An old directory listing or diff cannot replace a newer selection.
+enum Load<T> {
+    Pending { _task: Task<()> },
+    Ready(T),
+    Message(String),
+}
+
+struct Page {
+    doc: Document,
+    widest: Option<usize>,
+    scroll: UniformListScrollHandle,
+    copied: Option<usize>,
+}
+
+pub(crate) struct Views {
+    root: PathBuf,
+    file: Option<PathBuf>,
+    dirs: HashMap<PathBuf, Load<Vec<Entry>>>,
+    tree: Vec<(usize, Entry)>,
+    tree_scroll: UniformListScrollHandle,
+    visible: Vec<Kind>,
+    pages: HashMap<Kind, Load<Page>>,
+    file_scope: bool,
+    revision: Option<String>,
+}
+
+impl EventEmitter<Kind> for Views {}
+
+impl Views {
+    pub(crate) fn new(root: PathBuf, _: &mut Context<Self>) -> Self {
+        Self {
+            root,
+            file: None,
+            dirs: HashMap::new(),
+            tree: vec![],
+            tree_scroll: UniformListScrollHandle::default(),
+            visible: vec![],
+            pages: HashMap::new(),
+            file_scope: false,
+            revision: None,
+        }
+    }
+
+    pub(crate) fn set_visible(&mut self, visible: &[Kind], cx: &mut Context<Self>) {
+        self.visible = visible.to_vec();
+        self.pages.retain(|kind, _| visible.contains(kind));
+        self.load_visible(cx);
+    }
+
+    fn load_visible(&mut self, cx: &mut Context<Self>) {
+        for kind in self.visible.clone() {
+            if kind == Kind::Files {
+                if self.dirs.is_empty() {
+                    self.expand(self.root.clone(), cx);
+                }
+            } else if !self.pages.contains_key(&kind) {
+                self.load_page(kind, false, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    fn expand(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        let target = path.clone();
+        let job = cx.background_spawn(async move { data::load_dir(&target) });
+        let dir = path.clone();
+        let task = cx.spawn(async move |this, cx| {
+            let result = job.await;
+            let _ = this.update(cx, |views, cx| {
+                let state = match result {
+                    Ok(entries) => Load::Ready(entries),
+                    Err(error) => Load::Message(error),
+                };
+                views.dirs.insert(dir, state);
+                views.rebuild_tree();
+                cx.notify();
+            });
+        });
+        self.dirs.insert(path, Load::Pending { _task: task });
+    }
+
+    // Rebuild only on expansion/collapse. Scrolling only shapes visible names.
+    fn rebuild_tree(&mut self) {
+        fn append(
+            dirs: &HashMap<PathBuf, Load<Vec<Entry>>>,
+            path: &Path,
+            depth: usize,
+            rows: &mut Vec<(usize, Entry)>,
+        ) {
+            if let Some(Load::Ready(entries)) = dirs.get(path) {
+                for entry in entries {
+                    rows.push((depth, entry.clone()));
+                    if entry.is_dir {
+                        append(dirs, &entry.path, depth + 1, rows);
+                    }
+                }
+            }
+        }
+        self.tree.clear();
+        append(&self.dirs, &self.root, 0, &mut self.tree);
+    }
+
+    fn choose(&mut self, item: Entry, cx: &mut Context<Self>) {
+        if item.is_dir {
+            if matches!(self.dirs.get(&item.path), None | Some(Load::Message(_))) {
+                self.expand(item.path, cx);
+            } else {
+                self.dirs.retain(|dir, _| !dir.starts_with(&item.path));
+                self.rebuild_tree();
+            }
+        } else {
+            self.file = Some(item.path);
+            self.pages.remove(&Kind::Hex);
+            if self.file_scope {
+                self.reset_git();
+            }
+            self.load_page(Kind::Text, true, cx);
+            cx.emit(Kind::Text);
+        }
+        cx.notify();
+    }
+
+    fn reset_git(&mut self) {
+        self.revision = None;
+        self.pages.remove(&Kind::History);
+        self.pages.remove(&Kind::Diff);
+    }
+
+    fn load_page(&mut self, kind: Kind, detect_binary: bool, cx: &mut Context<Self>) {
+        let view = match kind {
+            Kind::Files => unreachable!(),
+            Kind::Text => View::Code,
+            Kind::Hex => View::Hex,
+            Kind::History => View::History,
+            Kind::Diff => View::Diff(self.revision.clone()),
+        };
+        let file = if matches!(kind, Kind::Text | Kind::Hex) {
+            let Some(path) = self.file.clone() else {
+                return;
+            };
+            Some(path)
+        } else if self.file_scope {
+            self.file.clone()
+        } else {
+            None
+        };
+        let root = self.root.clone();
+        let job = cx.background_spawn(async move {
+            let doc = data::load_view(&root, file.as_deref(), view)?;
+            let widest = doc
+                .rows
+                .iter()
+                .enumerate()
+                .max_by_key(|(_, row)| row.text.len())
+                .map(|(i, _)| i);
+            Ok::<_, String>((doc, widest))
+        });
+        let task = cx.spawn(async move |this, cx| {
+            let result = job.await;
+            let _ = this.update(cx, |views, cx| {
+                let mut target = kind;
+                let state = match result {
+                    Ok((doc, widest)) => {
+                        if kind == Kind::Text && doc.binary {
+                            // The loader already formatted these bytes as hex.
+                            views.pages.insert(
+                                kind,
+                                Load::Message("Binary file. Open Hex to inspect the bytes.".into()),
+                            );
+                            // Only a file pick requests automatic navigation. A
+                            // refresh or explicit Text click must stay put.
+                            if !detect_binary {
+                                cx.notify();
+                                return;
+                            }
+                            target = Kind::Hex;
+                            cx.emit(target);
+                        }
+                        Load::Ready(Page {
+                            doc,
+                            widest,
+                            scroll: Default::default(),
+                            copied: None,
+                        })
+                    }
+                    Err(error) => Load::Message(error),
+                };
+                views.pages.insert(target, state);
+                cx.notify();
+            });
+        });
+        self.pages.insert(kind, Load::Pending { _task: task });
+    }
+
+    fn refresh(&mut self, kind: Kind, cx: &mut Context<Self>) {
+        if kind == Kind::Files {
+            self.dirs.clear();
+            self.tree.clear();
+            self.tree_scroll = Default::default();
+        }
+        self.pages.remove(&kind);
+        self.load_visible(cx);
+    }
+
+    fn toolbar(&self, kind: Kind, cx: &Context<Self>) -> Div {
+        let mut bar = strip().h(px(36.)).border_b_1();
+        if matches!(kind, Kind::History | Kind::Diff) {
+            for (label, file) in [("Project", false), ("File", true)] {
+                if !file || self.file.is_some() {
+                    bar = bar.child(button(label, self.file_scope == file).on_click(cx.listener(
+                        move |views, _, _, cx| {
+                            if views.file_scope != file {
+                                views.file_scope = file;
+                                views.reset_git();
+                                views.load_visible(cx);
+                            }
+                        },
+                    )));
+                }
+            }
+            if kind == Kind::Diff {
+                bar = bar.child(
+                    button("Working", self.revision.is_none()).on_click(cx.listener(
+                        |views, _, _, cx| {
+                            views.revision = None;
+                            views.refresh(Kind::Diff, cx);
+                        },
+                    )),
+                );
+            }
+            bar = bar.child(div().flex_1());
+        } else {
+            let path = if kind == Kind::Files {
+                Some(&self.root)
+            } else {
+                self.file.as_ref()
+            };
+            bar = bar.child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(
+                        path.map(|p| filename(p))
+                            .unwrap_or_else(|| "No file".into()),
+                    ),
+            );
+            if kind != Kind::Files && self.file.is_some() {
+                let (label, target) = if kind == Kind::Text {
+                    ("Hex", Kind::Hex)
+                } else {
+                    ("Text", Kind::Text)
+                };
+                bar = bar.child(
+                    button(label, false).on_click(cx.listener(move |_, _, _, cx| cx.emit(target))),
+                );
+            }
+        }
+        bar.child(
+            button("Refresh", false)
+                .on_click(cx.listener(move |views, _, _, cx| views.refresh(kind, cx))),
+        )
+    }
+
+    fn tree_row(&self, index: usize, cx: &Context<Self>) -> Stateful<Div> {
+        let (depth, entry) = &self.tree[index];
+        let selected = self.file.as_ref() == Some(&entry.path);
+        let (icon, accent) = match self.dirs.get(&entry.path) {
+            Some(Load::Pending { .. }) => ("…", 0x80a5c9),
+            Some(Load::Message(_)) => ("!", 0xffacb3),
+            Some(Load::Ready(_)) => ("▾", 0x86b9ed),
+            None if entry.is_dir => ("▸", 0x86b9ed),
+            None => ("·", 0x8094ac),
+        };
+        let mut label = filename(&entry.path);
+        if let Some(Load::Ready(entries)) = self.dirs.get(&entry.path)
+            && entries.is_empty()
+        {
+            label.push_str("  (empty)");
+        }
+        let item = entry.clone();
+        div()
+            .id(("entry", index))
+            .h(px(27.))
+            .w_full()
+            .flex()
+            .items_center()
+            .pl(px(10. + *depth as f32 * 14.))
+            .pr_2()
+            .cursor_pointer()
+            .hover(|s| s.bg(rgb(0x1d2b3c)))
+            .when(selected, |s| s.bg(rgb(0x21384a)).text_color(rgb(0x95ead6)))
+            .child(
+                div()
+                    .w(px(16.))
+                    .flex_none()
+                    .text_color(rgb(accent))
+                    .child(icon),
+            )
+            .child(div().min_w_0().truncate().child(label))
+            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+            .on_click(cx.listener(move |views, _, _, cx| views.choose(item.clone(), cx)))
+    }
+
+    fn files(&self, cx: &Context<Self>) -> Div {
+        let mut pane = div().flex_1().min_h_0().flex().flex_col();
+        if self.tree.is_empty() {
+            let text = match self.dirs.get(&self.root) {
+                Some(Load::Message(e)) => e.as_str(),
+                Some(Load::Ready(_)) => "This folder is empty.",
+                _ => "Opening folder…",
+            };
+            return pane.child(note(text));
+        }
+        pane = pane.child(
+            uniform_list(
+                "tree",
+                self.tree.len(),
+                cx.processor(|views, range: std::ops::Range<usize>, _, cx| {
+                    range.map(|index| views.tree_row(index, cx)).collect()
+                }),
+            )
+            .track_scroll(&self.tree_scroll)
+            .flex_1()
+            .min_h_0(),
+        );
+        if let Some(error) = self.dirs.values().find_map(|dir| match dir {
+            Load::Message(message) => Some(message.as_str()),
+            _ => None,
+        }) {
+            pane = pane.child(note(error));
+        } else if self
+            .dirs
+            .values()
+            .any(|dir| matches!(dir, Load::Ready(items) if items.len() == data::MAX_ENTRIES))
+        {
+            pane = pane.child(note(&format!(
+                "Showing up to {} items per folder.",
+                data::MAX_ENTRIES
+            )));
+        }
+        if self.file.is_some() {
+            let mut actions = strip().h(px(34.)).border_t_1();
+            for (label, kind) in [
+                ("Text", Kind::Text),
+                ("Hex", Kind::Hex),
+                ("History", Kind::History),
+                ("Diff", Kind::Diff),
+            ] {
+                actions = actions.child(button(label, false).on_click(cx.listener(
+                    move |views, _, _, cx| {
+                        if matches!(kind, Kind::History | Kind::Diff) {
+                            views.file_scope = true;
+                            views.reset_git();
+                            views.load_visible(cx);
+                        }
+                        cx.emit(kind);
+                    },
+                )));
+            }
+            pane = pane.child(actions);
+        }
+        pane
+    }
+
+    fn page_row(&self, kind: Kind, index: usize, page: &Page, cx: &Context<Self>) -> Stateful<Div> {
+        let row = &page.doc.rows[index];
+        let item = div()
+            .id(("line", index))
+            .flex()
+            .cursor_pointer()
+            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default());
+        if let Some(commit) = row.commit.clone() {
+            let metadata = StyledText::new(row.metadata.clone())
+                .with_highlights([(0..8, highlight(0x84e6ce)), (10..20, highlight(0x93b5da))]);
+            return item
+                .h(px(52.))
+                .w_full()
+                .flex_col()
+                .justify_center()
+                .px_3()
+                .border_b_1()
+                .border_color(rgb(0x202d3f))
+                .hover(|s| s.bg(rgb(0x1d2b3c)))
+                .when(self.revision.as_ref() == Some(&commit), |s| {
+                    s.bg(rgb(0x21384a))
+                })
+                .child(div().truncate().text_size(px(13.)).child(row.text.clone()))
+                .child(
+                    div()
+                        .truncate()
+                        .font_family(crate::MONO)
+                        .text_size(px(11.))
+                        .text_color(rgb(0x91a3ba))
+                        .child(metadata),
+                )
+                .on_click(cx.listener(move |views, _, _, cx| {
+                    views.revision = Some(commit.clone());
+                    views.refresh(Kind::Diff, cx);
+                    cx.emit(Kind::Diff);
+                }));
+        }
+        let mut item = item
+            .h(px(21.))
+            .items_center()
+            .px_2()
+            .font_family(crate::MONO)
+            .text_size(px(12.))
+            .whitespace_nowrap();
+        if kind == Kind::Text {
+            item = item.child(
+                div()
+                    .flex_none()
+                    .w(px(43.))
+                    .pr_2()
+                    .text_right()
+                    .text_color(rgb(0x768ba5))
+                    .child((index + 1).to_string()),
+            );
+        } else if kind == Kind::Diff {
+            if row.text.starts_with('+') && !row.text.starts_with("+++") {
+                item = item.bg(rgb(0x142d2c));
+            } else if row.text.starts_with('-') && !row.text.starts_with("---") {
+                item = item.bg(rgb(0x35222c));
+            }
+        }
+        item.hover(|s| s.bg(rgb(0x243b56)))
+            .when(page.copied == Some(index), |s| s.bg(rgb(0x25445a)))
+            .child(div().flex_none().child(styled(row)))
+            .on_click(cx.listener(move |views, _, _, cx| {
+                if let Some(Load::Ready(page)) = views.pages.get_mut(&kind)
+                    && let Some(row) = page.doc.rows.get(index)
+                {
+                    cx.write_to_clipboard(ClipboardItem::new_string(row.copy_text()));
+                    page.copied = Some(index);
+                    cx.notify();
+                }
+            }))
+    }
+
+    fn document(&self, kind: Kind, cx: &Context<Self>) -> Div {
+        let pane = div().flex_1().min_h_0().flex().flex_col();
+        let page = match self.pages.get(&kind) {
+            None => {
+                return pane.child(note("Choose a file to preview it.")).child(
+                    div().px_3().flex().child(
+                        button("Open Files", false)
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(Kind::Files))),
+                    ),
+                );
+            }
+            Some(Load::Pending { .. }) => return pane.child(note("Loading…")),
+            Some(Load::Message(message)) => return pane.child(note(message)),
+            Some(Load::Ready(page)) => page,
+        };
+        let doc = &page.doc;
+        if doc.rows.is_empty() {
+            return pane.child(note(match kind {
+                Kind::History => "No commits for this selection.",
+                Kind::Diff => "No tracked changes for this selection.",
+                _ => "This file is empty.",
+            }));
+        }
+        let list = uniform_list(
+            "content",
+            doc.rows.len(),
+            cx.processor(move |views, range: std::ops::Range<usize>, _, cx| {
+                let Some(Load::Ready(page)) = views.pages.get(&kind) else {
+                    return Vec::new();
+                };
+                range.map(|i| views.page_row(kind, i, page, cx)).collect()
+            }),
+        )
+        .track_scroll(&page.scroll)
+        .flex_1()
+        .min_h_0()
+        .when(kind != Kind::History, |s| {
+            s.with_width_from_item(page.widest)
+                .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
+        });
+        let mut status = if let Some(i) = page.copied {
+            format!("Copied line {}", i + 1)
+        } else if kind == Kind::History {
+            "Select a commit for its diff".into()
+        } else {
+            "Click a line to copy".into()
+        };
+        if doc.truncated {
+            status.insert_str(0, "Partial preview  ·  ");
+        }
+        let mut footer = strip()
+            .h(px(30.))
+            .border_t_1()
+            .text_size(px(11.))
+            .text_color(rgb(if doc.truncated { 0xffd69a } else { 0x95a9c2 }));
+        if kind == Kind::Diff
+            && let Some(id) = &self.revision
+        {
+            footer = footer.child(
+                div()
+                    .flex_none()
+                    .text_color(rgb(0x84e6ce))
+                    .child(id[..8].to_owned()),
+            );
+        }
+        if self.file_scope
+            && matches!(kind, Kind::History | Kind::Diff)
+            && let Some(file) = &self.file
+        {
+            footer = footer.child(div().min_w_0().truncate().child(filename(file)));
+        }
+        pane.child(list)
+            .child(footer.child(div().truncate().child(status)))
+    }
+
+    pub(crate) fn render_view(&self, kind: Kind, cx: &mut Context<Self>) -> AnyElement {
+        div()
+            .id(("view", kind as usize))
+            .size_full()
+            .min_w_0()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .overflow_hidden()
+            .bg(rgb(0x101822))
+            .font_family("sans-serif")
+            .text_size(px(13.))
+            .line_height(px(18.))
+            .text_color(rgb(0xd0ddee))
+            .child(self.toolbar(kind, cx))
+            .child(if kind == Kind::Files {
+                self.files(cx)
+            } else {
+                self.document(kind, cx)
+            })
+            .into_any_element()
+    }
+}
+
+fn filename(path: &Path) -> String {
+    path.file_name()
+        .unwrap_or(path.as_os_str())
+        .to_string_lossy()
+        .replace(char::is_control, "�")
+}
+
+fn strip() -> Div {
+    div()
+        .flex_none()
+        .flex()
+        .items_center()
+        .px_2()
+        .gap_1()
+        .overflow_hidden()
+        .text_size(px(12.))
+        .bg(rgb(0x151f2c))
+        .border_color(rgb(0x26374a))
+}
+
+fn button(label: &'static str, active: bool) -> Stateful<Div> {
+    div()
+        .id(label)
+        .px(px(7.))
+        .h(px(23.))
+        .flex_none()
+        .flex()
+        .items_center()
+        .cursor_pointer()
+        .rounded_md()
+        .bg(rgb(0x223147))
+        .text_color(rgb(0xc6d6e8))
+        .hover(|s| s.bg(rgb(0x304660)))
+        .when(active, |s| s.bg(rgb(0x204641)).text_color(rgb(0x95ead6)))
+        .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+        .child(label)
+}
+
+fn note(message: &str) -> Div {
+    div()
+        .p_3()
+        .text_color(rgb(0xa6b8cf))
+        .whitespace_normal()
+        .child(message.to_owned())
+}
+
+fn highlight(color: u32) -> HighlightStyle {
+    HighlightStyle {
+        color: Some(rgb(color).into()),
+        ..Default::default()
+    }
+}
+
+fn styled(row: &Row) -> StyledText {
+    StyledText::new(row.text.clone()).with_highlights(
+        row.spans
+            .iter()
+            .map(|(r, color)| (r.clone(), highlight(*color))),
+    )
+}

@@ -8,7 +8,7 @@ use mlua::{Error, LuaSerdeExt, Result, Table, Value};
 use serde::{Deserialize, de::value::StrDeserializer};
 use std::sync::{Arc, atomic::AtomicBool};
 #[path = "../../shared/lua_script.rs"]
-mod script;
+pub(crate) mod script;
 
 pub(super) struct Plugin(script::Script);
 

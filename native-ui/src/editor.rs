@@ -141,7 +141,7 @@ pub(crate) struct Draft {
     last_caret: Rc<Cell<Option<Bounds<Pixels>>>>,
     scroll: ScrollHandle,
     reveal: bool,
-    viewport: gpui::Size<Pixels>,
+    pane: Option<gpui::Size<Pixels>>,
 }
 
 impl Draft {
@@ -155,7 +155,7 @@ impl Draft {
             last_caret: Rc::default(),
             scroll: ScrollHandle::new(),
             reveal: false,
-            viewport: Default::default(),
+            pane: None,
         }
     }
 
@@ -185,8 +185,14 @@ impl Draft {
         }
     }
 
-    pub fn side(&self, window: &Window) -> bool {
-        window.viewport_size().width >= px(1040.) && self.composer.as_ref().is_some_and(|c| c.side)
+    pub fn set_pane(&mut self, pane: gpui::Size<Pixels>) -> bool {
+        self.reveal |= self.pane != Some(pane);
+        self.pane = Some(pane);
+        self.side(pane.width)
+    }
+
+    fn side(&self, width: Pixels) -> bool {
+        width >= px(1040.) && self.composer.as_ref().is_some_and(|c| c.side)
     }
 
     pub fn configure(
@@ -471,16 +477,17 @@ impl Render for Draft {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let buf = &self.buffer;
         let editor = self.composer.as_ref();
-        let side = self.side(window);
+        let viewport = self.pane.unwrap_or_else(|| window.viewport_size());
+        let side = self.side(viewport.width);
         let rows = editor.map_or(3, |c| c.rows);
-        let choices = self.suggestions.visible_rows(window);
+        let choices = self.suggestions.visible_rows(viewport.height);
         let menu_height = if choices == 0 {
             px(0.)
         } else {
             px(16. + 32. * choices as f32)
         };
         let height = px(24. + 22. * f32::from(rows))
-            .min((window.viewport_size().height - px(270.) - menu_height).max(px(46.)));
+            .min((viewport.height - px(270.) - menu_height).max(px(46.)));
         // A trailing space reserves one caret box on the last (possibly empty) line.
         let text = format!("{} ", buf.text);
         let styled = if let Some(mark) = &buf.mark {
@@ -504,8 +511,7 @@ impl Render for Draft {
         let focus = self.focus.clone();
         let entity = cx.entity();
         let scroll = self.scroll.clone();
-        let reveal = std::mem::take(&mut self.reveal) || self.viewport != window.viewport_size();
-        self.viewport = window.viewport_size();
+        let reveal = std::mem::take(&mut self.reveal);
         let last_caret = self.last_caret.clone();
         let cursor = canvas(
             |_, _, _| (),

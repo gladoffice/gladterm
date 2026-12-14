@@ -65,7 +65,7 @@ struct Code {
 }
 
 #[derive(Default)]
-pub(super) struct Syntax {
+pub(crate) struct Syntax {
     pub(super) parser: Option<Highlighter>,
     previous: Vec<Code>,
     used: usize,
@@ -77,7 +77,7 @@ impl Syntax {
         self.used = 0;
     }
 
-    pub(super) fn paint(&mut self, lang: &str, blocks: &[Block], lines: &mut [Line]) {
+    pub(crate) fn paint(&mut self, lang: &str, blocks: &[Block], lines: &mut [Line]) {
         // Limit the optional parse, not the displayed text. Avoid huge queries on
         // generated files and pathological single lines. No language injections.
         let bytes: usize = blocks.iter().map(|b| b.text.len() + 1).sum();

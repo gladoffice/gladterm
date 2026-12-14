@@ -289,7 +289,7 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
                 )
                 .into());
             }
-            let cwd = project.map_or_else(env::current_dir, Ok)?;
+            let cwd = project.clone().map_or_else(env::current_dir, Ok)?;
             let mut argv = vec![serde_json::to_value(launcher)?, serde_json::to_value(cwd)?];
             request["events"] = if let Some((name, script)) = adapter {
                 argv.push(serde_json::to_value(script)?);
@@ -299,7 +299,7 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
                 json!("builtin")
             };
             request["argv"] = Value::Array(argv);
-        } else if let Some(dir) = project {
+        } else if let Some(dir) = &project {
             request["cwd"] = serde_json::to_value(dir)?;
         } else if local {
             request["cwd"] = serde_json::to_value(env::current_dir()?)?;
@@ -327,6 +327,13 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
         return Ok(());
     };
     cmd.arg(socket).arg(id.to_string()).args(native);
+    // A remote server must never choose a path on the control machine.
+    if local
+        && ui == "gpui"
+        && let Some(root) = project
+    {
+        cmd.arg("--project").arg(root);
+    }
     if ui == "gpui"
         && let Some(instance) = instance
     {

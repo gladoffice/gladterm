@@ -23,7 +23,7 @@ impl Default for Selection {
 }
 
 #[path = "../../shared/plugin_paths.rs"]
-mod paths;
+pub(crate) mod paths;
 pub use paths::adapter;
 use paths::directory;
 

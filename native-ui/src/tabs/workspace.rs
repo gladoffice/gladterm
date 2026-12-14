@@ -1,6 +1,10 @@
 //! Only the last multi-tab layout lives here. Terminal state belongs to the
 //! running service. Never persist PTY text, drafts, arguments or plugin paths.
-use super::{Access, Panel, Settings, Tabs, grid, wire};
+use super::{
+    Access, Panel, Settings, Tabs,
+    docks::{Item, Side},
+    grid, wire,
+};
 use futures_util::{StreamExt, TryStreamExt, stream};
 use gpui::{App, AppContext, Context, Window};
 use serde::{Deserialize, Serialize};
@@ -21,10 +25,21 @@ struct Tab {
 }
 
 #[derive(Serialize, Deserialize)]
+struct DockedYazi {
+    id: u64,
+    side: Side,
+    size: f32,
+    visible: bool,
+    main: u64,
+}
+
+#[derive(Serialize, Deserialize)]
 pub(super) struct Workspace {
     instance: String,
     active: u64,
     tabs: Vec<Tab>,
+    groups: Vec<super::Group>,
+    yazi: Option<DockedYazi>,
 }
 
 fn location() -> io::Result<PathBuf> {
@@ -69,11 +84,24 @@ impl Workspace {
         if !seen.contains(&layout.active) {
             layout.active = first.id;
         }
+        layout.groups = layout
+            .groups
+            .into_iter()
+            .filter_map(|g| g.retain(&mut seen))
+            .collect();
+        layout.yazi = layout
+            .yazi
+            .filter(|y| !layout.groups.is_empty() && seen.remove(&y.id));
+        for t in &layout.tabs {
+            if seen.remove(&t.id) {
+                layout.groups.push(super::Group::new(t.id));
+            }
+        }
         Ok(Some(layout))
     }
 
     pub(super) fn summary(&self) -> String {
-        let count = self.tabs.len();
+        let count = self.groups.len();
         let watching = self
             .tabs
             .iter()
@@ -117,6 +145,18 @@ impl Tabs {
         Workspace {
             instance: self.instance.clone().unwrap(),
             active: self.pages[self.current].0,
+            groups: self.groups.clone(),
+            yazi: self.docks.yazi.map(|id| {
+                let side = self.docks.edge(&Item::Yazi).unwrap();
+                let slot = &self.docks.slots[side as usize];
+                DockedYazi {
+                    id,
+                    side,
+                    size: slot.size,
+                    visible: slot.active() == Some(&Item::Yazi),
+                    main: self.groups[self.group].selected,
+                }
+            }),
             tabs: self
                 .pages
                 .iter()
@@ -160,11 +200,13 @@ impl Tabs {
         else {
             return;
         };
-        let Some(layout) = saved.take() else {
+        let Some(mut layout) = saved.take() else {
             return;
         };
         let path = self.path.clone();
         let active = layout.active;
+        let groups = std::mem::take(&mut layout.groups);
+        let dock = layout.yazi.take();
         let batch = cx.background_spawn(async move { layout.connect(&path).await });
         let job = cx.spawn_in(window, async move |this, cx| {
             let result = batch.await;
@@ -173,6 +215,19 @@ impl Tabs {
                     Ok(tabs) => tabs,
                     Err(e) => return this.present(Panel::Error(e.to_string()), window, cx),
                 };
+                this.groups = groups;
+                if let Some(yazi) = dock {
+                    this.group = this
+                        .groups
+                        .iter()
+                        .position(|g| g.tree.contains(yazi.main))
+                        .unwrap_or(0);
+                    this.docks.yazi = Some(yazi.id);
+                    let slot = &mut this.docks.slots[yazi.side as usize];
+                    slot.select(Item::Yazi);
+                    slot.visible = yazi.visible;
+                    slot.size = yazi.size;
+                }
                 for (tab, session) in tabs {
                     if tab.id == active {
                         this.current = this.pages.len();

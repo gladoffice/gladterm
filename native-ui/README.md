@@ -80,11 +80,40 @@ Ctrl+= 和 Ctrl+- 调整当前标签，Ctrl+0 回到配置的字号。恢复窗�
 
 普通屏上 Shift+Home / End 到历史开头和最新一屏，Shift+PageUp / PageDown 翻页。备用屏仍接收这些组合键。Ctrl+= 或 Ctrl++ 放大当前标签的网格，Ctrl+- 缩小，Ctrl+0 重置。范围 10–32 px，默认 15 px。字号变化会更新前台程序看到的行列数，Reader 布局保持独立。
 
+## 分屏和停靠视图
+
+[查看双窗格和三个停靠区的组合](../docs/images/native-workspace.png)。在项目里运行 `gladterm open`。打开时只有终端，所有停靠区默认收起。点顶部 **Layout** 或按 **Ctrl+Shift+L**，再按下表里的单个字母。Esc 退出菜单。
+
+| 菜单键 | 操作 | 直接快捷键 |
+|---|---|---|
+| R / B | 在当前主窗格右侧或下方新建 Shell | Ctrl+Shift+→ / ↓ |
+| N | 在当前标签的窗格和可见的 Yazi 之间轮换焦点 | Ctrl+Shift+Space |
+| Y | 启动或找回 [Yazi](../docs/images/native-yazi-dock.png) | |
+| F | 打开 [Files 目录树](../docs/images/native-builtin-code.png) | |
+| T / X | 打开文本或 [Hex 预览](../docs/images/native-builtin-hex.png) | |
+| H / D | 打开 [Git 历史或 Diff](../docs/images/native-builtin-diff.png) | |
+| 1 到 9 | 打开相应的[本地 Lua 视图](../docs/worker.md#添加自己的停靠视图) | |
+
+**分屏**　[左右或上下分屏后](../docs/images/native-panes.png)，选中一个窗格可以继续分割。每个新窗格都拥有独立 PTY，沿用新标签的启动规则。拖动分隔线调整大小。点击窗格切换输入目标，亮色顶边标记当前窗格。应用接管鼠标时，可用快捷键切换以免点进应用。输入法正在合成或要求确认时，请先看当前窗格的页脚。Ctrl+Shift+W 只分离当前窗格，其余窗格补齐空位。分离后可从 Sessions 接回后台进程。
+
+**停靠区**　Ctrl+Shift+B、K、J 分别切换左侧、右侧和底部。空白区域首次展开时分别打开 Files、Text、Diff。同一视图在窗口里只有一份。点标题栏的方块图标移到对应边缘，拖动内侧分隔线调宽度或高度，点 − 收起整个区域，点 × 关闭当前视图。切换标签保留三个区域和所选内容。
+
+**原版 Yazi**　需在会话主机安装 `yazi`，让后台的 PATH 能找到它。Y 打开一个独立 PTY，在当前主窗格的启动目录运行，仍适用全局启动脚本。点 − 隐藏后进程继续运行，点 × 转为普通标签。按 Yazi 自己的 q 会退出程序并留下最后一屏，再从 Layout 选 Y 会回收已退出的会话并重新启动。有草稿或只读时优先保留原会话。要看清所有图标，请配置覆盖相应字符的等宽字体。
+
+**项目文件**　视图根目录固定为启动客户端时的本地目录，本地 `gladterm open --cd 目录` 可显式指定。Shell 里的 cd 不改变它。用 SSH 或 `--socket` 连接时，Files 和 Git 读取控制端本地项目，Yazi 访问会话主机。远程终端输出不能改写本地项目路径。
+
+- 在 Files 展开目录，点文件预览。UTF-8 文本按扩展名高亮 Rust、Python、JavaScript、JSON，含 NUL 或非 UTF-8 的文件自动打开 Hex。点一行复制，修改文件后点 Refresh。这里的文件和 Git 视图都是只读的。
+- History 显示最近 200 条提交，Project 和 File 可切换仓库和选中文件。点提交看补丁，合并提交对比第一父提交。Diff 的 Working 对比 HEAD 和当前已跟踪文件，包含暂存区和工作区合并后的改动，未跟踪文件不在其中。需要本机有 Git 和至少一次提交。
+- 每个目录最多列出 2,048 项，跳过 .git、符号链接和特殊文件。文本与补丁最多预览 256 KiB、4,096 行，单行最多 4,096 字节。代码高亮和 Hex 最多处理前 32 KiB。Git 命令超过 5 秒会停止。
+- 请使用可信本地项目。预览禁用外部 Diff 和 textconv，发现仓库配置了 clean 或 process 过滤器时拒绝工作区比较。父目录或 Git 配置在读取中被替换仍有风险。Lua 视图也只应安装可信脚本。
+
+## 标签与会话
+
 **标签**　Ctrl+Shift+T 或 ＋ 使用同一后台的默认 Shell 新建 PTY，每次执行一次[全局启动脚本](../docs/startup.md)。新标签从原屏开始，默认自动匹配，不继承第一项的 `--plugin`、`--events`、`--observe` 或规则。用 Ctrl+Tab / Ctrl+Shift+Tab 或 Ctrl+PageDown / PageUp 循环切换，Ctrl+Alt+1 到 9 直达对应标签，也可以点击标签。切走会挂起后续拉帧并销毁阅读插件，后台继续解析，控制权、最后画面和本地草稿留在标签内。切回来时可短暂看到上一帧，插件状态会重新初始化。程序启用焦点报告时，从 Reader 标签切走或切回也会发送失焦或聚焦通知。草稿输入仍留在本地，只读标签不发送通知。
 
 **接回会话**　在网格点 Sessions，或在网格、Reader 按 Ctrl+Shift+O 打开[会话列表](../docs/images/native-sessions.png)。按 ↑ ↓ 或 Home / End 选择，按 Enter 打开，或直接点击一行。Switch 切到已有标签，Attach 把后台会话接到新标签，View 查看已结束程序的最后一屏。Watch 表示已有控制端，打开时只读。选择未打开的会话按 W 也可只读。主控在列表中点 Release，对端点 Take control 即可[交接](../docs/remote.md#在两端交接)。打开列表会暂停当前标签的输入和阅读插件。列表按 F5 刷新，接管时仍由服务端检查控制权。接回会话沿用原进程，不重跑启动脚本。
 
-Ctrl+Shift+W 或 × 分离当前标签。正常关闭窗口会分离其中所有标签。若受影响的标签里有本地草稿，会出现[丢弃确认](../docs/images/native-close.png)。按 Esc 或点 Keep editing 保留，只有点红色按钮才会丢弃。草稿不写到磁盘，进程崩溃或被强制关闭时无法恢复。后台服务存活时可用 `./gladterm attach ID` 在新窗口接回会话，其他标签按需接入。结束并回收会话用 `./gladterm close ID`。在 Linux glibc 上，移除最后一个会话后持续空闲 3 秒，后台会尝试[归还空闲内存](../bench/soak.md#mvp-清空会话后的内存)。若创建后没能接管，用 `./gladterm list` 查找是否存在已分离的新会话。
+Ctrl+Shift+W 或顶部 × 分离当前窗格。正常关闭窗口会分离其中所有标签。若受影响的标签里有本地草稿，会出现[丢弃确认](../docs/images/native-close.png)。按 Esc 或点 Keep editing 保留，只有点红色按钮才会丢弃。草稿不写到磁盘，进程崩溃或被强制关闭时无法恢复。后台服务存活时可用 `./gladterm attach ID` 在新窗口接回会话，其他标签按需接入。结束并回收会话用 `./gladterm close ID`。在 Linux glibc 上，移除最后一个会话后持续空闲 3 秒，后台会尝试[归还空闲内存](../bench/soak.md#mvp-清空会话后的内存)。若创建后没能接管，用 `./gladterm list` 查找是否存在已分离的新会话。
 
 **连接中断**　[恢复连接](../docs/remote.md)后，在离线标签按 F5 或点 Reconnect。仅接回同一个服务实例的同一 PTY，保留本地草稿。主控先暂停输入，按页脚提示恢复。若后台已经重启，请先用 Copy draft 取回草稿，再重新打开会话列表。
 
@@ -100,13 +129,13 @@ Ctrl+Shift+W 或 × 分离当前标签。正常关闭窗口会分离其中所有
 
 ## 恢复上次窗口
 
-1. 用窗口管理器关闭一个包含两个或更多标签的窗口。若有未发送的草稿，先确认是否丢弃。取消关闭不会写入布局。Ctrl+Shift+W 是分离单个标签，不会保存窗口。
+1. 用窗口管理器关闭一个包含两个或更多 PTY 的窗口。若有未发送的草稿，先确认是否丢弃。取消关闭不会写入布局。Ctrl+Shift+W 是分离单个窗格，不会保存窗口。
 2. 保持原后台服务运行。在同一控制端运行 `./gladterm`，或通过 `./gladterm --socket 路径` 连接原服务。新建 SSH 隧道后本地 socket 路径可以不同。
 3. 在[启动列表](../docs/images/native-restore.png)核对可恢复数量、活动 PTY 和只读数量。按 **R** 或点 **Restore**。想单独接回一个会话仍可直接用 Enter。恢复中按 Esc 取消。
 
-[恢复的窗口](../docs/images/native-restored.png)保留顺序、当前标签、各自的网格字号和只读设置。所有标签从原屏开始，隐藏标签首次选中前不会调整 PTY 大小。之前只读的标签保持只读，已被其他客户端控制的会话以观察模式打开。已移除的会话跳过，若原活动标签已移除则预览改为第一项。若从列表加载到实际恢复之间有人抢先接管，客户端释放这批连接，点 Retry list 重新查看。后台重启后即使会话编号相同也不会提供旧布局。
+[恢复的窗口](../docs/images/native-restored.png)保留标签顺序、各标签的分屏和分割比例、活动窗格、网格字号及只读设置。若 Yazi 仍在停靠区，也会恢复其位置、尺寸和可见状态。文件、Git 和 Lua 视图保持收起。所有标签从原屏开始，隐藏标签首次选中前不会调整 PTY 大小。之前只读的标签保持只读，已被其他客户端控制的会话以观察模式打开。已移除的会话跳过，若原活动标签已移除则预览改为第一项。若从列表加载到实际恢复之间有人抢先接管，客户端释放这批连接，点 Retry list 重新查看。后台重启后即使会话编号相同也不会提供旧布局。
 
-本机仅保留最近一次正常关闭的多标签布局，单标签关窗不覆盖。保存位置为 `$XDG_STATE_HOME/gladterm/last-window.json`，默认 `~/.local/state/gladterm/last-window.json`，以私有临时文件原子替换。只记录服务实例、活动编号和各标签的编号、访问模式、字号和 Reader 只读标志。不会从文件启动任何命令或插件。没有保存本地草稿、窗口尺寸、滚动内容或插件参数。它不能恢复崩溃时尚未保存的布局，也不能让进程跨后台重启存活。
+本机仅保留最近一次正常关闭的多 PTY 布局，单 PTY 关窗不覆盖。保存位置为 `$XDG_STATE_HOME/gladterm/last-window.json`，默认 `~/.local/state/gladterm/last-window.json`，以私有临时文件原子替换。只记录服务实例、窗格布局、Yazi 停靠信息、活动编号和各会话编号、访问模式、字号及 Reader 只读标志。不会从文件启动任何命令或插件。没有保存本地草稿、窗口尺寸、滚动内容或插件参数。它不能恢复崩溃时尚未保存的布局，也不能让进程跨后台重启存活。
 
 交接中关窗会等后台确认权限变更，再保存布局。若保存失败，按 Esc 返回原窗口继续工作，或点 Close without saving 放弃保存。本地文件损坏时，仍可在列表里单独接回会话，修复文件后按 F5 刷新。
 
@@ -148,6 +177,10 @@ research/ime/native.sh --on-the-spot split
 research/ime/native.sh --on-the-spot history
 native-ui/tests/run.sh native-ui/tests/crash.py
 native-ui/tests/run.sh native-ui/tests/tabs.py
+# Yazi 部分需安装原版 yazi，Git 视图需 git
+native-ui/tests/run.sh native-ui/tests/panes.py
+native-ui/tests/run.sh native-ui/tests/builtin_views.py
+native-ui/tests/run.sh native-ui/tests/dock_plugin.py
 native-ui/tests/run.sh native-ui/tests/sessions.py
 native-ui/tests/run.sh native-ui/tests/launcher.py
 native-ui/tests/run.sh native-ui/tests/workspace.py --failures

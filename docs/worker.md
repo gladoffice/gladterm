@@ -1,6 +1,43 @@
 # 写一个可热重载的插件
 
-GPUI 默认按前台程序选择适配器。没有匹配项时使用 [Rust Lens](../native-ui/src/lens.rs)。它会识别标题、链接、Diff 和已测试的 Claude Code 主题选择页，也提供本地 `/upper` 变换。可以用 `--plugin` 换成自己的 Lua 脚本或预编译的 Rust 程序。三种方式都能[叠加 JSON 规则](extensions.md)。一次只选择一个投影实现。原始网格没有插件工作线程。
+GPUI 默认按前台程序选择适配器。没有匹配项时使用 [Rust Lens](../native-ui/src/lens.rs)。它会识别标题、链接、Diff 和已测试的 Claude Code 主题选择页，也提供本地 `/upper` 变换。可以用 `--plugin` 换成自己的 Lua 脚本或预编译的 Rust 程序。三种方式都能[叠加 JSON 规则](extensions.md)。一次只选择一个投影实现。切回网格后，Reader 的工作线程会退出。
+
+## 添加自己的停靠视图
+
+想在终端旁常驻一组命令或检查清单，可以写一个本地 Lua 视图。它和标签的 Reader 独立，切换标签不会读入新标签的终端内容。试用 [snippets.lua](../plugins/views/snippets.lua) 时，在仓库根目录运行以下命令。
+
+```sh
+views="${XDG_CONFIG_HOME:-$HOME/.config}/gladterm/views"
+mkdir -p "$views"
+cp -i plugins/views/snippets.lua "$views/"
+```
+
+按 **Ctrl+Shift+L** 打开 Layout，选 [**snippets**](images/native-dock-plugin.png)。只有这一个视图插件时可按 **1**。点 **Show Rust checks** 切换命令列表，点一行的 **Copy** 复制该行。命令不会自动进入终端。编辑安装副本后点 **Reload** 重新加载，视图内的临时状态随之重置。点视图标题栏的关闭按钮释放实例。要卸载，关闭它并删除安装副本。
+
+每次打开布局菜单只列出目录里的普通文件，选中时才运行。文件名为 `名称.lua`，名称以 ASCII 字母或数字开头，可含字母、数字、点、横线和下划线。和 Reader 一样，只有绝对路径的 `XDG_CONFIG_HOME` 会生效，否则使用 `~/.config`。视图不用 `plugin install`。
+
+例如，将下面的文件保存成同一目录里的 `review.lua`，重新打开 Layout 后选择 **review**。
+
+```lua
+local checked = false
+function view(event)
+    if event.id == "check" then checked = not checked end
+    return {
+        {kind = "heading", text = "提交前检查"},
+        {kind = "text", text = event.root},
+        {kind = "copy", text = "git diff --cached --check"},
+        {kind = "button", id = "check", text = checked and "已检查，点此撤销" or "标记为已检查"},
+    }
+end
+```
+
+`view(event)` 首次收到 `kind = "open"`。点击普通按钮后再收到 `kind = "click"` 和按钮 `id`。每次返回完整的新布局，按数组顺序从上到下排列，超出视图后可滚动。复制按钮由宿主绘制和处理，不回调 Lua，也不接收隐藏的复制值。
+
+- 返回 1 至 64 行，每行的 `kind` 取 `heading`、`text`、`copy` 或 `button`。`text` 是一行非空的可打印文字，最多 1024 个字符。按钮还需要同一布局中唯一的 `id`，长度 1 至 32，仅限 ASCII 字母、数字、横线和下划线。
+- `event.root` 是控制端本地项目路径。远端会话也只使用本地视图。本接口不提供终端屏幕、键盘、剪贴板读取、文件读写、网络或命令执行。要按输出内容排版，请用下文的 Reader。
+- 每个打开的视图有独立的 Lua 工作线程。脚本最多 256 KiB，Lua 堆上限 8 MiB，加载与每次回调各约 200 万条指令或 100 毫秒，按先达到的限制报错。出错时视图显示原因，修正后点 **Reload**，Shell 仍可使用。仅安装你信任的脚本。Lua 钩子无法中断正在执行的 C 函数，同一进程内也无法隔离虚拟机本身崩溃。
+
+构建后可用 `native-ui/tests/run.sh native-ui/tests/dock_plugin.py` 在独立 HOME 和 Xvfb 里测试安装、切换命令、复制、超时、修复后重载及关闭。
 
 ## 管理当前标签的插件
 

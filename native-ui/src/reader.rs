@@ -227,7 +227,7 @@ impl Reader {
         screen: Screen,
         lines: Vec<Line>,
         readonly: bool,
-        window: &mut Window,
+        window: Option<&mut Window>,
         cx: &mut Context<Client>,
     ) {
         self.document(screen.blocks, screen.sections, lines);
@@ -276,7 +276,7 @@ impl Reader {
         open: bool,
         layout: Option<Composer>,
         input: Option<&AdapterInput>,
-        window: &mut Window,
+        window: Option<&mut Window>,
         cx: &mut Context<Client>,
     ) {
         self.actions.clear();
@@ -307,7 +307,7 @@ impl Reader {
         &mut self,
         mode: EditorMode,
         composer: Option<Composer>,
-        window: &mut Window,
+        window: Option<&mut Window>,
         cx: &mut Context<Client>,
     ) {
         if self.editor.read(cx).composer != composer {
@@ -323,11 +323,11 @@ impl Reader {
             self.form = None;
             if mode == EditorMode::Hidden {
                 self.editor.update(cx, Draft::reset);
-                window.focus(&self.focus, cx);
-            } else {
-                window.focus(&self.editor.read(cx).focus.clone(), cx);
             }
             self.mode = mode;
+            if let Some(window) = window {
+                self.focus_input(window, cx);
+            }
         }
         cx.notify();
     }
@@ -624,13 +624,14 @@ impl Reader {
     pub fn render(
         &mut self,
         copy_only: bool,
-        window: &mut Window,
+        pane: gpui::Size<Pixels>,
         cx: &mut Context<Client>,
     ) -> impl IntoElement + use<> {
         let side = if self.form.is_some() {
-            window.viewport_size().width >= px(1040.)
+            pane.width >= px(1040.)
         } else {
-            self.mode != EditorMode::Hidden && self.editor.read(cx).side(window)
+            self.mode != EditorMode::Hidden
+                && self.editor.update(cx, |draft, _| draft.set_pane(pane))
         };
         let document = div()
             .id("document")
@@ -682,11 +683,12 @@ impl Reader {
             .w_full()
             .child(document);
         if let Some(form) = &self.form {
-            return reader.child(form.panel(side, window, cx));
+            return reader.child(form.panel(side, pane.height, cx));
         }
         if self.mode == EditorMode::Hidden {
             return reader;
         }
+        let narrow = !side && pane.width < px(550.);
         let button = |label: &'static str, width| {
             div()
                 .id(label)
@@ -736,7 +738,7 @@ impl Reader {
                     .child(self.editor.clone()),
             );
         }
-        let compact = !side && window.viewport_size().width < px(660.);
+        let compact = !side && pane.width < px(660.);
         let history = if compact {
             button("History", 76.)
         } else {
@@ -763,11 +765,20 @@ impl Reader {
             tools = tools.child(heading);
         }
         let copy = || {
-            button("Copy draft", 124.)
-                .on_click(cx.listener(|client, _, _, cx| client.copy_draft(cx)))
+            (if narrow {
+                button("Copy", 54.)
+            } else {
+                button("Copy draft", 124.)
+            })
+            .on_click(cx.listener(|client, _, _, cx| client.copy_draft(cx)))
         };
         let review = || {
-            button("Review paste", 124.).on_click(cx.listener(|client, _, window, cx| {
+            (if narrow {
+                button("Review", 68.)
+            } else {
+                button("Review paste", 124.)
+            })
+            .on_click(cx.listener(|client, _, window, cx| {
                 client.request(crate::Handoff::Review, window, cx)
             }))
         };
@@ -776,17 +787,24 @@ impl Reader {
                 .text_color(rgb(0x102723))
                 .hover(|s| s.bg(rgb(0xa6f6e1)))
         };
-        tools = tools.child(button("Quote selection", 138.).on_click(cx.listener(
-            |client, _, window, cx| match client.reader.quote(window, cx) {
-                Ok(()) => client.status("Inserted quoted text into the local draft.", cx),
-                Err(message) => client.status(message, cx),
-            },
-        )));
+        tools = tools.child(
+            (if narrow {
+                button("Quote", 60.)
+            } else {
+                button("Quote selection", 138.)
+            })
+            .on_click(cx.listener(|client, _, window, cx| {
+                match client.reader.quote(window, cx) {
+                    Ok(()) => client.status("Inserted quoted text into the local draft.", cx),
+                    Err(message) => client.status(message, cx),
+                }
+            })),
+        );
         // Keep Quote and Copy still while Review appears between them.
         if self.mode == EditorMode::Local {
             tools = if copy_only {
                 tools
-                    .when(!side, |s| s.child(div().w(px(124.))))
+                    .when(!side && !narrow, |s| s.child(div().w(px(124.))))
                     .child(primary(copy()))
             } else {
                 tools.child(primary(review())).child(copy())
@@ -801,7 +819,12 @@ impl Reader {
         reader.child(
             panel
                 .when(!self.actions.is_empty(), |s| s.child(self.action_bar(cx)))
-                .child(tools)
+                .child(
+                    div()
+                        .id("draft-tools")
+                        .overflow_x_scroll()
+                        .child(tools.min_w(px(if narrow { 330. } else { 420. }))),
+                )
                 .child(self.editor.clone()),
         )
     }

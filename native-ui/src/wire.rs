@@ -275,6 +275,32 @@ impl SessionList {
         })
     }
 
+    // A dock can be hidden long after its last frame. Check for exit and
+    // release on the same connection. Closing also wakes the old poller,
+    // which is then free to drop its control stream without losing our reply.
+    pub async fn reap_if_exited(path: &str, instance: &str, id: u64) -> io::Result<bool> {
+        let mut list = Self::load(path).await?;
+        if list.instance != instance {
+            return Err(io::Error::other(
+                "Session service changed. Open a new window.",
+            ));
+        }
+        let Some(entry) = list.entries.iter().find(|e| e.id == id) else {
+            return Ok(true);
+        };
+        if entry.exit.is_none() {
+            return Ok(false);
+        }
+        let response: Value =
+            serde_json::from_slice(&list.control.call(&json!({"op":"close","id":id})).await?)?;
+        if response["ok"] != true {
+            return Err(io::Error::other(
+                "Cannot release exited Yazi. Check Sessions.",
+            ));
+        }
+        Ok(true)
+    }
+
     // Claim over the connection that supplied these IDs. A replacement
     // daemon at the same path may already have reused the same numbers.
     pub async fn attach(self, path: &str, id: u64, access: Access) -> io::Result<Session> {
@@ -333,17 +359,18 @@ pub struct View {
 }
 
 impl Session {
-    pub async fn shell(
+    pub async fn spawn(
         path: &str,
         (cols, rows): (usize, usize),
         instance: Option<&str>,
         parent: Option<u64>,
+        argv: &[&str],
     ) -> io::Result<Session> {
         let mut control = Connection::open(path).await?;
         let response: Value = serde_json::from_slice(
             &control
                 .call(&json!({
-                    "op":"spawn", "instance":instance, "argv":[], "cols":cols, "rows":rows,
+                    "op":"spawn", "instance":instance, "argv":argv, "cols":cols, "rows":rows,
                     "cwd_from":parent
                 }))
                 .await?,

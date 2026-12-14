@@ -6,15 +6,17 @@ Linux 上的 Rust + GPUI 终端。一个窗口可以打开多个真实 PTY。按
 
 [![GPUI 的四个标签，Bash 实际输出的链接带有行内按钮，下方是独立的本地草稿](docs/images/native-tabs.png)](docs/images/native-tabs.png)
 
+**Ctrl+Shift+L** 打开 [Layout 菜单](native-ui/README.md#分屏和停靠视图)。按 **R / B** [向右或向下分屏](docs/images/native-panes.png)，**Y** 停靠[原版 Yazi](docs/images/native-yazi-dock.png)，**F** 浏览[项目目录和源码](docs/images/native-builtin-code.png)，**X** 看 [Hex](docs/images/native-builtin-hex.png)，**H / D** 看 [Git 历史和 Diff](docs/images/native-builtin-diff.png)。左、右、底部停靠区默认收起，支持[自定义 Lua 视图](docs/worker.md#添加自己的停靠视图)。
+
 **Ctrl+Shift+F** [查找最近输出](docs/images/native-find.png)，↑ ↓ 选择，Ctrl+Shift+C 复制整行，Enter 跳转。**Ctrl+Tab** 循环切换，**Ctrl+Alt+1～9** 直达标签。[字体与滚轮设置](native-ui/README.md)可为所有新窗口生效。Wayland 下使用鼠标切换输入区时，按页脚提示用 Esc 确认。
 
 **双击选词，三击选行**，Ctrl+Shift+C 复制。Ctrl+= / Ctrl+- 调整当前网格字号，Ctrl+0 重置。Shift+Home / End 跳到历史开头或最新一屏。
 
-**Ctrl+Shift+T** 或 **＋** 新建标签，**Ctrl+PageUp / PageDown** 或点击标签切换，**Ctrl+Shift+W** 或 **×** 只分离当前标签。分离标签或关闭整个窗口前会检查受影响的本地草稿，按 Esc 可保留草稿并返回。
+**Ctrl+Shift+T** 或 **＋** 新建标签，**Ctrl+PageUp / PageDown** 或点击标签切换，**Ctrl+Shift+W** 或 **×** 只分离当前窗格。分离标签或关闭整个窗口前会检查受影响的本地草稿，按 Esc 可保留草稿并返回。
 
 **Ctrl+Shift+O** 打开[会话列表](docs/images/native-sessions.png)。用方向键和 Enter 切换标签或把后台会话接回当前窗口。关掉所有窗口后，运行 **`./gladterm`** 重新打开列表。选中旧会话后才会接管，点击 New shell 才会新建。X11 下 Fcitx5 报告未激活时可直接使用切换快捷键，出现黄色提示时请先完成选词，再按 Esc 确认。
 
-**恢复上次窗口**　正常关闭含多个标签的窗口，保持后台运行。下次运行 `./gladterm` 时按 **R** 或点 [Restore](docs/images/native-restore.png)，恢复可用标签、原有顺序、当前标签和网格字号。[保存范围和故障处理](native-ui/README.md#恢复上次窗口)。
+**恢复上次窗口**　正常关闭含多个 PTY 的窗口，保持后台运行。下次运行 `./gladterm` 时按 **R** 或点 [Restore](docs/images/native-restore.png)，恢复可用标签、原有顺序、当前标签和网格字号。[保存范围和故障处理](native-ui/README.md#恢复上次窗口)。
 
 **Ctrl+Shift+P** 打开[插件面板](docs/images/native-plugins.png)。用 `./gladterm plugin install plugins/lens.lua` 安装本地脚本，选中脚本后点 Apply。还可以叠加 JSON 规则，或点 Disable 把 F6 交还给当前应用。[安装、切换和卸载](docs/worker.md#管理当前标签的插件)。
 

@@ -1,0 +1,119 @@
+"""Install a local Lua view while Bash runs. Exercise its native buttons in Xvfb."""
+
+import os
+import shutil
+import subprocess as sp
+from pathlib import Path
+
+from crash import serve, shell, window
+from editor import clipboard
+from flow import ROOT, capture, click, screen, wait, x
+
+from tests.test_daemon import visible
+
+COPY = (32, 70, 63)
+SWITCH = (37, 68, 102)
+RELOAD = (43, 61, 86)
+
+
+def button(color, xpos=910):
+    # Find the first painted control. Wrapping depends on the selected font.
+    img = screen()
+    return next(
+        ((xpos, y + 10) for y in range(89, 730) if img.getpixel((xpos, y)) == color),
+        None,
+    )
+
+
+def press(color, xpos=910):
+    click(*wait(f"control {color}", lambda: button(color, xpos)))
+
+
+def exercise(api, wid):
+    def raw():
+        return visible(api.call("poll", id=1, after=0, wait=0))
+
+    def command(text):
+        x("type", text)
+        x("key", "Return")
+
+    tasks = Path("/proc") / x("getwindowpid", wid) / "task"
+
+    def workers():
+        count = 0
+        for path in tasks.glob("*/comm"):
+            try:
+                count += path.read_text().strip() == "gladterm-view"
+            except FileNotFoundError:
+                continue  # The worker may have stopped since the directory read.
+        return count
+
+    wait("attached Bash", lambda: x("getwindowname", wid) == "GladTerm · Session 1")
+    command("n=14; echo $((n*2))")
+    wait("same Bash before installing", lambda: "\n28\n" in raw())
+    x("key", "ctrl+shift+l")
+    wait("empty catalog", lambda: x("getwindowname", wid) == "GladTerm · Layout")
+    x("key", "Escape")
+    wait("menu closed", lambda: x("getwindowname", wid) == "GladTerm · Session 1")
+    views = Path.home() / ".config/gladterm/views"
+    views.mkdir(parents=True)
+    file = views / "snippets.lua"
+    shutil.copy(ROOT / "plugins/views/snippets.lua", file)
+    invalid = Path.home() / "not-a-view"
+    invalid.write_text("error('must not run')")
+    (views / "0-symlink.lua").symlink_to(invalid)
+    (views / "1-directory.lua").mkdir()
+    x("key", "ctrl+shift+l")
+    wait("catalog refreshed", lambda: x("getwindowname", wid) == "GladTerm · Layout")
+    assert workers() == 0
+    x("key", "1")
+    wait("Git snippets", lambda: button(SWITCH) and button(COPY))
+    assert workers() == 1
+    capture("dock-plugin")
+    sp.run(["xclip", "-selection", "clipboard", "-i"], input=b"unchanged", check=True)
+    press(COPY)
+    wait(
+        "Git command on clipboard", lambda: clipboard() == "git status --short --branch"
+    )
+    press(SWITCH)
+    click(851, 69)  # Move to the narrower left dock, keeping the Lua state.
+    press(COPY, 220)
+    wait("stateful button action", lambda: clipboard() == "cargo check --workspace")
+    click(165, 69)  # Move back.
+    assert "cargo check" not in raw() and "git status" not in raw()
+
+    file.write_text("function view(event) while true do end end")
+    press(RELOAD)
+    wait("runaway view stopped", lambda: not workers() and not button(COPY))
+    command("echo $((n*3))")
+    wait("Bash after plugin timeout", lambda: "\n42\n" in raw())
+
+    file.write_text("""
+function view(event)
+    assert(event.kind == "open" and event.root and not event.lines)
+    assert(not (io or require or load or dofile or os or debug))
+    return {{kind="copy", text="本地文字 ✓"}}
+end
+""")
+    press(RELOAD)
+    press(COPY)
+    wait("repaired plugin", lambda: clipboard() == "本地文字 ✓")
+    assert workers() == 1
+    click(922, 69)
+    wait("view closed and thread reclaimed", lambda: not workers())
+    command("echo $((n*4))")
+    wait("same Bash after close", lambda: "\n56\n" in raw())
+    print("Local view discovery, actions, copy, timeout, reload and close passed.")
+
+
+if __name__ == "__main__":
+    if os.getenv("GLADTERM_NATIVE_TEST") != "1":
+        raise RuntimeError("Run via native-ui/tests/run.sh on a private display")
+    with serve() as (_, api):
+        shell(api)
+        with window(1) as wid:
+            try:
+                exercise(api, wid)
+            except Exception:
+                screen().save(ROOT / "native-ui/target/failed-dock-plugin.png")
+                raise

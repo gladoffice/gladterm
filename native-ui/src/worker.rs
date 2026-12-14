@@ -4,7 +4,7 @@ mod agent;
 #[path = "lens.rs"]
 mod lens;
 #[path = "lua.rs"]
-mod lua;
+pub(crate) mod lua;
 #[path = "worker/rich/mod.rs"]
 pub mod rich;
 
@@ -46,7 +46,7 @@ fn decode(bytes: &[u8]) -> Response {
     result.ok_or_else(|| "Empty plugin result".to_owned())
 }
 
-fn valid_id(id: &str) -> bool {
+pub(crate) fn valid_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 32
         && id
@@ -54,7 +54,7 @@ fn valid_id(id: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
 }
 
-fn caption(text: &str, max: usize) -> bool {
+pub(crate) fn caption(text: &str, max: usize) -> bool {
     !text.trim().is_empty()
         && text.chars().count() <= max
         && !text.chars().any(|c| {

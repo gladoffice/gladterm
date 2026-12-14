@@ -109,8 +109,13 @@ impl Client {
             composer, input, ..
         }) = &self.mode
         {
-            self.reader
-                .local_draft(open, composer.clone(), input.as_deref(), window, cx);
+            self.reader.local_draft(
+                open,
+                composer.clone(),
+                input.as_deref(),
+                self.active.then_some(window),
+                cx,
+            );
         }
     }
 

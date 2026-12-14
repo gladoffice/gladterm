@@ -5,6 +5,7 @@ import subprocess as sp
 from contextlib import closing
 from pathlib import Path
 
+from builtin_views import copy_row, text_at
 from crash import window
 from flow import CLI, Connection, click, screen, wait, x
 from sessions import close_window
@@ -112,13 +113,32 @@ argv = {"/bin/bash", "--noprofile", "--norc", "-i"}
                             lambda: sum(s["controlled"] for s in sessions()) == 1,
                         )
                         assert len(sessions()) == 2 and calls.read_text() == "xx"
+                    project = home / "本地项目"
+                    project.mkdir()
+                    (project / "hello.rs").write_text("fn from_project() {}\n")
+                    with window(cli=[CLI[0], "open", "--cd", project]) as wid:
+                        title("Session 3")
+                        x("key", "ctrl+shift+b")
+                        wait("project tree", lambda: text_at((21, 124, 101, 146)))
+                        click(57, 134)
+                        wait("project preview", lambda: text_at((638, 124, 780, 146)))
+                        copy_row(669, 132, "fn from_project() {}")
+                        x("type", "pwd")
+                        x("key", "Return")
+                        wait(
+                            "same folder in Bash",
+                            lambda: (
+                                str(project)
+                                in visible(api.call("poll", id=3, after=0, wait=0))
+                            ),
+                        )
             except Exception:
                 screen().save("native-ui/target/failed-launcher.png")
                 raise
             finally:
                 server.terminate()
     print(
-        "No-command launch, retry, empty list, Bash resume and explicit new shell passed."
+        "No-command launch, retry, empty list, Bash resume, new shell and --cd preview passed."
     )
 
 

@@ -1,0 +1,7 @@
+<resources>
+    <style name="GladTerm" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0C131F</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#64CCFF</item>
+    </style>
+</resources>

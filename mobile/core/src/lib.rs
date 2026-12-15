@@ -1,0 +1,289 @@
+//! One authenticated SSH channel to a forced GladTerm command. UI callers
+//! serialize operations off the main thread and discard the object on disconnect.
+use russh::{
+    ChannelStream, Preferred, client,
+    keys::{Algorithm, HashAlg, PrivateKey, PrivateKeyWithHashAlg, PublicKeyOrCertificate},
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::{
+    borrow::Cow,
+    sync::{Arc, Mutex, OnceLock},
+    time::Duration,
+};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
+    runtime::Runtime,
+    time::timeout,
+};
+
+uniffi::setup_scaffolding!();
+
+#[derive(Debug, thiserror::Error, uniffi::Error)]
+pub enum MobileError {
+    #[error("{reason}")]
+    Disconnected { reason: String },
+    #[error("{reason}")]
+    Rejected { reason: String },
+}
+type Result<T> = std::result::Result<T, MobileError>;
+
+fn disconnected(reason: impl ToString) -> MobileError {
+    MobileError::Disconnected {
+        reason: reason.to_string(),
+    }
+}
+
+#[derive(uniffi::Record)]
+pub struct Identity {
+    pub public_key: String,
+    pub secret: String,
+}
+#[derive(uniffi::Record, Deserialize)]
+pub struct Catalog {
+    pub writable: bool,
+    pub entries: Vec<SessionInfo>,
+}
+#[derive(uniffi::Record, Deserialize)]
+pub struct SessionInfo {
+    pub id: u64,
+    pub pid: u32,
+    pub controlled: bool,
+    pub exit: Option<String>,
+}
+#[derive(uniffi::Record, Deserialize)]
+pub struct Snapshot {
+    pub text: String,
+    pub revision: u64,
+    pub offset: u32,
+    pub controlled: bool,
+    pub exit: Option<String>,
+}
+
+#[uniffi::export]
+pub fn generate_identity() -> Result<Identity> {
+    let key = PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).map_err(disconnected)?;
+    Ok(Identity {
+        public_key: key.public_key().to_openssh().map_err(disconnected)?,
+        secret: key
+            .to_openssh(ssh_key::LineEnding::LF)
+            .map_err(disconnected)?
+            .to_string(),
+    })
+}
+
+enum ServerKey {
+    Inspect(Arc<OnceLock<String>>),
+    Pinned(String),
+}
+
+impl client::Handler for ServerKey {
+    type Error = russh::Error;
+
+    async fn check_server_key(
+        &mut self,
+        key: &PublicKeyOrCertificate,
+    ) -> std::result::Result<bool, Self::Error> {
+        let fingerprint = key.public_key().fingerprint(HashAlg::Sha256).to_string();
+        Ok(match self {
+            Self::Pinned(saved) => *saved == fingerprint,
+            Self::Inspect(observed) => {
+                let _ = observed.set(fingerprint);
+                // Only complete key exchange. No credentials in this connection.
+                true
+            }
+        })
+    }
+}
+
+fn runtime() -> Result<Runtime> {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(disconnected)
+}
+
+async fn connect(host: &str, port: u16, key: ServerKey) -> Result<client::Handle<ServerKey>> {
+    let config = client::Config {
+        preferred: Preferred {
+            key: Cow::Borrowed(&[Algorithm::Ed25519]),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    client::connect(Arc::new(config), (host, port), key)
+        .await
+        .map_err(|e| {
+            if matches!(e, russh::Error::UnknownKey) {
+                disconnected("主机指纹与记录不符，连接已阻止。请在主机上重新核对。")
+            } else {
+                disconnected(format!(
+                    "SSH 连接失败，请检查地址、端口与 Ed25519 主机密钥。{e}"
+                ))
+            }
+        })
+}
+
+async fn timed<T>(task: impl Future<Output = Result<T>>) -> Result<T> {
+    timeout(Duration::from_secs(10), task)
+        .await
+        .map_err(|_| disconnected("连接超时，请重连并核对屏幕。已发出的输入可能已生效。"))?
+}
+
+#[uniffi::export]
+pub fn host_fingerprint(host: String, port: u16) -> Result<String> {
+    let observed = Arc::new(OnceLock::new());
+    runtime()?.block_on(timed(connect(
+        &host,
+        port,
+        ServerKey::Inspect(observed.clone()),
+    )))?;
+    observed
+        .get()
+        .cloned()
+        .ok_or_else(|| disconnected("没有收到主机指纹。"))
+}
+
+struct Link {
+    _ssh: client::Handle<ServerKey>,
+    stream: BufReader<ChannelStream<client::Msg>>,
+}
+
+impl Link {
+    async fn open(
+        host: &str,
+        port: u16,
+        user: String,
+        fingerprint: String,
+        secret: &str,
+    ) -> Result<Self> {
+        let key = PrivateKey::from_openssh(secret)
+            .map_err(|_| disconnected("设备密钥无效，请重新配对。"))?;
+        let mut ssh = connect(host, port, ServerKey::Pinned(fingerprint)).await?;
+        let key = PrivateKeyWithHashAlg::new(Arc::new(key), None);
+        if !ssh
+            .authenticate_publickey(user, key)
+            .await
+            .map_err(disconnected)?
+            .success()
+        {
+            return Err(disconnected(
+                "认证失败。请核对用户名并在主机上安装本机的授权行。",
+            ));
+        }
+        let channel = ssh.channel_open_session().await.map_err(disconnected)?;
+        // A restricted key replaces this with the exact command chosen on the host.
+        channel
+            .exec(true, "~/.local/bin/gladterm mobile")
+            .await
+            .map_err(disconnected)?;
+        Ok(Self {
+            _ssh: ssh,
+            stream: BufReader::new(channel.into_stream()),
+        })
+    }
+
+    async fn request(&mut self, request: Value) -> Result<Value> {
+        let mut bytes = serde_json::to_vec(&request).map_err(disconnected)?;
+        bytes.push(b'\n');
+        self.stream
+            .get_mut()
+            .write_all(&bytes)
+            .await
+            .map_err(disconnected)?;
+        bytes.clear();
+        (&mut self.stream)
+            .take(16 * 1024 * 1024)
+            .read_until(b'\n', &mut bytes)
+            .await
+            .map_err(disconnected)?;
+        if !bytes.ends_with(b"\n") {
+            return Err(disconnected(
+                "主机连接已关闭。请确认主机已安装新版 GladTerm 且后台正在运行。",
+            ));
+        }
+        let mut value: Value = serde_json::from_slice(&bytes).map_err(disconnected)?;
+        if let Some(reason) = value.get("error").and_then(Value::as_str) {
+            return Err(MobileError::Rejected {
+                reason: reason.to_string(),
+            });
+        }
+        Ok(value["result"].take())
+    }
+}
+
+#[derive(uniffi::Object)]
+pub struct Mobile {
+    link: Mutex<Option<Link>>,
+    runtime: Runtime,
+}
+
+// russh schedules a channel-close task from ChannelStream::drop. Both FFI
+// destructors and transport errors normally run outside the Tokio context.
+impl Drop for Mobile {
+    fn drop(&mut self) {
+        let _entered = self.runtime.enter();
+        self.link
+            .get_mut()
+            .unwrap_or_else(|e| e.into_inner())
+            .take();
+    }
+}
+
+impl Mobile {
+    fn call<T: serde::de::DeserializeOwned>(&self, request: Value) -> Result<T> {
+        let mut guard = self.link.lock().map_err(|_| disconnected("请重新连接。"))?;
+        let link = guard.as_mut().ok_or_else(|| disconnected("请重新连接。"))?;
+        let response = self
+            .runtime
+            .block_on(timed(link.request(request)))
+            .and_then(|v| serde_json::from_value(v).map_err(disconnected));
+        // A partial read or write makes the stream unusable. Never retry input.
+        if matches!(response, Err(MobileError::Disconnected { .. })) {
+            let _entered = self.runtime.enter();
+            *guard = None;
+        }
+        response
+    }
+}
+
+#[uniffi::export]
+impl Mobile {
+    #[uniffi::constructor]
+    pub fn new(
+        host: String,
+        port: u16,
+        user: String,
+        fingerprint: String,
+        secret: String,
+    ) -> Result<Arc<Self>> {
+        let runtime = runtime()?;
+        let link = runtime.block_on(timed(Link::open(&host, port, user, fingerprint, &secret)))?;
+        Ok(Arc::new(Self {
+            link: Mutex::new(Some(link)),
+            runtime,
+        }))
+    }
+
+    pub fn sessions(&self) -> Result<Catalog> {
+        self.call(json!({"op":"sessions"}))
+    }
+    pub fn watch(&self, id: u64) -> Result<Snapshot> {
+        self.call(json!({"op":"watch","id":id}))
+    }
+    pub fn poll(&self) -> Result<Option<Snapshot>> {
+        self.call(json!({"op":"poll"}))
+    }
+    pub fn claim(&self) -> Result<Snapshot> {
+        self.call(json!({"op":"claim"}))
+    }
+    pub fn release(&self) -> Result<Snapshot> {
+        self.call(json!({"op":"release"}))
+    }
+    pub fn live(&self) -> Result<Snapshot> {
+        self.call(json!({"op":"live"}))
+    }
+    pub fn send(&self, text: String, revision: u64) -> Result<()> {
+        self.call(json!({"op":"send","text":text,"revision":revision}))
+    }
+}

@@ -1,0 +1,186 @@
+package dev.gladterm.mobile
+
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.lifecycleScope
+
+private val colors = darkColorScheme(
+    background = Color(0xFF0C131F),
+    surface = Color(0xFF142133),
+    surfaceVariant = Color(0xFF20344C),
+    primary = Color(0xFF64CCFF),
+    onPrimary = Color(0xFF002C44),
+    onBackground = Color(0xFFE7F1FF),
+    onSurface = Color(0xFFE7F1FF),
+    onSurfaceVariant = Color(0xFF9EB4CB),
+    outline = Color(0xFF40536A),
+    error = Color(0xFFFF9E9F)
+)
+
+class MainActivity : ComponentActivity() {
+    private lateinit var model: Controller
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val bars = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
+        model = Controller(lifecycleScope, Storage(this))
+        setContent { MaterialTheme(colorScheme = colors) { Manager(model) } }
+    }
+
+    override fun onStop() {
+        model.disconnect()
+        super.onStop()
+    }
+}
+
+@Composable
+private fun Manager(model: Controller) {
+    val page = model.page
+    BackHandler(enabled = page != Page.Home) { model.back() }
+    Surface(color = colors.background, contentColor = colors.onBackground) {
+        Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 18.dp)) {
+            Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (page == Page.Home) {
+                    Image(painterResource(R.drawable.gladterm), null, Modifier.size(32.dp))
+                    Spacer(Modifier.width(10.dp))
+                } else {
+                    TextButton(onClick = model::back, contentPadding = PaddingValues(end = 14.dp)) {
+                        Text("‹ 返回", fontSize = 16.sp)
+                    }
+                }
+                val title = when (page) {
+                    Page.Home -> "GladTerm"
+                    is Page.Key -> "设备公钥"
+                    is Page.Add -> if (page.pending == null) "添加主机" else "核对主机指纹"
+                    is Page.Connecting -> "正在连接"
+                    is Page.Offline -> "连接已断开"
+                    is Page.Sessions -> "会话"
+                    is Page.Terminal -> "PTY ${page.id}"
+                }
+                Text(title, Modifier.weight(1f), fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+                when (page) {
+                    Page.Home -> TextButton(onClick = model::key) { Text("设备公钥") }
+                    is Page.Sessions -> TextButton(onClick = { model.refresh(page.host) }) { Text("刷新") }
+                    is Page.Terminal -> when {
+                        page.screen.controlled -> TextButton(onClick = { model.control(page) }) { Text("释放") }
+                        page.writable && page.screen.exit == null ->
+                            OutlinedButton(onClick = { model.control(page) }) { Text("接管") }
+                        else -> Unit
+                    }
+                    else -> Unit
+                }
+            }
+            Box(Modifier.fillMaxWidth().height(3.dp)) {
+                if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+            if (model.notice.isNotEmpty()) {
+                Text(model.notice, Modifier.padding(vertical = 8.dp), color = colors.error)
+            }
+            Spacer(Modifier.height(8.dp))
+            when (page) {
+                Page.Home -> Hosts(model)
+                is Page.Key -> DeviceKey(page)
+                is Page.Add -> AddHost(model, page.pending)
+                is Page.Connecting -> Hint(page.host.endpoint)
+                is Page.Offline -> Sections {
+                    Text(page.host.endpoint, color = colors.primary)
+                    Text(page.reason)
+                    Primary("重新连接") { model.connect(page.host) }
+                    TextButton(onClick = model::key) { Text("设备公钥") }
+                }
+                is Page.Sessions -> Sessions(page, model)
+                is Page.Terminal -> Terminal(page, model)
+            }
+        }
+    }
+}
+
+@Composable
+fun Sections(content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp), content = content)
+}
+
+@Composable
+fun Hint(label: String, modifier: Modifier = Modifier) {
+    Text(label, modifier, fontSize = 14.sp, lineHeight = 22.sp, color = colors.onSurfaceVariant)
+}
+
+@Composable
+fun Primary(label: String, enabled: Boolean = true, onClick: () -> Unit) {
+    Button(onClick, Modifier.fillMaxWidth().heightIn(min = 50.dp), enabled = enabled,
+        shape = RoundedCornerShape(14.dp)) {
+        Text(label, fontSize = 16.sp)
+    }
+}
+
+@Composable
+fun Chip(label: String, active: Boolean) {
+    val ink = if (active) colors.primary else colors.onSurfaceVariant
+    Text(label, Modifier.clip(RoundedCornerShape(8.dp))
+        .background(ink.copy(alpha = 0.1f)).padding(horizontal = 10.dp, vertical = 5.dp),
+        fontSize = 13.sp, color = ink)
+}
+
+@Composable
+fun Heading(title: String, subtitle: String, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(title, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            fontWeight = FontWeight.SemiBold)
+        Hint(subtitle)
+    }
+}
+
+@Composable
+private fun Sessions(page: Page.Sessions, model: Controller) {
+    val catalog = page.catalog
+    Row(Modifier.padding(bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Heading(page.host.endpoint, "${catalog.entries.size} 个会话", Modifier.weight(1f))
+        Chip(if (catalog.writable) "允许接管" else "只读授权", catalog.writable)
+    }
+    if (catalog.entries.isEmpty()) {
+        Hint("主机上还没有会话。启动一个 GladTerm 终端后点刷新。")
+    }
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
+        items(catalog.entries, key = { it.id.toString() }) { entry ->
+            Surface(onClick = { model.watch(page, entry.id) }, shape = RoundedCornerShape(16.dp)) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Heading("PTY ${entry.id}", "PID  ${entry.pid}", Modifier.weight(1f))
+                    val state = when {
+                        entry.exit != null -> "已结束"
+                        entry.controlled -> "使用中"
+                        else -> "空闲"
+                    }
+                    Chip(state, entry.exit == null && !entry.controlled)
+                    Text("›", Modifier.padding(start = 16.dp), fontSize = 24.sp, color = colors.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}

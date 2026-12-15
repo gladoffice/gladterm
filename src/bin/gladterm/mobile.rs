@@ -1,0 +1,221 @@
+//! An SSH forced command for a single paired phone. Never forward a packet
+//! verbatim, consult SSH_ORIGINAL_COMMAND, or give the phone a daemon socket.
+use super::{Result, connect};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::{
+    io::{self, BufRead, BufReader, Read, Write},
+    os::unix::net::UnixStream,
+    path::Path,
+    time::Duration,
+};
+
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+enum Request {
+    Sessions,
+    Watch { id: u64 },
+    Poll,
+    Claim,
+    Release,
+    Live,
+    Send { text: String, revision: u64 },
+}
+
+#[derive(Clone, Copy)]
+struct Screen {
+    id: u64,
+    seq: u64,
+    controlled: bool,
+    live: bool,
+}
+
+struct Bridge {
+    socket: BufReader<UnixStream>,
+    writable: bool,
+    screen: Option<Screen>,
+}
+
+fn reject(message: &str) -> Value {
+    json!({"error":message})
+}
+
+impl Bridge {
+    fn call(&mut self, packet: Value) -> Result<Value> {
+        let mut bytes = serde_json::to_vec(&packet)?;
+        bytes.push(b'\n');
+        self.socket.get_mut().write_all(&bytes)?;
+        bytes.clear();
+        (&mut self.socket)
+            .take(16 * 1024 * 1024)
+            .read_until(b'\n', &mut bytes)?;
+        if !bytes.ends_with(b"\n") {
+            return Err("Daemon disconnected or screen too large".into());
+        }
+        Ok(serde_json::from_slice(&bytes)?)
+    }
+
+    fn release(&mut self) -> Result<()> {
+        if self.call(json!({"op":"watch"}))?["ok"] != true {
+            return Err("Cannot release control".into());
+        }
+        self.screen = None;
+        Ok(())
+    }
+
+    fn frame(&mut self, id: u64, controlled: bool, after: u64) -> Result<Value> {
+        let frame = self.call(json!({"op":"poll", "id":id, "after":after, "wait":0}))?;
+        let Some(seq) = frame["seq"].as_u64() else {
+            // The chosen PTY may have vanished. Never keep a blind claim.
+            self.release()?;
+            return Ok(reject("会话已不可用，请返回并刷新会话列表。"));
+        };
+        if seq == after {
+            return Ok(json!({"result":null}));
+        }
+        let mut text = String::new();
+        for (i, row) in frame["lines"]
+            .as_array()
+            .ok_or("Missing terminal lines")?
+            .iter()
+            .enumerate()
+        {
+            if i != 0 {
+                text.push('\n');
+            }
+            for run in row.as_array().ok_or("Missing terminal row")? {
+                text.push_str(run[1].as_str().ok_or("Missing terminal text")?);
+            }
+        }
+        let offset = frame["offset"].as_u64().ok_or("Missing scroll position")?;
+        self.screen = Some(Screen {
+            id,
+            seq,
+            controlled,
+            live: offset == 0 && frame["exit"].is_null(),
+        });
+        Ok(
+            json!({"result":{"revision":seq, "text":text, "controlled":controlled, "offset":offset, "exit":frame["exit"]}}),
+        )
+    }
+
+    fn handle(&mut self, request: Request) -> Result<Value> {
+        // Use the same stream throughout. On service replacement the old
+        // connection closes and no numeric ID is reused on the new service.
+        match (request, self.screen) {
+            (Request::Sessions, _) => {
+                self.release()?;
+                let mut list = self.call(json!({"op":"list"}))?;
+                Ok(json!({"result":{"writable":self.writable,"entries":list["sessions"].take()}}))
+            }
+            (Request::Watch { id }, _) => {
+                self.release()?;
+                self.frame(id, false, 0)
+            }
+            (_, None) => Ok(reject("请先在会话列表选择一个终端。")),
+            (Request::Poll, Some(s)) => self.frame(s.id, s.controlled, s.seq),
+            (Request::Release, Some(Screen { id, .. })) => {
+                self.release()?;
+                self.frame(id, false, 0)
+            }
+            _ if !self.writable => Ok(reject(
+                "这台设备只有查看权限。请在主机上修改授权后重新连接。",
+            )),
+            (Request::Claim, Some(Screen { id, .. })) => {
+                let response = self.call(json!({"op":"claim","id":id}))?;
+                if response["ok"] != true {
+                    return Ok(reject("无法接管。请先在原窗口释放控制，再重试。"));
+                }
+                self.frame(id, true, 0)
+            }
+            (
+                _,
+                Some(Screen {
+                    controlled: false, ..
+                }),
+            ) => Ok(reject("请先接管会话。")),
+            (Request::Live, Some(Screen { id, seq, .. })) => {
+                let reply =
+                    self.call(json!({"op":"scroll","id":id,"delta":i32::MIN,"expected":seq}))?;
+                if reply["ok"] != true {
+                    return Ok(reject("画面已变化，请刷新后重试。"));
+                }
+                self.frame(id, true, 0)
+            }
+            (Request::Send { text, revision }, Some(Screen { id, live, seq, .. })) => {
+                if !live || revision != seq {
+                    return Ok(reject("请回到实时画面，核对最新内容后再发送。"));
+                }
+                if !valid_input(&text) {
+                    return Ok(reject("请输入不超过 4095 字节的单行文字，回车请单独按。"));
+                }
+                let reply = self.call(
+                    json!({"op":"input","id":id,"data":text.as_bytes(),"expected":revision}),
+                )?;
+                if reply["ok"] != true {
+                    return Ok(reject("画面已变化或终端暂不可写，请核对后重试。"));
+                }
+                Ok(json!({"result":null}))
+            }
+        }
+    }
+}
+
+fn valid_input(text: &str) -> bool {
+    matches!(text, "\r" | "\u{3}" | "\u{1b}")
+        || (!text.is_empty() && text.len() <= 4095 && !text.chars().any(char::is_control))
+}
+
+pub(super) fn serve(path: &Path, writable: bool) -> Result<()> {
+    let stream = connect(path)?;
+    let timeout = Some(Duration::from_secs(5));
+    stream.set_read_timeout(timeout)?;
+    stream.set_write_timeout(timeout)?;
+    let mut bridge = Bridge {
+        socket: BufReader::new(stream),
+        writable,
+        screen: None,
+    };
+    let mut input = io::stdin().lock();
+    let mut output = io::stdout().lock();
+    let mut bytes = Vec::new();
+    loop {
+        bytes.clear();
+        (&mut input).take(32 * 1024).read_until(b'\n', &mut bytes)?;
+        if !bytes.ends_with(b"\n") {
+            return Ok(());
+        }
+        let response = match serde_json::from_slice(&bytes) {
+            Ok(request) => bridge.handle(request)?,
+            Err(_) => reject("无法识别请求，请检查手机与主机版本。"),
+        };
+        // This dedicated, single-process SSH command exits on a stalled phone,
+        // including a blocked stdout. Closing the socket releases its claim.
+        // SAFETY: alarm has no pointer arguments. No other timer is installed.
+        unsafe {
+            libc::alarm(if bridge.screen.as_ref().is_some_and(|s| s.controlled) {
+                30
+            } else {
+                0
+            })
+        };
+        serde_json::to_writer(&mut output, &response)?;
+        output.write_all(b"\n")?;
+        output.flush()?;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn text_cannot_smuggle_an_enter_or_a_control_sequence() {
+        for text in ["", "hi\r", "x\ny", "\x1b[A", "\0", &"你".repeat(1366)] {
+            assert!(!valid_input(text));
+        }
+        for text in ["\r", "\x03", "\x1b", "你好 🙂", &"你".repeat(1365)] {
+            assert!(valid_input(text));
+        }
+    }
+}

@@ -2,7 +2,7 @@
 
 Linux 上的 Rust + GPUI 终端。一个窗口可以打开多个真实 PTY。按 **F6** 在字符网格和可重排的阅读视图之间切换。关闭窗口后，Rust 后台继续运行原程序并维护终端状态。默认启动器和阅读插件均使用 Rust，日常运行不需要 Python。
 
-[构建与启动](native-ui/README.md) · [全局启动脚本](docs/startup.md) · [用 Lua 或 Rust 开发插件](docs/worker.md) · [设置与配色](docs/theme.md) · [通过 SSH 控制另一台机器](docs/remote.md)
+[构建与启动](native-ui/README.md) · [全局启动脚本](docs/startup.md) · [用 Lua 或 Rust 开发插件](docs/worker.md) · [设置与配色](docs/theme.md) · [通过 SSH 控制另一台机器](docs/remote.md) · [手机管理已有终端](mobile/README.md)
 
 [![GPUI 的四个标签，Bash 实际输出的链接带有行内按钮，下方是独立的本地草稿](docs/images/native-tabs.png)](docs/images/native-tabs.png)
 

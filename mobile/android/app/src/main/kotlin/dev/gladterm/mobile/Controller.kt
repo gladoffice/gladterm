@@ -1,0 +1,195 @@
+package dev.gladterm.mobile
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import uniffi.gladterm_mobile.Catalog
+import uniffi.gladterm_mobile.Mobile
+import uniffi.gladterm_mobile.MobileException
+import uniffi.gladterm_mobile.Snapshot
+import uniffi.gladterm_mobile.hostFingerprint
+
+private fun MobileException.userMessage() = when (this) {
+    is MobileException.Disconnected -> reason
+    is MobileException.Rejected -> reason
+}
+
+sealed interface Page {
+    data object Home : Page
+    data class Key(val publicKey: String) : Page
+    data class Add(val pending: Host? = null) : Page
+    data class Connecting(val host: Host) : Page
+    data class Sessions(val host: Host, val catalog: Catalog) : Page
+    data class Terminal(
+        val host: Host, val id: ULong, val writable: Boolean, val screen: Snapshot
+    ) : Page
+    data class Offline(val host: Host, val reason: String) : Page
+}
+
+class Controller(private val scope: CoroutineScope, private val storage: Storage) {
+    var page by mutableStateOf<Page>(Page.Home)
+        private set
+    var hosts by mutableStateOf<List<Host>>(emptyList())
+        private set
+    var busy by mutableStateOf(false)
+        private set
+    var notice by mutableStateOf("")
+        private set
+
+    // All blocking calls, including destruction after onStop, run in order.
+    private val lane = Dispatchers.IO.limitedParallelism(1)
+    // Finish delivering an outstanding frame before sending a command. Cancelling
+    // a poll mid-read would advance the remote revision without updating the UI.
+    private val request = Mutex()
+    private var link: Mobile? = null
+    private var job: Job? = null
+    private var poll: Job? = null
+
+    init {
+        action { hosts = withContext(lane) { storage.hosts() } }
+    }
+
+    private fun action(block: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        notice = ""
+        job = scope.launch {
+            try {
+                request.withLock { block() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e is MobileException.Rejected && page !is Page.Connecting) {
+                    notice = e.reason
+                } else {
+                    val message = if (e is MobileException) e.userMessage()
+                        else "本机数据读写失败，请检查存储空间和设备密钥。"
+                    if (!disconnect(message)) notice = message
+                }
+            } finally {
+                if (isActive) {
+                    busy = false
+                    if (page is Page.Terminal && poll?.isActive != true) startPolling()
+                }
+            }
+        }
+    }
+
+    private suspend fun <T> remote(block: Mobile.() -> T) =
+        withContext(lane) { checkNotNull(link).block() }
+
+    private fun startPolling() {
+        poll = scope.launch {
+            try {
+                while (isActive) {
+                    delay(500)
+                    request.withLock {
+                        val current = page as? Page.Terminal ?: return@launch
+                        try {
+                            remote { poll() }?.let { page = current.copy(screen = it) }
+                        } catch (e: MobileException.Rejected) {
+                            page = Page.Sessions(current.host, remote { sessions() })
+                            notice = e.reason
+                        }
+                    }
+                }
+            } catch (e: MobileException) {
+                disconnect(e.userMessage())
+            }
+        }
+    }
+
+    fun key() = action { page = Page.Key(withContext(lane) { storage.identity().publicKey }) }
+    fun add() = action { page = Page.Add() }
+
+    fun inspect(address: String, user: String, port: UShort) = action {
+        val hash = withContext(lane) { hostFingerprint(address, port) }
+        page = Page.Add(Host(address, user, port, hash))
+    }
+
+    private suspend fun save(entries: List<Host>) {
+        withContext(lane) { storage.save(entries) }
+        hosts = entries
+    }
+
+    fun remove(host: Host) = action { save(hosts - host) }
+
+    fun connect(host: Host) = action {
+        page = Page.Connecting(host)
+        if (host !in hosts) save(hosts + host)
+        val catalog = withContext(lane) {
+            val client = Mobile(host.address, host.port, host.user, host.fingerprint,
+                storage.identity().secret)
+            link = client
+            client.sessions()
+        }
+        page = Page.Sessions(host, catalog)
+    }
+
+    fun refresh(host: Host) = action {
+        page = Page.Sessions(host, remote { sessions() })
+    }
+
+    fun watch(list: Page.Sessions, id: ULong) = action {
+        page = Page.Terminal(list.host, id, list.catalog.writable, remote { watch(id) })
+    }
+
+    fun control(current: Page.Terminal) = action {
+        val frame = remote { if (current.screen.controlled) release() else claim() }
+        page = current.copy(screen = frame)
+    }
+
+    fun live(current: Page.Terminal) = action {
+        page = current.copy(screen = remote { live() })
+    }
+
+    fun send(current: Page.Terminal, text: String, sent: () -> Unit = {}) = action {
+        remote { send(text, current.screen.revision) }
+        sent()
+        val frame = remote { poll() }
+        if (frame != null) page = current.copy(screen = frame)
+    }
+
+    fun back() {
+        val current = page
+        if (current is Page.Terminal) {
+            action {
+                page = Page.Sessions(current.host, remote { sessions() })
+            }
+        } else if (!busy || current is Page.Connecting) {
+            disconnect()
+            page = Page.Home
+            notice = ""
+        }
+    }
+
+    fun disconnect(reason: String = "连接已关闭。重新连接后请再次选择会话。"): Boolean {
+        val host = when (val current = page) {
+            is Page.Sessions -> current.host
+            is Page.Terminal -> current.host
+            is Page.Connecting -> current.host
+            else -> return false
+        }
+        job?.cancel()
+        poll?.cancel()
+        scope.launch(NonCancellable + lane) {
+            link?.destroy()
+            link = null
+        }
+        busy = false
+        notice = ""
+        page = Page.Offline(host, reason)
+        return true
+    }
+}

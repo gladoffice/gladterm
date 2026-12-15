@@ -1,0 +1,127 @@
+import SwiftUI
+
+@main
+struct GladTerm: App {
+    @Environment(\.scenePhase) private var phase
+
+    var body: some Scene {
+        WindowGroup {
+            Home()
+                .tint(.sky)
+                .preferredColorScheme(.dark)
+                .overlay {
+                    if phase != .active { Color.canvas.ignoresSafeArea() }
+                }
+        }
+    }
+}
+
+extension Color {
+    static let canvas = Color(red: 0.045, green: 0.075, blue: 0.12)
+    static let panel = Color(red: 0.09, green: 0.14, blue: 0.21)
+    static let sky = Color(red: 0.22, green: 0.75, blue: 0.98)
+}
+
+struct PrimaryAction: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.headline)
+            .foregroundColor(.canvas)
+            .frame(maxWidth: .infinity, minHeight: 46)
+            .background(Color.sky, in: RoundedRectangle(cornerRadius: 13))
+            .opacity(!enabled ? 0.35 : configuration.isPressed ? 0.72 : 1)
+    }
+}
+
+private struct Home: View {
+    @AppStorage("hosts") private var saved = Data()
+    @State private var hosts: [Host] = []
+    @State private var error: String?
+    @State private var selected: Host?
+    @State private var pairing = false
+    @State private var adding = false
+    @State private var removing: Host?
+
+    var body: some View {
+        if let host = selected {
+            HostView(host: host) { selected = nil }
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    HStack(spacing: 12) {
+                        RoundedRectangle(cornerRadius: 10)
+                            .strokeBorder(Color.sky, lineWidth: 7)
+                            .frame(width: 42, height: 42)
+                            .overlay(Image(systemName: "chevron.down").font(.headline).foregroundColor(.red))
+                        Text("GladTerm").font(.title.bold())
+                        Spacer()
+                        Button { pairing = true } label: {
+                            Label("设备公钥", systemImage: "key").font(.subheadline)
+                        }.accessibilityIdentifier("deviceKey")
+                    }
+                    Text("我的主机").font(.headline)
+                    if hosts.isEmpty {
+                        VStack(spacing: 16) {
+                            Image(systemName: "desktopcomputer").font(.system(size: 42)).foregroundColor(.sky)
+                            Text("在手机上接回终端").font(.title3.bold())
+                            Text("先把设备公钥的授权行添加到主机，再通过 SSH 连接。每次打开会话都从只读开始。")
+                                .font(.subheadline).foregroundColor(.secondary)
+                                .multilineTextAlignment(.center)
+                            Button("查看设备公钥") { pairing = true }
+                        }
+                        .frame(maxWidth: .infinity).padding(24)
+                        .background(Color.panel, in: RoundedRectangle(cornerRadius: 20))
+                    }
+                    ForEach(hosts) { host in
+                        HStack(spacing: 16) {
+                            Button { selected = host } label: {
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(host.host).font(.headline).foregroundColor(.white)
+                                    Text("\(host.user)  ·  SSH \(String(host.port))").font(.caption)
+                                }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                            }
+                            Button { removing = host } label: {
+                                Image(systemName: "trash").frame(width: 44, height: 44)
+                            }.accessibilityLabel("移除主机")
+                        }.padding().background(Color.panel, in: RoundedRectangle(cornerRadius: 16))
+                    }
+                    Button { adding = true } label: {
+                        Label("添加主机", systemImage: "plus")
+                    }.buttonStyle(PrimaryAction())
+                    if let error { Text(error).foregroundColor(.orange) }
+                }.padding(20)
+            }
+            .background(Color.canvas.ignoresSafeArea())
+            .onAppear {
+                guard !saved.isEmpty else { return }
+                do { hosts = try JSONDecoder().decode([Host].self, from: saved) }
+                catch { self.error = "无法读取已保存的主机。\(error.localizedDescription)" }
+            }
+            .sheet(isPresented: $pairing) { PairingView() }
+            .sheet(isPresented: $adding) {
+                AddHost(savedHosts: hosts) { host in
+                    save(hosts.filter { $0.id != host.id } + [host])
+                    adding = false
+                    selected = host
+                }
+            }
+            .alert("移除这台主机？", isPresented: Binding(
+                get: { removing != nil }, set: { if !$0 { removing = nil } }
+            ), presenting: removing) { host in
+                Button("移除", role: .destructive) { save(hosts.filter { $0 != host }) }
+                Button("取消", role: .cancel) {}
+            } message: { host in
+                Text("将删除 \(host.id) 的本地指纹。若要撤销本机访问，请同时删除主机上的授权行。")
+            }
+        }
+    }
+
+    private func save(_ updated: [Host]) {
+        do {
+            saved = try JSONEncoder().encode(updated)
+            hosts = updated
+        } catch { self.error = error.localizedDescription }
+    }
+}

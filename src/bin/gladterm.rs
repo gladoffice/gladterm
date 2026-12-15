@@ -1,4 +1,6 @@
 //! The native launcher connects only for session management. Views claim their own connection.
+#[path = "gladterm/mobile.rs"]
+mod mobile;
 #[path = "../../shared/plugin_paths.rs"]
 mod plugin_paths;
 
@@ -26,6 +28,7 @@ const HELP: &str = "Usage: gladterm [--socket PATH] [COMMAND]
   Without a command, open the GPUI session picker.
   Local picker and new sessions start the service when needed. --socket disables auto-start.
   serve [--engine alacritty|ghostty]
+  mobile [--control]    SSH forced command for the phone app. Read only by default.
   stop                  Stop the local service only when no sessions remain
   list
   close ID
@@ -454,6 +457,8 @@ fn run(args: &[String]) -> Result<()> {
         return Err(format!("Cannot open sessions ({err}). Run ./native-ui/build.sh.").into());
     };
     match (action.as_str(), rest) {
+        ("mobile", []) => mobile::serve(&socket, false),
+        ("mobile", [flag]) if flag == "--control" => mobile::serve(&socket, true),
         ("plugin", _) => {
             let err = client(bin, "gpui")?.arg("--plugins").args(rest).exec();
             Err(format!("Cannot manage local plugins ({err}). Run ./native-ui/build.sh.").into())

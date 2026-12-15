@@ -1,0 +1,73 @@
+"""Drive the same Rust client used by iOS/Android against an isolated OpenSSH host."""
+
+import gladterm_mobile as api
+from host import daemon, ssh_host, wait
+
+
+def contains(link, text):
+    frame = link.poll()
+    if frame and text in frame.text:
+        return frame
+
+
+def exercise():
+    host = "127.0.0.1"
+    identity = api.generate_identity()
+    with daemon() as (path, client):
+        for writable in (False, True):
+            option = " --control" if writable else ""
+            auth = f'restrict,command="~/.local/bin/gladterm mobile{option}" {identity.public_key}'
+            with ssh_host(path, auth) as (port, fingerprint, children):
+                assert api.host_fingerprint(host, port) == fingerprint
+                try:
+                    api.Mobile(host, port, "gladterm", "SHA256:wrong", identity.secret)
+                    raise AssertionError("Mismatched host key accepted")
+                except api.MobileError.Disconnected as e:
+                    assert "指纹" in str(e), e
+
+                def connect():
+                    return api.Mobile(
+                        host, port, "gladterm", fingerprint, identity.secret
+                    )
+
+                link = connect()
+                catalog = link.sessions()
+                assert catalog.writable is writable and len(catalog.entries) == 1
+                frame = link.watch(1)
+                assert not frame.controlled and "$" in frame.text
+                assert link.poll() is None
+                if not writable:
+                    try:
+                        link.claim()
+                        raise AssertionError("Read-only key could take control")
+                    except api.MobileError.Rejected:
+                        pass
+                    del link
+                    continue
+                claimed = link.claim()
+                assert claimed.controlled
+                link.send("echo 远程验证", claimed.revision)
+
+                typed = wait(lambda link=link: contains(link, "echo 远程验证"))
+                link.send("\r", typed.revision)
+                wait(lambda link=link: contains(link, "\n远程验证\n"))
+                children[-1].terminate()
+                children[-1].wait(timeout=5)
+                try:
+                    link.poll()
+                    raise AssertionError("A disconnected host was treated as live")
+                except api.MobileError.Disconnected:
+                    pass
+                wait(lambda: not client.call("list")["sessions"][0]["controlled"])
+                with_again = connect()
+                assert with_again.sessions().entries[0].pid == catalog.entries[0].pid
+                screen = with_again.watch(1)
+                assert not screen.controlled and screen.text.count("echo 远程验证") == 1
+                del with_again
+        print(
+            "SSH host pins, forced permissions, UniFFI, Unicode, disconnect and same Bash PID OK"
+        )
+
+
+if __name__ == "__main__":
+    exercise()

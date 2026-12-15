@@ -1,0 +1,51 @@
+import Foundation
+
+@main
+struct LinkTest {
+  static func main() throws {
+    let identity = try generateIdentity()
+    let control = CommandLine.arguments.last == "write"
+    let line = Host.authorization(publicKey: identity.publicKey, control: control)
+    print(line)
+    fflush(stdout)
+    let port = UInt16(readLine()!)!
+    let fingerprint = readLine()!
+    let server = "127.0.0.1"
+    let observed = try hostFingerprint(host: server, port: port)
+    precondition(observed == fingerprint)
+    let h = Host(host: server, port: port, user: "gladterm", fingerprint: fingerprint)
+    let app = try Mobile(
+      host: h.host, port: h.port, user: h.user,
+      fingerprint: h.fingerprint, secret: identity.secret)
+    let sessions = try app.sessions()
+    precondition(sessions.writable == control && sessions.entries.count == 1)
+    let screen = try app.watch(id: sessions.entries.first!.id)
+    precondition(!screen.controlled)
+    if !control {
+      do {
+        _ = try app.claim()
+        preconditionFailure("read-only allowed control")
+      } catch MobileError.Rejected(let reason) {
+        precondition(!reason.isEmpty)
+        print("Swift read-only bridge OK")
+      }
+      return
+    }
+    let owned = try app.claim()
+    precondition(owned.controlled)
+    try app.send(text: "echo Swift手机", revision: owned.revision)
+    func wait(_ text: String) throws -> Snapshot {
+      for _ in 0..<50 {
+        if let frame = try app.poll(), frame.text.contains(text) { return frame }
+        usleep(100_000)
+      }
+      fatalError("terminal output not received")
+    }
+    let typed = try wait("echo Swift手机")
+    try app.send(text: "\r", revision: typed.revision)
+    _ = try wait("\nSwift手机\n")
+    let released = try app.release()
+    precondition(!released.controlled)
+    print("Swift input and release OK")
+  }
+}

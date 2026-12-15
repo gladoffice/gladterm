@@ -1,0 +1,34 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+out="$PWD/Build"
+mkdir -p "$out"/{Bindings,iphoneos,iphonesimulator}
+cd ../core
+export CARGO_TARGET_DIR="$PWD/target" IPHONEOS_DEPLOYMENT_TARGET=15.0
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+cargo build --locked --features bindings --lib --bin bindgen
+target/debug/bindgen generate \
+  --library target/debug/libgladterm_mobile.dylib --language swift --no-format --out-dir "$out/Bindings"
+mv "$out/Bindings/gladterm_mobileFFI.modulemap" "$out/Bindings/module.modulemap"
+
+for platform in iphoneos iphonesimulator; do
+  target=aarch64-apple-ios
+  if [[ "$platform" == iphonesimulator ]]; then target+=-sim; fi
+  cargo build --locked --lib --release --target "$target"
+  cp "target/$target/release/libgladterm_mobile.a" "$out/$platform/"
+done
+
+cd ../ios
+icons="$out/Assets.xcassets/AppIcon.appiconset"
+mkdir -p "$icons"
+echo '{"info":{"author":"xcode","version":1}}' > "$out/Assets.xcassets/Contents.json"
+cat > "$icons/Contents.json" <<'EOF'
+{
+  "images": [
+    {"filename":"GladTerm.png","idiom":"universal","platform":"ios","size":"1024x1024"}
+  ],
+  "info":{"author":"xcode","version":1}
+}
+EOF
+rsvg-convert -b '#0C1320' -w 1024 -h 1024 -o "$icons/GladTerm.png" ../../assets/gladterm.svg
+xcodegen generate

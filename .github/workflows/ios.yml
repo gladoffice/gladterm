@@ -1,0 +1,82 @@
+name: GladTerm iOS
+on:
+  workflow_dispatch:
+    inputs:
+      ad_hoc:
+        type: boolean
+        description: Sign for registered devices using the ios-signing environment
+        default: false
+  pull_request:
+    paths:
+      - 'assets/gladterm.svg'
+      - 'mobile/core/**'
+      - 'mobile/ios/**'
+      - '.github/workflows/ios.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: mobile/ios
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build Rust core and generate the Xcode project
+        run: |
+          xcodebuild -version
+          brew install xcodegen librsvg
+          ./prepare.sh
+      - name: Build unsigned iPhone app
+        run: |
+          xcodebuild -project GladTerm.xcodeproj -scheme GladTerm -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath Build/Devices \
+            CODE_SIGNING_ALLOWED=NO build
+          ditto -c -k --keepParent Build/Devices/Build/Products/Release-iphoneos/GladTerm.app GladTerm-unsigned.zip
+      - name: Exercise device pairing in the simulator
+        run: |
+          sim=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          print(next(d["udid"] for os, devices in json.load(sys.stdin)["devices"].items()
+                     if ".iOS-" in os for d in devices if "iPhone" in d["name"]))')
+          xcodebuild -project GladTerm.xcodeproj -scheme GladTerm -configuration Debug \
+            -destination "platform=iOS Simulator,id=$sim" -derivedDataPath Build/Simulator \
+            -parallel-testing-enabled NO test
+          ditto -c -k --keepParent Build/Simulator/Build/Products/Debug-iphonesimulator/GladTerm.app GladTerm-simulator.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: GladTerm-iOS
+          path: mobile/ios/GladTerm-*.zip
+          if-no-files-found: error
+
+  ad-hoc:
+    if: github.event_name == 'workflow_dispatch' && inputs.ad_hoc && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    needs: ios
+    runs-on: macos-26
+    environment: ios-signing
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Prepare trusted default branch
+        run: |
+          brew install xcodegen librsvg
+          mobile/ios/prepare.sh
+      - name: Sign and export the iPhone app
+        env:
+          IOS_P12_BASE64: ${{ secrets.IOS_P12_BASE64 }}
+          IOS_P12_PASSWORD: ${{ secrets.IOS_P12_PASSWORD }}
+          IOS_PROFILE_BASE64: ${{ secrets.IOS_PROFILE_BASE64 }}
+        run: mobile/ios/ad-hoc.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: GladTerm-AdHoc
+          path: mobile/ios/Build/Export/*.ipa
+          retention-days: 1
+          if-no-files-found: error

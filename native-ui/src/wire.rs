@@ -157,6 +157,20 @@ impl Connection {
         })
         .await
     }
+
+    async fn close_session(&mut self, id: u64) -> io::Result<()> {
+        let response: Value =
+            serde_json::from_slice(&self.call(&json!({"op":"close","id":id})).await?)?;
+        if response["ok"] != true {
+            return Err(io::Error::other(
+                response["error"]
+                    .as_str()
+                    .unwrap_or("Command rejected")
+                    .to_owned(),
+            ));
+        }
+        Ok(())
+    }
 }
 
 // A managed ACP socket is a sibling of the private, daemon-selected log.
@@ -325,14 +339,24 @@ impl SessionList {
         if entry.exit.is_none() {
             return Ok(false);
         }
-        let response: Value =
-            serde_json::from_slice(&list.control.call(&json!({"op":"close","id":id})).await?)?;
+        list.control.close_session(id).await?;
+        Ok(true)
+    }
+
+    // Close itself is an administrative command. Claim first so a different
+    // controller taking over since the picker opened prevents the close.
+    pub async fn end(mut self, id: u64) -> io::Result<()> {
+        let claim = Access::Control.command(id, Some(&self.instance));
+        let response: Value = serde_json::from_slice(&self.control.call(&claim).await?)?;
         if response["ok"] != true {
             return Err(io::Error::other(
-                "Cannot release exited Yazi. Check Sessions.",
+                response["error"]
+                    .as_str()
+                    .unwrap_or("Cannot control session")
+                    .to_owned(),
             ));
         }
-        Ok(true)
+        self.control.close_session(id).await
     }
 
     // Claim over the connection that supplied these IDs. A replacement
@@ -362,6 +386,8 @@ impl Foreground {
 #[derive(Serialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 enum Command {
+    #[serde(skip)]
+    End,
     Watch,
     Focus {
         id: u64,
@@ -503,7 +529,7 @@ impl Session {
             events: _,
             access,
             frame,
-            control,
+            mut control,
             frames,
         } = self;
         let (commands, queue) = async_channel::bounded(128);
@@ -514,13 +540,23 @@ impl Session {
         let task = executor.spawn(async move {
             // Control goes first when both streams are ready. If either fails,
             // cancel its sibling and release the claim, even on a hidden tab.
-            let result = future::or(
-                write_commands(control, queue, &events),
-                poll(frames, id, seq, base, intervals, &events),
-            )
+            let result = future::or(write_commands(&mut control, queue, &events), async {
+                poll(frames, id, seq, base, intervals, &events)
+                    .await
+                    .map(|()| None)
+            })
             .await;
-            if let Err(e) = result {
-                let _ = events.send(Err(e.to_string())).await;
+            match result {
+                Ok(Some(done)) => {
+                    // Closing wakes a pending poll with an error. Drop that
+                    // poll before we send the command on the owner's stream.
+                    let result = control.close_session(id).await;
+                    let _ = done.try_send(result.map(|()| None).map_err(|e| e.to_string()));
+                }
+                Err(e) => {
+                    let _ = events.send(Err(e.to_string())).await;
+                }
+                Ok(None) => {}
             }
         });
         (
@@ -562,6 +598,9 @@ impl View {
     }
     pub fn change_access(&self, next: Access) -> Result<Receiver<Response>, String> {
         self.request(next.command(self.id, None))
+    }
+    pub fn end(&self) -> Result<Receiver<Response>, String> {
+        self.request(Command::End)
     }
     pub fn watching(&self) -> bool {
         self.access == Access::Watch
@@ -643,10 +682,10 @@ impl View {
 }
 
 async fn write_commands(
-    mut control: Connection,
+    control: &mut Connection,
     queue: Receiver<Outbound>,
     output: &Sender<Event>,
-) -> io::Result<()> {
+) -> io::Result<Option<Sender<Response>>> {
     let mut pending = None;
     loop {
         // With no outstanding request, a readable control stream means
@@ -664,6 +703,9 @@ async fn write_commands(
         };
         if queue.is_closed() {
             break;
+        }
+        if matches!(request, Command::End) {
+            return Ok(done);
         }
         // Never delay the first key. Only combine raw bytes that already
         // queued up during the preceding round trip. A control command or
@@ -717,7 +759,7 @@ async fn write_commands(
             }
         }
     }
-    Ok(())
+    Ok(None)
 }
 
 async fn poll(

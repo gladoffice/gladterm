@@ -14,6 +14,24 @@ from workspace import send, title
 from tests.test_daemon import visible
 
 
+def settings(wid):
+    x("key", "ctrl+comma")
+    title(wid, "Settings")
+    wait("appearance", lambda: count((56, 189, 248), (765, 672, 830, 708)) > 800)
+
+
+def fonts():
+    x("key", "ctrl+Tab")
+    wait("terminal font", lambda: count((36, 69, 98), (116, 215, 190, 245)) > 800)
+
+
+def increase(xpos, ypos):
+    number = (xpos - 44, ypos - 12, xpos - 20, ypos + 12)
+    before = screen().crop(number)
+    click(xpos, ypos)
+    wait("larger value", lambda: screen().crop(number) != before)
+
+
 def exercise(api):
     config = Path.home() / ".config/gladterm/ui.json"
     shell(api)
@@ -26,13 +44,12 @@ def exercise(api):
 
     with window(1) as wid:
         title(wid, "Session 1")
+        wait("toolbar", lambda: count((56, 189, 248), (610, 8, 710, 44)) > 1200)
         # Indexed red and an explicit RGB of exactly the same colour.
         send(r"printf '\e[41m     \e[48;2;247;125;135m     \e[0m\n'")
         wait("colour blocks", lambda: visible_color((247, 125, 135)))
         original = frame()
-        x("key", "ctrl+comma")
-        title(wid, "Settings")
-        wait("preview", lambda: count((104, 213, 165), (110, 150, 810, 760)) > 300)
+        settings(wid)
         screen().save(ROOT / "native-ui/target/settings.png")
         x("key", "Tab")
         paste("invalid")
@@ -40,7 +57,7 @@ def exercise(api):
 
         # Subpixel rendering blends the orange correction hint with the card.
         def correction_hint():
-            hint = screen().crop((180, 699, 675, 746))
+            hint = screen().crop((180, 670, 675, 710))
             return (
                 sum(r > 190 and r > g > b for r, g, b in hint.get_flattened_data()) > 20
             )
@@ -51,28 +68,43 @@ def exercise(api):
         title(wid, "Session 1")
         assert frame()["lines"] == original["lines"]
 
-        x("key", "ctrl+comma")
-        title(wid, "Settings")
-        wait(
-            "settings form", lambda: count((104, 213, 165), (110, 150, 810, 760)) > 300
-        )
-        x("key", "Tab", "Tab")
+        settings(wid)
+        fonts()
         paste("DejaVu Sans")
         x("key", "Return")
         wait("reject proportional font", correction_hint)
         assert not config.exists()
-        x("key", "ctrl+a")
+        x("key", "Tab")
         paste("DejaVu Sans Mo")
-        click(245, 675)  # Choose the installed monospace family.
+        click(245, 320)  # Choose the installed monospace family.
         x("key", "ctrl+c")
         wait("font completed", lambda: clipboard() == "DejaVu Sans Mono")
-        click(707, 192)  # Orchid
-        wait("Orchid preview", lambda: count((23, 20, 32), (100, 160, 810, 760)) > 5000)
-        click(180, 460)  # ANSI 1
+        increase(203, 404)  # Terminal size
+        x("key", "ctrl+Tab")
+        wait("preview", lambda: count((27, 40, 57), (116, 303, 824, 340)) > 15000)
+        click(220, 265)
+        wait("Orchid option", lambda: count((197, 165, 255), (120, 326, 152, 355)) > 90)
+        click(180, 340)
+        wait("Orchid preview", lambda: count((23, 20, 32), (116, 345, 460, 420)) > 5000)
+        click(500, 265)
+        wait(
+            "colour targets", lambda: count((25, 42, 62), (403, 287, 611, 523)) > 30000
+        )
+        x("key", "End")
+        wait(
+            "ANSI 15 visible", lambda: count((255, 255, 255), (410, 485, 440, 523)) > 90
+        )
+        x("key", "Home", *(["Down"] * 11))
+        wait(
+            "ANSI 1 visible", lambda: count((247, 125, 135), (410, 485, 440, 523)) > 90
+        )
+        screen().save(ROOT / "native-ui/target/settings-targets.png")
+        x("key", "Return")
         paste("#11ca87")
-        wait("custom swatch", lambda: count((17, 202, 135), (100, 160, 810, 760)) > 300)
-        click(593, 628)  # Font size +1
-        click(810, 628)  # Wheel lines +1
+        wait("custom swatch", lambda: count((17, 202, 135), (405, 245, 440, 282)) > 90)
+        increase(810, 562)  # Wheel lines
+        assert frame()["lines"] == original["lines"]
+        assert frame()["cols"] == original["cols"]
         screen().save(ROOT / "native-ui/target/settings-custom.png")
         x("key", "ctrl+s")
         title(wid, "Session 1")
@@ -90,80 +122,100 @@ def exercise(api):
         screen().save(ROOT / "native-ui/target/settings-terminal.png")
         send("echo $((7*9))")
         wait("original shell input restored", lambda: "\n63\n" in visible(frame()))
-        x("key", "ctrl+comma")
-        title(wid, "Settings")
-        click(730, 143)  # Remote hosts
-        title(wid, "Hosts")
-        x("key", "Escape")
-        title(wid, "Session 1")
 
     plugin("install", ROOT / "plugins/length.chat.lua")
     with window(cli=[*CLI, "run", "length"]) as wid:
-        wait("themed Chat", lambda: count((30, 25, 44), (25, 125, 890, 525)) > 10000)
-        wait("themed composer", lambda: count((45, 37, 61), (25, 540, 890, 830)) > 500)
 
         def chat():
             return api.call("poll", id=2, after=0, wait=0)
 
-        def input_height():
-            image = screen()
-            return sum(
-                image.getpixel((850, y)) == (23, 20, 32) for y in range(560, 760)
+        def wait_for_chat():
+            # The input and the Settings backdrop share the same background.
+            wait(
+                "themed composer",
+                lambda: count((45, 37, 61), (25, 760, 890, 830)) > 500,
             )
 
+        def input_height():
+            # Measure the input background near its right edge, clear of the text.
+            return count((23, 20, 32), (850, 560, 851, 780))
+
+        wait_for_chat()
         x("type", "answer")
         before = chat()
         height = input_height()
-        x("key", "ctrl+comma")
-        title(wid, "Settings")
+        outer_edge = (40, 725, 65, 760)
+        assert count((23, 20, 32), outer_edge) == 0
+        settings(wid)
+        fonts()
+        click(310, 230)  # Messages
+        paste("DejaVu Sans")
+        increase(506, 404)  # Chat size
+        click(775, 453)  # Full width
+        x("mousemove", 565, 470)  # Move off the button to see its selected colour.
         wait(
-            "Chat settings", lambda: count((104, 213, 165), (110, 150, 810, 760)) > 300
+            "full width selected",
+            lambda: count((36, 69, 98), (736, 438, 824, 468)) > 900,
         )
-        for _ in range(4):
-            click(700, 629)  # Chat size +4
+        screen().save(ROOT / "native-ui/target/settings-fonts.png")
         x("key", "ctrl+s")
-        wait("larger composer", lambda: input_height() >= height + 8)
-        assert json.loads(config.read_bytes())["chat_size"] == 20
-        assert (chat()["cols"], chat()["rows"]) == (before["cols"], before["rows"])
+        wait_for_chat()
+        assert count((23, 20, 32), outer_edge) > 500
+        assert input_height() == height
+        saved = json.loads(config.read_bytes())
+        assert saved["chat_family"] == "DejaVu Sans" and saved["chat_size"] == 17
+        assert saved["full_width"] and saved["composer_size"] == 16
+
+        settings(wid)
+        fonts()
+        for _ in range(4):
+            increase(658, 404)  # Input size
+        x("key", "ctrl+s")
+        wait_for_chat()
+        assert input_height() >= height + 8
+        saved = json.loads(config.read_bytes())
+        assert saved["composer_size"] == 20 and saved["chat_size"] == 17
         x("key", "ctrl+a", "ctrl+c")
         wait("draft survived changing font size", lambda: clipboard() == "answer")
-        x("key", "End", "Return")
+        enlarged = input_height()
+        paste("A long local draft. " * 36)
+        wait("wrapped input grows", lambda: input_height() > enlarged + 60)
+        x("key", "ctrl+a", "BackSpace")
+        wait("cleared input shrinks", lambda: input_height() == enlarged)
+        after = chat()
+        assert (after["cols"], after["rows"]) == (before["cols"], before["rows"])
+        assert after["lines"] == before["lines"]
+        send("answer")
+        wait("Chat send", lambda: "6 characters" in visible(chat()))
         wait(
-            "Chat send",
-            lambda: "6 characters" in visible(api.call("poll", id=2, after=0, wait=0)),
-        )
-        wait(
-            "themed user message",
-            lambda: count((62, 50, 83), (30, 120, 900, 520)) > 3000,
+            "full-width user message",
+            lambda: count((62, 50, 83), (30, 120, 65, 350)) > 900,
         )
         screen().save(ROOT / "native-ui/target/settings-chat.png")
-        x("key", "ctrl+comma")
-        title(wid, "Settings")
-        wait(
-            "current settings",
-            lambda: count((17, 202, 135), (100, 160, 810, 760)) > 300,
-        )
-        click(146, 723)
-        wait("reset preview", lambda: count((17, 202, 135), (100, 160, 810, 760)) == 0)
+        settings(wid)
+        assert count((23, 20, 32), (116, 345, 460, 420)) > 5000
+        click(146, 690)
+        wait("reset preview", lambda: count((16, 21, 30), (116, 345, 460, 420)) > 5000)
         x("key", "Escape")
-        wait(
-            "cancel restores Chat",
-            lambda: count((30, 25, 44), (25, 125, 890, 525)) > 10000,
-        )
-        assert json.loads(config.read_bytes())["chat_size"] == 20
+        wait_for_chat()
+        assert count((30, 25, 44), (25, 125, 890, 525)) > 10000
+        assert json.loads(config.read_bytes()) == saved
         x("windowsize", wid, 540, 360)
         x("key", "ctrl+comma")
         title(wid, "Settings")
-        x("key", "Tab", "Tab", "ctrl+c")
+        x("key", "ctrl+Tab", "ctrl+c")
         wait(
             "font accessible at minimum size", lambda: clipboard() == "DejaVu Sans Mono"
         )
-        click(68, 265)
+        wait("compact fonts", lambda: count((36, 69, 98), (41, 126, 115, 157)) > 800)
+        click(68, 265)  # Reset
         x("key", "ctrl+s")
         wait(
             "saved defaults", lambda: json.loads(config.read_bytes())["chat_size"] == 16
         )
-        assert json.loads(config.read_bytes())["theme"]["ansi"][1] == "#f77d87"
+        defaults = json.loads(config.read_bytes())
+        assert defaults["theme"]["ansi"][1] == "#f77d87"
+        assert defaults["composer_size"] == 16 and not defaults["full_width"]
 
 
 if __name__ == "__main__":

@@ -143,7 +143,7 @@ def exercise(api, app):
     def discarding():
         return x("getwindowname", wid) == "GladTerm · Unsaved drafts"
 
-    click(339, 30)  # Active tab × detaches only this pane.
+    click(339, 30)  # The × on a tab detaches its panes.
     wait("draft confirmation", discarding)
     x("key", "ctrl+shift+w", "Return")
     assert discarding() and sessions()[2]["controlled"]

@@ -64,6 +64,7 @@ def exercise(api):
 
         # Rename an inactive group, leaving its selected split intact.
         x("mousemove", 122, 28, "click", 3, "mousemove", 1200, 980)
+        x("key", "Home", "Return")
         title(wid, "Rename tab")
         paste("服务端")
         sleep(0.18)
@@ -71,6 +72,13 @@ def exercise(api):
         x("key", "Return")
         title(wid, "Session 3 · Build")
         click(482, 26)  # search from the tab strip
+        title(wid, "Search tabs")
+        wait("search panel", lambda: count((21, 31, 44), (200, 320, 730, 540)) > 13000)
+        click(715, 334)  # Dismiss via the panel × and type into the same foreground Bash.
+        title(wid, "Session 3 · Build")
+        send("echo $((7*11))")
+        wait("keyboard returned to Build", lambda: "\n77\n" in shell_text(3))
+        x("key", "ctrl+shift+g")
         title(wid, "Search tabs")
         x("type", "nothing")
         x("key", "Return")

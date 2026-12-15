@@ -12,7 +12,40 @@ use gpui::{
     Subscription, Window, div, prelude::*, px, rgb,
 };
 
+#[derive(Clone, Copy, PartialEq)]
+enum Face {
+    Terminal,
+    Interface,
+    Messages,
+    Composer,
+    Status,
+}
+
+impl Face {
+    fn family(self, p: &mut Preferences) -> &mut gpui::SharedString {
+        match self {
+            Self::Terminal => &mut p.font_family,
+            Self::Interface => &mut p.ui_family,
+            Self::Messages => &mut p.chat_family,
+            Self::Composer => &mut p.composer_family,
+            Self::Status => &mut p.status_family,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Menu {
+    Scheme,
+    Colour,
+}
+
+const SCHEMES: [&str; 3] = ["Sky", "Orchid", "Ember"];
+
 pub(super) struct Editor {
+    menu: Option<(Menu, usize)>,
+    menu_scroll: gpui::ScrollHandle,
+    // The main page edits the terminal. The Fonts page reuses the same picker.
+    face: Option<Face>,
     options: Preferences,
     font: Entity<Draft>,
     hex: Entity<Draft>,
@@ -108,21 +141,39 @@ impl Editor {
         *self.color() = Color::try_from(self.hex.read(cx).text().trim().to_owned())
             .map_err(anyhow::Error::msg)?;
         let family = self.font.read(cx).text().trim();
-        if family != self.options.font_family.as_str() {
+        let face = self.face.unwrap_or(Face::Terminal);
+        let current = face.family(&mut self.options);
+        if family != current.as_str() {
             anyhow::ensure!(
                 self.families.iter().any(|name| name == family),
                 tr("Font not found. Type part of a name and choose an installed font.")
             );
-            let text = cx.text_system();
-            let id = text.resolve_font(&gpui::font(family.to_owned()));
-            let width = |c| text.advance(id, px(16.), c).ok().map(|size| size.width);
-            anyhow::ensure!(
-                width('i').is_some() && width('i') == width('W'),
-                tr("Choose a fixed-width font for the terminal grid.")
-            );
-            self.options.font_family = family.to_owned().into();
+            if face == Face::Terminal {
+                let text = cx.text_system();
+                let id = text.resolve_font(&gpui::font(family.to_owned()));
+                let width = |c| text.advance(id, px(16.), c).ok().map(|size| size.width);
+                anyhow::ensure!(
+                    width('i').is_some() && width('i') == width('W'),
+                    tr("Choose a fixed-width font for the terminal grid.")
+                );
+            }
+            *current = family.to_owned().into();
         }
         self.options.validate()
+    }
+
+    fn select_face(&mut self, face: Option<Face>, w: &mut Window, cx: &mut Context<Tabs>) {
+        self.face = face;
+        self.menu = None;
+        let name = face
+            .unwrap_or(Face::Terminal)
+            .family(&mut self.options)
+            .to_string();
+        self.font.update(cx, |f, cx| f.set_text(name, cx));
+        self.scroll.scroll_to_item(0);
+        if face.is_some() {
+            select_all(&self.font, w, cx);
+        }
     }
 
     fn choose(&mut self, slot: usize, w: &mut Window, cx: &mut Context<Tabs>) {
@@ -147,6 +198,9 @@ impl Tabs {
             })
         });
         let panel = Editor {
+            face: None,
+            menu: None,
+            menu_scroll: gpui::ScrollHandle::new(),
             options,
             font,
             hex,
@@ -173,7 +227,12 @@ impl Tabs {
         }
     }
 
-    fn finish_preferences(&mut self, save: bool, w: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn finish_preferences(
+        &mut self,
+        save: bool,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(Panel::Preferences(p)) = &mut self.panel else {
             return;
         };
@@ -193,6 +252,10 @@ impl Tabs {
             let old = cx.global::<Preferences>();
             let resize =
                 old.font_size != p.options.font_size || old.font_family != p.options.font_family;
+            let reflow = old.chat_family != p.options.chat_family
+                || old.chat_size != p.options.chat_size
+                || old.full_width != p.options.full_width
+                || old.font_family != p.options.font_family;
             set_language(p.options.language);
             cx.set_global(p.options.clone());
             let metrics = Metrics::configured(cx, None);
@@ -200,6 +263,9 @@ impl Tabs {
                 client.update(cx, |page, cx| {
                     if resize {
                         page.grid.metrics = metrics;
+                    }
+                    if reflow {
+                        page.reader.remeasure();
                     }
                     page.reader.editor.update(cx, |_, cx| cx.notify());
                     cx.notify();
@@ -211,6 +277,17 @@ impl Tabs {
         } else {
             self.show(w, cx);
         }
+    }
+
+    fn switch_preferences(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        w.focus(&self.panel_focus, cx);
+        self.edit_preferences(w, cx, |p, w, cx| {
+            if let Err(e) = p.sync(cx) {
+                p.error = Some(e.to_string());
+                return;
+            }
+            p.select_face(p.face.is_none().then_some(Face::Terminal), w, cx);
+        })
     }
 
     pub(super) fn preference_key(
@@ -227,16 +304,34 @@ impl Tabs {
         }
         let key = e.keystroke.key.as_str();
         let mods = e.keystroke.modifiers;
-        if key == "s" && mods == Modifiers::secondary_key(cx) {
+        if let Some((menu, at)) = p.menu {
+            let last = match menu {
+                Menu::Scheme => SCHEMES.len() - 1,
+                Menu::Colour => 25,
+            };
+            self.edit_preferences(w, cx, |p, w, cx| {
+                let next = match key {
+                    "escape" | "tab" => {
+                        p.menu = None;
+                        return;
+                    }
+                    "enter" | "space" => return p.apply_item(menu, at, w, cx),
+                    "up" => at.saturating_sub(1),
+                    "down" => (at + 1).min(last),
+                    "home" => 0,
+                    "end" => last,
+                    _ => return,
+                };
+                p.menu = Some((menu, next));
+                p.menu_scroll.scroll_to_item(next);
+            });
+        } else if key == "s" && mods == Modifiers::secondary_key(cx) {
             self.finish_preferences(true, w, cx);
+        } else if key == "tab" && mods == Modifiers::control() {
+            self.switch_preferences(w, cx);
         } else if key == "tab" && (mods == Modifiers::default() || mods == Modifiers::shift()) {
-            let font = p.hex.read(cx).focus.is_focused(w);
-            if font {
-                p.scroll.scroll_to_bottom();
-            } else {
-                p.scroll.scroll_to_item(5);
-            }
-            select_all(if font { &p.font } else { &p.hex }, w, cx);
+            p.scroll.scroll_to_item(0);
+            select_all(if p.face.is_some() { &p.font } else { &p.hex }, w, cx);
         } else if mods == Modifiers::default() {
             match key {
                 "escape" => self.finish_preferences(false, w, cx),
@@ -306,6 +401,7 @@ impl Editor {
             );
         let chat_font = f32::from(self.options.chat_size);
         let chat = div()
+            .font_family(self.options.chat_family.clone())
             .text_size(px(chat_font))
             .line_height(px(chat_font + 6.))
             .flex_1()
@@ -329,7 +425,15 @@ impl Editor {
                         .px_2()
                         .bg(rgb(t.input.0))
                         .text_color(rgb(t.input.ink(0xd9e2ef)))
-                        .child(div().flex_1().truncate().child(tr("Ask a question")))
+                        .child(
+                            div()
+                                .flex_1()
+                                .truncate()
+                                .font_family(self.options.composer_family.clone())
+                                .text_size(px(f32::from(self.options.composer_size)))
+                                .line_height(px(f32::from(self.options.composer_size) + 6.))
+                                .child(tr("Ask a question")),
+                        )
                         .child(
                             div()
                                 .px_2()
@@ -342,7 +446,8 @@ impl Editor {
             );
         div()
             .flex_none()
-            .text_size(px(13.))
+            .font_family(self.options.ui_family.clone())
+            .text_size(px(f32::from(self.options.ui_size) - 2.))
             .rounded_lg()
             .overflow_hidden()
             .bg(rgb(t.background.0))
@@ -360,7 +465,9 @@ impl Editor {
                     .px_3()
                     .bg(rgb(t.status.0))
                     .text_color(rgb(t.status.ink(0xa6b8cf)))
-                    .text_size(px(12.))
+                    .font_family(self.options.status_family.clone())
+                    .text_size(px(f32::from(self.options.status_size)))
+                    .line_height(px(f32::from(self.options.status_size) + 9.))
                     .child(tr("Live preview"))
                     .child(div().flex_1())
                     .child(msg(
@@ -435,8 +542,13 @@ impl Editor {
 
     fn font_choices(&self, cx: &Context<Tabs>) -> Div {
         let input = self.font.read(cx).text().trim();
-        let query = if input == self.options.font_family.as_str() || input.is_empty() {
-            "mono".to_owned()
+        let query = if input.is_empty() || self.families.iter().any(|name| name == input) {
+            if self.face.is_none() || self.face == Some(Face::Terminal) {
+                "mono"
+            } else {
+                "sans"
+            }
+            .to_owned()
         } else {
             input.to_lowercase()
         };
@@ -478,126 +590,162 @@ impl Editor {
         choices
     }
 
-    pub(super) fn render(&self, card: Div, cx: &Context<Tabs>) -> Div {
+    fn apply_item(&mut self, menu: Menu, index: usize, w: &mut Window, cx: &mut Context<Tabs>) {
+        self.menu = None;
+        match menu {
+            Menu::Scheme => {
+                self.options.theme = preset(SCHEMES[index]);
+                self.choose(self.selected, w, cx);
+            }
+            Menu::Colour => self.choose(index, w, cx),
+        }
+    }
+
+    fn dropdown(&self, menu: Menu, cx: &Context<Tabs>) -> Div {
         let mut t = self.options.theme;
-        let mut presets = row().child(
-            div()
-                .flex_1()
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(tr("Appearance")),
-        );
-        for name in ["Sky", "Orchid", "Ember"] {
-            let colors = preset(name);
-            presets = presets.child(
-                button(tr(name))
-                    .text_color(rgb(colors.accent.0))
-                    .border_1()
-                    .border_color(rgb(0x344962))
-                    .bg(rgb(colors.toolbar.0))
-                    .when(t == colors, |s| {
-                        s.border_color(rgb(colors.accent.0)).bg(rgb(colors.tab.0))
-                    })
+        let (label_text, current) = match menu {
+            Menu::Scheme => (
+                "Colour scheme",
+                SCHEMES.iter().position(|name| preset(name) == t),
+            ),
+            Menu::Colour => ("Colour target", Some(self.selected)),
+        };
+        let item = |name: String, colour: Color| {
+            row()
+                .child(
+                    div()
+                        .size(px(15.))
+                        .rounded_sm()
+                        .border_1()
+                        .border_color(rgb(0x536479))
+                        .bg(rgb(colour.0)),
+                )
+                .child(div().flex_1().min_w_0().truncate().child(name))
+        };
+        let mut option = |i: usize| match menu {
+            Menu::Scheme => item(tr(SCHEMES[i]).to_owned(), preset(SCHEMES[i]).accent),
+            Menu::Colour if i < 10 => {
+                let (name, colour) = &slots(&mut t)[i];
+                item(name.to_string(), **colour)
+            }
+            Menu::Colour => item(format!("ANSI {}", i - 10), t.ansi[i - 10]),
+        };
+        let selected = match current {
+            Some(i) => option(i),
+            None => item(tr("Custom").to_owned(), self.options.theme.accent),
+        };
+        let mut field = div()
+            .relative()
+            .flex_1()
+            .min_w_0()
+            .child(label(tr(label_text)))
+            .child(
+                row()
+                    .id(label_text)
+                    .mt_1()
+                    .h(px(46.))
+                    .px_3()
+                    .cursor_pointer()
+                    .bg(rgb(0x203147))
+                    .rounded_md()
+                    .hover(|s| s.bg(rgb(0x2a405a)))
+                    .child(selected.flex_1().min_w_0())
+                    .child(div().text_color(rgb(0x92b5d8)).child("▾"))
+                    .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                     .on_click(cx.listener(move |tabs, _, w, cx| {
-                        tabs.edit_preferences(w, cx, |p, w, cx| {
-                            p.options.theme = colors;
-                            p.choose(0, w, cx);
-                        })
+                        w.focus(&tabs.panel_focus, cx);
+                        tabs.edit_preferences(w, cx, |p, _, _| {
+                            let i = current.unwrap_or(0);
+                            p.menu = Some((menu, i));
+                            p.menu_scroll = gpui::ScrollHandle::new();
+                            p.menu_scroll.scroll_to_item(i);
+                        });
                     })),
             );
-        }
-        let swatch = |i: usize, color: Color| {
-            div()
-                .id(("color", i))
-                .flex_1()
-                .min_w_0()
-                .cursor_pointer()
-                .rounded_md()
+        if let Some((open, at)) = self.menu
+            && menu == open
+        {
+            let mut list = div()
+                .id("colour-list")
+                .occlude()
+                .w(px(208.))
+                .max_h(px(236.))
+                .p_1()
+                .rounded_lg()
+                .shadow_lg()
+                .bg(rgb(0x192a3e))
                 .border_1()
-                .border_color(rgb(0x354763))
-                .when(self.selected == i, |s| {
-                    s.border_color(rgb(0xf4f8ff)).border_2()
-                })
-                .hover(|s| s.border_color(rgb(0x7dd3fc)))
-                .on_click(cx.listener(move |tabs, _, w, cx| {
-                    tabs.edit_preferences(w, cx, |p, w, cx| p.choose(i, w, cx))
-                }))
-                .bg(rgb(color.0))
-                .text_color(rgb(color.ink(0xd9e2ef)))
-        };
-        let mut body = div()
+                .border_color(rgb(0x45607c))
+                .track_scroll(&self.menu_scroll)
+                .overflow_y_scroll()
+                .on_mouse_down_out(cx.listener(|tabs, _, w, cx| {
+                    tabs.edit_preferences(w, cx, |p, _, _| p.menu = None)
+                }));
+            let count = if menu == Menu::Scheme {
+                SCHEMES.len()
+            } else {
+                26
+            };
+            for i in 0..count {
+                list = list.child(
+                    option(i)
+                        .id(("colour-option", i))
+                        .px_2()
+                        .h(px(32.))
+                        .rounded_md()
+                        .when(at == i, |d| d.bg(rgb(0x264b69)))
+                        .when(current == Some(i), |d| d.child("✓"))
+                        .hover(|d| d.bg(rgb(0x355774)))
+                        .cursor_pointer()
+                        .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                        .on_click(cx.listener(move |tabs, _, w, cx| {
+                            tabs.edit_preferences(w, cx, |p, w, cx| p.apply_item(menu, i, w, cx))
+                        })),
+                );
+            }
+            field = field.child(
+                div().absolute().left_0().top_full().child(
+                    gpui::deferred(
+                        gpui::anchored()
+                            .snap_to_window_with_margin(px(6.))
+                            .child(list),
+                    )
+                    .priority(2),
+                ),
+            );
+        }
+        field
+    }
+
+    fn appearance(&self, cx: &Context<Tabs>) -> Stateful<Div> {
+        div()
             .id("settings-scroll")
             .track_scroll(&self.scroll)
             .min_h_0()
             .overflow_y_scroll()
-            .child(presets)
-            .child(div().mt_3().child(self.preview()));
-        let mut target = format!("ANSI {}", self.selected.saturating_sub(10));
-        for (r, group) in slots(&mut t).chunks(5).enumerate() {
-            let mut line = row().mt_2();
-            for (j, (name, color)) in group.iter().enumerate() {
-                let i = r * 5 + j;
-                if self.selected == i {
-                    target = name.to_string()
-                }
-                line = line.child(
-                    swatch(i, **color)
-                        .h(px(32.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .text_size(px(13.))
-                        .child(*name),
-                );
-            }
-            body = body.child(line);
-        }
-        let mut ansi = row().gap_1().mt_2();
-        for (i, color) in t.ansi.into_iter().enumerate() {
-            ansi = ansi.child(
-                swatch(10 + i, color)
-                    .h(px(26.))
-                    .tooltip(tip(format!("ANSI {i}    {}", String::from(color)))),
-            );
-        }
-        body = body
-            .child(ansi)
             .child(
                 row()
-                    .mt_2()
-                    .child(div().w(px(95.)).child(target))
-                    .child(div().w(px(132.)).child(self.hex.clone()))
+                    .child(self.dropdown(Menu::Scheme, cx))
+                    .child(self.dropdown(Menu::Colour, cx))
                     .child(
-                        label(tr("Select a colour and enter #RRGGBB."))
-                            .flex_1()
-                            .min_w_0(),
+                        div()
+                            .w(px(134.))
+                            .child(label("#RRGGBB"))
+                            .child(div().mt_1().child(self.hex.clone())),
                     ),
             )
-            .child(div().my_2().h(px(1.)).bg(rgb(0x30435a)))
+            .child(div().mt_4().child(self.preview()))
+            .child(div().my_4().h(px(1.)).bg(rgb(0x30435a)))
             .child(self.language_choices(cx))
             .child(
                 row()
-                    .mt_2()
+                    .mt_3()
                     .child(
                         div()
                             .flex_1()
-                            .min_w_0()
-                            .child(label(tr("Monospace font")))
-                            .child(div().mt_1().child(self.font.clone())),
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(tr("Scrolling")),
                     )
-                    .child(Self::stepper(
-                        "Terminal px",
-                        self.options.font_size,
-                        10..=32,
-                        |p, n| p.font_size = n,
-                        cx,
-                    ))
-                    .child(Self::stepper(
-                        "Chat px",
-                        self.options.chat_size,
-                        12..=24,
-                        |p, n| p.chat_size = n,
-                        cx,
-                    ))
                     .child(Self::stepper(
                         "Wheel lines",
                         self.options.wheel_lines,
@@ -606,7 +754,98 @@ impl Editor {
                         cx,
                     )),
             )
-            .child(self.font_choices(cx));
+    }
+
+    fn fonts_page(&self, selected: Face, cx: &Context<Tabs>) -> Stateful<Div> {
+        let p = &self.options;
+        let mut choices = row().flex_wrap().gap_1();
+        for (face, name) in [
+            (Face::Terminal, "Terminal"),
+            (Face::Interface, "Interface"),
+            (Face::Messages, "Messages"),
+            (Face::Composer, "Composer"),
+            (Face::Status, "Status line"),
+        ] {
+            choices = choices.child(
+                button(tr(name))
+                    .px_2()
+                    .when(selected == face, |s| {
+                        s.bg(rgb(0x244562)).text_color(rgb(0x85d7ff))
+                    })
+                    .on_click(cx.listener(move |tabs, _, w, cx| {
+                        tabs.edit_preferences(w, cx, |p, w, cx| p.select_face(Some(face), w, cx))
+                    })),
+            );
+        }
+        let sizes = row()
+            .flex_wrap()
+            .justify_between()
+            .child(Self::stepper(
+                "Terminal px",
+                p.font_size,
+                10..=32,
+                |p, n| p.font_size = n,
+                cx,
+            ))
+            .child(Self::stepper(
+                "Interface px",
+                p.ui_size,
+                13..=17,
+                |p, n| p.ui_size = n,
+                cx,
+            ))
+            .child(Self::stepper(
+                "Chat px",
+                p.chat_size,
+                12..=24,
+                |p, n| p.chat_size = n,
+                cx,
+            ))
+            .child(Self::stepper(
+                "Input px",
+                p.composer_size,
+                12..=24,
+                |p, n| p.composer_size = n,
+                cx,
+            ))
+            .child(Self::stepper(
+                "Status px",
+                p.status_size,
+                10..=20,
+                |p, n| p.status_size = n,
+                cx,
+            ));
+        let mut width = row().mt_3().child(div().flex_1().child(tr("Chat width")));
+        for (full, name) in [(false, "Reading width"), (true, "Full width")] {
+            width = width.child(
+                button(tr(name))
+                    .when(p.full_width == full, |s| {
+                        s.bg(rgb(0x244562)).text_color(rgb(0x85d7ff))
+                    })
+                    .on_click(cx.listener(move |tabs, _, w, cx| {
+                        tabs.edit_preferences(w, cx, |p, _, _| p.options.full_width = full)
+                    })),
+            );
+        }
+        div()
+            .id("fonts-scroll")
+            .track_scroll(&self.scroll)
+            .min_h_0()
+            .overflow_y_scroll()
+            .child(choices)
+            .child(div().mt_2().child(self.font.clone()))
+            .child(self.font_choices(cx))
+            .child(div().my_3().h(px(1.)).bg(rgb(0x30435a)))
+            .child(sizes)
+            .child(width)
+            .child(div().mt_4().child(self.preview()))
+    }
+
+    pub(super) fn render(&self, card: Div, cx: &Context<Tabs>) -> Div {
+        let body = match self.face {
+            Some(face) => self.fonts_page(face, cx),
+            None => self.appearance(cx),
+        };
         let header = row()
             .child(
                 div()
@@ -615,24 +854,20 @@ impl Editor {
                     .text_size(px(21.))
                     .child(tr("Settings")),
             )
-            .child(
-                button(tr("Remote hosts")).on_click(cx.listener(|tabs, _, w, cx| {
-                    if let Some(Panel::Preferences(p)) = &mut tabs.panel {
-                        if p.composing(cx) {
-                            return;
-                        }
-                        if p.sync(cx).is_err() || &p.options != cx.global::<Preferences>() {
-                            p.error = Some(
-                                tr("Save or cancel your changes before opening Remote hosts.")
-                                    .into(),
-                            );
-                            cx.notify();
-                            return;
-                        }
-                    }
-                    tabs.open_hosts(w, cx)
-                })),
-            );
+            .child(row().p_1().gap_1().rounded_lg().bg(rgb(0x0d1521)).children(
+                [("Appearance", false), ("Fonts & layout", true)].map(|(name, fonts)| {
+                    button(tr(name))
+                        .when(self.face.is_some() == fonts, |s| {
+                            s.bg(rgb(0x244562)).text_color(rgb(0xa6e1ff))
+                        })
+                        .when(self.face.is_some() != fonts, |s| {
+                            s.bg(rgb(0x0d1521)).text_color(rgb(0x9eb3ce)).on_click(
+                                cx.listener(|tabs, _, w, cx| tabs.switch_preferences(w, cx)),
+                            )
+                        })
+                }),
+            ))
+            .child(Tabs::panel_close(cx));
         let actions = row()
             .child(
                 button(tr("Reset"))
@@ -642,9 +877,7 @@ impl Editor {
                     .on_click(cx.listener(|tabs, _, w, cx| {
                         tabs.edit_preferences(w, cx, |p, w, cx| {
                             p.options = Preferences::default();
-                            p.font.update(cx, |f, cx| {
-                                f.set_text(p.options.font_family.to_string(), cx)
-                            });
+                            p.select_face(None, w, cx);
                             p.choose(0, w, cx);
                             p.scroll.scroll_to_item(0);
                         })
@@ -672,8 +905,9 @@ impl Editor {
                     .on_click(cx.listener(|tabs, _, w, cx| tabs.finish_preferences(true, w, cx))),
             );
         card.max_w(px(750.))
+            .h(px(586.))
             .child(header)
-            .child(body)
+            .child(body.flex_1())
             .child(actions)
     }
 }

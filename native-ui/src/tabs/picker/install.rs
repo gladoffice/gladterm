@@ -153,7 +153,8 @@ impl Preview {
                                 "{}   ·   {} bytes",
                                 &[&tr(plan.kind.label()), &plan.next.len()],
                             )),
-                    ),
+                    )
+                    .child(Tabs::panel_close(cx)),
             )
             .child(
                 div()
@@ -185,12 +186,16 @@ impl Preview {
                                 tr("Available to all tabs.    Y   Confirm")
                             }),
                     )
-                    .child(button("Back").on_click(cx.listener(|tabs, _, _, cx| {
-                        if let Some(Panel::Plugins(p)) = &mut tabs.panel {
-                            p.preview = None;
-                            cx.notify();
-                        }
-                    })))
+                    .child(
+                        button("←")
+                            .tooltip(super::super::toolbar::tip(tr("Back")))
+                            .on_click(cx.listener(|tabs, _, _, cx| {
+                                if let Some(Panel::Plugins(p)) = &mut tabs.panel {
+                                    p.preview = None;
+                                    cx.notify();
+                                }
+                            })),
+                    )
                     .child(
                         button(if update { "Update" } else { "Install" })
                             .bg(rgb(crate::SKY))

@@ -26,13 +26,42 @@ pub(super) enum Panel {
         workspace: Result<Option<Workspace>, String>,
         selected: usize,
         scroll: ScrollHandle,
+        confirming: bool,
+        error: Option<String>,
     },
     DiscardWindow(usize),
-    Detach,
+    Detach(super::close::Detach),
     Error(String),
 }
 
 impl Tabs {
+    pub(super) fn panel_close(cx: &Context<Self>) -> gpui::Stateful<Div> {
+        div()
+            .id("close-panel")
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .size(px(28.))
+            .rounded_md()
+            .text_size(px(19.))
+            .text_color(rgb(0xb9cbe0))
+            .hover(|s| s.bg(rgb(0x30445d)).text_color(rgb(0xffffff)))
+            .cursor_pointer()
+            .tooltip(super::toolbar::tip(tr("Close")))
+            .on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default())
+            .on_click(cx.listener(|tabs, _, w, cx| match tabs.panel {
+                Some(Panel::Hosts(_)) => tabs.close_hosts(w, cx),
+                Some(Panel::Preferences(_)) => tabs.finish_preferences(false, w, cx),
+                Some(Panel::Sessions {
+                    confirming: true, ..
+                }) => tabs.cancel_end(w, cx),
+                Some(Panel::Restoring { .. }) => tabs.browse(w, cx),
+                _ => tabs.show(w, cx),
+            }))
+            .child("×")
+    }
+
     pub(super) fn present(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
         self.app_menu = None;
         if self.panel.is_none() {
@@ -53,7 +82,8 @@ impl Tabs {
             Panel::Restoring { .. } => "GladTerm · Restoring",
             Panel::SaveFailed(_) => "GladTerm · Save failed",
             Panel::Sessions { .. } => "GladTerm · Sessions",
-            Panel::DiscardWindow(_) | Panel::Detach => "GladTerm · Unsaved drafts",
+            Panel::Detach(ref request) if request.drafts == 0 => "GladTerm · Close tabs",
+            Panel::DiscardWindow(_) | Panel::Detach(_) => "GladTerm · Unsaved drafts",
             Panel::Error(_) => "GladTerm · Connection failed",
         }));
         self.panel = Some(panel);
@@ -83,7 +113,7 @@ impl Tabs {
         if count == 0 {
             return self.save_before_close(window, cx);
         }
-        if !matches!(self.panel, Some(Panel::DiscardWindow(_) | Panel::Detach)) {
+        if !matches!(self.panel, Some(Panel::DiscardWindow(_) | Panel::Detach(_))) {
             if self.panel.is_none() {
                 active.update(cx, |page, cx| page.hide(window, cx));
             }
@@ -127,6 +157,16 @@ impl Tabs {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.refresh_sessions(route, None, window, cx);
+    }
+
+    fn refresh_sessions(
+        &mut self,
+        route: Route,
+        error: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.present(Panel::Busy, window, cx);
         let startup = self.pages.is_empty() && route == self.primary;
         let target = route.clone();
@@ -145,7 +185,7 @@ impl Tabs {
             let result = job.await;
             let _ = this.update_in(cx, |this, w, cx| {
                 let panel = match result {
-                    Ok((list, workspace)) => this.session_panel(route, list, workspace, cx),
+                    Ok((list, workspace)) => this.session_panel(route, list, workspace, error, cx),
                     Err(e) => match route.host() {
                         Some(h) => Panel::Hosts(super::remote::Hosts::failed(h, e, cx)),
                         None => Panel::Error(e.to_string()),
@@ -162,6 +202,7 @@ impl Tabs {
         route: Route,
         list: wire::SessionList,
         workspace: Result<Option<Workspace>, String>,
+        error: Option<String>,
         cx: &Context<Self>,
     ) -> Panel {
         if self.pages.iter().any(|(_, page)| {
@@ -192,6 +233,8 @@ impl Tabs {
             workspace,
             selected,
             scroll,
+            confirming: false,
+            error,
         }
     }
 
@@ -221,6 +264,99 @@ impl Tabs {
         }
     }
 
+    fn can_end(&self, tab: Option<usize>, entry: &wire::Entry, cx: &Context<Self>) -> bool {
+        match tab {
+            Some(i) => {
+                let page = self.pages[i].1.read(cx);
+                !page.view.watching() && !matches!(page.mode, super::Mode::Disconnected)
+            }
+            None => !entry.controlled,
+        }
+    }
+
+    fn confirm_end(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(Panel::Sessions { route, list, .. }) = &self.panel else {
+            return;
+        };
+        let entry = &list.entries[index];
+        if !self.can_end(self.session_index(route, entry.id, cx), entry, cx) {
+            return;
+        }
+        window.set_window_title(tr(if entry.exit.is_some() {
+            "GladTerm · Remove session"
+        } else {
+            "GladTerm · End session"
+        }));
+        if let Some(Panel::Sessions {
+            selected,
+            confirming,
+            ..
+        }) = &mut self.panel
+        {
+            *selected = index;
+            *confirming = true;
+        }
+        cx.notify();
+    }
+
+    fn cancel_end(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(Panel::Sessions { confirming, .. }) = &mut self.panel {
+            *confirming = false;
+            window.set_window_title(tr("GladTerm · Sessions"));
+            cx.notify();
+        }
+    }
+
+    fn end_session(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(Panel::Sessions {
+            route,
+            list,
+            selected,
+            confirming: true,
+            ..
+        }) = self.panel.take()
+        else {
+            return;
+        };
+        let id = list.entries[selected].id;
+        let tab = self.session_index(&route, id, cx);
+        let done = tab.map(|i| self.pages[i].1.read(cx).view.end());
+        self.present(Panel::Busy, window, cx);
+        let job = cx.background_spawn(async move {
+            if let Some(done) = done {
+                done?
+                    .recv()
+                    .await
+                    .map_err(|_| "Connection lost. Check the session list.")?
+                    .map(|_| ())
+            } else {
+                list.end(id).await.map_err(|e| e.to_string())
+            }
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let result = job.await;
+            let _ = this.update_in(cx, |tabs, w, cx| {
+                if result.is_ok()
+                    && let Some(i) = tab
+                {
+                    let key = tabs.pages[i].0;
+                    tabs.remove_pages(&std::collections::HashSet::from([key]), w, cx);
+                }
+                if matches!(tabs.panel, Some(Panel::Closing)) {
+                    return tabs.finish_pending(None, w, cx);
+                }
+                let error = result.err().map(|reason| {
+                    msg(
+                        "Cannot change PTY {}. Refresh Sessions and check who has control. {}",
+                        &[&id, &tr(&reason)],
+                    )
+                });
+                tabs.refresh_sessions(route, error, w, cx);
+            });
+        })
+        .detach();
+    }
+
     fn panel_key(&mut self, key: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         if matches!(self.panel, Some(Panel::Commands(_))) {
             return self.palette_key(key, window, cx);
@@ -239,6 +375,22 @@ impl Tabs {
         }
         cx.stop_propagation();
         if !window.is_window_active() {
+            return;
+        }
+        if matches!(
+            self.panel,
+            Some(Panel::Sessions {
+                confirming: true,
+                ..
+            })
+        ) {
+            if key.keystroke.modifiers == gpui::Modifiers::default() && !key.is_held {
+                match key.keystroke.key.as_str() {
+                    "escape" => self.cancel_end(window, cx),
+                    "y" => self.end_session(window, cx),
+                    _ => {}
+                }
+            }
             return;
         }
         if matches!(self.panel, Some(Panel::Sessions { .. })) {
@@ -287,6 +439,10 @@ impl Tabs {
                 "down" => (*selected + 1).min(last),
                 "home" => 0,
                 "end" => last,
+                "delete" => {
+                    let i = *selected;
+                    return self.confirm_end(i, window, cx);
+                }
                 "enter" | "w" => {
                     let i = *selected;
                     return self.choose(i, key == "w", window, cx);
@@ -340,15 +496,16 @@ impl Tabs {
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(format!("PTY  {}", entry.id)),
                     )
-                    .child(
-                        div()
-                            .flex_1()
-                            .text_color(rgb(0x9eb3ce))
-                            .child(match &entry.exit {
-                                Some(_) => tr("Finished").to_owned(),
-                                None => format!("PID  {}", entry.pid),
-                            }),
+                    .when_some(
+                        tab.and_then(|i| self.pages[i].1.read(cx).chat.as_ref()),
+                        |s, chat| s.child(chat.harness.mark(18.)),
                     )
+                    .child(div().flex_1().truncate().text_color(rgb(0x9eb3ce)).child(
+                        match &entry.exit {
+                            Some(_) => tr("Finished").to_owned(),
+                            None => format!("PID  {}", entry.pid),
+                        },
+                    ))
                     .when(draft, |s| {
                         s.child(div().text_color(rgb(0xffd69a)).child(tr("Draft")))
                     })
@@ -360,7 +517,28 @@ impl Tabs {
                                 crate::SKY
                             }))
                             .child(tr(action)),
-                    ),
+                    )
+                    .when(self.can_end(tab, entry, cx), |row| {
+                        row.child(
+                            div()
+                                .id(("end-session", i))
+                                .rounded_md()
+                                .px_2()
+                                .py_1()
+                                .bg(rgb(0x432733))
+                                .hover(|s| s.bg(rgb(0x61313a)))
+                                .text_color(rgb(0xffb2b5))
+                                .child(tr(if entry.exit.is_some() {
+                                    "Remove"
+                                } else {
+                                    "End"
+                                }))
+                                .on_click(cx.listener(move |this, _, w, cx| {
+                                    cx.stop_propagation();
+                                    this.confirm_end(i, w, cx);
+                                })),
+                        )
+                    }),
             );
         }
         rows
@@ -376,8 +554,8 @@ impl Tabs {
             .py(px(crate::BAR))
             .track_focus(&self.panel_focus)
             .capture_key_down(cx.listener(Self::panel_key))
-            .font_family(crate::UI_FONT)
-            .text_size(px(15.))
+            .font_family(cx.global::<crate::theme::Preferences>().ui_family.clone())
+            .text_size(crate::theme::ui_text(cx, 15.))
             .line_height(px(22.))
             .text_color(rgb(0xd9e2ef));
 
@@ -411,82 +589,83 @@ impl Tabs {
                 .hover(|s| s.bg(rgb(0x304962)))
                 .child(tr(label))
         };
-        let back = |label| button(label).on_click(cx.listener(|this, _, w, cx| this.show(w, cx)));
-        let close = if self.pages.is_empty() {
-            "Close"
-        } else {
-            "Back"
+        let title = |label| {
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(heading(label))
+                .child(Self::panel_close(cx))
         };
         let actions = || div().flex().justify_end().items_center().gap_3();
         let content = match panel {
             Panel::Commands(p)=>self.render_palette(p,card,cx),
             Panel::Layout(menu)=>menu.render(card,cx),
             Panel::Hosts(hosts)=>hosts.render(card, self.launchers.is_some(), cx),
-            Panel::ViewError(e)=>card.child(heading("View unavailable")).child(tr(e).to_owned()).child(actions().child(back(close))),
+            Panel::ViewError(e)=>card.child(title("View unavailable")).child(tr(e).to_owned()),
             Panel::Find(find) => find.render(card,self.pages[self.current].1.read(cx).view.watching(),cx),
             Panel::Preferences(editor) => editor.render(card, cx),
             Panel::Titles(t) => self.render_titles(t,card,cx),
             Panel::Plugins(picker) => picker.render(card, self.pages[self.current].1.read(cx).view.id, cx),
             Panel::Busy => return root.child(tr("Connecting…")),
             Panel::Closing => return root.child(tr("Finishing the session change before closing…")),
-            Panel::Restoring { .. } => return root.child(tr("Restoring tabs…    Esc   Cancel")),
+            Panel::Restoring { .. } => card.child(title("Restoring tabs…    Esc   Cancel")),
             Panel::SaveFailed(e) => card
-                .child(heading("Could not save this window"))
+                .child(title("Could not save this window"))
                 .child(tr(e).to_owned())
                 .child(tr("Check your state directory permissions and available space."))
-                .child(actions().child(back("Back")).child(
+                .child(actions().child(
                     button("Close without saving").on_click(cx.listener(|_, _, w, _| w.remove_window())),
                 )),
             Panel::Error(e) => card
-                .child(heading("Could not connect"))
+                .child(title("Could not connect"))
                 .child(tr(e).to_owned())
                 .child(tr("Check the socket and start ./gladterm serve if needed."))
-                .child(actions().child(back(close)).child(
+                .child(actions().child(
                     button("Retry list").on_click(cx.listener(|this, _, w, cx| this.browse(w, cx))),
                 )),
-            Panel::Detach | Panel::DiscardWindow(_) => {
-                let (title, message, label) = match panel {
-                    Panel::DiscardWindow(count) => (
-                        "Close window?",
-                        if *count == 1 {
-                            tr("One tab has a local draft.").to_string()
-                        } else {
-                            msg("{} tabs have local drafts.", &[count])
-                        },
-                        "Discard and close",
-                    ),
-                    _ => (
-                        "Detach tab?",
-                        msg("PTY {} has a local draft.", &[&self.pages[self.current].1.read(cx).view.id]),
-                        "Discard and detach",
-                    ),
-                };
-                card.child(heading(title))
-                    .child(message)
-                    .child(tr("Draft text will be lost. Background sessions stay open."))
-                    .child(
-                        actions().child(back("Keep editing")).child(
-                            div()
-                                .id("discard")
-                                .cursor_pointer()
-                                .rounded_md()
-                                .py_1()
-                                .px_3()
-                                .text_color(rgb(0xffb2b5))
-                                .bg(rgb(0x432733))
-                                .hover(|s| s.bg(rgb(0x61313a)))
-                                .child(tr(label))
-                                .on_click(cx.listener(|this, _, w, cx| {
-                                    if matches!(this.panel, Some(Panel::Detach)) {
-                                        this.detach(w, cx);
-                                    } else if matches!(this.panel, Some(Panel::DiscardWindow(_)))
-                                        && this.save_before_close(w, cx)
-                                    {
-                                        w.remove_window();
-                                    }
-                                })),
-                        ),
+            Panel::Detach(_) | Panel::DiscardWindow(_) => self.render_detach(panel, card, cx),
+            Panel::Sessions { route, list, selected, confirming: true, .. } => {
+                let entry = &list.entries[*selected];
+                let draft = self.session_index(route, entry.id, cx)
+                    .is_some_and(|t| self.pages[t].1.read(cx).reader.has_draft(cx));
+                let (prompt, detail, message, action) = if entry.exit.is_some() {
+                    (
+                        "Remove finished session?",
+                        tr("Finished").to_owned(),
+                        "This deletes the finished session and its terminal history for everyone.",
+                        "Remove session",
                     )
+                } else {
+                    (
+                        "End session?",
+                        format!("PID  {}", entry.pid),
+                        "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.",
+                        "End session",
+                    )
+                };
+                card.child(title(prompt))
+                    .child(div().text_color(rgb(crate::SKY))
+                        .child(format!("PTY  {}    ·    {detail}", entry.id))
+                        .when_some(route.host(), |row, host| row.child(format!("    ·    SSH  {}", host.target))))
+                    .child(tr(message))
+                    .when(draft, |card| card.child(div().text_color(rgb(0xffd69a))
+                        .child(tr("The local draft will also be lost."))))
+                    .child(actions()
+                        .child(div().flex_1().text_size(px(13.)).text_color(rgb(0x9eb3ce))
+                            .child(tr("Y   Confirm     Esc   Cancel")))
+                        .child(button("Cancel").on_click(cx.listener(|this, _, w, cx| this.cancel_end(w, cx))))
+                        .child(div()
+                            .id("confirm-end")
+                            .cursor_pointer()
+                            .rounded_md()
+                            .py_1()
+                            .px_3()
+                            .bg(rgb(0x432733))
+                            .hover(|s| s.bg(rgb(0x61313a)))
+                            .text_color(rgb(0xffb2b5))
+                            .child(tr(action))
+                            .on_click(cx.listener(|this, _, w, cx| this.end_session(w, cx)))))
             }
             Panel::Sessions {
                 route,
@@ -494,6 +673,8 @@ impl Tabs {
                 workspace,
                 selected,
                 scroll,
+                error,
+                ..
             } => card
                 .child(
                     div()
@@ -528,12 +709,15 @@ impl Tabs {
                                 .text_color(rgb(crate::SKY))
                                 .on_click(cx.listener(|this, _, w, cx| this.open(None, w, cx))),
                         )
-                        .child(back(close)),
+                        .child(Self::panel_close(cx)),
                 )
                 .when_some(route.host(), |card, host| {
                     card.child(div().flex().flex_none().items_center().gap_3()
                         .child(div().flex_1().truncate().text_color(rgb(crate::SKY)).child(format!("SSH    {}", host.target)))
                         .child(button("Hosts").on_click(cx.listener(|this, _, w, cx| this.open_hosts(w, cx)))))
+                })
+                .when_some(error.as_ref(), |card, text| {
+                    card.child(div().text_color(rgb(0xffb2b5)).child(text.clone()))
                 })
                 .map(|card| match workspace {
                     Ok(Some(layout)) => card.child(

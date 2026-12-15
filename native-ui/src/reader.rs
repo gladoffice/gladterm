@@ -335,6 +335,11 @@ impl Reader {
         cx.notify();
     }
 
+    pub fn remeasure(&self) {
+        self.rows
+            .remeasure_items(0..self.layout.len(self.blocks.len()));
+    }
+
     fn reflow(&self, count: usize) {
         let follow = self.rows.is_following_tail();
         let top = self.rows.logical_scroll_top();
@@ -585,8 +590,8 @@ impl Reader {
                     .rounded_md()
                     .flex_none()
                     .cursor_pointer()
-                    .font_family(crate::UI_FONT)
-                    .text_size(px(12.))
+                    .font_family(cx.global::<crate::theme::Preferences>().ui_family.clone())
+                    .text_size(crate::theme::ui_text(cx, 12.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .line_height(px(23.))
                     .on_mouse_down(MouseButton::Left, |_, window, cx| {

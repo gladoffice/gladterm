@@ -1,7 +1,7 @@
 use super::{
-    Action, Client, Mode, Placement, Tabs,
+    Action, Client, Close, Mode, Placement, Tabs,
     docks::{Item, Side},
-    layout::{Axis, Divider, GAP, Rect, STRIP},
+    layout::{Axis, Divider, GAP, Rect, STRIP, Tile},
 };
 use gpui::{
     App, Context, MouseButton, MouseDownEvent, MouseMoveEvent, Window, div, prelude::*, px, rgb,
@@ -21,6 +21,42 @@ pub(super) struct Geometry {
 }
 
 impl Client {
+    pub(crate) fn pane_close(&self, cx: &Context<Self>) -> Option<gpui::Stateful<gpui::Div>> {
+        let owner = self.tabs.upgrade()?;
+        let tabs = owner.read(cx);
+        if !matches!(tabs.groups[tabs.group].tree, Tile::Split { .. }) {
+            return None;
+        }
+        let &(key, _) = tabs
+            .pages
+            .iter()
+            .find(|(_, p)| p.entity_id() == cx.entity_id())?;
+        if tabs.docks.yazi == Some(key) {
+            return None;
+        }
+        Some(
+            div()
+                .id("close-pane")
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(px(23.))
+                .rounded_md()
+                .cursor_pointer()
+                .text_size(px(17.))
+                .tooltip(super::toolbar::tip(crate::i18n::tr("Close pane")))
+                .hover(|s| s.bg(rgb(0x30445d)).text_color(rgb(0xffffff)))
+                .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                .on_click(move |_, w, cx| {
+                    owner.update(cx, |tabs, cx| {
+                        tabs.choose_action(Action::Close(Close::Pane(key)), w, cx);
+                    });
+                })
+                .child("×"),
+        )
+    }
+
     pub(super) fn blur(&mut self, cx: &mut Context<Self>) {
         if self.active {
             self.report_focus(false, cx);
@@ -283,7 +319,7 @@ impl Tabs {
         if self.app_menu.is_some() {
             return;
         }
-        let Some((id, _)) = self
+        let Some((id, rect)) = self
             .geometry
             .panes
             .iter()
@@ -291,17 +327,22 @@ impl Tabs {
         else {
             return;
         };
-        if *id == self.pages[self.current].0 {
+        let source = &self.pages[self.current].1;
+        let current = *id == self.pages[self.current].0;
+        // A footer button targets its own pane without first focusing it.
+        let footer = e.position.y >= px(rect.y + rect.h - crate::FOOTER);
+        if current && !footer {
             return;
         }
-        let index = self.index(*id);
-        let source = &self.pages[self.current].1;
         if matches!(
             source.read(cx).mode,
             Mode::Review { .. } | Mode::Sending { .. }
         ) {
             w.prevent_default();
             cx.stop_propagation();
+            return;
+        }
+        if footer {
             return;
         }
         if source.read(cx).ime.pointer_switch() != crate::Switch::Immediate
@@ -313,7 +354,7 @@ impl Tabs {
                 p.request(crate::Handoff::Tab(Action::Select(*id)), w, cx)
             });
         } else {
-            self.select(index, w, cx);
+            self.select(self.index(*id), w, cx);
         }
     }
 
@@ -369,8 +410,8 @@ impl Render for Tabs {
         let active = &self.pages[self.current].1;
         let toolbar = self.toolbar(window, cx);
         let mut root = root
-            .font_family(crate::UI_FONT)
-            .text_size(px(15.))
+            .font_family(cx.global::<crate::theme::Preferences>().ui_family.clone())
+            .text_size(crate::theme::ui_text(cx, 15.))
             .line_height(px(22.))
             .text_color(rgb(0xd9e2ef))
             .capture_any_mouse_down(cx.listener(Self::pointer))

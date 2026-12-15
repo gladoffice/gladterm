@@ -59,15 +59,11 @@ For integration tests, the direct invocation is `native-ui/target/release/gladte
 
 See [Terminal and keyboard](../docs/guide/terminal.md) for grid controls, clipboard behavior, search and input methods. The [shortcut editor](../docs/guide/configuration.md#keyboard-shortcuts) uses **Ctrl+Alt+K**, the command palette **Ctrl+Shift+X** and Help **Ctrl+Alt+H**.
 
-- **Title bar.** Click the logo, then a command, or use **↑**, **↓** and **Enter**. **Esc** or an outside click dismisses the menu. Hover over a tab for the full name. The arrow beside **+** opens search. Use **Terminal** and **Reader** or **Chat** to switch modes. Narrow windows hide some search and split buttons. Keyboard shortcuts still work.
+- **Title bar.** Click the logo, then a command, or use **↑**, **↓** and **Enter**. **Esc** or an outside click dismisses the menu. Hover over a tab for the full name. The magnifying glass beside **+** searches tabs. Use **Terminal** and **Reader** or **Chat** to switch modes. Narrow windows hide some search and split buttons. Keyboard shortcuts still work.
 - **Selection.** Double-click splits words on whitespace and punctuation while preserving paths, URLs and combining marks. Triple-click includes visible soft wraps. Changes to content, style or wrapping invalidate affected selections. The grid exports the selection to Linux PRIMARY on mouse release. Programs can capture mouse input, including middle-click. Use **Shift+drag** or **Shift+right-click** to override them.
 - **Context menus.** Reader and Chat copy visible selected text and can quote it into an open draft. Editors offer cut, copy, paste and select all. Use the arrow keys, Home or End to select an enabled command. **Enter** with no command selected leaves the shell and draft untouched. Paste uses the same checks as the keyboard and adds no return.
 - **[Find](../docs/images/native-find.png).** **Ctrl+Shift+F** requests the screen and retained history on demand. The default Alacritty backend allows 1,000 history rows and 4 MiB of text. Hidden characters stay hidden. Focus reports from opening Find or switching tabs preserve the scroll position. A jump requires control and a current snapshot. Use **F5** to refresh. See [search options](../docs/guide/terminal.md#scroll-and-find).
-- **[Settings](../docs/theme.md).** **Ctrl+,** opens local appearance preferences. New windows read `gladterm/ui.json` under an absolute `XDG_CONFIG_HOME` or `~/.config`. Partial files work. Launch from a shell to diagnose invalid settings. Terminal sizes range from 10 to 32 px, Chat from 12 to 24 px and wheel steps from 1 to 20 lines in normal history. Zooming the grid can change the PTY dimensions. Alternate-screen keys and application mouse reporting retain their own behavior.
-
-```json
-{"font_family": "DejaVu Sans Mono", "font_size": 15, "chat_size": 16, "wheel_lines": 3}
-```
+- **[Settings](../docs/theme.md).** Press **Ctrl+,** and use **Ctrl+Tab** to switch between **Appearance** and [Fonts & layout](../docs/images/native-fonts.png). Set colors, language and scroll speed on the first page. Set font families, sizes and Chat width on the second. New windows load [ui.json](../docs/theme.md#edit-the-file-by-hand). Launch from a shell to diagnose invalid settings.
 
 ### Reader plugins and agent sessions
 
@@ -75,7 +71,7 @@ The [Reader](../docs/images/native-rich-reader.png) gives links, forms and cards
 
 - **Select a plugin.** Open **Ctrl+Shift+P**. Use **Install / update…** to select a trusted local Lua or JSON file, or copy its absolute path and choose **Paste path**. Confirm and **Apply**. Stack JSON rules or choose **Disable** to return F6 to the application. The [plugin reference](../docs/worker.md) also covers trusted compiled programs. Only an explicit `.py` choice runs Python. Installed builds look for `ui/worker.py` in the application directory, checkout builds under the compile-time source path.
 - **Match a foreground process.** Default [automatic matching](../docs/worker.md#select-an-adapter-by-foreground-program) needs a compatible host and client. With Codex in a regular shell, press F6 for a [local draft](../docs/agents.md#handing-a-draft-to-the-original-app). Press F5 after changing programs to match again. Select **Rust Lens** to pin the generic Reader. A screen match alone cannot tell you whether it is safe to paste. Check the real prompt first.
-- **Launch with events.** Use **Ctrl+Shift+A** for [Claude Code](../docs/agents.md#launching-claude-code-in-one-step) or **Ctrl+Shift+D** for [Codex](../docs/agents.md#launching-codex-in-one-step) in a local tab. Equivalently, use `./gladterm claude` or `./gladterm codex` with optional `--cd`. The [managed adapters](../docs/extensions/chat.md#managed-claude-code-and-codex) can enter Chat on a recognized empty prompt. Messages, composer and original status line have separate layouts. **Enter** sends when enabled, **Shift+Enter** inserts a newline. See [Lua hooks](../docs/worker.md#add-lua-hooks-to-built-in-chat). Replies can remain in plaintext until session removal. Direct send requires matching service and launcher versions and a supported prompt.
+- **Launch with events.** Use **Ctrl+Shift+A** for [Claude Code](../docs/agents.md#launching-claude-code-in-one-step) or **Ctrl+Shift+D** for [Codex](../docs/agents.md#launching-codex-in-one-step) in a local tab. Equivalently, use `./gladterm claude` or `./gladterm codex` with optional `--cd`. The [managed adapters](../docs/extensions/chat.md#managed-claude-code-and-codex) can enter Chat on a recognized empty prompt. The composer grows as you type, then scrolls within the space available in the pane. **Enter** sends when enabled, **Shift+Enter** inserts a newline. See [Lua hooks](../docs/worker.md#add-lua-hooks-to-built-in-chat). Replies can remain in plaintext until session removal. Direct send requires matching service and launcher versions and a supported prompt.
 - **ACP.** `./gladterm run opencode --acp` opens [bidirectional ACP Chat](../docs/agents.md#two-way-acp). F6 shows diagnostics. The **Adapter** panel identifies the event source, input method and conditions for sending.
 - **Launch adapters.** Install a trusted example with `./gladterm plugin install plugins/status.adapter.lua` and run `./gladterm run status`. F6 shows Bash prompts and exit status. **Ctrl+Shift+E** opens a three-line draft. [Alt+1 through Alt+3](../docs/images/native-actions.png) insert local templates. An empty Bash prompt can offer reviewed paste on the grid. After reattachment, F6 uses the installed adapter of the same name. See the [launch adapter](../docs/worker.md#write-a-launch-adapter) and [input declarations](../docs/worker.md#input-templates-and-review-on-the-original-screen).
 - **[History and completion](../docs/worker.md#draft-history-and-completion).** In an editable Reader, save with **Ctrl+S** and search with **Ctrl+R**. **Esc** cancels. **Copy draft** and successful reviewed paste also add entries. Keep up to 32 drafts per tab until detach or close. After three characters a prefix match can appear. **Tab** accepts a suggestion. Ordinary Reader **Enter** still adds a line. Launch adapters can declare slash commands.
@@ -127,13 +123,15 @@ Use `./gladterm list --details` interactively or `./gladterm list --json` for sc
 
 ## Tabs and sessions
 
-Follow [tab navigation and reattachment](../docs/guide/workspace.md#reattach-and-restore) for normal use. New tabs run the default shell on the same host and apply [global startup](../docs/startup.md) once. A sibling starts in automatic mode without inheriting `--plugin`, `--events`, `--observe` or rules. Rename a whole split group by right-click or **Ctrl+Shift+R**. Clear its name to revert to the automatic title. Search with **Ctrl+Shift+G**.
+Follow [tab navigation and reattachment](../docs/guide/workspace.md#reattach-and-restore) for normal use. New tabs run the default shell on the same host and apply [global startup](../docs/startup.md) once. A sibling starts in automatic mode without inheriting `--plugin`, `--events`, `--observe` or rules. Use **Rename tab** in the [right-click menu](../docs/images/native-tab-menu.png) or press **Ctrl+Shift+R** to name a split group. Clear its name to revert to the automatic title. Search with **Ctrl+Shift+G**.
 
 Switching away stops polling and destroys the hidden tab's Reader plugin. The service keeps parsing. The tab keeps control, its last frame and local draft. On return the previous frame may briefly appear while the plugin reinitializes. If an application requests focus reporting, Reader tabs also report focus changes. Draft edits stay local and watchers send no such reports.
 
 **Ctrl+Shift+O** opens [Sessions](../docs/images/native-sessions.png) and pauses current input and Reader work. Select with **↑**, **↓**, **Home** or **End**, then **Enter**, or click the row. **Switch** finds an open pane, **Attach** reconnects without rerunning startup, **View** opens a final screen and **Watch** joins read-only. Press **W** on an unopened row to watch deliberately. **F5** refreshes. The host checks ownership again when a client claims control. See [control handoff](../docs/remote.md#hand-off-control-between-machines).
 
-**Ctrl+Shift+W** or the active tab's **×** detaches the focused pane. The window's **×** detaches all panes. When prompted to [discard drafts](../docs/images/native-close.png), **Esc** or **Keep editing** preserves them. Only explicit confirmation discards them. A crash or forced close loses unsaved drafts. `./gladterm attach ID` opens a new window for a running service. `./gladterm close ID` removes the session and can terminate its program. On glibc Linux, after the last removal and three idle seconds the service attempts to [release unused memory](../bench/soak.md#mvp-memory-use-after-closing-all-sessions). After a failed attach, use `./gladterm list` to check for a newly detached session.
+Press **Ctrl+Shift+W** to detach the focused pane, or click **×** in a split pane’s footer. Middle-clicking a tab or clicking its **×** detaches the entire group. The window’s **×** detaches all panes. When prompted to [discard drafts](../docs/images/native-close.png), **Esc** or **Keep editing** preserves them. A crash or forced close loses unsaved drafts. `./gladterm attach ID` opens a new window for a running service.
+
+In Sessions, [End or Remove](../docs/guide/workspace.md#end-a-session) deletes the session and its history, as does `./gladterm close ID`. Ending a live session stops the program. On glibc Linux, after the last removal and three idle seconds the service attempts to [release unused memory](../bench/soak.md#mvp-memory-use-after-closing-all-sessions). After a failed attach, use `./gladterm list` to check for a newly detached session.
 
 ### Slow connections and input methods
 
@@ -206,11 +204,13 @@ research/ime/native.sh --on-the-spot split
 research/ime/native.sh --on-the-spot history
 native-ui/tests/run.sh native-ui/tests/crash.py
 native-ui/tests/run.sh native-ui/tests/tabs.py
+native-ui/tests/run.sh native-ui/tests/tab_close.py
 # Install Yazi for the dock test and Git for the built-in views.
 native-ui/tests/run.sh native-ui/tests/panes.py
 native-ui/tests/run.sh native-ui/tests/builtin_views.py
 native-ui/tests/run.sh native-ui/tests/dock_plugin.py
 native-ui/tests/run.sh native-ui/tests/sessions.py
+native-ui/tests/run.sh native-ui/tests/session_end.py
 native-ui/tests/run.sh native-ui/tests/launcher.py
 native-ui/tests/run.sh native-ui/tests/install.py
 native-ui/tests/run.sh native-ui/tests/preferences.py

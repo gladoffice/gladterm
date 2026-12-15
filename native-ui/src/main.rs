@@ -6,6 +6,7 @@ mod dock_plugin;
 mod feed;
 mod grid;
 mod i18n;
+mod icons;
 use i18n::{msg, tr};
 #[path = "../../shared/overview.rs"]
 mod overview;
@@ -971,7 +972,8 @@ impl Client {
 
 impl Render for Client {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = *theme::Theme::get(cx);
+        let prefs = cx.global::<theme::Preferences>();
+        let theme = prefs.theme;
         let root = div()
             .track_focus(&self.focus)
             .capture_key_down(cx.listener(Self::key))
@@ -981,8 +983,8 @@ impl Render for Client {
             .overflow_hidden()
             .bg(rgb(theme.background.0))
             .text_color(rgb(0xd9e2ef))
-            .font_family(crate::UI_FONT)
-            .text_size(px(15.))
+            .font_family(prefs.ui_family.clone())
+            .text_size(px(f32::from(prefs.ui_size)))
             .line_height(px(22.));
         let root = if self.in_chat() {
             root.child(self.render_chat(cx))
@@ -996,6 +998,8 @@ impl Render for Client {
         } else {
             root.child(self.grid(cx))
         };
+        let prefs = cx.global::<theme::Preferences>();
+        let status_size = f32::from(prefs.status_size);
         let width = self.area.unwrap().w;
         let compact = width < 560.;
         let meter = {
@@ -1047,7 +1051,9 @@ impl Render for Client {
                 .border_t_1()
                 .border_color(rgb(0x273546))
                 .bg(rgb(theme.status.0))
-                .text_size(px(13.))
+                .font_family(prefs.status_family.clone())
+                .text_size(px(status_size))
+                .line_height(px(status_size + 5.))
                 .text_color(rgb(theme.status.ink(0x9eb3ce)))
                 .when(self.handoff.is_none(), |s| {
                     s.child(
@@ -1077,9 +1083,18 @@ impl Render for Client {
                         .when(self.handoff.is_some(), |s| s.text_color(rgb(0xffd69a)))
                         .child(tr(notice).to_owned()),
                 )
-                .when(self.handoff.is_none() && width >= 225., |s| {
-                    s.child(div().flex_none().text_size(px(12.)).child(meter))
-                }),
+                .when(
+                    self.handoff.is_none() && width >= 225. * status_size / 13.,
+                    |s| {
+                        s.child(
+                            div()
+                                .flex_none()
+                                .text_size(px(status_size - 1.))
+                                .child(meter),
+                        )
+                    },
+                )
+                .when_some(self.pane_close(cx), |s, close| s.child(close)),
         )
     }
 }

@@ -32,4 +32,14 @@ cat > "$icons/Contents.json" <<'EOF'
 }
 EOF
 rsvg-convert -b '#0C1320' -w 1024 -h 1024 -o "$icons/GladTerm.png" ../../assets/gladterm.svg
+mark="$out/Assets.xcassets/GladTermMark.imageset"
+mkdir -p "$mark"
+cp ../../assets/gladterm.svg "$mark/GladTerm.svg"
+cat > "$mark/Contents.json" <<'EOF'
+{
+  "images":[{"filename":"GladTerm.svg","idiom":"universal"}],
+  "info":{"author":"xcode","version":1},
+  "properties":{"preserves-vector-representation":true}
+}
+EOF
 xcodegen generate

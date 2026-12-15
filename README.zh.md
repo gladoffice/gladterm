@@ -34,14 +34,16 @@ cargo build --release --locked
 |---|---|
 | Ctrl+Shift+X | 打开[命令面板](docs/images/native-commands.png)，按名称、[操作ID](docs/actions.md)或快捷键搜索。 |
 | Ctrl+Alt+K / Ctrl+Alt+H | 编辑快捷键或打开帮助。 |
-| Ctrl+, | 打开[设置](docs/theme.md)，预览配色、选择等宽字体、分别调整终端和Chat字号，设置滚轮行数。 |
-| Ctrl+Shift+T / Ctrl+Shift+W | 新建标签（＋）或分离当前窗格（×）。若提示会丢失草稿，按**Esc**返回并保留草稿。 |
+| Ctrl+, | 打开[设置](docs/theme.md)，按**Ctrl+Tab**在**外观**和[字体与布局](docs/images/native-fonts.png)之间切换。 |
+| Ctrl+Shift+T / Ctrl+Shift+W | 新建标签（＋）或分离当前窗格。分屏时，点窗格底部的**×**可单独分离该窗格。 |
 | Ctrl+Tab / Ctrl+PageUp / Ctrl+PageDown | 循环切换标签，或切到上一个、下一个标签。用**Ctrl+Alt+1**至**Ctrl+Alt+9**按位置直达。 |
-| Ctrl+Shift+R / Ctrl+Shift+G | 重命名当前标签或[搜索本窗口标签](docs/images/native-tab-search.png)。右键点击标签也能改名。 |
+| Ctrl+Shift+R / Ctrl+Shift+G | 重命名当前标签或[搜索本窗口标签](docs/images/native-tab-search.png)。点＋旁的放大镜也能搜索标签。 |
 | Ctrl+Shift+L | 打开[布局菜单](native-ui/README.md#splits-and-docks)。按**R**或**B**[向右或向下分屏](docs/images/native-panes.png)，**Y**停靠[Yazi](docs/images/native-yazi-dock.png)，**F**浏览[目录和源码](docs/images/native-builtin-code.png)，**X**打开[十六进制预览](docs/images/native-builtin-hex.png)，**H**和**D**查看[Git历史和差异](docs/images/native-builtin-diff.png)。 |
 | Ctrl+Shift+M | 打开[工作区、Agent看板和通知](native-ui/README.md#workspaces-and-notifications)。按启动目录或工作区名查找会话，点组旁的＋新建Shell。 |
 | Ctrl+Shift+O / Ctrl+Shift+H | 打开[会话列表](docs/images/native-sessions.png)或管理[SSH主机](docs/remote.md)。同一个窗口里可以同时使用本机和远程标签。 |
 | Ctrl+Shift+F | [查找最近输出](docs/images/native-find.png)。按↑或↓选择，用**Ctrl+Shift+C**复制整行，按**Enter**跳转。 |
+
+用鼠标中键点击标签，或点标签上的**×**，可分离其中的所有窗格。右键打开[标签菜单](docs/images/native-tab-menu.png)，可重命名标签、拆分当前窗格或关闭其他标签。会话仍在后台运行。若提示会丢失草稿，按**Esc**保留草稿。
 
 [界面语言](docs/languages.md)可跟随系统，也可在设置中选择英语、法语、简体中文或繁体中文（台湾）。台湾繁体版由OpenCC从简体中文自动转换而来。
 
@@ -92,6 +94,7 @@ cargo build --release --locked
 
 这两个启动器都会接入本机会话事件，Claude Code使用会话专属的观察钩子。识别到空提示框后自动进入Chat。可发送时按**Enter**发送，**Shift+Enter**换行，**F6**回原版CLI操作命令、审批或查看完整状态。重新接回这类Codex会话时，GladTerm会自动绑定事件流。**回复可能以明文暂存在本机磁盘上，直到会话被移除**。两个适配器都支持[发送前和显示前的Lua钩子](docs/worker.md#add-lua-hooks-to-built-in-chat)。
 
+- Chat输入框会随内容自动增高，长草稿可在输入框内滚动查看。在**字体与布局**中可分别调整消息和输入框的字号，也可选择**全宽**。
 - **发送暂停时**　打开[Adapter面板](docs/images/native-chat-adapter.png)，查看事件来源、前台程序、发送方式、钩子状态和暂停原因。点**Copy details**只复制面板信息。
 - **复制回复**　[任务列表与表格](docs/images/native-chat-markdown.png)显示勾选状态、列对齐、强调和行内代码。拖选表格后复制得到以制表符分隔的文字，可粘贴到电子表格。点**Copy**复制完整Markdown，点**Copy code**只复制代码。超过8列或含链接、图片、HTML的表格保留文本布局。
 - Codex、Claude Code和ACP事件可以显示[工具卡片](docs/agents.md#tool-call-cards)。按**Ctrl+Shift+E**打开草稿，点[Follow up…](docs/agents.md#asking-a-follow-up-about-a-tool-call)追加问题。Lua和Rust插件可用同一组件显示[任务进度](docs/worker.md#task-cards)，[Bash适配器](docs/worker.md#write-a-launch-adapter)演示了如何自定义问题。
@@ -159,6 +162,8 @@ print("Starting " .. argv[1])
 ```
 
 **交接控制权**　在另一个终端运行`./gladterm attach 1 --watch`只读观察。原窗口按**Ctrl+Shift+O**，点**Release**，再到观察窗口点**Take control**。只有一条连接可以输入、调整尺寸或滚动。关闭控制窗口会释放控制权，列表显示`controlled`或`detached`。[本地和SSH交接](docs/remote.md#hand-off-control-between-machines)使用同一个后台。另见[手机管理已有终端](mobile/README.md)。
+
+要[结束会话](docs/guide/workspace.md#end-a-session)，打开会话列表，点**结束**停止正在运行的程序，或点**移除**删除已结束的会话。**两种操作都会删除该会话的终端历史记录，所有人都将无法查看**。按**Y**确认或按**Esc**取消。
 
 **连接出错时**　若服务忙，先用**Ctrl+Shift+W**分离暂时不用的窗格再试。若`open`已发出请求却没收到回复，先用`gladterm list`查看会话是否已创建，避免重复执行。查询时带上同样的`--socket`参数。指定套接字时必须使用对应的服务或隧道，不会自动启动或改用本机后台。`attach`、`list`、`close`和插件管理命令也不会启动服务。
 
@@ -250,4 +255,4 @@ export PATH="$tools/usr/bin:$PATH"
 
 </details>
 
-本仓库尚未选定发行许可证。
+本仓库尚未选定发行许可证。第三方图标的来源和权利归属见[图标署名](CREDITS.md)。

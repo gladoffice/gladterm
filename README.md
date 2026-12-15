@@ -34,14 +34,16 @@ Click the logo for the [app menu](docs/images/native-app-menu.png). Drag the emp
 |---|---|
 | Ctrl+Shift+X | Search the [command palette](docs/images/native-commands.png) by name, [action ID](docs/actions.md) or shortcut. |
 | Ctrl+Alt+K / Ctrl+Alt+H | Edit shortcuts or open Help. |
-| Ctrl+, | Open [Settings](docs/theme.md) to preview colors, select a monospace font, set terminal and Chat sizes separately and adjust scrolling. |
-| Ctrl+Shift+T / Ctrl+Shift+W | Open a tab (**+**) or detach the active pane (**×**). If a draft is at risk, **Esc** returns to it. |
+| Ctrl+, | Open [Settings](docs/theme.md). Use **Ctrl+Tab** to switch between **Appearance** and [Fonts & layout](docs/images/native-fonts.png). |
+| Ctrl+Shift+T / Ctrl+Shift+W | Open a tab (**+**) or detach the focused pane. In a split, click **×** in a pane’s footer to detach just that pane. |
 | Ctrl+Tab / Ctrl+PageUp / Ctrl+PageDown | Cycle tabs or switch to the previous or next tab. **Ctrl+Alt+1** through **Ctrl+Alt+9** jump by position. |
-| Ctrl+Shift+R / Ctrl+Shift+G | Rename the tab or [search this window](docs/images/native-tab-search.png). You can also right-click a tab to rename it. |
+| Ctrl+Shift+R / Ctrl+Shift+G | Rename the tab or [search this window](docs/images/native-tab-search.png). The magnifying glass beside **+** also searches tabs. |
 | Ctrl+Shift+L | Open [Layout](native-ui/README.md#splits-and-docks). **R** and **B** [split right or below](docs/images/native-panes.png). **Y** docks [Yazi](docs/images/native-yazi-dock.png). **F** opens [Files](docs/images/native-builtin-code.png), **X** opens [Hex](docs/images/native-builtin-hex.png), **H** and **D** show [Git history and diffs](docs/images/native-builtin-diff.png). |
 | Ctrl+Shift+M | Open [Workspaces, the agent board and Inbox](native-ui/README.md#workspaces-and-notifications). Find sessions by launch directory or workspace and click **+** beside a group for a new shell. |
 | Ctrl+Shift+O / Ctrl+Shift+H | Open [Sessions](docs/images/native-sessions.png) or manage [SSH hosts](docs/remote.md). Local and remote tabs can share a window. |
 | Ctrl+Shift+F | [Find recent output](docs/images/native-find.png). Select with **↑** or **↓**, copy the line with **Ctrl+Shift+C** or jump with **Enter**. |
+
+Middle-click a tab or click its **×** to detach every pane in it. Right-click for the [tab menu](docs/images/native-tab-menu.png) to rename a tab, split the active pane or close other tabs. Sessions keep running. If prompted to discard drafts, press **Esc** to keep them.
 
 In Settings, follow the [system language](docs/languages.md) or choose English, French, Simplified Chinese or Traditional Chinese (Taiwan). OpenCC automatically converts the Simplified Chinese translation to Traditional Chinese for Taiwan.
 
@@ -92,6 +94,7 @@ Install and sign in to the original CLI first. Use the local window's menu or a 
 
 These launchers connect to local session events. Claude Code uses per-session hooks. Chat opens when GladTerm recognizes an empty prompt. **Enter** sends when enabled, **Shift+Enter** adds a line and **F6** returns to the original CLI for commands, approvals and full status. Reattaching to a managed Codex session reconnects its event stream. **Replies can remain on disk in plaintext until session removal.** Both adapters accept [Lua hooks before sending and displaying messages](docs/worker.md#add-lua-hooks-to-built-in-chat).
 
+- The Chat composer grows as you type and scrolls inside the pane for longer drafts. In **Fonts & layout**, set message and input sizes independently or choose **Full width**.
 - **Sending paused?** The [Adapter panel](docs/images/native-chat-adapter.png) shows the event source, foreground app, send method, hook status and reason. **Copy details** copies just the panel information.
 - [Task lists and tables](docs/images/native-chat-markdown.png) show checkboxes, alignment, emphasis and inline code. Copy a table selection as tab-separated text for a spreadsheet. Choose **Copy** for the full Markdown or **Copy code** for just the code. Tables wider than eight columns or containing links, images or HTML keep their text layout.
 - Codex, Claude Code and ACP events can produce [tool cards](docs/agents.md#tool-call-cards). Press **Ctrl+Shift+E** and choose [Follow up…](docs/agents.md#asking-a-follow-up-about-a-tool-call) to add a question to the draft. Lua and Rust plugins share these [task cards](docs/worker.md#task-cards). The [Bash adapter](docs/worker.md#write-a-launch-adapter) shows how to customize questions.
@@ -159,6 +162,8 @@ Run `./gladterm` for the picker. Choosing **New shell** creates a session. Selec
 ```
 
 Run `./gladterm attach 1 --watch` in another terminal for a read-only view. In the original window, press **Ctrl+Shift+O** and choose **Release**. In the watcher, choose **Take control**. Only one connection can type, resize or scroll. Closing the controlling window releases control. The list shows `controlled` or `detached`. [Local and SSH handoff](docs/remote.md#hand-off-control-between-machines) use the same service. See also [mobile access](mobile/README.md).
+
+To [end a session](docs/guide/workspace.md#end-a-session), open **Sessions** and choose **End** for a running program or **Remove** for a finished one. **Both delete terminal history for everyone.** Press **Y** to confirm or **Esc** to cancel.
 
 If the service is busy, detach an unused pane with **Ctrl+Shift+W** and retry. If `open` lost its reply, check `gladterm list` before launching again. Keep the same `--socket` option for that check. An explicit socket requires the selected service or tunnel. It disables local auto-start and fallback. The `attach`, `list`, `close` and plugin commands also leave a stopped service alone.
 
@@ -250,4 +255,4 @@ export PATH="$tools/usr/bin:$PATH"
 
 </details>
 
-The project has no distribution license yet.
+The project has no distribution license yet. See [product artwork credits](CREDITS.md) for the third-party icons.

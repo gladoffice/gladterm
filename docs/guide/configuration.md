@@ -6,52 +6,30 @@ Configuration lives in `~/.config/gladterm/`. An absolute `XDG_CONFIG_HOME` chan
 
 ## Language
 
-Choose a [language](../languages.md) in Settings and save with **Ctrl+S**. The language changes in the current window without restarting the shell.
+In **Settings** under **Appearance**, choose a [language](../languages.md) and save with **Ctrl+S**. The language changes in the current window without restarting the shell.
 
 ## Appearance and scrolling
 
-Open [Settings](../images/native-settings.png) with **Ctrl+,** or the GladTerm menu. You can also reach it from the startup session picker.
+Press **Ctrl+,** or choose **Settings** from the app menu or startup session list. **Ctrl+Tab** switches between the two pages.
 
-1. Choose **Sky**, **Orchid** or **Ember**. Selecting a preset replaces all custom colors, including the 16 ANSI swatches. Click a swatch and enter a six-digit color such as `#38bdf8`. The sample updates as you type.
-2. In **Monospace font**, type part of a family name and select an installed font. Terminal text and Chat code blocks share the family. Set **Terminal px** (10–32), **Chat px** (12–24) and **Wheel lines** (1–20 per wheel step in normal history).
-3. **Tab** cycles between inputs. **Reset** previews all defaults. **Save**, **Ctrl+S** or **Enter** applies the changes. **Esc** or **Cancel** discards the preview.
+- In [Appearance](../images/native-settings.png), choose a **Colour scheme** first. A preset replaces all custom colors. Choose a **Colour target**, including any of the 16 ANSI colors, and enter a value such as `#38bdf8`. Adjust **Wheel lines** for terminal history.
+- In [Fonts & layout](../images/native-fonts.png), select a role and type part of an installed font name. Use a fixed-width family for **Terminal**. Adjust sizes separately for the terminal, interface, Chat messages, composer and status line. Use **Full width** for wider conversations.
 
-Saved changes affect the current window and new windows. Other open windows keep their settings. Changing the terminal font family or size resets text zoom in every pane and can resize the active terminal. Chat size and color changes leave grid font sizes alone.
+**Reset** previews all defaults. **Save** or **Ctrl+S** applies both pages to the current window and new windows. **Cancel** discards the preview. Changing the terminal family or size resets grid zoom across this window.
 
 ### Edit ui.json
 
-You can set only the fields you need. This is the complete default `ui.json`. Use an array of exactly 16 entries in ANSI index order if you specify `ansi`.
+For larger draft text and full-width Chat, set these fields in `ui.json` and open a new window.
 
 ```json
 {
-  "font_family": "DejaVu Sans Mono",
-  "font_size": 15,
   "chat_size": 16,
-  "wheel_lines": 3,
-  "theme": {
-    "accent": "#38bdf8",
-    "toolbar": "#1b2839",
-    "tab": "#223146",
-    "status": "#151f2c",
-    "foreground": "#d9e2ef",
-    "background": "#10151e",
-    "chat": "#111823",
-    "message": "#213149",
-    "composer": "#182333",
-    "input": "#10151e",
-    "ansi": [
-      "#1e2634", "#f77d87", "#68d5a5", "#f2c57c",
-      "#82aaff", "#ca9bf8", "#68d4de", "#d9e2ef",
-      "#7d8ba1", "#ff929f", "#99e2b4", "#ffdb9c",
-      "#99befd", "#e2befd", "#90eeed", "#ffffff"
-    ]
-  }
+  "composer_size": 18,
+  "full_width": true
 }
 ```
 
-`tab` colors inactive tabs. The active tab follows the terminal or Chat background. `message` is the user's prompt background. `composer` surrounds the `input` box. Open a new window to load manual edits. Saving from Settings writes all fields, so a later save from another window can overwrite earlier edits.
-
-The default backend identifies default colors and ANSI 0–15 for local recoloring. Explicit RGB, indices 16–255 and program-defined palette overrides retain their colors. Terminal queries see host defaults. Some syntax colors, warnings and plugin elements have their own palette. Older services and the experimental Ghostty backend may lack the information needed for local recoloring.
+Omitted fields use their defaults. See the [complete settings file](../theme.md#edit-the-file-by-hand) for the font families, sizes and color palette.
 
 ## Keyboard shortcuts
 

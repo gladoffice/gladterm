@@ -88,9 +88,10 @@ impl Client {
                 div()
                     .flex()
                     .items_center()
-                    .justify_between()
+                    .gap_2()
                     .child(
                         div()
+                            .flex_1()
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(tr("Chat adapter")),
                     )
@@ -109,7 +110,11 @@ impl Client {
                                 cx,
                             );
                         })),
-                    ),
+                    )
+                    .child(action("×").on_click(cx.listener(|client, _, _, cx| {
+                        client.chat.as_mut().unwrap().details_open = false;
+                        cx.notify();
+                    }))),
             );
         for (key, value) in info {
             panel = panel.child(

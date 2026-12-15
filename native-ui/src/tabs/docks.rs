@@ -217,14 +217,7 @@ impl Menu {
                 .items_center()
                 .justify_between()
                 .child(div().text_size(px(20.)).child(tr("Layout & views")))
-                .child(
-                    div()
-                        .id("back")
-                        .cursor_pointer()
-                        .text_color(rgb(0x9eb3ce))
-                        .child(tr("Esc   Back"))
-                        .on_click(cx.listener(|t, _, w, cx| t.show(w, cx))),
-                ),
+                .child(Tabs::panel_close(cx)),
         )
         .child(rows)
         .child(

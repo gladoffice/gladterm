@@ -11,12 +11,13 @@ A **session** is a program and its terminal on a host. A **pane** shows one sess
 | New shell on the current host | **Ctrl+Shift+T** or **+** |
 | Next or previous tab | **Ctrl+Tab** / **Ctrl+Shift+Tab** or **Ctrl+PageDown** / **Ctrl+PageUp** |
 | Go to a tab by position | **Ctrl+Alt+1** through **Ctrl+Alt+9** |
-| [Search tabs](../images/native-tab-search.png) by label, session number or SSH destination | **Ctrl+Shift+G**, then **↑** or **↓** and **Enter** |
-| Rename a tab and its split group | **Ctrl+Shift+R** or right-click the tab. Clear the name to restore the default. |
+| [Search tabs](../images/native-tab-search.png) by label, session number or SSH destination | **Ctrl+Shift+G** or the magnifying glass beside **+**, then **↑** or **↓** and **Enter** |
+| Rename a tab and its split group | **Ctrl+Shift+R** or right-click the tab and choose **Rename tab**. Clear the name to restore the default. |
 | Split the pane to the right or below | **Ctrl+Shift+Right** / **Ctrl+Shift+Down** |
 | Move focus | **Ctrl+Alt+arrow** for direction or **Ctrl+Shift+Space** to cycle, including visible Yazi |
 | Expand a pane temporarily | **Ctrl+Shift+Z**. Repeat or switch to another pane or tab to restore proportions. |
-| Detach the focused pane | **Ctrl+Shift+W** or the active tab's **×** |
+| Detach one pane | **Ctrl+Shift+W** for the focused pane, or click **×** in a split pane’s footer |
+| Detach every pane in a tab | Middle-click the tab or click **×** on the tab |
 
 Each split starts a new shell. New tabs and splits inherit the host's recorded launch directory and workspace when available. Running `cd` later in the shell does not change those defaults. A new tab starts in Terminal with automatic plugin selection. Hidden tabs keep their sessions and drafts. Reader plugins can restart when you return.
 
@@ -25,6 +26,12 @@ Click a pane to focus it, or use the keyboard to avoid sending a click to a TUI.
 - **Balance splits** halves every divider. **Rotate panes** moves terminals around the existing layout. **Move pane to new tab** takes the selected session out of a split without restarting it.
 - **Widen pane**, **Narrow pane**, **Increase pane height** and **Reduce pane height** move the nearest matching divider in five percentage point steps.
 - **Last active tab** switches back. **Move tab left** and **Move tab right** reorder the tab strip.
+
+## Close panes and tabs
+
+Right-click a tab for the [tab menu](../images/native-tab-menu.png). Use **Close tab**, **Close other tabs** or **Close tabs to the right**. The menu uses the tab you clicked, even if another tab is active. The active tab also offers split commands when connected.
+
+Closing panes or tabs leaves their sessions running. GladTerm asks for confirmation if you close several tabs at once or would lose a local draft. Press **Esc** to cancel. To return to a detached session, open [Sessions](#reattach-and-restore).
 
 ## Docks and project tools
 
@@ -72,6 +79,14 @@ Open [Sessions](../images/native-sessions.png) with **Ctrl+Shift+O**, or run `gl
 | View | Inspect the final screen of an exited program |
 
 One client controls a session. Others can watch. To [hand off control](../images/native-release.png), choose **Release** in Sessions on the controlling client, then **Take control** on the other. From a shell, `gladterm attach ID --watch` starts read-only. Replace `ID` with a number from `gladterm list` on that same service.
+
+### End a session
+
+In Sessions, choose **End** to stop a running program or **Remove** to delete a finished session. You can also highlight a row with the arrow keys and press **Delete**. These actions are available for sessions you control and detached sessions. If you are watching, take control first.
+
+**Both actions delete terminal history for everyone and discard any local draft in that pane.** Check the host and PTY number, then press **Y** to confirm or **Esc** to return to the list.
+
+### Restore a window
 
 **To save a layout**, close the whole window normally with at least two sessions from the service it started on. Closing one pane at a time skips this step. If asked to discard local drafts, **Esc** or **Keep editing** cancels the close so you can copy them out. Drafts and their history live in window memory.
 

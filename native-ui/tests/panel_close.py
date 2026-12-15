@@ -1,0 +1,84 @@
+"""Dismiss GPUI panels with the pointer and continue typing in the same shell."""
+
+import os
+from pathlib import Path
+
+from crash import serve, shell, window
+from flow import click, count, screen, wait, x
+from workspace import send, title
+
+from tests.test_daemon import visible
+
+
+def corner():
+    # Panels have different widths and heights. Locate their outside border.
+    image = screen()
+    border = (42, 60, 80)
+    top = next((y for y in range(52, 420) if image.getpixel((470, y)) == border), None)
+    if top:
+        right = next(
+            (x for x in range(918, 630, -1) if image.getpixel((x, 430)) == border), None
+        )
+        if right:
+            return right - 34, top + 36
+
+
+def exercise(api, wid):
+    def close(name, destination="Session 1"):
+        title(wid, name)
+        x_pos, y_pos = wait(name + " panel", corner)
+        click(x_pos, y_pos)
+        title(wid, destination)
+
+    title(wid, "Session 1")
+    send("n=14")
+    for action, name in [
+        ("ctrl+shift+l", "Layout"),
+        ("ctrl+shift+h", "Hosts"),
+        ("ctrl+shift+p", "Plugins"),
+        ("ctrl+shift+r", "Rename tab"),
+        ("ctrl+shift+f", "Find"),
+        ("ctrl+shift+x", "Command palette"),
+        ("ctrl+alt+k", "Keyboard shortcuts"),
+        ("ctrl+alt+h", "Help"),
+        ("ctrl+comma", "Settings"),
+        ("ctrl+shift+o", "Sessions"),
+    ]:
+        x("key", action)
+        if name == "Settings":
+            wait("preview loaded", corner)
+            x("key", "Tab")
+            x("type", "#eeaabb")
+        if name == "Sessions":
+            wait("session list", corner)
+            x("key", "Delete")
+            wait(
+                "confirmation", lambda: count((67, 39, 51), (510, 420, 720, 575)) > 1300
+            )
+            close("End session", "Sessions")
+            wait(
+                "cancel returned to list",
+                lambda: count((67, 39, 51), (510, 420, 720, 575)) < 1300,
+            )
+        close(name)
+        print(name, flush=True)
+        wait("active grid", lambda: count((56, 189, 248), (610, 8, 710, 44)) > 1200)
+    assert not (Path.home() / ".config/gladterm/ui.json").exists()
+    send("echo $((n*3))")
+    wait(
+        "focus in the original Bash",
+        lambda: "\n42\n" in visible(api.call("poll", id=1, after=0, wait=0)),
+    )
+
+
+if __name__ == "__main__":
+    if os.getenv("GLADTERM_NATIVE_TEST") != "1":
+        raise SystemExit("Run via native-ui/tests/run.sh")
+    with serve() as (_, api):
+        shell(api)
+        with window(1) as wid:
+            try:
+                exercise(api, wid)
+            except Exception:
+                screen().save("native-ui/target/failed-panel-close.png")
+                raise

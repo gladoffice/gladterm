@@ -6,7 +6,7 @@ The **Terminal** view is the original character grid. Use it for shells, full-sc
 
 ## Find a command
 
-Click the GladTerm icon at top left for the [application menu](../images/native-app-menu.png). Use the arrow keys and **Enter**, or **Esc** to dismiss. Drag the empty part of the title bar to move the window. Double-click that area to toggle maximization. The buttons at the right minimize, toggle full screen and close.
+Click the GladTerm icon at top left for the [application menu](../images/native-app-menu.png). Use the arrow keys and **Enter**, or **Esc** to dismiss. Drag the empty part of the title bar to move the window. Double-click that area to toggle maximization. The buttons at the right minimize, toggle full screen and close the window. To dismiss a panel, click **×** in the panel’s upper-right corner.
 
 - **Ctrl+Shift+X** opens the command palette. Search by title, action ID or displayed shortcut. Try `pane.balance` in a split tab, select the row and press **Enter**.
 - **Ctrl+Alt+K** opens the [shortcut editor](configuration.md#keyboard-shortcuts).
@@ -51,6 +51,7 @@ In a checkout, run `cat tests/guide.txt` or `git diff`. Press **F6** to open [Re
 - In the event view, click **Draft** or press **Ctrl+Shift+E**. **Follow up…** adds a question about a task. In editable Reader drafts, **Ctrl+S** saves to local history, **Ctrl+R** searches it and **Tab** accepts a suggestion. The last 32 entries stay in that tab until detach or close. **Alt+1** through **Alt+3** run actions when the plugin defines them.
 - In a regular Reader draft, **Enter** inserts a newline. **Copy draft** puts text on the clipboard. Where offered, **Review paste** returns to the program for inspection. Check the prompt and choose **Paste once**, then decide whether to submit in the program.
 - On a local tab, **Ctrl+Shift+A** starts Claude Code and **Ctrl+Shift+D** starts Codex in a new tab. Install and sign in to the original CLI first. A supported empty prompt can open [Chat](../images/native-chat-claude.png) automatically. In a send-enabled Chat, **Enter** sends and **Shift+Enter** inserts a newline. Opening the CLI yourself in a shell may offer fewer events or only reviewed paste.
+- The Chat composer grows as lines wrap, then scrolls within the pane so the conversation stays visible. To change the input font or give long messages more room, open [Fonts & layout](../theme.md#fonts--layout).
 - Check **Adapter** for the source and send conditions. If sending pauses, save a copy of the draft, switch to Terminal with **F6** and inspect the actual prompt and any pending approval. Check whether a previous send arrived before retrying. In ACP sessions, F6 opens diagnostics.
 
 **Ctrl+Shift+P** opens [Plugins](../images/native-plugins.png). Choose **Match foreground app** for automatic matching or **Rust Lens** for generic reading. Use **Install / update…** for trusted local Lua or JSON files. Review changes, then select and **Apply**. **F5** reloads an active Reader. **Disable** hands F6 back to the program. Managed local agent replies can remain in plaintext until the session is removed.

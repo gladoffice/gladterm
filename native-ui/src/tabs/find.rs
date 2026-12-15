@@ -289,7 +289,8 @@ impl Find {
                         if let Some(Panel::Find(f)) = &mut tabs.panel {
                             f.copy(cx)
                         }
-                    }))),
+                    })))
+                    .child(Tabs::panel_close(cx)),
             )
             .child(self.input.clone())
             .child(

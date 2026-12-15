@@ -1,5 +1,6 @@
 //! One keyboard target, independent visible PTYs, and window-wide docks.
 mod board;
+mod close;
 mod commands;
 mod control;
 mod docks;
@@ -47,7 +48,16 @@ pub enum Action {
     Sessions,
     Hosts,
     Select(u64),
+    Close(Close),
     Detach,
+}
+
+#[derive(Clone, Copy)]
+pub enum Close {
+    Pane(u64),
+    Tab(usize),
+    Others(usize),
+    Right(usize),
 }
 
 impl EventEmitter<Action> for Client {}
@@ -310,39 +320,11 @@ impl Tabs {
             Action::Hosts => self.open_hosts(window, cx),
             Action::Plugins => self.pick_plugins(window, cx),
             Action::Select(id) => self.select(self.index(id), window, cx),
-            Action::Detach if source.read(cx).reader.has_draft(cx) => {
-                self.present(Panel::Detach, window, cx);
+            Action::Detach => {
+                self.request_close(Close::Pane(self.pages[self.current].0), window, cx)
             }
-            Action::Detach => self.detach(window, cx),
+            Action::Close(target) => self.request_close(target, window, cx),
         }
-    }
-
-    fn detach(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let id = self.pages[self.current].0;
-        self.pages[self.current]
-            .1
-            .update(cx, |p, cx| p.hide(window, cx));
-        self.pages.remove(self.current);
-        if self.pages.is_empty() {
-            return window.remove_window();
-        }
-        if self.docks.yazi == Some(id) {
-            self.docks.remove_yazi();
-        } else {
-            let mut ids = self.pages.iter().map(|p| p.0).collect();
-            let old = self.groups.remove(self.group);
-            if let Some(g) = old.retain(&mut ids) {
-                self.groups.insert(self.group, g);
-            }
-            if self.groups.is_empty() {
-                // Detaching the last normal pane promotes the live Yazi pane.
-                self.docks.remove_yazi();
-                self.groups.push(Group::new(self.pages[0].0));
-            }
-            self.group = self.group.min(self.groups.len() - 1);
-        }
-        self.current = self.index(self.groups[self.group].selected);
-        self.show(window, cx);
     }
 
     fn open(&mut self, resume: Option<(u64, Access)>, window: &mut Window, cx: &mut Context<Self>) {

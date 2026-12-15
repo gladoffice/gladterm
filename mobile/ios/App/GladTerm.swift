@@ -51,10 +51,8 @@ private struct Home: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     HStack(spacing: 12) {
-                        RoundedRectangle(cornerRadius: 10)
-                            .strokeBorder(Color.sky, lineWidth: 7)
-                            .frame(width: 42, height: 42)
-                            .overlay(Image(systemName: "chevron.down").font(.headline).foregroundColor(.red))
+                        Image("GladTermMark").resizable().frame(width: 42, height: 42)
+                            .accessibilityHidden(true)
                         Text(verbatim: "GladTerm").font(.title.bold())
                         Spacer()
                         Button { pairing = true } label: {

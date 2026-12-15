@@ -26,6 +26,7 @@ pub fn row(
     key: impl Into<gpui::SharedString>,
     selected: bool,
     enabled: bool,
+    harness: Option<crate::chat::Harness>,
     cx: &App,
 ) -> Stateful<Div> {
     let theme = Theme::get(cx);
@@ -47,7 +48,8 @@ pub fn row(
         })
         .when(!enabled, |s| s.opacity(0.52))
         .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-        .child(tr(label))
+        .when_some(harness, |s, h| s.child(h.mark(17.).mr_2()))
+        .child(div().min_w_0().flex_1().truncate().child(tr(label)))
         .child(div().text_size(px(12.)).opacity(0.78).child(key.into()))
 }
 
@@ -251,6 +253,7 @@ impl Menu {
                     tr(shortcut),
                     self.cursor == Some(i),
                     command.is_some(),
+                    None,
                     cx,
                 )
                 .when(command.is_some(), |s| {

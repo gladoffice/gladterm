@@ -534,6 +534,12 @@ impl Tabs {
                         )
                     })
                     .when(disabled, |d| d.opacity(0.58))
+                    .when_some(
+                        (p.mode != Cmd::Help)
+                            .then(|| crate::chat::Harness::from_action(Cmd::ALL[id].action))
+                            .flatten(),
+                        |s, h| s.child(h.mark(18.)),
+                    )
                     .child(info)
                     .when(!key.is_empty(), |d| d.child(keycap(key)))
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
@@ -621,7 +627,7 @@ impl Tabs {
         card.max_w(px(646.))
             .h(px(566.))
             .gap_3()
-            .child(bar)
+            .child(bar.child(Self::panel_close(cx)))
             .child(p.input.clone())
             .child(rows)
             .child(footer)

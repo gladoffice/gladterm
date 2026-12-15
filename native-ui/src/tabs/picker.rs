@@ -217,7 +217,8 @@ impl Picker {
                         )
                         .child(button("Paste path").on_click(
                             cx.listener(|tabs, _, w, cx| tabs.choose_plugin(true, w, cx)),
-                        )),
+                        ))
+                        .child(Tabs::panel_close(cx)),
                 ),
         )
         .child(

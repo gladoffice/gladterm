@@ -203,9 +203,7 @@ impl Hosts {
                         .text_size(px(21.))
                         .child(tr("Hosts")),
                 )
-                .child(
-                    button("Back").on_click(cx.listener(|tabs, _, w, cx| tabs.close_hosts(w, cx))),
-                ),
+                .child(Tabs::panel_close(cx)),
         )
         .child(content.child(editor))
         .child(
@@ -241,7 +239,7 @@ impl Tabs {
         window.focus(&focus, cx);
     }
 
-    fn close_hosts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn close_hosts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.pages.is_empty() {
             self.browse_route(self.primary.clone(), window, cx);
         } else {

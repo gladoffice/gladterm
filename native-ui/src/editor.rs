@@ -513,8 +513,10 @@ impl Render for Draft {
         } else {
             px(16. + 32. * choices as f32)
         };
-        let font = if self.grow && !self.searching() {
-            f32::from(cx.global::<crate::theme::Preferences>().chat_size)
+        let prefs = cx.global::<crate::theme::Preferences>();
+        let chat = self.grow && !self.searching();
+        let font = if chat {
+            f32::from(prefs.composer_size)
         } else {
             16.
         };
@@ -596,8 +598,9 @@ impl Render for Draft {
             .when(self.searching(), |s| {
                 s.h(px(48.)).border_color(rgb(theme.accent.0))
             })
-            .when(editor.is_some_and(|c| c.monospace), |s| {
-                s.font_family(crate::MONO)
+            .when(chat, |s| s.font_family(prefs.composer_family.clone()))
+            .when(!chat && editor.is_some_and(|c| c.monospace), |s| {
+                s.font_family(prefs.font_family.clone())
             })
             .w_full()
             .overflow_y_scroll()

@@ -3,7 +3,6 @@
 import json
 import os
 from pathlib import Path
-from time import sleep
 
 from crash import serve, shell, window
 from flow import ROOT, click, count, screen, wait, x
@@ -11,6 +10,17 @@ from tab_titles import paste
 from workspace import send, title
 
 from tests.test_daemon import visible
+
+
+def open_settings():
+    wait("terminal toolbar", lambda: count((56, 189, 248), (610, 8, 710, 44)) > 1200)
+    x("key", "ctrl+comma")
+    wait("settings form", lambda: count((56, 189, 248), (765, 672, 830, 708)) > 800)
+
+
+def selected(xpos):
+    # The selected language is lighter while hovered.
+    return screen().getpixel((xpos, 480)) in ((56, 189, 248), (125, 211, 252))
 
 
 def choose(api, language, xpos, next_id):
@@ -23,22 +33,24 @@ def choose(api, language, xpos, next_id):
         wait(f"{language} title {sid}", lambda: x("getwindowname", wid) == name)
 
     with window(1) as wid:
-        x("key", "ctrl+comma")
-        wait(
-            "settings form",
-            lambda: count((104, 213, 165), (110, 150, 810, 760)) > 300,
-        )
-        click(xpos, 557)
+        open_settings()
+        click(xpos, 491)
+        wait("language selected", lambda: selected(xpos))
         x("key", "ctrl+s")
         session(wid, 1)
         assert json.loads(config.read_text())["language"] == language
-        x("key", "ctrl+comma")
+        open_settings()
         wait(
             "translated settings",
             lambda: x("getwindowname", wid) == words["GladTerm · Settings"],
         )
-        sleep(0.25)
+        assert selected(xpos)
         screen().save(ROOT / f"native-ui/target/settings-{language}.png")
+        x("key", "ctrl+Tab")
+        wait(
+            "translated fonts", lambda: count((36, 69, 98), (116, 215, 195, 245)) > 800
+        )
+        screen().save(ROOT / f"native-ui/target/settings-fonts-{language}.png")
         x("key", "Escape")
         session(wid, 1)
         x("key", "ctrl+shift+x")
@@ -47,7 +59,9 @@ def choose(api, language, xpos, next_id):
             lambda: x("getwindowname", wid) == words["GladTerm · Command palette"],
         )
         paste(words["New tab"])
-        sleep(0.25)
+        wait(
+            "localized query", lambda: count((56, 189, 248), (205, 223, 400, 265)) > 20
+        )
         screen().save(ROOT / f"native-ui/target/commands-{language}.png")
         x("key", "Return")
         session(wid, next_id)
@@ -69,11 +83,9 @@ def exercise(api):
 
     with window(1) as wid:
         session(wid, 1)
-        x("key", "ctrl+comma")
-        wait(
-            "settings form", lambda: count((104, 213, 165), (110, 150, 810, 760)) > 300
-        )
-        click(500, 557)
+        open_settings()
+        click(500, 491)
+        wait("English selected", lambda: selected(500))
         x("key", "ctrl+s")
         title(wid, "Session 1")
     print("French, Simplified Chinese, OpenCC Taiwan and English passed.")

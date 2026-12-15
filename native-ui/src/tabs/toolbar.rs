@@ -1,7 +1,7 @@
 //! Window-level controls stay outside individual PTY views. Menu commands
 //! follow the same input-method and draft checks as their keyboard shortcuts.
 use super::{
-    Action, Client, Mode, Tabs,
+    Action, Client, Close, Mode, Tabs,
     layout::{Axis, Tile},
 };
 use crate::{
@@ -11,8 +11,8 @@ use crate::{
 };
 use gladterm_control::Action as Cmd;
 use gpui::{
-    Context, Div, FocusHandle, FontWeight, KeyDownEvent, MouseButton, ResizeEdge, Stateful, Window,
-    div, prelude::*, px, rgb,
+    Context, Div, FocusHandle, FontWeight, KeyDownEvent, MouseButton, Pixels, Point, ResizeEdge,
+    Stateful, Window, anchored, div, point, prelude::*, px, rgb,
 };
 
 const HOVER: u32 = 0x30445d;
@@ -20,15 +20,15 @@ const HOVER: u32 = 0x30445d;
 struct Tip(gpui::SharedString);
 
 impl Render for Tip {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .px_3()
             .py_2()
             .max_w(px(400.))
             .rounded_md()
             .shadow_md()
-            .font_family(crate::UI_FONT)
-            .text_size(px(13.))
+            .font_family(cx.global::<crate::theme::Preferences>().ui_family.clone())
+            .text_size(crate::theme::ui_text(cx, 13.))
             .line_height(px(18.))
             .bg(rgb(0x26374d))
             .text_color(rgb(0xf0f6ff))
@@ -56,7 +56,7 @@ fn button(cx: &gpui::App, label: &'static str, width: f32, selected: bool) -> St
         .whitespace_nowrap()
         .rounded_md()
         .font_weight(FontWeight::MEDIUM)
-        .text_size(px(14.))
+        .text_size(crate::theme::ui_text(cx, 14.))
         .text_color(rgb(Theme::get(cx).toolbar.ink(0xc5d5e9)))
         .cursor_pointer()
         .on_mouse_down(MouseButton::Left, |_, win, _| win.prevent_default())
@@ -84,8 +84,8 @@ impl Tabs {
             .gap(px(8.))
             .pl(px(10.))
             .bg(rgb(strip.0))
-            .font_family(crate::UI_FONT)
-            .text_size(px(14.))
+            .font_family(cx.global::<crate::theme::Preferences>().ui_family.clone())
+            .text_size(crate::theme::ui_text(cx, 14.))
             .text_color(rgb(strip.ink(0xd9e2ef)))
             .on_mouse_down(MouseButton::Left, |event, w, _| {
                 if w.default_prevented() || w.is_fullscreen() {
@@ -267,9 +267,19 @@ impl Tabs {
             let select = self.group_action(index);
             let title = self.tab_title(index, cx);
             let wide = group.name.is_some() || page.chat.is_some() || page.route.host().is_some();
+            // The sliver of a scrolled tab must remain a safe target for switching.
+            let clipped = self
+                .scroll
+                .bounds_for_item(index)
+                .is_some_and(|b| b.left() + self.scroll.offset().x < self.scroll.bounds().left());
             let tab = div()
                 .id(("session", id))
-                .tooltip(tip(msg("{}    ·    Right-click to rename", &[&title])))
+                .when(self.app_menu.is_none(), |s| {
+                    s.tooltip(tip(msg(
+                        "{}    ·    Right-click for options    ·    Middle-click to close",
+                        &[&title],
+                    )))
+                })
                 .min_w(px(112.))
                 .flex()
                 .items_center()
@@ -297,9 +307,16 @@ impl Tabs {
                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                 .on_mouse_down(
                     MouseButton::Right,
+                    cx.listener(move |this, e: &gpui::MouseDownEvent, w, cx| {
+                        w.prevent_default();
+                        this.tab_menu(index, e.position, w, cx);
+                    }),
+                )
+                .on_mouse_down(
+                    MouseButton::Middle,
                     cx.listener(move |this, _, w, cx| {
                         w.prevent_default();
-                        this.choose_action(Action::RenameTab(index), w, cx);
+                        this.choose_action(Action::Close(Close::Tab(index)), w, cx);
                     }),
                 )
                 .on_click(cx.listener(move |this, _, w, cx| this.choose_action(select, w, cx)))
@@ -309,26 +326,25 @@ impl Tabs {
                         .flex_none()
                         .when(selected, |s| s.text_color(rgb(theme.accent.0)))
                         .map(|s| {
-                            if !single {
+                            if let Some(chat) = &page.chat {
+                                s.child(chat.harness.mark(19.))
+                            } else if !single {
                                 s.text_size(px(18.)).child("▥")
-                            } else if let Some(chat) = &page.chat {
-                                let (icon, color) = chat.harness.icon();
-                                s.text_size(px(19.)).text_color(rgb(color)).child(icon)
                             } else {
                                 s.font_family(MONO).child(">_")
                             }
                         }),
                 )
                 .child(div().flex_1().min_w_0().truncate().child(title))
-                .when(id == self.pages[self.current].0, |s| {
+                .when(selected || !clipped, |s| {
                     s.child(
                         button(cx, "×", 22., false)
-                            .tooltip(tip(self.command_hint(Cmd::Detach)))
+                            .tooltip(tip(tr("Close tab")))
                             .h(px(22.))
                             .text_size(px(17.))
-                            .on_click(cx.listener(|this, _, w, cx| {
+                            .on_click(cx.listener(move |this, _, w, cx| {
                                 cx.stop_propagation();
-                                this.choose_action(Action::Detach, w, cx);
+                                this.choose_action(Action::Close(Close::Tab(index)), w, cx);
                             })),
                     )
                 });
@@ -357,8 +373,8 @@ impl Tabs {
             )
             .when(window.viewport_size().width >= px(640.), |s| {
                 s.child(
-                    button(cx, "⌄", 26., false)
-                        .text_size(px(19.))
+                    button(cx, "", 26., false)
+                        .child(crate::icons::search())
                         .tooltip(tip(self.command_hint(Cmd::Search)))
                         .on_click(
                             cx.listener(|t, _, w, cx| t.choose_action(Action::SearchTabs, w, cx)),
@@ -489,16 +505,66 @@ impl Client {
 
 pub(super) struct AppMenu {
     items: Vec<(&'static str, String, Handoff)>,
+    position: Point<Pixels>,
     cursor: Option<usize>,
     previous_focus: FocusHandle,
 }
 
 impl Tabs {
+    fn tab_menu(
+        &mut self,
+        index: usize,
+        position: Point<Pixels>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let current = self.groups[index].selected == self.pages[self.current].0;
+        let mut items = vec![
+            (
+                "Rename tab",
+                if current {
+                    self.keys.label(Cmd::Rename)
+                } else {
+                    String::new()
+                },
+                Handoff::Tab(Action::RenameTab(index)),
+            ),
+            (
+                "Search tabs",
+                self.keys.label(Cmd::Search),
+                Handoff::Tab(Action::SearchTabs),
+            ),
+        ];
+        if current && !matches!(self.pages[self.current].1.read(cx).mode, Mode::Disconnected) {
+            for cmd in [Cmd::SplitRight, Cmd::SplitDown] {
+                items.push((
+                    cmd.spec().title,
+                    self.keys.label(cmd),
+                    Handoff::Tab(Action::Run(cmd)),
+                ));
+            }
+        }
+        let close = |target| Handoff::Tab(Action::Close(target));
+        items.push(("Close tab", String::new(), close(Close::Tab(index))));
+        if self.groups.len() > 1 {
+            items.push((
+                "Close other tabs",
+                String::new(),
+                close(Close::Others(index)),
+            ));
+        }
+        if index + 1 < self.groups.len() {
+            items.push((
+                "Close tabs to the right",
+                String::new(),
+                close(Close::Right(index)),
+            ));
+        }
+        self.show_menu(items, position, w, cx);
+    }
+
     fn open_menu(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         let client = &self.pages[self.current].1;
-        if client.read(cx).composing(cx) {
-            return client.update(cx, |page, cx| page.status(crate::COMPOSING, cx));
-        }
         let item = |cmd: Cmd| {
             (
                 cmd.spec().title,
@@ -532,11 +598,26 @@ impl Tabs {
             ]
             .map(item),
         );
+        self.show_menu(items, point(px(10.), px(BAR - 4.)), w, cx);
+    }
+
+    fn show_menu(
+        &mut self,
+        items: Vec<(&'static str, String, Handoff)>,
+        position: Point<Pixels>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let client = &self.pages[self.current].1;
+        if client.read(cx).composing(cx) {
+            return client.update(cx, |page, cx| page.status(crate::COMPOSING, cx));
+        }
         let previous_focus = w
             .focused(cx)
             .unwrap_or_else(|| client.read(cx).focus.clone());
         self.app_menu = Some(AppMenu {
             items,
+            position,
             cursor: None,
             previous_focus,
         });
@@ -582,9 +663,6 @@ impl Tabs {
         let row_height =
             ((f32::from(w.viewport_size().height) - BAR - 34.) / menu.items.len() as f32).min(32.);
         let mut popup = crate::context_menu::popup(cx)
-            .absolute()
-            .left(px(10.))
-            .top(px(BAR - 4.))
             .w(px(276.))
             .p(px(5.))
             .on_mouse_down(MouseButton::Left, |_, w, cx| {
@@ -594,21 +672,33 @@ impl Tabs {
         for (i, &(label, ref shortcut, target)) in menu.items.iter().enumerate() {
             if matches!(
                 target,
-                Handoff::Tab(Action::Run(
-                    gladterm_control::Action::Sessions | gladterm_control::Action::Detach
-                ))
+                Handoff::Tab(
+                    Action::Run(
+                        gladterm_control::Action::Sessions | gladterm_control::Action::Detach
+                    ) | Action::Close(Close::Tab(_))
+                )
             ) {
                 popup = popup.child(div().mx_2().my_1().h(px(1.)).bg(rgb(0x344962)));
             }
             popup = popup.child(
-                crate::context_menu::row(label, shortcut.clone(), menu.cursor == Some(i), true, cx)
-                    .h(px(row_height))
-                    .on_click(cx.listener(move |this, _, w, cx| {
-                        this.dismiss_menu(w, cx);
-                        this.pages[this.current]
-                            .1
-                            .update(cx, |page, cx| page.request(target, w, cx));
-                    })),
+                crate::context_menu::row(
+                    label,
+                    shortcut.clone(),
+                    menu.cursor == Some(i),
+                    true,
+                    match target {
+                        Handoff::Tab(Action::Run(cmd)) => crate::chat::Harness::from_action(cmd),
+                        _ => None,
+                    },
+                    cx,
+                )
+                .h(px(row_height))
+                .on_click(cx.listener(move |this, _, w, cx| {
+                    this.dismiss_menu(w, cx);
+                    this.pages[this.current]
+                        .1
+                        .update(cx, |page, cx| page.request(target, w, cx));
+                })),
             );
         }
         // Keep clicks outside the popup and unbound keys away from the PTY.
@@ -618,15 +708,17 @@ impl Tabs {
             .occlude()
             .track_focus(&self.panel_focus)
             .capture_key_down(cx.listener(Self::app_menu_key))
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, _, w, cx| {
-                    w.prevent_default();
-                    cx.stop_propagation();
-                    this.dismiss_menu(w, cx);
-                }),
+            .on_any_mouse_down(cx.listener(|this, _, w, cx| {
+                w.prevent_default();
+                cx.stop_propagation();
+                this.dismiss_menu(w, cx);
+            }))
+            .child(
+                anchored()
+                    .position(menu.position)
+                    .snap_to_window_with_margin(px(6.))
+                    .child(popup),
             )
-            .child(popup)
     }
 }
 

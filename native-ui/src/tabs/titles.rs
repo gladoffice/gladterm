@@ -214,7 +214,8 @@ impl Tabs {
                 .child(
                     header
                         .child(title.child(tr("Rename tab")))
-                        .child(hint().child(self.default_title(i, cx))),
+                        .child(hint().child(self.default_title(i, cx)))
+                        .child(Self::panel_close(cx)),
                 )
                 .child(panel.input.clone())
                 .child(
@@ -273,6 +274,14 @@ impl Tabs {
                             .w(px(23.))
                             .child((i + 1).to_string()),
                     )
+                    .when_some(
+                        self.pages[self.index(group.selected)]
+                            .1
+                            .read(cx)
+                            .chat
+                            .as_ref(),
+                        |s, chat| s.child(chat.harness.mark(18.)),
+                    )
                     .child(
                         div()
                             .flex_1()
@@ -294,7 +303,8 @@ impl Tabs {
         card.child(
             header
                 .child(title.child(tr("Search tabs")))
-                .child(hint().child(format!("{} / {}", panel.matches.len(), self.groups.len()))),
+                .child(hint().child(format!("{} / {}", panel.matches.len(), self.groups.len())))
+                .child(Self::panel_close(cx)),
         )
         .child(panel.input.clone())
         .when(panel.matches.is_empty(), |s| {

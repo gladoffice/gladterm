@@ -1,18 +1,41 @@
 # GladTerm appearance and terminal settings
 
-In a Linux GPUI window, press **Ctrl+,** or click the icon in the upper left and choose **Settings**. You can also click **Settings** in the session list at startup.
+Press **Ctrl+,** in the Linux desktop app or choose **Settings** from the app menu or startup session list. Click **Appearance** or **Fonts & layout** to switch pages, or press **Ctrl+Tab**. Both pages share a live preview.
 
-- **Sky** is the default blue theme. Click **Orchid** or **Ember** to switch palettes. Choosing a preset resets all custom colors, including the 16 ANSI colors.
-- Click a swatch and enter a color in `#RRGGBB` format. The preview above updates as you type. **Terminal** sets the grid background and **Text** sets the default foreground. The active tab uses the Terminal or Chat background. **Tab** colors inactive tabs. **Prompt** sets the background of your messages in Chat. **Composer** colors the area around the text box and **Input** colors the box itself.
-- Choose a [language](languages.md) or follow your system locale. **Reset** restores System.
-- In **Monospace font**, type part of a name and click a matching installed font, or enter the full name. The panel compares the widths of `i` and `W` to screen out clearly proportional fonts. The terminal and Chat code blocks share this font.
-- **Terminal px** sets the grid font size (10–32 pixels). **Wheel lines** sets how many lines to scroll per wheel step (1–20). Changing the terminal font or its size resets zoom across the window's tabs and requests a resize of the active PTY if you have write access.
-- **Chat px** sets the font size for body text and the composer (12–24 pixels, default 16). Headings, tables and code scale with it. Changing only Chat size or colors preserves terminal zoom.
-- Press **Tab** to move between the color and font fields. **Reset** previews the default colors, fonts and scrolling settings. Save to apply them.
-- Click **Save** or press **Ctrl+S** or **Enter** to save. Click **Cancel** or press **Esc** to discard the preview. Saved settings apply immediately to this window and to any windows you open later. Other open windows keep their settings. Save or cancel any edits before opening **Remote hosts**.
-- The Settings panel keeps a dark background so you can recover from a low-contrast theme. Dark backgrounds work best because plugins, syntax highlighting, warnings and some secondary text use their own colors.
+## Appearance
 
-![Default theme, suggested fonts and separate font sizes for Terminal and Chat](images/native-settings.png)
+1. Open **Colour scheme** and choose **Sky** (the default), **Orchid** or **Ember**. Choosing a preset replaces all custom colors, including the 16 ANSI colors.
+2. Open **Colour target** and select an element or **ANSI 0** through **ANSI 15**. In either menu, use **↑** and **↓** to move, **Enter** to choose or **Esc** to dismiss.
+3. Enter a value such as `#38bdf8` in the **#RRGGBB** field. **Tab** selects the field again. Check the sample below as you edit.
+4. Choose a [language](languages.md) or follow your system locale. **Wheel lines** sets the number of lines per wheel step in terminal history (1–20, default 3).
+
+![Appearance settings with a terminal and Chat preview](images/native-settings.png)
+
+**Terminal** sets the grid background and **Text** sets its default foreground. The active tab follows the Terminal or Chat background. **Tab** colors inactive tabs. **Prompt** sets the background of your messages in Chat. **Composer** colors the area around the text box and **Input** colors the box itself.
+
+The Settings panel keeps a dark background so you can recover from a low-contrast theme. Dark backgrounds work best because plugins, syntax highlighting, warnings and some secondary text use their own colors.
+
+## Fonts & layout
+
+Choose a role, type part of a family name and click a match under **Installed**, or type the full installed name. **Tab** selects the name for editing. Choose a fixed-width font for **Terminal**. Chat code blocks use this family and scale with the Chat text. Use the **−** and **+** controls to adjust each size independently.
+
+| Font role | Where it appears | Size control | Range (px) |
+|---|---|---|---|
+| Terminal | Terminal grid | Terminal px | 10–32 |
+| Interface | Tabs, menus and panel labels | Interface px | 13–17 |
+| Messages | Chat text, headings and tables | Chat px | 12–24 |
+| Composer | Chat draft text | Input px | 12–24 |
+| Status line | Pane footer and the CLI status shown in Chat | Status px | 10–20 |
+
+Under **Chat width**, **Reading width** centers messages and the composer in a column up to 840 px wide. Choose **Full width** to use the whole pane.
+
+![Separate font choices, text sizes and Chat width](images/native-fonts.png)
+
+## Save or cancel
+
+**Reset** previews all defaults on both pages, including the system language. Click **Save** or press **Ctrl+S** or **Enter** to apply both pages to this window and new windows. Other open windows keep their settings. To discard the preview, click **Cancel** or the panel’s **×**, or press **Esc**.
+
+Changing the terminal family or size resets grid zoom across the window and can resize the active PTY if you have control. Changes to other fonts, colors and Chat width preserve grid zoom.
 
 ## Edit the file by hand
 
@@ -23,7 +46,15 @@ Edit `~/.config/gladterm/ui.json`. If `XDG_CONFIG_HOME` is an absolute path, use
   "language": "system",
   "font_family": "DejaVu Sans Mono",
   "font_size": 15,
+  "ui_family": "Noto Sans",
+  "ui_size": 15,
+  "chat_family": "Noto Sans",
   "chat_size": 16,
+  "composer_family": "Noto Sans",
+  "composer_size": 16,
+  "status_family": "Noto Sans",
+  "status_size": 13,
+  "full_width": false,
   "wheel_lines": 3,
   "theme": {
     "accent": "#38bdf8",

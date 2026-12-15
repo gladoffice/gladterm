@@ -30,14 +30,6 @@ pub(super) fn action(label: &'static str) -> gpui::Stateful<Div> {
         .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
         .child(tr(label))
 }
-fn mark(h: &Profile) -> Div {
-    div()
-        .flex_none()
-        .text_color(rgb(h.icon().1))
-        .text_size(px(24.))
-        .line_height(px(28.))
-        .child(h.icon().0)
-}
 impl Reader {
     pub(crate) fn editing(&self, window: &Window, cx: &App) -> bool {
         let d = self.editor.read(cx);
@@ -83,7 +75,7 @@ impl Reader {
             .min_w_0()
             .items_center()
             .gap_2()
-            .when(!user && !tool, |s| s.child(mark(h)))
+            .when(!user && !tool, |s| s.child(h.mark(21.)))
             .when(user, |s| {
                 s.child(
                     div()
@@ -170,6 +162,7 @@ impl Reader {
         let font = f32::from(prefs.chat_size) - 2.;
         let theme = prefs.theme;
         let mut cells = div()
+            .font_family(prefs.chat_family.clone())
             .flex()
             .w_full()
             .bg(rgb(theme.status.0))
@@ -229,6 +222,7 @@ impl Reader {
         let body = f32::from(prefs.chat_size);
         let s = &self.layout.sections[section];
         let row = div()
+            .font_family(prefs.chat_family.clone())
             .flex()
             .flex_wrap()
             .items_center()
@@ -251,8 +245,8 @@ impl Reader {
             return row
                 .bg(rgb(0x182433))
                 .rounded_md()
-                .font_family(crate::MONO)
-                .text_size(px(13.))
+                .font_family(prefs.font_family.clone())
+                .text_size(px(body - 2.))
                 .text_color(rgb(0xb4c7df));
         }
         if let Some(Gutter::Code(_)) = gutter {
@@ -299,7 +293,12 @@ impl Client {
         let pane = self.area.unwrap();
         let theme = *crate::theme::Theme::get(cx);
         let compact = pane.w < 560.;
-        let pad = px(((pane.w - 840.) / 2.).max(0.));
+        let prefs = cx.global::<Preferences>();
+        let pad = if prefs.full_width {
+            px(0.)
+        } else {
+            px(((pane.w - 840.) / 2.).max(0.))
+        };
         let blocker = self.send_blocker();
         let conflict = matches!(blocker, Some(Blocker::OriginalDraft(_)));
         let status = if self.frame.exit.is_some() {
@@ -348,7 +347,7 @@ impl Client {
             .h(px(48.))
             .border_b_1()
             .border_color(rgb(0x263244))
-            .child(mark(h))
+            .child(h.mark(21.))
             .child(
                 div()
                     .min_w_0()
@@ -465,11 +464,7 @@ impl Client {
                 .items_center()
                 .gap_3()
                 .child(
-                    div()
-                        .text_color(rgb(h.icon().1))
-                        .text_size(px(46.))
-                        .line_height(px(54.))
-                        .child(h.icon().0),
+                    h.mark(46.),
                 )
                 .child(
                     div()
@@ -527,15 +522,18 @@ impl Client {
         }
         root = root.child(self.chat_composer(pad, blocker, cx));
         if !info.is_empty() {
+            let prefs = cx.global::<Preferences>();
+            let font = f32::from(prefs.status_size);
             root = root.child(
                 div()
                     .flex()
                     .flex_col()
                     .flex_none()
-                    .px(pad + px(24.))
+                    .px(pad + px(if compact { 8. } else { 24. }))
                     .pb_2()
-                    .line_height(px(19.))
-                    .text_size(px(13.))
+                    .font_family(prefs.status_family.clone())
+                    .line_height(px(font + 6.))
+                    .text_size(px(font))
                     .text_color(rgb(0x9aafca))
                     .children(info.into_iter().map(|s| div().truncate().child(s))),
             );

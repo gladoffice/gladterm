@@ -559,6 +559,13 @@ impl Tabs {
                     .items_center()
                     .gap_2()
                     .child(div().rounded_full().size(px(7.)).flex_none().bg(rgb(color)))
+                    .when_some(
+                        entry
+                            .agent
+                            .as_deref()
+                            .and_then(crate::chat::Harness::lookup),
+                        |d, h| d.child(h.mark(17.)),
+                    )
                     .child(
                         div()
                             .flex_1()

@@ -243,13 +243,6 @@ pub(crate) fn status_lines(f: &Frame, h: Harness) -> impl Iterator<Item = &[crat
 }
 
 impl Profile {
-    pub fn icon(&self) -> (&'static str, u32) {
-        match self.detector {
-            Detector::Native(Harness::Claude) => ("✳", 0xf2a17d),
-            _ => ("◇", crate::SKY),
-        }
-    }
-
     fn check_draft(&self, text: &str) -> Result<(), &'static str> {
         if self.is_acp() {
             return if text.trim().is_empty() || text.len() > 65536 {

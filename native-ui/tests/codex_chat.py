@@ -99,17 +99,14 @@ def ready():
 
 def copy_last():
     img = screen()
-    ys = [
+    # Locate the paired Copy and Quote labels on the last message header.
+    y = next(
         y
-        for y in range(110, 630)
-        if any(
-            img.getpixel((x, y))[2] > 170 and img.getpixel((x, y))[0] < 80
-            for x in range(82, 104)
-        )
-    ]
-    assert ys
-    click(775, max(y for y in ys if all(i in ys for i in range(y - 14, y))) - 8)
-    return clipboard()
+        for y in range(629, 110, -1)
+        if any(img.getpixel((x, y))[0] > 110 for x in range(755, 787))
+        and any(img.getpixel((x, y))[0] > 110 for x in range(806, 845))
+    )
+    click(775, y - 4)
 
 
 def exercise_hooks(log, raw):
@@ -136,17 +133,18 @@ end
         wait("reloaded", ready)
 
     reload_chat()
-    assert copy_last() == "Old reply"
+    copy_last()
+    wait("old reply copied", lambda: clipboard() == "Old reply")
     x("type", "PRIVATE: blocked")
     x("key", "Return")
     time.sleep(0.45)
     x("key", "ctrl+a", "ctrl+c")
-    assert clipboard() == "PRIVATE: blocked"
+    wait("blocked draft copied", lambda: clipboard() == "PRIVATE: blocked")
     x("type", "private@example.com")
     x("key", "Return")
     time.sleep(0.6)
     x("key", "ctrl+a", "ctrl+c")
-    assert clipboard() == "check [email]", clipboard()
+    wait("reviewed prompt copied", lambda: clipboard() == "check [email]")
     assert log.read_text().count('"turn/completed"') == 2
     x("key", "End", "Return")
     wait("reviewed and sent", lambda: log.read_text().count('"turn/completed"') == 3)
@@ -157,7 +155,8 @@ end
         for body in inputs
     )
     time.sleep(0.3)
-    assert copy_last() == "New reply"
+    copy_last()
+    wait("new reply copied", lambda: clipboard() == "New reply")
     assert "separate conversation" in raw(2)
     assert "New reply" not in log.read_text()
     policy.write_text(
@@ -168,10 +167,7 @@ end
     x("key", "Return")
     time.sleep(0.6)
     x("key", "ctrl+a", "ctrl+c")
-    draft = clipboard()
-    if draft != "do not send":
-        screen().save(ROOT / "native-ui/target/codex-hook-error.png")
-    assert draft == "do not send", repr(draft)
+    wait("draft preserved after hook timeout", lambda: clipboard() == "do not send")
     assert log.read_text().count('"turn/completed"') == 3
     x("key", "BackSpace")
     policy.unlink()

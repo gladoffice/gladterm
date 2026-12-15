@@ -193,7 +193,9 @@ impl Reader {
         section: usize,
         style: &str,
         gutter: Option<Gutter>,
+        cx: &App,
     ) -> Div {
+        let theme = crate::theme::Theme::get(cx);
         let s = &self.layout.sections[section];
         let row = div()
             .flex()
@@ -205,11 +207,11 @@ impl Reader {
             .py(px(2.))
             .line_height(px(25.))
             .text_size(px(16.))
-            .text_color(rgb(0xdce3ee));
+            .text_color(rgb(theme.chat.ink(0xdce3ee)));
         if s.id.starts_with("user-") {
             return row
-                .bg(rgb(0x213149))
-                .text_color(rgb(0xe4efff))
+                .bg(rgb(theme.message.0))
+                .text_color(rgb(theme.message.ink(0xe4efff)))
                 .rounded_lg()
                 .py_3()
                 .px_4();
@@ -321,7 +323,7 @@ impl Client {
                 } else if s.permission || conflict {
                     0xffbc74
                 } else if s.idle {
-                    crate::SKY
+                    crate::theme::Theme::get(cx).accent.0
                 } else {
                     0x92b7ff
                 },
@@ -354,7 +356,8 @@ impl Client {
             .child(
                 action("Adapter")
                     .when(chat.details_open, |el| {
-                        el.bg(rgb(0x203850)).text_color(rgb(crate::SKY))
+                        el.bg(rgb(0x203850))
+                            .text_color(rgb(crate::theme::Theme::get(cx).accent.0))
                     })
                     .on_click(cx.listener(|this, _, _, cx| {
                         let chat = this.chat.as_mut().unwrap();
@@ -376,7 +379,7 @@ impl Client {
             .flex_1()
             .min_h_0()
             .w_full()
-            .bg(rgb(0x111823))
+            .bg(rgb(crate::theme::Theme::get(cx).chat.0))
             .child(header);
         if chat.details_open {
             root = root.child(self.adapter_panel(blocker.as_ref(), cx));
@@ -437,11 +440,12 @@ impl Client {
                 for run in line {
                     let start = text.len();
                     text.push_str(&run.1);
-                    if run.2 != 0xd9e2ef {
+                    let fg = crate::theme::Theme::get(cx).resolve(run.2, run.6[0]);
+                    if fg != 0xd9e2ef {
                         colors.push((
                             start..text.len(),
                             gpui::HighlightStyle {
-                                color: Some(rgb(run.2).into()),
+                                color: Some(rgb(fg).into()),
                                 ..Default::default()
                             },
                         ));
@@ -504,7 +508,7 @@ impl Client {
             .when(!included, |row| {
                 row.child(
                     action("Add to Chat")
-                        .text_color(rgb(crate::SKY))
+                        .text_color(rgb(crate::theme::Theme::get(cx).accent.0))
                         .bg(rgb(0x1b3951))
                         .on_click(cx.listener({
                             let original = original.clone();
@@ -609,7 +613,7 @@ impl Client {
                 .rounded_xl()
                 .border_1()
                 .border_color(rgb(0x3c506b))
-                .bg(rgb(0x182333));
+                .bg(rgb(crate::theme::Theme::get(cx).composer.0));
             if let Some(Blocker::OriginalDraft(original)) = blocker {
                 compose = compose.child(self.draft_conflict(original, compact, cx));
             }
@@ -656,8 +660,16 @@ impl Client {
                                 .px_4()
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_size(px(14.))
-                                .bg(rgb(if can_send { crate::SKY } else { 0x2a394f }))
-                                .text_color(rgb(if can_send { 0x171d24 } else { 0xb3c5db }))
+                                .bg(rgb(if can_send {
+                                    crate::theme::Theme::get(cx).accent.0
+                                } else {
+                                    0x2a394f
+                                }))
+                                .text_color(rgb(if can_send {
+                                    crate::theme::Theme::get(cx).accent.ink(0xffffff)
+                                } else {
+                                    0xb3c5db
+                                }))
                                 .cursor_pointer()
                                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                                 .on_click(cx.listener(|client, _, window, cx| {

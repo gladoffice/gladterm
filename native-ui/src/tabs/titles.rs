@@ -41,20 +41,25 @@ impl Titles {
 impl Tabs {
     fn default_title(&self, index: usize, cx: &App) -> String {
         let id = self.groups[index].selected;
-        let name = self.pages[self.index(id)]
-            .1
-            .read(cx)
+        let page = self.pages[self.index(id)].1.read(cx);
+        let name = page
             .chat
             .as_ref()
             .map_or("PTY", |chat| chat.harness.title.as_str());
-        format!("{name} {id}")
+        format!("{name} {}", page.view.id)
     }
 
     pub(super) fn tab_title(&self, index: usize, cx: &App) -> String {
-        self.groups[index]
+        let group = &self.groups[index];
+        let title = group
             .name
             .clone()
-            .unwrap_or_else(|| self.default_title(index, cx))
+            .unwrap_or_else(|| self.default_title(index, cx));
+        let page = self.pages[self.index(group.selected)].1.read(cx);
+        match page.route.host() {
+            Some(host) => format!("{title} · {}", host.target),
+            None => title,
+        }
     }
 
     pub(super) fn open_titles(
@@ -106,8 +111,8 @@ impl Tabs {
                 .groups
                 .iter()
                 .enumerate()
-                .map(|(i, g)| {
-                    let name = g.name.as_deref().unwrap_or_default();
+                .map(|(i, _)| {
+                    let name = self.tab_title(i, cx);
                     format!("{name} {}", self.default_title(i, cx)).to_lowercase()
                 })
                 .collect();

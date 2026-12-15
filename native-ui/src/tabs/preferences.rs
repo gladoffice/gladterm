@@ -1,0 +1,543 @@
+//! Editing is local to this panel. Saving applies one complete snapshot to
+//! the window. Preview never resizes a PTY or mutates a live adapter frame.
+use super::{Panel, Tabs};
+use crate::{
+    grid::Metrics,
+    reader::{Draft, TextEdit},
+    theme::{Color, Preferences, Theme},
+};
+use gpui::{
+    App, Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, MouseButton, Stateful,
+    Subscription, Window, div, prelude::*, px, rgb,
+};
+
+pub(super) struct Editor {
+    options: Preferences,
+    font: Entity<Draft>,
+    hex: Entity<Draft>,
+    selected: usize,
+    _inputs: [Subscription; 2],
+    error: Option<String>,
+}
+
+fn preset(name: &str) -> Theme {
+    match name {
+        "Orchid" => Theme {
+            accent: Color(0xc5a5ff),
+            toolbar: Color(0x302a43),
+            tab: Color(0x3c3454),
+            status: Color(0x251f36),
+            foreground: Color(0xebe4ff),
+            background: Color(0x171420),
+            chat: Color(0x1e192c),
+            message: Color(0x3e3253),
+            composer: Color(0x2d253d),
+            input: Color(0x171420),
+            ..Theme::default()
+        },
+        "Ember" => Theme {
+            accent: Color(0xffaf7b),
+            toolbar: Color(0x352821),
+            tab: Color(0x49332b),
+            status: Color(0x291f1d),
+            foreground: Color(0xffe6d2),
+            background: Color(0x1c1513),
+            chat: Color(0x201916),
+            message: Color(0x423129),
+            composer: Color(0x31231f),
+            input: Color(0x1c1513),
+            ..Theme::default()
+        },
+        _ => Theme::default(),
+    }
+}
+
+fn slots(t: &mut Theme) -> [(&'static str, &mut Color); 10] {
+    [
+        ("Accent", &mut t.accent),
+        ("Toolbar", &mut t.toolbar),
+        ("Tab", &mut t.tab),
+        ("Status", &mut t.status),
+        ("Text", &mut t.foreground),
+        ("Terminal", &mut t.background),
+        ("Chat", &mut t.chat),
+        ("Prompt", &mut t.message),
+        ("Composer", &mut t.composer),
+        ("Input", &mut t.input),
+    ]
+}
+
+fn field(text: String, cx: &mut Context<Tabs>) -> Entity<Draft> {
+    cx.new(|cx| {
+        let mut f = Draft::new(cx);
+        f.composer = Some(gladterm_plugin::Composer {
+            rows: 1,
+            monospace: false,
+            side: false,
+            label: String::new(),
+            placeholder: String::new(),
+        });
+        f.set_text(text, cx);
+        f
+    })
+}
+
+fn select_all(field: &Entity<Draft>, w: &mut Window, cx: &mut Context<Tabs>) {
+    w.focus(&field.read(cx).focus.clone(), cx);
+    field.update(cx, |f, cx| f.edit(TextEdit::SelectAll, w, cx));
+}
+
+impl Editor {
+    fn composing(&self, cx: &App) -> bool {
+        self.font.read(cx).composing() || self.hex.read(cx).composing()
+    }
+
+    fn color(&mut self) -> &mut Color {
+        let t = &mut self.options.theme;
+        if self.selected < 10 {
+            slots(t)[self.selected].1
+        } else {
+            &mut t.ansi[self.selected - 10]
+        }
+    }
+
+    fn sync(&mut self, cx: &App) -> anyhow::Result<()> {
+        self.options.font_family = self.font.read(cx).text().trim().to_owned().into();
+        *self.color() = Color::try_from(self.hex.read(cx).text().trim().to_owned())
+            .map_err(anyhow::Error::msg)?;
+        self.options.validate()
+    }
+
+    fn choose(&mut self, slot: usize, w: &mut Window, cx: &mut Context<Tabs>) {
+        self.selected = slot;
+        let text = (*self.color()).into();
+        self.hex.update(cx, |f, cx| f.set_text(text, cx));
+        select_all(&self.hex, w, cx);
+    }
+}
+
+impl Tabs {
+    pub(super) fn preferences(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let options = cx.global::<Preferences>().clone();
+        let font = field(options.font_family.to_string(), cx);
+        let hex = field(options.theme.accent.into(), cx);
+        let inputs = [&font, &hex].map(|field| {
+            cx.observe(field, |tabs, _, cx| {
+                if let Some(Panel::Preferences(p)) = &mut tabs.panel {
+                    p.error = p.sync(cx).err().map(|e| e.to_string());
+                    cx.notify();
+                }
+            })
+        });
+        let panel = Editor {
+            options,
+            font,
+            hex,
+            selected: 0,
+            _inputs: inputs,
+            error: None,
+        };
+        self.present(Panel::Preferences(Box::new(panel)), w, cx);
+    }
+
+    fn edit_preferences(
+        &mut self,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+        f: impl FnOnce(&mut Editor, &mut Window, &mut Context<Self>),
+    ) {
+        if let Some(Panel::Preferences(p)) = &mut self.panel
+            && !p.composing(cx)
+        {
+            f(p, w, cx);
+            cx.notify();
+        }
+    }
+
+    fn finish_preferences(&mut self, save: bool, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(Panel::Preferences(p)) = &mut self.panel else {
+            return;
+        };
+        if p.composing(cx) {
+            return;
+        }
+        if save {
+            if let Err(e) = p.sync(cx).and_then(|_| {
+                p.options
+                    .save()
+                    .map_err(|e| anyhow::anyhow!("Check write access to gladterm/ui.json. {e}"))
+            }) {
+                p.error = Some(e.to_string());
+                cx.notify();
+                return;
+            }
+            let old = cx.global::<Preferences>();
+            let resize =
+                old.font_size != p.options.font_size || old.font_family != p.options.font_family;
+            cx.set_global(p.options.clone());
+            let metrics = Metrics::configured(cx, None);
+            for (_, client) in &self.pages {
+                client.update(cx, |page, cx| {
+                    if resize {
+                        page.grid.metrics = metrics;
+                    }
+                    cx.notify();
+                });
+            }
+        }
+        if self.pages.is_empty() {
+            self.browse(w, cx);
+        } else {
+            self.show(w, cx);
+        }
+    }
+
+    pub(super) fn preference_key(
+        &mut self,
+        e: &KeyDownEvent,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(Panel::Preferences(p)) = &self.panel else {
+            return;
+        };
+        if !w.is_window_active() || e.prefer_character_input || p.composing(cx) {
+            return;
+        }
+        let key = e.keystroke.key.as_str();
+        let mods = e.keystroke.modifiers;
+        if key == "s" && mods == Modifiers::control() {
+            self.finish_preferences(true, w, cx);
+        } else if mods == Modifiers::default() {
+            match key {
+                "escape" => self.finish_preferences(false, w, cx),
+                "enter" => self.finish_preferences(true, w, cx),
+                "tab" => {
+                    let field = if p.hex.read(cx).focus.is_focused(w) {
+                        &p.font
+                    } else {
+                        &p.hex
+                    };
+                    select_all(field, w, cx);
+                }
+                _ => return,
+            }
+        } else {
+            return;
+        }
+        cx.stop_propagation();
+    }
+}
+
+fn button(label: &'static str) -> Stateful<Div> {
+    div()
+        .id(label)
+        .px_3()
+        .py_1()
+        .rounded_md()
+        .flex_none()
+        .text_size(px(14.))
+        .bg(rgb(0x24364b))
+        .hover(|s| s.bg(rgb(0x324a64)))
+        .cursor_pointer()
+        .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+        .child(label)
+}
+
+fn row() -> Div {
+    div().flex().flex_none().items_center().gap_2()
+}
+
+fn label(text: impl Into<gpui::SharedString>) -> Div {
+    div()
+        .text_size(px(13.))
+        .text_color(rgb(0xb2c5de))
+        .child(text.into())
+}
+
+impl Editor {
+    fn preview(&self) -> Div {
+        let t = self.options.theme;
+        let tab = |text, bg: Color| {
+            div()
+                .px_3()
+                .py_1()
+                .rounded_t_md()
+                .bg(rgb(bg.0))
+                .text_color(rgb(bg.ink(0xd9e2ef)))
+                .child(text)
+        };
+        let font = self.options.font_size as f32;
+        let terminal = div()
+            .flex_1()
+            .min_w_0()
+            .p_3()
+            .font_family(self.options.font_family.clone())
+            .text_size(px(font))
+            .line_height(px(font * 1.25))
+            .text_color(rgb(t.foreground.0))
+            .child(div().truncate().child("$ cargo test"))
+            .child(
+                div()
+                    .truncate()
+                    .text_color(rgb(t.ansi[2].0))
+                    .child("test result: ok"),
+            );
+        let chat = div()
+            .flex_1()
+            .min_w_0()
+            .p_2()
+            .bg(rgb(t.chat.0))
+            .child(
+                div()
+                    .rounded_md()
+                    .px_2()
+                    .py_1()
+                    .truncate()
+                    .bg(rgb(t.message.0))
+                    .text_color(rgb(t.message.ink(0xe4efff)))
+                    .child("Review the changes"),
+            )
+            .child(
+                div().mt_1().p_1().rounded_md().bg(rgb(t.composer.0)).child(
+                    row()
+                        .rounded_md()
+                        .px_2()
+                        .bg(rgb(t.input.0))
+                        .text_color(rgb(t.input.ink(0xd9e2ef)))
+                        .child(div().flex_1().truncate().child("Ask a question"))
+                        .child(
+                            div()
+                                .px_2()
+                                .rounded_md()
+                                .bg(rgb(t.accent.0))
+                                .text_color(rgb(t.accent.ink(0xffffff)))
+                                .child("↑"),
+                        ),
+                ),
+            );
+        div()
+            .flex_none()
+            .text_size(px(13.))
+            .rounded_lg()
+            .overflow_hidden()
+            .bg(rgb(t.background.0))
+            .child(
+                row()
+                    .pt_2()
+                    .px_2()
+                    .bg(rgb(t.toolbar.0))
+                    .child(tab("Terminal", t.background))
+                    .child(tab("Chat", t.tab)),
+            )
+            .child(div().flex().child(terminal).child(chat))
+            .child(
+                row()
+                    .px_3()
+                    .bg(rgb(t.status.0))
+                    .text_color(rgb(t.status.ink(0xa6b8cf)))
+                    .child("Preview"),
+            )
+    }
+
+    fn stepper(&self, font: bool, cx: &Context<Tabs>) -> Div {
+        let value = if font {
+            self.options.font_size
+        } else {
+            self.options.wheel_lines
+        };
+        let step = |delta: i8| {
+            let name = match (font, delta > 0) {
+                (true, true) => "font-up",
+                (true, false) => "font-down",
+                (false, true) => "wheel-up",
+                (false, false) => "wheel-down",
+            };
+            div()
+                .id(name)
+                .px_2()
+                .py_1()
+                .rounded_md()
+                .bg(rgb(0x24364b))
+                .cursor_pointer()
+                .hover(|s| s.bg(rgb(0x324a64)))
+                .child(if delta > 0 { "+" } else { "−" })
+                .on_click(cx.listener(move |tabs, _, w, cx| {
+                    tabs.edit_preferences(w, cx, |p, _, _| {
+                        let n = value.saturating_add_signed(delta);
+                        if font {
+                            p.options.font_size = n.clamp(10, 32)
+                        } else {
+                            p.options.wheel_lines = n.clamp(1, 20)
+                        }
+                    })
+                }))
+        };
+        row()
+            .child(step(-1))
+            .child(div().w(px(21.)).text_center().child(value.to_string()))
+            .child(step(1))
+    }
+
+    pub(super) fn render(&self, card: Div, cx: &Context<Tabs>) -> Div {
+        let mut t = self.options.theme;
+        let mut presets = row().child(
+            div()
+                .flex_1()
+                .font_weight(FontWeight::SEMIBOLD)
+                .child("Appearance"),
+        );
+        for name in ["Sky", "Orchid", "Ember"] {
+            let colors = preset(name);
+            presets = presets.child(
+                button(name)
+                    .text_color(rgb(colors.accent.0))
+                    .when(t == colors, |s| s.bg(rgb(0x334a64)))
+                    .on_click(cx.listener(move |tabs, _, w, cx| {
+                        tabs.edit_preferences(w, cx, |p, w, cx| {
+                            p.options.theme = colors;
+                            p.choose(0, w, cx);
+                        })
+                    })),
+            );
+        }
+        let swatch = |i: usize, color: Color| {
+            div()
+                .id(("color", i))
+                .flex_1()
+                .min_w_0()
+                .cursor_pointer()
+                .rounded_md()
+                .border_1()
+                .border_color(rgb(0x354763))
+                .when(self.selected == i, |s| {
+                    s.border_color(rgb(0xf4f8ff)).border_2()
+                })
+                .hover(|s| s.border_color(rgb(0x7dd3fc)))
+                .on_click(cx.listener(move |tabs, _, w, cx| {
+                    tabs.edit_preferences(w, cx, |p, w, cx| p.choose(i, w, cx))
+                }))
+                .bg(rgb(color.0))
+                .text_color(rgb(color.ink(0xd9e2ef)))
+        };
+        let mut body = div()
+            .id("settings-scroll")
+            .min_h_0()
+            .overflow_y_scroll()
+            .child(presets)
+            .child(div().mt_3().child(self.preview()));
+        let mut target = format!("ANSI {}", self.selected.saturating_sub(10));
+        for (r, group) in slots(&mut t).chunks(5).enumerate() {
+            let mut line = row().mt_2();
+            for (j, (name, color)) in group.iter().enumerate() {
+                let i = r * 5 + j;
+                if self.selected == i {
+                    target = name.to_string()
+                }
+                line = line.child(
+                    swatch(i, **color)
+                        .h(px(32.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_size(px(13.))
+                        .child(*name),
+                );
+            }
+            body = body.child(line);
+        }
+        let mut ansi = row().gap_1().mt_2();
+        for (i, color) in t.ansi.into_iter().enumerate() {
+            ansi = ansi.child(swatch(10 + i, color).h(px(26.)));
+        }
+        body = body
+            .child(ansi)
+            .child(
+                row()
+                    .mt_2()
+                    .child(div().w(px(95.)).child(target))
+                    .child(div().w(px(132.)).child(self.hex.clone()))
+                    .child(
+                        label("Select a swatch, then edit its #RRGGBB colour.")
+                            .flex_1()
+                            .min_w_0(),
+                    ),
+            )
+            .child(div().my_4().h(px(1.)).bg(rgb(0x30435a)))
+            .child(div().font_weight(FontWeight::SEMIBOLD).child("Terminal"))
+            .child(
+                row()
+                    .mt_2()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(label("Monospace font"))
+                            .child(div().mt_1().child(self.font.clone())),
+                    )
+                    .child(
+                        div()
+                            .ml_2()
+                            .child(label("Size (px)"))
+                            .child(div().my_2().child(self.stepper(true, cx))),
+                    )
+                    .child(
+                        div()
+                            .ml_2()
+                            .child(label("Wheel lines"))
+                            .child(div().my_2().child(self.stepper(false, cx))),
+                    ),
+            );
+        let header = row()
+            .child(
+                div()
+                    .flex_1()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_size(px(21.))
+                    .child("Settings"),
+            )
+            .child(
+                button("Remote hosts").on_click(cx.listener(|tabs, _, w, cx| {
+                    if let Some(Panel::Preferences(p)) = &mut tabs.panel {
+                        if p.composing(cx) {
+                            return;
+                        }
+                        if p.sync(cx).is_err() || &p.options != cx.global::<Preferences>() {
+                            p.error = Some(
+                                "Save or cancel your changes before opening Remote hosts.".into(),
+                            );
+                            cx.notify();
+                            return;
+                        }
+                    }
+                    tabs.open_hosts(w, cx)
+                })),
+            );
+        let actions = row()
+            .child(
+                label(
+                    self.error
+                        .clone()
+                        .unwrap_or_else(|| "Applies to this window and new windows.".to_owned()),
+                )
+                .flex_1()
+                .min_w_0()
+                .when(self.error.is_some(), |s| s.text_color(rgb(0xffbf93))),
+            )
+            .child(
+                button("Cancel")
+                    .on_click(cx.listener(|tabs, _, w, cx| tabs.finish_preferences(false, w, cx))),
+            )
+            .child(
+                button("Save")
+                    .bg(rgb(crate::SKY))
+                    .text_color(rgb(0x082439))
+                    .hover(|s| s.bg(rgb(0x7dd3fc)))
+                    .on_click(cx.listener(|tabs, _, w, cx| tabs.finish_preferences(true, w, cx))),
+            );
+        card.max_w(px(680.))
+            .child(header)
+            .child(body)
+            .child(actions)
+    }
+}

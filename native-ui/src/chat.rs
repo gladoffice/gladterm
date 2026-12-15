@@ -749,7 +749,17 @@ mod tests {
     use super::*;
     use crate::wire::Run;
     fn idle() -> Frame {
-        let run = |x, t: &str| Run(x, t.into(), 0xffeeee, 0x111111, 0, t.chars().count());
+        let run = |x, t: &str| {
+            Run(
+                x,
+                t.into(),
+                0xffeeee,
+                0x111111,
+                0,
+                t.chars().count(),
+                [None; 2],
+            )
+        };
         Frame {
             seq: 5,
             cols: 10,
@@ -772,13 +782,13 @@ mod tests {
     fn exact_prompt_checks_rows_below_cursor_and_rejects_multiline() {
         let h = Profile::custom("Test".into(), "bash".into(), Some("> ".into()));
         let mut f = idle();
-        f.lines[1] = vec![Run(0, ">".into(), 1, 0, 0, 1)].into();
+        f.lines[1] = vec![Run(0, ">".into(), 1, 0, 0, 1, [None; 2])].into();
         f.lines[2] = vec![].into();
         f.lines[3] = vec![].into();
         assert_eq!(h.prompt_blocker(&f), None);
         assert!(h.check_draft("一行").is_ok());
         assert!(h.check_draft("a\nb").is_err());
-        f.lines[2] = vec![Run(0, "old".into(), 1, 0, 0, 3)].into();
+        f.lines[2] = vec![Run(0, "old".into(), 1, 0, 0, 3, [None; 2])].into();
         assert!(h.prompt_blocker(&f).is_some());
         assert!(
             Profile::custom("Test".into(), "bash".into(), None)
@@ -791,8 +801,8 @@ mod tests {
     fn claude_draft_requires_a_complete_line_and_an_end_caret() {
         let mut f = idle();
         let mut line = f.lines[1].to_vec();
-        line.push(Run(2, "你".into(), 0xffeeee, 0x111111, 0, 2));
-        line.push(Run(4, " ok".into(), 0xffeeee, 0x111111, 0, 3));
+        line.push(Run(2, "你".into(), 0xffeeee, 0x111111, 0, 2, [None; 2]));
+        line.push(Run(4, " ok".into(), 0xffeeee, 0x111111, 0, 3, [None; 2]));
         f.cursor = Some((7, 1));
         f.lines[1] = line.clone().into();
         let h = Harness::Claude;
@@ -820,7 +830,7 @@ mod tests {
             ));
         }
         f.cursor = None;
-        line.push(Run(7, " ".into(), 0x111111, 0xffeeee, 0, 1));
+        line.push(Run(7, " ".into(), 0x111111, 0xffeeee, 0, 1, [None; 2]));
         f.lines[1] = line.into();
         assert_eq!(original_draft(&f, h).as_deref(), Some("你 ok"));
     }
@@ -833,8 +843,8 @@ mod tests {
         f.lines[0] = vec![].into();
         f.lines[2] = vec![].into();
         f.lines[1] = vec![
-            Run(0, "›".into(), 1, 0x10151e, 1, 1),
-            Run(1, " hello   ".into(), 1, 0x10151e, 0, 9),
+            Run(0, "›".into(), 1, 0x10151e, 1, 1, [None; 2]),
+            Run(1, " hello   ".into(), 1, 0x10151e, 0, 9, [None; 2]),
         ]
         .into();
         let h = Harness::Codex;
@@ -856,8 +866,17 @@ mod tests {
         f.modes.push("alt".into());
         f.lines[0] = vec![].into();
         f.lines[2] = vec![].into();
-        let run =
-            |x, t: &str, style| Run(x, t.into(), 0xd9e2ef, 0x10151e, style, t.chars().count());
+        let run = |x, t: &str, style| {
+            Run(
+                x,
+                t.into(),
+                0xd9e2ef,
+                0x10151e,
+                style,
+                t.chars().count(),
+                [None; 2],
+            )
+        };
         let arrow = run(0, "›", 1);
         f.lines[1] = vec![
             arrow.clone(),
@@ -885,13 +904,13 @@ mod tests {
     fn same_codex_text_without_dim_is_a_real_draft() {
         let mut f = idle();
         f.modes.push("alt".into());
-        let blank = vec![Run(0, "          ".into(), 1, 0, 0, 10)];
+        let blank = vec![Run(0, "          ".into(), 1, 0, 0, 10, [None; 2])];
         f.lines[0] = blank.clone().into();
         f.lines[2] = blank.into();
         f.lines[1] = vec![
-            Run(0, "›".into(), 1, 0, 1, 1),
-            Run(1, " ".into(), 1, 0, 0, 1),
-            Run(2, "提问".into(), 1, 0, 16, 4),
+            Run(0, "›".into(), 1, 0, 1, 1, [None; 2]),
+            Run(1, " ".into(), 1, 0, 0, 1, [None; 2]),
+            Run(2, "提问".into(), 1, 0, 16, 4, [None; 2]),
         ]
         .into();
         assert!(codex_prompt(&f));
@@ -923,7 +942,7 @@ mod tests {
         );
         let mut edited = f.clone();
         let mut line = edited.lines[1].to_vec();
-        line.push(Run(2, "text".into(), 0, 1, 0, 4));
+        line.push(Run(2, "text".into(), 0, 1, 0, 4, [None; 2]));
         edited.lines[1] = line.into();
         assert_eq!(claude_prompt(&edited), None);
         for mutate in [

@@ -1,0 +1,184 @@
+//! Window-local display preferences. Canonical frames stay unchanged for
+//! selection, adapters, paste checks and every other controller of this PTY.
+use anyhow::{Context, Result, ensure};
+use gpui::{App, SharedString};
+use serde::{Deserialize, Serialize};
+use std::{fs, io::Write, path::PathBuf};
+use tempfile::NamedTempFile;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct Color(pub u32);
+
+impl TryFrom<String> for Color {
+    type Error = &'static str;
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        let hex = value
+            .strip_prefix('#')
+            .filter(|s| s.len() == 6 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+            .ok_or("Use #RRGGBB for each colour, for example #38bdf8.")?;
+        Ok(Self(u32::from_str_radix(hex, 16).unwrap()))
+    }
+}
+
+impl From<Color> for String {
+    fn from(color: Color) -> String {
+        format!("#{:06x}", color.0)
+    }
+}
+
+impl Color {
+    pub fn ink(self, light: u32) -> u32 {
+        let rgb = self.0;
+        if 299 * (rgb >> 16) + 587 * ((rgb >> 8) & 255) + 114 * (rgb & 255) >= 128000 {
+            0x082439
+        } else {
+            light
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Theme {
+    pub accent: Color,
+    pub toolbar: Color,
+    pub tab: Color,
+    pub status: Color,
+    pub foreground: Color,
+    pub background: Color,
+    pub chat: Color,
+    pub message: Color,
+    pub composer: Color,
+    pub input: Color,
+    pub ansi: [Color; 16],
+}
+
+impl Default for Theme {
+    fn default() -> Self {
+        Self {
+            accent: Color(crate::SKY),
+            toolbar: Color(0x1b2839),
+            tab: Color(0x223146),
+            status: Color(0x151f2c),
+            foreground: Color(0xd9e2ef),
+            background: Color(0x10151e),
+            chat: Color(0x111823),
+            message: Color(0x213149),
+            composer: Color(0x182333),
+            input: Color(0x10151e),
+            ansi: [
+                0x1e2634, 0xf77d87, 0x68d5a5, 0xf2c57c, 0x82aaff, 0xca9bf8, 0x68d4de, 0xd9e2ef,
+                0x7d8ba1, 0xff929f, 0x99e2b4, 0xffdb9c, 0x99befd, 0xe2befd, 0x90eeed, 0xffffff,
+            ]
+            .map(Color),
+        }
+    }
+}
+
+impl Theme {
+    pub fn get(cx: &App) -> &Self {
+        &cx.global::<Preferences>().theme
+    }
+
+    pub fn resolve(&self, rgb: u32, slot: Option<u8>) -> u32 {
+        match slot {
+            Some(i @ 0..=15) => self.ansi[i as usize].0,
+            Some(16) => self.foreground.0,
+            Some(17) => self.background.0,
+            _ => rgb,
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Preferences {
+    pub font_family: SharedString,
+    pub font_size: u8,
+    pub wheel_lines: u8,
+    pub theme: Theme,
+}
+impl gpui::Global for Preferences {}
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            font_family: crate::MONO.into(),
+            font_size: 15,
+            wheel_lines: 3,
+            theme: Theme::default(),
+        }
+    }
+}
+
+impl Preferences {
+    fn path() -> Result<PathBuf> {
+        let dir = std::env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+            .or_else(|| std::env::home_dir().map(|p| p.join(".config")))
+            .context("Set HOME or XDG_CONFIG_HOME to read GladTerm preferences.")?;
+        Ok(dir.join("gladterm/ui.json"))
+    }
+
+    pub fn validate(&self) -> Result<()> {
+        ensure!(
+            !self.font_family.trim().is_empty() && !self.font_family.contains(char::is_control),
+            "Enter a monospace font family on one line."
+        );
+        ensure!(
+            (10..=32).contains(&self.font_size) && (1..=20).contains(&self.wheel_lines),
+            "Choose font_size from 10 to 32 and wheel_lines from 1 to 20."
+        );
+        Ok(())
+    }
+
+    pub fn load() -> Result<Self> {
+        let path = Self::path()?;
+        let bytes = match fs::read(&path) {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Self::default()),
+            Err(e) => {
+                return Err(e).with_context(|| format!("Check permissions for {}", path.display()));
+            }
+        };
+        let settings: Self = serde_json::from_slice(&bytes)
+            .with_context(|| format!("Fix JSON in {}", path.display()))?;
+        settings
+            .validate()
+            .with_context(|| format!("Edit {}", path.display()))?;
+        Ok(settings)
+    }
+
+    pub fn save(&self) -> Result<()> {
+        let path = Self::path()?;
+        let dir = path.parent().unwrap();
+        fs::create_dir_all(dir)?;
+        let mut file = NamedTempFile::new_in(dir)?;
+        file.write_all(&serde_json::to_vec_pretty(self)?)?;
+        file.persist(path)?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn colours_are_selected_by_source_not_by_rgb() {
+        let prefs: Preferences =
+            serde_json::from_str(r##"{"theme":{"foreground":"#00face","background":"#010203"}}"##)
+                .unwrap();
+        let mut t = prefs.theme;
+        t.ansi[7] = Color(0x00baba);
+        assert_eq!(t.resolve(0xd9e2ef, Some(7)), 0x00baba);
+        assert_eq!(t.resolve(0xd9e2ef, Some(16)), 0x00face);
+        assert_eq!(t.resolve(0xd9e2ef, None), 0xd9e2ef);
+        assert_eq!(t.resolve(0x10151e, Some(17)), 0x010203);
+        assert_eq!(t.resolve(0x10151e, None), 0x10151e);
+        assert_eq!(t.accent.0, crate::SKY);
+        for bad in ["#abcdef0", "#+abcde", "red", "123456", "#你好"] {
+            assert!(Color::try_from(bad.to_owned()).is_err());
+        }
+    }
+}

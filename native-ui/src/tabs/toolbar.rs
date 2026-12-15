@@ -1,16 +1,15 @@
 //! Window-level controls stay outside individual PTY views. Menu commands
 //! follow the same input-method and draft checks as their keyboard shortcuts.
 use super::{Action, Client, Harness, Mode, Tabs, layout::Tile};
-use crate::{BAR, Handoff, MONO, SKY};
+use crate::{BAR, Handoff, MONO, theme::Theme};
 use gpui::{
     Context, Div, FocusHandle, FontWeight, KeyDownEvent, MouseButton, ResizeEdge, Stateful, Window,
     div, prelude::*, px, rgb,
 };
 
-const STRIP: u32 = 0x1b2839;
 const HOVER: u32 = 0x30445d;
 
-fn button(label: &'static str, width: f32, selected: bool) -> Stateful<Div> {
+fn button(cx: &gpui::App, label: &'static str, width: f32, selected: bool) -> Stateful<Div> {
     div()
         .id(label)
         .flex()
@@ -27,8 +26,9 @@ fn button(label: &'static str, width: f32, selected: bool) -> Stateful<Div> {
         .on_mouse_down(MouseButton::Left, |_, win, _| win.prevent_default())
         .child(label)
         .when(selected, |s| {
-            s.bg(rgb(SKY))
-                .text_color(rgb(0x082439))
+            let accent = Theme::get(cx).accent;
+            s.bg(rgb(accent.0))
+                .text_color(rgb(accent.ink(0xffffff)))
                 .hover(|s| s.bg(rgb(0x7dd3fc)))
         })
         .when(!selected, |s| s.hover(|s| s.bg(rgb(HOVER))))
@@ -36,6 +36,7 @@ fn button(label: &'static str, width: f32, selected: bool) -> Stateful<Div> {
 
 impl Tabs {
     pub(super) fn toolbar(&self, window: &Window, cx: &mut Context<Self>) -> Div {
+        let strip = Theme::get(cx).toolbar;
         let bar = div()
             .absolute()
             .top_0()
@@ -46,10 +47,10 @@ impl Tabs {
             .items_center()
             .gap(px(8.))
             .pl(px(10.))
-            .bg(rgb(STRIP))
+            .bg(rgb(strip.0))
             .font_family("sans-serif")
             .text_size(px(14.))
-            .text_color(rgb(0xd9e2ef))
+            .text_color(rgb(strip.ink(0xd9e2ef)))
             .on_mouse_down(MouseButton::Left, |event, w, _| {
                 if w.default_prevented() || w.is_fullscreen() {
                     return;
@@ -98,7 +99,7 @@ impl Tabs {
                 .flex()
                 .items_center()
                 .justify_center()
-                .text_color(rgb(0xc9d9ed))
+                .text_color(rgb(strip.ink(0xc9d9ed)))
                 .text_size(px(19.))
                 .hover(move |s| {
                     s.bg(rgb(if name == "close" { 0xc43e52 } else { HOVER }))
@@ -130,6 +131,7 @@ impl Tabs {
     }
 
     fn tab_strip(&self, cx: &Context<Self>) -> Div {
+        let theme = Theme::get(cx);
         let mut row = div()
             .id("tabs")
             .min_w_0()
@@ -155,11 +157,16 @@ impl Tabs {
                 .rounded_t(px(10.))
                 .pl(px(13.))
                 .pr(px(8.))
-                .text_color(rgb(0xa6b8cf))
-                .bg(rgb(0x223146))
+                .text_color(rgb(theme.tab.ink(0xa6b8cf)))
+                .bg(rgb(theme.tab.0))
                 .when(selected, |s| {
-                    s.bg(rgb(if page.in_chat() { 0x111823 } else { 0x10151e }))
-                        .text_color(rgb(0xe4efff))
+                    let active = if page.in_chat() {
+                        theme.chat
+                    } else {
+                        theme.background
+                    };
+                    s.bg(rgb(active.0))
+                        .text_color(rgb(active.ink(0xe4efff)))
                         .font_weight(FontWeight::MEDIUM)
                 })
                 .when(!selected, |s| s.hover(|s| s.bg(rgb(HOVER))))
@@ -177,7 +184,7 @@ impl Tabs {
                     div()
                         .mr_2()
                         .font_family(MONO)
-                        .when(selected, |s| s.text_color(rgb(SKY)))
+                        .when(selected, |s| s.text_color(rgb(Theme::get(cx).accent.0)))
                         .child(if single { ">_" } else { "▥" }),
                 )
                 .child(
@@ -189,7 +196,7 @@ impl Tabs {
                 )
                 .when(id == self.pages[self.current].0, |s| {
                     s.child(
-                        button("×", 22., false)
+                        button(cx, "×", 22., false)
                             .h(px(22.))
                             .text_size(px(17.))
                             .on_click(cx.listener(|this, _, w, cx| {
@@ -211,7 +218,7 @@ impl Tabs {
             .when(
                 !matches!(self.pages[self.current].1.read(cx).mode, Mode::Disconnected),
                 |s| {
-                    s.child(button("+", 32., false).text_size(px(22.)).on_click(
+                    s.child(button(cx, "+", 32., false).text_size(px(22.)).on_click(
                         cx.listener(|this, _, w, cx| this.choose_action(Action::Open, w, cx)),
                     ))
                 },
@@ -233,7 +240,12 @@ impl Client {
         }
         if let Mode::Review { preview, .. } = &self.mode {
             return bar
-                .child(div().flex_none().text_color(rgb(SKY)).child("Paste  →"))
+                .child(
+                    div()
+                        .flex_none()
+                        .text_color(rgb(Theme::get(cx).accent.0))
+                        .child("Paste  →"),
+                )
                 .child(
                     div()
                         .id("paste-preview")
@@ -248,19 +260,19 @@ impl Client {
                         .child(preview.clone()),
                 )
                 .child(
-                    button("Cancel", 90., false)
+                    button(cx, "Cancel", 90., false)
                         .on_click(cx.listener(|this, _, w, cx| this.show_grid(w, cx))),
                 )
                 .child(
-                    button("Paste once", 112., true)
+                    button(cx, "Paste once", 112., true)
                         .on_click(cx.listener(|this, _, w, cx| this.confirm(w, cx))),
                 );
         }
         let compact = window.viewport_size().width < px(760.);
         let reading = matches!(self.mode, Mode::Reader(_));
         let bar = bar.when(self.reader.hidden_draft(cx).is_some(), |bar| {
-            bar.child(
-                button("Copy draft", 94., false).on_click(cx.listener(|this, _, _, cx| {
+            bar.child(button(cx, "Copy draft", 94., false).on_click(cx.listener(
+                |this, _, _, cx| {
                     if let Some(text) = this.reader.hidden_draft(cx) {
                         cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.to_owned()));
                         let _ = this.reader.remember(cx);
@@ -268,12 +280,12 @@ impl Client {
                             this.status("Copied local draft. Terminal input unchanged.", cx);
                         }
                     }
-                })),
-            )
+                },
+            )))
         });
         if matches!(self.mode, Mode::Disconnected) {
             return bar.child(
-                button("Reconnect", 106., false)
+                button(cx, "Reconnect", 106., false)
                     .text_color(rgb(0xffacb3))
                     .on_click(cx.listener(|client, _, w, cx| {
                         client.request(Handoff::Tab(Action::Reconnect), w, cx)
@@ -291,14 +303,14 @@ impl Client {
         bar.when_some(
             self.event_draft().filter(|_| !self.in_chat()),
             |bar, open| {
-                bar.child(button("Draft", 78., open).on_click(
+                bar.child(button(cx, "Draft", 78., open).on_click(
                     cx.listener(|this, _, w, cx| this.request(Handoff::EventDraft, w, cx)),
                 ))
             },
         )
         .when(self.view.watching(), |bar| {
             bar.child(
-                button("Take control", 118., false)
+                button(cx, "Take control", 118., false)
                     .text_color(rgb(0xffd69a))
                     .on_click(cx.listener(|this, _, w, cx| {
                         this.request(Handoff::Tab(Action::Access), w, cx)
@@ -313,20 +325,20 @@ impl Client {
                 .rounded_lg()
                 .bg(rgb(0x10151e))
                 .child(
-                    button("Terminal", if compact { 78. } else { 100. }, !reading)
+                    button(cx, "Terminal", if compact { 78. } else { 100. }, !reading)
                         .on_click(cx.listener(|page, _, w, cx| page.show_grid(w, cx))),
                 )
                 .child(
-                    button(label, if compact { 64. } else { 94. }, reading).on_click(cx.listener(
-                        |this, _, w, cx| {
+                    button(cx, label, if compact { 64. } else { 94. }, reading).on_click(
+                        cx.listener(|this, _, w, cx| {
                             let target = if this.plugins.is_some() {
                                 Handoff::Reader
                             } else {
                                 Handoff::Tab(Action::Plugins)
                             };
                             this.request(target, w, cx)
-                        },
-                    )),
+                        }),
+                    ),
                 ),
         )
     }
@@ -349,7 +361,7 @@ impl Tabs {
             items.push(("Reconnect", "F5", Handoff::Tab(Action::Reconnect)));
         } else {
             items.push(("New tab", "Ctrl+Shift+T", Handoff::Tab(Action::Open)));
-            if self.launchers.is_some() {
+            if self.launchers.is_some() && client.read(cx).route.host().is_none() {
                 items.extend([
                     (
                         "New Claude Code",
@@ -385,6 +397,12 @@ impl Tabs {
                 "Ctrl+Shift+R",
                 Handoff::Tab(Action::RenameTab(self.group)),
             ),
+            (
+                "Connect to host…",
+                "Ctrl+Shift+H",
+                Handoff::Tab(Action::Hosts),
+            ),
+            ("Settings", "Ctrl+,", Handoff::Tab(Action::Preferences)),
             ("Detach pane", "Ctrl+Shift+W", Handoff::Tab(Action::Detach)),
         ]);
         let previous_focus = w
@@ -446,7 +464,7 @@ impl Tabs {
             .shadow_lg()
             .border_1()
             .border_color(rgb(0x40516a))
-            .bg(rgb(STRIP))
+            .bg(rgb(0x1b2839))
             .text_size(px(14.))
             .on_mouse_down(MouseButton::Left, |_, w, cx| {
                 w.prevent_default();

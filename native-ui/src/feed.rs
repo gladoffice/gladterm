@@ -503,8 +503,8 @@ mod tests {
             lines: vec![
                 vec![].into(),
                 vec![
-                    Run(0, "status".into(), 0, 0, 0, 6),
-                    Run(6, "$".into(), 0, 0, 1, 1),
+                    Run(0, "status".into(), 0, 0, 0, 6, [None; 2]),
+                    Run(6, "$".into(), 0, 0, 1, 1, [None; 2]),
                 ]
                 .into(),
             ],
@@ -527,7 +527,7 @@ mod tests {
             assert!(!rule.matches(&bash, &frame));
         }
         frame.wraps.clear();
-        frame.lines[1] = vec![Run(0, "status$ yes".into(), 0, 0, 0, 11)].into();
+        frame.lines[1] = vec![Run(0, "status$ yes".into(), 0, 0, 0, 11, [None; 2])].into();
         assert!(!rule.matches(&bash, &frame));
     }
 

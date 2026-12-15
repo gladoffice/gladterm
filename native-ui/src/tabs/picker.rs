@@ -305,7 +305,7 @@ impl Tabs {
             };
             (format!("{}  ·  {}", feed.plugin, feed.path.display()), note)
         });
-        let local = self.launchers.is_some();
+        let local = self.launchers.is_some() && page.route.host().is_none();
         let files = cx.background_spawn(async { plugins::installed() });
         cx.spawn_in(window, async move |this, cx| {
             let picker = Picker::new(choice, event_label, files.await, local);

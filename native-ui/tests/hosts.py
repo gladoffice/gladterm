@@ -1,0 +1,216 @@
+"""Manage real SSH forwards and two independent PTY 1s in one GPUI window."""
+
+import json
+import os
+import shlex
+import signal
+import subprocess as sp
+import sys
+from contextlib import closing, contextmanager
+from pathlib import Path
+from time import sleep
+
+from crash import serve, shell, window
+from flow import CLI, SOCKET, Connection, capture, click, screen, wait, x
+from sessions import close_window
+
+from tests.ssh_tunnel import isolated_server
+from tests.test_daemon import visible
+
+
+@contextmanager
+def local_service():
+    path = Path.home() / f"gladterm-{os.getuid()}/control"
+    with sp.Popen([CLI[0], "serve"]) as child:
+        try:
+            wait("local service", path.is_socket)
+            with closing(Connection(str(path))) as local:
+                yield local
+        finally:
+            child.terminate()
+
+
+def exercise(local, remote, accept, unknown=None):
+    assert shell(local)["id"] == 1
+    pid = shell(remote)["pid"]
+    remote.call("claim", id=1)
+
+    def raw(api, sid=1):
+        return visible(api.call("poll", id=sid, after=0, wait=0))
+
+    def title(label):
+        wait(label, lambda: x("getwindowname", wid) == f"GladTerm · {label}")
+
+    def command(text):
+        x("type", text)
+        x("key", "Return")
+
+    def profile():
+        path = Path.home() / ".config/gladterm/hosts.json"
+        assert path.stat().st_mode & 0o077 == 0
+        return json.loads(path.read_text())
+
+    def forward():
+        ssh = int((Path.home() / "pid").read_text())
+        args = Path(f"/proc/{ssh}/cmdline").read_bytes().split(b"\0")
+        assert args[0] == b"/usr/bin/ssh"
+        path = Path(args[args.index(b"-L") + 1].decode().split(":")[0])
+        assert path.is_socket() and path.parent.stat().st_mode & 0o077 == 0
+        return ssh, path
+
+    with window(1, cli=[CLI[0]]) as wid:
+        title("Session 1")
+        command("n=14; echo $((n*3))")
+        wait("local result", lambda: "\n42\n" in raw(local))
+        x("key", "ctrl+shift+h")
+        title("Hosts")
+        x("type", "workstation")
+        x("key", "Tab")
+        x("type", SOCKET)
+        capture("hosts-add")
+        x("key", "Return")
+        with accept():
+            if unknown is not None:
+                # The same SSH server but with its key removed from the
+                # fixture's private known_hosts. Never change host trust.
+                title("Hosts")
+                wait(
+                    "visible connection error",
+                    lambda: any(
+                        n > 10 and r - b > 80
+                        for n, (r, _, b) in screen()
+                        .crop((200, 520, 730, 780))
+                        .getcolors(100000)
+                    ),
+                )
+                assert not unknown.read_bytes()
+                x("key", "Escape")
+                title("Session 1")
+                command("echo $((n*5))")
+                wait("local shell retained", lambda: "\n70\n" in raw(local))
+                assert "70" not in raw(remote)
+                print("Unknown SSH key refused, local Bash retained, trust unchanged")
+                return
+            title("Sessions")
+            assert profile() == [{"target": "workstation", "socket": SOCKET}]
+            ssh, path = forward()
+            x("key", "Return")
+            title("Watching 1 · workstation")
+            command("never run")
+            assert "never run" not in raw(remote)
+            remote.call("watch")
+            click(545, 25)
+            title("Session 1 · workstation")
+            command("n=6; echo $((n*9))")
+            wait("remote result", lambda: "\n54\n" in raw(remote))
+            assert "54" not in raw(local)
+            capture("hosts-tabs")
+            x("key", "ctrl+shift+t")
+            title("Session 2 · workstation")
+            command("echo $((7*9))")
+            wait("new SSH shell", lambda: "\n63\n" in raw(remote, 2))
+            assert len(local.call("list")["sessions"]) == 1
+            assert forward()[0] == ssh
+            x("key", "ctrl+shift+w")
+            title("Session 1 · workstation")
+            os.kill(ssh, signal.SIGKILL)
+            wait(
+                "SSH release",
+                lambda: (
+                    not any(s["controlled"] for s in remote.call("list")["sessions"])
+                ),
+            )
+
+        sleep(0.3)
+        command("never replay")
+        x("key", "F5")
+        with accept():
+            wait(
+                "SSH reclaimed",
+                lambda: any(
+                    s["controlled"] and s["pid"] == pid
+                    for s in remote.call("list")["sessions"]
+                ),
+            )
+            title("Session 1 · workstation")
+            assert forward()[1] == path
+            click(135, 145)
+            command("echo $((n*8))")
+            wait("same remote Bash", lambda: "\n48\n" in raw(remote))
+            assert "never replay" not in raw(remote)
+            x("key", "ctrl+Page_Down")
+            title("Session 1")
+            command("echo $((n*4))")
+            wait("same local Bash", lambda: "\n56\n" in raw(local))
+            x("key", "ctrl+shift+t")
+            title("Session 2")
+            x("key", "ctrl+Page_Up")
+            title("Session 1 · workstation")
+            x("key", "ctrl+shift+w")
+            title("Session 2")
+            wait("last tab closes tunnel", lambda: not path.parent.exists())
+        x("key", "ctrl+shift+h")
+        title("Hosts")
+        sleep(0.2)
+        capture("hosts")
+        click(680, 335)
+        with accept():
+            title("Sessions")
+            x("key", "Home", "Return")
+            title("Session 1 · workstation")
+            _, next_path = forward()
+            x("key", "ctrl+shift+h")
+            title("Hosts")
+            click(545, 335)
+            wait("profile forgotten", lambda: not profile())
+            x("key", "Escape")
+            title("Session 1 · workstation")
+            command("echo $((n*12))")
+            wait("open tab remains", lambda: "\n72\n" in raw(remote))
+            close_window(wid)
+            wait("window closes tunnel", lambda: not next_path.parent.exists())
+    saved = Path.home() / ".local/state/gladterm/last-window.json"
+    layout = json.loads(saved.read_text())
+    assert layout["instance"] == local.call("list")["instance"]
+    assert [t["id"] for t in layout["tabs"]] == [1, 2]
+    assert "workstation" not in saved.read_text()
+    with window(cli=[CLI[0]]) as wid:
+        title("Sessions")
+        x("key", "r")
+        title("Session 1")
+        x("key", "ctrl+Page_Down")
+        title("Session 2")
+        assert not any(s["controlled"] for s in remote.call("list")["sessions"])
+    print(
+        "SSH profile, same-number PTYs, watch, takeover, F5, teardown and local restore OK"
+    )
+
+
+if __name__ == "__main__":
+    if os.getenv("GLADTERM_NATIVE_TEST") != "1":
+        raise RuntimeError("Run via native-ui/tests/run.sh")
+    with (
+        serve() as (_, remote),
+        local_service() as local,
+        isolated_server(SOCKET) as (
+            config,
+            accept,
+        ),
+    ):
+        unknown = None
+        if "--unknown-host" in sys.argv:
+            unknown = config.parent / "known"
+            unknown.write_bytes(b"")
+        # The real ssh reads only this fixture's credentials and trust store.
+        ssh = Path.home() / "ssh"
+        ssh.write_text(
+            '#!/bin/sh\necho $$ > "$HOME/pid"\n'
+            f'exec /usr/bin/ssh -F {shlex.quote(str(config))} "$@"\n'
+        )
+        ssh.chmod(0o700)
+        os.environ["PATH"] = f"{Path.home()}:{os.environ['PATH']}"
+        try:
+            exercise(local, remote, accept, unknown)
+        except Exception:
+            screen().save("native-ui/target/failed-hosts.png")
+            raise

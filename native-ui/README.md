@@ -74,7 +74,7 @@ ln -s /usr/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0 native-ui/target/lib/libxk
 
 搜索按需读取当前屏幕和现存历史（默认 Alacritty 最多 1,000 行历史，文本上限 4 MiB）。每个逻辑行只列一次，标出首个匹配。新输出不会把选中的结果挤走，用 F5 拉取新的快照。若输出或视口已经变化，跳转会被拒绝，请重新查找。此功能不搜索程序未输出的内容、已被覆盖的 TUI 画面或历史日志文件。实验性的 Ghostty 后端尚不支持搜索。
 
-**字体与滚动**　新窗口读取控制端的 `~/.config/gladterm/ui.json`。设置过绝对路径 XDG_CONFIG_HOME 时，从其下的 `gladterm/ui.json` 读取。可只写其中一项。选择本机已安装的等宽字体，字号范围 10 到 32 像素，滚轮每格 1 到 20 行。格式有误时从命令行启动查看出错文件，修正后再开窗口。以下是默认值。
+**外观、字体与滚动**　按 **Ctrl+,** 打开[设置与配色](../docs/theme.md)，支持按色块修改终端、Chat 和顶栏颜色。新窗口读取控制端的 `~/.config/gladterm/ui.json`。设置过绝对路径 XDG_CONFIG_HOME 时，从其下的 `gladterm/ui.json` 读取。可只写其中一项。选择本机已安装的等宽字体，字号范围 10 到 32 像素，滚轮每格 1 到 20 行。格式有误时从命令行启动查看出错文件，修正后再开窗口。以下是默认值。
 
 ```json
 {"font_family": "DejaVu Sans Mono", "font_size": 15, "wheel_lines": 3}

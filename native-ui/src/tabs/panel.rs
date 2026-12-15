@@ -1,14 +1,16 @@
 //! The panel takes focus away from the entire PTY, including the text input handler.
-use super::{Access, Tabs, wire, workspace::Workspace};
+use super::{Access, Route, Tabs, wire, workspace::Workspace};
 use gpui::{
     Context, Div, FontWeight, KeyDownEvent, ScrollHandle, Window, div, prelude::*, px, rgb,
 };
 
 pub(super) enum Panel {
     Layout(super::docks::Menu),
+    Hosts(super::remote::Hosts),
     ViewError(String),
     Find(Box<super::find::Find>),
     Titles(super::titles::Titles),
+    Preferences(Box<super::preferences::Editor>),
     Plugins(super::picker::Picker),
     Busy,
     Closing,
@@ -17,6 +19,7 @@ pub(super) enum Panel {
     },
     SaveFailed(String),
     Sessions {
+        route: Route,
         list: wire::SessionList,
         workspace: Result<Option<Workspace>, String>,
         selected: usize,
@@ -35,8 +38,10 @@ impl Tabs {
         }
         window.set_window_title(match panel {
             Panel::Layout(_) => "GladTerm · Layout",
+            Panel::Hosts(_) => "GladTerm · Hosts",
             Panel::ViewError(_) => "GladTerm · View",
             Panel::Find(_) => "GladTerm · Find",
+            Panel::Preferences(_) => "GladTerm · Settings",
             Panel::Titles(ref t) if t.rename.is_some() => "GladTerm · Rename tab",
             Panel::Titles(_) => "GladTerm · Search tabs",
             Panel::Plugins(_) => "GladTerm · Plugins",
@@ -103,11 +108,28 @@ impl Tabs {
     }
 
     pub(super) fn browse(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let route = match &self.panel {
+            Some(Panel::Sessions { route, .. }) => route.clone(),
+            _ => self.pages.get(self.current).map_or_else(
+                || self.primary.clone(),
+                |(_, page)| page.read(cx).route.clone(),
+            ),
+        };
+        self.browse_route(route, window, cx);
+    }
+
+    pub(super) fn browse_route(
+        &mut self,
+        route: Route,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.present(Panel::Busy, window, cx);
-        let path = self.path.clone();
-        let startup = self.pages.is_empty();
+        let startup = self.pages.is_empty() && route == self.primary;
+        let target = route.clone();
         let job = cx.background_spawn(async move {
-            wire::SessionList::load(&path).await.map(|list| {
+            target.ensure().await?;
+            wire::SessionList::load(target.path()).await.map(|list| {
                 let workspace = if startup {
                     Workspace::load(&list).map_err(|e| e.to_string())
                 } else {
@@ -118,29 +140,38 @@ impl Tabs {
         });
         cx.spawn_in(window, async move |this, cx| {
             let result = job.await;
-            let _ = this.update_in(cx, |this, w, cx| match result {
-                Ok((list, workspace)) => {
-                    let panel = this.session_panel(list, workspace);
-                    this.finish_pending(Some(panel), w, cx);
-                }
-                Err(e) => this.present(Panel::Error(e.to_string()), w, cx),
+            let _ = this.update_in(cx, |this, w, cx| {
+                let panel = match result {
+                    Ok((list, workspace)) => this.session_panel(route, list, workspace, cx),
+                    Err(e) => match route.host() {
+                        Some(h) => Panel::Hosts(super::remote::Hosts::failed(h, e, cx)),
+                        None => Panel::Error(e.to_string()),
+                    },
+                };
+                this.finish_pending(Some(panel), w, cx);
             });
         })
         .detach();
     }
 
     fn session_panel(
-        &mut self,
+        &self,
+        route: Route,
         list: wire::SessionList,
         workspace: Result<Option<Workspace>, String>,
+        cx: &Context<Self>,
     ) -> Panel {
-        if self.pages.is_empty() {
-            self.instance = Some(list.instance.clone());
-        } else if self.instance.as_ref() != Some(&list.instance) {
-            return Panel::Error("Session service changed. Open a new window.".into());
+        if self.pages.iter().any(|(_, page)| {
+            let page = page.read(cx);
+            page.route == route && page.view.instance != list.instance
+        }) {
+            return Panel::Error(
+                "Session service changed. Detach the old tabs or open a new window.".into(),
+            );
         }
-        let selected = if let Some((current, _)) = self.pages.get(self.current) {
-            let Some(i) = list.entries.iter().position(|s| s.id == *current) else {
+        let current = self.pages.get(self.current).map(|p| p.1.read(cx));
+        let selected = if let Some(page) = current.filter(|p| p.route == route) {
+            let Some(i) = list.entries.iter().position(|s| s.id == page.view.id) else {
                 return Panel::Error("The current session is no longer connected.".into());
             };
             i
@@ -153,6 +184,7 @@ impl Tabs {
         let scroll = ScrollHandle::new();
         scroll.scroll_to_item(selected);
         Panel::Sessions {
+            route,
             list,
             workspace,
             selected,
@@ -160,13 +192,20 @@ impl Tabs {
         }
     }
 
+    fn session_index(&self, route: &Route, id: u64, cx: &Context<Self>) -> Option<usize> {
+        self.pages.iter().position(|(_, page)| {
+            let page = page.read(cx);
+            &page.route == route && page.view.id == id
+        })
+    }
+
     fn choose(&mut self, index: usize, watch: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(Panel::Sessions { list, .. }) = &self.panel else {
+        let Some(Panel::Sessions { route, list, .. }) = &self.panel else {
             return;
         };
         let entry = &list.entries[index];
         let id = entry.id;
-        if let Some(i) = self.pages.iter().position(|(sid, _)| *sid == id) {
+        if let Some(i) = self.session_index(route, id, cx) {
             self.current = i;
             self.show(window, cx);
         } else {
@@ -175,15 +214,19 @@ impl Tabs {
             } else {
                 Access::Control
             };
-            if let Some(Panel::Sessions { list, .. }) = self.panel.take() {
-                self.open(Some((list, id, access)), window, cx);
-            }
+            self.open(Some((id, access)), window, cx);
         }
     }
 
     fn panel_key(&mut self, key: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if matches!(self.panel, Some(Panel::Hosts(_))) {
+            return self.host_key(key, window, cx);
+        }
         if matches!(self.panel, Some(Panel::Find(_))) {
             return self.find_key(key, window, cx);
+        }
+        if matches!(self.panel, Some(Panel::Preferences(_))) {
+            return self.preference_key(key, window, cx);
         }
         if matches!(self.panel, Some(Panel::Titles(_))) {
             return self.title_key(key, window, cx);
@@ -194,14 +237,24 @@ impl Tabs {
         }
         let modifiers = key.keystroke.modifiers;
         let key = key.keystroke.key.as_str();
-        if key == "t"
+        if key == ","
+            && modifiers == gpui::Modifiers::control()
+            && matches!(self.panel, Some(Panel::Sessions { .. }))
+        {
+            return self.preferences(window, cx);
+        }
+        if matches!(key, "t" | "h")
             && modifiers.control
             && modifiers.shift
             && !modifiers.alt
             && !modifiers.platform
             && matches!(self.panel, Some(Panel::Sessions { .. }))
         {
-            return self.open(None, window, cx);
+            return if key == "h" {
+                self.open_hosts(window, cx)
+            } else {
+                self.open(None, window, cx)
+            };
         }
         if modifiers != gpui::Modifiers::default() {
             return;
@@ -251,6 +304,7 @@ impl Tabs {
 
     fn session_rows(
         &self,
+        route: &Route,
         list: &wire::SessionList,
         selected: usize,
         scroll: &ScrollHandle,
@@ -262,7 +316,7 @@ impl Tabs {
             .overflow_y_scroll()
             .track_scroll(scroll);
         for (i, entry) in list.entries.iter().enumerate() {
-            let tab = self.pages.iter().position(|(id, _)| *id == entry.id);
+            let tab = self.session_index(route, entry.id, cx);
             let draft = tab.is_some_and(|t| self.pages[t].1.read(cx).reader.has_draft(cx));
             let action = match tab {
                 Some(t) if t == self.current => "Current",
@@ -370,10 +424,12 @@ impl Tabs {
         let actions = || div().flex().justify_end().items_center().gap_3();
         let content = match panel {
             Panel::Layout(menu)=>menu.render(card,cx),
+            Panel::Hosts(hosts)=>hosts.render(card, self.launchers.is_some(), cx),
             Panel::ViewError(e)=>card.child(heading("View unavailable")).child(e.clone()).child(actions().child(back(close))),
             Panel::Find(find) => find.render(card,self.pages[self.current].1.read(cx).view.watching(),cx),
+            Panel::Preferences(editor) => editor.render(card, cx),
             Panel::Titles(t) => self.render_titles(t,card,cx),
-            Panel::Plugins(picker) => picker.render(card, self.pages[self.current].0, cx),
+            Panel::Plugins(picker) => picker.render(card, self.pages[self.current].1.read(cx).view.id, cx),
             Panel::Busy => return root.child("Connecting…"),
             Panel::Closing => return root.child("Finishing the session change before closing…"),
             Panel::Restoring { .. } => return root.child("Restoring tabs…    Esc   Cancel"),
@@ -404,7 +460,7 @@ impl Tabs {
                     ),
                     _ => (
                         "Detach tab?",
-                        format!("PTY {} has a local draft.", self.pages[self.current].0),
+                        format!("PTY {} has a local draft.", self.pages[self.current].1.read(cx).view.id),
                         "Discard and detach",
                     ),
                 };
@@ -436,6 +492,7 @@ impl Tabs {
                     )
             }
             Panel::Sessions {
+                route,
                 list,
                 workspace,
                 selected,
@@ -448,7 +505,11 @@ impl Tabs {
                         .items_center()
                         .gap_3()
                         .child(heading("Sessions"))
-                        .when_some(self.pages.get(self.current), |row, (id, current)| {
+                        .when(self.pages.is_empty(), |row| {
+                            row.child(button("Settings").on_click(cx.listener(|this, _, w, cx| this.preferences(w, cx))))
+                        })
+                        .when_some(self.pages.get(self.current).filter(|(_, c)| c.read(cx).route == *route), |row, (_, current)| {
+                            let id = current.read(cx).view.id;
                             let action = if current.read(cx).view.watching() {
                                 "Take control"
                             } else {
@@ -472,6 +533,11 @@ impl Tabs {
                         )
                         .child(back(close)),
                 )
+                .when_some(route.host(), |card, host| {
+                    card.child(div().flex().flex_none().items_center().gap_3()
+                        .child(div().flex_1().truncate().text_color(rgb(crate::SKY)).child(format!("SSH    {}", host.target)))
+                        .child(button("Hosts").on_click(cx.listener(|this, _, w, cx| this.open_hosts(w, cx)))))
+                })
                 .map(|card| match workspace {
                     Ok(Some(layout)) => card.child(
                         div()
@@ -508,7 +574,7 @@ impl Tabs {
                     s.child("No sessions yet. Choose New shell to start one.")
                 })
                 .when(!list.entries.is_empty(), |s| {
-                    s.child(self.session_rows(list, *selected, scroll, cx))
+                    s.child(self.session_rows(route, list, *selected, scroll, cx))
                 })
                 .child(
                     div()

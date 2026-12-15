@@ -9,7 +9,7 @@ use futures_util::{StreamExt, TryStreamExt, stream};
 use gpui::{App, AppContext, Context, Window};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     env, fs,
     io::{self, Write},
     path::PathBuf,
@@ -140,13 +140,61 @@ impl Workspace {
     }
 }
 
+// A saved layout belongs to one daemon. Translate window keys back to
+// PTY numbers and keep SSH destinations out of automatic restoration.
+fn session_ids(tree: &mut super::layout::Tile, ids: &HashMap<u64, u64>) {
+    use super::layout::Tile;
+    match tree {
+        Tile::Pane(key) => *key = ids[key],
+        Tile::Split { panes, .. } => {
+            for child in panes.iter_mut() {
+                session_ids(child, ids);
+            }
+        }
+    }
+}
+
 impl Tabs {
-    fn layout(&self, cx: &App) -> Workspace {
-        Workspace {
-            instance: self.instance.clone().unwrap(),
-            active: self.pages[self.current].0,
-            groups: self.groups.clone(),
-            yazi: self.docks.yazi.map(|id| {
+    fn layout(&self, cx: &App) -> Option<Workspace> {
+        let local: Vec<_> = self
+            .pages
+            .iter()
+            .filter_map(|(key, page)| {
+                let page = page.read(cx);
+                (page.route == self.primary).then_some((*key, page))
+            })
+            .collect();
+        if local.len() < 2 {
+            return None;
+        }
+        let ids = local
+            .iter()
+            .map(|(key, page)| (*key, page.view.id))
+            .collect::<HashMap<_, _>>();
+        // A split always inherits the selected pane's route.
+        let groups: Vec<_> = self
+            .groups
+            .iter()
+            .filter(|g| ids.contains_key(&g.selected))
+            .cloned()
+            .map(|mut g| {
+                g.selected = ids[&g.selected];
+                session_ids(&mut g.tree, &ids);
+                g
+            })
+            .collect();
+        let main = ids
+            .get(&self.groups[self.group].selected)
+            .copied()
+            .unwrap_or(groups[0].selected);
+        Some(Workspace {
+            instance: local[0].1.view.instance.clone(),
+            active: ids
+                .get(&self.pages[self.current].0)
+                .copied()
+                .unwrap_or(main),
+            groups,
+            yazi: self.docks.yazi.and_then(|key| ids.get(&key)).map(|&id| {
                 let side = self.docks.edge(&Item::Yazi).unwrap();
                 let slot = &self.docks.slots[side as usize];
                 DockedYazi {
@@ -154,23 +202,19 @@ impl Tabs {
                     side,
                     size: slot.size,
                     visible: slot.active() == Some(&Item::Yazi),
-                    main: self.groups[self.group].selected,
+                    main,
                 }
             }),
-            tabs: self
-                .pages
-                .iter()
-                .map(|(id, page)| {
-                    let page = page.read(cx);
-                    Tab {
-                        id: *id,
-                        access: page.view.access,
-                        font: page.grid.metrics.font as u8,
-                        observe: page.observe,
-                    }
+            tabs: local
+                .into_iter()
+                .map(|(_, page)| Tab {
+                    id: page.view.id,
+                    access: page.view.access,
+                    font: page.grid.metrics.font as u8,
+                    observe: page.observe,
                 })
                 .collect(),
-        }
+        })
     }
 
     pub(super) fn save_before_close(
@@ -178,8 +222,8 @@ impl Tabs {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if self.pages.len() > 1
-            && let Err(e) = self.layout(cx).save()
+        if let Some(layout) = self.layout(cx)
+            && let Err(e) = layout.save()
         {
             if self.panel.is_none() {
                 self.pages[self.current]
@@ -203,7 +247,7 @@ impl Tabs {
         let Some(mut layout) = saved.take() else {
             return;
         };
-        let path = self.path.clone();
+        let path = self.primary.path().to_owned();
         let active = layout.active;
         let groups = std::mem::take(&mut layout.groups);
         let dock = layout.yazi.take();
@@ -232,7 +276,10 @@ impl Tabs {
                     if tab.id == active {
                         this.current = this.pages.len();
                     }
+                    this.next_key = this.next_key.max(tab.id);
                     this.push(
+                        tab.id,
+                        this.primary.clone(),
                         session,
                         Settings {
                             observe: tab.observe,

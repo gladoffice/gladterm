@@ -2,13 +2,13 @@
 
 Linux 上的 Rust + GPUI 终端。一个窗口可以打开多个真实 PTY。按 **F6** 在字符网格和可重排的阅读视图之间切换。关闭窗口后，Rust 后台继续运行原程序并维护终端状态。默认启动器和阅读插件均使用 Rust，日常运行不需要 Python。
 
-[构建与启动](native-ui/README.md) · [全局启动脚本](docs/startup.md) · [用 Lua 或 Rust 开发插件](docs/worker.md) · [通过 SSH 控制另一台机器](docs/remote.md)
+[构建与启动](native-ui/README.md) · [全局启动脚本](docs/startup.md) · [用 Lua 或 Rust 开发插件](docs/worker.md) · [设置与配色](docs/theme.md) · [通过 SSH 控制另一台机器](docs/remote.md)
 
 [![GPUI 的四个标签，Bash 实际输出的链接带有行内按钮，下方是独立的本地草稿](docs/images/native-tabs.png)](docs/images/native-tabs.png)
 
 **Ctrl+Shift+L** 打开 [Layout 菜单](native-ui/README.md#分屏和停靠视图)。按 **R / B** [向右或向下分屏](docs/images/native-panes.png)，**Y** 停靠[原版 Yazi](docs/images/native-yazi-dock.png)，**F** 浏览[项目目录和源码](docs/images/native-builtin-code.png)，**X** 看 [Hex](docs/images/native-builtin-hex.png)，**H / D** 看 [Git 历史和 Diff](docs/images/native-builtin-diff.png)。左、右、底部停靠区默认收起，支持[自定义 Lua 视图](docs/worker.md#添加自己的停靠视图)。
 
-**Ctrl+Shift+F** [查找最近输出](docs/images/native-find.png)，↑ ↓ 选择，Ctrl+Shift+C 复制整行，Enter 跳转。**Ctrl+Tab** 循环切换，**Ctrl+Alt+1～9** 直达标签。[字体与滚轮设置](native-ui/README.md)可为所有新窗口生效。点左上角图标展开常用菜单。拖动顶栏空白处移动窗口，右侧可最小化、切换全屏或关闭窗口。选中文字后右键复制，输入框里右键剪切、复制、粘贴或全选。应用接管鼠标时用 Shift+右键。
+**Ctrl+Shift+F** [查找最近输出](docs/images/native-find.png)，↑ ↓ 选择，Ctrl+Shift+C 复制整行，Enter 跳转。**Ctrl+Tab** 循环切换，**Ctrl+Alt+1～9** 直达标签。**Ctrl+,** 打开[设置](docs/theme.md)，可预览配色、调整字体和滚轮。**Ctrl+Shift+H** 管理 [SSH 主机](docs/remote.md)，同一窗口可打开本机和远程标签。点左上角图标展开常用菜单。拖动顶栏空白处移动窗口，右侧可最小化、切换全屏或关闭窗口。选中文字后右键复制，输入框里右键剪切、复制、粘贴或全选。应用接管鼠标时用 Shift+右键。
 
 **双击选词，三击选行**，Ctrl+Shift+C 复制。Ctrl+= / Ctrl+- 调整当前网格字号，Ctrl+0 重置。Shift+Home / End 跳到历史开头或最新一屏。
 

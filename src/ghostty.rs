@@ -159,15 +159,15 @@ impl Ghostty {
                 line.push((
                     x.into(),
                     text.to_owned(),
-                    FrameColor(glyph.fg),
-                    FrameColor(glyph.bg),
+                    FrameColor(glyph.fg, None),
+                    FrameColor(glyph.bg, None),
                     glyph.style,
                     glyph.width.into(),
                 ));
             }
             previous = simple.then_some(key);
         }
-        trim_line(&mut line, wrap);
+        trim_line(&mut line, wrap, None);
         Ok(line)
     }
 }

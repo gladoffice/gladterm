@@ -142,9 +142,10 @@ impl Find {
 
 impl Tabs {
     pub(super) fn find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let path = self.path.clone();
-        let instance = self.instance.clone().unwrap();
-        let id = self.pages[self.current].0;
+        let page = self.pages[self.current].1.read(cx);
+        let path = page.route.path().to_owned();
+        let instance = page.view.instance.clone();
+        let id = page.view.id;
         let input = if let Some(Panel::Find(f)) = &self.panel {
             f.input.clone()
         } else {

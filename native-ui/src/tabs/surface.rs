@@ -299,7 +299,7 @@ impl Render for Tabs {
             .size_full()
             .relative()
             .overflow_hidden()
-            .bg(rgb(0x10151e));
+            .bg(rgb(crate::theme::Theme::get(cx).background.0));
         if let Some(panel) = &self.panel {
             return root
                 .child(self.render_panel(panel, cx))
@@ -333,7 +333,7 @@ impl Render for Tabs {
                             .left_0()
                             .w_full()
                             .h(px(2.))
-                            .bg(rgb(crate::SKY)),
+                            .bg(rgb(crate::theme::Theme::get(cx).accent.0)),
                     )
                 },
             ));

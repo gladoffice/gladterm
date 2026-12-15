@@ -288,8 +288,9 @@ impl Tabs {
             return self.show(w, cx);
         }
         let side = self.docks.edge(&Item::Yazi).unwrap();
-        let path = self.path.clone();
-        let instance = self.instance.clone().unwrap();
+        let path = page.route.path().to_owned();
+        let instance = page.view.instance.clone();
+        let id = page.view.id;
         let job = cx.background_spawn(async move {
             crate::wire::SessionList::reap_if_exited(&path, &instance, id).await
         });

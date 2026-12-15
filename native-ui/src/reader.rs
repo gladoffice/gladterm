@@ -552,7 +552,7 @@ impl Reader {
             return self.table_row(row, block, marks, cx);
         }
         let mut line = if chat.is_some() {
-            self.message_line(index, section.unwrap(), style, gutter)
+            self.message_line(index, section.unwrap(), style, gutter, cx)
         } else {
             paragraph(style)
         };
@@ -826,9 +826,10 @@ impl Reader {
                 client.request(crate::Handoff::Review, window, cx)
             }))
         };
+        let accent = crate::theme::Theme::get(cx).accent;
         let primary = |s: gpui::Stateful<Div>| {
-            s.bg(rgb(crate::SKY))
-                .text_color(rgb(0x082439))
+            s.bg(rgb(accent.0))
+                .text_color(rgb(accent.ink(0xffffff)))
                 .hover(|s| s.bg(rgb(0x7dd3fc)))
         };
         tools = tools.child(

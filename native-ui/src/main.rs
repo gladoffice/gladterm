@@ -10,6 +10,7 @@ mod plugins;
 mod reader;
 mod rules;
 mod tabs;
+mod theme;
 mod views;
 mod wire;
 mod worker;
@@ -111,6 +112,7 @@ struct Client {
     xim: bool,
     handoff: Option<Handoff>,
     ime_check: Option<Task<()>>,
+    route: tabs::Route,
     view: View,
     frame: Rc<Frame>,
     viewport: Option<(usize, usize)>,
@@ -1017,6 +1019,7 @@ impl Client {
 
 impl Render for Client {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = *theme::Theme::get(cx);
         let root = div()
             .track_focus(&self.focus)
             .capture_key_down(cx.listener(Self::key))
@@ -1024,7 +1027,7 @@ impl Render for Client {
             .flex_col()
             .size_full()
             .overflow_hidden()
-            .bg(rgb(0x10151e))
+            .bg(rgb(theme.background.0))
             .text_color(rgb(0xd9e2ef))
             .font_family("sans-serif")
             .text_size(px(15.))
@@ -1080,9 +1083,17 @@ impl Render for Client {
                 .px(px(20.))
                 .border_t_1()
                 .border_color(rgb(0x273546))
-                .bg(rgb(0x151f2c))
+                .bg(rgb(theme.status.0))
                 .text_size(px(13.))
-                .text_color(rgb(0x9eb3ce))
+                .text_color(rgb(theme.status.ink(0x9eb3ce)))
+                .when_some(self.route.host(), |footer, host| {
+                    footer.child(
+                        div()
+                            .max_w(px(180.))
+                            .truncate()
+                            .child(format!("SSH  {}", host.target)),
+                    )
+                })
                 .child(
                     div()
                         .flex_1()
@@ -1094,7 +1105,7 @@ impl Render for Client {
                 .child(
                     div()
                         .flex_none()
-                        .when(self.active, |d| d.text_color(rgb(crate::SKY)))
+                        .when(self.active, |d| d.text_color(rgb(theme.accent.0)))
                         .child(meter),
                 ),
         )
@@ -1147,7 +1158,7 @@ fn main() -> Result<()> {
     } else {
         (plugin.unwrap_or_else(|| "auto".into()), None)
     };
-    let preferences = grid::Preferences::load()?;
+    let preferences = theme::Preferences::load()?;
     let session = id
         .map(|id| {
             async_io::block_on(wire::Session::connect(

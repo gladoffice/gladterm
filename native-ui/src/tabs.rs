@@ -1,6 +1,7 @@
 //! One keyboard target, independent visible PTYs, and window-wide docks.
 mod docks;
 pub(super) mod layout;
+mod preferences;
 mod surface;
 mod titles;
 mod toolbar;
@@ -12,10 +13,12 @@ use surface::{Drag, Geometry};
 mod find;
 mod panel;
 mod picker;
+mod remote;
 mod workspace;
 use super::{Access, Client, Grid, Mode, Reader, grid, plugins, wire};
 use gpui::{App, Context, Entity, EventEmitter, KeyDownEvent, ScrollHandle, Window, prelude::*};
 use panel::Panel;
+pub(super) use remote::Route;
 
 #[derive(Clone, Copy)]
 pub enum Action {
@@ -29,9 +32,11 @@ pub enum Action {
     Plugins,
     Find,
     SearchTabs,
+    Preferences,
     RenameTab(usize),
     Reconnect,
     Sessions,
+    Hosts,
     Select(u64),
     Detach,
 }
@@ -58,8 +63,9 @@ pub struct Settings {
 pub struct Tabs {
     logo: std::sync::Arc<gpui::Image>,
     launchers: Option<PathBuf>,
-    path: String,
-    instance: Option<String>,
+    primary: Route,
+    // Layout keys belong to this window. PTY numbers belong to a daemon.
+    next_key: u64,
     pages: Vec<(u64, Entity<Client>)>,
     current: usize,
     groups: Vec<Group>,
@@ -88,8 +94,8 @@ impl Tabs {
                 include_bytes!("../../assets/gladterm.svg").to_vec(),
             )),
             launchers: std::env::var_os("GLADTERM_LAUNCHERS").map(PathBuf::from),
-            path,
-            instance: None,
+            primary: Route::Primary(path),
+            next_key: 0,
             pages: vec![],
             current: 0,
             groups: vec![],
@@ -137,7 +143,14 @@ impl Tabs {
                 .unwrap_or(true)
         });
         match first {
-            Some(session) => tabs.add(session, options, Placement::Tab, window, cx),
+            Some(session) => tabs.add(
+                tabs.primary.clone(),
+                session,
+                options,
+                Placement::Tab,
+                window,
+                cx,
+            ),
             None => tabs.browse(window, cx),
         }
         tabs
@@ -145,14 +158,15 @@ impl Tabs {
 
     fn add(
         &mut self,
+        route: Route,
         session: wire::Session,
         settings: Settings,
         placement: Placement,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let id = session.id;
-        self.instance = Some(session.instance.clone());
+        self.next_key += 1;
+        let id = self.next_key;
         match placement {
             Placement::Tab | Placement::Chat(_) => self.groups.push(Group::new(id)),
             Placement::Split(axis) => {
@@ -161,7 +175,7 @@ impl Tabs {
             }
             Placement::Yazi(side) => self.docks.add_yazi(id, side),
         }
-        self.push(session, settings, window, cx);
+        self.push(id, route, session, settings, window, cx);
         self.current = self.pages.len() - 1;
         self.finish_pending(None, window, cx);
     }
@@ -170,14 +184,15 @@ impl Tabs {
     // resize every hidden PTY or send a focus report to each program.
     fn push(
         &mut self,
+        id: u64,
+        route: Route,
         session: wire::Session,
         settings: Settings,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let id = session.id;
         let tabs = cx.weak_entity();
-        let client = cx.new(|cx| Client::new(tabs, session, settings, window, cx));
+        let client = cx.new(|cx| Client::new(tabs, route, session, settings, window, cx));
         cx.subscribe_in(&client, window, Self::action).detach();
         // The global toolbar depends on mode changes, not on terminal frames.
         let mut state = client.read(cx).toolbar_state(cx);
@@ -201,7 +216,12 @@ impl Tabs {
         } else {
             "Session"
         };
-        let mut title = format!("GladTerm · {mode} {id}");
+        let page = page.read(cx);
+        let mut title = format!("GladTerm · {mode} {}", page.view.id);
+        if let Some(host) = page.route.host() {
+            title.push_str(" · ");
+            title.push_str(&host.target);
+        }
         if self.docks.yazi != Some(*id)
             && let Some(name) = &self.groups[self.group].name
         {
@@ -248,6 +268,7 @@ impl Tabs {
             Action::Cycle => self.cycle(window, cx),
             Action::Split(axis) => self.start_split(axis, window, cx),
             Action::Find => self.find(window, cx),
+            Action::Preferences => self.preferences(window, cx),
             Action::SearchTabs => self.open_titles(None, window, cx),
             Action::RenameTab(i) => self.open_titles(Some(i), window, cx),
             Action::Reconnect => self.reconnect(window, cx),
@@ -255,6 +276,7 @@ impl Tabs {
             Action::Chat(h) => self.connect(None, Placement::Chat(h.program().into()), window, cx),
             Action::Open => self.open(None, window, cx),
             Action::Sessions => self.browse(window, cx),
+            Action::Hosts => self.open_hosts(window, cx),
             Action::Plugins => self.pick_plugins(window, cx),
             Action::Select(id) => self.select(self.index(id), window, cx),
             Action::Detach if source.read(cx).reader.has_draft(cx) => {
@@ -292,32 +314,45 @@ impl Tabs {
         self.show(window, cx);
     }
 
-    fn open(
-        &mut self,
-        resume: Option<(wire::SessionList, u64, Access)>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn open(&mut self, resume: Option<(u64, Access)>, window: &mut Window, cx: &mut Context<Self>) {
         self.connect(resume, Placement::Tab, window, cx);
     }
 
     fn connect(
         &mut self,
-        resume: Option<(wire::SessionList, u64, Access)>,
+        resume: Option<(u64, Access)>,
         placement: Placement,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // The picker can point at a different machine from the active tab.
+        // Never inherit a directory or a launcher across that boundary.
+        let source = if matches!(placement, Placement::Split(_)) {
+            self.index(self.groups[self.group].selected)
+        } else {
+            self.current
+        };
+        let page = self.pages.get(source).map(|(_, p)| p.read(cx));
+        let (route, instance, attach) = match self.panel.take() {
+            Some(Panel::Sessions { route, list, .. }) => (
+                route,
+                list.instance.clone(),
+                resume.map(|(id, access)| (list, id, access)),
+            ),
+            _ => {
+                let page = page.unwrap();
+                (page.route.clone(), page.view.instance.clone(), None)
+            }
+        };
+        let parent = page.filter(|p| p.route == route).map(|p| p.view.id);
+        let launchers = self.launchers.clone().filter(|_| route.host().is_none());
+        let path = route.path().to_owned();
         self.present(Panel::Busy, window, cx);
         let metrics = grid::Metrics::configured(cx, None);
         let dims = metrics.dimensions(window.viewport_size());
-        let path = self.path.clone();
-        let instance = self.instance.clone();
-        let parent = self.groups.get(self.group).map(|g| g.selected);
-        let launchers = self.launchers.clone();
         let launch = placement.clone();
         let job = cx.background_spawn(async move {
-            match resume {
+            match attach {
                 Some((list, id, access)) => list.attach(&path, id, access).await,
                 None => {
                     let helper;
@@ -325,7 +360,11 @@ impl Tabs {
                         Placement::Chat(plugin) => {
                             let builtin = Harness::lookup(plugin);
                             let name = builtin.map_or("adapter", Harness::program);
-                            helper = launchers.unwrap().join(format!("gladterm-{name}"));
+                            helper = launchers
+                                .ok_or_else(|| {
+                                    std::io::Error::other("Open a local tab to launch Chat.")
+                                })?
+                                .join(format!("gladterm-{name}"));
                             if !helper.is_file() {
                                 return Err(std::io::Error::other(format!(
                                     "Reinstall GladTerm to restore {}.",
@@ -350,8 +389,7 @@ impl Tabs {
                         Placement::Yazi(_) => (&["yazi"], None),
                         _ => (&[], None),
                     };
-                    wire::Session::spawn(&path, dims, instance.as_deref(), parent, argv, events)
-                        .await
+                    wire::Session::spawn(&path, dims, Some(&instance), parent, argv, events).await
                 }
             }
         });
@@ -359,6 +397,7 @@ impl Tabs {
             let result = job.await;
             let _ = this.update_in(cx, |this, window, cx| match result {
                 Ok(session) => this.add(
+                    route,
                     session,
                     Settings {
                         metrics,
@@ -371,6 +410,8 @@ impl Tabs {
                 Err(e) => {
                     let panel = if matches!(placement, Placement::Yazi(_)) {
                         Panel::ViewError(format!("Cannot start Yazi. Install yazi on the session host and check its PATH. {e}"))
+                    } else if let Some(host) = route.host() {
+                        Panel::Hosts(remote::Hosts::failed(host, e, cx))
                     } else {
                         Panel::Error(e.to_string())
                     };
@@ -384,14 +425,15 @@ impl Tabs {
     // A disconnected tab retains only its local state. Re-open both sockets
     // against the original service and never replay pending input.
     fn reconnect(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (id, client) = &self.pages[self.current];
-        let id = *id;
-        let access = client.read(cx).view.access;
-        let path = self.path.clone();
-        let instance = self.instance.clone().unwrap();
+        let client = self.pages[self.current].1.read(cx);
+        let id = client.view.id;
+        let access = client.view.access;
+        let route = client.route.clone();
+        let instance = client.view.instance.clone();
         self.present(Panel::Busy, window, cx);
         let join = cx.background_spawn(async move {
-            wire::Session::connect(&path, id, access, Some(&instance)).await
+            route.ensure().await?;
+            wire::Session::connect(route.path(), id, access, Some(&instance)).await
         });
         cx.spawn_in(window, async move |this, cx| {
             let result = join.await;
@@ -469,13 +511,15 @@ impl Tabs {
 impl Client {
     fn new(
         tabs: gpui::WeakEntity<Tabs>,
+        route: Route,
         mut session: wire::Session,
         mut settings: Settings,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let mut chat = None;
-        if settings.plugins.plugin == "auto"
+        if route.host().is_none()
+            && settings.plugins.plugin == "auto"
             && let Some((path, plugin)) = session.events.take()
         {
             settings.plugins.plugin = "events".into();
@@ -494,6 +538,7 @@ impl Client {
         let focus = cx.focus_handle();
         let mut client = Client {
             tabs,
+            route,
             active: false,
             area: None,
             focus,
@@ -609,12 +654,18 @@ impl Client {
             (true, "down") => Some(Action::Split(Axis::Down)),
             (true, "space") => Some(Action::Cycle),
             (true, "f") if matches!(self.mode, Mode::Terminal) => Some(Action::Find),
+            (false, ",") => Some(Action::Preferences),
             (true, "g") => Some(Action::SearchTabs),
             (true, "r") => Some(Action::RenameTab(tabs.group)),
             (true, "o") => Some(Action::Sessions),
+            (true, "h") => Some(Action::Hosts),
             (true, "p") => Some(Action::Plugins),
-            (true, "a") if tabs.launchers.is_some() => Some(Action::Chat(Harness::Claude)),
-            (true, "d") if tabs.launchers.is_some() => Some(Action::Chat(Harness::Codex)),
+            (true, "a") if tabs.launchers.is_some() && self.route.host().is_none() => {
+                Some(Action::Chat(Harness::Claude))
+            }
+            (true, "d") if tabs.launchers.is_some() && self.route.host().is_none() => {
+                Some(Action::Chat(Harness::Codex))
+            }
             (true, "t") => Some(Action::Open),
             (true, "w") => Some(Action::Detach),
             (false, "pageup") | (true, "tab") if count > 1 => {

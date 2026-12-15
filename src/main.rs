@@ -80,6 +80,8 @@ enum Request {
         wait: u64,
         #[serde(default)]
         delta: bool,
+        #[serde(default)]
+        palette: bool,
     },
     Close {
         id: u64,
@@ -126,7 +128,7 @@ impl Server {
         &self,
         req: Request,
         client: &mut Option<Rc<()>>,
-        base: &mut Option<(u64, Rc<Frame>)>,
+        base: &mut Option<(u64, bool, Rc<Frame>)>,
     ) -> io::Result<Vec<u8>> {
         // Watch is connection-wide. Dropping the owner releases all claims on
         // this stream. No implicit claim is allowed again until Claim succeeds.
@@ -231,12 +233,13 @@ impl Server {
                 after,
                 wait,
                 delta,
+                palette,
             } => {
                 self.check_instance(instance)?;
                 if !delta
-                    || base
-                        .as_ref()
-                        .is_some_and(|(sid, f)| *sid != id || f.seq != after)
+                    || base.as_ref().is_some_and(|(sid, tagged, f)| {
+                        *sid != id || *tagged != palette || f.seq != after
+                    })
                 {
                     *base = None;
                 }
@@ -244,8 +247,8 @@ impl Server {
                 let Some(frame) = session.poll(after, wait).await? else {
                     return Ok(serde_json::to_vec(&json!({"seq":after}))?);
                 };
-                let bytes = frame.encode(base.as_ref().map(|(_, f)| f.as_ref()))?;
-                *base = (delta && frame.cacheable()).then_some((id, frame));
+                let bytes = frame.encode(base.as_ref().map(|(_, _, f)| f.as_ref()), palette)?;
+                *base = (delta && frame.cacheable()).then_some((id, palette, frame));
                 return Ok(bytes);
             }
             Request::Foreground { id } => {
@@ -279,7 +282,7 @@ impl Server {
                 .control(writer()?, |s| s.scroll(delta, expected))?,
             Request::Close { id } => {
                 writer()?;
-                if base.as_ref().is_some_and(|(sid, _)| *sid == id) {
+                if base.as_ref().is_some_and(|(sid, _, _)| *sid == id) {
                     *base = None;
                 }
                 self.session(id)?.close();

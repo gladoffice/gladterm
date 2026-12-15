@@ -280,7 +280,8 @@ impl Tabs {
                     current.choice,
                     current.event_label,
                     files,
-                    tabs.launchers.is_some(),
+                    tabs.launchers.is_some()
+                        && tabs.pages[tabs.current].1.read(cx).route.host().is_none(),
                 );
                 if let Err(e) = result {
                     picker.notice = Some(format!("{e:#}"));

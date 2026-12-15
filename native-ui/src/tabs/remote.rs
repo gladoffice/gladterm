@@ -1,0 +1,353 @@
+//! SSH destination management. OpenSSH owns authentication and known hosts.
+//! A destination is selected explicitly. Merely loading a profile never dials it.
+mod tunnel;
+use super::{Panel, Tabs};
+use crate::{
+    reader::{Draft, TextEdit},
+    theme::Theme,
+};
+use gpui::{
+    App, Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, Window, div, prelude::*, px,
+    rgb,
+};
+use std::{fs, io, path::PathBuf};
+use tunnel::Host;
+pub(crate) use tunnel::Route;
+
+fn location() -> io::Result<PathBuf> {
+    Ok(crate::plugin_paths::directory()?.with_file_name("hosts.json"))
+}
+
+fn saved() -> io::Result<Vec<Host>> {
+    let path = location()?;
+    match fs::File::open(path) {
+        Ok(f) => {
+            let hosts: Vec<Host> = serde_json::from_reader(io::BufReader::new(f))?;
+            for host in &hosts {
+                host.validate().map_err(io::Error::other)?;
+            }
+            Ok(hosts)
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(vec![]),
+        Err(e) => Err(e),
+    }
+}
+
+fn update_profile(host: &Host, forget: bool) -> io::Result<Vec<Host>> {
+    let mut list = saved()?;
+    list.retain(|entry| entry.target != host.target);
+    if !forget {
+        list.push(host.clone());
+    }
+    let path = location()?;
+    let dir = path.parent().unwrap();
+    fs::create_dir_all(dir)?;
+    let mut file = tempfile::NamedTempFile::new_in(dir)?;
+    serde_json::to_writer_pretty(&mut file, &list)?;
+    file.persist(path)?;
+    Ok(list)
+}
+
+pub(super) struct Hosts {
+    profiles: Vec<Host>,
+    target: Entity<Draft>,
+    socket: Entity<Draft>,
+    error: Option<String>,
+}
+
+impl Hosts {
+    fn new(cx: &mut Context<Tabs>) -> Self {
+        let mut input = |text: String, placeholder: &str| {
+            cx.new(|cx| {
+                let mut field = Draft::new(cx);
+                field.composer = Some(gladterm_plugin::Composer {
+                    label: "SSH".into(),
+                    placeholder: placeholder.into(),
+                    rows: 1,
+                    monospace: true,
+                    side: false,
+                });
+                field.set_text(text, cx);
+                field
+            })
+        };
+        let (profiles, error) = match saved() {
+            Ok(v) => (v, None),
+            Err(e) => (vec![], Some(format!("Check gladterm/hosts.json. {e}"))),
+        };
+        // Most desktop accounts have the same default uid. Always show the
+        // full editable path, since it is the *host's* uid that matters.
+        // SAFETY: getuid has no preconditions.
+        let uid = unsafe { libc::getuid() };
+        Self {
+            profiles,
+            target: input(String::new(), "SSH alias or user@host"),
+            socket: input(
+                format!("/run/user/{uid}/gladterm-{uid}/control"),
+                "/absolute/path/to/control",
+            ),
+            error,
+        }
+    }
+
+    fn edit(&mut self, host: &Host, cx: &mut Context<Tabs>) {
+        self.target
+            .update(cx, |draft, cx| draft.set_text(host.target.clone(), cx));
+        self.socket
+            .update(cx, |draft, cx| draft.set_text(host.socket.clone(), cx));
+        self.error = None;
+    }
+
+    pub fn failed(host: &Host, error: io::Error, cx: &mut Context<Tabs>) -> Self {
+        let mut panel = Self::new(cx);
+        panel.edit(host, cx);
+        panel.error = Some(format!(
+            "{} · {error} Check the host socket and StreamLocal forwarding.",
+            host.target
+        ));
+        panel
+    }
+
+    fn composing(&self, cx: &App) -> bool {
+        self.target.read(cx).composing() || self.socket.read(cx).composing()
+    }
+
+    pub fn render(&self, card: Div, local: bool, cx: &Context<Tabs>) -> Div {
+        let accent = Theme::get(cx).accent;
+        let caption = || div().text_size(px(13.)).text_color(rgb(0x9eb3ce));
+        let button = |label: &'static str| {
+            div()
+                .id(label)
+                .px_3()
+                .py_1()
+                .rounded_md()
+                .cursor_pointer()
+                .bg(rgb(0x24364b))
+                .hover(|s| s.bg(rgb(0x304962)))
+                .child(label)
+        };
+        let mut content = div()
+            .id("ssh-scroll")
+            .min_h_0()
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(
+                div()
+                    .flex_none()
+                    .flex()
+                    .gap_2()
+                    .items_center()
+                    .child(
+                        div()
+                            .flex_1()
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(if local {
+                                "This computer"
+                            } else {
+                                "Startup socket"
+                            }),
+                    )
+                    .child(button("Sessions").on_click(cx.listener(|tabs, _, w, cx| {
+                        tabs.browse_route(tabs.primary.clone(), w, cx)
+                    }))),
+            );
+        for (i, host) in self.profiles.iter().enumerate() {
+            content = content.child(
+                div()
+                    .id(("ssh-host", i))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .truncate()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(host.target.clone()),
+                            )
+                            .child(caption().truncate().child(host.socket.clone())),
+                    )
+                    .child(
+                        button("Forget")
+                            .text_color(rgb(0xffb2b5))
+                            .on_click(cx.listener(move |tabs, _, _, cx| tabs.forget_host(i, cx))),
+                    )
+                    .child(
+                        button("Edit")
+                            .on_click(cx.listener(move |tabs, _, w, cx| tabs.edit_host(i, w, cx))),
+                    )
+                    .child(button("Connect").text_color(rgb(accent.0)).on_click(
+                        cx.listener(move |tabs, _, w, cx| tabs.dial_host(Some(i), w, cx)),
+                    )),
+            );
+        }
+        let editor = div().flex_none().flex().flex_col().gap_2().border_t_1().border_color(rgb(0x344961)).pt_3()
+            .child(div().font_weight(FontWeight::MEDIUM).child("Add or update an SSH host"))
+            .child(self.target.clone())
+            .child(caption().child("GladTerm socket on the host"))
+            .child(self.socket.clone())
+            .child(caption().child("Use a trusted SSH alias with key-based login. Check the user ID in the path. Saving replaces the same alias."))
+            .when_some(self.error.clone(), |s, text| s.child(div().text_color(rgb(0xffbc92)).child(text)));
+        card.child(
+            div()
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_between()
+                .child(
+                    div()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_size(px(21.))
+                        .child("Hosts"),
+                )
+                .child(
+                    button("Back").on_click(cx.listener(|tabs, _, w, cx| tabs.close_hosts(w, cx))),
+                ),
+        )
+        .child(content.child(editor))
+        .child(
+            div()
+                .flex_none()
+                .flex()
+                .justify_end()
+                .items_center()
+                .gap_3()
+                .child(
+                    caption()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .child("SSH    ·    OpenSSH config and keys"),
+                )
+                .child(
+                    button("Save & connect")
+                        .bg(rgb(accent.0))
+                        .text_color(rgb(accent.ink(0xffffff)))
+                        .hover(|s| s.bg(rgb(0x7dd3fc)).text_color(rgb(0x082439)))
+                        .on_click(cx.listener(|tabs, _, w, cx| tabs.dial_host(None, w, cx))),
+                ),
+        )
+    }
+}
+
+impl Tabs {
+    pub(super) fn open_hosts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let hosts = Hosts::new(cx);
+        let focus = hosts.target.read(cx).focus.clone();
+        self.present(Panel::Hosts(hosts), window, cx);
+        window.focus(&focus, cx);
+    }
+
+    fn close_hosts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.pages.is_empty() {
+            self.browse_route(self.primary.clone(), window, cx);
+        } else {
+            self.show(window, cx);
+        }
+    }
+
+    pub(super) fn host_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(Panel::Hosts(hosts)) = &self.panel else {
+            return;
+        };
+        if !window.is_window_active() || event.prefer_character_input || hosts.composing(cx) {
+            return;
+        }
+        let key = &event.keystroke;
+        if key.modifiers != Modifiers::default() {
+            return;
+        }
+        let target = &hosts.target.read(cx).focus;
+        match key.key.as_str() {
+            "escape" => self.close_hosts(window, cx),
+            "tab" | "enter" if target.is_focused(window) => {
+                let focus = hosts.socket.read(cx).focus.clone();
+                window.focus(&focus, cx);
+                hosts
+                    .socket
+                    .update(cx, |d, cx| d.edit(TextEdit::SelectAll, window, cx));
+            }
+            "tab" => window.focus(&target.clone(), cx),
+            "enter" if !event.is_held => self.dial_host(None, window, cx),
+            _ => return,
+        };
+        cx.stop_propagation();
+    }
+
+    fn edit_host(&mut self, i: usize, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(Panel::Hosts(hosts)) = &mut self.panel else {
+            return;
+        };
+        hosts.edit(&hosts.profiles[i].clone(), cx);
+        let focus = hosts.target.read(cx).focus.clone();
+        w.focus(&focus, cx);
+        cx.notify();
+    }
+
+    fn forget_host(&mut self, i: usize, cx: &mut Context<Self>) {
+        let Some(Panel::Hosts(hosts)) = &mut self.panel else {
+            return;
+        };
+        match update_profile(&hosts.profiles[i], true) {
+            Ok(list) => {
+                hosts.profiles = list;
+                hosts.error = None;
+            }
+            Err(e) => hosts.error = Some(format!("Cannot update hosts.json. {e}")),
+        }
+        cx.notify();
+    }
+
+    fn dial_host(&mut self, selected: Option<usize>, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(Panel::Hosts(hosts)) = &mut self.panel else {
+            return;
+        };
+        if hosts.composing(cx) {
+            return;
+        }
+        let host = match selected {
+            Some(i) => hosts.profiles[i].clone(),
+            None => Host {
+                target: hosts.target.read(cx).text().trim().to_owned(),
+                socket: hosts.socket.read(cx).text().trim().to_owned(),
+            },
+        };
+        let open = || -> io::Result<Route> {
+            host.validate().map_err(io::Error::other)?;
+            let existing = self
+                .pages
+                .iter()
+                .map(|(_, p)| &p.read(cx).route)
+                .find(|r| r.host().is_some_and(|h| h.target == host.target));
+            if let Some(route) = existing
+                && route.host() != Some(&host)
+            {
+                return Err(io::Error::other(
+                    "Detach the open tabs for this host before changing its socket.",
+                ));
+            }
+            if selected.is_none() {
+                update_profile(&host, false)?;
+            }
+            existing.cloned().map_or_else(|| Route::new(host), Ok)
+        };
+        match open() {
+            Ok(route) => self.browse_route(route, w, cx),
+            Err(e) => {
+                hosts.error = Some(e.to_string());
+                cx.notify();
+            }
+        }
+    }
+}

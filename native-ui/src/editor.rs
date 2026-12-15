@@ -497,6 +497,7 @@ impl EntityInputHandler for Draft {
 
 impl Render for Draft {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = *crate::theme::Theme::get(cx);
         let buf = &self.buffer;
         let editor = self.composer.as_ref();
         let viewport = self.pane.unwrap_or_else(|| window.viewport_size());
@@ -516,7 +517,7 @@ impl Render for Draft {
             StyledText::new(text).with_highlights([(
                 mark.range.clone(),
                 HighlightStyle {
-                    color: Some(rgb(crate::SKY).into()),
+                    color: Some(rgb(theme.accent.0).into()),
                     underline: Some(gpui::UnderlineStyle {
                         thickness: px(1.),
                         ..Default::default()
@@ -557,7 +558,7 @@ impl Render for Draft {
                             window.request_animation_frame();
                         }
                     }
-                    window.paint_quad(fill(caret, rgb(crate::SKY)));
+                    window.paint_quad(fill(caret, rgb(theme.accent.0)));
                 } else {
                     last_caret.set(None);
                 }
@@ -575,7 +576,7 @@ impl Render for Draft {
             .when(side && !self.searching(), |s| s.flex_1().min_h_0())
             .when(!side, |s| s.h(height))
             .when(self.searching(), |s| {
-                s.h(px(48.)).border_color(rgb(crate::SKY))
+                s.h(px(48.)).border_color(rgb(theme.accent.0))
             })
             .when(editor.is_some_and(|c| c.monospace), |s| {
                 s.font_family(crate::MONO)
@@ -584,8 +585,8 @@ impl Render for Draft {
             .overflow_y_scroll()
             .text_size(px(16.))
             .line_height(px(22.))
-            .text_color(rgb(0xe5edfa))
-            .bg(rgb(0x10151e))
+            .text_color(rgb(theme.input.ink(0xe5edfa)))
+            .bg(rgb(theme.input.0))
             .border_1()
             .when(!self.searching(), |s| s.border_color(rgb(0x334457)))
             .rounded_md()

@@ -146,13 +146,23 @@ impl Alacritty {
         }
     }
 
-    fn color(&self, c: Color) -> Rgb {
+    fn color(&self, c: Color) -> FrameColor {
         let i = match c {
-            Color::Spec(rgb) => return rgb,
+            Color::Spec(rgb) => return rgb.into(),
             Color::Named(n) => n as usize,
             Color::Indexed(i) => i as usize,
         };
-        self.vt.colors()[i].unwrap_or_else(|| palette(i))
+        if let Some(rgb) = self.vt.colors()[i] {
+            return rgb.into();
+        }
+        let mut color = FrameColor::from(palette(i));
+        color.1 = match i {
+            0..=15 => Some(i as u8),
+            256 => Some(16),
+            257 => Some(17),
+            _ => None,
+        };
+        color
     }
 }
 
@@ -306,18 +316,11 @@ impl Screen for Alacritty {
                 } else {
                     let mut text = ch.to_string();
                     text.extend(marks);
-                    line.push((
-                        x,
-                        text,
-                        self.color(fg).into(),
-                        self.color(bg).into(),
-                        style,
-                        width,
-                    ));
+                    line.push((x, text, self.color(fg), self.color(bg), style, width));
                 }
                 previous = simple.then_some(key);
             }
-            trim_line(&mut line, wraps.last() == Some(&y));
+            trim_line(&mut line, wraps.last() == Some(&y), Some(17));
             lines.push(line);
         }
         Ok(Frame {
@@ -335,9 +338,10 @@ impl Screen for Alacritty {
     }
 }
 
-pub fn trim_line(line: &mut Vec<Run>, wraps: bool) {
+pub fn trim_line(line: &mut Vec<Run>, wraps: bool, default_slot: Option<u8>) {
     if let Some((_, s, _, bg, 0, w)) = line.last_mut()
         && !wraps
+        && bg.1 == default_slot
         && bg.0 == [0x10, 0x15, 0x1e]
         && s.is_ascii()
     {
@@ -349,14 +353,15 @@ pub fn trim_line(line: &mut Vec<Run>, wraps: bool) {
     }
 }
 
-// Color comparison and retained frames use RGB bytes. Format only the runs
-// that actually cross the wire, keeping the JSON format identical.
+// Keep the canonical RGB for every consumer. Only theme-aware renderers
+// need the source slot (ANSI 0..15, default foreground 16, background 17).
+// Explicit RGB and program overrides must keep their actual colour.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct FrameColor(pub [u8; 3]);
+pub struct FrameColor(pub [u8; 3], pub Option<u8>);
 
 impl From<Rgb> for FrameColor {
     fn from(c: Rgb) -> Self {
-        Self([c.r, c.g, c.b])
+        Self([c.r, c.g, c.b], None)
     }
 }
 
@@ -398,12 +403,24 @@ impl Frame {
     }
 
     // All metadata is absolute. null means reuse the previous row, [] means erase it.
-    pub fn encode(&self, base: Option<&Self>) -> serde_json::Result<Vec<u8>> {
+    pub fn encode(&self, base: Option<&Self>, palette: bool) -> serde_json::Result<Vec<u8>> {
+        struct WireRow<'a>(&'a [Run], bool);
+        impl Serialize for WireRow<'_> {
+            fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                if !self.1 {
+                    return self.0.serialize(serializer);
+                }
+                serializer.collect_seq(self.0.iter().map(|(x, text, fg, bg, flags, width)| {
+                    (x, text, fg, bg, flags, width, [fg.1, bg.1])
+                }))
+            }
+        }
+
         #[derive(Serialize)]
         struct Snapshot<'a> {
             #[serde(flatten)]
             frame: &'a Frame,
-            lines: Vec<Option<&'a [Run]>>,
+            lines: Vec<Option<WireRow<'a>>>,
         }
         let base = base.filter(|f| f.cols == self.cols && f.rows == self.rows);
         let lines = self
@@ -414,7 +431,7 @@ impl Frame {
                 if base.is_some_and(|f| &f.lines[i] == row) {
                     None
                 } else {
-                    Some(row.as_slice())
+                    Some(WireRow(row, palette))
                 }
             })
             .collect();
@@ -457,6 +474,30 @@ mod tests {
         #[cfg(feature = "ghostty")]
         Engine::Ghostty,
     ];
+
+    #[test]
+    fn only_theme_clients_get_colour_sources_and_only_for_recolourable_slots() {
+        let (mut screen, _) = Engine::Alacritty.open(Size(20, 2)).unwrap();
+        screen.advance(b"X\x1b[31mA\x1b[38;2;247;125;135mB\x1b[0;7mC\x1b[0;48;2;16;21;30m  ");
+        let f = screen.frame(1, None).unwrap();
+        let encode = |palette| {
+            serde_json::from_slice::<serde_json::Value>(&f.encode(None, palette).unwrap()).unwrap()
+        };
+        let plain = encode(false);
+        assert_eq!(plain["lines"][0][0].as_array().unwrap().len(), 6);
+        let themed = encode(true);
+        let line = &themed["lines"][0];
+        assert_eq!(line[0][6], serde_json::json!([16, 17]));
+        assert_eq!(line[1][2], line[2][2]);
+        assert_eq!(line[1][6], serde_json::json!([1, 17]));
+        assert_eq!(line[2][6], serde_json::json!([null, 17]));
+        assert_eq!(line[3][6], serde_json::json!([17, 16]));
+        assert_eq!(line[4][1], "  ");
+        assert_eq!(line[4][6], serde_json::json!([16, null]));
+        screen.advance(b"\x1b]4;1;#f77d87\x07");
+        let f = screen.frame(2, None).unwrap();
+        assert_eq!(f.lines[0][1].2.1, None);
+    }
 
     #[test]
     fn dim_placeholder_and_user_input_stay_distinct() {

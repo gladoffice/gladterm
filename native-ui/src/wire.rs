@@ -34,6 +34,8 @@ pub struct Run(
     #[serde(deserialize_with = "color")] pub u32,
     pub u8,
     pub usize,
+    // Rendering metadata only. Chat and plugins read the unmodified RGB above.
+    #[serde(default)] pub [Option<u8>; 2],
 );
 
 // Dense styled screens contain thousands of single-cell runs. Keep short
@@ -408,7 +410,8 @@ type Response = Result<Option<Foreground>, String>;
 type Outbound = (Command, Option<Sender<Response>>);
 pub struct View {
     pub access: Access,
-    id: u64,
+    pub id: u64,
+    pub instance: String,
     commands: Sender<Outbound>,
     pacing: Sender<Duration>,
     _io: gpui::Task<()>,
@@ -483,7 +486,7 @@ impl Session {
         // A new connection has no delta base. Get the first complete screen
         // before the window can deliver even a single keystroke.
         let bytes = frames
-            .call(&json!({"op":"poll","instance":instance,"id":id,"after":0,"delta":true,"wait":0}))
+            .call(&json!({"op":"poll","instance":instance,"id":id,"after":0,"delta":true,"palette":true,"wait":0}))
             .await?;
         let frame = serde_json::from_slice(&bytes).map_err(|e| {
             serde_json::from_slice::<Value>(&bytes)
@@ -508,7 +511,7 @@ impl Session {
     pub fn start(self, executor: &gpui::BackgroundExecutor) -> (View, Frame, Receiver<Event>) {
         let Self {
             id,
-            instance: _,
+            instance,
             events: _,
             access,
             frame,
@@ -535,6 +538,7 @@ impl Session {
         (
             View {
                 id,
+                instance,
                 access,
                 commands,
                 pacing,
@@ -750,7 +754,7 @@ async fn poll(
         }
         let start = Instant::now();
         let bytes = conn
-            .call(&json!({"op":"poll","id":id,"after":seq,"delta":true,"wait":1000}))
+            .call(&json!({"op":"poll","id":id,"after":seq,"delta":true,"palette":true,"wait":1000}))
             .await?;
         let frame = match serde_json::from_slice::<Frame<Option<Vec<Run>>>>(&bytes) {
             Ok(delta) => delta.apply(&base)?,
@@ -828,7 +832,7 @@ mod tests {
     #[test]
     fn unchanged_rows_are_shared_but_blanks_replace_text() {
         let packet = r##"{"seq":2,"cols":10,"rows":3,"offset":0,"history":1,"cursor":[1,2],"modes":[],"lines":[null,[[0,"é","#dddddd","#10151e",0,1]],[]],"wraps":[0],"exit":null}"##;
-        let row: Row = vec![Run(0, "中文".into(), 0xffffff, 0x10151e, 0, 4)].into();
+        let row: Row = vec![Run(0, "中文".into(), 0xffffff, 0x10151e, 0, 4, [None; 2])].into();
         let frame = serde_json::from_slice::<Frame<Option<Vec<Run>>>>(packet.as_bytes())
             .unwrap()
             .apply(&[row.clone(), row.clone(), row.clone()])

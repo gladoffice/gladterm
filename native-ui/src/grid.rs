@@ -14,52 +14,7 @@ use std::ops::Range;
 const X: f32 = 20.;
 const Y: f32 = 12.;
 
-// Per-window UI preferences. They do not execute in the daemon or a PTY.
-#[derive(serde::Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct Preferences {
-    font_family: gpui::SharedString,
-    font_size: u8,
-    wheel_lines: u8,
-}
-impl gpui::Global for Preferences {}
-impl Default for Preferences {
-    fn default() -> Self {
-        Self {
-            font_family: crate::MONO.into(),
-            font_size: 15,
-            wheel_lines: 3,
-        }
-    }
-}
-impl Preferences {
-    pub fn load() -> anyhow::Result<Self> {
-        use anyhow::Context;
-        let dir = std::env::var_os("XDG_CONFIG_HOME")
-            .map(std::path::PathBuf::from)
-            .filter(|p| p.is_absolute())
-            .or_else(|| std::env::home_dir().map(|p| p.join(".config")))
-            .context("Set HOME or XDG_CONFIG_HOME to read GladTerm preferences.")?;
-        let path = dir.join("gladterm/ui.json");
-        let bytes = match std::fs::read(&path) {
-            Ok(bytes) => bytes,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Self::default()),
-            Err(e) => {
-                return Err(e).with_context(|| format!("Check permissions for {}", path.display()));
-            }
-        };
-        let settings: Self = serde_json::from_slice(&bytes)
-            .with_context(|| format!("Fix JSON in {}", path.display()))?;
-        anyhow::ensure!(
-            !settings.font_family.trim().is_empty()
-                && (10..=32).contains(&settings.font_size)
-                && (1..=20).contains(&settings.wheel_lines),
-            "Edit {}. Choose a monospace font_family, font_size from 10 to 32 and wheel_lines from 1 to 20.",
-            path.display()
-        );
-        Ok(settings)
-    }
-}
+use crate::theme::{Preferences, Theme};
 
 #[derive(Clone, Copy)]
 pub struct Metrics {
@@ -148,7 +103,7 @@ impl Frame {
     fn separator(&self, (row, col): Cell) -> bool {
         let line = &self.lines[row];
         let i = line.partition_point(|run| run.0 + run.5 <= col);
-        let Some(Run(x, text, _, _, _, width)) = line.get(i) else {
+        let Some(Run(x, text, _, _, _, width, _)) = line.get(i) else {
             return true;
         };
         if col < *x {
@@ -355,7 +310,7 @@ impl Grid {
         let mut range =
             (if row == y0 { x0 } else { 0 })..(if row == y1 { x1 + 1 } else { frame.cols });
         // Touching the second cell of a wide glyph selects both cells.
-        for Run(x, text, _, _, _, width) in frame.lines[row].iter() {
+        for Run(x, text, _, _, _, width, _) in frame.lines[row].iter() {
             if *width == 2
                 && (!text.is_ascii() || text.len() != *width)
                 && *x < range.end
@@ -376,7 +331,7 @@ impl Grid {
             let start = text.len();
             let range = self.range(frame, row);
             let mut column = range.start;
-            for Run(x, s, _, _, _, width) in frame.lines[row].iter() {
+            for Run(x, s, _, _, _, width, _) in frame.lines[row].iter() {
                 if x + width <= range.start || *x >= range.end {
                     continue;
                 }
@@ -440,6 +395,7 @@ impl Grid {
         cx: &mut App,
     ) -> anyhow::Result<()> {
         let family = cx.global::<Preferences>().font_family.clone();
+        let theme = *Theme::get(cx);
         let m = self.metrics;
         let rect = |x: usize, y: usize, width: usize| {
             Bounds::new(
@@ -448,12 +404,13 @@ impl Grid {
             )
         };
         for (row, runs) in frame.lines.iter().enumerate() {
-            for Run(x, text, fg, bg, flags, width) in runs.iter() {
+            for Run(x, text, fg, bg, flags, width, slots) in runs.iter() {
                 let area = rect(*x, row, *width);
-                if *bg != 0x10151e {
-                    window.paint_quad(fill(area, rgb(*bg)));
+                let bg = theme.resolve(*bg, slots[1]);
+                if bg != theme.background.0 {
+                    window.paint_quad(fill(area, rgb(bg)));
                 }
-                let mut fg = rgb(*fg);
+                let mut fg = rgb(theme.resolve(*fg, slots[0]));
                 if flags & 16 != 0 {
                     fg.a = 0.62;
                 }
@@ -487,22 +444,22 @@ impl Grid {
         }
         if let Some((x, y)) = frame.cursor {
             let area = rect(x, y, 1);
-            window.paint_quad(outline(area, rgb(crate::SKY), Default::default()));
+            window.paint_quad(outline(area, rgb(theme.accent.0), Default::default()));
             if active {
                 window.paint_quad(fill(
                     Bounds::new(area.origin, size(px(2.), px(m.ch))),
-                    rgb(crate::SKY),
+                    rgb(theme.accent.0),
                 ));
             }
         }
         if !self.mark.is_empty() {
-            let line = shape(&family, m, &self.mark, 0, rgb(0x10151e), window);
+            let line = shape(&family, m, &self.mark, 0, rgb(theme.background.0), window);
             let (x, y) = frame.cursor.unwrap_or((0, frame.rows - 1));
             let mut origin = rect(x, y, 1).origin;
             origin.x = origin.x.min(bounds.right() - line.width).max(bounds.left());
             window.paint_quad(fill(
                 Bounds::new(origin, size(line.width, px(m.ch))),
-                rgb(0xd9e2ef),
+                rgb(theme.foreground.0),
             ));
             line.paint(origin, px(m.ch), gpui::TextAlign::Left, None, window, cx)?;
         }
@@ -958,7 +915,8 @@ impl EntityInputHandler for Client {
 mod tests {
     use super::*;
     fn frame() -> Frame {
-        let run = |col, text: &str, width| Run(col, text.into(), 0xffffff, 0x10151e, 0, width);
+        let run =
+            |col, text: &str, width| Run(col, text.into(), 0xffffff, 0x10151e, 0, width, [None; 2]);
         Frame {
             seq: 1,
             cols: 6,
@@ -1019,8 +977,8 @@ mod tests {
     #[test]
     fn double_click_stops_at_angle_brackets_across_a_wrap() {
         let mut f = frame();
-        f.lines[0] = vec![Run(0, " <http".into(), 0, 0, 0, 6)].into();
-        f.lines[1] = vec![Run(0, "://x>".into(), 0, 0, 0, 5)].into();
+        f.lines[0] = vec![Run(0, " <http".into(), 0, 0, 0, 6, [None; 2])].into();
+        f.lines[1] = vec![Run(0, "://x>".into(), 0, 0, 0, 5, [None; 2])].into();
         let g = Grid {
             selection: Some(f.span((1, 3), 2)),
             ..Grid::default()

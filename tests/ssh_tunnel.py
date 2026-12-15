@@ -29,14 +29,9 @@ LogLevel ERROR
 
 
 @contextmanager
-def tunnel(server_socket, local_socket):
-    """Yield the ssh process. The caller owns gladtermd and both private directories."""
+def isolated_server(server_socket):
+    """Provide an isolated SSH config and a fresh sshd per accepted connection."""
     remote = Path(server_socket).absolute()
-    local = Path(local_socket).absolute()
-    if not remote.is_socket() or local.exists() or local.is_symlink():
-        raise ValueError("Provide a listening gladtermd socket and an unused local path")
-    if local.parent.stat().st_mode & 0o077:
-        raise ValueError("Use a private directory (mode 0700) for the local socket")
     if not (SSHD / "sbin/sshd").exists():
         raise FileNotFoundError(
             "Extract openssh-server as described in tests/ssh_tunnel.py"
@@ -62,13 +57,18 @@ def tunnel(server_socket, local_socket):
         (root / "known").write_text(
             f"[127.0.0.1]:{port} " + (home / "host.pub").read_text()
         )
+        config = root / "ssh_config"
+        config.write_text(
+            "Host workstation\n"
+            "  HostName 127.0.0.1\n"
+            "  User gladterm\n"
+            f"  Port {port}\n"
+            "  IdentitiesOnly yes\n"
+            f"  IdentityFile {root}/client\n"
+            "  GlobalKnownHostsFile none\n"
+            f"  UserKnownHostsFile {root}/known\n"
+        )
         # fmt: off
-        client = [
-            "ssh", "-NT", "-F", "/dev/null", "-oStrictHostKeyChecking=yes",
-            "-oGlobalKnownHostsFile=none", f"-oUserKnownHostsFile={root}/known",
-            "-oBatchMode=yes", "-oExitOnForwardFailure=yes", "-oIdentitiesOnly=yes",
-            "-i", root / "client", "-p", str(port), "-L", f"{local}:{remote}", "gladterm@127.0.0.1",
-        ]
         # sshd -i handles only the already accepted connection. Other host
         # sockets, user homes, user accounts and network routes stay outside.
         server = [
@@ -83,12 +83,43 @@ def tunnel(server_socket, local_socket):
             "/sshd/sbin/sshd", "-i", "-e", "-f", "/home/gladterm/config",
         ]
         # fmt: on
-        with sp.Popen(client, env=env, stdin=sp.DEVNULL) as ssh:
-            sshd = None
+
+        @contextmanager
+        def accept():
+            with listener.accept()[0] as accepted:
+                sshd = sp.Popen(server, env=env, stdin=accepted, stdout=accepted)
             try:
-                with listener.accept()[0] as accepted:
-                    listener.close()
-                    sshd = sp.Popen(server, env=env, stdin=accepted, stdout=accepted)
+                yield sshd
+            finally:
+                if sshd.poll() is None:
+                    sshd.terminate()
+                    sshd.wait(timeout=3)
+
+        yield config, accept
+
+
+@contextmanager
+def tunnel(server_socket, local_socket):
+    """Yield the ssh process. The caller owns gladtermd and both private directories."""
+    remote = Path(server_socket).absolute()
+    local = Path(local_socket).absolute()
+    if not remote.is_socket() or local.exists() or local.is_symlink():
+        raise ValueError(
+            "Provide a listening gladtermd socket and an unused local path"
+        )
+    if local.parent.stat().st_mode & 0o077:
+        raise ValueError("Use a private directory (mode 0700) for the local socket")
+    with isolated_server(remote) as (config, accept):
+        # fmt: off
+        client = [
+            "ssh", "-NT", "-F", config, "-oStrictHostKeyChecking=yes",
+            "-oBatchMode=yes", "-oExitOnForwardFailure=yes",
+            "-L", f"{local}:{remote}", "workstation",
+        ]
+        # fmt: on
+        env = {"HOME": str(config.parent), "PATH": "/usr/bin:/bin"}
+        with sp.Popen(client, env=env, stdin=sp.DEVNULL) as ssh, accept():
+            try:
                 deadline = monotonic() + 5
                 while not local.is_socket():
                     if ssh.poll() is not None or monotonic() >= deadline:
@@ -103,10 +134,3 @@ def tunnel(server_socket, local_socket):
                             local.unlink()
             finally:
                 ssh.terminate()
-                if sshd is not None:
-                    try:
-                        sshd.wait(timeout=3)
-                    except sp.TimeoutExpired:
-                        sshd.kill()
-                        sshd.wait()
-                        raise

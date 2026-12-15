@@ -24,6 +24,20 @@ To recognize this window in the desktop switcher even when you change tabs, run 
 gladterm lua examples/window.lua "$PWD"
 ```
 
+## Open several projects together
+
+Use [project.lua](../examples/project.lua) with one or more existing absolute directories. From the repository root, try the core and desktop projects in a single local window.
+
+```bash
+./gladterm lua examples/project.lua "$PWD/control" "$PWD/native-ui"
+```
+
+Each directory gets a named tab with two equal panes running the host shell. Focus returns to the first project's left pane. Switch back to your original tab to finish any pending command. The script passes literal paths and never sends input to the shells.
+
+With multiple windows, place `--window PID` after `lua`. Leave the window focused on its new tabs until the script exits. Title and split commands target the active pane. If a folder is missing or a pane is too small to split, check `./gladterm cli list` before rerunning. Tabs already created stay open.
+
+## Start sessions without a window
+
 To create sessions independently of a desktop, use the service commands. The following example makes two detached sessions. Open Workspaces with Ctrl+Shift+M to attach to either one.
 
 ```bash

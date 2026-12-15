@@ -64,6 +64,8 @@ cargo build --release --locked
 ./gladterm cli list
 ```
 
+运行`./gladterm lua examples/project.lua "$PWD/control" "$PWD/native-ui"`，即可用[多项目脚本](docs/automation.md#open-several-projects-together)为每个目录打开一个标签页，每个标签页有两个并排的Shell。
+
 运行`./gladterm actions`查看操作列表，运行`./gladterm cli perform pane.rotate`轮换窗格位置。有多个窗口时，在`cli`或`lua`后加`--window PID`，填入`list-windows`列出的进程号，例如`./gladterm cli --window PID list`。[命令行与Lua](docs/cli.md)介绍如何用`window.lua`设置启动布局。
 
 [MCP服务器](docs/mcp.md)默认只提供窗口元数据。显式指定`--window PID --layout`后，还能在该窗口切换焦点、调整布局。详见[自动化范围和权限](docs/automation.md)。

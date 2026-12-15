@@ -64,6 +64,8 @@ With one local window open, run these commands from another terminal in the chec
 ./gladterm cli list
 ```
 
+To open several projects side by side, run `./gladterm lua examples/project.lua "$PWD/control" "$PWD/native-ui"`. The [multi-project script](docs/automation.md#open-several-projects-together) opens a tab with two shells per directory.
+
 Run `./gladterm actions` for available commands and `./gladterm cli perform pane.rotate` to rotate the panes. With several windows open, put `--window PID` after `cli` or `lua` to target the PID from `list-windows`, as in `./gladterm cli --window PID list`. See [CLI and Lua](docs/cli.md) for startup layouts with `window.lua`.
 
 The [MCP server](docs/mcp.md) exposes window metadata by default. An explicit `--window PID --layout` also allows focus and layout changes in that window. See [automation](docs/automation.md) for scope and permissions.

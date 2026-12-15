@@ -1,8 +1,11 @@
+mod activity;
 #[cfg(all(test, feature = "ghostty"))]
 #[path = "../research/replay/chunks.rs"]
 mod chunks;
 #[cfg(feature = "ghostty")]
 mod ghostty;
+#[path = "../shared/overview.rs"]
+mod overview;
 mod screen;
 mod session;
 mod startup;
@@ -35,11 +38,13 @@ enum Request {
         argv: Vec<String>,
         cwd: Option<PathBuf>,
         cwd_from: Option<u64>,
+        workspace: Option<String>,
         cols: u16,
         rows: u16,
         events: Option<String>,
     },
     List,
+    Overview,
     StopIdle,
     Watch,
     Claim {
@@ -174,6 +179,7 @@ impl Server {
                 mut argv,
                 cwd,
                 cwd_from,
+                workspace,
                 cols,
                 rows,
                 events,
@@ -185,11 +191,24 @@ impl Server {
                 }
                 // New tabs inherit the launch directory on this host. Never
                 // take a path from terminal output or inspect a foreground PID.
-                let cwd = match (cwd, cwd_from) {
-                    (None, Some(id)) => self.session(id)?.cwd.clone(),
-                    (dir, None) => dir,
+                let (cwd, workspace) = match (cwd, cwd_from) {
+                    (None, Some(id)) => {
+                        let parent = self.session(id)?;
+                        (
+                            parent.cwd.clone(),
+                            workspace.or_else(|| parent.workspace.clone()),
+                        )
+                    }
+                    (dir, None) => (dir, workspace),
                     _ => return Err(io::Error::other("Choose either cwd or cwd_from.")),
                 };
+                if workspace.as_ref().is_some_and(|s| {
+                    s.trim().is_empty() || s.len() > 128 || s.contains(char::is_control)
+                }) {
+                    return Err(io::Error::other(
+                        "Use a workspace name of 1–128 bytes without control characters.",
+                    ));
+                }
                 if argv.is_empty() {
                     let shell = std::env::var("SHELL").ok().filter(|s| !s.is_empty());
                     argv.push(shell.unwrap_or_else(|| "/bin/sh".into()));
@@ -198,6 +217,7 @@ impl Server {
                     Size(cols, rows),
                     argv,
                     cwd,
+                    workspace,
                     self.engine,
                     events.map(|reader| (self.directory.as_path(), reader)),
                 )?;
@@ -209,6 +229,19 @@ impl Server {
                 return Ok(json!({"id":id,"pid":pid,"instance":self.instance})
                     .to_string()
                     .into_bytes());
+            }
+            Request::Overview => {
+                let jobs = self
+                    .sessions
+                    .borrow()
+                    .iter()
+                    .map(|(&id, session)| activity::summary(id, session))
+                    .collect::<Vec<_>>();
+                let sessions = tokio::task::spawn_blocking(move || activity::collect(jobs)).await?;
+                return Ok(serde_json::to_vec(&overview::Overview {
+                    instance: self.instance.clone(),
+                    sessions,
+                })?);
             }
             Request::List => {
                 let items: Vec<_> = self

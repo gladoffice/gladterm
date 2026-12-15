@@ -231,11 +231,21 @@ def exercise(api):
                 print(raw(2)[-800:], log.read_text()[-600:])
                 raise
             wait("ready again", ready)
+            overview = api.call("overview")["sessions"][1]
+            assert (overview["agent"], overview["state"]) == ("codex", "completed")
+            assert text not in json.dumps(overview)
             assert text not in log.read_text()
             assert any(text in i and "in detail" in i for i in inputs)
             wait("TUI reply", lambda: "separate conversation" in raw(2))
         time.sleep(0.3)
         screen().save(ROOT / "native-ui/target/chat-codex.png")
+        x("key", "ctrl+shift+m")
+        wait("Codex completion in Projects", lambda: count((112, 222, 186), (0, 170, 300, 450)) > 15)
+        click(152, 113)
+        wait("Codex completion in Agents", lambda: count((112, 222, 186), (0, 170, 300, 230)) > 15)
+        screen().save(ROOT / "native-ui/target/board-codex.png")
+        x("key", "ctrl+shift+m")
+        wait("Chat restored", ready)
         if "--hooks" in sys.argv:
             exercise_hooks(log, raw)
         x("key", "F6")

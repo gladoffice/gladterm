@@ -170,32 +170,40 @@ def menu(xpos, ypos, row):
     click(xpos + 55, ypos + 21 + row * 32)
 
 
-def selection_actions():
+def code_header():
+    # The original CLI can show an extra status row below the editor.
+    image = screen()
+    return next(
+        y for y in range(330, 475) if image.getpixel((706, y)) == (32, 44, 60)
+    )
+
+
+def selection_actions(heading_y):
     # Select the Markdown heading. Copy uses the displayed text without ##.
     x(
         "mousemove",
         83,
-        271,
+        heading_y,
         "mousedown",
         1,
         "sleep",
         0.1,
         "mousemove",
         353,
-        271,
+        heading_y,
         "sleep",
         0.1,
         "mouseup",
         1,
     )
     heading = "A terminal with two views"
-    menu(153, 271, 0)
+    menu(153, heading_y, 0)
     assert clipboard() == heading, repr(clipboard())
     menu(172, 706, 2)  # paste
     x("mousemove", 172, 706, "click", 3, "key", "End", "Return")  # select all
     menu(172, 706, 0)  # cut
     assert clipboard() == heading, repr(clipboard())
-    menu(155, 271, 1)  # quote the same selection
+    menu(155, heading_y, 1)  # quote the same selection
     menu(172, 706, 3)
     menu(172, 706, 1)
     assert clipboard() == f"> {heading}\n", repr(clipboard())
@@ -257,6 +265,9 @@ if __name__ == "__main__":
                     log = next(home.glob("events-*/events.jsonl"))
                     wait("submitted to CLI", lambda: '"submitted"' in log.read_text())
                     wait("Stop event", lambda: '"Stop"' in log.read_text())
+                    overview = api.call("overview")["sessions"][0]
+                    assert (overview["agent"], overview["state"]) == ("claude", "completed")
+                    assert "Rust example" not in json.dumps(overview)
                     wait("send after answer", ready)
                     time.sleep(0.4)
                     shot("answer")
@@ -268,11 +279,12 @@ if __name__ == "__main__":
                         for i in inputs
                     )
                     assert log.read_text().count('"submitted"') == 1
-                    click(815, 423)
+                    top = code_header()
+                    click(815, top + 14)
                     assert (
                         clipboard() == RESPONSE.split("```rust\n")[1].split("\n```")[0]
                     )
-                    selection_actions()
+                    selection_actions(top - 138)
                     click(664, 25)
                     wait("original terminal", lambda: not reader())
                     conflict(
@@ -284,23 +296,29 @@ if __name__ == "__main__":
                     )
                     assert log.read_text().count('"submitted"') == 1
                     x("type", "How about a table?")
-                    click(815, 775)
+                    image = screen()
+                    send_y = next(
+                        y for y in range(700, 810)
+                        if image.getpixel((791, y)) == (56, 189, 248)
+                    )
+                    click(815, send_y + 15)
                     wait("send button", lambda: log.read_text().count('"Stop"') == 2)
                     wait("ready after two turns", ready)
                     time.sleep(0.5)
                     shot("two-turns")
+                    top = code_header()
                     # Drag across an emphasized and a right-aligned cell.
                     x(
                         "mousemove",
                         79,
-                        573,
+                        top + 164,
                         "mousedown",
                         1,
                         "sleep",
                         0.1,
                         "mousemove",
                         862,
-                        573,
+                        top + 164,
                         "sleep",
                         0.1,
                         "mouseup",
@@ -308,7 +326,7 @@ if __name__ == "__main__":
                     )
                     x("key", "ctrl+c")
                     wait("displayed table row", lambda: clipboard() == "PTY\tConnected")
-                    click(770, 226)
+                    click(770, top - 183)
                     wait(
                         "whole message keeps Markdown",
                         lambda: "| **PTY** | Connected |" in clipboard(),

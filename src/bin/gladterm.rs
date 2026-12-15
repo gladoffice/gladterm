@@ -30,7 +30,7 @@ const HELP: &str = "Usage: gladterm [--socket PATH] [COMMAND]
   serve [--engine alacritty|ghostty]
   mobile [--control]    SSH forced command for the phone app. Read only by default.
   stop                  Stop the local service only when no sessions remain
-  list
+  list [--details|--json]
   close ID
   open [--cd DIR] [OPTIONS] [--detach] [-- COMMAND ...]
       Starts in the caller's directory. With --socket, use an absolute host directory or the service default.
@@ -44,6 +44,7 @@ const HELP: &str = "Usage: gladterm [--socket PATH] [COMMAND]
   plugin install [--native] FILE | plugin list | plugin remove NAME
   plugin replay NAME EVENTS.jsonl       Preview an installed Chat adapter offline
 
+Options for new sessions: --workspace NAME  Group sessions across launch directories
 Options: --ui gpui|gtk (default gpui), --rich, --plugin FILE
 GPUI only: --watch (read-only tab), --rules FILE (repeatable), --observe (read-only Reader)
            --events FILE (follow local JSONL with an optional local draft)";
@@ -91,6 +92,12 @@ fn call(socket: &Path, request: Value) -> Result<Value> {
         return Err(reason.into());
     }
     Ok(response)
+}
+
+fn overview(socket: &Path) -> Result<Value> {
+    call(socket, json!({"op":"overview"})).map_err(|e| {
+        format!("Workspaces unavailable. Check the service version on this host. {e}").into()
+    })
 }
 
 fn session_id(s: &str) -> Result<u64> {
@@ -252,6 +259,7 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
     let managed = matches!(action, "run" | "codex" | "claude");
     let mut mode = None;
     let mut project = None;
+    let mut workspace = None;
     let mut id = None;
     let mut ui = "gpui";
     let mut plugin = None;
@@ -267,6 +275,11 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
         args = rest;
         match flag.as_str() {
             "--detach" if open => detach = true,
+            "--workspace" if open => {
+                let (name, rest) = args.split_first().ok_or("--workspace needs a name")?;
+                workspace = Some(name.trim());
+                args = rest;
+            }
             "--cd" if open => {
                 let (dir, rest) = args.split_first().ok_or("--cd needs a directory")?;
                 if !local && !managed && !Path::new(dir).is_absolute() {
@@ -334,6 +347,9 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
     let mut instance = None;
     let id = if open {
         let mut request = json!({"op":"spawn", "argv":args, "cols":100, "rows":40});
+        if let Some(name) = workspace {
+            request["workspace"] = json!(name);
+        }
         if managed {
             let mut extra = Vec::new();
             let (helper, reader) = if mode == Some("--acp") {
@@ -388,6 +404,11 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
         // Never repeat a spawn when a reply goes missing.
         let response = {
             let _launch = local.then(|| start_local(bin, socket)).transpose()?;
+            if workspace.is_some() {
+                // Older hosts silently discard unknown spawn fields. Check
+                // support and pin this launch to the host that replied.
+                request["instance"] = overview(socket)?["instance"].take();
+            }
             call(socket, request)?
         };
         let id = response["id"].as_u64().ok_or("Missing session ID")?;
@@ -502,6 +523,40 @@ fn run(args: &[String]) -> Result<()> {
                 }
             }
             Err("Still waiting for the local service to stop. Check gladterm list.".into())
+        }
+        ("list", [flag]) if matches!(flag.as_str(), "--details" | "--json") => {
+            let response = overview(&socket)?;
+            let sessions = response["sessions"]
+                .as_array()
+                .ok_or("Missing session overview")?;
+            if flag == "--json" {
+                println!("{response}");
+            } else {
+                for session in sessions {
+                    let field = |key: &str| {
+                        session[key]
+                            .as_str()
+                            .map(|s| s.chars().filter(|c| !c.is_control()).collect::<String>())
+                    };
+                    let project = field("workspace")
+                        .or_else(|| field("directory"))
+                        .unwrap_or_else(|| "Default".into());
+                    let program = field("agent")
+                        .or_else(|| field("program"))
+                        .unwrap_or_else(|| "—".into());
+                    let access = if session["controlled"] == true {
+                        "controlled"
+                    } else {
+                        "detached"
+                    };
+                    println!(
+                        "{:>4}  {program:<18} {:<13} {access:<11} {project}",
+                        session["id"],
+                        field("state").unwrap_or_default()
+                    );
+                }
+            }
+            Ok(())
         }
         ("list", []) => {
             let response = call(&socket, json!({"op":"list"}))?;

@@ -5,6 +5,8 @@ mod context_menu;
 mod dock_plugin;
 mod feed;
 mod grid;
+#[path = "../../shared/overview.rs"]
+mod overview;
 #[cfg(target_os = "linux")]
 mod platform;
 #[path = "../../shared/plugin_paths.rs"]

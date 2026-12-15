@@ -115,7 +115,19 @@ impl Tabs {
                         .hover(|s| s.bg(rgb(HOVER)))
                         .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                         .on_click(cx.listener(|this, _, w, cx| this.open_menu(w, cx)))
-                        .child(gpui::img(self.logo.clone()).size(px(25.))),
+                        .relative()
+                        .child(gpui::img(self.logo.clone()).size(px(25.)))
+                        .when(self.board.as_ref().is_some_and(|b| b.unread() > 0), |b| {
+                            b.child(
+                                div()
+                                    .absolute()
+                                    .top_0()
+                                    .right_0()
+                                    .size(px(10.))
+                                    .rounded_full()
+                                    .bg(rgb(0xffbb65)),
+                            )
+                        }),
                 )
                 .child(self.tab_strip(window, cx))
                 .when(
@@ -339,7 +351,7 @@ impl Tabs {
             .child(div().flex_none().w(px(20.)))
     }
 
-    fn choose_action(&mut self, action: Action, w: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn choose_action(&mut self, action: Action, w: &mut Window, cx: &mut Context<Self>) {
         self.pages[self.current].1.update(cx, |page, cx| {
             page.request(Handoff::Tab(action), w, cx);
         });
@@ -493,6 +505,7 @@ impl Tabs {
                 ("Sessions", "Ctrl+Shift+O", Handoff::Tab(Action::Sessions)),
                 ("Layout", "Ctrl+Shift+L", Handoff::Tab(Action::Layout)),
                 ("Plugins", "Ctrl+Shift+P", Handoff::Tab(Action::Plugins)),
+                ("Workspaces", "Ctrl+Shift+M", Handoff::Tab(Action::Board)),
             ]);
             match client.read(cx).mode {
                 Mode::Terminal => items.push(("Find", "Ctrl+Shift+F", Handoff::Tab(Action::Find))),

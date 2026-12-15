@@ -6,6 +6,8 @@ Linux 上的 Rust + GPUI 终端。一个窗口可以打开多个真实 PTY。按
 
 [![GPUI 的四个标签，Bash 实际输出的链接带有行内按钮，下方是独立的本地草稿](docs/images/native-tabs.png)](docs/images/native-tabs.png)
 
+**Ctrl+Shift+M** 打开[工作区、Agent 看板和通知](native-ui/README.md#工作区和通知)。按启动目录或工作区名切换会话，点组旁的 + 新开 Shell。在命令行运行 `./gladterm list --details`，脚本可用 `./gladterm list --json`。参见[现有脚本能力和自动化计划](docs/automation.md)。
+
 **Ctrl+Shift+L** 打开 [Layout 菜单](native-ui/README.md#分屏和停靠视图)。按 **R / B** [向右或向下分屏](docs/images/native-panes.png)，**Y** 停靠[原版 Yazi](docs/images/native-yazi-dock.png)，**F** 浏览[项目目录和源码](docs/images/native-builtin-code.png)，**X** 看 [Hex](docs/images/native-builtin-hex.png)，**H / D** 看 [Git 历史和 Diff](docs/images/native-builtin-diff.png)。左、右、底部停靠区默认收起，支持[自定义 Lua 视图](docs/worker.md#添加自己的停靠视图)。
 
 **Ctrl+Shift+F** [查找最近输出](docs/images/native-find.png)，↑ ↓ 选择，Ctrl+Shift+C 复制整行，Enter 跳转。**Ctrl+Tab** 循环切换，**Ctrl+Alt+1～9** 直达标签。**Ctrl+,** 打开[设置](docs/theme.md)，可预览配色、选择等宽字体、分别调整终端和 Chat 字号及滚轮行数。**Ctrl+Shift+H** 管理 [SSH 主机](docs/remote.md)，同一窗口可打开本机和远程标签。点左上角图标展开常用菜单。拖动顶栏空白处移动窗口，右侧可最小化、切换全屏或关闭窗口。选中文字后右键复制，输入框里右键剪切、复制、粘贴或全选。应用接管鼠标时用 Shift+右键。

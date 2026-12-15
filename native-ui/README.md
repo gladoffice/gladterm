@@ -132,6 +132,22 @@ Ctrl+= 和 Ctrl+- 调整当前标签，Ctrl+0 回到配置的字号。恢复窗�
 - 每个目录最多列出 2,048 项，跳过 .git、符号链接和特殊文件。文本与补丁最多预览 256 KiB、4,096 行，单行最多 4,096 字节。代码高亮和 Hex 最多处理前 32 KiB。Git 命令超过 5 秒会停止。
 - 请使用可信本地项目。预览禁用外部 Diff 和 textconv，发现仓库配置了 clean 或 process 过滤器时拒绝工作区比较。父目录或 Git 配置在读取中被替换仍有风险。Lua 视图也只应安装可信脚本。
 
+## 工作区和通知
+
+在终端窗口按 **Ctrl+Shift+M** 或点左上角图标 → **Workspaces**。侧栏跟随当前标签所连的服务，包含尚未接入本窗口的 PTY。需要配套的新版后台。若旧服务仍有任务，按[独立服务试用方法](../docs/agents.md#保留旧后台时试用新版)另开一个 socket。
+
+- **Projects** 按服务记录的启动目录分组。可用 `./gladterm open --workspace Web --cd "$PWD"` 指定工作区名。同名可以合并不同目录，点组名折叠，悬停查看路径。点组旁的 + 从该组最早保留的会话继承启动目录和名称。Shell 里后续的 `cd` 不改变组。未声明目录的普通会话归在 Default。
+- **Agents** 把待授权和出错的会话排在前面。点行可切到已有标签或分屏，接回后台会话。有其他控制者时只读查看。看板不会回答授权、代发提示或抢占控制权。
+- **Inbox** 收到新提醒时，左上角图标会出现黄点。打开 Inbox 标为已读，点消息回到对应 PTY，Clear 清空本窗口的提醒。历史授权请求可能已处理，当前状态看 Agents，操作前核对原程序。
+
+[![原版 Codex 和工作区看板，模型回复来自本机测试服务](../docs/images/native-board-codex.png)](../docs/images/native-board-codex.png)
+
+**识别边界**　Linux 按 PTY 前台进程组的可执行文件识别程序。普通 Shell 里直接启动的 Claude Code、Codex、OpenCode 如果能认出程序名，会显示 Unknown。脚本包装器可能只显示解释器。借助 GladTerm 启动器接入的 Claude Code、Codex、ACP 才从事件推断轮次状态。Completed 表示该轮已结束，不保证工作正确。Claude 同名工具的并发授权在现有事件中无法逐条区分。自定义 Chat 适配器目前只标名称。事件缺失或格式错误时回原程序核对。
+
+**时效和成本**　第一次打开面板建立快照，已有完成记录不会触发新通知。每轮读完后等 2 秒再更新，同一会话快速连续变化只取最近一条提醒。每个窗口最多保留 64 条，彻底关闭的会话从列表移除。收起仍跟踪，点侧栏 × 停止并清空。切换服务也重建列表。关闭应用后没有系统推送。
+
+**脚本**　`./gladterm list --details` 给人读，`./gladterm list --json` 返回服务实例及按 ID 排序的会话。包含工作区、目录、前台程序、PID、控制状态、Agent、状态和最近一次提醒标记。保护好目录与进程信息。概览不含对话、命令参数、原屏和事件文件路径。需要跨主机时指定 `--socket`，路径由服务端解释。
+
 ## 标签与会话
 
 **标签**　Ctrl+Shift+T 或 ＋ 使用同一后台的默认 Shell 新建 PTY，每次执行一次[全局启动脚本](../docs/startup.md)。新标签从原屏开始，默认自动匹配，不继承第一项的 `--plugin`、`--events`、`--observe` 或规则。用 Ctrl+Tab / Ctrl+Shift+Tab 或 Ctrl+PageDown / PageUp 循环切换，Ctrl+Alt+1 到 9 直达对应标签，也可以点击标签。切走会挂起后续拉帧并销毁阅读插件，后台继续解析，控制权、最后画面和本地草稿留在标签内。切回来时可短暂看到上一帧，插件状态会重新初始化。程序启用焦点报告时，从 Reader 标签切走或切回也会发送失焦或聚焦通知。草稿输入仍留在本地，只读标签不发送通知。
@@ -176,6 +192,7 @@ export LIBRARY_PATH="$PWD/native-ui/target/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
 rustup run 1.100.1 cargo test --release --locked -j4 --manifest-path native-ui/Cargo.toml --workspace
 rustup run 1.100.1 cargo clippy --release --locked -j4 --manifest-path native-ui/Cargo.toml --workspace --all-targets --no-deps -- -D warnings
 native-ui/tests/run.sh native-ui/tests/daily.py
+native-ui/tests/run.sh native-ui/tests/board.py
 native-ui/tests/run.sh native-ui/tests/grid.py
 native-ui/tests/run.sh native-ui/tests/primary.py
 native-ui/tests/run.sh native-ui/tests/pressure.py

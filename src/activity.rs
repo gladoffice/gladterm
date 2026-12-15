@@ -1,0 +1,313 @@
+//! Project managed logs only when an overview is requested. Read the original
+//! file descriptor off the PTY reactor. A log record can never authorize input.
+use crate::overview::State;
+use serde_json::Value;
+use std::{collections::HashSet, fs::File, io, os::unix::fs::FileExt};
+
+pub struct Activity {
+    file: File,
+    offset: u64,
+    state: State,
+    notice: Option<(u64, State)>,
+    pending: HashSet<String>,
+}
+
+impl Activity {
+    pub fn new(file: File) -> Self {
+        Self {
+            file,
+            offset: 0,
+            state: State::Unknown,
+            notice: None,
+            pending: HashSet::new(),
+        }
+    }
+
+    pub fn read(&mut self) -> (State, Option<(u64, State)>) {
+        if self.state != State::Unavailable && self.advance().is_err() {
+            self.update(State::Unavailable);
+        }
+        let state = if self.pending.is_empty() {
+            self.state
+        } else {
+            State::Approval
+        };
+        let notice = self
+            .notice
+            .filter(|&(_, kind)| kind != State::Approval || state == State::Approval);
+        (state, notice)
+    }
+
+    fn advance(&mut self) -> io::Result<()> {
+        let size = self.file.metadata()?.len();
+        if size == self.offset {
+            return Ok(());
+        }
+        // All three producers enforce a 1 MiB per-session log.
+        if size < self.offset || size > 1024 * 1024 {
+            return Err(io::Error::other("Event stream replaced or too large"));
+        }
+        let mut bytes = vec![0; (size - self.offset) as usize];
+        self.file.read_exact_at(&mut bytes, self.offset)?;
+        for line in bytes.split_inclusive(|b| *b == b'\n') {
+            if !line.ends_with(b"\n") {
+                break;
+            }
+            self.offset += line.len() as u64;
+            let event: Value = serde_json::from_slice(line)?;
+            self.apply(&event);
+            if self.state == State::Unavailable {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    fn update(&mut self, state: State) {
+        use State::*;
+        if matches!(state, Completed | Interrupted | Failed | Unavailable) {
+            self.pending.clear();
+            self.notice = Some((self.offset, state));
+        }
+        self.state = state;
+    }
+
+    fn apply(&mut self, e: &Value) {
+        use State::*;
+        let kind = e["event"].as_str().unwrap_or_default();
+        let data = e["data"].as_str().unwrap_or_default();
+        let phase = e["phase"].as_str().unwrap_or_default();
+        match kind {
+            "observer/error" | "observer/changed" => self.update(Unavailable),
+            "ready" => self.update(Ready),
+            "submitted" | "turn/started" => {
+                self.pending.clear();
+                self.update(Working);
+            }
+            "observer/ready" | "thread/status/changed" if e["status"] == "active" => {
+                self.update(Working)
+            }
+            "observer/ready" | "thread/status/changed"
+                if e["status"] == "idle" && self.state == Unknown =>
+            {
+                self.update(Ready)
+            }
+            "permission"
+            | "item/permissions/requestApproval"
+            | "item/fileChange/requestApproval"
+            | "item/commandExecution/requestApproval" => {
+                let key = if kind == "permission" {
+                    &e["data"]
+                } else {
+                    &e["requestId"]
+                };
+                if self.pending.insert(key.to_string()) {
+                    self.notice = Some((self.offset, Approval));
+                }
+            }
+            "resolved" | "serverRequest/resolved" => {
+                let key = if kind == "resolved" {
+                    &e["data"]
+                } else {
+                    &e["requestId"]
+                };
+                self.pending.remove(&key.to_string());
+            }
+            "tool" if phase == "PermissionRequest" => {
+                self.pending.insert(e["name"].to_string());
+                self.notice = Some((self.offset, Approval));
+            }
+            "tool"
+                if matches!(
+                    phase,
+                    "PostToolUse" | "PostToolUseFailure" | "PermissionDenied"
+                ) =>
+            {
+                self.pending.remove(&e["name"].to_string());
+            }
+            "interrupt" => self.update(Interrupted),
+            "hook" if e["name"] == "StopFailure" => self.update(Failed),
+            "hook" if e["name"] == "Stop" => self.update(Completed),
+            "turn/completed" => {
+                self.pending.clear();
+                self.update(match e["status"].as_str() {
+                    Some("completed") => Completed,
+                    Some("interrupted") => Interrupted,
+                    Some("failed") => Failed,
+                    _ => Unknown,
+                })
+            }
+            "finished" => {
+                self.pending.clear();
+                self.update(match data {
+                    "end_turn" => Completed,
+                    "cancelled" | "max_tokens" | "max_turn_requests" | "refusal" => Interrupted,
+                    _ => Unknown,
+                })
+            }
+            "failed" | "error" => self.update(Failed),
+            _ => {}
+        }
+    }
+}
+
+use crate::{overview::Summary, session::Session};
+use std::sync::{Arc, Mutex};
+
+type Report = (Summary, Option<Arc<Mutex<Activity>>>);
+
+pub fn summary(id: u64, session: &Session) -> Report {
+    let exited = session.exit.borrow().is_some();
+    let program = if exited {
+        None
+    } else {
+        session.foreground().map(|f| f.program)
+    };
+    let reader = session
+        .events
+        .as_ref()
+        .map(|e| e.reader.as_str())
+        .unwrap_or_default();
+    let registered = match reader {
+        "claude" | "codex" => Some(reader),
+        _ => reader
+            .strip_prefix("acp:")
+            .or_else(|| reader.strip_suffix(".chat.lua")),
+    };
+    let agent = registered
+        .or_else(|| {
+            program
+                .as_deref()
+                .filter(|name| matches!(*name, "claude" | "codex" | "opencode"))
+        })
+        .map(str::to_owned);
+    let managed = matches!(reader, "claude" | "codex") || reader.starts_with("acp:");
+    let tracker = session
+        .events
+        .as_ref()
+        .filter(|_| managed && !exited)
+        .map(|e| e.activity.clone());
+    let state = if exited {
+        State::Exited
+    } else if agent.is_some() || program.is_none() {
+        State::Unknown
+    } else {
+        State::Running
+    };
+    (
+        Summary {
+            id,
+            pid: session.pid,
+            controlled: session.controlled(),
+            directory: session
+                .cwd
+                .as_ref()
+                .map(|p| p.to_string_lossy().into_owned()),
+            workspace: session.workspace.clone(),
+            program,
+            agent,
+            state,
+            notice: None,
+        },
+        tracker,
+    )
+}
+
+pub fn collect(jobs: Vec<Report>) -> Vec<Summary> {
+    let mut sessions: Vec<_> = jobs
+        .into_iter()
+        .map(|(mut entry, tracker)| {
+            if let Some(tracker) = tracker {
+                (entry.state, entry.notice) = tracker.lock().unwrap().read();
+            }
+            entry
+        })
+        .collect();
+    sessions.sort_by_key(|s| s.id);
+    sessions
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use State::*;
+    use std::io::Write;
+
+    fn log() -> (Activity, File) {
+        let file = tempfile::tempfile().unwrap();
+        (Activity::new(file.try_clone().unwrap()), file)
+    }
+
+    #[test]
+    fn codex_concurrent_requests_and_split_records() {
+        let (mut tracker, mut file) = log();
+        file.write_all(
+            br#"{"event":"turn/started"}
+{"event":"item/commandExecution/requestApproval","requestId":1}
+{"event":"item/fileChange/requestApproval","requestId":"two"}
+{"event":"serverRequest/resolved","requestId":1}
+{"event":"serverRequest/resolved","requestId":"#,
+        )
+        .unwrap();
+        let first = tracker.read();
+        assert_eq!(first.0, Approval);
+        assert_eq!(tracker.read(), first);
+        file.write_all(b"\"two\"}\n").unwrap();
+        assert_eq!(tracker.read(), (Working, None));
+        file.write_all(
+            br#"{"event":"turn/completed","status":"failed"}
+"#,
+        )
+        .unwrap();
+        assert_eq!(tracker.read().0, Failed);
+    }
+
+    #[test]
+    fn acp_finished_and_log_loss_do_not_leave_pending_permission() {
+        let (mut tracker, mut file) = log();
+        file.write_all(
+            br#"{"event":"submitted"}
+{"event":"permission","data":5}
+{"event":"resolved","data":5}
+{"event":"finished","data":"end_turn"}
+"#,
+        )
+        .unwrap();
+        assert_eq!(tracker.read().0, Completed);
+        file.write_all(
+            br#"{"event":"submitted"}
+{"event":"permission","data":6}
+"#,
+        )
+        .unwrap();
+        assert_eq!(tracker.read().0, Approval);
+        file.set_len(0).unwrap();
+        assert_eq!(tracker.read().0, Unavailable);
+    }
+
+    #[test]
+    fn claude_hook_clears_review_and_distinguishes_fast_turns() {
+        let (mut tracker, mut file) = log();
+        file.write_all(
+            br#"{"event":"submitted"}
+{"event":"tool","phase":"PermissionRequest","name":"Read"}
+"#,
+        )
+        .unwrap();
+        assert_eq!(tracker.read().0, Approval);
+        file.write_all(
+            br#"{"event":"tool","phase":"PermissionDenied","name":"Read"}
+"#,
+        )
+        .unwrap();
+        assert_eq!(tracker.read(), (Working, None));
+        let stop = b"{\"event\":\"hook\",\"name\":\"Stop\"}\n";
+        file.write_all(stop).unwrap();
+        let first = tracker.read();
+        file.write_all(b"{\"event\":\"submitted\"}\n").unwrap();
+        file.write_all(stop).unwrap();
+        let second = tracker.read();
+        assert_eq!(second.0, Completed);
+        assert_ne!(first.1, second.1);
+    }
+}

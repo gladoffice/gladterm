@@ -160,6 +160,43 @@ class LauncherTests(unittest.TestCase):
         self.assertIn("working directory", missing.stderr)
         self.assertEqual(self.cli("list").stdout, "")
 
+    def test_workspace_overview_tracks_the_foreground_without_disclosing_terminal_data(self):
+        for name in [" ", "bad\nname", "a" * 129]:
+            attempt = self.cli("open", "--workspace", name, "--detach", check=False)
+            self.assertIn("workspace name", attempt.stderr)
+        self.assertEqual(self.cli("list").stdout, "")
+        sid = self.cli(
+            "open", "--workspace", "搜索服务", "--detach", "--", "/bin/bash",
+            "--noprofile", "--norc", "-i",
+        ).stdout.strip()
+        with closing(Connection(str(self.socket))) as control:
+            control.call("claim", id=int(sid))
+            control.call("input", id=int(sid), data=list(b"echo private-example; cat -u\r"))
+            self.wait_for_screen(control, sid, "private-example")
+            deadline = time.monotonic() + 4
+            while True:
+                data = self.cli("list", "--json").stdout
+                entry, = json.loads(data)["sessions"]
+                if entry["program"] == "cat":
+                    break
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(0.05)
+            self.assertTrue(entry["controlled"])
+            self.assertIsNone(entry["agent"])
+            self.assertEqual(entry["directory"], str(self.home))
+            self.assertEqual(entry["workspace"], "搜索服务")
+            self.assertNotIn("private-example", data)
+            self.assertNotIn("argv", entry)
+            self.assertIn("搜索服务", self.cli("list", "--details").stdout)
+            control.call("input", id=int(sid), data=[4])
+            control.call("input", id=int(sid), data=list(b"exit\r"))
+            deadline = time.monotonic() + 4
+            while "exited" not in self.cli("list", "--details").stdout:
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(0.05)
+        self.cli("close", sid)
+        self.assertEqual(json.loads(self.cli("list", "--json").stdout)["sessions"], [])
+
     def test_detach_keeps_literal_arguments_and_lists_the_live_owner(self):
         self.assertEqual(self.socket.parent.stat().st_mode & 0o777, 0o700)
         literal = "中文 $HOME 'two words' ; --ui"

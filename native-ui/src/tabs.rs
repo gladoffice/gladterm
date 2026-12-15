@@ -1,4 +1,5 @@
 //! One keyboard target, independent visible PTYs, and window-wide docks.
+mod board;
 mod docks;
 pub(super) mod layout;
 mod preferences;
@@ -22,6 +23,9 @@ pub(super) use remote::Route;
 
 #[derive(Clone, Copy)]
 pub enum Action {
+    Board,
+    Visit(u64),
+    NewIn(u64),
     Layout,
     Cycle,
     ZoomPane,
@@ -46,6 +50,7 @@ impl EventEmitter<Action> for Client {}
 
 #[derive(Clone)]
 enum Placement {
+    Sibling(u64),
     Tab,
     Chat(String),
     Split(Axis),
@@ -72,6 +77,7 @@ pub struct Tabs {
     groups: Vec<Group>,
     group: usize,
     docks: Docks,
+    board: Option<board::Board>,
     geometry: Geometry,
     // Temporary view of one leaf. Never mutate the saved split tree to zoom.
     zoomed: Option<u64>,
@@ -104,6 +110,7 @@ impl Tabs {
             groups: vec![],
             group: 0,
             docks: Docks::new(project),
+            board: None,
             geometry: Geometry::default(),
             zoomed: None,
             drag: None,
@@ -157,7 +164,9 @@ impl Tabs {
         self.next_key += 1;
         let id = self.next_key;
         match placement {
-            Placement::Tab | Placement::Chat(_) => self.groups.push(Group::new(id)),
+            Placement::Tab | Placement::Sibling(_) | Placement::Chat(_) => {
+                self.groups.push(Group::new(id))
+            }
             Placement::Split(axis) => {
                 let group = &mut self.groups[self.group];
                 group.tree.split(group.selected, id, axis);
@@ -237,6 +246,8 @@ impl Tabs {
         if matches!(
             action,
             Action::Open
+                | Action::NewIn(_)
+                | Action::Visit(_)
                 | Action::Split(_)
                 | Action::Chat(_)
                 | Action::Sessions
@@ -253,6 +264,9 @@ impl Tabs {
             });
         }
         match *action {
+            Action::Board => self.toggle_board(window, cx),
+            Action::Visit(id) => self.visit(id, window, cx),
+            Action::NewIn(id) => self.connect(None, Placement::Sibling(id), window, cx),
             Action::Layout => self.layout_menu(window, cx),
             Action::Toggle(side) => self.toggle(side, window, cx),
             Action::Cycle => self.cycle(window, cx),
@@ -328,17 +342,16 @@ impl Tabs {
         };
         let page = self.pages.get(source).map(|(_, p)| p.read(cx));
         let (route, instance, attach) = match self.panel.take() {
-            Some(Panel::Sessions { route, list, .. }) => (
-                route,
-                list.instance.clone(),
-                resume.map(|(id, access)| (list, id, access)),
-            ),
+            Some(Panel::Sessions { route, list, .. }) => (route, list.instance.clone(), Some(list)),
             _ => {
                 let page = page.unwrap();
                 (page.route.clone(), page.view.instance.clone(), None)
             }
         };
-        let parent = page.filter(|p| p.route == route).map(|p| p.view.id);
+        let parent = match placement {
+            Placement::Sibling(id) => Some(id),
+            _ => page.filter(|p| p.route == route).map(|p| p.view.id),
+        };
         let launchers = self.launchers.clone().filter(|_| route.host().is_none());
         let path = route.path().to_owned();
         self.present(Panel::Busy, window, cx);
@@ -346,9 +359,12 @@ impl Tabs {
         let dims = metrics.dimensions(window.viewport_size());
         let launch = placement.clone();
         let job = cx.background_spawn(async move {
-            match attach {
-                Some((list, id, access)) => list.attach(&path, id, access).await,
-                None => {
+            match (attach, resume) {
+                (Some(list), Some((id, access))) => list.attach(&path, id, access).await,
+                (None, Some((id, access))) => {
+                    wire::Session::connect(&path, id, access, Some(&instance)).await
+                }
+                (_, None) => {
                     let helper;
                     let (argv, events): (&[&str], _) = match &launch {
                         Placement::Chat(plugin) => {
@@ -635,6 +651,7 @@ impl Client {
             return None;
         }
         match (m.shift, stroke.key.as_str()) {
+            (true, "m") => Some(Action::Board),
             (true, "l") => Some(Action::Layout),
             (true, "b") => Some(Action::Toggle(Side::Left)),
             (true, "k") => Some(Action::Toggle(Side::Right)),

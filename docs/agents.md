@@ -28,6 +28,12 @@
 
 两个内置适配器都用 Rust 检查[提示行和发送条件](../native-ui/src/chat.rs)。前台进程、事件状态、光标、文字样式和粘贴模式共同决定是否允许发送。仅看到提示符不足以分辨权限页和普通消息，主题、版本和显示模式也会影响判断。Lua 适配器可以提供事件卡片、草稿和复核条件，尚不能注册整套 Chat 识别和直接发送逻辑。
 
+### 在 GladTerm 里开发 GladTerm
+
+用 `scripts/install.sh` 安装后，`~/.local/bin/gladterm` 指向 `~/.local/lib/gladterm/` 下的独立副本。在仓库里运行 `./gladterm` 使用开发构建。重新编译不改变已安装的文件。两者默认连接同一个服务，所以试验后台改动时请使用下方的独立 socket。测试程序和启动器都要用 `./gladterm`。
+
+关闭窗口后原 PTY 仍在，可以用 `gladterm list` 查找，再用 `gladterm attach ID` 连接。若要在原版 Codex 进程退出后继续保存过的对话，在同一用户、同一项目目录运行 `gladterm open -- codex resume`，或在末尾带上明确的会话 ID。[Codex 自己管理对话历史](https://learn.chatgpt.com/docs/codex/cli)。这条路径是普通终端，环境、未发送的草稿和进程内状态需要单独处理。请先让原会话完成工作，避免两个客户端同时修改同一个项目。
+
 ### 保留旧后台时试用新版
 
 若 `gladterm list` 还有需要保留的会话，可在同一台 Linux 机器另开两个 Shell。第一个 Shell 启动独立的临时服务。

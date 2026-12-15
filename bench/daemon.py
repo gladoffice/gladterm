@@ -333,6 +333,33 @@ def cycles(path, daemon):
             reap(c, daemon, sessions)
 
 
+def overview(path, daemon):
+    """Match the dashboard's short-lived connection. No frames or user data."""
+    with contextlib.closing(Client(path)) as c:
+        for count in (1, 50, 100):
+            sessions = spawn(c, daemon, count, idle=False)
+            for op in ("list", "overview", "overview", "list"):
+                timings = []
+                for i in range(110):
+                    if i == 10:
+                        before = cpu_ms(daemon)
+                    start = now()
+                    with contextlib.closing(Client(path)) as request:
+                        rows = request.call(op=op)["sessions"]
+                    if i >= 10:
+                        timings.append((now() - start) * 1000)
+                    assert len(rows) == count
+                    if op == "overview":
+                        assert all(s["program"] == "bash" and not s["controlled"] for s in rows)
+                report(
+                    f"{op}-{count}",
+                    rtt_ms=percentiles(timings),
+                    daemon_us=round(1000 * (cpu_ms(daemon) - before) / len(timings), 2),
+                    bytes=request.rx,
+                )
+            reap(c, daemon, sessions)
+
+
 def exercise(path, daemon):
     with contextlib.closing(Client(path)) as c:
         report("empty", **resources(daemon, {}))
@@ -383,7 +410,7 @@ def main():
         help="Use the x86-64 Ubuntu jemalloc package for gladtermd only",
     )
     parser.add_argument(
-        "scenario", choices=["main", "contention", "cycles"], nargs="?", default="main"
+        "scenario", choices=["main", "contention", "cycles", "overview"], nargs="?", default="main"
     )
     parser.add_argument("--paint", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -424,7 +451,9 @@ def main():
                     and "libjemalloc" not in Path(f"/proc/{daemon.pid}/maps").read_text()
                 ):
                     raise RuntimeError("Install libjemalloc2 first")
-                scenario = {"main": exercise, "cycles": cycles, "contention": contention}
+                scenario = {
+                    "main": exercise, "cycles": cycles, "contention": contention, "overview": overview
+                }
                 scenario[args.scenario](path, daemon.pid)
             finally:
                 daemon.terminate()

@@ -277,6 +277,20 @@ pub struct SessionList {
     control: Connection,
 }
 
+pub async fn overview(path: &str, instance: &str) -> io::Result<crate::overview::Overview> {
+    let mut control = Connection::open(path).await?;
+    let data = control.call(&json!({"op":"overview"})).await?;
+    let board: crate::overview::Overview = serde_json::from_slice(&data).map_err(|_| {
+        io::Error::other("Overview unavailable. Check the service version on this host.")
+    })?;
+    if board.instance != instance {
+        return Err(io::Error::other(
+            "Service changed. Reconnect this tab before opening a session.",
+        ));
+    }
+    Ok(board)
+}
+
 impl SessionList {
     pub async fn load(path: &str) -> io::Result<Self> {
         #[derive(Deserialize)]

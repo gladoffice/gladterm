@@ -36,6 +36,7 @@ impl Side {
 }
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(super) enum Item {
+    Board,
     Builtin(Kind),
     Yazi,
     Plugin(String),
@@ -48,13 +49,14 @@ impl Item {
             Self::Builtin(Kind::Hex) => "Hex",
             Self::Builtin(Kind::History) => "History",
             Self::Builtin(Kind::Diff) => "Diff",
+            Self::Board => "Workspaces",
             Self::Yazi => "Yazi",
             Self::Plugin(name) => name,
         }
     }
     fn edge(&self) -> Side {
         match self {
-            Self::Builtin(Kind::Files | Kind::History) | Self::Yazi => Side::Left,
+            Self::Board | Self::Builtin(Kind::Files | Kind::History) | Self::Yazi => Side::Left,
             _ => Side::Right,
         }
     }
@@ -341,7 +343,7 @@ impl Tabs {
         }
         self.docks.slots[to as usize].select(item);
     }
-    fn docks_changed(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn docks_changed(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         if self.docks.yazi == Some(self.pages[self.current].0)
             && !self
                 .docks
@@ -354,6 +356,7 @@ impl Tabs {
         self.show(w, cx);
     }
     pub(super) fn visible_views(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.sync_board(cx);
         let visible: Vec<_> = self
             .docks
             .slots
@@ -476,6 +479,7 @@ impl Tabs {
             .child(header);
         let body = div().flex_1().min_h_0().min_w_0().overflow_hidden();
         match item {
+            Item::Board => root = root.child(body.child(self.render_board(cx))),
             Item::Yazi => {}
             Item::Plugin(name) => root = root.child(body.child(self.docks.plugins[name].clone())),
             Item::Builtin(kind) => {

@@ -84,17 +84,19 @@ async fn sync_timer(deadline: Option<Instant>) {
 #[derive(serde::Deserialize, serde::Serialize, PartialEq)]
 pub struct Foreground {
     group: u32,
-    program: String,
+    pub program: String,
 }
 
 pub struct Events {
     pub dir: tempfile::TempDir,
     pub reader: String,
+    pub activity: std::sync::Arc<std::sync::Mutex<crate::activity::Activity>>,
 }
 
 pub struct Session {
     pub pid: u32,
     pub cwd: Option<PathBuf>,
+    pub workspace: Option<String>,
     pub events: Option<Events>,
     controller: RefCell<Weak<()>>,
     master: Weak<AsyncFd<File>>,
@@ -115,6 +117,7 @@ impl Session {
         size: Size,
         argv: Vec<String>,
         cwd: Option<PathBuf>,
+        workspace: Option<String>,
         engine: Engine,
         feed: Option<(&Path, String)>,
     ) -> io::Result<Rc<Self>> {
@@ -127,12 +130,19 @@ impl Session {
                 .rand_bytes(16)
                 .permissions(std::fs::Permissions::from_mode(0o700))
                 .tempdir_in(directory)?;
-            File::options()
+            let file = File::options()
+                .read(true)
                 .write(true)
                 .create_new(true)
                 .mode(0o600)
                 .open(dir.path().join("events.jsonl"))?;
-            Some(Events { dir, reader })
+            Some(Events {
+                dir,
+                reader,
+                activity: std::sync::Arc::new(std::sync::Mutex::new(
+                    crate::activity::Activity::new(file),
+                )),
+            })
         } else {
             None
         };
@@ -141,6 +151,7 @@ impl Session {
         let s = Rc::new(Self {
             pid: child.id().unwrap(),
             cwd,
+            workspace,
             events,
             controller: RefCell::default(),
             master: Rc::downgrade(&pty),

@@ -1,5 +1,6 @@
 //! Window-local display preferences. Canonical frames stay unchanged for
 //! selection, adapters, paste checks and every other controller of this PTY.
+use crate::i18n::{Language, msg, tr};
 use anyhow::{Context, Result, ensure};
 use gpui::{App, SharedString};
 use serde::{Deserialize, Serialize};
@@ -16,7 +17,7 @@ impl TryFrom<String> for Color {
         let hex = value
             .strip_prefix('#')
             .filter(|s| s.len() == 6 && s.bytes().all(|b| b.is_ascii_hexdigit()))
-            .ok_or("Use #RRGGBB for each colour, for example #38bdf8.")?;
+            .ok_or_else(|| tr("Use #RRGGBB for each colour, for example #38bdf8."))?;
         Ok(Self(u32::from_str_radix(hex, 16).unwrap()))
     }
 }
@@ -103,6 +104,7 @@ impl Theme {
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Preferences {
+    pub language: Language,
     pub font_family: SharedString,
     pub font_size: u8,
     pub chat_size: u8,
@@ -113,6 +115,7 @@ impl gpui::Global for Preferences {}
 impl Default for Preferences {
     fn default() -> Self {
         Self {
+            language: Language::default(),
             font_family: crate::MONO.into(),
             font_size: 15,
             chat_size: 16,
@@ -130,15 +133,15 @@ impl Preferences {
     pub fn validate(&self) -> Result<()> {
         ensure!(
             !self.font_family.trim().is_empty() && !self.font_family.contains(char::is_control),
-            "Enter a monospace font family on one line."
+            tr("Enter a monospace font family on one line.")
         );
         ensure!(
             (12..=24).contains(&self.chat_size),
-            "Choose a chat_size from 12 to 24."
+            tr("Choose a chat_size from 12 to 24.")
         );
         ensure!(
             (10..=32).contains(&self.font_size) && (1..=20).contains(&self.wheel_lines),
-            "Choose font_size from 10 to 32 and wheel_lines from 1 to 20."
+            tr("Choose font_size from 10 to 32 and wheel_lines from 1 to 20.")
         );
         Ok(())
     }
@@ -149,14 +152,14 @@ impl Preferences {
             Ok(bytes) => bytes,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Self::default()),
             Err(e) => {
-                return Err(e).with_context(|| format!("Check permissions for {}", path.display()));
+                return Err(e).with_context(|| msg("Check permissions for {}", &[&path.display()]));
             }
         };
         let settings: Self = serde_json::from_slice(&bytes)
-            .with_context(|| format!("Fix JSON in {}", path.display()))?;
+            .with_context(|| msg("Fix JSON in {}", &[&path.display()]))?;
         settings
             .validate()
-            .with_context(|| format!("Edit {}", path.display()))?;
+            .with_context(|| msg("Edit {}", &[&path.display()]))?;
         Ok(settings)
     }
 

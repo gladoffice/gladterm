@@ -1,0 +1,325 @@
+//! One local endpoint per desktop process. The UI thread owns pane identity
+//! and focus. Clients wait for a new pane or a guarded paste to complete.
+use super::{Axis, Mode, Placement, Tabs};
+use anyhow::{Result, ensure};
+use async_io::{Async, Timer};
+use futures_lite::{
+    future,
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
+};
+use gladterm_control::{Action, Direction, PaneInfo, Request, WindowInfo};
+use gpui::{App, AppContext, Context, Task, Window};
+use serde_json::{Value, json};
+use std::{io, path::PathBuf, process, time::Duration};
+
+type Reply = Result<Value, String>;
+
+#[derive(Default)]
+pub(super) struct Launch {
+    pub cwd: Option<String>,
+    pub argv: Vec<String>,
+    pub reply: Option<async_channel::Sender<Reply>>,
+}
+
+async fn read_request(stream: &mut crate::platform::local::Stream) -> io::Result<Request> {
+    let mut line = Vec::new();
+    BufReader::new(stream.take(gladterm_control::MAX_REQUEST as u64))
+        .read_until(b'\n', &mut line)
+        .await?;
+    if line.last() != Some(&b'\n') {
+        return Err(io::Error::other("Incomplete or oversized window request."));
+    }
+    Ok(serde_json::from_slice(&line)?)
+}
+
+impl Tabs {
+    pub(super) fn listen(w: &mut Window, cx: &mut Context<Self>) -> io::Result<Task<()>> {
+        let (socket, guard) = gladterm_control::bind_window()?;
+        let socket = Async::new(socket)?;
+        Ok(cx.spawn_in(w, async move |this, cx| {
+            let _guard = guard;
+            loop {
+                let (mut client, _) = match socket.accept().await {
+                    Ok(c) => c,
+                    Err(e) => {
+                        eprintln!("Window listener stopped. {e}");
+                        break;
+                    }
+                };
+                let exchange = async {
+                    let result = match read_request(&mut client).await {
+                        Err(e) => Err(e.to_string()),
+                        Ok(req) => {
+                            match this.update_in(cx, |tabs, w, cx| tabs.handle(req, w, cx)) {
+                                Ok(Ok(reply)) => reply.await,
+                                Ok(Err(e)) | Err(e) => Err(e.to_string()),
+                            }
+                        }
+                    };
+                    let response = match result {
+                        Ok(v) => json!({"ok":v}),
+                        Err(e) => json!({"error":e}),
+                    };
+                    let mut line = serde_json::to_vec(&response)?;
+                    line.push(b'\n');
+                    client.write_all(&line).await
+                };
+                // Release a stalled peer. Dropping the connection never retries an action.
+                let _ = future::or(exchange, async {
+                    Timer::after(Duration::from_secs(4)).await;
+                    Err(io::Error::from(io::ErrorKind::TimedOut))
+                })
+                .await;
+            }
+        }))
+    }
+
+    pub(super) fn startup(bin: PathBuf, cx: &mut Context<Self>) {
+        let Ok(dir) = crate::plugin_paths::config_dir() else {
+            return;
+        };
+        let script = dir.join("window.lua");
+        if !script.is_file() {
+            return;
+        }
+        let job = cx.background_spawn(async move {
+            process::Command::new(bin)
+                .arg("lua")
+                .arg(script)
+                .env("GLADTERM_WINDOW", process::id().to_string())
+                .env("GLADTERM_NO_STARTUP", "1")
+                .stdin(process::Stdio::null())
+                .status()
+        });
+        cx.spawn(async move |this, cx| {
+            let error = match job.await {
+                Ok(status) if status.success() => return,
+                Ok(status) => status.to_string(),
+                Err(e) => e.to_string(),
+            };
+            let message = crate::i18n::msg(
+                "window.lua failed ({}). Run gladterm lua manually to see the error.",
+                &[&error],
+            );
+            let _ = this.update(cx, |tabs, cx| {
+                if let Some((_, page)) = tabs.pages.get(tabs.current) {
+                    page.update(cx, |p, cx| p.status(message, cx));
+                }
+            });
+        })
+        .detach()
+    }
+
+    pub(super) fn pane_info(&self, index: usize, cx: &App) -> PaneInfo {
+        let (pane, client) = &self.pages[index];
+        let page = client.read(cx);
+        let group = self.groups.iter().position(|g| g.tree.contains(*pane));
+        PaneInfo {
+            pane: *pane,
+            session: page.view.id,
+            instance: page.view.instance.clone(),
+            tab: group.map(|i| i + 1),
+            title: group.map_or_else(|| "Yazi".into(), |i| self.tab_title(i, cx)),
+            active: index == self.current,
+            watching: page.view.watching(),
+            rows: page.frame.rows,
+            cols: page.frame.cols,
+        }
+    }
+
+    fn handle(
+        &mut self,
+        req: Request,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<Task<Reply>> {
+        let local = |i: usize| self.pages[i].1.read(cx).route.host().is_none();
+        if matches!(req, Request::List) {
+            let panes = (0..self.pages.len())
+                .filter(|&i| local(i))
+                .map(|i| self.pane_info(i, cx))
+                .collect();
+            return Ok(Task::ready(Ok(json!(WindowInfo {
+                window: process::id(),
+                panes
+            }))));
+        }
+        let find = |id| {
+            self.pages
+                .iter()
+                .position(|(key, _)| *key == id)
+                .filter(|&i| local(i))
+                .ok_or_else(|| anyhow::anyhow!("Unknown local pane. Use gladterm cli list."))
+        };
+        if let Request::GetText { pane } = req {
+            let i = find(pane.unwrap_or(self.pages.get(self.current).map_or(0, |p| p.0)))?;
+            return Ok(Task::ready(Ok(Value::String(
+                self.pages[i].1.read(cx).frame.logical_lines().join("\n"),
+            ))));
+        }
+        ensure!(
+            self.panel.is_none()
+                && self.app_menu.is_none()
+                && self.drag.is_none()
+                && !self.pages.is_empty(),
+            "Finish the open dialog or drag first."
+        );
+        let (id, client) = self.pages[self.current].clone();
+        let page = client.read(cx);
+        ensure!(local(self.current), "Select a local session first.");
+        ensure!(
+            !page.composing(cx)
+                && page.handoff.is_none()
+                && page.menu.is_none()
+                && !matches!(
+                    page.mode,
+                    Mode::Sending { .. } | Mode::Review { .. } | Mode::Paused
+                ),
+            "Finish editing or reviewing the active pane first."
+        );
+        let req = match req {
+            Request::Perform {
+                action: Action::NewTab,
+            } => Request::Spawn {
+                cwd: None,
+                argv: vec![],
+            },
+            Request::Perform {
+                action: action @ (Action::SplitRight | Action::SplitDown),
+            } => Request::SplitPane {
+                direction: if action == Action::SplitRight {
+                    Direction::Right
+                } else {
+                    Direction::Down
+                },
+                cwd: None,
+                argv: vec![],
+            },
+            other => other,
+        };
+        match req {
+            Request::List | Request::GetText { .. } => unreachable!(),
+            Request::ActivatePane { pane } => self.select(find(pane)?, w, cx),
+            Request::ActivateTab { tab } => {
+                ensure!(
+                    (1..=self.groups.len()).contains(&tab),
+                    "Use a tab index from gladterm cli list."
+                );
+                self.select(find(self.groups[tab - 1].selected)?, w, cx);
+            }
+            Request::SetTabTitle { title } => {
+                let name = title.trim();
+                ensure!(
+                    name.is_empty() || crate::worker::caption(name, 80),
+                    "Use a single short tab title."
+                );
+                self.groups[self.group].name = (!name.is_empty()).then(|| name.into());
+                self.title(w, cx);
+                cx.notify();
+            }
+            Request::GetPaneDirection { direction } => {
+                let action = match direction {
+                    Direction::Left => Action::Left,
+                    Direction::Right => Action::Right,
+                    Direction::Up => Action::Up,
+                    Direction::Down => Action::Down,
+                };
+                return Ok(Task::ready(Ok(json!(self.neighbour(action)))));
+            }
+            Request::Perform { action } => {
+                ensure!(
+                    !matches!(action, Action::Paste | Action::Primary | Action::Copy),
+                    "Use the desktop for clipboard actions."
+                );
+                // Relative actions can implicitly change the target of the next
+                // keystroke. Never let a layout client select an unlisted SSH pane.
+                ensure!(
+                    (0..self.pages.len()).all(local),
+                    "Use a local-only window for desktop actions. Select a local pane by ID in a mixed window."
+                );
+                self.run_command(action, w, cx)
+                    .map_err(anyhow::Error::msg)?;
+            }
+            Request::Spawn { .. } | Request::SplitPane { .. } => {
+                ensure!(
+                    !matches!(page.mode, Mode::Disconnected),
+                    "Reconnect to the local session first."
+                );
+                let (placement, cwd, argv) = match req {
+                    Request::Spawn { cwd, argv } => (Placement::Tab, cwd, argv),
+                    Request::SplitPane {
+                        direction,
+                        cwd,
+                        argv,
+                    } => {
+                        let axis = match direction {
+                            Direction::Right | Direction::Left => Axis::Across,
+                            _ => Axis::Down,
+                        };
+                        ensure!(
+                            local(self.index(self.groups[self.group].selected)),
+                            "Choose a local tab to split."
+                        );
+                        ensure!(
+                            self.can_split(axis, w),
+                            "Enlarge the pane before splitting."
+                        );
+                        (
+                            Placement::Split(
+                                axis,
+                                matches!(direction, Direction::Left | Direction::Up),
+                            ),
+                            cwd,
+                            argv,
+                        )
+                    }
+                    _ => unreachable!(),
+                };
+                let (tx, rx) = async_channel::bounded(1);
+                self.connect_with(
+                    None,
+                    placement,
+                    Some(Launch {
+                        cwd,
+                        argv,
+                        reply: Some(tx),
+                    }),
+                    w,
+                    cx,
+                );
+                return Ok(cx.background_spawn(async move {
+                    rx.recv()
+                        .await
+                        .unwrap_or_else(|_| Err("Window closed. Check the session list.".into()))
+                }));
+            }
+            Request::SendText { pane, text } => {
+                ensure!(
+                    pane == id
+                        && page.accepts_input()
+                        && !page.ime.review_paste()
+                        && page.focus.is_focused(w)
+                        && w.is_window_active(),
+                    "Focus the active local terminal and finish IME input first."
+                );
+                ensure!(
+                    !text.is_empty() && !text.chars().any(char::is_control),
+                    "Paste one line without control characters."
+                );
+                let data = crate::grid::paste(&text, page.frame.mode("bracketed"))
+                    .map_err(anyhow::Error::msg)?;
+                let (tx, rx) = async_channel::bounded(1);
+                client.update(cx, |p, cx| {
+                    p.guarded_paste(data, p.frame.seq, Some(tx), w, cx)
+                });
+                return Ok(cx.background_spawn(async move {
+                    rx.recv()
+                        .await
+                        .map_err(|_| "Paste interrupted. Check the prompt.")?
+                        .map(|_| Value::Null)
+                }));
+            }
+        }
+        Ok(Task::ready(Ok(Value::Null)))
+    }
+}

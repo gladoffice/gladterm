@@ -1,34 +1,41 @@
-# 一帧文字需要调用几次 Python？
+# How many Python calls does a frame of text need?
 
-对于只改段落样式、可以一起重载的可信插件，建议每帧只做一次 Python 往返。8 个装饰器依次扫描同一帧，合并调用把热 p95 从 **5.00 ms 降到 0.73 ms**，插件进程合计 PSS 从 **51.6 MiB 降到 6.5 MiB**。如果必须独立保留某个插件的状态、单独停用或限制它的运行时间，再考虑为它单开进程。
+Use one round trip to Python per frame for trusted plugins that only style paragraphs and can reload together. With eight decorators scanning the same frame in sequence, batching cut warm p95 latency from **5.00 ms to 0.73 ms** and total plugin process PSS from **51.6 MiB to 6.5 MiB**. Consider a separate process if a plugin needs to retain its own state across reloads, shut down independently, or run under its own time limit.
 
-## 复现
+## Reproduce the experiment
 
-在仓库根目录运行。需要 Linux、系统 Python 和 `python3-gi`，无需窗口或终端服务。
+Run from the repository root on Linux with the system Python and `python3-gi`. The probe needs neither a window nor a terminal service.
 
 ```sh
 nice -n 10 /usr/bin/python3 -B -m research.chain.probe
 ```
 
-[探针](probe.py) 直接调用 [Worker](../../ui/worker.py)，通过 GLib 默认主循环和 socketpair 发送 JSON。两组都用[同一份插件代码](decorate.py)。串联组每个进程只运行一个装饰器，宿主把上一步返回的完整段落交给下一步。合并组在一个进程内按相同顺序运行全部装饰器，只传一进一出。两组扫描次数相同。这里的段落输入只用于实验，现有 Reader 的公开接口仍是[单脚本接收可见文本](../../docs/worker.md)。
+The [probe](probe.py) calls [Worker](../../ui/worker.py) directly, exchanging JSON over a socket pair through the default GLib main loop. Both configurations run the [same plugin code](decorate.py) and scan each frame the same number of times.
 
-每帧 40 段，每段 100 个 Unicode 码点，含中文、组合字符、emoji 和补齐空格。第 20 段带有 `TAG-00` 至 `TAG-07` 全部标记，其余段落没有标记。第 i 个装饰器只给命中自己的标记的段落设样式，编号从 0 开始，偶数用 `added`，奇数用 `removed`，后写覆盖前写。每次计时后都核对完整段落及样式。另把 8 个标记分到 8 段，逐段检查每个启用的装饰器都生效，未启用的保留原样。
+- **Split** runs one decorator per process. The host passes the full list of paragraphs returned by each stage to the next.
+- **Batch** runs all decorators in the same order in one process, with one request and one response per frame.
 
-## 实测
+The paragraph input is specific to this experiment. Reader's public API still [passes visible text to a single script](../../docs/worker.md).
 
-Ubuntu 26.04.1，i7-12700H，系统 Python 3.14.4，GLib 2.88。有其他轻载任务，未绑核。各组先量一次新进程的首帧，再预热 32 帧，采样 128 帧。每一对轮流先跑串联或合并。热耗时按最近秩统计。所有时间单位均为毫秒。
+Each frame contains 40 paragraphs of 100 Unicode code points each, including Chinese characters, combining characters, emoji, and padding spaces. The 20th paragraph contains all eight tags from `TAG-00` through `TAG-07`. The others contain none. Each decorator styles paragraphs containing its own tag. Numbering starts at zero. Even numbers apply `added`, odd numbers apply `removed`, and the last match wins.
 
-| 装饰器 | 方式 | 首帧 | 热 p50 | 热 p95 | 子进程 PSS (KiB) | 回收进程数 | 停用至回收 |
+After each timed run the probe checks every paragraph and style. A separate check puts each tag in its own paragraph to verify that every enabled decorator applies its style and that paragraphs for disabled decorators stay unchanged.
+
+## Measurements
+
+The test ran on Ubuntu 26.04.1 with an i7-12700H, system Python 3.14.4, and GLib 2.88. Other tasks imposed a light load and the processes had no CPU affinity restrictions. For each configuration the probe timed the first frame in fresh processes, warmed up for 32 frames, then sampled 128 frames. It alternated which configuration ran first in each pair and used nearest-rank percentiles for warm timings. All times are in milliseconds.
+
+| Decorators | Mode | First frame | Warm p50 | Warm p95 | Child PSS (KiB) | Children reaped | Shutdown to reap |
 |---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | 串联 | 35.50 | 0.427 | 0.644 | 7,166 | 1 | 1.46 |
-| 1 | 合并 | 41.82 | 0.389 | 0.672 | 7,163 | 1 | 1.35 |
-| 4 | 串联 | 124.12 | 1.089 | 2.210 | 27,192 | 4 | 2.52 |
-| 4 | 合并 | 30.37 | 0.287 | 0.554 | 6,818 | 1 | 1.37 |
-| 8 | 串联 | 244.70 | 2.408 | 4.996 | 52,820 | 8 | 2.65 |
-| 8 | 合并 | 28.37 | 0.320 | 0.728 | 6,621 | 1 | 1.28 |
+| 1 | Split | 35.50 | 0.427 | 0.644 | 7,166 | 1 | 1.46 |
+| 1 | Batch | 41.82 | 0.389 | 0.672 | 7,163 | 1 | 1.35 |
+| 4 | Split | 124.12 | 1.089 | 2.210 | 27,192 | 4 | 2.52 |
+| 4 | Batch | 30.37 | 0.287 | 0.554 | 6,818 | 1 | 1.37 |
+| 8 | Split | 244.70 | 2.408 | 4.996 | 52,820 | 8 | 2.65 |
+| 8 | Batch | 28.37 | 0.320 | 0.728 | 6,621 | 1 | 1.28 |
 
-- 耗时从发起首个请求量到取回最后一份完整结果，包含宿主转发、两端 JSON 编解码、调度及扫描。首帧包含逐个启动解释器。1 个装饰器时两组做完全相同的调用，差距反映测量波动。每组首帧和停用各测一次。
-- 两组同时驻留，在热测结束后读取各自子进程的 `/proc/PID/smaps_rollup` 并按组累加 PSS。共享页分摊随并存进程数变化。未计宿主内存。停用从首次调用 `close()` 量到所有目标 PID 从 `/proc` 消失，每 1 ms 轮询一次。六组共回收 16 个进程。
-- 另在四级链第二级执行 `os._exit(5)`。两组都只收到一次 `plugin process exited. Fix the plugin and reload.`，没有返回部分修改。串联只启动了前两个进程，合并启动一个，三个进程都已回收。合并组故障会丢掉同一解释器内其余插件的状态。串联组由探针在出错后关闭整条链，没有测试继续运行剩余插件。
+- **Latency** runs from the first request to the last complete result. It includes host forwarding, JSON encoding and decoding at both ends, scheduling, and scanning. The first frame also includes starting each interpreter in turn. With one decorator both modes make identical calls, so the difference reflects measurement noise. Each configuration has one first-frame sample and one shutdown sample.
+- **Memory and shutdown.** Both configurations stayed resident while the probe summed child PSS from `/proc/PID/smaps_rollup` for each group after the warm runs. The number of resident processes affects how PSS apportions shared pages. These figures exclude the host. The probe timed shutdown from the first `close()` until all target PIDs disappeared from `/proc`, polling every 1 ms. It reaped 16 processes across the six configurations.
+- **Crash behavior.** In a separate four-stage run, stage two called `os._exit(5)`. Each mode reported `plugin process exited. Fix the plugin and reload.` exactly once and returned no partial changes. Split started only the first two processes and batch started one. The probe reaped all three. A batch crash loses the state of every other plugin in that interpreter. In split mode the probe closed the entire chain on error. It did not test continuing with the remaining plugins.
 
-本实验用固定的轻量计算比较整帧往返次数。没有测增量更新、并行调用、复杂脚本、窗口绘制或输入延迟，也无法用它比较 [Rust 宿主规则](../rules/) 的绝对速度。独立 Python 进程仍继承用户权限。
+This experiment compares full-frame round trips under a fixed, light workload. It leaves incremental updates, parallel calls, complex scripts, window rendering, and input latency unmeasured. The results cannot establish a direct speed comparison with [host rules in Rust](../rules/). Separate Python processes still inherit the user's permissions.

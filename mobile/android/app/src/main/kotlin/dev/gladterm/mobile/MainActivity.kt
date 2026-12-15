@@ -7,6 +7,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -22,6 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -49,7 +52,7 @@ class MainActivity : ComponentActivity() {
         val bars = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
-        model = Controller(lifecycleScope, Storage(this))
+        model = Controller(lifecycleScope, this)
         setContent { MaterialTheme(colorScheme = colors) { Manager(model) } }
     }
 
@@ -65,32 +68,32 @@ private fun Manager(model: Controller) {
     BackHandler(enabled = page != Page.Home) { model.back() }
     Surface(color = colors.background, contentColor = colors.onBackground) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 18.dp)) {
-            Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (page == Page.Home) {
                     Image(painterResource(R.drawable.gladterm), null, Modifier.size(32.dp))
                     Spacer(Modifier.width(10.dp))
                 } else {
                     TextButton(onClick = model::back, contentPadding = PaddingValues(end = 14.dp)) {
-                        Text("‹ 返回", fontSize = 16.sp)
+                        Text(stringResource(R.string.back), fontSize = 16.sp)
                     }
                 }
                 val title = when (page) {
                     Page.Home -> "GladTerm"
-                    is Page.Key -> "设备公钥"
-                    is Page.Add -> if (page.pending == null) "添加主机" else "核对主机指纹"
-                    is Page.Connecting -> "正在连接"
-                    is Page.Offline -> "连接已断开"
-                    is Page.Sessions -> "会话"
+                    is Page.Key -> stringResource(R.string.device_key)
+                    is Page.Add -> if (page.pending == null) stringResource(R.string.add_host) else stringResource(R.string.verify_fingerprint)
+                    is Page.Connecting -> stringResource(R.string.connecting)
+                    is Page.Offline -> stringResource(R.string.disconnected)
+                    is Page.Sessions -> stringResource(R.string.sessions)
                     is Page.Terminal -> "PTY ${page.id}"
                 }
                 Text(title, Modifier.weight(1f), fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
                 when (page) {
-                    Page.Home -> TextButton(onClick = model::key) { Text("设备公钥") }
-                    is Page.Sessions -> TextButton(onClick = { model.refresh(page.host) }) { Text("刷新") }
+                    Page.Home -> TextButton(onClick = model::key) { Text(stringResource(R.string.device_key)) }
+                    is Page.Sessions -> TextButton(onClick = { model.refresh(page.host) }) { Text(stringResource(R.string.refresh)) }
                     is Page.Terminal -> when {
-                        page.screen.controlled -> TextButton(onClick = { model.control(page) }) { Text("释放") }
+                        page.screen.controlled -> TextButton(onClick = { model.control(page) }) { Text(stringResource(R.string.release)) }
                         page.writable && page.screen.exit == null ->
-                            OutlinedButton(onClick = { model.control(page) }) { Text("接管") }
+                            OutlinedButton(onClick = { model.control(page) }) { Text(stringResource(R.string.take_control)) }
                         else -> Unit
                     }
                     else -> Unit
@@ -111,8 +114,8 @@ private fun Manager(model: Controller) {
                 is Page.Offline -> Sections {
                     Text(page.host.endpoint, color = colors.primary)
                     Text(page.reason)
-                    Primary("重新连接") { model.connect(page.host) }
-                    TextButton(onClick = model::key) { Text("设备公钥") }
+                    Primary(R.string.reconnect) { model.connect(page.host) }
+                    TextButton(onClick = model::key) { Text(stringResource(R.string.device_key)) }
                 }
                 is Page.Sessions -> Sessions(page, model)
                 is Page.Terminal -> Terminal(page, model)
@@ -133,17 +136,17 @@ fun Hint(label: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun Primary(label: String, enabled: Boolean = true, onClick: () -> Unit) {
+fun Primary(@StringRes label: Int, enabled: Boolean = true, onClick: () -> Unit) {
     Button(onClick, Modifier.fillMaxWidth().heightIn(min = 50.dp), enabled = enabled,
         shape = RoundedCornerShape(14.dp)) {
-        Text(label, fontSize = 16.sp)
+        Text(stringResource(label), fontSize = 16.sp)
     }
 }
 
 @Composable
-fun Chip(label: String, active: Boolean) {
+fun Chip(@StringRes label: Int, active: Boolean) {
     val ink = if (active) colors.primary else colors.onSurfaceVariant
-    Text(label, Modifier.clip(RoundedCornerShape(8.dp))
+    Text(stringResource(label), Modifier.clip(RoundedCornerShape(8.dp))
         .background(ink.copy(alpha = 0.1f)).padding(horizontal = 10.dp, vertical = 5.dp),
         fontSize = 13.sp, color = ink)
 }
@@ -160,12 +163,13 @@ fun Heading(title: String, subtitle: String, modifier: Modifier = Modifier) {
 @Composable
 private fun Sessions(page: Page.Sessions, model: Controller) {
     val catalog = page.catalog
+    val count = catalog.entries.size
     Row(Modifier.padding(bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Heading(page.host.endpoint, "${catalog.entries.size} 个会话", Modifier.weight(1f))
-        Chip(if (catalog.writable) "允许接管" else "只读授权", catalog.writable)
+        Heading(page.host.endpoint, pluralStringResource(R.plurals.session_count, count, count), Modifier.weight(1f))
+        Chip(if (catalog.writable) R.string.control_allowed else R.string.read_only_access, catalog.writable)
     }
     if (catalog.entries.isEmpty()) {
-        Hint("主机上还没有会话。启动一个 GladTerm 终端后点刷新。")
+        Hint(stringResource(R.string.no_sessions))
     }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
         items(catalog.entries, key = { it.id.toString() }) { entry ->
@@ -173,9 +177,9 @@ private fun Sessions(page: Page.Sessions, model: Controller) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Heading("PTY ${entry.id}", "PID  ${entry.pid}", Modifier.weight(1f))
                     val state = when {
-                        entry.exit != null -> "已结束"
-                        entry.controlled -> "使用中"
-                        else -> "空闲"
+                        entry.exit != null -> R.string.ended
+                        entry.controlled -> R.string.in_use
+                        else -> R.string.idle
                     }
                     Chip(state, entry.exit == null && !entry.controlled)
                     Text("›", Modifier.padding(start = 16.dp), fontSize = 24.sp, color = colors.onSurfaceVariant)

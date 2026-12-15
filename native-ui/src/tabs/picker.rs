@@ -4,6 +4,7 @@ use super::{
     Mode, Panel, Tabs,
     plugins::{self, Kind, Selection},
 };
+use crate::i18n::{msg, tr};
 use gpui::{Context, Div, FontWeight, ScrollHandle, Window, div, prelude::*, px, rgb};
 use std::path::Path;
 
@@ -27,7 +28,7 @@ fn button(label: &'static str) -> gpui::Stateful<Div> {
         .bg(rgb(0x24364b))
         .cursor_pointer()
         .hover(|s| s.bg(rgb(0x304962)))
-        .child(label)
+        .child(tr(label))
 }
 
 impl Picker {
@@ -118,24 +119,28 @@ impl Picker {
             let name = if *kind == Kind::Builtin {
                 "Rust Lens"
             } else if *kind == Kind::Auto {
-                "Match foreground app"
+                tr("Match foreground app")
             } else if *kind == Kind::Events {
-                "Session events"
+                tr("Session events")
             } else {
                 Path::new(file)
                     .file_name()
                     .and_then(|n| n.to_str())
                     .unwrap_or(file)
             };
+            let mut color = crate::SKY;
             let state = if *kind == Kind::Rules {
                 match self.choice.rules.iter().position(|f| f == file) {
-                    Some(i) => format!("On  ·  {}", i + 1),
-                    None => "Off".into(),
+                    Some(i) => msg("On  ·  {}", &[&(i + 1)]),
+                    None => {
+                        color = 0x9eb3ce;
+                        tr("Off").into()
+                    }
                 }
             } else if file == &self.choice.plugin {
-                "Selected".into()
+                tr("Selected").into()
             } else if *kind == Kind::Adapter {
-                "New Chat tab".into()
+                tr("New Chat tab").into()
             } else {
                 String::new()
             };
@@ -162,33 +167,28 @@ impl Picker {
                             .w(px(76.))
                             .text_size(px(13.))
                             .text_color(rgb(0xa6b8cf))
-                            .child(kind.label()),
+                            .child(tr(kind.label())),
                     )
                     .child(div().flex_1().min_w_0().truncate().child(name.to_owned()))
-                    .child(
-                        div()
-                            .text_size(px(13.))
-                            .text_color(rgb(if state == "Off" { 0x9eb3ce } else { crate::SKY }))
-                            .child(state),
-                    ),
+                    .child(div().text_size(px(13.)).text_color(rgb(color)).child(state)),
             );
         }
         let note = if self.inspect.is_some() {
-            "Choose a local Lua or JSON file. Press Esc to cancel."
+            tr("Choose a local Lua or JSON file. Press Esc to cancel.")
         } else if let Some(error) = &self.notice {
             error.as_str()
         } else if self.launch() {
-            "Opens a new tab. Only run adapters you trust with your user permissions."
+            tr("Opens a new tab. Only run adapters you trust with your user permissions.")
         } else if self.choice.plugin == "events" {
             self.event_label.as_ref().unwrap().1
         } else if self.choice.plugin == "auto" {
-            "Uses installed NAME.auto.lua, Codex, Claude Code or Rust Lens."
+            tr("Uses installed NAME.auto.lua, Codex, Claude Code or Rust Lens.")
         } else if self.choice.plugin == "builtin" {
-            "To update a plugin, choose a local file with the same name."
+            tr("To update a plugin, choose a local file with the same name.")
         } else if self.choice.plugin.ends_with(".lua") {
-            "Lua receives the screen and drafts you choose to transform."
+            tr("Lua receives the screen and drafts you choose to transform.")
         } else {
-            "Only apply trusted programs. They run with your full permissions."
+            tr("Only apply trusted programs. They run with your full permissions.")
         };
         let (kind, file) = &self.files[self.cursor];
         let card = card.py_4().gap_2();
@@ -201,7 +201,7 @@ impl Picker {
                     div()
                         .text_size(px(21.))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child("Reader plugins"),
+                        .child(tr("Reader plugins")),
                 )
                 .child(
                     div()
@@ -224,8 +224,9 @@ impl Picker {
             div()
                 .text_size(px(14.))
                 .text_color(rgb(0xa6b8cf))
-                .child(format!(
-                    "PTY {id}   ·   Choose a Reader and toggle rules for this tab."
+                .child(msg(
+                    "PTY {}   ·   Choose a Reader and toggle rules for this tab.",
+                    &[&id],
                 )),
         )
         .child(rows)
@@ -236,9 +237,9 @@ impl Picker {
                 .line_height(px(18.))
                 .text_color(rgb(0xa6b8cf))
                 .child(div().truncate().child(if *kind == Kind::Builtin {
-                    "Rust Lens   ·   Runs inside GladTerm".into()
+                    tr("Rust Lens   ·   Runs inside GladTerm").into()
                 } else if *kind == Kind::Auto {
-                    "Match when opening Reader   ·   F5 to check again".into()
+                    tr("Match when opening Reader   ·   F5 to check again").into()
                 } else if *kind == Kind::Events {
                     self.event_label.as_ref().unwrap().0.clone()
                 } else {
@@ -270,7 +271,7 @@ impl Picker {
                         .truncate()
                         .text_size(px(13.))
                         .text_color(rgb(0xa6b8cf))
-                        .child("↑ ↓   Move    Space   Select"),
+                        .child(tr("↑ ↓   Move    Space   Select")),
                 )
                 .child(button("Cancel").on_click(cx.listener(|tabs, _, w, cx| tabs.show(w, cx))))
                 .child(
@@ -303,7 +304,10 @@ impl Tabs {
             } else {
                 "Local events. Use F6 for terminal input and permissions."
             };
-            (format!("{}  ·  {}", feed.plugin, feed.path.display()), note)
+            (
+                format!("{}  ·  {}", feed.plugin, feed.path.display()),
+                tr(note),
+            )
         });
         let local = self.launchers.is_some() && page.route.host().is_none();
         let files = cx.background_spawn(async { plugins::installed() });

@@ -1,8 +1,8 @@
-# GUI 实测 · 终端输出到可见字形
+# GUI benchmarks from terminal output to visible glyphs
 
-## 复现
+## Reproducing the tests
 
-在 Linux 仓库根目录运行。需要 GTK 客户端依赖、系统 Python 的 NumPy、Xvfb 和 xauth。脚本自行启动独立 Xvfb 和临时 HOME，强制 GDK 使用 X11，每组新建私有 `gladtermd` 和 PTY，结束后关闭。CPU 12–15 是测试机的四颗能效核，其他机器按实际拓扑调整或去掉绑核。
+Run these commands from the repository root on Linux. Install the GTK client dependencies, NumPy for the system Python, Xvfb and xauth. The script starts its own Xvfb with a temporary HOME, forces GDK to use X11 and creates a private `gladtermd` and PTY for each group. It shuts them down after each group. CPUs 12–15 are the four efficiency cores on the test machine. Adjust the CPU list for your machine or omit `taskset`.
 
 ```sh
 cargo build --locked --release
@@ -10,45 +10,45 @@ cargo build --locked --release
 taskset -c 12-15 /usr/bin/python3 bench/gui.py --controls
 ```
 
-[驱动](gui.py) 启动实际的 `/usr/bin/python3 -m ui.app SOCKET ID`。Reader 额外传 `--plugin plugins/lens.py --rich`。PTY 内运行独立 Python 负载程序，100×40 屏幕每轮刷新 12 行，含十条彩色中文进度、两个 URL、一个单调帧号和同步更新控制序列，每帧 919 字节。普通终端无插件进程，Reader 生成两个嵌入按钮。实验采用可控的合成工作负载，没有模拟 GTK、网格、插件或进程间通信。
+The [driver](gui.py) runs `/usr/bin/python3 -m ui.app SOCKET ID`, adding `--plugin plugins/lens.py --rich` for Reader. A separate Python program in the PTY refreshes 12 rows of a 100×40 screen per frame. Each 919-byte frame contains ten colored progress bars with Chinese labels, two URLs, an increasing frame number and synchronized update sequences. The plain terminal runs without a plugin process. Reader creates two inline buttons. The workload is synthetic, and the test uses the real GTK client, grid, plugin and interprocess communication.
 
-**可见更新**　首行将帧号编码成九个可见的 0 或 1。脚本逐位显示单位置位的掩码，在 Xvfb 根窗口寻找字形对比度最高的坐标，再用 511、85、0 校验。采样时每次只截取这些像素所在的小矩形，采样后休眠 3 ms。观察窗口为 4 s，记录见过的不同帧号，检查单调性，额外等待 300 ms 验证最终帧显示。后者不参与帧数统计。服务端快照合并、异步插件合并、GTK 合帧、末尾仍在途及观察器漏采都会降低计数。结果是实测下界，不能按缺口推断丢了多少 PTY 输出。
+**Visible updates.** The first row displays the frame number as nine binary digits, each a 0 or 1. The script sets one bit at a time to locate the pixel with the strongest glyph contrast for each bit in the Xvfb root window. It checks the calibration with 511, 85 and 0. Each sample captures only the rectangle around those pixels, followed by a 3 ms sleep. Over 4 s the script counts distinct frame numbers and checks that they never decrease. It waits another 300 ms to verify that the final frame appears, excluding that check from the count. The daemon, asynchronous plugin and GTK can all coalesce updates. Frames can also be in flight when sampling ends, and the observer can miss frames. The count is a lower bound on visible updates. Gaps do not tell us how much PTY output was lost.
 
-**时间**　负载程序在每次 PTY 写入前读 `monotonic`，一轮结束后将时间序列交给驱动。首次年龄为每个可见帧从写前到首次采样完成的时间。停留年龄对每个非零样本都计算屏幕上当时帧的年龄，会反映画面停留。分位数取排序后零基 `floor((n-1)p)`。首次年龄会漏掉被完全合并的帧，停留年龄也无法弥补采样器长时间失去调度。测量含采样等待和 X11 读回时间，没有键盘、物理屏幕扫描、GPU 合成、远程网络或 IME。
+**Timing.** The producer reads `monotonic` just before each PTY write and gives the driver the timestamps at the end of each run. *Age at first sample* measures the time from just before the write to completion of the first sample showing that frame. *Age on screen* measures the current frame's age at every sample with a nonzero frame number, so it captures frames that linger. Percentiles use the zero-based index `floor((n-1)p)` in sorted order. The first measure misses frames coalesced away entirely. The second cannot compensate for long periods when the sampler gets no CPU time. Both include the sampling delay and X11 readback. They exclude keyboard input, physical display scanout, GPU compositing, remote networking and IME processing.
 
-**资源**　Ubuntu 26.04.1、i7-12700H、Python 3.14.4、Rust release、1600×1100 Xvfb，软件绘制。CPU 取 Linux 进程 `stat` 用户态与内核态时间增量，100% 为一个逻辑核，4 s 内一计时单位相当于 0.25 个百分点。0 表示未见计时单位变化。PSS 为每段结束时 `smaps_rollup` 比例分摊后的驻留量。数值排除驱动和 Xvfb 本身，二者仍会竞争调度。GTK 与字体库共享页随其他进程变化，PSS 不宜直接相减估算插件增量。
+**Resources.** Tests ran on Ubuntu 26.04.1 with an i7-12700H, Python 3.14.4, a Rust release build and software rendering on a 1600×1100 Xvfb display. CPU usage comes from changes in user and kernel time in each Linux process's `stat` file. One logical core is 100%. Over 4 s, one clock tick represents 0.25 percentage points. A value of 0 means the tick count stayed constant. PSS is the proportional share of resident memory from `smaps_rollup` at the end of each phase. The driver and Xvfb compete for CPU time but are excluded from the totals. Other processes affect how shared GTK and font library pages count toward PSS, so subtracting two readings gives an unreliable estimate of plugin overhead.
 
-## 主实验
+## Main experiment
 
-一次不绑核实测，启动时一分钟负载 10.97，机器同时承担其他编译与 GUI 实验，未锁频。每阶段顺序为空闲、20、120 Hz，先网格后 Reader。两条路径都检查了末帧。
+This run used no CPU affinity or frequency lock. The initial one-minute load average was 10.97, with other builds and GUI experiments running concurrently. The grid ran first, then Reader. Each ran idle, at 20 Hz and at 120 Hz, in that order. Both passed the final frame check.
 
-| 模式 | 目标 Hz | 见到 / 写入 | 首次年龄 p50 / p95 ms | 停留年龄 p95 ms | 最大采样间隔 ms |
+| Mode | Target Hz | Seen / written | Age at first sample p50 / p95 (ms) | Age on screen p95 (ms) | Longest sampling gap (ms) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 网格 | 20 | 80 / 80 | 7.32 / 9.22 | 51.85 | 7.82 |
+| Grid | 20 | 80 / 80 | 7.32 / 9.22 | 51.85 | 7.82 |
 | Reader | 20 | 80 / 80 | 23.77 / 26.58 | 67.80 | 13.60 |
-| 网格 | 120 | 238 / 480 | 16.19 / 33.79 | 37.28 | 15.03 |
+| Grid | 120 | 238 / 480 | 16.19 / 33.79 | 37.28 | 15.03 |
 | Reader | 120 | 127 / 480 | 29.05 / 132.68 | 200.31 | 42.86 |
 
-各列分别为 CPU 单核百分比和 PSS KiB。
+Each process column reports CPU usage as a percentage of one core, followed by PSS in KiB.
 
-| 模式 | Hz | gladtermd | 负载程序 | GUI | 插件 |
+| Mode | Hz | gladtermd | Producer | GUI | Plugin |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 网格 | 0 | 0 / 1567 | 0 / 11254 | 0 / 49857 | — |
-| 网格 | 20 | 0.75 / 1570 | 0.25 / 11157 | 5.25 / 46644 | — |
-| 网格 | 120 | 3.50 / 1575 | 1.75 / 11114 | 20.00 / 48213 | — |
+| Grid | 0 | 0 / 1567 | 0 / 11254 | 0 / 49857 | — |
+| Grid | 20 | 0.75 / 1570 | 0.25 / 11157 | 5.25 / 46644 | — |
+| Grid | 120 | 3.50 / 1575 | 1.75 / 11114 | 20.00 / 48213 | — |
 | Reader | 0 | 0 / 1570 | 0 / 11016 | 0 / 30673 | 0 / 6969 |
 | Reader | 20 | 1.00 / 1068 | 0.25 / 10959 | 15.75 / 29922 | 0.50 / 6956 |
 | Reader | 120 | 6.25 / 1068 | 5.25 / 10970 | 57.50 / 29967 | 2.25 / 6955 |
 
-[客户端](../ui/wire.py) 每秒最多约 60 次提交快照，120 Hz 下网格已经接近该上限。Reader 仍只观察到每秒约 32 次不同更新，且画面可能停留很久。插件进程只占约 2.25% 单核，主线程侧序列化、文本更新、布局、绘制和调度均需继续拆分。此数据不足以单独归因给任一环节。
+The [client](../ui/wire.py) submits up to about 60 snapshots per second. At 120 Hz the grid approached that limit. Reader showed only about 32 distinct updates per second, with some frames lingering on screen. The plugin process used only about 2.25% of one core. To identify the bottleneck, we still need separate measurements for serialization, text updates, layout, drawing and scheduling on the main thread.
 
-## 反例与对照
+## Counterexamples and controls
 
-首版 [文档视图](../ui/document.py) 每次有内容改变就重建 Gtk.TextBuffer 与全部按钮。初测一分钟负载 13.70，20 / 120 Hz 网格看到 80 / 189 帧，Reader 看到 75 / 79 帧。Reader 的首次年龄 p95 分别 146.40 / 132.28 ms，GUI 单核占用 64 / 69.25%。据此试做普通段落原位替换，保留没有变化的链接和按钮。上表为改动后实测。两轮网格本身也从 189 增加到 238，且 CPU 频率波动，跨轮差值不能直接解释为优化幅度。
+The first [document view](../ui/document.py) rebuilt the Gtk.TextBuffer and every button on each content change. In the initial test the one-minute load average was 13.70. At 20 / 120 Hz the grid showed 80 / 189 frames and Reader showed 75 / 79. Reader's p95 age at first sample was 146.40 / 132.28 ms and the GUI used 64 / 69.25% of one core. We then tried replacing ordinary paragraphs in place while preserving unchanged links and buttons. The tables above show the results after that change. The grid itself went from 189 to 238 frames across runs, and CPU frequency varied. The differences between runs cannot tell us how much the change helped.
 
-为分离链接重建，在同一 Reader 进程执行 `--controls`。Rich 保持两个 URL 恒定，Churn 将首个域名换成等长的逐帧数字加 `.example`，仍有两个按钮，每次触发完整重建。Text 将两个 URL 的首字母大写，避开当前插件的区分大小写匹配。三者帧长度、刷新频率和变动进度行数相同。按下表顺序各写 480 帧。
+To isolate the cost of rebuilding links, we ran `--controls` in a single Reader process. Rich keeps both URLs constant. Churn replaces the first domain with a different number each frame followed by `.example`, keeping the length unchanged. It still shows two buttons and triggers a full rebuild every time. Text capitalizes the first letter of each URL so the plugin's case-sensitive matcher skips both. All three variants have the same frame size, refresh rate and number of changing progress rows. Each wrote 480 frames in the order shown.
 
-| 变体 | 见到帧数 | GUI / worker 单核 % | 首次 p95 ms | 停留 p95 ms | 最大采样间隔 ms |
+| Variant | Frames seen | GUI / worker (% of one core) | Age at first sample p95 (ms) | Age on screen p95 (ms) | Longest sampling gap (ms) |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Rich | 148 | 58.50 / 2.25 | 128.32 | 156.89 | 32.15 |
 | Churn | 44 | 57.75 / 1.00 | 231.36 | 295.60 | 33.12 |
@@ -57,20 +57,22 @@ taskset -c 12-15 /usr/bin/python3 bench/gui.py --controls
 | Churn | 48 | 61.75 / 1.25 | 212.50 | 274.15 | 34.67 |
 | Rich | 77 | 66.75 / 2.50 | 138.71 | 167.07 | 25.35 |
 
-**判断**　两个重建阶段都看到更少不同帧号，且停留年龄更高。旧实现另测过固定 URL、无链接、无链接、固定 URL 四段，分别见到 63、61、60、83 帧，移除按钮本身没有稳定收益。新实验也没有证明少两个按钮更快。应优先保留未变化的段落与交互对象，特别避免单个链接改变就使整份文档和选择失效。固定 URL 两轮本身从 148 到 77 的波动提醒我们，这台共享机的数据只适合发现风险，无法据此承诺特定速度或稳定倍数。
+**Findings.** Both Churn runs showed fewer distinct frames and higher ages on screen. A separate test of the old implementation showed 63, 61, 60 and 83 frames over four phases with fixed URLs, no links, no links and fixed URLs, respectively. Neither experiment found a consistent benefit from removing two buttons. The priority is to preserve unchanged paragraphs and interactive elements, especially when changing one link would invalidate the entire document and selection. Even the two fixed-URL runs varied from 148 to 77 frames. Results on this shared machine can flag risks but cannot support a speed guarantee or a reliable speedup factor.
 
-**下一步**　在目标机固定电源策略，记录频率、抢占、GTK 帧时钟与每次排版成本。让真实鼠标按下与释放跨越一次链接重绘，检查是否复制错目标或丢失动作。对比仅变化行、整屏变化、长 URL、跨行选择、滚动时新增内容。应保留像素观察或高速相机这类独立观测，避免把异步提交成功误计为可见更新。
+**Next steps.** Fix the power policy on the target machine and record CPU frequency, preemption, the GTK frame clock and the cost of each layout pass. Press a real mouse button before a link redraw and release it afterward to check for a lost action or a copy of the wrong target. Compare partial and full-screen changes, long URLs, multiline selections and new output during scrolling. Keep an independent check such as pixel sampling or a high-speed camera to verify when asynchronous submissions actually become visible.
 
-## 真实 Bash 的按键到像素
+## Keypress to pixel in an interactive Bash session
 
-在仓库根执行 `/usr/bin/python3 bench/keys.py`。另需 xdotool、libXtst 和 libX11。使用其自建的 Xvfb，启动 release 版 gladtermd、普通窗口和交互式 Bash。用一个 x 与 BackSpace 校准提示符区域的两幅实际像素图。每组交替按这两个键 50 对，用 XTest 注入按下与释放，计时从调用 XTest 前开始，每次读回左上 170×110 区域，直到与目标像素相同。未匹配时休眠 1 ms，超过两秒失败。没有模拟 GTK 的按键函数，没有以收到 JSON 作为显示完成。
+Run `/usr/bin/python3 bench/keys.py` from the repository root. This test also needs xdotool, libXtst and libX11. It starts its own Xvfb, a release build of gladtermd, a plain terminal window and an interactive Bash shell. It uses `x` and `BackSpace` to capture two reference images of the prompt. Each group alternates the keys for 50 pairs, injecting key presses and releases with XTest. Timing starts just before the XTest call and ends when the pixels in a 170×110 region near the upper left match the expected image. The script sleeps 1 ms between unsuccessful reads and fails after two seconds. It uses the real GTK key handlers and measures through to pixel readback, beyond receipt of the JSON reply.
 
-| 原始网格 | 样本 | p50 ms | p95 ms | p99 ms | max ms |
+| Raw grid | Samples | p50 ms | p95 ms | p99 ms | max ms |
 |---|---:|---:|---:|---:|---:|
-| 单个 Bash | 100 | 16.63 | 18.28 | 19.68 | 19.74 |
-| 50 个 Bash，其余静止 | 100 | 16.64 | 18.65 | 19.27 | 19.52 |
-| 40 个 Bash 加 10 个隐藏重绘程序 | 100 | 16.68 | 18.10 | 18.83 | 18.92 |
+| One Bash shell | 100 | 16.63 | 18.28 | 19.68 | 19.74 |
+| 50 Bash shells, all others idle | 100 | 16.64 | 18.65 | 19.27 | 19.52 |
+| 40 Bash shells and 10 hidden redraw processes | 100 | 16.68 | 18.10 | 18.83 | 18.92 |
 
-后台负载复用 [daemon.py](daemon.py) 的 39 行彩色中英文刷新，目标 30 Hz。末组从指令约定的开始后 0.1 秒左右取样，1.77 秒左右结束，处于四秒工作负载内。该组没有独立计数各个写端的实际速率。主机一分钟负载约 13.38。固定顺序，一次只允许一个尚未显示的按键，立即发下一个，容易和 60 Hz 节拍同步。分位数取最近秩。这组支持“这个负载下仍能交互”，不能用来断言几十路同时可见、持续打字或真实 GPU 上的端到端延迟，也无法区分一毫秒以内的差距。X11 采样包含 X server 调度和读回，未计键盘硬件、显示面板、桌面合成或 IME。
+The background workload reuses the 39-row redraw from [daemon.py](daemon.py) with colored Chinese and English text at a target of 30 Hz. In the last group, sampling began about 0.1 s after the scheduled start and ended around 1.77 s, within the four-second workload. The test did not independently count each producer's actual frame rate. The one-minute load average was about 13.38. The groups ran in a fixed order. Sending the next key as soon as the previous one appeared left only one key outstanding and could easily synchronize with the 60 Hz refresh cycle. Percentiles use nearest rank.
 
-此项在改用 rustix-openpty 和独立会话模块后测量。上文刷新实验使用较早的 PTY 打开方式与增量文档视图，核心数据格式相同。不同负载与阶段的耗时不应直接相减。
+The terminal stayed interactive under this load. These measurements cannot resolve submillisecond differences or predict end-to-end latency with dozens of visible sessions, continuous typing or a real GPU. X11 sampling includes X server scheduling and readback. It excludes keyboard hardware, the display panel, desktop compositing and the IME.
+
+This test ran after the switch to rustix-openpty and a separate session module. The refresh experiments above used an earlier PTY initialization method and the incremental document view. The core data format stayed the same, but subtracting timings across workloads and development stages would be misleading.

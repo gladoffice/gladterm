@@ -1,0 +1,88 @@
+# GladTerm user guide
+
+GladTerm runs your shell or program in a terminal session on a Linux host. The desktop window connects to that session. You can close the window, reopen it later, or [switch to another machine](remote.md) while the program keeps running.
+
+| I want to… | Start here |
+|---|---|
+| Open a shell, try a build, upgrade | [First launch](#first-launch) · [Install](#build-and-install) · [Update](#update-or-uninstall) · [Isolate a development build](#isolate-a-development-build) |
+| Copy, paste, search, use an input method | [Terminal and keyboard](terminal.md) |
+| Read Markdown or work with an agent | [Reader and Chat](terminal.md#reader-and-chat) |
+| Split the window, use Yazi or inspect a project | [Tabs, panes and docks](workspace.md) |
+| Track agents or find a running shell | [Workspaces and Inbox](workspace.md#workspaces-and-inbox) · [Reattach and restore](workspace.md#reattach-and-restore) |
+| Change colors, fonts, shortcuts or startup | [Preferences](configuration.md) · [Action reference](../actions.md) |
+| Customize Reader, add an adapter or change new sessions | [Extension guide](../extensions/README.md) |
+| Control a desktop from the shell or an agent | [CLI and Lua](../cli.md) · [MCP](../mcp.md) · [Moving from WezTerm](../wezterm.md) |
+| Connect over SSH or check a task from a phone | [Desktop and mobile access](remote.md) |
+| Resolve an error | [Troubleshooting](troubleshooting.md) |
+
+## First launch
+
+After [installation](#build-and-install), choose **GladTerm** in the desktop launcher for a new shell. Choose its **Sessions** action to pick up existing work. From a terminal, use `gladterm open` for a new shell or `gladterm` for the session picker.
+
+For a quick tour, use a project with an ordinary shell and no custom startup scripts.
+
+1. Run `gladterm open --workspace Lab` in a project directory. Type `pwd` in the new shell.
+2. Press **Ctrl+Shift+Right** to open a second shell beside it. **Ctrl+Shift+Space** cycles between panes. Press **Ctrl+Shift+X** to find a command by name.
+3. Close the window with the top-right **×**. In the original terminal, run `gladterm list --details`. Both sessions should still be there.
+4. Run `gladterm` and press **R** to restore the window. To finish a shell, type `exit` in that shell. GladTerm retains the last screen until you remove the session.
+
+The service starts on demand and inherits its launch environment, including `SHELL` and `PATH`. It falls back to `/bin/sh` if `SHELL` is unset. Sessions depend on that service staying alive. Logging out can stop user processes, and rebooting ends them.
+
+To run a specific program, put its command after `--`, for example `gladterm open -- top`. To start a shell without opening a desktop window, use `gladterm open --detach` and attach later from Sessions.
+
+## Build and install
+
+Use a Linux desktop with X11 or Wayland, a working Vulkan or OpenGL driver, rustup with a recent stable Rust toolchain, a C compiler and pkg-config. On Ubuntu, common build and font packages include the following.
+
+```bash
+sudo apt install build-essential pkg-config libxkbcommon-dev libxkbcommon-x11-dev \
+  libwayland-dev libfontconfig1-dev libfreetype-dev fonts-dejavu-core \
+  fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji
+```
+
+Choose a graphics driver for your system, for example `mesa-vulkan-drivers` on hardware supported by Mesa. Build both projects from the repository root. The desktop uses Rust 1.100.1 for its pinned GPUI dependency. Skip the rustup command if that toolchain is already installed. An explicit `RUSTUP_HOME` takes precedence over the repository toolchain in the desktop build script.
+
+```bash
+cargo build --release --locked
+RUSTUP_HOME="$PWD/target/toolchain" rustup toolchain install 1.100.1 \
+  --profile minimal --component rustfmt,clippy --no-self-update
+./native-ui/build.sh
+./gladterm open
+```
+
+To keep a copy separate from the build directory, run the installer as your usual user.
+
+```bash
+./scripts/install.sh
+~/.local/bin/gladterm --help
+```
+
+The installer puts a copy in `~/.local/lib/gladterm`, a launcher in `~/.local/bin` and a desktop entry and icon under `$XDG_DATA_HOME` (normally `~/.local/share`). Add `~/.local/bin` to your shell's `PATH` if needed. You can also use `./gladterm` from the repository wherever this guide uses `gladterm`.
+
+## Update or uninstall
+
+1. Build both projects again and rerun `./scripts/install.sh`. Existing windows and the running service continue using the versions they loaded.
+2. To switch the service to the new build, first check `gladterm list --details`. Finish work in every session you intend to remove and save any local drafts. **`gladterm close ID` removes the session and can terminate its running program.** Replace `ID` with a number from the current service. Remove exited sessions too.
+3. When the list is empty, run `gladterm stop`. The next `gladterm open` starts the updated local service. You can defer this step while you still need any of the sessions.
+
+To uninstall, run `./scripts/install.sh --uninstall` from the checkout. This leaves running processes, settings, plugins and saved window state in place.
+
+## Isolate a development build
+
+The installed launcher and checkout normally use the same local service. To test a different service without touching daily sessions, use a private socket. In one terminal, from the checkout, run the following and leave it running.
+
+```bash
+dev=$(mktemp -d)
+printf '%s\n' "$dev"
+./gladterm --socket "$dev/control" serve
+```
+
+In a second terminal, from the same checkout, substitute the printed directory. Keep the `--socket` prefix on **every** command for this test.
+
+```bash
+dev=/tmp/REPLACE_WITH_PRINTED_DIRECTORY
+./gladterm --socket "$dev/control" open --cd "$PWD" --workspace Dev
+./gladterm --socket "$dev/control" list --details
+```
+
+An explicit socket requires a running service. Desktop shortcuts for local-only agent launchers are unavailable in this mode. To keep preferences, startup scripts and saved layouts separate as well, set `XDG_CONFIG_HOME` and `XDG_STATE_HOME` to fresh absolute directories in **both** terminals before starting the service and window. The shell still uses your account and personal files. When done, finish the test sessions and stop the foreground test service with **Ctrl+C** in the first terminal.

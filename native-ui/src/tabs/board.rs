@@ -6,6 +6,7 @@ use super::{
     toolbar::tip,
 };
 use crate::{
+    i18n::{msg, tr},
     overview::{Overview, State, Summary},
     wire,
 };
@@ -98,13 +99,13 @@ fn label(entry: &Summary) -> &str {
         Some("codex") => "Codex",
         Some("opencode") => "OpenCode",
         Some(name) => name,
-        None => entry.program.as_deref().unwrap_or("Terminal"),
+        None => entry.program.as_deref().unwrap_or_else(|| tr("Terminal")),
     }
 }
 
 fn status(state: State) -> (&'static str, u32) {
     use State::*;
-    match state {
+    let (label, color) = match state {
         Approval => ("Needs approval", 0xffbb65),
         Failed => ("Failed", 0xff8998),
         Working => ("Working", 0x6dd3ff),
@@ -115,14 +116,15 @@ fn status(state: State) -> (&'static str, u32) {
         Exited => ("Exited", 0x99aabc),
         Unavailable => ("Check adapter", 0xffbb65),
         Interrupted => ("Interrupted", 0xffbb65),
-    }
+    };
+    (tr(label), color)
 }
 
 fn project(s: &Summary) -> &str {
     s.workspace
         .as_deref()
         .or(s.directory.as_deref())
-        .unwrap_or("Default")
+        .unwrap_or_else(|| tr("Default"))
 }
 
 impl Tabs {
@@ -239,7 +241,7 @@ impl Tabs {
         let host = current
             .route
             .host()
-            .map_or("This host", |h| h.target.as_str());
+            .map_or_else(|| tr("This host"), |h| h.target.as_str());
         let mut root = div().size_full().flex().flex_col().p_2().gap_2();
         let notice = |text: String| {
             div()
@@ -252,7 +254,7 @@ impl Tabs {
             return root.child(notice(error.clone()));
         }
         let Some(snapshot) = &board.feed.snapshot else {
-            return root.child(notice("Loading sessions…".into()));
+            return root.child(notice(tr("Loading sessions…").into()));
         };
         let mut bar = div()
             .flex()
@@ -269,9 +271,9 @@ impl Tabs {
             (Page::Inbox, "Inbox"),
         ] {
             let text = if page == Page::Inbox && n > 0 {
-                format!("Inbox {n}")
+                msg("Inbox {}", &[&n])
             } else {
-                name.to_string()
+                tr(name).to_string()
             };
             bar = bar.child(
                 div()
@@ -321,24 +323,22 @@ impl Tabs {
                     .px_1()
                     .cursor_pointer()
                     .text_color(rgb(crate::SKY))
-                    .child("Clear")
+                    .child(tr("Clear"))
                     .on_click(cx.listener(|t, _, _, cx| {
                         t.board.as_mut().unwrap().feed.alerts.clear();
                         cx.notify();
                     })),
             );
         } else {
-            header = header.child(format!(
-                "{} PTY{}  ·  {} agent{}",
-                snapshot.sessions.len(),
-                if snapshot.sessions.len() == 1 {
-                    ""
-                } else {
-                    "s"
-                },
-                agents.len(),
-                if agents.len() == 1 { "" } else { "s" }
-            ));
+            let ptys = snapshot.sessions.len();
+            let count = agents.len();
+            let summary = match (ptys == 1, count == 1) {
+                (true, true) => "{} PTY  ·  {} agent",
+                (true, false) => "{} PTY  ·  {} agents",
+                (false, true) => "{} PTYs  ·  {} agent",
+                (false, false) => "{} PTYs  ·  {} agents",
+            };
+            header = header.child(msg(summary, &[&ptys, &count]));
         }
         root = root.child(bar).child(header);
         let mut rows = div()
@@ -419,12 +419,12 @@ impl Tabs {
                                     .child("+")
                                     .rounded_md()
                                     .hover(|s| s.bg(rgb(0x284363)))
-                                    .tooltip(tip(format!(
+                                    .tooltip(tip(msg(
                                         "New shell in {}",
-                                        sessions[0]
+                                        &[&sessions[0]
                                             .directory
                                             .as_deref()
-                                            .unwrap_or("the default directory")
+                                            .unwrap_or_else(|| tr("the default directory"))],
                                     )))
                                     .on_click(cx.listener(move |t, _, w, cx| {
                                         t.choose_action(Action::NewIn(first), w, cx)
@@ -447,7 +447,7 @@ impl Tabs {
                 });
                 if agents.is_empty() {
                     rows = rows.child(notice(
-                        "No agents detected. Start a Claude Code or Codex tab.".into(),
+                        tr("No agents detected. Start a Claude Code or Codex tab.").into(),
                     ));
                 }
                 for s in agents {
@@ -457,14 +457,14 @@ impl Tabs {
             Page::Inbox => {
                 if board.feed.alerts.is_empty() {
                     rows = rows.child(notice(
-                        "No new alerts. Keep Workspaces open or minimized to follow this host."
+                        tr("No new alerts. Keep Workspaces open or minimized to follow this host.")
                             .into(),
                     ));
                 }
                 for (i, a) in board.feed.alerts.iter().enumerate() {
                     let (text, color) = status(a.state);
                     let text = if a.state == State::Approval {
-                        "Approval requested"
+                        tr("Approval requested")
                     } else {
                         text
                     };
@@ -478,7 +478,11 @@ impl Tabs {
                             .bg(rgb(0x192638))
                             .cursor_pointer()
                             .hover(|s| s.bg(rgb(0x23374e)))
-                            .child(div().truncate().child(format!("{}  ·  PTY {id}", a.title)))
+                            .child(
+                                div()
+                                    .truncate()
+                                    .child(msg("{}  ·  PTY {}", &[&a.title, &id])),
+                            )
                             .child(
                                 div()
                                     .flex()
@@ -512,13 +516,13 @@ impl Tabs {
             view.id == id && view.instance == current.view.instance
         });
         let active = id == current.view.id;
-        let hint = if page.is_some() {
+        let hint = tr(if page.is_some() {
             "Open"
         } else if entry.controlled {
             "Watch"
         } else {
             "Attach"
-        };
+        });
         let title = page
             .and_then(|(key, _)| self.groups.iter().find(|g| g.tree.contains(*key)))
             .and_then(|group| group.name.as_deref())
@@ -537,10 +541,17 @@ impl Tabs {
             .cursor_pointer()
             .when(active, |s| s.bg(rgb(0x213b57)))
             .hover(|s| s.bg(rgb(0x25394f)))
-            .tooltip(tip(format!(
-                "{hint} PTY {id}  ·  {}  ·  {}",
-                entry.program.as_deref().unwrap_or("Unknown"),
-                entry.directory.as_deref().unwrap_or("Default directory")
+            .tooltip(tip(msg(
+                "{} PTY {}  ·  {}  ·  {}",
+                &[
+                    &hint,
+                    &id,
+                    &entry.program.as_deref().unwrap_or_else(|| tr("Unknown")),
+                    &entry
+                        .directory
+                        .as_deref()
+                        .unwrap_or_else(|| tr("Default directory")),
+                ],
             )))
             .child(
                 div()

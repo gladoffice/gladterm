@@ -1,31 +1,33 @@
-# 原版 Codex TUI 与同一轮对话的语义事件
+# Observing events from the same turn in the original Codex TUI
 
-**可行的前提是从启动时共享同一个 app-server。** 原版 Codex 在真实 PTY 接收按键，另一条官方连接订阅这个会话。切换阅读视图不需要再启动一轮推理。用户仍在原屏编辑、提交、取消和处理权限。不能据此承诺给任意已经运行的独立 TUI 补接语义事件。
+**The TUI and observer must share the same app-server from startup.** The original Codex TUI receives keystrokes in a real PTY. A second connection uses the official protocol to subscribe to that session. Switching to the reading view requires no additional inference. Users still edit, submit, cancel, and handle permissions on the original screen. The experiment does not show how to subscribe to events from an arbitrary standalone TUI that is already running.
 
-## 离线验证草稿交接
+## Test draft handoff offline
 
-[窗口测试](draft.py)需要构建后的后台、原生客户端、独立版 codex、bubblewrap 和 Xvfb 测试依赖。无需 Node、推理服务或账号。仓库根执行以下命令。
+The [window test](draft.py) requires a built backend and native client, standalone Codex, bubblewrap, and the Xvfb test dependencies. It runs without Node, an inference service, or an account. Run from the repository root.
 
 ```bash
 native-ui/tests/run.sh research/codex-live/draft.py "$(command -v codex)"
 ```
 
-这次把整个测试后台和 Bash 放到独立命名空间，程序组与可执行文件由测试后台观察。测试启动 `codex --no-daemon`，只挂载指定可执行文件和临时配置。单独挂载一个二进制时，默认启动提示缺少完整本地包，因此使用 CLI 自己提示的前台模式。不开网络，不提交提示，不加载个人项目或凭据。测试先核实本地草稿没有进入原屏，再用鼠标复核并粘贴两行中英文，回到 TUI 追加文字，最后验证复制第二份草稿不会覆盖已编辑的原输入。首次遇到启动动画导致复核按预期取消，测试在画面稳定时再点击。应用本身不按定时器自动重试。[操作与截图](../../docs/agents.md#在原版应用里交接草稿)。
+The test backend and Bash run together in a separate namespace so the backend can observe process groups and executables. The test starts `codex --no-daemon` with only the specified executable and temporary configuration mounted for Codex. With only the binary mounted, the default launch reports an incomplete local package. The test uses the foreground mode suggested by the CLI. Networking stays off. The test submits no prompts and loads no personal projects or credentials.
 
-另一个窗口用例在真实的空 Codex 提示上加载本地构造的事件。收到审批请求后复核入口消失，回车只在草稿里换行。下一轮正常结束后复核入口恢复，原屏已有文字时仍只能复制。没有向真实模型申请权限。
+The test first checks that the local draft stays out of the original input field. It then uses the mouse to review and paste two lines of Chinese and English, returns to the TUI to append text, and verifies that copying a second draft leaves the edited input intact. A startup animation canceled the first review as expected. The test clicked again once the screen settled. The application never retries on a timer. See the [walkthrough and screenshots](../../docs/agents.md#handing-a-draft-to-the-original-app).
 
-## 在隔离环境复现
+A second window test loads locally constructed events over a real, empty Codex prompt. An approval request hides the review action. Enter adds a line break only to the draft. The review action returns when the next turn finishes normally. If the original input field already contains text, copying remains the only option. The test involved no live model permission request.
 
-在仓库根执行。Linux x86-64，允许非特权用户创建命名空间，系统路径有 Python 3、socat 和 bubblewrap，PATH 里有独立版 Codex 二进制和 Node 24。自动探测还需要 tmux。实测 Codex CLI 0.177.4、Node 24.21.0、Python 3.14.4、tmux 3.6、bubblewrap 0.11.1、socat 1.8.1.1。
+## Reproduce the experiment in isolation
 
-1. 先按[本机模型说明](../inference/README.md)在另一个终端启动 llama.cpp 和 Qwen3 0.6B。首次下载需要联网。下方把 38111 换成实际日志中的环回端口。仅使用本次服务生成的临时密钥。
-2. 自动探测会启动独立 tmux，丢弃一个草稿、发送两条固定的无敏感内容的提示、用 Esc 中断第二轮，然后清理临时目录。脚本没有设置钩子，不处理授权提示。每次提交先做一次 bracketed paste，等原屏呈现完整草稿后另按一次 Enter。超时报错，不自动补发。
+Run from the repository root on Linux x86-64 with unprivileged user namespaces enabled. Install Python 3, socat, and bubblewrap in system paths and put a standalone Codex binary and Node 24 on `PATH`. The automated probe also requires tmux. The tested versions were Codex CLI 0.177.4, Node 24.21.0, Python 3.14.4, tmux 3.6, bubblewrap 0.11.1, and socat 1.8.1.1.
+
+1. In another terminal, follow the [local model instructions](../inference/README.md) to start llama.cpp with Qwen3 0.6B. The initial download requires internet access. Replace `38111` below with the loopback port in the server log. Use only the temporary key generated for this server run.
+2. Run the automated probe. It starts a private tmux server, discards a draft, sends two fixed prompts containing no sensitive information, interrupts the second turn with Esc, and cleans up its temporary directory. The script installs no hooks and leaves approvals untouched. For each prompt it uses bracketed paste, waits for the full draft to appear in the TUI, then presses Enter separately. A timeout reports an error without resending the prompt.
 
 ```sh
 /usr/bin/python3 -I -B research/codex-live/probe.py 38111
 ```
 
-手动运行可在原屏输入同样的两个问题。下例在退出后查看 JSONL。默认只记录事件、状态、类型和字节数。加上 `--include-text` 后会明文记录助手输出，模型也可能复述用户输入。只在无敏感内容的样例里使用。
+For a manual run, type the same two prompts in the original TUI. The example below prints the JSONL file after exit. By default the log contains only events, statuses, types, and byte counts. **Use `--include-text` only with nonsensitive examples.** It records assistant output in plain text, which may include user input repeated by the model.
 
 ```sh
 (
@@ -38,9 +40,9 @@ native-ui/tests/run.sh research/codex-live/draft.py "$(command -v codex)"
 )
 ```
 
-### 验证 GladTerm 自动启动和重连
+### Test automatic startup and reconnection in GladTerm
 
-先按[原生客户端说明](../../native-ui/README.md)构建。下面两个窗口用例使用独立 Xvfb、临时 HOME 和禁外网的 bubblewrap 环境。传入实际 Codex 可执行文件路径。第一个用例不需要模型，检查启动、原屏输入、草稿、窗口重连、两个并行会话及清理。第二个需要前面启动的推理服务和 socat，端口改为实际值。两者都使用 [Rust 启动器](../../src/bin/gladterm-codex) 和 [GPUI 适配器](../../native-ui/src/agent.rs)，不依赖 Node。
+First [build the native client](../../native-ui/README.md). Both window tests use a dedicated Xvfb instance, a temporary `HOME`, and a bubblewrap environment without external network access. Pass the path to the actual Codex executable. The first test needs no model. It covers startup, typing in the original TUI, drafts, window reconnection, two concurrent sessions, and cleanup. The second requires the inference service started earlier and socat. Substitute the actual port. Both use the [Rust launcher](../../src/bin/gladterm-codex) and [GPUI adapter](../../native-ui/src/agent.rs) and run without Node.
 
 ```sh
 native-ui/tests/run.sh research/codex-live/managed.py --codex "$(command -v codex)"
@@ -49,13 +51,17 @@ native-ui/tests/run.sh research/codex-live/gui.py \
   --codex "$(command -v codex)"
 ```
 
-每个 `gladterm codex` 启动一个独立的 `codex app-server --listen unix://PATH`，原版 `codex --remote unix://PATH` 占前台进程组。观察端在新连接上等待活动通知，只对通知里的线程调用 `thread/read`，关闭历史轮次读取。首次实测发现，同一个原版窗口会出现第二个临时线程，两个线程的来源字段相同。现按 `ephemeral` 和父线程编号排除临时线程和子线程，然后用 `thread/resume` 订阅第一个持久主对话。检测到另一个持久主对话进入活动状态时停止，不把不同对话的回答合并。只在本机验证，未覆盖真实账号审批。下文用 TCP 和 Node 的独立实验可[手动运行](../../docs/agents.md#原版-codex)。
+Each `gladterm codex` invocation starts a separate `codex app-server --listen unix://PATH`. The original `codex --remote unix://PATH` runs in the foreground process group. The observer waits for activity notifications on a new connection. It calls `thread/read` only for threads named in those notifications, with historical turns disabled.
 
-[窗口实测](../../docs/agents.md)收到 14 个增量，最终消息与原屏、重载前后的卡片复制一致。随后打开 Draft，引用回答并输入追问，在原屏复核、粘贴，再追加文字。关闭客户端再用 `attach` 接回，未提交的文字仍在原版输入框里，按 F6 可再次复制同一条回复。该过程没有产生第二轮事件。观察端若订阅较晚，可能只收到正文后半段。测试检查消息增量与完成项的线程、轮次、项编号，并验证可见增量拼接是完整项的尾部。
+The first run revealed a second, temporary thread in the same TUI window. Both threads had identical source fields. The observer now filters out temporary and child threads using `ephemeral` and the parent thread ID. It calls `thread/resume` to subscribe to the first persistent main conversation and stops if another becomes active, keeping replies from different conversations separate. Testing covered only local use and excluded approvals with a real account. You can also [run the separate TCP and Node experiment manually](../../docs/agents.md#the-original-codex-cli).
 
-[离线用例](managed.py)在 Codex 等待网络时按 Esc 中断，用 `/new` 另开对话并提交第二个问题。记录只有一次订阅成功，随后以 `observer/changed` 结束。按 F6 查看时输入暂停，点击原屏后可以继续编辑。此用例验证线程切换时的隔离，两个问题均未获得模型回答。
+The [window test](../../docs/agents.md) received 14 deltas. The final message matched the original screen and the text copied from the card before and after reload. The test then opened Draft, quoted the reply, typed a follow-up, reviewed and pasted it on the original screen, and appended more text. After closing the client and reconnecting with `attach`, the unsent text remained in the original input field. Pressing F6 allowed the same reply to be copied again. No second-turn events appeared.
 
-这次测试的 CPU 较忙。首次运行时本地服务提前结束，Codex 报轮次失败，没有完成项。随后改用三线程、单槽和 16,384 上下文。保留仓库里原有的双槽服务脚本，复现本次参数可在仓库根执行下方命令代替第 1 步。使用本机可用核心，端口取实际启动日志的值。
+An observer that subscribes late may see only the tail of the reply. The test checks the thread, turn, and item IDs of message deltas against the completed item. It also checks that the visible deltas concatenate to a suffix of the full item.
+
+The [offline test](managed.py) pressed Esc while Codex was waiting for the network, started a new conversation with `/new`, and submitted a second prompt. The log showed one successful subscription and ended with `observer/changed`. Pressing F6 to view events suspended input. Clicking the original screen resumed editing. This test verified isolation when switching threads. Neither prompt received a model response.
+
+CPU load was high during testing. The local service exited early on the first run, and Codex reported a failed turn with no completed item. Subsequent runs used three threads, one slot, and a context size of 16,384. The repository's server script still uses two slots. To reproduce the single-slot configuration, run the following from the repository root in place of step 1. Choose available CPU cores and use the port from the startup log.
 
 ```bash
 (
@@ -70,11 +76,11 @@ native-ui/tests/run.sh research/codex-live/gui.py \
 )
 ```
 
-## 单独验证 ACP
+## Test ACP separately
 
-[实验客户端](acp.py)使用独立的 `codex-acp` 进程，按 [ACP v1](https://agentclientprotocol.com/protocol/v1/prompt-turn) 初始化，创建一个新会话，提交与上述 TUI 相同的固定问题。它只保留提交后收到的文本通知。遇到要求客户端执行操作或处理授权的请求立即退出。代理运行在单独的 Linux 命名空间，仅可通过本机模型桥访问测试服务。**不要把登录凭证用作测试密钥。**
+The [experimental client](acp.py) starts a separate `codex-acp` process, initializes [ACP v1](https://agentclientprotocol.com/protocol/v1/prompt-turn), creates a session, and submits the same fixed question as the TUI. It keeps only text notifications received after submission. It exits immediately if asked to perform an action or handle authorization. The agent runs in its own Linux namespace and can reach the test service only through the local model bridge. **Never use login credentials as the test key.**
 
-Linux x86-64 可用 npm 取得此次测试的二进制，先审阅[该项目](https://github.com/zed-industries/codex-acp)再运行。只解压到临时目录。以下命令使用已经运行的本机模型，端口改为实际值。
+On Linux x86-64, npm provides the binary used in this test. Review [the project](https://github.com/zed-industries/codex-acp) before running it. Extract the binary only into a temporary directory. The commands below use the running local model. Substitute the actual port.
 
 ```bash
 (
@@ -90,33 +96,35 @@ Linux x86-64 可用 npm 取得此次测试的二进制，先审阅[该项目](ht
 )
 ```
 
-第一次配置沿用了 Codex CLI 的 `agents.enabled = false`，0.16.0 加载失败，实验客户端移除了该项。第二次完成握手和创建会话，180 秒期限内只看到模型元数据警告。使用上述单槽参数和更长的截止时间后得到 `end_turn`。本机服务日志记录的这次推理约 149 秒。收到 1 段元数据警告及 14 段回答，均没有消息编号。未把警告当成模型回答。窗口测试在独立 Bash 上回放已完成的文件，[复制 15 段原文](../../docs/images/native-events-acp.png)，按 F6 返回后原屏未改变。这里只测了文本通路，未验证 ACP 实时会话控制、用户权限或恢复能力。
+The first configuration reused `agents.enabled = false` from the Codex CLI. Version 0.16.0 failed to load it, so the experimental client dropped the setting. The second run completed the handshake and created a session but received only a model metadata warning within 180 seconds. With the single-slot configuration above and a longer deadline, the client received `end_turn`. The local server logged about 149 seconds of inference.
 
-## 早期 tmux 实验
+The client received one metadata warning and 14 reply chunks, all without message IDs. The warning was excluded from the model's answer. The window test replayed the completed file over a separate Bash session and [copied all 15 chunks verbatim](../../docs/images/native-events-acp.png). Pressing F6 returned to an unchanged terminal screen. This test covered text delivery only. Live ACP session control, user permissions, and recovery remain untested.
 
-| 动作 | PTY 上看到的结果 | 观察程序得到的结果 |
+## Early tmux experiment
+
+| Action | PTY display | Observer result |
 | --- | --- | --- |
-| 粘贴两行 `草稿 A中😀` 和 `line two`，110×35 缩到 55×20，删去末字母，放大后按 Ctrl+C | 两行仍可见，第二行变成 `line tw`，清空后恢复输入提示 | 0 条记录。观察通道读不到未提交的草稿 |
-| `Name three colors in one short sentence. /no_think` | 一句完整回答 | 首批 0.86 秒，结束 10.38 秒。15 批增量共 64 B，拼接结果、完整消息和原屏一致 |
-| `Count from one to two hundred in English, one per line. /no_think` | 流式生成时按 Esc，原屏出现 `Conversation interrupted` | 8 批增量后中断，`turn/completed` 报 `interrupted`。从按键到原屏和事件两边都确认约 251 ms |
+| Paste two lines, `草稿\u0020A中😀` (`U+0020` denotes a literal space) and `line two`. Shrink from 110×35 to 55×20, delete the last letter, restore the size, and press Ctrl+C. | Both lines stayed visible. The second became `line tw`. Clearing the draft restored the prompt. | 0 records. The observer could not read the unsubmitted draft. |
+| `Name three colors in one short sentence. /no_think` | One complete sentence. | First batch at 0.86 s, completion at 10.38 s. The 15 deltas totaled 64 B. Their concatenation matched both the complete message and the TUI. |
+| `Count from one to two hundred in English, one per line. /no_think` | Pressing Esc during streaming displayed `Conversation interrupted`. | The turn stopped after 8 deltas. `turn/completed` reported `interrupted`. Both the TUI and the event stream confirmed the interruption within about 251 ms of the keypress. |
 
-这是单次探测，客户端绑在 CPU 16、17，本机服务在 10、11。计时从派发按键到观察到结果，包含进程调度和约 50 ms 一次的轮询。服务已启动且先前跑过同题，不能当作冷启动或推理速度基准。另一次手工输入第一题得到 14 批、57 B，TUI 显示耗时 23 秒。批次数不是模型 token 数。
+This was a single run with the client pinned to CPUs 16 and 17 and the local service to CPUs 10 and 11. Timing ran from dispatching the keystroke to observing the result, including scheduling and polling at roughly 50 ms intervals. The service was already running and had seen the same prompts, so these results cannot serve as a cold-start or inference speed benchmark. A separate manual run of the first prompt produced 14 batches totaling 57 B. The TUI reported 23 seconds. Batch counts do not measure model tokens.
 
-手工还遇到过连续输入后很快按 Enter，内容仍停留在输入框。用 Ctrl+C 清空后，换一个问题另行提交。脚本中留出的 0.8 秒只适用于这个实验，不能据此推导产品可以用定时器自动提交。
+In another manual test, pressing Enter immediately after a burst of typing left the text in the input field. We cleared it with Ctrl+C and submitted a different question separately. The script's 0.8-second delay is specific to this experiment. It provides no basis for submitting automatically on a timer.
 
-## 提交钩子与权限反例
+## Submission hooks and a misleading permission request
 
-手动运行时可添加 `--hooks --request`。这会在临时 HOME 注册一个 [UserPromptSubmit 钩子](hook.py)，并开启 Codex 的 `request_permissions_tool` 功能。按[官方钩子说明](https://developers.openai.com/codex/hooks/)审阅源文件和 CLI 显示的完整命令，是否信任由操作者决定。不要自动确认。实测只在隔离目录内单独审阅并信任这一条钩子。它不输出提示原文，也不修改任何审批决定。
+For a manual run, add `--hooks --request` to register a [UserPromptSubmit hook](hook.py) in the temporary `HOME` and enable the Codex `request_permissions_tool` feature. Follow the [official hook guide](https://developers.openai.com/codex/hooks/) to review the source and the full command shown in the CLI. Leave the trust decision to the operator. Never confirm automatically. In this experiment we reviewed and trusted only this hook in the isolated directory. It neither prints the prompt text nor changes approval decisions.
 
-输入 `Call request_permissions for write access to /example/example.txt only, then stop. /no_think`。提交前无钩子输出，提交后收到一次 `hook/UserPromptSubmit`，长度 92 B，和实际 UTF-8 输入相符。约 67 秒后原屏出现了包含文件路径和 `<request_permissions>` 的 XML。观察到 29 批增量，最终为 137 B 的 `agentMessage`，没有 `item/permissions/requestApproval`，原屏也没有申请框。手动打开 `/permissions` 显示 `Read Only (current)`，按 Esc 离开，未改变设置。
+We entered `Call request_permissions for write access to /example/example.txt only, then stop. /no_think`. The hook produced no output before submission. After submission, one `hook/UserPromptSubmit` event reported 92 B, matching the UTF-8 input. About 67 seconds later the TUI showed XML containing the path and `<request_permissions>`. The observer received 29 deltas and a final 137 B `agentMessage`. There was no `item/permissions/requestApproval` event or permission dialog. Opening `/permissions` manually showed `Read Only (current)`. Esc closed it without changing settings.
 
-**模型生成一段像权限请求的文字，不能触发批准或拒绝操作。** 服务日志提示跳过不支持的 `namespace` 工具定义。此版本的[权限工具实现](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/core/src/tools/handlers/request_permissions.rs#L86-L93)使用命名空间。此次没有真实的授权申请，因而没有测到拒绝后模型如何继续。没有运行模型生成的外部命令。
+**Model-generated text that resembles a permission request must never trigger approval or denial.** The server log reported skipping an unsupported `namespace` tool definition. The [permission tool in this version](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/core/src/tools/handlers/request_permissions.rs#L86-L93) uses namespaces. No genuine authorization request occurred, so the model's behavior after a denial remains untested. We ran no external commands generated by the model.
 
-## 两条官方连接的边界
+## Limits of the two official connections
 
-- [CLI 参数](https://developers.openai.com/codex/cli/reference/)里的 `--oss` 只接受 Ollama 或 LM Studio。此实验用 llama.cpp，按[官方配置](https://developers.openai.com/codex/config-reference/)定义独立的 `local` 提供商，使用 `wire_api = "responses"`。未运行 `--oss`，没有使用个人账号或修改客户端。为小模型单独提供了简短指令并关闭 shell、浏览器、插件和子代理，因此这里只验证普通问答与中断。
-- [启动脚本](run.py)用全新的环境变量表和 `bwrap --unshare-all`，只挂载系统工具、指定二进制、实验脚本、私有模型套接字和新建的事件文件。HOME、CODEX_HOME、`/example` 都随命名空间销毁。只信任新建的 `/example`。内外两个 socat 只转送字节，唯一通向宿主网络的连接目标为指定的 `127.0.0.1:端口`。没有挂载个人配置或凭据。启动时 Codex 警告嵌套 Linux 沙箱缺少用户命名空间权限，模型也没有官方元数据。没有为消除警告而放宽授权。
-- [内部启动器](inside.py)在私有环回地址启动 `codex app-server --listen ws://127.0.0.1:8888` 和 `codex --remote ws://127.0.0.1:8888`。[官方 app-server 协议](https://developers.openai.com/codex/app-server/)支持这两个入口。这个监听地址仅存在于隔离环境中。退出后服务和会话一起销毁，屏幕上的重连命令不再适用。
-- [观察程序](observe.js)以独立客户端身份初始化，只查找这个实验唯一的持久线程并调用一次 `thread/resume` 订阅。实测未提交时 `thread/loaded/list` 虽有 ID，但立即恢复报 `no rollout found`。因此等到 `thread/list` 已可见才订阅。首轮可能缺少 `turn/started` 或一部分增量，`observer/ready` 只说明观察者连接成功。收到完整的 `item/completed` 才能覆盖已见片段。不能从缺失事件推断提交失败。
-- 其他后台工作也会改变状态。曾在原屏仍显示 Working 时收到 `idle`。现在按线程过滤通知，并用 `turn/completed` 判断本轮结束。只支持一个实验线程，不支持在同一 TUI 里切换对话。在 TUI 仍运行时，观察程序退出会记录 `observer/error`，保留原始 TUI。单次实验文件最多 1 MiB，接近上限时观察程序主动退出。手工实验后删除本次临时目录。
-- 连接 app-server 的进程本身具有更高权限。`thread/resume` 会订阅事件，并非权限受限的只读接口。实验代码不创建轮次、不发按键、不响应审批，只向文件写筛选后的 JSONL。不要把此套接字交给普通插件。文件由本地受信任的实验进程共享，不能用作审批依据。正式接入仍需验证观察者加入或断开时对真实待审批请求的影响。
+- **Model configuration.** The [CLI option](https://developers.openai.com/codex/cli/reference/) `--oss` accepts only Ollama or LM Studio. For llama.cpp this experiment followed the [configuration reference](https://developers.openai.com/codex/config-reference/) to define a separate `local` provider with `wire_api = "responses"`. It ran without `--oss`, a personal account, or client modifications. The small model received short custom instructions. With shell, browser, plugins, and subagents disabled, the experiment covered only basic questions, answers, and interruptions.
+- **Isolation.** The [launch script](run.py) starts with a fresh environment and `bwrap --unshare-all`. It mounts only system tools, specified binaries, experiment scripts, a private model socket, and a new event file. `HOME`, `CODEX_HOME`, and `/example` disappear with the namespace. Only the newly created `/example` is trusted. The two socat processes, one inside and one outside, only relay bytes. The sole destination on the host network is the specified `127.0.0.1:PORT`. No personal configuration or credentials are mounted. At startup Codex warned that its nested Linux sandbox lacked user namespace permissions and that the model lacked official metadata. The test kept permissions unchanged.
+- **Connection lifetime.** The [inner launcher](inside.py) starts `codex app-server --listen ws://127.0.0.1:8888` and `codex --remote ws://127.0.0.1:8888` on a private loopback address. The [official app-server protocol](https://developers.openai.com/codex/app-server/) supports both entry points. The listener exists only in the isolated environment. The service and session disappear on exit, invalidating the reconnect command shown on screen.
+- **Subscription timing.** The [observer](observe.js) initializes as a separate client, finds the experiment's sole persistent thread, and calls `thread/resume` once to subscribe. Before submission, `thread/loaded/list` returned an ID but immediate resume failed with `no rollout found`. The observer now waits for the thread to appear in `thread/list`. It may miss `turn/started` or some deltas in the first turn. `observer/ready` confirms only the observer connection. Replace visible fragments only after receiving the complete `item/completed` event. Missing events do not establish that submission failed.
+- **Turn tracking and cleanup.** Other background work can change status. In one run `idle` arrived while the TUI still showed Working. The observer now filters notifications by thread and uses `turn/completed` to detect the end of a turn. This experiment supports one thread and cannot follow conversation switches in the same TUI. If the observer exits while the TUI is running, it records `observer/error` and leaves the TUI intact. Each experiment file has a 1 MiB limit. The observer exits as the file approaches that limit. Remove the temporary directory after a manual experiment.
+- **Permissions.** Processes connected to app-server have broader privileges than observation alone requires. Calling `thread/resume` subscribes to events without restricting the connection to read-only access. The experimental code creates no turns, sends no keystrokes, and handles no approvals. It writes only filtered JSONL to a file. Keep this socket away from ordinary plugins. Trusted local experiment processes share the file. Never use it to authorize actions. Before production use, check how observer connections and disconnections affect real pending approvals.

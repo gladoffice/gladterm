@@ -1,0 +1,65 @@
+"cancel" = "取消";
+"done" = "完成";
+"remove" = "移除";
+
+"hosts.title" = "我的主機";
+"hosts.back" = "返回主機列表";
+"hosts.empty.title" = "在手機上接回終端";
+"hosts.empty.instructions" = "先把裝置公鑰的授權行新增到主機，再通過SSH連線。每次開啟會話都從只讀開始。";
+"hosts.readError %@" = "無法讀取已儲存的主機。%@";
+"host.add" = "新增主機";
+"host.remove" = "移除主機";
+"host.remove.title" = "移除這臺主機？";
+"host.remove.message %@" = "將刪除%@的本地指紋。若要撤銷本機訪問許可權，請同時刪除主機上的授權行。";
+
+"key.short" = "裝置公鑰";
+"key.title" = "裝置公鑰";
+"key.show" = "檢視裝置公鑰";
+"key.authorize" = "在主機上授權";
+"key.instructions" = "複製完整的一行，追加到主機登入賬戶的~/.ssh/authorized_keys檔案中。私鑰儲存在本機鑰匙串。";
+"key.access" = "訪問級別";
+"access.readOnly" = "只讀";
+"access.control" = "可控制";
+"key.control.instructions" = "接管後可以輸入命令。僅在你信任的裝置上開啟。修改許可權時請替換舊授權行。";
+"key.readOnly.instructions" = "允許檢視全部會話的終端畫面。若曾允許控制，請替換舊授權行。";
+"key.copy" = "複製授權行";
+"key.copied" = "已複製授權行";
+"keychain.error %@" = "無法訪問裝置鑰匙串。請解鎖iPhone後重試（%@）。";
+
+"host.connection" = "SSH連線";
+"host.address" = "主機地址";
+"host.username" = "使用者名稱";
+"host.port" = "埠";
+"host.edit" = "返回修改";
+"host.invalid" = "請填寫主機地址、使用者名稱和1到65535之間的埠。";
+"fingerprint.check" = "檢查指紋";
+"fingerprint.checking" = "正在獲取指紋…";
+"fingerprint.hint" = "指紋經你確認後才會儲存。首次訪問區域網時，請允許GladTerm連線。";
+"fingerprint.instructions" = "在主機上執行以下命令，逐字核對Ed25519指紋，確認一致後再連線。";
+"fingerprint.confirm" = "指紋一致，儲存並連線";
+"fingerprint.changed" = "主機指紋已改變。請在主機上核實原因，確認安全後移除舊主機再新增。";
+
+"sessions.title" = "會話";
+"sessions.refresh" = "重新整理會話";
+"sessions.count %@" = "%@個終端";
+"sessions.controlAllowed" = "允許接管";
+"sessions.empty" = "暫無會話。請先在主機上用GladTerm開啟終端。";
+"session.leave" = "退出會話並釋放控制";
+"session.connecting" = "正在連線…";
+"session.reconnect" = "重新連線";
+"session.reconnect.hint" = "重新連線後從只讀開始。之前的輸入不會重發。";
+"session.ended" = "已結束";
+"session.busy" = "有人控制";
+"session.idle" = "空閒";
+"session.inControl" = "控制中";
+"session.release" = "釋放";
+"session.takeControl" = "接管";
+"session.history" = "正在檢視歷史畫面";
+"session.live" = "回到底部";
+
+"input.invalid" = "請傳送不含控制字元的單行文本，最多4095位元組。";
+"input.placeholder" = "單行輸入，傳送不含回車";
+"input.send" = "傳送";
+"input.escape" = "Esc";
+"input.interrupt" = "Ctrl+C";
+"input.enter" = "回車 ↵";

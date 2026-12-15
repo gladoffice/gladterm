@@ -11,6 +11,7 @@ mod sections;
 use gladterm_plugin::{Composer, Screen, Section};
 use layout::{Layout, Row};
 
+use crate::i18n::tr;
 use crate::{
     Client,
     worker::{
@@ -295,8 +296,8 @@ impl Reader {
         };
         let composer = open.then(|| {
             layout.unwrap_or_else(|| Composer {
-                label: "Local reply".into(),
-                placeholder: "Quote a card or write a reply. Enter adds a line.".into(),
+                label: tr("Local reply").into(),
+                placeholder: tr("Quote a card or write a reply. Enter adds a line.").into(),
                 rows: 5,
                 monospace: false,
                 side: true,
@@ -601,7 +602,7 @@ impl Reader {
                     .text_color(rgb(0x9fd2ff))
                     .bg(rgb(0x213753))
                     .hover(|s| s.bg(rgb(0x2d4d70)))
-                    .child("Copy")
+                    .child(tr("Copy"))
                     .on_click(cx.listener(move |client, _, _, cx| {
                         if Rc::ptr_eq(&source, &client.reader.layout) {
                             cx.write_to_clipboard(ClipboardItem::new_string(
@@ -752,7 +753,7 @@ impl Reader {
                 .cursor_pointer()
                 .hover(|s| s.bg(rgb(0x344c65)))
                 .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
-                .child(label)
+                .child(tr(label))
         };
         let label = div()
             .min_w_0()
@@ -765,7 +766,7 @@ impl Reader {
                     .composer
                     .as_ref()
                     .map(|c| c.label.clone())
-                    .unwrap_or_else(|| "Local draft     ·     Review before pasting".into()),
+                    .unwrap_or_else(|| tr("Local draft     ·     Review before pasting").into()),
             );
         let mut tools = div().flex().gap(px(8.)).items_center();
         let mut panel = div()
@@ -889,7 +890,7 @@ impl Reader {
                     .flex_none()
                     .mr_2()
                     .text_color(rgb(0xa6b8cf))
-                    .child("Draft actions"),
+                    .child(tr("Draft actions")),
             );
         for (i, action) in self.actions.iter().cloned().enumerate() {
             let label = match &action {

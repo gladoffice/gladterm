@@ -1,0 +1,65 @@
+"cancel" = "Annuler";
+"done" = "Terminé";
+"remove" = "Supprimer";
+
+"hosts.title" = "Mes hôtes";
+"hosts.back" = "Retour aux hôtes";
+"hosts.empty.title" = "Retrouvez votre terminal sur iPhone";
+"hosts.empty.instructions" = "Ajoutez la ligne d’autorisation de cet appareil sur l’hôte, puis connectez-vous en SSH. Chaque session s’ouvre en lecture seule.";
+"hosts.readError %@" = "Impossible de charger les hôtes enregistrés. %@";
+"host.add" = "Ajouter un hôte";
+"host.remove" = "Supprimer l’hôte";
+"host.remove.title" = "Supprimer cet hôte ?";
+"host.remove.message %@" = "L’empreinte de %@ sera supprimée de cet appareil. Pour révoquer l’accès, supprimez aussi la ligne d’autorisation sur l’hôte.";
+
+"key.short" = "Clé publique";
+"key.title" = "Clé publique de l’appareil";
+"key.show" = "Voir la clé publique de l’appareil";
+"key.authorize" = "Autoriser cet appareil";
+"key.instructions" = "Copiez la ligne entière et ajoutez-la à la fin du fichier ~/.ssh/authorized_keys de votre compte sur l’hôte. La clé privée reste dans le trousseau de cet appareil.";
+"key.access" = "Niveau d’accès";
+"access.readOnly" = "Lecture seule";
+"access.control" = "Contrôle autorisé";
+"key.control.instructions" = "Une fois le contrôle pris, vous pouvez saisir des commandes. Réservez cet accès aux appareils de confiance. Pour modifier les droits, remplacez l’ancienne ligne.";
+"key.readOnly.instructions" = "Vous pouvez voir le terminal de chaque session. Si vous aviez autorisé le contrôle, remplacez l’ancienne ligne d’autorisation.";
+"key.copy" = "Copier la ligne d’autorisation";
+"key.copied" = "Ligne d’autorisation copiée";
+"keychain.error %@" = "Impossible d’accéder au trousseau. Déverrouillez votre iPhone et réessayez (%@).";
+
+"host.connection" = "Connexion SSH";
+"host.address" = "Adresse de l’hôte";
+"host.username" = "Nom d’utilisateur";
+"host.port" = "Port";
+"host.edit" = "Modifier les paramètres";
+"host.invalid" = "Saisissez une adresse, un nom d’utilisateur et un port entre 1 et 65535.";
+"fingerprint.check" = "Vérifier l’empreinte";
+"fingerprint.checking" = "Récupération de l’empreinte…";
+"fingerprint.hint" = "GladTerm enregistre l’empreinte après votre confirmation. Autorisez l’accès au réseau local à la première demande.";
+"fingerprint.instructions" = "Exécutez cette commande sur l’hôte. Vérifiez que l’empreinte Ed25519 correspond en intégralité avant de vous connecter.";
+"fingerprint.confirm" = "Confirmer et se connecter";
+"fingerprint.changed" = "L’empreinte de l’hôte a changé. Vérifiez pourquoi sur l’hôte. Si tout est en ordre, supprimez l’hôte enregistré et ajoutez-le à nouveau.";
+
+"sessions.title" = "Sessions";
+"sessions.refresh" = "Actualiser les sessions";
+"sessions.count %@" = "Terminaux (%@)";
+"sessions.controlAllowed" = "Contrôle autorisé";
+"sessions.empty" = "Aucune session. Ouvrez un terminal dans GladTerm sur l’hôte.";
+"session.leave" = "Quitter la session et libérer le contrôle";
+"session.connecting" = "Connexion…";
+"session.reconnect" = "Se reconnecter";
+"session.reconnect.hint" = "La session reprendra en lecture seule. GladTerm ne renverra pas vos saisies précédentes.";
+"session.ended" = "Terminée";
+"session.busy" = "Occupée";
+"session.idle" = "Disponible";
+"session.inControl" = "En contrôle";
+"session.release" = "Libérer";
+"session.takeControl" = "Prendre le contrôle";
+"session.history" = "Historique";
+"session.live" = "Revenir en bas";
+
+"input.invalid" = "Envoyez une seule ligne sans caractères de contrôle, de 4095 octets au maximum.";
+"input.placeholder" = "Une ligne, sans Entrée";
+"input.send" = "Envoyer";
+"input.escape" = "Échap";
+"input.interrupt" = "Ctrl+C";
+"input.enter" = "Entrée ↵";

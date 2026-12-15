@@ -83,7 +83,7 @@ fn codex_welcome(doc: &mut Screen) {
     let header = [
         paragraph(name.into(), "title"),
         paragraph(directory.text.trim().into(), "code"),
-        paragraph("Original prompt".into(), "label"),
+        paragraph(crate::i18n::tr("Original prompt").into(), "label"),
         paragraph(input.text.trim().into(), "body"),
     ];
     doc.blocks.splice(..3 + art, header);
@@ -100,8 +100,9 @@ pub(super) fn prompt(program: &str, doc: &mut Screen) {
         "Claude Code"
     };
     doc.composer = Some(Composer {
-        label: format!("{name} · Local draft"),
-        placeholder: "Write a prompt or quote text above. Enter adds a line.".into(),
+        label: crate::i18n::msg("{} · Local draft", &[&name]),
+        placeholder: crate::i18n::tr("Write a prompt or quote text above. Enter adds a line.")
+            .into(),
         rows: 5,
         monospace: false,
         side: true,
@@ -142,10 +143,10 @@ fn theme_picker(lines: &[String]) -> Option<Reply> {
     }
     let mut blocks = vec![
         paragraph(title.trim().into(), "title"),
-        paragraph("THEME SELECTOR".into(), "label"),
+        paragraph(crate::i18n::tr("THEME SELECTOR").into(), "label"),
     ];
     blocks.extend(options);
-    blocks.push(paragraph("CODE PREVIEW".into(), "label"));
+    blocks.push(paragraph(crate::i18n::tr("CODE PREVIEW").into(), "label"));
     blocks.extend(diff);
     Some(Reply::Screen(Screen {
         blocks,

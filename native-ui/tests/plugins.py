@@ -98,11 +98,21 @@ def exercise(api, wid, folder):
     x("key", "Down", "space", "End", "space")
     capture("plugins")
     assert not workers() and not native()
+
     # The panel grows with the installed catalog. Hit the painted Apply
     # button instead of assuming a fixed number of rows.
-    image = screen()
-    y = next(y for y in range(740, 410, -1) if image.getpixel((675, y)) == (56, 189, 248))
-    click(697, y - 14)
+    def apply_button():
+        image = screen()
+        return next(
+            (
+                y
+                for y in range(740, 410, -1)
+                if image.getpixel((675, y)) == (56, 189, 248)
+            ),
+            None,
+        )
+
+    click(697, wait("plugin choices painted", apply_button) - 14)
     wait("combined Lua and rules", lambda: editable() and decorated())
     x("type", "/upper sample")
     click(733, 711)

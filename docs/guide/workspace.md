@@ -1,0 +1,82 @@
+# Tabs, panes and workspaces
+
+[Guide](README.md) · [Action reference](../actions.md) · [Remote access](remote.md)
+
+A **session** is a program and its terminal on a host. A **pane** shows one session. A **tab** groups panes in a layout. A named **workspace** groups sessions even across windows and launch directories on the same host. The last saved window layout is separate from those groups.
+
+## Arrange terminals
+
+| Goal | Default control |
+|---|---|
+| New shell on the current host | **Ctrl+Shift+T** or **+** |
+| Next or previous tab | **Ctrl+Tab** / **Ctrl+Shift+Tab** or **Ctrl+PageDown** / **Ctrl+PageUp** |
+| Go to a tab by position | **Ctrl+Alt+1** through **Ctrl+Alt+9** |
+| [Search tabs](../images/native-tab-search.png) by label, session number or SSH destination | **Ctrl+Shift+G**, then **↑** or **↓** and **Enter** |
+| Rename a tab and its split group | **Ctrl+Shift+R** or right-click the tab. Clear the name to restore the default. |
+| Split the pane to the right or below | **Ctrl+Shift+Right** / **Ctrl+Shift+Down** |
+| Move focus | **Ctrl+Alt+arrow** for direction or **Ctrl+Shift+Space** to cycle, including visible Yazi |
+| Expand a pane temporarily | **Ctrl+Shift+Z**. Repeat or switch to another pane or tab to restore proportions. |
+| Detach the focused pane | **Ctrl+Shift+W** or the active tab's **×** |
+
+Each split starts a new shell. New tabs and splits inherit the host's recorded launch directory and workspace when available. Running `cd` later in the shell does not change those defaults. A new tab starts in Terminal with automatic plugin selection. Hidden tabs keep their sessions and drafts. Reader plugins can restart when you return.
+
+Click a pane to focus it, or use the keyboard to avoid sending a click to a TUI. Check the highlighted top edge and session number in the footer. Drag a divider or double-click to halve that split. Try more commands in **Ctrl+Shift+X**.
+
+- **Balance splits** halves every divider. **Rotate panes** moves terminals around the existing layout. **Move pane to new tab** takes the selected session out of a split without restarting it.
+- **Widen pane**, **Narrow pane**, **Increase pane height** and **Reduce pane height** move the nearest matching divider in five percentage point steps.
+- **Last active tab** switches back. **Move tab left** and **Move tab right** reorder the tab strip.
+
+## Docks and project tools
+
+Press **Ctrl+Shift+L** for [Layout](../images/native-workspace.png), then press one letter. **Esc** dismisses the menu.
+
+| Key | View or command |
+|---|---|
+| R / B / N | Split right, split below, cycle focus |
+| Y | [Yazi](../images/native-yazi-dock.png) on the session host |
+| F / T / X | [Files and Text](../images/native-builtin-code.png), [Hex](../images/native-builtin-hex.png) |
+| H / D | [Git History and Diff](../images/native-builtin-diff.png) |
+| 1 through 9 | Open a local Lua view by its number in the menu |
+
+**Ctrl+Shift+B**, **Ctrl+Shift+K** and **Ctrl+Shift+J** toggle left, right and bottom docks. On first use they open Files, Text and Diff respectively. Docks persist across tabs in a window. Drag the inner edge to resize. Use the square icons on a view to move it, **−** to hide the whole dock or **×** to close the selected view. You can also add [custom dock views](../extensions/README.md#dock-views).
+
+**Yazi** needs `yazi` on the service's `PATH`. It runs in its own terminal using the current main pane's launch directory. Hiding it keeps it running. Closing its view with **×** moves it to a regular tab. Quitting with Yazi's **q** leaves the final screen. Opening it again from Layout normally replaces the exited session. A draft or read-only access can preserve it.
+
+**Files and Git always read the desktop computer's project**, including when the active shell is remote. Open a local window with `gladterm open --cd "$PWD"` to choose the project root. It stays fixed as you switch sessions or change directories. Use Yazi to browse on the remote host.
+
+1. Expand folders in Files and select a file. UTF-8 previews highlight Rust, Python, JavaScript and JSON by extension. NUL bytes or invalid UTF-8 open Hex. Click a line to copy. Click **Refresh** after editing elsewhere.
+2. In History, switch between **Project** and **File** for the most recent 200 commits. Click a commit for its patch. Merge commits compare against the first parent.
+3. In Diff, **Worktree** compares tracked files with HEAD, combining staged and unstaged changes. Untracked files are excluded. You need local Git and an initial commit.
+
+These are read-only previews for trusted local projects. Files skips `.git`, symlinks and special files and lists up to 2,048 entries per directory. Text and patches show up to 256 KiB, 4,096 lines and 4,096 bytes per line. Highlighting and Hex cover the first 32 KiB. Git queries time out after five seconds. Working comparisons can be refused for repositories with clean or process filters.
+
+## Workspaces and Inbox
+
+Press **Ctrl+Shift+M** for [Workspaces](../images/native-board-codex.png). The panel follows the active host and includes sessions outside the window.
+
+- **Projects** groups sessions by launch directory, falling back to Default. Start sessions with `gladterm open --workspace Web --cd "$PWD"` to group different directories under one name. Click a header to collapse the group. **+** beside the group starts a shell using the earliest retained member's launch directory and group name.
+- **Agents** brings approval requests and errors forward. Click to switch, attach or watch. Linux identifies the foreground executable. A wrapper may show its interpreter. A recognized CLI started directly in a shell may show **Unknown**. Supported event sources supply turn status. **Completed** means a turn ended. Check the result in the program.
+- **Inbox** begins with a snapshot when you open the panel. Later changes can light a yellow dot on the app icon. Open Inbox to mark items read, click an item to inspect the session or choose **Clear**. Check any request against the live session before acting.
+
+Updates pause about two seconds between polls. Quick changes can collapse into one alert per session. A window retains up to 64 alerts. Hiding the dock keeps monitoring active. Closing the view with **×** stops tracking and clears the list. Switching hosts rebuilds it. There are no system push notifications after closing the application.
+
+## Reattach and restore
+
+Open [Sessions](../images/native-sessions.png) with **Ctrl+Shift+O**, or run `gladterm` after closing the window. Choose a row with **↑** or **↓** and press **Enter**. **F5** refreshes the list.
+
+| Row | What happens |
+|---|---|
+| Switch | Focus an already open pane |
+| Attach | Connect to the running session |
+| Watch | View a session controlled elsewhere. Press **W** on an unopened row to choose read-only access yourself. |
+| View | Inspect the final screen of an exited program |
+
+One client controls a session. Others can watch. To [hand off control](../images/native-release.png), choose **Release** in Sessions on the controlling client, then **Take control** on the other. From a shell, `gladterm attach ID --watch` starts read-only. Replace `ID` with a number from `gladterm list` on that same service.
+
+**To save a layout**, close the whole window normally with at least two sessions from the service it started on. Closing one pane at a time skips this step. If asked to discard local drafts, **Esc** or **Keep editing** cancels the close so you can copy them out. Drafts and their history live in window memory.
+
+**To restore**, run `gladterm` on the same desktop against the same running service. Check the [restore preview](../images/native-restore.png), then click **Restore** or press **R**. **Esc** cancels. The latest qualifying close replaces the saved layout. Closing a single-session window leaves it intact.
+
+- Restoration keeps tab order and names, split ratios, focused pane, grid sizes, access modes and docked Yazi position, size and visibility. Missing sessions are skipped. Watched sessions and sessions controlled elsewhere open read-only.
+- Panes start on their original grids. Files, Git and custom views start collapsed. Window dimensions, drafts, output, plugin arguments and tabs on additional SSH hosts are outside this saved layout.
+- The desktop saves `$XDG_STATE_HOME/gladterm/last-window.json`, normally `~/.local/state/gladterm/last-window.json`. A replacement service can reuse session numbers. Restore requires the original service instance. It cannot restart a program.

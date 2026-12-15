@@ -6,6 +6,7 @@ use super::{
 };
 use crate::{
     dock_plugin::{self, PluginView},
+    i18n::tr,
     views::{Kind, Views},
 };
 use gpui::{Context, Div, Entity, MouseButton, Window, div, prelude::*, px, rgb};
@@ -44,12 +45,12 @@ pub(super) enum Item {
 impl Item {
     fn title(&self) -> &str {
         match self {
-            Self::Builtin(Kind::Files) => "Files",
-            Self::Builtin(Kind::Text) => "Text",
-            Self::Builtin(Kind::Hex) => "Hex",
-            Self::Builtin(Kind::History) => "History",
-            Self::Builtin(Kind::Diff) => "Diff",
-            Self::Board => "Workspaces",
+            Self::Builtin(Kind::Files) => tr("Files"),
+            Self::Builtin(Kind::Text) => tr("Text"),
+            Self::Builtin(Kind::Hex) => tr("Hex"),
+            Self::Builtin(Kind::History) => tr("History"),
+            Self::Builtin(Kind::Diff) => tr("Diff"),
+            Self::Board => tr("Workspaces"),
             Self::Yazi => "Yazi",
             Self::Plugin(name) => name,
         }
@@ -192,12 +193,12 @@ impl Menu {
                     div()
                         .text_size(px(13.))
                         .text_color(rgb(0x9eb3ce))
-                        .child(hint),
+                        .child(tr(hint)),
                 )
                 .on_click(cx.listener(move |tabs, _, w, cx| tabs.menu_choice(i, w, cx)))
         };
         for (i, (key, title, hint)) in ENTRIES.into_iter().enumerate() {
-            rows = rows.child(row(key.into(), title.into(), hint, i));
+            rows = rows.child(row(key.into(), tr(title).into(), hint, i));
         }
         for (i, (title, _)) in self.plugins.iter().enumerate() {
             rows = rows.child(row(
@@ -215,13 +216,13 @@ impl Menu {
                 .flex()
                 .items_center()
                 .justify_between()
-                .child(div().text_size(px(20.)).child("Layout & views"))
+                .child(div().text_size(px(20.)).child(tr("Layout & views")))
                 .child(
                     div()
                         .id("back")
                         .cursor_pointer()
                         .text_color(rgb(0x9eb3ce))
-                        .child("Esc   Back")
+                        .child(tr("Esc   Back"))
                         .on_click(cx.listener(|t, _, w, cx| t.show(w, cx))),
                 ),
         )
@@ -230,7 +231,7 @@ impl Menu {
             div()
                 .text_size(px(13.))
                 .text_color(rgb(0x9eb3ce))
-                .child("Ctrl Shift    B   Left      K   Right      J   Bottom"),
+                .child(tr("Ctrl Shift    B   Left      K   Right      J   Bottom")),
         )
     }
 }
@@ -279,7 +280,7 @@ impl Tabs {
         self.docks.display(item);
         self.docks_changed(w, cx);
     }
-    fn open_yazi(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_yazi(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         let Some(id) = self.docks.yazi else {
             return self.connect(None, Placement::Yazi(Side::Left), w, cx);
         };

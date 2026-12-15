@@ -1,0 +1,73 @@
+<resources>
+    <string name="back">‹ Back</string>
+    <string name="device_key">Device public key</string>
+    <string name="add_host">Add host</string>
+    <string name="verify_fingerprint">Verify host fingerprint</string>
+    <string name="connecting">Connecting</string>
+    <string name="disconnected">Disconnected</string>
+    <string name="sessions">Sessions</string>
+    <string name="refresh">Refresh</string>
+    <string name="release">Release</string>
+    <string name="take_control">Take control</string>
+    <string name="reconnect">Reconnect</string>
+    <string name="connection_closed">Connection closed. Reconnect and select a session again.</string>
+    <string name="storage_error">Couldn’t read or save local data. Check your storage space and device key.</string>
+
+    <string name="ssh_hosts">SSH hosts · %1$d</string>
+    <string name="first_host">Connect to your first host</string>
+    <string name="first_authorize">1. Authorize the device public key on the host running GladTerm.</string>
+    <string name="first_verify">2. Enter the SSH address and verify the host fingerprint.</string>
+    <string name="first_open">3. Open a session and take control when needed.</string>
+    <string name="view_key">View device public key</string>
+    <string name="ssh_port">SSH · Port %1$d</string>
+    <string name="connect">Connect</string>
+    <string name="remove">Remove</string>
+    <string name="remove_host">Remove host?</string>
+    <string name="remove_details">This removes %1$s and its fingerprint from your phone. To revoke access, also delete the device’s authorization line on the host.</string>
+    <string name="confirm_removal">Confirm removal</string>
+    <string name="cancel">Cancel</string>
+
+    <string name="choose_access">Choose the access this phone will have on the host.</string>
+    <string name="read_only">Read only</string>
+    <string name="allow_control">Allow control</string>
+    <string name="control_warning">This phone can enter commands in terminals it controls. Only grant this permission to a trusted device.</string>
+    <string name="read_only_details">You can see all sessions and their current screens. You can’t send input.</string>
+    <string name="authorization_steps">Add the entire line below to ~/.ssh/authorized_keys for the login account on the host. To change access, replace the previous line.</string>
+    <string name="copy_authorization">Copy authorization line</string>
+    <string name="copied">Copied. Add the line on the host before connecting.</string>
+
+    <string name="host_fingerprint">Ed25519 host fingerprint</string>
+    <string name="fingerprint_steps">Run this command in a trusted terminal on the host. Confirm only if the entire SHA256 fingerprint matches.</string>
+    <string name="confirm_connect">Confirm and connect</string>
+    <string name="edit_address">Edit address</string>
+    <string name="address_steps">Use the host’s IP address or domain name. Add the device public key to the host first.</string>
+    <string name="host_address">Host address</string>
+    <string name="username">Username</string>
+    <string name="port">Port</string>
+    <string name="host_saved">This host is already saved. Go back to the host list to connect.</string>
+    <string name="check_fingerprint">Check fingerprint</string>
+
+    <plurals name="session_count">
+        <item quantity="one">%1$d session</item>
+        <item quantity="other">%1$d sessions</item>
+    </plurals>
+    <string name="control_allowed">Control allowed</string>
+    <string name="read_only_access">Read-only access</string>
+    <string name="no_sessions">No sessions on this host yet. Start a GladTerm terminal, then tap Refresh.</string>
+    <string name="ended">Ended</string>
+    <string name="in_use">In use</string>
+    <string name="idle">Idle</string>
+    <string name="in_control">In control</string>
+    <plurals name="scrollback">
+        <item quantity="one">%1$d line above the bottom</item>
+        <item quantity="other">%1$d lines above the bottom</item>
+    </plurals>
+    <string name="to_bottom">Go to bottom</string>
+    <string name="last_screen">Session ended. Showing the last screen.</string>
+    <string name="selection_hint">Press and hold to select and copy. Drag to see the rest of the screen.</string>
+    <string name="single_line">Single line</string>
+    <string name="send">Send</string>
+    <string name="invalid_input">Use one line without control characters, up to 4095 bytes.</string>
+    <string name="draft_hint">Send or clear your draft before pressing Enter.</string>
+    <string name="send_hint">Send enters text only. Check the terminal, then press Enter.</string>
+</resources>

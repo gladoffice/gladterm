@@ -1,4 +1,8 @@
-//! The native launcher connects only for session management. Views claim their own connection.
+//! The launcher manages host sessions and controls local desktop windows.
+#[path = "gladterm/automation.rs"]
+mod automation;
+#[path = "gladterm/mcp.rs"]
+mod mcp;
 #[path = "gladterm/mobile.rs"]
 mod mobile;
 #[path = "../../shared/plugin_paths.rs"]
@@ -43,6 +47,12 @@ const HELP: &str = "Usage: gladterm [--socket PATH] [COMMAND]
   attach ID [--watch] [OPTIONS]
   plugin install [--native] FILE | plugin list | plugin remove NAME
   plugin replay NAME EVENTS.jsonl       Preview an installed Chat adapter offline
+
+Local desktop commands (omit --socket):
+  cli [--window PID] COMMAND            See gladterm cli --help
+  actions [--json|--markdown]           List actions and default shortcuts
+  lua [--window PID] FILE [ARG ...]     Run a trusted Lua script
+  mcp [--window PID] [--layout]         Start a stdio MCP server, read-only by default
 
 Options for new sessions: --workspace NAME  Group sessions across launch directories
 Options: --ui gpui|gtk (default gpui), --rich, --plugin FILE
@@ -177,11 +187,11 @@ fn client(bin: &Path, ui: &str) -> Result<Command> {
     } else {
         bin
     };
-    if ui == "gtk" {
+    let mut cmd = if ui == "gtk" {
         // Only the trusted install directory may provide ui.app.
         let mut cmd = Command::new("/usr/bin/python3");
         cmd.current_dir(root).args(["-EsB", "-m", "ui.app"]);
-        Ok(cmd)
+        cmd
     } else {
         let path = if source {
             root.join("native-ui/target/release/gladterm-ui")
@@ -197,8 +207,10 @@ fn client(bin: &Path, ui: &str) -> Result<Command> {
         }
         let mut cmd = Command::new(path);
         cmd.env_remove("GLADTERM_LAUNCHERS");
-        Ok(cmd)
-    }
+        cmd
+    };
+    cmd.env_remove("GLADTERM_WINDOW_STARTUP");
+    Ok(cmd)
 }
 
 fn acp_program(name: &str) -> Result<PathBuf> {
@@ -429,6 +441,9 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
     };
     if local && ui == "gpui" {
         cmd.env("GLADTERM_LAUNCHERS", bin);
+        if action == "open" && env::var_os("GLADTERM_NO_STARTUP").is_none_or(|v| v != "1") {
+            cmd.env("GLADTERM_WINDOW_STARTUP", "1");
+        }
     }
     cmd.arg(socket).arg(id.to_string()).args(native);
     // A remote server must never choose a path on the control machine.
@@ -478,6 +493,11 @@ fn run(args: &[String]) -> Result<()> {
         return Err(format!("Cannot open sessions ({err}). Run ./native-ui/build.sh.").into());
     };
     match (action.as_str(), rest) {
+        ("cli" | "actions" | "lua", _) if local => automation::run(args),
+        ("mcp", _) if local => mcp::run(rest),
+        ("cli" | "actions" | "lua" | "mcp", _) => {
+            Err("Desktop commands run locally. Omit --socket.".into())
+        }
         ("mobile", []) => mobile::serve(&socket, false),
         ("mobile", [flag]) if flag == "--control" => mobile::serve(&socket, true),
         ("plugin", _) => {

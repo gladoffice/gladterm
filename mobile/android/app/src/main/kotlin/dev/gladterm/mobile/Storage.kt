@@ -48,7 +48,7 @@ class Storage(context: Context) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         if (deviceFile.baseFile.exists()) {
             val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-            val key = store.getKey(alias, null) as? SecretKey ?: error("无法读取设备密钥")
+            val key = store.getKey(alias, null) as? SecretKey ?: error("Cannot read the device key")
             val bytes = deviceFile.readFully()
             cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, bytes, 0, 12))
             val identity = JSONObject(cipher.doFinal(bytes, 12, bytes.size - 12).decodeToString())

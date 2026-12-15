@@ -1,10 +1,10 @@
-# 第三阶段 · 选择客户端与输入边界
+# Phase 3 · Choosing a client and routing input
 
-> 本页记录第三阶段的实现和基准。后续 GPUI 已改用内置 Rust 插件，并加入多标签和 XIM 交接。当前使用方式见[原生客户端](../native-ui/README.md)。
+> This page records the Phase 3 implementation and benchmarks. The GPUI client has since switched to built-in Rust plugins and added tabs and XIM focus handoff. See the [native client guide](../native-ui/README.md) for current instructions.
 
-**判断**　把 Rust + GPUI 的客户端作为 Linux MVP 的主开发分支，保留 GTK 作为对照，暂不锁定产品框架。GPUI 已能在一个窗口里承载真实网格、跨行选择、列表、行内交互和本地编辑器。代价是自己负责输入法、命中测试和大量编辑行为，软件渲染也明显比 GTK 重。若目标机器主要依赖软件图形栈，应优先使用 GTK。不能承诺 GPUI 已达到日用终端的延迟、中文兼容和读屏要求。
+**Recommendation.** Continue developing the Linux MVP primarily in Rust and GPUI. Keep GTK as a baseline and leave the final framework choice open. GPUI already supports a live terminal grid, multiline selection, lists, inline controls, and a local editor in one window. We have to implement input method support, hit testing, and much of the editing behavior ourselves. Software rendering also costs considerably more than in GTK. Prefer GTK on machines that rely mainly on software rendering. We still need to establish whether GPUI meets everyday requirements for latency, Chinese input, and screen reader support.
 
-构建见 [native-ui](../native-ui/README.md)。相关功能都用和 GTK 相同的 `gladtermd`、Lens 和 Python 工作进程协议。下列验证从项目根运行，X11 交互另需 Xvfb、xauth、xdotool、xclip、Pillow、Vim 和 Mesa 软件 Vulkan。机器没有安装 Claude Code 时只跳过相关场景。选择 ghostty 需要先[构建双引擎版](vt.md)。
+See [native-ui](../native-ui/README.md) for build instructions. At this stage both clients used the same `gladtermd`, Lens, and Python worker protocol. Run the checks below from the repository root. The X11 interaction tests also need Xvfb, xauth, xdotool, xclip, Pillow, Vim, and Mesa's software Vulkan driver. If Claude Code is missing, only the scenarios that use it are skipped. To select Ghostty, first [build with both engines](vt.md).
 
 ```sh
 ./native-ui/build.sh
@@ -15,74 +15,74 @@ native-ui/tests/run.sh native-ui/tests/editor.py
 research/ime/native.sh --on-the-spot boundaries
 ```
 
-## 交互与不变量
+## Interaction and invariants
 
-| 原版 Claude Code 2.1.346 原屏 | 按 F6 后的只读页面 |
+| Original Claude Code 2.1.346 screen | Read-only view after pressing F6 |
 |---|---|
-| ![终端](images/native-claude-grid.png) | ![主题选择](images/native-claude-reader.png) |
+| ![Terminal](images/native-claude-grid.png) | ![Theme picker](images/native-claude-reader.png) |
 
-| 真实 Bash 的输出、按钮和本地草稿 | 第二次点击前显示的原始提示符 |
+| Live Bash output, inline buttons, and a local draft | Original prompt before the second click |
 |---|---|
-| ![阅读视图](images/native-reader.png) | ![复核](images/native-review.png) |
+| ![Reader](images/native-reader.png) | ![Review](images/native-review.png) |
 
-- [端到端用例](../native-ui/tests/flow.py)通过 `./gladterm` 进入会话，驱动系统键鼠，检查屏幕像素、系统剪贴板、另一条连接取得的终端帧及 Vim 保存到磁盘的真实文件。上方四张截图在更名后用 Alacritty + GPUI 和独立 HOME 重新拍摄，显示环境为 Xvfb。Claude 用例只按方向键，在焦点与实际选项不同的时刻切换，未登录或提交。上图的代码是应用自带示例。
-- Bash 中点链接后的 Copy，核对完整 URL。将 `/upper echo preview` 变换为本地文本，复核前原网格未被改写，确认后 Bash 显示草稿，未执行。关闭并重新连接同一个会话后，还能执行算术表达式。另一位控制者启动 Vim 时，Reader 让出界面，但在用户接管前拒绝按键。输入中文、组合音标并保存，退出后本地草稿仍在。
-- 单独验证插件抛异常、进程退出、超时后，误键不能发送给 shell。复核中暂停 GUI，让第二个控制者改写 Bash 命令行，再送出旧点击和 Return，未执行新命令。另在[网格用例](../native-ui/tests/grid.py)暂停后台，在输入命令尚未得到接受或拒绝时按 Return，也没有把该键泄漏给 PTY。这不等于任意 TUI 可以安全代点权限按钮。
-- 网格按 PTY 列号定位每个 run，非 ASCII 与组合字符单独塑形并按占用列裁剪。单行字符串的像素宽度不能用来推算终端列。鼠标在网格中对应格，在 Reader 中对应文档文字及控件。阅读时不向 PTY 发送鼠标和键盘，不按文档高度重置 PTY。回到原屏后按实际窗口处理 resize。用户切换视图不会启动另一个 shell。
-- 故障恢复有明确状态。Terminal 能转发键，Reader 只编辑本地草稿，Review 等待显式确认，Sending 等待后台决定，Paused 需要用户重新选择输入目标。插件回复可能滞后，复核要求最新已投影修订且没有在途工作。客户端和服务间仍存在最后一个输出批次尚未被解析的窗口。
+- The [end-to-end tests](../native-ui/tests/flow.py) open a session through `./gladterm`, drive the system keyboard and mouse, and check screen pixels, the system clipboard, terminal frames from a second connection, and files Vim saves to disk. We retook all four screenshots after the rename using Alacritty and GPUI under Xvfb with an isolated `HOME`. In Claude Code, we used only the arrow keys to navigate and switched views while the focused option differed from the selected one. We neither signed in nor submitted anything. The example code comes with the application.
+- In Bash, the test clicks **Copy** beside a link and checks the full URL. It transforms `/upper echo preview` locally and checks that the grid stays unchanged until review. After confirmation, Bash shows the draft without executing it. The test closes the window, reconnects to the same session, and evaluates an arithmetic expression. When another controller starts Vim, Reader yields the screen and the client blocks keystrokes until the user takes control. The test enters Chinese text and combining marks, saves, and exits Vim. The local draft survives.
+- Separate tests check that stray keystrokes stay out of the shell after a plugin throws an exception, exits, or times out. During review, we suspended the GUI, changed the Bash command line from a second controller, then delivered a stale click and Return. The new command never ran. A [grid test](../native-ui/tests/grid.py) suspended the daemon and pressed Return while an input request was still pending. The key never reached the PTY. These results give no assurance that a client can safely click permission prompts on a user's behalf in an arbitrary TUI.
+- The grid positions each run by PTY column. It shapes non-ASCII text and combining characters separately and clips them to their allotted columns. The pixel width of a line is an unreliable guide to terminal columns. Mouse hits map to cells in the grid and to text or controls in Reader. While the user reads, the client keeps keyboard and mouse events local and leaves the PTY size independent of document height. When the user returns to the grid, the client resizes the PTY to the actual window. Both views use the same shell.
+- Recovery uses explicit states. **Terminal** forwards keystrokes. **Reader** edits only the local draft. **Review** waits for explicit confirmation. **Sending** waits for the daemon's decision. In **Paused**, the user must choose an input target again. Plugin replies can lag, so review requires a projection of the latest revision and no work in flight. The client can still act before the daemon has parsed the latest batch of output.
 
-## 用数据决定缓存边界
+## What to cache
 
-[网格探针](../native-ui/README.md)将两千个不同双宽汉字反复提交给 GPUI。更换首行 50 个字并改色，其余 1,950 个仍复用上帧布局。改字号后复用为零。实测本构建每个 ShapedLine 本体 2,984 字节。给逐格换色的 100×40 画面再留一份完整对象，光本体就可能多约 11.4 MiB。因此客户端只复用未改变行的不可变数据和已解码的颜色，使用框架本身的布局缓存。画布仍会遍历可见行并提交绘制命令。**没有实现或声称每次只重画受影响的 GPU 矩形**。今后按提交命令和帧耗时剖析决定是否加入行缓存。
+The [grid probe](../native-ui/README.md) repeatedly submitted 2,000 distinct double-width Chinese characters to GPUI. After we replaced and recolored the 50 characters in the top row, GPUI reused the previous frame's layouts for the other 1,950. Changing the font size reduced reuse to zero. Each `ShapedLine` object occupied 2,984 bytes in this build. On a 100×40 screen with a different color in every cell, keeping a second full set of objects could cost about 11.4 MiB for the objects alone. The client therefore reuses only immutable data for unchanged rows and decoded colors, leaving layout caching to GPUI. The canvas still visits visible rows and submits draw commands. **The renderer does not limit GPU redraws to the rectangles that changed.** Profile command submission and frame time before adding a row cache.
 
-[可变高度列表对照](../research/layout/native.md)在 200 段、64 个按钮下，仅首段变化时，整页创建的两轮屏幕更新 p50 为 31.56 和 31.33 ms，List 为 16.74 和 16.40 ms。两边均完成跨滚动复制 45 段、缩放后复制指定链接。保留 List。滚轮耗时和 PSS 没有稳定胜者。超长单段与草稿仍整体塑形，插件也仍需读取整个可见文本。一次跨区域拖选曾意外替换既有草稿，按当前焦点区分选择所有者后补了回归。
+The [variable-height list comparison](../research/layout/native.md) used 200 paragraphs and 64 buttons. When only the first paragraph changed, rebuilding the whole page took 31.56 and 31.33 ms at p50 across two runs. With `List`, the corresponding screen updates took 16.74 and 16.40 ms. Both versions could copy a selection spanning 45 paragraphs while scrolling and copy a specific link after zooming. We kept `List`. Neither version consistently led on scroll latency or PSS. The client still shapes a very long paragraph or draft as a whole, and plugins still read all visible text. Dragging a selection across regions once replaced an existing draft. We made selection ownership follow focus and added a regression test.
 
-## 显示代价
+## Display costs
 
-| 负载 | 实测 | 产品含义 |
+| Workload | Measurements | Implications |
 |---|---|---|
-| [同一 Bash，Xvfb 软件渲染](../bench/desktop.md) | 按键到实际回显像素 p95，GTK 13.61 / 24.28 ms，GPUI 40.77 / 42.18 ms。客户端 PSS 大致分别为 30–34 和 100–142 MiB | 两套完整程序的结果。运行中频繁降频，不能抽取成框架的恒定倍数 |
-| [独立 Wayland 合成器，Intel Iris Xe](../research/display/README.md) | 每秒产生 120 个序号，持续 4 秒。在同一 Sway 会话获得键盘焦点后，网格采到的不同序号从 105 增至 177，Reader 从 105 增至 165。后者画面变化间隔 p50 / p95 为 16.90 / 39.49 ms | 初测误把未获焦窗口当成前台。GPUI 的非活动帧间隔会影响测试。不能从该结果承诺稳定 60 fps |
-| 切到另一工作区 | Sway 的 xdg-shell v5 下 Reader 的 GUI 和插件仍用单核约 5.75% 和 4.5%。labwc v6 两者都低于时钟采样粒度。两者恢复后都显示最终编号 480 | 合成器未必报告隐藏。应用应明确管理隐藏标签的订阅与资源。完全遮挡也不保证节流 |
-| 固定 4 个 Bash，单独 GUI 进程 1 → 4 → 1 | GUI 总 PSS 约 89 → 224 → 89 MiB。各进程 i915 驻留约 74 MiB，含共享分配，隐藏后仍有驻留 | 不要给每个会话一个常驻窗口进程。下个实验优先共享进程、设备与字体。不能把集显驻留和 PSS 相加 |
+| [Same Bash session, software rendering under Xvfb](../bench/desktop.md) | Keypress to visible echo at p95 was 13.61 / 24.28 ms for GTK and 40.77 / 42.18 ms for GPUI. Client PSS was about 30–34 and 100–142 MiB respectively. | These figures cover both complete applications. Frequent CPU downclocking rules out a fixed performance ratio between frameworks. |
+| [Isolated Wayland compositor, Intel Iris Xe](../research/display/README.md) | The producer emitted 120 sequence numbers per second for 4 seconds. In the same Sway session, giving the window keyboard focus raised the number of distinct values captured from 105 to 177 in the grid and from 105 to 165 in Reader. Reader's p50 / p95 interval between visible changes was 16.90 / 39.49 ms. | The first run mistakenly treated an unfocused window as active. GPUI's inactive frame interval affects the result. A sustained 60 fps remains unproven. |
+| Switch to another workspace | Under Sway with xdg-shell v5, Reader's GUI and plugin still used about 5.75% and 4.5% of one core. Under labwc v6, both fell below the clock's sampling resolution. On return, both compositors showed the final number, 480. | Compositors may omit visibility changes. Manage subscriptions and resources for hidden tabs explicitly. Even complete occlusion may leave rendering unthrottled. |
+| Keep 4 Bash sessions and vary separate GUI processes from 1 → 4 → 1 | Total GUI PSS was about 89 → 224 → 89 MiB. Each process had about 74 MiB resident in i915, including shared allocations. Some memory stayed resident while hidden. | Avoid keeping a window process alive per session. Test sharing a process, device, and fonts next. Integrated GPU residency and PSS overlap and cannot be added together. |
 
-以上是合成画面与设备计数，不包含键盘硬件、显示面板扫描或真实桌面应用竞争。[更名前的 Wayland 实拍](images/native-wayland.png)显示两个独立的行内 Copy。真实 GPU 上另操作了复制、F5 换插件子进程、F6 返回同一 PTY 最新序号。首轮外部 X11 取消映射后 GTK 仍在刷新，改用底层 map-event 和 unmap-event 后，4 秒内 GUI 和插件均低于一个计时单位，重新映射可见第 480 帧。对真正不可见的标签，宿主仍需显式停订。
+These measurements cover composited frames and device counters. They exclude keyboard hardware, panel scanout, and contention from other desktop applications. A [Wayland screenshot from before the rename](images/native-wayland.png) shows two independent inline **Copy** buttons. On a physical GPU we also tested copying, replacing the plugin subprocess with F5, and pressing F6 to see the latest number on the same PTY. In the first X11 run GTK kept refreshing after an external unmap. After we switched to the underlying `map-event` and `unmap-event`, both the GUI and the plugin used less than one clock tick in 4 seconds. Remapping showed frame 480. The host still needs to cancel subscriptions explicitly for tabs it knows are hidden.
 
-## 中文输入和焦点是发行阻断项
+## Release blockers for Chinese input and focus
 
-**MVP 更新**　GPUI 的 XIM 手动交接已改为明确请求和 Esc 确认。选词期间保持草稿焦点，网格暂停接受键入。详见[当前操作](../native-ui/README.md)与[复现](../research/ime/native.md)。下文记录首轮原型的问题和当时做法。
+**MVP update.** Manual XIM handoff in GPUI now requires an explicit request and confirmation with Esc. The draft keeps focus during candidate selection and the grid suspends keyboard input. See the [current controls](../native-ui/README.md) and [reproduction steps](../research/ime/native.md). The rest of this section describes the first prototype and its workarounds.
 
-[真实 Fcitx5 + Rime 用例、截图与反例](../research/ime/native.md)区分了两个不同的问题。
+[Tests with Fcitx5 and Rime, screenshots, and counterexamples](../research/ime/native.md) identified two separate issues.
 
-1. **延迟按键**。草稿中的 Enter 经过输入法，鼠标先切到终端。恢复输入法后回车曾进入 PTY。XIM 环境下，鼠标或异步切回后先暂停，按 F6 接管。GTK 的 fcitx 模块还能让 F6 比旧回车先到。利用原始 GDK 事件时间拒绝更早的按键后，这组复现通过。GPUI 依赖同一键盘通路的事件顺序。
-2. **不可见候选**。某些 Fcitx5 XIM 默认配置不向应用报告预编辑。此时在草稿输入 nihao、按 F6，再按空格，原终端仍可能收到“你好”。显示内联预编辑的配置通过了对应实验。切换前请先在当前输入框选定文字或按 Esc 取消候选。冷启动立即聚焦、失焦重连和输入法进程异常也未获得通用保证。
+1. **Delayed keystrokes.** The input method was still handling Enter in the draft when a mouse click moved focus to the terminal. Resuming the input method let Enter reach the PTY. Under XIM we began pausing after a mouse or asynchronous switch back to the terminal and requiring F6 to take control. GTK's fcitx module could even deliver F6 before the older Enter. Rejecting older keys by their original GDK event timestamps fixed this reproduction. GPUI relies on event order along a single keyboard input path.
+2. **Invisible candidates.** Some default Fcitx5 XIM configurations omit preedit information. Typing `nihao` in the draft, pressing F6, then pressing Space could still send `你好` to the terminal. Configurations with inline preedit passed this test. Before switching, select the text in the current field or press Esc to cancel candidate selection. Immediate focus on cold start, reconnecting after focus loss, and input method crashes remain open cases.
 
-[XIM 协议](https://xorg.freedesktop.org/archive/current/doc/libX11/XIM/xim.html)支持异步转发与同步操作。应用层收到的 [GPUI 按键事件](https://docs.rs/crate/gpui/0.3.0/source/src/interactive.rs) 没有原始输入上下文标识。下一步应在平台层保留输入上下文并有序结束上一轮合成。不能用固定超时或吞掉下一个回车替代。若框架不能提供这样的交接、无障碍和设备恢复能力，应试系统编辑控件或另一原生前端，保留会话服务和插件契约。
+The [XIM protocol](https://xorg.freedesktop.org/archive/current/doc/libX11/XIM/xim.html) supports asynchronous forwarding and synchronous operations. [GPUI key events](https://docs.rs/crate/gpui/0.3.0/source/src/interactive.rs) reach the application without the original input context ID. The platform layer should preserve that context and finish the previous composition in order. A fixed timeout or discarding the next Enter cannot ensure a correct handoff. If the framework cannot support this handoff, accessibility, and device recovery, try a system editor control or another native client while keeping the session service and plugin contract.
 
-## 交付边界
+## Scope of delivery
 
-Rust 服务和 Rust 客户端是两个独立构建，终端和文档的数据约定不暴露 GPUI 类型。插件目前是有用户权限的独立 Python 进程，按需启动。Linux 上使用 X11 和 Wayland，未在 macOS、Windows、远程网络、屏幕阅读器、真实设备重置或休眠恢复条件下验证。可继续开发状态机、行数据、插件进程、失效规则及实机测试。窗口管理、输入法协议、跨平台打包和多视口资源模型均有后续工作。
+The Rust service and client build independently. The terminal and document protocols expose no GPUI types. At this stage plugins ran on demand as separate Python processes with the user's permissions. We tested on Linux under X11 and Wayland. Coverage excluded macOS, Windows, remote networks, screen readers, actual device resets, and resume from sleep. Work can continue on the state machine, row data, plugin processes, invalidation rules, and hardware tests. Window management, input method protocols, cross-platform packaging, and resource sharing across viewports all need further work.
 
-## 交叉审查后的草稿恢复
+## Draft recovery fixes from code review
 
-独立审查在 GPUI 发现两种实际的丢稿方式。先全选草稿再去文档拖选并引用，会覆盖旧选区。另一次在 Bash 正常退出后，最终画面可读，草稿却因只读而永久隐藏。
+An independent review found two ways to lose access to a draft in GPUI. Selecting the entire draft, dragging a selection in the document, then quoting it overwrote the old selection. In a separate case, a clean Bash exit left the final screen readable but permanently hid the draft because the session was read-only.
 
-现在选择文档时会收起旧草稿选区，再引用从当前光标插入。两个客户端的工具栏在草稿非空且编辑器隐藏时提供 Copy draft。复制不会请求投影、解除暂停、发按键或重启程序。只有显式操作才把内容放进系统剪贴板。关窗或客户端崩溃仍会丢失本地文字。
+Selecting document text now collapses the old draft selection. Quoting inserts text at the current caret. Both clients show **Copy draft** in the toolbar whenever the editor is hidden and the draft contains text. Copying leaves the projection and pause state alone, sends no keystrokes, and keeps the program in its current state. Only an explicit user action puts text on the system clipboard. Closing the window or crashing the client still loses local text.
 
-[GPUI 编辑实验](../native-ui/tests/editor.py)保留全选状态后拖选三个段落并引用，检查原文和引用同时存在。[GPUI 窗口](../native-ui/tests/flow.py)与 [GTK 窗口](../tests/test_window.py)在 Ctrl+D 退出 Bash 后通过实际剪贴板取回草稿，检查原屏未收到文字。GPUI 还在下一次 F5 载入异常脚本后再次取回相同内容。
+The [GPUI editor test](../native-ui/tests/editor.py) leaves the whole draft selected, drags across three paragraphs, quotes them, and checks that the original text and the quote are both present. The [GPUI](../native-ui/tests/flow.py) and [GTK](../tests/test_window.py) window tests exit Bash with Ctrl+D, recover the draft through the system clipboard, and check that the text never reached the terminal. The GPUI test also recovers the same draft after F5 loads a script that throws an exception.
 
-## 连接中断和后台重启
+## Disconnections and daemon restarts
 
-[![隧道断开时安装版保留最后画面，工具栏可复制草稿或重连](images/native-disconnected.png)](images/native-disconnected.png)
+[![After the tunnel drops, the installed client keeps the last frame and offers Copy draft and Reconnect in the toolbar](images/native-disconnected.png)](images/native-disconnected.png)
 
 ```sh
 native-ui/tests/run.sh native-ui/tests/crash.py
-# 需要准备 OpenSSH 夹具，见远程控制说明
+# Set up the OpenSSH fixture first. See the remote control guide.
 native-ui/tests/run.sh native-ui/tests/remote.py
 ```
 
-[隔离的窗口实验](../native-ui/tests/crash.py)为这个测试自己的两个 Bash 启动专用后台，在 Reader 写入一个未发送的草稿，再强制结束后台。两个 Bash 都退出并由测试进程回收，Unix socket 文件仍在。测试在确认私有后台已经退出后，清理测试自己的路径，启动同地址的新后台和编号相同的新 Bash。旧窗口的 F5 重连被拒绝，F6 与键入都没有进入新会话，仍能点击 Copy draft 取回原文。在新连接的窗口输入运算，得到 56。
+The [isolated window test](../native-ui/tests/crash.py) starts a dedicated daemon for two Bash sessions, writes an unsent draft in Reader, and kills the daemon. Both shells exit and the test process reaps them. The Unix socket file remains. After confirming that the private daemon has exited, the test removes its own socket path, starts a new daemon at the same address, and gives a new Bash session the same ID. The old window's F5 reconnect request is rejected. Neither F6 nor typing reaches the new session, and **Copy draft** still retrieves the original text. An arithmetic expression entered in a newly connected window returns 56.
 
-若仅断开连接，GPUI 进入 Disconnected 状态，保留最后画面和本地草稿，暂停终端键入。恢复原路径后可按 F5 或点 Reconnect。服务实例和会话都匹配才会接回。已发出的输入可能已经生效，不自动重发。后台本身崩溃时，旧 PTY 无法恢复，需打开新的会话列表。
+When only the connection drops, GPUI enters **Disconnected**, keeps the last frame and local draft, and suspends terminal input. Restore the original connection path, then press F5 or click **Reconnect**. Both the service instance and the session must match. Input already sent may have taken effect, so the client never resends it automatically. If the daemon itself crashes, the old PTY is lost. Open a fresh session list.
 
-[远程控制实验](remote.md)通过临时 SSH 隧道从原窗口接回 Bash。另用安装版查看本次 Rust 测试日志，在[搜索窗口](images/native-find.png)用鼠标选中第二条匹配，复制内容与日志整行相同。断开后重新建立本机环回隧道，点击 Reconnect，恢复输入后使用断线前设置的变量计算得到 42。上图为该次测试断开时的实际画面。
+The [remote control test](remote.md) reconnected the original window to Bash over a temporary SSH tunnel. In another run, we opened the Rust test log in the installed client, clicked the second match in the [search window](images/native-find.png), and checked that the copied text matched the entire log line. We disconnected, re-established the loopback tunnel, clicked **Reconnect**, and evaluated an expression using a variable set before the interruption. The result was 42. The screenshot above shows the disconnected window from that run.

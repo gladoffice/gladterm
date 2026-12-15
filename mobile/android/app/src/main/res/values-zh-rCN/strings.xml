@@ -1,0 +1,71 @@
+<resources>
+    <string name="back">‹ 返回</string>
+    <string name="device_key">设备公钥</string>
+    <string name="add_host">添加主机</string>
+    <string name="verify_fingerprint">核对主机指纹</string>
+    <string name="connecting">正在连接</string>
+    <string name="disconnected">连接已断开</string>
+    <string name="sessions">会话</string>
+    <string name="refresh">刷新</string>
+    <string name="release">释放</string>
+    <string name="take_control">接管</string>
+    <string name="reconnect">重新连接</string>
+    <string name="connection_closed">连接已关闭。重新连接后请再次选择会话。</string>
+    <string name="storage_error">本机数据读写失败，请检查存储空间和设备密钥。</string>
+
+    <string name="ssh_hosts">SSH主机 · %1$d</string>
+    <string name="first_host">连接第一台主机</string>
+    <string name="first_authorize">1.将设备公钥授权给运行GladTerm的主机。</string>
+    <string name="first_verify">2.添加SSH地址，核对主机指纹。</string>
+    <string name="first_open">3.打开会话，按需接管终端。</string>
+    <string name="view_key">查看设备公钥</string>
+    <string name="ssh_port">SSH · 端口%1$d</string>
+    <string name="connect">连接</string>
+    <string name="remove">移除</string>
+    <string name="remove_host">移除主机？</string>
+    <string name="remove_details">将从手机删除%1$s和指纹。要撤销访问，还需在主机上删除设备授权行。</string>
+    <string name="confirm_removal">确认移除</string>
+    <string name="cancel">取消</string>
+
+    <string name="choose_access">选择主机授予这台手机的权限</string>
+    <string name="read_only">只读</string>
+    <string name="allow_control">可控制</string>
+    <string name="control_warning">允许向已接管的终端输入命令。仅在你信任的设备上授予此权限。</string>
+    <string name="read_only_details">可查看所有会话和当前屏幕，无法发送输入。</string>
+    <string name="authorization_steps">将下方完整的一行添加到主机登录用户的~/.ssh/authorized_keys。切换权限时，替换原来的授权行。</string>
+    <string name="copy_authorization">复制授权行</string>
+    <string name="copied">已复制。请在主机上完成授权后再连接。</string>
+
+    <string name="host_fingerprint">Ed25519主机指纹</string>
+    <string name="fingerprint_steps">请在可信的主机终端运行下方命令。仅当SHA256指纹完全一致时才确认。</string>
+    <string name="confirm_connect">确认并连接</string>
+    <string name="edit_address">修改地址</string>
+    <string name="address_steps">使用主机的IP地址或域名。请先在主机上添加设备公钥。</string>
+    <string name="host_address">主机地址</string>
+    <string name="username">用户名</string>
+    <string name="port">端口</string>
+    <string name="host_saved">已保存此主机。请返回主机列表连接。</string>
+    <string name="check_fingerprint">检查指纹</string>
+
+    <plurals name="session_count">
+        <item quantity="other">%1$d个会话</item>
+    </plurals>
+    <string name="control_allowed">允许接管</string>
+    <string name="read_only_access">只读授权</string>
+    <string name="no_sessions">主机上还没有会话。启动一个GladTerm终端后点刷新。</string>
+    <string name="ended">已结束</string>
+    <string name="in_use">使用中</string>
+    <string name="idle">空闲</string>
+    <string name="in_control">控制中</string>
+    <plurals name="scrollback">
+        <item quantity="other">正在查看历史 · %1$d行</item>
+    </plurals>
+    <string name="to_bottom">回到底部</string>
+    <string name="last_screen">会话已结束，显示最后一屏。</string>
+    <string name="selection_hint">长按选择并复制。拖动查看屏幕其余部分。</string>
+    <string name="single_line">单行输入</string>
+    <string name="send">发送</string>
+    <string name="invalid_input">请使用不含控制字符的单行文字，最多4095字节。</string>
+    <string name="draft_hint">先发送或清空草稿，再按Enter。</string>
+    <string name="send_hint">发送只输入文本。核对终端后，按Enter回车。</string>
+</resources>

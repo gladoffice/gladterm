@@ -1,41 +1,146 @@
 //! Search a single snapshot. Typing, selecting and copying never move the PTY.
 use super::{Panel, Tabs, wire::Transcript};
-use crate::reader::Draft;
+use crate::{
+    i18n::{msg, tr},
+    reader::Draft,
+};
 use gpui::{
-    App, ClipboardItem, Context, Div, Entity, FontWeight, HighlightStyle, KeyDownEvent, Modifiers,
+    ClipboardItem, Context, Div, Entity, FontWeight, HighlightStyle, KeyDownEvent, Modifiers,
     MouseButton, ScrollStrategy, StyledText, Subscription, Task, UniformListScrollHandle, Window,
     div, prelude::*, px, rgb, uniform_list,
 };
-use std::ops::Range;
+use std::{ops::Range, sync::Arc, time::Duration};
+
+#[derive(Default, Clone, Copy)]
+struct Options {
+    ignore_case: bool,
+    regex: bool,
+}
+
+#[derive(Clone, Copy)]
+enum Toggle {
+    Case,
+    Regex,
+}
+
+enum Notice {
+    Shortcuts,
+    Status(&'static str),
+    Error(String),
+}
+
+// Keep byte ranges in the original line. A case fold can change the byte
+// length of a character, and regex matches need not be as long as the query.
+type Hit = (usize, Range<usize>);
+
+fn matches(snapshot: &Transcript, find: impl Fn(&str) -> Option<Range<usize>>) -> Vec<Hit> {
+    snapshot
+        .lines
+        .iter()
+        .enumerate()
+        .rev()
+        .filter(|(_, (_, line))| !line.is_empty())
+        .filter_map(|(i, (_, line))| find(line).map(|range| (i, range)))
+        .collect()
+}
+
+fn pattern_hits(
+    snapshot: &Transcript,
+    query: &str,
+    options: Options,
+) -> Result<Vec<Hit>, regex::Error> {
+    let escaped;
+    let pattern = if options.regex {
+        query
+    } else {
+        escaped = regex::escape(query);
+        &escaped
+    };
+    let regex = regex::RegexBuilder::new(pattern)
+        .case_insensitive(options.ignore_case)
+        .build()?;
+    Ok(matches(snapshot, |line| {
+        regex.find(line).map(|m| m.range())
+    }))
+}
 
 pub(super) struct Find {
     input: Entity<Draft>,
     _subscription: Subscription,
     _load: Task<()>,
-    snapshot: Option<Transcript>,
+    snapshot: Option<Arc<Transcript>>,
+    options: Options,
+    search: Option<Task<()>>,
     query: String,
-    hits: Vec<(usize, usize)>,
+    hits: Vec<Hit>,
     selected: usize,
     scroll: UniformListScrollHandle,
-    message: String,
+    notice: Notice,
 }
 
 impl Find {
-    fn filter(&mut self, cx: &App) {
+    fn toggle(&mut self, toggle: Toggle, cx: &mut Context<Tabs>) {
+        if self.input.read(cx).composing() {
+            return;
+        }
+        match toggle {
+            Toggle::Case => self.options.ignore_case ^= true,
+            Toggle::Regex => self.options.regex ^= true,
+        }
+        self.filter(cx);
+        cx.notify();
+    }
+
+    fn filter(&mut self, cx: &mut Context<Tabs>) {
+        // Dropping the previous GPUI task cancels delivery of stale hits.
+        self.search = None;
         self.query = self.input.read(cx).text().to_owned();
         self.selected = 0;
         self.hits.clear();
         let Some(snapshot) = &self.snapshot else {
             return;
         };
-        self.message.clear();
-        for (i, (_, line)) in snapshot.lines.iter().enumerate().rev() {
-            if !line.is_empty()
-                && let Some(byte) = line.find(&self.query)
-            {
-                self.hits.push((i, byte));
-            }
+        let options = self.options;
+        if self.query.is_empty() || !(options.regex || options.ignore_case) {
+            let query = self.query.as_str();
+            return self.show_hits(matches(snapshot, |line| {
+                line.find(query).map(|at| at..at + query.len())
+            }));
         }
+        self.notice = Notice::Status(tr("Searching…"));
+        let query = self.query.clone();
+        let snapshot = snapshot.clone();
+        let job = cx.background_spawn(async move {
+            async_io::Timer::after(Duration::from_millis(40)).await;
+            pattern_hits(&snapshot, &query, options)
+        });
+        self.search = Some(cx.spawn(async move |this, cx| {
+            let result = job.await;
+            let _ = this.update(cx, |tabs, cx| {
+                if let Some(Panel::Find(f)) = &mut tabs.panel {
+                    match result {
+                        Ok(hits) => f.show_hits(hits),
+                        Err(regex::Error::Syntax(error)) => {
+                            let reason = error.lines().last().unwrap_or("Invalid pattern");
+                            f.notice = Notice::Error(msg(
+                                "Regex {}. Edit the pattern or press Alt+R for text.",
+                                &[&tr(reason)],
+                            ));
+                        }
+                        Err(_) => {
+                            f.notice =
+                                Notice::Error(tr("Query too complex. Try a shorter search.").into())
+                        }
+                    }
+                    cx.notify();
+                }
+            });
+        }));
+    }
+
+    fn show_hits(&mut self, hits: Vec<Hit>) {
+        self.notice = Notice::Shortcuts;
+        self.hits = hits;
         if !self.hits.is_empty() {
             self.scroll.scroll_to_item(0, ScrollStrategy::Top);
         }
@@ -45,7 +150,7 @@ impl Find {
         if let Some(&(i, _)) = self.hits.get(self.selected) {
             let text = &self.snapshot.as_ref().unwrap().lines[i].1;
             cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
-            self.message = "Copied full line".into();
+            self.notice = Notice::Status(tr("Copied full line"));
             cx.notify();
         }
     }
@@ -53,12 +158,13 @@ impl Find {
     fn render_rows(&self, range: Range<usize>, cx: &Context<Tabs>) -> Vec<gpui::Stateful<Div>> {
         range
             .map(|index| {
-                let (i, at) = self.hits[index];
+                let (i, ref span) = self.hits[index];
+                let at = span.start;
                 let line = &self.snapshot.as_ref().unwrap().lines[i].1;
                 // Keep the first match visible even on a very long wrapped line.
                 let start = line.ceil_char_boundary(at.saturating_sub(24));
                 let end = line.floor_char_boundary(line.len().min(at + 240));
-                let len = self.query.len().min(end - at);
+                let len = span.end.min(end) - at;
                 let text = StyledText::new(line[start..end].to_owned()).with_highlights(
                     (len > 0).then_some((
                         at - start..at - start + len,
@@ -94,7 +200,7 @@ impl Find {
                     .on_click(cx.listener(move |tabs, _, _, cx| {
                         if let Some(Panel::Find(f)) = &mut tabs.panel {
                             f.selected = index;
-                            f.message.clear();
+                            f.notice = Notice::Shortcuts;
                             cx.notify();
                         }
                     }))
@@ -103,12 +209,23 @@ impl Find {
     }
 
     pub(super) fn render(&self, card: Div, watching: bool, cx: &Context<Tabs>) -> Div {
-        let count = if self.snapshot.is_none() {
+        let count = if self.hits.is_empty() && !matches!(self.notice, Notice::Shortcuts) {
             String::new()
         } else if self.hits.is_empty() {
-            "No matches".to_owned()
+            tr("No matches").to_owned()
         } else {
-            format!("{} / {} lines", self.selected + 1, self.hits.len())
+            msg("{} / {} lines", &[&(self.selected + 1), &self.hits.len()])
+        };
+        let footer = div().text_color(rgb(0xa6c2dd)).text_size(px(13.));
+        let footer = match &self.notice {
+            Notice::Error(error) => footer.rounded_md().px_2().py_1()
+                .bg(rgb(0x482d34)).text_color(rgb(0xffb7a3)).child(error.clone()),
+            Notice::Status(text) => footer.child(*text),
+            Notice::Shortcuts => footer.child(tr(if watching {
+                "Read only   ·   ↑ ↓   Select     Ctrl Shift C   Copy     F5   Refresh     Esc   Back"
+            } else {
+                "↑ ↓   Select     Enter   Jump     Ctrl Shift C   Copy     F5   Refresh     Esc   Back"
+            })),
         };
         let action = |id: &'static str| {
             div()
@@ -120,23 +237,89 @@ impl Find {
                 .text_color(rgb(0xd0e6ff))
                 .cursor_pointer()
                 .hover(|s| s.bg(rgb(0x375979)))
-                .child(id)
+                .child(tr(id))
                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
         };
-        card.max_w(px(840.)).h_full()
-            .child(div().flex().gap_3().items_center()
-                .child(div().flex_1().text_size(px(20.)).font_weight(FontWeight::SEMIBOLD).child("Find in terminal"))
-                .child(div().text_size(px(13.)).text_color(rgb(crate::SKY)).child(count))
-                .child(action("Copy line").on_click(cx.listener(|tabs,_,_,cx|if let Some(Panel::Find(f))=&mut tabs.panel{ f.copy(cx) }))))
+        let toggle =
+            |label: &'static str, binding: &'static str, setting: Toggle, enabled: bool| {
+                div()
+                    .id(label)
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .px_2()
+                    .py_1()
+                    .rounded_md()
+                    .cursor_pointer()
+                    .text_size(px(13.))
+                    .when(enabled, |s| s.bg(rgb(0x214865)).text_color(rgb(0xc8eeff)))
+                    .when(!enabled, |s| s.bg(rgb(0x1d2b3d)).text_color(rgb(0x94a9c1)))
+                    .hover(|s| s.bg(rgb(0x30516f)))
+                    .child(if enabled { "✓" } else { "○" })
+                    .child(tr(label))
+                    .child(div().text_size(px(11.)).opacity(0.8).child(binding))
+                    .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                    .on_click(cx.listener(move |tabs, _, _, cx| {
+                        if let Some(Panel::Find(f)) = &mut tabs.panel {
+                            f.toggle(setting, cx);
+                        }
+                    }))
+            };
+        card.max_w(px(840.))
+            .h_full()
+            .child(
+                div()
+                    .flex()
+                    .gap_3()
+                    .items_center()
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_size(px(20.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(tr("Find in terminal")),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(13.))
+                            .text_color(rgb(crate::SKY))
+                            .child(count),
+                    )
+                    .child(action("Copy line").on_click(cx.listener(|tabs, _, _, cx| {
+                        if let Some(Panel::Find(f)) = &mut tabs.panel {
+                            f.copy(cx)
+                        }
+                    }))),
+            )
             .child(self.input.clone())
-            .child(uniform_list("results",self.hits.len(),cx.processor(|tabs,range,_,cx|{
-                let Some(Panel::Find(f))=&tabs.panel else { return vec![] };
-                f.render_rows(range,cx)
-            })).track_scroll(&self.scroll).flex_1())
-            .child(div().text_color(rgb(0xa6c2dd)).text_size(px(13.)).child(if self.message.is_empty() {
-                if watching { "Read only   ·   ↑ ↓   Select     Ctrl Shift C   Copy     F5   Refresh     Esc   Back" }
-                else { "↑ ↓   Select     Enter   Jump     Ctrl Shift C   Copy     F5   Refresh     Esc   Back" }.to_owned()
-            } else {self.message.clone()}))
+            .child(
+                div()
+                    .flex()
+                    .gap_2()
+                    .items_center()
+                    .child(toggle(
+                        "Match case",
+                        "Alt+C",
+                        Toggle::Case,
+                        !self.options.ignore_case,
+                    ))
+                    .child(toggle("Regex", "Alt+R", Toggle::Regex, self.options.regex)),
+            )
+            .child(
+                uniform_list(
+                    "results",
+                    self.hits.len(),
+                    cx.processor(|tabs, range, _, cx| {
+                        let Some(Panel::Find(f)) = &tabs.panel else {
+                            return vec![];
+                        };
+                        f.render_rows(range, cx)
+                    }),
+                )
+                .track_scroll(&self.scroll)
+                .flex_1(),
+            )
+            .child(footer)
     }
 }
 
@@ -146,20 +329,21 @@ impl Tabs {
         let path = page.route.path().to_owned();
         let instance = page.view.instance.clone();
         let id = page.view.id;
-        let input = if let Some(Panel::Find(f)) = &self.panel {
-            f.input.clone()
+        let (input, options) = if let Some(Panel::Find(f)) = &self.panel {
+            (f.input.clone(), f.options)
         } else {
-            cx.new(|cx| {
+            let input = cx.new(|cx| {
                 let mut draft = Draft::new(cx);
                 draft.composer = Some(gladterm_plugin::Composer {
-                    label: "Find".into(),
-                    placeholder: "Search recent output · case sensitive".into(),
+                    label: tr("Find").into(),
+                    placeholder: tr("Search recent output").into(),
                     rows: 1,
                     monospace: false,
                     side: false,
                 });
                 draft
-            })
+            });
+            (input, Options::default())
         };
         let subscription = cx.observe(&input, |tabs, input, cx| {
             if let Some(Panel::Find(f)) = &mut tabs.panel
@@ -176,10 +360,13 @@ impl Tabs {
                 if let Some(Panel::Find(f)) = &mut tabs.panel {
                     match result {
                         Ok(snapshot) => {
-                            f.snapshot = Some(snapshot);
+                            f.snapshot = Some(Arc::new(snapshot));
                             f.filter(cx);
                         }
-                        Err(e) => f.message = format!("{e}  ·  F5 to retry or Esc to go back."),
+                        Err(e) => {
+                            f.notice =
+                                Notice::Error(msg("{}  ·  F5 to retry or Esc to go back.", &[&e]))
+                        }
                     }
                     cx.notify();
                 }
@@ -192,11 +379,13 @@ impl Tabs {
                 _subscription: subscription,
                 _load: load,
                 snapshot: None,
+                options,
+                search: None,
                 query: String::new(),
                 hits: vec![],
                 selected: 0,
                 scroll: Default::default(),
-                message: "Reading terminal history…".into(),
+                notice: Notice::Status(tr("Reading terminal history…")),
             })),
             window,
             cx,
@@ -213,10 +402,27 @@ impl Tabs {
         let Some(Panel::Find(f)) = &mut self.panel else {
             return;
         };
-        if !window.is_window_active() || f.input.read(cx).composing() {
+        if !window.is_window_active()
+            || f.input.read(cx).composing()
+            || event.prefer_character_input
+        {
             return;
         }
         let k = &event.keystroke;
+        if k.modifiers == Modifiers::alt() && matches!(k.key.as_str(), "c" | "r") {
+            if !event.is_held {
+                f.toggle(
+                    if k.key == "c" {
+                        Toggle::Case
+                    } else {
+                        Toggle::Regex
+                    },
+                    cx,
+                );
+            }
+            cx.stop_propagation();
+            return;
+        }
         if k.modifiers == (Modifiers::secondary_key(cx) | Modifiers::shift()) && k.key == "c" {
             f.copy(cx);
             cx.stop_propagation();
@@ -236,7 +442,7 @@ impl Tabs {
                     (f.selected + 1) % n
                 };
                 f.scroll.scroll_to_item(f.selected, ScrollStrategy::Center);
-                f.message.clear();
+                f.notice = Notice::Shortcuts;
                 cx.notify();
             }
             "enter" => {
@@ -254,7 +460,7 @@ impl Tabs {
                 let rx = match result {
                     Ok(rx) => rx,
                     Err(error) => {
-                        f.message = error;
+                        f.notice = Notice::Error(tr(&error).to_owned());
                         cx.notify();
                         return;
                     }
@@ -279,5 +485,47 @@ impl Tabs {
             _ => return,
         }
         cx.stop_propagation();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn case_insensitive_text_keeps_literal_punctuation_and_original_utf8_spans() {
+        let snapshot = Transcript {
+            seq: 1,
+            offset: 0,
+            lines: vec![(1, "中文K.42".into()), (0, "Ka".into())],
+        };
+        let options = Options {
+            ignore_case: true,
+            regex: false,
+        };
+        let hits = pattern_hits(&snapshot, "k.", options).unwrap();
+        assert_eq!(hits, [(0, 6..10)]);
+    }
+
+    #[test]
+    fn regex_returns_first_span_per_nonempty_line_newest_first() {
+        let snapshot = Transcript {
+            seq: 1,
+            offset: 0,
+            lines: vec![
+                (2, "日志1和2".into()),
+                (1, String::new()),
+                (0, "中文123".into()),
+            ],
+        };
+        let options = Options {
+            regex: true,
+            ignore_case: false,
+        };
+        let hits = pattern_hits(&snapshot, r"\d+", options).unwrap();
+        assert_eq!(hits, [(2, 6..9), (0, 6..7)]);
+        let ends = pattern_hits(&snapshot, "$", options).unwrap();
+        assert_eq!(ends, [(2, 9..9), (0, 11..11)]);
+        assert!(pattern_hits(&snapshot, "[", options).is_err());
     }
 }

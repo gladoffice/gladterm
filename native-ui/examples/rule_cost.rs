@@ -1,4 +1,6 @@
 //! Measure the actual worker and the rule pass separately, without a window.
+#[path = "../src/i18n.rs"]
+pub mod i18n;
 #[path = "../src/platform/mod.rs"]
 pub mod platform;
 #[path = "../../shared/plugin_paths.rs"]

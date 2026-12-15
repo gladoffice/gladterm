@@ -1,5 +1,6 @@
 //! Local to one tab. No terminal input, clipboard monitoring or plugin callbacks.
 use super::{Buffer, Draft};
+use crate::i18n::tr;
 use crate::worker::SlashCommand;
 use gpui::{
     Context, Div, KeyDownEvent, MouseButton, ScrollDelta, ScrollEvent, Window, div, prelude::*, px,
@@ -221,7 +222,7 @@ impl Draft {
             .line_height(px(24.))
             .on_scroll(cx.listener(Self::scroll_choices));
         if self.searching() {
-            let button = |name| {
+            let button = |name: &'static str| {
                 div()
                     .id(name)
                     .cursor_pointer()
@@ -230,7 +231,7 @@ impl Draft {
                     .text_color(rgb(0xc2d6ee))
                     .hover(|s| s.bg(rgb(0x28394d)))
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                    .child(name)
+                    .child(tr(name))
             };
             panel = panel.child(
                 div()
@@ -242,7 +243,7 @@ impl Draft {
                             .flex_1()
                             .truncate()
                             .text_color(rgb(crate::SKY))
-                            .child("Draft history   ·   This tab"),
+                            .child(tr("Draft history   ·   This tab")),
                     )
                     .when(!menu.history.is_empty(), |s| {
                         s.child(button("Clear all").on_click(cx.listener(|this, _, _, cx| {
@@ -265,7 +266,7 @@ impl Draft {
                 } else {
                     "No match. Try a shorter search."
                 };
-                panel = panel.child(div().px_2().text_color(rgb(0x96aabe)).child(tip));
+                panel = panel.child(div().px_2().text_color(rgb(0x96aabe)).child(tr(tip)));
             }
         }
         let first = (menu.active + 1).saturating_sub(rows);
@@ -276,10 +277,10 @@ impl Draft {
                     format!("/{}", cmd.name),
                     preview(&cmd.text).replace("${selection}", "…"),
                 ),
-                Choice::Recall(text) => ("History".to_owned(), preview(text)),
+                Choice::Recall(text) => (tr("History").to_owned(), preview(text)),
             };
             let choice = item.clone();
-            let hint = if self.searching() { "Enter" } else { "Tab" };
+            let hint = if self.searching() { tr("Enter") } else { "Tab" };
             let hint = if count > 1 {
                 format!("↑ ↓   {} / {count}    {hint}", i + 1)
             } else {

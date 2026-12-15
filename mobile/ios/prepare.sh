@@ -1,6 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"
+python3 ../../scripts/localize.py --platform ios --changed
 out="$PWD/Build"
 mkdir -p "$out"/{Bindings,iphoneos,iphonesimulator}
 cd ../core

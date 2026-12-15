@@ -1,41 +1,49 @@
-# 原生 GUI 选型与可重复实验
+# Choosing a native GUI for GladTerm with reproducible experiments
 
-本目录是独立的窗口与字体实验。输入是合成的 24×80 ASCII 表格，包含真实可点击链接控件，未接 PTY。主程序的会话、输入安全与实际应用交互应另看主实验。
+These standalone experiments test windows and fonts using a synthetic 24×80 ASCII table with working controls for links. They run without a PTY. The main experiments cover session management, input safety, and interaction with real applications.
 
-## 推荐
+## Recommendation
 
-把终端网格、语义文档、输入草稿定义成三种宿主数据。优先为原生 Rust 客户端试用 GPUI，自绘网格加原生组件，自由文档以块为单位虚拟化。不要把 GPUI 的实体、视图生命周期、字体对象或 Rust trait 当作外部插件接口。Linux 先保留 GTK 方案作为输入法、无硬件加速环境与正确性对照。这个推荐取决于物理设备的帧时间、图形内存、中文输入和无障碍验证。
+Keep three kinds of data in the host application. The terminal grid describes the screen, a semantic document describes structured content, and a draft holds local input. Try GPUI first for the native Rust client. Draw the grid directly, use native components for controls, and virtualize free-form documents by block. Keep GPUI entities, view lifecycles, font objects, and Rust traits out of the public plugin API.
 
-### 一段文字为什么要两条绘制路径
+Keep GTK as a Linux baseline for input methods, software rendering, and correctness. The final choice depends on frame times, graphics memory use, Chinese input, and accessibility on physical hardware.
 
-1. **实时网格**。PTY 所见的几何由列、行、像素大小和终端模式确定。每个 run 有显式起始列，连续单宽字符按相同属性批量绘制。遇到宽字符、变宽替代字体、组合簇或连字可能跨越边界时，保留终端的列跨度，必要时切开 run 或裁剪。每个后续 run 都以起始列定位，防止前面的误差累积。命中测试使用终端单元跨度，点到宽字第二格时归到起始格。不能根据字号、字符个数、UTF-16 长度或自然排版像素反算终端列。选择与光标也必须走同一几何。对于合字、RTL、图形协议没有统一的无损重排承诺。
-2. **语义文档**。插件提交带来源区间、可访问名称和动作标识的块描述。宿主做文本塑形、断行、按钮排版和 hit test。按钮有独立的事件目标，复制原文不包含按钮文字。当一个投影跨多行、隐藏或重排时，位置映射可能是多对多，甚至没有逆映射。缺少明确对应关系的点击只能触发文档动作，无法当作 TUI 鼠标字节写回。滚动时保留块身份和块内偏移。切换字体、DPI 或宽度后重新测量高度，淘汰已滚出真实历史或失效的块及动作。GPUI 的 [ListState](https://docs.rs/crate/gpui/0.3.0/source/src/elements/list.rs) 有 splice、overdraw、动态高度与锚点测试，可作变高列表的实现候选。本实验没验证十万块虚拟化。
-3. **输入**。草稿属于客户端。输入法的预编辑文字在本地显示，确认后才进入草稿或终端直通路径。输入法处理的 Enter、Esc、方向键不可再走全局快捷键。所有权转移、切换视图、断开和插件卸载时应取消预编辑或等待用户确认，不将旧候选写入新的前台程序。GPUI 的 [EntityInputHandler](https://docs.rs/crate/gpui/0.3.0/source/src/input.rs) 范围以 UTF-16 计，而 [TextRun](https://docs.rs/crate/gpui/0.3.0/source/src/text_system.rs) 以 UTF-8 字节计。两者需要明确转换，和终端列分开。这里的 [XIM 输入实验](src/ime.rs) 只处理整段预编辑和追加提交，未实现带选择与局部替换的编辑器。
+### Why the same text needs two rendering paths
 
-源码中 [GPUI 的 apply_force_width_to_layout](https://docs.rs/crate/gpui/0.3.0/source/src/text_system/line_layout.rs#958) 以塑形后的 glyph 位置和半格阈值判断是否递增。函数不知道 VT 的宽格占位。仅调用一次带 force_width 的整行塑形会让随后文字位置错误。[Zed terminal_element.rs](https://github.com/zed-industries/zed/blob/main/crates/terminal_view/src/terminal_element.rs) 的元素跳过宽格占位，按列连续性、样式与行分批，并为块元素绘制矩形。它还有独立的 IME 预编辑绘制和光标定位。这些都值得参考。[terminal_view 的依赖及许可](https://github.com/zed-industries/zed/blob/main/crates/terminal_view/Cargo.toml) 包含工作区、编辑器、项目、主题和设置，声明 GPL-3.0-or-later。建议重新实现很小的绘制边界，不提取该 crate。
+1. **Live grid.** Columns, rows, pixel dimensions, and terminal modes determine the geometry the PTY sees. Give each run an explicit starting column and batch adjacent single-cell characters with the same attributes. Preserve terminal cell spans when wide characters, variable-width fallback fonts, combining sequences, or ligatures could cross a boundary. Split or clip runs as needed. Position each new run at its starting column so errors cannot accumulate. Use the same cell geometry for hit testing, selection, and the cursor. A click on the second cell of a wide character belongs to its first cell. Font size, character count, UTF-16 length, and natural layout width cannot reliably tell you the terminal column. No single reflow strategy preserves all ligatures, right-to-left text, and graphics protocols.
+2. **Semantic document.** Plugins describe blocks with source ranges, accessible names, and action IDs. The host shapes text, breaks lines, lays out buttons, and handles hit testing. Each button has its own event target. Copying the source text excludes button labels. When a view spans lines, hides content, or reorders it, positions may have a many-to-many mapping or no inverse mapping at all. A click without an unambiguous source position can trigger only a document action. The host cannot turn it into TUI mouse input. Anchor scrolling to a block ID and an offset within it. Remeasure heights when the font, DPI, or width changes. Discard blocks and actions when they become invalid or their source scrolls out of terminal history. GPUI’s [ListState](https://docs.rs/crate/gpui/0.3.0/source/src/elements/list.rs) supports splicing, overdraw, and dynamic heights, with tests for scroll anchoring. It looks promising for variable-height lists. This experiment did not test virtualization at 100,000 blocks.
+3. **Input.** The client owns the draft. Display preedit text locally while the input method editor (IME) composes it. Only committed text enters the draft or passes through to the terminal. When the IME consumes Enter, Esc, or an arrow key, skip global shortcuts for that key. On a transfer of control, view change, disconnect, or plugin unload, cancel composition or wait for the user to confirm. An old candidate must never reach the new foreground program. GPUI’s [EntityInputHandler](https://docs.rs/crate/gpui/0.3.0/source/src/input.rs) uses UTF-16 code units for ranges. [TextRun](https://docs.rs/crate/gpui/0.3.0/source/src/text_system.rs) uses UTF-8 bytes. Convert explicitly between the two and keep both separate from terminal columns. The [XIM probe](src/ime.rs) replaces the entire preedit string and appends committed text. It lacks selection and partial replacement.
 
-## 路线比较
+GPUI’s [apply_force_width_to_layout](https://docs.rs/crate/gpui/0.3.0/source/src/text_system/line_layout.rs#958) decides when to advance using shaped glyph positions and a half-cell threshold. It has no knowledge of the placeholder cell that follows a wide glyph in a VT grid. Shaping a whole line once with `force_width` can therefore misplace everything that follows.
 
-| 路线 | 已核实的实现 | 决策与改变决策的条件 |
+[Zed’s terminal_element.rs](https://github.com/zed-industries/zed/blob/main/crates/terminal_view/src/terminal_element.rs) skips wide-cell placeholders, batches contiguous columns by style and row, and draws rectangles for block elements. It also draws IME preedit text and positions the cursor separately. These techniques are worth adopting. The [terminal_view manifest](https://github.com/zed-industries/zed/blob/main/crates/terminal_view/Cargo.toml) lists dependencies on the workspace, editor, project, theme, and settings crates and declares GPL-3.0-or-later. Implement the small rendering layer independently and leave the full crate in Zed.
+
+## Comparing the options
+
+| Option | Verified implementation | Decision and reasons to reconsider |
 | --- | --- | --- |
-| GPUI 0.3.0 | [gpui_platform](https://docs.rs/crate/gpui_platform/0.3.0/source/src/gpui_platform.rs) 选择平台，Linux 可独立开 X11 或 Wayland。[Linux 图形上下文](https://docs.rs/crate/gpui_renderer_wgpu/0.3.0/source/src/wgpu_context.rs) 走 wgpu，支持 Vulkan 和 GL，[文本系统](https://docs.rs/crate/gpui_renderer_wgpu/0.3.0/source/src/cosmic_text_system.rs) 管理字体、回退及塑形。支持自定义 Element 和 canvas。 | 有能力承载网格和组件。若真实设备长时间输入法失效、渲染驱动无法恢复，或低端设备达不到资源目标，改用平台工具包或独立渲染器。 |
-| GPUI Kit、Component、Shell 0.13.0 | [Kit](https://docs.rs/crate/gpui-kit/0.13.0/source/Cargo.toml)、[Component](https://docs.rs/crate/gpui-component/0.13.0/source/Cargo.toml)、[Shell](https://docs.rs/crate/gpui-shell/0.13.0/source/Cargo.toml) 默认锁的是另一包 gpui-pre 0.3.16，Apache-2.0。Shell 默认包含 QuickJS、组件及 webview。 | 同名 Rust 类型不可直接混用。若将来能统一依赖，实现稳定的中文多行、选区和无障碍，可引入输入组件。当前不为终端强制引入整套脚本 UI。 |
-| GTK 3 + Pango | 已实测 GtkBox、GtkLabel、GtkButton、frame clock、Pango。支持 [GtkIMContext](https://docs.gtk.org/gtk3/class.IMContext.html)，[VTE](https://gnome.pages.gitlab.gnome.org/vte/gtk3/class.Terminal.html) 还有 PTY、搜索、选择和超链接 API。 | Linux 成熟对照。把 VT 状态交给 VTE widget 会让无窗口 daemon 与多个客户端共享同一份解释结果更难。若只做单机 Linux、重视系统控件与 IME，可优先 GTK。跨平台交付还要测打包、DPI 与各系统原生交互。[GTK 许可](https://github.com/GNOME/gtk/blob/gtk-3-24/COPYING) 为 LGPL 家族，分发需另审。 |
-| iced_widget 0.14.2 | MIT。[text_editor](https://docs.rs/crate/iced_widget/0.14.2/source/src/text_editor.rs) 有预编辑、光标矩形、输入法提交与编辑动作。 | 若 GPUI 版本漂移或文本输入维护成本过高，值得作为第二个 Rust 客户端对照。仍需自绘网格和验证平台输入桥。未实测。 |
-| Blitz DOM 0.3.0-beta.6 | MIT 或 Apache-2.0。[依赖](https://docs.rs/crate/blitz-dom/0.3.0-beta.6/source/Cargo.toml) 有 Stylo、Taffy、Parley、可选 AccessKit 和自定义 widget。[IME 路径](https://docs.rs/crate/blitz-dom/0.3.0-beta.6/source/src/events/ime.rs) 跟随焦点节点。 | 复杂 CSS 桌面文档或 DOM 小部件需求明确时可测独立文档面板。要新承担样式、资源加载策略和焦点桥接成本。未实测。 |
-| crates.io 的 hui 0.1.0-alpha.6 | [输入状态](https://docs.rs/crate/hui/0.1.0-alpha.6/source/src/input.rs) 中 text input 仍有 TODO。[清单](https://docs.rs/crate/hui/0.1.0-alpha.6/source/Cargo.toml) 为 GPL-3.0-or-later。 | 不引入。有多个叫 hui 的项目，这里只检查 griffi-gh/hui。 |
+| GPUI 0.3.0 | [gpui_platform](https://docs.rs/crate/gpui_platform/0.3.0/source/src/gpui_platform.rs) selects the platform. Linux builds can enable X11 and Wayland independently. The [Linux graphics context](https://docs.rs/crate/gpui_renderer_wgpu/0.3.0/source/src/wgpu_context.rs) uses wgpu with Vulkan and GL support. The [text system](https://docs.rs/crate/gpui_renderer_wgpu/0.3.0/source/src/cosmic_text_system.rs) handles fonts, fallback, and shaping. GPUI supports custom `Element` implementations and `canvas`. | Suitable for both the grid and controls. Consider a platform toolkit or a separate renderer if extended testing on real devices reveals IME failures, unrecoverable driver errors, or excessive resource use on low-end hardware. |
+| GPUI Kit, Component, and Shell 0.13.0 | [Kit](https://docs.rs/crate/gpui-kit/0.13.0/source/Cargo.toml), [Component](https://docs.rs/crate/gpui-component/0.13.0/source/Cargo.toml), and [Shell](https://docs.rs/crate/gpui-shell/0.13.0/source/Cargo.toml) default to a separate package, gpui-pre 0.3.16, under Apache-2.0. Shell includes QuickJS, components, and a webview by default. | Rust types from the two packages are incompatible even when their names match. Consider the input component once the dependencies align and multiline Chinese input, selection, and accessibility work reliably. Keep the full scripted UI stack optional for the terminal. |
+| GTK 3 + Pango | Tested GtkBox, GtkLabel, GtkButton, the frame clock, and Pango. GTK supports [GtkIMContext](https://docs.gtk.org/gtk3/class.IMContext.html). [VTE](https://gnome.pages.gitlab.gnome.org/vte/gtk3/class.Terminal.html) also offers PTY, search, selection, and hyperlink APIs. | A mature Linux baseline. Giving the VTE widget ownership of VT state complicates sharing a single interpretation of the stream across a headless daemon and multiple clients. GTK could lead for a local Linux app that prioritizes system controls and IME support. Cross-platform delivery still needs packaging, DPI, and native interaction tests on each OS. Review the [GTK license](https://github.com/GNOME/gtk/blob/gtk-3-24/COPYING), part of the LGPL family, before distribution. |
+| iced_widget 0.14.2 | MIT. [text_editor](https://docs.rs/crate/iced_widget/0.14.2/source/src/text_editor.rs) handles preedit, cursor rectangles, IME commits, and editing actions. | A second Rust option if GPUI version changes or text input become costly to maintain. It still needs a custom grid and tests for platform input integration. Untested. |
+| Blitz DOM 0.3.0-beta.6 | MIT or Apache-2.0. The [manifest](https://docs.rs/crate/blitz-dom/0.3.0-beta.6/source/Cargo.toml) lists Stylo, Taffy, Parley, optional AccessKit, and custom widgets. [IME events](https://docs.rs/crate/blitz-dom/0.3.0-beta.6/source/src/events/ime.rs) follow the focused node. | Try a separate document panel if desktop documents need complex CSS or DOM widgets. This adds work for styling, resource loading policies, and focus management across views. Untested. |
+| hui 0.1.0-alpha.6 on crates.io | The [input state](https://docs.rs/crate/hui/0.1.0-alpha.6/source/src/input.rs) still has a TODO for text input. The [manifest](https://docs.rs/crate/hui/0.1.0-alpha.6/source/Cargo.toml) declares GPL-3.0-or-later. | Skip this option. Several projects share the name hui. This review covers only griffi-gh/hui. |
 
-Shell 里值得复用的是设计。[SpecArena](https://docs.rs/crate/gpui-shell/0.13.0/source/src/spec.rs) 录制描述并冻结快照，重绘复用成功结果。[Policy](https://docs.rs/crate/gpui-shell/0.13.0/source/src/policy.rs) 随调用和异步续体传播。直接嵌入需谨慎，[QuickJS 看门狗](https://docs.rs/crate/gpui-shell/0.13.0/source/src/engine/quickjs/sandbox.rs#774) 给渲染与布局 2 秒，给事件 5 秒，给模块加载 10 秒。即使中断正常工作，恶意或意外的慢脚本仍可能占住很多帧。建议插件在独立执行环境中生成快照，宿主只渲染最后有效且与当前来源匹配的结果。任意可执行 Rust widget、直接系统剪贴板写入或自动发送输入，需要比提交文本块更高的信任级别。
+Two design ideas from Shell are worth reusing. [SpecArena](https://docs.rs/crate/gpui-shell/0.13.0/source/src/spec.rs) records descriptions, freezes a snapshot, and reuses successful results on redraw. [Policy](https://docs.rs/crate/gpui-shell/0.13.0/source/src/policy.rs) follows calls and asynchronous continuations.
 
-### 版本、问题与许可
+Embedding Shell directly carries a performance risk. The [QuickJS watchdog](https://docs.rs/crate/gpui-shell/0.13.0/source/src/engine/quickjs/sandbox.rs#774) allows 2 seconds for rendering and layout, 5 seconds for events, and 10 seconds for module loading. Even if interrupts work, a malicious or unexpectedly slow script could block many frames. Have plugins generate snapshots in a separate execution environment. The host should render only the latest valid snapshot that matches the current source. Running arbitrary Rust widgets, writing directly to the system clipboard, and sending input automatically require more trust than submitting text blocks.
 
-官方 [GPUI 仓库](https://github.com/zed-industries/gpui) 仍在 1.0 之前。[变更记录](https://github.com/zed-industries/gpui/blob/main/RELEASE_NOTES.md) 有平台 crate 改名、字体特性类型变更和 glyph 处理修正。不能把 Unreleased 中的修复假定为当前锁定版本的能力。[X11 中文输入问题](https://github.com/zed-industries/zed/issues/60578) 提供了一个长稳测试场景。0.3.0 的 [X11 分支](https://docs.rs/crate/gpui_platform_linux/0.3.0/source/src/linux/x11/client.rs#789) 在错误后显式移除 XIM 状态并回退键事件。测试应覆盖输入法服务中途退出、重启和焦点跳转。另有 [双向文字跟踪项](https://github.com/zed-industries/gpui/issues/262)。这些报告提示风险，无法推断本机必然复现。
+### Versions, issues, and licensing
 
-Linux X11 的 `cargo tree --locked --prefix none --format '{p} {l}'` 按包名与版本去重得到 422 项，包含探针、构建依赖和宏。GPUI 本身 Apache-2.0。通过 zed-font-kit → dirs → dirs-sys 引入的 option-ext 0.2.0 是 MPL-2.0。还含 Unicode-3.0、BSD、Zlib 等声明。按 [Mozilla FAQ Q8、Q11](https://www.mozilla.org/en-US/MPL/2.0/FAQ/) 将 MPL 文件作为单独的源码可用性检查项。项目源代码可选宽松许可与二进制再分发的义务要分开核查。这里没有覆盖目标平台、系统库、嵌入字体、资源和修改版本的完整合规审查。
+The official [GPUI repository](https://github.com/zed-industries/gpui) is still pre-1.0. The [release notes](https://github.com/zed-industries/gpui/blob/main/RELEASE_NOTES.md) cover platform crate renames, font feature type changes, and glyph handling fixes. Fixes listed under Unreleased may be missing from the locked version.
 
-## 复现
+An [X11 Chinese input issue](https://github.com/zed-industries/zed/issues/60578) suggests a useful long-running test. The [X11 code in 0.3.0](https://docs.rs/crate/gpui_platform_linux/0.3.0/source/src/linux/x11/client.rs#789) explicitly clears XIM state after an error and falls back to key events. Test what happens when the IME service exits mid-session, restarts, or loses and regains focus. GPUI also has a [bidirectional text tracking issue](https://github.com/zed-industries/gpui/issues/262). These reports identify risks. Whether they reproduce locally is still unknown.
 
-Linux x86_64。需要 Rust 1.100.1、C 编译器、pkg-config、GTK 3 和 libxkbcommon-x11 开发包，字体 DejaVu Sans Mono、Noto CJK 和 Noto Color Emoji，Mesa 的 lvp_icd.json、Xvfb、xauth、dbus-run-session、xwininfo、xprop、xdotool、xclip 和 Python 3。输入实验另需 [Fcitx5 与 Rime](../ime/README.md)，截图走 ImageMagick 的 import。启动脚本在临时 HOME、私有 Xvfb 和独立会话总线上运行。
+On Linux X11, `cargo tree --locked --prefix none --format '{p} {l}'` produced 422 distinct package and version pairs, including the probe, build dependencies, and macros. GPUI itself uses Apache-2.0. The chain zed-font-kit → dirs → dirs-sys pulls in option-ext 0.2.0 under MPL-2.0. Other declarations include Unicode-3.0, BSD, and Zlib. Following [Mozilla FAQ Q8 and Q11](https://www.mozilla.org/en-US/MPL/2.0/FAQ/), check source availability for MPL files separately. Assess the choice of a permissive license for the project’s own source independently of obligations for redistributing binaries. This review leaves target platforms, system libraries, embedded fonts, assets, and modified versions for a full compliance audit.
+
+## Reproducing the experiments
+
+On Linux x86_64, install Rust 1.100.1, a C compiler, pkg-config, and the GTK 3 and libxkbcommon-x11 development packages. Install DejaVu Sans Mono, Noto CJK, and Noto Color Emoji. The scripts need Mesa’s `lvp_icd.json`, Xvfb, xauth, dbus-run-session, xwininfo, xprop, xdotool, xclip, and Python 3. Input tests also require [Fcitx5 and Rime](../ime/README.md). Screenshots use ImageMagick’s `import`. The launcher uses a temporary HOME, a private Xvfb display, and a separate session bus.
 
 ```bash
 cd research/gui
@@ -45,34 +53,38 @@ cc -Wall -Wextra -Wno-unused-parameter -Werror -O2 gtk.c -o target/gtk-probe $(p
 PROBE_SCREEN="$PWD/ime-local.png" ./run.sh --ime target/release/gpui-probe
 ```
 
-可直接运行 `target/release/gpui-probe inline` 打开原生窗口，用 Copy 复制任意一行的链接，点击 Run 扩展按钮并使后面的文字右移。窗口完成测量后退出。另有 rows、grid 和 cells。真实 GPU 上请在目标机器的 X11 会话中直接启动程序，记录 gpu 输出、DPI、字体和驱动。自动脚本明确请求软件渲染。探针打印收到的文字，只适合输入公开测试串。
+Run `target/release/gpui-probe inline` directly to open a native window. Click **Copy** on any row to copy its link. Click **Run** to expand the button and shift the text beside it to the right. The window closes when measurement finishes. Other modes are `rows`, `grid`, and `cells`.
 
-构建遇到的限制如下。
+For hardware GPU tests, run the program directly in an X11 session on the target machine. Record the `gpu` output, DPI, fonts, and driver. The automated script explicitly requests software rendering. The probe prints the text it receives, so use only public test strings.
 
-- Rust 1.99.0 编译发布包时遇到 trim_prefix_suffix 和 drop_guard 未稳定的错误。为先排查窗口问题曾在本机给受影响的调试依赖临时打开这两个编译特性，该调试结果不作为发布性能依据。推荐使用上面的工具链。
-- 测试机有 libxkbcommon-x11.so.0 运行库且缺少开发包链接名。实测在私有临时库目录补同库的 .so 链接并设置 LIBRARY_PATH，未改系统目录。临时文件系统还触发过用户容量限制。建议放在普通磁盘。
-- Xvfb 下 EGL 提示缺少 DRI3。设备报告须与表格一起解读。GPU 常驻资源、设备丢失、显示器刷新、真实按键到像素延迟均未由此测量。
+We encountered three issues during setup.
 
-## 测量方法
+- The release build failed on Rust 1.99.0 because `trim_prefix_suffix` and `drop_guard` were unstable. To investigate window behavior, we temporarily enabled those features in the affected local debug dependencies. The release performance figures exclude that debug build. Use the toolchain above.
+- The test machine had the `libxkbcommon-x11.so.0` runtime library but lacked the linker name supplied by the development package. We added a `.so` symlink to the same library in a private temporary directory and set `LIBRARY_PATH`, leaving system directories untouched. The temporary filesystem also hit a user quota. Use a regular disk for the build.
+- EGL reported missing DRI3 under Xvfb. Read the device report alongside the results table. These runs did not measure resident GPU resources, device loss, monitor refresh, or physical key-to-pixel latency.
 
-窗口 980×640，16px DejaVu Sans Mono。每帧更新所有行开头的 4 位计数，每行 80 个 ASCII 字节。两种实现都先用 10 次回调预热，再统计 60 个相邻回调间隔的最近秩分位数。GPUI 在 Render 入口计时，GTK 在 frame clock tick 入口计时。Linux 进程的 user + system ticks 计入全部线程，除以每秒 tick 数得到 CPU 时间。PSS 取自 smaps_rollup，分摊共享页，包含进程内软件渲染，未包含独立的 X server、输入法和系统服务。
+## Measurement method
 
-| 模式 | 处理 |
+The window measured 980×640 and used 16px DejaVu Sans Mono. Each frame updated the four-digit counter at the start of every 80-byte ASCII row. Both implementations warmed up for 10 callbacks, then calculated nearest-rank percentiles over 60 consecutive callback intervals. GPUI recorded timestamps on entry to `Render`. GTK recorded them on entry to the frame clock tick.
+
+CPU time is the sum of Linux user and system ticks across all process threads divided by ticks per second. Proportional set size (PSS) comes from `smaps_rollup`. It apportions shared pages and includes in-process software rendering. The separate X server, IME, and system services fall outside the measurement.
+
+| Mode | Work per frame |
 | --- | --- |
-| rows | 每行一个文本控件 |
-| inline | 每行在第 34 字节切分，左右文本之间插入实际 Copy 按钮 |
-| grid | GPUI 一个 canvas，每次绘制 24 个 ASCII run，各固定步进 10px |
-| cells | GPUI 按 ASCII 字符创建 1920 个子 div，检验逐格组件开销 |
+| rows | One text control per row |
+| inline | Split each row at byte 34 and insert a working **Copy** button between the two pieces |
+| grid | Draw 24 ASCII runs on one GPUI canvas with a fixed 10px advance |
+| cells | Create 1,920 child divs in GPUI, one per ASCII character, to measure per-cell component overhead |
 
-[驱动](run.py) 在 inline 模式点击第一行 Copy 并读取系统剪贴板，要求完全等于第一行 URL。每种模式均点击 Run，验证相邻文字的实际布局坐标右移。IME 场景单独切换真实输入法，键入 n i h a o 空格并校验窗口收到的提交文本。
+In `inline` mode, the [driver](run.py) clicks **Copy** on the first row and checks that the system clipboard matches the first URL exactly. In every mode it clicks **Run** and verifies that the adjacent text’s layout coordinates move right. A separate IME test switches to a real input method, types `nihao` followed by Space, and checks the text committed to the window.
 
-局限包括框架默认的节拍、GPUI 每帧重建元素树而 GTK 复用 widget、GTK 静态后缀可复用而动态内容仍需更新、软件光栅化与调频。inline 和 rows 的差同时含切分、文本缓存命中与按钮交互成本。短样本不能区分小于一个刷新周期的差异，也不能用来外推硬件 GPU 下的性能排名。
+The frameworks have different default frame pacing. GPUI rebuilds its element tree every frame, while GTK reuses widgets. GTK can also reuse static suffixes, though dynamic content still needs updating. Software rasterization and CPU frequency scaling affect the measurements. The difference between `inline` and `rows` includes text splitting, text cache hits, and button interaction costs. These short runs cannot resolve differences smaller than one refresh interval or predict how the frameworks rank on a hardware GPU.
 
-## 观察
+## Observations
 
-**字形宽度实测**。在后缀 x 处取塑形结果的 x 坐标。对照假设 A、B、e 加组合重音各占一列，汉字和这里的 emoji 簇各占两列。后者是实验输入的指定几何，不保证每个 CLI 与每种 Unicode 版本都采用相同宽度。首列单元宽度由各自的 A 决定，Pango 10px，GPUI 9.633px。GPUI 的 forced 使用该宽度。表中单位为像素。
+**Glyph widths.** We measured the x-coordinate of the trailing `x` after shaping. The reference layout assigns one column each to `A`, `B`, and `e` with a combining acute accent, and two columns each to the Chinese character and the emoji clusters in this sample. These widths define the test geometry. CLIs and Unicode versions may differ. The width of `A` sets the cell width in each system, 10px for Pango and 9.633px for GPUI. GPUI’s forced layout uses the latter width. All values below are in pixels.
 
-| 输入 | Pango 期望 | Pango 自然 | GPUI 期望 | GPUI 自然 | GPUI forced |
+| Input | Pango expected | Pango natural | GPUI expected | GPUI natural | GPUI forced |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | ABx | 20 | 20 | 19.266 | 19.266 | 19.266 |
 | A中x | 30 | 26 | 28.898 | 25.633 | 19.266 |
@@ -80,19 +92,19 @@ PROBE_SCREEN="$PWD/ime-local.png" ./run.sh --ime target/release/gpui-probe
 | A🙂x | 30 | 30 | 28.898 | 29.555 | 19.266 |
 | A👩‍💻x | 30 | 30 | 28.898 | 29.555 | 19.266 |
 
-A中x 的 forced 反而提前一格。把列宽当作 glyph 步进的简化从第二个字符就开始失效。一个固定宽度的 monospace 字族也管不到所有 fallback 字体。
+For `A中x`, forcing the width placed the `x` a full cell too early. Treating the cell width as the glyph advance fails as early as the second character. A monospaced family cannot enforce its metrics on every fallback font.
 
-**中文输入的正反例**。GPUI 的调试和发布构建都曾收到 Rime 的「你好」，截图来自发布构建。该次只观察到最终文本提交，不能据此认定候选窗定位与预编辑样式正确。
+**Chinese input successes and failures.** Both debug and release builds of GPUI received `你好` from Rime. The screenshot shows the release build. This run observed only the final commit, leaving candidate window placement and preedit styling unverified.
 
-![实际 GPUI 窗口，第二行显示 XIM 提交的你好，后面是带 Copy 按钮的合成工作负载](ime.png)
+![GPUI window showing `你好` committed through XIM on the second line above the synthetic workload and its Copy buttons](ime.png)
 
-同时启动新 Rime 配置、GPUI 窗口并立即聚焦时，出现过拼音直接逐字写入的失败。临时启用 X11 和 zed_xim 调试日志，失败样本中 ConnectReply 到来前已发出 input_method_id 为 0 的 ResetIc 和 CreateIc，随后报告 XIMClientError 并只收到 ASCII。查看 [GPUI 的 FocusIn 和 enable_ime](https://docs.rs/crate/gpui_platform_linux/0.3.0/source/src/linux/x11/client.rs#823) 以及 [XIM 的连接回调](https://docs.rs/crate/gpui_platform_linux/0.3.0/source/src/linux/x11/xim_handler.rs) 可以看到输入法标识在 OpenReply 后设置，而焦点路径仅看对象存在。这是强烈的时序线索，尚未通过修改上游源码验证唯一根因。
+When we started Rime with a fresh configuration, opened the GPUI window, and focused it immediately, the window sometimes received the pinyin one letter at a time. We temporarily enabled X11 and zed_xim debug logs. In one failed run, the client sent `ResetIc` and `CreateIc` with `input_method_id` set to 0 before `ConnectReply` arrived. It then reported `XIMClientError` and received only ASCII. [GPUI’s FocusIn and enable_ime code](https://docs.rs/crate/gpui_platform_linux/0.3.0/source/src/linux/x11/client.rs#823) checks only whether the object exists. The [XIM connection callbacks](https://docs.rs/crate/gpui_platform_linux/0.3.0/source/src/linux/x11/xim_handler.rs) set the input method ID after `OpenReply`. The sequence strongly suggests a race. Confirming it as the sole cause would require testing a change to the upstream code.
 
-成功对照先等字典就绪、把指针移出新窗口，再让窗口得到焦点。日志显示先收到 ConnectReply，随后成功取得上下文。测试脚本中的 6 秒焦点延迟只用于区分环境。设 `PROBE_FOCUS_DELAY=0` 可尝试早聚焦，结果依赖调度。不要给正式应用添加启动等待。应将 IC 创建推迟到连接已就绪的事件点，并向用户展示 IME 不可用状态。在输入法服务重启、反复切换焦点、Wayland 和硬件 GPU 下还需要独立验证。
+In the successful control run, we waited for the dictionary, moved the pointer outside the new window, and then focused it. The logs showed `ConnectReply` arriving before the client obtained a context. The script’s 6-second focus delay isolates startup conditions. Set `PROBE_FOCUS_DELAY=0` to try early focus. Scheduling affects the outcome. Keep this delay out of the application. Instead, create the input context (IC) when the connection signals readiness and show users when the IME is unavailable. IME service restarts, repeated focus changes, Wayland, and hardware GPUs still need separate tests.
 
-**发布构建的独立窗口对照**。Ubuntu 26.04、i7-12700H、Rust 1.100.1 opt-level 2、GTK 3.24.52、Pango 1.57.0、GPUI 0.3.0、Mesa 26.0.8 llvmpipe LLVM 21.1.8。给上面的首条 run.sh 加 `taskset -c 0,2,4,6` 前缀，LP_NUM_THREADS 为 3。每组单独启动进程，同一 Xvfb 上按表格顺序运行。CLK_TCK 为 100。
+**Standalone release builds.** The test machine ran Ubuntu 26.04 on an i7-12700H with Rust 1.100.1 at opt-level 2, GTK 3.24.52, Pango 1.57.0, GPUI 0.3.0, and Mesa 26.0.8 llvmpipe with LLVM 21.1.8. We prefixed the first `run.sh` command above with `taskset -c 0,2,4,6` and set `LP_NUM_THREADS` to 3. Each mode ran in its own process on the same Xvfb display, in table order. `CLK_TCK` was 100.
 
-| 窗口 | p50 / ms | p95 / ms | 60 个间隔 CPU / s | 初始 PSS / KiB | 结束 PSS / KiB |
+| Window | p50 (ms) | p95 (ms) | CPU over 60 intervals (s) | Initial PSS (KiB) | Final PSS (KiB) |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | GTK rows | 16.645 | 17.380 | 0.41 | 28876 | 29026 |
 | GTK inline | 16.605 | 17.346 | 0.48 | 28798 | 28998 |
@@ -101,6 +113,8 @@ A中x 的 forced 反而提前一格。把列宽当作 glyph 步进的简化从�
 | GPUI grid | 48.004 | 64.031 | 4.24 | 99148 | 130824 |
 | GPUI cells | 95.994 | 112.027 | 6.85 | 112849 | 145397 |
 
-两种工具包都通过剪贴板内容检查。点击 Run 后，右侧样本文字起点在 GTK 从 276 移到 406px，在 GPUI 从 277 移到 403px。24 颗按钮未在本轮显示出可分辨的中位间隔增长。1920 个子 div 的成本已经明显，尤其考虑实际终端可能有更多列与行。优先为网格使用批量绘制。GPUI 的首个窗口与后续进程 PSS 不同，运行期间 CPU 频率抽样从约 1.8GHz 降到 400MHz。样本量、框架缓存和调频都不足以断言内联按钮更省内存，也无法据此得出 GTK 在物理 GPU 上会更快。没有硬件加速时，需把软件光栅化占用纳入启动策略。
+Both toolkits passed the clipboard check. Clicking **Run** moved the start of the sample text on the right from 276 to 406px in GTK and from 277 to 403px in GPUI. Adding 24 buttons produced no detectable increase in the median interval. The cost of 1,920 child divs was already apparent, and a real terminal may have many more rows and columns. Prefer batched grid drawing.
 
-正式定型前，应在固定电源状态、相同可见内容和刷新率下，交错运行多轮，对比实际 GPU 的呈现时长、显存、空闲唤醒与按键至像素延迟。另测中文输入法重启、地址栏与 TUI 之间切焦、125% 缩放、混合宽字、RTL、局部损伤、长文档滚动锚点和读屏顺序。若 GPUI 在多个平台达不到正确性和资源要求，保留数据边界重新评估原生工具包，无需更换 PTY 或插件模型。
+PSS differed between the first GPUI window and subsequent processes. Sampled CPU frequency fell from about 1.8GHz to 400MHz during the run. The sample size, framework caches, and frequency scaling make it difficult to draw conclusions about memory savings from inline buttons or GTK’s relative speed on a hardware GPU. Account for the cost of software rasterization when choosing how to start on systems without hardware acceleration.
+
+Before choosing a toolkit, alternate between implementations over several runs with the same power state, visible content, and refresh rate. Compare presentation times on real GPUs, graphics memory use, idle wakeups, and key-to-pixel latency. Test Chinese IME restarts, focus changes between the address bar and the TUI, 125% scaling, mixed character widths, right-to-left text, partial redraws, scroll anchoring in long documents, and screen reader order. If GPUI falls short on correctness or resource use across platforms, the same data boundaries allow a fresh look at native toolkits while keeping the PTY and plugin models intact.

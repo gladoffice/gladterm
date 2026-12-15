@@ -1,49 +1,58 @@
-# GPUI 可变行高 Reader
+# Variable-height rows in the GPUI Reader
 
-**决定**　保留 GPUI 0.3.0 的 `List`。200 段时，两轮逐次改写首段的测试都显示，按需排版降低了 GUI 的 CPU 时间和屏幕更新延迟。两种实现都通过了同一套交互检查。滚动延迟和内存的数据有重叠，暂时无法判断哪种更好。
+**Keep the GPUI 0.3.0 `List`.** In both rounds with 200 paragraphs, laying out paragraphs on demand reduced GUI CPU time and screen update latency when repeatedly rewriting the first paragraph. Both implementations passed the same interaction checks. The results for scroll latency and memory use overlap, so neither has a clear advantage on those measures.
 
-## 布局和输入
+## Layout and input
 
-[Reader](../../native-ui/src/reader.rs) 持有插件返回的完整可见文档。段落有各自的行高、间距、背景和字体。段内按 Copy 区间分割，普通文字、链接、按钮和后缀一起参与 flex 换行。链接只复制可见文字。点击和拖选使用本次排版的文字坐标。选区保存段落编号和段内 UTF-8 字节位置，跨段复制从文档取文字，绕开按钮。用户滚动时，即使原始选区起点已经卸载，仍能取回原文。
+[Reader](../../native-ui/src/reader.rs) holds the entire visible document returned by the plugin. Each paragraph has its own line height, spacing, background, and font. Copy ranges split paragraphs into runs. Plain text, links, buttons, and trailing text wrap together in a flex layout. Copying a link copies only its visible text.
 
-- 阅读视图不产生任何终端坐标。选择文本、复制、引用、变换和本地换行均不会写入 PTY。
-- 插件的链接区间按 Unicode 码点计数。宿主[校验返回值](../../native-ui/src/worker.rs)后，在排版时转换为字节位置。预编辑和候选框回调使用 UTF-16。稿件编辑采用字素边界移动与删除。
-- 文档内容变化时，旧选区失效。事件闭包用同一份文档的引用判断鼠标事件是否过期。滚动位置按段落序号和段内偏移保留，顶部插入段落后可能看到不同内容。现有接口没有稳定的语义锚点。
-- 同一段落数量下更新内容会让列表重新测量高度。数量改变时重置列表并恢复逻辑位置。GPUI 在列表可用宽度改变时会使测量缓存失效。相关实现见本地 Cargo 源码 `gpui-0.3.0/src/elements/list.rs` 的 `ListState::remeasure_items` 和 `List::prepaint`。预先测量区为 100 px。测量结果仅适用于这版 GPUI 和这个窗口。
-- [草稿](../../native-ui/src/editor.rs)只在用户点击 Transform 后交给插件。返回时若文字有变化或正在组词，结果失效。GPUI 的 X11 后端在组合期间收到鼠标按下时可能先调用 `unmark_text`。对此，本地编辑器撤销预编辑并恢复原先被选中的文字。[输入法对照实验](../ime/native.md)发现，默认 Fcitx5 XIM 未向应用报告的组合状态仍不可见。草稿输入 nihao、未选词就按 F6、再按空格，PTY 实际收到了“你好”。请在切换前先选定或取消候选。粘贴需单独复核，限 8 KiB 可打印单行，Unicode 格式字符也会被拒绝，包括使用 ZWJ 的部分 emoji 序列。
+Clicks and drag selections use text coordinates from the current layout. A selection stores paragraph numbers and UTF-8 byte offsets within each paragraph. Copying across paragraphs reads the text from the document, skipping buttons. Even if scrolling unmounts the start of the selection, the original text remains available.
 
-这版布局的换行单元是由按钮和链接边界分割的文本片段。长后缀可能整体移到下一行，无法保证像连续排版引擎那样填满上一行的剩余宽度。超长单段和超长本地草稿仍会整体塑形。复杂双向文字、连字内点击和组合光标的跨平台精度有待单独验证。列表减少可见区外的控件开销，插件仍处理完整屏幕快照。草稿切回终端时仍保留在窗口内存中，交给可信插件变换后，宿主无法阻止该插件自行保存内容。若进入日用开发，建议保留文档坐标和复核规则，另行对照成熟文本控件，优先补测大段粘贴、撤销、读屏和输入法。
+- Reader never generates terminal coordinates. Selecting, copying, quoting, transforming text, and inserting local line breaks all leave the PTY untouched.
+- Plugin link ranges count Unicode code points. The host [validates the result](../../native-ui/src/worker.rs) and converts the ranges to byte offsets during layout. Preedit and candidate window callbacks use UTF-16. Cursor movement and deletion in the draft follow grapheme boundaries.
+- Document changes invalidate the old selection. Mouse event handlers check whether they still reference the current document to detect stale events. Reader preserves the scroll position by paragraph number and offset within the paragraph. Inserting paragraphs at the top can change what the user sees because the current API has no stable semantic anchors.
+- When content changes but the paragraph count stays the same, the list remeasures the heights. When the count changes, Reader resets the list and restores the logical position. GPUI invalidates cached measurements when the available width changes. See `ListState::remeasure_items` and `List::prepaint` in the local Cargo source at `gpui-0.3.0/src/elements/list.rs`. The list measures 100 px ahead. The results apply only to this GPUI version and window.
+- The plugin receives the [draft](../../native-ui/src/editor.rs) only when the user clicks **Transform**. The editor discards the result if the text has changed or composition is active when it arrives. On a mouse press during composition, GPUI’s X11 backend may call `unmark_text` first. The local editor then cancels preedit and restores the previously selected text.
+- The [input method comparison](../ime/native.md) found that the application still cannot see composition state that the default Fcitx5 XIM setup omits. Typing `nihao` in the draft, pressing F6 before selecting a candidate, and then pressing Space sent `你好` to the PTY. **Select or cancel the candidate before switching.** Pasting requires a separate review and accepts a single printable line of up to 8 KiB. It rejects Unicode format characters, which also excludes some emoji sequences that use a zero-width joiner (ZWJ).
 
-## 实测
+This layout wraps text in runs delimited by buttons and links. A long suffix can move to the next line as a unit, leaving space that a continuous text layout engine could fill. Very long paragraphs and local drafts still undergo shaping in full. Cross-platform accuracy needs separate testing for complex bidirectional text, clicks inside ligatures, and the composition caret.
 
-2026-12-13，Linux x86_64，Rust 1.100.1，GPUI 0.3.0 release，Xvfb 1600 × 1100，窗口 940 × 866，Mesa 软件 Vulkan，`LP_NUM_THREADS=3`。服务端使用 Alacritty。测试开始时系统 1 分钟负载为 14.65，未绑核。共享主机上的其他进程会影响时序和共享页分摊。
+The list reduces the cost of offscreen controls. The plugin still processes the entire screen snapshot. Switching back to the terminal leaves the draft in window memory. Once a trusted plugin receives a draft for transformation, the host cannot prevent it from saving a copy. For daily use, keep document coordinates and the review rules, compare the editor with mature text controls, and prioritize tests for large pastes, undo, screen readers, and input methods.
 
-[实验脚本](../../bench/reader.py)用真实 PTY 的 `cat` 输出可重复生成的中英混排文件。屏幕为 100 列、200 行，插件 Lens 生成 200 段、64 个可复制链接，混合长标题、正文和增删行。两个版本共享插件、绘制和选区逻辑。A 为一次挂载所有段落的滚动容器，B 为按需挂载的 List。按 A、B、B、A 顺序分别启动窗口。每项先预热 6 次，再测 60 次，每次等待画面变化才发下一次。
+## Measurements
 
-* 更新阶段经控制连接向 raw 模式的 `cat` 发送光标归位和单个字符，首行在新增与删除样式间切换。测量从发出命令到读取对应背景色的耗时，含服务、PTY、插件和 GUI。启用独占控制后，脚本用测试专用 FIFO 给 cat 提供内容。新测量从写入 FIFO 开始，历史延迟不能直接与它比较。
-* 滚动阶段用 XTest 注入鼠标滚轮，测量从采样原画面到局部像素发生变化的耗时。每轮向下、向上各五个事件交替进行。两种容器的滚轮步长基于 20 px。
-* CPU 来自 GUI 进程的 `/proc/PID/stat`，含软件渲染线程，不含服务、插件、测试工具与 X 服务器。PSS 是每项结束时 GUI 进程的快照。像素采样间隔约 1 ms，p95 为第 57 个有序样本。数据不代表物理屏幕响应，也不代表持续饱和吞吐。
+The test ran on 2026-12-13 on Linux x86_64 with Rust 1.100.1, a GPUI 0.3.0 release build, Xvfb at 1600 × 1100, a 940 × 866 window, Mesa software Vulkan, and `LP_NUM_THREADS=3`. The server used Alacritty. The one-minute system load average was 14.65 at the start. Processes had no CPU affinity restrictions. Other processes on the shared host can affect timing and the share of memory pages attributed to each process.
 
-| 版本 | 测量 | p50 ms | p95 ms | GUI CPU ms/次 | GUI PSS KiB |
+The [benchmark](../../bench/reader.py) used `cat` in a real PTY to display a reproducible file containing Chinese and English. On a 100-column, 200-row screen, Lens produced 200 paragraphs and 64 links with Copy buttons among long headings, body text, and added and deleted lines. Both builds shared the plugin, painting code, and selection logic. A used a scroll container that mounted all paragraphs at once. B used a `List` that mounted them on demand. The script opened separate windows in A, B, B, A order. Each measurement included 6 warm-up events followed by 60 timed events. The script waited for a visible change before sending each subsequent event.
+
+* **Updates.** The original benchmark sent a cursor-home sequence and one character through the control connection to `cat` in raw mode. The first line alternated between addition and deletion styles. Timing ran from sending the command to detecting the expected background color, including the service, PTY, plugin, and GUI. Since the introduction of exclusive control, the script feeds `cat` through a test-only FIFO. New timings start at the FIFO write and are not directly comparable with the historical results.
+* **Scrolling.** XTest injected wheel events in groups of five down and five up. The benchmark measured the time from sampling the original image until pixels in a small region changed. Both containers used a 20 px base wheel step.
+* **Sampling.** CPU time came from the GUI process’s `/proc/PID/stat`. It includes software rendering threads and excludes the service, plugin, test tools, and X server. PSS is a snapshot of the GUI process at the end of each measurement. The script sampled pixels about every 1 ms and used the 57th sorted sample for p95. These measurements do not capture physical display response or sustained throughput under saturation.
+
+| Run | Operation | p50 ms | p95 ms | GUI CPU ms/event | GUI PSS KiB |
 |---|---|---:|---:|---:|---:|
-| A1 | 更新 | 31.56 | 36.15 | 27.17 | 112515 |
-| A1 | 滚动 | 30.78 | 34.87 | 29.33 | 107296 |
-| B1 | 更新 | 16.74 | 31.32 | 19.17 | 113733 |
-| B1 | 滚动 | 16.03 | 18.73 | 15.67 | 113763 |
-| B2 | 更新 | 16.40 | 26.30 | 12.83 | 132205 |
-| B2 | 滚动 | 16.31 | 30.65 | 19.00 | 129378 |
-| A2 | 更新 | 31.33 | 34.14 | 25.33 | 133510 |
-| A2 | 滚动 | 15.84 | 19.89 | 13.33 | 109538 |
+| A1 | Update | 31.56 | 36.15 | 27.17 | 112515 |
+| A1 | Scroll | 30.78 | 34.87 | 29.33 | 107296 |
+| B1 | Update | 16.74 | 31.32 | 19.17 | 113733 |
+| B1 | Scroll | 16.03 | 18.73 | 15.67 | 113763 |
+| B2 | Update | 16.40 | 26.30 | 12.83 | 132205 |
+| B2 | Scroll | 16.31 | 30.65 | 19.00 | 129378 |
+| A2 | Update | 31.33 | 34.14 | 25.33 | 133510 |
+| A2 | Scroll | 15.84 | 19.89 | 13.33 | 109538 |
 
-四次均从第一段开始拖选，滚动 24 次后复制。剪贴板得到连续 45 段，内容与原文前缀一致。缩窗至 740 × 866 后点击可见 Copy，均得到 `https://example.org/033`。两版还分别运行了[草稿交互测试](../../native-ui/tests/editor.py)，从 Bash 的真实文件输出跨三个段落和按钮选择并引用，随后在草稿内执行中文粘贴、组合重音与 ZWJ 字素删除、多行编辑和转换。多行粘贴复核被拒绝后仍可继续编辑。前后 Bash 屏幕、光标与版本相同。
+In all four runs, the test started a drag selection in the first paragraph, scrolled 24 times, then copied. The clipboard held 45 consecutive paragraphs matching the start of the source text. After shrinking the window to 740 × 866, clicking a visible **Copy** button yielded `https://example.org/033` every time.
 
-**后续回归**　对照结束后发现，把拖选指针移入草稿区再松开，可能意外选中已有草稿。实测原稿 `keep` 被引用文字覆盖。现在只有获得焦点的编辑器才会接收拖选。回归测试在拖选前输入 `keep`，跨区域松开后再点 Quote，确认原稿仍在、引用紧跟其后。还增加了按实际光标坐标变化更新输入法候选框的请求。[隔离 X11 + Fcitx5/Rime 截图](../ime/native-rime.png)显示候选窗对齐到草稿插入点。这些修正后的 List 版本用正式源码和已有 release 依赖单独链接，重新通过编辑器交互测试。上表为修正前的测量，未对修正后的版本重复计时。
+Both builds also ran the [draft interaction test](../../native-ui/tests/editor.py). It selected and quoted text across three paragraphs and intervening buttons from a real file displayed in Bash. In the draft, it pasted Chinese text, deleted graphemes with combining accents and ZWJs, edited multiple lines, and transformed the text. Editing remained possible after the review rejected a multiline paste. The Bash screen, cursor, and revision stayed unchanged.
 
-**判断边界**　目前适合将 List 用作这个有 200 段上限的 Reader 的默认实现。如果短文档、真实硬件或高度频繁变更的投影中，按需排版反复引起跳动、选区失效或明显增大交互尾延迟，应重新对照全量容器。需要独立的 GPU 和长会话测试才能估计目标机器上的资源收益。
+**Follow-up regression test.** After the comparison, we found that moving the pointer into the draft area during a drag selection and releasing it there could select the existing draft. In one run, the quote overwrote the draft `keep`. Only the focused editor now receives drag selections. The regression test types `keep` before dragging, releases in the other area, then clicks **Quote** and checks that the original draft remains with the quote immediately after it.
 
-## 复现
+The editor also requests candidate window updates when the actual caret coordinates change. An [isolated X11 screenshot with Fcitx5/Rime](../ime/native-rime.png) shows the candidate window aligned with the draft insertion point. We linked the corrected `List` build separately using the main source tree and existing release dependencies. It passed the editor interaction test again. The table reports timings from before these fixes. We did not repeat the timing measurements afterward.
 
-先按[原生客户端](../../native-ui/README.md)构建服务和客户端，准备其中的 X11 测试依赖以及 `python3-numpy` 和 `patch`。以下命令使用仓库内临时工具链。把同一份源码复制到构建目录，应用[全量排版补丁](eager.patch)，与主版本复用已编译依赖。研究分支不会改变主程序。
+**Scope of the decision.** The `List` is a suitable default for this Reader with its 200-paragraph limit. Revisit the comparison with the eager container if on-demand layout repeatedly causes jumps, invalidates selections, or noticeably increases tail latency for interactions. Watch for these problems in short documents, on real hardware, and in projections whose heights change frequently. Separate GPU and long-session tests are needed to estimate resource savings on target machines.
+
+## Reproducing the experiment
+
+Follow the [native client guide](../../native-ui/README.md) to build the service and client. Install the X11 test dependencies listed there, plus `python3-numpy` and `patch`. These commands use the temporary toolchain in the repository. They copy the same source into the build directory, apply the [eager layout patch](eager.patch), and reuse the main build’s compiled dependencies. The experiment leaves the main program unchanged.
 
 ```bash
 export RUSTUP_HOME="$PWD/target/toolchain"

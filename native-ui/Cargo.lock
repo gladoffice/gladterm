@@ -1672,6 +1672,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "gladterm-control"
+version = "0.1.0"
+dependencies = [
+ "rustix",
+ "serde",
+ "serde_json",
+ "socket2",
+]
+
+[[package]]
 name = "gladterm-plugin"
 version = "0.1.0"
 dependencies = [
@@ -1688,6 +1698,7 @@ dependencies = [
  "async-io",
  "futures-lite",
  "futures-util",
+ "gladterm-control",
  "gladterm-plugin",
  "gpui",
  "gpui_platform",

@@ -1,22 +1,24 @@
-# 后台实验 · 50 个终端里谁承担开销
+# Daemon CPU and memory use with 50 terminals
 
-**结论**　50 个静止的 Bash 在这台机器上容易维持。真正需要优先改变的是每次取整屏并逐段编码的接口。对于同样占用 3,744 个网格位置的正文，本文实测中文整屏的传输量达到 ASCII 的 12.5 倍。多路刷新时，应同时观察输入排队、单个请求延迟和被合并的更新。
+**Key findings**
 
-## 工作区查询
+This machine handled 50 idle Bash sessions easily. The first place to optimize is the snapshot API, which fetches the entire screen and encodes each text run separately. With the same 3,744 grid cells of text, a Chinese snapshot transferred 12.5 times as many bytes as an ASCII snapshot. When several terminals redraw at once, track how long input waits in the queue, how long each request takes, and how many updates get coalesced.
 
-运行 `python3 bench/daemon.py overview`。Linux release，默认引擎，普通 Bash 空闲在提示符，无 Agent 日志。每种规模按 list、overview、overview、list 顺序各测 100 次，每组先预热 10 次，每次新建连接。往返含本地连接和 Python 客户端解码。后台 CPU 取服务各线程的 schedstat 差值，不含 Bash 和客户端。本次未绑核，表中范围为两轮实测值。
+## Workspace queries
 
-| PTY 数 | list 中位 ms | overview 中位 ms | overview p95 ms | overview 后台 CPU ms/次 |
+Run `python3 bench/daemon.py overview`. The test used a Linux release build with the default engine, plain Bash shells idle at their prompts, and no agent logs. At each session count, the driver ran `list`, `overview`, `overview`, then `list`. Each batch used 10 warmup requests followed by 100 timed requests, each on a fresh connection. Round-trip time includes the local connection and decoding in the Python client. Daemon CPU time comes from changes in `schedstat` across the service's threads and excludes Bash and the client. This test used no CPU pinning. The ranges show the two runs for each operation.
+
+| PTYs | Median `list` (ms) | Median `overview` (ms) | `overview` p95 (ms) | Daemon CPU per `overview` (ms) |
 |---:|---:|---:|---:|---:|
 | 1 | 0.258–0.631 | 0.486–0.804 | 1.358–1.494 | 0.411–0.491 |
 | 50 | 1.620–1.923 | 3.531–3.662 | 4.526–4.584 | 2.099–2.269 |
 | 100 | 2.729–2.735 | 5.558–5.915 | 6.951–7.319 | 3.385–3.657 |
 
-100 个会话的概览回复为 14,013 字节。工作区面板启用后，每次请求完成再等 2 秒。连发测试未测长间隔唤醒、多窗口、日志首次解析、远程网络和绘制。后台采集前台进程组及可执行文件仍占用 PTY 事件线程，大量会话下应继续测量与按键同时发生时的尾延迟。
+The overview response for 100 sessions was 14,013 bytes. When the workspace panel is active, it waits 2 seconds after each request completes. This back-to-back test excluded wakeups after long intervals, multiple windows, initial log parsing, remote connections, and rendering. The daemon still looks up foreground process groups and executables on the PTY event thread. With many sessions, measure tail latency when those lookups coincide with keystrokes.
 
-## 复现及范围
+## Reproduction and scope
 
-在仓库根执行。Linux，系统 Python 3 和 Bash。下列 CPU 编号适用于本次机器，别的机器可去掉 `taskset -c 12,13` 或另选两颗物理核心。最后一项仅限装有 `libjemalloc2` 的 Ubuntu x86-64。
+Run these commands from the repository root on Linux with the system Python 3 and Bash. The CPU numbers match the test machine. On other machines, omit `taskset -c 12,13` or choose two physical cores. The last command requires Ubuntu x86-64 with `libjemalloc2` installed.
 
 ```sh
 cargo build --release --locked
@@ -26,69 +28,101 @@ taskset -c 12,13 /usr/bin/python3 bench/daemon.py cycles
 taskset -c 12,13 /usr/bin/python3 bench/daemon.py cycles --jemalloc
 ```
 
-[脚本](daemon.py) 启动隔离临时 HOME、私有 Unix socket 和新的 [gladtermd](../src/main.rs)。每个 PTY 启动 `bash --noprofile --norc -i`，等待出现真提示符。全程不接入个人会话。压测阶段其中 10 个 Bash 用 `exec` 替换成预生成帧的 Python 程序。每台仍有一个进程、一个真实 PTY。脚本逐阶段向标准输出写 JSON。这里测到终端服务和无界面客户端解码，未加载插件、GTK、GPU，也没有运行 10 个真实 AI 服务。
+The [script](daemon.py) starts a fresh [gladtermd](../src/main.rs) with an isolated temporary `HOME` and a private Unix socket. It starts `bash --noprofile --norc -i` on each PTY and waits for a real prompt. It never connects to personal sessions. During the stress test, 10 shells use `exec` to replace themselves with Python programs that write pregenerated frames. Each terminal still has one process and one real PTY. The script writes JSON to stdout after each phase. Measurements cover the terminal service and decoding in the headless client. The test excluded plugins, GTK, and the GPU and used synthetic writers in place of 10 live AI services.
 
-- **机器**　i7-12700H，Ubuntu 26.04.1，Linux 7.0.0-38，Rust 1.94.0 release，Python 3.14.4，Bash 5.3.9。daemon、子进程和驱动共享 CPU 12 和 13 两颗能效核。并发编译和其他程序也能占用它们。主实验开始时 1 分钟负载为 19.52，后段一次读取两核 `scaling_cur_freq` 均约 400 MHz。频率没有锁定，各阶段速度波动很大。以下为共享机的单次观测，不适合承诺目标硬件上的毫秒数。
-- **内存**　`/proc/PID/smaps_rollup` 比例分摊共享页的 PSS 和驻留页 RSS，单位 KiB。子进程 PSS 单独求和，不含驱动。未计内核 PTY、socket 缓冲和换出页。
-- **CPU**　按存活线程的 `/proc/PID/task/TID/schedstat` 首列累计运行时间做差，单位 ms。进程组依次采样，并非原子读数。小于采样分辨率的活动、已经退出的线程无法单独量出。CPU 总和允许超过墙钟时间。
-- **版本界限**　主实验先测了初版，随后修正了 slave 描述符继承、子进程退出处理，再测 `cycles` 和 `contention`。快照格式和每轮 PTY 读取后让出执行权的路径一致。主实验只保留当时量到的指标。当前脚本另外输出按计划发送时刻计算的延迟，并核对关闭后的会话列表。
+- **Machine**
 
-## 1. 空闲、断连与重绘
+  i7-12700H, Ubuntu 26.04.1, Linux 7.0.0-38, Rust 1.94.0 release build, Python 3.14.4, Bash 5.3.9. The daemon, its children, and the driver shared efficiency cores 12 and 13 with concurrent builds and other programs. The one-minute load average was 19.52 at the start of the main experiment. A later `scaling_cur_freq` sample showed about 400 MHz on both cores. Frequencies were unlocked and speeds varied widely between phases. This single run on a shared machine cannot predict millisecond timings on target hardware.
+- **Memory**
 
-**实测**　固定 100×40，滚动历史最多 1,000 行。每次空闲观察 3 s。50 个终端启动到全部可见提示符，第一次耗时 194 ms，后一次在重载下用了 1,316 ms。切断第一个客户端，另一连接仍看到原 Bash 已执行命令的格式化输出 `detach-0007`。
+  `/proc/PID/smaps_rollup` supplies proportional set size (PSS), which apportions shared pages, and resident set size (RSS), both in KiB. Child PSS is summed separately and excludes the driver. Figures omit kernel PTY and socket buffers and swapped-out pages.
+- **CPU**
 
-| 阶段 | daemon PSS / RSS (KiB) | 应用 PSS (KiB) | daemon CPU (ms) | daemon fd |
+  The driver measures the change in cumulative runtime in the first column of `/proc/PID/task/TID/schedstat` for live threads, in ms. It samples process groups sequentially, so the readings are not atomic. Activity below the sampling resolution and threads that have already exited cannot be measured separately. Total CPU time can exceed elapsed time.
+- **Builds**
+
+  The main experiment used the initial build. The `cycles` and `contention` runs followed fixes to PTY slave descriptor inheritance and child exit handling. Both builds used the same snapshot format and yielded after each PTY read. The main results include only metrics recorded at the time. The current script also reports latency from the scheduled send time and checks the session list after closing all sessions.
+
+## 1. Idle sessions, disconnects, and redraws
+
+**Setup and results**
+
+Terminals stayed at 100×40 with up to 1,000 lines of scrollback. Each idle observation lasted 3 s. Starting 50 terminals and waiting for all prompts took 194 ms on the first run and 1,316 ms on a later run under heavy load. After the first client disconnected, another connection could still see `detach-0007`, the formatted output of a command the original Bash shell had run.
+
+| Phase | Daemon PSS / RSS (KiB) | Application PSS (KiB) | Daemon CPU (ms) | Daemon FDs |
 |---|---:|---:|---:|---:|
-| 连接后，无会话 | 1,183 / 3,136 | 0 | — | 10 |
-| 1 个空闲 Bash | 1,510 / 3,464 | 790 | 0.04 | 13 |
-| 50 个空闲 Bash | 12,345 / 14,300 | 33,000 | 0.00 | 111 |
-| 再开 50 个空闲 Bash，经历过重负载 | 46,118 / 48,076 | 34,137 | 0.09 | 111 |
+| Connected, no sessions | 1,183 / 3,136 | 0 | — | 10 |
+| 1 idle Bash shell | 1,510 / 3,464 | 790 | 0.04 | 13 |
+| 50 idle Bash shells | 12,345 / 14,300 | 33,000 | 0.00 | 111 |
+| 50 new idle Bash shells after heavy load | 46,118 / 48,076 | 34,137 | 0.09 | 111 |
 
-daemon 始终为 1 个线程。未附着会话仍需解析输出、维护网格和生成协议应答。为分离这部分成本，10 个程序各写 120 帧，每帧 3,992 字节，含 39 行 CUP 寻址、彩色进度和中文，目标 30 Hz，总共 4,790,400 字节，另有短控制标记。隐藏组只在开始和结束检查网格。采样组另发 10×120 次带 `after` 的快照请求。慢读组让第二客户端发出 500 次无条件取前台屏幕的请求后一直不读。饱和组让 10 个程序持续写 4 s，无帧率限制。
+The daemon used 1 thread throughout. Even detached sessions need output parsing, grid updates, and terminal protocol replies. To isolate that cost, 10 programs each wrote 120 frames at a target rate of 30 Hz. Each 3,992-byte frame used CUP cursor positioning across 39 lines, colored progress indicators, and Chinese text. The total was 4,790,400 bytes plus short control markers.
 
-每组前台 Bash 每 20 ms 安排一条命令，共 200 次。RTT 从发起 `input` 到 `poll` 的解码结果包含本次 `printf` 生成的独有字符串，包含真实终端输入、Bash 执行、PTY 回读、解析和 JSON 往返。格式化后的字符串不会出现在键盘回显中。分位数取向上整序，不含发出前的等待。迟发指比计划晚超过 20 ms，驱动不会丢掉超时样本。
+The hidden run checked the grids only at the start and end. The sampled run also sent 10×120 snapshot requests with `after`. In the slow-reader run, a second client sent 500 unconditional requests for the foreground screen and never read the replies. In the saturated run, all 10 programs wrote continuously for 4 s with no frame rate limit.
 
-| 负载 | 窗口 s | CPU ms，daemon / 应用 / 驱动 | RTT ms，p50 / p95 / p99 / 最大 | 迟发次数 |
+Each run scheduled 200 commands in the foreground Bash shell, one every 20 ms. Round-trip time (RTT) starts when the driver sends `input` and ends when a decoded `poll` response contains the unique string produced by that command's `printf`. It includes terminal input, Bash execution, PTY readback, parsing, and the JSON round trip. The formatted string never appears in keyboard echo. Percentiles use the nearest-rank method and exclude time spent waiting to send. A send counts as late when it misses its scheduled time by more than 20 ms. The driver keeps those samples.
+
+| Workload | Window (s) | CPU (ms), daemon / apps / driver | RTT (ms), p50 / p95 / p99 / max | Late sends |
 |---|---:|---:|---:|---:|
-| 单 Bash | 4.000 | 141 / 84 / 137 | 1.78 / 4.70 / 7.68 / 9.09 | 0 |
-| 50 中一个前台 | 4.000 | 122 / 76 / 127 | 1.43 / 3.70 / 6.90 / 9.29 | 0 |
-| 10 路隐藏重绘 | 4.033 | 738 / 444 / 345 | 4.47 / 12.36 / 18.73 / 18.86 | 0 |
-| 10 路重绘并采样 | 4.259 | 2,140 / 559 / 1,449 | 5.10 / 10.86 / 15.17 / 15.87 | 198 |
-| 隐藏重绘加慢读者 | 4.045 | 969 / 577 / 463 | 6.32 / 13.40 / 18.51 / 19.04 | 1 |
-| 隐藏饱和 | 4.077 | 3,569 / 1,505 / 324 | 17.78 / 30.20 / 40.04 / 48.91 | 109 |
+| Single Bash shell | 4.000 | 141 / 84 / 137 | 1.78 / 4.70 / 7.68 / 9.09 | 0 |
+| Foreground shell among 50 | 4.000 | 122 / 76 / 127 | 1.43 / 3.70 / 6.90 / 9.29 | 0 |
+| 10 hidden writers | 4.033 | 738 / 444 / 345 | 4.47 / 12.36 / 18.73 / 18.86 | 0 |
+| 10 writers with sampling | 4.259 | 2,140 / 559 / 1,449 | 5.10 / 10.86 / 15.17 / 15.87 | 198 |
+| Hidden writers and a slow reader | 4.045 | 969 / 577 / 463 | 6.32 / 13.40 / 18.51 / 19.04 | 1 |
+| Hidden writers at saturation | 4.077 | 3,569 / 1,505 / 324 | 17.78 / 30.20 / 40.04 / 48.91 | 109 |
 
-**解释**　采样组收到 959 份带屏幕内容的响应，连同其余未变更响应共 7,129,311 字节。屏幕更新可以合并，一次 PTY 写也可能分段读取，959 不能当作渲染成功的帧数。该组 p99 比隐藏组低，却几乎每条命令都排队超过一个发送周期。仅看 RTT 会得出误导性的结论。慢读者未阻止前台完成 200 条命令，关闭后服务端 fd 从 112 回到 111。饱和组 9 个写者各完成 801 帧，另一个 833 帧，约 7.51 MiB/s。这个分布只排除了本轮彻底饿死某个写者的情况。它无法推导按字节、按任务开销或按等待时间公平。
+**Interpreting the results**
 
-**独立对照**　`contention` 对同一重绘工作负载做串行、独立拉取、独立拉取、串行四段比较。独立拉取使用另一条 UDS 连接和同进程一个 Python 线程。四段收到 1,194 / 1,137 / 1,049 / 1,151 次含网格的响应，按计划发送时间到可见命令结果的 p99 为 6.43 / 19.91 / 65.43 / 5.95 ms。两次串行明显快于上表的采样组，显示平台负载和降频的影响不可忽视。不同调度还会改变请求与 PTY 写入是否相撞。没有足够依据单凭加连接、加线程解决延迟。正式测试应在固定功耗和频率条件下比较前台优先级、拉取节流、跨连接共享编码结果及分片执行器，同时统计排队时间。
+The sampled run received 959 replies with screen content. Including unchanged replies, the total was 7,129,311 bytes. Updates can coalesce, and a single PTY write can span multiple reads, so 959 cannot be interpreted as a count of rendered frames. The sampled run had a lower p99 than the hidden run, yet almost every command waited in the queue for longer than one send interval. RTT alone obscures that delay.
 
-## 2. 全屏快照的内容敏感性
+The foreground shell completed all 200 commands with a slow reader present. Closing that client brought the daemon's FD count from 112 back to 111. Under saturation, 9 writers completed 801 frames each and the other completed 833, for about 7.51 MiB/s overall. Every writer made progress in this run. The distribution tells us little about fairness in bytes, work per task, or wait time.
 
-**实测**　用同一个真实程序静止显示 39 行 × 96 列及一行短标记，每种内容强制整屏拉取 120 次。正文分别是相同 ASCII 字符、双格中文、每格红绿交替的 ASCII。下表包含标记，统计每份平均成本。无后续 PTY 输出，无布局和绘制。
+**Separate polling connection**
 
-| 内容 | 样式或字符段数 | JSON 字节 | daemon CPU ms | 往返墙钟 ms |
+`contention` ran the same redraw workload in four phases, first polling serially, then independently twice, then serially again. Independent polling used a separate Unix socket connection and a Python thread in the same process. The four phases received 1,194 / 1,137 / 1,049 / 1,151 replies containing grid data. The p99 time from scheduled send to visible command output was 6.43 / 19.91 / 65.43 / 5.95 ms.
+
+Both serial runs were much faster than the sampled run above, showing how much system load and CPU throttling can matter. Scheduling also affects whether requests coincide with PTY writes. These results give little reason to expect an extra connection and thread alone to solve the latency problem. A controlled test should hold power and frequency constant, measure queue time, and compare foreground prioritization, polling limits, reuse of encoded results across connections, and sharded executors.
+
+## 2. How screen content affects full snapshots
+
+**Measurements**
+
+The same program held a static image of 39 rows × 96 columns plus a short marker line. The driver requested 120 full snapshots for each of three patterns, using a repeated ASCII character, double-width Chinese characters, or ASCII with alternating red and green cells. The table gives averages per snapshot, including the marker. There was no further PTY output, layout, or rendering.
+
+| Content | Style or character runs | JSON bytes | Daemon CPU (ms) | Elapsed RTT (ms) |
 |---|---:|---:|---:|---:|
 | ASCII | 40 | 5,253 | 0.78 | 1.33 |
-| 中文 | 1,873 | 65,585 | 6.74 | 16.52 |
-| 逐格着色 | 3,745 | 123,424 | 12.45 | 27.99 |
+| Chinese | 1,873 | 65,585 | 6.74 | 16.52 |
+| Per-cell colors | 3,745 | 123,424 | 12.45 | 27.99 |
 
-**原因与建议**　[屏幕导出](../src/screen.rs) 只合并相邻同样式的简单 ASCII，双宽和组合字符保留独立坐标，颜色重复转为十六进制字符串。即使 UTF-8 的正文长度只增加 50%，中文 JSON 仍放大了十余倍。可先试行级不可变缓存、样式表、同宽连续文本块和显式字素边界，再比较二进制传输。合并前要同步修改 [网格选择](../ui/grid.py)，保留第二格命中宽字、组合字符、软换行和行重排的正确映射。若只设计行差量，整屏持续换色仍会触发全量工作。需要同时测局部编辑和全屏重画。
+**Cause and next steps**
 
-## 3. 回收与内存高水位
+[Screen export](../src/screen.rs) merges only adjacent simple ASCII characters with the same style. Double-width and combining characters keep individual coordinates, and colors are repeatedly converted to hexadecimal strings. The Chinese text took only 50% more bytes in UTF-8, yet its JSON payload was more than ten times as large.
 
-**实测**　前台及 10 个重绘进程继续存活，另外 39 个 Bash 各输出两批、每批 4,000 行 × 80 个数字。各批结束都看到命令末尾标记，39 个会话各保留 1,000 行。daemon PSS 从重绘末期 38,679 KiB 升到 131,950 KiB，第二批仍为 131,950 KiB。50 个进程全部关闭后降为 39,587 KiB。应用 PSS 另计，两批分别为 144,397 / 160,153 KiB。主实验没有捕捉瞬时峰值。
+Try immutable row caches, a style table, runs of equal-width text, and explicit grapheme boundaries before comparing binary transport. Update [grid selection](../ui/grid.py) alongside any change to how runs are merged. Selection must still map clicks on a wide character's second cell, combining characters, soft wraps, and reflow correctly. Row deltas alone still require full-screen work when every cell keeps changing color. Measure both local edits and full redraws.
 
-另用同一 daemon 连续做 10 轮，每轮开 50 个 Bash，其中 5 个各输出 2,000 行触发滚动历史淘汰，再全部关闭。每轮确认 PID 消失、会话清单为空、fd 从 111 回到 11。用系统 glibc 2.43 和仅给 daemon 加载 jemalloc 5.3.0 各跑一组。下表为关闭后的 daemon PSS，单位 KiB。
+## 3. Cleanup and the memory high-water mark
 
-| 分配器 | 第 1 轮 | 第 3 轮 | 第 5 轮 | 第 7 轮 | 第 10 轮 |
+**Measurements**
+
+The foreground shell and 10 redraw processes stayed alive while each of the other 39 Bash shells produced two batches of 4,000 lines × 80 digits. The driver saw the end marker for each command after both batches. Each of the 39 sessions retained 1,000 lines. Daemon PSS rose from 38,679 KiB near the end of the redraw test to 131,950 KiB after the first batch and stayed at 131,950 KiB after the second. It fell to 39,587 KiB after all 50 processes closed. Application PSS, measured separately, was 144,397 / 160,153 KiB after the two batches. The main experiment did not capture transient peaks.
+
+A separate test ran 10 consecutive cycles on one daemon. Each cycle opened 50 Bash shells, had 5 of them print 2,000 lines each to force scrollback eviction, then closed them all. After every cycle, the driver checked that the PIDs were gone, the session list was empty, and the FD count had fallen from 111 to 11. One series used the system glibc 2.43. The other loaded jemalloc 5.3.0 into the daemon alone. The table shows daemon PSS in KiB after closing the sessions.
+
+| Allocator | Cycle 1 | Cycle 3 | Cycle 5 | Cycle 7 | Cycle 10 |
 |---|---:|---:|---:|---:|---:|
 | glibc | 11,413 | 30,755 | 48,139 | 53,258 | 54,118 |
 | jemalloc | 22,741 | 24,397 | 28,233 | 24,073 | 21,921 |
 
-**判断**　分配策略显著影响空闲后的驻留量。当前结果不足以断言存在泄漏，也无法排除小规模泄漏。jemalloc 首轮保留更多页，切换前还应比较吞吐、尾延迟和长时间空闲。需要用分配跟踪区分活对象、碎片和缓存。历史行数上限只约束单会话行数，宽度、组合字符和会话数量仍会改变总量。正式产品应优先定义全局内存预算、冷历史的淘汰方式、已退出会话的保留时长及用户可见的清理操作。当前用户需要显式关闭留存的会话。
+**Interpretation**
 
-## 4. 版本检查的反例
+The allocator has a substantial effect on how much memory stays resident when the daemon returns to idle. The results neither establish a leak nor rule out a small one. jemalloc retained more pages in the first cycle. Compare throughput, tail latency, and extended idle periods before switching. Allocation tracing would help distinguish live objects, fragmentation, and caches.
 
-在独立私有 daemon 中，用 100×40 PTY 运行下面的程序。它关闭了回显，两次读取之间不刷新屏幕。
+The scrollback limit bounds only the line count per session. Width, combining characters, and the number of sessions still affect total memory use. Priorities for production include a global memory budget, an eviction policy for infrequently used history, retention periods for exited sessions, and cleanup controls users can find. Users currently need to close retained sessions explicitly.
+
+## 4. A counterexample to screen version checks
+
+Run this program in a 100×40 PTY on a separate private daemon. It disables echo and leaves the screen unchanged between reads.
 
 ```python
 import os
@@ -100,11 +134,15 @@ data = os.read(0, 1) + os.read(0, 1)
 print("got", data)
 ```
 
-**实测**　取到显示 `drawing` 的帧后，用两个客户端先后发送 `input`，都把 `expected` 设成这帧的 `seq`，各自的 `data` 为 `[97]` 和 `[98]`。两次都返回 `ok`，应用显示 `got b'ab'`。这验证了画面不变时程序的输入状态仍可能推进。正式多端产品应先明确谁有权写入及何时交接。即使单写者也需要在敏感提示时由用户直接操作原始界面，不应据相同画面自动批准操作。
+**Result**
 
-## 100 会话与 12 个持续输出的程序
+After fetching the frame showing `drawing`, two clients sent `input` in sequence. Both set `expected` to that frame's `seq`. Their `data` values were `[97]` and `[98]`. Both requests returned `ok`, and the program displayed `got b'ab'`. A program can advance its input state while the screen stays unchanged.
 
-MVP 的一次后台单独测量。沿用上文的 `measure`，一条连接对前台 Bash 每秒安排 50 条独立的 printf 命令。其余程序中，12 个分别在 30 Hz 和无间隔模式下绘制。用带双引擎的 release 版运行。
+A multi-client product needs clear rules for who can write and when control changes hands. Even with a single writer, users should handle sensitive prompts directly in the original interface. An unchanged screen must never trigger automatic approval.
+
+## 100 sessions with 12 continuous writers
+
+This daemon-only MVP run used a release build with both engines. As above, `measure` used one connection to schedule 50 distinct `printf` commands per second in the foreground Bash shell. Of the remaining programs, 12 redrew at 30 Hz in one run and without pauses in the next.
 
 ```sh
 PYTHONPATH=bench taskset -c 0,2,4,6 /usr/bin/python3 - <<'PY'
@@ -122,20 +160,24 @@ for engine in ('ghostty', 'alacritty'):
 PY
 ```
 
-| 引擎和负载 | 每个写者完成帧数 | 后台 CPU ms | 前台 RTT p50 / p95 / p99 ms | 计划到完成 p99 ms |
+| Engine and load | Frames per writer | Daemon CPU (ms) | Foreground RTT p50 / p95 / p99 (ms) | Scheduled send to completion p99 (ms) |
 |---|---:|---:|---:|---:|
 | Ghostty 30 Hz | 120 | 112 | 0.865 / 1.207 / 1.545 | 1.784 |
-| Ghostty 满速 | 14,593–15,745 | 4,003 | 1.320 / 1.689 / 1.766 | 2.089 |
+| Ghostty, saturated | 14,593–15,745 | 4,003 | 1.320 / 1.689 / 1.766 | 2.089 |
 | Alacritty 30 Hz | 120 | 120 | 0.746 / 1.279 / 2.011 | 2.182 |
-| Alacritty 满速 | 1,569–1,601 | 4,098 | 12.492 / 16.037 / 19.557 | 20.056 |
+| Alacritty, saturated | 1,569–1,601 | 4,098 | 12.492 / 16.037 / 19.557 | 20.056 |
 
-每组 200 条命令都读到了正确结果，均未迟发超过 20 ms，全部关闭后回到 11 个 FD。写者完成量统计写入 PTY 的帧，未测 GUI 展示。满速会占满服务所在的一核，两种引擎实际处理的字节数不同。单轮顺序测试、频率未固定，不能外推速度倍率。GUI 回显另见[标签实验](desktop.md#单窗口的多标签开销)。
+All 200 commands in each run returned the correct results. None went out more than 20 ms late. The FD count returned to 11 after all sessions closed. The frame counts track writes to the PTY. GUI presentation was outside the test. At saturation the service used a full core, and the two engines processed different byte counts. A single sequential run with unlocked CPU frequencies cannot establish a speed ratio. For GUI echo latency, see the [tab benchmarks](desktop.md#the-cost-of-multiple-tabs-in-one-window).
 
-## 高输出下的键盘输入
+## Keyboard input under heavy output
 
-**改动**　之前每个按键都先入队，唤醒 PTY 任务后还要等它再次调度才尝试写入。12 个持续输出的程序轮流解析数据时，这段等待容易叠加。[当前实现](../src/session.rs)在队列为空时直接尝试一次非阻塞写入。未写完的后缀、已有输入和 VT 应答仍交给同一个队列。控制权、复核版本、前台程序、单行长度与总字节限制都在写入前检查。上文第 4 节的旧版本反例已由单写者和输入版本检查覆盖，直写同样更新版本。
+**Change**
 
-**复现**　在仓库根执行。用旧版和新版 release 产物比较时，把 `previous` 改成只缺少这项改动的旧二进制路径。每次启动独立临时后台，指定 Alacritty，先空闲 3 秒再测三组前台 Bash。脚本的 `idle` 表示除前台外都空闲。每组安排 200 次命令，带载时最后 12 个 Bash 替换成上文的绘制程序。每个程序在 30 Hz 档写 120 帧，在满速档连续写 4 秒。最终检查每个子进程消失且会话列表为空。
+Previously, each keystroke entered a queue and woke the PTY task. The first write attempt had to wait until the scheduler ran that task again. As the daemon parsed output from 12 continuous writers in turn, those delays could add up. The [current implementation](../src/session.rs) tries one nonblocking write immediately when the queue is empty. Any unwritten suffix, previously queued input, and VT replies still use the same queue. Before writing, the daemon checks control rights, the version reviewed by the user, the foreground program, the single-line length limit, and the total byte limit. A single writer and input version checks now cover the old counterexample in section 4. Direct writes also advance the version.
+
+**Reproduction**
+
+Run from the repository root. To compare release builds, set `previous` to the path of a binary that differs only in the input change. Each run starts a private temporary daemon with Alacritty, waits 3 seconds at idle, and tests three foreground Bash workloads. In `idle`, every session except the foreground one stays idle. Each workload schedules 200 commands. Under load, the redraw programs above replace the last 12 Bash shells. Each writes 120 frames at 30 Hz or writes continuously for 4 seconds at saturation. The driver finishes by checking that all child processes are gone and the session list is empty.
 
 ```sh
 PYTHONPATH=bench taskset -c 0,2,4,6 /usr/bin/python3 - <<'PY'
@@ -158,24 +200,30 @@ for n, binary in [(50, previous), (50, current), (100, current), (100, previous)
 PY
 ```
 
-**实测**　i7-12700H，Rust 1.94.0，Linux 7.0.0-38。两份源码副本使用相同编译选项，唯一区别是输入路径。后台、驱动和全部 PTY 共用上面四个物理核心，未锁频，采样时曾见 400 MHz。同机还有其他负载，实验首尾 1 分钟系统负载分别为 17.07 和 23.84。RTT 计到前台 Bash 的格式化结果被驱动解码。迟发按超过计划时刻 20 ms 计。未加载 GUI 和插件。
+**Measurements**
 
-| PTY 和输入路径 | 其余空闲 RTT p50 / p99 ms | 12 路 30 Hz p50 / p99 ms | 12 路满速 p50 / p99 ms | 满速迟发次数 | 满速计划至完成 p99 ms | 满速写入总帧数 |
+The test ran on an i7-12700H with Rust 1.94.0 and Linux 7.0.0-38. The two source trees differed only in the input path and used identical build flags. The daemon, driver, and all PTYs shared the four physical cores listed above. Frequencies were unlocked, with samples as low as 400 MHz. Other workloads shared the machine. The one-minute system load average was 17.07 at the start and 23.84 at the end. RTT ends when the driver decodes the foreground shell's formatted result. Sends more than 20 ms behind schedule count as late. No GUI or plugins were loaded.
+
+| PTYs and input path | Others idle, RTT p50 / p99 (ms) | 12 at 30 Hz, p50 / p99 (ms) | 12 saturated, p50 / p99 (ms) | Late sends at saturation | Scheduled send to completion p99 at saturation (ms) | Total frames at saturation |
 |---|---:|---:|---:|---:|---:|---:|
-| 50 入队 | 3.08 / 6.11 | 4.71 / 16.00 | 22.60 / 44.11 | 199 | 576.26 | 8,844 |
-| 50 直写 | 5.21 / 31.69 | 7.30 / 42.23 | 12.80 / 47.54 | 33 | 72.87 | 7,692 |
-| 100 直写 | 5.99 / 22.25 | 4.24 / 36.65 | 4.99 / 9.71 | 0 | 10.42 | 18,508 |
-| 100 入队 | 4.92 / 14.81 | 5.91 / 40.86 | 16.15 / 37.95 | 123 | 295.75 | 11,212 |
+| 50, queued | 3.08 / 6.11 | 4.71 / 16.00 | 22.60 / 44.11 | 199 | 576.26 | 8,844 |
+| 50, direct | 5.21 / 31.69 | 7.30 / 42.23 | 12.80 / 47.54 | 33 | 72.87 | 7,692 |
+| 100, direct | 5.99 / 22.25 | 4.24 / 36.65 | 4.99 / 9.71 | 0 | 10.42 | 18,508 |
+| 100, queued | 4.92 / 14.81 | 5.91 / 40.86 | 16.15 / 37.95 | 123 | 295.75 | 11,212 |
 
-直写版 50 / 100 个空闲 Bash 的后台 PSS 为 12,523 / 23,436 KiB，应用合计 31,616 / 61,935 KiB，后台 3 秒内 CPU 时间约 0.09 / 0.06 ms。12 路 30 Hz 时后台 PSS 为 43,637 / 54,552 KiB，应用合计 159,960 / 191,160 KiB，后台 CPU 时间为 1,035 / 895 ms。四组关闭后 FD 均回到 11。
+With direct writes and 50 / 100 idle Bash shells, daemon PSS was 12,523 / 23,436 KiB and combined application PSS was 31,616 / 61,935 KiB. Daemon CPU time over 3 seconds was about 0.09 / 0.06 ms. With 12 writers at 30 Hz, daemon PSS was 43,637 / 54,552 KiB, combined application PSS was 159,960 / 191,160 KiB, and daemon CPU time was 1,035 / 895 ms. The FD count returned to 11 after each of the four runs.
 
-**取舍**　另做 50 个 PTY 的短测，只跑满速，依次使用入队、唤醒后立即重试、直写、直写、唤醒后立即重试、入队。前台 RTT 中位数为 12.87、20.15、9.40、8.11、19.91、19.02 ms。两次直写均无迟发。也试过把单次读取从 16 KiB 缩到 2 KiB，50 会话满速 p99 从 41.57 降至 16.78 ms，但 30 Hz 时 p99 从 10.63 升至 22.70 ms，且一次完整的 3,992 字节重绘至少需要两次读取。保留原读取大小，单独消除输入等待。满速下前台排队改善较一致。空闲与 30 Hz 组、甚至 50 会话满速 p99 中都有退步样本。写入帧数的波动也很大，尚不能推断轻载提速或固定的尾延迟上限。
+**Trade-offs**
 
-[回归测试](../tests/test_daemon.py) `test_enter_follows_all_pasted_text_even_when_the_pty_is_full` 暂停原始模式程序的读取，连续粘贴 6,000 行中文并按回车。放行后逐字节比较程序保存的真实文件，防止按键越过积压的输入。
+A shorter test with 50 PTYs ran only at saturation. It tested queued input, immediate retry on wakeup, and direct writes, then repeated the three in reverse order. Median foreground RTTs were 12.87, 20.15, 9.40, 8.11, 19.91, and 19.02 ms. Neither direct-write run had late sends.
 
-## 分开测量输入提交和回显
+Reducing the read size from 16 KiB to 2 KiB lowered p99 at saturation with 50 sessions from 41.57 to 16.78 ms, but raised p99 at 30 Hz from 10.63 to 22.70 ms. A full 3,992-byte redraw also needed at least two reads. We kept the original read size and removed only the input wait. Foreground queueing improved fairly consistently under saturation. Some idle and 30 Hz runs regressed, as did p99 at saturation with 50 sessions. Frame counts also varied widely. These data cannot establish a speedup under light load or a fixed upper bound on tail latency.
 
-[双版本对照](daemon_latency.py) 用两个独立的临时 HOME，每个后台各开指定数量的 PTY，按 A、B、B、A 顺序轮流产生负载。以下命令中 `before` 是被比较的旧 release 二进制。选用同一引擎和编译参数，每次只改一个因素。把四个 CPU 编号替换为机器上不同的物理核心，依次分给后台、前台 Bash、测试客户端、全部后台绘制程序。每个绘制程序都附在真实 PTY 上，测量窗口中没有客户端拉取它的屏幕。
+The [regression test](../tests/test_daemon.py) `test_enter_follows_all_pasted_text_even_when_the_pty_is_full` pauses reads in a raw-mode program, pastes 6,000 lines of Chinese text, and presses Enter. After resuming reads, it compares the file saved by the program byte for byte to verify that the keystroke stayed behind the queued input.
+
+## Measuring input submission and echo separately
+
+The [comparison script](daemon_latency.py) gives each daemon a separate temporary `HOME` and opens the requested number of PTYs on each. It alternates the load in A, B, B, A order. In these commands, `before` is the earlier release binary. Use the same engine and build flags and change one factor at a time. Replace the four CPU numbers with distinct physical cores on your machine, in order for the daemon, foreground Bash, test client, and all background writers. Each writer runs on a real PTY. No client fetches its screen during the measurement window.
 
 ```sh
 taskset -c 0-7 /usr/bin/python3 bench/daemon_latency.py before target/release/gladtermd \
@@ -184,40 +232,46 @@ taskset -c 0-7 /usr/bin/python3 bench/daemon_latency.py before target/release/gl
     --cpus 0 2 4 6 --sessions 50 --painters 1 --modes saturated
 ```
 
-- 每段仍有 200 次 Bash 命令。`input_ack_ms` 从发送到后台接受输入，可能仍有字节在队列里。`after_ack_ms` 从收到接受响应到读出格式化结果。两段均含客户端和系统调度，分位数不可相加。每组分位数依次为 p50、p95、p99、最大值。
-- `quiet` 让绘制程序空闲。`hidden` 让它们每秒重绘 30 次且共用计划时刻。`phased` 把这些计划时刻均匀错开。`saturated` 连续写 4 秒。输出包含各路实际写入帧数和三个进程在整轮期间可运行却等待 CPU 的时间 `runqueue_ms`。绑定核心没有独占 CPU，也没有锁频。
-- 为查前一节的退步，先对比 50 个会话的入队版和直写版，沿用各自 16 KiB 读取缓冲。入队版满速时两次提交后可见结果的中位耗时为 15.36 / 15.03 ms，直写版为 6.85 / 6.71 ms。200 次命令中迟发超过 20 ms 的次数从 142 / 153 降到 1 / 15。空闲时两轮 RTT p99 从 11.09 / 11.95 变为 8.03 / 10.10 ms。原先的空闲退步没有重现。同相重绘仍有长尾，直写版两轮 RTT p99 为 14.90 / 22.89 ms，其中输入接受阶段 p99 已有 7.79 / 14.07 ms，不能全归因于终端绘制。
-- 临时方案在 PTY 持续就绪时只读 1 KiB，等待后允许读 4 KiB。100 个会话、12 个满速写者时，RTT p50 从 8.05 / 8.36 降到 3.22 / 4.48 ms。但改为 50 个会话、单写者后，两轮累计帧数从 26,882 降至 19,650。这个吞吐代价太大，放弃该方案。
-- 固定读 4 KiB 的单写者两轮合计写入 20,066 帧，同一对照的 16 KiB 版本为 20,802 帧。4 KiB 版另试 Tokio `event_interval(1)`，50 个会话、12 个满速写者时两轮 p99 从 38.70 / 29.68 变为 60.89 / 51.52 ms，后台累计等待 CPU 也从 324 / 277 增至 815 / 431 ms。没有可靠理由调低轮询间隔。
+- Each phase still runs 200 Bash commands. `input_ack_ms` measures the time from sending input until the daemon accepts it. Some bytes may still be queued. `after_ack_ms` measures the time from receiving that acknowledgment until the driver reads the formatted result. Both intervals include client and system scheduling delays. Their percentiles cannot be added. Each set reports p50, p95, p99, and the maximum, in that order.
+- In `quiet`, writers stay idle. In `hidden`, they redraw 30 times per second on the same schedule. `phased` staggers those schedules evenly. In `saturated`, writers run continuously for 4 seconds. The output includes actual frames written by each program and `runqueue_ms`, the time the daemon, foreground Bash, and driver each spent runnable but waiting for a CPU over the whole run. CPU pinning neither reserves the cores nor locks their frequency.
+- To investigate the regressions above, we first compared queued and direct input with 50 sessions and 16 KiB read buffers in both builds. At saturation, the median time from submission to visible output was 15.36 / 15.03 ms for queued input and 6.85 / 6.71 ms for direct writes. Of 200 commands, the number sent over 20 ms late fell from 142 / 153 to 1 / 15. With the other sessions idle, RTT p99 changed from 11.09 / 11.95 to 8.03 / 10.10 ms. The earlier idle regression did not recur. Synchronized redraws still produced long tails. The direct-write runs had RTT p99 of 14.90 / 22.89 ms, with input acceptance alone at 7.79 / 14.07 ms p99. Terminal rendering cannot explain all that delay.
+- An experimental build read only 1 KiB while the PTY stayed ready and allowed 4 KiB after a wait. With 100 sessions and 12 saturated writers, RTT p50 fell from 8.05 / 8.36 to 3.22 / 4.48 ms. With 50 sessions and one writer, total frames across two runs fell from 26,882 to 19,650. We dropped the change because it cost too much throughput.
+- With a fixed 4 KiB read size, one writer produced 20,066 frames over two runs. The 16 KiB build produced 20,802 in the same comparison. We also tried Tokio's `event_interval(1)` in the 4 KiB build. With 50 sessions and 12 saturated writers, p99 rose from 38.70 / 29.68 to 60.89 / 51.52 ms, and the daemon's cumulative wait for CPU rose from 324 / 277 to 815 / 431 ms. The results give no clear reason to shorten the polling interval.
 
-### 去掉每个挂起任务的常驻读取缓冲
+### Releasing read buffers while tasks are suspended
 
-保留单次 16 KiB 上限，改在同一个非阻塞读取回调中读入和解析，返回后即可复用栈空间。没有共享可变缓冲，读写顺序、主动让出执行权和退出排空保持原样。[后台测试](../tests/test_daemon.py) `test_foreground_typing_during_hidden_redraws_preserves_each_final_screen` 在另四个 PTY 持续重绘时向前台输入中文，随后检查四个后台程序收到的真实光标位置应答、退出状态和未闭合同步更新的最终画面。
+Each read still has a 16 KiB limit. Reading and parsing now happen in the same nonblocking callback, so the stack space is reusable as soon as the callback returns. There is no shared mutable buffer. Read and write ordering, voluntary yields, and draining on exit are unchanged.
 
-用上面的命令对比只改变缓冲生命周期的两份 Alacritty release 构建。已启动绘制程序、尚未发起重绘时，50 个 PTY 的后台 PSS 从 12,611 降至 11,788 KiB，100 个 PTY 从 23,388 降至 21,766 KiB。每个会话约节省 16 KiB，应用自身的内存另计。
+The [daemon test](../tests/test_daemon.py) `test_foreground_typing_during_hidden_redraws_preserves_each_final_screen` types Chinese text in the foreground while four other PTYs redraw continuously. It then verifies the actual cursor position replies received by all four background programs, their exit status, and their final screens after they leave synchronized updates open.
 
-下表每格以斜杠分开同一版本在一轮交叉测试中的两个结果。最后一行将两份二进制的位置互换并只跑 `--modes saturated`，检查先后顺序和同机负载的影响。
+The commands above compared two Alacritty release builds that differed only in buffer lifetime. Once the writers had started but before they began redrawing, daemon PSS fell from 12,611 to 11,788 KiB for 50 PTYs and from 23,388 to 21,766 KiB for 100 PTYs. That saves about 16 KiB per session, excluding application memory.
 
-| 工作负载 | 原版 RTT p99，ms | 修改后 RTT p99，ms | 原版两段总帧数 | 修改后两段总帧数 |
+Slashes separate the two results for the same build in one interleaved comparison. The last row swaps the binaries and runs only `--modes saturated` to check the effects of run order and other workloads on the machine.
+
+| Workload | Original RTT p99 (ms) | Revised RTT p99 (ms) | Original frames, both runs | Revised frames, both runs |
 |---|---:|---:|---:|---:|
-| 50 会话、单路满速 | 13.03 / 39.54 | 13.07 / 15.61 | 15,358 | 18,210 |
-| 100 会话、12 路同相 30 Hz | 41.12 / 26.03 | 36.60 / 12.00 | 2,880 | 2,880 |
-| 100 会话、12 路错相 30 Hz | 6.82 / 7.13 | 9.32 / 7.01 | 2,880 | 2,880 |
-| 100 会话、12 路满速 | 47.86 / 30.25 | 84.34 / 57.03 | 19,928 | 16,504 |
-| 100 会话、12 路满速，逆序 | 13.39 / 10.59 | 13.69 / 14.32 | 37,400 | 39,160 |
+| 50 sessions, one saturated writer | 13.03 / 39.54 | 13.07 / 15.61 | 15,358 | 18,210 |
+| 100 sessions, 12 writers at 30 Hz in sync | 41.12 / 26.03 | 36.60 / 12.00 | 2,880 | 2,880 |
+| 100 sessions, 12 writers at 30 Hz staggered | 6.82 / 7.13 | 9.32 / 7.01 | 2,880 | 2,880 |
+| 100 sessions, 12 saturated writers | 47.86 / 30.25 | 84.34 / 57.03 | 19,928 | 16,504 |
+| 100 sessions, 12 saturated writers, reverse order | 13.39 / 10.59 | 13.69 / 14.32 | 37,400 | 39,160 |
 
-首轮满速退步明显，同时前台 Bash 每段等 CPU 的累计时间也从 185 / 140 增至 429 / 406 ms。逆序时各段只等 47–63 ms，四段都没有迟发，PSS 仍相差 1,625 KiB。两次比较中，修改版的每个持续写入者都完成了至少 641 帧。全部会话关闭后，进程和记录都已回收，后台 FD 回到 11，分配器保留的内存仍较高。
+Performance regressed markedly in the first saturation comparison. Foreground Bash also spent more time waiting for CPU in each phase, rising from 185 / 140 to 429 / 406 ms. In reverse order, it waited only 47–63 ms per phase. None of the four phases had late sends, and the PSS gap was still 1,625 KiB. In both comparisons, every continuous writer on the revised build completed at least 641 frames. Closing all sessions reclaimed the processes and session records and brought the daemon back to 11 FDs. The allocator still retained considerable memory.
 
-这项改动只以节省内存为目标。栈缓冲可能在每次读取前重新清零，满速 p99 有退步风险，不能据此推断吞吐或延迟改善。要判断其 CPU 代价，需要在功耗、频率和其他进程负载受控的机器上复测。
+The sole aim of this change was to save memory. The stack buffer may be zeroed again before each read, which could hurt p99 at saturation. These measurements do not establish an improvement in throughput or latency. Measuring the CPU cost requires another run with controlled power, frequency, and competing workloads.
 
-### 再检查每次读取的成本
+### Revisiting the cost of each read
 
-2026-12-14，沿用上面的 `daemon_latency.py`、默认 Alacritty、100 个会话、12 个绘制程序和 `--cpus 0 2 4 6 --modes saturated`，每行单独启动两个后台并按 A B B A 顺序交叉。第一轮另测了三种低负载。原安装版的每个异步任务保留 16 KiB，中间版在每次读取时清零同样大小的栈空间。最终版通过已有的 rustix 安全读取接口取得实际写入的切片，应用代码没有裸指针或 unsafe。反汇编可见中间版对应的 16 KiB memset 在最终版已消失。两版都只在同步调用期间保留栈缓冲。
+On 2026-12-14 we reran `daemon_latency.py` with the default Alacritty engine, 100 sessions, 12 writers, and `--cpus 0 2 4 6 --modes saturated`. Each row used two fresh daemons in A, B, B, A order. The first comparison also covered three lighter workloads.
 
-| A 与 B | A 的 RTT p99，ms | B 的 RTT p99，ms | A 两段总帧数 | B 两段总帧数 |
+The original installed build kept 16 KiB per async task. An intermediate build zeroed the same amount of stack space on every read. The final build uses the existing safe `rustix` read API to get a slice of the bytes actually written. The application code uses no raw pointers or `unsafe`. Disassembly confirmed that the intermediate build's 16 KiB `memset` was gone in the final build. Both keep the stack buffer only for the duration of a synchronous call.
+
+| A vs. B | A RTT p99 (ms) | B RTT p99 (ms) | A frames, both runs | B frames, both runs |
 |---|---:|---:|---:|---:|
-| 原安装版与中间版 | 18.47 / 20.01 | 25.20 / 20.29 | 24,440 | 18,616 |
-| 中间版与最终版 | 18.27 / 28.77 | 21.92 / 18.29 | 19,416 | 21,208 |
-| 最终版与原安装版 | 16.42 / 25.64 | 22.26 / 27.65 | 22,328 | 20,376 |
+| Original vs. intermediate | 18.47 / 20.01 | 25.20 / 20.29 | 24,440 | 18,616 |
+| Intermediate vs. final | 18.27 / 28.77 | 21.92 / 18.29 | 19,416 | 21,208 |
+| Final vs. original | 16.42 / 25.64 | 22.26 / 27.65 | 22,328 | 20,376 |
 
-最后一组开始时，最终版与原安装版的后台 PSS 为 21,891 与 23,827 KiB。所有组回收后 FD 回到 11。另用 raw PTY 每次写入一次 CSI 6 n，读完光标位置应答并检查为第 1 行第 1 列，再发下一次。各版各 4 轮，每轮 16,000 次，后台 CPU 时间中位数依次为 1,352、1,436、1,450 毫秒。短交换没有显示改善。不同轮次调度等待和处理速度差异很大。保留最终版的理由是节省常驻内存且移除了固定清零工作，尚无依据声称普遍降低输入延迟。
+At the start of the last comparison, daemon PSS was 21,891 KiB for the final build and 23,827 KiB for the original installed build. The FD count returned to 11 after cleanup in every comparison.
+
+A separate test on a raw PTY wrote `CSI 6 n` once, read the cursor position reply, and verified row 1, column 1 before sending the next query. Each build ran 4 rounds of 16,000 exchanges. Median daemon CPU times for the original, intermediate, and final builds were 1,352, 1,436, and 1,450 ms, respectively. These short exchanges showed no improvement. Scheduling delays and processing speeds varied widely between rounds. We kept the final build because it saves resident memory and removes the fixed cost of zeroing the buffer. A general reduction in input latency remains unproven.

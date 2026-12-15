@@ -5,6 +5,7 @@ use super::{
     docks::{Item, Side},
     grid, wire,
 };
+use crate::i18n::msg;
 use futures_util::{StreamExt, TryStreamExt, stream};
 use gpui::{App, AppContext, Context, Window};
 use serde::{Deserialize, Serialize};
@@ -98,10 +99,13 @@ impl Workspace {
             .iter()
             .filter(|t| t.access == Access::Watch)
             .count();
-        let noun = if count == 1 { "tab" } else { "tabs" };
-        format!(
-            "{count} {noun}   ·   PTY {} active   ·   {watching} read only",
-            self.active
+        msg(
+            if count == 1 {
+                "{} tab   ·   PTY {} active   ·   {} read only"
+            } else {
+                "{} tabs   ·   PTY {} active   ·   {} read only"
+            },
+            &[&count, &self.active, &watching],
         )
     }
 

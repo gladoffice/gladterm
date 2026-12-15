@@ -266,12 +266,12 @@ impl Source {
                             .await
                         {
                             Ok(acp::Reply::Review(p)) if p.key == key => approval = Some(p),
-                            _ => {
-                                live.issue = Some(
-                                    "Cannot verify this request. Reload with F5 or stop the turn."
-                                        .into(),
+                            _ => live.issue = Some(
+                                crate::i18n::tr(
+                                    "Cannot verify this request. Reload with F5 or stop the turn.",
                                 )
-                            }
+                                .into(),
+                            ),
                         }
                     }
                 }

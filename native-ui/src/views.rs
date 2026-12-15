@@ -1,6 +1,7 @@
 //! Read-only project views. Selection belongs to the window, not a PTY.
 mod data;
 
+use crate::i18n::{msg, tr};
 use data::{Document, Entry, Row, View};
 use gpui::{
     AnyElement, ClipboardItem, Context, Div, EventEmitter, FontWeight, HighlightStyle,
@@ -189,7 +190,9 @@ impl Views {
                             // The loader already formatted these bytes as hex.
                             views.pages.insert(
                                 kind,
-                                Load::Message("Binary file. Open Hex to inspect the bytes.".into()),
+                                Load::Message(
+                                    tr("Binary file. Open Hex to inspect the bytes.").into(),
+                                ),
                             );
                             // Only a file pick requests automatic navigation. A
                             // refresh or explicit Text click must stay put.
@@ -244,7 +247,7 @@ impl Views {
             }
             if kind == Kind::Diff {
                 bar = bar.child(
-                    button("Working", self.revision.is_none()).on_click(cx.listener(
+                    button("Worktree", self.revision.is_none()).on_click(cx.listener(
                         |views, _, _, cx| {
                             views.revision = None;
                             views.refresh(Kind::Diff, cx);
@@ -267,7 +270,7 @@ impl Views {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(
                         path.map(|p| filename(p))
-                            .unwrap_or_else(|| "No file".into()),
+                            .unwrap_or_else(|| tr("No file").into()),
                     ),
             );
             if kind != Kind::Files && self.file.is_some() {
@@ -301,7 +304,7 @@ impl Views {
         if let Some(Load::Ready(entries)) = self.dirs.get(&entry.path)
             && entries.is_empty()
         {
-            label.push_str("  (empty)");
+            label.push_str(tr("  (empty)"));
         }
         let item = entry.clone();
         div()
@@ -332,8 +335,8 @@ impl Views {
         if self.tree.is_empty() {
             let text = match self.dirs.get(&self.root) {
                 Some(Load::Message(e)) => e.as_str(),
-                Some(Load::Ready(_)) => "This folder is empty.",
-                _ => "Opening folder…",
+                Some(Load::Ready(_)) => tr("This folder is empty."),
+                _ => tr("Opening folder…"),
             };
             return pane.child(note(text));
         }
@@ -359,9 +362,9 @@ impl Views {
             .values()
             .any(|dir| matches!(dir, Load::Ready(items) if items.len() == data::MAX_ENTRIES))
         {
-            pane = pane.child(note(&format!(
+            pane = pane.child(note(&msg(
                 "Showing up to {} items per folder.",
-                data::MAX_ENTRIES
+                &[&data::MAX_ENTRIES],
             )));
         }
         if self.file.is_some() {
@@ -467,23 +470,23 @@ impl Views {
         let pane = div().flex_1().min_h_0().flex().flex_col();
         let page = match self.pages.get(&kind) {
             None => {
-                return pane.child(note("Choose a file to preview it.")).child(
+                return pane.child(note(tr("Choose a file to preview it."))).child(
                     div().px_3().flex().child(
                         button("Open Files", false)
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(Kind::Files))),
                     ),
                 );
             }
-            Some(Load::Pending { .. }) => return pane.child(note("Loading…")),
+            Some(Load::Pending { .. }) => return pane.child(note(tr("Loading…"))),
             Some(Load::Message(message)) => return pane.child(note(message)),
             Some(Load::Ready(page)) => page,
         };
         let doc = &page.doc;
         if doc.rows.is_empty() {
             return pane.child(note(match kind {
-                Kind::History => "No commits for this selection.",
-                Kind::Diff => "No tracked changes for this selection.",
-                _ => "This file is empty.",
+                Kind::History => tr("No commits for this selection."),
+                Kind::Diff => tr("No tracked changes for this selection."),
+                _ => tr("This file is empty."),
             }));
         }
         let list = uniform_list(
@@ -504,14 +507,14 @@ impl Views {
                 .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
         });
         let mut status = if let Some(i) = page.copied {
-            format!("Copied line {}", i + 1)
+            msg("Copied line {}", &[&(i + 1)])
         } else if kind == Kind::History {
-            "Select a commit for its diff".into()
+            tr("Select a commit for its diff").into()
         } else {
-            "Click a line to copy".into()
+            tr("Click a line to copy").into()
         };
         if doc.truncated {
-            status.insert_str(0, "Partial preview  ·  ");
+            status.insert_str(0, tr("Partial preview  ·  "));
         }
         let mut footer = strip()
             .h(px(30.))
@@ -597,7 +600,7 @@ fn button(label: &'static str, active: bool) -> Stateful<Div> {
         .hover(|s| s.bg(rgb(0x304660)))
         .when(active, |s| s.bg(rgb(0x14476a)).text_color(rgb(0x7dd3fc)))
         .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-        .child(label)
+        .child(tr(label))
 }
 
 fn note(message: &str) -> Div {

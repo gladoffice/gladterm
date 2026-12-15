@@ -5,13 +5,13 @@ use super::*;
 fn field<'a>(v: &'a Value, key: &str) -> Result<&'a str, String> {
     v[key]
         .as_str()
-        .ok_or_else(|| format!("Missing {key} in event. Check the adapter."))
+        .ok_or_else(|| msg("Missing {} in event. Check the adapter.", &[&key]))
 }
 
 fn id<'a>(v: &'a Value, key: &str) -> Result<&'a str, String> {
     let value = field(v, key)?;
     if value.is_empty() {
-        return Err(format!("Empty {key}. Check the adapter."));
+        return Err(msg("Empty {}. Check the adapter.", &[&key]));
     }
     Ok(value)
 }
@@ -35,13 +35,13 @@ impl Reader {
                 (Source::Claude, id(&r, "session_id")?)
             }
             "observer/changed" => {
-                return Err(
-                    "Conversation changed. Use Terminal or start another gladterm codex session."
-                        .into(),
-                );
+                return Err(tr(
+                    "Conversation changed. Use Terminal or start another gladterm codex session.",
+                )
+                .into());
             }
             "observer/error" => {
-                return Err("Observer disconnected. Continue in Terminal.".into());
+                return Err(tr("Observer disconnected. Continue in Terminal.").into());
             }
             "observer/ready"
             | "item/started"
@@ -57,9 +57,10 @@ impl Reader {
             | "item/permissions/requestApproval" => (Source::Codex, id(&r, "threadId")?),
             _ if r["method"] == "session/update" => (Source::Acp, id(&r["params"], "sessionId")?),
             _ => {
-                return Err(
-                    "Unknown record. Select a matching --plugin or check the event log.".into(),
-                );
+                return Err(tr(
+                    "Unknown record. Select a matching --plugin or check the event log.",
+                )
+                .into());
             }
         };
         self.bind(source, session)?;
@@ -87,7 +88,7 @@ impl Reader {
                 self.turn = Some(id.into());
             }
             if self.turn.as_deref() != Some(id) {
-                return Err("Out-of-order Codex turn. Check the original terminal.".into());
+                return Err(tr("Out-of-order Codex turn. Check the original terminal.").into());
             }
         }
         // A new activity, including an approval, withdraws the review hint.
@@ -144,7 +145,7 @@ impl Reader {
             n if n.ends_with("/requestApproval") || n == "serverRequest/resolved" => {
                 let key = &r["requestId"];
                 if !key.is_string() && !key.is_number() {
-                    return Err("Missing request ID. Check permissions in Terminal.".into());
+                    return Err(tr("Missing request ID. Check permissions in Terminal.").into());
                 }
                 let id = key.to_string();
                 self.apply(if n == "serverRequest/resolved" {
@@ -167,8 +168,12 @@ impl Reader {
             }
             "submitted" => self.apply(Event::Submitted { text: None })?,
             "message" => {
-                let i = r["index"].as_u64().ok_or("Check the Claude batch index.")?;
-                let done = r["final"].as_bool().ok_or("Check the Claude final flag.")?;
+                let i = r["index"]
+                    .as_u64()
+                    .ok_or_else(|| tr("Check the Claude batch index."))?;
+                let done = r["final"]
+                    .as_bool()
+                    .ok_or_else(|| tr("Check the Claude final flag."))?;
                 let key = id(r, "message_id")?;
                 let delta = field(r, "delta")?;
                 if !self.chat {
@@ -255,7 +260,7 @@ impl Reader {
                 .insert((key.into(), i), (delta.into(), done))
                 .is_some()
         {
-            return Err("Repeated Claude batch. Check Terminal.".into());
+            return Err(tr("Repeated Claude batch. Check Terminal.").into());
         }
         while let Some(n) = *next
             && let Some((text, last)) = self.waiting.remove(&(key.into(), n))
@@ -410,12 +415,12 @@ pub(super) fn activity<'a>(
         _ => Unknown,
     };
     let title = match (source, name) {
-        (Some(Source::Codex), "commandExecution") => "Shell command",
-        (Some(Source::Codex), "fileChange") => "File changes",
-        (Some(Source::Codex), "mcpToolCall") => "MCP tool",
-        (Some(Source::Codex), "webSearch") => "Web search",
+        (Some(Source::Codex), "commandExecution") => tr("Shell command"),
+        (Some(Source::Codex), "fileChange") => tr("File changes"),
+        (Some(Source::Codex), "mcpToolCall") => tr("MCP tool"),
+        (Some(Source::Codex), "webSearch") => tr("Web search"),
         (_, name) if crate::worker::caption(name, 120) => name,
-        _ => "Tool event",
+        _ => tr("Tool event"),
     };
     (state, title)
 }

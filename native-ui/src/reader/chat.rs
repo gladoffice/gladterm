@@ -1,6 +1,7 @@
 //! Shared chat surface. Transcript rows keep the Reader's selection and copy
 //! coordinates; neither the composer nor the live footer is part of that list.
 use super::{Client, Gutter, Rc, Reader};
+use crate::i18n::{msg, tr};
 use crate::theme::Preferences;
 use crate::{
     Handoff,
@@ -27,7 +28,7 @@ pub(super) fn action(label: &'static str) -> gpui::Stateful<Div> {
         .hover(|s| s.bg(rgb(0x28374a)).text_color(rgb(0xe6edf7)))
         .cursor_pointer()
         .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-        .child(label)
+        .child(tr(label))
 }
 fn mark(h: &Profile) -> Div {
     div()
@@ -58,7 +59,9 @@ impl Reader {
         let folded = self.layout.folded(index);
         let user = section.id.starts_with("user-");
         let tool = matches!(section.kind, SectionKind::Activity { .. });
-        let title = if tool || user {
+        let title = if user {
+            tr(&section.title).to_owned()
+        } else if tool {
             section.title.clone()
         } else {
             h.title.clone()
@@ -374,7 +377,7 @@ impl Client {
                     } else {
                         0xa6b8d0
                     })))
-                    .child(status),
+                    .child(tr(status)),
             )
             .child(div().flex_1())
             .when(
@@ -474,10 +477,10 @@ impl Client {
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_size(px(24.))
                         .line_height(px(32.))
-                        .child(format!("Chat with {}", h.title)),
+                        .child(msg("Chat with {}", &[&h.title])),
                 )
                 .child(div().px_4().text_center().text_color(rgb(theme.chat.ink(0x9bafc8))).text_size(px(14.)).child(
-                    if h.is_acp() {
+                    tr(if h.is_acp() {
                         "Send a prompt here. F6 shows connection diagnostics."
                     } else if h.draft_only() {
                         "F6 opens Terminal for sign-in, permissions and sending. Replies appear here."
@@ -485,7 +488,7 @@ impl Client {
                         "F6 opens the original terminal and keeps your draft."
                     } else {
                         "Write a message below to get started."
-                    },
+                    }),
                 ))
         } else {
             messages.child(self.reader.scroller(cx))
@@ -605,7 +608,7 @@ impl Client {
                             .text_size(px(14.))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(rgb(0xffcf96))
-                            .child(title),
+                            .child(tr(title)),
                     )
                     .child(buttons),
             )
@@ -620,7 +623,7 @@ impl Client {
                 div()
                     .text_size(px(13.))
                     .text_color(rgb(0xafc2d7))
-                    .child(guidance),
+                    .child(tr(guidance)),
             )
     }
 
@@ -649,18 +652,24 @@ impl Client {
         cx: &mut Context<Self>,
     ) -> Div {
         let can_send = blocker.is_none();
-        let copy_only = self.chat.as_ref().unwrap().harness.draft_only();
-        let hint = match &blocker {
+        let harness = &self.chat.as_ref().unwrap().harness;
+        let copy_only = harness.draft_only();
+        let hint = tr(match &blocker {
             Some(Blocker::OriginalDraft(_)) => "Sending paused until Terminal input is empty",
             Some(other) => other.message(),
             None => "Enter to send    ·    Shift Enter for a new line",
-        };
+        });
         let pane = self.area.unwrap();
         let compact = pane.w < 560.;
         if self.reader.visible() {
             let margin = pad + px(if compact { 8. } else { 24. });
             let width = px(pane.w) - margin * 2.;
             self.reader.editor.update(cx, |editor, _| {
+                if editor.text().is_empty()
+                    && let Some(field) = &mut editor.composer
+                {
+                    field.placeholder = msg("Message {}…", &[&harness.title]);
+                }
                 editor.set_pane(size(width, px(pane.h)), true)
             });
             let mut compose = div()
@@ -753,7 +762,7 @@ impl Client {
                                         client.send_message(window, cx)
                                     }))
                             })
-                            .child(if can_send { "Send   ↑" } else { "Paused" }),
+                            .child(tr(if can_send { "Send   ↑" } else { "Paused" })),
                     );
                 }
                 compose = compose.child(actions);

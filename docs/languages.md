@@ -1,0 +1,31 @@
+# Interface languages
+
+Open **Settings** with **Ctrl+,**. Choose **System**, **English**, **Français**, Simplified Chinese or Traditional Chinese (Taiwan). Save with **Ctrl+S**. Cancel leaves the language unchanged. The current window and new windows use the saved choice. Other running windows keep their current language. The [Settings guide](theme.md) covers the other display options.
+
+[French screenshot](images/native-settings-fr.png) · [Simplified Chinese screenshot](images/native-settings-zh-CN.png) · [Traditional Chinese screenshot](images/native-settings-zh-TW.png)
+
+The GPUI desktop follows the first nonempty value of `LC_ALL`, `LC_MESSAGES` and `LANG` when set to System. French locales select French. Chinese locales with Hant, TW, HK or MO select the Taiwan catalog. Other Chinese locales select Simplified Chinese. English is the default for other locales. To set the language manually, edit the `language` field of `ui.json` using `system`, `en`, `fr`, `zh-CN` or `zh-TW`.
+
+Search the [command palette](images/native-commands.png) in the selected language. An action ID such as `tab.new` works across languages. Scripts, key bindings, PTY bytes, program output, model replies, paths and user labels retain their original values. An already open form can retain the original prompt until reopened. Generated event labels refresh on the next event or reload. External plugins supply their own text. Some service diagnostics and developer tools remain in English.
+
+The [mobile clients](../mobile/README.md) use the phone's language preferences. The [Android app](../mobile/android/app/src/main/res/) uses Android resources. The [iOS app](../mobile/ios/README.md) uses localized strings for the interface and the local network permission prompt. The phone and desktop can use different languages.
+
+## Updating translations
+
+1. On the desktop, keep the English source text next to the control. Use `tr("Settings")` for static text and `msg("Font size {} px", &[&size])` for a message with values. Preserve the count and order of substitutions. Edit [French](../native-ui/locales/fr.json) and [Simplified Chinese](../native-ui/locales/zh-CN.json) using the same English keys. Use the platform resource systems for mobile.
+2. Run the generator below. It converts **only** the Simplified Chinese sources to the Taiwan resources. Change the Simplified Chinese source to clarify ambiguous terms. Keep generated files under version control. Never edit them by hand.
+3. Review the rendered result. Check long French text, terminal and editor focus, compact windows and untranslated application data. Add a language by registering its locale and its catalog in [i18n.rs](../native-ui/src/i18n.rs) and adding the platform resources.
+
+```bash
+python3 -m pip install OpenCC==1.4.1
+python3 scripts/localize.py
+python3 scripts/localize.py --check
+```
+
+The [generator](../scripts/localize.py) runs upstream [OpenCC](https://github.com/BYVoid/OpenCC) with the [s2twp profile](https://github.com/BYVoid/OpenCC/blob/master/data/config/s2twp.json). It checks the conversion of the font term before writing files. This profile includes Taiwan regional vocabulary. Conversion can still depend on word segmentation and context. There is no AI translation stage. The applications load the resulting resources directly, so OpenCC and its dictionaries add no runtime dependencies. The build scripts refresh the relevant files when the source has a newer timestamp. Use `--check` to check the contents independently of timestamps, or `--platform desktop`, `android` or `ios` to update just one platform.
+
+The desktop [language test](../native-ui/tests/language.py) changes the live language, searches for a translated action, creates a tab, submits a real Bash command and checks persistence on reopen. Run it from a built Linux checkout.
+
+```bash
+native-ui/tests/run.sh native-ui/tests/language.py
+```

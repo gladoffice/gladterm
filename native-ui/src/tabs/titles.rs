@@ -1,7 +1,10 @@
 //! A name belongs to an entire split tree. A tab search only changes focus
 //! within this window, never attaching or claiming another session.
 use super::{Panel, Tabs, layout::Tile};
-use crate::reader::{Draft, TextEdit};
+use crate::{
+    i18n::tr,
+    reader::{Draft, TextEdit},
+};
 use gpui::{
     App, Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, MouseButton, ScrollHandle,
     Subscription, Window, div, prelude::*, px, rgb,
@@ -71,9 +74,9 @@ impl Tabs {
         let input = cx.new(|cx| {
             let mut field = Draft::new(cx);
             field.composer = Some(gladterm_plugin::Composer {
-                label: "Tab".into(),
+                label: tr("Tab").into(),
                 placeholder: rename.map_or_else(
-                    || "Filter by name or session number".into(),
+                    || tr("Filter by name or session number").into(),
                     |i| self.default_title(i, cx),
                 ),
                 rows: 1,
@@ -204,13 +207,13 @@ impl Tabs {
                     .bg(rgb(0x24364b))
                     .hover(|s| s.bg(rgb(0x304962)))
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                    .child(label)
+                    .child(tr(label))
             };
             let valid = panel.valid(cx);
             return card
                 .child(
                     header
-                        .child(title.child("Rename tab"))
+                        .child(title.child(tr("Rename tab")))
                         .child(hint().child(self.default_title(i, cx))),
                 )
                 .child(panel.input.clone())
@@ -223,11 +226,11 @@ impl Tabs {
                             hint()
                                 .flex_1()
                                 .when(!valid, |s| s.text_color(rgb(0xffbc74)))
-                                .child(if valid {
+                                .child(tr(if valid {
                                     "Leave blank to restore the default name."
                                 } else {
                                     "Use one line of up to 80 characters."
-                                }),
+                                })),
                         )
                         .child(
                             button("Cancel")
@@ -278,26 +281,26 @@ impl Tabs {
                             .child(self.tab_title(i, cx)),
                     )
                     .when(matches!(group.tree, Tile::Split { .. }), |s| {
-                        s.child(hint().child("Split"))
+                        s.child(hint().child(tr("Split")))
                     })
                     .when(group.name.is_some(), |s| {
                         s.child(hint().child(self.default_title(i, cx)))
                     })
                     .when(i == self.group, |s| {
-                        s.child(hint().text_color(rgb(crate::SKY)).child("Current"))
+                        s.child(hint().text_color(rgb(crate::SKY)).child(tr("Current")))
                     }),
             );
         }
         card.child(
             header
-                .child(title.child("Search tabs"))
+                .child(title.child(tr("Search tabs")))
                 .child(hint().child(format!("{} / {}", panel.matches.len(), self.groups.len()))),
         )
         .child(panel.input.clone())
         .when(panel.matches.is_empty(), |s| {
-            s.child("No matching tabs. Try a shorter name.")
+            s.child(tr("No matching tabs. Try a shorter name."))
         })
         .child(rows)
-        .child(hint().child("↑ ↓   Select     Enter   Switch     Esc   Back"))
+        .child(hint().child(tr("↑ ↓   Select     Enter   Switch     Esc   Back")))
     }
 }

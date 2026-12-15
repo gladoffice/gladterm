@@ -1,0 +1,232 @@
+"""Use the public CLI, Lua and stdio MCP server against real GPUI windows."""
+
+import json
+import os
+import subprocess as sp
+from contextlib import closing
+from pathlib import Path
+
+from crash import window
+from flow import ROOT, Connection, wait, x
+from workspace import send, title
+
+from tests.test_daemon import visible
+
+APP = ROOT / "gladterm"
+HOME = Path.home()
+BASH = ["/bin/bash", "--noprofile", "--norc", "-i"]
+
+
+def run(*args, stdin="", reject=False):
+    p = sp.run(
+        [APP, *map(str, args)],
+        input=stdin,
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    if reject:
+        assert p.returncode and p.stderr.strip(), (args, p.stdout)
+        return p.stderr
+    assert p.returncode == 0, (args, p.stderr)
+    return p.stdout
+
+
+def panes(pid):
+    info = json.loads(run("cli", "--window", pid, "list", "--json"))
+    assert info["window"] == pid
+    return info["panes"]
+
+
+def mcp(pid, *calls, layout=False):
+    init = {
+        "protocolVersion": "2025-11-25",
+        "capabilities": {},
+        "clientInfo": {"name": "gladterm-test", "version": "1"},
+    }
+    requests = [
+        {"id": 1, "method": "initialize", "params": init},
+        {"method": "notifications/initialized"},
+        {"id": 2, "method": "tools/list", "params": {}},
+    ]
+    for i, (name, args) in enumerate(calls, 3):
+        requests.append(
+            {
+                "id": i,
+                "method": "tools/call",
+                "params": {"name": name, "arguments": args},
+            }
+        )
+    lines = "".join(json.dumps(dict(jsonrpc="2.0", **r)) + "\n" for r in requests)
+    flags = ["--layout"] if layout else []
+    output = run("mcp", "--window", pid, *flags, stdin=lines)
+    replies = {r["id"]: r for r in map(json.loads, output.splitlines())}
+    assert replies[1]["result"]["protocolVersion"] == init["protocolVersion"]
+    tools = {t["name"] for t in replies[2]["result"]["tools"]}
+    return tools, [replies[i] for i in range(3, 3 + len(calls))]
+
+
+def exercise(api, wid):
+    pid = int(x("getwindowpid", wid))
+
+    def cli(*args, reject=False):
+        return run("cli", "--window", pid, *args, reject=reject)
+
+    def frame(sid):
+        return api.call("poll", id=sid, after=0, wait=0)
+
+    title(wid, "Session 1")
+    wait("Bash prompt", lambda: "bracketed" in frame(1)["modes"])
+    (first,) = panes(pid)
+    assert first["session"] == 1 and first["active"] and not first["watching"]
+    project = HOME / "Web 中文 $HOME"
+    project.mkdir()
+    (project / "note").write_text("private screen text\n")
+    left = int(cli("spawn", "--cwd", project, "--", *BASH))
+    title(wid, "Session 2")
+    wait("project prompt", lambda: "bracketed" in frame(2)["modes"])
+    send("cat note")
+    wait("literal project path", lambda: "private screen text" in cli("get-text"))
+    cli("set-tab-title", "Private build")
+    title(wid, "Session 2 · Private build")
+
+    right = int(cli("split-pane", "--right", "--", *BASH))
+    title(wid, "Session 3 · Private build")
+    wait(
+        "two half-width terminals",
+        lambda: (
+            frame(2)["cols"] == frame(3)["cols"] < frame(1)["cols"]
+            and "bracketed" in frame(3)["modes"]
+        ),
+    )
+    cli("activate-pane-direction", "right", reject=True)
+    cli("adjust-pane-size", "taller", reject=True)
+    title(wid, "Session 3 · Private build")
+    cli("send-text", "--pane-id", left, "inactive", reject=True)
+    cli("send-text", "--pane-id", right, "blocked\n", reject=True)
+    cli("send-text", "--pane-id", right, "echo $((6*7))")
+    wait("literal text in Bash", lambda: "echo $((6*7))" in visible(frame(3)))
+    assert "\n42\n" not in visible(frame(3))
+    x("key", "Return")
+    wait("user submits", lambda: "\n42\n" in visible(frame(3)))
+    assert "blocked" not in visible(frame(3))
+    assert "inactive" not in visible(frame(2))
+    cli("activate-pane-direction", "left")
+    title(wid, "Session 2 · Private build")
+    wait(
+        "original pane text",
+        lambda: "private screen text" in cli("get-text", "--pane-id", left),
+    )
+    cli("activate-tab", "--tab-index", 1)
+    title(wid, "Session 1")
+
+    script = HOME / "project.lua"
+    script.write_text(
+        """
+        local shell = {"/bin/bash", "--noprofile", "--norc", "-i"}
+        local a = gladterm.spawn({argv = shell})
+        gladterm.set_tab_title("Logs")
+        local b = gladterm.split_pane({direction = "down", argv = shell})
+        assert(a.tab == b.tab and a.pane ~= b.pane)
+        gladterm.activate_pane(a.pane)
+        """
+    )
+    run("lua", "--window", pid, script)
+    title(wid, "Session 4 · Logs")
+    wait(
+        "vertical split",
+        lambda: (
+            frame(4)["rows"] == frame(5)["rows"] < frame(1)["rows"]
+            and "bracketed" in frame(4)["modes"]
+        ),
+    )
+    send("echo $((4*11))")
+    wait("Lua chose upper pane", lambda: "\n44\n" in visible(frame(4)))
+    assert "\n44\n" not in visible(frame(5))
+
+    activate = ("gladterm_activate_pane", {"pane": right})
+    tools, (listing, denied) = mcp(pid, ("gladterm_list_windows", {}), activate)
+    assert tools == {"gladterm_list_windows"}
+    (info,) = listing["result"]["structuredContent"]["windows"]
+    assert info["window"] == pid and len(info["panes"]) == 5
+    fields = {"pane", "tab", "active", "watching", "rows", "cols"}
+    assert all(set(pane) == fields for pane in info["panes"])
+    assert "Private build" not in json.dumps(listing)
+    assert "private screen text" not in json.dumps(listing)
+    assert denied["error"]["code"] == -32602
+    title(wid, "Session 4 · Logs")
+    run("mcp", "--layout", reject=True)
+    _, (blocked, focused, zoomed) = mcp(
+        pid,
+        ("gladterm_layout", {"action": "tab.new"}),
+        activate,
+        ("gladterm_layout", {"action": "pane.zoom"}),
+        layout=True,
+    )
+    assert blocked["result"]["isError"]
+    assert not focused["result"].get("isError")
+    assert not zoomed["result"].get("isError")
+    title(wid, "Session 3 · Private build")
+    wait("MCP zoom", lambda: frame(3)["cols"] == frame(1)["cols"])
+    cli("perform", "pane.zoom")
+    wait("CLI unzoom", lambda: frame(3)["cols"] == frame(2)["cols"])
+    assert len(panes(pid)) == 5
+
+    config = HOME / ".config/gladterm"
+    config.mkdir(parents=True, exist_ok=True)
+    (config / "window.lua").write_text('gladterm.set_tab_title("Startup")\n')
+    with window(cli=[APP, "open", "--cd", HOME, "--", *BASH]) as other:
+        other_pid = int(x("getwindowpid", other))
+        title(other, "Session 6 · Startup")
+        windows = json.loads(run("cli", "list-windows", "--json"))
+        assert {w["window"] for w in windows} == {pid, other_pid}
+        run("cli", "spawn", reject=True)
+        wait("second window prompt", lambda: "bracketed" in frame(6)["modes"])
+        # A shell knows its own session. An external process must choose a window.
+        send("gladterm cli spawn")
+        title(other, "Session 7")
+        assert len(panes(other_pid)) == 2 and len(panes(pid)) == 5
+        title(wid, "Session 3 · Private build")
+
+    x("windowfocus", wid)
+    top = int(cli("split-pane", "--top", "--", *BASH))
+    assert int(cli("get-pane-direction", "down")) == right
+    assert int(cli("get-pane-direction", "left")) == left
+    cli("activate-pane", "--pane-id", top)
+    new = int(cli("split-pane", "--left", "--", *BASH))
+    assert int(cli("get-pane-direction", "right")) == top
+    cli("perform", "pane.zoom")
+    wait("small pane zoom", lambda: frame(9)["cols"] == frame(1)["cols"])
+    cli("split-pane", "--right", reject=True)
+    cli("perform", "pane.zoom")
+    wait(
+        "one toggle restores after failure", lambda: frame(9)["cols"] < frame(2)["cols"]
+    )
+    cli("perform", "pane.to_tab")
+    wait("promoted pane", lambda: frame(9)["cols"] == frame(1)["cols"])
+    assert next(p for p in panes(pid) if p["pane"] == new)["tab"] == 3
+
+
+if __name__ == "__main__":
+    if os.getenv("GLADTERM_NATIVE_TEST") != "1":
+        raise RuntimeError("Run via native-ui/tests/run.sh")
+    control = HOME / f"gladterm-{os.getuid()}/control"
+    env = os.environ | {
+        "SHELL": "/bin/bash",
+        "PATH": f"{ROOT}:/usr/bin:/bin",
+        "PS1": "$ ",
+    }
+    with sp.Popen(
+        [APP, "serve", "--engine", env["GLADTERM_ENGINE"]], cwd=HOME, env=env
+    ) as daemon:
+        try:
+            wait("private service", control.is_socket)
+            with (
+                closing(Connection(str(control))) as api,
+                window(cli=[APP, "open", "--cd", HOME, "--", *BASH]) as first_window,
+            ):
+                exercise(api, first_window)
+            print("CLI, Lua, MCP permissions and two-window routing passed")
+        finally:
+            daemon.terminate()

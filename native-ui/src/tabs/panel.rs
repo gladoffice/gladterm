@@ -1,10 +1,12 @@
 //! The panel takes focus away from the entire PTY, including the text input handler.
-use super::{Access, Action, Route, Tabs, wire, workspace::Workspace};
+use super::{Access, Route, Tabs, wire, workspace::Workspace};
+use crate::i18n::{msg, tr};
 use gpui::{
     Context, Div, FontWeight, KeyDownEvent, ScrollHandle, Window, div, prelude::*, px, rgb,
 };
 
 pub(super) enum Panel {
+    Commands(Box<super::palette::Palette>),
     Layout(super::docks::Menu),
     Hosts(super::remote::Hosts),
     ViewError(String),
@@ -36,7 +38,8 @@ impl Tabs {
         if self.panel.is_none() {
             self.suspend(window, cx);
         }
-        window.set_window_title(match panel {
+        window.set_window_title(tr(match panel {
+            Panel::Commands(ref p) => p.title(),
             Panel::Layout(_) => "GladTerm · Layout",
             Panel::Hosts(_) => "GladTerm · Hosts",
             Panel::ViewError(_) => "GladTerm · View",
@@ -52,7 +55,7 @@ impl Tabs {
             Panel::Sessions { .. } => "GladTerm · Sessions",
             Panel::DiscardWindow(_) | Panel::Detach => "GladTerm · Unsaved drafts",
             Panel::Error(_) => "GladTerm · Connection failed",
-        });
+        }));
         self.panel = Some(panel);
         window.focus(&self.panel_focus, cx);
         cx.notify();
@@ -219,6 +222,9 @@ impl Tabs {
     }
 
     fn panel_key(&mut self, key: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if matches!(self.panel, Some(Panel::Commands(_))) {
+            return self.palette_key(key, window, cx);
+        }
         if matches!(self.panel, Some(Panel::Hosts(_))) {
             return self.host_key(key, window, cx);
         }
@@ -236,10 +242,11 @@ impl Tabs {
             return;
         }
         if matches!(self.panel, Some(Panel::Sessions { .. })) {
-            match Action::session_shortcut(&key.keystroke, cx) {
-                Some(Action::Preferences) => return self.preferences(window, cx),
-                Some(Action::Hosts) => return self.open_hosts(window, cx),
-                Some(Action::Open) => return self.open(None, window, cx),
+            use gladterm_control::Action as Cmd;
+            match self.keys.lookup(&key.keystroke) {
+                Some(Cmd::Settings) => return self.preferences(window, cx),
+                Some(Cmd::Hosts) => return self.open_hosts(window, cx),
+                Some(Cmd::NewTab) => return self.open(None, window, cx),
                 _ => {}
             }
         }
@@ -338,12 +345,12 @@ impl Tabs {
                             .flex_1()
                             .text_color(rgb(0x9eb3ce))
                             .child(match &entry.exit {
-                                Some(_) => "Finished".to_owned(),
+                                Some(_) => tr("Finished").to_owned(),
                                 None => format!("PID  {}", entry.pid),
                             }),
                     )
                     .when(draft, |s| {
-                        s.child(div().text_color(rgb(0xffd69a)).child("Draft"))
+                        s.child(div().text_color(rgb(0xffd69a)).child(tr("Draft")))
                     })
                     .child(
                         div()
@@ -352,7 +359,7 @@ impl Tabs {
                             } else {
                                 crate::SKY
                             }))
-                            .child(action),
+                            .child(tr(action)),
                     ),
             );
         }
@@ -391,7 +398,7 @@ impl Tabs {
                 .flex_1()
                 .text_size(px(21.))
                 .font_weight(FontWeight::SEMIBOLD)
-                .child(label)
+                .child(tr(label))
         };
         let button = |label: &'static str| {
             div()
@@ -402,7 +409,7 @@ impl Tabs {
                 .px_3()
                 .bg(rgb(0x24364b))
                 .hover(|s| s.bg(rgb(0x304962)))
-                .child(label)
+                .child(tr(label))
         };
         let back = |label| button(label).on_click(cx.listener(|this, _, w, cx| this.show(w, cx)));
         let close = if self.pages.is_empty() {
@@ -412,27 +419,28 @@ impl Tabs {
         };
         let actions = || div().flex().justify_end().items_center().gap_3();
         let content = match panel {
+            Panel::Commands(p)=>self.render_palette(p,card,cx),
             Panel::Layout(menu)=>menu.render(card,cx),
             Panel::Hosts(hosts)=>hosts.render(card, self.launchers.is_some(), cx),
-            Panel::ViewError(e)=>card.child(heading("View unavailable")).child(e.clone()).child(actions().child(back(close))),
+            Panel::ViewError(e)=>card.child(heading("View unavailable")).child(tr(e).to_owned()).child(actions().child(back(close))),
             Panel::Find(find) => find.render(card,self.pages[self.current].1.read(cx).view.watching(),cx),
             Panel::Preferences(editor) => editor.render(card, cx),
             Panel::Titles(t) => self.render_titles(t,card,cx),
             Panel::Plugins(picker) => picker.render(card, self.pages[self.current].1.read(cx).view.id, cx),
-            Panel::Busy => return root.child("Connecting…"),
-            Panel::Closing => return root.child("Finishing the session change before closing…"),
-            Panel::Restoring { .. } => return root.child("Restoring tabs…    Esc   Cancel"),
+            Panel::Busy => return root.child(tr("Connecting…")),
+            Panel::Closing => return root.child(tr("Finishing the session change before closing…")),
+            Panel::Restoring { .. } => return root.child(tr("Restoring tabs…    Esc   Cancel")),
             Panel::SaveFailed(e) => card
                 .child(heading("Could not save this window"))
-                .child(e.clone())
-                .child("Check your state directory permissions and available space.")
+                .child(tr(e).to_owned())
+                .child(tr("Check your state directory permissions and available space."))
                 .child(actions().child(back("Back")).child(
                     button("Close without saving").on_click(cx.listener(|_, _, w, _| w.remove_window())),
                 )),
             Panel::Error(e) => card
                 .child(heading("Could not connect"))
-                .child(e.clone())
-                .child("Check the socket and start ./gladterm serve if needed.")
+                .child(tr(e).to_owned())
+                .child(tr("Check the socket and start ./gladterm serve if needed."))
                 .child(actions().child(back(close)).child(
                     button("Retry list").on_click(cx.listener(|this, _, w, cx| this.browse(w, cx))),
                 )),
@@ -441,21 +449,21 @@ impl Tabs {
                     Panel::DiscardWindow(count) => (
                         "Close window?",
                         if *count == 1 {
-                            "One tab has a local draft.".to_string()
+                            tr("One tab has a local draft.").to_string()
                         } else {
-                            format!("{count} tabs have local drafts.")
+                            msg("{} tabs have local drafts.", &[count])
                         },
                         "Discard and close",
                     ),
                     _ => (
                         "Detach tab?",
-                        format!("PTY {} has a local draft.", self.pages[self.current].1.read(cx).view.id),
+                        msg("PTY {} has a local draft.", &[&self.pages[self.current].1.read(cx).view.id]),
                         "Discard and detach",
                     ),
                 };
                 card.child(heading(title))
                     .child(message)
-                    .child("Draft text will be lost. Background sessions stay open.")
+                    .child(tr("Draft text will be lost. Background sessions stay open."))
                     .child(
                         actions().child(back("Keep editing")).child(
                             div()
@@ -467,7 +475,7 @@ impl Tabs {
                                 .text_color(rgb(0xffb2b5))
                                 .bg(rgb(0x432733))
                                 .hover(|s| s.bg(rgb(0x61313a)))
-                                .child(label)
+                                .child(tr(label))
                                 .on_click(cx.listener(|this, _, w, cx| {
                                     if matches!(this.panel, Some(Panel::Detach)) {
                                         this.detach(w, cx);
@@ -543,7 +551,7 @@ impl Tabs {
                                     .flex()
                                     .flex_col()
                                     .gap_1()
-                                    .child(div().font_weight(FontWeight::SEMIBOLD).child("Last window"))
+                                    .child(div().font_weight(FontWeight::SEMIBOLD).child(tr("Last window")))
                                     .child(div().text_size(px(13.)).text_color(rgb(0xa6b8cf)).child(layout.summary())),
                             )
                             .child(
@@ -555,12 +563,13 @@ impl Tabs {
                             ),
                     ),
                     Ok(None) => card,
-                    Err(error) => card.child(div().text_color(rgb(0xffd69a)).child(format!(
-                        "Cannot read last-window.json ({error}). Open a session below or fix the file and press F5."
+                    Err(error) => card.child(div().text_color(rgb(0xffd69a)).child(msg(
+                        "Cannot read last-window.json ({}). Open a session below or fix the file and press F5.",
+                        &[error],
                     ))),
                 })
                 .when(list.entries.is_empty(), |s| {
-                    s.child("No sessions yet. Choose New shell to start one.")
+                    s.child(tr("No sessions yet. Choose New shell to start one."))
                 })
                 .when(!list.entries.is_empty(), |s| {
                     s.child(self.session_rows(route, list, *selected, scroll, cx))
@@ -570,13 +579,13 @@ impl Tabs {
                         .flex_none()
                         .text_size(px(13.))
                         .text_color(rgb(0x9eb3ce))
-                        .child(if list.entries.is_empty() {
+                        .child(tr(if list.entries.is_empty() {
                             "Ctrl Shift T   New shell"
                         } else if self.pages.is_empty() {
                             "↑ ↓   Choose     Enter   Open     W   Watch     F5   Refresh"
                         } else {
                             "↑ ↓   Choose     Enter   Open     W   Watch     F5   Refresh     Esc   Back"
-                        }),
+                        })),
                 ),
         };
         root.child(content)

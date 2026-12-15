@@ -140,6 +140,17 @@ def exercise(local, remote, accept, unknown=None):
             assert "never replay" not in raw(remote)
             x("key", "ctrl+Page_Down")
             title("Session 1")
+            # A local control tool cannot send the next keystroke to an SSH tab.
+            window_pid = x("getwindowpid", wid)
+            attempt = sp.run(
+                [CLI[0], "cli", "--window", window_pid, "perform", "tab.next"],
+                capture_output=True,
+                check=False,
+                timeout=10,
+                text=True,
+            )
+            assert attempt.returncode and "local-only" in attempt.stderr, attempt
+            title("Session 1")
             command("echo $((n*4))")
             wait("same local Bash", lambda: "\n56\n" in raw(local))
             x("key", "ctrl+shift+t")

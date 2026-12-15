@@ -1,12 +1,12 @@
-# 同一个 gladtermd 里的两种终端引擎
+# Comparing two terminal engines in the same gladtermd binary
 
-**选型判断。** 对 50 个产生历史的终端，建议下一阶段优先评估 Ghostty。两引擎都能逐页读回指定的 760 行历史，Ghostty 的后台 PSS 约 52 MiB，Alacritty 约 133 MiB。空闲且没有滚动时，Alacritty 反而少占约 5 MiB。Ghostty 在普通打印和 CUP 重绘路径有优势，但处理密集 OSC 8 链接、生成未共享的 ASCII 整屏时更慢。应保留不同后端选择，先验证可见帧提取和协议差异，再决定默认引擎。
+**Engine choice.** For 50 terminals with scrollback, Ghostty deserves the next round of evaluation. Both engines returned all 760 requested lines of scrollback page by page. Daemon PSS was about 52 MiB for Ghostty and 133 MiB for Alacritty. For idle sessions that had never scrolled, Alacritty used about 5 MiB less. Ghostty was faster at plain output and CUP redraws but slower at processing dense OSC 8 links and extracting unshared full ASCII screens. Keep both backends available and check visible frame extraction and protocol differences before choosing a default.
 
-**可直接保留的机制。** 同一修订共享不可变帧，客户端按行复用未更新的内容。3,745 段只改状态行时，一次滚动往返的回复从 123,464 降至 419 字节。40 行全变时，回复没有实质缩小。即便只改一行，后台目前仍先生成整页再比较。对大多数终端不可见的场景，按需提取可见帧和减少重复导出，比为每个会话维护一份常驻 GUI 快照更合适。
+**What to keep.** Share one immutable frame per revision and let clients reuse unchanged rows. On a screen with 3,745 styled runs, changing only the status line cut the replies for one scroll from 123,464 to 419 bytes. When all 40 rows changed, the savings were negligible. Even for a one-row change, the daemon still builds the entire page before comparing it. When most terminals are hidden, extracting visible frames on demand and avoiding duplicate exports makes more sense than keeping a GUI snapshot in memory for every session.
 
-## 怎样重跑
+## Reproducing the tests
 
-在仓库根执行。首次构建需要 Linux x86-64、Rust、C 工具链、curl、Bash、Python 3 和 pip。[构建脚本](../scripts/build-ghostty.sh)下载 libghostty-vt 1.1.0 源码、依赖和 Zig 0.17.1，使用 ReleaseFast、baseline 和 SIMD，静态链接。已有 Zig 可通过 `ZIG` 指向编译器。换机器时可替换 CPU 编号或去掉 `taskset`。
+Run these commands from the repository root. The first build requires Linux x86-64, Rust, a C toolchain, curl, Bash, Python 3 and pip. The [build script](../scripts/build-ghostty.sh) downloads the libghostty-vt 1.1.0 source, its dependencies and Zig 0.17.1. It builds with ReleaseFast, the baseline CPU target and SIMD, and links statically. To use an existing Zig installation, point `ZIG` at the compiler. Adjust the CPU numbers for your machine or omit `taskset`.
 
 ```sh
 scripts/build-ghostty.sh
@@ -16,165 +16,165 @@ taskset -c 13 /usr/bin/python3 -B bench/engines.py --paired
 taskset -c 12,13 /usr/bin/python3 -B bench/engines.py --input
 ```
 
-[脚本](engines.py)在同一个 release 二进制内依次选 Alacritty、Ghostty、Ghostty、Alacritty，每轮有新的私有 HOME、Unix socket 和后台进程。标准输出为逐行 JSON，`run` 分隔各轮。下半轮倒转链接组和增量传输组的顺序。可用 `--bin` 指定预先复制的双引擎程序。只运行自己的真实 PTY，不读用户配置，不访问输出中的 URL。
+The [script](engines.py) selects Alacritty, Ghostty, Ghostty and Alacritty in that order from the same release binary. Each run gets a fresh private HOME, Unix socket and daemon process. The script writes one JSON record per line to stdout, with `run` marking each new run. The last two runs reverse the order of the link workloads and the order of full and incremental transfers. Use `--bin` to select a previously copied dual-engine binary. The script runs only its own real PTYs, skips user configuration and never visits URLs in the output.
 
-环境为 i7-12700H、Ubuntu 26.04、Linux 7.0.0-38、Rust 1.94、Python 3.14.4、Bash 5.3.9。daemon、子进程和驱动共用逻辑 CPU 12 和 13。PSS 按比例分摊共享页，RSS 全计共享驻留页，取自 `smaps_rollup`，都不含内核缓冲。CPU 为存活线程的 `schedstat` 运行时间差。驱动、子进程和后台分开计数。没有 GUI、插件、网络模型或 GPU 成本。
+The test host ran Ubuntu 26.04, Linux 7.0.0-38, Rust 1.94, Python 3.14.4 and Bash 5.3.9 on an i7-12700H. The daemon, child processes and driver shared logical CPUs 12 and 13. PSS apportions shared pages across processes. RSS counts shared resident pages in full. Both come from `smaps_rollup` and exclude kernel buffers. CPU figures use changes in `schedstat` runtime for live threads, measured separately for the driver, children and daemon. The tests exclude GUI, plugin, networked model and GPU costs.
 
-**实验版本。** 默认矩阵测量同版共享引入后、调整输入修订前的静态程序。实测时暂停了本项目的大型编译任务，仍有其他应用运行。频率大幅波动使每轮条件不一致，所以增加 `--paired`，用一颗核交替测固定工作量。此时已引入输入修订并修正 DCH 删除列时的宽字符半格显示。最后用 `--input` 追踪长轮询调整。版本对结果的影响见文末。用当前代码重跑会包含全部修正。
+**Builds under test.** The default matrix used a statically linked binary built after frame sharing was introduced and before the input revision change. Large builds for this project were paused, though other applications kept running. CPU frequency varied so much across runs that we added `--paired` to alternate fixed workloads on one core. By then the build included the input revision change and a fix for half-displayed wide characters when DCH deleted columns. Finally, `--input` tracked the long polling change. A later section explains how these changes affected the results. Rerunning the tests today includes all the fixes.
 
-## 怎么避免误判
+## Experimental controls
 
-- **历史等量**　每次在 50 个 100×40 的 Bash 内先填满 40 行，检查历史为 0，再写第 41 行，最后补到 800 行。每个阶段逐会话、逐页核对序号、文本、80 列宽、换行、偏移、光标，以及加粗真彩中文和组合字符 `é`。取内存样本后再翻页。校准时发现先发 ED2 会让 Alacritty 把已占用行推入历史，提前触发大块分配。正式实验用 CUP 回到左上角覆盖，初始历史非空即失败。[清屏逻辑](https://github.com/alacritty/alacritty/blob/v0.17.0/alacritty_terminal/src/term/mod.rs)和[存储增长](https://github.com/alacritty/alacritty/blob/v0.17.0/alacritty_terminal/src/grid/storage.rs)解释了这个差异。alacritty_terminal 0.26.0 一次至少增长 1,000 行。
-- **限制口径**　Alacritty 保留 1,000 行。[Ghostty 页式回收](https://github.com/ghostty-org/ghostty/blob/vt-1.1.0/src/terminal/PageList.zig)可能一次丢掉多行。[本次适配](../native/ghostty.c)给它 2,000 物理历史行和 10,000,000 字节的配置，向用户最多开放 1,000 行。没有调用可选压缩。760 行实验检验相同内容下的内存，超长流实验只比较可回看的内容，后者不能推断两边实际分配相等。
-- **持续输出**　另取其中一个 Bash 先后输出三个 32,000 行的文件。每行 4 个唯一 URL，纯文本 2,624,000 字节。给每个标签附 OSC 8 目标后共 6,976,000 字节。再把 OSC 8 换成等长的 OSC 2 标题更新，以控制字节量与控制序列次数。两种处理程序本身仍有差别。每次输出后，脚本核对所有可回看行的显示文字，现行帧没有传递 OSC 8 目标。
-- **计时终点**　文件经 `cat` 送到原始模式的真实 PTY，末尾发 CSI 6 n。Bash 读到终端返回的第 40 行第 81 列后写入私有文件。驱动每毫秒检查一次，期间不请求网格。墙钟含发令、进程调度、文件读取及完成通知。后台 CPU 不含 `cat` 和 Bash。没有把写入 PTY 缓冲区当成完成解析。
-- **重绘**　关闭会话并确认回收，再建 50 个 Bash，复用[第一阶段负载](daemon.py)。10 个 Bash 原地替换为帧生成器，其余含前台 Bash。每帧 3,992 字节，含中文、颜色和光标寻址。隐藏和采样组各安排 10×120 帧，目标 30 Hz。采样组由前台驱动串行取其余屏幕。饱和组让 10 个生成器不限速写 4 秒。每组前台每 20 ms 安排一次输入，共 200 次，直到返回帧出现本次 Bash 格式化后的独有文本。RTT 从实际发令算起，计划延迟从原定发令时间算起，迟发指排队超过 20 ms。分位数取向上整序，p99 只有少量尾样本。
-- **导出**　固定画面强制取全屏 120 次。另起新后台避免前一批 50 个终端的分配器高水位。由真实 PTY 先写两页，每页含 39 行逐字换色的正文和一行状态，共 3,745 段。以滚动 ±40 行交替切换，每步恰好一次修订。分别只改状态行和改全部 40 行，每个条件 120 次。RTT 含两次本地往返、JSON 解码和必要的行合并。流量只计两条回复。每步核对更新行数及状态，最终与独立整页比对。再用 8 条额外连接先暖机、持有增量基线、切回全量，测同一进程增量。驻留内存回落受分配器影响。
+- **Equal scrollback.** In each of 50 Bash sessions at 100×40, the driver fills 40 rows, checks that the scrollback count is 0, writes the 41st line and continues to 800 lines. At each stage it samples memory before paging through every session. It checks sequence numbers, text, 80-column width, wrapping, offset, cursor position and the bold true-color rendering of Chinese text and the combining sequence `é`. During calibration, sending ED2 first caused Alacritty to push occupied rows into scrollback and allocate a large block early. The benchmark uses CUP to return to the upper left and overwrite existing text. It fails if scrollback starts nonempty. Alacritty's [screen clearing](https://github.com/alacritty/alacritty/blob/v0.17.0/alacritty_terminal/src/term/mod.rs) and [storage growth](https://github.com/alacritty/alacritty/blob/v0.17.0/alacritty_terminal/src/grid/storage.rs) explain the difference. alacritty_terminal 0.26.0 grows by at least 1,000 rows at a time.
+- **Scrollback limits.** Alacritty retains 1,000 lines. [Ghostty evicts whole pages](https://github.com/ghostty-org/ghostty/blob/vt-1.1.0/src/terminal/PageList.zig) and can discard several lines at once. The [adapter used here](../native/ghostty.c) configures 2,000 physical scrollback rows and 10,000,000 bytes for Ghostty, exposing at most 1,000 lines to the user. The test skips optional compaction. The 760-line test compares memory with identical content. The long streams compare only what users can scroll back to. The engines may allocate different amounts internally.
+- **Sustained output.** One of those shells prints three 32,000-line files in succession. Each line contains 4 unique URLs. Plain text totals 2,624,000 bytes. Adding an OSC 8 target to each label brings the total to 6,976,000 bytes. Replacing OSC 8 with equal-length OSC 2 title updates controls for the byte count and number of control sequences, though the handlers still differ. After each file the script verifies the displayed text of every accessible scrollback line. The frame format used here omits OSC 8 targets.
+- **Timing endpoint.** `cat` sends the file through a real PTY in raw mode, followed by CSI 6 n. Once Bash reads the terminal's reply indicating row 40, column 81, it writes to a private file. The driver checks the file every millisecond without requesting the grid. Wall time includes dispatch, process scheduling, file reads and completion notification. Daemon CPU excludes `cat` and Bash. Waiting for the cursor reply ensures parsing has completed, even when a write to the PTY buffer finishes earlier.
+- **Redraws.** The driver closes the sessions, verifies cleanup and starts 50 new Bash shells using the [phase one workload](daemon.py). Frame generators replace 10 shells in place. The foreground shell is among the remaining sessions. Each 3,992-byte frame includes Chinese text, color and cursor positioning. Both the hidden and sampled groups schedule 10×120 frames at a target of 30 Hz. In the sampled group the foreground driver retrieves the other screens serially. In the saturated group 10 generators write as fast as possible for 4 seconds. Each group schedules 200 foreground inputs at 20 ms intervals. For each input the driver waits until a returned frame contains the unique text formatted by Bash. RTT starts at actual dispatch. Scheduled latency starts at the planned dispatch time. Dispatch counts as late after more than 20 ms in the queue. Percentiles use nearest rank, leaving only a few tail samples for p99.
+- **Frame export.** The driver forces 120 full-screen reads of a static image. A fresh daemon avoids carrying over the allocator's high-water mark from the previous 50 terminals. A real PTY writes two pages, each with 39 rows of text that changes color every character and one status line, totaling 3,745 runs. Scrolling by ±40 rows switches between pages, advancing exactly one revision per step. For each transfer mode, the test runs 120 steps per case. One case changes only the status line. The other changes all 40 rows. RTT includes two local round trips, JSON decoding and any row merging. Byte counts cover the two replies only. Each step checks the number of updated rows and the status line. The final result is compared with a separate full page. Another 8 connections then warm up, hold delta baselines and switch back to full frames to measure the change in memory within the same process. The allocator affects how far resident memory falls afterward.
 
-## 多客户端会把同一个屏幕复制几次
+## How many copies of one screen do multiple clients keep?
 
-**前置实验。** 此处改动前后均使用 [Arch 动态库](../scripts/fetch-ghostty-arch.sh)的 libghostty-vt 1.1.0。单独运行 `base_cost`，一块 3,745 段的屏幕，两个历史页仅一行文字不同。以下是两次独立进程的结果，各自在 8 个额外连接已取过全量帧后作为起点。未做 120 次计时预热，初始驻留量与下面的完整静态矩阵有别。
+**Preliminary test.** Both builds in this comparison used libghostty-vt 1.1.0 from the [Arch shared library](../scripts/fetch-ghostty-arch.sh). We ran `base_cost` in isolation with a screen containing 3,745 runs. The two scrollback pages differed by just one line. The table shows two separate processes, each measured from the point when all 8 additional connections had retrieved a full frame. Skipping the 120 timed reads as a warmup gave a different initial memory footprint from the full statically linked test matrix below.
 
-| 实现 | 起点 PSS KiB | 8 连接同一版本 | 8 连接各停在不同版本 |
+| Implementation | Starting PSS (KiB) | 8 connections at one revision | 8 connections at different revisions |
 |---|---:|---:|---:|
-| 每连接一份帧，历史实现 | 4,980 | 10,744 | 10,744 |
-| 同版共享 | 5,004 | 5,004 | 10,768 |
+| One frame per connection (old implementation) | 4,980 | 10,744 | 10,744 |
+| Shared frame per revision | 5,004 | 5,004 | 10,768 |
 
-**解释。** [Session](../src/session.rs) 对最近一帧保留弱引用，[每个客户端](../src/main.rs)最多持有一个增量基线。相同版本能复用已有的文本和颜色缓冲区。暖机后 PSS 没增加，不代表这份帧本身不占内存。让 8 个客户端在交替切换两页时依次停住，哪怕只改一行，8 个版本仍多占 5,764 KiB，RSS 增量相同。旧实现已移除，当前脚本能复现后者的两种阅读方式。
+**Why memory changes.** [Session](../src/session.rs) keeps a weak reference to the latest frame. [Each client](../src/main.rs) holds at most one delta baseline. Clients at the same revision can reuse existing text and color buffers. Flat PSS after warmup still includes the frame itself. Stopping 8 clients one by one while alternating pages retained 8 distinct revisions and added 5,764 KiB to both PSS and RSS, even though only one line changed. The old implementation has been removed. The current script reproduces both reading patterns with frame sharing.
 
-[当前阈值](../src/screen.rs)限制每个基线至多 4,096 段，文本容量总和至多 256 KiB。超出后下一次完整刷新。颜色、容器和分配器开销另计。这也没有限制总连接数。若将来经常遇到大量不同步的观察者，应在同一规模下比较共享不可变行、只保留最近两版并让落后读者获取整页的代价。连续切换复用和释放的两轮实验只能观察短时驻留，无法证明长期无泄漏。
+The [current limits](../src/screen.rs) allow up to 4,096 runs and 256 KiB of total text capacity per baseline. Exceeding either limit forces a full refresh next time. Color, container and allocator overhead is extra. These limits leave the total connection count unrestricted. If many observers routinely fall out of sync, compare sharing immutable rows with retaining only the latest two revisions and sending full pages to readers that fall behind. Use the same client count for both. Two cycles of reuse and release reveal only short-term residency and cannot rule out long-term leaks.
 
-## 四轮实测
+## Results from four runs
 
-A1 和 A2 是 Alacritty 的前后两轮，G1 和 G2 是 Ghostty 的两轮。按执行顺序列出。另用外部进程约每秒读一次两个核的 `scaling_cur_freq`。四轮开始时一分钟系统负载分别为 21.30、17.24、17.06、14.30，采样频率中位数分别约 500、400、2,300、800 MHz，整体约 400 至 3,000 MHz。**每个引擎只有两轮，且频率在一轮内部也能剧变。** 这些延迟说明特定负载下的交互风险，判断运算量优先看下一节的同核短批次。
+A1 and A2 are the first and second Alacritty runs. G1 and G2 are the Ghostty runs. Results appear in execution order. An external process read `scaling_cur_freq` for both cores about once per second. The one-minute load averages at startup were 21.30, 17.24, 17.06 and 14.30. Median sampled frequencies were about 500, 400, 2,300 and 800 MHz respectively, spanning roughly 400 to 3,000 MHz overall. **Each engine ran only twice, and frequency could swing sharply even within a run.** These latencies highlight risks to interactivity under specific workloads. The short batches on one core in the next section are better for comparing CPU work.
 
-### 50 个终端
+### 50 terminals
 
-表内均为后台进程 PSS，单位 MiB。四轮每次都验证了 50×800 行混合内容，长输出结束时所有可见历史均为 1,000 行。
+All values are daemon PSS in MiB. Each run verified 50×800 lines of mixed content. At the end of each long stream, all 1,000 lines of scrollback were accessible.
 
-| 阶段 | A1 | G1 | G2 | A2 |
+| Stage | A1 | G1 | G2 | A2 |
 |---|---:|---:|---:|---:|
-| 无会话 | 1.45 | 1.59 | 1.52 | 1.52 |
-| 50 个 Bash 空闲 | 12.30 | 17.00 | 16.94 | 12.43 |
-| 填满屏幕，零历史 | 12.47 | 19.99 | 19.87 | 12.60 |
-| 每台再写 1 行 | 129.27 | 21.12 | 21.07 | 129.40 |
-| 每台 760 行历史 | 132.69 | 51.79 | 51.73 | 132.81 |
-| 长输出后关闭第一组 50 台 | 133.29 | 18.35 | 18.36 | 133.44 |
+| No sessions | 1.45 | 1.59 | 1.52 | 1.52 |
+| 50 idle Bash shells | 12.30 | 17.00 | 16.94 | 12.43 |
+| Full screens, no scrollback | 12.47 | 19.99 | 19.87 | 12.60 |
+| 1 more line per terminal | 129.27 | 21.12 | 21.07 | 129.40 |
+| 760 scrollback lines per terminal | 132.69 | 51.79 | 51.73 | 132.81 |
+| First 50 terminals closed after long streams | 133.29 | 18.35 | 18.36 | 133.44 |
 
-50 个 Bash 空闲时另占 PSS 30.99–31.04 MiB，后台 3 秒内累计 CPU 0–0.07 ms，启动到见到全部提示符为 94–550 ms。760 行时后台 RSS 为 A 134.60–134.73 MiB，G 53.64–53.70 MiB。第一次真正滚动时两边都只各写 5,200 字节，A 的 PSS 却跃升约 117 MiB。结束时子进程消失且会话列表清空，A 的驻留仍高。可结合[分配器与反复回收对照](daemon.md)评估，单次高水位不能判定泄漏。大量短会话尤其适合优先改增长策略，见[分配批次实验](../research/mux/README.md)。
+The 50 idle Bash shells used another 30.99–31.04 MiB of PSS. The daemon consumed 0–0.07 ms of CPU time over 3 seconds. All prompts appeared within 94–550 ms of startup. With 760 lines of scrollback, daemon RSS reached 134.60–134.73 MiB for A and 53.64–53.70 MiB for G. The first scroll involved just 5,200 bytes of writes per engine across all terminals, yet A's PSS jumped by about 117 MiB. A's resident memory remained high after all child processes exited and the session list emptied. A single high-water mark cannot establish a leak. See the [allocator and repeated cleanup comparison](daemon.md). For many short sessions, changing how storage grows looks especially promising. See the [allocation batch experiment](../research/mux/README.md).
 
-8 个额外连接的完整矩阵也符合前置实验。预热后反复两次持有和释放同版帧，四轮均未观察到 PSS 或 RSS 增量。让每个连接保留不同版本，PSS 和 RSS 各增加 5,000–5,008 KiB。
+The full matrix with 8 extra connections agreed with the preliminary test. After warmup, two cycles of holding and releasing a shared frame showed no increase in PSS or RSS in any of the four runs. When each connection held a different revision, PSS and RSS each grew by 5,000–5,008 KiB.
 
-### 长输出和交互
+### Long streams and interactivity
 
-单 PTY 长文件持续输出，表内为墙钟 / 后台 CPU，单位 ms。2 个控制序列组的字节量完全相同。OSC 8 在两次 Ghostty 测试中都比等长标题更新消耗更多 CPU。
+One PTY streamed each long file. Cells show wall time / daemon CPU time in ms. The OSC 2 and OSC 8 workloads had exactly the same byte count. In both Ghostty runs OSC 8 used more CPU than equal-length title updates.
 
-| 32,000 行 | A1 | G1 | G2 | A2 |
+| 32,000 lines | A1 | G1 | G2 | A2 |
 |---|---:|---:|---:|---:|
-| 纯文本 | 273 / 247 | 181 / 102 | 31 / 17 | 70 / 64 |
+| Plain text | 273 / 247 | 181 / 102 | 31 / 17 | 70 / 64 |
 | OSC 2 | 670 / 636 | 462 / 416 | 105 / 83 | 189 / 172 |
 | OSC 8 | 847 / 802 | 999 / 972 | 216 / 206 | 214 / 198 |
 
-重绘组仍使用整屏传输。下表 RTT 及计划延迟均取 p99，单位 ms。CPU 一列依次为后台、被管理程序、驱动的总 CPU 毫秒。帧数列的分母是所有生成器总写入帧，分子只计带新内容的后台会话快照回复。隐藏、饱和仅检查起止，不做中间采样。
+The redraw tests still transferred full screens. RTT and scheduled latency are p99 values in ms. The CPU column lists total CPU milliseconds for the daemon, managed programs and driver, in that order. The frame counts show background snapshot replies containing new content over total frames written by all generators. The hidden and saturated groups checked only the start and end, with no intermediate sampling.
 
-| 轮次 | 负载 | 取回 / 写入 | CPU ms | RTT | 计划延迟 | 迟发 / 200 |
+| Run | Workload | Retrieved / written | CPU ms | RTT | Scheduled latency | Late / 200 |
 |---|---|---:|---:|---:|---:|---:|
-| A1 | 隐藏 | 0 / 1,200 | 891 / 489 / 384 | 10.190 | 12.429 | 0 |
-| A1 | 采样 | 969 / 1,200 | 1,839 / 467 / 1,251 | 10.096 | 48.161 | 34 |
-| A1 | 饱和 | 0 / 9,930 | 4,005 / 1,652 / 351 | 31.394 | 65.361 | 42 |
-| G1 | 隐藏 | 0 / 1,200 | 890 / 461 / 381 | 11.849 | 13.252 | 0 |
-| G1 | 采样 | 852 / 1,200 | 2,836 / 518 / 1,300 | 11.147 | 1,130.003 | 199 |
-| G1 | 饱和 | 0 / 19,498 | 4,001 / 2,848 / 343 | 16.502 | 37.228 | 3 |
-| G2 | 隐藏 | 0 / 1,200 | 187 / 116 / 87 | 4.600 | 4.707 | 0 |
-| G2 | 采样 | 1,170 / 1,200 | 684 / 125 / 315 | 3.681 | 4.457 | 0 |
-| G2 | 饱和 | 0 / 122,634 | 3,998 / 2,992 / 68 | 2.684 | 3.139 | 0 |
-| A2 | 隐藏 | 0 / 1,200 | 298 / 180 / 141 | 4.853 | 7.440 | 0 |
-| A2 | 采样 | 1,032 / 1,200 | 947 / 245 / 663 | 5.055 | 5.745 | 0 |
-| A2 | 饱和 | 0 / 23,210 | 4,035 / 1,542 / 154 | 9.935 | 11.166 | 0 |
+| A1 | hidden | 0 / 1,200 | 891 / 489 / 384 | 10.190 | 12.429 | 0 |
+| A1 | sampled | 969 / 1,200 | 1,839 / 467 / 1,251 | 10.096 | 48.161 | 34 |
+| A1 | saturated | 0 / 9,930 | 4,005 / 1,652 / 351 | 31.394 | 65.361 | 42 |
+| G1 | hidden | 0 / 1,200 | 890 / 461 / 381 | 11.849 | 13.252 | 0 |
+| G1 | sampled | 852 / 1,200 | 2,836 / 518 / 1,300 | 11.147 | 1,130.003 | 199 |
+| G1 | saturated | 0 / 19,498 | 4,001 / 2,848 / 343 | 16.502 | 37.228 | 3 |
+| G2 | hidden | 0 / 1,200 | 187 / 116 / 87 | 4.600 | 4.707 | 0 |
+| G2 | sampled | 1,170 / 1,200 | 684 / 125 / 315 | 3.681 | 4.457 | 0 |
+| G2 | saturated | 0 / 122,634 | 3,998 / 2,992 / 68 | 2.684 | 3.139 | 0 |
+| A2 | hidden | 0 / 1,200 | 298 / 180 / 141 | 4.853 | 7.440 | 0 |
+| A2 | sampled | 1,032 / 1,200 | 947 / 245 / 663 | 5.055 | 5.745 | 0 |
+| A2 | saturated | 0 / 23,210 | 4,035 / 1,542 / 154 | 9.935 | 11.166 | 0 |
 
-G1 串行采样中，实际发令到看到结果的 p99 只有 11 ms，从原计划发令算却超过 1 秒。等待发生在前台驱动还要依次拉取其余 10 屏时。G2 频率较高时这一现象消失。这支持把前台输入与后台读取分开调度，不能把整段延迟归给引擎。饱和窗口约 4.02–4.18 s，实际写入速率依次是 9.04、18.09、116.25 和 21.84 MiB/s。饱和组出帧量不同，不能当作固定工作量对照，更不能推断屏幕实际刷新率。
+In G1 with serial sampling, p99 was just 11 ms from dispatch to visible result but exceeded 1 second from the scheduled start. The foreground driver had to retrieve the other 10 screens in sequence, delaying dispatch. The delay disappeared in G2 at a higher CPU frequency. This favors scheduling foreground input separately from background reads. The engine alone cannot account for the entire delay. Saturation windows lasted about 4.02–4.18 s. Actual write rates were 9.04, 18.09, 116.25 and 21.84 MiB/s respectively. Frame counts varied under saturation, so these runs cannot compare fixed amounts of work or tell us the actual screen refresh rate.
 
-### 行增量的收益与代价
+### Costs and benefits of row deltas
 
-每个箭头从整屏传输指向行增量。CPU 是 120 次滚动的总量，RTT 是单次 p99，单位均为 ms。每步检查更新行数及状态，最终合并结果与独立整页一致。
+Each arrow shows the change from full-screen transfers to row deltas. CPU time covers 120 scrolls and RTT is the p99 per scroll, both in ms. Every step checked the updated row count and status line. The final merged page matched an independent full snapshot.
 
-| 变化 | 轮次 | 后台 CPU | 驱动 CPU | RTT p99 |
+| Rows changed | Run | Daemon CPU | Driver CPU | RTT p99 |
 |---|---|---:|---:|---:|
-| 1 行 | A1 | 1,447 → 1,083 | 1,609 → 99 | 37.11 → 12.31 |
-| 1 行 | G1 | 259 → 217 | 268 → 16 | 6.31 → 2.58 |
-| 1 行 | G2 | 251 → 254 | 254 → 17 | 6.11 → 2.57 |
-| 1 行 | A2 | 1,000 → 926 | 1,105 → 70 | 22.78 → 10.88 |
-| 40 行 | A1 | 1,266 → 1,204 | 1,394 → 1,299 | 31.49 → 26.60 |
-| 40 行 | G1 | 234 → 259 | 239 → 260 | 5.99 → 6.15 |
-| 40 行 | G2 | 249 → 262 | 262 → 267 | 5.92 → 6.48 |
-| 40 行 | A2 | 891 → 848 | 980 → 914 | 21.42 → 21.57 |
+| 1 | A1 | 1,447 → 1,083 | 1,609 → 99 | 37.11 → 12.31 |
+| 1 | G1 | 259 → 217 | 268 → 16 | 6.31 → 2.58 |
+| 1 | G2 | 251 → 254 | 254 → 17 | 6.11 → 2.57 |
+| 1 | A2 | 1,000 → 926 | 1,105 → 70 | 22.78 → 10.88 |
+| 40 | A1 | 1,266 → 1,204 | 1,394 → 1,299 | 31.49 → 26.60 |
+| 40 | G1 | 234 → 259 | 239 → 260 | 5.99 → 6.15 |
+| 40 | G2 | 249 → 262 | 262 → 267 | 5.92 → 6.48 |
+| 40 | A2 | 891 → 848 | 980 → 914 | 21.42 → 21.57 |
 
-只改一行时四轮均为 123,464 → 419 字节。主要节省在客户端，后台 CPU 没有同比下降。整页变化时两条路径均为 123,426–123,427 字节，耗时方向不一致。继续优化应先尝试由引擎提供脏行候选，复核未改变行能否安全复用，尤其覆盖滚动、调色板变化和同步更新。命中率低时保留完整传输。
+Changing one row reduced the replies from 123,464 to 419 bytes in all four runs. Most savings came on the client side. Daemon CPU fell by much less, if at all. When the entire page changed, both paths sent 123,426–123,427 bytes and neither was consistently faster. A useful next experiment would have the engine flag potentially dirty rows and check when unchanged rows are safe to reuse, especially during scrolling, palette changes and synchronized updates. Keep full transfers available when reuse is rare.
 
-## 同核短批次，分离输入流与画面导出
+## Short batches on one core to separate input processing from frame export
 
-为控制四轮测试中的频率混杂，`--paired` 把两个独立的静态版 daemon、各一个真实 PTY 和驱动都放在逻辑 CPU 13 上。对每种负载先预热并比较两个可见网格的完整行数据。每批只运行一个实例的工作，8 对按 AB、BA 交替。此时其他编译任务已恢复，外部每秒读取的 15 次频率均约 400 MHz。采样无法证明瞬时频率不变。这一组可供比较方向，绝对延迟不宜外推到其他主机。
+To reduce the effects of CPU frequency changes across the four runs, `--paired` puts two independent statically linked daemons, one real PTY each and the driver on logical CPU 13. For each workload it warms up both engines and compares the complete row data of their visible grids. Each batch exercises one instance at a time, alternating AB and BA over 8 pairs. Other builds had resumed by then. All 15 external frequency samples, taken once per second, were about 400 MHz. Frequency could still have varied between samples. These results show the direction of the difference, but absolute latencies may vary on other hosts.
 
-### 只写 PTY，等光标应答
+### PTY writes timed through the cursor reply
 
-每批 2,000 行或 60 帧。正文和标题控制使用与前述长输出相同的生成方法，重绘组追加 71 个句点使最后光标一致。表内为 8 次后台 CPU 中位数，含 PTY 读写、解析、网格状态维护和应答，期间没有画面导出。比值先逐对计算，再取中位数。
+Each batch contains 2,000 lines or 60 frames. Text and title updates use the same generator as the long streams above. The redraw batch appends 71 periods to leave the cursor in the same position. The table shows median daemon CPU time over 8 batches, including PTY I/O, parsing, grid maintenance and the reply. No frames were exported during timing. Ratios are calculated within each pair before taking the median.
 
-| 负载 | 每批字节 | A ms | G ms | G / A | 8 对比值范围 |
+| Workload | Bytes per batch | A ms | G ms | G / A | Ratio range over 8 pairs |
 |---|---:|---:|---:|---:|---:|
-| 普通 URL 文本 | 164,000 | 20.72 | 7.62 | 0.363 | 0.347–0.431 |
-| 同文本附 OSC 2 | 436,000 | 56.09 | 29.27 | 0.530 | 0.505–0.549 |
-| 同文本附 OSC 8 | 436,000 | 68.28 | 83.18 | 1.225 | 1.114–1.276 |
-| 中文、颜色、CUP 重绘 | 239,591 | 27.81 | 15.96 | 0.575 | 0.543–0.597 |
+| Plain URL text | 164,000 | 20.72 | 7.62 | 0.363 | 0.347–0.431 |
+| Same text with OSC 2 | 436,000 | 56.09 | 29.27 | 0.530 | 0.505–0.549 |
+| Same text with OSC 8 | 436,000 | 68.28 | 83.18 | 1.225 | 1.114–1.276 |
+| Redraw with Chinese text, color and CUP | 239,591 | 27.81 | 15.96 | 0.575 | 0.543–0.597 |
 
-**解释。** 每组的 8 对方向均一致。大量普通输出和隐藏 TUI 重绘有利于 Ghostty，启用真实超链接目标后反过来。性能差距不能只由输入流长度解释。若以工具调用记录为产品重点，应先统计实际工作负载内的 OSC 8 占比。这里没有验证点击链接或真实工具调用，也不能据此锁定某个内部函数为根因。
+**Findings.** All 8 pairs agreed on which engine was faster for each workload. Ghostty led on large volumes of plain output and hidden TUI redraws. Alacritty led when the stream included actual hyperlink targets. Input length alone cannot explain the difference. If tool call logs are a product priority, first measure how common OSC 8 is in real workloads. This test covered neither link clicks nor real tool calls and cannot identify a particular internal function as the cause.
 
-### 只取画面，比较有无同版共享
+### Screen reads with and without frame sharing
 
-每屏正文占 39×96 格，最后一行填 80 个句点。ASCII 每批取 16 次，中文和逐字换色各 4 次。客户端均强制请求全量 JSON，第二连接交替使用普通读取或持有同版增量基线。后者让 daemon 能复用已经生成的不可变帧。两种情况下都需要完整的编码、socket 往返和客户端解码。每两对调换一次有无共享的执行顺序。
+Each screen contains 39×96 cells of body text and 80 periods on the last row. Each batch reads the ASCII screen 16 times and the Chinese and per-character color screens 4 times each. The measured client always requests full JSON. A second connection alternates between an ordinary read and holding a delta baseline for the same revision. Holding the baseline lets the daemon reuse the immutable frame it already built. Both cases still require full encoding, a socket round trip and client decoding. The order of the shared and unshared cases reverses every two pairs.
 
-单位为每次请求的 CPU ms，每格先 A 后 G。各列单独取中位数。估算提取成本是同一对未共享减共享的差值中位数，包含构造、分配和释放，也可能受缓存影响。它不能精确拆开 FFI、字符串生成和颜色转换。
+Timings are CPU ms per request, with A first and G second in each cell. Each column uses its own median. Estimated extraction cost is the median of the paired differences between unshared and shared CPU time. It includes construction, allocation and deallocation and may reflect cache effects. It cannot isolate FFI, string generation and color conversion costs precisely.
 
-| 正文 | 每屏字节 | 无共享后台 | 共享后后台 | 估算提取成本 | 无共享驱动 |
+| Body | Bytes per screen | Daemon, unshared | Daemon, shared | Estimated extraction cost | Driver, unshared |
 |---|---:|---:|---:|---:|---:|
 | ASCII | 5,323 | 0.758 / 1.759 | 0.200 / 0.183 | 0.560 / 1.576 | 0.601 / 0.615 |
-| 中文 | 65,656 | 6.403 / 7.216 | 1.268 / 1.224 | 5.165 / 5.974 | 8.361 / 8.588 |
-| 逐字换色 | 123,493 | 11.858 / 12.530 | 2.105 / 2.079 | 9.711 / 10.433 | 13.281 / 13.341 |
+| Chinese text | 65,656 | 6.403 / 7.216 | 1.268 / 1.224 | 5.165 / 5.974 | 8.361 / 8.588 |
+| Per-character color | 123,493 | 11.858 / 12.530 | 2.105 / 2.079 | 9.711 / 10.433 | 13.281 / 13.341 |
 
-另以未发生变化的序号每批请求 32 次。两边均只回复 13 字节，后台每次中位数约 0.095–0.100 ms，驱动约 0.252–0.276 ms。这是短请求往返的参考值。强制整屏且无共享时，G / A 的后台 CPU 配对中位比分别为 2.33、1.124 和 1.075。共享命中后分别为 0.934、0.978 和 1.009。
+A separate batch made 32 requests using an unchanged sequence number. Both engines returned just 13 bytes per request. Median CPU time per request was about 0.095–0.100 ms for the daemon and 0.252–0.276 ms for the driver. This gives a reference for a short request and reply. For forced full screens without sharing, the median paired G / A daemon CPU ratios were 2.33, 1.124 and 1.075 respectively. With a shared frame available, they were 0.934, 0.978 and 1.009.
 
-**判断。** 从引擎取出未共享的整屏是两种实现差异的重要来源。逐字换色时，两种引擎共同承担的文本分段与 JSON 路径也很重。下一项值得比较的是按行批量导出及复用不可变行，维持同样的可回看内容和颜色，继续区分首次读取与多客户端命中。Python 驱动的成本不代表 GPUI 客户端。
+**Findings.** Extracting a full screen from the engine when no frame is shared accounts for much of the difference between implementations. With per-character colors, text segmentation and JSON processing are also expensive for both engines. The next comparison should test exporting rows in batches and reusing immutable rows while preserving scrollback content and colors. Continue to measure first reads separately from reads that reuse another client's frame. Python driver costs tell us little about the GPUI client.
 
-## 输入修订带来的反例
+## When input revisions cause redundant frames
 
-`--input` 控制同一个 Bash 连续执行 50 条独立的 printf 命令，每次暂停 20 ms，先取一张发令前画面，再发送输入，立刻按旧序号长轮询，最长等待 250 ms。只在见到本次格式化出的标记后算完成。统计到达标记之前的所有带内容回复，包括最后含标记的那一帧。
+`--input` runs 50 separate printf commands in the same Bash shell. Before each command the driver pauses for 20 ms and takes a snapshot. It then sends the input and immediately starts a long poll with the old sequence number, waiting up to 250 ms per poll. A command counts as complete only when its formatted marker appears. The test counts every reply containing screen content up to and including the frame that shows the marker. A frame counts as unchanged when its rows match those in the snapshot taken before input.
 
-| 静态程序阶段 | A 总帧 / 与输入前行内容相同 | G 总帧 / 与输入前行内容相同 |
+| Statically linked build | A total frames / unchanged frames | G total frames / unchanged frames |
 |---|---:|---:|
-| 四轮矩阵所用版本 | 70 / 0 | 69 / 0 |
-| 引入非空输入修订，同核实验所用版本 | 101 / 40 | 110 / 46 |
-| [调整长轮询条件后](../src/session.rs) | 65 / 0 | 66 / 0 |
+| Build used for the four-run matrix | 70 / 0 | 69 / 0 |
+| Revision advances on nonempty input (single-core tests) | 101 / 40 | 110 / 46 |
+| [After changing the long poll condition](../src/session.rs) | 65 / 0 | 66 / 0 |
 
-**实际影响。** 排入一次非空输入就更新修订号，有助于拒绝基于旧状态的再次粘贴。即使没有主动唤醒读者，刚发令就轮询的连接仍可先看到未变的画面。最终长轮询区分最近的显示变化和当前修订，等待实际输出或超时。两边的 50 条命令都完成，本轮未重现冗余画面。这一结果不能推广到无回显且长时间不输出的程序。
+**Impact.** Advancing the revision when nonempty input enters the queue helps reject a repeat paste based on stale state. Even without an explicit wakeup, a client polling immediately after sending input could first receive an unchanged screen. The final long polling logic tracks the last display change separately from the current revision and waits for output or a timeout. All 50 commands completed on each engine, with no redundant frames in this run. Programs that disable echo and stay silent for long periods may behave differently.
 
-四轮重绘及饱和尾延迟数据保留为修正前的观测。未重新测量最后版本的饱和尾延迟。历史回看和滚动增量测试的计时段没有依赖输入后立刻长轮询，单核输出使用 CSI 应答，取屏使用零等待，均避开了此次差异。另一次 DCH 更改处理被删除列切开的宽字符，本文的输入流没有主动生成这种删除，不能用本基准验证该修正。单核取屏测量已经包含新的逐格判断。
+The four runs above retain the redraw and saturation tail latencies observed before the fix. We did not remeasure saturation tail latency on the final build. The timed scrollback and row delta tests did not depend on long polling immediately after input. The single-core output test used CSI replies and the screen reads used zero wait, so both avoided this difference. A separate DCH fix handles wide characters split by a column deletion. These streams never deliberately issue such a deletion, so the benchmark cannot verify that fix. The single-core screen reads already include the new per-cell check.
 
-## 仍未解决的决策
+## Open decisions
 
-- 日常主要是空提示符还是大部分会话都会滚动，会反转内存取舍。先获取经用户许可、去除内容的历史长度及更新频率分布，再决定默认策略。
-- 若同一批目标机器上的真实 TUI 频繁使用 OSC 8、可见屏幕占比高，或 Ghostty 批量取屏仍不能缩小差距，就应重新比较 Alacritty 与改良的历史分配策略。相反，若多数会话有长历史且后台高频刷屏，Ghostty 值得进入扩大兼容性测试的阶段。
-- 两种引擎在此只对比了固定尺寸、Linux 真实 PTY 和本地 JSON。没有覆盖长期运行、远程网络、ConPTY、宿主图形栈或全部控制协议。引擎结论应结合[回放实验](../research/replay/)和[GUI 测量](desktop.md)，不能仅凭吞吐量决定正式产品。
+- The memory trade-off reverses depending on whether most sessions sit at empty prompts or build up scrollback. Before choosing a default, obtain user permission to collect distributions of scrollback length and update frequency with all session content removed.
+- On the same target machines, revisit Alacritty with an improved scrollback allocation strategy if real TUIs use OSC 8 frequently, many screens are visible or batch extraction still leaves Ghostty behind. If most sessions have long scrollback and frequent background redraws, Ghostty warrants broader compatibility testing.
+- The comparison covers fixed dimensions, real Linux PTYs and local JSON only. It leaves out long runs, remote networks, ConPTY, host graphics stacks and full control protocol coverage. Consider the [replay experiments](../research/replay/) and [GUI measurements](desktop.md) alongside throughput before choosing a production engine.
 
-## 第六阶段 · 100 个 PTY 与前台公平性
+## Phase 6 · Foreground fairness with 100 PTYs
 
-本节使用修正输入修订、重定向任务退出和规范输入长行处理后的双引擎静态构建。保留前面的旧实验供理解修改原因。新实验每次重新建 100 个实际的 100×40 Bash，其中 12 个用 exec 变为产生带颜色、中文和光标寻址内容的 Python 进程。其余含前台 Bash。没有启动 12 个真实编码代理。不同引擎共用同一个二进制，按 A、G、G、A 排列。后两轮在 quiet 后反转负载顺序。使用本机逻辑核 12 至 15，频率浮动，另有低优先级的长时间后台实验。
+This phase used a statically linked dual-engine build with fixes for input revisions, redirected job exits and long lines in canonical input mode. The earlier experiments above explain why the changes were needed. Each run starts 100 fresh Bash sessions at 100×40. In 12 of them, `exec` replaces Bash with a Python process that writes colored Chinese text and cursor positioning sequences. The remaining shells include the foreground session. These 12 processes simulate redraws without running actual coding agents. Both engines use the same binary in A, G, G, A order. The last two runs reverse the workload order after `quiet`. Tests ran on logical CPUs 12 through 15 with variable frequency and a separate long-running experiment in the background at low priority.
 
 ```sh
 taskset -c 12,13,14,15 /usr/bin/python3 -B bench/engines.py --foreground
 ```
 
-[复用的测量函数](daemon.py)按前台每 20 ms 一条安排 200 次 Bash 命令，等看到格式化结果。每一格是 200 次独立命令组成的一组的分位数。quiet 的重绘进程空闲，hidden 固定 12×30 Hz 不主动读中间帧，observed 以相同输入在另一个线程和连接每秒尝试读各 30 次，saturated 不限速写且不读中间帧。后三组分别持续约 4 秒。固定组每个进程都写满 120 帧，每帧 3,992 字节。所有组都核对最后计数。没有 GUI、插件、GPU、键盘与屏幕扫描。
+The [measurement function from phase one](daemon.py) schedules 200 foreground Bash commands at 20 ms intervals, waiting for each formatted result to appear. Each set of percentiles covers 200 independent commands. In `quiet`, the redraw processes stay idle. In `hidden`, 12 generators each target 30 Hz and the driver skips intermediate frames. In `observed`, the generators send the same input while a separate thread on its own connection attempts 30 reads per second per generator. In `saturated`, the generators write without rate limits and the driver skips intermediate frames. The last three groups each last about 4 seconds. At fixed rates each process wrote all 120 frames of 3,992 bytes each. The driver verified the final counts in every group. The tests exclude the GUI, plugins, GPU, keyboard and display scanout.
 
-| 轮次 | 负载 | RTT p50 / p95 / p99 ms | 按计划 p99 ms | CPU 后台 / 子进程 / 驱动 ms | 读到更新 / 写帧 |
+| Run | Workload | RTT p50 / p95 / p99 ms | Scheduled p99 ms | CPU ms for daemon / children / driver | Updates read / frames written |
 |---|---|---:|---:|---:|---:|
 | A1 | quiet | 1.99 / 2.56 / 3.23 | 3.87 | 211 / 103 / 205 | 0 / 0 |
 | A1 | hidden | 2.18 / 4.20 / 5.38 | 5.74 | 476 / 281 / 213 | 0 / 1,440 |
@@ -193,6 +193,6 @@ taskset -c 12,13,14,15 /usr/bin/python3 -B bench/engines.py --foreground
 | A2 | observed | 4.95 / 9.08 / 11.18 | 13.41 | 1709 / 446 / 1260 | 1,142 / 1,440 |
 | A2 | hidden | 3.46 / 7.00 / 8.48 | 9.38 | 748 / 428 / 350 | 0 / 1,440 |
 
-同一台机器 A 两轮的安静和隐藏 p99 均较低。G 两轮饱和时前台 RTT p99 更低，写入量也更大。饱和组两种引擎都用满约一颗核心，生成帧数取决于处理吞吐，不是固定工作量对照。独立读取减少了前台与大批量取屏相互排队的机会，仍出现过 RTT p99 为 15.30 ms 而按计划 p99 为 35.44 ms 的情况。没有使用 UI 线程驱动取屏，不能将这组数字外推到用户按键的像素延迟。
+On this machine both A runs had lower p99 latency in `quiet` and `hidden`. Both G runs had lower foreground RTT p99 under saturation while writing more data. Both engines used about one full core under saturation. The number of frames generated depended on processing throughput, so the workload varied. Reading separately reduced contention between foreground input and bulk screen reads. Even so, one run recorded 15.30 ms RTT p99 and 35.44 ms scheduled p99. The UI thread did not drive screen reads here, so these numbers cannot predict keypress-to-pixel latency.
 
-observed 结束时后台 PSS 为 A 53.62–53.69 MiB、G 33.06–33.27 MiB。被管理进程另占 185.66–187.44 MiB，包含 Python 解释器和预生成帧。每轮结束 100 个 PTY 的进程均消失，后台 fd 从 211 回到 11。此组实际产生的历史行数不一致，历史内存比较以 50 个 Bash 的等量试验为准。
+At the end of `observed`, daemon PSS was 53.62–53.69 MiB for A and 33.06–33.27 MiB for G. Managed processes used another 185.66–187.44 MiB, including Python interpreters and pregenerated frames. At the end of every run all 100 PTY processes were gone and daemon file descriptors fell from 211 to 11. Scrollback lengths varied in this test. Use the 50-shell test with equal scrollback for memory comparisons.

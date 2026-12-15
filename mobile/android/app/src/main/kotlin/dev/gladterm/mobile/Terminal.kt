@@ -14,6 +14,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -27,9 +29,9 @@ fun ColumnScope.Terminal(page: Page.Terminal, model: Controller) {
         Text(page.host.endpoint, Modifier.weight(1f), fontSize = 14.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Chip(when {
-            frame.exit != null -> "已结束"
-            frame.controlled -> "控制中"
-            else -> "只读"
+            frame.exit != null -> R.string.ended
+            frame.controlled -> R.string.in_control
+            else -> R.string.read_only
         }, frame.controlled)
     }
 
@@ -44,16 +46,17 @@ fun ColumnScope.Terminal(page: Page.Terminal, model: Controller) {
     }
 
     if (frame.offset > 0u) {
+        val lines = frame.offset.toInt()
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Hint("正在查看历史 · ${frame.offset} 行", Modifier.weight(1f))
+            Hint(pluralStringResource(R.plurals.scrollback, lines, lines), Modifier.weight(1f))
             if (frame.controlled) {
-                TextButton(onClick = { model.live(page) }) { Text("回到底部") }
+                TextButton(onClick = { model.live(page) }) { Text(stringResource(R.string.to_bottom)) }
             }
         }
     } else if (frame.controlled && frame.exit == null) {
         Controls(page, model)
     } else {
-        Hint(if (frame.exit != null) "会话已结束，显示最后一屏。" else "长按选择并复制。拖动查看屏幕其余部分。",
+        Hint(stringResource(if (frame.exit != null) R.string.last_screen else R.string.selection_hint),
             Modifier.padding(vertical = 14.dp))
     }
 }
@@ -73,14 +76,14 @@ private fun Controls(page: Page.Terminal, model: Controller) {
             modifier = Modifier.weight(1f),
             readOnly = model.busy,
             singleLine = true,
-            placeholder = { Text("单行输入") },
+            placeholder = { Text(stringResource(R.string.single_line)) },
             shape = RoundedCornerShape(14.dp),
             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { focus.clearFocus() })
         )
         Button(onClick = { model.send(page, input) { input = "" } },
             enabled = input.isNotEmpty() && valid && !model.busy, shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.height(52.dp)) { Text("发送") }
+            modifier = Modifier.height(52.dp)) { Text(stringResource(R.string.send)) }
     }
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for ((key, text) in listOf("Esc" to "\u001b", "Ctrl+C" to "\u0003", "Enter" to "\r")) {
@@ -92,9 +95,9 @@ private fun Controls(page: Page.Terminal, model: Controller) {
         }
     }
     val hint = when {
-        !valid -> "请使用不含控制字符的单行文字，最多 4095 字节。"
-        input.isNotEmpty() -> "先发送或清空草稿，再按 Enter。"
-        else -> "发送只输入文本。核对终端后，按 Enter 回车。"
+        !valid -> R.string.invalid_input
+        input.isNotEmpty() -> R.string.draft_hint
+        else -> R.string.send_hint
     }
-    Hint(hint, Modifier.padding(bottom = 8.dp))
+    Hint(stringResource(hint), Modifier.padding(bottom = 8.dp))
 }

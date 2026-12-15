@@ -1,6 +1,7 @@
 //! Read-only projections of selected, user-provided event streams.
 //! Never classify text as a command, permission request or lifecycle event.
 use super::{MAX_BLOCKS, Screen, lens::paragraph};
+use crate::i18n::{msg, tr};
 use gladterm_plugin::harness::{Event, Record};
 use gladterm_plugin::{ActivityState, Section, SectionKind};
 use serde_json::Value;
@@ -85,7 +86,7 @@ impl Reader {
         for r in records {
             if self.live.is_some() {
                 self.live_event(
-                    serde_json::from_value(r).map_err(|e| format!("Invalid ACP event. {e}"))?,
+                    serde_json::from_value(r).map_err(|e| msg("Invalid ACP event. {}", &[&e]))?,
                 )?;
             } else {
                 self.native_record(r)?;
@@ -105,9 +106,10 @@ impl Reader {
             || self.source.is_some_and(|s| s != source)
             || self.session.as_deref().is_some_and(|s| s != session)
         {
-            return Err(
-                "Mixed or missing session. Attach a separate event file for each session.".into(),
-            );
+            return Err(tr(
+                "Mixed or missing session. Attach a separate event file for each session.",
+            )
+            .into());
         }
         self.source = Some(source);
         if self.session.is_none() {
@@ -121,7 +123,9 @@ impl Reader {
         // source log, bound a replay and release all state on Reader close.
         self.mapped_bytes += bytes;
         if self.mapped_bytes > 4 * super::LIMIT {
-            return Err("Chat data exceeds 4 MiB. Shorten the log or continue in Terminal.".into());
+            return Err(
+                tr("Chat data exceeds 4 MiB. Shorten the log or continue in Terminal.").into(),
+            );
         }
         self.bind(Source::Adapter, &record.session)?;
         self.apply(record.event)?;
@@ -132,7 +136,7 @@ impl Reader {
         while self.entries.len() > MAX_BLOCKS - 2 {
             if !self.chat {
                 return Err(
-                    "Too many events. Continue in Terminal or attach a shorter log.".into(),
+                    tr("Too many events. Continue in Terminal or attach a shorter log.").into(),
                 );
             }
             self.entries.remove(0);
@@ -174,7 +178,7 @@ impl Reader {
                     .iter_mut()
                     .find(|e| matches!(e, Entry::Message{id:k,next:Some(_),..} if k == &id))
                 else {
-                    return Err("Missing message delta. Check Terminal.".into());
+                    return Err(tr("Missing message delta. Check Terminal.").into());
                 };
                 *next = None;
                 *display = None;
@@ -243,7 +247,7 @@ impl Reader {
         }) = found
         {
             if next.is_none() || index.is_some_and(|i| Some(i) != *next) {
-                return Err("Missing or repeated message batch. Check Terminal.".into());
+                return Err(tr("Missing or repeated message batch. Check Terminal.").into());
             }
             // Codex sends the complete item even after a late attachment.
             if index.is_none() && final_batch {
@@ -258,7 +262,7 @@ impl Reader {
             };
         } else {
             if index.is_some_and(|i| i != 0) {
-                return Err("Missing the first Claude batch. Check Terminal.".into());
+                return Err(tr("Missing the first Claude batch. Check Terminal.").into());
             }
             self.entries.push(Entry::Message {
                 id: id.into(),
@@ -287,8 +291,8 @@ impl Reader {
         } else {
             self.entries.push(Entry::Tool {
                 id: key.into(),
-                name: title.unwrap_or("Tool").into(),
-                phase: status.unwrap_or("Status unknown").into(),
+                name: title.unwrap_or_else(|| tr("Tool")).into(),
+                phase: status.unwrap_or_else(|| tr("Status unknown")).into(),
             });
         }
     }
@@ -319,8 +323,8 @@ impl Reader {
                 && !self.conversation.permission
                 && self.waiting.is_empty()),
             blocks: vec![
-                paragraph(title.into(), "title"),
-                paragraph(status.into(), style),
+                paragraph(tr(title).into(), "title"),
+                paragraph(tr(status).into(), style),
             ],
             ..Screen::default()
         };
@@ -369,10 +373,12 @@ impl Reader {
                     });
                     screen.blocks.push(paragraph(
                         text.as_deref()
-                            .unwrap_or(if self.live.is_some() {
-                                "Prompt sent · text kept in the sending tab"
-                            } else {
-                                "Sent from terminal"
+                            .unwrap_or_else(|| {
+                                tr(if self.live.is_some() {
+                                    "Prompt sent · text kept in the sending tab"
+                                } else {
+                                    "Sent from terminal"
+                                })
                             })
                             .replace(['\n', '\r'], " "),
                         "body",
@@ -395,10 +401,10 @@ impl Reader {
                     };
                     for line in body.lines() {
                         if screen.blocks.len() >= MAX_BLOCKS {
-                            return Err(
-                                "Too many lines. Continue in Terminal or attach a shorter log."
-                                    .into(),
-                            );
+                            return Err(tr(
+                                "Too many lines. Continue in Terminal or attach a shorter log.",
+                            )
+                            .into());
                         }
                         // A stream can split CRLF between frames. Keep the
                         // original chunk for reassembly and sanitize display only.
@@ -411,11 +417,11 @@ impl Reader {
                     }
                     screen.sections.push(Section {
                         id: format!("message-{i}"),
-                        title: if self.source == Some(Source::Acp) {
+                        title: tr(if self.source == Some(Source::Acp) {
                             "Agent stream"
                         } else {
                             "Assistant"
-                        }
+                        })
                         .into(),
                         kind: SectionKind::Card,
                         start,

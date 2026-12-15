@@ -1,7 +1,10 @@
 //! One keyboard target, independent visible PTYs, and window-wide docks.
 mod board;
+mod commands;
+mod control;
 mod docks;
 pub(super) mod layout;
+mod palette;
 mod preferences;
 mod surface;
 mod titles;
@@ -17,12 +20,13 @@ mod picker;
 mod remote;
 mod workspace;
 use super::{Access, Client, Grid, Mode, Reader, grid, plugins, wire};
-use gpui::{App, Context, Entity, EventEmitter, KeyDownEvent, ScrollHandle, Window, prelude::*};
+use gpui::{App, Context, Entity, EventEmitter, ScrollHandle, Window, prelude::*};
 use panel::Panel;
 pub(super) use remote::Route;
 
 #[derive(Clone, Copy)]
 pub enum Action {
+    Run(gladterm_control::Action),
     Board,
     Visit(u64),
     NewIn(u64),
@@ -53,7 +57,7 @@ enum Placement {
     Sibling(u64),
     Tab,
     Chat(String),
-    Split(Axis),
+    Split(Axis, bool),
     Yazi(Side),
 }
 
@@ -70,12 +74,15 @@ pub struct Tabs {
     logo: std::sync::Arc<gpui::Image>,
     launchers: Option<PathBuf>,
     primary: Route,
+    control: Option<gpui::Task<()>>,
     // Layout keys belong to this window. PTY numbers belong to a daemon.
     next_key: u64,
     pages: Vec<(u64, Entity<Client>)>,
     current: usize,
     groups: Vec<Group>,
     group: usize,
+    last_tab: Option<u64>,
+    keys: palette::Bindings,
     docks: Docks,
     board: Option<board::Board>,
     geometry: Geometry,
@@ -104,11 +111,14 @@ impl Tabs {
             )),
             launchers: std::env::var_os("GLADTERM_LAUNCHERS").map(PathBuf::from),
             primary: Route::Primary(path),
+            control: None,
             next_key: 0,
             pages: vec![],
             current: 0,
             groups: vec![],
             group: 0,
+            last_tab: None,
+            keys: palette::Bindings::load(cx.platform_info().os),
             docks: Docks::new(project),
             board: None,
             geometry: Geometry::default(),
@@ -149,6 +159,17 @@ impl Tabs {
             ),
             None => tabs.browse(window, cx),
         }
+        if let Some(bin) = tabs.launchers.as_ref() {
+            match Self::listen(window, cx) {
+                Ok(task) => {
+                    tabs.control = Some(task);
+                    if std::env::var_os("GLADTERM_WINDOW_STARTUP").is_some() {
+                        Self::startup(bin.join("gladterm"), cx);
+                    }
+                }
+                Err(e) => eprintln!("Window automation unavailable. {e}"),
+            }
+        }
         tabs
     }
 
@@ -167,9 +188,9 @@ impl Tabs {
             Placement::Tab | Placement::Sibling(_) | Placement::Chat(_) => {
                 self.groups.push(Group::new(id))
             }
-            Placement::Split(axis) => {
+            Placement::Split(axis, before) => {
                 let group = &mut self.groups[self.group];
-                group.tree.split(group.selected, id, axis);
+                group.tree.split(group.selected, id, axis, before);
             }
             Placement::Yazi(side) => self.docks.add_yazi(id, side),
         }
@@ -215,7 +236,8 @@ impl Tabs {
             "Session"
         };
         let page = page.read(cx);
-        let mut title = format!("GladTerm · {mode} {}", page.view.id);
+        let mut title =
+            crate::i18n::msg("GladTerm · {} {}", &[&crate::i18n::tr(mode), &page.view.id]);
         if let Some(host) = page.route.host() {
             title.push_str(" · ");
             title.push_str(&host.target);
@@ -264,6 +286,7 @@ impl Tabs {
             });
         }
         match *action {
+            Action::Run(cmd) => self.command(cmd, window, cx),
             Action::Board => self.toggle_board(window, cx),
             Action::Visit(id) => self.visit(id, window, cx),
             Action::NewIn(id) => self.connect(None, Placement::Sibling(id), window, cx),
@@ -333,9 +356,25 @@ impl Tabs {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.connect_with(resume, placement, None, window, cx);
+    }
+
+    fn connect_with(
+        &mut self,
+        resume: Option<(u64, Access)>,
+        placement: Placement,
+        launch: Option<control::Launch>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let control::Launch {
+            cwd,
+            argv: args,
+            reply,
+        } = launch.unwrap_or_default();
         // The picker can point at a different machine from the active tab.
         // Never inherit a directory or a launcher across that boundary.
-        let source = if matches!(placement, Placement::Split(_)) {
+        let source = if matches!(placement, Placement::Split(..)) {
             self.index(self.groups[self.group].selected)
         } else {
             self.current
@@ -397,16 +436,25 @@ impl Tabs {
                             }
                         }
                         Placement::Yazi(_) => (&["yazi"], None),
-                        _ => (&[], None),
+                        _ => (&args.iter().map(String::as_str).collect::<Vec<_>>(), None),
                     };
-                    wire::Session::spawn(&path, dims, Some(&instance), parent, argv, events).await
+                    wire::Session::spawn(
+                        &path,
+                        dims,
+                        Some(&instance),
+                        parent,
+                        argv,
+                        events,
+                        cwd.as_deref(),
+                    )
+                    .await
                 }
             }
         });
         cx.spawn_in(window, async move |this, cx| {
             let result = job.await;
             let _ = this.update_in(cx, |this, window, cx| match result {
-                Ok(session) => this.add(
+                Ok(session) => {this.add(
                     route,
                     session,
                     Settings {
@@ -416,10 +464,18 @@ impl Tabs {
                     placement,
                     window,
                     cx,
-                ),
+                );
+                if let Some(reply) = reply {
+                    let _ = reply.try_send(Ok(serde_json::json!(this.pane_info(this.current,cx))));
+                }
+                },
                 Err(e) => {
+                    if let Some(reply) = reply {
+                        let _ = reply.try_send(Err(e.to_string()));
+                        return this.finish_pending(None,window,cx);
+                    }
                     let panel = if matches!(placement, Placement::Yazi(_)) {
-                        Panel::ViewError(format!("Cannot start Yazi. Install yazi on the session host and check its PATH. {e}"))
+                        Panel::ViewError(crate::i18n::msg("Cannot start Yazi. Install yazi on the session host and check its PATH. {}", &[&e]))
                     } else if let Some(host) = route.host() {
                         Panel::Hosts(remote::Hosts::failed(host, e, cx))
                     } else {
@@ -463,9 +519,10 @@ impl Tabs {
                                 client.pause("Reconnected. No keystrokes replayed.", w, cx);
                             }
                         }
-                        Err(e) => {
-                            client.status(format!("Reconnect failed. {e}   ·   F5 retries"), cx)
-                        }
+                        Err(e) => client.status(
+                            crate::i18n::msg("Reconnect failed. {}   ·   F5 retries", &[&e]),
+                            cx,
+                        ),
                     });
                 tabs.finish_pending(None, w, cx);
             });
@@ -628,71 +685,6 @@ impl Client {
         self.view.set_pacing(false, None);
         if matches!(self.mode, Mode::Reader(_)) {
             self.switch(Mode::Sleeping, window, cx);
-        }
-    }
-
-    pub fn shortcut(&self, key: &KeyDownEvent, cx: &App) -> Option<Action> {
-        let stroke = &key.keystroke;
-        let m = stroke.modifiers;
-        if !(m.control ^ m.platform) || !m.secondary(cx) {
-            return None;
-        }
-        let state = self.tabs.upgrade()?;
-        let tabs = state.read(cx);
-        let count = tabs.groups.len();
-        if m.alt {
-            // Shift + digit is a layout-dependent symbol on Linux.
-            if !m.shift
-                && let [digit @ b'1'..=b'9'] = stroke.key.as_bytes()
-            {
-                let index = usize::from(*digit - b'1');
-                return (index < count).then(|| tabs.group_action(index));
-            }
-            return None;
-        }
-        match (m.shift, stroke.key.as_str()) {
-            (true, "m") => Some(Action::Board),
-            (true, "l") => Some(Action::Layout),
-            (true, "b") => Some(Action::Toggle(Side::Left)),
-            (true, "k") => Some(Action::Toggle(Side::Right)),
-            (true, "j") => Some(Action::Toggle(Side::Bottom)),
-            (true, "right") => Some(Action::Split(Axis::Across)),
-            (true, "down") => Some(Action::Split(Axis::Down)),
-            (true, "space") => Some(Action::Cycle),
-            (true, "z") if tabs.can_zoom() => Some(Action::ZoomPane),
-            (true, "f") if matches!(self.mode, Mode::Terminal) => Some(Action::Find),
-            (true, "g") => Some(Action::SearchTabs),
-            (true, "r") => Some(Action::RenameTab(tabs.group)),
-            (true, "o") => Some(Action::Sessions),
-            (true, "p") => Some(Action::Plugins),
-            (true, "a") if tabs.launchers.is_some() && self.route.host().is_none() => {
-                Some(Action::Chat(Harness::Claude))
-            }
-            (true, "d") if tabs.launchers.is_some() && self.route.host().is_none() => {
-                Some(Action::Chat(Harness::Codex))
-            }
-            (true, "w") => Some(Action::Detach),
-            (false, "pageup") | (true, "tab") if count > 1 => {
-                Some(tabs.group_action((tabs.group + count - 1) % count))
-            }
-            (false, "pagedown" | "tab") if count > 1 => {
-                Some(tabs.group_action((tabs.group + 1) % count))
-            }
-            _ => Action::session_shortcut(stroke, cx),
-        }
-    }
-}
-
-impl Action {
-    // These commands are also available before any session has been attached.
-    fn session_shortcut(stroke: &gpui::Keystroke, cx: &App) -> Option<Self> {
-        let command = gpui::Modifiers::secondary_key(cx);
-        let shifted = command | gpui::Modifiers::shift();
-        match stroke.key.as_str() {
-            "," if stroke.modifiers == command => Some(Self::Preferences),
-            "h" if stroke.modifiers == shifted => Some(Self::Hosts),
-            "t" if stroke.modifiers == shifted => Some(Self::Open),
-            _ => None,
         }
     }
 }

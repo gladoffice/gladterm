@@ -1,5 +1,6 @@
 //! Screen forms share a snapshot on Add. Event follow-ups never leave the editor.
 use super::{Client, Draft, Reader, Template};
+use crate::i18n::tr;
 use crate::{Mode, Projection};
 use gladterm_plugin::{Composer, Control, Field, FieldValue, FormValues, Section, SectionAction};
 use gpui::{App, Context, Div, Entity, FontWeight, MouseButton, Window, div, prelude::*, px, rgb};
@@ -34,8 +35,8 @@ impl Destination {
             ]
             .into_iter()
             .map(|(label, text)| Template {
-                label: label.into(),
-                text: text.into(),
+                label: tr(label).into(),
+                text: tr(text).into(),
             })
             .collect()
         } else {
@@ -44,21 +45,21 @@ impl Destination {
         let fields = vec![
             Field {
                 id: "question".into(),
-                label: "Question".into(),
+                label: tr("Question").into(),
                 control: Control::Choice {
                     options: questions.iter().map(|q| q.label.clone()).collect(),
                 },
             },
             Field {
                 id: "details".into(),
-                label: "Quote details".into(),
+                label: tr("Quote details").into(),
                 control: Control::Toggle { checked: true },
             },
             Field {
                 id: "notes".into(),
-                label: "Additional context".into(),
+                label: tr("Additional context").into(),
                 control: Control::Text {
-                    placeholder: "Optional details or constraints".into(),
+                    placeholder: tr("Optional details or constraints").into(),
                 },
             },
         ];
@@ -200,7 +201,7 @@ impl Form {
             ),
             Destination::FollowUp { section, .. } => (
                 "LOCAL DRAFT",
-                "Follow up",
+                tr("Follow up"),
                 section.title.as_str(),
                 "Only edits your draft. Nothing is sent.",
             ),
@@ -279,7 +280,7 @@ impl Form {
                     let checked = self.choices[&field.id] == FieldValue::Checked(true);
                     row = row.flex_row().items_center().gap_3().child(option(
                         0,
-                        if checked { "✓  Yes" } else { "No" }.into(),
+                        tr(if checked { "✓  Yes" } else { "No" }).into(),
                         checked,
                         FieldValue::Checked(!checked),
                     ));
@@ -296,7 +297,7 @@ impl Form {
                 .rounded_md()
                 .font_weight(FontWeight::SEMIBOLD)
                 .cursor_pointer()
-                .child(label)
+                .child(tr(label))
                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
         };
         let header = div()
@@ -315,7 +316,7 @@ impl Form {
                     .rounded_sm()
                     .px_2()
                     .bg(rgb(0x3a3055))
-                    .child(badge),
+                    .child(tr(badge)),
             )
             .child(
                 div()
@@ -339,7 +340,7 @@ impl Form {
                     .flex_1()
                     .truncate()
                     .text_color(rgb(0x9eb3ce))
-                    .child(notice),
+                    .child(tr(notice)),
             )
             .child(
                 button("cancel-form", "Cancel")

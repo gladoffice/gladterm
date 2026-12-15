@@ -1,4 +1,5 @@
 use super::{Client, EditorMode, Layout, Reader};
+use crate::i18n::{msg, tr};
 use crate::worker::rich::Gutter;
 use gladterm_plugin::{ActivityState, SectionKind};
 use gpui::{
@@ -38,17 +39,17 @@ impl Reader {
             .text_size(px(13.))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(rgb(0xb9cbe1))
-            .child(format!("{} activities", summary.total))
+            .child(msg("{} activities", &[&summary.total]))
             .child(
                 div()
                     .text_color(rgb(0x7dd3fc))
-                    .child(format!("{} finished", summary.finished)),
+                    .child(msg("{} finished", &[&summary.finished])),
             )
             .when(summary.issues > 0, |row| {
                 row.child(
                     div()
                         .text_color(rgb(0xffbf94))
-                        .child(format!("{} to check", summary.issues)),
+                        .child(msg("{} to check", &[&summary.issues])),
                 )
             })
             .child(div().flex_1())
@@ -69,11 +70,11 @@ impl Reader {
                                 .reader
                                 .change_view(&source, cx, Layout::toggle_finished);
                         }))
-                        .child(if summary.any_finished_open {
+                        .child(tr(if summary.any_finished_open {
                             "Collapse finished"
                         } else {
                             "Expand finished"
-                        }),
+                        })),
                 )
             })
     }
@@ -141,7 +142,7 @@ impl Reader {
                     .text_color(rgb(ink))
                     .bg(rgb(tint))
                     .px_2()
-                    .child(badge),
+                    .child(tr(badge)),
             )
             .child(
                 div()
@@ -181,10 +182,13 @@ impl Reader {
                             .flex_none()
                             .text_size(px(12.))
                             .text_color(rgb(0x9eb3ce))
-                            .child(format!(
-                                "{} {}",
-                                section.count,
-                                if section.count == 1 { "line" } else { "lines" }
+                            .child(msg(
+                                if section.count == 1 {
+                                    "{} line"
+                                } else {
+                                    "{} lines"
+                                },
+                                &[&section.count],
                             )),
                     )
                 },
@@ -234,7 +238,7 @@ impl Reader {
                 bar = bar.child(
                     button()
                         .id("view")
-                        .child(label)
+                        .child(tr(label))
                         .when(alternate, |s| s.bg(rgb(0x184362)).text_color(rgb(0x7dd3fc)))
                         .on_click(cx.listener(move |client, _, _, cx| {
                             client.reader.change_view(&source, cx, |layout, len| {
@@ -276,7 +280,7 @@ impl Reader {
                     SectionKind::Activity { state, .. } if state != ActivityState::Attention
                 )
             {
-                bar = bar.child(custom(0, "Follow up…".into()));
+                bar = bar.child(custom(0, tr("Follow up…").into()));
             }
             if self.form.is_none() && self.mode == EditorMode::Plugin {
                 let mut buttons = section.actions.iter().enumerate().map(|(i, action)| {
@@ -302,7 +306,7 @@ impl Reader {
                 }
             }
             let copy = body.clone();
-            bar = bar.child(button().id("copy").child("Copy").on_click(cx.listener(
+            bar = bar.child(button().id("copy").child(tr("Copy")).on_click(cx.listener(
                 move |client, _, _, cx| {
                     if let Some(text) = copy(&client.reader) {
                         cx.write_to_clipboard(ClipboardItem::new_string(text));
@@ -314,17 +318,20 @@ impl Reader {
                 },
             )));
             if self.mode != EditorMode::Hidden && self.form.is_none() {
-                bar = bar.child(button().id("quote").child("Quote").on_click(cx.listener(
-                    move |client, _, w, cx| {
-                        if let Some(text) = body(&client.reader) {
-                            let message = match client.reader.insert_quote(&text, w, cx) {
-                                Ok(()) => "Section quoted in the local draft.",
-                                Err(e) => e,
-                            };
-                            client.status(message, cx);
-                        }
-                    },
-                )));
+                bar = bar.child(
+                    button()
+                        .id("quote")
+                        .child(tr("Quote"))
+                        .on_click(cx.listener(move |client, _, w, cx| {
+                            if let Some(text) = body(&client.reader) {
+                                let message = match client.reader.insert_quote(&text, w, cx) {
+                                    Ok(()) => "Section quoted in the local draft.",
+                                    Err(e) => e,
+                                };
+                                client.status(message, cx);
+                            }
+                        })),
+                );
             }
         }
         div()
@@ -389,7 +396,7 @@ impl Reader {
                                     .truncate()
                                     .child(fact.label.clone()),
                             )
-                            .child(div().text_color(rgb(0x82baff)).child("Copy")),
+                            .child(div().text_color(rgb(0x82baff)).child(tr("Copy"))),
                     )
                     .child(
                         div()

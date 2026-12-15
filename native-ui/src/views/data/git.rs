@@ -1,6 +1,9 @@
 //! Use Git's own history and patch generation, with literal pathspecs.
 use super::{BYTES, Document, Row, display, lines};
-use crate::platform::process;
+use crate::{
+    i18n::{msg, tr},
+    platform::process,
+};
 use std::{
     io,
     path::Path,
@@ -35,9 +38,12 @@ fn git(root: &Path) -> Command {
 }
 
 fn run(cmd: &mut Command) -> Result<(String, bool), String> {
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| format!("Cannot start Git. Check the folder and Git installation. {e}"))?;
+    let mut child = cmd.spawn().map_err(|e| {
+        msg(
+            "Cannot start Git. Check the folder and Git installation. {}",
+            &[&e],
+        )
+    })?;
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let result = process::output(&mut child, &mut out, &mut err, BYTES);
     let truncated = out.len() > BYTES;
@@ -46,12 +52,12 @@ fn run(cmd: &mut Command) -> Result<(String, bool), String> {
             Ok(status) if status.success() => {}
             Err(e) if e.kind() == io::ErrorKind::TimedOut => {
                 return Err(
-                    "Git timed out. Select a single file or try a smaller repository.".into(),
+                    tr("Git timed out. Select a single file or try a smaller repository.").into(),
                 );
             }
             _ if !err.is_empty() => return Err(String::from_utf8_lossy(&err).trim().to_owned()),
-            Ok(status) => return Err(format!("Git failed ({status}). Check the repository.")),
-            Err(e) => return Err(format!("Cannot read Git output. {e}")),
+            Ok(status) => return Err(msg("Git failed ({}). Check the repository.", &[&status])),
+            Err(e) => return Err(msg("Cannot read Git output. {}", &[&e])),
         }
     }
     out.truncate(BYTES);
@@ -91,10 +97,10 @@ pub(super) fn history(root: &Path, file: Option<&Path>) -> Result<Document, Stri
         let (Some(id), Some(date), Some(author), Some(subject)) =
             (fields.next(), fields.next(), fields.next(), fields.next())
         else {
-            return Err("Cannot read the Git commit fields.".into());
+            return Err(tr("Cannot read the Git commit fields.").into());
         };
         if !full_id(id) || date.len() != 10 || !date.is_ascii() {
-            return Err("Invalid commit ID or date returned by Git.".into());
+            return Err(tr("Invalid commit ID or date returned by Git.").into());
         }
         doc.rows.push(Row {
             text: display(subject, &mut doc.truncated),
@@ -118,7 +124,7 @@ pub(super) fn diff(
     let mut cmd = git(root);
     if let Some(id) = revision {
         if !full_id(id) {
-            return Err("Select a commit from Git history.".into());
+            return Err(tr("Select a commit from Git history.").into());
         }
         cmd.args([
             "show",
@@ -135,7 +141,7 @@ pub(super) fn diff(
                 k.starts_with("filter.") && (k.ends_with(".clean") || k.ends_with(".process"))
             })
         {
-            return Err("Cannot rule out a Git clean filter. Inspect working changes in a trusted Git client.".into());
+            return Err(tr("Cannot rule out a Git clean filter. Inspect working changes in a trusted Git client.").into());
         }
         cmd.arg("diff");
     }

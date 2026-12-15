@@ -213,6 +213,7 @@ impl Server {
                     let shell = std::env::var("SHELL").ok().filter(|s| !s.is_empty());
                     argv.push(shell.unwrap_or_else(|| "/bin/sh".into()));
                 }
+                let id = self.next.get() + 1;
                 let s = Session::start(
                     Size(cols, rows),
                     argv,
@@ -220,9 +221,9 @@ impl Server {
                     workspace,
                     self.engine,
                     events.map(|reader| (self.directory.as_path(), reader)),
+                    &format!("{}:{id}", self.instance),
                 )?;
                 self.cancel_idle_trim();
-                let id = self.next.get() + 1;
                 self.next.set(id);
                 let pid = s.pid;
                 self.sessions.borrow_mut().insert(id, s);

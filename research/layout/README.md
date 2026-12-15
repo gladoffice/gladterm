@@ -1,14 +1,16 @@
-# 网格、自由布局与可逆交互
+# Terminal grids, flexible layouts, and mapping input back to the source
 
-**架构建议**　一个 PTY 只有一个权威的 VT 状态机。客户端可以同时持有格子视图和文档视图。插件可以在后者把行改成表格、在链接后插入按钮，也可以完全隐藏一段内容。要与全屏程序交互时，由原始网格接管焦点与指针。切换投影本身不应改变 PTY 尺寸。
+**Recommended architecture.** Give each PTY one authoritative VT state machine. A client can keep both a grid view and a document view. In the document view, plugins can turn rows into tables, insert buttons after links, or hide entire sections. The original grid takes focus and handles pointer input when the user interacts with a full-screen application. Switching views alone should leave the PTY size unchanged.
 
-这里有个无法靠更好的识别器解决的限制。假设源有 20 个格子，把 10 格折叠成一个图标，旁边再加一个按钮。点图标无法唯一确定原始 10 格中的哪一格，按钮则根本没有来源格。即使为每个字形记录来源，拖选、像素鼠标、跨行选择也未必有逆映射。若点击直接落入 TUI，用户可能在阅读投影中意外确认操作。因此**布局可以任意改变，可回传的交互必须另外定义**。在无法证明映射成立时，第一次点击只切换回网格，让用户重新操作。原始模式按 [xterm 鼠标协议](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html)和应用开启的模式报告事件。
+Even perfect recognition cannot solve every input mapping problem. Imagine a row of 20 cells. Collapse 10 into an icon and add a button beside it. A click on the icon cannot identify a unique source cell among the 10, and the button has no source cell at all. Even recording the origin of every glyph may leave no way to map drag selections, pixel-based mouse events, or selections across lines back to the grid. Passing a click straight through to a TUI could accidentally confirm an action while the user is reading.
 
-本目录是与主原型独立的实验。只运行了 xterm.js 解析引擎、Pango 和真实 GTK 控件。对 DomTerm、Extraterm、Warp 和 Neovim 的判断来自源码阅读及上游公开案例，没有测量这些产品的整机性能。
+**Layouts can change freely. Define separately which interactions can reach the application.** When the mapping is uncertain, use the first click only to switch back to the grid. Let the user repeat the action there. In grid view, report events according to the [xterm mouse protocol](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html) and the modes the application has enabled.
 
-## 复现
+The experiments in this directory are independent of the main prototype. They ran only the xterm.js parser, Pango, and real GTK widgets. The discussion of DomTerm, Extraterm, Warp, and Neovim draws on source code and public upstream reports. We did not benchmark those applications as a whole.
 
-在 Linux 上，需要 Node.js、npm、C 编译器、pkg-config、PangoCairo 开发包、DejaVu Sans、Noto CJK、系统 Python 3 的 PyGObject 与 GTK3、Xvfb 和 xauth。使用私有 Xvfb 以免全选影响桌面的 PRIMARY 选区。全量 GTK 压力实验中有一项消耗约 45 秒进程 CPU，可单独指定行数和策略。
+## Reproducing the experiments
+
+On Linux, install Node.js, npm, a C compiler, pkg-config, the PangoCairo development package, DejaVu Sans, Noto CJK, PyGObject and GTK3 for the system Python 3, Xvfb, and xauth. Use a private Xvfb server so **Select All** leaves the desktop’s PRIMARY selection alone. One case in the full GTK stress test uses about 45 seconds of process CPU time. You can also specify a row count and strategy for an individual run.
 
 ```sh
 cd research/layout
@@ -17,48 +19,50 @@ npm test
 cc -std=c17 -O2 -Wall -Wextra -Werror shape.c $(pkg-config --cflags --libs pangocairo) -o /tmp/layout-shape
 /tmp/layout-shape
 xvfb-run -a env GDK_BACKEND=x11 NO_AT_BRIDGE=1 /usr/bin/python3 anchors.py
-# 单一条件的独立运行示例
+# Run one case in isolation.
 xvfb-run -a env GTK_THEME=Adwaita GDK_BACKEND=x11 NO_AT_BRIDGE=1 /usr/bin/python3 anchors.py 300 stage30
-# 以下联调会写剪贴板，始终保留 xvfb-run 并从仓库根执行
+# This integration test writes to the clipboard. Keep xvfb-run and run from the repository root.
 cd ../..
 xvfb-run -a env GTK_THEME=Adwaita GDK_BACKEND=x11 NO_AT_BRIDGE=1 /usr/bin/python3 -m research.layout.lifecycle
 ```
 
-环境为 Ubuntu 26.04、i7-12700H、Node 24.21.0、GTK 3.24.52、Pango 1.57.0。后台有其他编译和测试，未锁频。以下值用于定位量级和失败方式，不能外推到用户 GPU、GPUI 或不同字体。
+The tests ran on Ubuntu 26.04 with an i7-12700H, Node 24.21.0, GTK 3.24.52, and Pango 1.57.0. Other builds and tests ran in the background, and CPU frequency varied. The figures indicate orders of magnitude and illustrate failure modes. They cannot predict performance on a user’s GPU, in GPUI, or with different fonts.
 
-## 反例一　看到相同的字，不代表拥有相同的来源
+## Counterexample 1. Identical text can have different origins
 
-[projection.test.mjs](projection.test.mjs) 使用 npm 锁定的 `@xterm/headless 6.0.0`，启用其公开的 proposed API。八项测试直接写入真实解析器并读取缓冲区或响应，输入是定向构造的协议字节。测试通过意味着复现了下列行为，其中包含缺陷。
+[projection.test.mjs](projection.test.mjs) uses `@xterm/headless 6.0.0` pinned by npm, with the public proposed API enabled. Eight tests send carefully constructed protocol bytes directly to the real parser and inspect its buffer or replies. A passing test reproduces the observed behavior, including bugs.
 
-| 操作 | 本机观察 | 接口含义 |
+| Operation | Local observation | Implication for the API |
 |---|---|---|
-| 在 `中é👩‍💻 ` 后以 SGR 着色 URL | 前缀长 18 UTF-8 字节、9 UTF-16 单元，默认 Unicode 6 和 Unicode 11 插件下 URL 分别在零基第 6、8 列 | 正则下标不能直接作为列号。插件须使用引擎返回的列区间 |
-| 12 列写入 `https://host/path`，另一次用 CUP 指到下一行再写路径 | 两行视觉内容逐行相同，只有自然换行带 `isWrapped` | 不得仅凭上一行写满就拼接。绝对定位的多行 URL 需要程序协作或保守漏识别。[上游同类案例](https://github.com/xtermjs/xterm.js/issues/5793) |
-| 6 列写入 `hello中` 和 `hello 中` | 两者均软换行。前一行的末格分别是空单元和显式空格。转换为定宽字符串后相同，额外 trim 也会丢失区别 | 只跳过宽字的占位格，软折行保留实际空格 |
-| 行标记指向 URL，执行回车、清行并改写 | 标记仍有效，文字已指向另一地址。滚出有限历史才回收 | 标记只能追踪行，挂载动作还需验证内容是否变化 |
-| 相同 `docs` 标签分别写入两个 OSC 8 目标，再切入内容相同的副屏 | 可见字符串与行号保持相同 | 文本缓存无法验证隐藏 URI 或屏幕身份。测试只断言标签相同，URI 的独立存储见[源码](https://github.com/xtermjs/xterm.js/blob/6.0.0/src/common/InputHandler.ts#L3008-L3046) |
-| 光标所在行写满 `https://site.edu`，16 列缩到 8 再恢复 | `reflowCursorLine=false` 只剩 `https://`，打开则保留原文 | GUI 切换时发 resize 会破坏“切回原样”的假设。[选项来源](https://github.com/xtermjs/xterm.js/issues/5213)与[后续报告](https://github.com/xtermjs/xterm.js/issues/6130) |
-| 重放含 CPR 查询的字节流 | 读屏无响应，再次解析则重复发送光标报告 | 客户端重连用状态快照。历史渲染不能重发协议响应、通知或自动化动作 |
-| 对 `A個B` 和 `👩‍💻` 枚举两块输入的切分位置 | `E5 80∣8B` 时丢失“個”，`E2 80∣8D` 时丢失连接符 | 第一轮误以为是列换算错误。缩小输入后定位到[该版 UTF-8 解码器](https://github.com/xtermjs/xterm.js/blob/6.0.0/src/common/input/TextDecoder.ts#L155-L167)对续字节先掩码再判零。[上游修复已合并](https://github.com/xtermjs/xterm.js/pull/6004)，本实验不代表主干 |
+| Write `中é👩‍💻 ` followed by a URL colored with SGR. | The prefix spans 18 UTF-8 bytes and 9 UTF-16 code units. The URL starts at zero-based column 6 with the default Unicode 6 tables and column 8 with the Unicode 11 addon. | Regex offsets cannot serve directly as column numbers. Plugins need the column ranges returned by the engine. |
+| Write `https://host/path` at a width of 12 columns. Repeat using CUP to move to the next row before writing the path. | The two rows look identical in both runs. Only natural wrapping sets `isWrapped`. | A full preceding row alone is insufficient reason to join lines. Multiline URLs drawn with absolute positioning need application cooperation, or the detector must accept some missed matches. See a [similar upstream case](https://github.com/xtermjs/xterm.js/issues/5793). |
+| Write `hello中` and `hello\u0020中` (`U+0020` denotes a literal space) at a width of 6 columns. | Both soft-wrap. The last cell of the first row is empty in one case and contains an explicit space in the other. Converting to fixed-width strings makes them identical. Trimming also loses the distinction. | Skip only the padding cell left by a wide character. Preserve real spaces across soft wraps. |
+| Mark a row containing a URL, send a carriage return, clear the row, and rewrite it. | The marker survives even though the text now points to a different address. The engine disposes of it only when the row falls out of the limited scrollback buffer. | A marker tracks a row. An action attached to it must also check for content changes. |
+| Write the label `docs` with two different OSC 8 targets, then switch to an alternate screen with identical content. | The visible string and row number stay the same. | Cached text cannot verify a hidden URI or screen identity. The test only checks that the labels match. The [source](https://github.com/xtermjs/xterm.js/blob/6.0.0/src/common/InputHandler.ts#L3008-L3046) shows that the URI is stored separately. |
+| Fill the cursor row with `https://site.edu`, shrink from 16 columns to 8, then restore the width. | With `reflowCursorLine=false`, only `https://` remains. Enabling the option preserves the original text. | Sending a resize on a GUI view switch can prevent a return to the original screen. See the [origin of the option](https://github.com/xtermjs/xterm.js/issues/5213) and a [later report](https://github.com/xtermjs/xterm.js/issues/6130). |
+| Replay a byte stream containing a cursor position query (CPR). | Reading the screen produces no reply. Parsing the stream again sends another cursor position report. | Reconnect clients with state snapshots. Rendering history must never resend protocol replies, notifications, or automation actions. |
+| Try every split point for two chunks of `A個B` and `👩‍💻`. | Splitting at `E5 80∣8B` drops `個`. Splitting at `E2 80∣8D` drops the joiner. | We initially suspected column conversion. Reducing the input traced the bug to [this version’s UTF-8 decoder](https://github.com/xtermjs/xterm.js/blob/6.0.0/src/common/input/TextDecoder.ts#L155-L167), which masks continuation bytes before checking for zero. [Upstream merged a fix](https://github.com/xtermjs/xterm.js/pull/6004). This result applies to the tested release. |
 
-引擎断言应覆盖所有切包位置。只按完整字符写入，或用单个已解码字符串替代 PTY 字节，都会绕开最后一项。宽表一致也无法保证 emoji 在所有字体、TUI 和远端库中占同样的列数。
+Engine tests should cover every byte boundary. Writing only complete characters or substituting a single decoded string for PTY bytes bypasses the last case. Even identical width tables cannot guarantee that emoji occupy the same number of columns across fonts, TUIs, and remote libraries.
 
-## 反例二　参与排版的对象未必需要常驻控件
+## Counterexample 2. Inline objects can participate in layout without persistent widgets
 
-[shape.c](shape.c) 以 Pango 的 shape 属性在 URL 后放入宽 64 像素的对象。尾字起点由 211 移至 275 像素，限制行宽为 275 后，尾字 y 坐标从 3 移到 24。对象中心准确命中 UTF-8 字节索引 30，框外点击被拒绝。希伯来文字的逻辑矩形宽度为 −11 像素，单调递增的 x 坐标表不成立。[Pango 命中 API](https://docs.gtk.org/Pango/method.Layout.xy_to_index.html)返回字节索引和字素内前后缘信息，越界时会给出邻近位置，必须检查返回值。
+[shape.c](shape.c) uses Pango’s shape attribute to place a 64 px object after a URL. The start of the trailing text moved from 211 to 275 px. Limiting the line width to 275 px moved its y coordinate from 3 to 24. A hit at the object’s center mapped exactly to UTF-8 byte index 30. The probe rejected a click outside the layout. The logical rectangle for a Hebrew character had a width of −11 px, ruling out a monotonically increasing table of x coordinates. The [Pango hit-testing API](https://docs.gtk.org/Pango/method.Layout.xy_to_index.html) returns a byte index and the leading or trailing edge within a grapheme. Check its return value because it also supplies a nearby position for out-of-bounds clicks.
 
-以下四种条件轮换顺序执行，预热 20 组后各采样 301 次。每次查询 30 行尺寸，脏行重新写入含帧号的中英混排文本，富文本行额外设置一个对象。使用单调时钟。没有绘制、事件回调、辅助功能、窗口合成或 GPU 操作。
+The benchmark rotated the order of the four conditions below. After 20 warm-up rounds, it collected 301 samples per condition. Each sample queried the dimensions of 30 rows, rewriting dirty rows with mixed Chinese and English text and a frame number. Rich text rows also included one object. Timing used a monotonic clock and excluded painting, event callbacks, accessibility, window composition, and GPU operations.
 
-| 脏行数 | 纯文本 p50 / p95 | 带对象 p50 / p95 |
+| Dirty rows | Plain text p50 / p95 | With object p50 / p95 |
 |---|---|---|
 | 30 | 1073 / 1672 μs | 1275 / 2036 μs |
 | 1 | 37 / 67 μs | 42 / 75 μs |
 
-**推断**　减少重复排版比去掉一个对象更有价值。单个占位对象只验证度量与命中，实际按钮仍需键盘焦点、绘制、可访问名称和动作路由。
+**Interpretation.** Avoiding repeated layout work matters more than removing one object. The placeholder tests only measurement and hit detection. A real button still needs keyboard focus, painting, an accessible name, and action routing.
 
-[anchors.py](anchors.py) 使用 720 × 480 的真实 Gtk.TextView、Gtk.TextChildAnchor 和 Gtk.Button。每行附带一条链接、一段中文和一个字面 U+FFFC。每种条件一次、新启动进程，以空窗口稳定后为基线。CPU 时间含构造、插入和随后处理 GTK 事件，事件队列至少运行 100 ms 墙钟时间，空闲睡眠不计入 CPU。PSS 来自本进程 smaps_rollup，未计 X Server。全选读取文本、清空缓冲、垃圾回收及再次处理事件在 CPU 计时之外。各策略在分轮探索中测得，没有重复采样估计方差。
+[anchors.py](anchors.py) uses a real 720 × 480 `Gtk.TextView` with `Gtk.TextChildAnchor` and `Gtk.Button`. Each row contains a link, Chinese text, and a literal U+FFFC. Each condition ran once in a fresh process, with a baseline taken after the empty window settled. CPU time includes construction, insertion, and subsequent GTK event processing. The event loop ran for at least 100 ms of wall time. Idle sleep contributed no CPU time. PSS came from the process’s `smaps_rollup` and excludes the X server.
 
-| 行数 | 策略 | CPU ms | 装载后 ΔPSS KiB | 清空后 ΔPSS KiB |
+The CPU timer stopped before selecting all and reading the text, clearing the buffer, running garbage collection, and processing events again. We explored the strategies in separate rounds without repeat samples to estimate variance.
+
+| Rows | Strategy | CPU ms | ΔPSS after loading (KiB) | ΔPSS after clearing (KiB) |
 |---|---|---:|---:|---:|
 | 30 | plain | 46.5 | 2142 | 2226 |
 | 30 | buttons | 72.3 | 2659 | 2786 |
@@ -74,34 +78,38 @@ xvfb-run -a env GTK_THEME=Adwaita GDK_BACKEND=x11 NO_AT_BRIDGE=1 /usr/bin/python
 | 1500 | top30 | 937.0 | 2893 | 3078 |
 | 1500 | stage30 | 134.6 | 2816 | 3158 |
 
-`plain` 逐行追加纯文本。`buttons` 逐行追加并立即挂载按钮。`stage` 先构造未连接到控件的缓冲区，再整批接入和挂载。`top30`、`stage30` 分别沿用后两者的方式，只给前 30 行挂载按钮。它们是检验常驻数量影响的近似实验，未实现滚动时的动态换入换出。`stage30` 比 `plain` 快也包含批处理差异，不能据此比较单个按钮成本。
+`plain` appends plain text one row at a time. `buttons` appends each row and immediately mounts its button. `stage` builds a detached buffer first, then attaches it to the view and mounts the buttons in a batch. `top30` and `stage30` use the `buttons` and `stage` strategies respectively, mounting buttons only for the first 30 rows. They approximate the effect of keeping fewer widgets mounted. Neither dynamically mounts or unmounts widgets during scrolling. Batching also contributes to the speed advantage of `stage30` over `plain`, so the comparison cannot isolate the cost of a single button.
 
-[GTK 3.24.52 源码](https://github.com/GNOME/gtk/blob/3.24.52/gtk/gtktextview.c#L4192-L4232)在分配时遍历子控件并验证锚点布局。代码与大量锚点拖慢程序的现象一致，无法仅凭这段代码归因全部耗时。测试验证首个按钮前后迭代器的横向距离等于实际分配宽度。用 [get_text](https://docs.gtk.org/gtk3/method.TextBuffer.get_text.html) 取选区可保留原文 U+FFFC 并排除锚点，按字符删除所有 U+FFFC 会损坏原文。清空后子控件数归零且首个锚点已删除，PSS 没有随之下降。此观察无法证明或排除泄漏，需要在同一进程多轮装卸后检查存活对象及内存趋势。
+The [GTK 3.24.52 source](https://github.com/GNOME/gtk/blob/3.24.52/gtk/gtktextview.c#L4192-L4232) iterates over child widgets and validates anchor layout during size allocation. This is consistent with the slowdown at high anchor counts, though it cannot explain all of the elapsed time on its own. The test verified that the horizontal distance between iterators on either side of the first button equaled its allocated width. Reading the selection with [get_text](https://docs.gtk.org/gtk3/method.TextBuffer.get_text.html) preserved the original U+FFFC and excluded anchors. Stripping every U+FFFC would corrupt the original text.
 
-**决策**　原型宜把少量原生组件放在可见内容中，历史记录只保留数据。产品优先使用文本排版引擎的行内对象、按需生成的控件和可见范围内的命中区域。若原生控件方案在目标系统连续滚动、切换会话和高频更新中达到相同延迟和常驻内存，再优先采用它以降低辅助功能实现成本。
+After clearing the buffer, the child count fell to zero and the first anchor was deleted, but PSS did not fall with it. This observation can neither establish nor rule out a leak. That would require checking live objects and memory trends over repeated load and unload cycles in the same process.
 
-## 跨组件复核
+**Decision.** In the prototype, keep a few native widgets in visible content and store only data in scrollback. For production, favor inline objects from the text layout engine, controls created on demand, and hit regions confined to the viewport. Prefer native widgets for their lower accessibility implementation cost if they can match the latency and resident memory of this approach during continuous scrolling, session switching, and frequent updates on target systems.
 
-[lifecycle.py](lifecycle.py) 直接调用主原型的 `plugins.lens.handle` 和 `ui.document.Document.render`。在私有 Xvfb 进程中连续替换 1,000 版文本，每版 3 个新 URL，前置汉字、组合符、emoji 和字面 U+FFFC。每次活动子控件均为 3 个，清空后为 0。第 1、100、500、1,000 版全选文本与来源相同，触发一个真实按钮的 `clicked` 信号后读到的剪贴板均属于该版地址，后 3 次检查时首版按钮的 Python 弱引用已失效。
+## Integration check
 
-进程 PSS 各次为 41,099、41,114、47,456、38,515 KiB，清空后 38,515 KiB。总进程 CPU 6.61 秒。PSS 会随共享库的其他使用者变化，短测没有显示单调上升趋势，不能证明不存在泄漏。该复核绕过 IPC 与 PTY，事件队列可能合并绘制，没有模拟物理指针，不能作为实际帧率或端到端交互的测量。
+[lifecycle.py](lifecycle.py) calls the main prototype’s `plugins.lens.handle` and `ui.document.Document.render` directly. In a private Xvfb session, it replaced the text 1,000 times. Each revision included three new URLs preceded by Chinese characters, combining marks, emoji, and a literal U+FFFC. Every revision had three active child widgets. Clearing the buffer left zero.
 
-原型链接区间是插件输出文本中的 Unicode 标量位置，限于可见屏幕。字符串开头或结尾可能只是跨屏 URL 的片段。文本视图中的选择可以准确复制所见文字，但不能以此承诺恢复原始 PTY 字节或隐藏的 OSC 8 目标。
+At revisions 1, 100, 500, and 1,000, selecting all returned text identical to the source. Emitting the `clicked` signal on a real button put a URL from the current revision on the clipboard each time. At the last three checkpoints, a Python weak reference to the first revision’s button had expired.
 
-## 源码对照
+Process PSS at those checkpoints was 41,099, 41,114, 47,456, and 38,515 KiB respectively, and 38,515 KiB after clearing. Total process CPU time was 6.61 seconds. PSS varies with other users of shared libraries. The short run showed no monotonic increase but cannot rule out a leak. This check bypassed IPC and the PTY, the event queue may have coalesced paints, and the test did not simulate a physical pointer. It measures neither actual frame rate nor end-to-end interaction.
 
-以下版本来自实际读取的源码树，分支链接会随项目变化。许可说明只针对所列仓库或文件，未作传递依赖审计。研究中没有移植这些应用的源码。
+The prototype expresses link ranges as Unicode scalar offsets in plugin output, limited to the visible screen. The start or end of the string may contain only part of a URL that crosses the screen boundary. A selection in the text view can copy the visible text exactly, but this gives no guarantee of recovering the original PTY bytes or a hidden OSC 8 target.
 
-- **xterm.js 6.0.0** 的[链接提供器](https://github.com/xtermjs/xterm.js/blob/6.0.0/addons/addon-web-links/src/WebLinkProvider.ts#L104-L197)沿软折行扫描局部窗口，逐格把匹配串索引转为列，还处理宽字提前换行。[标记实现](https://github.com/xtermjs/xterm.js/blob/6.0.0/src/common/buffer/Buffer.ts#L627-L658)监听裁剪、插入和删除，[重排测试](https://github.com/xtermjs/xterm.js/blob/6.0.0/src/common/buffer/Buffer.test.ts#L385-L624)覆盖标记及宽字。适合作为浏览器客户端或协议差分参照，不能单独解决自由布局。[MIT](https://github.com/xtermjs/xterm.js/blob/6.0.0/LICENSE)。
-- **DomTerm** 在 2026-11-22 的 master 中标为 3.2.0。[移动光标](https://github.com/PerBothner/DomTerm/blob/master/hlib/terminal.js#L2028-L2070)会遍历 DOM 节点，[换行计算](https://github.com/PerBothner/DomTerm/blob/master/hlib/terminal.js#L7694-L7730)区分固定列和变宽内容，[鼠标代码](https://github.com/PerBothner/DomTerm/blob/master/hlib/terminal.js#L4543-L4570)临时借用光标缓存来近似定位。它展示了统一 DOM 文档的可行性，也展示了让协议语义依赖布局的长期成本。若内容主要来自协作式 REPL，DOM 路径值得再评估。[根许可含 BSD 三条款](https://github.com/PerBothner/DomTerm/blob/master/COPYING)。
-- **Extraterm** 在 2026-12-12 的 master 中标为 0.82.0。[命令边界处理](https://github.com/sedwards2009/extraterm/blob/master/main/src/terminal/Terminal.ts#L1613-L1678)与[终端帧分离](https://github.com/sedwards2009/extraterm/blob/master/main/src/terminal/Terminal.ts#L987-L1011)使历史块可以脱离当前模拟器。[扩展注册表](https://github.com/sedwards2009/extraterm/blob/master/main/src/extension/BlockRegistry.ts)匹配声明与工厂，[自动链接](https://github.com/sedwards2009/extraterm/blob/master/extensions/Autolink/src/Autolink.ts)分别订阅屏幕与历史更新，逐行重新扫描。适合借鉴分块 API，命令边界最好来自 [Shell 集成](https://wezterm.org/shell-integration.html)。单行扫描对跨行 URL 有局限。[MIT](https://github.com/sedwards2009/extraterm/blob/master/LICENSE.txt)。
-- **Neovim v0.11.5** 的[行内虚拟文本](https://github.com/neovim/neovim/blob/v0.11.5/src/nvim/drawline.c#L895-L985)参与列宽、水平裁剪和优先级处理。可借鉴独立装饰范围和边界归属。编辑器能知道每次编辑的意图，终端只知道覆盖后的格子。后续版本曾有[折行高度与绘制结果不一致](https://github.com/neovim/neovim/issues/42182)导致光标及滚动错误的案例，说明命中、绘制和测高必须共享排版结果。[Apache 2.0 与 Vim 条款并存](https://github.com/neovim/neovim/blob/v0.11.5/LICENSE.txt)。
-- **Warp** 的 2026-12-12 master 中，[网格缩放](https://github.com/warpdotdev/warp/blob/master/crates/warp_terminal/src/model/grid/resize.rs#L57-L82)对副屏及特定未结束的交互程序跳过重排，以免中间帧污染历史。[块布局](https://github.com/warpdotdev/warp/blob/master/app/src/terminal/block_list_element.rs#L3209-L3330)两次传入高度更新，[高度索引](https://github.com/warpdotdev/warp/blob/master/app/src/terminal/model/blocks.rs#L2341-L2448)存在从头重建的路径。与[长期运行延迟报告](https://github.com/warpdotdev/warp/issues/15262)中部分描述相符，未复现其泄漏或延迟结论。建议使用带累计高度的增量树，避免在每帧重算全部历史。[许可说明](https://github.com/warpdotdev/warp#licensing)将 MIT 限定于两个 UI crate，终端与应用逻辑属于 AGPL 范围，本项目只借鉴架构。
+## Source comparisons
 
-## 给正式插件 API 的约束
+The versions below come from the source trees we reviewed. Branch links can change as projects evolve. License notes cover only the listed repositories or files. We did not audit transitive dependencies or port source code from these applications.
 
-1. **来源与失效。** 主机给插件一段不可变的可见文本和从 UTF-8 区间到源格区间的映射。来源包含会话、屏幕、内容版本、行和半开列区间。不要用文本相等代替动作有效性。若引擎不能在 reflow 后保证稳定来源，丢弃旧动作并按新快照重建。原型可用整屏失效，正式版按脏区和相邻软折行失效，避免无关行更新导致选择不断中断。
-2. **投影与命中。** 文字保留来源，插入对象记录左右边界，折叠块保存原始区间列表。布局引擎生成最终绘制与命中共用的几何信息。缩放、字体、宽度、折叠或插件集合变化均使几何失效。风格可以叠加，多个插件对同一区间的替换要确定顺序并显式报告冲突。控件命中在 GUI 内消费，副屏或报告鼠标的程序优先网格。
-3. **选择与引用。** 可见纯文本、原始区间和链接目标分开。默认复制用户看见的文字，引用原文必须明确标识。源范围已被回收时，只允许复制已有快照。视觉排列与源顺序不一致时，禁止自动把选择转成 PTY 操作。原始程序并未公开的权限状态、焦点和输入缓冲无法从这些映射推导。
-4. **生命周期。** 只对可见内容建立富布局，离开可见区可回收几何、控件与回调，历史裁剪时释放块级索引和插件私有数据。已经滚出屏幕也不等于一个已完成的业务事件。重连、插件重载和历史滚动可以重算纯投影，不能执行实时副作用。TTY 输出的 OSC 标记只提供语义提示，不能作为可信权限信号。
-5. **仍待验证。** 在真实高 DPI、RTL 字素和 emoji 字体回退下做键鼠、读屏、IME 预编辑及选区回归。拖选中发生重绘、窗口重排、插件撤销和鼠标模式变化时，验证旧动作绝不落入新程序。有连续、可寻址、来自程序自身的语义模型时，可以重新评估把部分高层动作映射回原程序。
+- **xterm.js 6.0.0.** The [link provider](https://github.com/xtermjs/xterm.js/blob/6.0.0/addons/addon-web-links/src/WebLinkProvider.ts#L104-L197) scans a local window across soft wraps, converts match offsets to columns cell by cell, and handles early wrapping of wide characters. The [marker implementation](https://github.com/xtermjs/xterm.js/blob/6.0.0/src/common/buffer/Buffer.ts#L627-L658) tracks trimming, insertion, and deletion. The [reflow tests](https://github.com/xtermjs/xterm.js/blob/6.0.0/src/common/buffer/Buffer.test.ts#L385-L624) cover markers and wide characters. It is a useful browser client or reference for differential protocol testing. Flexible layout needs additional work. [MIT license](https://github.com/xtermjs/xterm.js/blob/6.0.0/LICENSE).
+- **DomTerm.** The master branch identified itself as 3.2.0 on 2026-11-22. [Cursor movement](https://github.com/PerBothner/DomTerm/blob/master/hlib/terminal.js#L2028-L2070) traverses DOM nodes. [Line wrapping](https://github.com/PerBothner/DomTerm/blob/master/hlib/terminal.js#L7694-L7730) distinguishes fixed columns from variable-width content. [Mouse handling](https://github.com/PerBothner/DomTerm/blob/master/hlib/terminal.js#L4543-L4570) temporarily borrows the cursor cache to approximate positions. DomTerm demonstrates both the feasibility of a single DOM document and the long-term cost of tying protocol semantics to layout. Reconsider the DOM approach if most content comes from a cooperating REPL. The [root license file includes BSD 3-Clause](https://github.com/PerBothner/DomTerm/blob/master/COPYING).
+- **Extraterm.** The master branch identified itself as 0.82.0 on 2026-12-12. [Command boundary handling](https://github.com/sedwards2009/extraterm/blob/master/main/src/terminal/Terminal.ts#L1613-L1678) and [terminal frame detachment](https://github.com/sedwards2009/extraterm/blob/master/main/src/terminal/Terminal.ts#L987-L1011) allow history blocks to live independently of the active emulator. The [extension registry](https://github.com/sedwards2009/extraterm/blob/master/main/src/extension/BlockRegistry.ts) matches declarations to factories. [Autolink](https://github.com/sedwards2009/extraterm/blob/master/extensions/Autolink/src/Autolink.ts) subscribes separately to screen and history updates and rescans one row at a time, which limits detection of multiline URLs. Its block API is a useful model. Prefer [shell integration](https://wezterm.org/shell-integration.html) for command boundaries. [MIT license](https://github.com/sedwards2009/extraterm/blob/master/LICENSE.txt).
+- **Neovim v0.11.5.** [Inline virtual text](https://github.com/neovim/neovim/blob/v0.11.5/src/nvim/drawline.c#L895-L985) affects column widths, horizontal clipping, and priority handling. Independent decoration ranges and explicit rules for which side owns a boundary are worth adopting. An editor can know the intent of each edit. A terminal sees only the cells left after an overwrite. In a later version, [a mismatch between wrapped height and painted output](https://github.com/neovim/neovim/issues/42182) caused cursor and scrolling errors. Hit testing, painting, and height measurement must share one layout result. [Apache 2.0 and Vim terms both apply](https://github.com/neovim/neovim/blob/v0.11.5/LICENSE.txt).
+- **Warp.** On master as of 2026-12-12, [grid resizing](https://github.com/warpdotdev/warp/blob/master/crates/warp_terminal/src/model/grid/resize.rs#L57-L82) skips reflow on the alternate screen and for certain interactive programs that are still running, keeping intermediate frames out of scrollback. [Block layout](https://github.com/warpdotdev/warp/blob/master/app/src/terminal/block_list_element.rs#L3209-L3330) passes height updates twice, and the [height index](https://github.com/warpdotdev/warp/blob/master/app/src/terminal/model/blocks.rs#L2341-L2448) has a path that rebuilds it from scratch. This matches parts of a [report of latency in long-running sessions](https://github.com/warpdotdev/warp/issues/15262). We did not reproduce the reported leak or latency. Use an incrementally updated tree of cumulative heights to avoid recomputing all of scrollback every frame. The [licensing notes](https://github.com/warpdotdev/warp#licensing) limit MIT coverage to two UI crates. The terminal and application logic fall under the AGPL. GladTerm draws only on the architecture.
+
+## Requirements for a production plugin API
+
+1. **Source ranges and invalidation.** The host gives the plugin immutable visible text and a mapping from UTF-8 byte ranges to source cell ranges. Each source reference includes the session, screen, content revision, row, and half-open column range. Matching text alone cannot establish that an action is still valid. If the engine cannot keep source references stable across reflow, discard old actions and rebuild them from the new snapshot. The prototype can invalidate the whole screen. In production, limit invalidation to dirty regions and adjacent soft-wrapped rows so unrelated updates do not keep interrupting selections.
+2. **Projection and hit testing.** Text retains its source. Inserted objects record their left and right boundaries, and collapsed blocks keep lists of original ranges. The layout engine produces the final geometry for both painting and hit testing. Changes to zoom, font, width, folding, or the set of plugins invalidate that geometry. Styles can stack. When multiple plugins replace the same range, define a deterministic order and report conflicts explicitly. Handle hits on controls within the GUI. Give the grid priority for applications using the alternate screen or mouse reporting.
+3. **Selection and quoting.** Keep visible plain text, original ranges, and link targets separate. Copy what the user sees by default and clearly label quotes from the source. Once the source range is gone, allow copying only from an existing snapshot. Never turn a selection into a PTY operation automatically when visual order differs from source order. These mappings cannot reveal permission state, focus, or input buffers that the application has not exposed.
+4. **Lifecycle.** Build rich layouts only for visible content. Reclaim geometry, widgets, and callbacks as content leaves the viewport. Release block indexes and private plugin data when trimming history. Scrolling off the screen says nothing about whether an operation has finished. Reconnecting, reloading plugins, and scrolling through history may recompute projections but must never trigger live side effects. OSC markers in TTY output provide semantic hints and cannot serve as trusted authorization signals.
+5. **Open questions.** Run regression tests for keyboard and mouse input, screen readers, IME preedit, and selections on real high-DPI displays with right-to-left graphemes and emoji font fallback. During a drag selection, trigger redraws, window reflow, plugin removal, and mouse mode changes. Verify that stale actions never reach a new program. If an application supplies its own continuous, addressable semantic model, reconsider mapping some high-level actions back to it.

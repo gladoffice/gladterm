@@ -9,7 +9,7 @@ from pathlib import Path
 from time import sleep
 
 from editor import clipboard
-from flow import CLI, Desktop, capture, reader, wait, x
+from flow import CLI, Desktop, capture, count, reader, wait, x
 from forms import paste
 
 HOME = Path.home()
@@ -144,6 +144,46 @@ class Daily(Desktop):
             x("type", "echo $((7*9))")
             x("key", "Return")
             wait("live input", lambda: "\n63\n" in self.raw())
+
+    def test_find_case_regex_refresh_and_recover_from_invalid_pattern(self):
+        def selected():
+            return count((36, 59, 86), (40, 100, 905, 740)) > 10000
+
+        self.log()
+        with self.window():
+            before = self.frame()
+            x("key", "ctrl+shift+f")
+            title("Find")
+            wait("initial results", selected)
+            paste("BUILD中文")
+            wait("case-sensitive search excludes lowercase", lambda: not selected())
+            x("key", "alt+c")
+            wait("case-insensitive match", selected)
+            copied("build中文 passed on retry")
+            x("key", "ctrl+a")
+            paste(r"^BUILD中文 fail(ed|ure)")
+            wait("no literal match", lambda: not selected())
+            x("key", "alt+r")
+            wait("combined regex and case-insensitive match", selected)
+            copied("build中文 failed on linux")
+            x("key", "ctrl+a")
+            paste("[")
+            wait(
+                "visible pattern error",
+                lambda: count((72, 45, 52), (40, 450, 905, 865)) > 1500,
+            )
+            x("key", "ctrl+shift+c", "Return")
+            title("Find")
+            self.assertEqual(clipboard(), "[")
+            self.assertEqual(self.frame(), before)
+            x("key", "ctrl+a")
+            paste(r"^BUILD中文 pass")
+            x("key", "F5")
+            wait("refresh retains query and both options", selected)
+            copied("build中文 passed on retry")
+            x("key", "Return")
+            title(f"Session {self.sid}")
+            self.assertTrue(self.raw().startswith("build中文 passed on retry"))
 
     def test_stale_search_cannot_jump_or_execute_input(self):
         fd = self.output_trigger()

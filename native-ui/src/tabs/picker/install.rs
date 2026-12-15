@@ -1,5 +1,6 @@
 //! Review one local file. Inspecting it never starts a Reader or a launcher.
 use super::{Kind, Mode, Panel, Picker, Tabs, button, plugins};
+use crate::i18n::{msg, tr};
 use gpui::{
     Context, Div, FontWeight, ListHorizontalSizingBehavior, PathPromptOptions, Window, div,
     prelude::*, px, rgb, uniform_list,
@@ -42,7 +43,7 @@ impl Preview {
                     }
                 }
                 if !line.ends_with('\n') {
-                    row.push_str("   ⟨no newline⟩");
+                    row.push_str(tr("   ⟨no newline⟩"));
                 }
                 lines.push(row);
             }
@@ -79,7 +80,7 @@ impl Preview {
                 .flex()
                 .gap_2()
                 .text_size(px(13.))
-                .child(div().w(px(60.)).text_color(rgb(0x9eb3ce)).child(label))
+                .child(div().w(px(60.)).text_color(rgb(0x9eb3ce)).child(tr(label)))
                 .child(
                     div()
                         .id(label)
@@ -139,19 +140,18 @@ impl Preview {
                             .text_size(px(21.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(if update {
-                                "Update plugin"
+                                tr("Update plugin")
                             } else {
-                                "Install plugin"
+                                tr("Install plugin")
                             }),
                     )
                     .child(
                         div()
                             .text_size(px(13.))
                             .text_color(rgb(crate::SKY))
-                            .child(format!(
+                            .child(msg(
                                 "{}   ·   {} bytes",
-                                plan.kind.label(),
-                                plan.next.len()
+                                &[&tr(plan.kind.label()), &plan.next.len()],
                             )),
                     ),
             )
@@ -164,7 +164,7 @@ impl Preview {
                 div()
                     .text_size(px(14.))
                     .text_color(rgb(0xffd69a))
-                    .child(permission),
+                    .child(tr(permission)),
             )
             .child(list)
             .child(
@@ -180,9 +180,9 @@ impl Preview {
                             .text_size(px(13.))
                             .text_color(rgb(0xa6b8cf))
                             .child(if update {
-                                "Replaces this copy for all tabs.    Y   Confirm"
+                                tr("Replaces this copy for all tabs.    Y   Confirm")
                             } else {
-                                "Available to all tabs.    Y   Confirm"
+                                tr("Available to all tabs.    Y   Confirm")
                             }),
                     )
                     .child(button("Back").on_click(cx.listener(|tabs, _, _, cx| {
@@ -217,7 +217,7 @@ impl Tabs {
                 files: true,
                 directories: false,
                 multiple: false,
-                prompt: Some("Review".into()),
+                prompt: Some(tr("Review").into()),
             })
         });
         p.notice = None;
@@ -232,11 +232,11 @@ impl Tabs {
                 let file = files
                     .into_iter()
                     .next()
-                    .ok_or_else(|| anyhow::anyhow!("Choose a local file."))?;
+                    .ok_or_else(|| anyhow::anyhow!(tr("Choose a local file.")))?;
                 file.into_os_string()
                     .into_string()
                     .map(Some)
-                    .map_err(|_| anyhow::anyhow!("Use a UTF-8 path."))
+                    .map_err(|_| anyhow::anyhow!(tr("Use a UTF-8 path.")))
             }
             .await;
             let result = match selected {
@@ -245,9 +245,10 @@ impl Tabs {
                     .await
                     .map(Some),
                 Ok(None) => Ok(None),
-                Err(e) => Err(anyhow::anyhow!(
-                    "File picker unavailable. Use Paste path instead. {e}"
-                )),
+                Err(e) => Err(anyhow::anyhow!(msg(
+                    "File picker unavailable. Use Paste path instead. {}",
+                    &[&e],
+                ))),
             };
             let _ = tabs.update_in(cx, |tabs, _, cx| {
                 if let Some(Panel::Plugins(p)) = &mut tabs.panel {
@@ -288,11 +289,6 @@ impl Tabs {
                 } else {
                     let file = plan.dest.to_string_lossy();
                     let name = plan.dest.file_name().unwrap().to_string_lossy();
-                    let verb = if plan.previous.is_some() {
-                        "Updated"
-                    } else {
-                        "Installed"
-                    };
                     if let Some(i) = picker.files.iter().position(|(_, f)| f == &file) {
                         picker.cursor = i;
                         picker.scroll.scroll_to_item(i);
@@ -302,13 +298,17 @@ impl Tabs {
                             .strip_suffix(".chat.lua")
                             .or_else(|| name.strip_suffix(".adapter.lua"))
                             .unwrap();
-                        format!("F5 reloads views. Launch with gladterm run {id}.")
+                        msg("F5 reloads views. Launch with gladterm run {}.", &[&id])
                     } else {
-                        "Select and Apply here, or press F5 in Reader to reload.".to_owned()
+                        tr("Select and Apply here, or press F5 in Reader to reload.").to_owned()
                     };
-                    picker
-                        .notice
-                        .get_or_insert_with(|| format!("{verb} {name}. {hint}"));
+                    picker.notice.get_or_insert_with(|| {
+                        if plan.previous.is_some() {
+                            msg("Updated {}. {}", &[&name, &hint])
+                        } else {
+                            msg("Installed {}. {}", &[&name, &hint])
+                        }
+                    });
 
                     // Opening Plugins suspends visible Readers. Never resume
                     // a newly installed script just because the user hit Esc.
@@ -323,7 +323,7 @@ impl Tabs {
                                             && page.feed.as_ref().is_some_and(|f| f.plugin == file)
                                 })
                             {
-                                page.pause("Plugin changed. Press F6 to load it.", w, cx);
+                                page.pause(tr("Plugin changed. Press F6 to load it."), w, cx);
                             }
                         });
                     }

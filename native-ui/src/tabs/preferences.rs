@@ -3,6 +3,7 @@
 use super::{Panel, Tabs, toolbar::tip};
 use crate::{
     grid::Metrics,
+    i18n::{Language, msg, set_language, tr},
     reader::{Draft, TextEdit},
     theme::{Color, Preferences, Theme},
 };
@@ -56,16 +57,16 @@ fn preset(name: &str) -> Theme {
 
 fn slots(t: &mut Theme) -> [(&'static str, &mut Color); 10] {
     [
-        ("Accent", &mut t.accent),
-        ("Toolbar", &mut t.toolbar),
-        ("Tab", &mut t.tab),
-        ("Status", &mut t.status),
-        ("Text", &mut t.foreground),
-        ("Terminal", &mut t.background),
-        ("Chat", &mut t.chat),
-        ("Prompt", &mut t.message),
-        ("Composer", &mut t.composer),
-        ("Input", &mut t.input),
+        (tr("Accent"), &mut t.accent),
+        (tr("Toolbar"), &mut t.toolbar),
+        (tr("Tab"), &mut t.tab),
+        (tr("Status"), &mut t.status),
+        (tr("Text"), &mut t.foreground),
+        (tr("Terminal"), &mut t.background),
+        (tr("Chat"), &mut t.chat),
+        (tr("Prompt"), &mut t.message),
+        (tr("Composer"), &mut t.composer),
+        (tr("Input"), &mut t.input),
     ]
 }
 
@@ -110,14 +111,14 @@ impl Editor {
         if family != self.options.font_family.as_str() {
             anyhow::ensure!(
                 self.families.iter().any(|name| name == family),
-                "Font not found. Type part of a name and choose an installed font."
+                tr("Font not found. Type part of a name and choose an installed font.")
             );
             let text = cx.text_system();
             let id = text.resolve_font(&gpui::font(family.to_owned()));
             let width = |c| text.advance(id, px(16.), c).ok().map(|size| size.width);
             anyhow::ensure!(
                 width('i').is_some() && width('i') == width('W'),
-                "Choose a fixed-width font for the terminal grid."
+                tr("Choose a fixed-width font for the terminal grid.")
             );
             self.options.font_family = family.to_owned().into();
         }
@@ -181,9 +182,9 @@ impl Tabs {
         }
         if save {
             if let Err(e) = p.sync(cx).and_then(|_| {
-                p.options
-                    .save()
-                    .map_err(|e| anyhow::anyhow!("Check write access to gladterm/ui.json. {e}"))
+                p.options.save().map_err(|e| {
+                    anyhow::anyhow!(msg("Check write access to gladterm/ui.json. {}", &[&e]))
+                })
             }) {
                 p.error = Some(e.to_string());
                 cx.notify();
@@ -192,6 +193,7 @@ impl Tabs {
             let old = cx.global::<Preferences>();
             let resize =
                 old.font_size != p.options.font_size || old.font_family != p.options.font_family;
+            set_language(p.options.language);
             cx.set_global(p.options.clone());
             let metrics = Metrics::configured(cx, None);
             for (_, client) in &self.pages {
@@ -318,7 +320,7 @@ impl Editor {
                     .truncate()
                     .bg(rgb(t.message.0))
                     .text_color(rgb(t.message.ink(0xe4efff)))
-                    .child("Review changes  ·  代码审查"),
+                    .child(tr("Review changes")),
             )
             .child(
                 div().mt_1().p_1().rounded_md().bg(rgb(t.composer.0)).child(
@@ -327,7 +329,7 @@ impl Editor {
                         .px_2()
                         .bg(rgb(t.input.0))
                         .text_color(rgb(t.input.ink(0xd9e2ef)))
-                        .child(div().flex_1().truncate().child("Ask a question"))
+                        .child(div().flex_1().truncate().child(tr("Ask a question")))
                         .child(
                             div()
                                 .px_2()
@@ -349,8 +351,8 @@ impl Editor {
                     .pt_2()
                     .px_2()
                     .bg(rgb(t.toolbar.0))
-                    .child(tab("Terminal", t.background))
-                    .child(tab("Chat", t.tab)),
+                    .child(tab(tr("Terminal"), t.background))
+                    .child(tab(tr("Chat"), t.tab)),
             )
             .child(div().flex().child(terminal).child(chat))
             .child(
@@ -359,11 +361,11 @@ impl Editor {
                     .bg(rgb(t.status.0))
                     .text_color(rgb(t.status.ink(0xa6b8cf)))
                     .text_size(px(12.))
-                    .child("Live preview")
+                    .child(tr("Live preview"))
                     .child(div().flex_1())
-                    .child(format!(
+                    .child(msg(
                         "Terminal {} px    ·    Chat {} px",
-                        self.options.font_size, self.options.chat_size
+                        &[&self.options.font_size, &self.options.chat_size],
                     )),
             )
     }
@@ -398,13 +400,37 @@ impl Editor {
                     }
                 })
         };
-        div().flex_none().ml_2().child(label(name)).child(
+        div().flex_none().ml_2().child(label(tr(name))).child(
             row()
                 .my_2()
                 .child(step(-1))
                 .child(div().w(px(21.)).text_center().child(value.to_string()))
                 .child(step(1)),
         )
+    }
+
+    fn language_choices(&self, cx: &Context<Tabs>) -> Div {
+        row()
+            .flex_wrap()
+            .gap_1()
+            .child(
+                div()
+                    .flex_1()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(tr("Language")),
+            )
+            .children(Language::ALL.into_iter().map(|language| {
+                button(language.name())
+                    .px_2()
+                    .when(self.options.language == language, |s| {
+                        s.bg(rgb(crate::SKY))
+                            .text_color(rgb(0x082439))
+                            .hover(|s| s.bg(rgb(0x7dd3fc)))
+                    })
+                    .on_click(cx.listener(move |tabs, _, w, cx| {
+                        tabs.edit_preferences(w, cx, |p, _, _| p.options.language = language)
+                    }))
+            }))
     }
 
     fn font_choices(&self, cx: &Context<Tabs>) -> Div {
@@ -414,7 +440,7 @@ impl Editor {
         } else {
             input.to_lowercase()
         };
-        let mut choices = row().mt_2().h(px(28.)).child(label("Installed"));
+        let mut choices = row().mt_2().h(px(28.)).child(label(tr("Installed")));
         for (i, name) in self
             .families
             .iter()
@@ -458,12 +484,12 @@ impl Editor {
             div()
                 .flex_1()
                 .font_weight(FontWeight::SEMIBOLD)
-                .child("Appearance"),
+                .child(tr("Appearance")),
         );
         for name in ["Sky", "Orchid", "Ember"] {
             let colors = preset(name);
             presets = presets.child(
-                button(name)
+                button(tr(name))
                     .text_color(rgb(colors.accent.0))
                     .border_1()
                     .border_color(rgb(0x344962))
@@ -541,17 +567,13 @@ impl Editor {
                     .child(div().w(px(95.)).child(target))
                     .child(div().w(px(132.)).child(self.hex.clone()))
                     .child(
-                        label("Select a colour and enter #RRGGBB.")
+                        label(tr("Select a colour and enter #RRGGBB."))
                             .flex_1()
                             .min_w_0(),
                     ),
             )
-            .child(div().my_3().h(px(1.)).bg(rgb(0x30435a)))
-            .child(
-                div()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child("Typography & scrolling"),
-            )
+            .child(div().my_2().h(px(1.)).bg(rgb(0x30435a)))
+            .child(self.language_choices(cx))
             .child(
                 row()
                     .mt_2()
@@ -559,7 +581,7 @@ impl Editor {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .child(label("Monospace font"))
+                            .child(label(tr("Monospace font")))
                             .child(div().mt_1().child(self.font.clone())),
                     )
                     .child(Self::stepper(
@@ -591,17 +613,18 @@ impl Editor {
                     .flex_1()
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_size(px(21.))
-                    .child("Settings"),
+                    .child(tr("Settings")),
             )
             .child(
-                button("Remote hosts").on_click(cx.listener(|tabs, _, w, cx| {
+                button(tr("Remote hosts")).on_click(cx.listener(|tabs, _, w, cx| {
                     if let Some(Panel::Preferences(p)) = &mut tabs.panel {
                         if p.composing(cx) {
                             return;
                         }
                         if p.sync(cx).is_err() || &p.options != cx.global::<Preferences>() {
                             p.error = Some(
-                                "Save or cancel your changes before opening Remote hosts.".into(),
+                                tr("Save or cancel your changes before opening Remote hosts.")
+                                    .into(),
                             );
                             cx.notify();
                             return;
@@ -612,8 +635,10 @@ impl Editor {
             );
         let actions = row()
             .child(
-                button("Reset")
-                    .tooltip(tip("Preview default colours, fonts and scrolling"))
+                button(tr("Reset"))
+                    .tooltip(tip(tr(
+                        "Restore default settings, including the system language",
+                    )))
                     .on_click(cx.listener(|tabs, _, w, cx| {
                         tabs.edit_preferences(w, cx, |p, w, cx| {
                             p.options = Preferences::default();
@@ -627,20 +652,20 @@ impl Editor {
             )
             .child(
                 label(
-                    self.error
-                        .clone()
-                        .unwrap_or_else(|| "Applies to this window and new windows.".to_owned()),
+                    self.error.clone().unwrap_or_else(|| {
+                        tr("Applies to this window and new windows.").to_owned()
+                    }),
                 )
                 .flex_1()
                 .min_w_0()
                 .when(self.error.is_some(), |s| s.text_color(rgb(0xffbf93))),
             )
             .child(
-                button("Cancel")
+                button(tr("Cancel"))
                     .on_click(cx.listener(|tabs, _, w, cx| tabs.finish_preferences(false, w, cx))),
             )
             .child(
-                button("Save")
+                button(tr("Save"))
                     .bg(rgb(crate::SKY))
                     .text_color(rgb(0x082439))
                     .hover(|s| s.bg(rgb(0x7dd3fc)))

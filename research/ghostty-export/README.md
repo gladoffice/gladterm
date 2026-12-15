@@ -1,77 +1,85 @@
-# Ghostty 的逐格导出要不要改成批量
+# Should Ghostty export cells in batches?
 
-**建议**。保留现有逐格实现。单纯把循环挪进 C 需要跨格保存 UTF-8，实测四种输入的导出中位耗时均增加。在没有属性或字素变化的普通 ASCII 行上，直接读取整行原始单元格有明显收益。若生产分析显示这类行占据大量时间，可单独优化这种行，并让所有其他行继续逐格返回。富文本占主导或大部分行不变时，应先研究跳过没有变化的行。
+**Keep the current per-cell implementation.** Moving the loop into C required preserving UTF-8 data across cells. Median export time rose for all four inputs. Reading a whole row of raw cells directly was much faster for plain ASCII rows with no styling or grapheme changes. If production profiles show that these rows account for much of the cost, optimize them separately and keep per-cell export for everything else. If rich text dominates or most rows stay the same, investigate skipping unchanged rows first.
 
-## 复现
+## Reproducing the benchmark
 
-从仓库根执行。Linux x86_64，Rust 1.94、cc、curl、GNU tar、zstd。CPU 2 是本次测量的亲和性参数，可按本机调整。Arch 依赖包需要兼容的 glibc 和 libstdc++。
+Run these commands from the repository root on Linux x86_64 with Rust 1.94, cc, curl, GNU tar, and zstd. The measurements used CPU 2. Adjust the affinity to suit your machine. The Arch packages require compatible versions of glibc and libstdc++.
 
 ```bash
 scripts/fetch-ghostty-arch.sh
 GHOSTTY_VT_DIR="$PWD/target/vt/arch/usr" taskset -c 2 research/ghostty-export/run.sh
 ```
 
-这里采用 Arch 的 [libghostty-vt 1.1.0-1](https://archive.archlinux.org/packages/l/libghostty-vt-1.1.0-1-x86_64.pkg.tar.zst)、Highway 1.4.0-1 和 simdutf 9.3.3-1。下载脚本固定文件摘要。机器上已核对三个发行包的签名，使用来自同一 Arch 源的 archlinux-keyring 20261204-1。此动态库构建与 Zig 源码编译的基线 CPU、链接方式和 SIMD 依赖可能不同。
+The benchmark used Arch's [libghostty-vt 1.1.0-1](https://archive.archlinux.org/packages/l/libghostty-vt-1.1.0-1-x86_64.pkg.tar.zst), Highway 1.4.0-1, and simdutf 9.3.3-1. The download script pins the file checksums. We verified all three package signatures on the test machine using archlinux-keyring 20261204-1 from the same Arch repository. The shared library may differ from a Zig source build in its baseline CPU, linking options, and SIMD dependencies.
 
-## 比较方法
+## Comparison method
 
-所有方案共用同一个真实 120×40 的 libghostty-vt 实例及相同 C 适配层。固定内容进入解析器后，连续从未改变的网格更新 render state 并导出所有行。计时包括渲染状态采样、按行及按格读取、Rust 将每个单元格的显示宽度、样式、前背景 RGB、UTF-8 和行换行标志写入同一块可复用的向量。每组计时前对三种导出的完整内容逐字节判等。排除 PTY、解析输入、合并 Run、分配颜色字符串、JSON、IPC 和 GUI。输入是为微基准构造的固定字符流，不能代表实际 TUI 的输出分布。
+All three variants use the same 120×40 libghostty-vt instance and C adapter. After parsing a fixed input, the benchmark repeatedly updates the render state from the unchanged grid and exports every row. The timings cover sampling the render state, reading rows and cells, and writing the result to a single reusable vector in Rust. This includes each cell's display width, style, foreground and background RGB values, and UTF-8 text, plus each row's wrap flag.
 
-- **per-cell** 调用和主线完全相同的 `gladtermvt_cell`，Rust 读取当前格，复制后才取下一格。
-- **batch** 将逐格循环放进 C，每行跨 Rust/C 边界一次。因 `gladtermvt_cell` 的 UTF-8 缓冲只在当前格有效，额外复制到整行的独立字节区。本实验按已知输入预留每列平均 16 字节，超出即中止。核心原型使用按需增长的 UTF-8 缓冲，不受此限制。
-- **batch-ASCII** 对没有样式、没有组合字符的行尝试 [原始单元格视图](https://lib.ghostty.org/vt/guide-rendering.html)。逐格读取公开的 content tag、宽度和码点。遇到任意特殊格或非 ASCII 时整行改用 batch。没有解开私有位域。此实验基于整行的 styled/grapheme 标志，若将来移入主线，必须再验证隐藏文本、局部覆盖、背景擦除、重排和宽字符边界。实验代码仅接受脚本内固定输入。
+Before timing each workload, the benchmark checks that all three exports match byte for byte. It excludes the PTY, input parsing, merging `Run` values, allocating color strings, JSON, IPC, and the GUI. The fixed streams are synthetic microbenchmark inputs. Their mix of characters may differ from real TUI output.
 
-每组 16 轮，每轮以轮转顺序各连续导出 32 帧，丢弃首轮。表中是其余 15 轮的每帧耗时中位数及最小、最大值，单位 µs。主机 i7-12700H，多次读取到约 400 MHz 的低频状态，其他逻辑核同时构建源码版。离散度较大，不能外推正常主频下的绝对耗时，也不能把小差异认定为稳定加速或减速。
+- **per-cell** calls the same `gladtermvt_cell` as the main implementation. Rust reads and copies one cell before requesting the next.
+- **batch** moves the loop into C, crossing the Rust/C boundary once per row. The UTF-8 buffer in `gladtermvt_cell` is valid only for the current cell, so this variant makes an extra copy into a separate buffer for the row. For these known inputs, the benchmark reserves an average of 16 bytes per column and aborts on overflow. The main prototype grows its UTF-8 buffer on demand.
+- **batch-ASCII** tries the [raw cell view](https://lib.ghostty.org/vt/guide-rendering.html) for rows without styles or combining characters. It reads each cell's public content tag, width, and code point. Any special cell or non-ASCII character sends the entire row through batch. The implementation uses the row's styled/grapheme flags and leaves private bit fields untouched. Before adopting it, verify hidden text, partial overwrites, background erasure, reflow, and wide-character boundaries. The experimental code accepts only the script's fixed inputs.
 
-| 40 行内容 | per-cell | batch | batch-ASCII |
+Each workload runs for 16 rounds. Each variant exports 32 consecutive frames per round, and the order rotates. The table shows the median [minimum, maximum] time per frame in µs for the 15 rounds after warm-up. Repeated frequency samples on the i7-12700H showed about 400 MHz while other logical CPUs built the library from source. With this much variation, the results cannot predict absolute times at normal clock speeds or establish whether small differences are repeatable.
+
+| Content of 40 rows | per-cell | batch | batch-ASCII |
 | --- | ---: | ---: | ---: |
-| 短命令、大片空白 | 1608 [1292, 1625] | 1751 [1475, 1873] | 735 [434, 768] |
-| 每行 108 个 ASCII | 1893 [1725, 4177] | 2122 [1917, 3196] | 871 [541, 1458] |
-| SGR、汉字、组合字符、emoji | 1727 [1336, 2768] | 1876 [1684, 3825] | 1920 [1693, 3581] |
-| 真彩色、隐藏内容及背景擦除 | 1727 [1635, 1881] | 1908 [1739, 2345] | 1923 [1709, 2166] |
+| Short commands, mostly blank | 1608 [1292, 1625] | 1751 [1475, 1873] | 735 [434, 768] |
+| 108 ASCII characters per row | 1893 [1725, 4177] | 2122 [1917, 3196] | 871 [541, 1458] |
+| SGR, Chinese, combining characters, emoji | 1727 [1336, 2768] | 1876 [1684, 3825] | 1920 [1693, 3581] |
+| True color, hidden text, background erasure | 1727 [1635, 1881] | 1908 [1739, 2345] | 1923 [1709, 2166] |
 
-### 同版本源码编译的静态库
+### Static library built from the same release
 
-第二组使用主线静态构建，官方 1.1.0 源码、Zig 0.17.1、ReleaseFast、CPU baseline、SIMD 开启。与上表共享相同输入和采样方法，仍绑逻辑核 2。测量起止两个频率样本约为 1.6 GHz，动态库仍在另行编译。两个表的相对趋势相同。由于 CPU 状态不同，不能把绝对差异归因于库或链接方式。
+The second run used the project's standard static build from the official 1.1.0 source with Zig 0.17.1, ReleaseFast, the baseline CPU target, and SIMD enabled. The inputs, sampling method, and affinity to logical CPU 2 stayed the same. Frequency samples at the start and end were both about 1.6 GHz while a separate shared library build was still running. Both tables show the same relative trends. The different CPU conditions make it impossible to attribute the absolute differences to the libraries or linking methods.
 
 ```bash
 scripts/build-ghostty.sh
 env -u GHOSTTY_VT_DIR taskset -c 2 research/ghostty-export/run.sh
 ```
 
-| 40 行内容 | per-cell | batch | batch-ASCII |
+| Content of 40 rows | per-cell | batch | batch-ASCII |
 | --- | ---: | ---: | ---: |
-| 短命令、大片空白 | 412 [377, 667] | 428 [405, 716] | 188 [155, 292] |
-| 每行 108 个 ASCII | 454 [422, 475] | 492 [465, 634] | 222 [208, 288] |
-| SGR、汉字、组合字符、emoji | 393 [246, 773] | 433 [278, 516] | 433 [278, 910] |
-| 真彩色、隐藏内容及背景擦除 | 376 [280, 402] | 423 [376, 532] | 411 [381, 868] |
+| Short commands, mostly blank | 412 [377, 667] | 428 [405, 716] | 188 [155, 292] |
+| 108 ASCII characters per row | 454 [422, 475] | 492 [465, 634] | 222 [208, 288] |
+| SGR, Chinese, combining characters, emoji | 393 [246, 773] | 433 [278, 516] | 433 [278, 910] |
+| True color, hidden text, background erasure | 376 [280, 402] | 423 [376, 532] | 411 [381, 868] |
 
-**局限**。此处比较的是一种实现成本较低的批量方案。直接让 Zig 将字素写入调用者整行缓冲，可去掉一次复制，但需要处理容量不足时的重试和跨格所有权。本次未测这种设计，也未测按行复用旧帧。即便窗口某一行变少了几次 FFI，颜色解析与字素转换仍经过 libghostty 的公开 C 接口。
+**The benchmark covers a simple batching strategy.** Having Zig write graphemes directly into the caller's row buffer could eliminate a copy. That would require retrying when the buffer fills and managing ownership across cells. This benchmark tested neither that design nor reuse of individual rows from a previous frame. Even with fewer FFI calls per row, color resolution and grapheme conversion still go through libghostty's public C API.
 
-## 大窗口关闭后内存留在哪里
+## Where does memory go after a large window closes?
 
 ```bash
-# 已构建官方静态库后，在 Linux + glibc 上运行
+# Run on Linux with glibc after building the official static library.
 env -u GHOSTTY_VT_DIR taskset -c 2 research/ghostty-export/retention.sh
 ```
 
-[上游关于缓存的说明](https://github.com/ghostty-org/ghostty/blob/vt-1.1.0/src/terminal/render.zig#L281-L289) 提醒调用方注意大帧后的常驻量。[缩小高度的路径](https://github.com/ghostty-org/ghostty/blob/vt-1.1.0/src/terminal/render.zig#L1098-L1114) 实际会逐行释放超出新尺寸的内存，仍可保留部分容量。进程的驻留量还包含分配器暂存的空闲页。
+[Ghostty's cache documentation](https://github.com/ghostty-org/ghostty/blob/vt-1.1.0/src/terminal/render.zig#L281-L289) warns about resident memory after large frames. [Shrinking the window height](https://github.com/ghostty-org/ghostty/blob/vt-1.1.0/src/terminal/render.zig#L1098-L1114) frees the storage for each row beyond the new height, though some capacity can remain. The process's resident memory also includes free pages that the allocator retains.
 
-[实验](retention.c) 使用官方 1.1.0 静态库、glibc 2.43 和同一套 C 适配层。3 个独立进程各持有 8 个实例，关闭历史并在每个样本中检查历史为零。先在 80×24 取帧，调到 400×200 填满粗体蓝色 ASCII。第一组在大窗口期间完全不取帧，第二组主动取一次大帧，第三组根本没有帧请求，但程序在填满大屏后发送一次 DECSET 2026 和 DECRST 2026。随后三组都清屏、调回 80×24、写入同一标记并验证显示。实验中重建 render state 时保留原始终端，重新验证尺寸和首格内容。没有启动 PTY、GUI，也没有 Rust 字符串或增量客户端缓存。
+The [experiment](retention.c) used the official 1.1.0 static library, glibc 2.43, and the same C adapter. Three separate processes each held 8 instances with scrollback disabled. Every sample verified that scrollback remained empty. Each instance first captured an 80×24 frame, resized to 400×200, and filled the screen with bold blue ASCII text.
 
-下表为三个进程各阶段的 PSS，单位 KiB。另列主动取帧组的 [glibc 分配统计](https://man7.org/linux/man-pages/man3/mallinfo.3.html) 和终端库报告的页用量。前者为 `mallinfo2().uordblks + hblkhd`，仅作为分配器观察值。后者为 primary 和 alternate 的 resident_bytes 总和，未必都实际触页，也不覆盖 RenderState。这些指标不可相加。这里调用 [malloc_trim(0)](https://man7.org/linux/man-pages/man3/malloc_trim.3.html) 是为了测量进程中可被归还的空闲页。
+- The first group skipped frame capture at the larger size.
+- The second explicitly requested one large frame.
+- The third made no large frame request. After filling the screen, the program sent DECSET 2026 and DECRST 2026 once each.
 
-| 阶段 | 大屏未取帧 | 大屏主动取帧 | 大屏仅同步 | 主动组 glibc 已分配 | 主动组终端页 |
+All three groups then cleared the screen, resized to 80×24, wrote the same marker, and verified that it appeared. When rebuilding the render state, the experiment kept the original terminal and rechecked the dimensions and the first cell. It used no PTY, GUI, Rust strings, or client caches for incremental updates.
+
+The table reports each process's proportional set size (PSS) in KiB at each stage. The last two columns show [glibc allocation statistics](https://man7.org/linux/man-pages/man3/mallinfo.3.html) and terminal page usage for the group that explicitly requested a large frame. The glibc value, `mallinfo2().uordblks + hblkhd`, reflects the allocator's view. The terminal library reports the sum of `resident_bytes` for the primary and alternate screens. Some of those pages may be untouched, and the total excludes `RenderState`. The measures overlap and cannot be added together. The experiment calls [malloc_trim(0)](https://man7.org/linux/man-pages/man3/malloc_trim.3.html) to measure how much free memory the process can return.
+
+| Stage | No large frame | Explicit large frame | Sync only | glibc allocated, explicit | Terminal pages, explicit |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 80×24 | 2,806 | 2,866 | 2,862 | 1,093 | 3,104 |
 | 400×200 | 8,040 | 35,176 | 35,175 | 38,897 | 6,208 |
-| 恢复 80×24 | 3,044 | 27,336 | 27,335 | 5,196 | 3,104 |
+| Back to 80×24 | 3,044 | 27,336 | 27,335 | 5,196 | 3,104 |
 | trim | 3,044 | 6,520 | 6,519 | 5,196 | 3,104 |
-| 仅重建 RenderState | 3,044 | 6,360 | 6,359 | 1,100 | 3,104 |
-| 再 trim | 3,044 | 3,168 | 3,167 | 1,100 | 3,104 |
-| 关闭所有实例 | 2,980 | 3,104 | 3,103 | 38 | 0 |
-| 最终 trim | 2,016 | 2,104 | 2,103 | 38 | 0 |
+| Rebuild RenderState only | 3,044 | 6,360 | 6,359 | 1,100 | 3,104 |
+| Trim again | 3,044 | 3,168 | 3,167 | 1,100 | 3,104 |
+| Close all instances | 2,980 | 3,104 | 3,103 | 38 | 0 |
+| Final trim | 2,016 | 2,104 | 2,103 | 38 | 0 |
 
-**解读**。第一次 trim 降低了约 20.3 MiB PSS，glibc 已分配量不变。重建 render state 又让已分配量减少 4 MiB。只看 PSS 会高估仍在使用的内存。同步组的成本和可见组接近，[官方渲染指南](https://lib.ghostty.org/vt/guide-rendering.html) 要求在进入 hold 的瞬间捕获当前内容，因此即使没有读者，现有适配器也会在该回调中更新 RenderState。若以后要避免这项成本，就要定义无人观察时新客户端在 hold 期间如何等待安全帧。
+**PSS alone overstated how much memory was still in use.** The first trim cut PSS by about 20.3 MiB while the number of bytes glibc reported as allocated stayed flat. Rebuilding the render state then freed 4 MiB of allocated memory. The sync-only group cost nearly as much as the explicit capture group. The [official rendering guide](https://lib.ghostty.org/vt/guide-rendering.html) requires capturing the current contents as soon as a hold begins, so the adapter updates `RenderState` in that callback even without readers. To avoid this cost for unobserved sessions, we would first need to decide how a client joining during a hold waits for a safe frame.
 
-**建议**。保持空闲会话的终端状态。若需回收渲染缓存，只在内存紧张、没有活动的同步帧时考虑重建，并先测重新取帧的延迟。不要按帧调用 trim。这里每种模式只经历了一轮放大缩小，不能推断持续运行的泄漏率，其他平台和分配器也未验证。
+**Keep the terminal state of idle sessions.** If the render cache needs to be reclaimed, consider rebuilding it only under memory pressure and outside an active synchronized update. Measure the latency of the next frame first. Avoid calling trim on every frame. Each mode went through a single resize cycle, too little to estimate a long-term leak rate. Other platforms and allocators remain untested.

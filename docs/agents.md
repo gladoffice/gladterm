@@ -1,42 +1,46 @@
-# 在终端里阅读应用事件
+# Reading application events in the terminal
 
-平时从 Shell 运行原版程序，按 F6 查看当前画面和本地草稿。想读实时事件，可以通过 GladTerm 启动 Codex、Claude Code 或[自己的 Lua 适配器](worker.md#编写启动适配器)，也可以自行绑定事件文件。两种视图共用当前标签的草稿。程序识别本身不读取事件文件。
+Run the original program from your shell and press F6 to see the current screen and a local draft. For live events, launch Codex, Claude Code, or [your own Lua adapter](worker.md#write-a-launch-adapter) through GladTerm, or attach an event file manually. Both views share the current tab's draft. App detection alone never reads event files.
 
-例如在 GladTerm 的 Bash 里设 `alias cc=claude`，运行 `cc` 后按 F6，默认按前台进程识别 Claude Code，显示 **Local draft**，回车换行，可以复制草稿。包装脚本或 tmux 可能只暴露外层进程。想用短命令在当前目录启动完整 Chat，可以另设 `alias gclaude='gladterm claude'`，在任意 Shell 里运行 `gclaude` 会另开 GladTerm 窗口。已经运行的 Claude 不会获得这些启动钩子。
+For example, set `alias cc=claude` in Bash inside GladTerm, run `cc`, and press F6. By default, GladTerm recognizes Claude Code from the foreground process and shows **Local draft**. Press Enter to add a line break. You can also copy the draft. Wrapper scripts and tmux may expose only the outer process. For a shortcut to the full Chat view in the current directory, set `alias gclaude='gladterm claude'`. Running `gclaude` from any shell with that alias opens a new GladTerm window. The launch hooks apply only to the new Claude process.
 
-**在同一窗口使用两种 Chat**　运行 `gladterm open`。点击左上角图标，选择 **New Claude Code** 或 **New Codex**，分别对应 **Ctrl+Shift+A** 和 **Ctrl+Shift+D**。按 **Ctrl+PageUp** 切回原来的标签。快捷入口只在本地启动，显式指定 `--socket` 时隐藏。
+**Using both Chat sessions in one window**
 
-每次打开一个新 PTY，沿用来源标签的启动目录。Shell 中后来执行的 `cd` 不会改变该目录。已有进程、聊天记录和草稿都留在原标签，不会给已经运行的程序补装观察钩子。要精确指定目录，用下方的 `--cd`。新窗口可以接回已有托管会话。升级程序文件不会更新正在运行的后台或会话。
+Run `gladterm open`. Click the icon in the upper left and choose **New Claude Code** (**Ctrl+Shift+A**) or **New Codex** (**Ctrl+Shift+D**). Press **Ctrl+PageUp** to return to the original tab. These shortcuts launch local sessions only. Specifying `--socket` hides them.
 
-| [Claude Code 和两个 Lua 脚本](images/native-chat-claude.png) | [Codex 多轮对话](images/native-chat-codex.png) |
+Each launch opens a new PTY in the source tab's startup directory. Running `cd` later in the shell leaves that directory unchanged. Existing processes, chat history, and drafts stay in the original tab. GladTerm cannot add observation hooks to programs that are already running. Use `--cd` as shown below to specify an exact directory. A new window can reattach to an existing managed session. Upgrading the program files leaves the running daemon and its sessions unchanged.
+
+| [Claude Code with two Lua scripts](images/native-chat-claude.png) | [A multi-turn Codex conversation](images/native-chat-codex.png) |
 | --- | --- |
-| ![中文回复要求和邮箱替换](images/native-chat-claude.png) | ![原版 Codex 的独立消息区、输入框和状态栏](images/native-chat-codex.png) |
+| ![Requesting replies in Chinese and replacing email addresses](images/native-chat-claude.png) | ![Separate message area, input box, and status bar for the original Codex CLI](images/native-chat-codex.png) |
 
-截图使用原版 Claude Code 2.1.347、Codex 0.177.4 和本机固定流式回复。输入框接入[发送和显示 Hook](worker.md#给内置-chat-添加-lua-hook)后，改写过的文字需要再次确认。
+These screenshots show the original Claude Code 2.1.347 and Codex 0.177.4 with fixed streaming responses from a local server. If you add [hooks for sending and displaying messages](worker.md#add-lua-hooks-to-built-in-chat), you must confirm any rewritten input a second time.
 
-**阅读和写作**　向上滚动看较早的回复时，点消息区顶端的 **↓ Latest** 回到最新回复，窄窗格里只显示 **↓**。在输入框用 **Shift+Enter** 换行，输入框会跟随文字折行增高，长草稿可以在框内滚动。编辑草稿不会改变原 PTY 的行列数。发送暂停时，先看输入框旁的原因，再按 **F6** 查看原程序或诊断。
+**Reading and writing**
 
-### 原屏和 Chat 同时有草稿
+After scrolling up to earlier replies, click **↓ Latest** at the top of the message area to return to the latest reply. Narrow panes show only **↓**. Press **Shift+Enter** for a line break. The input box grows as text wraps, and you can scroll within it to read long drafts. Editing a draft leaves the original PTY's row and column counts unchanged. If sending pauses, read the reason next to the input box, then press **F6** to see the original program or diagnostics.
 
-当 Claude Code 或 Codex 的原输入框已有文字时，Chat 暂停发送。若光标位于可识别的单行输入末尾，顶栏显示 **Draft in Terminal**，输入框上方会出现原文预览。[查看导入前的界面](images/chat-conflict.png) · [查看导入后的界面](images/chat-import.png)
+### When both the terminal and Chat have drafts
 
-1. 想在 Chat 里合并两份文字，点 **Add to Chat**。它把可见原文另起一行追加在草稿末尾，保留已有文字和原输入框，不使用剪贴板。Chat 已有相同的一整行时不会重复添加。
-2. 点 **Edit in Terminal** 回原屏。可以在这里继续编辑。要从 Chat 发送，先核对两份草稿，自行清空原输入框，再按 **F6** 回 Chat。
-3. 确认发送按钮已亮起，检查草稿后再按 **Enter**。切换视图和导入都不会提交消息。关窗前先保存仍需要的 Chat 草稿。
+Chat pauses sending when the original Claude Code or Codex input box contains text. If GladTerm recognizes a single line of input with the cursor at the end, the top bar shows **Draft in Terminal** and a preview appears above the Chat input box. [Before import](images/chat-conflict.png) · [After import](images/chat-import.png)
 
-光标不在末尾、内容跨行、有样式或折叠粘贴时，画面可能无法还原完整输入。此时请按 F6 在原程序中处理。预览只能反映当前可见文字，不能还原附件或隐藏的粘贴内容。
+1. To combine both drafts in Chat, click **Add to Chat**. GladTerm appends the visible text on a new line, preserving the existing draft and the original input box without using the clipboard. It skips the line if the Chat draft already contains an identical full line.
+2. Click **Edit in Terminal** to return to the original screen and continue editing there. To send from Chat, compare the two drafts, clear the original input box yourself, then press **F6** to return to Chat.
+3. Make sure the send button is active, review the draft, and press **Enter**. Switching views or importing text never submits a message. Save any Chat drafts you want to keep before closing the window.
 
-两个内置适配器都用 Rust 检查[提示行和发送条件](../native-ui/src/chat.rs)。前台进程、事件状态、光标、文字样式和粘贴模式共同决定是否允许发送。仅看到提示符不足以分辨权限页和普通消息，主题、版本和显示模式也会影响判断。Lua 适配器可以提供事件卡片、草稿和复核条件，尚不能注册整套 Chat 识别和直接发送逻辑。
+If the cursor is elsewhere, the input spans multiple lines, the text has styling, or a pasted block is collapsed, GladTerm may be unable to reconstruct the full input. Press F6 and handle it in the original program. The preview shows only visible text. It cannot recover attachments or hidden parts of a paste.
 
-### 在 GladTerm 里开发 GladTerm
+Both built-in adapters use Rust to check the [prompt line and conditions for sending](../native-ui/src/chat.rs). Sending depends on the foreground process, event state, cursor, text styling, and paste mode. A prompt symbol alone cannot distinguish a permission screen from a regular message. The theme, version, and display mode can also affect detection. Lua adapters can provide event cards, drafts, and review conditions. They cannot yet register the full logic for Chat detection and direct sending.
 
-用 `scripts/install.sh` 安装后，`~/.local/bin/gladterm` 指向 `~/.local/lib/gladterm/` 下的独立副本。在仓库里运行 `./gladterm` 使用开发构建。重新编译不改变已安装的文件。两者默认连接同一个服务，所以试验后台改动时请使用下方的独立 socket。测试程序和启动器都要用 `./gladterm`。
+### Developing GladTerm inside GladTerm
 
-关闭窗口后原 PTY 仍在，可以用 `gladterm list` 查找，再用 `gladterm attach ID` 连接。若要在原版 Codex 进程退出后继续保存过的对话，在同一用户、同一项目目录运行 `gladterm open -- codex resume`，或在末尾带上明确的会话 ID。[Codex 自己管理对话历史](https://learn.chatgpt.com/docs/codex/cli)。这条路径是普通终端，环境、未发送的草稿和进程内状态需要单独处理。请先让原会话完成工作，避免两个客户端同时修改同一个项目。
+After installation with `scripts/install.sh`, `~/.local/bin/gladterm` points to a separate copy under `~/.local/lib/gladterm/`. Run `./gladterm` in the repository to use the development build. Rebuilding leaves the installed files untouched. Both builds connect to the same daemon by default, so use the separate socket described below when testing daemon changes. Use `./gladterm` for both the program under test and the launcher.
 
-### 保留旧后台时试用新版
+Closing the window leaves the original PTY running. Find it with `gladterm list` and reconnect with `gladterm attach ID`. To resume a saved conversation after the original Codex process exits, run `gladterm open -- codex resume` as the same user in the same project directory. You can append a specific session ID. [Codex manages its own conversation history](https://learn.chatgpt.com/docs/codex/cli). This command opens a regular terminal. Handle the environment, unsent drafts, and in-process state separately. Let the original session finish its work first so two clients do not modify the same project at once.
 
-若 `gladterm list` 还有需要保留的会话，可在同一台 Linux 机器另开两个 Shell。第一个 Shell 启动独立的临时服务。
+### Trying a new version while keeping the old daemon running
+
+If `gladterm list` shows sessions you need to keep, open two more shells on the same Linux machine. In the first shell, start a separate temporary daemon.
 
 ```bash
 d=$(mktemp -d)
@@ -44,163 +48,189 @@ echo "$d/control"
 gladterm --socket "$d/control" serve
 ```
 
-第二个 Shell 把下面的路径换成刚才打印的绝对路径。在需要的项目目录中运行，确认能看到本机的程序和事件文件。
+In the second shell, replace the path below with the absolute path printed above. Run the command from your project directory and check that you can access the local program and event file.
 
 ```bash
-gladterm --socket /tmp/实际目录/control codex --cd "$PWD"
+gladterm --socket /tmp/your-directory/control codex --cd "$PWD"
 ```
 
-可以把 `codex` 换为 `claude`。确认临时会话里的任务都已保存后，在第一个 Shell 按 Ctrl+C 退出该服务。正常使用时，等原后台所有会话都不再需要并关闭后，运行 `gladterm stop`，再运行 `gladterm open` 自动启用新版。已有 PTY 不会移到另一个后台。
+You can replace `codex` with `claude`. Once you have saved all work in the temporary session, press Ctrl+C in the first shell to stop the temporary daemon. To switch to the new version for everyday use, wait until you can close all sessions on the original daemon. Close them, run `gladterm stop`, then run `gladterm open` to start the new version automatically. Existing PTYs cannot move between daemons.
 
-## 一键启动 Codex
+## Launching Codex in one step
 
-在 Linux 上[构建后台和 GPUI](../native-ui/README.md#构建和运行)。确保后台的 PATH 能找到原版 `codex`，并确认 `codex app-server --help` 和 `codex --help` 支持 Unix 套接字上的 `--listen` 和 `--remote`。实测版本为 0.177.4。先在一个终端运行 `./gladterm serve`，已有同版本后台时跳过。再在另一个终端运行以下命令之一。
+On Linux, [build the daemon and GPUI client](../native-ui/README.md#build-and-run). Make sure the daemon can find the original `codex` executable on its PATH. Check `codex app-server --help` and `codex --help` for Unix socket support with `--listen` and `--remote`, respectively. The tested version was 0.177.4. Run `./gladterm serve` in one terminal unless a daemon of the same version is already running. In another terminal, run one of these commands.
 
 ```bash
-./gladterm codex                 # 在调用端当前工作目录启动
-./gladterm codex --cd ~/项目     # 指定项目目录
+./gladterm codex                  # Start in the caller's current working directory
+./gladterm codex --cd ~/project   # Specify a project directory
 ```
 
-1. 在原版 Codex 完成登录和信任确认。识别到空提示后自动进入 Chat，按 **Enter** 或点 **Send** 提交普通消息，**Shift+Enter** 换行。点 **Quote** 引用回复。按 **F6** 回原屏操作命令、授权或取消。
-2. 关窗后可运行 `./gladterm` 从列表接回，或用 `./gladterm attach ID`。也可在启动命令后加 `--detach`，只打印 ID。重新以控制者身份打开时，F6 仍能读到该会话的回复。原程序里还没提交的字留在原程序，本地 Draft 不随关窗保存。
-3. 要清除本次事件记录，先确认程序里的工作已保存，用 `./gladterm list` 找到编号，执行 `./gladterm close ID`。这会结束整个会话。只想退出阅读视图按 F6。
+1. Sign in and confirm trust in the original Codex CLI. Chat opens automatically when GladTerm detects an empty prompt. Press **Enter** or click **Send** to submit a regular message. Use **Shift+Enter** for a line break and **Quote** to quote a reply. Press **F6** to return to the original screen for commands, approvals, or cancellation.
+2. After closing the window, run `./gladterm` to reattach from the list, or use `./gladterm attach ID`. You can also append `--detach` to the launch command to print just the ID. When you reattach as the controller, F6 still shows replies from that session. Unsubmitted text in the original program stays there. Closing the window discards the local draft.
+3. To delete the session's event log, save your work in the program, find the ID with `./gladterm list`, and run `./gladterm close ID`. This ends the entire session. To leave only the reading view, press F6.
 
-**保存范围**　此启动方式为每个 PTY 创建独立的本机 app-server。控制套接字旁的私有目录（0700）内有 `app.sock` 和明文 `events.jsonl`（0600）。记录助手正文、状态、类型及关联编号，不直接记录提问正文、命令输出或审批内容。回复仍可能复述敏感信息。关闭 Reader、禁用插件或分离窗口后仍会记录。单会话达到 1 MiB 时停止跟随，原屏可继续用。关闭会话或正常停止后台会回收目录，强制杀死后台可能留下文件。Codex 本身的历史和设置由它自己管理。
+**What gets saved**
 
-**发送条件**　新版观察端报告已就绪或上一轮成功结束，且没有待处理的审批。默认 Alacritty 后台保留了淡色属性（SGR 2），用于区分灰色占位符和把相同文字输入后按 Home 的真实草稿。还会检查备用屏、单行布局、括号粘贴、前台程序、画面和事件版本。旧后台及实验性 Ghostty 路径缺少这个属性时，请在原屏操作。提交后等待原程序的轮次事件，若未收到先按 F6 查看，客户端不会重发。
+Each PTY launched this way gets its own local app-server. A private directory (0700) next to the control socket holds `app.sock` and a plaintext `events.jsonl` (0600). The log contains assistant text, statuses, types, and related IDs. It omits prompt text, command output, and approval details, although replies can repeat sensitive information. Logging continues when you close Reader, disable plugins, or detach the window. At 1 MiB per session, GladTerm stops following events. You can still use the original screen. Closing the session or stopping the daemon normally removes the directory. Killing the daemon may leave files behind. Codex manages its own history and settings.
 
-**输入暂停时**　按 F6 看原版输入框。若有草稿或审批，先在原屏处理。若输入框为空且提示检查 `gladtermd`，升级后仍在运行的旧后台可能丢失了占位符样式。先用 `gladterm list` 检查会话，按[保留旧后台时试用新版](#保留旧后台时试用新版)操作。F5 只重载视图，无法替换后台。设置 `NO_COLOR=1` 时允许默认背景的空白行被压缩，仍要求占位符有淡色属性。
+**When you can send**
 
-**范围限制**　只对这样新开的本机会话自动绑定。普通 `./gladterm open -- codex` 不启动观察端，也不能事后补接实时事件。只读 `--watch` 不自动绑定。SSH 控制端不能直接读取服务端文件。每个会话跟随一个主对话，订阅前已经发出的增量可能缺失。
+The updated observer must report that it is ready or that the previous turn completed successfully, with no pending approvals. The default Alacritty backend preserves the faint attribute (SGR 2). This distinguishes a gray placeholder from a real draft where someone typed the same text and pressed Home. GladTerm also checks the alternate screen, single-line layout, bracketed paste, foreground program, and screen and event versions. If an older daemon or the experimental Ghostty backend lacks the faint attribute, use the original screen. After submitting, wait for the original program's turn event. If it never arrives, press F6 to check first. The client never resends automatically.
 
-[窗口测试](../native-ui/tests/codex_chat.py)在临时 HOME 通过本机固定响应验证一键启动、连续多行发送、Lua 拦截与重载、原屏草稿保护和切回 Shell。曾偶发首条消息未发出。欢迎动画在输入框出现后仍会改变画面版本，首次连接现在会等画面版本稳定至少 180 毫秒再启用 Send。若刚好在提交时重绘，后台仍会拒绝写入。检查草稿和原屏后可再次发送，客户端不会自动重试。
+**When input pauses**
 
-**切换对话**　执行 `/new` 时可能还会看到上一轮卡片。检测到另一个主对话开始活动后，读取事件会提示 Conversation changed 并暂停输入。点击原屏即可继续操作。想让新对话也有实时卡片，请另开 `./gladterm codex`。
+Press F6 to check the original input box. Handle any drafts or approvals there first. If the box is empty and GladTerm asks you to check `gladtermd`, an older daemon still running after an upgrade may have dropped the placeholder styling. Check your sessions with `gladterm list`, then follow the steps for [trying a new version while keeping the old daemon running](#trying-a-new-version-while-keeping-the-old-daemon-running). F5 reloads only the view. It cannot replace the daemon. With `NO_COLOR=1`, GladTerm allows blank lines with the default background to be compressed. The placeholder still needs the faint attribute.
 
-[Rust 启动器](../src/bin/gladterm-codex)通过独立的本地连接使用 [Codex app-server 协议](https://developers.openai.com/codex/app-server/)。观察端只核验线程、订阅和筛选事件，不创建轮次或答复审批。连接本身具备更高权限。只在[隔离的本地模型](../research/codex-live/README.md)上验证过问答和窗口重连，云账号、真实工具审批及不同版本仍需验证。
+**Limits**
 
-## 一键启动 Claude Code
+GladTerm automatically attaches the event file only for new local sessions launched this way. A regular `./gladterm open -- codex` starts without an observer, and you cannot add live events to it later. Read-only `--watch` sessions skip automatic attachment. An SSH controller cannot read files directly from the server. Each session follows one main conversation and may miss updates emitted before subscription.
 
-在 Linux 上[构建并启动本地后台](../native-ui/README.md#构建和运行)。确保后台的 PATH 能找到 `claude`。在另一个终端运行 `./gladterm claude`，默认使用调用端当前工作目录。也可以指定项目，或先在后台启动再接回。
+The [window test](../native-ui/tests/codex_chat.py) uses a temporary HOME and fixed local responses to check one-step launch, consecutive multiline submissions, Lua interception and reload, protection of drafts on the original screen, and switching back to the shell. The first message occasionally failed to send because the welcome animation kept changing the screen version after the input box appeared. On first connection, GladTerm now waits for the screen version to stay stable for at least 180 ms before enabling Send. The daemon still refuses to write if the screen redraws just as you submit. Check the draft and the original screen before sending again. The client never retries automatically.
+
+**Switching conversations**
+
+After `/new`, you may still see cards from the previous turn. When the event reader detects activity in another main conversation, it displays **Conversation changed** and pauses input. Click the original screen to keep working. To get live cards for the new conversation, start another `./gladterm codex` session.
+
+The [Rust launcher](../src/bin/gladterm-codex) uses the [Codex app-server protocol](https://developers.openai.com/codex/app-server/) over a separate local connection. The observer only verifies the thread, subscribes to events, and filters them. It never creates turns or answers approval requests. The connection itself has broader privileges. Tests covered questions, replies, and window reconnection only with an [isolated local model](../research/codex-live/README.md). Cloud accounts, real tool approvals, and other versions still need testing.
+
+## Launching Claude Code in one step
+
+On Linux, [build and start the local daemon](../native-ui/README.md#build-and-run). Make sure the daemon can find `claude` on its PATH. In another terminal, run `./gladterm claude`. It uses the caller's current working directory by default. You can also specify a project or start a detached session and attach later.
 
 ```bash
-./gladterm claude --cd ~/项目
-# 或分离启动
-sid=$(./gladterm claude --cd ~/项目 --detach)
+./gladterm claude --cd ~/project
+# Or start detached
+sid=$(./gladterm claude --cd ~/project --detach)
 ./gladterm attach "$sid"
 ```
 
-1. 在原版 CLI 里完成主题、登录和信任确认。识别到空提示行后，本地控制窗口自动进入 Chat。**F6** 在 Chat 和同一进程的原屏之间切换。直接在普通 Shell 里运行 `claude` 不会加载这些钩子。
-2. 点击 **Send** 或按 **Enter** 提交普通消息，**Shift+Enter** 换行。**Quote** 引用回复或选区，**Copy code** 复制代码。**Ctrl+Shift+E** 收起或展开输入框。审批、取消、以 `/` 或 `!` 开头的命令都回原屏操作。
-3. 关闭窗口后可从会话列表或用 `./gladterm attach ID` 接回。本机控制窗口自动选择 Session events。要结束会话并清理临时设置和事件文件，用 `./gladterm list` 确认编号后运行 `./gladterm close ID`。普通 `./gladterm open -- claude` 不加 GladTerm 钩子。
+1. Choose a theme, sign in, and confirm trust in the original CLI. The local controller window automatically opens Chat when it detects an empty prompt line. **F6** switches between Chat and the original screen of the same process. Running `claude` directly in a regular shell skips these hooks.
+2. Click **Send** or press **Enter** to submit a regular message. Use **Shift+Enter** for a line break, **Quote** to quote a reply or selection, and **Copy code** to copy code. **Ctrl+Shift+E** collapses or expands the input box. Return to the original screen for approvals, cancellation, and commands starting with `/` or `!`.
+3. After closing the window, reattach from the session list or with `./gladterm attach ID`. The local controller window automatically selects **Session events**. To end the session and remove its temporary settings and event file, confirm the ID with `./gladterm list` and run `./gladterm close ID`. A regular `./gladterm open -- claude` starts without GladTerm hooks.
 
-**显示和发送边界**　Claude Code 与 Codex 使用同一个 GPUI 消息列表、编辑器和状态区。消息来自各自的会话事件。支持标题、加粗、列表、引用、行内代码、代码高亮和简单表格，保留未识别的源码，不执行 HTML。状态区根据各自的提示行特征提取下方最多五行，过长会截断，完整内容以 F6 原屏为准。无法保证所有版本、主题和提示样式都匹配。
+**Display and sending limits**
 
-Claude 直接发送要求钩子处于空闲状态，前台是原版程序，实时原屏匹配空提示且开启括号粘贴。原屏有字时请按 F6 检查。发送前核对事件文件，后台再次核对画面版本和程序。使用一次括号粘贴加回车，拒绝超出 8 KiB、尾随换行或包含控制字符的草稿。收到 `UserPromptSubmit` 后才清空未改动的草稿，这仅表示程序收到提交，不能证明模型已经处理。若停在等待状态，请先按 F6 检查，避免重复发送。实时收到权限请求会暂停输入并显示原屏，点击后再由你决定。终端无法保证在写入和程序读取之间界面绝不会改变。
+Claude Code and Codex share the same GPUI message list, editor, and status area. Each gets its messages from its own session events. Chat supports headings, bold text, lists, block quotes, inline code, syntax highlighting, and simple tables. It preserves unrecognized source text and never executes HTML. The status area uses each program's prompt pattern to extract up to five lines below the prompt. Long content gets truncated. Press F6 for the full original screen. Detection can vary with the version, theme, and prompt style.
 
-**数据与权限**　[Rust 启动器](../src/bin/gladterm-claude.rs)通过 [`--settings`](https://code.claude.com/docs/en/cli-reference) 加载本次会话的命令钩子。不会改写个人或项目配置。每次钩子调用只写筛选后的 JSONL，不向 Claude Code 返回内容或审批决定。记录包含提交标记、助手回复、工具名、阶段、批次和会话编号。当前标签在内存保留最近 32 条从 Chat 送出的提问用于回显。原屏提交的提问或重连前的提问只显示占位文字。长对话只展示最近一部分，完整原屏可按 F6 查看。带 `agent_id` 的子代理事件会跳过。不会复制用户提问字段、工具参数、执行结果和审批详情，助手文字本身仍可能包含这些信息。
+Direct sending to Claude requires idle hook status, the original program in the foreground, an empty prompt on the live screen, and bracketed paste enabled. Press F6 to check any text already on the original screen. Before sending, GladTerm checks the event file and the daemon rechecks the screen version and program. GladTerm sends one bracketed paste followed by Enter. It rejects drafts over 8 KiB and drafts with trailing newlines or control characters. It clears an unchanged draft only after receiving `UserPromptSubmit`. This confirms that the program received the submission. Model processing may still be pending. If Chat keeps waiting, press F6 to check before you risk sending a duplicate. A live permission request pauses input and displays the original screen. Click the screen to handle the request yourself. The interface can change between the terminal's write and the program's read.
 
-**保存范围**　控制套接字旁的私有目录（0700）内有 `settings.json` 和明文 `events.jsonl`（0600）。关闭窗口、关闭阅读视图或禁用插件都不会停止上游钩子。每个会话的日志上限为 1 MiB，超限或记录无法解析时停止跟随，可继续操作原屏。正常停止后台也会清理，后台被强制终止可能留下文件。事件文件不会随 SSH 自动传输。若同一窗口内换了会话编号，Reader 会拒绝混合记录，请另开 `./gladterm claude`。
+**Data and permissions**
 
-**验证范围**　[隔离测试](../research/claude-live/README.md)使用原版 2.1.346 验证了首次运行主题页、启动事件、用户钩子共存、并行项目和重新连接。另用[原生窗口测试](../native-ui/tests/claude_chat.py)在临时 HOME 启动原版 2.1.347，将模型请求指向本机固定响应，验证多行提交、两轮回复、选区复制和引用、原屏草稿保护和模拟权限事件。尚未用已登录账号验证云端对话或真实审批。读取正文依赖 [2.1.152 新增的 MessageDisplay](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md#21152)，还要允许执行会话钩子。版本号本身不足以判断 Chat 是否可用。
+The [Rust launcher](../src/bin/gladterm-claude.rs) uses [`--settings`](https://code.claude.com/docs/en/cli-reference) to load command hooks for this session, leaving personal and project settings untouched. Each hook invocation writes only filtered JSONL and returns no content or approval decision to Claude Code. Records contain submission markers, assistant replies, tool names, phases, batches, and session IDs. The current tab keeps the last 32 prompts sent from Chat in memory for display. Prompts sent from the original screen or before reconnection appear as placeholders. Only the most recent part of long conversations appears in Chat. Press F6 for the full original screen. GladTerm skips subagent events with an `agent_id`. It omits user prompt fields, tool arguments, execution results, and approval details, although assistant text can still contain that information.
 
-在仓库根目录运行窗口测试，需要 Xvfb、xdotool、xclip 和可独立执行的 Claude Code。
+**What gets saved**
+
+A private directory (0700) next to the control socket holds `settings.json` and a plaintext `events.jsonl` (0600). The upstream hooks keep running when you close the window or reading view, or disable plugins. Each session's log has a 1 MiB limit. GladTerm stops following events if the log exceeds the limit or a record fails to parse. The original screen stays usable. Shutting down the daemon normally also removes these files. Killing the daemon may leave files behind. SSH does not transfer event files automatically. If the session ID changes in the same window, Reader refuses to mix records. Start another `./gladterm claude` session.
+
+**Test coverage**
+
+[Isolated tests](../research/claude-live/README.md) with the original 2.1.346 release covered the first-run theme screen, startup events, coexistence with user hooks, concurrent projects, and reconnection. A separate [native window test](../native-ui/tests/claude_chat.py) started the original 2.1.347 release with a temporary HOME and routed model requests to a local server with fixed responses. It covered multiline submissions, two turns of replies, copying and quoting selections, protection of drafts on the original screen, and simulated permission events. Cloud conversations and real approvals with a signed-in account remain untested. Reading message text requires [MessageDisplay, introduced in 2.1.152](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md#21152), and permission to run session hooks. The version number alone cannot tell you whether Chat will work.
+
+Run the window test from the repository root. It requires Xvfb, xdotool, xclip, and a standalone Claude Code executable.
 
 ```bash
 GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh native-ui/tests/claude_chat.py
 ```
 
-## 在原版应用里交接草稿
+## Handing a draft to the original app
 
-以下手动复核流程适用于普通 Shell 启动的原程序或手动绑定事件的 Reader。上面的托管 Chat 在发送条件满足时直接提交。
+Use this manual review process when you start the original program from a regular shell or attach an event file to Reader manually. The managed Chat sessions described above submit directly when the conditions for sending are met.
 
-用同一版本的 GladTerm 后台和客户端。进入 Bash 后运行 `codex`，等原版提示出现，按 F6。也可以直接 `./gladterm open -- codex`。确认插件面板里选中了 [Match foreground app](images/native-prompt-plugins.png)。按 F5 可重新识别。
+Use the same GladTerm version for the daemon and the client. In Bash, run `codex`, wait for the original prompt, then press F6. You can also run `./gladterm open -- codex` directly. Make sure [Match foreground app](images/native-prompt-plugins.png) is selected in the plugin panel. Press F5 to run detection again.
 
-| 在独立草稿里编辑 | 回到原屏复核 | 原版 Codex 继续编辑 |
+| Edit a separate draft | Review on the original screen | Keep editing in Codex |
 |---|---|---|
-| [![本地中英文草稿](images/native-prompt-codex.png)](images/native-prompt-codex.png) | [![原屏复核](images/native-prompt-review.png)](images/native-prompt-review.png) | [![粘贴后手动补写](images/native-prompt-grid.png)](images/native-prompt-grid.png) |
+| [![Local draft in English and Chinese](images/native-prompt-codex.png)](images/native-prompt-codex.png) | [![Review on the original screen](images/native-prompt-review.png)](images/native-prompt-review.png) | [![Adding text manually after pasting](images/native-prompt-grid.png)](images/native-prompt-grid.png) |
 
-1. 在本地草稿输入、引用或粘贴。这里的回车只换行。Codex 欢迎页会收起匹配到的字符画，保留目录、提示行和警告。草稿不镜像原输入框。切换标签、回到原屏和重新加载插件都保留这份本地文字。
-2. **Review paste** 只在匹配到测试过的 Codex 空提示时出现。要求备用屏、括号粘贴开启、位于最新画面，光标在第 3 列且该行文本为 `› Ask Codex to do anything`。可复核 8 KiB 内含换行的文本，拒绝尾随换行、控制字符和不可见分隔符。原有通用 Reader 的单行限制保留。
-3. 核对原版程序、输入框和待粘贴的完整内容。顶部预览可以滚动。点 **Paste once** 只发一次括号粘贴，不附加回车，不自动提交。画面发生变化将取消复核，F6 重回 Reader 检查。测试中有一次启动动画使复核失效。后台在接受交接时重新核对屏幕版本、前台进程组和可执行文件名。[进程替换测试](../tests/test_daemon.py)在 Python 无重绘地 exec 成 cat、PID 保持不变时拒绝了旧目标。
-4. 输入框有文字、不同语言或版本、未识别的提示和普通 Shell 启动的 Claude Code 本地草稿只提供 **Copy draft**。由用户按 F6 回原屏决定是否粘贴。Claude 主题选择等明确只读界面不显示草稿。审批、取消和发送均由原程序处理。
+1. Type, quote, or paste into the local draft. Enter adds a line break. On the Codex welcome screen, Reader collapses recognized ASCII art and keeps the directory, prompt line, and warnings visible. The draft is independent of the original input box. Switching tabs, returning to the original screen, and reloading plugins all preserve the local text.
+2. **Review paste** appears only when GladTerm recognizes the tested empty Codex prompt. The alternate screen and bracketed paste must be active, the view must show the latest screen, and the cursor must be in column 3 on a line that reads `› Ask Codex to do anything`. You can review up to 8 KiB of text, including line breaks. GladTerm rejects trailing newlines, control characters, and invisible separators. The generic Reader still has a single-line limit.
+3. Check the original program, its input box, and the entire text to paste. You can scroll the preview at the top. **Paste once** sends a single bracketed paste without pressing Enter or submitting. A screen change cancels review. Press F6 to return to Reader and check again. In one test, the startup animation invalidated the review. When accepting a paste, the daemon rechecks the screen version, foreground process group, and executable name. In the [process replacement test](../tests/test_daemon.py), Python used `exec` to become `cat` without a redraw or a PID change. The daemon rejected the old target.
+4. Only **Copy draft** is available if the input box contains text, the language or version differs, or the prompt is unfamiliar. This also applies to local drafts for Claude Code started from a regular shell. Press F6 to return to the original screen and decide whether to paste. Explicitly read-only screens such as Claude's theme picker hide the draft. The original program handles approvals, cancellation, and sending.
 
-**边界**　应用名称和可见提示只用于选择界面。终端无法验证未显示的草稿或权限弹框。遮挡、外观相同的文本、同名进程替换和后台接受后、实际读取前的状态变化都可能无法识别。不要在未核对原输入框的情况下粘贴。当前进程组名按 [Linux 前台匹配规则](worker.md#按前台程序选择适配器)获取。通过 SSH 启动的外壳、tmux 或包装器可能只匹配到外层。
+**Limits**
 
-[离线窗口用例](../research/codex-live/draft.py)在隔离环境中用 Bash 启动原版 Codex CLI 0.177.4，验证两行中英文进入原输入框，随后继续追加文字，再尝试第二份草稿时只能复制。没有向模型发出请求。这里没有验证登录后 Claude Code 的对话编辑，也没有实现任意 TUI 的双向草稿同步。
+GladTerm uses the app name and visible prompt only to choose the interface. The terminal cannot verify hidden drafts or permission dialogs. It may miss obscured content, identical-looking text, a replacement process with the same name, or a state change between the daemon accepting a paste and the program reading it. Always check the original input box before pasting. GladTerm uses the [Linux foreground matching rules](worker.md#select-an-adapter-by-foreground-program) to get the current process group name. With an SSH shell, tmux, or a wrapper, it may recognize only the outer process.
 
-## 绑定只读事件文件
+The [offline window test](../research/codex-live/draft.py) launched the original Codex CLI 0.177.4 from Bash in isolation. It verified that two lines of English and Chinese text reached the original input box, that the user could continue typing, and that only copying was available for a second draft. The test made no model requests. It did not cover editing conversations in a signed-in Claude Code session. GladTerm has no general two-way draft synchronization for arbitrary TUIs.
 
-**使用方法**　在 Linux 控制端运行 `./gladterm attach 1 --events /绝对路径/会话.jsonl`，将 1 换成实际会话号。也可以在 `open` 时指定文件。按 F6 查看实时卡片，Copy 复制正文，F5 重读文件，F6 回到同一个 PTY 继续输入。Ctrl+Shift+P 可在 Session events、Rust Lens 和其他插件间切换。想先体验效果可以试[不依赖模型的 Lua 例子](worker.md#用-lua-接自己的事件文件)。
+## Attaching a read-only event file
 
-**先选事件来源**　显式传入 `--events` 时，Reader 只读你指定的文件。它不会扫描本机历史、自动接管正在运行的应用或启动模型。一个文件对应一个来源和会话。编号只能用于发现会话混用，无法证明文件可信或与当前 PTY 对应。即使连接远端后台，文件也由本地窗口读取，不能直接指定远端路径。
+On the Linux controller, run `./gladterm attach 1 --events /absolute/path/session.jsonl`, replacing 1 with the session ID. You can also specify the file with `open`. Press F6 to see live cards, use **Copy** to copy the text, press F5 to reread the file, and press F6 again to resume typing in the same PTY. Ctrl+Shift+P switches between **Session events**, **Rust Lens**, and other plugins. For a quick demo, try the [Lua example that runs without a model](worker.md#read-your-own-event-file-with-lua).
 
-| 来源 | 需要的文件 | 这次验证到哪里 |
+**Choosing an event source**
+
+When you pass `--events` explicitly, Reader reads only the file you specify. It never scans local history, takes over a running application, or starts a model. Use one file per source and session. IDs can reveal mixed sessions, but cannot prove that a file is trustworthy or belongs to the current PTY. Even when connected to a remote daemon, the local window reads the file. A path on the remote host alone will not work.
+
+| Source | File to use | Test coverage |
 |---|---|---|
-| Codex | `gladterm codex` 自动绑定，或手动指定[实验观察端](../research/codex-live/observe.js)启用正文的 JSONL | 原版 TUI 与观察端共用 app-server，本地真实问答、复制、重载、引用和原屏复核 |
-| Claude Code | `gladterm claude` 自动绑定，或手动指定[实验监听端](../research/claude-live/listen.py)的文件 | 原版离线 [SessionStart](images/native-events-claude.png)。对话增量、空末批和权限提示用测试数据验证 |
-| ACP | 每行一条 JSON-RPC `session/update` 通知 | 独立实验客户端完成真实本地问答，GPUI [回放文本通知](images/native-events-acp.png)。没有接管已有 CLI |
-| 自定义 | `gladterm run NAME` 自动绑定，或每行一个 JSON 对象并传 `--events FILE --plugin FILE` | [Lua 任务卡](../plugins/tasks.lua) 实时更新，切换标签无串读。Rust 进程接口见 [Request::Events](../native-ui/plugin-api/src/lib.rs) |
+| Codex | `gladterm codex` attaches the file automatically. For manual attachment, use JSONL from the [experimental observer](../research/codex-live/observe.js) with message text enabled. | The original TUI and observer shared an app-server. Tests covered a real exchange with a local model, copying, reloading, quoting, and review on the original screen. |
+| Claude Code | `gladterm claude` attaches the file automatically. You can also specify the [experimental listener's file](../research/claude-live/listen.py). | The original CLI produced an offline [SessionStart](images/native-events-claude.png). Test data covered incremental replies, an empty final batch, and permission prompts. |
+| ACP | One JSON-RPC `session/update` notification per line | A separate experimental client completed a real exchange with a local model. GPUI [replayed text notifications](images/native-events-acp.png). The experiment left existing CLI sessions alone. |
+| Custom | `gladterm run NAME` attaches the file automatically. Alternatively, write one JSON object per line and pass `--events FILE --plugin FILE`. | [Lua task cards](../plugins/tasks.lua) updated live. Switching tabs kept event streams separate. For the Rust process interface, see [Request::Events](../native-ui/plugin-api/src/lib.rs). |
 
-| 原版 Codex CLI 0.177.4 | 同一 PTY 的 GPUI Reader |
+| Original Codex CLI 0.177.4 | GPUI Reader for the same PTY |
 |---|---|
-| [![Codex 原屏](images/native-events-codex-grid.png)](images/native-events-codex-grid.png) | [![Codex 回复](images/native-events-codex.png)](images/native-events-codex.png) |
+| [![Original Codex screen](images/native-events-codex-grid.png)](images/native-events-codex-grid.png) | [![Codex reply](images/native-events-codex.png)](images/native-events-codex.png) |
 
-**实测环境**　Ubuntu x86-64，Alacritty 引擎，GPUI，独立 Xvfb 和 Mesa 软件渲染。Codex 和 ACP 用本机 Qwen3 0.6B 做固定的无敏感内容问答。未使用订阅、云推理、个人项目或真实工具授权。原屏的模型元数据及沙箱警告见[隔离条件](../research/codex-live/README.md)。
+**Test environment**
 
-## 工具调用卡片
+Tests ran on Ubuntu x86-64 with the Alacritty engine, GPUI, a separate Xvfb instance, and Mesa software rendering. Codex and ACP used a local Qwen3 0.6B model for a fixed exchange with no sensitive content. Tests used no subscriptions, cloud inference, personal projects, or real tool approvals. See the [isolation setup](../research/codex-live/README.md) for the model metadata and sandbox warnings on the original screen.
 
-在事件视图中按 F6 可随时回原屏。点卡片标题可折叠详情。两张以上任务卡时，顶部显示数量，**Collapse finished** 只收起标为 Finished 的卡片。**Expand finished** 恢复已结束的详情。Failed 和 Check 计入待检查数量。所有统计都只描述收到的记录，历史记录不能证明当前仍有权限请求。
+## Tool call cards
 
-| 来源 | 卡片怎样更新 | 需要注意 |
+Press F6 in the event view to return to the original screen at any time. Click a card title to collapse its details. When there are at least two task cards, the top bar shows counts. **Collapse finished** collapses only cards marked **Finished**. **Expand finished** restores their details. **Failed** and **Check** both count toward the total needing review. Counts reflect only the records received. An old record cannot tell you whether a permission request is still pending.
+
+| Source | How cards update | How to read them |
 |---|---|---|
-| Codex | 同轮内按 `itemId` 更新命令、文件变更、MCP 和搜索。后接入时允许直接看到结束记录。新轮次使用新卡片 | Started 和 Finished 来自项目中观察端转发的开始与结束事件。观察端没有提供命令退出码，Finished 只表示收到结束事件 |
-| Claude Code | 每条钩子独立显示。PreToolUse 显示 Pending，PostToolUse 显示 Finished，PostToolUseFailure 显示 Failed | 本项目的钩子只保留工具名称和阶段，因此同名记录不会配对。PermissionRequest 和 PermissionDenied 都标为 Check，详情保留原始阶段 |
-| ACP | 按 `toolCallId` 更新标题和状态，增量没带标题时保留先前的标题 | 只展示标题和阶段，未知状态显示 Unknown 并在详情保留原值 |
+| Codex | Within a turn, `itemId` identifies updates to commands, file changes, MCP calls, and searches. If you attach late, you may see a completion record first. Each new turn gets new cards. | **Started** and **Finished** reflect start and end events forwarded by the project's observer. The observer supplies no command exit code. **Finished** means only that an end event arrived. |
+| Claude Code | Each hook event appears separately. `PreToolUse` shows **Pending**, `PostToolUse` shows **Finished**, and `PostToolUseFailure` shows **Failed**. | The hooks keep only the tool name and phase, so records with the same name stay separate. Both `PermissionRequest` and `PermissionDenied` show **Check**, with the original phase in the details. |
+| ACP | `toolCallId` identifies title and status updates. Updates without a title keep the previous one. | Cards show only the title and phase. An unfamiliar status appears as **Unknown**, with the original value in the details. |
 
-展开后 Copy 复制可见的工具名称和阶段。打开本地草稿可点 Quote 引用当时的详情。卡片没有批准或执行操作，**权限决定留在原终端**。这次变更没有增加上游采集字段。
+On an expanded card, **Copy** copies the visible tool name and phase. Open the local draft and click **Quote** to quote the details as they appear at that moment. Cards have no approval or execution controls. **Make permission decisions in the original terminal.** Adding cards left the fields collected upstream unchanged.
 
-[窗口测试](../native-ui/tests/activities.py)在 Xvfb 中用本地构造的 Codex、ACP 事件和经实际 `gladterm-claude --hook` 程序筛选的样例检查并发顺序、权限提示、只读复制及跨轮次展开。未用登录账号发起云端工具调用。
+The [window test](../native-ui/tests/activities.py) ran under Xvfb with locally constructed Codex and ACP events and samples filtered through the actual `gladterm-claude --hook` executable. It checked the order of concurrent events, permission prompts, copying in read-only mode, and expanding cards across turns. It made no cloud tool calls with a signed-in account.
 
-### 针对一次工具调用追问
+### Asking a follow-up about a tool call
 
-1. 在有工具调用的事件视图中点 **Draft** 或按 **Ctrl+Shift+E**。展开目标卡片，点 **Follow up…**。标为 Check 的卡片和只读窗口没有这个入口。权限请求始终回原屏处理。
-2. 选 **Explain**、**Check risks** 或 **Next steps**，上方会显示完整问题。要只引用标题，关闭 **Quote details**。还可以在下面填写多行备注。[启动适配器可以预设自己的问题](worker.md#自定义追问)。
-3. 点 **Add to draft**，GladTerm 会在已有草稿末尾依次追加引用、问题和备注。事件插件收不到这些文字。点 **Cancel** 或按 Esc 放弃本次填写。收起 Draft、离开 Reader、切换标签或重载也会丢弃未添加的字段。
-4. 检查引用再决定是否分享。引用使用卡片原文，可能包含排版时隐藏的 Markdown 标记。内置工具卡只有名称和阶段，不包含原始调用参数或返回值。Claude Code 和 ACP 可复制草稿。Codex 满足[复核条件](#边读事件边写回复)时还可在原屏确认粘贴。
+1. In an event view with tool calls, click **Draft** or press **Ctrl+Shift+E**. Expand the card and click **Follow up…**. This option is unavailable on cards marked **Check** and in read-only windows. Always handle permission requests on the original screen.
+2. Choose **Explain**, **Check risks**, or **Next steps**. The full question appears above. Turn off **Quote details** to quote only the title. You can also enter multiline notes below. [Launch adapters can define their own questions](worker.md#custom-follow-up-questions).
+3. Click **Add to draft**. GladTerm appends the quote, question, and notes to your existing draft in that order. Event plugins never receive this text. Click **Cancel** or press Esc to discard the form. Collapsing **Draft**, leaving Reader, switching tabs, or reloading also discards fields you have yet to add.
+4. Check the quote before deciding whether to share it. Quotes use the card's source text and may include Markdown syntax hidden in the rendered view. Built-in tool cards contain only the name and phase. They omit raw arguments and return values. With Claude Code and ACP, you can copy the draft. With Codex, you can also confirm a paste on the original screen when the [review conditions](#drafting-a-reply-while-reading-events) are met.
 
-填写时可以继续接收进度。卡片消失、标题、状态或正文变化时，旧表单会留在原处供复制备注，不能再追加到草稿。Codex 进入下一轮后即使出现相同名称和状态的工具，也需要重新打开。
+Progress updates continue while you fill out the form. If the card disappears or its title, status, or body changes, the old form stays open so you can copy your notes, but you can no longer add it to the draft. After Codex starts a new turn, reopen the form even if a tool appears with the same name and status.
 
-[离线窗口用例](../research/codex-live/draft.py)使用本地构造的工具记录和原版 Codex CLI。经过两次明确操作，带中文备注的追问进入原输入框，仍能继续编辑。没有发送问题或触发真实工具调用。
+The [offline window test](../research/codex-live/draft.py) used locally constructed tool records and the original Codex CLI. After two explicit user actions, a follow-up with Chinese notes appeared in the original input box and remained editable. The test sent no question and triggered no real tool call.
 
-## 边读事件边写回复
+## Drafting a reply while reading events
 
-下文适用于手动绑定事件文件的 Reader。用启动命令打开的 Chat 见上面的[Claude Code](#一键启动-claude-code) 和 [Codex](#一键启动-codex)。
+These instructions apply to Reader with a manually attached event file. For Chat sessions started through the launcher, see [Claude Code](#launching-claude-code-in-one-step) and [Codex](#launching-codex-in-one-step) above.
 
-1. 按 F6 进入事件视图，点 **Draft** 或按 **Ctrl+Shift+E**。输入框默认在下方，窗口宽度达到 1040 时移到右侧。`--observe` 和 `--watch` 不提供编辑入口。
-2. 点卡片的 **Quote** 或拖选正文后点 **Quote selection**。引用保留点击时的文字。卡片后续更新不会改写引用或移动草稿光标。草稿里的回车只换行。再次切换 Draft 可以收起，F5 重载和切换标签也保留草稿。
-3. **Copy draft** 将文字复制到本地剪贴板。Claude Code、ACP 和手动绑定的自定义事件插件均使用这条路径。事件插件只收到事件记录。用 `gladterm run NAME` 启动的适配器可以声明[本地输入模板和单行复核条件](worker.md#输入模板和原屏复核)。普通屏幕插件另有[用户主动触发的草稿操作](worker.md#添加草稿操作)。
-4. 内置 Codex 适配器收到成功结束的轮次，且没有待处理的审批时，仍须前台是 `codex` 并满足[原屏空提示条件](#在原版应用里交接草稿)，才会出现 **Review paste**。新活动会撤下复核入口。程序在 Reader 打开后才启动时，按 F5 重新识别。只有引用时，末尾的换行需要先删除或接着写追问。
-5. 复核会离开事件视图，停止跟随文件。**请核对原屏和粘贴预览**。点 **Paste once** 时，GladTerm 会检查生成这张卡片的本地日志。文件已追加、被替换或无法读取时取消粘贴，保留草稿。按 F6 读取最新事件，在原屏处理审批后再复核。正常粘贴后，仍由你决定是否提交。
+1. Press F6 to enter the event view, then click **Draft** or press **Ctrl+Shift+E**. The input box starts at the bottom and moves to the right when the pane reaches 1040 pixels wide. Editing is unavailable with `--observe` and `--watch`.
+2. Click **Quote** on a card, or drag to select text and click **Quote selection**. The quote preserves the text as it was when you clicked. Later card updates leave the quote and draft cursor untouched. Enter adds a line break. Toggle **Draft** again to collapse it. Reloading with F5 and switching tabs both preserve the draft.
+3. **Copy draft** copies the text to your local clipboard. Claude Code, ACP, and manually attached custom event plugins all use this method. Event plugins receive only event records. Adapters started with `gladterm run NAME` can declare [local input templates and conditions for single-line review](worker.md#input-templates-and-review-on-the-original-screen). Regular screen plugins have separate [draft actions that you trigger yourself](worker.md#add-draft-actions).
+4. **Review paste** appears only after the built-in Codex adapter receives a successful turn completion, with no pending approvals, `codex` in the foreground, and an [empty prompt on the original screen](#handing-a-draft-to-the-original-app). New activity hides the review option. If the program started after you opened Reader, press F5 to detect it again. If your draft contains only a quote, delete the trailing newline or add a follow-up question.
+5. Starting review leaves the event view and stops following the file. **Check the original screen and the paste preview.** When you click **Paste once**, GladTerm checks the local log that produced the card. If the file has grown, been replaced, or become unreadable, GladTerm cancels the paste and keeps the draft. Press F6 to read the latest events, handle approvals on the original screen, then review again. After a successful paste, you still decide whether to submit.
 
-**为什么画面没变也会取消粘贴**　审批事件可能先于原程序重绘到达。[离线窗口用例](../research/codex-live/draft.py)让原版 Codex 保持空提示，在打开复核之后向测试日志追加一条审批样例。旧版本点击确认会把草稿填入原输入框。现在同一操作会拒绝粘贴，回到 Reader 仍能复制本地草稿。没有向模型发出请求或处理真实审批。
+**Why GladTerm might cancel a paste when the screen looks unchanged**
 
-检查只比对最后一次读到完整记录时的文件身份、长度和变更时间。文件可能是历史记录，也可能配错会话。事件尚未写入、确认后才到达或文件系统元数据延迟更新时，终端无法保证发现变化。请只使用可信的本机事件文件。
+An approval event can arrive before the original program redraws. The [offline window test](../research/codex-live/draft.py) kept the original Codex prompt empty and appended a sample approval to the test log after review opened. In earlier versions, confirming would fill the original input box with the draft. GladTerm now refuses the paste, and you can still copy the local draft when you return to Reader. The test made no model requests and handled no real approvals.
 
-| 引用并编辑 | 复核原屏 | 粘贴后继续输入 |
+The check compares only the file's identity, length, and change time against the values seen when Reader last read a complete record. The file may contain old records or belong to the wrong session. The terminal can miss a change if an event is still unwritten, if it arrives after confirmation, or if the file system delays metadata updates. Use only trusted local event files.
+
+| Quote and edit | Review on the original screen | Keep typing after pasting |
 |---|---|---|
-| [![在同一窗口引用回复](images/native-events-draft.png)](images/native-events-draft.png) | [![对照原程序核实草稿](images/native-events-review.png)](images/native-events-review.png) | [![追加文字但未提交](images/native-events-unsent.png)](images/native-events-unsent.png) |
+| [![Quoting a reply in the same window](images/native-events-draft.png)](images/native-events-draft.png) | [![Checking the draft against the original program](images/native-events-review.png)](images/native-events-review.png) | [![More text added without submitting](images/native-events-unsent.png)](images/native-events-unsent.png) |
 
-## 原版 Codex
+## The original Codex CLI
 
-日常使用见[一键启动 Codex](#一键启动-codex)。下面保留独立 Node 观察端的手动实验，用于比较显式绑定和自动绑定。
+For everyday use, see [Launching Codex in one step](#launching-codex-in-one-step). This manual experiment uses a standalone Node observer to compare explicit and automatic attachment.
 
-先构建 [GPUI 和后台](../native-ui/README.md)，在另一个终端启动 [research/inference/serve.sh](../research/inference/README.md)。按[隔离运行说明](../research/codex-live/README.md)准备 Node、Codex、socat 和 bubblewrap。下例使用新建的独立后台，服务端和查看器在同一台 Linux 机器。运行期间会把助手回复明文写入私有临时文件，限无敏感内容的短样例。
+First [build GPUI and the daemon](../native-ui/README.md), then start [research/inference/serve.sh](../research/inference/README.md) in another terminal. Follow the [isolation instructions](../research/codex-live/README.md) to prepare Node, Codex, socat, and bubblewrap. This example starts a separate daemon and runs the server and viewer on the same Linux machine. During the run, it writes assistant replies in plaintext to a private temporary file. Use only short examples without sensitive content.
 
 ```bash
 (
   set -e
-  port=38111  # 改为本地模型启动日志的实际端口
+  port=38111  # Use the actual port from the local model's startup log
   d=$(mktemp -d)
   /usr/bin/python3 -I -B research/codex-live/run.py \
     --codex "$(command -v codex)" --node "$(command -v node)" \
@@ -221,21 +251,23 @@ GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh native-ui/tests/cl
 )
 ```
 
-在原屏输入 `Name three colors in one short sentence. /no_think`，确认输入后按回车。工作时 F6 看事件，回复完成后试用 Draft 和 Quote。关窗会结束上面整个隔离示例并删除临时文件，另行停止本地推理服务。普通 GladTerm 后台中的会话在关窗后仍会保留。
+On the original screen, type `Name three colors in one short sentence. /no_think`, check the text, and press Enter. Press F6 to see events while Codex works. Once the reply is complete, try **Draft** and **Quote**. Closing the window ends the entire isolated example and removes the temporary files. Stop the local inference service separately. Sessions on a regular GladTerm daemon survive window closure.
 
-[窗口用例](../research/codex-live/gui.py)使用独立 Xvfb、HOME 和后台。它逐项比较消息、卡片复制、重载后的正文与原始 TUI，最后核对追问粘贴后仍可继续编辑。收到审批请求后隐藏复核入口、原输入框非空时只允许复制的场景由[离线窗口用例](../research/codex-live/draft.py)使用原版 Codex 和构造事件验证。没有在真实审批期间尝试粘贴。
+The [window test](../research/codex-live/gui.py) uses a separate Xvfb instance, HOME, and daemon. It compares messages, text copied from cards, and text after reloading against the original TUI, then checks that a pasted follow-up remains editable. The [offline window test](../research/codex-live/draft.py) uses the original Codex CLI and synthetic events to check that an approval request hides the review option and that a nonempty original input box allows copying only. Neither test attempted to paste during a real approval.
 
-独立 tmux 探针在第二轮第 8 批后按 Esc，约 251 ms 后原屏和事件都显示中断。该时间不衡量 GUI 每批的呈现延迟，也未保证每一批都绘制。
+A separate tmux probe pressed Esc after batch 8 of the second turn. Both the original screen and the event stream showed an interruption about 251 ms later. The probe measured only the time to interruption. It could not establish the GUI's rendering latency per batch or whether the GUI drew every batch.
 
-## Claude Code 接入
+## Claude Code integration
 
-日常使用见[一键启动 Claude Code](#一键启动-claude-code)。本节保留早期 Mod 和独立监听程序的对照实验。请勿在同一次启动中重复安装观察钩子。
+For everyday use, see [Launching Claude Code in one step](#launching-claude-code-in-one-step). This section compares earlier experiments with a Mod and a standalone listener. Install observation hooks only once per launch.
 
-- [真实主题页](client.md)用网格投影。无需账号、额外插件或模型。它只能识别实测语言和版本的这个界面。本次禁网首次启动会在主题页前因连接检查退出，临时 HOME 允许正常联网后单独跑通主题选择。启动钩子用例仍可完全离线。
-- [Mod 和设置钩子](../research/claude-live/README.md)各自连通了隔离启动中的原版进程。Mod 通过官方 prompt 接口得到空文本和零光标，随后插入返回 `no_composer`。读取成功不能证明能够编辑。Mod 只实现读和显式插入，不开放发送。查看器不自动重试插入。
-- [内置适配器](../native-ui/src/agent.rs)通过设置钩子读 [MessageDisplay](https://code.claude.com/docs/en/hooks#messagedisplay) 等事件。逐条验证同一消息的批次序号，允许最后一批为空。应用可能每批交付多行，非交互调用可能只有最终整条。同名工具事件没有可靠配对信息，原样列出名称和阶段。真实钩子命令、socket、插件的中文、空末批和错误路径用**本地构造事件**测过。尚未在登录的原版窗口验证对话、读写同一草稿、消息顺序、取消或权限流程。
+- The [actual theme picker](client.md) uses a projection of the terminal grid. It needs no account, extra plugin, or model. Detection covers only this screen in the tested language and version. During the test, a first launch with networking disabled exited at a connection check before showing the theme picker. A separate run with a temporary HOME and normal network access completed theme selection. The startup hook test can still run entirely offline.
+- The [Mod and settings hooks](../research/claude-live/README.md) each connected to the original process in an isolated launch. The official prompt interface returned empty text and a cursor position of zero to the Mod. The subsequent insertion returned `no_composer`. A successful read alone cannot establish that editing works. The Mod supports only reading and explicit insertion. It exposes no send action, and the viewer never retries insertion automatically.
+- The [built-in adapter](../native-ui/src/agent.rs) reads events such as [MessageDisplay](https://code.claude.com/docs/en/hooks#messagedisplay) via settings hooks. It checks each batch sequence number within a message and accepts an empty final batch. The app can deliver multiple lines per batch. A noninteractive invocation may deliver only the complete final message. Since events for tools with the same name lack reliable pairing information, the adapter lists each name and phase as received. Tests used **locally constructed events** with the actual hook command, socket, and plugin to cover Chinese text, an empty final batch, and errors. Conversations, reading and writing the same draft, message ordering, cancellation, and permissions still need testing in a signed-in window of the original app.
 
-以下为**用户选择使用账号时的手动复现**。先审阅脚本。在仓库目录执行下列命令，使用独立的空项目目录和专用后台。此处在 `open` 时显式指定空目录，避免使用调用者的仓库。专用后台设置 `GLADTERM_NO_STARTUP=1`，避免全局启动脚本切换目录。只读转发不接收草稿和输入命令。工具名、回复及可能被回复复述的信息会短暂存放于本地 tmpfs，可能进入交换区。
+**Running the experiment manually with your account**
+
+If you choose to use an account, review the scripts first. Run the following commands in the repository with a separate empty project directory and a dedicated daemon. Passing the empty directory explicitly to `open` keeps the session out of the caller's repository. The dedicated daemon sets `GLADTERM_NO_STARTUP=1` to prevent global startup scripts from switching directories. The read-only relay accepts neither drafts nor input commands. Tool names, replies, and any information repeated in replies reside briefly on local tmpfs and may reach swap.
 
 ```bash
 d=$(mktemp -d /dev/shm/gladterm.XXXXXXXX)
@@ -252,40 +284,44 @@ test -S "$d/viewer.sock" && sid=$(./gladterm --socket "$d/control" open --cd "${
 ./gladterm --socket "$d/control" attach "${sid:?}" --events "$d/events"
 ```
 
-由操作者处理原始的信任、登录及权限界面。可自行输入一条无隐私的多行回答请求，在原屏与 F6 页面核对内容，在生成中切回按 Esc。若辅助进程或设置被禁用，回到原屏，不尝试替用户授权。结束专用测试后，退出 CLI 和窗口，执行 `./gladterm --socket "$d/control" close "$sid"`、`kill "$listener" "$server"`、`wait "$server"`、`rm -r "${d:?}"`。检查空项目目录中的文件，确认不需要时再自行清理。离线自动测试用 `/usr/bin/python3 -I -B research/claude-live/probe.py` 和 `/usr/bin/python3 -m unittest discover -s research/claude-live`，不需上述手工启动。
+Handle the original trust, sign-in, and permission prompts yourself. Try a prompt without private information that asks for a multiline reply. Compare the original screen with the F6 view. Switch back during generation and press Esc. If the helper process or settings are disabled, return to the original screen. GladTerm makes no attempt to grant permissions for you.
 
-## 双向 ACP
+After the test, exit the CLI, close the window, and run `./gladterm --socket "$d/control" close "$sid"`, `kill "$listener" "$server"`, `wait "$server"`, and `rm -r "${d:?}"`. Inspect the files in the temporary project directory and remove them only once you know you no longer need them. For automated offline tests, run `/usr/bin/python3 -I -B research/claude-live/probe.py` and `/usr/bin/python3 -m unittest discover -s research/claude-live`. These tests run without the manual setup above.
 
-Linux 上用本地 GPUI 客户端打开一个新的 [ACP v1](https://agentclientprotocol.com/protocol/v1/overview) 会话。运行前先按所选 Agent 的要求完成登录，确认它能访问的目录和工具权限。启动器不会下载软件或取用凭据。快速试用可以在项目目录运行 `gladterm run opencode --acp`。
+## Two-way ACP
 
-| 想使用的程序 | GladTerm 命令 | 需要的可执行文件 |
+On Linux, use the local GPUI client to open a new [ACP v1](https://agentclientprotocol.com/protocol/v1/overview) session. Before launching, sign in as required by your chosen agent and check which directories and tools it can access. The launcher never downloads software or retrieves credentials. For a quick trial, run `gladterm run opencode --acp` in your project directory.
+
+| Program | GladTerm command | Required executable |
 |---|---|---|
 | OpenCode | `gladterm run opencode --acp` | [opencode acp](https://opencode.ai/docs/cli/acp/) |
-| Claude Agent | `gladterm run claude --acp` | [claude-agent-acp](https://github.com/agentclientprotocol/claude-agent-acp)，通过 Claude Agent SDK |
-| Codex | `gladterm run codex --acp` | [codex-acp](https://github.com/agentclientprotocol/codex-acp)，通过 Codex App Server |
-| 自选的可信 ACP 服务 | `gladterm run my-agent --acp -- --stdio` | 在 PATH 上的 my-agent，最后的参数按该程序说明填写 |
+| Claude Agent | `gladterm run claude --acp` | [claude-agent-acp](https://github.com/agentclientprotocol/claude-agent-acp) via the Claude Agent SDK |
+| Codex | `gladterm run codex --acp` | [codex-acp](https://github.com/agentclientprotocol/codex-acp) via Codex App Server |
+| A trusted ACP server of your choice | `gladterm run my-agent --acp -- --stdio` | `my-agent` on PATH. Set the trailing arguments according to the program's instructions. |
 
-启动器从调用者 PATH 的绝对目录中查找程序。子进程沿用后台环境，包括 Node 等解释器的查找路径。两种桥接器按需安装，例如用 npm 安装 `@agentclientprotocol/claude-agent-acp` 或 `@agentclientprotocol/codex-acp`。登录方式、可用模型、订阅及费用由所选程序决定，不能由原版 TUI 已登录推断。需要原版终端时用 `gladterm run claude --native`、`gladterm run codex --native` 或 [OpenCode Lua 方案](../plugins/opencode/README.md)。
+The launcher searches absolute directories on the caller's PATH for the program. Child processes inherit the daemon's environment, including the search path for interpreters such as Node. Install the bridges as needed, for example with npm using `@agentclientprotocol/claude-agent-acp` or `@agentclientprotocol/codex-acp`. Your chosen program determines sign-in, available models, subscriptions, and costs. A signed-in TUI alone cannot tell you which settings apply. For the original terminal interface, use `gladterm run claude --native`, `gladterm run codex --native`, or the [OpenCode Lua adapter](../plugins/opencode/README.md).
 
-### 输入、停止和审批
+### Sending, stopping, and approving
 
-- **Enter** 发送，**Shift+Enter** 换行。支持单条 64 KiB 以内的文本。回复按增量显示，工具卡按 ID 更新。**Stop** 请求中断，等待 Agent 结束该轮后才能再次发送。
-- 收到[权限请求](https://agentclientprotocol.com/protocol/v1/tool-calls)后，先[查看命令、目录和完整请求](images/native-acp-permission.png)，再选择 **Reject** 或 **Allow once**。没有清晰的操作说明或没有唯一的单次授权选项时不能批准。拒绝优先选择单次拒绝，否则取消请求。停止时取消所有待处理审批。Agent 自己已有授权的动作可能不会询问 GladTerm。
-- 点 [**Adapter**](images/native-chat-adapter.png) 查看事件来源、前台程序、发送方式、Hook 和当前暂停原因。Copy details 不包含草稿或聊天正文。**F6** 查看只读诊断，再按一次返回 Chat。ACP 服务通过标准流通信，没有原版 TUI。若登录失败，回普通终端处理后重开会话。
-- [Chat Hook](worker.md#给内置-chat-添加-lua-hook) 支持提交前处理和显示前处理，`event.harness` 是启动命令里的 NAME。改写输入后必须再次提交。**F5** 重建 Chat 视图及 Hook，不会启动第二个 Agent 或重新发送消息。
-- 用 `--cd DIR` 指定工作目录，`--detach` 在后台开启。关闭窗口后可用 `gladterm attach ID` 接回同一正在运行的会话。已解决的审批不会重现为可操作请求。结束会话用 `gladterm close ID`。该入口不支持 `--socket` 转发。
+- Press **Enter** to send and **Shift+Enter** for a line break. Each text message can contain up to 64 KiB. Replies stream in as they arrive, and tool cards update by ID. **Stop** requests an interruption. Wait for the agent to end the turn before sending again.
+- When a [permission request](https://agentclientprotocol.com/protocol/v1/tool-calls) arrives, [review the command, directory, and full request](images/native-acp-permission.png) before choosing **Reject** or **Allow once**. Approval requires a clear description of the action and exactly one option for a one-time grant. **Reject** uses a one-time rejection if available and otherwise cancels the request. Stopping cancels all pending approvals. An agent may act without asking GladTerm if it already has permission.
+- Click [**Adapter**](images/native-chat-adapter.png) to see the event source, foreground program, sending method, hooks, and reason for any current pause. **Copy details** omits drafts and chat text. Press **F6** for read-only diagnostics and again to return to Chat. ACP servers communicate over standard streams and have no original TUI. If sign-in fails, resolve it in a regular terminal and reopen the session.
+- [Chat hooks](worker.md#add-lua-hooks-to-built-in-chat) can process messages before submission and before display. `event.harness` is the NAME from the launch command. If a hook rewrites your input, submit it again to confirm. **F5** rebuilds the Chat view and hooks without starting a second agent or resending messages.
+- Use `--cd DIR` to set the working directory and `--detach` to start in the background. After closing the window, use `gladterm attach ID` to reattach to the same running session. Resolved approvals never reappear as actionable requests. End the session with `gladterm close ID`. This launch method does not support `--socket` forwarding.
 
-### 生命周期与数据
+### Lifecycle and data
 
-同一个本机服务管理每个 [ACP 助手进程](../src/bin/gladterm-acp/main.rs) 和它的诊断终端。每个助手只启动一个 Agent，创建一个新会话，同时最多处理一轮对话。它在私有会话目录里提供控制 socket。界面核对对端进程，助手核对轮次和当前审批编号。审批内容按需从运行中的助手获取，回放日志无法发出授权。此设计信任同一系统用户的本地程序，不能隔离恶意同用户进程。仅启动可信程序。
+The same local daemon manages each [ACP helper process](../src/bin/gladterm-acp/main.rs) and its diagnostic terminal. Each helper starts one agent, creates one new session, and handles at most one turn at a time. It provides a control socket in the private session directory. The UI verifies the peer process. The helper checks the turn and the current approval ID. The UI fetches approval details on demand from the running helper. Replaying a log cannot grant permission. This design trusts local programs running as the same system user and cannot isolate a malicious process running under that account. Start only programs you trust.
 
-事件文件明文保存助手回复、提交标记、工具标识与状态、审批序号及错误。提问原文仅保留在发送标签中，最近 32 条可用于重绘。回复或错误也可能包含敏感内容。关窗后重连会看到提交占位文字。日志达到 1 MiB 时助手会停止，需新开会话，关闭后台会话会回收该目录。Agent 自身的历史与凭据由它管理。单行协议消息最大 8 MiB，待审请求最多 16 个，超过 16 KiB 的审批详情不允许批准。启动超时 45 秒，请求停止后 12 秒未确认会断开，先检查项目状态再继续。
+The event file stores assistant replies, submission markers, tool IDs and statuses, approval sequence numbers, and errors in plaintext. Only the sending tab keeps the original prompts, with the most recent 32 available for redrawing. Replies and errors may also contain sensitive information. If you close the window and reconnect, placeholders appear for submitted prompts. When the log reaches 1 MiB, the helper stops and you need a new session. Closing the session on the daemon removes the directory. The agent manages its own history and credentials.
 
-目前支持 v1 标准流、纯文本对话、工具状态和一次性审批。没有实现交互式 ACP 登录、加载 Agent 端历史、图片、模型切换或客户端文件与终端 RPC。仅提供诊断的 PTY 不会用于发送。缺少登录或本机依赖时可用原版入口处理。
+Each single-line protocol message can be up to 8 MiB. Up to 16 approval requests can be pending at once. GladTerm disables approval when request details exceed 16 KiB. Startup times out after 45 seconds. If the agent fails to acknowledge a stop request within 12 seconds, the connection closes. Check the state of your project before continuing.
 
-### 复现实测
+GladTerm currently supports ACP v1 over standard streams, plain-text conversations, tool status, and one-time approvals. Interactive ACP sign-in, loading agent-side history, images, model switching, and client file and terminal RPCs are unavailable. The PTY is for diagnostics only and never sends messages. If you need to sign in or resolve a missing local dependency, use the original program.
 
-在隔离 HOME、Xvfb、Mesa 软件渲染环境中，用原版 OpenCode 2.0.32、Claude Agent ACP 0.117.1 及 Codex ACP 2.15.0 验证。模型应答来自本机 HTTP 测试服务。测试未验证云端模型、订阅或真实账号。先[构建](../native-ui/README.md#构建和运行)，将相应程序和桥放入 PATH，再从仓库根执行。
+### Reproducing the tests
+
+Tests ran with an isolated HOME, Xvfb, and Mesa software rendering, using the original OpenCode 2.0.32, Claude Agent ACP 0.117.1, and Codex ACP 2.15.0. A local HTTP test server supplied model responses. Cloud models, subscriptions, and real accounts were outside the scope of these tests. [Build GladTerm](../native-ui/README.md#build-and-run), put the relevant programs and bridges on PATH, then run these commands from the repository root.
 
 ```bash
 native-ui/tests/run.sh tests/opencode_acp.py
@@ -295,24 +331,24 @@ native-ui/tests/run.sh tests/acp_bridges.py codex
 python3 -m unittest tests.test_acp
 ```
 
-[OpenCode 测试](../tests/opencode_acp.py)检查真实多行输入、流式复制、取消、拒绝及单次允许写入临时文件，并在审批中断开窗口后接回、加载 Hook 和重绘。[桥接测试](../tests/acp_bridges.py)检查实际提交和复制结果。[异常协议测试](../tests/test_acp.py)使用刻意构造的通信对端检查错会话、撤销、旧按钮、序号重用和版本不兼容。
+The [OpenCode tests](../tests/opencode_acp.py) cover real multiline input, copying during streaming, cancellation, rejection, and one-time permission to write a temporary file. They also cover closing and reattaching the window during an approval, loading hooks, and redrawing. The [bridge tests](../tests/acp_bridges.py) check actual submission and clipboard results. The [protocol error tests](../tests/test_acp.py) use a purpose-built peer to exercise wrong sessions, revocation, stale buttons, reused sequence numbers, and incompatible versions.
 
-## ACP 与原版程序的边界
+## ACP and the original program
 
-[ACP 提示轮次](https://agentclientprotocol.com/protocol/v1/prompt-turn)的输入需要明确的会话。只想看现有会话时，把已有客户端筛选的通知交给 Reader。可以按如下格式追加记录，全文存储有隐私成本，不要把请求、凭据或整份通信日志交给插件。
+Input for an [ACP prompt turn](https://agentclientprotocol.com/protocol/v1/prompt-turn) requires an explicit session. To view an existing session, give Reader the notifications filtered by the existing client. Append records in the format below. Storing full text has privacy implications. Keep requests, credentials, and full communication logs out of plugins.
 
 ```json
 {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"example","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Hello"}}}}
 ```
 
-[内置实现](../native-ui/src/agent.rs)只展示文本和[工具标题、状态](https://agentclientprotocol.com/protocol/v1/tool-calls)，不展示思考内容、用户输入、工具参数或结果。工具按 toolCallId 更新。相邻文本按 [messageId](https://agentclientprotocol.com/protocol/v1/schema) 分隔，没有编号时保留连续片段。遇到用户消息或另一个工具块会自然分段。输入文件中缺少消息边界时，无法保证还原独立回复。
+The [built-in implementation](../native-ui/src/agent.rs) displays only text and [tool titles and statuses](https://agentclientprotocol.com/protocol/v1/tool-calls). It omits reasoning, user input, tool arguments, and results. Tool updates use `toolCallId`. Reader separates adjacent text by [messageId](https://agentclientprotocol.com/protocol/v1/schema) and keeps consecutive chunks together when IDs are absent. A user message or another tool block starts a new segment. If the input file lacks message boundaries, Reader may be unable to reconstruct individual replies.
 
-[单次问答实验](../research/codex-live/README.md#单独验证-acp)用 codex-acp 0.16.0 新建独立会话。第一条文本是适配器警告，后面 14 条是回答，两者都没有消息编号或分隔换行。窗口以 Agent stream 原样呈现，不能根据文字猜测哪一段属于模型。手动指定通知文件时只能阅读。要提交、取消或审批，请使用[双向 ACP](#双向-acp)。
+A [single-turn experiment](../research/codex-live/README.md#test-acp-separately) started a separate session with codex-acp 0.16.0. The first text chunk was an adapter warning. The next 14 chunks formed the reply. None had message IDs or separating newlines. The window shows the original sequence as **Agent stream** without guessing from the text which part came from the model. A manually specified notification file supports reading only. To submit, cancel, or approve, use [two-way ACP](#two-way-acp).
 
-## 约束和反例
+## Constraints and counterexamples
 
-1. **只读由宿主落实**。GPUI 的 `--observe` 仅改变 Reader。即使插件请求编辑，普通屏和备用屏都没有草稿发送路径，原始视图仍能写。用真实 Bash 和 Vim 验证。手动选择的通用插件遇到备用屏或鼠标接管仍会暂停。通过自动匹配启用的适配器可以提供独立草稿。只读视图不能限制受信 Python 脚本的系统权限。
-2. **不要用画面触发授权**。本地模型真的输出过类似权限申请的 XML，协议只有 agentMessage，原生 TUI 没有审批。工作中的辅助线程也报告过 idle。状态要看线程和轮次，模型文本只当普通文本。即使收到授权事件，也只提示去原屏确认。不能从缺少事件推断失败后重发。
-3. **两条通路有时差**。Codex 实验从启动时共享独立 app-server，仅支持一个线程。订阅可能晚于第一条消息。按 turnId 和 itemId 组装当前轮次，完整项替换增量，手动绑定的 Reader 只保留当前轮，Chat 保留最近几轮。交错项仅做了单元测试。真实并发任务、重连后审批和切换线程仍需验证。连接由受审阅的桥持有，不能交给普通 UI 插件。
-4. **回放无副作用**。[事件读取](../native-ui/src/feed.rs)在打开 Reader 时先监听再读取，按换行交付完整记录，独立于 PTY 重绘。F5、重新进入和切回标签都会启动新实例、重读历史。关闭视图会释放监听和插件，上游采集仍在运行。内置显示不触发命令。文件限 1 MiB，文档限 200 段、65,536 码点、64 个行内复制按钮，适合短会话。只支持追加，可观测的截短、替换或解析失败会暂停输入，原地覆盖后快速增长可能无法检测。长对话需要上游快照与轮换机制。先前 [Python](../plugins/turns.py) [实验](../plugins/claude.py)依赖屏幕刷新，保留作对照。
-5. **何时扩展编辑权限**。在目标版本的协作 API 上测到编辑中拒绝、光标移动、粘贴多行、弹框、断开和中断的真实行为后，再考虑开放一次性草稿插入。文件和图片附件只走目标应用明确支持的接口。如果只暴露一个可见字符串，没有原子替换条件，就保留两份独立草稿和用户可见的交接点。
+1. **The host enforces read-only mode.** In GPUI, `--observe` affects only Reader. Even when a plugin requests editing, Reader provides no way to send a draft on either the normal or alternate screen. The original view still accepts input. Tests covered this with real Bash and Vim sessions. A manually selected generic plugin still pauses on the alternate screen or when the application takes over the mouse. An automatically matched adapter can offer a separate draft. A read-only view cannot restrict the system privileges of a trusted Python script.
+2. **Never grant permission based on screen text.** A local model once produced XML resembling a permission request. The protocol contained only `agentMessage`, and the original TUI showed no approval prompt. An active helper thread also reported `idle`. Determine status from the thread and turn, and treat model output as ordinary text. Even when an approval event arrives, the event viewer only directs you to the original screen to confirm. A missing event cannot establish failure or justify resending.
+3. **Screen updates and events can arrive at different times.** In the Codex experiment, the TUI and observer share a separate app-server from startup and support just one thread. Subscription may occur after the first message. GladTerm assembles the current turn by `turnId` and `itemId`, replacing incremental updates with complete items. Reader with a manually attached file keeps only the current turn. Chat keeps the most recent turns. Only unit tests covered interleaved items. Real concurrent tasks, approvals after reconnection, and thread switching still need testing. The reviewed bridge must keep control of the connection. Never hand it to a regular UI plugin.
+4. **Replay has no side effects.** When Reader opens, the [event reader](../native-ui/src/feed.rs) starts watching the file before reading it and delivers complete newline-terminated records independently of PTY redraws. Pressing F5, reopening Reader, or switching back to the tab starts a new instance and rereads the history. Closing the view releases the watcher and plugin while upstream collection continues. The built-in display never triggers commands. Files are limited to 1 MiB. Each document can contain up to 200 blocks, 65,536 code points, and 64 inline copy buttons. These limits suit short sessions. Only appends are supported. Detected truncation, replacement, or a parse failure pauses input. An in-place overwrite followed by rapid growth may go undetected. Long conversations need upstream snapshots and rotation. Earlier Python experiments with [Codex](../plugins/turns.py) and [Claude Code](../plugins/claude.py) relied on screen refreshes and remain available for comparison.
+5. **When to expand editing permissions.** Consider one-time draft insertion only after testing how the target version's collaboration API handles rejection during editing, cursor movement, multiline paste, dialogs, disconnection, and interruption. Use only interfaces the target app explicitly supports for file and image attachments. If the API exposes only a visible string with no way to conditionally replace it atomically, keep separate drafts and let the user review the handoff.

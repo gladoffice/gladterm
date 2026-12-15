@@ -1,0 +1,73 @@
+<resources>
+    <string name="back">‹ Retour</string>
+    <string name="device_key">Clé publique de l’appareil</string>
+    <string name="add_host">Ajouter un hôte</string>
+    <string name="verify_fingerprint">Vérifier l’empreinte de l’hôte</string>
+    <string name="connecting">Connexion en cours</string>
+    <string name="disconnected">Connexion interrompue</string>
+    <string name="sessions">Sessions</string>
+    <string name="refresh">Actualiser</string>
+    <string name="release">Libérer</string>
+    <string name="take_control">Prendre le contrôle</string>
+    <string name="reconnect">Se reconnecter</string>
+    <string name="connection_closed">Connexion fermée. Reconnectez-vous et sélectionnez à nouveau une session.</string>
+    <string name="storage_error">Impossible de lire ou d’enregistrer les données locales. Vérifiez l’espace disponible et la clé de l’appareil.</string>
+
+    <string name="ssh_hosts">Hôtes SSH · %1$d</string>
+    <string name="first_host">Connexion à votre premier hôte</string>
+    <string name="first_authorize">1. Autorisez la clé publique de l’appareil sur l’hôte où s’exécute GladTerm.</string>
+    <string name="first_verify">2. Saisissez l’adresse SSH et vérifiez l’empreinte de l’hôte.</string>
+    <string name="first_open">3. Ouvrez une session et prenez le contrôle si nécessaire.</string>
+    <string name="view_key">Voir la clé publique de l’appareil</string>
+    <string name="ssh_port">SSH · Port %1$d</string>
+    <string name="connect">Se connecter</string>
+    <string name="remove">Retirer</string>
+    <string name="remove_host">Retirer cet hôte ?</string>
+    <string name="remove_details">L’adresse %1$s et son empreinte seront supprimées de ce téléphone. Pour révoquer l’accès, supprimez aussi la ligne d’autorisation de l’appareil sur l’hôte.</string>
+    <string name="confirm_removal">Confirmer le retrait</string>
+    <string name="cancel">Annuler</string>
+
+    <string name="choose_access">Choisissez les droits de ce téléphone sur l’hôte.</string>
+    <string name="read_only">Lecture seule</string>
+    <string name="allow_control">Contrôle autorisé</string>
+    <string name="control_warning">Ce téléphone peut saisir des commandes dans les terminaux qu’il contrôle. N’accordez ce droit qu’à un appareil de confiance.</string>
+    <string name="read_only_details">Vous pouvez voir toutes les sessions et leur écran actuel. La saisie est désactivée.</string>
+    <string name="authorization_steps">Ajoutez la ligne complète ci-dessous au fichier ~/.ssh/authorized_keys du compte utilisé sur l’hôte. Pour modifier les droits, remplacez l’ancienne ligne.</string>
+    <string name="copy_authorization">Copier la ligne d’autorisation</string>
+    <string name="copied">Ligne copiée. Ajoutez-la sur l’hôte avant de vous connecter.</string>
+
+    <string name="host_fingerprint">Empreinte Ed25519 de l’hôte</string>
+    <string name="fingerprint_steps">Exécutez cette commande dans un terminal de confiance sur l’hôte. Confirmez uniquement si les empreintes SHA256 sont identiques.</string>
+    <string name="confirm_connect">Confirmer et se connecter</string>
+    <string name="edit_address">Modifier l’adresse</string>
+    <string name="address_steps">Utilisez l’adresse IP ou le nom de domaine de l’hôte. Ajoutez d’abord la clé publique de l’appareil sur l’hôte.</string>
+    <string name="host_address">Adresse de l’hôte</string>
+    <string name="username">Nom d’utilisateur</string>
+    <string name="port">Port</string>
+    <string name="host_saved">Cet hôte est déjà enregistré. Revenez à la liste des hôtes pour vous connecter.</string>
+    <string name="check_fingerprint">Vérifier l’empreinte</string>
+
+    <plurals name="session_count">
+        <item quantity="one">%1$d session</item>
+        <item quantity="other">%1$d sessions</item>
+    </plurals>
+    <string name="control_allowed">Contrôle autorisé</string>
+    <string name="read_only_access">Accès en lecture seule</string>
+    <string name="no_sessions">Aucune session sur cet hôte. Lancez un terminal GladTerm, puis touchez Actualiser.</string>
+    <string name="ended">Terminée</string>
+    <string name="in_use">Occupée</string>
+    <string name="idle">Libre</string>
+    <string name="in_control">Vous avez le contrôle</string>
+    <plurals name="scrollback">
+        <item quantity="one">%1$d ligne avant la fin</item>
+        <item quantity="other">%1$d lignes avant la fin</item>
+    </plurals>
+    <string name="to_bottom">Aller en bas</string>
+    <string name="last_screen">Session terminée. Le dernier écran reste affiché.</string>
+    <string name="selection_hint">Appuyez longuement pour sélectionner et copier. Faites glisser pour voir le reste de l’écran.</string>
+    <string name="single_line">Une seule ligne</string>
+    <string name="send">Envoyer</string>
+    <string name="invalid_input">Saisissez une seule ligne sans caractères de contrôle, de 4095 octets maximum.</string>
+    <string name="draft_hint">Envoyez ou effacez le brouillon avant d’appuyer sur Enter.</string>
+    <string name="send_hint">Envoyer saisit uniquement le texte. Vérifiez le terminal, puis appuyez sur Enter.</string>
+</resources>

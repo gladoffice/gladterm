@@ -3,6 +3,7 @@ import XCTest
 final class PairingTests: XCTestCase {
     func testRestrictedAuthorizationAndDeviceKeySurviveRelaunch() {
         let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)"]
         let prefix = "restrict,command=\"~/.local/bin/gladterm mobile\" ssh-ed25519 "
         func openKey() -> String {
             app.launch()
@@ -21,5 +22,15 @@ final class PairingTests: XCTestCase {
         XCTAssertEqual(app.buttons["copyAuthorization"].label, "已复制授权行")
         app.terminate()
         XCTAssertEqual(openKey(), first)
+    }
+
+    func testHostFormShowsValidationInFrench() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(fr)"]
+        app.launch()
+        app.buttons["Ajouter un hôte"].tap()
+        app.buttons["Vérifier l’empreinte"].tap()
+        let message = "Saisissez une adresse, un nom d’utilisateur et un port entre 1 et 65535."
+        XCTAssertTrue(app.staticTexts[message].waitForExistence(timeout: 5))
     }
 }

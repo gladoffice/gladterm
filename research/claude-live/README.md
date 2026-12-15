@@ -1,89 +1,91 @@
-# 从原版 Claude Code 读取事件
+# Reading events from the original Claude Code CLI
 
-日常使用见[一键启动 Claude Code](../../docs/agents.md#一键启动-claude-code)。`./gladterm claude` 使用独立的 [Rust 程序](../../src/bin/gladterm-claude.rs)生成本次会话的设置文件，随后用 `exec` 把 PTY 交给原版 CLI。Claude Code 按需启动同一个二进制读取钩子输入。命令中只有固定形式的参数和经过 shell 转义的绝对路径。钩子只向会话日志追加筛选后的数据，不向标准输出写任何指令。此路径没有常驻监听器，也不需要 Python、jq 或 socat。
+For everyday use, see [Launch Claude Code in one step](../../docs/agents.md#launching-claude-code-in-one-step). `./gladterm claude` runs a standalone [Rust program](../../src/bin/gladterm-claude.rs) that generates settings for the session, then uses `exec` to hand the PTY to the original CLI. Claude Code starts the same binary as needed to read hook input. Commands contain only fixed arguments and shell-escaped absolute paths. The hooks append filtered data to the session log and send no instructions to standard output. This setup needs no persistent listener, Python, jq, or socat.
 
-## 复现自动绑定
+## Test automatic session binding
 
-先[构建后台和原生客户端](../../native-ui/README.md#构建和运行)。下面的测试使用独立版 Claude Code、bubblewrap 以及 GPUI 的 Xvfb 测试环境。只挂载临时 HOME、测试目录、系统工具、必要的二进制和只读机器策略。测试不登录或向模型发请求。
+First [build the backend and native client](../../native-ui/README.md#build-and-run). These tests use standalone Claude Code, bubblewrap, and the GPUI Xvfb test environment. They mount only a temporary `HOME`, test directories, system tools, required binaries, and read-only machine policies. They run without signing in or sending requests to a model.
 
 ```bash
-# 默认禁网。测试程序给原版 CLI 加 --init-only。
+# Networking is off by default. The test passes --init-only to the original CLI.
 GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh research/claude-live/managed.py
-# 可选，允许原版首次启动的联网检查，仅在主题页操作。
+# Optional. Allow the first-run connectivity check and interact only with the theme picker.
 GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh research/claude-live/managed.py --theme
 ```
 
-在 Linux x86-64、Claude Code 2.1.346、GPUI 和 Mesa 软件渲染环境中运行了以下[测试](managed.py)。
+The following [tests](managed.py) ran on Linux x86-64 with Claude Code 2.1.346, GPUI, and Mesa software rendering.
 
-| 用例 | 实测范围 |
+| Test | What it verified |
 |---|---|
-| `test_start_reconnect_and_quote` | 原版 CLI 发出 SessionStart，按 F6 选取并复制启动状态，重连后仍能读到。随后用本地构造的 MessageDisplay 调用真实生成的命令，验证中文、Emoji、空末批、整卡复制、引用和独立草稿。关闭会话后文件被删除。 |
-| `test_user_hooks_and_separate_projects` | 两个项目用 `--detach` 并行启动。临时用户设置中的另一个 SessionStart 钩子分别记下了两个工作目录，原设置内容未变。GladTerm 两份日志的会话编号不同。 |
-| `test_theme` | 直接启动原版交互 CLI。切换主题选项，按 F6 打开事件视图，写入本地草稿。返回原屏后草稿没有进入 CLI，仍能用方向键切回 Auto。禁网的首次启动会在主题页之前因连接检查退出。 |
+| `test_start_reconnect_and_quote` | The original CLI emitted `SessionStart`. Pressing F6 allowed the test to select and copy the startup status, which remained available after reconnecting. The test then passed a locally constructed `MessageDisplay` event to the generated command to check Chinese text, emoji, an empty final batch, copying a whole card, quoting, and independent drafts. Closing the session removed its files. |
+| `test_user_hooks_and_separate_projects` | Two projects started concurrently with `--detach`. A separate `SessionStart` hook in the temporary user settings recorded both working directories. The settings stayed unchanged and the two GladTerm logs had distinct session IDs. |
+| `test_theme` | The test started the original interactive CLI, changed the highlighted theme, pressed F6 to open the event view, and typed a local draft. Back on the original screen, the test verified that the CLI had received no draft text and that the arrow keys still moved the selection back to Auto. With networking disabled, the first-run connectivity check exits before the theme picker opens. |
 
-这三项没有验证登录后对话、真实工具调用和权限确认。启动记录只表示收到了回调，不能说明输入框可用。钩子没有历史补发。不要根据卡片缺失自动重试或推断原程序已停止。
+These tests exclude signed-in conversations, real tool calls, and permission prompts. A startup record confirms only that a callback arrived. The input field may still be unavailable. Hooks provide no history replay. Never retry automatically or assume the original program has stopped because a card is missing.
 
-## 显示钩子的开销
+## Display hook overhead
 
-[MessageDisplay](https://code.claude.com/docs/en/hooks#messagedisplay) 会让终端显示等待钩子返回。[对照脚本](hook_cost.py)给原实验命令和新命令输入同一批 528 字节的中英文及 Emoji。固定在本机逻辑核 14、15，预热各 5 次，交替先后顺序各测 100 次，逐条比对两份输出。复现时可按机器调整核心编号。需要 jq、socat 和 Python。
+[MessageDisplay](https://code.claude.com/docs/en/hooks#messagedisplay) blocks terminal display until the hook returns. The [comparison script](hook_cost.py) fed both the original experimental command and the new command the same 528 bytes of Chinese, English, and emoji. It pinned them to logical CPUs 14 and 15, warmed up each command five times, then timed 100 runs each, alternating which ran first and comparing the outputs record by record. Adjust the CPU numbers for your machine. The comparison requires jq, socat, and Python.
 
 ```bash
 taskset -c 14,15 /usr/bin/python3 -I -B research/claude-live/hook_cost.py
 ```
 
-| 通过 Bash 调用的命令 | 中位数 | P95 |
+| Command run through Bash | Median | P95 |
 |---|---:|---:|
-| jq 与 socat 转发给常驻 Python 监听器 | 14.255 ms | 19.857 ms |
-| Rust 命令钩子直接写文件 | 5.634 ms | 7.835 ms |
+| jq and socat forwarding to a persistent Python listener | 14.255 ms | 19.857 ms |
+| Rust command hook writing directly to a file | 5.634 ms | 7.835 ms |
 
-计时从测试进程启动 Bash 到该命令退出，包含进程创建、传入数据和等待退出。原路径的监听器可能稍后才完成落盘。未计入 Claude Code 调度、模型和 GUI 绘制时间。单次短命令仍有启动成本，真实长回答的累计延迟待测。
+Timing starts when the test launches Bash and ends when the command exits. It includes process creation, input transfer, and waiting for exit. The original listener may finish writing to disk later. Figures exclude Claude Code scheduling, inference, and GUI rendering. Each short-lived command still incurs startup overhead. The cumulative delay for a long response remains unmeasured.
 
-## 早期 Mod 与独立监听程序
+## Early Mod and standalone listener
 
-[Mod](draft-bridge/hooks/register.ts) 在用户已启动的原版 CLI 内接收 [官方事件](https://code.claude.com/docs/en/plugins/mods/overview)。查看器可以请求读取一次草稿或在当前光标插入一次文本。插件不写 PTY、不提交、不响应审批、不改请求和模型，不收集凭据。打字时只向查看器发送长度与光标信息。助手显示文字会发给本机查看器，可能包含用户的敏感信息。
+The [Mod](draft-bridge/hooks/register.ts) receives [official events](https://code.claude.com/docs/en/plugins/mods/overview) inside the original CLI launched by the user. The viewer can request a single draft snapshot or a single insertion at the current cursor. The plugin never writes to the PTY, submits input, answers approvals, changes requests or models, or collects credentials. As the user types, it sends only the draft length and cursor position. It also forwards displayed assistant text to the local viewer. **That text may contain sensitive user information.**
 
-**边界**　[Anthropic 的网关文档](https://code.claude.com/docs/en/llm-gateway) 明确说明不支持把 Claude Code 经网关接入非 Claude 模型。[Ollama 接入说明](https://docs.ollama.com/integrations/claude-code) 描述的是第三方方案。本目录的自动测试不连接模型，也不借用用户账号。不能从这里的结果推断已获得真实回复、已成功交互编辑或已观测工具执行。
+[Anthropic's gateway documentation](https://code.claude.com/docs/en/llm-gateway) explicitly excludes routing Claude Code to non-Claude models through a gateway. The [Ollama integration guide](https://docs.ollama.com/integrations/claude-code) describes a third-party approach. The automated tests here use neither a model connection nor a user account. Live responses, interactive editing, and observation of real tool execution remain unverified.
 
-## 复现隔离测试
+## Reproduce the isolated tests
 
-在 Linux 仓库根运行。需要 PATH 中可独立运行的原版 Claude Code、允许用户命名空间的 bubblewrap、/usr/bin 下的 Python 3、socat、jq 和 /bin/bash。测试使用系统程序和每次新建的临时目录。CLI 的环境只包含新 HOME、路径、语言、终端类型、私有 socket 和关闭非必要流量的开关。外网隔离由 `bwrap --unshare-all` 完成，系统级 /etc/claude-code 若存在则只读挂载。没有登录、授权操作、工具调用或写入用户设置。
+Run from the repository root on Linux. You need a standalone Claude Code executable on `PATH`, bubblewrap with user namespaces enabled, Python 3, socat, and jq under `/usr/bin`, and `/bin/bash`.
+
+Each run uses system programs and fresh temporary directories. The CLI environment contains only a new `HOME`, path, locale, terminal type, private socket, and flags to disable nonessential traffic. `bwrap --unshare-all` isolates the process from external networks. If present, the system-wide `/etc/claude-code` mounts read-only. The tests run without signing in, handling approvals, invoking tools, or writing to user settings.
 
 ```sh
 /usr/bin/python3 -I -B research/claude-live/probe.py
-# 另需已构建的 GladTerm 和 Xvfb 测试环境
+# The window test also requires a GladTerm build and the Xvfb test environment.
 GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh research/claude-live/gui.py
 ```
 
-Ubuntu 26.04、Claude Code 2.1.346、Python 3.14.4、bubblewrap 0.11.1、socat 1.8.1.1、jq 1.8.1，进程限制在逻辑核 14、15。3 条测试通过。两条启动 CLI，一条单独测转发命令。
+All three tests passed on Ubuntu 26.04 with Claude Code 2.1.346, Python 3.14.4, bubblewrap 0.11.1, socat 1.8.1.1, and jq 1.8.1. Processes ran on logical CPUs 14 and 15. Two tests launched the CLI and one exercised the forwarding command in isolation.
 
-| [测试](probe.py) | 操作和观测 |
+| [Test](probe.py) | Actions and observations |
 | --- | --- |
-| `test_viewer_cannot_insert_without_a_composer` | `--init-only` 加载本地 Mod。测试专用 SessionStart 命令等待 3 秒，给查看器留出操作时间。收到 ready 后，读到空文本和 0，向主输入框插入 A中😀 被明确拒绝为 no_composer，未知操作收到 error。三次往返分别为 16.17、15.47、6.10 ms。各一次，包含本机传输和 Mod 执行。 |
-| `test_viewer_receives_session_start_without_a_mod` | 同一 CLI 单独加载临时 settings，SessionStart 命令向查看器报告 ready 和 settings=true。 |
-| `test_observer_sends_empty_final_and_omits_tool_data` | 将 11 个本地样例输入实际生成的 shell 命令。多字节文本、换行和空末批保留，工具参数、结果、目录和停止事件中的整条答复未转发，标准输出均为空。命令启动至退出并读取 socket 的耗时中位数 28.37 ms，最大 31.89 ms，测前后频率约 600 MHz。这里未启动 CLI，无法据此估算完整的显示延迟。 |
+| `test_viewer_cannot_insert_without_a_composer` | `--init-only` loaded the local Mod. A test-only `SessionStart` command waited 3 seconds to give the viewer time to act. After `ready`, a read returned empty text and cursor 0. Inserting `A中😀` into the main input field returned `no_composer`. An unknown operation returned `error`. The round trips took 16.17, 15.47, and 6.10 ms respectively, one sample each including local transport and Mod execution. |
+| `test_viewer_receives_session_start_without_a_mod` | The same CLI loaded only the temporary settings. Its `SessionStart` command reported `ready` and `settings=true` to the viewer. |
+| `test_observer_sends_empty_final_and_omits_tool_data` | The generated shell command processed 11 local samples. It preserved multibyte text, line breaks, and an empty final batch. It omitted tool arguments, results, directories, and the full reply in stop events. Standard output stayed empty. From launch through exit and reading the socket, the median was 28.37 ms and the maximum was 31.89 ms. CPU frequency was about 600 MHz before and after the test. The CLI never ran, so these timings cannot predict total display latency. |
 
-原版 `claude plugin validate` 本地检查通过。市场上架另有审查，示例未设置发行许可和市场图标。用 [2.1.346 的类型声明](https://github.com/anthropics/claude-code/blob/v2.1.346/mods/types/claude-code.d.ts) 与 TypeScript 5.9.3 做过严格检查。可沿用[上一阶段的临时安装办法](../harness/README.md)，把检查文件改为 `research/claude-live/draft-bridge/hooks/register.ts`。
+The original `claude plugin validate` passed locally. Marketplace review is separate. The example has no distribution license or marketplace icon. Strict type checking passed with the [2.1.346 declarations](https://github.com/anthropics/claude-code/blob/v2.1.346/mods/types/claude-code.d.ts) and TypeScript 5.9.3. Follow the [earlier temporary installation steps](../harness/README.md), changing the file to check to `research/claude-live/draft-bridge/hooks/register.ts`.
 
-[窗口测试](gui.py)通过原版 `--init-only` 调用设置钩子，在 GPUI 中选择并复制出“Claude Code”和“Session started”两行。CLI 完成后回到同一个 PTY 的 Bash，验证只读期间没有误输入，切回能执行命令。这条测试只验证真实启动事件。[窗口截图](../../docs/images/native-events-claude.png)。
+The [window test](gui.py) used the original `--init-only` invocation to trigger the settings hook. It selected and copied the two lines “Claude Code” and “Session started” in GPUI. Once the CLI exited, Bash resumed in the same PTY. The test checked that no input had slipped through in read-only mode and that commands worked after switching back. It covers only the real startup event. See the [window screenshot](../../docs/images/native-events-claude.png).
 
-## 接入同一个终端进程
+## Connect to the same terminal process
 
-每个 PTY 启动前，在权限 0700 的独立临时目录创建一个 AF_UNIX SOCK_STREAM 监听端，路径赋给该 CLI 子进程的 `GLADTERM_CLAUDE_SOCKET`。以绝对路径传入，只用英文字母、数字、斜杠、点、下划线和短横线。结束时关闭连接并清理目录。同一用户下的其他进程仍可能访问它，不能用这条通路判断身份或批准操作。仅供用户审阅并明确选择的查看器使用。
+Before starting each PTY, create an `AF_UNIX` `SOCK_STREAM` listener in its own temporary directory with mode `0700`. Set `GLADTERM_CLAUDE_SOCKET` for that CLI child to the absolute socket path. Use only ASCII letters, digits, slashes, dots, underscores, and hyphens. Close connections and remove the directory on exit. Other processes running as the same user may still reach the socket. Never rely on it for identity or approvals. Use it only with a viewer the user has reviewed and explicitly chosen.
 
-- **交互模式**　给原版 CLI 增加 `--plugin-dir /绝对路径/research/claude-live/draft-bridge`。Mod 通过[官方子进程 API](https://github.com/anthropics/claude-code/blob/v2.1.346/mods/types/claude-code.d.ts#L5163-L5212) 打开一个 socat 子进程，向查看器建立持久双向连接。CLI、会话及权限决定仍由原进程管理。
-- **只观察事件**　经用户选择且[管理策略](https://code.claude.com/docs/en/plugins/mods/admin)允许时，单独运行 `python3 -I -B research/claude-live/settings.py`，将标准输出保存到该临时目录的 settings.json，给原版 CLI 增加 `--settings /绝对路径/settings.json`。每次事件由短命令新连一次并主动关闭。不能发送草稿命令。不要和上述 Mod 同时启用，两者会重复转发部分事件。
+- **Interactive mode.** Add `--plugin-dir /absolute/path/research/claude-live/draft-bridge` to the original CLI command. The Mod starts socat through the [official subprocess API](https://github.com/anthropics/claude-code/blob/v2.1.346/mods/types/claude-code.d.ts#L5163-L5212) to maintain a bidirectional connection to the viewer. The original process retains control of the CLI, session, and permission decisions.
+- **Observe events only.** If the user opts in and [administrative policy](https://code.claude.com/docs/en/plugins/mods/admin) allows it, run `python3 -I -B research/claude-live/settings.py` separately. Save standard output as `settings.json` in the temporary directory and add `--settings /absolute/path/settings.json` to the original CLI command. A short-lived command opens and closes a fresh connection for each event. This mode cannot send draft commands. Enabling it alongside the Mod would duplicate some events.
 
-每行一条 UTF-8 JSON，按换行切分，不能假设一次读取就是完整一行。钩子通过 socket 发送。用于 GPUI 的 [listen.py](listen.py) 会把收到的消息明文写入指定临时目录的 events 文件，测试后删除该目录。设置钩子在下表的事件中额外携带 `session_id`，供 Reader 检查混入其他会话的情况。查看器应按普通文本显示，不能把收到的内容解释成命令、终端控制序列或按钮行为。
+Hooks send one UTF-8 JSON object per line over the socket. Split on newlines, as a single read may contain a partial line or several lines. For GPUI, [listen.py](listen.py) writes incoming messages in plain text to the `events` file in the specified temporary directory. Remove the directory after testing. Settings hooks also include `session_id` in the events below so Reader can detect messages from another session. Render received content as plain text. Never interpret it as commands, terminal control sequences, or button actions.
 
-| 方向 | 结构与含义 |
+| Direction | Format and meaning |
 | --- | --- |
-| Mod → 查看器 | `{"event":"ready"}` 表示连接建立。只观察时带 `"settings":true`。ready 不能说明输入框存在。 |
-| 查看器 → Mod | 用户明确点击读取才发送 `{"op":"read"}`。返回 `{"event":"read","text":"A中😀","cursor":4}` 这样的快照。空文本和 0 也可能表示尚未绑定输入框。 |
-| 查看器 → Mod | 用户明确点击插入才发送 `{"op":"insert","text":"一段文字"}`，以插入时的光标为准。返回 `{"event":"insert","isFilled":true}` 或 false，失败可能带 `refusal`。未知操作返回 `event=error`。 |
-| Mod → 查看器 | `edit` 和 `change` 含 `length`、`cursor`，单位是 UTF-16 码元。change 另有 `origin`，例如 history。文本编辑可批处理，不能指望仅移动光标也会有事件。 |
-| 两种通路 → 查看器 | `message` 仅含 `message_id`、`index`、`delta`、`final`。按消息和批次更新显示，空末批也要结束。工具事件 `tool` 只含名称 `name` 与阶段 `phase`。阶段包含 PreToolUse、PostToolUse、PostToolUseFailure、PermissionRequest、PermissionDenied。相同名称的并发调用无法配对。 |
-| 两种通路 → 查看器 | `interrupt` 带 `reason`。Mod 另报按下停止的 `stop`、主轮次结束的 `turn` 及其 `reason`。只观察时以 `hook` 和 `name=Stop` 或 `StopFailure` 表示对应 Hook 触发。不要据此推断权限状态。 |
+| Mod → viewer | `{"event":"ready"}` confirms the connection. Observation-only mode includes `"settings":true`. The input field may still be unavailable. |
+| Viewer → Mod | Send `{"op":"read"}` only when the user clicks to read. A snapshot looks like `{"event":"read","text":"A中😀","cursor":4}`. Empty text and 0 can also mean no input field is bound yet. |
+| Viewer → Mod | Send `{"op":"insert","text":"some text"}` only when the user clicks to insert. Insertion uses the cursor position at execution time. The response is `{"event":"insert","isFilled":true}` or has `isFilled` set to `false`. Failures may include `refusal`. Unknown operations return `event=error`. |
+| Mod → viewer | `edit` and `change` include `length` and `cursor` in UTF-16 code units. `change` also includes an `origin` such as `history`. Edits may arrive in batches. Moving the cursor alone may produce no event. |
+| Both modes → viewer | `message` carries only `message_id`, `index`, `delta`, and `final`. Update the display by message and batch. Even an empty final batch ends the message. A `tool` event contains only `name` and `phase`. Phases include `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `PermissionRequest`, and `PermissionDenied`. Concurrent calls with the same name cannot be paired. |
+| Both modes → viewer | `interrupt` includes a `reason`. The Mod also reports `stop` when the user presses Stop and `turn` with a `reason` when the main turn ends. Observation-only mode reports `hook` with `name=Stop` or `StopFailure` when the corresponding hook fires. Never infer permission state from these events. |
 
-查看器一次只发一条草稿命令。遇到 [dialog、no_composer、unanswered 或原因不明](https://github.com/anthropics/claude-code/blob/v2.1.346/mods/types/claude-code.d.ts#L13610-L13644)，或连接中断，保留本地文字并请用户查看原输入框。未应答时可能已插入。不要重试、自动提交或改用按键补写。所有权判断、授权、选择权限和取消都留给原窗口。
+Send one draft command at a time. On [`dialog`, `no_composer`, `unanswered`, or an unknown refusal](https://github.com/anthropics/claude-code/blob/v2.1.346/mods/types/claude-code.d.ts#L13610-L13644), or if the connection drops, keep the local text and ask the user to check the original input field. An unanswered request may already have inserted the text. Never retry, submit automatically, or send keystrokes to fill in missing text. Leave ownership checks, authorization, permission choices, and cancellation to the original window.
 
-[MessageDisplay](https://code.claude.com/docs/en/hooks#messagedisplay) 按已完成的行分批，显示在 Hook 返回后继续。只包含助手文本，纯工具调用可能没有此事件。Mod 异步转发观察数据，返回原 Hook 链的结果。只观察模式为每批启动命令，需计入显示路径。两者都不提供历史补发，事件缺失时用户应以原屏为准。
+[MessageDisplay](https://code.claude.com/docs/en/hooks#messagedisplay) batches complete lines and blocks display until the hook returns. It carries assistant text only, so a tool-only turn may produce no such event. The Mod forwards observations asynchronously and returns the original hook chain's result. Observation-only mode launches a command per batch, adding latency to display. Neither mode replays history. If events are missing, rely on the original screen.

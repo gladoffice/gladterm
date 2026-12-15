@@ -1,0 +1,493 @@
+//! Local desktop control. Each request uses a fresh connection to the selected window.
+
+use crate::Action;
+use rustix::{
+    fs::{Mode, OFlags, open},
+    process::getuid,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use socket2::{Domain, SockAddr, Socket, Type};
+use std::{
+    env,
+    ffi::OsStr,
+    fs,
+    io::{self, BufRead, BufReader, ErrorKind, Write},
+    os::unix::{
+        fs::{DirBuilderExt, FileTypeExt, MetadataExt},
+        net::{UnixListener, UnixStream},
+    },
+    path::{Path, PathBuf},
+    time::Duration,
+};
+
+/// Maximum encoded request size, including the final newline.
+pub const MAX_REQUEST: usize = 1024 * 1024;
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Direction {
+    Left,
+    Right,
+    Up,
+    Down,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct WindowInfo {
+    pub window: u32,
+    pub panes: Vec<PaneInfo>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct PaneInfo {
+    pub pane: u64,
+    pub session: u64,
+    pub instance: String,
+    pub tab: Option<usize>,
+    pub title: String,
+    pub active: bool,
+    pub watching: bool,
+    pub rows: usize,
+    pub cols: usize,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Request {
+    List,
+    Perform {
+        action: Action,
+    },
+    Spawn {
+        cwd: Option<String>,
+        argv: Vec<String>,
+    },
+    SplitPane {
+        direction: Direction,
+        cwd: Option<String>,
+        argv: Vec<String>,
+    },
+    ActivatePane {
+        pane: u64,
+    },
+    ActivateTab {
+        tab: usize,
+    },
+    SetTabTitle {
+        title: String,
+    },
+    GetText {
+        pane: Option<u64>,
+    },
+    GetPaneDirection {
+        direction: Direction,
+    },
+    SendText {
+        pane: u64,
+        text: String,
+    },
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Reply {
+    Ok(Value),
+    Error(String),
+}
+
+fn private_dir(path: &Path) -> io::Result<()> {
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .recursive(true)
+        .create(path)?;
+    let dir = open(
+        path,
+        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        Mode::empty(),
+    )?;
+    let meta = fs::File::from(dir).metadata()?;
+    if meta.uid() != getuid().as_raw() || meta.mode() & 0o077 != 0 {
+        return Err(io::Error::new(
+            ErrorKind::PermissionDenied,
+            format!(
+                "Use a private runtime directory owned by you (mode 0700): {}",
+                path.display()
+            ),
+        ));
+    }
+    Ok(())
+}
+
+fn window_dir() -> io::Result<PathBuf> {
+    let runtime = env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/tmp"))
+        .join(format!("gladterm-{}", getuid().as_raw()));
+    private_dir(&runtime)?;
+    let windows = runtime.join("windows");
+    private_dir(&windows)?;
+    Ok(windows)
+}
+
+fn stream(path: &Path) -> io::Result<UnixStream> {
+    // A full Unix listen queue can block connect before timeouts take effect.
+    let socket = Socket::new(Domain::UNIX, Type::STREAM, None)?;
+    socket.set_nonblocking(true)?;
+    socket.connect(&SockAddr::unix(path)?)?;
+    socket.set_nonblocking(false)?;
+    Ok(std::os::fd::OwnedFd::from(socket).into())
+}
+
+// Serialize cleanup with bind/listen so a newly bound socket is never mistaken
+// for a stale one. The caller keeps the directory lock through listener setup.
+fn clear_stale(path: &Path) -> io::Result<fs::File> {
+    let dir = fs::File::open(path.parent().unwrap())?;
+    dir.lock()?;
+    if path
+        .symlink_metadata()
+        .is_ok_and(|m| m.file_type().is_socket() && m.uid() == getuid().as_raw())
+        && stream(path).is_err_and(|e| e.kind() == ErrorKind::ConnectionRefused)
+    {
+        fs::remove_file(path)?;
+    }
+    Ok(dir)
+}
+
+/// Keep this guard alive for the lifetime of the desktop window.
+pub struct WindowGuard(Client);
+
+impl Drop for WindowGuard {
+    fn drop(&mut self) {
+        if self.0.is_current() {
+            let _ = fs::remove_file(&self.0.path);
+        }
+    }
+}
+
+/// Listen on the private socket for the current desktop process.
+pub fn bind_window() -> io::Result<(UnixListener, WindowGuard)> {
+    bind(window_dir()?.join(std::process::id().to_string()))
+}
+
+fn bind(path: PathBuf) -> io::Result<(UnixListener, WindowGuard)> {
+    let _lock = clear_stale(&path)?;
+    let listener = UnixListener::bind(&path)?;
+    Ok((listener, WindowGuard(Client::pin(path)?)))
+}
+
+/// A single local window, pinned for the duration of a script or MCP session.
+#[derive(Debug)]
+pub struct Client {
+    path: PathBuf,
+    node: fs::File,
+}
+
+impl Client {
+    fn pin(path: PathBuf) -> io::Result<Self> {
+        // Holding the socket inode open prevents its reuse after unlink.
+        let node = fs::File::from(open(
+            &path,
+            OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            Mode::empty(),
+        )?);
+        let meta = node.metadata()?;
+        if !meta.file_type().is_socket() || meta.uid() != getuid().as_raw() {
+            return Err(io::Error::new(
+                ErrorKind::PermissionDenied,
+                "Expected a desktop socket owned by you. Check gladterm cli list-windows.",
+            ));
+        }
+        Ok(Self { path, node })
+    }
+
+    fn is_current(&self) -> bool {
+        matches!(
+            (self.node.metadata(), self.path.symlink_metadata()),
+            (Ok(a), Ok(b)) if a.dev() == b.dev() && a.ino() == b.ino()
+        )
+    }
+
+    /// List every local desktop, independent of the caller's session.
+    pub fn windows() -> io::Result<Vec<WindowInfo>> {
+        Ok(discover(&window_dir()?)?
+            .into_iter()
+            .map(|(_, info)| info)
+            .collect())
+    }
+
+    /// Choose an explicit PID, GLADTERM_WINDOW, or the owner of GLADTERM_SESSION.
+    /// Without a hint, exactly one window must be running.
+    pub fn connect(window: Option<u32>) -> io::Result<Self> {
+        let dir = window_dir()?;
+        let pid = if let Some(pid) = window {
+            pid
+        } else if let Some(value) = env::var_os("GLADTERM_WINDOW") {
+            value.to_str().and_then(|s| s.parse().ok()).ok_or_else(|| {
+                io::Error::new(
+                    ErrorKind::InvalidInput,
+                    "Invalid GLADTERM_WINDOW. Use --window PID from gladterm cli list-windows.",
+                )
+            })?
+        } else {
+            return select(discover(&dir)?, env::var_os("GLADTERM_SESSION").as_deref());
+        };
+        Self::pin(dir.join(pid.to_string())).map_err(|e| {
+            io::Error::new(
+                e.kind(),
+                format!("Cannot select window {pid} ({e}). Check gladterm cli list-windows."),
+            )
+        })
+    }
+
+    /// Send one request. A lost reply leaves the result unknown, so never retry automatically.
+    pub fn call(&self, request: Request) -> io::Result<Value> {
+        let mut bytes = serde_json::to_vec(&request)?;
+        bytes.push(b'\n');
+        if bytes.len() > MAX_REQUEST {
+            return Err(io::Error::new(
+                ErrorKind::InvalidInput,
+                "Shorten the request to fit within 1 MiB.",
+            ));
+        }
+        let mut socket = stream(&self.path).map_err(|e| {
+            io::Error::new(
+                e.kind(),
+                format!("Cannot reach the selected window ({e}). Check gladterm cli list-windows."),
+            )
+        })?;
+        // Check after connect and before sending anything to a possibly reused PID.
+        if !self.is_current() {
+            return Err(io::Error::other(
+                "The selected window changed. Choose a new PID from gladterm cli list-windows.",
+            ));
+        }
+        let timeout = Some(Duration::from_secs(5));
+        socket.set_read_timeout(timeout)?;
+        socket.set_write_timeout(timeout)?;
+        let lost_reply = |e: io::Error| {
+            io::Error::new(
+                e.kind(),
+                format!("No window reply ({e}). Check gladterm cli list before retrying."),
+            )
+        };
+        socket.write_all(&bytes).map_err(lost_reply)?;
+        bytes.clear();
+        BufReader::new(socket)
+            .read_until(b'\n', &mut bytes)
+            .map_err(lost_reply)?;
+        if !bytes.ends_with(b"\n") {
+            return Err(io::Error::new(
+                ErrorKind::UnexpectedEof,
+                "Window disconnected. Check gladterm cli list before retrying.",
+            ));
+        }
+        match serde_json::from_slice(&bytes)? {
+            Reply::Ok(value) => Ok(value),
+            Reply::Error(message) => Err(io::Error::other(message)),
+        }
+    }
+}
+
+fn discover(dir: &Path) -> io::Result<Vec<(Client, WindowInfo)>> {
+    let mut windows = Vec::new();
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let Some(pid) = entry
+            .file_name()
+            .to_str()
+            .and_then(|s| s.parse::<u32>().ok())
+        else {
+            continue;
+        };
+        if !entry.file_type()?.is_socket() {
+            continue;
+        }
+        let client = match Client::pin(entry.path()) {
+            Err(e) if e.kind() == ErrorKind::NotFound => continue,
+            result => result?,
+        };
+        let reply = match client.call(Request::List) {
+            Err(e) if e.kind() == ErrorKind::NotFound => continue,
+            Err(e) if e.kind() == ErrorKind::ConnectionRefused => {
+                clear_stale(&client.path)?;
+                continue;
+            }
+            result => result?,
+        };
+        let info: WindowInfo = serde_json::from_value(reply)?;
+        if info.window != pid {
+            return Err(io::Error::other(
+                "Unexpected window PID. Reopen the affected desktop window.",
+            ));
+        }
+        windows.push((client, info));
+    }
+    windows.sort_by_key(|(_, info)| info.window);
+    Ok(windows)
+}
+
+fn select(windows: Vec<(Client, WindowInfo)>, session: Option<&OsStr>) -> io::Result<Client> {
+    let mut matches = windows.into_iter().filter(|(_, info)| {
+        session.is_none_or(|hint| {
+            info.panes.iter().any(|pane| {
+                !pane.watching && hint == OsStr::new(&format!("{}:{}", pane.instance, pane.session))
+            })
+        })
+    });
+    let Some((client, _)) = matches.next() else {
+        return Err(io::Error::new(
+            ErrorKind::NotFound,
+            if session.is_some() {
+                "No window controls GLADTERM_SESSION. Use --window PID from gladterm cli list-windows."
+            } else {
+                "No desktop windows found. Start one with gladterm open."
+            },
+        ));
+    };
+    if matches.next().is_some() {
+        return Err(io::Error::other(
+            "Multiple windows match. Use --window PID from gladterm cli list-windows.",
+        ));
+    }
+    Ok(client)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use std::{
+        os::unix::fs::{PermissionsExt, symlink},
+        thread,
+    };
+    use tempfile::tempdir;
+
+    #[test]
+    fn session_selects_only_the_controlling_window_on_the_matching_service() -> io::Result<()> {
+        let dir = tempdir()?;
+        let mut guards = Vec::new();
+        let mut desktops = Vec::new();
+        for (pid, instance, watching) in
+            [(1, "main", true), (2, "other", false), (3, "main", false)]
+        {
+            let (listener, guard) = bind(dir.path().join(pid.to_string()))?;
+            guards.push(guard);
+            desktops.push(thread::spawn(move || {
+                let (mut socket, _) = listener.accept().unwrap();
+                let mut line = String::new();
+                BufReader::new(&socket).read_line(&mut line).unwrap();
+                assert_eq!(
+                    serde_json::from_str::<Value>(&line).unwrap(),
+                    json!({"op":"list"})
+                );
+                let pane = json!({
+                    "instance":instance, "session":7, "pane":1, "tab":1, "watching":watching,
+                    "title":"Editor", "active":true, "rows":20, "cols":80
+                });
+                writeln!(socket, "{}", json!({"ok":{"window":pid,"panes":[pane]}})).unwrap();
+            }));
+        }
+        let windows = discover(dir.path())?;
+        for desktop in desktops {
+            desktop.join().unwrap();
+        }
+        assert_eq!(windows.len(), 3);
+        let selected = select(windows, Some("main:7".as_ref()))?;
+        assert_eq!(selected.path, dir.path().join("3"));
+        Ok(())
+    }
+
+    #[test]
+    fn missing_session_never_falls_back_to_the_only_window() -> io::Result<()> {
+        let dir = tempdir()?;
+        let path = dir.path().join("1");
+        let (_listener, _guard) = bind(path.clone())?;
+        let window = || {
+            (
+                Client::pin(path.clone()).unwrap(),
+                WindowInfo {
+                    window: 1,
+                    panes: vec![],
+                },
+            )
+        };
+        assert!(select(vec![window()], Some("missing:1".as_ref())).is_err());
+        assert_eq!(select(vec![window()], None)?.path, path);
+        Ok(())
+    }
+
+    #[test]
+    fn replacement_window_receives_no_command_from_an_old_client() -> io::Result<()> {
+        let dir = tempdir()?;
+        let path = dir.path().join("1");
+        let (original, old_guard) = bind(path.clone())?;
+        let client = Client::pin(path.clone())?;
+        drop(original);
+        let (replacement, guard) = bind(path.clone())?;
+        drop(old_guard);
+        assert!(path.exists());
+        let err = client
+            .call(Request::Perform {
+                action: Action::NewTab,
+            })
+            .unwrap_err();
+        assert!(err.to_string().contains("window changed"));
+        let (socket, _) = replacement.accept()?;
+        assert_eq!(BufReader::new(socket).read_line(&mut String::new())?, 0);
+        drop(guard);
+        assert!(!path.exists());
+        Ok(())
+    }
+
+    #[test]
+    fn discovery_removes_only_stale_sockets() -> io::Result<()> {
+        let dir = tempdir()?;
+        let path = dir.path().join("1");
+        let file = dir.path().join("2");
+        let link = dir.path().join("3");
+        drop(UnixListener::bind(&path)?);
+        fs::write(&file, "keep")?;
+        symlink(&file, &link)?;
+        assert!(discover(dir.path())?.is_empty());
+        assert!(!path.exists());
+        assert_eq!(fs::read_to_string(&file)?, "keep");
+        assert!(link.is_symlink());
+        Ok(())
+    }
+
+    #[test]
+    fn refuses_shared_or_redirected_window_directories() -> io::Result<()> {
+        let dir = tempdir()?;
+        let windows = dir.path().join("windows");
+        private_dir(&windows)?;
+        let link = dir.path().join("link");
+        symlink(&windows, &link)?;
+        assert!(private_dir(&link).is_err());
+        fs::set_permissions(&windows, fs::Permissions::from_mode(0o755))?;
+        assert_eq!(
+            private_dir(&windows).unwrap_err().kind(),
+            ErrorKind::PermissionDenied
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn oversized_text_is_rejected_before_connecting() -> io::Result<()> {
+        let dir = tempdir()?;
+        let path = dir.path().join("1");
+        let (listener, _guard) = bind(path.clone())?;
+        let client = Client::pin(path)?;
+        let message = Request::SendText {
+            pane: 1,
+            text: "x".repeat(MAX_REQUEST),
+        };
+        assert_eq!(
+            client.call(message).unwrap_err().kind(),
+            ErrorKind::InvalidInput
+        );
+        listener.set_nonblocking(true)?;
+        assert_eq!(listener.accept().unwrap_err().kind(), ErrorKind::WouldBlock);
+        Ok(())
+    }
+}

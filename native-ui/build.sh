@@ -1,6 +1,7 @@
 #!/bin/bash
 set -eu
 cd "$(dirname "$0")"
+python3 ../scripts/localize.py --platform desktop --changed
 if [[ -z "${RUSTUP_HOME:-}" && -d ../target/toolchain/toolchains ]]; then
     export RUSTUP_HOME="$(cd ../target/toolchain && pwd)"
 fi

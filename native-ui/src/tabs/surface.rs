@@ -60,23 +60,21 @@ impl Tabs {
             && matches!(group.tree, super::layout::Tile::Split { .. })
     }
 
-    fn restore_split(&mut self, w: &Window) {
-        if self.zoomed.take().is_some() {
-            // Use the unzoomed rectangles for cycling and split size checks.
-            self.geometry = self.arrange(w);
-        }
-    }
-
-    pub(super) fn start_split(&mut self, axis: Axis, w: &mut Window, cx: &mut Context<Self>) {
-        self.restore_split(w);
+    pub(super) fn can_split(&self, axis: Axis, w: &Window) -> bool {
+        // A failed split must leave both the painted zoom and hit testing intact.
+        let normal;
+        let geometry = if self.zoomed.is_some() {
+            normal = self.arrange(w, None);
+            &normal
+        } else {
+            &self.geometry
+        };
         let selected = self.groups[self.group].selected;
-        let (_, area) = self
-            .geometry
-            .panes
-            .iter()
-            .find(|p| p.0 == selected)
-            .unwrap();
-        if area.length(axis) < 2. * axis.minimum() + GAP {
+        let (_, area) = geometry.panes.iter().find(|p| p.0 == selected).unwrap();
+        area.length(axis) >= 2. * axis.minimum() + GAP
+    }
+    pub(super) fn start_split(&mut self, axis: Axis, w: &mut Window, cx: &mut Context<Self>) {
+        if !self.can_split(axis, w) {
             self.present(
                 super::Panel::ViewError(
                     "Enlarge this pane or hide a dock before splitting it again.".into(),
@@ -86,10 +84,12 @@ impl Tabs {
             );
             return;
         }
-        self.connect(None, Placement::Split(axis), w, cx);
+        self.connect(None, Placement::Split(axis, false), w, cx);
     }
     pub(super) fn cycle(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        self.restore_split(w);
+        if self.zoomed.take().is_some() {
+            self.geometry = self.arrange(w, None);
+        }
         let panes = &self.geometry.panes;
         let here = panes
             .iter()
@@ -108,6 +108,11 @@ impl Tabs {
         if self.docks.yazi == Some(id) {
             self.docks.display(Item::Yazi);
         } else {
+            if let Some(previous) = self.groups.get(self.group)
+                && !previous.tree.contains(id)
+            {
+                self.last_tab = Some(previous.selected);
+            }
             self.group = self
                 .groups
                 .iter()
@@ -136,7 +141,38 @@ impl Tabs {
         });
     }
 
-    fn arrange(&self, w: &Window) -> Geometry {
+    pub(super) fn neighbour(&self, cmd: gladterm_control::Action) -> Option<u64> {
+        use gladterm_control::Action::*;
+        let group = &self.groups[self.group];
+        let panes = &self.geometry.panes;
+        let from = panes.iter().find(|p| p.0 == group.selected)?.1;
+        let (x, y) = (from.x + from.w / 2., from.y + from.h / 2.);
+        panes
+            .iter()
+            .filter(|(k, _)| group.tree.contains(*k))
+            .filter_map(|(id, r)| {
+                let dx = if cmd == Left {
+                    from.x - r.x - r.w
+                } else {
+                    r.x - from.x - from.w
+                };
+                let dy = if cmd == Up {
+                    from.y - r.y - r.h
+                } else {
+                    r.y - from.y - from.h
+                };
+                let (along, across) = if matches!(cmd, Left | Right) {
+                    (dx, y - y.clamp(r.y, r.y + r.h))
+                } else {
+                    (dy, x - x.clamp(r.x, r.x + r.w))
+                };
+                (along >= 0.).then_some((*id, along + across.abs()))
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|p| p.0)
+    }
+
+    fn arrange(&self, w: &Window, zoomed: Option<u64>) -> Geometry {
         let mut geo = Geometry::default();
         let mut center = Rect::from_window(w.viewport_size());
         let [left, right, bottom] = &self.docks.slots;
@@ -182,7 +218,7 @@ impl Tabs {
             geo.handles.push((gap, Drag::Dock(side)));
         }
         let mut bars = vec![];
-        if let Some(id) = self.zoomed {
+        if let Some(id) = zoomed {
             geo.panes.push((id, center));
         } else {
             self.groups[self.group]
@@ -214,7 +250,7 @@ impl Tabs {
         }
     }
     pub(super) fn reflow(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        self.geometry = self.arrange(w);
+        self.geometry = self.arrange(w, self.zoomed);
         for (i, (id, client)) in self.pages.iter().enumerate() {
             let area = self.geometry.panes.iter().find(|p| p.0 == *id).map(|p| p.1);
             let page = client.read(cx);

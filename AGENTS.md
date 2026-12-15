@@ -1,24 +1,30 @@
-# GladTerm 开发指南
+# Developing GladTerm
 
-## 目标
+Build a fast general-purpose terminal people can use every day. Prioritize Linux and keep platform-specific work separate for macOS, Windows and remote control. Design for dozens of concurrent PTYs, busy TUIs and quiet background tabs. The terminal must work with every enhancement disabled. Keep standalone experiments in `research/` or `bench/`.
 
-做可日用的高性能通用终端。优先打磨 Linux，保留移植 macOS、Windows 和远程控制的边界。设计时考虑几十个并发 PTY、高频 TUI 重绘和后台消耗。用户关掉所有增强后，普通终端仍应独立可用。优先简单、可演进的实现，专项实验放在 research/ 或 bench/。
+## Engineering and experience
 
-## 改动前先确认
+- Keep it simple. Solve real workflows. Give shared rules one definition and introduce an abstraction when its callers need it. Delete unused state, indirection and redundant checks.
+- Use Rust types and ownership to express internal invariants. Validate external input, permissions, concurrent handoffs and resource lifetimes at their boundaries. Give users actionable errors.
+- Make the interface attractive, consistent and welcoming. Keep common actions discoverable and occasional ones searchable. Check visual hierarchy, spacing, colors, keyboard and mouse operation, Chinese composition and compact layouts in a real window.
+- Write documentation in English, including Markdown files and these instructions. Keep the corresponding Simplified Chinese translation in `README.zh.md`. In Chinese and Japanese, leave no spaces between CJK characters (including full-width punctuation) and Latin letters or numbers. Keep literal program output and test inputs exact.
+- Localize desktop text at the presentation boundary. Generate Taiwan Traditional Chinese exclusively from Simplified Chinese with upstream OpenCC and the Taiwan phrase dictionary. Run `python3 scripts/localize.py` after editing the source catalogs. Never translate terminal output, protocol identifiers or user data as interface text.
 
-- `src/main.rs`、`src/session.rs` 管理后台、PTY 和控制权。关闭 GUI 可保留会话。会话 ID 只在所属服务实例内有效，多个观察者共享一个控制者。远端的目录和进程由远端主机解释。
-- `native-ui/src/` 是 Rust + GPUI 桌面端。系统相关逻辑集中在 `platform/`。原始网格维护光标、选择和鼠标坐标，Reader 和 Chat 使用独立布局。任意增强出错都要能回到原程序。留意中文输入法合成、宽字符和跨标签焦点交接。
-- 保留原版 CLI/TUI 的认证、通信、上下文和执行逻辑。通过明确公开的事件和能力做适配。无法确定时标明未知，保留草稿和人工核对入口。禁止根据屏幕文字、历史回放或通知自动提交、授权或重试写入。
-- 插件优先复用公开的 Lua、Rust 和声明式接口。别把特定 harness 的规则放进 PTY 热路径。不要在日志、测试样本或截图中泄露用户会话、令牌或私有目录。
+## Boundaries
 
-## 工作与验证
+- `src/main.rs` and `src/session.rs` own the daemon, PTYs and control. Sessions can outlive the GUI. A session number is scoped to a daemon instance. Many observers share one controller. The remote host resolves its own paths and programs.
+- `native-ui/src/` contains the Rust and GPUI desktop. Keep OS integration in `platform/`. The original grid owns cursor, selection and mouse coordinates. Reader and Chat have independent layouts. Preserve a route back to the original program on failure. Watch IME composition, wide characters and focus transfers.
+- Leave authentication, communication, context and execution with the original CLI or TUI. Adapt using exposed events and capabilities. When uncertain, show the uncertainty, keep the draft and let the user review. Never submit, approve or retry writes automatically based on screen text, replay or notifications.
+- Prefer the public Lua, Rust and declarative extension interfaces. Keep harness rules out of the PTY hot path. Keep user sessions, tokens and private paths out of logs, fixtures and screenshots.
 
-- 从根目录运行 `cargo build --release --locked`、`./native-ui/build.sh`、`./gladterm open`。后台和桌面是两个 Cargo 工程，桌面工具链和依赖见 [原生客户端](native-ui/README.md)。
-- 按用户可用的功能块推进。开发时只查相关代码，提交前跑受影响包的单测、lint 和相关端到端用例。根包用 `cargo test --release --locked` 和 `cargo clippy --release --locked --all-targets -- -D warnings`。桌面在 native-ui/ 用 Rust 1.100.1，GPUI 交互用 `native-ui/tests/run.sh native-ui/tests/flow.py` 等对应脚本。测试要覆盖操作后的可见结果。
-- 用独立 socket、临时 HOME 和测试程序验证。不要重启持有用户会话的后台。提交正文用 3～6 行写清改动、检查及结果数字。区分实测与未验证范围。
+## Work and verification
 
-## 从哪里读起
+- From the root, run `cargo build --release --locked`, `./native-ui/build.sh`, then `./gladterm open`. The daemon and desktop have separate Cargo projects. See the [desktop guide](native-ui/README.md) for the toolchain and dependencies.
+- Deliver one user-visible feature at a time. During development check only affected code. Before committing run the affected package tests, lint and relevant end-to-end cases. For the root run `cargo test --release --locked` and `cargo clippy --release --locked --all-targets -- -D warnings`. Use Rust 1.100.1 in `native-ui/` and scripts such as `native-ui/tests/run.sh native-ui/tests/flow.py` for GPUI. Assert what users see after an action.
+- Use private sockets, temporary home directories and test programs. Leave daemons hosting user sessions running. Write every commit subject and body in English. Use three to six lines in the commit body to explain changes, checks and numerical results. Distinguish measurements from assumptions.
 
-[日常操作](README.md) · [后台与网格](docs/architecture.md) · [远程](docs/remote.md) · [启动脚本](docs/startup.md) · [自动化范围与计划](docs/automation.md) · [插件接口](docs/worker.md) · [Chat 适配](docs/chat-adapters.md) · [Agent 使用说明](docs/agents.md)
+## Further reading
 
-这里只保留长期有效的约束。功能细节随代码更新对应文档，避免把会话进度和临时决定写进本文件。
+[Daily use](README.md) · [Daemon and grid](docs/architecture.md) · [Remote access](docs/remote.md) · [Startup](docs/startup.md) · [Automation](docs/automation.md) · [Plugins](docs/worker.md) · [Chat adapters](docs/chat-adapters.md) · [Agents](docs/agents.md)
+
+Keep lasting constraints here. Update the appropriate guide alongside feature changes. Omit session progress and temporary decisions.

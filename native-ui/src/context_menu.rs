@@ -1,6 +1,6 @@
 //! Clipboard commands use the same editor and PTY paths as keyboard shortcuts.
 //! Keep the selected text at right click, since output can stream under the menu.
-use crate::{Client, Mode, reader::TextEdit, theme::Theme};
+use crate::{Client, Mode, i18n::tr, reader::TextEdit, theme::Theme};
 use gpui::{
     App, ClipboardItem, Context, Div, EntityInputHandler, KeyDownEvent, MouseButton,
     MouseDownEvent, Pixels, Point, Stateful, Window, anchored, deferred, div, prelude::*, px, rgb,
@@ -23,7 +23,7 @@ pub fn popup(cx: &App) -> Div {
 
 pub fn row(
     label: &'static str,
-    key: &'static str,
+    key: impl Into<gpui::SharedString>,
     selected: bool,
     enabled: bool,
     cx: &App,
@@ -47,8 +47,8 @@ pub fn row(
         })
         .when(!enabled, |s| s.opacity(0.52))
         .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-        .child(label)
-        .child(div().text_size(px(12.)).opacity(0.78).child(key))
+        .child(tr(label))
+        .child(div().text_size(px(12.)).opacity(0.78).child(key.into()))
 }
 
 #[derive(Clone, Copy)]
@@ -248,7 +248,7 @@ impl Menu {
             panel = panel.child(
                 row(
                     label,
-                    shortcut,
+                    tr(shortcut),
                     self.cursor == Some(i),
                     command.is_some(),
                     cx,

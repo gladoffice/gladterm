@@ -1,4 +1,5 @@
 //! A local editor. Nothing here knows how to send data to a terminal.
+use crate::i18n::tr;
 use gpui::{
     App, Bounds, ClipboardItem, Context, ElementInputHandler, EntityInputHandler, FocusHandle,
     HighlightStyle, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Point,
@@ -669,7 +670,7 @@ impl Render for Draft {
                                     .truncate()
                                     .text_color(rgb(0x899cb5))
                                     .child(if self.searching() {
-                                        "Search this tab’s saved drafts…".to_owned()
+                                        tr("Search this tab’s saved drafts…").to_owned()
                                     } else {
                                         editor.unwrap().placeholder.clone()
                                     }),

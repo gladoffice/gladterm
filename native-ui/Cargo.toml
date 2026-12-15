@@ -8,6 +8,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
+gladterm-control = { path = "../control" }
 gladterm-plugin = { path = "plugin-api" }
 anyhow = "1"
 async-channel = "2"

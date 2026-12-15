@@ -2,6 +2,7 @@
 # Build the FFI interface on the host. Android only links the runtime.
 set -euo pipefail
 cd "$(dirname "$0")"
+python3 ../scripts/localize.py --platform android --changed
 sdk=${ANDROID_HOME:-"$HOME/Android/Sdk"}
 export ANDROID_HOME="$sdk"
 ndk=${ANDROID_NDK_HOME:-"$sdk/ndk/27.0.12077973"}

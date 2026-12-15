@@ -153,18 +153,18 @@ impl Tile {
             Self::Split { panes, .. } => panes.iter().any(|t| t.contains(id)),
         }
     }
-    pub fn split(&mut self, old: u64, new: u64, axis: Axis) {
+    pub fn split(&mut self, old: u64, new: u64, axis: Axis, before: bool) {
         match self {
             Self::Pane(id) if *id == old => {
                 *self = Self::Split {
                     axis,
                     fraction: 0.5,
-                    panes: Box::new([Self::Pane(old), Self::Pane(new)]),
+                    panes: Box::new(if before { [new, old] } else { [old, new] }.map(Self::Pane)),
                 }
             }
             Self::Split { panes, .. } => {
                 for pane in panes.iter_mut() {
-                    pane.split(old, new, axis)
+                    pane.split(old, new, axis, before)
                 }
             }
             _ => {}
@@ -235,8 +235,8 @@ mod tests {
     #[test]
     fn nested_resize_and_lost_session_preserve_the_other_branch() {
         let mut g = Group::new(1);
-        g.tree.split(1, 2, Axis::Across);
-        g.tree.split(1, 3, Axis::Down);
+        g.tree.split(1, 2, Axis::Across, false);
+        g.tree.split(1, 3, Axis::Down, false);
         g.tree.drag(2, 0.6);
         let r = Rect {
             x: 0.,

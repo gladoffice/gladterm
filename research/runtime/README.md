@@ -1,14 +1,14 @@
-# 插件边界实验
+# Plugin boundary experiments
 
-## 实验问题
+## Research questions
 
-「插件够不够快」需要先问每次交给插件多少数据，谁负责扫描，允许执行多久，出错后谁还持有状态。这里把 IPC、序列化、解释器、JIT 和订阅分发拆开，另外直接调用本仓库的 Python 扩展宿主。所有实现都在做同一小段可核对的计算，便于排除渲染、PTY 和模型网络的干扰。
+How fast are plugins? That depends on how much data each call passes to the plugin, who scans it, how long the plugin can run, and who retains state after a failure. These experiments isolate the costs of IPC, serialization, interpretation, JIT compilation, and dispatch to subscribers. They also exercise GladTerm’s Python plugin host directly. Each implementation performs the same small, verifiable calculation so rendering, PTY activity, and network calls to models stay out of the measurements.
 
-**建议**先公开可复用的声明式匹配与布局协议，按需为可信插件启动异步工作进程。若要分发第三方不受信代码，优先在独立宿主测试无默认系统导入的 Wasm。避免为每个会话内置多种语言。
+**Recommendation.** Start with a reusable declarative protocol for matching and layout. Launch asynchronous workers on demand for trusted plugins. Before distributing untrusted third-party code, test Wasm in a separate host with no system imports enabled by default. Avoid embedding multiple language runtimes in every session.
 
-### 复现
+### Reproducing the results
 
-Linux x86_64，需要 Rust stable 1.94、C 编译器、Node 24、/usr/bin/python3 和 PyGObject。首次安装依赖需网络。工作目录为本目录。
+Run the following commands from this directory on Linux x86_64 with Rust 1.94 stable, a C compiler, Node 24, `/usr/bin/python3`, and PyGObject. The initial dependency installation requires network access.
 
 ```sh
 export CARGO_TARGET_DIR=/tmp/term-runtime/target
@@ -17,45 +17,49 @@ cargo clippy --locked --release --all-targets -j2 -- -D warnings
 taskset -c 0,2 ./bench.sh
 ```
 
-CPU 编号按机器换成可用的两个物理核，或直接运行 ./bench.sh。脚本 stdout 即表格，可保存后与其他机器比较。没有用户数据、认证或网络依赖。测试用固定可信输入，Rust/Node 互调的同步管道仅用于计时，不能直接加载未知代码。
+Replace `0,2` with the CPU IDs of two available physical cores, or run `./bench.sh` directly. The script prints tables to stdout. Save them to compare results across machines. The benchmarks require no user data, authentication, or network access. They use fixed, trusted inputs. The synchronous pipes between Rust and Node are for timing only. Never use them to load unknown code.
 
-### 口径与对照
+### Method and controls
 
-- [主程序](src/main.rs) 每轮是 128 行，每行固定 **120 个 UTF-8 字节**（含换行，有中文、emoji、引号、空白），从第 1 行开始，每隔 8 行出现一个 `https://`。输出所有命中的从 1 开始的字节偏移之和，逐次与 Rust 标量实现核对。这是链接识别的第一步，没有验证网址、生成组件、计算屏幕列或切分任意 PTY 数据。只有这种有明确行边界的输入，按批次切开才不会漏识别。
-- 同一轮按 1、16、128 行分批，分别是 128、8、1 次调用。每个实现使用新宿主进程，按此顺序测三种粒度，每种先热身 128 轮，再取 256 轮的墙钟耗时。p50、p95 为最近秩，包含同轮全部调用、校验和等待响应。首个 120 字节调用计时包含一次扩展初始化及适用时的进程创建，排除宿主启动和 WAT 转二进制。首次耗时只采一次，不能表示生产冷启动分布。内存用 Linux smaps_rollup，hostDelta 是宿主相对初始化前的 PSS 增量，childPss 是工作进程自身的 PSS。共享库、预热、分配器和其他进程会干扰差值。
-- native 缓存一个 memmem 搜索器，scalar 用 Rust 8 字节窗口。Lua 5.4 通过 mlua 创建字符串，使用 [string.find 纯文本模式](scan.lua)，内部进入 C 的 memchr/memcmp。Wasmi 解释 [scan.wat](scan.wat)，每个字节做一次非对齐 64 位比较。线性内存固定 1 页，每批拷贝一次，meter 每次额外设置 100 万 fuel 并按执行扣费。jit 将完全相同的 Wasm 交给 Node/V8，但多了进程边界和一次拷贝，不能用它直接推算嵌入式 JIT 的耗时。
-- Rust 和 [Node](worker.cjs) 子进程在相同帧协议下用二进制或 JSON 字符串传输请求，都是小端 u32 长度加数据，响应固定为 u32。Rust 两组复用 native 算法，JS 两组使用 Buffer.indexOf，JSON 组额外做 UTF-8 解码和重新编码。两组差值含消息扩张、转码及分配，不能单独归因于 memcpy。数值只代表这些具体实现。
-- [glib_rpc.py](glib_rpc.py) 经本仓库的 [Worker](../../ui/worker.py) 在真实 GLib 事件循环、socketpair、双向 JSON 对象、超时器和每次只处理一个请求的约束下调用 [scan.py](scan.py)。Python 正则匹配字节串。这里还包含 Python 内的请求驱动开销，没有绘制 GTK 窗口，不能把它与 Rust 宿主的差异全部归因给语言。
+- **Input and correctness.** Each round of the [main benchmark](src/main.rs) processes 128 lines of **120 UTF-8 bytes each**, including the newline. The lines contain Chinese characters, emoji, quotation marks, and whitespace. Every eighth line starting with line 1 contains `https://`. Each call returns the sum of the one-based byte offsets of all matches in its batch. The benchmark checks each result against the scalar Rust implementation. This measures only the first step of link detection. It excludes URL validation, widget creation, screen column calculations, and splitting arbitrary PTY data. The explicit line boundaries here allow batching without losing matches.
+- **Timing and memory.** Batches of 1, 16, and 128 lines take 128, 8, and 1 calls per round, respectively. Each implementation runs in a fresh host process that tests the batch sizes in that order. For each size, 128 warmup rounds precede 256 timed rounds. The nearest-rank p50 and p95 cover wall-clock time for all calls, result checks, and response waits in a round. The first 120-byte call includes plugin initialization and, where applicable, process creation. It excludes host startup and WAT-to-binary conversion. A single first-call sample cannot characterize production cold starts. Memory figures come from Linux `smaps_rollup`. `hostDelta` measures the change in the host’s proportional set size (PSS) since before initialization. `childPss` measures the worker’s own PSS. Shared libraries, warmup, allocator behavior, and other processes can affect the difference.
+- **Scanners.** `native` caches a `memmem` searcher. `scalar` uses sliding 8-byte windows in Rust. Lua 5.4 creates strings through `mlua` and uses [`string.find` in plain text mode](scan.lua), which calls C’s `memchr` and `memcmp`. Wasmi interprets [scan.wat](scan.wat), performing one unaligned 64-bit comparison at each byte offset. Linear memory is fixed at one page, with one copy per batch. The `meter` variant also sets a budget of 1 million fuel units per call and charges for execution. The `jit` variant runs the same Wasm in Node/V8. The extra process boundary and copy make it unsuitable for estimating embedded JIT performance directly.
+- **Transport.** The Rust and [Node](worker.cjs) subprocesses share a frame format. A little-endian `u32` length precedes a binary payload or a JSON string. Each response is a single `u32`. Both Rust variants use the `native` algorithm. Both JavaScript variants use `Buffer.indexOf`. The JSON variants also decode and re-encode UTF-8. Message expansion, transcoding, and allocation all contribute to the timing difference, so it cannot be attributed to `memcpy` alone. These numbers apply only to the implementations tested.
+- **Python host.** [glib_rpc.py](glib_rpc.py) uses GladTerm’s [Worker](../../ui/worker.py) to call [scan.py](scan.py), which matches byte strings with a Python regular expression. The benchmark uses a real GLib event loop, a socket pair, JSON objects in both directions, and timers for request timeouts. Only one request is in flight at a time. Timing includes the Python code that drives the requests and excludes GTK window rendering. These differences make it impossible to attribute the full timing gap to the choice of language.
 
-## 实测
+## Measurements
 
-i7-12700H，Ubuntu 26.04.1，Linux 7.0.0-38-generic，CPU 0、2，powersave，Rust 1.94.0 release，Node 24.21.0，Python 3.14.4，GLib 2.88。有其他编译负载且未锁频，整表各行分别执行，适合比较数量级和发现反例。不要按小差值排序或把 p95 当作延迟保证。
+The test machine ran Ubuntu 26.04.1 and Linux 7.0.0-38-generic on an i7-12700H, using CPUs 0 and 2 with the `powersave` governor. Software versions were Rust 1.94.0 (release build), Node 24.21.0, Python 3.14.4, and GLib 2.88. Other builds ran concurrently, clock speeds varied, and each row ran separately. Use the results to compare orders of magnitude and spot counterexamples. Small differences are unreliable for ranking, and p95 offers no latency guarantee.
 
-每格为完成整轮 15,360 B 所需的微秒，列标题为每次请求的行数，展示 p50 / p95。最后一列为处理完整帧后**宿主增量 / 子进程总量**的 PSS（KiB），同一可执行文件的子进程会分摊只读页，故 Rust 宿主增量可为负。
+The columns labeled 1, 16, and 128 give the number of lines per request. Each cell reports p50 / p95 in microseconds for a full 15,360 B round. The final column shows PSS in KiB after a full frame, as **change in host PSS / total child PSS**. Processes running the same executable share the cost of read-only pages, so the Rust host’s PSS can decrease.
 
-| 路径 | 1 | 16 | 128 | 首次 µs | PSS KiB |
+| Implementation | 1 | 16 | 128 | First call µs | PSS KiB |
 |---|---:|---:|---:|---:|---:|
 | Rust native | 4.54 / 5.31 | 1.45 / 1.62 | 1.30 / 1.57 | 4 | 8 / 0 |
 | Rust scalar | 23.24 / 27.03 | 21.38 / 24.14 | 20.58 / 24.34 | 1 | 8 / 0 |
 | Lua | 100.30 / 114.40 | 13.03 / 14.25 | 5.58 / 7.81 | 189 | 532 / 0 |
 | Wasmi | 188.05 / 204.93 | 166.90 / 180.30 | 162.56 / 183.71 | 287 | 1048 / 0 |
 | Wasmi + fuel | 162.09 / 186.98 | 173.97 / 189.14 | 157.18 / 171.57 | 212 | 1052 / 0 |
-| Rust 子进程二进制 | 1518 / 2605 | 87.69 / 138.01 | 21.52 / 27.73 | 1678 | -370 / 824 |
-| Rust 子进程 JSON | 1546 / 2231 | 154.01 / 236.81 | 71.21 / 239.06 | 1640 | -353 / 845 |
-| Node 二进制 | 1873 / 2244 | 123.62 / 159.17 | 23.29 / 29.93 | 47750 | 72 / 16095 |
+| Rust subprocess, binary | 1518 / 2605 | 87.69 / 138.01 | 21.52 / 27.73 | 1678 | -370 / 824 |
+| Rust subprocess, JSON | 1546 / 2231 | 154.01 / 236.81 | 71.21 / 239.06 | 1640 | -353 / 845 |
+| Node binary | 1873 / 2244 | 123.62 / 159.17 | 23.29 / 29.93 | 47750 | 72 / 16095 |
 | Node JSON | 2387 / 2738 | 319.64 / 745.33 | 210.45 / 415.37 | 46334 | 88 / 17023 |
-| Node 二进制 + V8 Wasm | 1892 / 2295 | 136.63 / 173.21 | 27.48 / 42.21 | 45655 | 72 / 16651 |
+| Node binary + V8 Wasm | 1892 / 2295 | 136.63 / 173.21 | 27.48 / 42.21 | 45655 | 72 / 16651 |
 | GLib + Python Worker | 24611 / 35634 | 2362 / 3422 | 669.36 / 837.05 | 41455 | 1068 / 7742 |
 
-按行向 Python 扩展发出请求的中位数成本已经超过 60 Hz 的 16.67 ms 帧周期。一次交付整帧约降低到 1/37。Rust 子进程按行的 JSON 与二进制耗时相近，批量后差异明显。先减少调用，仍有压力再引入二进制。一次 Python 宿主实测同时保留 8 个已初始化的插件子进程，合计 PSS 53,293 KiB，调用 close 后 8 个 PID 均被回收。不要让每个后台终端默认派生一个解释器。首次调用的初始化也不能阻塞首个按键。
+Sending one request per line to the Python plugin took longer at the median than the 16.67 ms available per frame at 60 Hz. Sending the entire frame at once cut the median to about 1/37 of that time. In the Rust subprocess, JSON and binary timings were similar for single lines but diverged with batching. Reduce the call count first. Switch to binary if transport still costs too much.
 
-Wasm 的结论取决于引擎和算法。Wasmi 逐字节解释比调用本机字符串扫描更费时，分批也难消除。带 fuel 和不带 fuel 的顺序在不同粒度下变化，当前实验无法分辨计费的净开销。相同字节码在 V8 中已经能把整个跨进程往返控制到几十微秒，不能据解释器结果排除 JIT。
+In a separate run, the Python host kept 8 initialized plugin subprocesses alive with a combined PSS of 53,293 KiB. Calling `close` reaped all 8 processes. Avoid starting an interpreter for every background terminal by default. Plugin initialization must never block the first keystroke.
 
-### 订阅数量与命中率
+Wasm performance depends on the engine and algorithm. Wasmi’s byte-by-byte interpretation cost more than native string scanning, even with batching. The faster of the two Wasmi variants changed with batch size, so this experiment cannot isolate the cost of fuel metering. V8 ran the same bytecode with a full cross-process round trip in tens of microseconds. The interpreter results alone give little reason to rule out a JIT.
 
-[fanout.rs](src/fanout.rs) 保持同一数据、同一批量，每个订阅一个 8 字节前缀，命中的订阅都匹配同一个前缀，未命中者使用各异的 tipNN://。每种先热身 64 轮，测 128 轮 p50。比较所有独立 Lua 状态均运行、逐规则 Finder、单次 Aho-Corasick 扫描直接输出同样的偏移和，以及先合并筛选再调用命中 Lua 脚本。均核对结果，计时不含建表、加载与插件变更。
+### Subscription count and hit rate
 
-| 订阅数 | 命中数 | 全部 Lua µs | 逐规则 µs | 合并 µs | 预筛再 Lua µs |
+[fanout.rs](src/fanout.rs) uses the same data in a single batch. Each subscription specifies an 8-byte prefix. All matching subscriptions use the same prefix, and each nonmatching subscription uses a distinct `tipNN://`. Each case reports p50 over 128 rounds after 64 warmup rounds.
+
+The benchmark compares running every independent Lua state, using a `Finder` per rule, computing the same offset sum directly in a single Aho-Corasick scan, and using a combined scan to call only the matching Lua scripts. It checks every result. Timings exclude building lookup tables, loading scripts, and changing plugins.
+
+| Subscriptions | Matching | All Lua µs | Per rule µs | Combined µs | Prefilter + Lua µs |
 |---:|---:|---:|---:|---:|---:|
 | 1 | 1 | 4.30 | 1.10 | 1.58 | 5.82 |
 | 8 | 1 | 28.34 | 6.48 | 2.43 | 6.65 |
@@ -63,54 +67,60 @@ Wasm 的结论取决于引擎和算法。Wasmi 逐字节解释比调用本机字
 | 64 | 1 | 213.27 | 43.50 | 2.31 | 5.45 |
 | 64 | 64 | 228.24 | 58.02 | 8.98 | 324.98 |
 
-64 个订阅仅 1 个命中时，预筛使 Lua 调用总耗时减少约 39 倍，所有订阅都命中时则有额外工作。一般规则建议预编译，少数高命中回调直接批量运行。对相同前缀可去重索引再分发，密集匹配时更应避免把重复匹配展开成大量组件。预筛只适用于显式声明“没有这个前缀便不需要事件”的无状态处理器。若处理器依赖上一帧状态或需要撤除旧装饰，跳过一次未命中会留下过期 UI。
+When only 1 of 64 subscriptions matched, prefiltering sped up Lua dispatch by about 39×. When all matched, it added work. Precompile general rules and batch the few callbacks that match frequently. Index identical prefixes once, then dispatch to subscribers. For dense matches, avoid creating a separate widget for every duplicate match.
 
-### 本仓库实际插件的开销
+Prefilter only stateless handlers that explicitly declare they can skip events when the prefix is absent. If a handler relies on the previous frame or needs to remove old decorations, skipping a single miss can leave stale UI on screen.
 
-[lens_cost.py](lens_cost.py) 对同一个合成的 `screen` 事件依次执行三种调用，逐次核对返回对象、原文及每个链接的切片。每次 40 行，每行 100 个 Unicode 码点（含中文、emoji，不能当作 100 列宽）。三种密度的入站 JSON 都是 4470 B，出站大小不同。第一条只运行 [lens.py](../../plugins/lens.py) 的 handle，第二条在进程内额外对请求和响应做两端 JSON 编解码，第三条经实际 Worker 异步回调。每格为连续三个独立进程各自的结果范围，每组 128 次热身、256 个计时样本，校验和 GTK 排版均在计时之外。
+### Cost of the bundled plugin
 
-| URL 数 | 出站 B | 直接 p50 µs | 加 JSON p50 µs | Worker p50 µs | Worker p95 µs |
+[lens_cost.py](lens_cost.py) processes the same synthetic `screen` event three ways in sequence. It checks the returned objects, original text, and every link slice on each iteration. Each event contains 40 lines of 100 Unicode code points, including Chinese characters and emoji. A line can occupy more than 100 screen columns. The JSON request is 4,470 B at all three link densities. Response sizes vary.
+
+The direct call runs only `handle` in [lens.py](../../plugins/lens.py). The second call adds in-process JSON encoding and decoding at both ends for the request and response. The third uses the actual `Worker` and its asynchronous callback. Each cell gives the range across three independent processes run in sequence, with 128 warmup iterations and 256 timed samples per case. Timings exclude validation and GTK layout.
+
+| URLs | Response B | Direct p50 µs | With JSON p50 µs | Worker p50 µs | Worker p95 µs |
 |---:|---:|---:|---:|---:|---:|
 | 0 | 6080 | 179–399 | 665–1441 | 1269–2929 | 2179–3940 |
 | 5 | 6115 | 213–223 | 721–780 | 1363–1508 | 2486–2556 |
 | 160 | 7560 | 574–1043 | 1421–2807 | 2065–4301 | 3045–5474 |
 
-最初误将探针事件命名为 frame，走的仍是插件的非 draft 分支。在同为 5 个 URL 的情况下，单独测 Worker 与插入进程内对照后测得的 RPC 中位数分别为 3122 µs 和 368 µs。随后改用正式事件名 screen，保留同轮对照。三轮启动前采得两个逻辑 CPU 的瞬时频率约为 0.4–0.67 GHz，无法归因到单一因素。零链接的最慢一轮超过五链接的最快一轮，不能据此推论链接减少延迟。更稳定的信号是同一轮中进程内 JSON 路径就已明显慢于直接计算。优先减少重复下发的未变文字和返回原样文字的成本。
+An early probe mistakenly named the event `frame`, which still took the plugin’s non-`draft` branch. With 5 URLs, median RPC time was 3122 µs when measuring the Worker alone and 368 µs after adding the in-process controls. Subsequent runs used the official event name, `screen`, and kept the controls in each round. The two logical CPUs clocked roughly 0.4–0.67 GHz in snapshots taken before the three runs. The measurements cannot isolate a single cause for the variation. The slowest run with zero links took longer than the fastest run with five, which gives no basis for concluding that links reduce latency.
 
-注意 lens.py 的索引使用 Python 字符串切片单位，本节已核对 emoji 后的链接。前面扫描微基准的数值单位为字节。若下一版 Rust 接手展示，必须公开固定一种坐标，并通过宿主的文本与单元格映射转换。不能把插件的 1 个索引默认理解成 1 字节、1 个 UTF-16 code unit 或 1 列。
+A more consistent finding within each run was that in-process JSON handling alone made the call markedly slower than direct computation. Start by reducing how often the host resends unchanged text and the plugin echoes it back.
 
-## 失败实验与隔离
+`lens.py` uses Python string slice indices. This benchmark checks links after emoji. The earlier scanning microbenchmarks use byte offsets. If Rust takes over rendering in the next version, define a single public coordinate system and convert through the host’s text-to-cell mapping. Never assume one plugin index step equals one byte, one UTF-16 code unit, or one screen column.
 
-对应 [四个可执行测试](src/tests.rs) 的边界如下。
+## Failure modes and isolation
 
-- `same_byte_positions_for_unicode_and_adjacent_prefixes` 让三条路径读取中文、emoji 和相邻前缀，分两次输入 `https:` 和 `//example` 时各自的结果都为空。原始字节回调不能替代协议解码后的行/视图变化事件。对流语义必须显式定义跨块状态、换行和覆盖的影响。
-- `lua_hook_error_is_catchable_by_script` 在第 100 条指令上从宿主的 hook 报错。插件能用 pcall 接住，然后继续运行。它只证明「回调抛错即强制终止」假设不成立。Lua hook 适合可信脚本的诊断和软预算，长 C 函数也不受 Lua 字节码计数等比例约束。
-- `lua_string_library_and_base_are_not_a_sandbox` 在 mlua 只选 STRING 库时仍见到基础库 loadfile，128 KiB 配额下分配 1 MiB 字符串会产生 MemoryError。限制 Lua 堆与限制文件、网络、外部函数或进程资源是不同的问题。
-- `wasm_trap_does_not_roll_back_guest_state` 将限制设为 64 KiB，追加一页返回 -1。客体在内存写入 42 后进入循环，耗尽 fuel 触发 OutOfFuel，但宿主仍可读到 42。重新实例化才重新得到零值。若插件还持有宿主执行的副作用，重建实例同样无法撤销它们。建议让插件一次返回完整修改提案，宿主验证后再应用，禁止通过普通渲染调用执行写入、确认或联网。
+[Four executable tests](src/tests.rs) demonstrate where the safeguards fall short.
 
-这些实验没有证明 Wasm 绝对安全。限制输入模块大小、实例数量、内存与表、宿主导入、输出布局树的深度和总量缺一不可。按会话关闭或插件禁用释放 Store、队列及宿主句柄。超时和 trap 后销毁实例，避免重用部分更新的状态。JIT 编译、宿主函数、IPC 和外部进程要另行计时，不能假设可由 guest fuel 控制。
+- `same_byte_positions_for_unicode_and_adjacent_prefixes` runs three scanners on Chinese characters, emoji, and adjacent prefixes. All three miss the match when `https:` and `//example` arrive in separate calls. Raw byte callbacks cannot replace line or view change events emitted after protocol decoding. A streaming interface must specify how state carries across chunks and how line breaks and overwrites affect matches.
+- `lua_hook_error_is_catchable_by_script` raises an error from a host hook on the 100th instruction. The plugin catches it with `pcall` and keeps running. This shows only that raising a callback error cannot guarantee termination. Lua hooks are useful for diagnostics and soft budgets in trusted scripts. Lua bytecode counts also give little control over time spent in long-running C functions.
+- `lua_string_library_and_base_are_not_a_sandbox` finds the base library’s `loadfile` even when `mlua` selects only the `STRING` library. With a 128 KiB quota, allocating a 1 MiB string raises `MemoryError`. A Lua heap limit leaves file access, networking, external functions, and process resources to separate controls.
+- `wasm_trap_does_not_roll_back_guest_state` sets a 64 KiB memory limit. Trying to grow memory by one page returns `-1`. The guest writes `42` to memory, then loops until it exhausts its fuel and traps with `OutOfFuel`. The host can still read `42`. Only a new instance restores the zero value. Recreating the instance cannot undo side effects the host has already performed on the plugin’s behalf. Have the plugin return a complete set of proposed changes in one response. The host can then validate and apply them. Ordinary render calls must never trigger writes, confirmations, or network access.
 
-## 设计参照与许可
+These experiments provide no blanket safety guarantee for Wasm. Limit module size, instance count, memory and tables, host imports, and both the depth and total size of the output layout tree. Release the `Store`, queues, and host handles when a session closes or a plugin is disabled. Destroy instances after timeouts or traps to avoid reusing partially updated state. Measure JIT compilation, host functions, IPC, and external processes separately. Guest fuel cannot be assumed to cover them.
 
-以下为对上游源码的观察和本项目的工程判断。依赖版本以 [Cargo.lock](Cargo.lock) 为准。外部项目 main/master 分支可能更新，可按函数名复查。
+## Design references and licenses
 
-| 项目 | 源码事实 | 对本项目的取舍 |
+The table distinguishes observations about upstream source code from design choices for GladTerm. See [Cargo.lock](Cargo.lock) for dependency versions. Upstream `main` and `master` branches can change. Use the function names to check the current implementations.
+
+| Project | Upstream implementation | Implications for GladTerm |
 |---|---|---|
-| Neovim | [executor.c](https://github.com/neovim/neovim/blob/master/src/nvim/lua/executor.c) 中 luaL_openlibs、nlua_schedule 的 multiqueue、nlua_call_ref_ctx 的 fast 上下文共存。[许可证](https://github.com/neovim/neovim/blob/master/LICENSE.txt) 说明部分代码保留 Vim 条款。 | 借鉴把可同步调用的 API 限至短且无副作用的子集。若让每字节、每单元格和绘制阶段都可任意同步回调，脚本会直接拖慢光标反馈。这种信任模型仅适合个人脚本。 |
-| VS Code | [rpcProtocol.ts](https://github.com/microsoft/vscode/blob/main/src/vs/workbench/services/extensions/common/rpcProtocol.ts) 有纯 JSON 和混合参数分支、VSBuffer 引用、取消以及无响应状态检查。[源码 MIT](https://github.com/microsoft/vscode/blob/main/LICENSE.txt)。 | 可借鉴控制消息与大块字节分离，而无需沿用全部 RPC 机制。终端的视图更新可以合并，发送输入、权限决定和进程退出不能被静默覆盖。 |
-| Zed | [wasm_host.rs](https://github.com/zed-industries/zed/blob/main/crates/extension_host/src/wasm_host.rs) 采用 Wasmtime Component、按插件创建 Store、授予能力、预开工作目录、Tokio 上串行执行 ExtensionCall。wasm_engine 约每 100 ms 推进 epoch，Store 设为让出执行再继续，收件队列使用 unbounded。其 [扩展 API 为 Apache-2.0](https://github.com/zed-industries/zed/blob/main/crates/extension_api/Cargo.toml)，[宿主为 GPL-3.0-or-later](https://github.com/zed-industries/zed/blob/main/crates/extension_host/Cargo.toml)。 | 不抽取宿主代码。按插件隔离状态的方式值得借鉴。epoch 让出执行并不等于请求被取消，逐帧入无界队列无法治理积压，100 ms 也不适合作为终端按键路径目标。 |
-| Lua / Luau | [mlua 0.12.3 的 set_hook 与 set_memory_limit](https://docs.rs/mlua/0.12.3/src/mlua/state.rs.html)、[hook 测试](https://docs.rs/crate/mlua/0.12.3/source/tests/hooks.rs)、[Lua pcall](https://www.lua.org/manual/5.4/manual.html#pdf-pcall)、[Luau 中断讨论](https://github.com/mlua-rs/mlua/discussions/717) 说明几种运行时不能套用同一脚本预算方式。本地 vendored Lua 5.4.9 的 lstrlib.c 中 str_find_aux 纯文本分支调用 lmemfind。 | 本实验使用 Lua 5.4.9 和 mlua 0.12.3，均 MIT。Luau 的 sandbox 与 interrupt 路径未测，不外推 Lua 性能或 hook 现象。 |
-| Wasmi / Wasmtime | [Wasmi 2.0 发布记录](https://github.com/wasmi-labs/wasmi/releases/tag/v2.0.0) 说明解释器与 fuel 策略的变化，[计费讨论](https://github.com/wasmi-labs/wasmi/issues/643) 和 [Store 源码](https://docs.rs/wasmi/2.0.6/src/wasmi/store/mod.rs.html) 将计费与内存限制分开。[Wasmtime 文档](https://docs.wasmtime.dev/examples-interrupting-wasm.html)区分 fuel、epoch、trap 和异步让出。 | 实测 Wasmi 2.0.6（MIT 或 Apache-2.0）默认特性，保留验证。未实测 Wasmtime。较大计算负载建议在独立宿主测它的编译时间、缓存、稳态内存和取消尾延迟，再评估引入 JIT 的价值。 |
-| Node | [v24.21.0 的 IndexOfBuffer](https://github.com/nodejs/node/blob/v24.21.0/src/node_buffer.cc#L1101) 调用 nbytes::SearchString。[权限文档](https://github.com/nodejs/node/blob/v24.21.0/doc/api/permissions.md) 明示其信任运行的代码。Node 自身 MIT，捆绑分发需另看 [第三方声明](https://github.com/nodejs/node/blob/v24.21.0/LICENSE)。 | 可为需要 JS/TS 生态的可信插件按需拉起。独立进程能回收崩溃实例，默认仍可使用用户身份读文件、联网、派生子进程。 |
+| Neovim | [executor.c](https://github.com/neovim/neovim/blob/master/src/nvim/lua/executor.c) uses `luaL_openlibs`, a multiqueue in `nlua_schedule`, and a fast context in `nlua_call_ref_ctx`. The [license](https://github.com/neovim/neovim/blob/master/LICENSE.txt) retains Vim terms for some code. | Restrict synchronous APIs to short, side-effect-free operations. Arbitrary synchronous callbacks for each byte, each cell, or during rendering would delay cursor feedback. This trust model suits personal scripts only. |
+| VS Code | [rpcProtocol.ts](https://github.com/microsoft/vscode/blob/main/src/vs/workbench/services/extensions/common/rpcProtocol.ts) handles pure JSON and mixed arguments, `VSBuffer` references, cancellation, and checks for unresponsive peers. The [source is MIT-licensed](https://github.com/microsoft/vscode/blob/main/LICENSE.txt). | Separate control messages from bulk bytes without adopting the entire RPC system. Terminal view updates can be coalesced. Never silently overwrite input submissions, permission decisions, or process exit events. |
+| Zed | [wasm_host.rs](https://github.com/zed-industries/zed/blob/main/crates/extension_host/src/wasm_host.rs) uses Wasmtime components, a `Store` per plugin, capability grants, preopened working directories, and serial execution of `ExtensionCall` on Tokio. `wasm_engine` advances the epoch about every 100 ms. The `Store` yields and resumes, and the incoming queue is unbounded. The [extension API uses Apache-2.0](https://github.com/zed-industries/zed/blob/main/crates/extension_api/Cargo.toml) and the [host uses GPL-3.0-or-later](https://github.com/zed-industries/zed/blob/main/crates/extension_host/Cargo.toml). | Isolate state per plugin without copying the host code. A request remains active after an epoch yield. Sending every frame to an unbounded queue allows a backlog to grow unchecked. A 100 ms target is too slow for terminal keystrokes. |
+| Lua / Luau | [`set_hook` and `set_memory_limit` in mlua 0.12.3](https://docs.rs/mlua/0.12.3/src/mlua/state.rs.html), the [hook tests](https://docs.rs/crate/mlua/0.12.3/source/tests/hooks.rs), [Lua `pcall`](https://www.lua.org/manual/5.4/manual.html#pdf-pcall), and the [Luau interrupt discussion](https://github.com/mlua-rs/mlua/discussions/717) show why script budgets need runtime-specific mechanisms. In the vendored Lua 5.4.9 source, the plain text branch of `str_find_aux` in `lstrlib.c` calls `lmemfind`. | These experiments used Lua 5.4.9 and mlua 0.12.3, both MIT-licensed. Luau’s sandbox and interrupts remain untested. Avoid extrapolating Lua performance or hook behavior to Luau. |
+| Wasmi / Wasmtime | The [Wasmi 2.0 release notes](https://github.com/wasmi-labs/wasmi/releases/tag/v2.0.0) describe changes to the interpreter and fuel policy. The [metering discussion](https://github.com/wasmi-labs/wasmi/issues/643) and [`Store` source](https://docs.rs/wasmi/2.0.6/src/wasmi/store/mod.rs.html) treat metering and memory limits separately. The [Wasmtime documentation](https://docs.wasmtime.dev/examples-interrupting-wasm.html) distinguishes fuel, epochs, traps, and asynchronous yields. | Tests used Wasmi 2.0.6 (MIT or Apache-2.0) with default features and validation enabled. Wasmtime remains untested. For heavier workloads, measure its compilation time, cache performance, steady-state memory, and tail latency for cancellation in a separate host before deciding whether a JIT is worthwhile. |
+| Node | [`IndexOfBuffer` in v24.21.0](https://github.com/nodejs/node/blob/v24.21.0/src/node_buffer.cc#L1101) calls `nbytes::SearchString`. The [permissions documentation](https://github.com/nodejs/node/blob/v24.21.0/doc/api/permissions.md) explicitly assumes trusted code. Node itself uses MIT. Check the [third-party notices](https://github.com/nodejs/node/blob/v24.21.0/LICENSE) before bundling it. | Launch on demand for trusted plugins that need the JS/TS ecosystem. A separate process lets the host clean up after a crash. By default, the process can still read files, access the network, and spawn children with the user’s privileges. |
 
-[aho-corasick 的 overlapping API](https://docs.rs/aho-corasick/1.1.5/aho_corasick/struct.AhoCorasick.html#method.find_overlapping_iter) 需要 Standard 模式，本实验按此分发重复注册与重叠匹配。memchr 与 aho-corasick 均可选 MIT，serde_json 可选 MIT 或 Apache-2.0，wat 可选 MIT。以上为局部清单和工程风险提示，正式分发前仍需根据实际平台、启用特性、运行时、字体和打包方式检查完整依赖及随附声明。
+The [aho-corasick overlapping API](https://docs.rs/aho-corasick/1.1.5/aho_corasick/struct.AhoCorasick.html#method.find_overlapping_iter) requires `Standard` mode. The benchmark uses it to dispatch duplicate registrations and overlapping matches. Both `memchr` and `aho-corasick` offer MIT terms, `serde_json` offers MIT or Apache-2.0, and `wat` offers MIT. This list covers only some dependencies and engineering risks. Before distribution, review all dependencies and required notices for the actual platforms, enabled features, runtimes, fonts, and packaging choices.
 
-## 设计建议与改变判断的条件
+## Design recommendations and when to revisit them
 
-1. **零插件**。注册表为空时，直接传递输入、更新终端、绘制网格，不构造脚本事件，不启动工作进程。注册时按程序、项目、会话和事件类别声明订阅范围。只给可见且已启用的插件构造细节。若必须后台监听，仅发送订阅事件。
-2. **声明式快路径**。宿主负责可预编译的文字匹配、命中区与组件树校验，插件只提交相对当前内容的样式、布局及动作提案。需要可合并的视图更新时，让单个工作实例只持有正在计算的视图和最新待处理视图，旧结果失效后立即释放。需要全量顺序事件的观察器应有另一种契约，积压无法处理时明确报错并停用该观察器，不阻断原始终端。
-3. **敏感动作**。输入变换、终端内容读取、剪贴板写入、发起子进程应该单独授权。重载或显示旧内容只能生成视图。插件提出的输入发生错误、超时或视图切换时，保留草稿并提示用户用原始终端确认。不要把失败的变换直接退回成一次自动发送。原始键盘、终端查询应答和敏感确认始终可绕开插件。
-4. **可信与非可信分开**。Python Worker 适合已审查代码的实验。仅有 -I、资源限制、进程组回收、父进程退出信号和超时无法阻止同用户权限下的越权行为。未受信扩展应在没有环境密钥、网络、默认文件目录或其他会话数据的宿主中运行，由宿主逐项授予能力并限制子进程。在验证系统隔离及平台差异前不开放任意插件自动安装运行。
-5. **何时重新选型**。若真实适配器中 IPC 或重复传输占主导，先测试合并、局部更新及二进制载荷。如果主要需求是本地可信自动化，且独立进程的按需启动仍妨碍交互，可试 Lua。若高成本插件主要消耗在算法且需要控制授权及 CPU，测试 Wasmtime 或 V8 与 Wasmi 的同输入对照。若插件必须共享大型 JS 生态，按信任域共享一个可回收进程并实测单插件崩溃影响面。当前结果不支持立即承诺某个永久 ABI、JIT 或多个并列 SDK。
+1. **Keep the terminal independent of plugins.** When the registry is empty, pass input through, update the terminal, and draw the grid directly. Skip script event construction and worker startup. At registration, scope subscriptions by program, project, session, and event type. Build detailed payloads only for visible, enabled plugins. When background monitoring is essential, send only subscribed events.
+2. **Use a declarative fast path.** The host handles precompiled text matching, hit regions, and widget tree validation. Plugins propose styles, layouts, and actions relative to the current content. For view updates that can be coalesced, let each worker keep only the view it is processing and the latest pending view. Release stale results immediately. Observers that require every event in order need a separate contract. If an observer cannot keep up, report the error and disable it while the underlying terminal continues running.
+3. **Authorize sensitive actions separately.** Require distinct permissions for transforming input, reading terminal content, writing to the clipboard, and spawning subprocesses. Reloading or displaying old content may only produce a view. If a plugin’s input proposal fails, times out, or becomes stale after a view switch, keep the draft and ask the user to confirm it in the raw terminal. Never send input automatically as a fallback after a failed transformation. Raw keyboard input, replies to terminal queries, and sensitive confirmations must always have a way to bypass plugins.
+4. **Separate trusted and untrusted code.** The Python Worker suits experiments with reviewed code. Python’s `-I`, resource limits, process group cleanup, parent-death signals, and timeouts still allow code to misuse the user’s privileges. Run untrusted extensions in a host with no secrets in its environment, network access, default filesystem access, or data from other sessions. The host should grant capabilities individually and restrict subprocesses. Keep automatic installation and execution of arbitrary plugins disabled until OS isolation and platform differences have been tested.
+5. **Revisit runtime choices as workloads change.** If IPC or repeated transfers dominate real adapters, test coalescing, incremental updates, and binary payloads first. If trusted local automation is the main use case and on-demand process startup still disrupts interaction, try Lua. If expensive plugins spend most of their time on computation and need permission and CPU controls, compare Wasmtime or V8 against Wasmi on identical inputs. If plugins need to share a large JavaScript ecosystem, give each trust domain a shared process that the host can reclaim. Measure how far a crash in one plugin spreads. The current results offer too little evidence to commit to a permanent ABI, a JIT, or multiple parallel SDKs.
 
-不确定性包括长期 GC 与分配碎片、连续启停后的稳定 RSS、并发多会话下的调度公平、被恶意构造的复杂布局、macOS 与 Windows 的隔离成本，以及真实模型输出中适配逻辑与 UI 排版的比例。微基准不回答这些问题。
+These microbenchmarks leave several questions open. How do garbage collection and allocator fragmentation affect memory over time? Where does RSS settle after repeated starts and stops? How fairly does the scheduler serve concurrent sessions? What happens with deliberately complex layouts? How much does isolation cost on macOS and Windows? For real model output, how much time goes to adapter logic and how much to UI layout?

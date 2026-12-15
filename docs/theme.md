@@ -1,24 +1,26 @@
-# GladTerm 外观与终端设置
+# GladTerm appearance and terminal settings
 
-在 Linux GPUI 窗口按 **Ctrl+,**，或点击左上角图标，选择 **Settings**。启动页的会话列表也有 Settings 按钮。
+In a Linux GPUI window, press **Ctrl+,** or click the icon in the upper left and choose **Settings**. You can also click **Settings** in the session list at startup.
 
-- **Sky** 为默认天蓝色。点击 **Orchid** 或 **Ember** 可以切换整套配色。选择预设会重置自定义色，包括 ANSI 16 色。
-- 选中要改的色块，输入 `#RRGGBB`。上方样例随修改即时更新。**Terminal** 控制网格背景，**Text** 控制默认前景。活动标签跟随终端或 Chat 的底色。**Tab** 控制非活动标签。**Prompt** 控制 Chat 中用户消息的背景，**Composer** 与 **Input** 分别控制输入区域及其文本框。
-- **Monospace font** 输入字体名称的一部分，点击下方匹配的已安装字体。输入完整名称也可以。面板用 `i` 和 `W` 的宽度筛查明显不等宽的字体。终端和 Chat 的代码块共用这个字体。
-- **Terminal px** 调整网格字号（10–32 像素），**Wheel lines** 调整每格滚轮的行数（1–20）。改变终端字体或字号会重设本窗口各标签的缩放，按新尺寸向活动的可写 PTY 请求重排。
-- **Chat px** 调整正文和输入框字号（12–24 像素，默认 16），标题、表格和代码随之缩放。只改 Chat 字号或配色不会重设终端缩放。
-- **Tab** 可在颜色和字体输入栏间切换。**Reset** 预览默认配色、字体和滚轮设置，保存后才会生效。
-- **Save**、**Ctrl+S** 或回车保存。**Cancel** 或 Esc 放弃预览。保存立即影响当前窗口，之后新开的窗口也会读取设置。其他已打开的窗口保持原设置。修改后先保存或取消，再进入 Remote hosts。
-- 设置面板使用深色底，避免自定义主题对比度不足时无法恢复。建议选用偏暗的背景。插件、代码高亮、警告和部分辅助文字有自己的颜色。
+- **Sky** is the default blue theme. Click **Orchid** or **Ember** to switch palettes. Choosing a preset resets all custom colors, including the 16 ANSI colors.
+- Click a swatch and enter a color in `#RRGGBB` format. The preview above updates as you type. **Terminal** sets the grid background and **Text** sets the default foreground. The active tab uses the Terminal or Chat background. **Tab** colors inactive tabs. **Prompt** sets the background of your messages in Chat. **Composer** colors the area around the text box and **Input** colors the box itself.
+- Choose a [language](languages.md) or follow your system locale. **Reset** restores System.
+- In **Monospace font**, type part of a name and click a matching installed font, or enter the full name. The panel compares the widths of `i` and `W` to screen out clearly proportional fonts. The terminal and Chat code blocks share this font.
+- **Terminal px** sets the grid font size (10–32 pixels). **Wheel lines** sets how many lines to scroll per wheel step (1–20). Changing the terminal font or its size resets zoom across the window's tabs and requests a resize of the active PTY if you have write access.
+- **Chat px** sets the font size for body text and the composer (12–24 pixels, default 16). Headings, tables and code scale with it. Changing only Chat size or colors preserves terminal zoom.
+- Press **Tab** to move between the color and font fields. **Reset** previews the default colors, fonts and scrolling settings. Save to apply them.
+- Click **Save** or press **Ctrl+S** or **Enter** to save. Click **Cancel** or press **Esc** to discard the preview. Saved settings apply immediately to this window and to any windows you open later. Other open windows keep their settings. Save or cancel any edits before opening **Remote hosts**.
+- The Settings panel keeps a dark background so you can recover from a low-contrast theme. Dark backgrounds work best because plugins, syntax highlighting, warnings and some secondary text use their own colors.
 
-![默认主题、字体候选与终端和 Chat 的独立字号](images/native-settings.png)
+![Default theme, suggested fonts and separate font sizes for Terminal and Chat](images/native-settings.png)
 
-## 手工编辑
+## Edit the file by hand
 
-文件在 `~/.config/gladterm/ui.json`。若设置了绝对路径 `$XDG_CONFIG_HOME`，则用其下的 `gladterm/ui.json`。可只写需要覆盖的字段。外部修改后请新开窗口。界面保存会写入当前所有字段，多个窗口分别保存时以最后保存的内容为准。
+Edit `~/.config/gladterm/ui.json`. If `XDG_CONFIG_HOME` is an absolute path, use `$XDG_CONFIG_HOME/gladterm/ui.json` instead. Include only the fields you want to override. Open a new window to load manual edits. Saving from Settings writes every field, so the last window to save determines the file contents.
 
 ```json
 {
+  "language": "system",
   "font_family": "DejaVu Sans Mono",
   "font_size": 15,
   "chat_size": 16,
@@ -44,10 +46,12 @@
 }
 ```
 
-`ansi` 若提供，需要按 ANSI 0–15 顺序列出全部 16 种颜色。格式错误、未知字段或越界值会在启动时给出错误。可以用编辑器修正，或将文件移到别处，使用默认值重新启动。
+If you include `ansi`, supply all 16 colors in ANSI index order from 0 to 15. GladTerm reports malformed files, unknown fields and out-of-range values at startup. Fix the file in an editor or move it aside and restart with the defaults.
 
-## 终端颜色边界
+## Which terminal colors change
 
-颜色转换只在控制端绘制时发生。程序显式输出的 RGB、索引 16–255 以及应用通过 OSC 设定的颜色保留原值。通过 OSC 查询到的默认色仍是主机的标准色，程序自行选择亮色或暗色背景时可能和本地偏好不同。Chat 的输入检查和插件仍读取原始帧。旧后台和实验性 Ghostty 后端未提供完整的颜色来源信息，网格文字与背景可能仍显示主机颜色。要用完整的 ANSI 与默认色设置，主机上也需运行新版默认 Alacritty 后台。无需为修改配色结束正在运行的会话。
+The client applies your colors when drawing the grid. It preserves explicit RGB colors, palette indices 16–255 and colors the application sets through OSC. Queries for default colors through OSC still return the host defaults. A program that chooses a light or dark background based on those values may pick a different background from your local preference. Chat input checks and plugins still read the original frame.
 
-从项目根目录运行 `native-ui/tests/run.sh native-ui/tests/preferences.py`，在隔离的 X11 显示和个人目录中操作真实 Bash 及示例 Chat 适配器。
+Older services and the experimental Ghostty backend may lack information about where a color came from. Grid text and backgrounds may then keep the host colors. For full control over ANSI and default colors, run a current version of the default Alacritty backend on the host. You can change colors without ending active sessions.
+
+From the repository root, run `native-ui/tests/run.sh native-ui/tests/preferences.py` to test the settings with a real Bash shell and a sample Chat adapter on an isolated X11 display with a temporary home directory.

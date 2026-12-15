@@ -1,5 +1,6 @@
 package dev.gladterm.mobile
 
+import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -37,7 +38,10 @@ sealed interface Page {
     data class Offline(val host: Host, val reason: String) : Page
 }
 
-class Controller(private val scope: CoroutineScope, private val storage: Storage) {
+class Controller(private val scope: CoroutineScope, context: Context) {
+    private val storage = Storage(context)
+    private val resources = context.resources
+
     var page by mutableStateOf<Page>(Page.Home)
         private set
     var hosts by mutableStateOf<List<Host>>(emptyList())
@@ -74,7 +78,7 @@ class Controller(private val scope: CoroutineScope, private val storage: Storage
                     notice = e.reason
                 } else {
                     val message = if (e is MobileException) e.userMessage()
-                        else "本机数据读写失败，请检查存储空间和设备密钥。"
+                        else resources.getString(R.string.storage_error)
                     if (!disconnect(message)) notice = message
                 }
             } finally {
@@ -174,7 +178,7 @@ class Controller(private val scope: CoroutineScope, private val storage: Storage
         }
     }
 
-    fun disconnect(reason: String = "连接已关闭。重新连接后请再次选择会话。"): Boolean {
+    fun disconnect(reason: String = resources.getString(R.string.connection_closed)): Boolean {
         val host = when (val current = page) {
             is Page.Sessions -> current.host
             is Page.Terminal -> current.host

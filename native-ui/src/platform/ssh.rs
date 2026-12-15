@@ -62,9 +62,9 @@ impl Forward {
         let deadline = Instant::now() + Duration::from_secs(12);
         loop {
             if process.0.try_wait()?.is_some() {
-                return Err(io::Error::other(format!(
+                return Err(io::Error::other(crate::i18n::msg(
                     "SSH failed. Run ssh {} in a terminal to verify its host key and key-based login.",
-                    target,
+                    &[&target],
                 )));
             }
             if Path::new(&self.path)
@@ -75,9 +75,9 @@ impl Forward {
                 return Ok(());
             }
             if Instant::now() >= deadline {
-                return Err(io::Error::other(
+                return Err(io::Error::other(crate::i18n::tr(
                     "SSH timed out. Check the network and SSH configuration.",
-                ));
+                )));
             }
             async_io::Timer::after(Duration::from_millis(35)).await;
         }

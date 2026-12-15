@@ -1,12 +1,12 @@
-# 压缩历史后，第一次回看和调整窗口要付出多少代价？
+# What does scrollback compression cost on first access and resize?
 
-**建议**　先保留 [gladtermd 的 Ghostty 适配层](../../native/ghostty.c) 的历史上限。不要在读 PTY、导出画面或拖动窗口的路径中调用全量压缩。后台确有内存压力时，优先给长期不可见的会话做增量压缩。即使选择增量模式，也要给其他会话处理输入的机会。
+**Keep the current scrollback limits in [gladtermd's Ghostty adapter](../../native/ghostty.c).** Avoid full compression when reading from the PTY, exporting frames, or resizing a window interactively. Under memory pressure, start with incremental compression for sessions that have been out of view the longest. Give other sessions time to process input between steps.
 
-**关键实测**　12,000 条带颜色和多语言的记录全部保留时，单个进程增量压缩后 PSS 减少约 8.6 MiB。在这台降频机器上，调窄窗口使全部压缩页恢复，重排与更新渲染状态共花 141 ms，未压缩对照为 54 ms。同一会话经常被多个不同宽度的窗口接管，会抵消压缩效果。这个调度策略尚未接入服务，以下数字只覆盖引擎。
+**Incremental compression saved about 8.6 MiB of proportional set size (PSS)** in a single process that retained all 12,000 colored, multilingual records. On this machine at reduced clock speed, narrowing the window decompressed every page. Reflow and the render state update took 141 ms, compared with 54 ms in the uncompressed control. Frequent handoffs between windows of different widths can undo the savings. The service has yet to adopt this scheduling strategy. The measurements cover only the engine.
 
-## 复现
+## Reproducing the benchmark
 
-在仓库根执行。Linux x86-64，使用系统 GCC、Python 3、taskset、curl、GNU tar 和 zstd。Arch 包只解压到仓库的构建目录。若已解压可跳过第一行。把 14 换成当前进程可用的一个逻辑 CPU。
+Run these commands from the repository root on Linux x86-64 with the system GCC, Python 3, taskset, curl, GNU tar, and zstd. The first command extracts the Arch packages only into the repository's build directory. Skip it if they're already there. Replace 14 with a logical CPU available to your process.
 
 ```sh
 scripts/fetch-ghostty-arch.sh
@@ -14,57 +14,61 @@ research/history/build.sh
 taskset -c 14 research/history/run.py --raw
 ```
 
-[history.c](history.c) 使用 libghostty-vt 1.1.0 的公开 C 接口。[run.py](run.py) 将三种模式轮换次序，每次从独立进程开始。默认三轮，每轮两种保留策略 × 两种后续操作 × 三种模式，共 36 个进程。可用 `--rounds 6` 延长测试。去掉 `--raw` 只看汇总。脚本的时间单位是微秒，`pss_kib` 是 KiB，库返回的其他内存大小是字节。VT 导出用临时文件，脚本退出时删除。
+[history.c](history.c) uses the public C API of libghostty-vt 1.1.0. [run.py](run.py) rotates the order of the three compression modes and starts a fresh process for each trial. The default 3 rounds cover 2 retention policies × 2 follow-up operations × 3 modes per round, for 36 processes. Use `--rounds 6` for a longer run or omit `--raw` to see only the summary. The script reports times in microseconds, `pss_kib` in KiB, and other memory sizes from the library in bytes. It deletes the temporary VT export file on exit.
 
-- 测试机为 Intel i7-12700H、Ubuntu 26.04、Linux 7.0.0-38-generic，GCC 15.2.0 `-O2`，Arch 的 libghostty-vt 1.1.0-1 动态库。固定逻辑 CPU 14，其他 CPU 上同时有编译任务。每个进程填充结束后读取一次 `scaling_cur_freq`，36 次读数均在 399–400 MHz。**这是低频受压场景**。瞬时频率无法代表整个区间，时间不可用于预测另一台机器的帧率。
-- 100×40 主屏，写入 12,000 条各占一行的确定性日志，每条有序号、真彩前景、中文、组合附加符、emoji 和粗体，末尾 CRLF。没有 PTY、GUI、插件、图片或其他进程计入 PSS。压缩前更新一次渲染状态。当前策略限制库内 2,000 行和 10,000,000 字节，回看最多上移 1,000 行。长历史策略只在实验进程解除这两项限制，输入条数固定。
-- `none` 不调用压缩。增量 `step` 从首次调用连续执行到库返回完成。全量 `full` 只调用一次。测每次调用的墙钟与线程 CPU 时间，两者各自求和，排除填充、进程启动、读取内存指标、导出与校验的时间。连续执行是为了测总成本，真实客户端需把调用分散到不同的空闲时段。
-- 回看和重排在独立进程测量，避免先回看预热页面。回看计时包含跳到策略允许的最早位置和一次 `ghostty_render_state_update`，检查滚动偏移，返回底部更新，再跳回同一位置计时。重排计时包含直接缩到 71×40 和更新渲染状态。均不含应用重绘、取出每一格、序列化或显示器呈现。
-- 计时后调用 formatter 输出保留样式和物理换行的全部 VT，关闭尾部裁剪。每组三种模式的输出逐字节比较，另校验全部保留记录的连续编号、中文与组合字符、emoji 和真彩序列计数。检查压缩未改活动标记，回看或调整大小后标记已变化。此方法能发现相对未压缩路径的数据变化，不能排除三条路径共同存在的解析或导出错误。
+- **Test environment.** Intel i7-12700H, Ubuntu 26.04, Linux 7.0.0-38-generic, GCC 15.2.0 with `-O2`, and Arch's libghostty-vt 1.1.0-1 shared library. The benchmark ran on logical CPU 14 while other CPUs ran builds. Each process sampled `scaling_cur_freq` once after filling the terminal. All 36 readings fell between 399 and 400 MHz. **The machine was under load at low clock speeds.** Individual samples cannot characterize the whole run, and the timings cannot predict frame rates on another machine.
+- **Workload.** The benchmark writes 12,000 deterministic, single-row log records to a 100×40 primary screen. Each has a sequence number, a true-color foreground, Chinese text, a combining mark, emoji, bold text, and a final CRLF. PSS excludes PTYs, GUIs, plugins, images, and other processes. The benchmark updates the render state once before compression. The current policy caps scrollback in the library at 2,000 rows and 10,000,000 bytes and lets users scroll back up to 1,000 rows. The deep scrollback policy lifts both library limits only in the test process and keeps the input count fixed.
+- **Compression.** The `none` mode skips compression, `step` makes consecutive incremental calls until the library reports completion, and `full` makes one call. The benchmark sums wall time and thread CPU time separately across calls. It excludes process startup, filling the screen, collecting memory statistics, exporting, and validation. Consecutive calls measure the total cost. A real client should spread them over separate idle periods.
+- **Scrolling and reflow.** Separate processes keep the scroll test from warming pages before reflow. The first scroll timing covers a jump to the earliest position the policy allows and one `ghostty_render_state_update`. The benchmark checks the offset, returns to the bottom, updates the render state, then times a second jump to the same position. The reflow timing covers a direct resize to 71×40 and a render state update. Both exclude application redraws, reading individual cells, serialization, and presentation on the display.
+- **Validation.** After timing, the formatter exports the entire VT stream without trimming trailing whitespace. It preserves styles and physical line breaks. The benchmark compares the output of all three modes byte for byte, checks that retained record numbers are consecutive, and counts occurrences of Chinese text, combining characters, emoji, and true-color sequences. It verifies that the activity token stays the same during compression and changes after scrolling or resizing. These checks catch differences from the uncompressed path. A parsing or export error common to all three paths could go undetected.
 
-## 实测结果
+## Results
 
-三轮共 12 组 VT 比较均相同。初始长历史有 11,961 行卷出屏幕，连同可见部分共有 12,000 条记录和一行尾部空白。当前策略实际保留 1,690 行历史，加上可见部分共 1,729 条记录。缩到 71 列后每条记录占两行。长历史保留全部 12,000 条，当前策略只剩最新 790 条。**未压缩对照也发生了同样的淘汰**。不可把物理行数上限承诺为一定能回看的逻辑记录数。
+All 12 sets of VT exports matched across the three rounds. With deep scrollback, 11,961 rows initially scrolled off the screen. Including the visible rows, the terminal held 12,000 records and a trailing blank row. The current policy retained 1,690 rows of scrollback, or 1,729 records including the visible ones.
 
-### 压缩成本与内存
+At 71 columns, each record spanned two rows. Deep scrollback kept all 12,000 records. The current policy kept only the most recent 790. **The uncompressed control evicted the same records.** A limit on physical rows cannot guarantee how many logical records will remain accessible.
 
-每种策略和模式的压缩统计合并两种后续操作之前的 6 个样本。总耗时、调用数、进程内 PSS 前后差取中位数，最慢一次为全部样本的最大单次调用。页面常驻大小为库的 `primary_resident_bytes`。PSS 来源于 `/proc/self/smaps_rollup`，包含代码、分配器和其他缓冲，两个口径不可相加。
+### Compression time and memory use
 
-| 策略 | 模式 | 调用数 | 总墙钟 ms | 线程 CPU ms | 最慢一次 ms | 页面常驻 KiB | PSS 减少 KiB |
+For each policy and mode, the table combines 6 compression samples taken before the two follow-up operations. Call counts, total times, and changes in PSS within a process are medians. The slowest call is the longest individual call across all samples. Resident page size comes from the library's `primary_resident_bytes`. PSS comes from `/proc/self/smaps_rollup` and includes code, the allocator, and other buffers. The two measures overlap and cannot be added together.
+
+| Policy | Mode | Calls | Total wall time (ms) | Thread CPU (ms) | Slowest call (ms) | Resident pages (KiB) | PSS saved (KiB) |
 |---|---|---:|---:|---:|---:|---:|---:|
-| 当前 | 无 | 0 | 0 | 0 | — | 1,552 | 0 |
-| 当前 | 增量 | 4 | 9.31 | 9.31 | 3.31 | 538 | 1,399 |
-| 当前 | 全量 | 1 | 9.37 | 9.37 | 9.52 | 538 | 1,396 |
-| 长历史 | 无 | 0 | 0 | 0 | — | 10,500 | 0 |
-| 长历史 | 增量 | 30 | 82.09 | 82.15 | 3.75 | 1,687 | 8,798 |
-| 长历史 | 全量 | 1 | 80.65 | 80.65 | 84.83 | 1,687 | 8,796 |
+| Current | none | 0 | 0 | 0 | — | 1,552 | 0 |
+| Current | step | 4 | 9.31 | 9.31 | 3.31 | 538 | 1,399 |
+| Current | full | 1 | 9.37 | 9.37 | 9.52 | 538 | 1,396 |
+| Deep | none | 0 | 0 | 0 | — | 10,500 | 0 |
+| Deep | step | 30 | 82.09 | 82.15 | 3.75 | 1,687 | 8,798 |
+| Deep | full | 1 | 80.65 | 80.65 | 84.83 | 1,687 | 8,796 |
 
-压缩后，当前策略 4 页中有 3 页压缩，编码数据 153,307 字节，长历史 27 页中有 26 页压缩，编码数据 1,330,203 字节。长历史的 `primary_virtual_bytes` 却从 10,752,000 增至 11,149,312。源码中压缩临时空间会向页池借用一个标准页，池内闲置映射计入虚拟空间。增量和全量的最终页面大小一致，增量的好处是有机会在两次调用之间处理其他事件。两路时钟的微小差异来自分开取样。
+With the current policy, 3 of 4 pages compressed to 153,307 bytes of encoded data. With deep scrollback, 26 of 27 pages compressed to 1,330,203 bytes. Yet `primary_virtual_bytes` for deep scrollback rose from 10,752,000 to 11,149,312. The compressor borrows a standard page from the pool for temporary storage, and idle mappings in the pool count toward virtual memory.
 
-### 冷启动、重复访问与重排
+Incremental and full compression yielded the same final page sizes. Incremental compression lets the host handle other events between calls. Small differences between the two clocks come from sampling them separately.
 
-每个操作取 3 个独立样本的中位数，单位 ms。样本量只能用于识别数量级与阻塞风险。
+### First access, repeat access, and reflow
 
-| 策略 | 模式 | 第一次回看 | 再次回看 | 独立进程调窄窗口 |
+Each value is the median of 3 independent samples in ms. This sample size gives a rough sense of scale and the risk of blocking.
+
+| Policy | Mode | First scroll | Repeat scroll | Narrow window in a separate process |
 |---|---|---:|---:|---:|
-| 当前 | 无 | 0.130 | 0.066 | 8.24 |
-| 当前 | 增量 | 3.428 | 0.066 | 19.08 |
-| 当前 | 全量 | 3.410 | 0.074 | 19.20 |
-| 长历史 | 无 | 0.138 | 0.073 | 53.98 |
-| 长历史 | 增量 | 3.558 | 0.064 | 141.07 |
-| 长历史 | 全量 | 3.565 | 0.064 | 140.61 |
+| Current | none | 0.130 | 0.066 | 8.24 |
+| Current | step | 3.428 | 0.066 | 19.08 |
+| Current | full | 3.410 | 0.074 | 19.20 |
+| Deep | none | 0.138 | 0.073 | 53.98 |
+| Deep | step | 3.558 | 0.064 | 141.07 |
+| Deep | full | 3.565 | 0.064 | 140.61 |
 
-第一次回看仅恢复一页。长历史增量组回看实验的进程 PSS 中位数从压缩前 13,009 KiB 到压缩后 4,209 KiB，再到第一次回看后 4,681 KiB。另一个长历史增量组直接重排，PSS 从压缩后 4,199 KiB 变为重排后 17,899 KiB。两种策略重排后压缩页计数都为零。这里测到的是操作结束后的内存，未采样瞬时峰值。
+The first scroll decompressed just one page. With deep scrollback and incremental compression, median process PSS fell from 13,009 KiB to 4,209 KiB after compression and rose to 4,681 KiB after the first scroll. In separate trials with the same settings, a direct resize raised PSS from 4,199 KiB after compression to 17,899 KiB after reflow. Both policies had zero compressed pages left after reflow. The measurements capture memory use after each operation and omit transient peaks.
 
-## 源码解释与决策边界
+## How the implementation affects scheduling
 
-[官方滚动历史指南](https://lib.ghostty.org/vt/guide-scrollback.html) 和 [1.1.0 发布源码](https://release.files.ghostty.org/libghostty-vt/1.1.0/libghostty-vt-1.1.0.tar.gz) 可交叉核对。运行仓库的源码构建脚本后，以下路径相对于 `target/vt/libghostty-vt-1.1.0/`。
+See the [official scrollback guide](https://lib.ghostty.org/vt/guide-scrollback.html) and the [1.1.0 release source](https://release.files.ghostty.org/libghostty-vt/1.1.0/libghostty-vt-1.1.0.tar.gz). After running the repository's source build script, resolve the paths below relative to `target/vt/libghostty-vt-1.1.0/`.
 
-- `include/ghostty/vt/terminal.h` 的 `ghostty_terminal_compress` 要求同一个终端的读写、搜索、渲染和压缩串行化。`src/terminal/Terminal.zig` 的 `compress` 只处理主屏。完成表示遍历结束，部分页可能不可压缩。
-- `src/terminal/PageList.zig` 的 `CompressionIterator` 跳过与视口相交的页和包含活动区的页。`compressIncremental` 每步检查至多 8 个新候选，至多尝试压缩 1 页，最后有验证遍历。恢复上一次遍历位置仍可能从头寻找页序号，因此没有固定微秒上限。`memoryUsage` 也遍历全部页。不要每次 PTY 写入都查一次内存。
-- 同一文件的 `compressPage` 和 `src/terminal/compress.zig` 使用 LZ4 块。Linux 64 位的 `src/terminal/mem.zig` 通过 `MADV_DONTNEED` 释放物理页，保留映射。跨平台支持可查看 `canReclaim` 和运行时 `compression_supported`。本实验没有在 macOS 或 Windows 测量。
-- 行数限制存在容易误读的边界。指南描述通常会多留一些行，上游测试 `PageList max lines does not round larger limits` 明确涵盖整页淘汰后少留的情况。实际保留量应读取滚动条的 `total - len`。适配层展示的 1,000 行窗口与底层已释放的内容范围不同，不能以隐藏视口代替清除历史。
+- In `include/ghostty/vt/terminal.h`, `ghostty_terminal_compress` requires the caller to serialize reads, writes, searches, rendering, and compression on the same terminal. In `src/terminal/Terminal.zig`, `compress` handles only the primary screen. Completion means the traversal finished. Some pages may be incompressible.
+- In `src/terminal/PageList.zig`, `CompressionIterator` skips pages that intersect the viewport or contain the active area. Each `compressIncremental` step examines up to 8 new candidates and tries to compress at most 1 page. A verification pass follows. Resuming the traversal may require searching from the start for the page index, so a step has no fixed time bound in microseconds. The `memoryUsage` function also walks every page. Avoid querying memory on every PTY write.
+- In the same file, `compressPage` uses LZ4 blocks together with `src/terminal/compress.zig`. On 64-bit Linux, `src/terminal/mem.zig` uses `MADV_DONTNEED` to release physical pages while keeping their mappings. Check `canReclaim` and the runtime value of `compression_supported` for platform support. These measurements cover neither macOS nor Windows.
+- Row limits can be misleading. The guide says the library typically keeps a few extra rows. The upstream test `PageList max lines does not round larger limits` covers the case where evicting whole pages leaves fewer rows. Read the scrollbar's `total - len` for the actual scrollback size. The adapter's 1,000-row window limits what users see. Hiding rows outside the viewport leaves any underlying history intact.
 
-**工程推断**　启用条件可同时参考宿主最近一次交互、视图可见性、内存压力和库的活动标记。标记只比较是否变化。对空闲会话每轮只执行一步并让出调度，返回 pending 后再排队，完成后等活动变化。不能把同一个终端借给另一个线程压缩，同时让当前线程继续写入。即便只有一个调用，在本机也可能占用数毫秒。若输入延迟目标无法承受，优先改进会话调度和所有权分配，继续关闭默认压缩。
+**A proposed scheduler would run one step at a time.** To decide when to compress, consider the host's last interaction, view visibility, memory pressure, and the library's activity token. Check only whether the token changed. For each idle session, run one step per turn and yield. Requeue the session if the result is pending. After completion, wait for the activity token to change. Never let another thread compress a terminal while the current thread continues writing to it. A single call took several milliseconds on this machine. If that exceeds the input latency budget, keep compression off by default and address session scheduling and ownership first.
 
-**仍需验证**　大范围窗口重排需要独立的延迟预算。客户端可先合并拖动事件，避免每个像素变化都发尺寸命令，多客户端要明确哪一个控制 PTY 尺寸。持久化或全文搜索会访问哪些页、不可压缩历史、交错输出与压缩对几十个真实 PTY 的尾延迟，以及其他电源和硬件条件下的调度，均未由此实验回答。不要将单进程的 PSS 差直接乘以会话数。
+**Large reflows need their own latency budget.** Clients can coalesce drag events to avoid sending a resize command for every pixel of movement. When multiple clients share a session, specify which one controls the PTY size. Open questions include which pages persistence and full-text search touch, how incompressible history behaves, how interleaving output and compression affects tail latency across dozens of real PTYs, and how scheduling changes with hardware and power settings. Avoid estimating total savings by multiplying a single process's PSS change by the session count.

@@ -1,5 +1,8 @@
 //! Local Reader files. Discovery never loads code, starts a process or reads the PTY.
-use crate::platform::files;
+use crate::{
+    i18n::{msg, tr},
+    platform::files,
+};
 use anyhow::{Context, Result, bail, ensure};
 use std::{
     fs, io,
@@ -77,15 +80,18 @@ pub fn automatic(program: &str) -> Result<Option<String>> {
     let file = directory()?.join(name);
     match file.symlink_metadata() {
         Ok(meta) => {
-            ensure!(meta.is_file(), "Use a regular file for {}", file.display());
+            ensure!(
+                meta.is_file(),
+                msg("Use a regular file for {}", &[&file.display()])
+            );
             Ok(Some(file.into_os_string().into_string().map_err(|_| {
-                anyhow::anyhow!("Choose a UTF-8 configuration directory.")
+                anyhow::anyhow!(tr("Choose a UTF-8 configuration directory."))
             })?))
         }
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
             Ok(crate::chat::Harness::lookup(program).map(|h| h.program().to_owned()))
         }
-        Err(e) => Err(e).context(format!("Cannot inspect {}", file.display())),
+        Err(e) => Err(e).context(msg("Cannot inspect {}", &[&file.display()])),
     }
 }
 
@@ -94,7 +100,7 @@ pub fn installed() -> Result<Vec<(Kind, String)>> {
     let entries = match fs::read_dir(&dir) {
         Ok(entries) => entries,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(vec![]),
-        Err(e) => return Err(e).context(format!("Cannot list {}", dir.display())),
+        Err(e) => return Err(e).context(msg("Cannot list {}", &[&dir.display()])),
     };
     let mut files = vec![];
     for entry in entries {
@@ -113,7 +119,7 @@ pub fn installed() -> Result<Vec<(Kind, String)>> {
                 .path()
                 .into_os_string()
                 .into_string()
-                .map_err(|_| anyhow::anyhow!("Choose a UTF-8 configuration directory."))?,
+                .map_err(|_| anyhow::anyhow!(tr("Choose a UTF-8 configuration directory.")))?,
         ));
     }
     files.sort_unstable();
@@ -124,24 +130,29 @@ fn source(path: &str, native: bool) -> Result<(&str, Kind, fs::File)> {
     let name = Path::new(path)
         .file_name()
         .and_then(|n| n.to_str())
-        .context("Specify a plugin file.")?;
+        .context(tr("Specify a plugin file."))?;
     if let Some(id) = name.strip_suffix(".chat.lua") {
         ensure!(
             crate::chat::Harness::lookup(id).is_none(),
-            "The hook name {id} is reserved. Choose another .chat.lua filename."
+            msg(
+                "The hook name {} is reserved. Choose another .chat.lua filename.",
+                &[&id]
+            )
         );
     }
-    let k = kind(name).context("Use a .lua script, .json rules or an extensionless executable. Start the name with a letter or digit and use ASCII letters, numbers, dots, - or _.")?;
+    let k = kind(name).context(tr("Use a .lua script, .json rules or an extensionless executable. Start the name with a letter or digit and use ASCII letters, numbers, dots, - or _."))?;
     ensure!(
         (k == Kind::Program) == native,
-        "Use --native only for trusted extensionless executables. They run with your full user permissions."
+        tr(
+            "Use --native only for trusted extensionless executables. They run with your full user permissions."
+        )
     );
-    let src = files::open_source(path).with_context(|| format!("Cannot open {path}"))?;
+    let src = files::open_source(path).with_context(|| msg("Cannot open {}", &[&path]))?;
     let meta = src.metadata()?;
-    ensure!(meta.is_file(), "Choose a regular file.");
+    ensure!(meta.is_file(), tr("Choose a regular file."));
     ensure!(
         !native || files::executable_source(&meta),
-        "Choose an executable program."
+        tr("Choose an executable program.")
     );
     Ok((name, k, src))
 }
@@ -159,21 +170,21 @@ fn save(dest: &Path, mut src: impl Read, native: bool, previous: Option<&str>) -
         let guard = fs::File::open(dir)?;
         guard
             .try_lock()
-            .context("Another update is in progress. Try again.")?;
+            .context(tr("Another update is in progress. Try again."))?;
         ensure!(
             installed_text(dest)?.as_deref() == Some(previous),
-            "The installed file changed. Choose it again to review the latest changes."
+            tr("The installed file changed. Choose it again to review the latest changes.")
         );
         tmp.persist(dest)
             .map_err(|e| e.error)
-            .context("Cannot update the plugin. Check directory permissions.")?;
+            .context(tr("Cannot update the plugin. Check directory permissions."))?;
     } else {
         tmp.persist_noclobber(dest)
             .map_err(|e| e.error)
             .with_context(|| {
-                format!(
+                msg(
                     "Cannot install at {}. Check permissions or remove the installed copy first.",
-                    dest.display()
+                    &[&dest.display()],
                 )
             })?;
     }
@@ -217,12 +228,12 @@ pub struct Review {
 }
 
 fn read_text(file: fs::File) -> Result<String> {
-    ensure!(file.metadata()?.is_file(), "Choose a regular file.");
+    ensure!(file.metadata()?.is_file(), tr("Choose a regular file."));
     let mut text = String::new();
     file.take(262145)
         .read_to_string(&mut text)
-        .context("Choose a UTF-8 plugin.")?;
-    ensure!(text.len() <= 262144, "Shorten this plugin to 256 KiB.");
+        .context(tr("Choose a UTF-8 plugin."))?;
+    ensure!(text.len() <= 262144, tr("Shorten this plugin to 256 KiB."));
     Ok(text)
 }
 
@@ -230,8 +241,9 @@ fn installed_text(dest: &Path) -> Result<Option<String>> {
     match files::open_no_follow(dest) {
         Ok(file) => Ok(Some(read_text(file)?)),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(e)
-            .context("Cannot review the installed copy. Check permissions and remove any symlink."),
+        Err(e) => Err(e).context(tr(
+            "Cannot review the installed copy. Check permissions and remove any symlink.",
+        )),
     }
 }
 
@@ -239,26 +251,31 @@ impl Review {
     pub fn open(path: String) -> Result<Self> {
         ensure!(
             Path::new(&path).is_absolute() && !path.chars().any(char::is_control),
-            "Copy one absolute path to a Lua or JSON file, then choose Paste path."
+            tr("Copy one absolute path to a Lua or JSON file, then choose Paste path.")
         );
         let (name, kind, file) = source(&path, false)?;
         let dest = directory()?.join(name);
         let next = read_text(file)?;
         if kind == Kind::Rules {
-            ensure!(next.len() <= 65536, "Shorten this rules file to 64 KiB.");
-            crate::rules::parse(&next).context("Fix the JSON rules before installing.")?;
+            ensure!(
+                next.len() <= 65536,
+                tr("Shorten this rules file to 64 KiB.")
+            );
+            crate::rules::parse(&next).context(tr("Fix the JSON rules before installing."))?;
         } else {
             // Compile for syntax only. Loading a Script would execute its top level.
             mlua::Lua::new()
                 .load(&next)
                 .set_mode(mlua::chunk::ChunkMode::Text)
                 .into_function()
-                .map_err(|e| anyhow::anyhow!("Fix the Lua syntax before installing. {e}"))?;
+                .map_err(|e| {
+                    anyhow::anyhow!(msg("Fix the Lua syntax before installing. {}", &[&e]))
+                })?;
         }
         let previous = installed_text(&dest)?;
         ensure!(
             previous.as_ref() != Some(&next),
-            "{name} is already up to date."
+            msg("{} is already up to date.", &[&name])
         );
         Ok(Self {
             source: path,

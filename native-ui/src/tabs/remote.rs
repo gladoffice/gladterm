@@ -3,6 +3,7 @@
 mod tunnel;
 use super::{Panel, Tabs};
 use crate::{
+    i18n::{msg, tr},
     reader::{Draft, TextEdit},
     theme::Theme,
 };
@@ -62,7 +63,7 @@ impl Hosts {
                 let mut field = Draft::new(cx);
                 field.composer = Some(gladterm_plugin::Composer {
                     label: "SSH".into(),
-                    placeholder: placeholder.into(),
+                    placeholder: tr(placeholder).into(),
                     rows: 1,
                     monospace: true,
                     side: false,
@@ -73,7 +74,7 @@ impl Hosts {
         };
         let (profiles, error) = match saved() {
             Ok(v) => (v, None),
-            Err(e) => (vec![], Some(format!("Check gladterm/hosts.json. {e}"))),
+            Err(e) => (vec![], Some(msg("Check gladterm/hosts.json. {}", &[&e]))),
         };
         Self {
             profiles,
@@ -97,9 +98,9 @@ impl Hosts {
     pub fn failed(host: &Host, error: io::Error, cx: &mut Context<Tabs>) -> Self {
         let mut panel = Self::new(cx);
         panel.edit(host, cx);
-        panel.error = Some(format!(
-            "{} · {error} Check the host socket and StreamLocal forwarding.",
-            host.target
+        panel.error = Some(msg(
+            "{} · {} Check the host socket and StreamLocal forwarding.",
+            &[&host.target, &error],
         ));
         panel
     }
@@ -120,7 +121,7 @@ impl Hosts {
                 .cursor_pointer()
                 .bg(rgb(0x24364b))
                 .hover(|s| s.bg(rgb(0x304962)))
-                .child(label)
+                .child(tr(label))
         };
         let mut content = div()
             .id("ssh-scroll")
@@ -139,11 +140,11 @@ impl Hosts {
                         div()
                             .flex_1()
                             .font_weight(FontWeight::MEDIUM)
-                            .child(if local {
+                            .child(tr(if local {
                                 "This computer"
                             } else {
                                 "Startup socket"
-                            }),
+                            })),
                     )
                     .child(button("Sessions").on_click(cx.listener(|tabs, _, w, cx| {
                         tabs.browse_route(tabs.primary.clone(), w, cx)
@@ -184,11 +185,11 @@ impl Hosts {
             );
         }
         let editor = div().flex_none().flex().flex_col().gap_2().border_t_1().border_color(rgb(0x344961)).pt_3()
-            .child(div().font_weight(FontWeight::MEDIUM).child("Add or update an SSH host"))
+            .child(div().font_weight(FontWeight::MEDIUM).child(tr("Add or update an SSH host")))
             .child(self.target.clone())
-            .child(caption().child("GladTerm socket on the host"))
+            .child(caption().child(tr("GladTerm socket on the host")))
             .child(self.socket.clone())
-            .child(caption().child("Use a trusted SSH alias with key-based login. Check the user ID in the path. Saving replaces the same alias."))
+            .child(caption().child(tr("Use a trusted SSH alias with key-based login. Check the user ID in the path. Saving replaces the same alias.")))
             .when_some(self.error.clone(), |s, text| s.child(div().text_color(rgb(0xffbc92)).child(text)));
         card.child(
             div()
@@ -200,7 +201,7 @@ impl Hosts {
                     div()
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_size(px(21.))
-                        .child("Hosts"),
+                        .child(tr("Hosts")),
                 )
                 .child(
                     button("Back").on_click(cx.listener(|tabs, _, w, cx| tabs.close_hosts(w, cx))),
@@ -219,7 +220,7 @@ impl Hosts {
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .child("SSH    ·    OpenSSH config and keys"),
+                        .child(tr("SSH    ·    OpenSSH config and keys")),
                 )
                 .child(
                     button("Save & connect")
@@ -300,7 +301,7 @@ impl Tabs {
                 hosts.profiles = list;
                 hosts.error = None;
             }
-            Err(e) => hosts.error = Some(format!("Cannot update hosts.json. {e}")),
+            Err(e) => hosts.error = Some(msg("Cannot update hosts.json. {}", &[&e])),
         }
         cx.notify();
     }
@@ -329,9 +330,9 @@ impl Tabs {
             if let Some(route) = existing
                 && route.host() != Some(&host)
             {
-                return Err(io::Error::other(
+                return Err(io::Error::other(tr(
                     "Detach the open tabs for this host before changing its socket.",
-                ));
+                )));
             }
             if selected.is_none() {
                 update_profile(&host, false)?;

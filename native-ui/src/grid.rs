@@ -240,7 +240,7 @@ impl Frame {
     }
 }
 
-fn paste(text: &str, bracketed: bool) -> Result<Vec<u8>, &'static str> {
+pub(super) fn paste(text: &str, bracketed: bool) -> Result<Vec<u8>, &'static str> {
     let text = text.replace("\r\n", "\n").replace('\r', "\n");
     if text
         .chars()
@@ -505,13 +505,13 @@ impl Client {
             .py(px(Y))
             .overflow_hidden()
             .child(canvas);
-        if self.handoff.is_some()
-            || matches!(
-                self.mode,
-                Mode::Review { .. } | Mode::Sending { .. } | Mode::Disconnected
-            )
-        {
+        if self.handoff.is_some() || matches!(self.mode, Mode::Review { .. } | Mode::Disconnected) {
             return body;
+        }
+        // Keep right-click routing installed even when the previous frame
+        // showed a pending paste. Only local menu navigation is safe then.
+        if matches!(self.mode, Mode::Sending { .. }) {
+            return body.on_mouse_down(MouseButton::Right, cx.listener(Self::down));
         }
         let mut body = body
             .on_any_mouse_down(cx.listener(Self::down))
@@ -527,7 +527,7 @@ impl Client {
         body
     }
 
-    fn accepts_input(&self) -> bool {
+    pub(super) fn accepts_input(&self) -> bool {
         self.active
             && !self.chat.as_ref().is_some_and(|c| c.harness.is_acp())
             && !self.view.watching()
@@ -584,61 +584,68 @@ impl Client {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let frame = &self.frame;
-        let m = stroke.modifiers;
-        let key = stroke.key.as_str();
-        // App commands use GPUI's platform modifier. Terminal key encoding
-        // below must still see the original Control, Alt and Shift bits.
-        if matches!(key, "=" | "+" | "-" | "0") && !m.alt && m.secondary(cx) {
-            let metrics = &mut self.grid.metrics;
-            *metrics = match key {
-                "0" => Metrics::configured(cx, None),
-                "-" => Metrics::configured(cx, Some(metrics.font - 1.)),
-                _ => Metrics::configured(cx, Some(metrics.font + 1.)),
-            };
-            let font = metrics.font;
-            self.status(format!("Font size {font} px   ·   Ctrl 0 resets"), cx);
-            self.resize(window, cx);
-            window.invalidate_character_coordinates();
-        } else if ((m.shift && key == "c") || key == "insert") && m.secondary(cx) {
-            if let Some(text) = self.grid.selected(frame) {
-                cx.write_to_clipboard(ClipboardItem::new_string(text));
-                self.status("Copied terminal selection.", cx);
-            }
-        } else if self.view.watching() {
-            self.status("Watching only. Take control to type or scroll.", cx);
-        } else if m.shift && key == "v" && m.secondary(cx) {
-            if let Some(item) = cx.read_from_clipboard() {
-                self.paste(item, window, cx);
-            }
-        } else if m == Modifiers::shift() && key == "insert" {
-            if let Some(item) = cx.read_from_primary() {
-                self.paste(item, window, cx);
-            }
-        } else if m.shift
-            && !m.control
-            && !m.alt
-            && !frame.mode("alt")
-            && matches!(key, "pageup" | "pagedown" | "home" | "end")
-        {
-            let rows = frame.rows as i32;
-            let delta = match key {
-                "pageup" => rows,
-                "pagedown" => -rows,
-                // The service clamps to its current history. This frame can
-                // predate a queued scroll, especially over a remote link.
-                "home" => i32::MAX,
-                _ => i32::MIN,
-            };
-            if let Err(e) = self.view.scroll(delta) {
-                self.status(e, cx);
-            }
-        } else if let Some(data) = frame.key(stroke) {
+        if let Some(data) = self.frame.key(stroke) {
             self.raw(data, window, cx);
-        } else {
-            return;
+            cx.stop_propagation();
         }
-        cx.stop_propagation();
+    }
+
+    pub(super) fn terminal_command(
+        &mut self,
+        cmd: gladterm_control::Action,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use gladterm_control::Action::*;
+        let frame = &self.frame;
+        match cmd {
+            FontUp | FontDown | FontReset => {
+                let size = match cmd {
+                    FontUp => Some(self.grid.metrics.font + 1.),
+                    FontDown => Some(self.grid.metrics.font - 1.),
+                    _ => None,
+                };
+                self.grid.metrics = Metrics::configured(cx, size);
+                self.status(
+                    crate::i18n::msg("Font size {} px", &[&self.grid.metrics.font]),
+                    cx,
+                );
+                self.resize(window, cx);
+                window.invalidate_character_coordinates();
+            }
+            Copy => {
+                if let Some(text) = self.grid.selected(frame) {
+                    cx.write_to_clipboard(ClipboardItem::new_string(text));
+                    self.status("Copied terminal selection.", cx);
+                }
+            }
+            _ if self.view.watching() => {
+                self.status("Watching only. Take control to type or scroll.", cx)
+            }
+            Paste | Primary => {
+                let item = if cmd == Paste {
+                    cx.read_from_clipboard()
+                } else {
+                    cx.read_from_primary()
+                };
+                if let Some(item) = item {
+                    self.paste(item, window, cx)
+                }
+            }
+            PageUp | PageDown | Start | End => {
+                let rows = frame.rows as i32;
+                let delta = match cmd {
+                    PageUp => rows,
+                    PageDown => -rows,
+                    Start => i32::MAX,
+                    _ => i32::MIN,
+                };
+                if let Err(e) = self.view.scroll(delta) {
+                    self.status(e, cx)
+                }
+            }
+            _ => unreachable!(),
+        }
     }
 
     fn down(&mut self, e: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -810,7 +817,7 @@ impl EntityInputHandler for Client {
                     }
                     self.preview(frame.seq, text, data, window, cx);
                 }
-                Ok(data) => self.guarded_paste(data, frame.seq, window, cx),
+                Ok(data) => self.guarded_paste(data, frame.seq, None, window, cx),
                 Err(e) => self.status(e, cx),
             }
         }

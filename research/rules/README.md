@@ -1,69 +1,71 @@
-# 多个插件能否共用一次文本扫描
+# Can plugins share a single text scan?
 
-**能，适合规则较多、命中区间较少重叠的场景。** 用同一批文字生成段落样式和 Copy 范围，1、4 个插件逐条找更快，16、64 个插件共用 Aho–Corasick 更快。64 个插件、5 个按钮时，整屏中位从 331 µs 降至 86 µs。遇到大量嵌套区间时，扫描节省的时间可能全部花在排序上。建议先支持固定文字规则，在加载时编译，随插件禁用释放。真实规则的长度、重复度和行宽都会改变交叉点，暂不按插件个数写死切换阈值。
+**Yes, especially when there are many rules and few overlapping matches.** We generated paragraph styles and Copy ranges from the same text. Searching for each literal separately was faster with 1 or 4 plugins. A shared Aho–Corasick scan was faster with 16 or 64. With 64 plugins and 5 buttons, median time per screen fell from 331 µs to 86 µs. With many nested ranges, sorting can consume all the time saved by scanning.
 
-## 一次匹配如何变成一个按钮
+Start with literal rules, compile them at load time, and release them when the plugin is disabled. Rule length, duplication, and line width all affect the crossover point, so hold off on choosing a fixed plugin count for switching strategies.
 
-[现有接口](../../docs/worker.md)每个 Reader 加载一个可信脚本。这个[独立实验](src/rules.rs)让多个插件各声明固定文字、权重及一个作用，直接处理已拼接软换行的可见逻辑行。每行保留原文，只生成一种整段样式和一组 Copy 范围。只有匹配结果参与合并，无需执行各个脚本。
+## How a match becomes a button
 
-- 逐条路径为每个字面量缓存一个 memmem Finder。共享路径用一张 Aho–Corasick 表扫描每行。两者都保留自重叠。以 `Xaaa` 为例，高权重的 `Xa` 抢占第一个 `aa` 的开头，末尾的 `aa` 仍可复制。用普通非重叠迭代器会漏掉第二个按钮。
-- 两条路径在编译时都合并相同文字、相同作用类别的声明，保留权重最高的一条，同权保留先声明者。段落样式与 Copy 分开竞争。按权重从高到低，同权先看起点靠前，再看同起点时终点靠后，最后看声明顺序。样式取第一条合法匹配。Copy 按此顺序保留不重叠的完整候选，允许首尾相邻，最后按原文排序。单条高权重规则可以压过多条低权重规则，权重不相加。
-- 只有命中的行才建立字素边界表。按扩展字素簇逐个累计 Unicode 标量，记下每个边界的 UTF-8 字节偏移、标量序号和字素序号。首尾落在簇内的候选直接舍弃，避免把复制内容扩到命中以外。在 `A中👩‍💻é🇫🇷 fin` 中，`👩‍💻é` 的三个左闭右开区间分别是 `4..18`、`2..7`、`2..4`。Reader 的 links 用第二种。三种都不能当作终端列。
-- 重载先构建新表，成功才替换。空字面量报出规则序号，提示填写或删除，旧表仍能工作。空列表停用整个匹配器，下一次调用直接返回空结果。整屏超过 64 个按钮会拒绝当次结果并提示缩小匹配范围，临时区间随这次调用释放。
+The [current API](../../docs/worker.md) loads one trusted script per Reader. In this [standalone experiment](src/rules.rs), each plugin declares a literal, a priority, and one effect per rule. The matcher joins soft-wrapped rows into visible logical lines. It preserves the original text and produces one paragraph style and a set of Copy ranges for each line. It merges matches without running individual scripts.
 
-这里的声明不支持正则捕获、URL 尾标点剔除、跨行识别、改变原文或草稿变换。[Lens](../../plugins/lens.py) 的主题选择器等逻辑继续交给脚本。探针没有改动插件协议、注册入口或实际窗口。若接入，应继续由宿主做[完整文档校验](../../ui/document.py)，包括段数、文本、样式和按钮限制，点击只复制当前可见文字。合并相同规则的前提是它们只有上述显示作用，不能据此合并需要逐插件通知的事件。
+- The per-rule matcher caches one `memmem::Finder` per literal. The shared matcher scans each line with a single Aho–Corasick automaton. Both keep overlapping occurrences of the same literal. In `Xaaa`, a higher-priority `Xa` takes the start of the first `aa`, leaving the last `aa` available to copy. A non-overlapping iterator would miss the second button.
+- At compile time, both matchers merge rules with the same literal and effect type. The highest priority wins, with ties going to the first declaration. Paragraph styles and Copy ranges compete separately. Matches rank by descending priority, then earliest start, latest end, and declaration order. The first valid match sets the style. Copy keeps whole, non-overlapping ranges in rank order, allows adjacent ranges, then sorts them into text order. A single high-priority rule can override several lower-priority rules. Priorities never add up.
+- Only lines with matches need a grapheme boundary table. The matcher counts Unicode scalars one extended grapheme cluster at a time, recording the UTF-8 byte offset, scalar index, and grapheme index at each boundary. It discards matches that start or end inside a cluster to avoid copying text outside the match. In `A中👩‍💻é🇫🇷 fin`, the half-open ranges for `👩‍💻é` are `4..18` in bytes, `2..7` in scalars, and `2..4` in graphemes. Reader uses scalar indices for `links`. None of these units represents terminal columns.
+- Reloading replaces the old table only after the new one builds successfully. An empty literal triggers an error identifying the rule and asking the user to enter text or remove the rule. The old table remains usable. An empty list disables matching entirely, so the next call returns an empty result immediately. If a screen would have more than 64 buttons, the matcher rejects that result, asks the user to narrow the matches, and frees the temporary ranges when the call returns.
 
-## 整屏结果
+These declarations cannot capture regex groups, strip trailing punctuation from URLs, match across lines, edit the original text, or transform drafts. Scripts still handle features such as the theme selector in [Lens](../../plugins/lens.py). The experiment left the plugin protocol, registration, and application window unchanged. If integrated, the host should continue to [validate the entire document](../../ui/document.py), checking paragraph count, text, styles, and button limits. Clicking a button should copy only the currently visible text. Merging duplicate rules works because their effects are purely visual. Events that require individual plugin notifications must remain separate.
 
-[驱动](src/main.rs)为每个插件生成一条 `ISS-NN` 的 Copy 规则和一条 `TAG-NN` 的段落样式规则。每屏 40 行，每行 100 个标量、111 字节，含中文、组合重音和 ZWJ emoji。无命中时使用同前缀的 99 号标记。稀疏时每八行命中一个工单和一个标签，合计 10 个候选、5 个按钮。密集时每行命中一个工单和十个标签，合计 440 个候选、40 个按钮。各插件数下的候选数相同。
+## Full-screen results
 
-整屏计入匹配、收集、字素映射、冲突处理、生成和释放结果。逐条和普通共享路径都在每行内对全部候选排序，最后一列先按权重分组，再分别排序。每格为 **p50 / p95，单位 µs**。
+The [benchmark](src/main.rs) generates one `ISS-NN` Copy rule and one `TAG-NN` paragraph style rule per plugin. Each screen contains 40 lines of 100 scalars (111 bytes) each, including Chinese characters, combining accents, and ZWJ emoji. The case with no matches uses the same prefixes with the number 99. Sparse input matches one issue and one tag every eight lines, yielding 10 candidates and 5 buttons. Dense input matches one issue and ten tags per line, yielding 440 candidates and 40 buttons. Candidate counts stay constant as the plugin count changes.
 
-| 插件 | 输入 | 逐条 | 共享 | 共享后按权重分组 |
+Full-screen timings cover matching, collecting candidates, mapping graphemes, resolving conflicts, and building and dropping the result. The per-rule and standard shared matchers sort all candidates on each line together. The last column groups candidates by priority before sorting each group. Each cell gives **p50 / p95 in µs**.
+
+| Plugins | Matches | Per rule | Shared | Shared, grouped by priority |
 | --- | --- | ---: | ---: | ---: |
-| 1 | 无 | 11.14 / 12.40 | 42.80 / 46.08 | 42.80 / 52.81 |
-| 1 | 稀疏 | 36.06 / 44.43 | 69.99 / 80.72 | 68.40 / 81.93 |
-| 1 | 密集 | 209.07 / 311.44 | 244.89 / 366.41 | 266.87 / 389.75 |
-| 4 | 无 | 39.17 / 42.74 | 51.74 / 64.72 | 50.87 / 62.27 |
-| 4 | 稀疏 | 65.45 / 75.24 | 77.46 / 89.82 | 78.25 / 98.82 |
-| 4 | 密集 | 276.60 / 327.04 | 314.94 / 372.49 | 314.67 / 374.17 |
-| 16 | 无 | 96.51 / 112.05 | 39.36 / 43.55 | 38.75 / 43.02 |
-| 16 | 稀疏 | 64.76 / 128.45 | 36.09 / 71.63 | 37.37 / 71.53 |
-| 16 | 密集 | 297.09 / 364.69 | 277.34 / 321.54 | 277.91 / 325.33 |
-| 64 | 无 | 300.97 / 332.50 | 58.12 / 77.60 | 57.88 / 63.09 |
-| 64 | 稀疏 | 331.18 / 370.04 | 86.10 / 103.58 | 93.30 / 110.59 |
-| 64 | 密集 | 396.10 / 720.41 | 228.54 / 401.87 | 256.74 / 453.26 |
+| 1 | None | 11.14 / 12.40 | 42.80 / 46.08 | 42.80 / 52.81 |
+| 1 | Sparse | 36.06 / 44.43 | 69.99 / 80.72 | 68.40 / 81.93 |
+| 1 | Dense | 209.07 / 311.44 | 244.89 / 366.41 | 266.87 / 389.75 |
+| 4 | None | 39.17 / 42.74 | 51.74 / 64.72 | 50.87 / 62.27 |
+| 4 | Sparse | 65.45 / 75.24 | 77.46 / 89.82 | 78.25 / 98.82 |
+| 4 | Dense | 276.60 / 327.04 | 314.94 / 372.49 | 314.67 / 374.17 |
+| 16 | None | 96.51 / 112.05 | 39.36 / 43.55 | 38.75 / 43.02 |
+| 16 | Sparse | 64.76 / 128.45 | 36.09 / 71.63 | 37.37 / 71.53 |
+| 16 | Dense | 297.09 / 364.69 | 277.34 / 321.54 | 277.91 / 325.33 |
+| 64 | None | 300.97 / 332.50 | 58.12 / 77.60 | 57.88 / 63.09 |
+| 64 | Sparse | 331.18 / 370.04 | 86.10 / 103.58 | 93.30 / 110.59 |
+| 64 | Dense | 396.10 / 720.41 | 228.54 / 401.87 | 256.74 / 453.26 |
 
-### 反例来自大量重叠
+### When matches overlap heavily
 
-另给 64 个插件各一条 Copy 规则，依次为 1 到 64 个连续的 `a`，越长权重越高。每行 64 个 `a` 加 36 个空格，40 行合计 83,200 个候选，最后只有 40 个按钮。下面改用 **毫秒**。
+In a separate test, each of 64 plugins declared a Copy rule matching a run of `a` characters, from 1 to 64 in length. Longer runs had higher priority. Each line contained 64 copies of `a` followed by 36 spaces. Across 40 lines, 83,200 candidates produced just 40 buttons. Times below are in **milliseconds**.
 
-| 路径 | 仅扫描及收集 p50 / p95 | 整屏 p50 / p95 |
+| Strategy | Scan and collect only, p50 / p95 | Full screen, p50 / p95 |
 | --- | ---: | ---: |
-| 逐条 | 7.42 / 14.56 | 8.99 / 16.49 |
-| 共享 | 3.76 / 6.65 | 16.37 / 32.09 |
-| 共享后按权重分组 | 同一共享扫描 | 6.52 / 12.17 |
+| Per rule | 7.42 / 14.56 | 8.99 / 16.49 |
+| Shared | 3.76 / 6.65 | 16.37 / 32.09 |
+| Shared, grouped by priority | Same shared scan | 6.52 / 12.17 |
 
-逐条路径建表时已按权重排列，每个 Finder 按起点递增输出。这组输入下收集完恰好有序。共享路径按扫描位置不断交错地输出多种权重，整行排序反而吃亏。分组让同一权重内的候选重新有序，但要额外分配和搬运候选，64 插件的普通密集输入也从 229 µs 增到 257 µs。若真实规则以长短嵌套为主，再考虑分组。许多同权规则仍须在组内竞争。
+The per-rule matcher orders rules by priority at compile time. Each `Finder` emits hits in ascending order of start position. For this input, the collected matches were already sorted. The shared scan interleaves priorities as it advances through the text, making the full-line sort more expensive. Grouping restores order within each priority here, but allocating groups and moving candidates also raised the time for ordinary dense input with 64 plugins from 229 µs to 257 µs. Consider grouping if nested literals dominate real workloads. Rules with equal priority still compete within their group.
 
-**按钮上限无法约束候选数量。** 这个实验只在帧内复用候选区和分组空间，返回就释放。它没有限制规则输入规模和中间匹配量。正式允许外部规则之前，需要评估长逻辑行和规则集的资源预算，避免让排序阻塞键盘处理或挤占绘制。共享扫描也不能据此保证一帧内完成。
+**The button limit leaves the number of candidates unbounded.** The experiment reuses candidate and group storage within a frame and releases it on return. It places no limit on rule input size or intermediate matches. Before accepting external rules, assess the resource cost of long logical lines and large rule sets so sorting cannot block keyboard input or crowd out rendering. Even a shared scan may exceed the time available for one frame.
 
-## 替换和关闭
+## Replacing and disabling rules
 
-表中为 **p50 / p95，单位 µs**。替换在已有表上重新编译同一组规则并释放旧表，关闭将已有表替换为空列表。两种共享排序方案共用相同的编译流程。
+The table gives **p50 / p95 in µs**. Replacement recompiles the same rules and releases the old table. Disabling replaces the existing table with an empty list. Both shared sorting strategies compile rules the same way.
 
-| 插件 | 逐条替换 | 共享替换 | 逐条关闭 | 共享关闭 |
+| Plugins | Replace per rule | Replace shared | Disable per rule | Disable shared |
 | --- | ---: | ---: | ---: | ---: |
 | 1 | 0.80 / 0.93 | 83.05 / 97.27 | 0.12 / 0.12 | 0.41 / 0.51 |
 | 4 | 8.43 / 8.96 | 133.17 / 150.58 | 0.59 / 0.70 | 1.04 / 1.45 |
 | 16 | 27.01 / 29.99 | 191.71 / 210.26 | 2.67 / 3.10 | 3.05 / 3.54 |
 | 64 | 95.94 / 113.94 | 304.13 / 326.39 | 9.77 / 10.57 | 0.57 / 0.74 |
 
-停用状态传入预先构造的密集屏幕，1,000 次调用共 40.39 / 46.34 µs，含测量循环和优化屏障。释放耗时只涵盖本进程中的表和动作，未计 UI 文档销毁、脚本退出和内存分配器归还页面。
+With matching disabled, 1,000 calls on a prebuilt dense screen took 40.39 / 46.34 µs in total, including the measurement loop and optimization barriers. Teardown timings cover only the in-process tables and actions. They exclude UI document destruction, script exit, and the allocator returning pages to the system.
 
-## 复现和适用范围
+## Reproducing and interpreting the results
 
-从仓库根目录执行。测试需要系统 Python 和项目已有的 GTK 绑定，无需桌面。按机器调整绑核编号。
+Run from the repository root. Tests require the system Python and the project's existing GTK bindings. They can run without a desktop. Adjust the CPU number for your machine.
 
 ```bash
 cd research/rules
@@ -74,8 +76,8 @@ cargo build --release --locked -j2
 taskset -c 4 ../../target/rules/release/reader-rules
 ```
 
-[7 个测试](src/tests.rs)中，`guide_copy_matches_lens_and_passes_the_real_reader_validator` 用仓库[示例文件](../../tests/guide.txt)中的两条已知 URL 注册固定匹配，调用 GTK Reader 的实际校验函数，逐行对照 Lens 的链接范围。测试没有打开窗口或写剪贴板。基准各组计时前对比候选数及三路完整结果。三个版本复用同一套冲突语义，单元测试另给定确切的期望切片。
+Among the [7 tests](src/tests.rs), `guide_copy_matches_lens_and_passes_the_real_reader_validator` registers two known URLs from the repository's [sample file](../../tests/guide.txt) as literals, calls the GTK Reader validator, and compares link ranges with Lens line by line. It runs without opening a window or writing to the clipboard. Before timing each case, the benchmark compares candidate counts and complete results across all three strategies. They share the same conflict resolution logic, so the unit tests also specify exact expected slices.
 
-i7-12700H、Linux x86_64、Rust 1.94.0、release、CPU 4。每组预热 32 轮，测 128 轮，最近秩 p50 和 p95。扫描对照每轮交换先后，整屏三路轮换先后。合成数据预先构造，计时不含 PTY、序列化、进程通信、排版或 GPU。主机另有并行任务，未固定频率，三路实验首尾瞬时读数约 0.80 和 0.70 GHz。不同输入组之间会变频，例如 16 插件稀疏组的中位数反而低于无命中组。
+We ran a release build on an i7-12700H, Linux x86_64, Rust 1.94.0, pinned to CPU 4. Each case used 32 warm-up rounds and 128 measured rounds, with nearest-rank p50 and p95. The scan comparison alternated execution order each round. The full-screen comparison rotated through all three strategies. Timings used prebuilt synthetic data and excluded the PTY, serialization, interprocess communication, layout, and GPU work. Other tasks ran concurrently and CPU frequency varied. Spot readings at the start and end of the three-way run were about 0.80 and 0.70 GHz. Frequency also changed between input groups, which may explain why the median with 16 plugins was lower for sparse input than for no matches.
 
-加入分组前，首轮两路实验的首尾读数约 2.50 和 2.30 GHz。64 插件无命中、稀疏、密集的整屏中位为逐条 117.52、133.59、242.84 µs，共享 22.62、35.13、136.97 µs。嵌套时分别为 4.35 和 9.89 ms。两轮中较快的方案一致，绝对值差异很大，应优先比较同一组中交错运行的路径。
+Before adding grouping, the first two-way run started at about 2.50 GHz and ended at 2.30 GHz. With 64 plugins, the per-rule matcher took a median of 117.52, 133.59, and 242.84 µs per screen for no matches, sparse matches, and dense matches respectively. The shared scan took 22.62, 35.13, and 136.97 µs. Nested matches took 4.35 and 9.89 ms respectively. The same strategy won each case in both runs, but absolute timings varied widely. Compare strategies interleaved within the same case first.

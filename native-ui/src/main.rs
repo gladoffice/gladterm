@@ -5,6 +5,8 @@ mod context_menu;
 mod dock_plugin;
 mod feed;
 mod grid;
+mod i18n;
+use i18n::{msg, tr};
 #[path = "../../shared/overview.rs"]
 mod overview;
 #[cfg(target_os = "linux")]
@@ -182,7 +184,11 @@ impl Client {
     }
 
     fn switch(&mut self, mode: Mode, window: &mut Window, cx: &mut Context<Self>) {
-        self.menu = None;
+        // A right click can arrive after the host sees a paste but before
+        // its reply gets here. Keep a newly opened menu in charge of the keys.
+        if !matches!(self.mode, Mode::Sending { .. }) {
+            self.menu = None;
+        }
         self.handoff = None;
         self.ime_check = None;
         self.mode = mode;
@@ -232,7 +238,7 @@ impl Client {
         } else {
             "Click terminal to resume"
         };
-        self.status(format!("{resume}   ·   {reason}"), cx);
+        self.status(format!("{}   ·   {}", tr(resume), tr(reason)), cx);
     }
 
     fn keyboard_switch(&mut self, next: Handoff, window: &mut Window, cx: &mut Context<Self>) {
@@ -398,7 +404,7 @@ impl Client {
         let rules = self.plugins.as_ref().unwrap().rules.clone();
         let (worker, rx) = match Worker::start(&plugin, rules) {
             Ok(worker) => worker,
-            Err(e) => return self.pause(&format!("Cannot start plugin: {e}"), window, cx),
+            Err(e) => return self.pause(&msg("Cannot start plugin: {}", &[&e]), window, cx),
         };
         let replies = cx.spawn_in(window, async move |this, cx| {
             while let Ok(reply) = rx.recv().await {
@@ -521,7 +527,7 @@ impl Client {
                     } else {
                         "Copy draft   ·   F6 to check the original prompt"
                     };
-                    let status = format!("Auto   ·   {}   ·   {hint}", target.program);
+                    let status = msg("Auto   ·   {}   ·   {}", &[&target.program, &tr(hint)]);
                     self.status(status, cx);
                     return self.project();
                 }
@@ -755,13 +761,14 @@ impl Client {
             );
         }
         let (seq, data) = (*seq, std::mem::take(data));
-        self.guarded_paste(data, seq, window, cx);
+        self.guarded_paste(data, seq, None, window, cx);
     }
 
     fn guarded_paste(
         &mut self,
         data: Vec<u8>,
         seq: u64,
+        completion: Option<async_channel::Sender<Result<(), String>>>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -771,13 +778,21 @@ impl Client {
         };
         let rx = match self.view.guarded(data, seq, target) {
             Ok(rx) => rx,
-            Err(error) => return self.pause(&error, window, cx),
+            Err(error) => {
+                if let Some(done) = completion {
+                    let _ = done.try_send(Err(error.clone()));
+                }
+                return self.pause(&error, window, cx);
+            }
         };
         let reply = cx.spawn_in(window, async move |this, cx| {
             let result = rx
                 .recv()
                 .await
                 .unwrap_or_else(|_| Err("Paste result unknown. Check the prompt.".into()));
+            if let Some(done) = completion {
+                let _ = done.try_send(result.as_ref().map(|_| ()).map_err(Clone::clone));
+            }
             let _ = this.update_in(cx, |this, window, cx| {
                 if draft && result.is_ok() {
                     // The draft is frozen throughout Review and Sending.
@@ -835,7 +850,15 @@ impl Client {
         if !matches!(self.mode, Mode::Review { .. })
             && let Some(action) = self.shortcut(e, cx)
         {
-            self.keyboard_switch(Handoff::Tab(action), window, cx);
+            if let tabs::Action::Run(cmd) = action
+                && cmd.is_grid()
+            {
+                if self.handoff.is_none() && self.grid.mark.is_empty() {
+                    self.terminal_command(cmd, window, cx);
+                }
+            } else {
+                self.keyboard_switch(Handoff::Tab(action), window, cx);
+            }
             cx.stop_propagation();
             return;
         }
@@ -979,11 +1002,11 @@ impl Render for Client {
             let f = &self.frame;
             let state = match &f.exit {
                 Some(status) => status.clone(),
-                None if matches!(self.mode, Mode::Disconnected) => "OFFLINE".to_owned(),
-                None if self.view.watching() => "WATCHING".to_owned(),
+                None if matches!(self.mode, Mode::Disconnected) => tr("OFFLINE").to_owned(),
+                None if self.view.watching() => tr("WATCHING").to_owned(),
                 None if f.offset > 0 => format!("↑ {} / {}", f.offset, f.history),
                 None if compact => String::new(),
-                None => "Live".to_owned(),
+                None => tr("Live").to_owned(),
             };
             if state.is_empty() {
                 format!("{} × {}", f.cols, f.rows)
@@ -1052,7 +1075,7 @@ impl Render for Client {
                         .min_w_0()
                         .truncate()
                         .when(self.handoff.is_some(), |s| s.text_color(rgb(0xffd69a)))
-                        .child(notice.to_owned()),
+                        .child(tr(notice).to_owned()),
                 )
                 .when(self.handoff.is_none() && width >= 225., |s| {
                     s.child(div().flex_none().text_size(px(12.)).child(meter))
@@ -1108,6 +1131,7 @@ fn main() -> Result<()> {
         (plugin.unwrap_or_else(|| "auto".into()), None)
     };
     let preferences = theme::Preferences::load()?;
+    i18n::set_language(preferences.language);
     let session = id
         .map(|id| {
             async_io::block_on(wire::Session::connect(

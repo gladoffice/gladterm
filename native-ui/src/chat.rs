@@ -1,5 +1,6 @@
 //! A managed tab owns the composer and its local sent text. The adapter owns
 //! the event stream and the original program still owns every dialog.
+use crate::i18n::{msg, tr};
 use crate::{Client, Frame, Mode, Projection, reader, worker::Conversation};
 use gladterm_plugin::{Composer, Screen};
 use gpui::{App, Context, Task, Window};
@@ -364,8 +365,8 @@ impl Chat {
     pub fn open(&mut self) -> Composer {
         self.open_when_ready = false;
         Composer {
-            label: "Message".into(),
-            placeholder: format!("Message {}…", self.harness.title),
+            label: tr("Message").into(),
+            placeholder: String::new(),
             rows: 2,
             monospace: false,
             side: false,
@@ -590,10 +591,11 @@ impl Client {
                         Err(_) => {
                             this.status("Hook stopped. Reload Chat with F5. Nothing sent.", cx)
                         }
-                        Ok(Err(reason)) => this.status(format!("Not sent   ·   {reason}"), cx),
+                        Ok(Err(reason)) => this.status(msg("Not sent   ·   {}", &[&reason]), cx),
                         Ok(Ok(new)) if new != text => {
                             if let Err(e) = this.chat.as_ref().unwrap().harness.check_draft(&new) {
-                                return this.status(format!("Hook result not sent   ·   {e}"), cx);
+                                return this
+                                    .status(msg("Hook result not sent   ·   {}", &[&tr(e)]), cx);
                             }
                             if this.reader.transformed(&text, new, cx) {
                                 this.status(

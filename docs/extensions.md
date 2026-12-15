@@ -1,15 +1,15 @@
-# 第五阶段 · 组合插件的最小接口
+# Phase 5 · A minimal interface for combining plugins
 
-**实现**　GPUI 的一个 Reader 可以同时启用一种[投影插件](worker.md)（现默认内置 Rust）和多份 JSON 规则。前者决定文档结构，后者只能给已有文字加样式或复制按钮、请求隐藏草稿。原始模式没有规则文件读取、扫描、插件进程或插件线程。仅保留命令行路径。GTK 对照保持单脚本。
+In GPUI, a Reader can use one [projection plugin](worker.md) and several JSON rule files at once. The plugin defines the document structure. The default is the built-in Rust implementation. Rules can only style existing text, add Copy buttons to it, or ask the Reader to hide the draft editor. In raw mode, GPUI keeps only the paths supplied on the command line. It neither reads nor scans rule files and runs no plugin processes or threads. The GTK reference client still uses a single script.
 
 ```sh
 ./native-ui/build.sh
 ./gladterm open --ui gpui --rules plugins/guide.json -- bash --noprofile --norc -i
 ```
 
-在终端运行 `cat tests/guide.txt` 后按 F6。两个 URL 来自 Lens。XTerm 段落背景、中文和希腊文两个按钮来自[独立规则](../plugins/guide.json)。下图还加载了下方第二份文件。
+Run `cat tests/guide.txt` in the terminal and press F6. Lens supplies the two URLs. The [separate rules](../plugins/guide.json) set the background of the XTerm paragraph and add a button for each of the Chinese and Greek text samples. The screenshot also shows the effects of the second file below.
 
-[![两个规则文件装饰同一个 Lens 文档](images/native-rules.png)](images/native-rules.png)
+[![Two rule files applied to the same Lens document](images/native-rules.png)](images/native-rules.png)
 
 ```json
 [
@@ -18,20 +18,24 @@
 ]
 ```
 
-保存为 `extra.json`，启动选项中追加 `--rules extra.json`。点击最后一个 Copy 会把 `Ελληνικά` 单独复制到剪贴板。把第二份文件改成 `[]` 并按 F5，草稿区恢复，第一份效果保留。F6 返回同一终端。实测还重载了空匹配配置，宿主退回原屏、阻止误输入，修正后按 F6 可再开。按键、剪贴板与 Bash 运算结果由 [test_combine_and_reload_reader_rules_without_editing_bash](../native-ui/tests/flow.py) 验证。
+Save this as `extra.json` and add `--rules extra.json` to the launch options. Click the last Copy button to copy just `Ελληνικά` to the clipboard. Replace the contents of the second file with `[]` and press F5. The draft editor returns and the first file's rules still apply. Press F6 to return to the same terminal.
 
-## 实际约定
+The test also reloaded a rule with an empty search string. The host returned to the original screen and blocked accidental input. Once the test corrected the rule, F6 reopened the Reader. [test_combine_and_reload_reader_rules_without_editing_bash](../native-ui/tests/flow.py) checks keystrokes, clipboard contents, and the result of a calculation in Bash.
 
-- 文件是有序数组，使用可读的常规 UTF-8 文件。按命令行、文件内先后顺序生效。非空字面量区分大小写，无 Unicode 归一化。在投影后的一段内查找，不能跨段。两端都必须是扩展字素簇边界。原脚本的按钮在 GPUI 中也要满足这个约束，避免拆开组合音标和 ZWJ emoji。
-- 第一个命中且含 `style` 的规则覆盖段落样式。脚本的 Copy 区间优先，其余依次取无交叠的匹配。被拒的匹配不影响后来合法的区间。只读是逻辑或，任何一份要求只读都生效。不会更改原文、目标 URL、原始 VT、输入模式。规则没有访问草稿的 API。**不能用匹配判断能否安全提交**。文档可乱序过时，投影也可省略提示。
-- 每文件 64 KiB，合计 64 条。按钮总计 64 个，沿用[文档预算](worker.md)。超出或语法不符时整份投影失败，不显示一半结果。F5 重建整个 Reader 插件实例和规则集，F6 或故障会关闭实例、释放解析结果。没有常驻监控、跨会话共享状态或常驻解释器。在[插件面板](worker.md#管理当前标签的插件)可以逐个启停规则。编辑文件后要手动重载。
-- 只有看到有效结果时才更新 UI。用户可能看到前一帧，复核草稿要求最新屏幕版本已投影且没有未完成请求。规则计算在工作线程，独立于 PTY 和 UI。不对所有输入承诺墙钟上限，尤其是读取慢文件系统、极长字符串和大量无效字素匹配。F5/F6 关闭旧通信，无法抢占任意宿主计算。只选可信本地文件。Python 仍有用户权限，JSON 规则不加载代码。
+## How rules work
 
-## 第五阶段的 Python 对照成本
+- **Matching.** Each file must be a readable, regular UTF-8 file containing an ordered array. GPUI applies files in command-line order and rules in array order. It searches for nonempty, case-sensitive literals within each projected paragraph, without Unicode normalization. Matches cannot span paragraphs. Both ends must fall on extended grapheme cluster boundaries. GPUI enforces the same constraint on buttons from the original script to keep combining marks and ZWJ emoji intact.
+- **Precedence.** The first matching rule with a `style` overrides the paragraph style. The script's Copy ranges take priority. GPUI then accepts nonoverlapping matches in order. A rejected match leaves later valid ranges available. If any rule requests read-only mode, the Reader honors it. Rules leave the source text, target URLs, underlying VT state, and input mode unchanged. They have no API for accessing the draft. **Never use a match to decide whether it is safe to submit.** Documents can arrive out of order or be stale, and projections can omit prompts.
+- **Limits and reloading.** Each file can be up to 64 KiB, with up to 64 rules across all files. The [document limits](worker.md) allow 64 buttons in total. Invalid syntax or exceeding a limit causes the entire projection to fail. The UI never shows a partial result. F5 rebuilds the Reader plugin instance and the full rule set. F6 or a failure closes the instance and releases the parsed data. There is no persistent file watcher, shared state across sessions, or resident interpreter. Use the [Plugins panel](worker.md#manage-plugins-for-the-current-tab) to enable or disable rules individually. Reload manually after editing a file.
+- **Timing and trust.** The UI updates only when a valid result arrives, so you may still see the previous frame. Draft review requires a projection of the latest screen version and no pending requests. Rules run on a worker thread separate from the PTY and UI. There is no fixed time limit for all inputs, particularly on slow file systems, with very long strings, or with many matches that fail the grapheme boundary check. F5 and F6 close the old communication channel but cannot interrupt arbitrary work in the host. Choose only trusted local files. Python still runs with your permissions. JSON rules load no code.
 
-[实际客户端路径](../native-ui/examples/rule_cost.rs) 使用 release 的 Worker、Lens、JSON 输入输出和本次[规则函数](../native-ui/src/rules.rs)。同一 40×100 码点合成文档，含中文，每行独有一个标记。第 i 条查第 i 个标记，设置样式并插入按钮。每轮验证规则单独运行与经过进程的结果一致。每种配置新建进程，预热 40 次，采样 300 次。表中为按顺序 0→1→4→16→64 的第一程。CPU 10、11，i7-12700H，本机有轻载后台测试，频率浮动。无 PTY、窗口布局、GPU 和输入计时。首帧包括进程启动和规则加载，单次读数。零规则行仍执行 Lens，纯网格没有此请求。
+## Phase 5 benchmarks with the Python reference plugin
 
-| 规则 | 按钮 | 首帧 ms | 只计算规则 p50 / p95 µs | 含进程往返 p50 / p95 µs |
+The [benchmark](../native-ui/examples/rule_cost.rs) exercises the actual client code in a release build, including the Worker, Lens, JSON input and output, and the [rule evaluator](../native-ui/src/rules.rs). The synthetic document has 40 lines of 100 code points each, with Chinese text and a unique marker on each line. Rule *i* looks for marker *i*, sets a style, and adds a button. Each round checks that evaluating rules alone and going through the plugin process produce identical results.
+
+Each configuration used a fresh process, 40 warmup requests, and 300 samples. The table shows the first pass in order of increasing rule count (0 → 1 → 4 → 16 → 64). The benchmark ran on CPUs 10 and 11 of an i7-12700H with light background testing and variable clock speeds. Timings exclude the PTY, window layout, GPU work, and input handling. Each first-frame time is a single reading that includes process startup and rule loading. The zero-rule case still runs Lens. The plain grid skips this request entirely.
+
+| Rules | Buttons | First frame (ms) | Rules alone, p50 / p95 (µs) | Including process round trip, p50 / p95 (µs) |
 |---:|---:|---:|---:|---:|
 | 0 | 0 | 22.22 | 0.0 / 0.1 | 136.1 / 145.8 |
 | 1 | 1 | 28.98 | 2.9 / 3.0 | 140.4 / 149.6 |
@@ -39,7 +43,7 @@
 | 16 | 16 | 28.75 | 45.2 / 48.3 | 190.1 / 202.8 |
 | 64 | 40 | 28.66 | 164.8 / 175.5 | 312.4 / 327.2 |
 
-回程 16、4、1、0 条的往返 p95 分别 197.8、158.0、145.5、142.4 µs。另一个压力样例用长度从 64 到 1 的嵌套串匹配每行 64 个相同字母。初版每次拒绝后只前移一个字符，40 行规则计算 p50/p95 达 11.49/12.42 ms。现在同一字面量遇到冲突直接跳到已占用区间尾，40 个最终按钮不变，测到 0.76/1.26 ms。两次未锁频，零规则往返 p50 同时从 172.7 降至 136.1 µs，不能将全部收益归功于修改。
+On the return pass with 16, 4, 1, and 0 rules, round-trip p95 was 197.8, 158.0, 145.5, and 142.4 µs, respectively. A separate stress test matched nested strings ranging from 64 characters down to 1 against lines of 64 identical letters. The first implementation advanced one character after each rejected match. Evaluating rules over 40 lines took 11.49 / 12.42 ms at p50 / p95. When a match overlaps an occupied range, the search for that literal now jumps to the end of the range. The result still had 40 buttons, and the measured times fell to 0.76 / 1.26 ms. Clock speeds varied in both runs. The zero-rule round-trip p50 also fell from 172.7 to 136.1 µs, so the change alone cannot account for the entire improvement.
 
 ```sh
 ./native-ui/build.sh --example rule_cost
@@ -47,13 +51,13 @@ taskset -c 10,11 native-ui/target/release/examples/rule_cost plugins/lens.py
 native-ui/tests/run.sh native-ui/tests/flow.py Flow.test_combine_and_reload_reader_rules_without_editing_bash
 ```
 
-## 为什么没有再加一层通用中间件
+## Why we skipped a general middleware layer
 
-| 实验 | 实测 | 决策及可能改变决定的条件 |
+| Experiment | Measurements | Decision and when to revisit it |
 |---|---|---|
-| [多进程 Python 装饰器](../research/chain/README.md) | 8 个串联与同一进程批处理的热 p95 分别 5.00 / 0.73 ms，插件进程合计 PSS 51.6 / 6.5 MiB。第二级退出后两组都没有交付半份结果 | 轻量效果用规则。复杂逻辑先交给一个明确选择的投影程序。需要独立故障域、有不同权限或必须保留其他插件状态时才拆分。不会把互不信任的代码放入同一解释器 |
-| [逐条与共享扫描](../research/rules/README.md) | 在固定样例上，1、4 个插件逐条快，16、64 个共享快。83,200 个重叠候选仅变成 40 个按钮，收集后全排序 p50 16.37 ms，分组 6.52 ms | 现用逐条扫描和跳过已覆盖区间。真实规则量与墙钟占比变高，再按实际语料切换扫描器。避免先物化全部候选 |
-| [无导入 Wasmi](../research/isolation/README.md) | 10,000 fuel 可结束死循环。正常调用后续仍可用。零 fuel 也能初始化数据段，验证和编译另计 | 有确实超出声明式的第三方代码需求后再增加。先检验低权限进程、加载总预算和终止代价。不能凭 fuel 或禁用 WASI 宣称可运行未知插件 |
-| [Lua、JS、Wasm 与序列化](../research/runtime/README.md) | 调用次数、批量与传输边界会改变排序 | 保留语言无关的文档约定。先证明一个宿主和开发工具不足以覆盖真实插件，再维护多套运行时 |
+| [Python decorators in separate processes](../research/chain/README.md) | Chaining 8 processes and batching the same work in one process gave warm p95 times of 5.00 / 0.73 ms and total plugin process PSS of 51.6 / 6.5 MiB, respectively. Neither configuration delivered partial results when the second stage exited. | Use rules for simple effects. Start with one explicitly selected projection program for complex logic. Split it up only to isolate failures, assign different permissions, or preserve another plugin's state. Keep mutually untrusted code in separate interpreters. |
+| [Individual and shared scans](../research/rules/README.md) | On a fixed sample, individual scans were faster for 1 and 4 plugins. Shared scans were faster for 16 and 64. Only 40 buttons survived out of 83,200 overlapping candidates. Collecting and sorting all candidates took 16.37 ms at p50, compared with 6.52 ms for grouping. | The current implementation scans each rule separately and skips occupied ranges. If real workloads use more rules and scanning takes a larger share of elapsed time, use real input to select a new scanner. Avoid collecting all candidates up front. |
+| [Wasmi without imports](../research/isolation/README.md) | A budget of 10,000 fuel units stopped an infinite loop. Subsequent normal calls still worked. Data segments could initialize even with zero fuel. Validation and compilation cost extra. | Add this only when third-party code needs capabilities beyond declarative rules. First assess how the code runs in a low-privilege process, the total budget for loading it, and the cost of stopping it. Fuel limits or disabling WASI alone cannot establish that unknown plugins are safe to run. |
+| [Lua, JS, Wasm, and serialization](../research/runtime/README.md) | Call counts, batching, and where data crosses boundaries all affect the ranking. | Keep the document contract language-neutral. Before maintaining multiple runtimes, establish that a single host and toolchain cannot meet the needs of real plugins. |
 
-**尚未实现**　细分的运行权限及撤销、跨插件通信、多个任意脚本热更新、任意 UI 控件注册、原始流可变中间件。前两阶段已观察到[序列跨块](../research/middleware/README.md)和隐藏输入状态。将任意回调插入协议应答或每次 PTY read 会扩大故障面。下一步优先收集无法用现有文档表达的真实交互，再为通用组件提供稳定标识、显式动作及可访问性语义。
+**Open work** includes fine-grained runtime permissions and revocation, communication between plugins, hot reloading multiple arbitrary scripts, registering arbitrary UI controls, and middleware that can modify the raw stream. The first two phases exposed [sequences split across chunks](../research/middleware/README.md) and hidden input state. Allowing arbitrary callbacks in protocol replies or on every PTY read would introduce more ways for the terminal to fail. The next priority is to collect real interactions that the current document format cannot express, then define stable identifiers, explicit actions, and accessibility semantics for common components.

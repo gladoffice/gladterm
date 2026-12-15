@@ -1,10 +1,10 @@
-# Wasmi 能否隔离一个段落样式插件
+# Can Wasmi isolate a paragraph styling plugin?
 
-**建议先保留声明式匹配和可信 Worker。** [样例](warning.wat)只需判断段首是否为 `! `，宿主本身就能完成。实验支持把 Wasmi 留给确实需要可编程、只读、无状态规则的场景。它能中止这里的死循环，也能拒绝额外内存，仍需另行限制加载、编译、实例化和整批插件的总开销。本实验独立运行，未接入 GladTerm、真实 PTY 或 GUI。
+**Keep declarative matching and trusted Workers for now.** The [sample](warning.wat) only checks whether a paragraph starts with `! `, which the host can do itself. Reserve Wasmi for read-only, stateless rules that genuinely need programmable logic. Wasmi stopped the infinite loop in this experiment and denied extra memory. Loading, compilation, instantiation, and the total cost of running a batch of plugins still need separate limits. This experiment ran independently of GladTerm, without a real PTY or GUI.
 
-## 复现
+## Reproducing the experiment
 
-从仓库根目录运行。依赖与 [runtime 实验](../runtime/README.md)共用本地 Cargo 源码缓存。若没有缓存，先在允许获取依赖的环境安装锁文件中的依赖。
+Run these commands from the repository root. This experiment shares a local Cargo source cache with the [runtime experiment](../runtime/README.md). If the cache is empty, first fetch the dependencies in the lockfile in an environment that allows downloads.
 
 ```sh
 export CARGO_TARGET_DIR="$PWD/target/wasm-test"
@@ -15,7 +15,7 @@ cargo fmt --check
 cargo clippy --offline --locked --release --all-targets -j2 -- -D warnings
 ```
 
-[程序](src/main.rs)仅用 wat 1.264.0 将本目录的固定样例转成二进制，未提供任意路径或网络加载入口。Wasmi 2.0.6 开启验证，关闭自带 WAT 加载器和 memory64。输入为一个完整 UTF-8 段落，宿主将副本写到客体线性内存的偏移 0，向 `style(i32) -> i32` 传入字节数。宿主永远显示原文，只接受普通样式 0 和警告样式 1。运行时可看到这些结果。
+The [program](src/main.rs) uses `wat` 1.264.0 solely to convert fixed samples in this directory to binary. It has no interface for loading arbitrary paths or network resources. Wasmi 2.0.6 runs with validation enabled and its built-in WAT loader and memory64 disabled. The host copies a complete UTF-8 paragraph to offset 0 in guest linear memory and passes the byte count to `style(i32) -> i32`. It always displays the original text and accepts only two styles, plain (0) and warning (1). The program prints the following lines.
 
 ```text
 异常插件 [Plain] ? 触发循环
@@ -25,39 +25,39 @@ cargo clippy --offline --locked --release --all-targets -j2 -- -D warnings
 重新启用 [Warning] ! 磁盘空间不足 🙂
 ```
 
-异常样例在遇到 `?` 时先写一个标志，再进入循环。宿主在出错后丢弃该插件的 Module 和独立 Engine。重新启用同一字节码后，未触发循环的输入又能得到警告样式。再次遇到 `?` 仍会耗尽预算。此处复用代码是为了检验状态清理。
+When the faulty sample sees `?`, it sets a flag and enters a loop. On failure, the host drops that plugin’s `Module` and dedicated `Engine`. Re-enabling the same bytecode restores the warning style for input that avoids the loop. Another `?` exhausts the budget again. Reusing the bytecode here tests whether the host cleared the plugin’s state.
 
-## 实测边界
+## What the tests established
 
-[9 个测试](src/tests.rs)均使用真实的 Wasmi 调用。
+All [nine tests](src/tests.rs) call Wasmi directly.
 
-| 阶段 | 做了什么 | 结果与含义 |
+| Stage | Test | Result and implications |
 |---|---|---|
-| 加载 | 编译前先限二进制 32 KiB，使用 `EnforcedLimits::strict()` 和 Eager。传入原始 WAT、超限二进制 | 前者由验证器拒绝，后者在进入引擎之前拒绝。字节串已在宿主内存中，测试未覆盖从磁盘读取的资源开销 |
-| 导入 | 分别仅声明未使用的 WASI 时钟函数、内存、表、全局变量 | 四者都被 `Module::imports()` 检查拒绝。对照中跳过此检查，空 Linker 也全部报错。导入检查发生在编译之后，不能保护编译阶段 |
-| 初始化 | 禁用 start。对照中允许 start 并在实例化前设置 10,000 fuel | 带循环的 start 在正常配置下被编译阶段拒绝，对照在实例化时触发 OutOfFuel。再以零 fuel 实例化无 start 的模块，活跃数据段 `abc` 已写入，宿主仍能写入段落，调用返回常量的函数才触发 OutOfFuel |
-| 资源 | 每个 Store 最多一个实例、一块 64 KiB 线性内存、零张表。设置调用深度 64、值栈上限 64 KiB | 初始两页、申请一张表都在实例化时失败。运行时额外增长一页触发 GrowthOperationLimited，递归触发 StackOverflow。显式打开了 `trap_on_grow_failure`，增长失败会打断插件 |
-| 请求 | 测试中文、emoji、空段、短段、恰好一页、超出一字节 | 仅 `! ` 前缀触发警告。超长段整段保留原样，跳过本次调用，下一段仍可处理 |
-| 故障 | 测试循环、越界读取、unreachable、资源超限以及返回 42 | 失败段保留原样，停用故障插件。独立健康插件继续处理下一段。未知返回值也不能改变宿主认可的样式集合 |
-| 数据留存 | 同一模块先读取 `12345!`，后读取 `1`，故意检查偏移 5 | 第二次读不到旧的 `!`。每段创建并释放 Store 和实例，成功时也如此。复用同一线性内存并仅覆盖输入前缀将保留旧字节 |
+| Loading | Limit the binary to 32 KiB before compilation. Use `EnforcedLimits::strict()` and `Eager`. Supply raw WAT and an oversized binary. | The validator rejected the WAT. The host rejected the oversized binary before it reached the engine. The bytes were already in host memory, so the cost of reading from disk remains untested. |
+| Imports | Declare one unused import at a time, covering a WASI clock function, memory, a table, and a global. | The `Module::imports()` check rejected all four. An empty `Linker` also rejected all four in a control run that skipped this check. Import checks happen after compilation and cannot protect that stage. |
+| Initialization | Disable the start function. In a control run, allow it and set 10,000 units of fuel before instantiation. | Compilation rejected a looping start function under the normal configuration. The control hit `OutOfFuel` during instantiation. With zero fuel and no start function, instantiation still wrote the active data segment `abc` and the host could write the paragraph. Only calling a function that returned a constant triggered `OutOfFuel`. |
+| Resources | Allow each `Store` one instance, one 64 KiB linear memory, and zero tables. Limit call depth to 64 and the value stack to 64 KiB. | Requesting two initial pages or one table failed at instantiation. Growing memory by one page at runtime triggered `GrowthOperationLimited`. Recursion triggered `StackOverflow`. The host explicitly enables `trap_on_grow_failure` so failed growth interrupts the plugin. |
+| Requests | Try Chinese text, emoji, empty and short paragraphs, exactly one page, and one byte over. | Only the `! ` prefix triggered a warning. The host kept the entire oversized paragraph unchanged, skipped that call, and processed the next paragraph. |
+| Failures | Test a loop, an out-of-bounds read, `unreachable`, resource limits, and a return value of 42. | The host preserved the paragraph and disabled the faulty plugin. A separate healthy plugin processed the next paragraph. An unknown return value could not extend the set of styles the host accepts. |
+| Data retention | Pass `12345!` and then `1` to the same module, deliberately inspecting offset 5. | The second call could no longer read the old `!`. The host creates and drops a `Store` and instance for every paragraph, even on success. Reusing linear memory and overwriting only the input prefix would leave stale bytes behind. |
 
-### 预算与延迟
+### Fuel budget and latency
 
-同一份 89 B 的警告模块，同一段 `! 磁盘空间不足 🙂`，每次创建新 Store，单次给 10,000 fuel。Wasmi 默认 LazyTranslation 首次扣 **171**，再次扣 **10**。改为 Eager 后两次都扣 **10**。本样例选 Eager，避免首次调用承担翻译费用。验证与预编译在创建 Store 前完成，fuel 无法给它们规定墙钟期限。
+Each call used the same 89 B warning module, the same paragraph (`! 磁盘空间不足 🙂`), a fresh `Store`, and 10,000 units of fuel. Wasmi’s default `LazyTranslation` consumed **171** units on the first call and **10** on the second. With `Eager`, both calls consumed **10**. The sample uses `Eager` to keep translation costs out of the first call. Validation and precompilation finish before the host creates a `Store`, so fuel cannot impose a wall-clock deadline on either step.
 
-Linux x86_64，i7-12700H，Rust 1.94.0 release，未锁频，共享机器有调频和并行负载。预热 10 轮后顺序执行 100 轮，按每列最近秩统计墙钟微秒。每轮预先启用故障插件，依次计时以下四步，再核对两个警告样式和 OutOfFuel。
+The benchmark ran on Linux x86_64 with an i7-12700H and a Rust 1.94.0 release build. CPU frequency varied on the shared machine, and other workloads ran concurrently. After 10 warm-up rounds, the benchmark ran 100 rounds in sequence and calculated nearest-rank percentiles for each column of wall-clock times in microseconds. Each round enabled the faulty plugin in advance, timed the four steps below in order, then verified both warning styles and the `OutOfFuel` trap.
 
-| 步骤 | p50 µs | p95 µs |
+| Step | p50 µs | p95 µs |
 |---|---:|---:|
-| 启用健康插件，含 Engine、验证、预编译和导入检查 | 17.353 | 19.461 |
-| 健康插件首段，含新 Store、实例化、复制、执行、结果检查和实例释放 | 8.185 | 8.633 |
-| 故障插件触发循环、耗尽 10,000 fuel 并停用 | 54.062 | 55.936 |
-| 健康插件处理下一段，从故障插件退出后开始计时 | 8.148 | 8.514 |
+| Enable the healthy plugin, including `Engine` creation, validation, precompilation, and import checks | 17.353 | 19.461 |
+| Process its first paragraph, including a fresh `Store`, instantiation, copying, execution, result checks, and instance cleanup | 8.185 | 8.633 |
+| Trigger the faulty plugin’s loop, exhaust 10,000 units of fuel, and disable it | 54.062 | 55.936 |
+| Process the next paragraph with the healthy plugin, starting the timer after the faulty call returns | 8.148 | 8.514 |
 
-健康插件在 100 轮中都返回正确结果。同步路径仍要先等故障调用结束，最后一行不含这段等待。表中没有进程创建、IPC、WAT 转换、报错显示和排版。首段和下一段差异很小，不足以推断性能改善，也不能用这一例把 fuel 换算成固定时间。
+The healthy plugin returned the correct result in all 100 rounds. The synchronous path still waits for the faulty call to finish. The last row excludes that wait. Timings also exclude process creation, IPC, WAT conversion, error display, and layout. The small difference between the first and next paragraphs gives little evidence of a speedup. This single example cannot establish a fixed conversion from fuel to elapsed time.
 
-## 启用条件
+## When to enable Wasmi
 
-1. 只有出现声明式规则无法表达的真实只读需求，才值得增加运行时。插件必须能在独立段落上完成工作，返回值由宿主解释。需要写 PTY、读其他会话或代用户授权的功能不适用此契约。段落本身可能含秘密，传入前要有用户授权。即便只有两种样式，插件也能通过选色传递信息或误导用户。
-2. 载入未知模块前，把读取、验证、编译和执行都放进会话服务及 UI 之外的可终止进程。验证进程权限、环境、文件和网络访问，实测整进程内存及墙钟限制、超时后回收和原屏可操作性。零导入只限制客体显式调用宿主的接口，实验没有验证系统级隔离。64 KiB 仅是线性内存上限，未包含代码、引擎、分配器和其他宿主对象。
-3. 用真实段落长度、更新频率和并发插件测整批的排队与输入延迟，给总工作量设置取消及回收机制。若重建实例、进程隔离或失败等待使原始终端操作超出目标，保留声明式规则和可信 Worker。若业务必须跨段保存状态，需重新评估授权范围及生命周期，本实验不能直接支持该选型。
+1. Add a runtime only for a real read-only use case that declarative rules cannot express. Each plugin must work on one paragraph in isolation and return a value for the host to interpret. This contract excludes writing to a PTY, reading other sessions, and granting authorization on the user’s behalf. Paragraphs can contain secrets, so get user authorization before passing them to a plugin. Even a choice between two styles can convey information through color or mislead the user.
+2. Before loading unknown modules, move reading, validation, compilation, and execution into a process that can be terminated independently of the session service and UI. Check its permissions, environment, file access, and network access. Test whole-process memory and wall-clock limits, cleanup after timeouts, and whether the original terminal remains usable. Zero imports restrict only explicit guest calls into the host. This experiment did not verify OS-level isolation. The 64 KiB cap covers linear memory alone and excludes code, the engine, the allocator, and other host objects.
+3. Measure queueing and input latency for the whole batch using realistic paragraph lengths, update rates, and concurrent plugins. Provide cancellation and cleanup for the entire workload. Keep declarative rules and trusted Workers if recreating instances, isolating processes, or waiting for failures pushes terminal interaction latency over the target. If a use case needs state across paragraphs, reassess authorization scope and lifetime. This experiment cannot settle that design choice.

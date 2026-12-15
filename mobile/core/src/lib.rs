@@ -115,10 +115,12 @@ async fn connect(host: &str, port: u16, key: ServerKey) -> Result<client::Handle
         .await
         .map_err(|e| {
             if matches!(e, russh::Error::UnknownKey) {
-                disconnected("主机指纹与记录不符，连接已阻止。请在主机上重新核对。")
+                disconnected(
+                    "Host fingerprint mismatch. Connection blocked. Verify the key on the host.",
+                )
             } else {
                 disconnected(format!(
-                    "SSH 连接失败，请检查地址、端口与 Ed25519 主机密钥。{e}"
+                    "SSH connection failed. Check the address, port and Ed25519 host key. {e}"
                 ))
             }
         })
@@ -127,7 +129,7 @@ async fn connect(host: &str, port: u16, key: ServerKey) -> Result<client::Handle
 async fn timed<T>(task: impl Future<Output = Result<T>>) -> Result<T> {
     timeout(Duration::from_secs(10), task)
         .await
-        .map_err(|_| disconnected("连接超时，请重连并核对屏幕。已发出的输入可能已生效。"))?
+        .map_err(|_| disconnected("Connection timed out. Reconnect and check the screen. Sent input may have taken effect."))?
 }
 
 #[uniffi::export]
@@ -141,7 +143,7 @@ pub fn host_fingerprint(host: String, port: u16) -> Result<String> {
     observed
         .get()
         .cloned()
-        .ok_or_else(|| disconnected("没有收到主机指纹。"))
+        .ok_or_else(|| disconnected("No host fingerprint received."))
 }
 
 struct Link {
@@ -158,7 +160,7 @@ impl Link {
         secret: &str,
     ) -> Result<Self> {
         let key = PrivateKey::from_openssh(secret)
-            .map_err(|_| disconnected("设备密钥无效，请重新配对。"))?;
+            .map_err(|_| disconnected("Invalid device key. Pair this device again."))?;
         let mut ssh = connect(host, port, ServerKey::Pinned(fingerprint)).await?;
         let key = PrivateKeyWithHashAlg::new(Arc::new(key), None);
         if !ssh
@@ -168,7 +170,7 @@ impl Link {
             .success()
         {
             return Err(disconnected(
-                "认证失败。请核对用户名并在主机上安装本机的授权行。",
+                "Authentication failed. Check the username and install this device’s authorization line on the host.",
             ));
         }
         let channel = ssh.channel_open_session().await.map_err(disconnected)?;
@@ -199,7 +201,7 @@ impl Link {
             .map_err(disconnected)?;
         if !bytes.ends_with(b"\n") {
             return Err(disconnected(
-                "主机连接已关闭。请确认主机已安装新版 GladTerm 且后台正在运行。",
+                "Host connection closed. Check that the host runs an updated GladTerm service.",
             ));
         }
         let mut value: Value = serde_json::from_slice(&bytes).map_err(disconnected)?;
@@ -232,8 +234,13 @@ impl Drop for Mobile {
 
 impl Mobile {
     fn call<T: serde::de::DeserializeOwned>(&self, request: Value) -> Result<T> {
-        let mut guard = self.link.lock().map_err(|_| disconnected("请重新连接。"))?;
-        let link = guard.as_mut().ok_or_else(|| disconnected("请重新连接。"))?;
+        let mut guard = self
+            .link
+            .lock()
+            .map_err(|_| disconnected("Reconnect to continue."))?;
+        let link = guard
+            .as_mut()
+            .ok_or_else(|| disconnected("Reconnect to continue."))?;
         let response = self
             .runtime
             .block_on(timed(link.request(request)))

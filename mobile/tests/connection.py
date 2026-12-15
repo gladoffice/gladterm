@@ -23,7 +23,7 @@ def exercise():
                     api.Mobile(host, port, "gladterm", "SHA256:wrong", identity.secret)
                     raise AssertionError("Mismatched host key accepted")
                 except api.MobileError.Disconnected as e:
-                    assert "指纹" in str(e), e
+                    assert "fingerprint mismatch" in str(e), e
 
                 def connect():
                     return api.Mobile(

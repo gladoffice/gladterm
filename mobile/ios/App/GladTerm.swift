@@ -55,21 +55,21 @@ private struct Home: View {
                             .strokeBorder(Color.sky, lineWidth: 7)
                             .frame(width: 42, height: 42)
                             .overlay(Image(systemName: "chevron.down").font(.headline).foregroundColor(.red))
-                        Text("GladTerm").font(.title.bold())
+                        Text(verbatim: "GladTerm").font(.title.bold())
                         Spacer()
                         Button { pairing = true } label: {
-                            Label("设备公钥", systemImage: "key").font(.subheadline)
-                        }.accessibilityIdentifier("deviceKey")
+                            Label("key.short", systemImage: "key").font(.subheadline)
+                        }.accessibilityLabel("key.title").accessibilityIdentifier("deviceKey")
                     }
-                    Text("我的主机").font(.headline)
+                    Text("hosts.title").font(.headline)
                     if hosts.isEmpty {
                         VStack(spacing: 16) {
                             Image(systemName: "desktopcomputer").font(.system(size: 42)).foregroundColor(.sky)
-                            Text("在手机上接回终端").font(.title3.bold())
-                            Text("先把设备公钥的授权行添加到主机，再通过 SSH 连接。每次打开会话都从只读开始。")
+                            Text("hosts.empty.title").font(.title3.bold())
+                            Text("hosts.empty.instructions")
                                 .font(.subheadline).foregroundColor(.secondary)
                                 .multilineTextAlignment(.center)
-                            Button("查看设备公钥") { pairing = true }
+                            Button("key.show") { pairing = true }
                         }
                         .frame(maxWidth: .infinity).padding(24)
                         .background(Color.panel, in: RoundedRectangle(cornerRadius: 20))
@@ -79,16 +79,16 @@ private struct Home: View {
                             Button { selected = host } label: {
                                 VStack(alignment: .leading, spacing: 5) {
                                     Text(host.host).font(.headline).foregroundColor(.white)
-                                    Text("\(host.user)  ·  SSH \(String(host.port))").font(.caption)
+                                    Text(verbatim: "\(host.user)  ·  SSH \(host.port)").font(.caption)
                                 }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                             }
                             Button { removing = host } label: {
                                 Image(systemName: "trash").frame(width: 44, height: 44)
-                            }.accessibilityLabel("移除主机")
+                            }.accessibilityLabel("host.remove")
                         }.padding().background(Color.panel, in: RoundedRectangle(cornerRadius: 16))
                     }
                     Button { adding = true } label: {
-                        Label("添加主机", systemImage: "plus")
+                        Label("host.add", systemImage: "plus")
                     }.buttonStyle(PrimaryAction())
                     if let error { Text(error).foregroundColor(.orange) }
                 }.padding(20)
@@ -97,7 +97,7 @@ private struct Home: View {
             .onAppear {
                 guard !saved.isEmpty else { return }
                 do { hosts = try JSONDecoder().decode([Host].self, from: saved) }
-                catch { self.error = "无法读取已保存的主机。\(error.localizedDescription)" }
+                catch { self.error = String(localized: "hosts.readError \(error.localizedDescription)") }
             }
             .sheet(isPresented: $pairing) { PairingView() }
             .sheet(isPresented: $adding) {
@@ -107,13 +107,13 @@ private struct Home: View {
                     selected = host
                 }
             }
-            .alert("移除这台主机？", isPresented: Binding(
+            .alert("host.remove.title", isPresented: Binding(
                 get: { removing != nil }, set: { if !$0 { removing = nil } }
             ), presenting: removing) { host in
-                Button("移除", role: .destructive) { save(hosts.filter { $0 != host }) }
-                Button("取消", role: .cancel) {}
+                Button("remove", role: .destructive) { save(hosts.filter { $0 != host }) }
+                Button("cancel", role: .cancel) {}
             } message: { host in
-                Text("将删除 \(host.id) 的本地指纹。若要撤销本机访问，请同时删除主机上的授权行。")
+                Text("host.remove.message \(host.id)")
             }
         }
     }

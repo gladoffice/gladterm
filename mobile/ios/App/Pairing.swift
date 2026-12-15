@@ -13,24 +13,24 @@ struct PairingView: View {
         NavigationView {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    Text("在主机上授权").font(.title2.bold())
-                    Text("复制完整的一行，追加到主机登录账户的 ~/.ssh/authorized_keys。私钥保存在本机钥匙串。")
-                    Picker("访问级别", selection: $control) {
-                        Text("只读").tag(false)
-                        Text("可控制").tag(true)
+                    Text("key.authorize").font(.title2.bold())
+                    Text("key.instructions")
+                    Picker("key.access", selection: $control) {
+                        Text("access.readOnly").tag(false)
+                        Text("access.control").tag(true)
                     }.pickerStyle(.segmented).onChange(of: control) { _ in copied = false }
                     if control {
-                        Text("接管后可以输入命令。仅在你信任的设备上开启。修改权限时请替换旧授权行。")
+                        Text("key.control.instructions")
                             .foregroundColor(.orange)
                     } else {
-                        Text("允许查看全部会话的终端画面。若曾允许控制，请替换旧授权行。")
+                        Text("key.readOnly.instructions")
                             .foregroundColor(.secondary)
                     }
                     if !key.isEmpty {
                         Text(line).font(.system(.caption, design: .monospaced))
                             .padding().background(Color.panel, in: RoundedRectangle(cornerRadius: 14))
                             .accessibilityIdentifier("authorization")
-                        Button(copied ? "已复制授权行" : "复制授权行") {
+                        Button(LocalizedStringKey(copied ? "key.copied" : "key.copy")) {
                             UIPasteboard.general.string = line
                             copied = true
                         }.buttonStyle(PrimaryAction()).accessibilityIdentifier("copyAuthorization")
@@ -40,8 +40,8 @@ struct PairingView: View {
                 }.padding(20)
             }
             .background(Color.canvas.ignoresSafeArea())
-            .navigationTitle("设备公钥").navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("完成") { dismiss() } }
+            .navigationTitle("key.title").navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("done") { dismiss() } }
         }
         .navigationViewStyle(.stack)
         .task {
@@ -69,36 +69,36 @@ struct AddHost: View {
                 VStack(alignment: .leading, spacing: 18) {
                     if let candidate {
                         Text(candidate.id).font(.headline)
-                        Text("在主机上执行以下命令，逐字核对 ED25519 指纹。")
-                        Text("ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub")
+                        Text("fingerprint.instructions")
+                        Text(verbatim: "ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub")
                             .textSelection(.enabled).font(.system(.footnote, design: .monospaced))
                         Text(candidate.fingerprint)
                             .font(.system(.body, design: .monospaced))
                             .foregroundColor(.sky).padding()
                             .background(Color.panel, in: RoundedRectangle(cornerRadius: 14))
-                        Button("指纹一致，保存并连接") { select(candidate) }.buttonStyle(PrimaryAction())
-                        Button("返回修改") { self.candidate = nil }
+                        Button("fingerprint.confirm") { select(candidate) }.buttonStyle(PrimaryAction())
+                        Button("host.edit") { self.candidate = nil }
                     } else {
-                        Text("SSH 连接").font(.title2.bold())
+                        Text("host.connection").font(.title2.bold())
                         Group {
-                            TextField("主机地址", text: $host).keyboardType(.URL)
-                            TextField("用户名", text: $user)
-                            TextField("端口", text: $port).keyboardType(.numberPad)
+                            TextField("host.address", text: $host).keyboardType(.URL)
+                            TextField("host.username", text: $user)
+                            TextField("host.port", text: $port).keyboardType(.numberPad)
                         }
                         .textInputAutocapitalization(.never).disableAutocorrection(true)
                         .padding().background(Color.panel, in: RoundedRectangle(cornerRadius: 12))
                         .disabled(busy)
                         if let error { Text(error).foregroundColor(.orange) }
-                        Button(busy ? "正在获取指纹…" : "检查指纹") { inspect() }
+                        Button(LocalizedStringKey(busy ? "fingerprint.checking" : "fingerprint.check"), action: inspect)
                             .buttonStyle(PrimaryAction()).disabled(busy)
-                        Text("指纹经你确认后才会保存。首次访问局域网时，请允许 GladTerm 连接。")
+                        Text("fingerprint.hint")
                             .font(.footnote).foregroundColor(.secondary)
                     }
                 }.padding(20)
             }
             .background(Color.canvas.ignoresSafeArea())
-            .navigationTitle("添加主机").navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("取消") { dismiss() } }
+            .navigationTitle("host.add").navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("cancel") { dismiss() } }
         }.navigationViewStyle(.stack)
     }
 
@@ -106,7 +106,7 @@ struct AddHost: View {
         let address = host.trimmingCharacters(in: .whitespacesAndNewlines)
         let account = user.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !address.isEmpty, !account.isEmpty, let number = UInt16(port), number > 0 else {
-            error = "请填写主机、用户名和 1 到 65535 之间的端口。"
+            error = String(localized: "host.invalid")
             return
         }
         error = nil
@@ -120,7 +120,7 @@ struct AddHost: View {
                 let result = Host(host: address, port: number, user: account, fingerprint: fingerprint)
                 if let previous = savedHosts.first(where: { $0.id == result.id }),
                    previous.fingerprint != fingerprint {
-                    error = "主机指纹已改变。请在主机上核实原因，确认安全后移除旧主机再添加。"
+                    error = String(localized: "fingerprint.changed")
                     return
                 }
                 candidate = result

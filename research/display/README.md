@@ -1,12 +1,12 @@
-# 原生客户端的 GPU、合成时序与后台行为
+# GPU acceleration, compositor timing, and background activity in the native client
 
-这个实验回答三个问题。物理 GPU 能否真正加速 GPUI，画面离 PTY 写入有多远，切换工作区是否会让不可见的客户端停止解析和渲染。实验代码留在研究目录，不进入终端运行时。
+Can a physical GPU speed up GPUI? How long does it take a PTY write to reach the screen? When you switch workspaces, does the hidden client stop parsing and rendering? The code for these experiments stays in the research directory, outside the terminal runtime.
 
-**建议继续验证 GPUI，优先把多个会话放在同一客户端。** 四个 Shell 都存活时，从一个增至四个独立 GUI，进程 PSS 合计增加约 135 MiB。切到其他工作区能省下绘制，但显存仍然驻留，插件是否跟着休眠取决于可见性通知。在 Intel Iris Xe 上，120 Hz 输出时，有键盘焦点的 Reader 观察到的画面变化间隔中位 16.90 ms，p95 为 39.49 ms。首次看见新帧的时延中位为 28.05 ms。仍需验证实体面板、稳定帧率和实际输入延迟。
+**Keep evaluating GPUI and prioritize multiple sessions in one client.** With four shells running throughout, going from one GUI process to four increased their combined proportional set size (PSS) by about 135 MiB. Switching workspaces saved drawing work, but GPU allocations stayed resident. Whether plugins went idle depended on visibility notifications. On an Intel Iris Xe with 120 Hz PTY output and keyboard focus in Reader, the median interval between visible changes was 16.90 ms and p95 was 39.49 ms. The median time to first see a new frame was 28.05 ms. We still need to test physical displays, sustained frame rates, and real input latency.
 
-## 在私有桌面复现
+## Reproducing the experiments on a private desktop
 
-适用于 Linux、Intel i915、Mesa 和可读写的 render node。以下命令从仓库根执行。需要仓库构建说明中的 gladtermd、gladterm-ui 发布版，系统 Python 3 和 NumPy，编译器、pkg-config、Wayland 客户端开发包、wayland-scanner、curl、Sway、Xwayland 和 Mesa 的 intel/lvp Vulkan ICD。GTK 对照另需 GTK3 与 PyGObject。截图加装 grim。只跑第二种合成器时还需 wlr-randr 和 wtype。
+Run the commands from the repository root on Linux with Intel i915, Mesa, and read/write access to a render node. Build release versions of `gladtermd` and `gladterm-ui` using the repository instructions. You also need system Python 3 and NumPy, a C compiler, pkg-config, Wayland client development packages, wayland-scanner, curl, Sway, Xwayland, and Mesa's `intel` and `lvp` Vulkan ICDs. For the GTK comparison, add GTK3 and PyGObject. Install grim for screenshots. The second compositor also requires wlr-randr and wtype.
 
 ```sh
 research/display/build.sh
@@ -19,9 +19,11 @@ taskset -c 0,2,4,6 research/display/run.py wayland intel --windows
 taskset -c 0,2,4,6 research/display/run.py wayland intel --interact --screenshot /tmp/gladterm-reader.png
 ```
 
-[build.sh](build.sh) 取固定版本的公开 wlr 协议 XML，在 target/display 内生成 C 绑定和采集程序。无需改动 GUI。设备路径默认 /dev/dri/by-path/pci-0000:00:02.0-render，可用 `--render /dev/dri/renderD129` 指定合成器的 Intel 节点。运行时重新创建 HOME、XDG_RUNTIME_DIR 和环境变量，没有继承用户的显示、输入设备或会话总线。Sway 仅启用 headless 后端，使用真实 Intel GLES 渲染器。X11 实验走新建的 Xwayland。C 辅助程序只接收父进程已经连接到私有 Wayland 的文件描述符。每次退出销毁临时目录。脚本将结果逐行打印到标准输出。可用 `--mode reader --screenshot /tmp/gladterm-reader.png` 只跑增强文档并保存校准完成后的窗口。
+[build.sh](build.sh) downloads a pinned version of the public wlr protocol XML and generates C bindings and a capture program in `target/display`. The GUI needs no changes. The device defaults to `/dev/dri/by-path/pci-0000:00:02.0-render`. Use `--render /dev/dri/renderD129` to select the compositor's Intel node.
 
-这台 Ubuntu 26.04 主机没有预装 Sway。可选的无安装复现方式如下，已存在系统运行库时可以省略对应包。只把路径传给实验进程。
+Each run starts with a fresh `HOME`, `XDG_RUNTIME_DIR`, and environment, isolated from the user's display, input devices, and session bus. Sway uses only its headless backend with the Intel GLES hardware renderer. The X11 experiments start a new Xwayland instance. The C helper receives only the file descriptor that the parent has already connected to the private Wayland display. The script prints results to standard output one line at a time and removes the temporary directory on exit. Use `--mode reader --screenshot /tmp/gladterm-reader.png` to run only Reader and save a screenshot of the calibrated window.
+
+The Ubuntu 26.04 test host came without Sway. To run the experiment without installing packages, unpack them as shown below. Omit any runtime libraries already on the system. Pass the path only to the experiment process.
 
 ```sh
 d=$(mktemp -d)
@@ -33,7 +35,7 @@ d=$(mktemp -d)
 GLADTERM_WLR="$d/usr" taskset -c 0,2,4,6 research/display/run.py wayland intel
 ```
 
-第二种合成器用于验证协议差异。这里用包含 [自选 socket](https://github.com/labwc/labwc/pull/3788) 和 [切换工作区时发送 suspended](https://github.com/labwc/labwc/pull/3787) 的 [labwc 上游源码](https://github.com/labwc/labwc/blob/master/src/workspaces.c)，配合 wlroots 0.20.2。已发布的 0.20.3 在本机检查没有工作区挂起调用，不能直接代替本实验版本。使用常规 Meson 开发依赖和 wlroots-0.20 头文件，在 labwc 仓库内执行以下命令，之后将二进制绝对路径传给 run.py。
+We used a second compositor to test protocol differences. We paired wlroots 0.20.2 with [upstream labwc](https://github.com/labwc/labwc/blob/master/src/workspaces.c) including support for [choosing a socket](https://github.com/labwc/labwc/pull/3788) and [sending suspended on workspace changes](https://github.com/labwc/labwc/pull/3787). The 0.20.3 release we inspected locally lacked the workspace suspension call, so it cannot reproduce this setup. With the usual Meson build dependencies and wlroots-0.20 headers, run the build commands in the labwc repository. Then pass the absolute path to the executable to `run.py` from the GladTerm repository root.
 
 ```sh
 meson setup --wrap-mode=nofallback -Dman-pages=disabled -Dxwayland=disabled \
@@ -47,60 +49,62 @@ taskset -c 0,2,4,6 research/display/run.py wayland intel --mode reader \
   --labwc /absolute/path/to/labwc/build/labwc
 ```
 
-本机 labwc、开发包和运行库均在临时目录准备，未安装系统包。若自行解包，GLADTERM_WLR 所指前缀的 lib/x86_64-linux-gnu 需包含动态链接器需要的 wlroots 库。
+We put labwc, its development packages, and the runtime libraries in a temporary directory without installing system packages. If you unpack them yourself, make sure `lib/x86_64-linux-gnu` under the `GLADTERM_WLR` prefix contains the wlroots libraries the dynamic linker needs.
 
-## 测量边界
+## What the tests measure
 
-- [run.py](run.py) 对每个模式启用新的后台服务、PTY 和客户端。工作负载复用 [bench/gui.py](../../bench/gui.py) 的真实进程，按 20 或 120 Hz 定时向 PTY 输出 4 秒。内容包含两个 URL、中文、多色进度条、同步更新控制序列和 9 位帧号。它是可重复的合成工作负载，不能代替实际 agent 的突发重绘。网格与 Reader 分别衡量普通路径和启用 lens 的自由布局路径。
-- [capture.c](capture.c) 通过 [wlr screencopy 的 ready 事件](https://wayland.app/protocols/wlr-screencopy-unstable-v1) 取合成器的呈现时间。每一帧都检查时间戳在发起及收到采集的 CLOCK_MONOTONIC 时间范围内。先逐位变换，找出各位高对比像素，再验证 511、85、0。正式采样只传这些像素包围盒的绿色通道。若序号倒退、时间逆序、校准失败、最后一帧未出现则停止。
-- first_seen_ms 是某帧首次采到的时刻减去该序号调用 os.write 前的时刻。held_ms 也计入采到重复画面的情况。changed_ms 是采到的不同帧之间的间隔，gap_ms 是采样间隔。两项分位数均为最近秩 p50 和 p95。visible 只数窗口内采到的不同编号，不推算所有提交的帧数。采集有扰动，会漏掉中间帧。另有一组相同 120 Hz 输出且期间不读像素的可见负载，独立记录 CPU 和 GPU 时间。虚拟输出不能测量实体屏幕扫描、液晶响应、键盘中断至光子的延迟。
-- CPU 相对单个逻辑核，按 /proc/PID/stat 的进程时间差除以墙钟时间，100 ticks/s，4 秒内一个 tick 约 0.25%。PSS 来自 smaps_rollup。按 [Linux DRM 客户端统计定义](https://docs.kernel.org/gpu/drm-usage-stats.html)，按 PCI 地址和 drm-client-id 合并重复文件描述符，记录 GUI 的 i915 drm-engine-render 时间差及 drm-resident-system0、drm-shared-system0。后两项分别是系统内存驻留和共享分配，可能含导入缓冲和共享页，绝不能与 PSS 直接相加。Iris Xe 使用统一内存，本实验不能推出独立显卡的专有显存。没有 i915 客户端的进程计数为 0，独立合成器仍可使用硬件。
-- 隐藏实验让合成器切到空工作区，确认输出区域已变为纯色，再让原来的 PTY 写入 480 帧。切回后必须在 4 秒内读到最后的 480。restore_ms 包含发出切换指令、合成器切换、GUI 恢复、实际像素回读，只有一次墙钟样本。Sway 用 swaymsg，labwc 用虚拟键盘触发私有快捷键，耗时不宜直接排名。
-- `--windows` 保持四个 Bash 和同一个后台服务存活，每个窗口占用一个工作区。测第一个窗口、全部四个、关掉后三个时各进程的 PSS 和显存分配。这里只测当前原型的独立窗口进程，无法推断未来单进程多窗口能共享多少资源。
-- `--interact` 另需 wtype 和 wl-paste，使用私有 Wayland 剪贴板。从像素定位首个 Copy 按钮，实际点击后读剪贴板。再用 F5 检查插件进程被替换，用 F6 检查插件退出并通过重新校准的终端视图读取帧号 273。此脚本依赖当前按钮的布局和背景色。
+- [run.py](run.py) starts a fresh daemon, PTY, and client for each mode. The same real process used by [bench/gui.py](../../bench/gui.py) writes to the PTY at 20 or 120 Hz for 4 seconds. Its output includes two URLs, Chinese text, a multicolor progress bar, synchronized update control sequences, and a 9-bit frame number. This repeatable synthetic workload cannot capture the bursts of redraws a real agent produces. The grid exercises the standard rendering path. Reader exercises free-form layout with a lens enabled.
+- [capture.c](capture.c) reads the compositor's presentation timestamp from the [wlr screencopy ready event](https://wayland.app/protocols/wlr-screencopy-unstable-v1). For each frame it checks that the timestamp falls between the `CLOCK_MONOTONIC` times of the capture request and response. Calibration toggles one bit at a time to locate high-contrast pixels for each bit, then verifies 511, 85, and 0. Sampling transfers only the green channel of the bounding box around those pixels. The run stops if frame numbers or timestamps go backwards, calibration fails, or the final frame never appears.
+- `first_seen_ms` measures the time from just before `os.write` for a frame number to the first capture of that frame. `held_ms` measures frame age across all captures, including repeats. `changed_ms` is the interval between distinct frames observed, and `gap_ms` is the interval between samples. The script reports nearest-rank p50 and p95. `visible` counts only distinct frame numbers captured in the window. It cannot tell us how many frames the GUI submitted. Capture affects scheduling and can miss intermediate frames. A separate visible run at the same 120 Hz records CPU and GPU time without reading pixels. A virtual output cannot measure physical display scanout, LCD response, or latency from keyboard interrupt to photon.
+- CPU usage is a percentage of one logical core. We divide the change in process time from `/proc/PID/stat` by elapsed wall time. At 100 ticks/s, one tick in 4 seconds is about 0.25%. PSS comes from `smaps_rollup`. Following the [Linux DRM client usage statistics](https://docs.kernel.org/gpu/drm-usage-stats.html), we deduplicate file descriptors by PCI address and `drm-client-id`, then record the change in the GUI's i915 `drm-engine-render` time, along with `drm-resident-system0` and `drm-shared-system0`. The last two measure resident system memory and shared allocations, respectively. They can include imported buffers and shared pages. Never add them directly to PSS. Iris Xe uses unified memory, so these results cannot predict dedicated VRAM use on discrete GPUs. Processes with no i915 client report zero even when the separate compositor uses hardware acceleration.
+- For the hidden-window test, the compositor switches to an empty workspace. The script checks that the output region is a solid color before the original PTY writes 480 frames. After switching back, the script must read frame 480 within 4 seconds. `restore_ms` is a single wall-clock sample that includes issuing the command, switching workspaces, resuming the GUI, and reading back pixels. Sway uses `swaymsg`, while labwc uses a virtual keyboard to trigger a private shortcut. This difference makes the timings unsuitable for direct comparison.
+- `--windows` keeps four Bash processes and one daemon running, with each window on a separate workspace. It measures PSS and GPU allocations per process with the first window open, with all four open, and after closing the last three. The current prototype uses separate processes for each window. These results cannot predict how much a future single-process implementation could share across windows.
+- `--interact` also requires wtype and wl-paste. The script locates the first **Copy** button by its pixels, clicks it, and reads the private Wayland clipboard. It presses F5 to check that a new plugin process replaces the old one, then F6 to verify that the plugin exits and that the recalibrated terminal view shows frame 273. The script depends on the current button layout and background color.
 
-## 高刷新率下的网格更新
+## Grid updates on high refresh rate displays
 
-在同一台 Iris Xe 上，运行 `research/display/run.py wayland intel --mode grid --focus --refresh 120`。这里 `--refresh` 指虚拟输出，仍可使用默认的 60 Hz。对照客户端固定每 16.67 ms 至多请求一次。现在可见标签使用 GPUI 报告的显示器周期，限制在 30 至 120 Hz，未知时沿用 60 Hz。无输出时照旧等待后台，隐藏标签暂停拉取。
+We ran `research/display/run.py wayland intel --mode grid --focus --refresh 120` on the same Iris Xe. `--refresh` sets the virtual output's refresh rate, which defaults to 60 Hz. The baseline client made at most one request every 16.67 ms. Visible tabs now use the display interval reported by GPUI, limited to 30–120 Hz with a 60 Hz fallback when the rate is unknown. The client still waits for the daemon when there is no output. Hidden tabs stop polling.
 
-| 120 Hz 写入 4 秒，窗口有焦点 | 采到的不同编号 / 采样次数 | 首次可见 p50 / p95 毫秒 | 采集时 GUI / 后台 CPU | 不采集时 GUI / 后台 CPU |
+| Focused window, 120 Hz writes for 4 s | Distinct frames / samples | First seen p50 / p95 (ms) | GUI / daemon CPU with capture | GUI / daemon CPU without capture |
 |---|---:|---:|---:|---:|
-| 固定 60 Hz | 218 / 384 | 17.20 / 27.89 | 28.92% / 5.98% | 35.25% / 7.00% |
-| 跟随显示器 | 255 / 378 | 16.01 / 24.59 | 31.46% / 8.24% | 54.25% / 9.50% |
+| Fixed 60 Hz | 218 / 384 | 17.20 / 27.89 | 28.92% / 5.98% | 35.25% / 7.00% |
+| Match display | 255 / 378 | 16.01 / 24.59 | 31.46% / 8.24% | 54.25% / 9.50% |
 
-本组是两次顺序运行，无绑核。480 个编号中看到更多不同画面，代价是持续变化时消耗更多 CPU。采集本身会改变调度，无法据此推断稳定达到 120 fps 或键盘回显也有相同提升。尚未覆盖跨屏拖动及物理显示器。
+These two runs were sequential, with no CPU pinning. Matching the display rate made more of the 480 frames visible at the cost of higher CPU usage during continuous updates. Capture itself affects scheduling. The results do not establish a sustained 120 fps or a comparable gain in keyboard echo latency. We have yet to test physical displays or dragging a window between displays.
 
-## 固定布局对照
+## Fixed layout comparison
 
-本机 i7-12700H、Intel Iris Xe、Mesa 26.0.8、GPUI 0.3.0。Xvfb 指定 Intel ICD 后，GPUI 仍报告 OpenGL llvmpipe。换用 Sway 1.11、wlroots 0.19.2 的私有 Xwayland，设备变为 Intel Iris Xe，软件对照选用 llvmpipe Vulkan。判断依据是实际窗口 gpu_specs，不能只看设置的环境变量。Sway 启动曾报告 EGL 枚举设备的 BAD_ALLOC，但随后成功建立 Intel GLES2 渲染器。
+The test host had an i7-12700H, Intel Iris Xe, Mesa 26.0.8, and GPUI 0.3.0. Under Xvfb, GPUI still reported OpenGL llvmpipe with the Intel ICD selected. Switching to private Xwayland under Sway 1.11 and wlroots 0.19.2 gave us Intel Iris Xe. The software comparison used llvmpipe Vulkan. Check the actual window's `gpu_specs` to confirm the renderer. Environment variables alone are inconclusive. On one startup, Sway reported `BAD_ALLOC` during EGL device enumeration, then successfully initialized the Intel GLES2 renderer.
 
-先按 [第一阶段探针](../gui/README.md) 构建 gpui-probe。下列两组在同一主机、同样绑核和 LP_NUM_THREADS=3 的条件下各启动一个进程，980×640，虚拟指针实际点击 Run。两组都将相邻文字的横坐标从 277 移到 403 px。此处复用第一阶段 10 帧预热、60 个间隔的回调计时，不含 PTY 和插件。初跑使用合成器默认节拍，后续端到端脚本显式请求 60 Hz。
+Build `gpui-probe` using the [first-stage probe instructions](../gui/README.md). Each run below started one process on the same host with the same CPU affinity, `LP_NUM_THREADS=3`, and a 980×640 window. A virtual pointer clicked **Run**. In both runs the adjacent text moved horizontally from 277 to 403 px. We reused the first probe's callback timings with 10 warm-up frames and 60 intervals, excluding the PTY and plugins. The initial runs used the compositor's default cadence. Later end-to-end scripts explicitly requested 60 Hz.
 
 ```sh
 taskset -c 0,2,4,6 research/display/run.py x11 intel --probe
 taskset -c 0,2,4,6 research/display/run.py x11 lvp --probe
 ```
 
-| 24 行和 24 个内联组件 | 回调间隔 p50 / p95 毫秒 | 进程 CPU 秒 | 结束时 PSS KiB |
+| 24 rows and 24 inline components | Callback interval p50 / p95 (ms) | Process CPU time (s) | Final PSS (KiB) |
 |---|---:|---:|---:|
 | Intel | 16.679 / 16.760 | 0.17 | 84,319 |
 | llvmpipe | 16.680 / 17.446 | 0.87 | 134,884 |
 
-短样本中位数接近同一刷新周期，CPU 时间与内存却有较大差别。另一次高负载预试中的 Intel 回调 p50 达 32.211 ms。并发编译、动态频率、驱动缓存都可能影响结果，无法只按这些数字给 GPU 或框架排序。
+In these short runs, both medians were close to one refresh interval, while CPU time and memory use differed considerably. In another preliminary run under heavy load, the Intel callback p50 reached 32.211 ms. Concurrent builds, frequency scaling, and driver caches can all affect the results. These numbers alone cannot rank GPUs or frameworks.
 
-## 隐藏并不等于失焦
+## Window visibility and keyboard focus
 
-[Wayland xdg-shell](https://wayland.app/protocols/xdg-shell) 的 suspended 从第 6 版才有。本机私有 Sway 的 wayland-info 报 xdg_wm_base v5，labwc 对照报 v6，二者的 wp_presentation 时钟都是 CLOCK_MONOTONIC。[GPUI Wayland 客户端](https://docs.rs/crate/gpui_platform_linux/0.3.0/source/src/linux/wayland/client.rs) 绑定到最多 v6，[窗口实现](https://docs.rs/crate/gpui_platform_linux/0.3.0/source/src/linux/wayland/window.rs) 依赖 suspended。[X11 分支](https://docs.rs/crate/gpui_platform_linux/0.3.0/source/src/linux/x11/client.rs) 判断 mapped 与 FULLY_OBSCURED。一个窗口可以失去键盘焦点仍在用户视野内。单靠失焦停止刷新会使并排终端失去实时性。
+[Wayland xdg-shell](https://wayland.app/protocols/xdg-shell) introduced `suspended` in version 6. On the private desktop, `wayland-info` reported `xdg_wm_base` v5 for Sway and v6 for labwc. Both used `CLOCK_MONOTONIC` for `wp_presentation`. The [GPUI Wayland client](https://docs.rs/crate/gpui_platform_linux/0.3.0/source/src/linux/wayland/client.rs) binds up to v6, and the [window implementation](https://docs.rs/crate/gpui_platform_linux/0.3.0/source/src/linux/wayland/window.rs) relies on `suspended`. The [X11 implementation](https://docs.rs/crate/gpui_platform_linux/0.3.0/source/src/linux/x11/client.rs) checks `mapped` and `FULLY_OBSCURED`. A window can lose keyboard focus while remaining visible. Stopping updates on focus loss alone would leave side-by-side terminals out of date.
 
-GTK 对照在 Sway 中切换工作区后，Reader 的 GUI 仍用 77.49% 单核、插件 5.50%，同期合成器 CPU 低于一个 tick，CPU0 抽样约 400 MHz。labwc 同一场景为 53.00%、3.75% 和低于一个 tick，频率浮动很大。GTK 客户端监听的是 map 与 unmap，两种合成器下工作区切换都没能使后台订阅停下。首次 Sway Reader 校准偶发找不到位图，单独复测通过。后一次预检观察到首秒界面仍在加载插件，脚本已改为等待界面主体出现后再校准。
+After a workspace switch in the GTK comparison on Sway, the Reader GUI still used 77.49% of one core and the plugin used 5.50%. The compositor used less than one CPU tick, and CPU 0 ran at about 400 MHz when sampled. Under labwc the corresponding figures were 53.00%, 3.75%, and less than one tick, with wide frequency swings. The GTK client listens for `map` and `unmap`. Switching workspaces left the daemon subscription active on both compositors.
 
-## Wayland 交互
+The first Sway Reader calibration intermittently failed to find the bitmap and passed on a separate rerun. A later preliminary check showed the UI still loading the plugin during the first second. The script now waits for the main content to appear before calibration.
 
-发布版 gladterm-ui 在 Sway 上实际选择 Intel Iris Xe。用 `--interact` 启动同一个 100×40 PTY，私有指针点击文档中的首个 Copy，wl-paste 读回 `https://example.org`。F5 后看到不同 PID 的 worker。F6 后 worker 退出，向仍在运行的程序发 `set 273`，终端像素解码为 273。此处程序没有开启 bracketed paste，Reader 标为只读，点击复制仍可用。此操作没有验证实体键盘、输入法或设备重置。
+## Wayland interactions
 
-### Wayland 中文输入与焦点切换
+The release build of `gladterm-ui` selected Intel Iris Xe on Sway. With `--interact`, the test started the same 100×40 PTY. A private pointer clicked the first **Copy** button in the document, and `wl-paste` returned `https://example.org`. F5 replaced the worker with one running under a different PID. After F6 the worker exited. The test sent `set 273` to the still-running program and decoded 273 from the terminal pixels. The program had bracketed paste disabled, so Reader showed a read-only status. Copy still worked. This test did not cover a physical keyboard, input methods, or device resets.
 
-[input.py](input.py) 复用上面的 Sway 和采集程序，另需 dbus-daemon、wtype、wl-paste、Fcitx5 的 Wayland 前端、fcitx5-remote、fcitx5-rime 和 rime-data-luna-pinyin。使用上文临时解包的目录 `$d`，或在已装 Sway 的机器上省略 `GLADTERM_WLR`。首次加载会在临时 HOME 编译词库。
+### Chinese input and focus changes on Wayland
+
+[input.py](input.py) reuses the Sway setup and capture program above. It also needs dbus-daemon, wtype, wl-paste, the Fcitx5 Wayland frontend, fcitx5-remote, fcitx5-rime, and rime-data-luna-pinyin. Use the temporary directory `$d` from the unpacking instructions above, or omit `GLADTERM_WLR` if Sway is installed. On first load, Rime builds its dictionary in the temporary `HOME`.
 
 ```sh
 GLADTERM_WLR="$d/usr" research/display/input.py --screenshot /tmp/gladterm-wayland-rime.png
@@ -108,27 +112,29 @@ GLADTERM_WLR="$d/usr" research/display/input.py --handoff
 GLADTERM_WLR="$d/usr" research/display/input.py --find
 ```
 
-实测环境为 Intel Iris Xe、Mesa 26.0.8、Sway 1.11、940×866 虚拟输出、Fcitx 5.1.19 和 fcitx5-rime 5.1.13。独立会话总线不激活外部服务。Xwayland 关闭，wtype 发送拼音和按键。脚本同时检查 GPU 设备和 i915 渲染计数、窗口像素、Wayland 事件、剪贴板与 PTY 原始字节。这里用虚拟键盘和鼠标，没有验证实体设备、桌面环境的全局快捷键或其他合成器。
+We tested on Intel Iris Xe, Mesa 26.0.8, Sway 1.11, a 940×866 virtual output, Fcitx 5.1.19, and fcitx5-rime 5.1.13. The isolated session bus activates no external services. Xwayland is disabled, and wtype sends pinyin and keystrokes. The script checks the GPU device, i915 render counters, window pixels, Wayland events, clipboard, and raw PTY bytes. We used a virtual keyboard and mouse. Physical devices, desktop-wide shortcuts, and other compositors remain untested.
 
-原始终端中按空格提交“你好”，F6 进入 Reader。拼写 `zhongwen` 时按 Ctrl+Shift+T 保留草稿和当前标签，提交后再次按下才新建 Bash。算式结果为 63。Ctrl+PageUp 返回后复制草稿得到 `draft 中文`。F6 回到原始终端继续输入，终端程序仅收到 `xy你好z`。两个中文词都经过 text-input-v3 的 commit_string。下图来自临时会话，测试内容均由脚本生成。
+In the raw terminal, Space committed `你好` and F6 opened Reader. While composing `zhongwen`, Ctrl+Shift+T preserved both the draft and the active tab. Pressing the shortcut again after committing the text opened a Bash tab, where the calculation returned 63. After Ctrl+PageUp switched back, copying the draft yielded `draft\u0020中文` (`U+0020` denotes a literal space). F6 returned to the raw terminal for more input. The terminal program received only `xy你好z`. The input method sent both Chinese words as `commit_string` events over `text-input-v3`. The screenshot shows a temporary session with script-generated test content.
 
-![原始终端中的你好和 Reader 草稿中的 Rime 候选框](wayland-rime.png)
+![Chinese text echoed in the raw terminal and Rime candidates in the Reader draft](wayland-rime.png)
 
-`--handoff` 单独验证鼠标点击先于按键到达的情况。即使 Fcitx 使用英文键盘，合成器也会先把 Return 发给输入法。暂停实验自己的 Fcitx 子进程，在草稿里按回车、点击 Terminal 再恢复该进程，旧版会把一个 `0d` 送到原始 PTY。脚本要求从私有合成器日志中看到输入法先收到按键、窗口收到点击、按键随后转发给窗口的顺序。只在测试里读取临时日志。
+`--handoff` tests what happens when a click reaches the window before an earlier keystroke. Even with Fcitx using an English keyboard layout, the compositor sends Return to the input method first. The test pauses its own Fcitx child process, presses Return in the draft, clicks **Terminal**, and resumes Fcitx. In the old version, one `0d` byte reached the raw PTY. The script checks the private compositor log for the exact sequence of events. First the input method receives the key, then the window receives the click, and finally the input method forwards the key to the window. Only the test reads this temporary log.
 
-实测直接放行所有点击会再次把回车送入原始 PTY。现在鼠标切换前异步检查本机会话总线的 Fcitx5，等待最多 150 毫秒。输入法无响应时保留人工交接。收到响应只说明服务能处理请求，不能证明所有先前按键均已转发。其他输入法、无会话总线及不同合成器上的事件顺序仍需验证。
+Allowing all clicks through immediately reproduced the stray carriage return in the raw PTY. Before a mouse-driven switch, the client now checks Fcitx5 asynchronously on the local session bus and waits up to 150 ms. If the input method is unresponsive, the user can still complete the switch manually. A response establishes only that the service can handle requests. Earlier keys may still be pending. Event order needs further testing with other input methods and compositors and without a session bus.
 
-修复后，Reader 切回 Terminal 和点击另一个标签都能把延迟的回车留在原处。按 F6 可取消待切换，取消后输入 `a`，复制出的草稿包含 `draft`、换行和 `a`。输入法恢复后按一次 Esc 可完成切换。正常点击 Terminal 和 Review paste 直接切换，不再额外按 Esc。点击 Paste once 后仍保留暂停。此时按 Return 没有向 PTY 追加回车，按 Esc 才能继续输入。整轮 PTY 实收 `zx`、带 bracketed paste 边界的 `ok` 和 `q`。
+After the fix, a delayed Return stays in the original editor when switching from Reader to Terminal or clicking another tab. F6 cancels a pending switch. After cancellation, typing `a` and copying the draft yields `draft`, a newline, and `a`. Once the input method recovers, pressing Esc once completes a pending switch. Ordinary clicks on **Terminal** and **Review paste** switch immediately without an extra Esc.
 
-`--find` 先在中文行后写入另一行 `tail`，让默认选中行与目标不同。Ctrl+Shift+F 打开查找，拼写中按 Esc 只取消输入法候选。再次输入“你好”并复制命中行，得到 `raw> xy你好`。F5 刷新、Enter 跳转后输入 x，PTY 只多出这个字符。再次拼写时让窗口失去键盘焦点，切回后 F6 仍能进入 Reader，未提交的拼音没有进入终端。脚本同时验证了合成器发出的 preedit、leave 和 enter。
+Input stays paused after **Paste once**. Pressing Return at this point sends no carriage return to the PTY. Esc resumes input. Over the whole run, the PTY received `zx`, then `ok` enclosed in bracketed paste delimiters, and finally `q`.
 
-**限制**。另一轮虚拟键盘试验中，在两个原始终端之间切换，Fcitx 尚未恢复就按下 Esc，恢复后没有切到目标标签。协议日志中只见输入法转发一次按键，不能据此判断实体键盘表现。如果输入法卡住，请等它恢复，再根据当前界面的提示操作。
+`--find` adds a line containing `tail` after the Chinese line so that the default selection differs from the target. Ctrl+Shift+F opens Find. Pressing Esc during composition dismisses only the input method candidates. Entering `你好` again and copying the matching line yields `raw> xy你好`. After F5 refreshes the results and Enter jumps to the match, typing `x` adds only that character to the PTY input. During another composition the window loses keyboard focus. On return, F6 still opens Reader and the uncommitted pinyin stays out of the terminal. The script also checks the compositor's preedit, leave, and enter events.
 
-应用无法从 [text-input-v3 的 done](https://wayland.app/protocols/text-input-unstable-v3) 得知输入法是否还有未转发按键。其 serial 计数的是应用提交。请求 [grab_keyboard](https://wayland.app/protocols/input-method-unstable-v2) 的是输入法，普通窗口没有对应的查询请求。[wl_display.sync](https://wayland.app/protocols/wayland#wl_display:request:sync) 也不能等待另一个客户端未来才发送的请求。我们在这个组合下用后续按键明确切换焦点，仍需检验其他输入法的事件顺序。
+**One limitation surfaced with the virtual keyboard.** While switching between two raw terminals, we pressed Esc before Fcitx recovered. The target tab never became active after recovery. The protocol log showed the input method forwarding just one key event. This tells us little about physical keyboard behavior. If the input method hangs, wait for it to recover and follow the current on-screen instructions.
 
-### 从按键到首次看见回显
+An application cannot use [the text-input-v3 done event](https://wayland.app/protocols/text-input-unstable-v3) to tell whether the input method still has keys to forward. Its serial counts application commits. The input method requests [grab_keyboard](https://wayland.app/protocols/input-method-unstable-v2), and a regular window has no corresponding query. [wl_display.sync](https://wayland.app/protocols/wayland#wl_display:request:sync) cannot wait for requests another client has yet to send. On this setup, a subsequent keystroke makes the focus change explicit. We still need to check event ordering with other input methods.
 
-[keys.py](keys.py) 把虚拟键盘、输入处理和回显放在同一私有 Sway 桌面。需要 wtype、上面的采集程序、可读取的 Linux CPU 频率和系统 Python 的 GTK3 绑定。参数 `--refresh` 指定合成输出的刷新率，和终端内的重绘速率分开。下例使用两个固定发布副本，仓库没有并行构建时可省略复制和 `--bin-dir`。
+### From keypress to first visible echo
+
+[keys.py](keys.py) runs the virtual keyboard, input handling, and echo on the same private Sway desktop. It requires wtype, the capture program above, access to Linux CPU frequency readings, and GTK3 bindings for the system Python. `--refresh` sets the compositor output's refresh rate independently of the application's redraw rate inside the terminal. The example uses fixed copies of two release binaries. If no concurrent builds are running in the repository, you can skip the copy and omit `--bin-dir`.
 
 ```sh
 mkdir "$d/release"
@@ -136,28 +142,28 @@ cp native-ui/target/release/gladterm-ui target/release/gladtermd "$d/release/"
 GLADTERM_WLR="$d/usr" taskset -c 16-19 research/display/keys.py --refresh 60 --bin-dir "$d/release"
 ```
 
-- `bash` 在干净的交互式 Bash 中输入和删除一个字符。`echo` 与 `flood` 运行[同一回显程序](../../bench/keystroke.py)，raw PTY 的首行直接显示按键结果。后者额外以 120 Hz 改写第 10 至 38 行，每行 70 个数字。程序每次读到按键时计时，写出回显后再记录帧计数。没有启用输入法或 Reader。
-- 每种模式先校准有无 `x` 时提示符区域的两张图，再让同一个 wtype 进程交替按下 x 和退格各 50 次，键间休眠 210 至 270 毫秒，随机种子固定。记录完整区域绿色通道首次匹配期望图像时的合成器时间。缺少变化或图像无法匹配时整轮报错。另统计上一张仍未变化的采样距按键多久，早于按键时按零计算。两次采样之间的变化无法精确定位。
-- 起点是 wtype 提交虚拟键盘按下请求的客户端调试时间。此机 libwayland-client 1.24.0 的时间以毫秒显示，实际匹配实时时钟微秒低 32 位。脚本测量首尾两次时钟偏差，把日志对齐到 CLOCK_MONOTONIC，漂移超过 1 毫秒即失败。另查键数、次序、回显程序实收字节和时间顺序。其他 libwayland 版本的日志格式与时基需重新验证。
-- p50、p95、p99、最大值均为最近秩。采集本身占用 CPU 和 GPU，测到的延迟包括输入分发、PTY、GPUI、合成和采集等待。它没有覆盖真实键盘、实体显示器，也不能用采样间隔直接扣减延迟。
+- `bash` types and deletes one character in a clean interactive Bash session. `echo` and `flood` run [the same echo program](../../bench/keystroke.py), which shows each keystroke on the first row of a raw PTY. `flood` also rewrites rows 10 through 38 at 120 Hz, with 70 digits per row. The program timestamps each key read and records the frame count after writing the echo. Both the input method and Reader are disabled.
+- For each mode, the script calibrates two images of the prompt region, with and without `x`. A single wtype process then alternates between `x` and Backspace, pressing each 50 times. A fixed random seed sets delays of 210 to 270 ms between keys. The script records the compositor timestamp when the green channel of the entire region first matches the expected image. A missing change or an unrecognized image fails the run. The script also measures the time from the keypress to the last unchanged sample, counting zero if that sample predates the keypress. The precise moment of change between samples is unknown.
+- Timing starts at the client debug timestamp when wtype submits a virtual key-down request. On this host, libwayland-client 1.24.0 displays milliseconds derived from the low 32 bits of the real-time clock in microseconds. The script measures the clock offset at the start and end, aligns the log with `CLOCK_MONOTONIC`, and fails if drift exceeds 1 ms. It also checks the number and order of keys, the bytes received by the echo program, and the timestamp order. Verify the log format and time base again for other libwayland versions.
+- The script uses nearest rank for p50, p95, p99, and the maximum. Capture consumes CPU and GPU time. Measured latency includes input dispatch, the PTY, GPUI, compositing, and the wait for capture. Physical keyboards and displays are outside the measurement. Simply subtracting the sampling interval would give an inaccurate latency estimate.
 
-**繁忙机器的一轮实测**。固定同一对发布二进制，Intel Iris Xe、Sway 1.11、60 Hz、100×40、CPU 16 至 19。按表中顺序各按 100 次，列内单位毫秒。每次记下首次采到变化的时间，以及最后一次仍无变化的时间。
+**One run on a busy host** used the same two release binaries throughout, with Intel Iris Xe, Sway 1.11, a 60 Hz output, a 100×40 grid, and CPUs 16–19. We ran 100 keypresses per workload in the order shown. For each keypress we recorded the first sample showing a change and the last sample with no change. Times are in milliseconds.
 
-| 工作负载 | 首次变化 p50 / p95 / p99 / 最大 | 仍未变化 p50 / p95 | 采样间隔 p95 | 超过 50 毫秒的次数 |
+| Workload | First change p50 / p95 / p99 / max | Last unchanged p50 / p95 | Sample interval p95 | Count over 50 ms |
 |---|---:|---:|---:|---:|
 | Bash | 60.70 / 91.50 / 107.54 / 117.09 | 15.95 / 41.96 | 51.28 | 72 |
-| 原始回显 | 25.42 / 50.15 / 54.93 / 58.32 | 6.40 / 17.09 | 23.10 | 6 |
-| 原始回显 + 120.02 Hz 重绘 | 74.96 / 122.59 / 142.97 / 202.72 | 47.37 / 91.44 | 49.35 | 92 |
+| Raw echo | 25.42 / 50.15 / 54.93 / 58.32 | 6.40 / 17.09 | 23.10 | 6 |
+| Raw echo + 120.02 Hz redraw | 74.96 / 122.59 / 142.97 / 202.72 | 47.37 / 91.44 | 49.35 | 92 |
 
-这三轮均看到 100 次预期的图像变化。原始回显程序从按键到读入的 p50 / p95 为 4.15 / 15.95 毫秒，读入到首次看见变化为 19.70 / 38.54 毫秒。持续重绘时两段分别为 17.23 / 41.80 和 56.98 / 99.62 毫秒。各段分位数不能相加。高负载时，即使取最后仍未变化的一帧，p95 已达 91.44 毫秒。回显在重绘下的长尾值得继续排查，尤其是读入之后的路径。
+All three runs showed all 100 expected image changes. Raw echo latency (p50 / p95) was 4.15 / 15.95 ms from keypress to program read and 19.70 / 38.54 ms from read to first visible change. With continuous redraws, the corresponding times were 17.23 / 41.80 ms and 56.98 / 99.62 ms. Percentiles from separate stages cannot be added. Under heavy load, even the last unchanged sample reached 91.44 ms at p95. The long tail of echo latency during redraws warrants investigation, especially after the program reads the key.
 
-**限制与反例**。三轮中 CPU 16 采样频率中位依次为 400、400、399 MHz，结束时系统一分钟负载依次为 16.40、12.77、13.26。实验没有控制其他任务，无法把全部差异归因于重绘，也没有测出正常频率下的日用延迟。早期高负载试跑中，100 次按键与 100 次变化都匹配，却有一次在下一键发出后才看到上一键的回显。脚本因此单独报告 `overlap`，保留这类长尾。另一次试跑期间后台程序被重新构建，已改为使用固定副本，不混合各版本的数据。
+**Limits and outliers.** Median sampled frequencies on CPU 16 were 400, 400, and 399 MHz, in order. The one-minute system load averages at the end of each run were 16.40, 12.77, and 13.26. We did not control other workloads, so we cannot attribute all the variation to redraws or estimate everyday latency at normal CPU frequencies. An early run under heavy load matched 100 keypresses to 100 changes, yet one echo became visible only after the next keypress. The script now reports `overlap` separately to retain these outliers. During another trial the daemon was rebuilt. Using fixed copies now keeps results from different versions separate.
 
-复测原有 `native-ui/tests/run.sh bench/keystroke.py gpui` 时还发现，重载下 Xvfb 窗口映射后可能先显示纯色，再画出未聚焦提示符。之后键盘焦点生效，9×19 光标的 17 个像素改变。过去等待固定一秒就采下的空行可能再也不会出现。现在 Xvfb 的 GPUI 校准会等到焦点光标画出。该实验使用软件渲染和另一种采集时钟，数据没有和上表混用。
+Rerunning `native-ui/tests/run.sh bench/keystroke.py gpui` revealed another issue under heavy load. After the window maps, Xvfb can first show a solid color, then draw the unfocused prompt. Keyboard focus subsequently changes 17 pixels in the 9×19 cursor. The old calibration captured an empty line after a fixed one-second wait and could end up waiting forever for that exact image to return. GPUI calibration on Xvfb now waits for the focused cursor to appear. That experiment used software rendering and a different capture clock, so its data stays separate from the table above.
 
-## GladTerm 与 WezTerm 的输入回显
+## Input echo in GladTerm and WezTerm
 
-在同一台 Iris Xe 上，把 WezTerm 20240203-110809-5046fc22 的独立 `wezterm-gui` 加进上述测试。用临时配置启用 Wayland 和 OpenGL，关闭标签栏，用边距对齐 940×866 窗口和 100×40 网格。两边均检查 i915 渲染计数增长。GladTerm 使用普通网格，未打开 Chat。下面的顺序得到 8 组各 50 次按键，每次都采到了预期的变化。120 Hz 指程序重绘频率，实收 119.94 至 120.04 Hz，合成器仍为 60 Hz。
+On the same Iris Xe, we added standalone `wezterm-gui` from WezTerm 20240203-110809-5046fc22 to the test. A temporary configuration enabled Wayland and OpenGL, hid the tab bar, and adjusted padding to match the 940×866 window and 100×40 grid. We verified that the i915 render counter increased in both applications. GladTerm used the standard grid with Chat closed. The commands below produced eight runs of 50 keypresses each, with every expected change captured. Here 120 Hz refers to the application's redraw rate, measured at 119.94 to 120.04 Hz. The compositor stayed at 60 Hz.
 
 ```sh
 taskset -c 0,2,4,6 research/display/keys.py --pairs 25 --mode bash flood
@@ -166,148 +172,156 @@ taskset -c 0,2,4,6 research/display/keys.py --wezterm --pairs 25 --mode bash flo
 taskset -c 0,2,4,6 research/display/keys.py --pairs 25 --mode bash flood
 ```
 
-| 运行顺序 | Bash 首次回显 p50 / p95 毫秒 | 120 Hz 重绘时 p50 / p95 毫秒 | 重绘时采样间隔 p95 毫秒 | Bash GUI + 独立后台 PSS，KiB |
+| Run order | Bash first echo p50 / p95 (ms) | Echo during 120 Hz redraw p50 / p95 (ms) | Sample interval during redraw p95 (ms) | Bash GUI + separate daemon PSS (KiB) |
 |---|---:|---:|---:|---:|
 | GladTerm ① | 11.75 / 19.06 | 26.59 / 51.96 | 17.20 | 90,004 + 1,892 |
 | WezTerm ① | 24.67 / 33.17 | 27.18 / 47.90 | 17.08 | 80,755 |
 | WezTerm ② | 28.08 / 56.21 | 45.97 / 78.03 | 32.53 | 80,624 |
 | GladTerm ② | 16.01 / 40.73 | 55.40 / 91.85 | 35.67 | 91,304 + 1,857 |
 
-这两轮里，普通 Bash 的回显对 GladTerm 有利，持续重绘时 WezTerm 的 p95 更低。重绘时两者的 p95 差距小于各自的采样间隔 p95。按表中顺序，重绘时 CPU 0 采样频率中位数为 812、821、538、500 MHz。最后一次 GladTerm 从按键到程序读到的 p95 是 20.04 毫秒，从读到至首次采到回显为 73.56 毫秒。后者包含合成和采集等待。优先调查繁忙时回显排队，无法从这两轮推出某个渲染器普遍更快。PSS 是每组结束时的快照，不含 Shell、合成器或另计的 GPU 分配。WezTerm 这次没有独立后台进程。
+In both rounds, GladTerm showed faster echo in plain Bash and WezTerm had lower p95 latency during continuous redraws. During redraws, the difference in p95 was smaller than either application's p95 sampling interval. In table order, the median sampled frequencies for CPU 0 during redraws were 812, 821, 538, and 500 MHz. In the last GladTerm run, the p95 from keypress to program read was 20.04 ms. The p95 from read to first captured echo was 73.56 ms, including compositing and capture wait time. Investigating echo queuing under load takes priority. Two rounds cannot establish which renderer is generally faster.
 
-**软件渲染对照**。同机 Xvfb、同样绑核，每组 100 次。网格相同，窗口分别为 940×866 和 918×738。普通终端这组用的是交互修正前的发布构建。Bash 回显 p95 分别为 GladTerm 24.67、32.86 毫秒和 WezTerm 77.55、73.68 毫秒。重绘下分别为 89.53、89.41 和 131.41、156.23 毫秒。软件渲染下的排序不能外推到硬件加速。
+PSS is a snapshot at the end of each run, excluding the shell, compositor, and separately tracked GPU allocations. WezTerm ran without a separate daemon in this test.
+
+**Software rendering comparison.** We used Xvfb on the same host with the same CPU affinity and 100 keypresses per run. Both terminals used the same grid, with 940×866 and 918×738 windows respectively. The plain terminal runs used a release build from before the interaction fixes. Bash echo p95 was 24.67 and 32.86 ms for GladTerm and 77.55 and 73.68 ms for WezTerm. During redraws the respective values were 89.53 and 89.41 ms for GladTerm and 131.41 and 156.23 ms for WezTerm. These software rendering results cannot predict the relative performance with hardware acceleration.
 
 ```sh
 taskset -c 0,2,4,6 native-ui/tests/run.sh bench/keystroke.py gpui wezterm wezterm gpui
 GLADTERM_CLAUDE="$(command -v claude)" taskset -c 0,2,4,6 native-ui/tests/run.sh native-ui/tests/claude_chat.py --measure
 ```
 
-**Chat 输入框**。第二条命令在修正后的同一个 GladTerm 窗口和原版 Claude Code 2.1.347 会话中，使用临时 HOME 和本机固定流式回复。完成两轮 Markdown 对话后，先测 Chat 再切回原屏，各 100 次。回显 p50 / p95 分别为 48.96 / 75.22 和 51.06 / 89.02 毫秒。两个视图均已预热，GUI PSS 分别为 151,686 和 151,690 KiB，不能据此估算首次启用 Chat 的增量内存。仅测本地编辑回显，未测模型首字时间、长对话重排，也没有在真实 GPU 上比较这两个视图。
+**Chat input field.** The second command used one GladTerm window after the interaction fixes and one session of unmodified Claude Code 2.1.347, with a temporary `HOME` and a fixed response streamed locally. After two rounds of Markdown conversation, we measured 100 keypresses in Chat and then 100 in the original terminal view. Echo latency p50 / p95 was 48.96 / 75.22 ms in Chat and 51.06 / 89.02 ms in the original view. Both views were already warm. Their GUI PSS values of 151,686 and 151,690 KiB cannot tell us how much memory opening Chat for the first time adds. This test covered local editing echo only. We did not measure time to first model token or reflow in long conversations, or compare the views on a physical GPU.
 
-## 流式回复时的 Markdown 排版
+## Markdown layout during streaming replies
 
-在 native-ui 目录运行以下命令，按本机可用核心调整绑核编号。
+Run this command from `native-ui`, adjusting the CPU number to one available on your machine.
 
 ```sh
 taskset -c 4 cargo test --release --locked --target-dir target --bin gladterm-ui chat_projection_cost -- --ignored --nocapture
 ```
 
-[基准](../../native-ui/src/worker/rich/tests.rs)构造 24 张消息卡片，每张 7 个文本块，含中文标题、粗体、行内代码和表格。每轮只改最后一行，轮流交换两种路径的测量顺序。预热 10 轮后各取 400 个样本。
+The [benchmark](../../native-ui/src/worker/rich/tests.rs) creates 24 message cards with 7 text blocks each, including Chinese headings, bold text, inline code, and tables. Each iteration changes only the last line and alternates which implementation runs first. After 10 warm-up iterations, it collects 400 samples per implementation.
 
-| 在同一台 Linux 主机上的 Release 实测 | p50（毫秒） | p95（毫秒） |
+| Release build on the same Linux host | p50 (ms) | p95 (ms) |
 | --- | ---: | ---: |
-| 重新解析所有消息 | 0.855 | 1.065 |
-| 复用上一轮内容未变的消息 | 0.269 | 0.329 |
+| Reparse all messages | 0.855 | 1.065 |
+| Reuse unchanged messages from the last iteration | 0.269 | 0.329 |
 
-缓存只保留上一轮消息块和排版结果，淘汰的卡片不进入下一轮。仍要比较内容并复制行，单条长消息持续变化时收益会缩小。这里只计入生成富文本行的耗时，未计入 PTY、Lua、读取事件、GPU 绘制或合成。不能从表中推算整机输入延迟或每秒帧数。
+The cache holds only the previous iteration's message blocks and layout results. Evicted cards drop out before the next iteration. Comparing content and copying lines still takes time, so the benefit shrinks when a single long message changes continuously. These timings cover only rich text line generation. They exclude the PTY, Lua, event reads, GPU drawing, and compositing. They cannot predict end-to-end input latency or frame rate.
 
-## 四个 Shell 的窗口边际成本
+## Cost of extra windows with four shells
 
-正式测量选用含可变行高 List 的发布版，Sway 原生 Wayland，Intel GPU，940×866，默认 Alacritty 引擎，普通终端无插件。表中单位均为 KiB。
+We measured a release build with a `List` that supports variable row heights. It ran on native Wayland under Sway with an Intel GPU, a 940×866 window, the default Alacritty engine, and a plain terminal without plugins. All memory figures are in KiB.
 
-| 同时驻留的 GUI | GUI 合计 PSS | 每窗口 i915 驻留 | 合成器 PSS | gladtermd PSS | Bash 合计 PSS |
+| Open GUIs | Total GUI PSS | Resident i915 memory per window | Compositor PSS | gladtermd PSS | Total Bash PSS |
 |---|---:|---:|---:|---:|---:|
 | 1 | 90,801 | 75,632 | 52,537 | 2,962 | 3,034 |
-| 4 | 229,295 | 75,632 至 75,760 | 43,196 | 3,065 | 3,030 |
-| 退回 1 | 90,804 | 75,632 | 52,599 | 3,129 | 3,034 |
+| 4 | 229,295 | 75,632–75,760 | 43,196 | 3,065 | 3,030 |
+| Back to 1 | 90,804 | 75,632 | 52,599 | 3,129 | 3,034 |
 
-三个额外 GUI 平均增加约 45.1 MiB 的 GUI 进程 PSS。四个窗口的 PSS 依次为 63,445、55,196、55,332、55,322 KiB，首个进程与合成器会因共享页分摊对象变多而变化。每个 i915 客户端集合还报告 14,416 KiB 共享分配。短时间关闭三个窗口后，首进程 PSS 回到初始值附近，不能据此判断长期无泄漏。
+Each of the three extra GUIs added about 45.1 MiB to total GUI process PSS on average. The four processes had PSS values of 63,445, 55,196, 55,332, and 55,322 KiB, respectively. As more processes share the same pages, the PSS attributed to the first process and the compositor changes. Each group of i915 clients also reported 14,416 KiB in shared allocations. The first process's PSS returned close to its initial value shortly after three windows closed. Such a short test cannot rule out long-term leaks.
 
-## 单窗口的百个标签
+## 100 tabs in one window
 
-使用带 Ghostty 的服务、原生 GPUI 客户端和 wtype。每个标签是独立的 100×40 Bash。脚本在临时 HOME 中通过实际快捷键增减标签，在采样点输入算式，验证 PTY 输出、屏幕变化和控制权。最后分离 99 个标签，所有 Bash 仍在运行。可加 `--refresh 120` 指定合成器刷新率。
+This test uses a daemon with Ghostty, the native GPUI client, and wtype. Each tab runs an independent Bash session in a 100×40 grid. With a temporary `HOME`, the script opens and closes tabs using real shortcuts. At each sampling point, it types an arithmetic expression and checks PTY output, visible changes, and session control. At the end it detaches 99 tabs, leaving all Bash processes running. Add `--refresh 120` to set the compositor refresh rate.
 
 ```sh
 /usr/bin/python3 research/display/run.py wayland intel --tabs --screenshot /tmp/gladterm-tabs.png
 ```
 
-[第 100 个标签运行算式的截图](../../docs/images/native-100-tabs.png)。以下是 60 Hz 私有 Sway、Intel Iris Xe、Mesa 26.0.8 上的一次实测。内存单位为 KiB。
+[This screenshot shows the calculation in tab 100](../../docs/images/native-100-tabs.png). The table shows one run on a private 60 Hz Sway desktop with Intel Iris Xe and Mesa 26.0.8. Memory figures are in KiB.
 
-| 标签 / 存活 Bash | GUI 线程 / FD | GUI PSS | 后台 PSS | Bash 合计 PSS | GUI 的 i915 驻留 |
+| Tabs / running Bash processes | GUI threads / FDs | GUI PSS | Daemon PSS | Total Bash PSS | Resident i915 memory for GUI |
 |---|---:|---:|---:|---:|---:|
 | 1 / 1 | 37 / 49 | 94,539 | 3,885 | 833 | 75,760 |
 | 50 / 50 | 37 / 147 | 98,536 | 19,363 | 31,899 | 75,760 |
 | 100 / 100 | 37 / 247 | 101,125 | 34,753 | 62,122 | 75,760 |
 | 1 / 100 | 37 / 49 | 102,489 | 34,881 | 62,122 | 75,760 |
 
-120 Hz 的四次采样也均为 75,760 KiB，36 个 GUI 线程，100 个标签时 GUI PSS 103,532 KiB。两组 i915 共享量均为 14,416 KiB。集显共享系统内存，这些数不能与 PSS 直接相加。只有前台标签可见，内容为少量 ASCII。此结果支持把多会话放在一个窗口中，不能推断 100 个同时可见的窗格、大量不同字体、独立窗口或实体显示器上的表现。分离后描述符回落，GUI PSS 未立即回落。
+At 120 Hz, all four samples again showed 75,760 KiB of resident i915 memory, with 36 GUI threads and a GUI PSS of 103,532 KiB at 100 tabs. Both runs reported 14,416 KiB of shared i915 allocations. The integrated GPU shares system memory, so these numbers must stay separate from PSS. Only the foreground tab was visible, with a small amount of ASCII text. The results support keeping multiple sessions in one window. They cannot predict performance with 100 simultaneously visible panes, many different fonts, separate windows, or a physical display. After detaching the tabs, the file descriptor count fell immediately while GUI PSS remained high.
 
-## 从 PTY 到合成输出
+## From PTY write to composited output
 
-本轮使用已启用可变行高 List、尚未纳入后续 XIM 提示与光标位置调整的发布构建。每种组合各一轮，全部 100×40、940×866、60 Hz、无缩放，按 Sway 硬件、labwc 硬件、Sway 软件、Sway 上的 Xwayland 硬件执行。采样与工作进程都绑在 0、2、4、6 核，主机还有其他任务，后半段包含其他核心上的 XIM 实验。CPU0 的每 250 ms 抽样不能代表整个进程所用的四个核心，表中给出各阶段的中位 MHz，便于识别调频影响。各轮共享库的 PSS 也会受到其他进程启动与退出影响。
+This release build supported variable row heights in `List` and predated the later XIM prompt and cursor position adjustments. We ran each configuration once at 100×40, 940×866, 60 Hz, with no scaling. The order was hardware rendering on Sway, hardware rendering on labwc, software rendering on Sway, then hardware rendering through Xwayland on Sway.
 
-**注意座席差异**。下面的 Wayland 原生客户端起初只有虚拟指针，未配常驻键盘。带键盘的同进程对照在下文单列。Xwayland 的 X11 窗口焦点由另一条路径管理，这列与 Wayland 不能直接作为协议速度排名。
+Both sampling and workload processes were pinned to CPUs 0, 2, 4, and 6. Other tasks were running on the host, including XIM experiments on other cores in the second half. Sampling CPU 0 every 250 ms cannot represent all four cores available to the process. The tables give the median MHz for each phase to help identify the effects of frequency scaling. Other processes starting and exiting can also affect the PSS attributed to shared libraries.
 
-### 合成器采样
+**The input devices differed between runs.** The native Wayland clients below initially had only a virtual pointer and no persistent keyboard. A later section compares runs with and without a keyboard in the same process. Xwayland handles X11 window focus through a different path, which makes these results unsuitable for ranking protocol speed.
 
-输入每段共 80 或 480 帧。首见与画面年龄、变化间隔各列为 p50 / p95 毫秒，末列是采样间隔 p95 毫秒。首见只计采到的帧，可能低估持续看到旧画面的时间。
+### Sampling the compositor
 
-| 环境与视图 | Hz | MHz | 编号数 / 样本数 | 首见 | 画面年龄 | 变化间隔 | 采样 p95 |
+Each run wrote 80 or 480 frames. First seen, frame age, and change interval show p50 / p95 in milliseconds. The last column gives the p95 sampling interval in milliseconds. First seen includes only captured frames and can understate how long an old frame remains visible.
+
+| Environment and view | Hz | MHz | Distinct frames / samples | First seen | Frame age | Change interval | Sample interval p95 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Sway · Intel · 网格 | 20 | 689 | 80 / 243 | 15.15 / 22.59 | 31.45 / 54.25 | 49.29 / 65.41 | 17.10 |
-| Sway · Intel · 网格 | 120 | 599 | 105 / 241 | 27.14 / 36.53 | 36.25 / 59.93 | 33.20 / 49.92 | 17.07 |
+| Sway · Intel · Grid | 20 | 689 | 80 / 243 | 15.15 / 22.59 | 31.45 / 54.25 | 49.29 / 65.41 | 17.10 |
+| Sway · Intel · Grid | 120 | 599 | 105 / 241 | 27.14 / 36.53 | 36.25 / 59.93 | 33.20 / 49.92 | 17.07 |
 | Sway · Intel · Reader | 20 | 596 | 79 / 238 | 46.58 / 65.21 | 63.46 / 94.10 | 49.35 / 82.65 | 18.88 |
 | Sway · Intel · Reader | 120 | 799 | 105 / 240 | 29.09 / 44.87 | 40.49 / 64.95 | 32.92 / 49.63 | 17.78 |
-| Sway · 软件 · 网格 | 20 | 1999 | 80 / 246 | 14.68 / 28.85 | 32.17 / 54.12 | 48.54 / 65.36 | 16.96 |
-| Sway · 软件 · 网格 | 120 | 1484 | 99 / 249 | 24.11 / 35.53 | 36.07 / 63.45 | 48.29 / 48.63 | 16.32 |
-| Sway · 软件 · Reader | 20 | 1301 | 80 / 248 | 44.22 / 57.42 | 58.83 / 88.18 | 48.46 / 80.96 | 16.33 |
-| Sway · 软件 · Reader | 120 | 1018 | 99 / 248 | 27.11 / 37.87 | 39.56 / 64.28 | 37.60 / 48.63 | 16.32 |
+| Sway · Software · Grid | 20 | 1999 | 80 / 246 | 14.68 / 28.85 | 32.17 / 54.12 | 48.54 / 65.36 | 16.96 |
+| Sway · Software · Grid | 120 | 1484 | 99 / 249 | 24.11 / 35.53 | 36.07 / 63.45 | 48.29 / 48.63 | 16.32 |
+| Sway · Software · Reader | 20 | 1301 | 80 / 248 | 44.22 / 57.42 | 58.83 / 88.18 | 48.46 / 80.96 | 16.33 |
+| Sway · Software · Reader | 120 | 1018 | 99 / 248 | 27.11 / 37.87 | 39.56 / 64.28 | 37.60 / 48.63 | 16.32 |
 | labwc · Intel · Reader | 20 | 2542 | 80 / 248 | 44.28 / 61.60 | 60.21 / 91.40 | 48.45 / 80.95 | 16.33 |
 | labwc · Intel · Reader | 120 | 1580 | 100 / 248 | 26.20 / 34.28 | 37.13 / 61.30 | 32.49 / 48.56 | 16.34 |
 | Xwayland · Intel · Reader | 20 | 2040 | 80 / 248 | 18.64 / 31.66 | 36.01 / 60.72 | 48.61 / 64.92 | 16.45 |
 | Xwayland · Intel · Reader | 120 | 1110 | 233 / 240 | 22.72 / 32.90 | 23.03 / 34.05 | 16.35 / 17.42 | 16.68 |
 
-20 Hz 时，三个 Wayland Reader 的首见中位数为 44–47 ms，网格约 15 ms。120 Hz 时 4 秒内采到约一百个不同序号，画面每 16 ms 左右采一次但往往两三次才变化。更高输入频率下部分中间帧被合并，只对出现过的编号观察首见时延，因此 120 Hz 的首见数字可能比 20 Hz 更低。Xwayland 的 233 个不同序号说明同一插件和后端在某种呈现条件下可以接近 60 Hz。
+At 20 Hz, median time to first capture was 44–47 ms across the three Wayland Reader setups and about 15 ms for the grid. At 120 Hz, native Wayland yielded about 100 distinct frame numbers in 4 seconds. Samples were about 16 ms apart, yet the image often changed only every second or third sample. Faster input coalesces some intermediate frames. Since first-seen latency covers only the frames that appear, it can be lower at 120 Hz than at 20 Hz. The 233 distinct frame numbers on Xwayland show that the same plugin and backend can approach 60 Hz under some presentation conditions.
 
-### 可见且期间不采像素
+### Visible windows without pixel capture
 
-每段 4 秒，120 Hz。CPU 列为单核百分比。渲染列为 GUI 的 i915 渲染引擎忙碌毫秒，末两列为 KiB。
+Each run lasted 4 seconds at 120 Hz. CPU columns show percentages of one core. Render time is the time in milliseconds that the GUI kept the i915 render engine busy. The last two columns are in KiB.
 
-| 环境与视图 | MHz | GUI | 插件 | gladtermd | CLI | 合成器 | 渲染 ms | GUI PSS | i915 驻留 |
+| Environment and view | MHz | GUI | Plugin | gladtermd | CLI | Compositor | Render (ms) | GUI PSS | Resident i915 memory |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Sway · Intel · 网格 | 800 | 13.00 | — | 4.75 | 2.25 | 2.25 | 60.25 | 91,783 | 75,632 |
+| Sway · Intel · Grid | 800 | 13.00 | — | 4.75 | 2.25 | 2.25 | 60.25 | 91,783 | 75,632 |
 | Sway · Intel · Reader | 880 | 18.25 | 2.75 | 4.50 | 2.75 | 2.25 | 54.58 | 66,551 | 73,580 |
-| Sway · 软件 · 网格 | 1322 | 26.75 | — | 1.75 | 1.50 | 2.00 | 0.00 | 120,263 | 0 |
-| Sway · 软件 · Reader | 2000 | 28.25 | 1.5 | 2.00 | 1.25 | 1.75 | 0.00 | 108,804 | 0 |
+| Sway · Software · Grid | 1322 | 26.75 | — | 1.75 | 1.50 | 2.00 | 0.00 | 120,263 | 0 |
+| Sway · Software · Reader | 2000 | 28.25 | 1.5 | 2.00 | 1.25 | 1.75 | 0.00 | 108,804 | 0 |
 | labwc · Intel · Reader | 1982 | 7.25 | 1.0 | 2.00 | 1.00 | 1.00 | 47.91 | 88,020 | 73,580 |
 | Xwayland · Intel · Reader | 523 | 31.50 | 2.75 | 4.50 | 2.50 | 5.25 | 130.61 | 69,691 | 72,020 |
 
-Xwayland 独立进程还用了单核 2.00% 和 45,505 KiB PSS。Reader 插件 PSS 约 6.7–7.4 MiB。空闲 4 秒时，六组 GUI 用了零或一个 CPU tick，插件均为零 tick。采集本身有成本，例如 Sway 硬件网格的合成器 CPU 从不采像素时的 2.25% 增至采样时的 9.96%，两段 CPU0 中位频率也不同。软件渲染的内存代价明显，动态频率使这批数据不足以量化纯 GPU 加速比或单颗按钮的成本。
+The separate Xwayland process used another 2.00% of one core and 45,505 KiB of PSS. Reader plugin PSS was about 6.7–7.4 MiB. Over 4 idle seconds, each of the six GUIs used zero or one CPU tick, and every plugin used zero ticks. Capture has a cost. With hardware rendering on Sway in grid mode, compositor CPU usage rose from 2.25% without pixel capture to 9.96% during sampling. The median CPU 0 frequency also differed between those periods. Software rendering clearly used more memory. Frequency scaling makes it hard to isolate the speedup from GPU acceleration or the cost of a single button.
 
-### 切到另一工作区
+### Switching to another workspace
 
-仍为 120 Hz，CPU 列为单核百分比。绘制列为 4 秒内的渲染引擎毫秒，驻留为 KiB。六组均能恢复到第 480 帧。
+The workload stayed at 120 Hz. CPU columns give percentages of one core. Render time is in milliseconds over 4 seconds, and resident memory is in KiB. All six configurations displayed frame 480 after switching back.
 
-| 环境与视图 | MHz | GUI | 插件 | gladtermd | 渲染 ms | i915 驻留 | 恢复 ms |
+| Environment and view | MHz | GUI | Plugin | gladtermd | Render (ms) | Resident i915 memory | Restore (ms) |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Sway · Intel · 网格 | 823 | 2.50 | — | 4.25 | 0.00 | 75,632 | 21.31 |
+| Sway · Intel · Grid | 823 | 2.50 | — | 4.25 | 0.00 | 75,632 | 21.31 |
 | Sway · Intel · Reader | 564 | 5.75 | 4.5 | 7.25 | 0.00 | 73,580 | 31.28 |
-| Sway · 软件 · 网格 | 1994 | 1.00 | — | 2.00 | 0.00 | 0 | 17.93 |
-| Sway · 软件 · Reader | 2264 | 1.50 | 1.0 | 2.00 | 0.00 | 0 | 19.00 |
+| Sway · Software · Grid | 1994 | 1.00 | — | 2.00 | 0.00 | 0 | 17.93 |
+| Sway · Software · Reader | 2264 | 1.50 | 1.0 | 2.00 | 0.00 | 0 | 19.00 |
 | labwc · Intel · Reader | 627 | 0.00 | 0.0 | 2.25 | 0.00 | 73,580 | 70.74 |
 | Xwayland · Intel · Reader | 1310 | 0.25 | 0.0 | 0.75 | 1.66 | 72,020 | 68.07 |
 
-**判断**。Sway v5 条件下两种原生 Wayland 路径都不再向 GPU 提交显著工作，GUI 与插件仍在消耗 CPU。labwc v6 的 GUI 与插件均低于一个 tick，符合收到挂起后 [View 暂停 poll](../../native-ui/src/wire.rs) 的设计。两者合成器和 wlroots 版本也不同，无法把全部差值归因于协议版本。三组硬件 Reader 隐藏时驻留量没有显著下降。产品要让应用自己控制的隐藏标签直接停订阅，不把这项责任完全交给窗口系统。外部窗口保守处理不确定的遮挡状态，保留用户手动暂停的能力。恢复时优先拉取最新视图，不能补发历史自动化动作。
+**What the results mean.** With Sway and xdg-shell v5, both native Wayland paths stopped submitting significant GPU work, though the GUI and plugin still used CPU. With labwc and v6, the GUI and plugin each used less than one tick, consistent with [View pausing polling on suspension](../../native-ui/src/wire.rs). The compositor and wlroots versions differed too, so the protocol version alone cannot explain the entire gap. Resident memory barely changed when Reader was hidden in any of the three hardware configurations.
 
-### 键盘焦点改变了对 Wayland 帧率的判断
+GladTerm should stop subscriptions for tabs it knows are hidden. The window system can provide only part of that information. When it is unclear whether another window obscures the terminal, be conservative and let users pause updates manually. On resume, fetch the latest view first and never replay past automation actions.
 
-原生 Wayland 在网格与 Reader、硬件与软件、两种合成器下都只有约一百个不同帧。继续检查 [GPUI 默认 WindowOptions](https://docs.rs/crate/gpui/0.3.0/source/src/platform.rs) 和 [FramePacer](https://docs.rs/crate/gpui/0.3.0/source/src/window.rs)，发现 inactive_frame_interval 默认是 33,333 µs。没有高频输入且视图非活动时，框架可以推迟帧。[Wayland 的事件分支](https://docs.rs/crate/gpui_platform_linux/0.3.0/source/src/linux/wayland/client.rs) 在 wl_keyboard.enter 和 leave 改变窗口的 active 状态。一个只有虚拟指针的私有桌面可以显示窗口，却没有键盘进入事件。
+### How keyboard focus changes the Wayland frame rate results
 
-为区分焦点和渲染路径，补充如下对照，另需 wtype。每个模式在**同一个发布版进程、PTY、工作负载、GPU 和 Sway 会话**里先采 120 Hz，再切到空工作区创建常驻虚拟键盘并切回，检查合成器实际发送 wl_keyboard.enter 后测 20 和 120 Hz。两段均开 WAYLAND_DEBUG=server，日志只在私有临时目录使用，计入日志开销。此处“无键盘”指创建持续虚拟键盘之前，窗口内容始终通过合成像素验证。
+Native Wayland showed only about 100 distinct frames across the grid and Reader, hardware and software rendering, and both compositors. Looking at [GPUI's default WindowOptions](https://docs.rs/crate/gpui/0.3.0/source/src/platform.rs) and [FramePacer](https://docs.rs/crate/gpui/0.3.0/source/src/window.rs), we found that `inactive_frame_interval` defaults to 33,333 µs. GPUI can defer frames when the view is inactive and input is infrequent. The [Wayland event handler](https://docs.rs/crate/gpui_platform_linux/0.3.0/source/src/linux/wayland/client.rs) changes the window's `active` state on `wl_keyboard.enter` and `leave`. A private desktop with only a virtual pointer can display a window without ever sending a keyboard enter event.
+
+To separate keyboard focus from the rendering path, we added a comparison that requires wtype. For each mode, both phases used **the same release build running in one process, PTY, workload, GPU, and Sway session**. We first sampled at 120 Hz, switched to an empty workspace, created a persistent virtual keyboard, and switched back. After verifying that the compositor had sent `wl_keyboard.enter`, we measured at 20 and 120 Hz. Both phases used `WAYLAND_DEBUG=server`, with logs confined to a private temporary directory. The timings include logging overhead. A keyboard value of “No” means the sample predates the persistent virtual keyboard. In every case we verified the window contents from composited pixels.
 
 ```sh
 taskset -c 0,2,4,6 research/display/run.py wayland intel --focus
 ```
 
-| 视图 | 键盘 | Hz | CPU0 中位 MHz | 编号数 / 样本数 | 首见 p50 / p95 毫秒 | 变化间隔 p50 / p95 毫秒 |
+| View | Keyboard | Hz | Median CPU 0 MHz | Distinct frames / samples | First seen p50 / p95 (ms) | Change interval p50 / p95 (ms) |
 |---|---|---:|---:|---:|---:|---:|
-| 网格 | 无 | 120 | 494 | 105 / 225 | 31.94 / 55.96 | 35.06 / 53.77 |
-| 网格 | 有 | 20 | 586 | 80 / 239 | 19.08 / 25.17 | 49.46 / 65.79 |
-| 网格 | 有 | 120 | 556 | 177 / 230 | 26.82 / 43.78 | 16.84 / 37.52 |
-| Reader | 无 | 120 | 699 | 105 / 242 | 27.25 / 42.39 | 32.99 / 49.29 |
-| Reader | 有 | 20 | 622 | 80 / 239 | 31.89 / 55.30 | 49.80 / 67.10 |
-| Reader | 有 | 120 | 569 | 165 / 234 | 28.05 / 44.21 | 16.90 / 39.49 |
+| Grid | No | 120 | 494 | 105 / 225 | 31.94 / 55.96 | 35.06 / 53.77 |
+| Grid | Yes | 20 | 586 | 80 / 239 | 19.08 / 25.17 | 49.46 / 65.79 |
+| Grid | Yes | 120 | 556 | 177 / 230 | 26.82 / 43.78 | 16.84 / 37.52 |
+| Reader | No | 120 | 699 | 105 / 242 | 27.25 / 42.39 | 32.99 / 49.29 |
+| Reader | Yes | 20 | 622 | 80 / 239 | 31.89 / 55.30 | 49.80 / 67.10 |
+| Reader | Yes | 120 | 569 | 165 / 234 | 28.05 / 44.21 | 16.90 / 39.49 |
 
-持续键盘焦点也有成本。不采像素的 120 Hz 时间段，网格和 Reader 的 GUI 分别用了 34.75% 和 52.75% 单核，Reader 插件另用 4.50%。两者 CPU0 频率中位均为 500 MHz，i915 渲染分别用 148.63 和 159.78 ms。测试初段存在并发 GTK 基准，后续部分仍有其他核上的任务。各条件一次，未固定主机频率。实验还包含工作区切换，未单独消除该影响。
+Keeping keyboard focus also has a cost. During the 120 Hz period without pixel capture, the grid GUI used 34.75% of one core and the Reader GUI used 52.75%. The Reader plugin used another 4.50%. Median CPU 0 frequency was 500 MHz for both, and i915 render time was 148.63 ms for the grid and 159.78 ms for Reader. A GTK benchmark ran concurrently at the start. Other tasks were still running on other cores later. We ran each configuration once, left CPU frequency unlocked, and did not isolate the effect of switching workspaces.
 
-**修正后的判断**。未获键盘焦点造成的节流很可能解释了最初相当一部分差异。用无键盘数据推断 Wayland 最高 30 fps 会低估前台能力。另一方面，获得焦点的 Reader 虽然变化间隔中位接近一个刷新周期，95 分位仍达 39.49 ms，4 秒内仅观察到 165 个不同编号，无法据此保证稳定 60 fps。设计时应分开处理前台、可见但失焦、确定不可见三种状态。下一步优先在固定频率和真实显示面板上交错比较三个状态的帧节拍，记录从后台 poll、插件返回、界面失效、GPU 提交到呈现的分段时间。若实测可见但失焦的 TUI 明显卡顿，再评估修改 GPUI 的非活动帧间隔及其功耗代价。
+**Revised conclusion.** Throttling while the window lacked keyboard focus likely explains much of the initial gap. Inferring a Wayland ceiling of 30 fps from the runs without a keyboard would underestimate foreground performance. With focus, Reader's median interval between changes was close to one refresh cycle. Even so, p95 reached 39.49 ms and we saw just 165 distinct frames in 4 seconds. This falls short of demonstrating a steady 60 fps.
+
+The design should distinguish three states. A window can be in the foreground, visible without focus, or known to be hidden. The next step is to alternate among these states on a physical display with a fixed CPU frequency and compare frame pacing. Record timings at each stage from polling the daemon through the plugin response, UI invalidation, GPU submission, and presentation. If a visible but unfocused TUI stutters noticeably, evaluate changing GPUI's inactive frame interval and measure the power cost.

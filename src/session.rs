@@ -31,6 +31,7 @@ fn open(
     argv: &[String],
     cwd: Option<&Path>,
     events: Option<&Events>,
+    token: &str,
 ) -> io::Result<(AsyncFd<File>, Child)> {
     let mut cmd = crate::startup::command(argv)?;
     if let Some(dir) = cwd {
@@ -49,6 +50,8 @@ fn open(
     cmd.kill_on_drop(true)
         .env("TERM", "xterm-256color")
         .env("COLORTERM", "truecolor")
+        .env("GLADTERM_SESSION", token)
+        .env_remove("GLADTERM_WINDOW")
         .env_remove("LINES")
         .env_remove("COLUMNS")
         .stdin(user.try_clone()?)
@@ -120,6 +123,7 @@ impl Session {
         workspace: Option<String>,
         engine: Engine,
         feed: Option<(&Path, String)>,
+        token: &str,
     ) -> io::Result<Rc<Self>> {
         let (screen, replies) = engine.open(size.check()?)?;
         // The log belongs to this PTY, including while detached. Only the
@@ -146,7 +150,7 @@ impl Session {
         } else {
             None
         };
-        let (pty, mut child) = open(size, &argv, cwd.as_deref(), events.as_ref())?;
+        let (pty, mut child) = open(size, &argv, cwd.as_deref(), events.as_ref(), token)?;
         let pty = Rc::new(pty);
         let s = Rc::new(Self {
             pid: child.id().unwrap(),

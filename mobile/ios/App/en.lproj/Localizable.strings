@@ -1,0 +1,65 @@
+"cancel" = "Cancel";
+"done" = "Done";
+"remove" = "Remove";
+
+"hosts.title" = "My hosts";
+"hosts.back" = "Back to hosts";
+"hosts.empty.title" = "Resume your terminal on iPhone";
+"hosts.empty.instructions" = "Add this device’s authorization line to the host, then connect over SSH. Every session opens in read-only mode.";
+"hosts.readError %@" = "Couldn’t load saved hosts. %@";
+"host.add" = "Add host";
+"host.remove" = "Remove host";
+"host.remove.title" = "Remove this host?";
+"host.remove.message %@" = "This deletes the saved fingerprint for %@ on this device. To revoke access, also remove the authorization line on the host.";
+
+"key.short" = "Public key";
+"key.title" = "Device public key";
+"key.show" = "Show device public key";
+"key.authorize" = "Authorize this device";
+"key.instructions" = "Copy the entire line and append it to ~/.ssh/authorized_keys for your account on the host. The private key stays in this device’s Keychain.";
+"key.access" = "Access level";
+"access.readOnly" = "Read only";
+"access.control" = "Allow control";
+"key.control.instructions" = "You can type commands after taking control. Only enable this on a trusted device. Replace the old line when changing access.";
+"key.readOnly.instructions" = "You can view every session’s terminal screen. If you previously allowed control, replace the old authorization line.";
+"key.copy" = "Copy authorization line";
+"key.copied" = "Authorization line copied";
+"keychain.error %@" = "Can’t access Keychain. Unlock your iPhone and try again (%@).";
+
+"host.connection" = "SSH connection";
+"host.address" = "Host address";
+"host.username" = "Username";
+"host.port" = "Port";
+"host.edit" = "Edit host details";
+"host.invalid" = "Enter a host address, a username and a port from 1 to 65535.";
+"fingerprint.check" = "Check fingerprint";
+"fingerprint.checking" = "Getting fingerprint…";
+"fingerprint.hint" = "GladTerm saves the fingerprint only after you confirm it. Allow local network access when prompted.";
+"fingerprint.instructions" = "Run this command on the host. Check that the entire Ed25519 fingerprint matches before connecting.";
+"fingerprint.confirm" = "Confirm and connect";
+"fingerprint.changed" = "The host fingerprint has changed. Check why on the host. Once you know it’s safe, remove the saved host and add it again.";
+
+"sessions.title" = "Sessions";
+"sessions.refresh" = "Refresh sessions";
+"sessions.count %@" = "Terminals (%@)";
+"sessions.controlAllowed" = "Control allowed";
+"sessions.empty" = "No sessions yet. Open a terminal in GladTerm on the host.";
+"session.leave" = "Leave session and release control";
+"session.connecting" = "Connecting…";
+"session.reconnect" = "Reconnect";
+"session.reconnect.hint" = "You’ll reconnect in read-only mode. GladTerm won’t resend previous input.";
+"session.ended" = "Ended";
+"session.busy" = "In use";
+"session.idle" = "Available";
+"session.inControl" = "In control";
+"session.release" = "Release";
+"session.takeControl" = "Take control";
+"session.history" = "Viewing history";
+"session.live" = "Back to bottom";
+
+"input.invalid" = "Send one line without control characters, up to 4095 bytes.";
+"input.placeholder" = "One line, without Enter";
+"input.send" = "Send";
+"input.escape" = "Esc";
+"input.interrupt" = "Ctrl+C";
+"input.enter" = "Enter ↵";

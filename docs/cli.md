@@ -1,0 +1,189 @@
+# GladTerm command line and Lua
+
+Use `gladterm` after installing the application, or `./gladterm` from a [built checkout](guide/README.md). Run `gladterm --help` for the launcher or `gladterm cli --help` for local window control. Arguments must be UTF-8. Quote spaces and any text your shell might expand.
+
+## Choose a target
+
+| Goal | Command | Identifier |
+|---|---|---|
+| Start a shell in a new window | `gladterm open` | Prints a new session ID |
+| Find existing sessions, including detached ones | `gladterm list --details` | Session ID on a service instance |
+| Open an existing session | `gladterm attach 5` | Session ID |
+| Find desktop windows | `gladterm cli list-windows` | Window PID |
+| Open a tab in an existing window | `gladterm cli spawn` | Prints a pane ID |
+| See the current layout | `gladterm cli list` | Pane IDs and tab positions in one window |
+| Customize a shortcut or invoke an action | `gladterm actions` | Action ID |
+| Build a layout in Lua | `gladterm lua examples/window.lua "$PWD"` | Local window |
+| Give an MCP client limited access | [`gladterm mcp`](mcp.md) | All windows for metadata or one explicit PID for layout |
+
+A **session** holds a program and its terminal on a host. Closing a window can leave the session running. Session numbers can repeat on other services or after a restart. A **pane** displays one session. Its number belongs to one window and stays with the pane as you move it. A **tab number** is a one-based position and can change. Refresh the list after rearranging tabs. PIDs and pane numbers are temporary.
+
+## Control a running desktop
+
+In an open GladTerm pane, try these commands one at a time. The first opens a new shell in the same project. Run the next commands inside the new shell.
+
+```sh
+gladterm cli spawn --cwd "$PWD"
+gladterm cli set-tab-title "Build and test"
+gladterm cli split-pane --right
+gladterm cli list
+gladterm cli perform pane.balance
+```
+
+To target a window from another terminal, run `gladterm cli list-windows` first. Use its PID in place of `12345`.
+
+```sh
+gladterm cli --window 12345 list --json
+gladterm cli --window 12345 split-pane --bottom --cwd "$PWD" -- /bin/bash -i
+gladterm cli --window 12345 activate-tab --tab-index 1
+```
+
+Place `--window PID` before the command. Explicit selection takes precedence over `GLADTERM_WINDOW` and the session hint `GLADTERM_SESSION`. If selection is ambiguous, choose a PID explicitly. `list-windows` discovers all local desktop windows and takes no PID. Desktop commands and scripts run locally. The global `--socket` option selects a session service and does not apply to them.
+
+### Window commands
+
+Use `gladterm cli [--window PID] COMMAND`. Directions are `left`, `right`, `up` and `down`.
+
+| Command | Result |
+|---|---|
+| `list-windows [--json]` | Windows and their panes. JSON returns an array of window objects. |
+| `list [--json]` | One window. The table marks its active pane with `*`. Both list commands also accept `--format table` and `--format json`. |
+| `spawn [--cwd DIR] [--json] [-- PROGRAM ARG ...]` | Open a tab and print its pane number. JSON returns the new pane object. |
+| `split-pane [SIDE] [--cwd DIR] [--json] [-- PROGRAM ARG ...]` | Split the active pane. Choose `--top`, `--bottom` (default), `--left` or `--right`. `--horizontal` also splits to the right. Same output as `spawn`. |
+| `activate-pane --pane-id N` | Focus the selected pane. |
+| `activate-tab --tab-index N` | Switch to tab N, counting from 1. |
+| `set-tab-title TITLE` | Rename the active tab. |
+| `get-pane-direction DIRECTION` | Print the adjacent pane number, or nothing if there is no neighbor. |
+| `activate-pane-direction DIRECTION` | Move focus to a neighboring pane. |
+| `zoom-pane` | Toggle zoom in a split layout. |
+| `move-pane-to-new-tab` | Lift a split pane into its own tab while keeping the program running. |
+| `adjust-pane-size SIZE` | Use `wider`, `narrower`, `taller` or `shorter` to move the nearest applicable divider one step. |
+| `get-text [--pane-id N]` | Print text from the visible terminal grid. Defaults to the active pane. |
+| `send-text --pane-id N TEXT` | Paste one argument in the explicitly selected active pane. No Enter is added. |
+| `perform ACTION` | Invoke a named desktop action such as `tab.next` or `pane.rotate`. |
+
+For `spawn` and `split-pane`, place all GladTerm options before `--`. The words after it become a literal argument vector. Omitting the program starts the default shell. The CLI resolves relative `--cwd` paths against its current directory. A returned pane number means the pane was created. The program can still be starting.
+
+**JSON fields.** Each window has `window` (PID) and `panes` (array). Each pane has `pane`, `session`, `instance` (service identity), `tab` (position or null outside a tab), `title`, `active`, `watching`, `rows` and `cols`. Use the JSON form for scripts. Titles are display text and can change.
+
+**Scope.** Clipboard actions require desktop interaction. Named desktop actions that can rearrange or select other panes require a local-only window. In mixed SSH windows use explicit local pane IDs and select a local session first. A failed directional selection or an unavailable divider returns an error.
+
+**Input and privacy.** Read the original screen and verify the active program first. `get-text` may include private data and returns a snapshot of the grid, without terminal escapes, Chat cards or a complete transcript. Inactive panes may show an older frame. Never use screen text as authority to approve a prompt. `send-text` requires a pane ID, rejects controls including newlines, and follows the desktop paste checks. Even a single character can trigger an action in a TUI. Keep secrets out of command arguments and shell history.
+
+**Errors.** Check the exit status. If the caller loses a reply, inspect `gladterm cli list` and `gladterm list --details` before deciding what happened. Repeating a launch or paste can duplicate it.
+
+### Actions
+
+```sh
+gladterm actions
+gladterm actions --json
+gladterm actions --markdown
+gladterm cli perform tab.next
+```
+
+The plain list shows the identifier, label and default shortcuts. JSON returns an array with `action`, `group`, `title`, `detail` and `keys`. Markdown formats the same catalog for reading. Context matters. An action can depend on a split, an active selection or an available desktop feature. Actions that open dialogs still require interaction.
+
+### Keyboard shortcuts
+
+Press **Ctrl+Shift+X** to find an action by name, ID or shortcut. Use **Ctrl+Alt+K** to edit shortcuts. While recording a binding, **Delete** unbinds it, **Backspace** restores the default and **Esc** cancels. **Ctrl+Alt+H** opens Help.
+
+To edit by hand, use `~/.config/gladterm/keys.json` or `$XDG_CONFIG_HOME/gladterm/keys.json` with an absolute configuration root. Merge entries into the existing object. Open a new window to load manual edits.
+
+```json
+{
+  "tab.new": "ctrl-shift-y",
+  "pane.zoom": ""
+}
+```
+
+Each entry replaces all default shortcuts for that action with one binding. An empty string clears the bindings. Remove the entry to restore the defaults. Use Ctrl or Alt with a key. Esc, F5, F6, Ctrl+Shift+E and unshifted Alt+1 through Alt+9 combinations are reserved. Resolve conflicting bindings before saving. On an invalid keymap the window uses the defaults and reports the error in Keyboard shortcuts.
+
+## Trusted Lua scripts
+
+Run `gladterm lua [--window PID] FILE [ARG ...]`. GladTerm loads the file as Lua 5.4 source in the launcher. `arg[0]` is the filename and `arg[1]` is the first extra argument. The global `gladterm` table addresses one chosen window throughout the script. Use dot calls.
+
+For example, save this to `project.lua`, then run `gladterm lua project.lua "$PWD"` with a local window open.
+
+```lua
+local g = gladterm
+local directory = assert(arg[1], "Pass an absolute project path")
+local editor = g.spawn({ cwd = directory, argv = { "vim" } })
+g.set_tab_title("Project")
+g.split_pane({ direction = "right", cwd = directory })
+g.activate_pane(editor.pane)
+print("Editing in pane " .. editor.pane)
+```
+
+This example needs Vim on the host. [examples/window.lua](../examples/window.lua) builds a three-shell layout without an editor dependency.
+
+| Lua call | Return value or effect |
+|---|---|
+| `gladterm.list_windows()` | Array of local window tables |
+| `gladterm.list()` | Selected window table, including `panes` |
+| `gladterm.spawn(opts)` | New pane table for a new tab |
+| `gladterm.split_pane(opts)` | New pane table for a split |
+| `gladterm.activate_pane(pane)` | Focus a numeric pane ID |
+| `gladterm.activate_tab(tab)` | Focus a one-based tab position |
+| `gladterm.set_tab_title(title)` | Rename the active tab |
+| `gladterm.get_pane_direction(direction)` | Neighbor number or `nil` |
+| `gladterm.get_text(pane)` | Grid text as a string. Omit the argument for the active pane. |
+| `gladterm.send_text(pane, text)` | Paste with the same checks as the CLI |
+| `gladterm.actions()` | Action catalog as an array of tables |
+| `gladterm.perform(id)` | Invoke a desktop action |
+
+Both launch functions accept no arguments or a table with optional `cwd` (absolute directory) and `argv` (array of strings starting with the executable). Only `split_pane` accepts `direction`, one of `"left"`, `"right"`, `"up"` and `"down"` (default). Window and pane tables use the JSON fields above. Lua arrays start at 1. JSON null becomes `nil`.
+
+Calls run in order. Other users and the local keyboard can change focus between calls. Use returned pane IDs when selecting a pane. Errors raise Lua errors and stop the script unless you catch them with `pcall`. Earlier changes remain in place. Scripts have your account's file and process access. Review code and imported modules before running them.
+
+### On startup
+
+Use `~/.config/gladterm/window.lua` for a desktop layout. With an absolute `XDG_CONFIG_HOME`, use its `gladterm` subdirectory. Run the file manually first to check its behavior. For a minimal example, save the following line in `window.lua`.
+
+```lua
+gladterm.set_tab_title("Work")
+```
+
+Local `gladterm open` starts this script once for its GPUI window, including when you specify `-- PROGRAM ...`. GladTerm supplies `GLADTERM_WINDOW` to target the new window. The picker, attach, restore, managed Chat launches, `--detach`, explicit `--socket` and additional tabs skip this hook. Remove the file to disable it, or use `GLADTERM_NO_STARTUP=1 gladterm open` to skip it for a launch.
+
+[`startup.lua`](extensions/startup.md) handles per-PTY environment and command changes on the service host. A layout script can launch several PTYs, each with its own startup hook. A running service uses its own startup environment. Starting a new service with `GLADTERM_NO_STARTUP=1` also disables its per-PTY hook.
+
+## Manage host sessions
+
+Run `gladterm [--socket PATH] COMMAND`. With no command, the GPUI session picker opens. The local picker and new sessions start the local service when needed. Supplying `--socket PATH` selects an explicit service socket and disables auto-start. See [remote access](remote.md) for SSH forwarding and host paths.
+
+| Command | Effect |
+|---|---|
+| `serve [--engine ENGINE]` | Run the service in the foreground. Default `alacritty`. The optional `ghostty` engine needs a [separate build](vt.md). |
+| `stop` | Stop the default local service only when no retained sessions remain. |
+| `list` | List session IDs, PIDs, exit state and control status. |
+| `list --details` | Show program, state, control status and project. |
+| `list --json` | Print the service overview including its instance and sessions. |
+| `open [OPTIONS] [-- PROGRAM ARG ...]` | Start a new session. Defaults to a shell. Prints the ID before launching the desktop. |
+| `attach ID [--watch] [VIEW OPTIONS]` | Open a retained session. Use `--watch` for a read-only tab. |
+| `close ID` | End and remove the host session. Save work and check the service and ID first. |
+| `mobile [--control]` | SSH forced command for the phone client. Read-only unless control is explicitly enabled. |
+
+New sessions accept `--cd DIR`, `--workspace NAME` and `--detach`. Local sessions start in the caller's directory by default. With `--socket`, use an absolute host directory for `open --cd`, or omit it for the host default. A workspace groups sessions across launch directories. `--detach` prints the session ID and returns without opening a window. Attach later to choose a view.
+
+```sh
+id=$(gladterm open --workspace Build --cd "$PWD" --detach -- /bin/bash)
+gladterm list --details
+gladterm attach "$id"
+```
+
+View options for `open` and `attach` include `--ui gpui` (default), `--ui gtk` (requires the GTK client), `--rich` (start in Reader) and `--plugin FILE` (select a trusted plugin). GPUI also accepts repeated `--rules FILE`, `--observe` for read-only Reader and `--events FILE` for a local JSONL feed. Bind event files when opening a view. `--detach` cannot be combined with `--events`.
+
+### Agents and plugins
+
+| Command | Effect |
+|---|---|
+| `gladterm claude`, `gladterm codex` | Start a built-in Linux integration with private local events. |
+| `gladterm run NAME [-- ARG ...]` | Run an installed `NAME.adapter.lua` or `NAME.chat.lua`. Install one kind per name. |
+| `gladterm run NAME --native [-- ARG ...]` | Choose the built-in Claude Code or Codex integration for `claude` or `codex`. Other names use installed Lua adapters. Built-ins take no extra arguments. |
+| `gladterm run NAME --acp [-- ARG ...]` | Run local `opencode acp`, `claude-agent-acp`, `codex-acp` or another named stdio agent found in an absolute directory on PATH. |
+| `gladterm plugin list` | Show installed plugins. |
+| `gladterm plugin install [--native] FILE` | Install a trusted file. Use `--native` for a native executable. Review existing copies before updating. |
+| `gladterm plugin remove FILE` | Remove the installed filename including its extension, for example `lens.lua`. Running instances may continue until disabled. |
+| `gladterm plugin replay NAME EVENTS.jsonl` | Preview an installed Chat adapter with local records offline. |
+
+Agent launches accept the new-session flags above. Use `gladterm open -- claude` or `gladterm open -- codex` for a plain process launch. See [agent integration](agents.md) for event handling and the [extension guide](extensions/README.md) for adapters, scripts and plugin development.

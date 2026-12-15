@@ -1,10 +1,15 @@
 //! Window-level controls stay outside individual PTY views. Menu commands
 //! follow the same input-method and draft checks as their keyboard shortcuts.
 use super::{
-    Action, Client, Harness, Mode, Tabs,
+    Action, Client, Mode, Tabs,
     layout::{Axis, Tile},
 };
-use crate::{BAR, Handoff, MONO, theme::Theme};
+use crate::{
+    BAR, Handoff, MONO,
+    i18n::{msg, tr},
+    theme::Theme,
+};
+use gladterm_control::Action as Cmd;
 use gpui::{
     Context, Div, FocusHandle, FontWeight, KeyDownEvent, MouseButton, ResizeEdge, Stateful, Window,
     div, prelude::*, px, rgb,
@@ -46,14 +51,16 @@ fn button(cx: &gpui::App, label: &'static str, width: f32, selected: bool) -> St
         .items_center()
         .justify_center()
         .h(px(30.))
-        .w(px(width))
+        .min_w(px(width))
+        .px_1()
+        .whitespace_nowrap()
         .rounded_md()
         .font_weight(FontWeight::MEDIUM)
         .text_size(px(14.))
         .text_color(rgb(Theme::get(cx).toolbar.ink(0xc5d5e9)))
         .cursor_pointer()
         .on_mouse_down(MouseButton::Left, |_, win, _| win.prevent_default())
-        .child(label)
+        .child(tr(label))
         .when(selected, |s| {
             let accent = Theme::get(cx).accent;
             s.bg(rgb(accent.0)).text_color(rgb(accent.ink(0xffffff)))
@@ -104,7 +111,7 @@ impl Tabs {
                 bar.child(
                     div()
                         .id("app-menu")
-                        .tooltip(tip("GladTerm menu"))
+                        .tooltip(tip(tr("GladTerm menu")))
                         .flex_none()
                         .flex()
                         .items_center()
@@ -178,6 +185,16 @@ impl Tabs {
         )
     }
 
+    fn command_hint(&self, action: Cmd) -> String {
+        let title = tr(action.spec().title);
+        let key = self.keys.label(action);
+        if key.is_empty() {
+            title.into()
+        } else {
+            format!("{title}    {key}")
+        }
+    }
+
     fn pane_controls(&self, cx: &Context<Self>) -> Div {
         let theme = Theme::get(cx);
         let mut tools = div().flex_none().flex().gap_1().items_center();
@@ -185,13 +202,13 @@ impl Tabs {
             let zoomed = self.zoomed.is_some();
             tools = tools.child(
                 button(cx, if zoomed { "Restore" } else { "Zoom" }, 68., zoomed)
-                    .tooltip(tip("Toggle pane zoom    Ctrl+Shift+Z"))
+                    .tooltip(tip(self.command_hint(Cmd::Zoom)))
                     .on_click(cx.listener(|t, _, w, cx| t.choose_action(Action::ZoomPane, w, cx))),
             );
         }
-        for (axis, label) in [
-            (Axis::Across, "Split right    Ctrl+Shift+→"),
-            (Axis::Down, "Split below    Ctrl+Shift+↓"),
+        for (axis, cmd) in [
+            (Axis::Across, Cmd::SplitRight),
+            (Axis::Down, Cmd::SplitDown),
         ] {
             let frame = div()
                 .w(px(18.))
@@ -212,14 +229,14 @@ impl Tabs {
                 );
             tools = tools.child(
                 div()
-                    .id(label)
+                    .id(cmd.id())
                     .size(px(30.))
                     .rounded_md()
                     .flex()
                     .items_center()
                     .justify_center()
                     .cursor_pointer()
-                    .tooltip(tip(label))
+                    .tooltip(tip(self.command_hint(cmd)))
                     .hover(|s| s.bg(rgb(HOVER)))
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                     .on_click(
@@ -252,7 +269,7 @@ impl Tabs {
             let wide = group.name.is_some() || page.chat.is_some() || page.route.host().is_some();
             let tab = div()
                 .id(("session", id))
-                .tooltip(tip(format!("{title}    ·    Right-click to rename")))
+                .tooltip(tip(msg("{}    ·    Right-click to rename", &[&title])))
                 .min_w(px(112.))
                 .flex()
                 .items_center()
@@ -306,7 +323,7 @@ impl Tabs {
                 .when(id == self.pages[self.current].0, |s| {
                     s.child(
                         button(cx, "×", 22., false)
-                            .tooltip(tip("Detach active pane    Ctrl+Shift+W"))
+                            .tooltip(tip(self.command_hint(Cmd::Detach)))
                             .h(px(22.))
                             .text_size(px(17.))
                             .on_click(cx.listener(|this, _, w, cx| {
@@ -330,7 +347,7 @@ impl Tabs {
                 |s| {
                     s.child(
                         button(cx, "+", 32., false)
-                            .tooltip(tip("New tab    Ctrl+Shift+T"))
+                            .tooltip(tip(self.command_hint(Cmd::NewTab)))
                             .text_size(px(22.))
                             .on_click(cx.listener(|this, _, w, cx| {
                                 this.choose_action(Action::Open, w, cx)
@@ -342,7 +359,7 @@ impl Tabs {
                 s.child(
                     button(cx, "⌄", 26., false)
                         .text_size(px(19.))
-                        .tooltip(tip("Search tabs    Ctrl+Shift+G"))
+                        .tooltip(tip(self.command_hint(Cmd::Search)))
                         .on_click(
                             cx.listener(|t, _, w, cx| t.choose_action(Action::SearchTabs, w, cx)),
                         ),
@@ -361,7 +378,7 @@ impl Tabs {
 impl Client {
     fn controls(&self, bar: Div, window: &Window, cx: &Context<Self>) -> Div {
         if matches!(self.mode, Mode::Sending { .. }) {
-            return bar.child(div().flex_1().child("Pasting…"));
+            return bar.child(div().flex_1().child(tr("Pasting…")));
         }
         if let Mode::Review { preview, .. } = &self.mode {
             return bar
@@ -369,7 +386,7 @@ impl Client {
                     div()
                         .flex_none()
                         .text_color(rgb(Theme::get(cx).accent.0))
-                        .child("Paste  →"),
+                        .child(tr("Paste  →")),
                 )
                 .child(
                     div()
@@ -451,7 +468,7 @@ impl Client {
                 .bg(rgb(Theme::get(cx).background.0))
                 .child(
                     button(cx, "Terminal", if compact { 78. } else { 100. }, !reading)
-                        .tooltip(tip("Original terminal    F6"))
+                        .tooltip(tip(tr("Original terminal    F6")))
                         .on_click(cx.listener(|page, _, w, cx| page.show_grid(w, cx))),
                 )
                 .child(
@@ -471,7 +488,7 @@ impl Client {
 }
 
 pub(super) struct AppMenu {
-    items: Vec<(&'static str, &'static str, Handoff)>,
+    items: Vec<(&'static str, String, Handoff)>,
     cursor: Option<usize>,
     previous_focus: FocusHandle,
 }
@@ -482,56 +499,39 @@ impl Tabs {
         if client.read(cx).composing(cx) {
             return client.update(cx, |page, cx| page.status(crate::COMPOSING, cx));
         }
-        let mut items = vec![];
+        let item = |cmd: Cmd| {
+            (
+                cmd.spec().title,
+                self.keys.label(cmd),
+                Handoff::Tab(Action::Run(cmd)),
+            )
+        };
+        let mut items = Vec::new();
         if matches!(client.read(cx).mode, Mode::Disconnected) {
-            items.push(("Reconnect", "F5", Handoff::Tab(Action::Reconnect)));
+            items.push(("Reconnect", "F5".into(), Handoff::Tab(Action::Reconnect)));
         } else {
-            items.push(("New tab", "Ctrl+Shift+T", Handoff::Tab(Action::Open)));
+            items.push(item(Cmd::NewTab));
             if self.launchers.is_some() && client.read(cx).route.host().is_none() {
-                items.extend([
-                    (
-                        "New Claude Code",
-                        "Ctrl+Shift+A",
-                        Handoff::Tab(Action::Chat(Harness::Claude)),
-                    ),
-                    (
-                        "New Codex",
-                        "Ctrl+Shift+D",
-                        Handoff::Tab(Action::Chat(Harness::Codex)),
-                    ),
-                ]);
+                items.extend([item(Cmd::Claude), item(Cmd::Codex)]);
             }
-            items.extend([
-                ("Sessions", "Ctrl+Shift+O", Handoff::Tab(Action::Sessions)),
-                ("Layout", "Ctrl+Shift+L", Handoff::Tab(Action::Layout)),
-                ("Plugins", "Ctrl+Shift+P", Handoff::Tab(Action::Plugins)),
-                ("Workspaces", "Ctrl+Shift+M", Handoff::Tab(Action::Board)),
-            ]);
+            items.extend([Cmd::Sessions, Cmd::Layout, Cmd::Plugins, Cmd::Board].map(item));
             match client.read(cx).mode {
-                Mode::Terminal => items.push(("Find", "Ctrl+Shift+F", Handoff::Tab(Action::Find))),
-                Mode::Reader(_) => items.push(("Reload", "F5", Handoff::Reader)),
+                Mode::Terminal => items.push(item(Cmd::Find)),
+                Mode::Reader(_) => items.push(("Reload", "F5".into(), Handoff::Reader)),
                 _ => {}
             }
         }
-        items.extend([
-            (
-                "Search tabs",
-                "Ctrl+Shift+G",
-                Handoff::Tab(Action::SearchTabs),
-            ),
-            (
-                "Rename tab",
-                "Ctrl+Shift+R",
-                Handoff::Tab(Action::RenameTab(self.group)),
-            ),
-            (
-                "Connect to host…",
-                "Ctrl+Shift+H",
-                Handoff::Tab(Action::Hosts),
-            ),
-            ("Settings", "Ctrl+,", Handoff::Tab(Action::Preferences)),
-            ("Detach pane", "Ctrl+Shift+W", Handoff::Tab(Action::Detach)),
-        ]);
+        items.extend(
+            [
+                Cmd::Palette,
+                Cmd::Search,
+                Cmd::Rename,
+                Cmd::Hosts,
+                Cmd::Settings,
+                Cmd::Detach,
+            ]
+            .map(item),
+        );
         let previous_focus = w
             .focused(cx)
             .unwrap_or_else(|| client.read(cx).focus.clone());
@@ -591,12 +591,17 @@ impl Tabs {
                 w.prevent_default();
                 cx.stop_propagation();
             });
-        for (i, &(label, shortcut, target)) in menu.items.iter().enumerate() {
-            if matches!(target, Handoff::Tab(Action::Sessions | Action::Detach)) {
+        for (i, &(label, ref shortcut, target)) in menu.items.iter().enumerate() {
+            if matches!(
+                target,
+                Handoff::Tab(Action::Run(
+                    gladterm_control::Action::Sessions | gladterm_control::Action::Detach
+                ))
+            ) {
                 popup = popup.child(div().mx_2().my_1().h(px(1.)).bg(rgb(0x344962)));
             }
             popup = popup.child(
-                crate::context_menu::row(label, shortcut, menu.cursor == Some(i), true, cx)
+                crate::context_menu::row(label, shortcut.clone(), menu.cursor == Some(i), true, cx)
                     .h(px(row_height))
                     .on_click(cx.listener(move |this, _, w, cx| {
                         this.dismiss_menu(w, cx);

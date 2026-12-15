@@ -1,196 +1,234 @@
-# GladTerm 架构决策与演进路线
+# GladTerm architecture decisions and roadmap
 
-> [最终架构结论](conclusions.md)汇总各阶段的选择与适用范围。本文保留第一阶段的测量和原始判断。后续的 [第二阶段引擎与帧协议](vt.md) 已验证替换边界，并修正批量导出假设。[第三阶段客户端](client.md)给出原生客户端的集成结果及输入法阻断项。
+> The [architecture overview](conclusions.md) summarizes the decisions from each phase and where they apply. This report preserves the measurements and initial assessment from phase one. [Phase two on engines and the frame protocol](vt.md) tested the engine replacement boundary and revised the assumptions about bulk export. [Phase three on the client](client.md) covers native client integration and the remaining input method blockers.
 
-**决定**　继续开发。以 Rust 服务保存每个会话唯一的终端状态。保留可独立操作的原始网格。让插件在用户选择的自由布局视图中重排内容，按需接入原程序明确支持的接口。下一轮优先消除引擎和 GUI 的替换风险，暂缓市场、远程控制和多运行时。
+**Decision.** Continue development. A Rust service owns the single terminal state for each session. Keep the raw grid usable on its own. Let plugins rearrange content in an optional free-form view and use interfaces the original application explicitly supports as needed. The next round should address the risks of replacing the engine and GUI. Defer the marketplace, remote control and support for multiple runtimes.
 
-**可行性边界**　可以给原版程序换一种阅读、选择和准备输入的方式，同时保留同一个活动 PTY。要给任意 TUI 做能还原内部消息、实时双向编辑、准确执行工具审批的 GUI，仅凭终端观察无法成立。对于 Claude，最值得投的是官方协作接口加可选投影和原屏。仅靠屏幕识别难以支撑完整代理客户端。
+**Feasibility.** Users can read, select and prepare input for an unmodified application in a different interface while keeping the same live PTY. Terminal observation alone cannot give a GUI enough information to reconstruct internal messages, edit in both directions in real time or handle tool approvals accurately for arbitrary TUIs. For Claude, the most promising approach combines official integration interfaces with an optional alternative view and access to the original screen. Screen recognition alone is a poor foundation for a full agent client.
 
-本报告用“实现”表示在主原型中可调用的行为，用“实测”表示在所列环境观察到的结果，用“建议”表示技术判断。尚未给出测量的结论均不作为产品保证。源码入口和完整复现命令在[项目首页](../README.md)及各专题内。
+This report uses **Implemented** for behavior available in the main prototype, **Measured** for results observed in the stated environments and **Recommendation** for engineering judgments. Unmeasured conclusions carry no product guarantees. The [project README](../README.md) and individual reports link to the source and give full reproduction commands.
 
-## 1. 先确定不会随库一起换掉的边界
+## 1. Boundaries that survive a change of library
 
 ```text
- 原版应用 ⇄ 一个内核 PTY ⇄ Session 的有序写队列、读取任务
-                              │ PTY 输出       ↑ 协议应答
-                              ▼                │
-                         Processor + Term ─────┘
-                         当前屏、备用屏、历史
-                              │ 按需导出完整视口
-                 本机私有目录内的 Unix socket
-                              │
-        ┌─────────────────────┴────────────────────┐
-        ▼                                          ▼
-  原始网格 · 键鼠与 IME                    Reader · 合并相邻快照
-        │                                          ⇅
-        │                                可信扩展进程 · 返回段落
-        │                                          │
-        │                            本地草稿 ← 显式请求变换
-        │                                          │
-        └──→ 会话输入队列 ← 原屏复核、点击一次、检查画面版本
+Original app ⇄ One kernel PTY ⇄ Session · ordered write queue and read task
+                                       │ PTY output          ↑ Protocol replies
+                                       ▼                     │
+                                  Processor + Term ──────────┘
+                                  Active screen, alternate screen, scrollback
+                                       │ Full viewport on demand
+                            Unix socket in a private local directory
+                                       │
+          ┌────────────────────────────┴────────────────────┐
+          ▼                                                 ▼
+Raw grid · keyboard, mouse, IME             Reader · coalesce consecutive snapshots
+          │                                                 ⇅
+          │                                    Trusted worker · return paragraphs
+          │                                                 │
+          │                                 Local draft ← explicit transform request
+          │                                                 │
+          └──→ Session input queue ← review original screen, click once, check version
 ```
 
-**实现**　一个进程持有多个会话，单线程 Tokio reactor。每个会话只有一个任务持有 PTY 主端，控制请求通过弱引用短暂借用，退出后没有可复用的裸描述符。终端对象与解析器均不跨线程。每次读至多 16 KiB 并让出执行权。写就绪独立于读就绪，设备应答与用户输入共享 FIFO，短写只移走写成的字节。控制请求解析成 Rust 枚举。关闭客户端不触发会话关闭。退出后保留最终画面，显式 close 回收。主动关闭服务时先停客户端，再关闭 PTY 并等待任务结束。
+**Implemented.** One process hosts multiple sessions on a single-threaded Tokio reactor. One task per session owns the PTY master. Control requests borrow it briefly through a weak reference, so no raw descriptor remains available for reuse after exit. The terminal and parser stay on the same thread. Each read takes at most 16 KiB, then the task yields. Write readiness is independent of read readiness. Device replies and user input share a FIFO. A short write removes only the bytes written. The service parses control requests into Rust enums.
 
-选择本机独立进程的理由是 GUI 崩溃、更新和关闭不应中断程序。代价是 IPC、多份显示内存和独立服务管理。若产品最终只需要单窗口、无需脱离，可在一个进程保留同样的单一状态所有权。当前没有为这个假设抽取 trait、引擎注册表或跨平台服务框架。
+Closing a client leaves the session running. After the application exits, the final screen remains available until an explicit `close` releases the session. On a requested shutdown the service stops clients first, then closes the PTYs and waits for the tasks to finish.
 
-### 不变量和被推翻的捷径
+A separate local process lets the application keep running through GUI crashes, updates and shutdowns. The costs include IPC, multiple copies of display data and a service to manage. If the product ultimately needs only a single window and no detachment, one process could retain the same single owner of terminal state. The prototype has no trait, engine registry or cross-platform service framework for that hypothetical case.
 
-| 保留的约束 | 失败实验及影响 |
+### Invariants and failed shortcuts
+
+| Constraint | What went wrong in experiments |
 |---|---|
-| 所有应用输出顺序进入同一解释器，显示层可以跳帧 | [真实 Bash](../research/middleware/README.md) 查询位置本应收到第 12 列，解析前在 URL 后追加六字符使它收到第 18 列。随后绝对定位覆盖了按钮文本。把 read 块切在 http 后又导致漏匹配 |
-| 解析和查询回复在没有窗口时仍继续 | [多路复用实验](../research/mux/README.md) 中，同样的 sample 网格加上相同后缀，若一个解析器已吃进半个 CSI，会得到两个不同画面。完整边界上的 8 MiB 尾部回放仍可丢标题 |
-| 版本只描述已经观察到的状态 | [同步更新回归](../tests/test_daemon.py) 中程序已在等选项，网格还显示旧提示。即使版本相等也要拒绝增强粘贴，等超时或同步结束。无回显时两个写者用相同版本都能成功写入 |
-| 网格列、字素、字符串下标和像素坐标分别处理 | 一个字素可以占多列。两种宽度规则让同一 URL 从不同列开始。[GPUI](../research/gui/README.md) 强制等宽仍会把 A中x 的 x 提前一格 |
-| 插件输出只改变客户端的可丢弃状态 | [运行时测试](../research/runtime/README.md) 中 Lua 脚本能捕获指令钩子错误，Wasm trap 后先前写入仍在。宿主停止实例可以撤掉显示，无法撤回已发给应用的输入 |
-| 草稿以所属编辑器为准，权限由应用决定 | 两次 GNU Readline 真实输入的网格、光标和粘贴模式相同，提交后首字母分别是 A、B。Claude 主题页与 Codex 登录页都启用 bracketed paste。[复现](../research/harness/README.md) |
+| All application output goes through one interpreter in order. The display can skip frames. | A cursor position query in [a real Bash session](../research/middleware/README.md) should have returned column 12. Appending six characters after a URL before parsing changed the answer to column 18. Absolute positioning then overwrote the button text. Splitting a read just after `http` also caused a missed match. |
+| Parsing and query replies continue with no window open. | In the [multiplexing experiments](../research/mux/README.md), two parsers with identical sample grids produced different screens from the same suffix when one parser had already consumed half a CSI sequence. Replaying the last 8 MiB from a clean sequence boundary could still lose the title. |
+| A version describes only the state observed so far. | In the [synchronized update regression test](../tests/test_daemon.py), the application was waiting for a choice while the grid still showed the previous prompt. Even with matching versions, the service must reject enhanced paste until the update ends or times out. Without echo, two writers can both write successfully against the same version. |
+| Treat grid columns, graphemes, string indices and pixel coordinates separately. | One grapheme can span several columns. Two width rules placed the same URL at different starting columns. Even with a forced fixed width, [GPUI](../research/gui/README.md) placed the `x` in `A中x` one cell too early. |
+| Plugin output changes only client state that can be discarded. | In the [runtime tests](../research/runtime/README.md), a Lua script could catch an instruction hook error, and earlier writes survived a Wasm trap. Stopping the instance can remove its display output. The host cannot retract input already sent to the application. |
+| The editor owns its draft. The application decides permissions. | Two real GNU Readline inputs produced the same grid, cursor and paste mode. After submission, one began with `A` and the other with `B`. Both the Claude theme picker and the Codex login screen enabled bracketed paste. [Reproduce the experiments](../research/harness/README.md). |
 
-关闭可重启的插件、返回原屏和恢复应用内部状态是三件事。最后一种能力只有应用本身可能提供。面向生产的原始模式应始终有独立的可访问入口，不依赖加载任何扩展，也不能因插件故障将仍在编辑的按键自动转入 shell。
+Stopping a restartable plugin, returning to the original screen and restoring the application's internal state are three separate operations. Only the application itself can offer the last one. A production client should always provide an accessible way to enter raw mode without loading extensions. A plugin failure must never redirect keystrokes from an active editor into the shell automatically.
 
-## 2. 引擎选择
+## 2. Choosing a terminal engine
 
-**实现**　当前接入 alacritty_terminal 0.26.0 与 vte 0.15.0。Rust 侧可直接持有 Term，插入自己的非阻塞 PTY 与帧导出，能用一次构建获得稳定的对照。它不负责这个客户端的键盘映射、IME、鼠标、字体或所有查询的宿主策略。
+**Implemented.** The prototype uses `alacritty_terminal` 0.26.0 and `vte` 0.15.0. Rust can own `Term` directly and supply the nonblocking PTY and frame export code. A single build provides a stable baseline. The client still needs its own keyboard mapping, IME, mouse and font handling. Some terminal queries also require host policy.
 
-**实测**　[独立引擎工程](../research/engines/README.md) 使用同一 Rust release 可执行文件和固定输入，轮换顺序。以下吞吐为九轮中位数，4096 字节分片，单位 MiB/s。PSS 是另一个实验，50 个实例、每个保留 761 行时整个进程的比例常驻内存。没有外部应用或 GUI。
+**Measured.** The [standalone engine comparison](../research/engines/README.md) used the same Rust release executable and fixed inputs, rotating the order of the engines. Throughput figures are medians over nine runs in MiB/s with 4096-byte chunks. A separate experiment measured proportional set size (PSS) for the entire process with 50 instances retaining 761 lines of scrollback each. Neither experiment ran an external application or GUI.
 
-| 引擎 | ASCII | ANSI 和中文 | 定位重绘 | OSC 8 | 等历史 PSS |
+| Engine | ASCII | ANSI and Chinese | Redraws with cursor positioning | OSC 8 | PSS with equal scrollback |
 |---|---:|---:|---:|---:|---:|
 | Alacritty | 76.4 | 71.3 | 58.9 | 72.2 | 156.8 MiB |
 | libghostty-vt 1.0.1 | 637.3 | 125.7 | 92.8 | 35.4 | 44.1 MiB |
 | zeughaus-wezterm-term 0.1.0 | 20.0 | 18.9 | 5.8 | 23.9 | 25.3 MiB |
 
-三个引擎都重建了真实 Claude 首屏标题与代码，45 段上游录制中 36 段最终可见文本与光标一致。分歧涉及重置、光标保存、擦除与插入。语料偏向 Alacritty，宿主没有执行所有窗口请求，不能据此计算兼容率。WezTerm 这一分支有两段逐字节输入与整段结果不同，并且读取环形行数据的一个路径触发 panic。该结果不泛指上游所有版本。Alacritty 在 120→60→120 列的独立重排测试中没有还原光标。Ghostty 的位置跟踪能跨重排，但覆盖该位置的原文不会自动使锚点失效。
+All three engines reconstructed the title and code on Claude's actual first screen. Of 45 upstream recordings, 36 produced identical final text and cursor positions across the engines. Differences involved resets, saving the cursor, erasure and insertion. The corpus favors Alacritty and the host skipped some window requests, so these results cannot establish a compatibility rate.
 
-**建议**　把修复过的 **libghostty-vt 1.1 系列或更新补丁** 列为正式引擎首选候选，继续以 Alacritty 作为可运行基线。理由是高并发时的页式历史、压缩、重排定位与复杂状态导出，以及代表性重绘吞吐。测试用 Rust 绑定固定在 1.0.1，不能把数据套给新版。[稳定性说明](https://libghostty.org/vt/stability.html) 与[发行记录](https://libghostty.org/vt/release-notes.html) 对 C ABI、快照和修复有不同承诺。需要评估官方 C ABI 的薄封装，用每批行一次过边界的方式取可见数据，避免每个单元格往返。若打包、可见行提取、回写或目标平台输入不合格，留在 Rust 引擎并上游化历史改进。
+In two recordings, this WezTerm fork produced different results when fed one byte at a time and when fed the entire recording at once. One path for reading rows from the ring buffer triggered a panic. These findings apply only to the fork tested. In a separate reflow test, Alacritty failed to restore the cursor after resizing from 120 to 60 columns and back to 120. Ghostty tracked positions across reflow, but overwriting the original text at a tracked position did not automatically invalidate the anchor.
 
-**为什么不直接换**　解析基准不包含导出、宿主处理与最终绘制。Ghostty 的链接密集负载落后，且 1600 行组因页预算只留 795 行，直接比满载内存会夸大优势。它的完整压缩降低了常驻量，尚未验证冷历史回看时间与属性保真。WezTerm 分支内存有优势，但实测 50 个对象引入 50 个额外线程，源码的异步写入队列和依赖范围也不利于控制上界。手写 VT 将把大量已知边缘情况变成长期维护义务。整仓 fork 则把平台窗口、配置、升级和许可一起带入。当前复用引擎库、单独拥有会话与 UI 的成本最容易控制。
+**Recommendation.** Make **libghostty-vt 1.1 or later with the relevant fixes** the leading candidate for production and keep Alacritty as the working baseline. Ghostty offers paged scrollback, compression, position tracking across reflow and export of complex state, all useful with many concurrent sessions. It also performed well on representative redraws. The Rust bindings in these tests pin 1.0.1, so the numbers apply only to that version.
 
-## 3. 渲染和输入契约
+The [stability policy](https://libghostty.org/vt/stability.html) and [release notes](https://libghostty.org/vt/release-notes.html) make different commitments about the C ABI, snapshots and fixes. Evaluate a thin wrapper over the official C ABI that retrieves visible rows in batches, crossing the boundary once per batch. Per-cell calls would add a round trip for every cell. If packaging, visible row extraction, replies to the application or input on target platforms fall short, keep the Rust engine and contribute scrollback improvements upstream.
 
-### 网格与自由布局
+**Reasons to wait.** The parsing benchmark excludes export, host processing and final rendering. Ghostty fell behind on link-heavy workloads. In the 1600-line test, its page budget left only 795 lines of scrollback, which would inflate its apparent advantage in a direct comparison of memory under full load. Full compression reduced resident memory. The cost of the first scroll into cold history and the fidelity of compressed attributes remain untested.
 
-**实现**　网格的每段有起始列、显示文本、前背景、样式与列跨度。宽字符和附加字符独立成段，绘制下一段以网格起点为准。按钮只存在于 Reader。Lens 根据软折行拼出可见文本，返回段落与其中可以复制的区间。GTK 的 [TextChildAnchor](https://docs.gtk.org/gtk3/method.TextView.add_child_at_anchor.html) 参与文本断行和命中，选择时读文本而非把按钮标签拼进结果。Reader 不把重排后的鼠标坐标投回 PTY。进入备用屏或鼠标捕获模式时优先网格。
+The WezTerm fork used less memory, but 50 objects added 50 threads in the experiment. Its asynchronous write queue and dependency footprint also make resource limits harder to control. A custom VT implementation would turn many known edge cases into long-term maintenance obligations. Forking an entire repository would bring along platform windowing code, configuration, updates and licensing obligations. For now, the simplest way to control costs is to reuse an engine library and maintain our own session and UI code.
 
-**实测**　[布局研究](../research/layout/README.md) 里插入 64 px 的对象推动后文并导致换行。1500 个真实按钮逐段插入约耗 44.94 秒 CPU，先离线建缓冲再只为 30 项挂按钮约 135 毫秒，仍未达到逐帧重建要求。主窗口改为先建缓冲，只更新不含锚点的变化段。1000 次替换 URL 后清空视图，活动按钮降为零。这不证明不存在其他内存泄漏。
+## 3. Rendering and input contracts
 
-**演进**　保留两套几何。网格模式可以改颜色、字形、标记、菜单及命中行为，所有改变必须尊重原来的列跨度。自由布局可以重新排序、折叠和替换内容。要把任意文档选择映射回原文时，为每块保存来源行身份、列范围、版本和当前内容。一个块可有多个不连续来源，装饰和合成标题可无来源。引用保存当时选中的不可变文本。跳转、替换或上下文操作需重新校验源。软折行、resize、主备屏交换、历史淘汰与局部覆盖都可能让映射过期。不能拿屏幕行号或文本哈希作永久身份。
+### The grid and free-form layout
 
-目前只实现显示文本复制与引用，不向插件开放可写网格或原文逆映射。末尾链接可能只看到一部分，OSC 8 的隐含 URI 并未导出。语义消息、Markdown、公式、图表与工具卡片可由同一文档模型扩展，所需动作和来源语义应由第二个真实调用方推动。手势只能调用已注册且被允许的动作。先支持文档块和有边界的绘图命令，不把原生控件对象或 Web 内容的任意执行权交给外部脚本。
+**Implemented.** Each grid run carries a starting column, display text, foreground and background colors, style and column span. Wide characters and characters with combining marks get separate runs. Each new run starts at its assigned grid column. Buttons appear only in Reader. Lens joins visible text across soft wraps and returns paragraphs with ranges the user can copy. GTK's [TextChildAnchor](https://docs.gtk.org/gtk3/method.TextView.add_child_at_anchor.html) participates in line breaking and hit testing. Reading the selected text leaves button labels out of the result. Reader never sends mouse coordinates from reflowed text back to the PTY. The grid takes priority when the application switches to the alternate screen or captures the mouse.
 
-### 输入与真实 harness
+**Measured.** In the [layout study](../research/layout/README.md), inserting a 64 px object shifted the following text and caused a line break. Inserting 1500 real buttons paragraph by paragraph took about 44.94 seconds of CPU time. Building the buffer offscreen first and attaching buttons to just 30 items took about 135 ms, still too slow to rebuild every frame. The main window now builds the buffer first and updates only changed paragraphs without anchors. After 1000 URL replacements, clearing the view brought the live button count down to zero. Other memory leaks remain possible.
 
-**实现**　Grid 负责键鼠、IME 和原始粘贴。Reader 的草稿属于客户端，插件只在用户点 Transform 时接收它。结果仍为草稿。复核阶段关闭插件，显示网格和完整可滚动草稿，焦点在取消按钮。第二次显式点击才按协议发送单行文本，不自动补回车。若视口发生变化则取消复核，服务再检查版本和同步状态。已经写进 PTY 的字节没有撤销能力，程序也可能把单个字符当作确认。故这条路径不用于登录、授权或自动化。
+**Next steps.** Keep two coordinate systems. In grid mode, changes to colors, glyphs, markers, menus and hit testing must respect the original column spans. Free-form layout can reorder, collapse and replace content. To map an arbitrary document selection back to its source, store the source row identity, column range, version and current content for each block. One block may have several disjoint sources. Decorations and generated headings may have none.
 
-**实测**　[真实 IME](../research/ime/README.md) 中，Fcitx5 Rime 在失焦时触发提交。修复前未确认的拼音会进入 PTY。现在 Grid 在失焦时先撤销发送权，再重置输入法，合成中也拒绝粘贴。Gtk.TextView 失焦仍可能把拼音追加到本地草稿。两步复核实验中，按 Enter 取消没有产生字节，明确点击 Paste once 才收到包裹的文本。没有验证所有平台的延迟回调归属。
+A quotation keeps an immutable copy of the text selected at the time. Revalidate the source before jumping to it, replacing it or performing a contextual action. Soft wrapping, resizing, switching between primary and alternate screens, scrollback eviction and partial overwrites can all invalidate a mapping. Neither a screen row number nor a text hash provides a permanent identity.
 
-**Claude 实测**　未经修改的 2.1.346 在隔离 HOME 中运行。原始字节用大量 CSI 水平绝对定位分隔词，网格能重建标题。主题选择和自带 JS 文本差异变成只读文档，方向键只移动候选。官方设置钩子在 init-only 返回 Setup 和 SessionStart。另一个只读 TypeScript mod 通过官方校验与严格类型检查，并在启动钩子读到未绑定 prompt 时的空值。没有登录、读取用户凭据、调用推理、处理真实工具权限或验证会话内编辑。
+The prototype supports copying and quoting displayed text. Plugins have no write access to the grid or reverse mapping to source text. A link at the end of the viewport may be only partially visible, and the export omits the underlying URI of an OSC 8 link. The same document model could accommodate semantic messages, Markdown, formulas, charts and tool cards. Wait for a second real caller to establish what actions and source information they need. Gestures may invoke only registered, permitted actions. Start with document blocks and bounded drawing commands. Keep native widget objects and the ability to execute arbitrary web content out of external scripts.
 
-**建议**　优先验证用户明确启用的[官方 Claude Mods](https://code.claude.com/docs/en/plugins/mods/overview) 作为最小可信桥。先只读，再试显式插入。以原版输入框为准，区分未绑定、拒绝、无应答、草稿为空和写入完成。官方 [MessageDisplay](https://code.claude.com/docs/en/hooks#messagedisplay) 和工具钩子可补语义，需要测阻塞时间。用户未启用或组织不允许时仍有普通终端。Codex app-server 在空 HOME 完成本地握手和 thread/list，只能说明结构化接口可用。T3 Code 的 SDK 和 app-server 适配路径适合另一类会话，无法凭它们接管任意现有 PTY 内部状态。详见[原版 CLI 与接口源码](../research/harness/README.md)。
+### Input and real CLI harnesses
 
-通用层可以本地编辑、选择引用、搜索本地草稿历史、做模板和变换。历史召回、图片附件、模型选择、Slash 命令、工具展开与原始输入精确同步，要依赖具体程序能力。终端输出可以伪造任意可见提示，不能作为身份或授权信号。用户自行运行 CLI，涉及打包、代管或订阅的发行方案需单独核对[官方条款](https://code.claude.com/docs/en/legal-and-compliance)。本原型没有提取认证材料或模拟另一个客户端。
+**Implemented.** Grid handles the keyboard, mouse, IME and raw paste. The client owns the Reader draft. A plugin receives it only when the user clicks **Transform**, and the result remains a draft. Review shuts down the plugin and shows the grid alongside the full scrollable draft, with focus on the cancel button. A second explicit click sends a single line of text according to the protocol without appending Enter. A viewport change cancels review. The service checks the version and synchronization state again before accepting the input.
 
-## 4. 扩展机制的最小形状
+Once bytes reach the PTY, the client cannot retract them. An application can treat even a single character as confirmation. This path is unsuitable for login, authorization or automation.
 
-**实现**　[Worker 接口](worker.md) 只有两个事件。一次返回整份可丢弃的显示描述，或一次显式草稿变换。前者最多一条在途加一份最新画面。完成的投影可能短暂落后，复制作用于所见文本。涉及 PTY 的操作受当前画面检查。关闭会销毁实例和事件源。没有插件时不启动 Worker、不生成逻辑行、不运行匹配。客户端仍加载 GTK 和阅读器代码，网格与 IPC 也有固定开销。这里没有声称零开销。
+**Measured.** In the [IME experiments](../research/ime/README.md), Fcitx5 Rime committed text on focus loss. Before the fix, unconfirmed pinyin reached the PTY. Grid now revokes permission to send before resetting the input method on focus loss. It also rejects paste during composition. `Gtk.TextView` may still append pinyin to the local draft when it loses focus. In the two-step review experiment, pressing Enter to cancel sent no bytes. The application received the bracketed text only after an explicit click on **Paste once**. The experiments did not establish which input context owns delayed callbacks on every platform.
 
-**实测**　[运行时对照](../research/runtime/README.md) 在 15,360 B 前缀扫描中逐行调用 128 次与整帧一次差距显著。整轮中位数，单位 µs。
+**Claude results.** Unmodified Claude Code 2.1.346 ran with an isolated `HOME`. The raw byte stream used many CSI horizontal absolute positioning sequences between words. The grid reconstructed the title. The theme picker and its built-in JavaScript diff appeared in a read-only document. Arrow keys moved only the highlighted choice. The official settings hooks reported `Setup` and `SessionStart` with `--init-only`. A separate read-only TypeScript mod passed official validation and strict type checking. Its startup hook read an empty value while the prompt was unbound. The experiment involved no login, access to user credentials, inference or real tool permission handling. In-session editing remains unverified.
 
-| 机制 | 逐行 | 整帧 | 适用判断 |
+**Recommendation.** First test [official Claude Mods](https://code.claude.com/docs/en/plugins/mods/overview), explicitly enabled by the user, as a minimal trusted bridge. Start with read-only access and then try explicit insertion. Treat the original input field as authoritative. Distinguish an unbound prompt, a refusal, no response, an empty draft and a completed write. The official [MessageDisplay](https://code.claude.com/docs/en/hooks#messagedisplay) and tool hooks could supply more semantic information. Measure how long they block. Keep the ordinary terminal available when the user leaves mods disabled or an organization disallows them.
+
+Codex app-server completed a local handshake and `thread/list` with an empty `HOME`, establishing only that the structured interface was available. T3 Code's SDK and app-server integrations suit a different type of session. They cannot take over the internal state of an arbitrary application already running in a PTY. See the [original CLI and interface source study](../research/harness/README.md).
+
+The generic layer can support local editing, selecting text to quote, searching local draft history, templates and transformations. Application history recall, image attachments, model selection, slash commands, expanding tool details and exact synchronization with the original input field depend on the specific application. Terminal output can imitate any visible prompt, so it cannot establish identity or authorization. Users run the CLI themselves. Distribution plans that involve bundling, hosting or subscriptions require a separate check of the [official terms](https://code.claude.com/docs/en/legal-and-compliance). The prototype neither extracted authentication material nor impersonated another client.
+
+## 4. A minimal extension interface
+
+**Implemented.** The [Worker interface](worker.md) has two events. One returns a complete, disposable description of the display. The other performs a draft transformation on explicit request. For display updates, the client keeps at most one request in flight and the latest pending screen. The resulting view can briefly lag behind. Copy acts on the text the user sees. Actions involving the PTY require a check against the current screen. Closing the worker destroys the instance and its event sources.
+
+With plugins disabled, the client starts no Worker, builds no logical lines and runs no matching rules. It still loads GTK and the Reader code. The grid and IPC also have fixed costs.
+
+**Measured.** For a 15,360 B prefix scan, the [runtime comparison](../research/runtime/README.md) found a large difference between 128 calls, one per line, and a single call per frame. Times are medians for a full pass in µs.
+
+| Mechanism | Per line | Per frame | Assessment |
 |---|---:|---:|---|
-| Rust 本机 | 4.54 | 1.30 | 固定动作、预编译规则、共享索引 |
-| Lua 5.4 | 100.30 | 5.58 | 可信配置有潜力，不能把 pcall 可捕获的钩子当隔离 |
-| Wasmi | 188.05 | 162.56 | 可测资源限制，要看字节码与原生算法差距 |
-| Rust 子进程二进制 | 1518 | 21.52 | 跨进程不必然昂贵，粒度很重要 |
-| Node 子进程二进制 | 1873 | 23.29 | 长驻时可用，冷启动和内存要另计 |
-| Node 子进程 JSON | 2387 | 210.45 | 先约束消息体积和频率 |
-| 当前 GLib + Python Worker | 24611 | 669.36 | 快速验证进程隔离，避免逐行和逐字符调用 |
+| Native Rust | 4.54 | 1.30 | Suits fixed actions, precompiled rules and shared indexes. |
+| Lua 5.4 | 100.30 | 5.58 | Promising for trusted configuration. A hook whose errors `pcall` can catch provides no isolation. |
+| Wasmi | 188.05 | 162.56 | Resource limits can be measured. Compare the bytecode algorithm with its native counterpart. |
+| Rust subprocess, binary protocol | 1518 | 21.52 | Process boundaries can be inexpensive when calls cover enough work. |
+| Node subprocess, binary protocol | 1873 | 23.29 | Viable for a long-lived process. Account for cold starts and memory separately. |
+| Node subprocess, JSON | 2387 | 210.45 | Limit message size and frequency first. |
+| Current GLib + Python Worker | 24611 | 669.36 | Useful for quickly testing process isolation. Avoid calls per line or character. |
 
-不同实现使用不同扫描原语。此表比较具体路径，不能当作语言排名。真实 Lens 40 行、5 个 URL 时仅进程往返加变换中位数约 1.36–1.51 ms，尚无绘制。8 个空闲 Python 进程合计 PSS 约 52 MiB。64 个 Lua 订阅仅 1 个命中时共享前缀预筛将 213.27 µs 降为 5.45 µs，全部命中反而由 228.24 增至 324.98 µs。预筛只适用于明确声明条件的无状态规则。
+The implementations use different scanning primitives, so the results compare specific code paths and cannot rank languages. For the actual Lens with 40 lines and 5 URLs, the median process round trip including transformation was about 1.36–1.51 ms before rendering. Combined PSS for 8 idle Python processes was about 52 MiB. With 64 Lua subscriptions and only 1 match, a shared prefix filter reduced time from 213.27 µs to 5.45 µs. When all matched, it increased time from 228.24 µs to 324.98 µs. Use this filter only for stateless rules that explicitly declare their conditions.
 
-**建议**　公开数据协议与处理时机，语言独立。内置 Lens 与外部脚本遵守同样的界面约束。优先为可信开发者提供按需启动的工作进程和少量声明式匹配。不为每个会话内置 JS、Lua、Wasm 三套环境。若需要分发不可信模块，再以不默认导入文件、网络、时钟、进程或终端写入能力的 Wasm 进行对照，限制内存和计算预算，宿主仍隔离在服务之外。若实测配置开发成本占主导，可在已有进程内增加可信 Lua。不能把插件语言、Rust 动态链接 ABI 或 GPUI 版本写进持久契约。
+**Recommendation.** Publish a language-independent data protocol and specify when processing runs. Apply the same UI constraints to built-in Lens and external scripts. Start with workers launched on demand for trusted developers and a small set of declarative matching rules. Avoid embedding separate JS, Lua and Wasm environments in every session.
 
-### 哪些钩子值得开放
+If distribution of untrusted modules becomes necessary, evaluate Wasm with no default imports for files, networking, clocks, processes or terminal writes. Limit memory and computation and keep the host isolated from the service. If measurements show that writing configuration accounts for most development effort, consider adding trusted Lua to an existing process. Keep plugin languages, Rust dynamic linking ABIs and GPUI versions out of the long-term contract.
 
-下表是建议边界。除当前 API 与独立实验外尚未实现。
+### Which hooks to expose
 
-| 时机 | 允许的能力 | 推迟或拒绝的能力 |
+These are proposed boundaries. Implementation so far covers only the current API and isolated experiments.
+
+| When | Allow | Defer or reject |
 |---|---|---|
-| 拉起前、退出后 | 用户指定的会话配置、受控进程事件 | 由输出决定本地执行路径或加载仓库脚本 |
-| 输入法处理完、编码前 | 可信本地同步快捷键、粘贴检查、显式草稿变换 | 等待远程插件决定每个键。把选词 Enter 继续转发 |
-| 原始字节到达、解析过程中 | 明确授权的诊断采样，按具体协议注册解析器扩展 | 异步回调插入解析器中间。宣称任意字节过滤可无损撤销 |
-| 状态更新后 | 按脏行范围发布只读快照、语义适配、带来源的装饰 | 以屏幕文本认定用户意图或真实授权状态 |
-| 排版及交互 | 提交块、样式与可命中控件，宿主执行复制、引用等命名动作 | 直接访问渲染对象、任意系统调用、把重排后坐标当网格坐标 |
-| 操作后、插件间 | 按权限订阅有类型的实时事件，显式区分当前状态与发生过的事件 | 让旧历史、重连首帧或同一屏幕重复出现触发自动化 |
+| Before launch and after exit | User-specified session settings and controlled process events | Letting output select a local executable path or trigger loading scripts from a repository |
+| After IME processing and before encoding | Trusted synchronous local shortcuts, paste checks and explicit draft transformations | Waiting for a remote plugin on every key or forwarding the Enter that selected an IME candidate |
+| On raw byte arrival and during parsing | Explicitly authorized diagnostic sampling and parser extensions registered for specific protocols | Inserting asynchronous callbacks into the parser or promising lossless reversal of arbitrary byte filtering |
+| After a state update | Read-only snapshots of dirty row ranges, semantic adapters and decorations with source information | Inferring user intent or actual authorization from screen text |
+| During layout and interaction | Submitting blocks, styles and controls that support hit testing. The host performs named actions such as copy and quote. | Direct access to rendering objects, arbitrary system calls or using coordinates from reflowed content as grid coordinates |
+| After an action and between plugins | Permission-based subscriptions to typed live events, with a clear distinction between current state and past events | Triggering automation from old history, the first frame after reconnecting or repeated appearances of the same screen |
 
-如果确有程序需要修改底层字节，进入显式会改变会话语义的过滤模式，生命周期从程序启动开始。它不能同时获得透明恢复保证。自动化的实时事件若要求每条都处理，背压时停订并提示用户。可合并的显示快照与这种事件不应共用丢弃策略。多插件组合尚未引入。第一个实际冲突出现时，先用“一个输入拥有者、一个文档布局拥有者、多个非互斥装饰者”解决，不提前构造跨进程中间件依赖图。
+If an application genuinely needs byte rewriting, use an explicit filter mode that changes session semantics and starts when the application launches. Transparent recovery cannot be guaranteed in that mode. For live automation events that require processing every occurrence, stop the subscription under backpressure and tell the user. Display snapshots can be coalesced and need a separate drop policy.
 
-### 可靠性和安全性
+The prototype does not yet compose multiple plugins. Resolve the first real conflict with one input owner, one document layout owner and multiple decorators that can coexist. Defer building a cross-process middleware dependency graph.
 
-本机脚本属于受信任代码。标准流隔离、1 MiB 消息、256 MiB 子进程虚拟地址空间限制、冷 1 s 热 350 ms 超时、故障杀进程组及异步回收用于限制意外故障。主线程阻塞会推迟定时器。进程仍可访问环境、同 UID 文件、网络和 socket，逃离进程组的后代可能继续存在。显示投影也能欺骗用户。可信界面的权限提示必须由宿主或原程序绘制。普通终端关闭 OSC 52，禁止应用直接读写系统剪贴板，但不保证屏幕无秘密。默认不录制原始字节。正式发行前必须隔离扩展工作目录和继承环境，实测撤权、进程树、日志、IPC 与资源耗尽。
+### Reliability and security
 
-## 5. 大量会话的实际成本
+Local scripts are trusted code. To contain accidental failures, the prototype isolates standard streams, limits messages to 1 MiB and subprocess virtual address space to 256 MiB, and uses timeouts of 1 s for cold starts and 350 ms for warm calls. On failure it kills the process group and reaps processes asynchronously. A blocked main thread can delay timers.
 
-**实测环境**　Ubuntu 26.04.1，i7-12700H，64 GB 级内存，共享开发机。有并行编译与显著调频，见到约 400 MHz 的低值。PSS 按比例分摊共享页，内核缓冲、交换页、图形设备内存分别处理。本轮不做跨组精确速度排名。以下各行实验独立，不能相加估算一台满载机器。
+Scripts still have access to the environment, files accessible to the same UID, the network and sockets. Descendants that leave the process group may survive. A plugin's view can also deceive the user. The host or the original application must draw trusted permission prompts. The ordinary terminal disables OSC 52 to prevent applications from reading or writing the system clipboard directly. The screen may still contain secrets. Raw byte recording is off by default. Before release, isolate extension working directories and inherited environments. Test permission revocation, process trees, logs, IPC and resource exhaustion.
 
-| 工作负载 | 观测 | 推论 |
+## 5. The cost of running many sessions
+
+**Test environment.** The shared development machine ran Ubuntu 26.04.1 on an i7-12700H with roughly 64 GB of RAM. Builds ran concurrently and CPU frequency varied considerably, sometimes dropping to about 400 MHz. PSS apportions shared pages across processes. Kernel buffers, swapped pages and graphics memory require separate accounting. The conditions rule out precise speed rankings across groups. Each row describes an independent experiment. Adding the results would misrepresent a fully loaded machine.
+
+| Workload | Observation | Implication |
 |---|---|---|
-| [50 个 100×40 空闲 Bash](../bench/daemon.md) | daemon PSS 12,345 KiB，应用另计 33,000 KiB，三秒未测到 daemon CPU 增量 | 保持空闲 PTY 成本低。不代表跑模型、索引或活跃 UI 的成本 |
-| [50 个 100×30，从第 5 行起写日志](../research/mux/README.md) | 每会话 25 行时 9.08 MiB，26 行时 125.62 MiB | 首次滚动分配至少 1,000 行，缩小非零历史上限不能解决 |
-| [独立改为 32 行分配](../research/mux/history.sh) | 首次滚动 126.30→13.28 MiB，满历史 126.31→129.56 MiB，反复清历史 CPU 上升 | 不保留这个补丁。分离增长与回收策略，评估压缩的冷历史 |
-| [50 个 Bash 合计约 25 MiB 输出](../research/mux/README.md) | 服务 PSS 为 tmux 32.32、WezTerm 82.44、GladTerm 125.78 MiB | 当前历史存储是明确弱项，实际 mux 和单独引擎要分开量 |
-| [10 轮、每轮 50 个会话](../bench/daemon.md) | 关闭后列表清空，fd 从 111 回到 11。glibc 第 10 轮 PSS 54,118 KiB，jemalloc 对照 21,921 KiB | 描述符回收与分配器保留是两类问题，短测不能排除长期泄漏 |
-| [39×96 格的可见快照](../bench/daemon.md) | ASCII 5,253 B，中文 65,585 B，逐格变色 123,424 B | JSON 适合观测，逐个宽字拆段会放大开销 |
-| [真实按键到像素](../bench/gui.md) | 1 shell / 50 shell / 40 shell 加 10 个后台刷新，p95 为 18.28 / 18.65 / 18.10 ms | 节拍同步明显，只说明本样本下未观察到明显额外停顿 |
-| [120 Hz 输出，4 秒](../bench/gui.md) | 网格采到 238/480 个帧号，Reader 127/480。可见帧首次年龄 p95 分别 33.79 / 132.68 ms | 不能把每次 TUI 重绘转成整篇富文档。样本丢帧不代表漏解析 PTY 字节 |
+| [50 idle Bash sessions at 100×40](../bench/daemon.md) | Daemon PSS was 12,345 KiB. Applications used another 33,000 KiB. No measurable increase in daemon CPU time over three seconds. | Keeping idle PTYs open is cheap. Models, indexing and active UIs have separate costs. |
+| [50 sessions at 100×30 logging from row 5](../research/mux/README.md) | At 25 lines per session, PSS was 9.08 MiB. At 26 lines it reached 125.62 MiB. | The first scroll allocates at least 1,000 lines. Lowering the scrollback limit while keeping it above zero leaves that allocation intact. |
+| [Separate experiment allocating 32 lines at a time](../research/mux/history.sh) | At first scroll, 126.30 → 13.28 MiB. With full scrollback, 126.31 → 129.56 MiB. Clearing scrollback repeatedly increased CPU usage. | Drop this patch. Separate growth and reclamation policies and evaluate compression of cold scrollback. |
+| [50 Bash sessions producing about 25 MiB of output in total](../research/mux/README.md) | Service PSS was 32.32 MiB for tmux, 82.44 MiB for WezTerm and 125.78 MiB for GladTerm. | Scrollback storage is a clear weakness. Measure complete multiplexers and standalone engines separately. |
+| [10 rounds of 50 sessions each](../bench/daemon.md) | Closing the sessions emptied the list and brought the file descriptor count from 111 back to 11. In round 10, PSS was 54,118 KiB with glibc and 21,921 KiB with jemalloc. | Descriptor cleanup and memory retained by the allocator are separate issues. A short test cannot rule out long-term leaks. |
+| [Visible snapshot of 39×96 cells](../bench/daemon.md) | ASCII took 5,253 B, Chinese took 65,585 B and changing color at every cell took 123,424 B. | JSON is easy to inspect. Splitting each wide character into its own run adds overhead. |
+| [Real keystroke to pixel](../bench/gui.md) | With 1 shell, 50 shells and 40 shells plus 10 background redraws, p95 was 18.28, 18.65 and 18.10 ms respectively. | Frame pacing was evident. This sample showed no clear additional stalls. |
+| [120 Hz output for 4 seconds](../bench/gui.md) | Grid samples captured 238/480 frame numbers and Reader captured 127/480. The p95 age of visible frames at first observation was 33.79 and 132.68 ms respectively. | Rebuilding a whole rich document for every TUI redraw is impractical. Missed frame samples do not imply missed PTY bytes during parsing. |
 
-**推断**　以实测 123,424 B 的极端帧乘 10 个可见视口和每秒 60 次快照，理论编码量约 70.6 MiB/s，尚不含对象和解码分配。此计算用于暴露风险，不代表实测吞吐量。应先把传输改为按改变的行发送连续文本与跨度，样式去重。每个订阅者保留自己的进度。落后时改发当前完整视口，不能让一个慢读者阻塞 PTY。先用现有语料核对增量重建与完整帧一致，才考虑共享内存。
+**Estimate.** At the measured worst case of 123,424 B per frame, 10 visible viewports and 60 snapshots per second would require about 70.6 MiB/s of encoding before accounting for object allocation and decoding. This calculation illustrates a risk. Actual throughput remains unmeasured.
 
-**调度**　无客户端时不导出帧。当前窗口 unmap 后停止发出下一次 poll，已在途的一次可完成。不保证所有窗口管理器在遮挡时 unmap。真实产品应在同一 GUI 内共享窗口、渲染器与字体资源。不可见会话继续解析和应答，停止布局与纯展示插件。49 路饱和、另一路 DSR 的 gladtermd 往返 p95 为 18.411 ms、最大 105.793 ms。若同负载的输入尾延迟超预算，按会话分到少数固定线程。避免给 50 路 PTY 配 50 个 GUI 实例，或每字节都跨线程。
+Start by sending only changed rows as continuous text and spans, deduplicating styles. Track progress separately for each subscriber. If a reader falls behind, send the full current viewport so the reader cannot block the PTY. Before considering shared memory, use the existing corpus to verify that reconstructing from deltas matches full frames.
 
-**复用判断**　tmux 作为已有远程会话方案值得支持。WezTerm 的脏行传输和 tmux 的慢读者暂停机制值得复用思路。tty7 的尺寸租约、字节回放和服务升级各自解决不同问题。Rex 仅能核对公开协议及文档。见[多路复用源码分析](../research/mux/README.md)。保留单一尺寸控制者与单一输入写者，先做只读附着。同用户私有 socket 不足以实现这些权限。不同窗口各自拥有滚动偏移、选区和语言输入状态，当前实验仍共享偏移。远程版需认证、授权、版本协商、资源预算和凭据隔离，断开后不自动重发不确定的输入。
+**Scheduling.** The service exports no frames without clients. Once the window is unmapped, the client stops issuing new `poll` requests. A pending request can still finish. Some window managers keep obscured windows mapped. A production GUI should share window, renderer and font resources across sessions. Hidden sessions should continue parsing and replying while layout and display-only plugins pause.
 
-## 6. GUI 决策
+With 49 PTYs saturated and one sending device status report (DSR) requests, the p95 round-trip latency for `gladtermd` was 18.411 ms and the maximum was 105.793 ms. If input tail latency exceeds the budget under the same load, assign sessions to a small fixed set of threads. Avoid running 50 GUI instances for 50 PTYs or transferring each byte across threads.
 
-**实现**　当前主客户端用系统 GTK 3、Pango、Cairo 和 PyGObject。理由是已有原生文本控件、输入法桥接和离屏可重复的窗口验证，能独立验证整个终端链路。没有嵌入浏览器。用 Python 编写绘制循环和 JSON 桥接的成本已可观测，不把它们作为高性能跨平台目标的默认实现。
+**Reuse.** Supporting tmux makes sense for existing remote sessions. Useful precedents include WezTerm's transmission of dirty rows and tmux's mechanism for pausing slow readers. The size leases, byte replay and service upgrades in tty7 each address distinct problems. For Rex, only the public protocol and documentation were available for review. See the [multiplexer source study](../research/mux/README.md).
 
-**候选**　Rust + GPUI 自绘网格加按块虚拟化的原生文档仍值得探索。独立窗口实验验证了真实按钮、后文位移和 XIM 提交。同时发现握手前过早聚焦时只能输入 ASCII 的反例。[实验、运行说明与源码判断](../research/gui/README.md) 明确区分合成 UI 与主原型。不要直接搬用 Zed 的终端视图或扩展宿主。它们耦合编辑器和工作区，且相关 crate 带有 GPL 条款。GPUI 自身与这些模块的许可证不同，Kit、Component 与 Shell 也存在绑定另一版本的情况。
+Keep a single controller for terminal size and a single input writer. Start with read-only attachment. A private socket restricted to the same user cannot enforce these permissions on its own. Each window should have its own scroll offset, selection and input method state. The experiment still shares the offset. A remote version needs authentication, authorization, version negotiation, resource budgets and credential isolation. After a disconnect, never automatically resend input whose delivery is uncertain.
 
-**取舍**　固定网格只做批量 glyph run、背景矩形、光标与局部损伤更新。逐字符创建 UI 节点没有产品收益。文档只挂当前视口与少量预取块，优先保留原生选择、复制、可访问名称和 IME。若 GPUI 在真机的输入法、无障碍、低端图形设备或驱动恢复不达标，优先验证 iced 自绘网格或系统原生组件。只有确实需要 CSS 文档兼容时才单独测 Blitz 或受限 WebView，不把整个终端搬进浏览器。未做 Electron 与原生框架同功能内存对照。
+## 6. Choosing a GUI
 
-**独立发布版对照**　24 行 80 列，GTK 与 GPUI 实际复制了完整 URL。点击后，右侧文字分别移动 130 和 126 像素。在 Xvfb 加 llvmpipe 软件渲染、四个逻辑 CPU 条件下，GTK 行内按钮窗口回调间隔 p50 为 16.61 ms，结束 PSS 约 28 MiB。GPUI 行内按钮为 48.00 ms、约 129 MiB，自绘网格约 48.00 ms，逐格 1920 个 div 约 95.99 ms。两种框架的回调位置与复用方式不同。没有硬件加速时不能预设 GPUI 很省资源，也不能用这次数字预测物理 GPU 的排名。主窗口的 GTK + Python 数据另见 [GUI 基准](../bench/gui.md)。
+**Implemented.** The main client uses the system's GTK 3, Pango, Cairo and PyGObject. Native text widgets, input method integration and repeatable offscreen window tests made it possible to validate the entire terminal path independently. The client embeds no browser. The Python drawing loop and JSON bridge already have measurable costs, so the high-performance cross-platform design should leave room for other implementations.
 
-## 7. 可以继续开发的部分
+**Candidate.** A custom grid in Rust and GPUI alongside a native document view virtualized by block still merits investigation. A standalone window experiment demonstrated real buttons, displacement of the surrounding text and XIM commits. It also exposed a failure where taking focus before the handshake completed left only ASCII input working. The [experiments, run instructions and source review](../research/gui/README.md) distinguish the synthetic UI from the main prototype.
 
-| 代码 | 当前用途和保留价值 | 下一次确实需要修改时的边界 |
+Avoid transplanting Zed's terminal view or extension host directly. Both depend on the editor and workspace, and the relevant crates carry GPL terms. GPUI itself has a different license from those modules. Kit, Component and Shell may also depend on a different version.
+
+**Trade-offs.** For the fixed grid, batch glyph runs and background rectangles, draw the cursor and update only damaged regions. Creating a UI node per character offers no benefit to users. Mount only the document blocks in the viewport and a few prefetched blocks. Prioritize native selection, copying, accessible names and IME support.
+
+If GPUI falls short on real hardware for input methods, accessibility, low-end graphics or driver recovery, test a custom grid in iced or native system components next. Only a genuine need for CSS document compatibility would justify a separate trial of Blitz or a restricted WebView. Keep the terminal itself outside the browser. The experiments did not compare Electron with native frameworks at feature parity for memory use.
+
+**Standalone release builds.** At 24 rows by 80 columns, both GTK and GPUI copied the entire URL. After a click, the text to the right shifted by 130 pixels in GTK and 126 in GPUI. Under Xvfb with llvmpipe software rendering and four logical CPUs, the GTK window with inline buttons had a p50 callback interval of 16.61 ms and ended at about 28 MiB PSS. The GPUI equivalent measured 48.00 ms and about 129 MiB. In GPUI the custom grid took about 48.00 ms between callbacks, while 1920 individual cell `div` elements took about 95.99 ms.
+
+The two frameworks invoke callbacks at different points and reuse UI elements differently. With no hardware acceleration, low resource use in GPUI is far from certain. These figures cannot predict performance rankings on a physical GPU. See the [GUI benchmarks](../bench/gui.md) for measurements of the main GTK and Python window.
+
+## 7. What to keep developing
+
+| Code | Current role and value | Scope of the next change, when needed |
 |---|---|---|
-| [session.rs](../src/session.rs) | **保留**。Linux PTY、控制终端、生命周期、异步流控、设备回写与同步超时 | 保持一个任务独占 PTY。macOS 先验证 ioctl、退出、进程组和输入。Windows 以 ConPTY 的管道、异步关闭与输入编码单独实现。没有第二个实现之前不抽象平台 |
-| [screen.rs](../src/screen.rs) | **保留帧语义和测试**。引擎相关代码集中于此，网格按列导出，隐藏文本不出屏 | 切引擎时也需移走 session.rs 的 Scroll 与查询接线。沿用尺寸、光标、列跨度和折行含义，逐步替换颜色与全帧编码 |
-| [main.rs](../src/main.rs) 和 [wire.py](../ui/wire.py) | **保留本机控制路径**。命令与读屏分开，慢读不占用 PTY 循环 | JSON 行协议仅用作本地实验。优先改全屏拉取，客户端按行复用，增加观察者只读权和独立视口。没有网络服务 |
-| [Grid](../ui/grid.py)、[Reader](../ui/document.py)、[Window](../ui/app.py) | **Linux 可继续用，跨平台作为行为对照**。真实选区、锚点、合成输入、失焦、取消和退回路径可测 | 优先换局部绘制和虚拟化，保持原始模式可用。若迁到 Rust，保留验收行为，不逐个照抄 GTK 控件和信号 |
-| [Worker](../ui/worker.py) 和 [Lens](../plugins/lens.py) | **可信开发者原型**。进程边界、单在途快照、显式草稿变换和可丢弃提案可复用 | 现有接口没有独立第三方沙箱、多个插件组合和安装市场。首次运行选择器的匹配规则仅作示例，不作为身份检测 |
-| [tests](../tests)、[bench](../bench) | **优先保留**。用相同程序、文件和可见结果约束迭代 | 换客户端时替换控件定位，保留实际 PTY、原版程序及像素与字节对照 |
-| [research](../research) | **独立实验**。候选引擎、运行时、GUI 与临时补丁完全独立构建 | 不进入默认依赖或发行包。以结论、回归样本和测试方法指导最终实现 |
+| [session.rs](../src/session.rs) | **Keep.** Linux PTYs, controlling terminals, lifecycle, asynchronous flow control, device replies and synchronization timeouts. | One task retains exclusive ownership of the PTY. On macOS, validate `ioctl`, exit, process groups and input first. On Windows, implement ConPTY pipes, asynchronous shutdown and input encoding separately. Wait for a second implementation before abstracting the platform. |
+| [screen.rs](../src/screen.rs) | **Keep frame semantics and tests.** This module concentrates engine-specific code, exports the grid by column and excludes hidden text from the screen. | Switching engines also requires moving the `Scroll` and query handling out of `session.rs`. Preserve the meanings of size, cursor, column spans and wrapping. Replace color and full-frame encoding incrementally. |
+| [main.rs](../src/main.rs) and [wire.py](../ui/wire.py) | **Keep the local control path.** Separate commands from screen reads so slow readers leave the PTY loop free. | The line-oriented JSON protocol is for local experiments only. Start by replacing full-screen polling, reusing rows on the client and adding read-only observers with independent viewports. There is no network service. |
+| [Grid](../ui/grid.py), [Reader](../ui/document.py) and [Window](../ui/app.py) | **Keep using these on Linux and as a behavioral baseline elsewhere.** Real selections, anchors, IME composition, focus loss, cancellation and fallback paths are testable. | Prioritize partial redraws and virtualization while keeping raw mode available. A Rust migration should preserve acceptance behavior without reproducing every GTK widget and signal. |
+| [Worker](../ui/worker.py) and [Lens](../plugins/lens.py) | **Prototype for trusted developers.** Reuse the process boundary, single in-flight snapshot, explicit draft transformations and disposable proposals. | The interface lacks an independent third-party sandbox, plugin composition and an installation marketplace. The first-run picker matching rules are examples only and cannot establish identity. |
+| [tests](../tests) and [bench](../bench) | **High priority to retain.** Anchor changes to the same programs, files and visible results. | When replacing the client, update widget locators and keep the real PTYs, original applications and pixel and byte comparisons. |
+| [research](../research) | **Independent experiments.** Candidate engines, runtimes, GUIs and temporary patches all build separately. | Keep these out of default dependencies and releases. Use the conclusions, regression samples and testing methods to guide the final implementation. |
 
-### 本机协议速查
+### Local protocol quick reference
 
-[示例客户端](../ui/wire.py) 的 `Connection(path).call("poll", id=1, after=0, wait=0)` 返回完整视口。每个连接按顺序一问一答，UTF-8 JSON 行，单条请求含换行最多 1 MiB。失败返回 error。常规输入返回 ok 表示已入队，不代表应用已读取。启动 `spawn` 需要 argv 数组和 cols/rows，返回 id/pid。另有 list、close、resize、scroll（正 delta 向历史）和 input（data 为字节数组，expected 为可选的画面序号）。同一客户端并发输入与长轮询时使用两个连接。连接写出超过五秒则断开。
+In the [sample client](../ui/wire.py), `Connection(path).call("poll", id=1, after=0, wait=0)` returns a full viewport. Each connection handles one request and response at a time in order, using newline-delimited UTF-8 JSON. A request can be at most 1 MiB including the newline. Failures return `error`. For ordinary input, `ok` means the service queued the input. The application may still be waiting to read it.
 
-poll 的 after 为上一次 seq，wait 单位毫秒，上限 1000。未变化只返回 seq。每个 run 的数组字段依次是起始列、文本、#rrggbb 前景和背景、样式位、占用列数。样式 1 粗、2 斜、4 下划线、8 删除线。cursor 是零基列与行或空，wraps 是继续到下一行的零基行号。modes 仅导出当前客户端处理的子集。退出画面可读取。序号随输出批次、滚动、尺寸、退出和接受的非空用户输入改变。可选 delta 行协议见[第二阶段](vt.md)。它不标识业务事件。
+The `spawn` command requires an `argv` array, `cols` and `rows`. It returns `id` and `pid`. The other commands are `list`, `close`, `resize`, `scroll` and `input`. For `scroll`, a positive `delta` moves into scrollback. For `input`, `data` is a byte array and `expected` is an optional screen sequence number. Use two connections for concurrent input and long polling from one client. The service disconnects if a write to the connection takes more than five seconds.
 
-### 尚未解决的具体问题
+For `poll`, set `after` to the previous `seq` and specify `wait` in milliseconds, capped at 1000. An unchanged screen returns only `seq`. Each run is an array containing, in order, the starting column, text, foreground and background colors in `#rrggbb` format, style bits and the number of columns occupied. Style bits are 1 for bold, 2 for italic, 4 for underline and 8 for strikethrough. The `cursor` field holds a zero-based column and row or `null`. The `wraps` field lists the zero-based indices of rows that continue onto the next line. The `modes` field exports only the subset the current client handles.
 
-1. **协议**　TUI 正常交互只验证了有限集合。OSC 11 自定义背景后立即查询仍会得到默认色，动态色彩查询需与解析时点一致。未完整处理 Kitty 键盘、图像、链接语义、光标外形、双向文字、颜色 emoji 和所有终端模式。网格基准中首次绘制 2000 个不同汉字约 269 ms 主线程 CPU，后续约 13 ms，缓存只能减轻热帧成本。字体、DPI 和输入法回归不可省。
-2. **资源**　历史 1000 行、输入及应答队列 256 KiB、客户端命令队列 128 项，按消费或销毁回收。会话和连接总数没有配额。vte 标准库配置的未结束 OSC、单格大量组合字符、插件保留对象与分配器高水位都可能超过按行推算的内存。满队列会报错，协议回复溢出会结束会话。还没有不可信输入下的硬内存隔离或长达数日的稳定性结论。
-3. **进程回收**　实测初版把多余的 slave fd 传入程序，且后代保留 PTY 时未及时回收首进程。现用带 CLOEXEC 的 owned fd，并发等候首进程与最后输出。首进程退出后给残余输出 300 ms，随后关闭主端，可能截掉延迟输出。主动关闭不承诺终止脱离会话的后代。服务故障仍可能影响同进程所有会话。
-4. **交互一致性**　同一已解析画面可能对应不同内部应用状态，粘贴排队后仍有竞态。实时投影允许滞后，文本变化可能清除选择，阅读滚动位置可能重置。程序无法识别时只剩通用段落或网格。草稿不做历史恢复，原版应用也不会跟着 GUI 逐字同步。没有自动确认路径。
-5. **信任与许可**　Linux 主包锁文件按目标解析共 44 个包，包含主包自身。43 个依赖均有 MIT 或 Apache 选项，unicode-ident 另需 Unicode-3.0。主包 RustSec advisory 检查通过，不覆盖系统库和专项实验。GTK/PyGObject、字体、GPUI 传递依赖中的 MPL 文件及 Zig 链接组件要按最终发行方式单独核对。没有把 GPL 应用模块复制进核心，也没有代用户确定仓库许可证。参见[引擎许可](../research/engines/README.md)、[客户端依赖](../research/gui/README.md)、[插件宿主依赖](../research/runtime/README.md)。此处是工程筛查，不能代替发行审查。
+The final screen remains readable after exit. The sequence number changes with output batches, scrolling, resizing, exit and accepted nonempty user input. It cannot identify application events. [Phase two](vt.md) describes the optional row delta protocol.
 
-## 8. 下一阶段的三项决策
+### Open issues
 
-以下是建议的退出条件，未在本轮宣称达成。
+1. **Protocol coverage.** Normal interaction has been verified with only a limited set of TUIs. Querying the background immediately after setting a custom color with OSC 11 still returns the default. Dynamic color queries need to reflect the state at parse time. Support remains incomplete for the Kitty keyboard protocol, images, link semantics, cursor shape, bidirectional text, color emoji and the full set of terminal modes. In the grid benchmark, drawing 2000 distinct Chinese characters took about 269 ms of main-thread CPU time on the first frame and about 13 ms on subsequent frames. Caching helps only after warm-up. Regression tests must cover fonts, DPI and input methods.
+2. **Resources.** Limits are 1000 lines of scrollback, 256 KiB for the input and reply queue and 128 entries in the client command queue. Consumption or teardown releases resources. There are no quotas on total sessions or connections. Unterminated OSC sequences in the standard-library build of `vte`, many combining characters in a single cell, objects retained by plugins and high-water marks in the allocator can all push memory use above estimates based on line counts. A full queue returns an error. Overflow of protocol replies ends the session. Hard memory isolation for untrusted input and stability over several days remain unverified.
+3. **Process cleanup.** Tests found that the first version passed an extra PTY slave descriptor to the application and failed to reap the initial process promptly when descendants kept the PTY open. The prototype now uses owned descriptors with `CLOEXEC` and waits concurrently for the initial process and final output. After the initial process exits, it allows 300 ms for remaining output before closing the master. Late output may be cut off. Explicit closure cannot guarantee that detached descendants terminate. A service failure can still affect all sessions in that process.
+4. **Interaction consistency.** The same parsed screen can correspond to different internal application states. Races remain possible after a paste enters the queue. Live views may lag, text changes may clear selections and the reading position may reset. If the application cannot be identified, only generic paragraphs or the grid remain available. Drafts have no history recovery, and the original application does not mirror each character typed in the GUI. There is no automatic confirmation path.
+5. **Trust and licensing.** For the Linux target, the main package's lockfile resolved to 44 packages including the main package. All 43 dependencies offered an MIT or Apache option. `unicode-ident` also requires Unicode-3.0. The main package passed the RustSec advisory check, which excluded system libraries and separate experiments. Review GTK/PyGObject, fonts, MPL files in GPUI's transitive dependencies and components linked through Zig for the intended distribution method. No GPL application modules were copied into the core. The repository license remains the user's decision. See the [engine licenses](../research/engines/README.md), [client dependencies](../research/gui/README.md) and [plugin host dependencies](../research/runtime/README.md). This engineering review leaves a separate release review outstanding.
 
-1. **确定 VT 和快照边界。** 在当前 Session 上替换单一引擎实现，固定修订过的 libghostty-vt，与现有后端交错测同样的真实会话。把 45 段差异逐项按应用可见结果归因，测批量行提取、长历史首次回看、链接密集和异常输入。只有在交互和协议回归通过、相同保留内容的 50 会话内存仍有实质优势且打包可维护时，才切换默认引擎。
-2. **确定客户端。** 先把同一份帧接入最小 GPUI 自绘网格，复用现有 GTK 对照。在目标 Linux Wayland/X11、macOS 和 Windows 机器上固定电源与显示刷新率，测空闲唤醒、CPU/GPU 内存、输入至像素 p95/p99、隐藏窗口、中文选词和失焦。对长时间满载、设备恢复、视窗缩放和读屏做单独验收。软件渲染和 XIM 反例未解决前不锁定框架。
-3. **确定一个可维护的应用适配契约。** 在用户正常授权、支持官方 mod 的环境里，先验证真实 assistant 文本来源、草稿插入、拒绝及版本变化。再以第二个应用复核通用部分。权限交互必须可见且留在原程序。若需要猜测确认、读凭据或复现私有 harness，停止该条交互路径，保留只读增强。
+## 8. Three decisions for the next phase
 
-先解决这三项，再决定是否加入更多渲染原语、远程控制或第三方运行时。扩展点应由已验证的应用需求推动。最有价值的可复用成果是独立的会话所有权、可替换的视口表示、真实程序回归和原始终端的退出路径。
+The following are proposed exit criteria. This round makes no claim to have met them.
+
+1. **Settle the VT and snapshot boundary.** Replace the engine implementation within the existing Session, pin a patched revision of libghostty-vt and alternate runs with the existing backend on the same real sessions. For each of the 45 recordings, trace any differences to effects visible to the application. Measure bulk row extraction, the first scroll into long history, link-heavy workloads and malformed input. Switch the default engine only if interaction and protocol regression tests pass, memory use across 50 sessions still shows a substantial advantage with the same retained content, and packaging remains maintainable.
+2. **Choose the client.** Feed the same frames to a minimal custom GPUI grid and use the existing GTK client as the baseline. Fix power settings and display refresh rates on target machines running Linux with Wayland and X11, macOS and Windows. Measure idle wakeups, CPU and GPU memory use, and input-to-pixel latency at p95 and p99. Test hidden window behavior, Chinese candidate selection and focus loss. Run separate acceptance tests for sustained full load, device recovery, window scaling and screen readers. Resolve the software rendering and XIM failures before committing to a framework.
+3. **Define a maintainable application integration contract.** In an environment with normal user authorization and official mod support, first verify the source of actual assistant text, draft insertion, refusal and behavior across version changes. Then validate the common parts with a second application. Permission interactions must stay visible in the original application. If a path requires guessing whether a user confirmed, reading credentials or recreating a private harness, drop that interaction and keep the read-only enhancements.
+
+Resolve these three questions before deciding whether to add more rendering primitives, remote control or third-party runtimes. Let verified application needs guide extension points. The most valuable reusable pieces are independent session ownership, a replaceable viewport representation, regression tests with real applications and a way back to the raw terminal.

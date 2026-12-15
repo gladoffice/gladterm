@@ -1,6 +1,6 @@
 //! Only trusted OpenSSH destinations. The application stores no credentials,
 //! and a listener lives exactly as long as a picker or tab needs its route.
-use crate::platform::ssh::Forward;
+use crate::{i18n::tr, platform::ssh::Forward};
 use serde::{Deserialize, Serialize};
 use std::{io, sync::Arc};
 
@@ -15,9 +15,9 @@ impl Host {
     pub fn validate(&self) -> Result<(), &'static str> {
         let mut parts = self.target.split('@');
         if !parts.by_ref().take(2).all(crate::plugin_paths::valid_name) || parts.next().is_some() {
-            return Err(
+            return Err(tr(
                 "Enter a trusted SSH alias or user@host. Configure the port and keys in ~/.ssh/config.",
-            );
+            ));
         }
         if !self.socket.starts_with('/')
             || self.socket.len() < 2
@@ -26,7 +26,9 @@ impl Host {
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b"/._-".contains(&b))
         {
-            return Err("Enter an absolute Linux socket path using letters, numbers, / . _ and -.");
+            return Err(tr(
+                "Enter an absolute Linux socket path using letters, numbers, / . _ and -.",
+            ));
         }
         Ok(())
     }

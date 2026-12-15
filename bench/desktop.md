@@ -1,42 +1,44 @@
-# 同一 PTY 服务上的 GTK 与 GPUI
+# GTK and GPUI on the same PTY service
 
-## 复现
+## Reproducing the benchmark
 
-先在仓库根目录按 [构建说明](../README.md) 生成 release 版 gladtermd 与 gladterm-ui。Linux 上还需系统 Python 的 GTK 3 和 NumPy、Xvfb、xauth、dbus-run-session、xdotool、libXtst、Mesa 的 lvp_icd.json。驱动自建私有 Xvfb、临时 HOME 与会话总线，默认各跑一次，参数可指定先后顺序。CPU 拓扑与本机不同时可换核或去掉 taskset。
+From the repository root, follow the [build instructions](../README.md) to create release builds of `gladtermd` and `gladterm-ui`. On Linux you also need GTK 3 bindings and NumPy for the system Python, Xvfb, xauth, dbus-run-session, xdotool, libXtst, and Mesa's `lvp_icd.json`. The driver creates a private Xvfb display, temporary `HOME`, and session bus. It runs each client once by default. Pass client names in the desired order to repeat runs. If your CPU topology differs, choose other cores or omit `taskset`.
 
 ```bash
 taskset -c 0,2,4,6 /usr/bin/python3 bench/desktop.py gtk gpui gpui gtk
 ```
 
-[驱动](desktop.py) 对两个未插桩的客户端重复同一流程。每个客户端独享一次启动的默认引擎 gladtermd 和一个 100×40 PTY，屏幕为 1600×1100 Xvfb，GPUI 指定软件 Vulkan 和三个 llvmpipe 线程。两个客户端字号、留白和绘制方式有区别。这个对照反映整套客户端在软件图形环境中的实际成本，无法分离框架、语言、缓存策略和控件实现的贡献。
+The [driver](desktop.py) repeats the same steps on both uninstrumented clients. Each gets a fresh `gladtermd` using the default engine and one 100×40 PTY on a 1600×1100 Xvfb display. GPUI uses software Vulkan with three llvmpipe threads. The clients differ in font size, padding, and rendering. This compares the overall cost of each client under software rendering. It cannot isolate the effects of framework, language, caching strategy, or widget implementation.
 
-1. 先启动交互式 Bash，校准空提示符与输入 x 后的两幅实际截图。交替注入 x 和 BackSpace 共 100 个 XTest 按键。每次先随机等待 0–35 ms 减少与刷新相位锁定，计时从发键前到左上 170×110 区域与期望图像完全一致，未命中则间隔 1 ms 继续。一次仅一个在途键，分位数取最近秩。
-2. 让 Bash 清屏并 exec [同一负载程序](gui.py)。同一个窗口先运行纯网格再运行 Reader。两条路径各测空闲、20 和 120 Hz，每段 4 s。根据九位字形编号统计实际可见的不同帧数与从 PTY 写前到像素读回的年龄。采样间隔约 3 ms，含中文、两条带复制按钮的链接和十条彩色进度。这里的按钮仅在 Reader 呈现。测量细节和分位定义见[第一阶段方法](gui.md)。
-3. 两条路径之间通过 F6 双向切换。首次启动 Reader 只用于校准，确认真实插件子进程存在。用六组 XTest 来回计时，匹配同一帧静态内容在网格与 Reader 中的实际像素。每次进入 Reader 都重新启动 worker。
-4. 保持 Reader 开启，依次用另一个 X 窗口完全盖住它、取消映射。各写 480 帧，检查重新露出窗口能读到最后一帧。恢复时长含 XSync 和像素轮询。X11 中这两种事件有差异，[GPUI 的处理](https://docs.rs/crate/gpui_platform_linux/0.3.0/source/src/linux/x11/client.rs) 将未映射或 FULLY_OBSCURED 视为隐藏，[GTK 客户端](../ui/app.py) 根据窗口映射和取消映射事件切换。GPUI 源码同时指出合成型窗口管理器很少报告完全遮挡。不能将 Xvfb 中的遮挡结果外推到用户桌面。
+1. Start interactive Bash and capture two reference screenshots, one at an empty prompt and one after typing `x`. Use XTest to inject 100 keystrokes, alternating `x` and `BackSpace`. Wait a random 0–35 ms before each press to reduce synchronization with the refresh cycle. Time each key from just before injection until the top-left 170×110 region exactly matches the expected image, polling every 1 ms. Only one key is in flight at a time. Percentiles use the nearest-rank method.
+2. Have Bash clear the screen and `exec` the [same workload](gui.py) for each client. Test the raw grid first, then Reader in the same window. Measure each view at idle, 20 Hz, and 120 Hz for 4 s each. Sample pixels about every 3 ms. Read the nine-bit frame number from the displayed glyphs to count distinct visible frames and measure each frame's age from just before the PTY write to pixel readback. The workload includes Chinese text, two links, and ten colored progress bars. Only Reader shows copy buttons for the links. See the [first-phase methodology](gui.md) for measurement and percentile definitions.
+3. Press F6 to switch between the two views. Use the first Reader launch only for calibration and to verify that the plugin subprocess is running. Time six round trips with XTest, matching actual pixels for the same static frame in the grid and Reader. Each switch into Reader starts a fresh worker.
+4. Keep Reader open and test two ways of hiding the window in turn, covering it completely with another X window and unmapping it. Write 480 frames in each case and verify that the last frame is readable when the window reappears. Restore time includes XSync and pixel polling. X11 distinguishes these events. [GPUI](https://docs.rs/crate/gpui_platform_linux/0.3.0/source/src/linux/x11/client.rs) treats unmapped or `FULLY_OBSCURED` windows as hidden. The [GTK client](../ui/app.py) responds to window map and unmap events. GPUI's source also notes that compositing window managers rarely report complete occlusion. The Xvfb occlusion results may differ on a user's desktop.
 
-CPU 来自 /proc 进程统计，100% 为一颗逻辑核，4 s 内 0.25 个百分点对应一个计时单位。PSS 为每段结束时读取的比例分摊驻留内存。CPU 和 PSS 均排除 X server、基准驱动和桌面服务。没有计入键盘硬件、真实显示扫描、合成器和输入法。
+CPU measurements come from process statistics in `/proc`. One logical core is 100%, and one clock tick over 4 s corresponds to 0.25 percentage points. Proportional set size (PSS) measures resident memory at the end of each phase, apportioning shared pages. CPU and PSS exclude the X server, benchmark driver, and desktop services. The test also excludes keyboard hardware, physical display scanout, the compositor, and input methods.
 
-## 实测
+## Results
 
-i7-12700H，Ubuntu 26.04，1600×1100 Xvfb。GTK 3 窗口 964×890，GPUI 0.3.0 窗口 940×866，后者实际报告 Mesa 26.0.8、llvmpipe LLVM 21.1.8，使用变高 List 版 Reader。两者都向同一版本的 Alacritty 后台请求增量行。以下为一次 213 秒的交错测试。还每秒对四核各读一次 `scaling_cur_freq`，856 个读数的最小、中位、最大为 397、573.5、3226 MHz。各窗口启动时一分钟平均负载分别为 6.14、8.59、8.35、9.89，部分其他工作在不同核心并发，GTK ② 的 Reader 后段还有同一组核上的图形测试。没有固定频率，结果只能用于判断量级和发现反例。
+The test ran on an i7-12700H with Ubuntu 26.04 and a 1600×1100 Xvfb display. The GTK 3 window measured 964×890. The GPUI 0.3.0 window measured 940×866, reported Mesa 26.0.8 and llvmpipe LLVM 21.1.8, and used Reader with a variable-height `List`. Both clients requested row deltas from the same version of the Alacritty daemon.
 
-### 交互
+The results cover one 213-second interleaved test. Sampling `scaling_cur_freq` once per second on each of four cores gave 856 readings, with a minimum of 397 MHz, a median of 573.5 MHz, and a maximum of 3226 MHz. One-minute load averages at window startup were 6.14, 8.59, 8.35, and 9.89. Other work ran concurrently on separate cores. A graphics test also shared these cores late in the GTK ② Reader run. CPU frequencies were unlocked. Use these results to estimate orders of magnitude and identify counterexamples.
 
-| 顺序 | Bash p50 / p95 / p99 / 最大 ms | F6 回网格 / 进 Reader 的中位数 ms |
+### Interaction
+
+| Run | Bash p50 / p95 / p99 / max (ms) | Median F6 to grid / to Reader (ms) |
 | --- | ---: | ---: |
 | GTK ① | 5.59 / 13.61 / 17.04 / 17.74 | 16.08 / 95.14 |
 | GPUI ① | 30.49 / 40.77 / 43.09 / 43.09 | 25.64 / 171.16 |
 | GPUI ② | 32.28 / 42.18 / 53.32 / 54.08 | 34.10 / 210.10 |
 | GTK ② | 17.89 / 24.28 / 25.73 / 32.8 | 42.33 / 338.35 |
 
-Bash 的两轮 p95 在此环境均为 GTK 更低。进入 Reader 的时间包括 Python 解释器启动、插件加载、文档生成和首屏绘制。GTK 两轮相差数倍，无法据此给两者的视图切换速度排序。后续宜记录各阶段分段耗时。不能为提速在未启用插件时先启动它。
+GTK had lower Bash p95 latency in both rounds in this environment. Entering Reader includes starting Python, loading the plugin, generating the document, and drawing the first screen. GTK timings varied severalfold across the two rounds, so the results cannot rank the clients on view switching. Future tests should time each stage separately. Plugins should start only when enabled, even if preloading would improve these timings.
 
-### 重绘
+### Redraws
 
-20 Hz 写入 80 帧，120 Hz 写入 480 帧。可见数为采样下界。最后一帧另行检查，全部通过。首次年龄仅包含见过的各帧，停留年龄还会反映一帧长时间未被替换的情况。CPU 和 PSS 两列只包含 GUI 进程。
+The program wrote 80 frames at 20 Hz and 480 at 120 Hz. Visible frame counts are lower bounds from sampling. All final frames passed a separate check. Age at first observation counts only the first sample of each observed frame. Age across all samples also captures frames that remain on screen for a long time. The CPU and PSS columns cover only the GUI process.
 
-| 顺序 | 视图 | Hz | 可见数 | 首次 p50 / p95 ms | 停留 p95 ms | 最大采样间隔 ms | 单核 % | PSS MiB |
+| Run | View | Hz | Visible frames | Age at first observation p50 / p95 (ms) | Age across samples p95 (ms) | Max sample gap (ms) | CPU (% of one core) | PSS (MiB) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | GTK ① | grid | 20 | 80 | 9.91 / 27.95 | 56.74 | 22.39 | 9 | 29.6 |
 | GTK ① | grid | 120 | 203 | 25.8 / 64.83 | 75.06 | 31.37 | 33 | 33.6 |
@@ -55,106 +57,128 @@ Bash 的两轮 p95 在此环境均为 GTK 更低。进入 Reader 的时间包括
 | GTK ② | reader | 20 | 79 | 45.11 / 114.19 | 127.17 | 24.09 | 47 | 34.0 |
 | GTK ② | reader | 120 | 131 | 42.56 / 72.33 | 94.28 | 18.32 | 66.5 | 34.0 |
 
-可见重绘时，四轮中 gladtermd 单核占用范围 0.75–7.75%，PTY 负载程序 0.25–4.25%。只有 Reader 启动插件，插件占 1–4% 单核，PSS 约 6.7–7.2 MiB。空闲时 GTK 窗口单核占用 0–0.25%，GPUI 0.5–1%，后台和插件都没跨过一个计时单位。GPUI ② 的采样间隔最大达 112 ms，已经足以漏掉多次更新，不能将可见数直接解释成实际提交的帧率。
+Across the four runs with visible redraws, `gladtermd` used 0.75–7.75% of one core and the PTY workload used 0.25–4.25%. Only Reader launched the plugin, which used 1–4% of one core and about 6.7–7.2 MiB of PSS. At idle, the GTK window used 0–0.25% of one core and GPUI used 0.5–1%. Neither the daemon nor the plugin accumulated a full tick of CPU time. In GPUI ②, the longest sampling gap reached 112 ms, enough to miss several updates. Visible frame counts cannot tell us the actual frame submission rate.
 
-### 隐藏与恢复
+### Hiding and restoring the window
 
-此表中的 GTK 为修复窗口映射事件前的版本。每段均为 120 Hz 的 Reader，恢复时间测至第 480 帧在 X11 中重新可读。
+The GTK figures in this table predate the window mapping fix. Each phase ran Reader at 120 Hz. Restore time ends when X11 can read back frame 480 again. CPU figures are percentages of one logical core.
 
-| 顺序 | 动作 | GUI 单核 % | 插件单核 % | gladtermd 单核 % | 恢复 ms |
+| Run | Action | GUI CPU (%) | Plugin CPU (%) | gladtermd CPU (%) | Restore time (ms) |
 | --- | --- | ---: | ---: | ---: | ---: |
-| GTK ① | 遮挡 | 59.75 | 2.75 | 5 | 8.89 |
-| GTK ① | 取消映射 | 43.5 | 3.5 | 5.75 | 17.89 |
-| GPUI ① | 遮挡 | 139.25 | 3.75 | 6.75 | 38.42 |
-| GPUI ① | 取消映射 | 0 | 0 | 2.25 | 96.44 |
-| GPUI ② | 遮挡 | 137.5 | 4 | 7.25 | 27.87 |
-| GPUI ② | 取消映射 | 0 | 0 | 2.25 | 105.48 |
-| GTK ② | 遮挡 | 75 | 3.5 | 6.5 | 34.32 |
-| GTK ② | 取消映射 | 56 | 4 | 7.25 | 40.56 |
+| GTK ① | Covered | 59.75 | 2.75 | 5 | 8.89 |
+| GTK ① | Unmapped | 43.5 | 3.5 | 5.75 | 17.89 |
+| GPUI ① | Covered | 139.25 | 3.75 | 6.75 | 38.42 |
+| GPUI ① | Unmapped | 0 | 0 | 2.25 | 96.44 |
+| GPUI ② | Covered | 137.5 | 4 | 7.25 | 27.87 |
+| GPUI ② | Unmapped | 0 | 0 | 2.25 | 105.48 |
+| GTK ② | Covered | 75 | 3.5 | 6.5 | 34.32 |
+| GTK ② | Unmapped | 56 | 4 | 7.25 | 40.56 |
 
-**反例与修正**　GTK 的 `map` 和 `unmap` 是控件信号。外部进程调用 XUnmapWindow 和 XMapWindow 时，记录到窗口仅收到 `unmap-event` 和 `map-event`。改接这两个事件后，在当前 GTK 客户端上单独运行上述两段隐藏负载。取消映射后 GUI 和插件都没有跨过一个计时单位，gladtermd 为 1.75%，恢复 69.17 ms。完全遮挡时 GUI 为 22.25%、插件为 1%，恢复 11.45 ms。另一次临时副本实验在关闭时遇到 gvfs 挂载点延迟释放，驱动现设置 `GIO_USE_VFS=local`，修正后实测用的是这个环境。
+**GTK event fix**
 
-**为什么仍需显式管理可见性**　对独立窗口再用 `xwininfo -id ID -events`、`xwininfo -root -tree`、`xev -id ID -event visibility -event structure` 核对。两端都订阅了 VisibilityChange，另一窗口也确实完全盖住它们。两者都收到取消映射、映射和重现通知。但在仅遮挡与移除遮挡的步骤中，GTK 收到 FullyObscured 和 Unobscured，GPUI 没有收到这两个事件。GPUI 源码中存在检查充分遮挡的分支，仍可能根本没有事件可供它检查。这里尚未定位这个差异的根因，也没有测 Wayland 上的遮挡。建议由宿主主动暂停隐藏标签页的帧订阅，保留后台 PTY 解析。只依据失焦会错误冻结旁边可见的窗口。
+GTK's `map` and `unmap` are widget signals. When an external process called `XUnmapWindow` and `XMapWindow`, the window received only `unmap-event` and `map-event`. After connecting to those events, we reran the two hidden workloads separately on the current GTK client. While unmapped, the GUI and plugin each used less than one tick of CPU time. `gladtermd` used 1.75% of a core and restore time was 69.17 ms. When fully covered, the GUI used 22.25%, the plugin used 1%, and restore time was 11.45 ms. A separate experiment in a temporary copy encountered a delay releasing a gvfs mount on shutdown. The driver now sets `GIO_USE_VFS=local`. The post-fix measurements used that setting.
 
-### 判断范围
+**Why the host still needs to track visibility**
 
-在软件渲染环境中应保留 GTK 选项。GPUI 的 CPU 和内存成本在本组实验中都更高，尤其不能按每个后台 shell 建一个图形窗口来估算合理架构。真实硬件路径另见[显示实验](../research/display/README.md)。本组数据不涉及独立显存或显示器刷新。另一次限两核排查遮挡信号时，逐位校准没有等到稳定的字形，脚本按预期拒绝该轮。慢机器若遇到校准错误，应隔离并发负载再试，不可把失败轮记为零延迟或零帧。
+We checked standalone windows with `xwininfo -id ID -events`, `xwininfo -root -tree`, and `xev -id ID -event visibility -event structure`. Both clients subscribed to `VisibilityChange`, and the other window fully covered each of them. Both received unmap, map, and expose notifications. When we simply covered and uncovered each window, only GTK received `FullyObscured` and `Unobscured`. GPUI has code to check for full occlusion, but it may never get the event. The cause remains unclear, and we have yet to test occlusion on Wayland.
 
-## 日常操作与重复重绘
+The host should pause frame subscriptions for hidden tabs while keeping PTY parsing active in the daemon. Pausing on focus loss alone would also freeze a visible window beside the focused one.
 
-[按键驱动](keystroke.py)在临时 HOME、私有 Xvfb 和软件渲染环境中运行。构建正式版本后执行。比较旧版时可以先把旧客户端复制到仓库内的 target/daily/original，再把这个相对路径当作下一个参数传入。同一个 gladtermd 负责两版的 PTY，WezTerm 使用自己的后台。测试窗口均为 100×40，实际像素和渲染器不同。
+### Limits of the comparison
+
+Keep GTK available for software rendering. GPUI used more CPU and memory in these tests. In particular, a design with a separate graphical window for every background shell would be costly. See the [display benchmarks](../research/display/README.md) for hardware rendering. These tests cover neither dedicated video memory nor monitor refresh.
+
+During a separate two-core investigation of occlusion signals, the glyphs failed to stabilize during bit-by-bit calibration. The script rejected that run as intended. If calibration fails on a slow machine, isolate competing workloads and try again. Never record a failed run as zero latency or zero frames.
+
+## Everyday typing and repeated redraws
+
+The [keystroke driver](keystroke.py) runs with a temporary `HOME`, private Xvfb display, and software rendering. Run it after building the release binaries. To compare an older build, copy the old client to `target/daily/original` in the repository and pass that relative path as the next argument. Both GladTerm builds use the same `gladtermd` for their PTYs. WezTerm uses its own backend. All test windows have 100×40 cells, though their pixel dimensions and renderers differ.
 
 ```bash
 taskset -c 0,2,4,6 native-ui/tests/run.sh bench/keystroke.py gpui wezterm
 ```
 
-每个场景用 XTest 交替注入 x 和 BackSpace 共 100 次，命中窗口左上角回显区域的预期像素再发下一键。输出顺序是 p50、p95、p99、最大值，单位毫秒。第一种场景运行 Bash。第二种在原始模式下回显同样的键，每秒尝试重写 120 次下方 29 行，每行 70 个字符。第三种仅对 GladTerm 保持相同输出，等 1 秒预热后统计 4 秒内的 GUI CPU 时间，一颗逻辑核为 100%。
+In each typing scenario, XTest injects 100 keystrokes, alternating `x` and `BackSpace`. The driver waits for the echo region at the upper left of the window to match the expected pixels before sending the next key. It reports p50, p95, p99, and maximum latency in milliseconds.
 
-| 同机依次运行 | Bash p95（ms） | 变化画面 p95（ms） | 相同画面 GUI CPU |
+The first scenario runs Bash. The second echoes the same keys in raw mode while attempting to rewrite the 29 rows below the prompt 120 times per second, with 70 characters per row. The third, for GladTerm only, repeats identical output. After a 1-second warmup, it measures GUI CPU usage over 4 seconds, with 100% representing one logical core.
+
+| Sequential runs on one machine | Bash p95 (ms) | Changing screen p95 (ms) | GUI CPU on identical frames |
 |---|---:|---:|---:|
-| 原版 | 35.96 | 116.42 | 76.24% |
-| 跳过相同画面 | 44.98 | 154.52 | 1.50% |
-| 跳过相同画面，反序 | 49.09 | 112.10 | 1.50% |
-| 原版，反序 | 31.77 | 129.20 | 57.49% |
+| Original | 35.96 | 116.42 | 76.24% |
+| Skip identical frames | 44.98 | 154.52 | 1.50% |
+| Skip identical frames, reverse order | 49.09 | 112.10 | 1.50% |
+| Original, reverse order | 31.77 | 129.20 | 57.49% |
 
-反序两次均观察到 480 个后台修订。仅在原始网格比较游标、行列、滚动、模式、折行、退出和可见行。相同画面仍更新粘贴检查使用的序号。Reader 和粘贴复核照常处理。重复画面的客户端 CPU 显著下降。Bash 在这两轮较慢，变化画面没有一致方向。曾试过发键时提前唤醒轮询线程，首组原版和试验版的变化画面 p95 分别为 49.22 和 50.42 ms，没有保留这项修改。
+Both reverse-order runs observed 480 daemon revisions. Only the raw grid checks for identical frames, comparing cursor state, dimensions, scroll position, modes, wrapping, exit status, and visible rows. An identical frame still updates the sequence number used by paste checks. Reader and paste review continue to work as usual.
 
-这台机器的频率和软件绘制耗时波动很大。初次测量的旧版 Bash p95 为 22.8 ms，WezTerm 20240203 软件渲染为 40.37 ms。未固定 CPU 频率，没有用以上数字给产品排名，也不能推断实体显示器延迟。下一次需要在目标 GPU 上将发键、PTY 回显、收到帧、实际呈现分别计时。
+Skipping identical frames sharply reduced client CPU use. Bash was slower in both rounds, while results for changing screens were mixed. We also tried waking the polling thread early on each keystroke. In the first comparison, p95 on a changing screen was 49.22 ms for the original build and 50.42 ms for the experimental build. We dropped that change.
 
-另绑 CPU 16–19，依次运行改后、原版、WezTerm，Bash p95 为 42.68、72.43、118.73 ms，变化画面为 187.23、149.06、253.78 ms。前两者重复绘制均为 480 个修订，GUI 分别占 2.75%、141.73%。更换调度条件后，Bash 的快慢次序反转。
+CPU frequency and software rendering time varied widely on this machine. In the initial measurement, Bash p95 was 22.8 ms on the old build and 40.37 ms on WezTerm 20240203 with software rendering. With CPU frequencies unlocked, these figures cannot rank products or predict latency on a physical display. The next test should use the target GPU and time key injection, PTY echo, frame receipt, and presentation separately.
 
-## 单窗口的多标签开销
+Another test pinned the revised build, the original build, and WezTerm to CPUs 16–19 and ran them in that order. Bash p95 was 42.68, 72.43, and 118.73 ms, respectively. On a changing screen, p95 was 187.23, 149.06, and 253.78 ms. With repeated identical frames, both GladTerm builds saw 480 revisions. GUI CPU use was 2.75% and 141.73%, respectively. The change in scheduling conditions reversed the Bash results for the two builds.
 
-从仓库根执行，需要带 Ghostty 的服务和[原生客户端的测试依赖](../native-ui/README.md#检查)。[驱动](tabs.py)支持 `--ui` 和 `--daemon` 指定对照版二进制。正常应用不需要加载这份脚本。
+## The cost of multiple tabs in one window
+
+Run from the repository root with a Ghostty-enabled daemon and the [native client test dependencies](../native-ui/README.md#checks). The [driver](tabs.py) accepts `--ui` and `--daemon` to select binaries for comparison. The application does not load this script during normal use.
 
 ```sh
 GLADTERM_ENGINE=ghostty taskset -c 0,2,4,6 native-ui/tests/run.sh bench/tabs.py
 GLADTERM_ENGINE=ghostty taskset -c 0,2,4,6 native-ui/tests/run.sh bench/tabs.py --styles --tabs 50
 ```
 
-在 i7-12700H、Xvfb、Mesa 软件绘制上由快捷键创建 1 → 50 → 100 个交互 Bash。每个 PTY 为 100×40。等提示符出现，稳定后测两秒空闲，再在前台做按键到像素对照。接着在前 12 个 Bash 里执行 `exec ./paint`，都以 30 Hz 重画 39 行带中文的进度信息，在第 13 个 Bash 测回显。检查所有绘制进程的最后一行，随后分离 99 个标签，再让剩余的 Bash 算出 77。分离保留后台记录，12 个绘制进程已退出。
+On an i7-12700H with Xvfb and Mesa software rendering, the driver uses keyboard shortcuts to go from 1 to 50 to 100 interactive Bash sessions. Each PTY is 100×40. The driver waits for the prompt and lets the system settle, measures 2 seconds at idle, and checks foreground keystrokes against the resulting pixels.
 
-| 首轮，单位 KiB | 1 | 50 | 100 | 分离后 1 |
+It then runs `exec ./paint` in the first 12 Bash shells. Each redraws 39 lines of progress information with Chinese text at 30 Hz while the driver measures echo in the 13th shell. The driver checks the last line from every writer, detaches 99 tabs, and verifies that the remaining shell calculates 77. Detaching preserves the daemon's session records. All 12 writers have exited by then.
+
+| First run (PSS in KiB) | 1 | 50 | 100 | 1 after detaching |
 |---|---:|---:|---:|---:|
-| GUI 线程，原版 → 共享执行器 | 32 → 30 | 130 → 30 | 230 → 30 | 32 → 30 |
-| GUI FD，前后相同 | 32 | 130 | 230 | 32 |
-| GUI PSS，原版 → 新版 | 142,330 → 142,676 | 149,392 → 148,415 | 153,102 → 151,020 | 156,547 → 156,134 |
-| 后台 PSS，原版 → 新版 | 3,335 → 3,730 | 19,333 → 19,171 | 35,620 → 34,598 | 36,456 → 35,591 |
-| 新版 PTY 内程序合计 PSS | 797 | 32,107 | 62,618 | 55,337 |
+| GUI threads, original → shared executor | 32 → 30 | 130 → 30 | 230 → 30 | 32 → 30 |
+| GUI FDs, unchanged | 32 | 130 | 230 | 32 |
+| GUI PSS, original → revised | 142,330 → 142,676 | 149,392 → 148,415 | 153,102 → 151,020 | 156,547 → 156,134 |
+| Daemon PSS, original → revised | 3,335 → 3,730 | 19,333 → 19,171 | 35,620 → 34,598 | 36,456 → 35,591 |
+| Combined PTY application PSS, revised | 797 | 32,107 | 62,618 | 55,337 |
 
-100 个空闲标签时，新版 GUI 和后台的 CPU 分别为单核的 0.77% 和 0.22%。后台 1 个线程、411 个 FD，包含测试观察者。重复对照时基础线程数浮动 1，旧版每增加一个标签仍增加两个线程，新版没有随标签数增加。文件描述符仍线性增加。按需断开画面连接还需处理重连时后台更换、会话编号重用的问题。
+With 100 idle tabs, the revised GUI and daemon used 0.77% and 0.22% of one core, respectively. The daemon had 1 thread and 411 FDs, including the test observer. In repeat comparisons, the baseline thread count varied by one. The original build still added two threads per tab, while the revised build's thread count stayed flat. File descriptor counts still grew linearly. Closing screen connections on demand would require handling daemon replacement and reused session IDs on reconnect.
 
-**密集样式**　第二条命令让每个 Bash 初始化时画出 39×96 个红绿交替的样式段。最后一个标签打开后等 3.25 秒，覆盖在途长轮询和后台增量基线的回收期限，再测空闲并切回首个 Bash 做计算。50 个标签时 GUI PSS 从 181,521 降到 165,873 KiB，后台从 76,676 降到 43,777 KiB，Bash 合计 40,320 和 40,303 KiB。GUI 把短文本保存在样式段内并按实际长度共享行，后台保留 RGB 字节，仅在发送时格式化颜色，闲置后释放上一份增量基线。组合变化共减少约 47.4 MiB，不能据此给每种优化单独分配收益。普通提示符的降幅小得多。
+**Dense styling**
 
-**键入**　各列为 100 个键从 XTest 到预期像素的 p95 毫秒，沿用上文的校准方法。这里取提示符所在的 170×80 区域。最后两列是输入期间的进程 CPU，100% 为一个逻辑核。
+The second command makes each Bash shell draw 39×96 runs of alternating red and green at startup. After opening the last tab, the driver waits 3.25 seconds for outstanding long polls and the daemon's delta baseline to expire. It then measures idle usage and switches back to the first shell for a calculation.
 
-| 版本 | 1 标签 | 100 标签 | 100 标签含 12 路重绘 | 重绘时 GUI | 重绘时后台 |
+With 50 tabs, GUI PSS fell from 181,521 to 165,873 KiB and daemon PSS from 76,676 to 43,777 KiB. Combined Bash PSS was 40,320 and 40,303 KiB. The GUI stores short text inline in each style run and shares rows sized to their actual length. The daemon retains RGB bytes, formats colors only when sending them, and releases the previous delta baseline after idle time. Together these changes saved about 47.4 MiB. This test cannot attribute savings to individual changes. Plain prompts showed much smaller savings.
+
+**Typing**
+
+The first three measurements report p95 latency in milliseconds for 100 keystrokes, from XTest injection to the expected pixels. Calibration follows the method above using the 170×80 area around the prompt. The last two columns show process CPU use during typing, where 100% is one logical core.
+
+| Build | 1 tab | 100 tabs | 100 tabs, 12 writers | GUI CPU during redraws | Daemon CPU during redraws |
 |---|---:|---:|---:|---:|---:|
-| 原版 ① | 36.83 | 59.49 | 27.88 | 37.27% | 5.19% |
-| 新版 ① | 59.03 | 55.67 | 51.21 | 58.89% | 9.21% |
-| 原版 ② | 46.38 | 50.63 | 70.74 | 51.45% | 9.59% |
-| 新版 ② | 46.52 | 59.82 | 58.49 | 50.19% | 7.94% |
+| Original ① | 36.83 | 59.49 | 27.88 | 37.27% | 5.19% |
+| Revised ① | 59.03 | 55.67 | 51.21 | 58.89% | 9.21% |
+| Original ② | 46.38 | 50.63 | 70.74 | 51.45% | 9.59% |
+| Revised ② | 46.52 | 59.82 | 58.49 | 50.19% | 7.94% |
 
-没有锁定频率。第二组有其他核心上的测试，影响共享页分摊和功耗。上述两组不支持稳定提速或稳定回退的判断。另试过缓存整个标签栏，100 个标签时 p95 为 22.60 ms，未缓存为 22.29 ms，未保留这层缓存。显卡测量见[单窗口的百个标签](../research/display/README.md#单窗口的百个标签)。
+CPU frequencies were unlocked. During the second round, tests on other cores affected shared page accounting and power consumption. The two rounds show no consistent speedup or regression. We also tried caching the entire tab bar. With 100 tabs, p95 was 22.60 ms with caching and 22.29 ms without it. We dropped that cache. For GPU measurements, see [100 tabs in one window](../research/display/README.md#100-tabs-in-one-window).
 
-### 默认 Alacritty 后台与 GPUI 的百标签试用
+### 100 tabs with GPUI and the default Alacritty daemon
 
 ```sh
 taskset -c 0,2,4,6,8,10 native-ui/tests/run.sh bench/tabs.py --tabs 100
 taskset -c 0,2,4,6,8,10 native-ui/tests/run.sh bench/tabs.py --tabs 100 --styles
 ```
 
-2026-12-14，Linux i7-12700H，私有 Xvfb 和软件 Vulkan。用本轮后台按需分配读取缓冲的版本。表中是 PSS，单位 KiB。着色组的每个标签有至少 3,744 个交替着色的片段，和普通组分别启动窗口。两组均通过实际快捷键切换和输入，验证 Bash 算出 77。
+This test ran on 2026-12-14 on an i7-12700H under Linux with a private Xvfb display and software Vulkan. The daemon build allocated read buffers on demand. The table reports PSS in KiB and FD counts. The plain and styled runs used separate windows. Each styled tab had at least 3,744 runs of alternating colors. In both runs the driver used real keyboard shortcuts to switch tabs, typed a calculation, and verified that Bash returned 77.
 
-| 会话和负载 | 窗口 | 后台 | PTY 内程序合计 | 窗口 FD | 后台 FD |
+| Sessions and workload | Window PSS | Daemon PSS | Combined PTY application PSS | Window FDs | Daemon FDs |
 |---|---:|---:|---:|---:|---:|
-| 普通 1 | 129,718 | 1,967 | 623 | 32 | 15 |
-| 普通 50 | 134,724 | 13,047 | 30,938 | 130 | 211 |
-| 普通 100 | 137,548 | 24,086 | 61,555 | 230 | 411 |
-| 从 100 分离 99 个 | 142,684 | 24,085 | 53,995 | 32 | 189 |
-| 密集着色 50 | 152,173 | 19,832 | 39,139 | 130 | 211 |
-| 密集着色 100 | 165,454 | 31,530 | 77,696 | 230 | 411 |
+| 1 plain | 129,718 | 1,967 | 623 | 32 | 15 |
+| 50 plain | 134,724 | 13,047 | 30,938 | 130 | 211 |
+| 100 plain | 137,548 | 24,086 | 61,555 | 230 | 411 |
+| 100 tabs, 99 detached | 142,684 | 24,085 | 53,995 | 32 | 189 |
+| 50 densely styled | 152,173 | 19,832 | 39,139 | 130 | 211 |
+| 100 densely styled | 165,454 | 31,530 | 77,696 | 230 | 411 |
 
-两个窗口各自始终 32 个线程，后台始终单线程。分离时保留后台会话，12 个绘制程序已退出，窗口的 FD 回到 32。短时间内 PSS 没有一起回落。100 个普通标签静置两秒时，窗口和后台分别占单核的 1.28% 和 0.21%。单标签首次采样受冷启动影响，窗口占 24.69%，不能用于估算稳态增量。
+Each window kept 32 threads throughout, and the daemon stayed single-threaded. Detaching tabs preserved the daemon sessions. The 12 writers had exited, and the window's FD count returned to 32. PSS did not fall as quickly. Over two idle seconds with 100 plain tabs, the window and daemon used 1.28% and 0.21% of one core, respectively. Cold startup affected the first single-tab sample. The window's 24.69% CPU usage in that sample cannot serve as a baseline for estimating steady-state increases.
 
-每组 100 次前台按键。单标签、100 标签、100 标签且 12 路隐藏绘制时，按键到首次采到预期像素的 p50 / p95 依次为 52.89 / 83.55、63.39 / 107.20、53.37 / 68.05 毫秒。最后一组 7.62 秒内每个后台程序均生成 229 帧。首尾查看 CPU 频率约为 400 MHz，未锁频，另有后台实验和其他负载。隐藏绘制下的时间更短不能解释成绘制改善了响应。实际显示器、输入法和硬件图形路径需要分别测量。
+Each typing run injected 100 foreground keystrokes. From key injection to the first sample matching the expected pixels, p50 / p95 latency was 52.89 / 83.55 ms with one tab, 63.39 / 107.20 ms with 100 tabs, and 53.37 / 68.05 ms with 100 tabs and 12 hidden writers. In the last run, each background program produced 229 frames in 7.62 seconds.
+
+CPU frequency was about 400 MHz at the start and end. Frequencies were unlocked, and other daemon experiments and workloads were running. The shorter times with hidden redraws do not establish that redraws improved responsiveness. Physical displays, input methods, and hardware rendering each need separate measurements.

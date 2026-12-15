@@ -1,7 +1,10 @@
 //! Read-only local previews. The caller runs these operations off the UI thread.
 mod git;
 
-use crate::worker::rich::{Ink, Line, syntax::Syntax};
+use crate::{
+    i18n::{msg, tr},
+    worker::rich::{Ink, Line, syntax::Syntax},
+};
 use gladterm_plugin::Block;
 use std::{
     fmt::Write,
@@ -54,7 +57,7 @@ impl Row {
 }
 
 pub fn load_dir(path: &Path) -> Result<Vec<Entry>, String> {
-    let error = |e: io::Error| format!("Cannot list {}. {e}", path.display());
+    let error = |e: io::Error| msg("Cannot list {}. {}", &[&path.display(), &e]);
     let mut entries = Vec::new();
     for entry in fs::read_dir(path).map_err(error)? {
         let entry = entry.map_err(error)?;
@@ -86,14 +89,14 @@ pub fn load_view(root: &Path, file: Option<&Path>, kind: View) -> Result<Documen
                     !p.as_os_str().is_empty()
                         && p.components().all(|c| matches!(c, Component::Normal(_)))
                 })
-                .ok_or("Choose a file inside this folder.")
+                .ok_or_else(|| tr("Choose a file inside this folder."))
         })
         .transpose()?;
     match kind {
         View::Code | View::Hex => {
-            let path = file.ok_or("Choose a file to preview.")?;
+            let path = file.ok_or_else(|| tr("Choose a file to preview."))?;
             preview(path, kind == View::Hex)
-                .map_err(|e| format!("Cannot preview {}. {e}", path.display()))
+                .map_err(|e| msg("Cannot preview {}. {}", &[&path.display(), &e]))
         }
         View::History => git::history(root, relative),
         View::Diff(id) => git::diff(root, relative, id.as_deref()),
@@ -104,7 +107,7 @@ fn preview(path: &Path, hex: bool) -> io::Result<Document> {
     // Recheck the opened file. It may have changed since the tree was expanded.
     let f = crate::platform::files::open_no_follow(path)?;
     if !f.metadata()?.is_file() {
-        return Err(io::Error::other("Choose a regular file."));
+        return Err(io::Error::other(tr("Choose a regular file.")));
     }
     let limit = if hex { HEX_WIDTH * ROWS } else { BYTES };
     let mut bytes = Vec::new();

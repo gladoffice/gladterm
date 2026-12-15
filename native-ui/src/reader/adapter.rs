@@ -3,6 +3,7 @@ use super::{Client, chat::action};
 use crate::{
     Mode, Projection,
     chat::Blocker,
+    i18n::tr,
     worker::{acp, profile::Detector},
 };
 use gpui::{Context, Div, FontWeight, div, prelude::*, px, rgb};
@@ -24,7 +25,7 @@ impl Client {
         let source = if h.is_acp() {
             "ACP v1  ·  stdio JSON-RPC".into()
         } else if name == "claude" {
-            "Claude Code hooks".into()
+            tr("Claude Code hooks").into()
         } else if name == "codex" {
             "Codex app-server".into()
         } else {
@@ -49,24 +50,24 @@ impl Client {
         };
         let mut rows = vec![
             ("Events", source),
-            ("Input", delivery.into()),
+            ("Input", tr(delivery).into()),
             (
                 "Foreground",
                 target
                     .as_ref()
                     .map(|t| t.program.clone())
-                    .unwrap_or_else(|| "No active input target".into()),
+                    .unwrap_or_else(|| tr("No active input target").into()),
             ),
             (
                 "Chat hooks",
-                if filter.is_some() { "Enabled" } else { "None" }.into(),
+                tr(if filter.is_some() { "Enabled" } else { "None" }).into(),
             ),
-            ("Sending", diagnostic.into()),
+            ("Sending", tr(diagnostic).into()),
         ];
         if c.state.idle && review.is_none() && !h.draft_only() {
             rows.push((
                 "Event log",
-                "Waiting for a complete, writable update. Press F5 to reload.".into(),
+                tr("Waiting for a complete, writable update. Press F5 to reload.").into(),
             ));
         }
         rows
@@ -91,7 +92,7 @@ impl Client {
                     .child(
                         div()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child("Chat adapter"),
+                            .child(tr("Chat adapter")),
                     )
                     .child(
                         action("Copy details").on_click(cx.listener(|client, _, _, cx| {
@@ -99,7 +100,7 @@ impl Client {
                             let text = client
                                 .adapter_info(blocker.as_ref())
                                 .into_iter()
-                                .map(|(key, value)| format!("{key}   {value}"))
+                                .map(|(key, value)| format!("{}   {value}", tr(key)))
                                 .collect::<Vec<_>>()
                                 .join("\n");
                             cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
@@ -119,7 +120,7 @@ impl Client {
                             .w(px(108.))
                             .flex_none()
                             .text_color(rgb(0x8fa8c6))
-                            .child(key),
+                            .child(tr(key)),
                     )
                     .child(
                         div()
@@ -186,7 +187,7 @@ impl Client {
                     .mb_1()
                     .text_color(rgb(0xffc690))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child("Tool permission requested"),
+                    .child(tr("Tool permission requested")),
             )
             .child(details)
             .child(
@@ -203,7 +204,7 @@ impl Client {
                             .flex_1()
                             .text_size(px(12.))
                             .text_color(rgb(0xc2b1a3))
-                            .child("Scroll to review the full request"),
+                            .child(tr("Scroll to review the full request")),
                     )
                     .child(control("Reject", false))
                     .when(p.can_allow, |row| row.child(control("Allow once", true))),

@@ -86,16 +86,16 @@ def exercise():
     adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
     adb("shell", "wm", "dismiss-keyguard")
     adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
-    find("连接第一台主机")
+    find("Connect to your first host")
     capture("welcome")
-    click("设备公钥")
+    click("Device public key")
     assert "--control" not in find("restrict,command=")["text"]
-    click("可控制")
+    click("Allow control")
     authorization = find("--control")["text"]
     assert authorization.startswith(
         'restrict,command="~/.local/bin/gladterm mobile --control" ssh-ed25519 '
     )
-    click("返回")
+    click("Back")
     with (
         daemon() as (path, client),
         ssh_host(path, authorization) as (port, fingerprint, children),
@@ -104,29 +104,30 @@ def exercise():
         def controlled():
             return client.call("list")["sessions"][0]["controlled"]
 
-        click("添加主机")
-        find("主机地址")
+        click("Add host")
+        find("Host address")
         fields = [n for n in screen() if n["class"] == "android.widget.EditText"]
         assert len(fields) == 3, fields
         fill(fields[0], "10.0.2.2")
         fill(fields[1], "gladterm")
         fill(fields[2], str(port), clear=True)
-        click("检查指纹")
+        click("Check fingerprint")
         find(fingerprint)
-        click("确认并连接")
-        find("允许接管")
+        click("Confirm and connect")
+        find("Control allowed")
+        assert find("1 session")["text"] == "1 session"
         capture("sessions")
         click("PTY 1")
-        find("只读")
+        find("Read only")
         assert not controlled()
-        click("接管")
+        click("Take control")
         wait(controlled)
-        find("控制中")
+        find("In control")
         editor = next(n for n in screen() if n["class"] == "android.widget.EditText")
         fill(editor, "echo%sgladterm42")
-        find("先发送或清空草稿")
+        find("Send or clear your draft")
         capture("draft")
-        click("发送")
+        click("Send")
         find("echo gladterm42")
 
         def text():
@@ -138,26 +139,26 @@ def exercise():
         wait(lambda: "\ngladterm42\n" in text())
         find("\ngladterm42\n")
         capture("terminal")
-        click("释放")
+        click("Release")
         wait(lambda: not controlled())
-        click("接管")
+        click("Take control")
         wait(controlled)
         children[-1].terminate()
         wait(lambda: not controlled())
-        click("重新连接")
+        click("Reconnect")
         click("PTY 1")
-        find("只读")
+        find("Read only")
         assert not controlled() and text().count("echo gladterm42") == 1
-        click("接管")
+        click("Take control")
         wait(controlled)
         adb("shell", "input", "keyevent", "HOME")
         wait(lambda: not controlled())
     adb("shell", "am", "force-stop", APP)
     adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
     find("gladterm@10.0.2.2")
-    click("移除")
-    click("确认移除")
-    find("连接第一台主机")
+    click("Remove")
+    click("Confirm removal")
+    find("Connect to your first host")
     print(
         "Android pairing, output, explicit Enter, handoff, reconnect, background release and host removal OK"
     )

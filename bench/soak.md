@@ -1,10 +1,10 @@
-# 长时间运行时，扩容和故障能否回收
+# Resource cleanup after load spikes and failures in a long-running daemon
 
-[soak.py](soak.py) 在 Linux 上单独启动一个 gladtermd，默认使用 Alacritty，持续保留同一批 50 个 100×24 PTY。每轮加到 100 个，结束时退回原 50 个。关键比较是每次退回 50 个时的后台 PSS、文件描述符和子进程。短测能检验用例和回收流程，判断内存是否持续增长要看更长的序列。
+[soak.py](soak.py) starts a private gladtermd on Linux using Alacritty by default. It keeps the same 50 PTYs open at 100×24, grows to 100 PTYs each cycle, then returns to the original 50. Compare daemon PSS, file descriptors and child processes each time the count drops back to 50. A short run exercises the test cases and cleanup. Detecting sustained memory growth takes a longer series.
 
-## 运行和停止
+## Starting and stopping a run
 
-在仓库根构建默认版本，然后按需运行两轮短测或 8 小时实验。要测 Ghostty，按 [VT 构建说明](../docs/vt.md) 准备双引擎 release 并在驱动命令后加 `--engine ghostty`。
+Build the default release from the repository root, then choose the two-cycle smoke test or the 8-hour run. For Ghostty, follow the [VT build instructions](../docs/vt.md) to build a release with both engines and append `--engine ghostty` to the driver command.
 
 ```sh
 cargo build --locked --release
@@ -12,108 +12,108 @@ cargo build --locked --release
 /usr/bin/python3 -B bench/soak.py
 ```
 
-另一终端可随时查看进程号和最近两次采样。结果按引擎和实验名分开。使用 `--log candidate` 可以在同一引擎下测试新版并保留原来的 long 记录。
+From another terminal, check the process IDs and the two most recent samples at any time. Logs are separate for each engine and run name. Use `--log candidate` to test a new build with the same engine while preserving the original `long` log.
 
 ```sh
 head -n 1 target/soak/alacritty-long.jsonl
 tail -n 2 target/soak/alacritty-long.jsonl
 ```
 
-提前结束用 `kill -TERM` 加上本次首行的 `driver` 进程号。驱动完成当前一轮后回收常驻组，写下 `drained`，等待后台退出，最后写下 `stopped`。自然到期的最后一行为 `finished`。出现异常时驱动终止后台并写 `failed`，若驱动被强杀，Linux 父进程死亡信号会通知后台退出，此时没有正常结束记录。
+To stop early, run `kill -TERM` with the `driver` PID from the first line of this run's log. The driver finishes the current cycle, closes the persistent sessions, records `drained`, waits for the daemon to exit and writes `stopped`. A run that reaches its time limit ends with `finished`. On an exception, the driver terminates the daemon and writes `failed`. If the driver is forcibly killed, the Linux parent-death signal tells the daemon to exit. There is no normal shutdown record in that case.
 
-默认每 60 秒一轮，计时从 50 个 PTY 就绪开始。时长不超过 28,800 秒，间隔至少 10 秒。同名采样文件独占运行，下一次启动时清空。每轮只写两条数值摘要，另有起止记录。后台与驱动均降低调度优先级。后台使用临时目录、复制的二进制、私有 Unix socket 和单独指定的环境变量。Bash 不读取个人配置，不写历史文件。工作负载只涉及本机 PTY 和 socket，没有 GUI、网络和真实 AI 请求。
+The default cycle lasts 60 seconds. Timing starts when the first 50 PTYs are ready. The maximum duration is 28,800 seconds and the minimum interval is 10 seconds. Each run locks its log exclusively and clears it on startup. The log holds two numeric summaries per cycle plus startup and shutdown records. Both the daemon and the driver run at reduced scheduling priority. The daemon uses a temporary directory, a copy of the binary, a private Unix socket and an explicit set of environment variables. Bash skips personal configuration and leaves no history file. The workload uses only local PTYs and sockets, with no GUI, networking or live AI requests.
 
-## 每轮检查
+## Checks in each cycle
 
-- 常驻 47 个交互 Bash、一个单键输入 Bash、一个滚屏 Bash 和一个 Python 绘制程序。每轮重连控制端，确认原会话与 PID 的对应关系和空闲终端版本均未改变。
-- 启动额外 50 个交互 Bash，等到所有提示符可见后取 `peak`。绘制程序以 30 Hz 为目标连发 12 帧，核对末帧 23 行的中文、列宽和前景色。新连接带非零旧版本请求增量，必须与原连接的完整末帧一致。
-- 另一读者连发 160 次取屏请求后停读，等待后台的 5 秒写超时。核对连接关闭且完整响应数介于 1 和 159。期间前台发送六次单字节按键，Bash 关闭回显，按编号和字符核对屏幕上的输出。每轮余下时间约每 5 秒再按一次。版本须推进，允许多次更新合并。
-- 向滚屏会话写 1,040 行编号内容和结束标记。向上滚动 1,200 行应停在 1,000，最老一页的 24 行必须恰好为本轮第 19 至 42 行。默认引擎还要取一次搜索快照，核对首行、结束标记、版本及视口。返回底部后整页必须与滚动前一致。
-- 一个临时 Bash 以状态 7 退出，另一个向自己发送 SIGKILL。末帧退出状态须与会话列表一致。新建 Bash 并检查其格式化输出后，关闭临时组。检查所有已关 PID 从 /proc 消失，存活 PID 对应后台全部子进程，文件描述符数与该档初值相同。该档记录为 `steady`。故障对象为 PTY 内进程。后台持续运行以保留内存趋势。
+- The persistent group consists of 47 interactive Bash shells, one Bash shell for single keystrokes, one for scrolling and a Python redraw program. The controller reconnects each cycle and checks that session IDs still map to the same PIDs and idle terminals retain their revisions.
+- The driver starts another 50 interactive Bash shells and records `peak` once all prompts appear. The redraw program sends 12 frames at a target of 30 Hz. The driver checks the Chinese text, column widths and foreground colors in 23 rows of the final frame. A fresh connection requests a delta using a previous nonzero revision. The response must match the full final frame on the original connection.
+- Another reader sends 160 screen requests in a burst, then stops reading to trigger the daemon's 5-second write timeout. The driver checks that the connection closes after 1 to 159 complete replies. Meanwhile, it sends six single-byte keystrokes to the foreground shell. Bash disables terminal echo and prints each key's sequence number and character for the driver to check on screen. For the rest of the cycle the driver sends another key roughly every 5 seconds. The revision must advance, though updates may coalesce.
+- The scrolling session writes 1,040 numbered lines and an end marker. Scrolling up 1,200 lines must stop at offset 1,000. The oldest 24-row page must contain exactly lines 19 through 42 of the current cycle. With the default engine the driver also fetches a search snapshot and verifies its first line, end marker, revision and viewport. Returning to the bottom must restore the entire original page.
+- One temporary Bash shell exits with status 7 and another sends itself SIGKILL. The exit status in the final frame must match the session list. The driver starts a replacement shell, checks its formatted output and closes the temporary group. It verifies that every closed PID has disappeared from /proc, the remaining PIDs account for all daemon children and the file descriptor count matches the initial count for this number of sessions. It records this sample as `steady`. Only processes inside PTYs experience the simulated failures. The daemon keeps running so we can track its memory use.
 
-## 如何读数
+## Reading the results
 
-`daemon_pss_kib`、`daemon_rss_kib` 来自 /proc 的 smaps_rollup，`children_pss_kib` 另计 PTY 内各进程的 PSS。比较 `steady` 的早、中、晚窗口时，应留出按键和历史逐步填满以及分配器热身的时间。PSS 包含按比例分摊的共享页，其他进程的活动会改变分摊。关闭后有驻留页仍需结合后续轮次的复用情况判断。
+`daemon_pss_kib` and `daemon_rss_kib` come from `smaps_rollup` in /proc. `children_pss_kib` reports the combined PSS of processes inside the PTYs separately. When comparing early, middle and late `steady` samples, allow time for keystroke output and scrollback to accumulate and the allocator to warm up. PSS apportions shared pages across processes, so other processes can affect the measurements. Check whether later cycles reuse pages that remain resident after sessions close.
 
-`gladterm_tree_cpu_ms` 累加后台及其存活和已回收子进程的用户态与内核态时间，精度受每个进程 stat 文件的计时单位限制。`driver_cpu_ms` 是驱动的进程 CPU 时间。取窗口两端差值，除以同期墙钟毫秒数，可估算占用单核的比例。每条 `steady` 的 `rtt_ms` 依次为当轮六次按键到可见结果的中位数、p95、p99 和最大值。样本量小，后三个值相同，不能对各轮 p99 求平均来估算全程 p99。
+`gladterm_tree_cpu_ms` sums user and kernel time for the daemon and its live and reaped children. Clock ticks in each process's `stat` file limit precision. `driver_cpu_ms` measures the driver's process CPU time. Divide the change across a sampling window by elapsed wall time in milliseconds to estimate the fraction of one logical core used. Each `steady` record's `rtt_ms` gives the median, p95, p99 and maximum time from keystroke to visible result for the six timed keys in that cycle. With so few samples the last three values coincide. Averaging the p99s across cycles would give an unreliable estimate of p99 for the whole run.
 
-## 2026-12-14 默认 Alacritty 后台的两组 8 小时对照
+## Two 8-hour runs with the default Alacritty daemon on 2026-12-14
 
-巴黎时间 00:45:42 启动原安装版，01:11:12 启动最终安装版。两次都用 `taskset -c 12-15 /usr/bin/python3 -B bench/soak.py`，新版另加 `--log candidate`。驱动在开始时各自复制可执行文件。两组每分钟的扩容错开约 30 秒，运行时间大部分重叠。另一次中间版在第 10 轮后主动停止，561 个进程全部回收，未计入下表。
+The original installed build started at 00:45:42 Paris time and the final installed build at 01:11:12. Both runs used `taskset -c 12-15 /usr/bin/python3 -B bench/soak.py`, adding `--log candidate` for the new build. Each driver copied its executable at startup. The runs overlapped for most of their duration, with the load spikes about 30 seconds apart each minute. We stopped a separate intermediate build after cycle 10. It reaped all 561 processes and is excluded from the table.
 
-| 指标 | 原安装版 | 最终安装版 |
+| Metric | Original build | Final build |
 |---|---:|---:|
-| 至后台退出的总秒数 | 28,804.047 | 28,801.180 |
-| 50 → 100 → 50 轮数 | 480 | 480 |
-| PTY 主进程启动 / 回收 | 24,531 / 24,531 | 24,531 / 24,531 |
-| 前台按键回显核对 | 7,680 | 7,680 |
-| 停读客户端按期断开 | 480 | 480 |
-| 每轮 6 次计时中第 3 小值的全程中位数，ms | 2.34 | 2.34 |
-| 最慢一次计时，ms | 38.625 | 68.908 |
-| 本轮最慢一次超过 50 ms 的轮数 | 0 | 1 |
-| 后台和 PTY 内程序合计 CPU 秒 | 733.22 | 723.30 |
-| 驱动 CPU 秒 | 146.85 | 146.53 |
-| 全部关闭后立即取样的后台 PSS，KiB | 29,561 | 27,722 |
+| Elapsed seconds through daemon exit | 28,804.047 | 28,801.180 |
+| Cycles from 50 → 100 → 50 sessions | 480 | 480 |
+| PTY leaders started / reaped | 24,531 / 24,531 | 24,531 / 24,531 |
+| Foreground keystroke results verified | 7,680 | 7,680 |
+| Stalled readers disconnected on time | 480 | 480 |
+| Median of the third-fastest of 6 timings per cycle (ms) | 2.34 | 2.34 |
+| Slowest keystroke (ms) | 38.625 | 68.908 |
+| Cycles with a maximum above 50 ms | 0 | 1 |
+| CPU seconds for daemon and PTY processes | 733.22 | 723.30 |
+| Driver CPU seconds | 146.85 | 146.53 |
+| Daemon PSS immediately after closing all sessions (KiB) | 29,561 | 27,722 |
 
-两组后台各采样点均为单线程。FD 始终为 50 个会话时 111、100 个会话时 211。清空后都回到起始的 11，子进程 PSS 合计归零。每个停读客户端收到 49 份完整响应。所有中文末帧、历史搜索和进程退出检查均通过。新版进程树平均使用约一个逻辑核的 2.51%，其中包含 Shell 和绘制程序。
+Both daemons had one thread at every sample. File descriptor counts held at 111 for 50 sessions and 211 for 100. After all sessions closed, both returned to the starting count of 11 and total child PSS fell to zero. Each stalled reader received 49 complete replies. All checks of Chinese text in final frames, scrollback searches and process exits passed. The new build's process tree averaged about 2.51% of one logical core, including the shells and redraw program.
 
-下表为每小时 60 次后台 PSS 的中位数，单位 KiB。最后一小时新版在 50 个会话时比原版少 1,840 KiB。表中同一轮的 50 会话采样在扩容和滚动之后，仍会保留分配器空闲页，不能由两档相减推算新建一个会话的代价。
+Each cell gives the median of 60 daemon PSS samples per hour, in KiB. In the last hour the new build used 1,840 KiB less than the original at 50 sessions. Each cycle's 50-session sample follows the load spike and scrolling, so the allocator may still hold unused pages. Subtracting the two levels cannot tell us the cost of a new session.
 
-| 样本 | 第 1 小时 | 第 2 小时 | 第 3 小时 | 第 4 小时 | 第 5 小时 | 第 6 小时 | 第 7 小时 | 第 8 小时 |
+| Sample | Hour 1 | Hour 2 | Hour 3 | Hour 4 | Hour 5 | Hour 6 | Hour 7 | Hour 8 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| 原版 50 | 31,865 | 31,887 | 31,892 | 31,897 | 31,895 | 31,895 | 31,894 | 31,893 |
-| 新版 50 | 29,802 | 29,949 | 29,949 | 30,056 | 30,054 | 30,054 | 30,053 | 30,053 |
-| 原版 100 | 31,868 | 31,890 | 31,894.5 | 31,900 | 31,899 | 31,898 | 31,897 | 31,897 |
-| 新版 100 | 29,805 | 29,952 | 29,952 | 30,059 | 30,058 | 30,058 | 30,057 | 30,057 |
+| Original, 50 | 31,865 | 31,887 | 31,892 | 31,897 | 31,895 | 31,895 | 31,894 | 31,893 |
+| Final, 50 | 29,802 | 29,949 | 29,949 | 30,056 | 30,054 | 30,054 | 30,053 | 30,053 |
+| Original, 100 | 31,868 | 31,890 | 31,894.5 | 31,900 | 31,899 | 31,898 | 31,897 | 31,897 |
+| Final, 100 | 29,805 | 29,952 | 29,952 | 30,059 | 30,058 | 30,058 | 30,057 | 30,057 |
 
-后四小时未见持续增长。这只覆盖后台和指定工作负载。每组共计时 2,880 次按键，终点为控制端收到 Bash 更新后的画面。新版第 386 轮出现 68.908 ms 的最大值，现有采样不足以归因。两组共享主机并受其他负载影响。不能据此认定延迟改善或排除泄漏。[实际窗口百标签测试](desktop.md#默认-alacritty-后台与-gpui-的百标签试用)和 [Wayland 按键到像素](../research/display/README.md#从按键到首次看见回显)分别测量。
+We saw no sustained growth in the last four hours. This observation covers only the daemon under this workload. Each run timed 2,880 keystrokes, ending when the controller received the updated Bash screen. The new build peaked at 68.908 ms in cycle 386. The samples are insufficient to explain that outlier. Both runs shared a host with other workloads, so the results cannot establish a latency improvement or rule out leaks. The [100-tab test in a real window](desktop.md#100-tabs-with-gpui-and-the-default-alacritty-daemon) and [Wayland keypress-to-pixel test](../research/display/README.md#from-keypress-to-first-visible-echo) are separate measurements.
 
-## MVP 清空会话后的内存
+## MVP memory use after closing all sessions
 
-MVP 的一次 120 秒短测使用 10 秒周期，前台 72 次按键，12 次从 50 个会话扩至 100 个再退回。总计创建并回收 663 个子进程。后台始终为单线程，文件描述符从 11 增到 211，清空后回到 11。刚清空时 PSS 从起始的 3,297 KiB 增至 22,154 KiB。下文 8 小时的数据来自较早版本。
+A 120-second MVP test ran in 10-second cycles with 72 foreground keystrokes and 12 round trips from 50 sessions to 100 and back. It created and reaped 663 child processes. The daemon remained single-threaded. File descriptors rose from 11 to 211 and returned to 11 after all sessions closed. PSS rose from 3,297 KiB at startup to 22,154 KiB immediately after closing the sessions. The 8-hour Ghostty results below come from an earlier build.
 
-为区分仍在使用的内存和分配器保留页，另在临时构建中对空会话列表采集 glibc 的 `malloc_stats()` 并计时 `malloc_trim(0)`。三轮各开关 100 个 Bash 后，Ghostty 的堆在用量为 143,344–150,448 字节，手动归还后 PSS 约 4 MiB，Alacritty 约 2.5 MiB。单次归还约 3–7 ms。堆统计不覆盖全部进程映射，此结果不足以排除泄漏。
+To distinguish memory in use from pages retained by the allocator, we used a temporary build to collect glibc's `malloc_stats()` and time `malloc_trim(0)` with the session list empty. Across three cycles of opening and closing 100 Bash shells each, Ghostty had 143,344–150,448 bytes of heap in use. After a manual trim, PSS was about 4 MiB for Ghostty and 2.5 MiB for Alacritty. Each trim took about 3–7 ms. Heap statistics cover only some process mappings, so these results cannot rule out leaks.
 
-**现行策略**　仅在 Linux glibc 上，当 `./gladterm close ID` 移除了最后一个会话，后台等待 3 秒，让子进程退出和闲置画面缓存过期，再请求分配器归还空闲页。若期间启动新会话则取消。分离窗口、仅关闭标签、进程退出但保留最后画面都不会触发。没有定期扫描，实际归还量由分配器决定。该策略无法降低仍有会话存活时的历史内存。
+**Current policy.** On Linux with glibc only, when `./gladterm close ID` removes the last session, the daemon waits 3 seconds for child processes to exit and idle frame caches to expire. It then asks the allocator to release unused pages. Starting a new session during that delay cancels the request. Detaching a window, closing only a tab or leaving the final frame open after a process exits does not trigger a trim. There is no periodic scan. The allocator decides how much memory to release. This policy cannot reduce scrollback memory while sessions remain open.
 
 ```sh
 taskset -c 0,2,4,6 /usr/bin/python3 bench/engines.py --reclaim
 ```
 
-[对照程序](engines.py)在带双引擎的 release 版本中创建 100 个 100×40 Bash，全部关闭并确认进程消失，立即再开一个，跨过回收时刻做两次计算。再关闭它，3.5 秒后采样，最后新建 Bash 算出 77。可用 `--bin 路径` 测未启用回收的版本。下表是后台 PSS，单位 KiB。
+The [comparison script](engines.py) starts 100 Bash shells at 100×40 in a release build with both engines. It closes them all, checks that their processes have exited and immediately opens one more. It runs two calculations, one on each side of the scheduled trim time. It then closes the last shell, samples memory after 3.5 seconds and starts a fresh Bash shell to compute 77. Use `--bin PATH` to test a build without idle trimming. The table shows daemon PSS in KiB.
 
-| 引擎 | 立即重开 1 个并等待 3.5 秒 | 关掉最后 1 个 | 保持空闲 3.5 秒 |
+| Engine | Reopen one shell immediately and wait 3.5 s | Close the last shell | Leave idle for 3.5 s |
 |---|---:|---:|---:|
-| Alacritty，原版 | 23,479 | 23,479 | 23,479 |
-| Alacritty，新增空闲回收 | 23,640 | 23,640 | 2,572 |
-| Ghostty，原版 | 31,141 | 31,133 | 31,133 |
-| Ghostty，新增空闲回收 | 30,965 | 30,215 | 3,682 |
+| Alacritty, original | 23,479 | 23,479 | 23,479 |
+| Alacritty, idle trim | 23,640 | 23,640 | 2,572 |
+| Ghostty, original | 31,141 | 31,133 | 31,133 |
+| Ghostty, idle trim | 30,965 | 30,215 | 3,682 |
 
-## 实测短跑
+## Short run results
 
-24 秒、周期 12 秒。两轮扩容期间 14 次单键结果均可见，两个慢读者各收到 49 条完整响应后断开。包含预热和重建在内共启动 153 个 PTY，最终 153 个 PID 均已消失。另一次在首轮结束后给驱动发送 SIGTERM，全部 102 个 PID 回收，最后记录为 `stopped`。
+The short run lasted 24 seconds with a 12-second period. All 14 keystrokes produced visible results across two load spikes. Both slow readers received 49 complete replies before disconnecting. The run started 153 PTYs including warmup and replacements. All 153 PIDs were gone by the end. In another run we sent SIGTERM to the driver after the first cycle. It reaped all 102 PIDs and ended with `stopped`.
 
-| 采样点 | PTY 数 | 后台 FD | 后台 PSS（KiB） | 终端内进程 PSS 合计（KiB） |
+| Sample | PTYs | Daemon FDs | Daemon PSS (KiB) | Total PTY process PSS (KiB) |
 |---|---:|---:|---:|---:|
-| 预热后 | 0 | 11 | 3,142 | 0 |
-| 常驻组就绪 | 50 | 111 | 12,364 | 33,580 |
-| 第一轮扩容 | 100 | 211 | 21,755 | 63,810 |
-| 第一轮回收 | 50 | 111 | 22,740 | 33,957 |
-| 第二轮扩容 | 100 | 211 | 22,959 | 64,249 |
-| 第二轮回收 | 50 | 111 | 23,612 | 33,965 |
-| 常驻组关闭 | 0 | 11 | 21,701 | 0 |
+| After warmup | 0 | 11 | 3,142 | 0 |
+| Persistent group ready | 50 | 111 | 12,364 | 33,580 |
+| First peak | 100 | 211 | 21,755 | 63,810 |
+| After first cleanup | 50 | 111 | 22,740 | 33,957 |
+| Second peak | 100 | 211 | 22,959 | 64,249 |
+| After second cleanup | 50 | 111 | 23,612 | 33,965 |
+| Persistent group closed | 0 | 11 | 21,701 | 0 |
 
-## 较早的 Ghostty 版 8 小时实验
+## Earlier 8-hour run with Ghostty
 
-2026-12-13，在 Ubuntu x86-64 的 Ghostty 双引擎构建上，从 02:30:29 UTC 开始连续运行 28,800.212 秒，驱动和后台正常结束。前两个较短的运行没有拼入这组数据。第一次在约 502 秒时收到 SIGTERM，原因未确定，9 轮回收 510 个进程。第二次为了换用修正后的后台主动停止，18 轮回收 969 个进程。
+On 2026-12-13 at 02:30:29 UTC we started a run on Ubuntu x86-64 using Ghostty in a dual-engine build. It ran continuously for 28,800.212 seconds. The driver and daemon both exited normally. These results exclude two earlier, shorter runs. The first received SIGTERM after about 502 seconds for unknown reasons and reaped 510 processes over 9 cycles. We stopped the second to switch to a corrected daemon after 18 cycles and 969 reaped processes.
 
-- 480 次从 50 扩至 100 再回到 50。启动的 24,531 个 PTY 主进程均已回收，包含每轮主动退出、强杀和补建。后台各采样点均为单线程。FD 在两档恒为 111、211，关闭全部会话后从 111 回到预热后的 11。480 个慢读者均被断开，每次收到 49 份完整响应。
-- 7,680 次按键都有对应的编号和字符。只对每轮重绘期间的 6 次计时，共 2,880 次。按各轮的第 3 小值取中位数为 1.443 ms，最慢一次 57.937 ms，有 3 轮的最大值超过 50 ms。测的是控制端读到 Bash 更新后的画面，包含请求、解析和取屏，没有测显示器呈现。
-- 后台连同 PTY 进程累计约 190.24 CPU 秒，平均约占一个逻辑核的 0.66%。另计驱动 37.816 CPU 秒。多数时间是空闲或低速键入，不能外推持续满速重绘时的 CPU。
+- The run completed 480 cycles from 50 sessions to 100 and back to 50. It reaped all 24,531 PTY leaders, including the shells that exited, those forcibly killed and their replacements. Every sample showed a single daemon thread. File descriptor counts stayed at 111 and 211 for the two session counts, then fell from 111 to the post-warmup baseline of 11 when all sessions closed. All 480 slow readers disconnected after receiving 49 complete replies each.
+- All 7,680 keystrokes produced the expected sequence number and character. Only the 6 keys sent during redraws in each cycle were timed, for 2,880 timings in all. The median of each cycle's third-fastest time was 1.443 ms. The slowest key took 57.937 ms and 3 cycles peaked above 50 ms. Timing ended when the controller read the updated Bash screen. It included the request, parsing and screen retrieval, and excluded display presentation.
+- The daemon and PTY processes used about 190.24 CPU seconds in total, averaging about 0.66% of one logical core. The driver used another 37.816 CPU seconds. The workload was mostly idle or slow typing, so these figures tell us little about CPU use during sustained full-speed redraws.
 
-各小时每档 60 次采样的 PSS 中位数，单位 KiB。每一档的终端内进程单独求和，不含驱动。
+The table shows median PSS in KiB for 60 samples per hour at each session count. Child PSS sums all processes inside the PTYs at that count, excluding the driver.
 
-| 小时 | 50 个时后台 | 50 个时子进程 | 100 个时后台 | 100 个时子进程 |
+| Hour | Daemon at 50 | Children at 50 | Daemon at 100 | Children at 100 |
 |---:|---:|---:|---:|---:|
 | 1 | 24,366 | 34,556 | 24,559 | 64,748 |
 | 2 | 25,179 | 33,300.5 | 25,372 | 64,438 |
@@ -124,19 +124,19 @@ taskset -c 0,2,4,6 /usr/bin/python3 bench/engines.py --reclaim
 | 7 | 26,216 | 33,169 | 26,414 | 64,295 |
 | 8 | 26,268 | 33,169 | 26,466 | 64,297.5 |
 
-后台 PSS 最大采样值为 26,490 KiB。在第 240 和 480 次回到 50 个会话时分别为 26,071 和 26,292 KiB，后 4 小时增加 221 KiB。下方单独测量的重绘程序在同一区间因回显增加约 192 KiB。二者相差 29 KiB。这是两次不同运行的量级比较，无法将残差精确分摊给分配器、共享页或未释放的对象。
+The highest daemon PSS sample was 26,490 KiB. After returning to 50 sessions in cycles 240 and 480, PSS was 26,071 and 26,292 KiB respectively, a rise of 221 KiB over the last 4 hours. In the separate redraw experiment below, input echo added about 192 KiB over the same interval. The difference is 29 KiB. These runs give a sense of scale, but we cannot apportion the residual precisely among the allocator, shared pages and unreleased objects.
 
-关闭所有会话后，后台退出前还驻留 21,818 KiB，预热后空载仅 3,201 KiB。这对从高峰退回少量会话的常驻服务很重要。测试支持进程和 FD 能回收，未证明内存全部返还或长期无泄漏。产品要给滚动历史、终端状态和客户端帧分别做内存预算，并在更大的高峰后直接量分配器的活跃字节与驻留页。
+After all sessions closed and before the daemon exited, it still held 21,818 KiB of resident memory, up from 3,201 KiB idle after warmup. That matters for a long-running service that drops back to a handful of sessions after a peak. The test confirmed that processes and file descriptors were reclaimed. It cannot establish that all memory was returned or rule out long-term leaks. We need separate memory budgets for scrollback, terminal state and client frames, plus direct measurements of active allocator bytes and resident pages after larger peaks.
 
-## 区分滚动成本和反复启停的成本
+## Separating scrolling costs from repeated session startup and shutdown
 
-长测的第 9 轮至第 121 轮，前台累计按键从 134 到 1,926，回到 50 个会话时的后台 PSS 从 24,055 增到 25,591 KiB。看起来每轮增长约 14 KiB。一个可能的解释是前台按键回显，每次都会多出一行。为检验这个解释，用[独立对照](echo_history.py)各启动一个新的 Ghostty 后台和单个 100×24 Bash。两组都逐次发送 8,192 个键并确认格式化后的唯一回显。唯一的命令变化是把逐行输出改为回车后覆写当前行。无临时扩容、慢读者和重绘进程。
+From cycle 9 to cycle 121 of the long run, the cumulative foreground key count rose from 134 to 1,926. Daemon PSS on returning to 50 sessions rose from 24,055 to 25,591 KiB, about 14 KiB per cycle. One possible cause was the foreground shell adding a line of output for every key. To test this, the [isolated comparison](echo_history.py) starts a fresh Ghostty daemon and one 100×24 Bash shell for each variant. Both send 8,192 keys one at a time and verify the unique formatted response to each. The only command change replaces line-by-line output with a carriage return and overwrite of the current line. Neither variant adds temporary sessions, slow readers or redraw processes.
 
 ```sh
 /usr/bin/python3 -B bench/echo_history.py
 ```
 
-| 累计按键 | 逐行输出可回看行数 | 逐行输出 PSS KiB | 覆写当前行 PSS KiB |
+| Cumulative keys | Scrollback lines with newlines | PSS with newlines (KiB) | PSS with overwrite (KiB) |
 |---:|---:|---:|---:|
 | 128 | 106 | 2,847 | 2,874 |
 | 512 | 490 | 3,159 | 2,874 |
@@ -147,13 +147,13 @@ taskset -c 0,2,4,6 /usr/bin/python3 bench/engines.py --reclaim
 | 4,096 | 1,000 | 4,687 | 2,874 |
 | 8,192 | 1,000 | 4,686 | 2,874 |
 
-同样增加 1,792 次按键，单会话滚动组增加 1,428 KiB，覆写组在这些采样点上没有增长。可回看行数先达到 1,000，物理页仍会继续分配。[主程序的 Ghostty 设置](../native/ghostty.c)给整页淘汰留了空间。这个对照支持将长测早期的大部分增长归因于回显历史。它没有把其他会话、分配器和工作负载的长期影响排除掉。
+Over the same increase of 1,792 keystrokes, the single scrolling session added 1,428 KiB. The overwrite variant showed no growth at these sample points. Physical page allocation continued after accessible scrollback reached 1,000 lines. [GladTerm's Ghostty settings](../native/ghostty.c) leave room for whole-page eviction. This comparison suggests that echoed output accounts for most of the early growth in the long run. Other sessions, the allocator and the workload may still have long-term effects.
 
-### 重绘程序也会产生历史
+### Redraw programs can also create scrollback
 
-按键组增长放缓后，主测仍有较慢的变化。再次用 `/usr/bin/python3 -B bench/echo_history.py --paint`，并行启动两个新的后台，每个只运行一个与长测相同的绘制程序。唯一处理差别是启动前分别设置 `stty echo` 与 `stty -echo`，两边都用相同的 480 次命令驱动，每次按原速画 12 帧，核对最终序号及历史行数。两进程都保持到试验末尾，应比较各自的增量。
+Memory continued to change slowly in the main test after growth in the keystroke experiment tapered off. We ran `/usr/bin/python3 -B bench/echo_history.py --paint` to start two fresh daemons in parallel. Each ran only the redraw program from the long test. The sole difference was setting `stty echo` or `stty -echo` before launch. Both received the same 480 commands, drew 12 frames per command at the original rate and checked the final sequence number and scrollback length. Both processes stayed alive throughout, so compare the changes within each run.
 
-| 命令次数 | 开回显的历史行数 | 开回显 PSS KiB | 关回显的历史行数 | 关回显 PSS KiB |
+| Commands | Scrollback with echo | PSS with echo (KiB) | Scrollback without echo | PSS without echo (KiB) |
 |---:|---:|---:|---:|---:|
 | 1 | 0 | 1,848 | 0 | 1,998 |
 | 120 | 119 | 1,947 | 0 | 1,999 |
@@ -161,4 +161,4 @@ taskset -c 0,2,4,6 /usr/bin/python3 bench/engines.py --reclaim
 | 360 | 359 | 2,135 | 0 | 1,999 |
 | 480 | 479 | 2,235 | 0 | 1,999 |
 
-每次画完，光标停在第 24 行。下一轮输入数字和回车时，终端回显会让屏幕上滚一行。开回显组增加了 387 KiB，关回显组仅增加 1 KiB。绘制内容完全在原地刷新的程序也可能通过输入回显间接产生历史。不能仅凭反复向同样坐标写字就假设内存应该不变。
+Each redraw left the cursor on row 24. When the next command sent a number and a carriage return, terminal echo scrolled the screen up one line. PSS rose by 387 KiB with echo enabled and just 1 KiB with echo disabled. Even a program that redraws entirely in place can create scrollback indirectly through input echo. Writing to the same coordinates is no guarantee of constant memory use.

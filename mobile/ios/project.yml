@@ -1,5 +1,6 @@
 name: GladTerm
 options:
+  developmentLanguage: en
   deploymentTarget:
     iOS: "15.0"
   bundleIdPrefix: dev.gladterm
@@ -22,7 +23,7 @@ targets:
         CFBundleShortVersionString: "0.1.0"
         CFBundleVersion: "1"
         UILaunchScreen: {}
-        NSLocalNetworkUsageDescription: 连接局域网内你选择的 GladTerm 主机，以查看和操作终端会话。
+        NSLocalNetworkUsageDescription: Connect to the GladTerm host you choose on your local network to view and control terminal sessions.
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft

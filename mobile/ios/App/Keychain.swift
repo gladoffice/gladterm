@@ -37,7 +37,7 @@ enum DeviceKey {
 
     private static func failure(_ status: OSStatus) -> NSError {
         NSError(domain: NSOSStatusErrorDomain, code: Int(status), userInfo: [
-            NSLocalizedDescriptionKey: "无法访问设备钥匙串。请解锁 iPhone 后重试（\(status)）。"
+            NSLocalizedDescriptionKey: String(localized: "keychain.error \(String(status))")
         ])
     }
 }

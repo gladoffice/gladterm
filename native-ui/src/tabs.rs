@@ -24,6 +24,7 @@ pub(super) use remote::Route;
 pub enum Action {
     Layout,
     Cycle,
+    ZoomPane,
     Toggle(Side),
     Split(Axis),
     Open,
@@ -72,6 +73,8 @@ pub struct Tabs {
     group: usize,
     docks: Docks,
     geometry: Geometry,
+    // Temporary view of one leaf. Never mutate the saved split tree to zoom.
+    zoomed: Option<u64>,
     drag: Option<Drag>,
     scroll: ScrollHandle,
     app_menu: Option<toolbar::AppMenu>,
@@ -102,6 +105,7 @@ impl Tabs {
             group: 0,
             docks: Docks::new(project),
             geometry: Geometry::default(),
+            zoomed: None,
             drag: None,
             scroll: ScrollHandle::new(),
             app_menu: None,
@@ -233,6 +237,7 @@ impl Tabs {
         if matches!(
             action,
             Action::Open
+                | Action::Split(_)
                 | Action::Chat(_)
                 | Action::Sessions
                 | Action::Access
@@ -251,6 +256,10 @@ impl Tabs {
             Action::Layout => self.layout_menu(window, cx),
             Action::Toggle(side) => self.toggle(side, window, cx),
             Action::Cycle => self.cycle(window, cx),
+            Action::ZoomPane => {
+                self.zoomed = self.zoomed.is_none().then_some(self.pages[self.current].0);
+                self.reflow(window, cx);
+            }
             Action::Split(axis) => self.start_split(axis, window, cx),
             Action::Find => self.find(window, cx),
             Action::Preferences => self.preferences(window, cx),
@@ -633,6 +642,7 @@ impl Client {
             (true, "right") => Some(Action::Split(Axis::Across)),
             (true, "down") => Some(Action::Split(Axis::Down)),
             (true, "space") => Some(Action::Cycle),
+            (true, "z") if tabs.can_zoom() => Some(Action::ZoomPane),
             (true, "f") if matches!(self.mode, Mode::Terminal) => Some(Action::Find),
             (true, "g") => Some(Action::SearchTabs),
             (true, "r") => Some(Action::RenameTab(tabs.group)),

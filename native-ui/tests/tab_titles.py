@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from time import sleep
 
 from crash import serve, shell, window
-from flow import screen, wait, x
+from flow import click, screen, wait, x
 from sessions import close_window
 from workspace import send, title
 
@@ -57,7 +57,7 @@ def exercise(api):
         screen().save("native-ui/target/tab-rename.png")
         x("key", "Return")
         title(wid, "Session 3 · Build")
-        x("key", "ctrl+shift+g")
+        click(482, 26)  # search from the tab strip
         title(wid, "Search tabs")
         x("type", "nothing")
         x("key", "Return")

@@ -54,7 +54,21 @@ impl Tabs {
     pub(super) fn group_action(&self, i: usize) -> Action {
         Action::Select(self.groups[i].selected)
     }
+    pub(super) fn can_zoom(&self) -> bool {
+        let group = &self.groups[self.group];
+        group.selected == self.pages[self.current].0
+            && matches!(group.tree, super::layout::Tile::Split { .. })
+    }
+
+    fn restore_split(&mut self, w: &Window) {
+        if self.zoomed.take().is_some() {
+            // Use the unzoomed rectangles for cycling and split size checks.
+            self.geometry = self.arrange(w);
+        }
+    }
+
     pub(super) fn start_split(&mut self, axis: Axis, w: &mut Window, cx: &mut Context<Self>) {
+        self.restore_split(w);
         let selected = self.groups[self.group].selected;
         let (_, area) = self
             .geometry
@@ -75,6 +89,7 @@ impl Tabs {
         self.connect(None, Placement::Split(axis), w, cx);
     }
     pub(super) fn cycle(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.restore_split(w);
         let panes = &self.geometry.panes;
         let here = panes
             .iter()
@@ -87,6 +102,9 @@ impl Tabs {
     pub(super) fn select(&mut self, i: usize, w: &mut Window, cx: &mut Context<Self>) {
         self.current = i;
         let (id, client) = self.pages[i].clone();
+        if self.zoomed != Some(id) {
+            self.zoomed = None;
+        }
         if self.docks.yazi == Some(id) {
             self.docks.display(Item::Yazi);
         } else {
@@ -164,9 +182,13 @@ impl Tabs {
             geo.handles.push((gap, Drag::Dock(side)));
         }
         let mut bars = vec![];
-        self.groups[self.group]
-            .tree
-            .arrange(center, &mut geo.panes, &mut bars);
+        if let Some(id) = self.zoomed {
+            geo.panes.push((id, center));
+        } else {
+            self.groups[self.group]
+                .tree
+                .arrange(center, &mut geo.panes, &mut bars);
+        }
         geo.handles
             .extend(bars.into_iter().map(|b| (b.bar, Drag::Split(b))));
         for (side, rect) in &geo.docks {
@@ -340,6 +362,7 @@ impl Render for Tabs {
                 },
             ));
         }
+        let theme = *crate::theme::Theme::get(cx);
         for (i, &(rect, drag)) in self.geometry.handles.iter().enumerate() {
             let axis = match drag {
                 Drag::Dock(s) => s.axis(),
@@ -348,8 +371,18 @@ impl Render for Tabs {
             root = root.child(
                 rect.element()
                     .id(("divider", i))
-                    .bg(rgb(0x24364a))
-                    .hover(|s| s.bg(rgb(0x5badad)))
+                    .bg(rgb(theme.tab.0))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(
+                        div()
+                            .rounded_full()
+                            .bg(rgb(theme.tab.ink(0x70849e)))
+                            .when(axis == Axis::Across, |s| s.w(px(2.)).h(px(26.)))
+                            .when(axis == Axis::Down, |s| s.h(px(2.)).w(px(26.))),
+                    )
+                    .hover(move |s| s.bg(rgb(theme.accent.0)))
                     .map(|s| {
                         if axis == Axis::Across {
                             s.cursor_col_resize()
@@ -359,9 +392,16 @@ impl Render for Tabs {
                     })
                     .on_mouse_down(
                         MouseButton::Left,
-                        cx.listener(move |t, _, w, _| {
-                            t.drag = Some(drag);
+                        cx.listener(move |t, event: &MouseDownEvent, w, cx| {
                             w.prevent_default();
+                            if event.click_count == 2
+                                && let Drag::Split(divider) = drag
+                            {
+                                t.groups[t.group].tree.drag(divider.second, 0.5);
+                                t.reflow(w, cx);
+                            } else {
+                                t.drag = Some(drag);
+                            }
                         }),
                     ),
             );

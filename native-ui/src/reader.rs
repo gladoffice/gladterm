@@ -702,7 +702,9 @@ impl Reader {
             pane.width >= px(1040.)
         } else {
             self.mode != EditorMode::Hidden
-                && self.editor.update(cx, |draft, _| draft.set_pane(pane))
+                && self
+                    .editor
+                    .update(cx, |draft, _| draft.set_pane(pane, false))
         };
         let document = self.scroller(cx);
         let document = if self.layout.activities.total >= 2 {

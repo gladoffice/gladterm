@@ -80,14 +80,23 @@ impl Reader {
             .gap_2()
             .when(!user && !tool, |s| s.child(mark(h)))
             .when(user, |s| {
-                s.child(div().rounded_full().bg(rgb(0x82bafe)).size(px(9.)))
+                s.child(
+                    div()
+                        .rounded_full()
+                        .bg(rgb(crate::theme::Theme::get(cx).accent.0))
+                        .size(px(9.)),
+                )
             })
             .when(tool, |s| {
                 s.child(div().text_color(rgb(0x92adcd)).child("⌘"))
             })
             .text_size(px(if tool { 13. } else { 15. }))
             .font_weight(FontWeight::SEMIBOLD)
-            .text_color(rgb(if tool { 0xa3b4ca } else { 0xeff4fc }))
+            .text_color(rgb(crate::theme::Theme::get(cx).chat.ink(if tool {
+                0xa3b4ca
+            } else {
+                0xeff4fc
+            })))
             .child(div().truncate().child(title))
             .when(folded, |s| s.child("▸"))
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
@@ -243,7 +252,7 @@ impl Reader {
                 .pt_3()
                 .pb_1()
                 .font_weight(FontWeight::BOLD)
-                .text_color(rgb(0xf4f7fc))
+                .text_color(rgb(theme.chat.ink(0xf4f7fc)))
                 .line_height(px(30.))
                 .text_size(px(if style == "title" { 24. } else { 20. })),
             "accent" => row.bg(rgb(0x182333)).text_color(rgb(0xb0c3db)),
@@ -262,7 +271,8 @@ impl Client {
         let h = &chat.harness;
         let s = chat.state;
         let pane = self.area.unwrap();
-
+        let theme = *crate::theme::Theme::get(cx);
+        let compact = pane.w < 560.;
         let pad = px(((pane.w - 840.) / 2.).max(0.));
         let blocker = self.send_blocker();
         let conflict = matches!(blocker, Some(Blocker::OriginalDraft(_)));
@@ -302,28 +312,32 @@ impl Client {
             .as_ref()
             .is_some_and(|live| live.running && !live.cancelling);
         let turn = s.prompts;
+        let paused = blocker.is_some() && s.idle && !h.draft_only();
         let header = div()
             .flex()
             .flex_none()
             .items_center()
             .gap_2()
-            .px_5()
+            .px(px(if compact { 10. } else { 20. }))
             .h(px(48.))
             .border_b_1()
             .border_color(rgb(0x263244))
             .child(mark(h))
             .child(
                 div()
+                    .min_w_0()
+                    .truncate()
+                    .text_color(rgb(theme.chat.ink(0xe4efff)))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(h.title.clone()),
             )
             .child(div().ml_2().flex_none().rounded_full().size(px(7.)).bg(rgb(
                 if self.frame.exit.is_some() {
                     0x8997a9
-                } else if s.permission || conflict {
+                } else if s.permission || conflict || paused {
                     0xffbc74
                 } else if s.idle {
-                    crate::theme::Theme::get(cx).accent.0
+                    theme.accent.0
                 } else {
                     0x92b7ff
                 },
@@ -332,10 +346,29 @@ impl Client {
                 div()
                     .truncate()
                     .text_size(px(13.))
-                    .text_color(rgb(0xa6b8d0))
+                    .text_color(rgb(theme.chat.ink(if paused {
+                        0xffce98
+                    } else {
+                        0xa6b8d0
+                    })))
                     .child(status),
             )
             .child(div().flex_1())
+            .when(
+                !self.reader.blocks.is_empty() && !self.reader.rows.is_following_tail(),
+                |row| {
+                    row.child(
+                        action(if compact { "↓" } else { "↓  Latest" })
+                            .flex_none()
+                            .bg(rgb(0x203850))
+                            .text_color(rgb(0x9bdcff))
+                            .on_click(cx.listener(|client, _, _, cx| {
+                                client.reader.follow_chat();
+                                cx.notify();
+                            })),
+                    )
+                },
+            )
             .when(
                 running && !self.observe && !self.view.watching() && self.frame.exit.is_none(),
                 |row| {
@@ -366,7 +399,9 @@ impl Client {
                     })),
             )
             .child(
-                action(if h.is_acp() {
+                action(if compact {
+                    "F6"
+                } else if h.is_acp() {
                     "Diagnostics   F6"
                 } else {
                     "Terminal   F6"
@@ -379,7 +414,7 @@ impl Client {
             .flex_1()
             .min_h_0()
             .w_full()
-            .bg(rgb(crate::theme::Theme::get(cx).chat.0))
+            .bg(rgb(theme.chat.0))
             .child(header);
         if chat.details_open {
             root = root.child(self.adapter_panel(blocker.as_ref(), cx));
@@ -412,13 +447,13 @@ impl Client {
                 )
                 .child(
                     div()
-                        .text_color(rgb(0xf2f5fc))
+                        .text_color(rgb(theme.chat.ink(0xf2f5fc)))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_size(px(24.))
                         .line_height(px(32.))
                         .child(format!("Chat with {}", h.title)),
                 )
-                .child(div().text_color(rgb(0x90a4bf)).text_size(px(14.)).child(
+                .child(div().px_4().text_center().text_color(rgb(theme.chat.ink(0x9bafc8))).text_size(px(14.)).child(
                     if h.is_acp() {
                         "Send a prompt here. F6 shows connection diagnostics."
                     } else if h.draft_only() {
@@ -600,25 +635,44 @@ impl Client {
         let pane = self.area.unwrap();
         let compact = pane.w < 560.;
         if self.reader.visible() {
-            let width = (pane.w - 48.).min(792.);
-            self.reader
-                .editor
-                .update(cx, |editor, _| editor.set_pane(size(px(width), px(pane.h))));
+            let margin = pad + px(if compact { 8. } else { 24. });
+            let width = px(pane.w) - margin * 2.;
+            self.reader.editor.update(cx, |editor, _| {
+                editor.set_pane(size(width, px(pane.h)), true)
+            });
             let mut compose = div()
                 .on_mouse_down(MouseButton::Right, cx.listener(Client::draft_menu))
                 .flex_none()
-                .mx(pad + px(if compact { 8. } else { 24. }))
+                .mx(margin)
                 .mb_3()
                 .p_2()
                 .rounded_xl()
                 .border_1()
-                .border_color(rgb(0x3c506b))
+                .border_color(rgb(if !can_send && !copy_only {
+                    0x745637
+                } else {
+                    0x3c506b
+                }))
                 .bg(rgb(crate::theme::Theme::get(cx).composer.0));
+            let separate_hint = compact && matches!(blocker, Some(Blocker::Paused(_)));
             if let Some(Blocker::OriginalDraft(original)) = blocker {
                 compose = compose.child(self.draft_conflict(original, compact, cx));
             }
             compose = compose.child(self.reader.editor.clone());
             if !self.reader.editor.read(cx).searching() {
+                // Narrow panes must still explain why Enter won't send.
+                if separate_hint {
+                    compose = compose.child(
+                        div()
+                            .mt_1()
+                            .px_1()
+                            .whitespace_normal()
+                            .text_size(px(12.))
+                            .line_height(px(16.))
+                            .text_color(rgb(0xffcc92))
+                            .child(hint),
+                    );
+                }
                 let mut actions = div()
                     .flex()
                     .items_center()
@@ -630,7 +684,7 @@ impl Client {
                         }
                     })))
                     .child(action("Copy").on_click(cx.listener(|c, _, _, cx| c.copy_draft(cx))))
-                    .when(!compact, |row| {
+                    .when(pane.w >= 350., |row| {
                         row.child(
                             action("History")
                                 .on_click(cx.listener(|c, _, w, cx| c.toggle_history(w, cx))),
@@ -642,41 +696,42 @@ impl Client {
                         div()
                             .truncate()
                             .text_size(px(12.))
-                            .text_color(rgb(0x9dadc3))
+                            .text_color(rgb(if can_send { 0xa9bbd1 } else { 0xffcc92 }))
                             .mr_2()
                             .child(hint),
                     );
                 }
                 if !copy_only {
-                    actions =
-                        actions.child(
-                            div()
-                                .id("send")
-                                .rounded_md()
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .h(px(31.))
-                                .px_4()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_size(px(14.))
-                                .bg(rgb(if can_send {
-                                    crate::theme::Theme::get(cx).accent.0
-                                } else {
-                                    0x2a394f
-                                }))
-                                .text_color(rgb(if can_send {
-                                    crate::theme::Theme::get(cx).accent.ink(0xffffff)
-                                } else {
-                                    0xb3c5db
-                                }))
-                                .cursor_pointer()
-                                .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                                .on_click(cx.listener(|client, _, window, cx| {
-                                    client.send_message(window, cx)
-                                }))
-                                .child("Send   ↑"),
-                        );
+                    actions = actions.child(
+                        div()
+                            .id("send")
+                            .rounded_md()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .h(px(31.))
+                            .px_4()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_size(px(14.))
+                            .bg(rgb(if can_send {
+                                crate::theme::Theme::get(cx).accent.0
+                            } else {
+                                0x2a394f
+                            }))
+                            .text_color(rgb(if can_send {
+                                crate::theme::Theme::get(cx).accent.ink(0xffffff)
+                            } else {
+                                0xb3c5db
+                            }))
+                            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                            .when(can_send, |s| {
+                                s.cursor_pointer()
+                                    .on_click(cx.listener(|client, _, window, cx| {
+                                        client.send_message(window, cx)
+                                    }))
+                            })
+                            .child(if can_send { "Send   ↑" } else { "Paused" }),
+                    );
                 }
                 compose = compose.child(actions);
             }

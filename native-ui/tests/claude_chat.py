@@ -104,6 +104,32 @@ def ready():
     return count((56, 189, 248), (500, 560, 940, 841)) > 440
 
 
+def edit_long_draft(poll):
+    # Measure the actual input background at its right edge, outside the text.
+    def top():
+        img = screen()
+        return next(
+            y for y in range(480, 738) if img.getpixel((851, y)) == (16, 21, 30)
+        )
+
+    original = poll()
+    initial = top()
+    draft = "中文草稿\n" + "A long line of wrapped text. " * 22
+    sp.run(["xclip", "-selection", "clipboard", "-i"], input=draft.encode(), check=True)
+    x("key", "ctrl+v")
+    wait("composer grows on wrapped text", lambda: top() < initial - 65)
+    assert top() >= initial - 140
+    shot("long-draft")
+    sp.run(["xclip", "-selection", "clipboard", "-i"], input=b"cleared", check=True)
+    x("key", "ctrl+a", "ctrl+c")
+    wait("complete local draft", lambda: clipboard() == draft)
+    x("key", "BackSpace")
+    wait("composer shrinks again", lambda: top() == initial)
+    frame = poll()
+    assert (frame["cols"], frame["rows"]) == (original["cols"], original["rows"])
+    assert "中文草稿" not in str(frame["lines"])
+
+
 def measure_input(poll):
     """Same CLI and conversation, alternating x and BackSpace. No submission."""
     sys.path.insert(0, str(ROOT / "bench"))
@@ -223,6 +249,7 @@ if __name__ == "__main__":
                     wait("enabled Send button", ready)
                     time.sleep(0.25)
                     shot("initial")
+                    edit_long_draft(poll)
                     x("type", "Show me a Rust example.")
                     x("key", "shift+Return")
                     x("type", "Include a short explanation.")
@@ -279,6 +306,27 @@ if __name__ == "__main__":
                     assert (
                         screen().crop(footer).tobytes() == before.crop(footer).tobytes()
                     )
+                    shot("history")
+
+                    def latest():
+                        img = screen()
+                        return next(
+                            (
+                                i
+                                for i in range(520, 800)
+                                if img.getpixel((i, 68)) == (32, 56, 80)
+                            ),
+                            None,
+                        )
+
+                    click(wait("Latest above transcript", latest) + 10, 76)
+                    wait(
+                        "restored latest reply without moving the editor",
+                        lambda: (
+                            screen().crop(body).tobytes() == before.crop(body).tobytes()
+                        ),
+                    )
+                    assert not latest()
                     # Test a hook arriving while a third draft is in progress.
                     x("type", "unfinished")
                     first = json.loads(log.read_text().splitlines()[0])

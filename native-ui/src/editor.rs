@@ -142,6 +142,7 @@ pub(crate) struct Draft {
     scroll: ScrollHandle,
     reveal: bool,
     pane: Option<gpui::Size<Pixels>>,
+    grow: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -164,6 +165,7 @@ impl Draft {
             scroll: ScrollHandle::new(),
             reveal: false,
             pane: None,
+            grow: false,
         }
     }
 
@@ -193,7 +195,8 @@ impl Draft {
         }
     }
 
-    pub fn set_pane(&mut self, pane: gpui::Size<Pixels>) -> bool {
+    pub fn set_pane(&mut self, pane: gpui::Size<Pixels>, grow: bool) -> bool {
+        self.grow = grow;
         self.reveal |= self.pane != Some(pane);
         self.pane = Some(pane);
         self.side(pane.width)
@@ -509,8 +512,8 @@ impl Render for Draft {
         } else {
             px(16. + 32. * choices as f32)
         };
-        let height = px(24. + 22. * f32::from(rows))
-            .min((viewport.height - px(270.) - menu_height).max(px(46.)));
+        let space = (viewport.height - px(270.) - menu_height).max(px(46.));
+        let height = px(24. + 22. * f32::from(rows)).min(space);
         // A trailing space reserves one caret box on the last (possibly empty) line.
         let text = format!("{} ", buf.text);
         let styled = if let Some(mark) = &buf.mark {
@@ -574,7 +577,15 @@ impl Render for Draft {
             .track_focus(&self.focus)
             .track_scroll(&self.scroll)
             .when(side && !self.searching(), |s| s.flex_1().min_h_0())
-            .when(!side, |s| s.h(height))
+            .when(!side && !self.searching(), |s| {
+                if self.grow {
+                    // Let GPUI measure actual wrapped text, including preedit.
+                    // Keep the transcript visible and scroll long drafts locally.
+                    s.min_h(height).max_h(space.min(px(200.)).max(height))
+                } else {
+                    s.h(height)
+                }
+            })
             .when(self.searching(), |s| {
                 s.h(px(48.)).border_color(rgb(theme.accent.0))
             })
@@ -588,7 +599,13 @@ impl Render for Draft {
             .text_color(rgb(theme.input.ink(0xe5edfa)))
             .bg(rgb(theme.input.0))
             .border_1()
-            .when(!self.searching(), |s| s.border_color(rgb(0x334457)))
+            .when(!self.searching(), |s| {
+                s.border_color(if self.grow && self.focus.is_focused(window) {
+                    gpui::rgba((theme.accent.0 << 8) | 0x99)
+                } else {
+                    rgb(0x334457)
+                })
+            })
             .rounded_md()
             .px_3()
             .py_2()

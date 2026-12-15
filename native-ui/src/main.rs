@@ -35,7 +35,7 @@ const SKY: u32 = 0x38bdf8;
 const BAR: f32 = 52.;
 const FOOTER: f32 = 30.;
 const MONO: &str = "DejaVu Sans Mono";
-const HELP: &str = "F6  Reader   ·   Ctrl Shift F  Find   ·   Ctrl Shift T / W  New / detach   ·   Ctrl Tab  Switch";
+const HELP: &str = "F6  Reader      Ctrl+Shift+F  Find      Ctrl+Shift+L  Layout";
 const COMPOSING: &str = "Finish composing or press Escape first.";
 
 // Frame updates coalesce while the plugin is busy. Draft results must still
@@ -972,6 +972,8 @@ impl Render for Client {
         } else {
             root.child(self.grid(cx))
         };
+        let width = self.area.unwrap().w;
+        let compact = width < 560.;
         let meter = {
             let f = &self.frame;
             let state = match &f.exit {
@@ -979,9 +981,16 @@ impl Render for Client {
                 None if matches!(self.mode, Mode::Disconnected) => "OFFLINE".to_owned(),
                 None if self.view.watching() => "WATCHING".to_owned(),
                 None if f.offset > 0 => format!("↑ {} / {}", f.offset, f.history),
-                None => "LIVE".to_owned(),
+                None if compact => String::new(),
+                None => "Live".to_owned(),
             };
-            format!("{} × {}   /   {}", f.cols, f.rows, state)
+            if state.is_empty() {
+                format!("{} × {}", f.cols, f.rows)
+            } else if compact {
+                state
+            } else {
+                format!("{} × {}    ·    {}", f.cols, f.rows, state)
+            }
         };
         let notice = match self.handoff {
             _ if self.ime_check.is_some() => "Checking input method…",
@@ -996,6 +1005,8 @@ impl Render for Client {
             Some(Handoff::Tab(_)) => {
                 "Finish or cancel IME. Esc confirms tab change · F6 stays here."
             }
+            None if self.notice == HELP && width < 360. => "",
+            None if self.notice == HELP && compact => "F6  Reader",
             None => &self.notice,
         };
         root.when_some(self.menu.as_deref(), |root, menu| {
@@ -1006,18 +1017,30 @@ impl Render for Client {
                 .flex()
                 .flex_none()
                 .items_center()
-                .gap_3()
+                .gap(px(if compact { 8. } else { 14. }))
                 .h(px(FOOTER))
-                .px(px(20.))
+                .px(px(if compact { 12. } else { 20. }))
                 .border_t_1()
                 .border_color(rgb(0x273546))
                 .bg(rgb(theme.status.0))
                 .text_size(px(13.))
                 .text_color(rgb(theme.status.ink(0x9eb3ce)))
+                .when(self.handoff.is_none(), |s| {
+                    s.child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .gap_2()
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .when(self.active, |s| s.text_color(rgb(theme.accent.0)))
+                            .child(format!("PTY {}", self.view.id)),
+                    )
+                })
                 .when_some(self.route.host(), |footer, host| {
                     footer.child(
                         div()
-                            .max_w(px(180.))
+                            .max_w(px((width * 0.3).min(180.)))
                             .truncate()
                             .child(format!("SSH  {}", host.target)),
                     )
@@ -1030,12 +1053,9 @@ impl Render for Client {
                         .when(self.handoff.is_some(), |s| s.text_color(rgb(0xffd69a)))
                         .child(notice.to_owned()),
                 )
-                .child(
-                    div()
-                        .flex_none()
-                        .when(self.active, |d| d.text_color(rgb(theme.accent.0)))
-                        .child(meter),
-                ),
+                .when(self.handoff.is_none() && width >= 225., |s| {
+                    s.child(div().flex_none().text_size(px(12.)).child(meter))
+                }),
         )
     }
 }

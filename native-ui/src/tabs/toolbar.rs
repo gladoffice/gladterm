@@ -1,6 +1,9 @@
 //! Window-level controls stay outside individual PTY views. Menu commands
 //! follow the same input-method and draft checks as their keyboard shortcuts.
-use super::{Action, Client, Harness, Mode, Tabs, layout::Tile};
+use super::{
+    Action, Client, Harness, Mode, Tabs,
+    layout::{Axis, Tile},
+};
 use crate::{BAR, Handoff, MONO, theme::Theme};
 use gpui::{
     Context, Div, FocusHandle, FontWeight, KeyDownEvent, MouseButton, ResizeEdge, Stateful, Window,
@@ -8,6 +11,32 @@ use gpui::{
 };
 
 const HOVER: u32 = 0x30445d;
+
+struct Tip(gpui::SharedString);
+
+impl Render for Tip {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .px_3()
+            .py_2()
+            .max_w(px(400.))
+            .rounded_md()
+            .shadow_md()
+            .font_family("sans-serif")
+            .text_size(px(13.))
+            .line_height(px(18.))
+            .bg(rgb(0x26374d))
+            .text_color(rgb(0xf0f6ff))
+            .child(self.0.clone())
+    }
+}
+
+fn tip(
+    text: impl Into<gpui::SharedString>,
+) -> impl Fn(&mut Window, &mut gpui::App) -> gpui::AnyView {
+    let text = text.into();
+    move |_, cx| cx.new(|_| Tip(text.clone())).into()
+}
 
 fn button(cx: &gpui::App, label: &'static str, width: f32, selected: bool) -> Stateful<Div> {
     div()
@@ -21,17 +50,17 @@ fn button(cx: &gpui::App, label: &'static str, width: f32, selected: bool) -> St
         .rounded_md()
         .font_weight(FontWeight::MEDIUM)
         .text_size(px(14.))
-        .text_color(rgb(0xc5d5e9))
+        .text_color(rgb(Theme::get(cx).toolbar.ink(0xc5d5e9)))
         .cursor_pointer()
         .on_mouse_down(MouseButton::Left, |_, win, _| win.prevent_default())
         .child(label)
         .when(selected, |s| {
             let accent = Theme::get(cx).accent;
-            s.bg(rgb(accent.0))
-                .text_color(rgb(accent.ink(0xffffff)))
-                .hover(|s| s.bg(rgb(0x7dd3fc)))
+            s.bg(rgb(accent.0)).text_color(rgb(accent.ink(0xffffff)))
         })
-        .when(!selected, |s| s.hover(|s| s.bg(rgb(HOVER))))
+        .when(!selected, |s| {
+            s.hover(|s| s.bg(rgb(HOVER)).text_color(rgb(0xffffff)))
+        })
 }
 
 impl Tabs {
@@ -75,6 +104,7 @@ impl Tabs {
                 bar.child(
                     div()
                         .id("app-menu")
+                        .tooltip(tip("GladTerm menu"))
                         .flex_none()
                         .flex()
                         .items_center()
@@ -87,7 +117,13 @@ impl Tabs {
                         .on_click(cx.listener(|this, _, w, cx| this.open_menu(w, cx)))
                         .child(gpui::img(self.logo.clone()).size(px(25.))),
                 )
-                .child(self.tab_strip(cx))
+                .child(self.tab_strip(window, cx))
+                .when(
+                    window.viewport_size().width >= px(760.)
+                        && self.docks.yazi != Some(self.pages[self.current].0)
+                        && !matches!(client.read(cx).mode, Mode::Disconnected),
+                    |bar| bar.child(self.pane_controls(cx)),
+                )
             };
             client.update(cx, |page, cx| page.controls(bar, window, cx))
         };
@@ -130,7 +166,60 @@ impl Tabs {
         )
     }
 
-    fn tab_strip(&self, cx: &Context<Self>) -> Div {
+    fn pane_controls(&self, cx: &Context<Self>) -> Div {
+        let theme = Theme::get(cx);
+        let mut tools = div().flex_none().flex().gap_1().items_center();
+        if self.can_zoom() {
+            let zoomed = self.zoomed.is_some();
+            tools = tools.child(
+                button(cx, if zoomed { "Restore" } else { "Zoom" }, 68., zoomed)
+                    .tooltip(tip("Toggle pane zoom    Ctrl+Shift+Z"))
+                    .on_click(cx.listener(|t, _, w, cx| t.choose_action(Action::ZoomPane, w, cx))),
+            );
+        }
+        for (axis, label) in [
+            (Axis::Across, "Split right    Ctrl+Shift+→"),
+            (Axis::Down, "Split below    Ctrl+Shift+↓"),
+        ] {
+            let frame = div()
+                .w(px(18.))
+                .h(px(15.))
+                .rounded(px(3.))
+                .border_1()
+                .border_color(rgb(theme.toolbar.ink(0xb6c9e0)))
+                .flex()
+                .justify_end()
+                .p(px(2.))
+                .when(axis == Axis::Down, |s| s.flex_col())
+                .child(
+                    div()
+                        .bg(rgb(theme.accent.0))
+                        .rounded(px(1.))
+                        .when(axis == Axis::Across, |s| s.h_full().w(px(5.)))
+                        .when(axis == Axis::Down, |s| s.w_full().h(px(4.))),
+                );
+            tools = tools.child(
+                div()
+                    .id(label)
+                    .size(px(30.))
+                    .rounded_md()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor_pointer()
+                    .tooltip(tip(label))
+                    .hover(|s| s.bg(rgb(HOVER)))
+                    .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                    .on_click(
+                        cx.listener(move |t, _, w, cx| t.choose_action(Action::Split(axis), w, cx)),
+                    )
+                    .child(frame),
+            );
+        }
+        tools
+    }
+
+    fn tab_strip(&self, window: &Window, cx: &Context<Self>) -> Div {
         let theme = Theme::get(cx);
         let mut row = div()
             .id("tabs")
@@ -147,13 +236,16 @@ impl Tabs {
             let selected = index == self.group;
             let single = matches!(group.tree, Tile::Pane(_));
             let select = self.group_action(index);
+            let title = self.tab_title(index, cx);
+            let wide = group.name.is_some() || page.chat.is_some() || page.route.host().is_some();
             let tab = div()
                 .id(("session", id))
+                .tooltip(tip(format!("{title}    ·    Right-click to rename")))
                 .min_w(px(112.))
                 .flex()
                 .items_center()
                 .h(px(42.))
-                .w(px(150.))
+                .w(px(if wide { 186. } else { 150. }))
                 .rounded_t(px(10.))
                 .pl(px(13.))
                 .pr(px(8.))
@@ -169,7 +261,9 @@ impl Tabs {
                         .text_color(rgb(active.ink(0xe4efff)))
                         .font_weight(FontWeight::MEDIUM)
                 })
-                .when(!selected, |s| s.hover(|s| s.bg(rgb(HOVER))))
+                .when(!selected, |s| {
+                    s.hover(|s| s.bg(rgb(HOVER)).text_color(rgb(0xffffff)))
+                })
                 .cursor_pointer()
                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                 .on_mouse_down(
@@ -183,20 +277,24 @@ impl Tabs {
                 .child(
                     div()
                         .mr_2()
-                        .font_family(MONO)
-                        .when(selected, |s| s.text_color(rgb(Theme::get(cx).accent.0)))
-                        .child(if single { ">_" } else { "▥" }),
+                        .flex_none()
+                        .when(selected, |s| s.text_color(rgb(theme.accent.0)))
+                        .map(|s| {
+                            if !single {
+                                s.text_size(px(18.)).child("▥")
+                            } else if let Some(chat) = &page.chat {
+                                let (icon, color) = chat.harness.icon();
+                                s.text_size(px(19.)).text_color(rgb(color)).child(icon)
+                            } else {
+                                s.font_family(MONO).child(">_")
+                            }
+                        }),
                 )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .truncate()
-                        .child(self.tab_title(index, cx)),
-                )
+                .child(div().flex_1().min_w_0().truncate().child(title))
                 .when(id == self.pages[self.current].0, |s| {
                     s.child(
                         button(cx, "×", 22., false)
+                            .tooltip(tip("Detach active pane    Ctrl+Shift+W"))
                             .h(px(22.))
                             .text_size(px(17.))
                             .on_click(cx.listener(|this, _, w, cx| {
@@ -218,11 +316,26 @@ impl Tabs {
             .when(
                 !matches!(self.pages[self.current].1.read(cx).mode, Mode::Disconnected),
                 |s| {
-                    s.child(button(cx, "+", 32., false).text_size(px(22.)).on_click(
-                        cx.listener(|this, _, w, cx| this.choose_action(Action::Open, w, cx)),
-                    ))
+                    s.child(
+                        button(cx, "+", 32., false)
+                            .tooltip(tip("New tab    Ctrl+Shift+T"))
+                            .text_size(px(22.))
+                            .on_click(cx.listener(|this, _, w, cx| {
+                                this.choose_action(Action::Open, w, cx)
+                            })),
+                    )
                 },
             )
+            .when(window.viewport_size().width >= px(640.), |s| {
+                s.child(
+                    button(cx, "⌄", 26., false)
+                        .text_size(px(19.))
+                        .tooltip(tip("Search tabs    Ctrl+Shift+G"))
+                        .on_click(
+                            cx.listener(|t, _, w, cx| t.choose_action(Action::SearchTabs, w, cx)),
+                        ),
+                )
+            })
             .child(div().flex_none().w(px(20.)))
     }
 
@@ -323,9 +436,10 @@ impl Client {
                 .flex()
                 .p(px(3.))
                 .rounded_lg()
-                .bg(rgb(0x10151e))
+                .bg(rgb(Theme::get(cx).background.0))
                 .child(
                     button(cx, "Terminal", if compact { 78. } else { 100. }, !reading)
+                        .tooltip(tip("Original terminal    F6"))
                         .on_click(cx.listener(|page, _, w, cx| page.show_grid(w, cx))),
                 )
                 .child(

@@ -9,7 +9,7 @@ from pathlib import Path
 from time import sleep
 
 from crash import shell, window
-from flow import CLI, SOCKET, Connection, capture, click, count, reader, screen, wait, x
+from flow import CLI, SOCKET, Connection, capture, click, count, reader, wait, x
 from selection import copied
 from sessions import close_window
 from workspace import send, title
@@ -69,6 +69,38 @@ class Panes(unittest.TestCase):
 
     def output(self, i):
         return visible(self.frame(i))
+
+    def test_split_zoom_restore_and_balance(self):
+        with window(1) as wid:
+            title(wid, "Session 1")
+            send("n=14")
+            click(560, 25)  # split right
+            title(wid, "Session 2")
+            wait("two grids", lambda: self.size(1) == self.size(2) == (47, 40))
+            send("n=7")
+            drag(470, 200, 555, 200)
+            wait("uneven split", lambda: self.size(2) == (38, 40))
+            click(504, 25)  # zoom the second pane
+            wait("zoomed shell", lambda: self.size(2) == (100, 40))
+            self.assertEqual(self.size(1), (56, 40))
+            send("echo $((n*9))")
+            wait("same foreground Bash", lambda: "\n63\n" in self.output(2))
+            self.assertNotIn("63", self.output(1))
+            x("key", "ctrl+shift+z")
+            wait("restored ratio", lambda: self.size(2) == (38, 40))
+            x("mousemove", 555, 200, "click", "--repeat", 2, "--delay", 55, 1)
+            wait("balanced", lambda: self.size(1) == self.size(2) == (47, 40))
+            click(594, 25)  # split below
+            title(wid, "Session 3")
+            wait("nested split", lambda: self.size(2) == self.size(3) == (47, 18))
+            x("key", "ctrl+shift+z")
+            wait("zoomed third pane", lambda: self.size(3) == (100, 40))
+            x("key", "ctrl+shift+space")
+            title(wid, "Session 1")
+            wait("all panes back", lambda: self.size(3) == (47, 18))
+            send("echo $((n*8))")
+            wait("focus back in first Bash", lambda: "\n112\n" in self.output(1))
+            self.assertEqual(len(self.api.call("list")["sessions"]), 3)
 
     def test_nested_split(self):
         with window(1) as wid:
@@ -163,14 +195,8 @@ class Panes(unittest.TestCase):
                 lambda: "alt" in self.frame(2)["modes"] and "src" in self.output(2),
             )
             before = self.size(2)
-            wait(
-                "dock divider", lambda: count((36, 54, 74), (190, 190, 450, 210)) >= 100
-            )
-            img = screen()
-            divider = next(
-                i for i in range(190, 450) if img.getpixel((i, 200)) == (36, 54, 74)
-            )
-            drag(divider + 3, 200, 395, 200)
+            # Drag the grip on the initial 360px Yazi dock, independent of theme.
+            drag(363, 459, 395, 459)
             wait("wider Yazi", lambda: self.size(2)[0] > before[0])
             x("key", "l")
             wait("enter src", lambda: "main.rs" in self.output(2))

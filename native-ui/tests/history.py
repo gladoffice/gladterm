@@ -45,7 +45,7 @@ class History(flow.Desktop):
             x("key", "shift+Left", "ctrl+r")
             wait("search editor", search_open)
             x("type", "GIT")
-            wait("two saved commands", choice)
+            _, first_of_two = wait("two saved commands", choice)
             capture("draft-history")
             x("key", "Escape")
             wait("restored editor", editable)
@@ -58,7 +58,14 @@ class History(flow.Desktop):
             x("key", "ctrl+r")
             wait("history", search_open)
             x("type", "SHORT")
-            click(*wait("filtered result", choice))
+
+            # The first result moves down when the list shrinks to one row.
+            # Do not click its old position while GPUI is still painting.
+            def filtered():
+                item = choice()
+                return item if item and item[1] > first_of_two else None
+
+            click(*wait("filtered result", filtered))
             wait("restored draft", editable)
             self.assertEqual(copy_draft(), "git status --short")
             self.assertEqual(self.raw(), before)

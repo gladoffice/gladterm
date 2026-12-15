@@ -28,6 +28,15 @@ impl From<Color> for String {
 }
 
 impl Color {
+    pub fn mix(self, other: Self, percent: u32) -> Self {
+        let channel = |shift: u32| {
+            let a = (self.0 >> shift) & 255;
+            let b = (other.0 >> shift) & 255;
+            ((a * (100 - percent) + b * percent) / 100) << shift
+        };
+        Self(channel(16) | channel(8) | channel(0))
+    }
+
     pub fn ink(self, light: u32) -> u32 {
         let rgb = self.0;
         if 299 * (rgb >> 16) + 587 * ((rgb >> 8) & 255) + 114 * (rgb & 255) >= 128000 {
@@ -96,6 +105,7 @@ impl Theme {
 pub struct Preferences {
     pub font_family: SharedString,
     pub font_size: u8,
+    pub chat_size: u8,
     pub wheel_lines: u8,
     pub theme: Theme,
 }
@@ -105,6 +115,7 @@ impl Default for Preferences {
         Self {
             font_family: crate::MONO.into(),
             font_size: 15,
+            chat_size: 16,
             wheel_lines: 3,
             theme: Theme::default(),
         }
@@ -120,6 +131,10 @@ impl Preferences {
         ensure!(
             !self.font_family.trim().is_empty() && !self.font_family.contains(char::is_control),
             "Enter a monospace font family on one line."
+        );
+        ensure!(
+            (12..=24).contains(&self.chat_size),
+            "Choose a chat_size from 12 to 24."
         );
         ensure!(
             (10..=32).contains(&self.font_size) && (1..=20).contains(&self.wheel_lines),

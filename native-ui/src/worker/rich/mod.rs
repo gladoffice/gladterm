@@ -32,6 +32,7 @@ pub enum Ink {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Gutter {
     Code(usize),
+    Table([pulldown_cmark::Alignment; 8]),
     Hunk,
     Diff {
         old: Option<usize>,

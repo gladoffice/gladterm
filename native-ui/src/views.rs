@@ -548,7 +548,7 @@ impl Views {
             .flex_col()
             .overflow_hidden()
             .bg(rgb(0x101822))
-            .font_family("sans-serif")
+            .font_family(crate::UI_FONT)
             .text_size(px(13.))
             .line_height(px(18.))
             .text_color(rgb(0xd0ddee))

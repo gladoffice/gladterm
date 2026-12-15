@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 
 from crash import serve, shell, window
+from editor import clipboard
 from flow import CLI, ROOT, click, count, screen, wait, x
 from harness import plugin
 from tab_titles import paste
@@ -39,7 +40,7 @@ def exercise(api):
 
         # Subpixel rendering blends the orange correction hint with the card.
         def correction_hint():
-            hint = screen().crop((145, 689, 570, 728))
+            hint = screen().crop((180, 699, 675, 746))
             return (
                 sum(r > 190 and r > g > b for r, g, b in hint.get_flattened_data()) > 20
             )
@@ -55,13 +56,23 @@ def exercise(api):
         wait(
             "settings form", lambda: count((104, 213, 165), (110, 150, 810, 760)) > 300
         )
-        click(675, 205)  # Orchid
+        x("key", "Tab", "Tab")
+        paste("DejaVu Sans")
+        x("key", "Return")
+        wait("reject proportional font", correction_hint)
+        assert not config.exists()
+        x("key", "ctrl+a")
+        paste("DejaVu Sans Mo")
+        click(245, 675)  # Choose the installed monospace family.
+        x("key", "ctrl+c")
+        wait("font completed", lambda: clipboard() == "DejaVu Sans Mono")
+        click(707, 192)  # Orchid
         wait("Orchid preview", lambda: count((23, 20, 32), (100, 160, 810, 760)) > 5000)
-        click(210, 470)  # ANSI 1
+        click(180, 460)  # ANSI 1
         paste("#11ca87")
         wait("custom swatch", lambda: count((17, 202, 135), (100, 160, 810, 760)) > 300)
-        click(675, 650)  # Font size +1
-        click(776, 650)  # Wheel lines +1
+        click(593, 628)  # Font size +1
+        click(810, 628)  # Wheel lines +1
         screen().save(ROOT / "native-ui/target/settings-custom.png")
         x("key", "ctrl+s")
         title(wid, "Session 1")
@@ -81,16 +92,42 @@ def exercise(api):
         wait("original shell input restored", lambda: "\n63\n" in visible(frame()))
         x("key", "ctrl+comma")
         title(wid, "Settings")
-        click(730, 158)  # Remote hosts
+        click(730, 143)  # Remote hosts
         title(wid, "Hosts")
         x("key", "Escape")
         title(wid, "Session 1")
 
     plugin("install", ROOT / "plugins/length.chat.lua")
-    with window(cli=[*CLI, "run", "length"]):
+    with window(cli=[*CLI, "run", "length"]) as wid:
         wait("themed Chat", lambda: count((30, 25, 44), (25, 125, 890, 525)) > 10000)
         wait("themed composer", lambda: count((45, 37, 61), (25, 540, 890, 830)) > 500)
-        send("answer")
+
+        def chat():
+            return api.call("poll", id=2, after=0, wait=0)
+
+        def input_height():
+            image = screen()
+            return sum(
+                image.getpixel((850, y)) == (23, 20, 32) for y in range(560, 760)
+            )
+
+        x("type", "answer")
+        before = chat()
+        height = input_height()
+        x("key", "ctrl+comma")
+        title(wid, "Settings")
+        wait(
+            "Chat settings", lambda: count((104, 213, 165), (110, 150, 810, 760)) > 300
+        )
+        for _ in range(4):
+            click(700, 629)  # Chat size +4
+        x("key", "ctrl+s")
+        wait("larger composer", lambda: input_height() >= height + 8)
+        assert json.loads(config.read_bytes())["chat_size"] == 20
+        assert (chat()["cols"], chat()["rows"]) == (before["cols"], before["rows"])
+        x("key", "ctrl+a", "ctrl+c")
+        wait("draft survived changing font size", lambda: clipboard() == "answer")
+        x("key", "End", "Return")
         wait(
             "Chat send",
             lambda: "6 characters" in visible(api.call("poll", id=2, after=0, wait=0)),
@@ -100,6 +137,33 @@ def exercise(api):
             lambda: count((62, 50, 83), (30, 120, 900, 520)) > 3000,
         )
         screen().save(ROOT / "native-ui/target/settings-chat.png")
+        x("key", "ctrl+comma")
+        title(wid, "Settings")
+        wait(
+            "current settings",
+            lambda: count((17, 202, 135), (100, 160, 810, 760)) > 300,
+        )
+        click(146, 723)
+        wait("reset preview", lambda: count((17, 202, 135), (100, 160, 810, 760)) == 0)
+        x("key", "Escape")
+        wait(
+            "cancel restores Chat",
+            lambda: count((30, 25, 44), (25, 125, 890, 525)) > 10000,
+        )
+        assert json.loads(config.read_bytes())["chat_size"] == 20
+        x("windowsize", wid, 540, 360)
+        x("key", "ctrl+comma")
+        title(wid, "Settings")
+        x("key", "Tab", "Tab", "ctrl+c")
+        wait(
+            "font accessible at minimum size", lambda: clipboard() == "DejaVu Sans Mono"
+        )
+        click(68, 265)
+        x("key", "ctrl+s")
+        wait(
+            "saved defaults", lambda: json.loads(config.read_bytes())["chat_size"] == 16
+        )
+        assert json.loads(config.read_bytes())["theme"]["ansi"][1] == "#f77d87"
 
 
 if __name__ == "__main__":

@@ -4,7 +4,7 @@ import subprocess as sp
 import unittest
 from pathlib import Path
 
-from flow import Desktop, wait, x
+from flow import Desktop, count, wait, x
 
 
 def put(selection, text):
@@ -16,6 +16,32 @@ def primary():
 
 
 class Primary(Desktop):
+    def test_context_menu_navigation_only_pastes_the_chosen_text(self):
+        path = Path.home() / "menu-keys"
+        self.start(
+            "sh",
+            "-ec",
+            r"""
+            stty raw -echo
+            : >menu-keys
+            printf '\033[?2004h'
+            exec tee menu-keys >/dev/null
+            """,
+        )
+        wait("bracketed paste", lambda: "bracketed" in self.frame()["modes"])
+        with self.window():
+            put("clipboard", "中文")
+            paste = b"\x1b[200~" + "中文".encode() + b"\x1b[201~"
+            x("mousemove", 130, 115, "click", 3)
+            # No default Enter action. Down must skip the disabled Copy.
+            x("key", "Return", "Down", "Return")
+            wait("paste without menu keystrokes", lambda: path.read_bytes() == paste)
+            x("click", 3, "key", "ctrl+shift+v")
+            wait("paste shortcut", lambda: path.read_bytes() == paste * 2)
+            x("click", 3, "key", "End", "Home", "Up", "Escape", "z")
+            wait("typing after dismissal", lambda: path.read_bytes().endswith(b"z"))
+            self.assertEqual(path.read_bytes(), paste * 2 + b"z")
+
     def test_motion_reports_cells_not_pixels(self):
         path = Path.home() / "motion"
         self.start(
@@ -64,10 +90,20 @@ class Primary(Desktop):
             x("key", "shift+Insert")
             first = b"\x1b[200~" + "中hello".encode() + b"\x1b[201~"
             wait("Shift Insert", lambda: path.read_bytes() == first)
+            # The child can receive bytes before the GUI leaves Sending.
+            # Wait for the echoed text to move the visible cursor by 7 cells.
+            wait(
+                "first paste on screen",
+                lambda: count((56, 189, 248), (199, 64, 210, 83)) > 20,
+            )
             put("primary", "second")
             x("click", 2)
             both = first + b"\x1b[200~second\x1b[201~"
             wait("middle button", lambda: path.read_bytes() == both)
+            wait(
+                "second paste on screen",
+                lambda: count((56, 189, 248), (253, 64, 264, 83)) > 20,
+            )
             self.assertEqual(
                 sp.check_output(["xclip", "-selection", "clipboard", "-o"]), b"private"
             )

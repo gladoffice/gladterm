@@ -22,8 +22,8 @@ RESPONSE = """## A terminal with two views
 
 **One session**, two ways to work. A terminal grid and a chat can read from the same process.
 
-- Switch to the original screen with `F6`.
-- Use **Shift + Enter** to write a second line.
+- [x] Switch to the original screen with `F6`.
+- [ ] Use **Shift + Enter** to write a second line.
 
 ```rust
 fn main() {
@@ -32,9 +32,9 @@ fn main() {
 ```
 
 | Component | State |
-| --- | --- |
-| PTY | Connected |
-| Renderer | GPUI |
+| :--- | ---: |
+| **PTY** | Connected |
+| Renderer | `GPUI` |
 
 > 原始终端仍然掌管确认和授权。
 """
@@ -165,7 +165,7 @@ def measure_input(poll):
 def menu(xpos, ypos, row):
     x("mousemove", xpos, ypos, "click", 3)
     wait(
-        "context menu", lambda: screen().getpixel((xpos + 8, ypos + 8)) == (27, 39, 55)
+        "context menu", lambda: screen().getpixel((xpos + 8, ypos + 8)) == (27, 40, 57)
     )
     click(xpos + 55, ypos + 21 + row * 32)
 
@@ -192,7 +192,7 @@ def selection_actions():
     menu(153, 271, 0)
     assert clipboard() == heading, repr(clipboard())
     menu(172, 706, 2)  # paste
-    menu(172, 706, 3)  # select all
+    x("mousemove", 172, 706, "click", 3, "key", "End", "Return")  # select all
     menu(172, 706, 0)  # cut
     assert clipboard() == heading, repr(clipboard())
     menu(155, 271, 1)  # quote the same selection
@@ -289,6 +289,31 @@ if __name__ == "__main__":
                     wait("ready after two turns", ready)
                     time.sleep(0.5)
                     shot("two-turns")
+                    # Drag across an emphasized and a right-aligned cell.
+                    x(
+                        "mousemove",
+                        79,
+                        573,
+                        "mousedown",
+                        1,
+                        "sleep",
+                        0.1,
+                        "mousemove",
+                        862,
+                        573,
+                        "sleep",
+                        0.1,
+                        "mouseup",
+                        1,
+                    )
+                    x("key", "ctrl+c")
+                    wait("displayed table row", lambda: clipboard() == "PTY\tConnected")
+                    click(770, 226)
+                    wait(
+                        "whole message keeps Markdown",
+                        lambda: "| **PTY** | Connected |" in clipboard(),
+                    )
+                    click(144, 702)
                     if "--measure" in sys.argv:
                         measure_input(poll)
                     # Only the transcript should move. Keep the editor controls

@@ -333,7 +333,7 @@ impl Render for Tabs {
         let active = &self.pages[self.current].1;
         let toolbar = self.toolbar(window, cx);
         let mut root = root
-            .font_family("sans-serif")
+            .font_family(crate::UI_FONT)
             .text_size(px(15.))
             .line_height(px(22.))
             .text_color(rgb(0xd9e2ef))

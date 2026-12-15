@@ -505,6 +505,29 @@ os.read(0,1)
             client.sendall(poll(full["seq"]))
             self.assertEqual(json.loads(stream.readline())["lines"], [None] * 8)
 
+    def test_two_guarded_pastes_at_a_no_echo_prompt_require_fresh_revisions(self):
+        self.spawn(r"""
+import os, tty
+tty.setraw(0)
+os.write(1, b"prompt")
+first = os.read(0, 1)
+second = os.read(0, 1)
+os.write(1, b"received " + first + second)
+""")
+        before = self.wait_for("prompt")
+        with self.connect() as observer, observer.makefile("rb") as stream:
+            observer.settimeout(0.7)  # Return before the one-second idle poll.
+            observer.sendall(
+                request("poll", id=self.sid, after=before["seq"], wait=1000)
+            )
+            self.assertIn("ok", self.type_bytes(b"a", expected=before["seq"]))
+            current = json.loads(stream.readline())
+        self.assertEqual(current["lines"], before["lines"])
+        self.assertGreater(current["seq"], before["seq"])
+        self.assertIn("error", self.type_bytes(b"x", expected=before["seq"]))
+        self.assertIn("ok", self.type_bytes(b"b", expected=current["seq"]))
+        self.wait_for("received ab", exited=True)
+
     def test_only_one_controller_can_type_at_a_no_echo_prompt_until_disconnect(self):
         self.spawn(r"""
 import os,tty

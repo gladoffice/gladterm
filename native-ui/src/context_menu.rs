@@ -1,20 +1,56 @@
 //! Clipboard commands use the same editor and PTY paths as keyboard shortcuts.
 //! Keep the selected text at right click, since output can stream under the menu.
-use crate::{Client, Mode, reader::TextEdit};
+use crate::{Client, Mode, reader::TextEdit, theme::Theme};
 use gpui::{
-    ClipboardItem, Context, EntityInputHandler, MouseButton, MouseDownEvent, Pixels, Point, Window,
-    anchored, deferred, div, prelude::*, px, rgb,
+    App, ClipboardItem, Context, Div, EntityInputHandler, KeyDownEvent, MouseButton,
+    MouseDownEvent, Pixels, Point, Stateful, Window, anchored, deferred, div, prelude::*, px, rgb,
 };
 
-enum Target {
-    Document(String),
-    Draft,
-    Grid(Option<String>),
+pub fn popup(cx: &App) -> Div {
+    let base = Theme::get(cx).toolbar;
+    div()
+        .flex()
+        .flex_col()
+        .p_1()
+        .rounded_lg()
+        .shadow_lg()
+        .border_1()
+        .border_color(rgb(0x40516a))
+        .bg(rgb(base.0))
+        .text_size(px(14.))
+        .text_color(rgb(base.ink(0xe5edfa)))
 }
-pub(crate) struct Menu {
-    position: Point<Pixels>,
-    target: Target,
+
+pub fn row(
+    label: &'static str,
+    key: &'static str,
+    selected: bool,
+    enabled: bool,
+    cx: &App,
+) -> Stateful<Div> {
+    let theme = Theme::get(cx);
+    let focus = theme.toolbar.mix(theme.accent, 24);
+    div()
+        .id(label)
+        .flex()
+        .items_center()
+        .justify_between()
+        .h(px(32.))
+        .px_3()
+        .rounded_md()
+        .when(selected, |s| {
+            s.bg(rgb(focus.0)).text_color(rgb(focus.ink(0xffffff)))
+        })
+        .when(enabled, |s| {
+            s.cursor_pointer()
+                .hover(move |s| s.bg(rgb(focus.0)).text_color(rgb(focus.ink(0xffffff))))
+        })
+        .when(!enabled, |s| s.opacity(0.52))
+        .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+        .child(label)
+        .child(div().text_size(px(12.)).opacity(0.78).child(key))
 }
+
 #[derive(Clone, Copy)]
 enum Command {
     Copy,
@@ -23,10 +59,20 @@ enum Command {
     Edit(TextEdit),
 }
 
+type Entry = (&'static str, &'static str, Option<Command>);
+
+pub(crate) struct Menu {
+    position: Point<Pixels>,
+    selection: String,
+    items: Vec<Entry>,
+    cursor: Option<usize>,
+}
+
 impl Client {
     fn open_menu(
         &mut self,
-        target: Target,
+        selection: String,
+        items: Vec<Entry>,
         event: &MouseDownEvent,
         w: &mut Window,
         cx: &mut Context<Self>,
@@ -38,7 +84,9 @@ impl Client {
         }
         self.menu = Some(Box::new(Menu {
             position: event.position,
-            target,
+            selection,
+            items,
+            cursor: None,
         }));
         cx.notify();
     }
@@ -50,7 +98,15 @@ impl Client {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.open_menu(Target::Grid(selected), e, w, cx)
+        let mut items = vec![(
+            "Copy",
+            "Ctrl+Shift+C",
+            selected.is_some().then_some(Command::Copy),
+        )];
+        if !self.view.watching() && matches!(self.mode, Mode::Terminal) {
+            items.push(("Paste", "Ctrl+Shift+V", Some(Command::Paste)));
+        }
+        self.open_menu(selected.unwrap_or_default(), items, e, w, cx);
     }
 
     pub(crate) fn draft_menu(
@@ -59,7 +115,27 @@ impl Client {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.open_menu(Target::Draft, e, w, cx)
+        let draft = self.reader.editor.read(cx);
+        let selected = draft.has_selection();
+        let items = vec![
+            (
+                "Cut",
+                "Ctrl+X",
+                selected.then_some(Command::Edit(TextEdit::Cut)),
+            ),
+            (
+                "Copy",
+                "Ctrl+C",
+                selected.then_some(Command::Edit(TextEdit::Copy)),
+            ),
+            ("Paste", "Ctrl+V", Some(Command::Edit(TextEdit::Paste))),
+            (
+                "Select all",
+                "Ctrl+A",
+                (!draft.text().is_empty()).then_some(Command::Edit(TextEdit::SelectAll)),
+            ),
+        ];
+        self.open_menu(String::new(), items, e, w, cx)
     }
 
     pub(crate) fn document_menu(
@@ -70,29 +146,83 @@ impl Client {
     ) {
         let text = self.reader.selection_text();
         if !text.is_empty() {
-            self.open_menu(Target::Document(text), e, w, cx);
+            let mut items = vec![("Copy", "Ctrl+C", Some(Command::Copy))];
+            if self.reader.editable_text(cx).is_ok() {
+                items.push(("Quote", "", Some(Command::Quote)));
+            }
+            self.open_menu(text, items, e, w, cx);
         }
     }
 
-    fn menu_command(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
+    /// Menu navigation, especially Return, must never reach the shell or submit a draft.
+    pub(crate) fn menu_key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        let menu = self.menu.as_mut().unwrap();
+        cx.stop_propagation();
+        w.prevent_default();
+        let key = e.keystroke.key.as_str();
+        let command = gpui::Modifiers::secondary_key(cx);
+        let modifiers = e.keystroke.modifiers;
+        if modifiers == command || modifiers == command | gpui::Modifiers::shift() {
+            let prefix = if modifiers.shift {
+                "Ctrl+Shift+"
+            } else {
+                "Ctrl+"
+            };
+            if let Some(i) = menu.items.iter().position(|(_, shortcut, action)| {
+                action.is_some()
+                    && shortcut
+                        .strip_prefix(prefix)
+                        .is_some_and(|k| k.eq_ignore_ascii_case(key))
+            }) {
+                self.menu_command(i, w, cx);
+            }
+            return;
+        }
+        let n = menu.items.len();
+        match key {
+            "escape" => self.menu = None,
+            "up" | "down" | "home" | "end" => {
+                let forward = matches!(key, "down" | "home");
+                let start = match key {
+                    "down" => menu.cursor.map_or(0, |i| i + 1),
+                    "up" => menu.cursor.unwrap_or(0) + n - 1,
+                    "home" => 0,
+                    _ => n - 1,
+                };
+                menu.cursor = (0..n)
+                    .map(|d| (start + if forward { d } else { n - d }) % n)
+                    .find(|&i| menu.items[i].2.is_some());
+            }
+            "enter" if !e.is_held => {
+                if let Some(i) = menu.cursor {
+                    self.menu_command(i, w, cx);
+                }
+                return;
+            }
+            _ => return,
+        }
+        cx.notify();
+    }
+
+    fn menu_command(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some(menu) = self.menu.take() else { return };
         cx.notify();
-        match (menu.target, command) {
-            (Target::Document(text) | Target::Grid(Some(text)), Command::Copy) => {
-                cx.write_to_clipboard(ClipboardItem::new_string(text));
+        match menu.items[index].2 {
+            Some(Command::Copy) => {
+                cx.write_to_clipboard(ClipboardItem::new_string(menu.selection));
                 self.status("Copied selected text.", cx);
             }
-            (Target::Document(text), Command::Quote) => {
-                if let Err(e) = self.reader.insert_quote(&text, window, cx) {
+            Some(Command::Quote) => {
+                if let Err(e) = self.reader.insert_quote(&menu.selection, window, cx) {
                     self.status(e, cx);
                 }
             }
-            (Target::Grid(_), Command::Paste) => {
+            Some(Command::Paste) => {
                 if let Some(item) = cx.read_from_clipboard() {
                     self.paste(item, window, cx);
                 }
             }
-            (Target::Draft, Command::Edit(action)) if !self.composing(cx) => {
+            Some(Command::Edit(action)) if !self.composing(cx) => {
                 self.reader.editor.update(cx, |draft, cx| {
                     window.focus(&draft.focus, cx);
                     draft.edit(action, window, cx);
@@ -105,93 +235,29 @@ impl Client {
 }
 
 impl Menu {
-    pub(crate) fn render(&self, client: &Client, cx: &Context<Client>) -> impl IntoElement + use<> {
-        let mut panel = div()
+    pub(crate) fn render(&self, cx: &Context<Client>) -> impl IntoElement + use<> {
+        let mut panel = popup(cx)
             .id("edit-menu")
             .occlude()
-            .flex()
-            .flex_col()
-            .w(px(196.))
-            .p_1()
-            .rounded_lg()
-            .shadow_lg()
-            .border_1()
-            .border_color(rgb(0x40516a))
-            .bg(rgb(0x1b2737))
+            .w(px(208.))
             .on_mouse_down_out(cx.listener(|c, _, _, cx| {
                 c.menu = None;
                 cx.notify();
             }));
-        let item =
-            |name: &'static str, key: &'static str, enabled, command| {
-                div()
-                    .id(name)
-                    .flex()
-                    .items_center()
-                    .h(px(32.))
-                    .px_3()
-                    .rounded_md()
-                    .text_size(px(14.))
-                    .text_color(rgb(if enabled { 0xe5edfa } else { 0x76869a }))
-                    .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                    .when(enabled, |row| {
-                        row.cursor_pointer()
-                            .hover(|s| s.bg(rgb(0x324760)))
-                            .on_click(cx.listener(move |c, _, window, cx| {
-                                c.menu_command(command, window, cx)
-                            }))
-                    })
-                    .child(name)
-                    .child(div().flex_1())
-                    .child(
-                        div()
-                            .text_size(px(12.))
-                            .text_color(rgb(0x9aafca))
-                            .child(key),
-                    )
-            };
-        panel = match &self.target {
-            Target::Document(_) => panel
-                .child(item("Copy", "Ctrl+C", true, Command::Copy))
-                .when(client.reader.editable_text(cx).is_ok(), |s| {
-                    s.child(item("Quote", "", true, Command::Quote))
+        for (i, &(label, shortcut, command)) in self.items.iter().enumerate() {
+            panel = panel.child(
+                row(
+                    label,
+                    shortcut,
+                    self.cursor == Some(i),
+                    command.is_some(),
+                    cx,
+                )
+                .when(command.is_some(), |s| {
+                    s.on_click(cx.listener(move |c, _, w, cx| c.menu_command(i, w, cx)))
                 }),
-            Target::Grid(text) => panel
-                .child(item("Copy", "Ctrl+Shift+C", text.is_some(), Command::Copy))
-                .when(
-                    !client.view.watching() && matches!(client.mode, Mode::Terminal),
-                    |s| s.child(item("Paste", "Ctrl+Shift+V", true, Command::Paste)),
-                ),
-            Target::Draft => {
-                let draft = client.reader.editor.read(cx);
-                let selected = draft.has_selection();
-                panel
-                    .child(item(
-                        "Cut",
-                        "Ctrl+X",
-                        selected,
-                        Command::Edit(TextEdit::Cut),
-                    ))
-                    .child(item(
-                        "Copy",
-                        "Ctrl+C",
-                        selected,
-                        Command::Edit(TextEdit::Copy),
-                    ))
-                    .child(item(
-                        "Paste",
-                        "Ctrl+V",
-                        true,
-                        Command::Edit(TextEdit::Paste),
-                    ))
-                    .child(item(
-                        "Select all",
-                        "Ctrl+A",
-                        !draft.text().is_empty(),
-                        Command::Edit(TextEdit::SelectAll),
-                    ))
-            }
-        };
+            );
+        }
         deferred(
             anchored()
                 .position(self.position)

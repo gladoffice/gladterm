@@ -102,7 +102,7 @@ pub struct Session {
     latest: RefCell<Weak<Frame>>,
     replies: Replies,
     seq: Cell<u64>,
-    last_display_change: Cell<u64>,
+    published_seq: Cell<u64>,
     changed: Notify,
     wake: Notify,
     closed: Cell<bool>,
@@ -148,7 +148,7 @@ impl Session {
             latest: RefCell::default(),
             replies,
             seq: Cell::new(1),
-            last_display_change: Cell::new(1),
+            published_seq: Cell::new(1),
             changed: Notify::new(),
             wake: Notify::new(),
             closed: Cell::new(false),
@@ -197,7 +197,7 @@ impl Session {
     }
     fn bump(&self) {
         self.seq.set(self.seq.get() + 1);
-        self.last_display_change.set(self.seq.get());
+        self.published_seq.set(self.seq.get());
         self.changed.notify_waiters();
     }
     pub fn close(&self) {
@@ -334,9 +334,8 @@ impl Session {
     }
 
     pub async fn poll(&self, after: u64, wait: u64) -> io::Result<Option<Rc<Frame>>> {
-        // An input-only revision invalidates a paste review immediately, but
-        // does not warrant spending a rendering interval on an unchanged screen.
-        if wait > 0 && (self.last_display_change.get()..=self.seq.get()).contains(&after) {
+        // Ordinary keystrokes invalidate reviews but can wait for output.
+        if wait > 0 && (self.published_seq.get()..=self.seq.get()).contains(&after) {
             let _ = timeout(
                 Duration::from_millis(wait.min(1000)),
                 self.changed.notified(),
@@ -441,8 +440,13 @@ impl Session {
             return Ok(());
         }
         self.write_pty(&pty, &data)?;
-        if self.screen.borrow().offset() != 0 {
+        let scrolled = self.screen.borrow().offset() != 0;
+        if scrolled {
             self.screen.borrow_mut().scroll(i32::MIN);
+        }
+        if scrolled || expected.is_some() {
+            // A second paste needs a fresh revision even if the first one
+            // produced no echo. Never retry a write against a newer prompt.
             self.bump();
         } else {
             // Invalidate all earlier paste reviews, including on no-echo PTYs.

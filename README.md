@@ -8,7 +8,7 @@ Linux 上的 Rust + GPUI 终端。一个窗口可以打开多个真实 PTY。按
 
 **Ctrl+Shift+L** 打开 [Layout 菜单](native-ui/README.md#分屏和停靠视图)。按 **R / B** [向右或向下分屏](docs/images/native-panes.png)，**Y** 停靠[原版 Yazi](docs/images/native-yazi-dock.png)，**F** 浏览[项目目录和源码](docs/images/native-builtin-code.png)，**X** 看 [Hex](docs/images/native-builtin-hex.png)，**H / D** 看 [Git 历史和 Diff](docs/images/native-builtin-diff.png)。左、右、底部停靠区默认收起，支持[自定义 Lua 视图](docs/worker.md#添加自己的停靠视图)。
 
-**Ctrl+Shift+F** [查找最近输出](docs/images/native-find.png)，↑ ↓ 选择，Ctrl+Shift+C 复制整行，Enter 跳转。**Ctrl+Tab** 循环切换，**Ctrl+Alt+1～9** 直达标签。**Ctrl+,** 打开[设置](docs/theme.md)，可预览配色、调整字体和滚轮。**Ctrl+Shift+H** 管理 [SSH 主机](docs/remote.md)，同一窗口可打开本机和远程标签。点左上角图标展开常用菜单。拖动顶栏空白处移动窗口，右侧可最小化、切换全屏或关闭窗口。选中文字后右键复制，输入框里右键剪切、复制、粘贴或全选。应用接管鼠标时用 Shift+右键。
+**Ctrl+Shift+F** [查找最近输出](docs/images/native-find.png)，↑ ↓ 选择，Ctrl+Shift+C 复制整行，Enter 跳转。**Ctrl+Tab** 循环切换，**Ctrl+Alt+1～9** 直达标签。**Ctrl+,** 打开[设置](docs/theme.md)，可预览配色、选择等宽字体、分别调整终端和 Chat 字号及滚轮行数。**Ctrl+Shift+H** 管理 [SSH 主机](docs/remote.md)，同一窗口可打开本机和远程标签。点左上角图标展开常用菜单。拖动顶栏空白处移动窗口，右侧可最小化、切换全屏或关闭窗口。选中文字后右键复制，输入框里右键剪切、复制、粘贴或全选。应用接管鼠标时用 Shift+右键。
 
 **双击选词，三击选行**，Ctrl+Shift+C 复制。Ctrl+= / Ctrl+- 调整当前网格字号，Ctrl+0 重置。Shift+Home / End 跳到历史开头或最新一屏。
 
@@ -41,6 +41,8 @@ Linux 上的 Rust + GPUI 终端。一个窗口可以打开多个真实 PTY。按
 **一键启动 Codex**　运行 `./gladterm codex`，或用 `./gladterm codex --cd ~/项目` 指定工作目录。新版默认后台识别到空提示后自动进入 Chat。**Enter** 发送，**Shift+Enter** 换行，**F6** 回原屏。重新接回这个会话时自动绑定。此模式会在本机暂存明文回复，见[保存范围和清理方法](docs/agents.md#一键启动-codex)。只想使用原屏和网格插件时用 `./gladterm open -- codex`。
 
 **一键启动 Claude Code**　运行 `./gladterm claude` 或 `./gladterm claude --cd ~/项目`，自动为原版 CLI 配置本次会话的观察钩子。识别到空提示后自动进入 Chat。**Enter** 发送，**Shift+Enter** 换行，**F6** 回原屏操作命令、审批或查看完整状态。此模式会在本机暂存明文回复。[使用方法和数据范围](docs/agents.md#一键启动-claude-code)。
+
+**Chat 消息**　[任务列表与表格](docs/images/native-chat-markdown.png)显示勾选状态、列对齐、强调和行内代码。拖选表格后复制得到以制表符分隔的文字，可以粘贴进电子表格。点消息上的 Copy 复制完整 Markdown，点代码块上的 Copy code 只复制代码。表格支持最多 8 列，含链接、图片或 HTML 的表格保留文本布局。
 
 **给新程序添加 Chat**　[编写 NAME.chat.lua](docs/chat-adapters.md) 即可复用消息列表、Markdown、工具卡片、独立输入框和 Lua Hook。在本机按 Ctrl+Shift+P，选中已安装的 Chat 适配器，点 **Open Chat tab**。可试用[单行直发示例](plugins/length.chat.lua)和 [OpenCode 2](plugins/opencode/README.md)。这个 Lua 示例从原屏发送，直接发送可用上方 ACP 入口。[OpenCode 截图](docs/images/native-chat-opencode.png)
 

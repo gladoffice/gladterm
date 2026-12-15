@@ -1,6 +1,6 @@
 //! Editing is local to this panel. Saving applies one complete snapshot to
 //! the window. Preview never resizes a PTY or mutates a live adapter frame.
-use super::{Panel, Tabs};
+use super::{Panel, Tabs, toolbar::tip};
 use crate::{
     grid::Metrics,
     reader::{Draft, TextEdit},
@@ -16,6 +16,8 @@ pub(super) struct Editor {
     font: Entity<Draft>,
     hex: Entity<Draft>,
     selected: usize,
+    families: Vec<String>,
+    scroll: gpui::ScrollHandle,
     _inputs: [Subscription; 2],
     error: Option<String>,
 }
@@ -102,9 +104,23 @@ impl Editor {
     }
 
     fn sync(&mut self, cx: &App) -> anyhow::Result<()> {
-        self.options.font_family = self.font.read(cx).text().trim().to_owned().into();
         *self.color() = Color::try_from(self.hex.read(cx).text().trim().to_owned())
             .map_err(anyhow::Error::msg)?;
+        let family = self.font.read(cx).text().trim();
+        if family != self.options.font_family.as_str() {
+            anyhow::ensure!(
+                self.families.iter().any(|name| name == family),
+                "Font not found. Type part of a name and choose an installed font."
+            );
+            let text = cx.text_system();
+            let id = text.resolve_font(&gpui::font(family.to_owned()));
+            let width = |c| text.advance(id, px(16.), c).ok().map(|size| size.width);
+            anyhow::ensure!(
+                width('i').is_some() && width('i') == width('W'),
+                "Choose a fixed-width font for the terminal grid."
+            );
+            self.options.font_family = family.to_owned().into();
+        }
         self.options.validate()
     }
 
@@ -134,6 +150,8 @@ impl Tabs {
             font,
             hex,
             selected: 0,
+            families: cx.text_system().all_font_names(),
+            scroll: gpui::ScrollHandle::new(),
             _inputs: inputs,
             error: None,
         };
@@ -181,6 +199,7 @@ impl Tabs {
                     if resize {
                         page.grid.metrics = metrics;
                     }
+                    page.reader.editor.update(cx, |_, cx| cx.notify());
                     cx.notify();
                 });
             }
@@ -208,18 +227,18 @@ impl Tabs {
         let mods = e.keystroke.modifiers;
         if key == "s" && mods == Modifiers::secondary_key(cx) {
             self.finish_preferences(true, w, cx);
+        } else if key == "tab" && (mods == Modifiers::default() || mods == Modifiers::shift()) {
+            let font = p.hex.read(cx).focus.is_focused(w);
+            if font {
+                p.scroll.scroll_to_bottom();
+            } else {
+                p.scroll.scroll_to_item(5);
+            }
+            select_all(if font { &p.font } else { &p.hex }, w, cx);
         } else if mods == Modifiers::default() {
             match key {
                 "escape" => self.finish_preferences(false, w, cx),
                 "enter" => self.finish_preferences(true, w, cx),
-                "tab" => {
-                    let field = if p.hex.read(cx).focus.is_focused(w) {
-                        &p.font
-                    } else {
-                        &p.hex
-                    };
-                    select_all(field, w, cx);
-                }
                 _ => return,
             }
         } else {
@@ -283,7 +302,10 @@ impl Editor {
                     .text_color(rgb(t.ansi[2].0))
                     .child("test result: ok"),
             );
+        let chat_font = f32::from(self.options.chat_size);
         let chat = div()
+            .text_size(px(chat_font))
+            .line_height(px(chat_font + 6.))
             .flex_1()
             .min_w_0()
             .p_2()
@@ -296,7 +318,7 @@ impl Editor {
                     .truncate()
                     .bg(rgb(t.message.0))
                     .text_color(rgb(t.message.ink(0xe4efff)))
-                    .child("Review the changes"),
+                    .child("Review changes  ·  代码审查"),
             )
             .child(
                 div().mt_1().p_1().rounded_md().bg(rgb(t.composer.0)).child(
@@ -336,47 +358,98 @@ impl Editor {
                     .px_3()
                     .bg(rgb(t.status.0))
                     .text_color(rgb(t.status.ink(0xa6b8cf)))
-                    .child("Preview"),
+                    .text_size(px(12.))
+                    .child("Live preview")
+                    .child(div().flex_1())
+                    .child(format!(
+                        "Terminal {} px    ·    Chat {} px",
+                        self.options.font_size, self.options.chat_size
+                    )),
             )
     }
 
-    fn stepper(&self, font: bool, cx: &Context<Tabs>) -> Div {
-        let value = if font {
-            self.options.font_size
-        } else {
-            self.options.wheel_lines
-        };
+    fn stepper(
+        name: &'static str,
+        value: u8,
+        range: std::ops::RangeInclusive<u8>,
+        set: fn(&mut Preferences, u8),
+        cx: &Context<Tabs>,
+    ) -> Div {
         let step = |delta: i8| {
-            let name = match (font, delta > 0) {
-                (true, true) => "font-up",
-                (true, false) => "font-down",
-                (false, true) => "wheel-up",
-                (false, false) => "wheel-down",
-            };
+            let next = value.saturating_add_signed(delta);
             div()
-                .id(name)
-                .px_2()
-                .py_1()
+                .id((name, usize::from(delta > 0)))
+                .size(px(28.))
+                .flex()
+                .items_center()
+                .justify_center()
                 .rounded_md()
                 .bg(rgb(0x24364b))
-                .cursor_pointer()
-                .hover(|s| s.bg(rgb(0x324a64)))
                 .child(if delta > 0 { "+" } else { "−" })
-                .on_click(cx.listener(move |tabs, _, w, cx| {
-                    tabs.edit_preferences(w, cx, |p, _, _| {
-                        let n = value.saturating_add_signed(delta);
-                        if font {
-                            p.options.font_size = n.clamp(10, 32)
-                        } else {
-                            p.options.wheel_lines = n.clamp(1, 20)
-                        }
-                    })
-                }))
+                .map(|s| {
+                    if range.contains(&next) {
+                        s.cursor_pointer()
+                            .hover(|s| s.bg(rgb(0x324a64)))
+                            .on_click(cx.listener(move |tabs, _, w, cx| {
+                                tabs.edit_preferences(w, cx, |p, _, _| set(&mut p.options, next))
+                            }))
+                    } else {
+                        s.opacity(0.45)
+                    }
+                })
         };
-        row()
-            .child(step(-1))
-            .child(div().w(px(21.)).text_center().child(value.to_string()))
-            .child(step(1))
+        div().flex_none().ml_2().child(label(name)).child(
+            row()
+                .my_2()
+                .child(step(-1))
+                .child(div().w(px(21.)).text_center().child(value.to_string()))
+                .child(step(1)),
+        )
+    }
+
+    fn font_choices(&self, cx: &Context<Tabs>) -> Div {
+        let input = self.font.read(cx).text().trim();
+        let query = if input == self.options.font_family.as_str() || input.is_empty() {
+            "mono".to_owned()
+        } else {
+            input.to_lowercase()
+        };
+        let mut choices = row().mt_2().h(px(28.)).child(label("Installed"));
+        for (i, name) in self
+            .families
+            .iter()
+            .filter(|f| f.to_lowercase().contains(&query))
+            .take(3)
+            .enumerate()
+        {
+            let family = name.clone();
+            choices = choices.child(
+                div()
+                    .id(("family", i))
+                    .min_w_0()
+                    .flex_1()
+                    .px_2()
+                    .py_1()
+                    .rounded_md()
+                    .text_size(px(13.))
+                    .truncate()
+                    .bg(rgb(0x203147))
+                    .text_color(rgb(0xc3ddff))
+                    .when(name == input, |s| s.text_color(rgb(crate::SKY)))
+                    .hover(|s| s.bg(rgb(0x324a64)))
+                    .cursor_pointer()
+                    .tooltip(tip(name.clone()))
+                    .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                    .on_click(cx.listener(move |tabs, _, w, cx| {
+                        tabs.edit_preferences(w, cx, |p, w, cx| {
+                            p.font.update(cx, |f, cx| f.set_text(family.clone(), cx));
+                            select_all(&p.font, w, cx);
+                        })
+                    }))
+                    .child(name.clone()),
+            );
+        }
+        choices
     }
 
     pub(super) fn render(&self, card: Div, cx: &Context<Tabs>) -> Div {
@@ -392,7 +465,12 @@ impl Editor {
             presets = presets.child(
                 button(name)
                     .text_color(rgb(colors.accent.0))
-                    .when(t == colors, |s| s.bg(rgb(0x334a64)))
+                    .border_1()
+                    .border_color(rgb(0x344962))
+                    .bg(rgb(colors.toolbar.0))
+                    .when(t == colors, |s| {
+                        s.border_color(rgb(colors.accent.0)).bg(rgb(colors.tab.0))
+                    })
                     .on_click(cx.listener(move |tabs, _, w, cx| {
                         tabs.edit_preferences(w, cx, |p, w, cx| {
                             p.options.theme = colors;
@@ -422,6 +500,7 @@ impl Editor {
         };
         let mut body = div()
             .id("settings-scroll")
+            .track_scroll(&self.scroll)
             .min_h_0()
             .overflow_y_scroll()
             .child(presets)
@@ -448,7 +527,11 @@ impl Editor {
         }
         let mut ansi = row().gap_1().mt_2();
         for (i, color) in t.ansi.into_iter().enumerate() {
-            ansi = ansi.child(swatch(10 + i, color).h(px(26.)));
+            ansi = ansi.child(
+                swatch(10 + i, color)
+                    .h(px(26.))
+                    .tooltip(tip(format!("ANSI {i}    {}", String::from(color)))),
+            );
         }
         body = body
             .child(ansi)
@@ -458,13 +541,17 @@ impl Editor {
                     .child(div().w(px(95.)).child(target))
                     .child(div().w(px(132.)).child(self.hex.clone()))
                     .child(
-                        label("Select a swatch, then edit its #RRGGBB colour.")
+                        label("Select a colour and enter #RRGGBB.")
                             .flex_1()
                             .min_w_0(),
                     ),
             )
-            .child(div().my_4().h(px(1.)).bg(rgb(0x30435a)))
-            .child(div().font_weight(FontWeight::SEMIBOLD).child("Terminal"))
+            .child(div().my_3().h(px(1.)).bg(rgb(0x30435a)))
+            .child(
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child("Typography & scrolling"),
+            )
             .child(
                 row()
                     .mt_2()
@@ -475,19 +562,29 @@ impl Editor {
                             .child(label("Monospace font"))
                             .child(div().mt_1().child(self.font.clone())),
                     )
-                    .child(
-                        div()
-                            .ml_2()
-                            .child(label("Size (px)"))
-                            .child(div().my_2().child(self.stepper(true, cx))),
-                    )
-                    .child(
-                        div()
-                            .ml_2()
-                            .child(label("Wheel lines"))
-                            .child(div().my_2().child(self.stepper(false, cx))),
-                    ),
-            );
+                    .child(Self::stepper(
+                        "Terminal px",
+                        self.options.font_size,
+                        10..=32,
+                        |p, n| p.font_size = n,
+                        cx,
+                    ))
+                    .child(Self::stepper(
+                        "Chat px",
+                        self.options.chat_size,
+                        12..=24,
+                        |p, n| p.chat_size = n,
+                        cx,
+                    ))
+                    .child(Self::stepper(
+                        "Wheel lines",
+                        self.options.wheel_lines,
+                        1..=20,
+                        |p, n| p.wheel_lines = n,
+                        cx,
+                    )),
+            )
+            .child(self.font_choices(cx));
         let header = row()
             .child(
                 div()
@@ -515,6 +612,20 @@ impl Editor {
             );
         let actions = row()
             .child(
+                button("Reset")
+                    .tooltip(tip("Preview default colours, fonts and scrolling"))
+                    .on_click(cx.listener(|tabs, _, w, cx| {
+                        tabs.edit_preferences(w, cx, |p, w, cx| {
+                            p.options = Preferences::default();
+                            p.font.update(cx, |f, cx| {
+                                f.set_text(p.options.font_family.to_string(), cx)
+                            });
+                            p.choose(0, w, cx);
+                            p.scroll.scroll_to_item(0);
+                        })
+                    })),
+            )
+            .child(
                 label(
                     self.error
                         .clone()
@@ -535,7 +646,7 @@ impl Editor {
                     .hover(|s| s.bg(rgb(0x7dd3fc)))
                     .on_click(cx.listener(|tabs, _, w, cx| tabs.finish_preferences(true, w, cx))),
             );
-        card.max_w(px(680.))
+        card.max_w(px(750.))
             .child(header)
             .child(body)
             .child(actions)

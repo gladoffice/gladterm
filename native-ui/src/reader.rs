@@ -548,8 +548,10 @@ impl Reader {
             Some(Gutter::Code(_) | Gutter::Hunk) => "code",
             _ => &block.style,
         };
-        if chat.is_some() && matches!(style, "table" | "table-head") {
-            return self.table_row(row, block, marks, cx);
+        if chat.is_some()
+            && let Some(Gutter::Table(columns)) = gutter
+        {
+            return self.table_row(row, block, marks, columns, cx);
         }
         let mut line = if chat.is_some() {
             self.message_line(index, section.unwrap(), style, gutter, cx)
@@ -582,7 +584,7 @@ impl Reader {
                     .rounded_md()
                     .flex_none()
                     .cursor_pointer()
-                    .font_family("sans-serif")
+                    .font_family(crate::UI_FONT)
                     .text_size(px(12.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .line_height(px(23.))

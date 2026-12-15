@@ -34,6 +34,9 @@ use worker::{Reply, Worker};
 const SKY: u32 = 0x38bdf8;
 const BAR: f32 = 52.;
 const FOOTER: f32 = 30.;
+// GPUI's Linux backend resolves literal family names. The CSS alias
+// "sans-serif" falls back to one face and loses weight and italic variants.
+const UI_FONT: &str = "Noto Sans";
 const MONO: &str = "DejaVu Sans Mono";
 const HELP: &str = "F6  Reader      Ctrl+Shift+F  Find      Ctrl+Shift+L  Layout";
 const COMPOSING: &str = "Finish composing or press Escape first.";
@@ -796,12 +799,8 @@ impl Client {
     }
 
     fn key(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if self.menu.take().is_some() {
-            cx.notify();
-            if e.keystroke.key == "escape" {
-                cx.stop_propagation();
-                return;
-            }
+        if self.menu.is_some() {
+            return self.menu_key(e, window, cx);
         }
         // Later input supersedes a pending automatic handoff.
         if self.ime_check.take().is_some() {
@@ -957,7 +956,7 @@ impl Render for Client {
             .overflow_hidden()
             .bg(rgb(theme.background.0))
             .text_color(rgb(0xd9e2ef))
-            .font_family("sans-serif")
+            .font_family(crate::UI_FONT)
             .text_size(px(15.))
             .line_height(px(22.));
         let root = if self.in_chat() {
@@ -1010,7 +1009,7 @@ impl Render for Client {
             None => &self.notice,
         };
         root.when_some(self.menu.as_deref(), |root, menu| {
-            root.child(menu.render(self, cx))
+            root.child(menu.render(cx))
         })
         .child(
             div()

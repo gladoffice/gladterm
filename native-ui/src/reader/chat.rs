@@ -1,6 +1,7 @@
 //! Shared chat surface. Transcript rows keep the Reader's selection and copy
 //! coordinates; neither the composer nor the live footer is part of that list.
 use super::{Client, Gutter, Rc, Reader};
+use crate::theme::Preferences;
 use crate::{
     Handoff,
     chat::{Blocker, Profile},
@@ -10,6 +11,7 @@ use gpui::{
     App, ClipboardItem, Context, Div, FontWeight, MouseButton, Window, div, prelude::*, px, rgb,
     size,
 };
+use pulldown_cmark::Alignment;
 
 pub(super) fn action(label: &'static str) -> gpui::Stateful<Div> {
     div()
@@ -158,22 +160,29 @@ impl Reader {
         row: usize,
         b: &super::Block,
         marks: &[(std::ops::Range<usize>, crate::worker::rich::Ink)],
+        alignment: [Alignment; 8],
         cx: &Context<Client>,
     ) -> gpui::AnyElement {
+        let prefs = cx.global::<Preferences>();
+        let font = f32::from(prefs.chat_size) - 2.;
+        let theme = prefs.theme;
         let mut cells = div()
             .flex()
             .w_full()
-            .bg(rgb(0x151f2c))
+            .bg(rgb(theme.status.0))
+            .text_color(rgb(theme.status.ink(0xdce3ee)))
             .when(b.style == "table-head", |s| {
-                s.bg(rgb(0x22334b)).font_weight(FontWeight::SEMIBOLD)
+                s.bg(rgb(theme.tab.0))
+                    .text_color(rgb(theme.tab.ink(0xe4efff)))
+                    .font_weight(FontWeight::SEMIBOLD)
             })
-            .text_size(px(14.))
-            .line_height(px(22.))
+            .text_size(px(font))
+            .line_height(px(font + 8.))
             .border_b_1()
             .border_color(rgb(0x293950));
         let mut spans = vec![];
         let mut start = 0;
-        for text in b.text.split('\t') {
+        for (text, align) in b.text.split('\t').zip(alignment) {
             let range = start..start + text.len();
             let selected = self
                 .selection
@@ -185,10 +194,18 @@ impl Reader {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .whitespace_normal()
+                    .flex()
+                    .when(align == Alignment::Center, |s| s.justify_center())
+                    .when(align == Alignment::Right, |s| s.justify_end())
                     .px_3()
                     .py_1()
-                    .child(shaped),
+                    .child(
+                        div()
+                            .min_w_0()
+                            .max_w_full()
+                            .whitespace_normal()
+                            .child(shaped),
+                    ),
             );
             start += text.len() + 1;
         }
@@ -204,7 +221,9 @@ impl Reader {
         gutter: Option<Gutter>,
         cx: &App,
     ) -> Div {
-        let theme = crate::theme::Theme::get(cx);
+        let prefs = cx.global::<Preferences>();
+        let theme = &prefs.theme;
+        let body = f32::from(prefs.chat_size);
         let s = &self.layout.sections[section];
         let row = div()
             .flex()
@@ -214,8 +233,8 @@ impl Reader {
             .flex_none()
             .px_3()
             .py(px(2.))
-            .line_height(px(25.))
-            .text_size(px(16.))
+            .line_height(px((body * 1.56).round()))
+            .text_size(px(body))
             .text_color(rgb(theme.chat.ink(0xdce3ee)));
         if s.id.starts_with("user-") {
             return row
@@ -236,9 +255,10 @@ impl Reader {
         if let Some(Gutter::Code(_)) = gutter {
             return row
                 .bg(rgb(0x0b1018))
-                .text_size(px(14.))
-                .line_height(px(21.))
-                .font_family(crate::MONO)
+                .text_color(rgb(0xdce3ee))
+                .text_size(px(body - 2.))
+                .line_height(px(body + 5.))
+                .font_family(prefs.font_family.clone())
                 .min_h(px(24.));
         }
         match style {
@@ -246,6 +266,7 @@ impl Reader {
                 .mt_2()
                 .rounded_t_md()
                 .bg(rgb(0x202c3c))
+                .line_height(px(20.))
                 .text_color(rgb(0xb3c8e4))
                 .text_size(px(13.)),
             "title" | "label" => row
@@ -253,9 +274,11 @@ impl Reader {
                 .pb_1()
                 .font_weight(FontWeight::BOLD)
                 .text_color(rgb(theme.chat.ink(0xf4f7fc)))
-                .line_height(px(30.))
-                .text_size(px(if style == "title" { 24. } else { 20. })),
-            "accent" => row.bg(rgb(0x182333)).text_color(rgb(0xb0c3db)),
+                .line_height(px(body + 14.))
+                .text_size(px(body + if style == "title" { 8. } else { 4. })),
+            "accent" => row
+                .bg(rgb(theme.composer.0))
+                .text_color(rgb(theme.composer.ink(0xbacde4))),
             "added" | "removed" | "code" => super::paragraph(style),
             "separator" => row.h(px(1.)).bg(rgb(0x364459)),
             _ if self.blocks[index].text == "```" => row.bg(rgb(0x0b1018)).rounded_b_md().h(px(8.)),

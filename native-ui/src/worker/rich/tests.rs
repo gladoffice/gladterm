@@ -282,6 +282,54 @@ fn gfm_table_in_a_reply_preserves_non_table_rows_and_escaped_pipes() {
     assert!(lines[0].display.is_none() && lines[7].display.is_none());
 }
 
+#[test]
+fn chat_table_keeps_alignment_and_styles_at_displayed_byte_offsets() {
+    use pulldown_cmark::Alignment::*;
+    let source = "| **中文** | `path` | ~~old~~ |";
+    let blocks = [
+        "| Name | File | Change |",
+        "| :--- | :---: | ---: |",
+        source,
+    ]
+    .map(|s| paragraph(s.into(), "body"));
+    let mut lines = blocks.each_ref().map(|_| Line::default());
+    markdown::tables(&blocks, &mut lines);
+    let line = &lines[2];
+    let Some(Gutter::Table(columns)) = line.gutter else {
+        panic!("no table")
+    };
+    assert_eq!(columns[..3], [Left, Center, Right]);
+    let visible = &line.display.as_ref().unwrap().text;
+    assert_eq!(visible, "中文\tpath\told");
+    let marked: Vec<_> = line
+        .spans
+        .iter()
+        .map(|(range, ink)| (&visible[range.clone()], *ink))
+        .collect();
+    assert!(matches!(
+        marked.as_slice(),
+        [
+            ("中文", Ink::Inline(Emphasis { bold: true, .. })),
+            ("path", Ink::Inline(Emphasis { code: true, .. })),
+            ("old", Ink::Inline(Emphasis { strike: true, .. }))
+        ]
+    ));
+    assert_eq!(blocks[2].text, source);
+}
+
+#[test]
+fn task_markers_display_checked_state_without_changing_copy_source() {
+    for (source, visible) in [("- [x] **完成**", "☑  完成"), ("- [ ] **完成**", "☐  完成")]
+    {
+        let block = paragraph(source.into(), "markdown");
+        let line = markdown::project(&block).unwrap();
+        let text = line.display.unwrap().text;
+        assert_eq!(text, visible);
+        assert_eq!(&text[line.spans[0].0.clone()], "完成");
+        assert_eq!(block.text, source);
+    }
+}
+
 fn transcript(n: usize) -> Screen {
     let mut doc = Screen::default();
     for i in 0..n {

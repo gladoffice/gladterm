@@ -19,7 +19,7 @@
 
 ## 构建和运行
 
-需要 rustup、C 编译器、pkg-config、可用的 Vulkan 或 OpenGL 设备和字体。Ubuntu 可准备 build-essential、libxkbcommon-dev、libxkbcommon-x11-dev、libwayland-dev、libfontconfig1-dev、libfreetype-dev、mesa-vulkan-drivers、fonts-dejavu-core、fonts-noto-cjk 和 fonts-noto-color-emoji。硬件驱动依显卡选择。
+需要 rustup、C 编译器、pkg-config、可用的 Vulkan 或 OpenGL 设备和字体。Ubuntu 可准备 build-essential、libxkbcommon-dev、libxkbcommon-x11-dev、libwayland-dev、libfontconfig1-dev、libfreetype-dev、mesa-vulkan-drivers、fonts-dejavu-core、fonts-noto-core、fonts-noto-cjk 和 fonts-noto-color-emoji。硬件驱动依显卡选择。
 
 ```bash
 cargo build --release --locked
@@ -57,7 +57,7 @@ ln -s /usr/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0 native-ui/target/lib/libxk
 
 **标签名称**　右键点击标签或按 Ctrl+Shift+R 为整个分屏组改名。名称留空时恢复默认标题。Ctrl+Shift+G 按名称或会话编号搜索本窗口的标签，用方向键和 Enter 切换。恢复窗口时一起恢复标签名称。
 
-**鼠标**　Chat 或 Reader 里先拖选再右键，可复制可见文字，输入区打开时还可引用到草稿。输入框的右键菜单支持剪切、复制、粘贴和全选。在普通终端用右键复制或粘贴。程序接管鼠标时用 Shift+右键。菜单粘贴和快捷键使用相同检查，不附加回车。
+**鼠标**　Chat 或 Reader 里先拖选再右键，可复制可见文字，输入区打开时还可引用到草稿。输入框的右键菜单支持剪切、复制、粘贴和全选。在普通终端用右键复制或粘贴。程序接管鼠标时用 Shift+右键。右键菜单中按 ↑、↓ 或 Home、End 选择可用命令，Enter 执行，Esc 关闭。未选命令时按 Enter 不会提交草稿或触发 Shell。菜单粘贴和快捷键使用相同检查，不附加回车。
 
 **插件**　Ctrl+Shift+P 在当前标签切换 Reader、叠加规则或停用插件。停用后 F6 交给前台应用。在 Install / update… 选择本机 Lua 或 JSON 文件，或复制绝对路径后点 Paste path。确认安装后选中脚本并点 Apply。草稿上的 [Alt+1 到 Alt+3](../docs/images/native-actions.png) 由脚本定义。[开发接口和使用方法](../docs/worker.md)。
 
@@ -89,10 +89,10 @@ ln -s /usr/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0 native-ui/target/lib/libxk
 
 搜索按需读取当前屏幕和现存历史（默认 Alacritty 最多 1,000 行历史，文本上限 4 MiB）。每个逻辑行只列一次，标出首个匹配。新输出不会把选中的结果挤走，用 F5 拉取新的快照。若输出或视口已经变化，跳转会被拒绝，请重新查找。此功能不搜索程序未输出的内容、已被覆盖的 TUI 画面或历史日志文件。实验性的 Ghostty 后端尚不支持搜索。
 
-**外观、字体与滚动**　按 **Ctrl+,** 打开[设置与配色](../docs/theme.md)，支持按色块修改终端、Chat 和顶栏颜色。新窗口读取控制端的 `~/.config/gladterm/ui.json`。设置过绝对路径 XDG_CONFIG_HOME 时，从其下的 `gladterm/ui.json` 读取。可只写其中一项。选择本机已安装的等宽字体，字号范围 10 到 32 像素，滚轮每格 1 到 20 行。格式有误时从命令行启动查看出错文件，修正后再开窗口。以下是默认值。
+**外观、字体与滚动**　按 **Ctrl+,** 打开[设置与配色](../docs/theme.md)，支持按色块修改终端、Chat 和顶栏颜色。新窗口读取控制端的 `~/.config/gladterm/ui.json`。设置过绝对路径 XDG_CONFIG_HOME 时，从其下的 `gladterm/ui.json` 读取。可只写其中一项。选择本机已安装的等宽字体，终端字号范围 10 到 32 像素，Chat 字号 12 到 24 像素，滚轮每格 1 到 20 行。格式有误时从命令行启动查看出错文件，修正后再开窗口。以下是默认值。
 
 ```json
-{"font_family": "DejaVu Sans Mono", "font_size": 15, "wheel_lines": 3}
+{"font_family": "DejaVu Sans Mono", "font_size": 15, "chat_size": 16, "wheel_lines": 3}
 ```
 
 Ctrl+= 和 Ctrl+- 调整当前标签，Ctrl+0 回到配置的字号。恢复窗口时保留各标签上次的字号。滚轮设置只影响普通历史滚动，应用自己的鼠标事件和备用屏按键保持原样。

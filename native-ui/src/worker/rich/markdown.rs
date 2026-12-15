@@ -1,9 +1,9 @@
 //! A deliberately local Markdown projection. Unsupported constructs leave the
 //! entire source line visible, including image syntax, HTML and unknown URLs.
-use super::{Emphasis, Ink, Line};
+use super::{Emphasis, Gutter, Ink, Line};
 use crate::rules;
 use gladterm_plugin::{Block, Link};
-use pulldown_cmark::{Event, HeadingLevel, LinkType, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{Alignment, Event, HeadingLevel, LinkType, Options, Parser, Tag, TagEnd};
 use std::ops::Range;
 
 // Remap an inline range only if its complete source text survives inside
@@ -50,6 +50,32 @@ fn remap(block: &Block, text: &str, pieces: &[(Range<usize>, usize)]) -> Option<
         .collect()
 }
 
+#[derive(Default)]
+struct Inline {
+    style: Emphasis,
+    stack: Vec<Emphasis>,
+}
+
+impl Inline {
+    fn consume(&mut self, event: &Event<'_>) -> bool {
+        match event {
+            Event::Start(tag @ (Tag::Strong | Tag::Emphasis | Tag::Strikethrough)) => {
+                self.stack.push(self.style);
+                match tag {
+                    Tag::Strong => self.style.bold = true,
+                    Tag::Emphasis => self.style.italic = true,
+                    _ => self.style.strike = true,
+                }
+            }
+            Event::End(TagEnd::Strong | TagEnd::Emphasis | TagEnd::Strikethrough) => {
+                self.style = self.stack.pop().expect("paired markdown events");
+            }
+            _ => return false,
+        }
+        true
+    }
+}
+
 pub(super) fn project(block: &Block) -> Option<Line> {
     let source = block.text.as_str();
     if !(source.starts_with(['#', '>', '-', '+'])
@@ -71,12 +97,18 @@ pub(super) fn project(block: &Block) -> Option<Line> {
     let mut text = String::new();
     let mut pieces = vec![];
     let mut spans = vec![];
-    let mut font = Emphasis::default();
-    let mut stack = Vec::new();
+    let mut inline = Inline::default();
     let mut link = None;
-    for (event, range) in Parser::new_ext(source, Options::ENABLE_STRIKETHROUGH).into_offset_iter()
+    for (event, range) in Parser::new_ext(
+        source,
+        Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS,
+    )
+    .into_offset_iter()
     {
-        let mut ink = font;
+        if inline.consume(&event) {
+            continue;
+        }
+        let mut ink = inline.style;
         let literal = match event {
             Event::Start(Tag::Paragraph | Tag::Item)
             | Event::End(
@@ -108,17 +140,12 @@ pub(super) fn project(block: &Block) -> Option<Line> {
                 style = "accent";
                 continue;
             }
-            Event::Start(tag @ (Tag::Strong | Tag::Emphasis | Tag::Strikethrough)) => {
-                stack.push(font);
-                match tag {
-                    Tag::Strong => font.bold = true,
-                    Tag::Emphasis => font.italic = true,
-                    _ => font.strike = true,
+            Event::TaskListMarker(done) => {
+                if !text.ends_with("•  ") {
+                    return None;
                 }
-                continue;
-            }
-            Event::End(TagEnd::Strong | TagEnd::Emphasis | TagEnd::Strikethrough) => {
-                font = stack.pop()?;
+                text.truncate(text.len() - "•  ".len());
+                text.push_str(if done { "☑  " } else { "☐  " });
                 continue;
             }
             Event::Text(s) => {
@@ -195,7 +222,11 @@ pub(in crate::worker) fn tables(blocks: &[Block], lines: &mut [Line]) {
         .join("\n");
     let mut starts = vec![0];
     starts.extend(source.match_indices('\n').map(|(i, _)| i + 1));
-    let mut parsed = Parser::new_ext(&source, Options::ENABLE_TABLES).into_offset_iter();
+    let mut parsed = Parser::new_ext(
+        &source,
+        Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH,
+    )
+    .into_offset_iter();
     while let Some((event, range)) = parsed.next() {
         let Event::Start(Tag::Table(columns)) = event else {
             continue;
@@ -208,41 +239,68 @@ pub(in crate::worker) fn tables(blocks: &[Block], lines: &mut [Line]) {
         {
             continue;
         }
+        let mut alignment = [Alignment::None; 8];
+        alignment[..columns.len()].copy_from_slice(&columns);
         let mut rows = Vec::new();
-        let mut cells = Vec::new();
+        let mut inline = Inline::default();
+        let mut row = Line::default();
         let mut text = String::new();
+        let mut cells = 0;
         let mut supported = true;
-        for (e, _) in parsed.by_ref() {
-            match e {
+        for (event, _) in parsed.by_ref() {
+            if inline.consume(&event) {
+                continue;
+            }
+            let mut ink = inline.style;
+            ink.code = matches!(event, Event::Code(_));
+            match event {
                 Event::End(TagEnd::Table) => break,
-                Event::Text(s) | Event::Code(s) => text.push_str(&s.replace('\t', " ")),
-                Event::End(TagEnd::TableCell) => cells.push(std::mem::take(&mut text)),
-                Event::End(TagEnd::TableHead | TagEnd::TableRow) => {
-                    let style = if rows.is_empty() {
-                        "table-head"
-                    } else {
-                        "table"
-                    };
-                    rows.push((style, cells.join("\t")));
-                    cells.clear();
+                Event::Start(Tag::TableCell) => {
+                    if cells > 0 {
+                        text.push('\t');
+                    }
+                    cells += 1;
                 }
-                Event::Start(Tag::Link { .. } | Tag::Image { .. })
-                | Event::InlineHtml(_)
-                | Event::Html(_) => supported = false,
-                _ => {}
+                Event::Text(s) | Event::Code(s) => {
+                    let offset = text.len();
+                    text.extend(s.chars().map(|c| if c == '\t' { ' ' } else { c }));
+                    if ink != Emphasis::default() && text.len() > offset {
+                        row.spans.push((offset..text.len(), Ink::Inline(ink)));
+                    }
+                }
+                Event::End(TagEnd::TableHead | TagEnd::TableRow) => {
+                    row.display = Some(Box::new(Block {
+                        text: std::mem::take(&mut text),
+                        style: if rows.is_empty() {
+                            "table-head"
+                        } else {
+                            "table"
+                        }
+                        .into(),
+                        links: vec![],
+                    }));
+                    row.gutter = Some(Gutter::Table(alignment));
+                    rows.push(std::mem::take(&mut row));
+                    cells = 0;
+                }
+                Event::Start(Tag::TableHead | Tag::TableRow) | Event::End(TagEnd::TableCell) => {}
+                _ => supported = false,
             }
         }
         if supported && rows.len() + 1 == end - start {
-            rows.insert(1, ("separator", String::new()));
-            for ((style, text), line) in rows.into_iter().zip(&mut lines[start..end]) {
-                *line = Line {
+            rows.insert(
+                1,
+                Line {
                     display: Some(Box::new(Block {
-                        text,
-                        style: style.into(),
+                        text: String::new(),
+                        style: "separator".into(),
                         links: vec![],
                     })),
                     ..Default::default()
-                };
+                },
+            );
+            for (row, line) in rows.into_iter().zip(&mut lines[start..end]) {
+                *line = row;
             }
         }
     }

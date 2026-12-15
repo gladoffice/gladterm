@@ -20,8 +20,6 @@ fn highlight(ink: Ink) -> HighlightStyle {
             if font.code {
                 style.background_color = Some(rgb(0x243b56).into());
                 0xa6d6ff
-            } else if font.bold {
-                0xf3f7ff
             } else {
                 return style;
             }

@@ -22,7 +22,7 @@ impl Render for Tip {
             .max_w(px(400.))
             .rounded_md()
             .shadow_md()
-            .font_family("sans-serif")
+            .font_family(crate::UI_FONT)
             .text_size(px(13.))
             .line_height(px(18.))
             .bg(rgb(0x26374d))
@@ -31,7 +31,7 @@ impl Render for Tip {
     }
 }
 
-fn tip(
+pub(super) fn tip(
     text: impl Into<gpui::SharedString>,
 ) -> impl Fn(&mut Window, &mut gpui::App) -> gpui::AnyView {
     let text = text.into();
@@ -77,7 +77,7 @@ impl Tabs {
             .gap(px(8.))
             .pl(px(10.))
             .bg(rgb(strip.0))
-            .font_family("sans-serif")
+            .font_family(crate::UI_FONT)
             .text_size(px(14.))
             .text_color(rgb(strip.ink(0xd9e2ef)))
             .on_mouse_down(MouseButton::Left, |event, w, _| {
@@ -548,6 +548,8 @@ impl Tabs {
         let n = menu.items.len();
         match event.keystroke.key.as_str() {
             "escape" => self.dismiss_menu(w, cx),
+            "home" => menu.cursor = Some(0),
+            "end" => menu.cursor = Some(n - 1),
             "up" => menu.cursor = Some((menu.cursor.unwrap_or(0) + n - 1) % n),
             "down" => menu.cursor = Some(menu.cursor.map_or(0, |i| (i + 1) % n)),
             "enter" if let Some(i) = menu.cursor => {
@@ -566,20 +568,12 @@ impl Tabs {
         // Keep the last command accessible even at the 360px minimum height.
         let row_height =
             ((f32::from(w.viewport_size().height) - BAR - 34.) / menu.items.len() as f32).min(32.);
-        let mut popup = div()
+        let mut popup = crate::context_menu::popup(cx)
             .absolute()
             .left(px(10.))
             .top(px(BAR - 4.))
-            .flex()
-            .flex_col()
-            .w(px(268.))
+            .w(px(276.))
             .p(px(5.))
-            .rounded_lg()
-            .shadow_lg()
-            .border_1()
-            .border_color(rgb(0x40516a))
-            .bg(rgb(0x1b2839))
-            .text_size(px(14.))
             .on_mouse_down(MouseButton::Left, |_, w, cx| {
                 w.prevent_default();
                 cx.stop_propagation();
@@ -589,30 +583,14 @@ impl Tabs {
                 popup = popup.child(div().mx_2().my_1().h(px(1.)).bg(rgb(0x344962)));
             }
             popup = popup.child(
-                div()
-                    .id(("menu-command", i))
-                    .flex()
-                    .items_center()
-                    .justify_between()
+                crate::context_menu::row(label, shortcut, menu.cursor == Some(i), true, cx)
                     .h(px(row_height))
-                    .px_3()
-                    .rounded_md()
-                    .cursor_pointer()
-                    .when(menu.cursor == Some(i), |s| s.bg(rgb(HOVER)))
-                    .hover(|s| s.bg(rgb(HOVER)))
                     .on_click(cx.listener(move |this, _, w, cx| {
                         this.dismiss_menu(w, cx);
                         this.pages[this.current]
                             .1
                             .update(cx, |page, cx| page.request(target, w, cx));
-                    }))
-                    .child(label)
-                    .child(
-                        div()
-                            .text_size(px(12.))
-                            .text_color(rgb(0x9aafca))
-                            .child(shortcut),
-                    ),
+                    })),
             );
         }
         // Keep clicks outside the popup and unbound keys away from the PTY.

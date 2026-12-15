@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from time import sleep
 
 from crash import serve, shell, window
-from flow import click, screen, wait, x
+from flow import click, count, screen, wait, x
 from sessions import close_window
 from workspace import send, title
 
@@ -35,7 +35,20 @@ def exercise(api):
     shell(api)
     with tab_window(1) as wid:
         title(wid, "Session 1")
-        x("key", "ctrl+shift+r")
+        wait(
+            "terminal painted", lambda: count((56, 189, 248), (610, 8, 710, 44)) > 1200
+        )
+        click(27, 24)
+        wait(
+            "application menu", lambda: count((27, 40, 57), (18, 72, 260, 208)) > 15000
+        )
+        x("key", "End", "Up", "Up", "Up")
+        wait(
+            "keyboard selection",
+            lambda: count((33, 75, 102), (15, 70, 284, 470)) > 1500,
+        )
+        screen().save("native-ui/target/tab-menu.png")
+        x("key", "Return")
         title(wid, "Rename tab")
         paste("客户端")
         x("key", "Return")

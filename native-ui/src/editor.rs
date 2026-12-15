@@ -512,8 +512,14 @@ impl Render for Draft {
         } else {
             px(16. + 32. * choices as f32)
         };
-        let space = (viewport.height - px(270.) - menu_height).max(px(46.));
-        let height = px(24. + 22. * f32::from(rows)).min(space);
+        let font = if self.grow && !self.searching() {
+            f32::from(cx.global::<crate::theme::Preferences>().chat_size)
+        } else {
+            16.
+        };
+        let line = font + 6.;
+        let space = (viewport.height - px(270.) - menu_height).max(px(24. + line));
+        let height = px(24. + line * f32::from(rows)).min(space);
         // A trailing space reserves one caret box on the last (possibly empty) line.
         let text = format!("{} ", buf.text);
         let styled = if let Some(mark) = &buf.mark {
@@ -594,8 +600,8 @@ impl Render for Draft {
             })
             .w_full()
             .overflow_y_scroll()
-            .text_size(px(16.))
-            .line_height(px(22.))
+            .text_size(px(font))
+            .line_height(px(line))
             .text_color(rgb(theme.input.ink(0xe5edfa)))
             .bg(rgb(theme.input.0))
             .border_1()

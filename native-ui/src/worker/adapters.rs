@@ -267,6 +267,99 @@ impl Reader {
         Ok(())
     }
 
+    fn chunk(&mut self, key: &str, text: &str) {
+        if let Some(Entry::Message {
+            body,
+            id,
+            display,
+            next: Some(_),
+            ..
+        }) = self.entries.last_mut()
+            && id == key
+        {
+            *display = None;
+            body.push_str(text);
+        } else {
+            if self.live.is_some() {
+                self.complete_chunk();
+            }
+            self.entries.push(Entry::Message {
+                id: key.into(),
+                body: text.into(),
+                display: None,
+                next: Some(1),
+            });
+        }
+    }
+
+    fn complete_chunk(&mut self) {
+        if let Some(Entry::Message { next, display, .. }) = self.entries.last_mut()
+            && next.take().is_some()
+        {
+            *display = None;
+        }
+    }
+
+    pub(super) fn live_event(&mut self, event: super::super::acp::Event) -> Result<(), String> {
+        use super::super::acp::Event as Wire;
+        self.source = Some(Source::Acp);
+        match event {
+            Wire::Ready => self.apply(Event::Idle)?,
+            Wire::Submitted => {
+                self.live = Some(Live {
+                    running: true,
+                    ..Live::default()
+                });
+                self.apply(Event::Submitted { text: None })?;
+            }
+            Wire::Text { id, text } => {
+                self.chunk(&id, &text);
+                self.status = "Writing";
+            }
+            Wire::Tool { id, title, status } => {
+                self.complete_chunk();
+                self.tool(&id, title.as_deref(), status.as_deref());
+                self.status = "Tool running";
+            }
+            Wire::Permission(key) => self.apply(Event::Permission {
+                id: key.to_string(),
+            })?,
+            Wire::Resolved(key) => self.apply(Event::Resolved {
+                id: key.to_string(),
+            })?,
+            Wire::Cancelling => {
+                self.live.as_mut().unwrap().cancelling = true;
+                self.status = "Stopping…";
+            }
+            Wire::Finished(reason) => {
+                self.complete_chunk();
+                self.apply(Event::Idle)?;
+                self.live = Some(Live::default());
+                self.status = match reason.as_str() {
+                    "end_turn" => "Ready",
+                    "cancelled" => "Stopped",
+                    "max_tokens" => "Token limit reached",
+                    "max_turn_requests" => "Turn limit reached",
+                    "refusal" => "Request declined",
+                    _ => {
+                        self.live.as_mut().unwrap().issue = Some(reason);
+                        "Check response"
+                    }
+                };
+            }
+            Wire::Failed(message) => {
+                self.complete_chunk();
+                self.apply(Event::Failed)?;
+                self.approvals.clear();
+                self.live = Some(Live {
+                    issue: Some(message),
+                    ..Live::default()
+                });
+            }
+        }
+        Ok(())
+    }
+
     fn acp(&mut self, u: &Value) -> Result<(), String> {
         self.status = "Session updates";
         match field(u, "sessionUpdate")? {
@@ -275,25 +368,7 @@ impl Reader {
                 // Some agents send diagnostics on this same stream with no
                 // message ID. Preserve bytes, without inferring their role.
                 let key = u["messageId"].as_str().unwrap_or_default();
-                if let Some(Entry::Message {
-                    body,
-                    id,
-                    display,
-                    next: Some(_),
-                    ..
-                }) = self.entries.last_mut()
-                    && id == key
-                {
-                    *display = None;
-                    body.push_str(text);
-                } else {
-                    self.entries.push(Entry::Message {
-                        id: key.into(),
-                        body: text.into(),
-                        display: None,
-                        next: Some(1),
-                    });
-                }
+                self.chunk(key, text);
             }
             "tool_call" | "tool_call_update" => {
                 self.tool(

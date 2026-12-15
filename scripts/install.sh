@@ -11,7 +11,7 @@ dir=$HOME/.local/lib/gladterm
 cli=$HOME/.local/bin/gladterm
 desktop=$data/applications/gladterm.desktop
 icon=$data/icons/hicolor/scalable/apps/gladterm.svg
-bins=(gladterm gladtermd gladterm-adapter gladterm-codex gladterm-claude)
+bins=(gladterm gladtermd gladterm-adapter gladterm-acp gladterm-codex gladterm-claude)
 files=("${bins[@]}" gladterm-ui gladterm.desktop gladterm.svg ui/{app.py,document.py,grid.py,style.css,wire.py,worker.py})
 
 check_link() {

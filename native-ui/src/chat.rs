@@ -5,8 +5,8 @@ use gladterm_plugin::{Composer, Screen};
 use gpui::{App, Context, Task, Window};
 use std::collections::VecDeque;
 
-use crate::worker::profile::Detector;
 pub(crate) use crate::worker::profile::{Harness, Profile};
+use crate::worker::{Live, acp, profile::Detector};
 
 #[derive(Debug, PartialEq)]
 pub(crate) enum Blocker {
@@ -250,6 +250,13 @@ impl Profile {
     }
 
     fn check_draft(&self, text: &str) -> Result<(), &'static str> {
+        if self.is_acp() {
+            return if text.trim().is_empty() || text.len() > 65536 {
+                Err("Enter a non-empty message up to 64 KiB.")
+            } else {
+                Ok(())
+            };
+        }
         let multiline = matches!(self.detector, Detector::Native(_));
         if !multiline && text.contains('\n') {
             return Err("This adapter sends one line at a time. Use F6 for multiline input.");
@@ -257,8 +264,13 @@ impl Profile {
         reader::check_paste(text, multiline)
     }
 
+    pub(crate) fn is_acp(&self) -> bool {
+        matches!(self.detector, Detector::Acp)
+    }
+
     fn prompt_blocker(&self, frame: &Frame) -> Option<Blocker> {
         match &self.detector {
+            Detector::Acp => None,
             Detector::Native(h) => h.prompt_blocker(frame),
             Detector::Draft => Some(Blocker::Paused(
                 "Copy the draft and use F6 to paste in Terminal.",
@@ -302,6 +314,9 @@ pub(crate) struct Chat {
     pub harness: Profile,
     pub open_when_ready: bool,
     pub state: Conversation,
+    pub live: Option<Live>,
+    pub review: Option<acp::Review>,
+    pub details_open: bool,
     pub sending: bool,
     pub starting: Option<Task<()>>,
     // Messages are tied to the index in this tab's append-only, session-bound
@@ -311,7 +326,19 @@ pub(crate) struct Chat {
 }
 impl Chat {
     pub fn new(name: &str) -> Option<Self> {
-        let harness = if let Some(h) = Harness::lookup(name) {
+        let harness = if let Some(name) = crate::worker::profile::acp_name(name) {
+            let title = match name {
+                "codex" => "Codex",
+                "claude" => "Claude Agent",
+                "opencode" => "OpenCode",
+                other => other,
+            };
+            Profile {
+                title: format!("{title} · ACP"),
+                program: "gladterm-acp".into(),
+                detector: Detector::Acp,
+            }
+        } else if let Some(h) = Harness::lookup(name) {
             Profile::native(h)
         } else {
             // Metadata is loaded off the UI thread, once per Reader activation.
@@ -325,6 +352,9 @@ impl Chat {
             harness,
             open_when_ready: true,
             state: Conversation::default(),
+            live: None,
+            review: None,
+            details_open: false,
             sending: false,
             starting: None,
             sent: VecDeque::new(),
@@ -430,7 +460,12 @@ impl Client {
                 let _ = self.reader.remember(cx);
                 self.reader.transformed(text, String::new(), cx);
             }
-            self.status("Sent   ·   F6   Original terminal", cx);
+            let notice = if chat.harness.is_acp() {
+                "Sent to ACP   ·   F6   Diagnostics"
+            } else {
+                "Sent   ·   F6   Original terminal"
+            };
+            self.status(notice, cx);
         }
     }
 
@@ -458,6 +493,10 @@ impl Client {
         };
         let reason = if self.frame.exit.is_some() {
             "Session ended. Open a new tab."
+        } else if chat.harness.is_acp() && (self.observe || self.view.watching()) {
+            "Read-only. Reattach without --observe to send."
+        } else if chat.harness.is_acp() && chat.state.permission {
+            "Review the tool request above."
         } else if chat.state.permission {
             "F6: review the permission request."
         } else if chat.harness.draft_only() {
@@ -468,10 +507,17 @@ impl Client {
             "Checking the draft…"
         } else if chat.sending {
             "Waiting for submission. Check F6 before retrying."
-        } else if target
-            .as_ref()
-            .is_none_or(|t| t.program != chat.harness.program)
-        {
+        } else if chat.harness.is_acp() && chat.live.as_ref().is_some_and(|s| s.running) {
+            "Wait for the reply or click Stop."
+        } else if chat.harness.is_acp() && !chat.state.idle {
+            "Connecting to ACP. Check F6 for diagnostics."
+        } else if target.as_ref().is_none_or(|t| {
+            if chat.harness.is_acp() {
+                !t.acp_helper()
+            } else {
+                t.program != chat.harness.program
+            }
+        }) {
             "F6: check the foreground app, then reload with F5."
         } else if !chat.state.idle || review.is_none() {
             "Waiting for the app. Check its status with F6."
@@ -495,7 +541,9 @@ impl Client {
         if let Some(reason) = self.send_blocker() {
             return self.status(reason.message(), cx);
         }
-        if text.trim_start().starts_with(['!', '/']) {
+        if !self.chat.as_ref().unwrap().harness.is_acp()
+            && text.trim_start().starts_with(['!', '/'])
+        {
             return self.status("Use F6 to run commands in the original terminal.", cx);
         }
         if let Err(e) = self.chat.as_ref().unwrap().harness.check_draft(&text) {
@@ -563,6 +611,70 @@ impl Client {
         self.write_message(text, window, cx);
     }
 
+    pub(crate) fn acp_command(
+        &mut self,
+        cmd: acp::Command,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Mode::Reader(Projection::Events {
+            target: Some(target),
+            ..
+        }) = &self.mode
+        else {
+            return;
+        };
+        let Some(chat) = self.chat.as_mut() else {
+            return;
+        };
+        if !self.active
+            || !window.is_window_active()
+            || self.observe
+            || self.view.watching()
+            || !chat.harness.is_acp()
+            || !target.acp_helper()
+            || self.frame.exit.is_some()
+            || chat.pending.is_some()
+        {
+            return;
+        }
+        let pid = target.group;
+        let path = self.feed.as_ref().unwrap().path.clone();
+        let sending = matches!(cmd, acp::Command::Prompt { .. });
+        if let acp::Command::Prompt { after, text } = &cmd {
+            chat.sending = true;
+            chat.sent.push_back((*after, text.clone()));
+        }
+        chat.pending = Some(cx.spawn_in(window, async move |this, cx| {
+            let result = crate::wire::acp(&path, pid, &cmd).await;
+            let _ = this.update_in(cx, |this, _, cx| {
+                let chat = this.chat.as_mut().unwrap();
+                chat.pending = None;
+                match result {
+                    Ok(acp::Reply::Accepted) => {
+                        if chat.sent.len() > 32 {
+                            chat.sent.pop_front();
+                        }
+                        this.finish_send(cx);
+                    }
+                    other => {
+                        if sending {
+                            chat.sending = false;
+                            chat.sent.pop_back();
+                        }
+                        let message = match other {
+                            Ok(acp::Reply::Rejected(message)) => message,
+                            _ => "ACP delivery unknown. Check F6 before trying again.".into(),
+                        };
+                        this.status(message, cx);
+                    }
+                }
+                cx.notify();
+            });
+        }));
+        cx.notify();
+    }
+
     fn write_message(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
         let Mode::Reader(Projection::Events {
             target,
@@ -575,6 +687,17 @@ impl Client {
         if !revision.matches(&self.feed.as_ref().unwrap().path) {
             return self.status(
                 "Conversation changed. Check the latest message before sending.",
+                cx,
+            );
+        }
+        let chat = self.chat.as_ref().unwrap();
+        if chat.harness.is_acp() {
+            return self.acp_command(
+                acp::Command::Prompt {
+                    after: chat.state.prompts,
+                    text,
+                },
+                window,
                 cx,
             );
         }

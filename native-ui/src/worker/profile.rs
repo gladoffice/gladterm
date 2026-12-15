@@ -37,6 +37,7 @@ pub struct Profile {
 
 #[derive(Debug)]
 pub enum Detector {
+    Acp,
     Native(Harness),
     Exact(String),
     Draft,
@@ -62,4 +63,10 @@ impl Profile {
     pub fn draft_only(&self) -> bool {
         matches!(self.detector, Detector::Draft)
     }
+}
+
+pub fn acp_name(reader: &str) -> Option<&str> {
+    reader
+        .strip_prefix("acp:")
+        .filter(|name| crate::plugin_paths::valid_name(name) && !name.ends_with(".lua"))
 }

@@ -1,5 +1,7 @@
 # OpenCode 2 的 GladTerm Chat 适配器
 
+需要从独立输入框直接发送时，使用 [`gladterm run opencode --acp`](../../docs/agents.md#双向-acp)。下面的 Lua 方案适合需要保留同一个原版 TUI 的场景。
+
 在 Linux 上用 OpenCode 2.0.32 验证。先构建仓库中的命令行、后台和 GPUI 客户端，确保后台的 PATH 能找到 `opencode`。从仓库根目录安装两个文件。
 
 ```bash

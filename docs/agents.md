@@ -246,6 +246,49 @@ test -S "$d/viewer.sock" && sid=$(./gladterm --socket "$d/control" open --cd "${
 
 由操作者处理原始的信任、登录及权限界面。可自行输入一条无隐私的多行回答请求，在原屏与 F6 页面核对内容，在生成中切回按 Esc。若辅助进程或设置被禁用，回到原屏，不尝试替用户授权。结束专用测试后，退出 CLI 和窗口，执行 `./gladterm --socket "$d/control" close "$sid"`、`kill "$listener" "$server"`、`wait "$server"`、`rm -r "${d:?}"`。检查空项目目录中的文件，确认不需要时再自行清理。离线自动测试用 `/usr/bin/python3 -I -B research/claude-live/probe.py` 和 `/usr/bin/python3 -m unittest discover -s research/claude-live`，不需上述手工启动。
 
+## 双向 ACP
+
+Linux 上用本地 GPUI 客户端打开一个新的 [ACP v1](https://agentclientprotocol.com/protocol/v1/overview) 会话。运行前先按所选 Agent 的要求完成登录，确认它能访问的目录和工具权限。启动器不会下载软件或取用凭据。快速试用可以在项目目录运行 `gladterm run opencode --acp`。
+
+| 想使用的程序 | GladTerm 命令 | 需要的可执行文件 |
+|---|---|---|
+| OpenCode | `gladterm run opencode --acp` | [opencode acp](https://opencode.ai/docs/cli/acp/) |
+| Claude Agent | `gladterm run claude --acp` | [claude-agent-acp](https://github.com/agentclientprotocol/claude-agent-acp)，通过 Claude Agent SDK |
+| Codex | `gladterm run codex --acp` | [codex-acp](https://github.com/agentclientprotocol/codex-acp)，通过 Codex App Server |
+| 自选的可信 ACP 服务 | `gladterm run my-agent --acp -- --stdio` | 在 PATH 上的 my-agent，最后的参数按该程序说明填写 |
+
+启动器从调用者 PATH 的绝对目录中查找程序。子进程沿用后台环境，包括 Node 等解释器的查找路径。两种桥接器按需安装，例如用 npm 安装 `@agentclientprotocol/claude-agent-acp` 或 `@agentclientprotocol/codex-acp`。登录方式、可用模型、订阅及费用由所选程序决定，不能由原版 TUI 已登录推断。需要原版终端时用 `gladterm run claude --native`、`gladterm run codex --native` 或 [OpenCode Lua 方案](../plugins/opencode/README.md)。
+
+### 输入、停止和审批
+
+- **Enter** 发送，**Shift+Enter** 换行。支持单条 64 KiB 以内的文本。回复按增量显示，工具卡按 ID 更新。**Stop** 请求中断，等待 Agent 结束该轮后才能再次发送。
+- 收到[权限请求](https://agentclientprotocol.com/protocol/v1/tool-calls)后，先[查看命令、目录和完整请求](images/native-acp-permission.png)，再选择 **Reject** 或 **Allow once**。没有清晰的操作说明或没有唯一的单次授权选项时不能批准。拒绝优先选择单次拒绝，否则取消请求。停止时取消所有待处理审批。Agent 自己已有授权的动作可能不会询问 GladTerm。
+- 点 [**Adapter**](images/native-chat-adapter.png) 查看事件来源、前台程序、发送方式、Hook 和当前暂停原因。Copy details 不包含草稿或聊天正文。**F6** 查看只读诊断，再按一次返回 Chat。ACP 服务通过标准流通信，没有原版 TUI。若登录失败，回普通终端处理后重开会话。
+- [Chat Hook](worker.md#给内置-chat-添加-lua-hook) 支持提交前处理和显示前处理，`event.harness` 是启动命令里的 NAME。改写输入后必须再次提交。**F5** 重建 Chat 视图及 Hook，不会启动第二个 Agent 或重新发送消息。
+- 用 `--cd DIR` 指定工作目录，`--detach` 在后台开启。关闭窗口后可用 `gladterm attach ID` 接回同一正在运行的会话。已解决的审批不会重现为可操作请求。结束会话用 `gladterm close ID`。该入口不支持 `--socket` 转发。
+
+### 生命周期与数据
+
+同一个本机服务管理每个 [ACP 助手进程](../src/bin/gladterm-acp/main.rs) 和它的诊断终端。每个助手只启动一个 Agent，创建一个新会话，同时最多处理一轮对话。它在私有会话目录里提供控制 socket。界面核对对端进程，助手核对轮次和当前审批编号。审批内容按需从运行中的助手获取，回放日志无法发出授权。此设计信任同一系统用户的本地程序，不能隔离恶意同用户进程。仅启动可信程序。
+
+事件文件明文保存助手回复、提交标记、工具标识与状态、审批序号及错误。提问原文仅保留在发送标签中，最近 32 条可用于重绘。回复或错误也可能包含敏感内容。关窗后重连会看到提交占位文字。日志达到 1 MiB 时助手会停止，需新开会话，关闭后台会话会回收该目录。Agent 自身的历史与凭据由它管理。单行协议消息最大 8 MiB，待审请求最多 16 个，超过 16 KiB 的审批详情不允许批准。启动超时 45 秒，请求停止后 12 秒未确认会断开，先检查项目状态再继续。
+
+目前支持 v1 标准流、纯文本对话、工具状态和一次性审批。没有实现交互式 ACP 登录、加载 Agent 端历史、图片、模型切换或客户端文件与终端 RPC。仅提供诊断的 PTY 不会用于发送。缺少登录或本机依赖时可用原版入口处理。
+
+### 复现实测
+
+在隔离 HOME、Xvfb、Mesa 软件渲染环境中，用原版 OpenCode 2.0.32、Claude Agent ACP 0.117.1 及 Codex ACP 2.15.0 验证。模型应答来自本机 HTTP 测试服务。测试未验证云端模型、订阅或真实账号。先[构建](../native-ui/README.md#构建和运行)，将相应程序和桥放入 PATH，再从仓库根执行。
+
+```bash
+native-ui/tests/run.sh tests/opencode_acp.py
+native-ui/tests/run.sh tests/opencode_acp.py --reattach
+native-ui/tests/run.sh tests/acp_bridges.py claude
+native-ui/tests/run.sh tests/acp_bridges.py codex
+python3 -m unittest tests.test_acp
+```
+
+[OpenCode 测试](../tests/opencode_acp.py)检查真实多行输入、流式复制、取消、拒绝及单次允许写入临时文件，并在审批中断开窗口后接回、加载 Hook 和重绘。[桥接测试](../tests/acp_bridges.py)检查实际提交和复制结果。[异常协议测试](../tests/test_acp.py)使用刻意构造的通信对端检查错会话、撤销、旧按钮、序号重用和版本不兼容。
+
 ## ACP 与原版程序的边界
 
 [ACP 提示轮次](https://agentclientprotocol.com/protocol/v1/prompt-turn)的输入需要明确的会话。只想看现有会话时，把已有客户端筛选的通知交给 Reader。可以按如下格式追加记录，全文存储有隐私成本，不要把请求、凭据或整份通信日志交给插件。
@@ -256,7 +299,7 @@ test -S "$d/viewer.sock" && sid=$(./gladterm --socket "$d/control" open --cd "${
 
 [内置实现](../native-ui/src/agent.rs)只展示文本和[工具标题、状态](https://agentclientprotocol.com/protocol/v1/tool-calls)，不展示思考内容、用户输入、工具参数或结果。工具按 toolCallId 更新。相邻文本按 [messageId](https://agentclientprotocol.com/protocol/v1/schema) 分隔，没有编号时保留连续片段。遇到用户消息或另一个工具块会自然分段。输入文件中缺少消息边界时，无法保证还原独立回复。
 
-[单次问答实验](../research/codex-live/README.md#单独验证-acp)用 codex-acp 0.16.0 新建独立会话。第一条文本是适配器警告，后面 14 条是回答，两者都没有消息编号或分隔换行。窗口以 Agent stream 原样呈现，不能根据文字猜测哪一段属于模型。查看器没有实现 ACP 客户端的登录、提交、取消、重连、文件访问或权限应答。
+[单次问答实验](../research/codex-live/README.md#单独验证-acp)用 codex-acp 0.16.0 新建独立会话。第一条文本是适配器警告，后面 14 条是回答，两者都没有消息编号或分隔换行。窗口以 Agent stream 原样呈现，不能根据文字猜测哪一段属于模型。手动指定通知文件时只能阅读。要提交、取消或审批，请使用[双向 ACP](#双向-acp)。
 
 ## 约束和反例
 

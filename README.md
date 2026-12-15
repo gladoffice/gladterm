@@ -32,11 +32,15 @@ Linux 上的 Rust + GPUI 终端。一个窗口可以打开多个真实 PTY。按
 
 **从终端打开 Chat**　在本地窗口点左上角图标，选择 **New Claude Code** 或 **New Codex**，也可以按 **Ctrl+Shift+A** 或 **Ctrl+Shift+D**。新标签使用原标签的启动目录，原程序和草稿留在原标签。两个内置 Chat 都支持[发送前和显示前的 Lua 脚本](docs/worker.md#给内置-chat-添加-lua-hook)。[Claude 截图](docs/images/native-chat-claude.png) · [Codex 截图](docs/images/native-chat-codex.png)
 
+**双向 ACP**　运行 `./gladterm run opencode --acp`，直接在 Chat 提问、查看工具请求、批准一次或拒绝。点 **Stop** 停止生成。F6 查看连接诊断。可选用 Claude 和 Codex 的 ACP 桥。要切回同一个原版 TUI，启动时用 `--native`。[命令、认证和限制](docs/agents.md#双向-acp)
+
+**为什么不能发送**　打开 Chat 右上角的 [Adapter 面板](docs/images/native-chat-adapter.png)，查看事件来源、前台程序、发送方式、Hook 状态和暂停原因。Copy details 只复制面板信息。
+
 **一键启动 Codex**　运行 `./gladterm codex`，或用 `./gladterm codex --cd ~/项目` 指定工作目录。新版默认后台识别到空提示后自动进入 Chat。**Enter** 发送，**Shift+Enter** 换行，**F6** 回原屏。重新接回这个会话时自动绑定。此模式会在本机暂存明文回复，见[保存范围和清理方法](docs/agents.md#一键启动-codex)。只想使用原屏和网格插件时用 `./gladterm open -- codex`。
 
 **一键启动 Claude Code**　运行 `./gladterm claude` 或 `./gladterm claude --cd ~/项目`，自动为原版 CLI 配置本次会话的观察钩子。识别到空提示后自动进入 Chat。**Enter** 发送，**Shift+Enter** 换行，**F6** 回原屏操作命令、审批或查看完整状态。此模式会在本机暂存明文回复。[使用方法和数据范围](docs/agents.md#一键启动-claude-code)。
 
-**给新程序添加 Chat**　[编写 NAME.chat.lua](docs/chat-adapters.md) 即可复用消息列表、Markdown、工具卡片、独立输入框和 Lua Hook。在本机按 Ctrl+Shift+P，选中已安装的 Chat 适配器，点 **Open Chat tab**。可试用[单行直发示例](plugins/length.chat.lua)和 [OpenCode 2](plugins/opencode/README.md)。OpenCode 目前从原屏发送。[OpenCode 截图](docs/images/native-chat-opencode.png)
+**给新程序添加 Chat**　[编写 NAME.chat.lua](docs/chat-adapters.md) 即可复用消息列表、Markdown、工具卡片、独立输入框和 Lua Hook。在本机按 Ctrl+Shift+P，选中已安装的 Chat 适配器，点 **Open Chat tab**。可试用[单行直发示例](plugins/length.chat.lua)和 [OpenCode 2](plugins/opencode/README.md)。这个 Lua 示例从原屏发送，直接发送可用上方 ACP 入口。[OpenCode 截图](docs/images/native-chat-opencode.png)
 
 **用 Lua 接自己的程序**　先阅读 [Bash 示例](plugins/status.adapter.lua)。启动适配器可以执行本机命令。用 `./gladterm plugin install plugins/status.adapter.lua` 安装，再运行 `./gladterm run status`。在新窗口里运行 `true` 和 `false`，按 F6 查看两张退出状态卡片。按 Ctrl+Shift+E 打开[带模板的草稿框](docs/images/native-adapter-input.png)，Alt+1 插入 `pwd`，Ctrl+A 后按 Alt+2 生成 `help pwd`。用 Review paste 核对原屏，Paste once 只粘贴，回车由你决定。[编写启动适配器](docs/worker.md#编写启动适配器)
 

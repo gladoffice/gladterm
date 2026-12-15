@@ -1,0 +1,477 @@
+//! One local ACP v1 agent per managed session. The PTY is a diagnostics
+//! console only. Neither terminal bytes nor the event log are RPC input.
+#[path = "../../../shared/acp.rs"]
+mod acp;
+mod permission;
+
+use acp::{Command, Event, Reply, Review};
+use permission::Pending;
+use serde_json::{Value, json};
+use std::{
+    collections::VecDeque,
+    env, fs,
+    io::{self, Write},
+    path::PathBuf,
+    process::{ExitCode, Stdio},
+    time::Duration,
+};
+use tokio::{
+    io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
+    net::{UnixListener, UnixStream},
+    process::{ChildStdin, ChildStdout},
+    time::{Instant, sleep_until, timeout},
+};
+
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+struct Log {
+    file: fs::File,
+    bytes: usize,
+}
+
+impl Log {
+    fn append(&mut self, event: Event) -> Result<()> {
+        let mut line = serde_json::to_vec(&event)?;
+        line.push(b'\n');
+        if self.bytes + line.len() > 1024 * 1024 {
+            return Err("Chat log reached 1 MiB. Start a new ACP session.".into());
+        }
+        self.file.write_all(&line)?;
+        self.bytes += line.len();
+        Ok(())
+    }
+}
+
+fn diagnostic(message: &str) -> String {
+    message
+        .chars()
+        .take(360)
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect()
+}
+
+fn rpc_error(error: &Value) -> String {
+    if error["code"] == -32000 {
+        return "Sign in with the agent's supported login command in Terminal, then open a new ACP session.".into();
+    }
+    diagnostic(
+        error["message"]
+            .as_str()
+            .unwrap_or("ACP request failed. Check your agent configuration."),
+    )
+}
+
+async fn read_line(
+    input: &mut (impl AsyncBufRead + Unpin),
+    buf: &mut Vec<u8>,
+    limit: usize,
+) -> Result<Value> {
+    // read_until retains partial bytes if select! services a command first.
+    let remaining = limit - buf.len();
+    (&mut *input)
+        .take(remaining as u64)
+        .read_until(b'\n', buf)
+        .await?;
+    if buf.last() != Some(&b'\n') {
+        return Err(if buf.len() == limit {
+            "ACP line too large. Check the agent output."
+        } else {
+            "ACP disconnected. Check login and the agent version, then start a new session."
+        }
+        .into());
+    }
+    let value = serde_json::from_slice(buf)?;
+    buf.clear();
+    Ok(value)
+}
+
+struct Agent {
+    input: ChildStdin,
+    output: BufReader<ChildStdout>,
+    buf: Vec<u8>,
+    session: String,
+    turn: usize,
+    phase: Phase,
+    next_key: u64,
+    pending: VecDeque<Pending>,
+    log: Log,
+}
+
+#[derive(PartialEq)]
+enum Phase {
+    Idle,
+    Running,
+    Cancelling(Instant),
+}
+
+impl Agent {
+    async fn write(&mut self, message: Value) -> Result<()> {
+        let mut bytes = serde_json::to_vec(&message)?;
+        bytes.push(b'\n');
+        timeout(Duration::from_secs(3), self.input.write_all(&bytes))
+            .await
+            .map_err(|_| "ACP stopped reading. Check the agent and open a new session.")??;
+        Ok(())
+    }
+
+    async fn setup(&mut self, id: u64, method: &str, params: Value) -> Result<Value> {
+        self.write(json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}))
+            .await?;
+        loop {
+            let frame = read_line(&mut self.output, &mut self.buf, MAX_FRAME).await?;
+            if frame["jsonrpc"] != "2.0" {
+                return Err("Expected ACP JSON-RPC 2.0 on stdout.".into());
+            }
+            if frame.get("method").is_some() {
+                if frame.get("id").is_some() {
+                    self.unsupported(&frame).await?;
+                }
+                continue;
+            }
+            if frame["id"] != id {
+                return Err("Unexpected ACP response during startup.".into());
+            }
+            if let Some(error) = frame.get("error") {
+                return Err(format!("{method} failed. {}", rpc_error(error)).into());
+            }
+            return Ok(frame["result"].clone());
+        }
+    }
+
+    async fn start(&mut self) -> Result<()> {
+        let init = self
+            .setup(
+                1,
+                "initialize",
+                json!({
+                    "protocolVersion":1,"clientCapabilities":{},
+                    "clientInfo":{"name":"gladterm","version":env!("CARGO_PKG_VERSION")}
+                }),
+            )
+            .await?;
+        if init["protocolVersion"] != 1 {
+            return Err("Choose an agent supporting ACP v1.".into());
+        }
+        let session = self
+            .setup(
+                2,
+                "session/new",
+                json!({
+                    "cwd":env::current_dir()?, "mcpServers":[]
+                }),
+            )
+            .await?;
+        self.session = session["sessionId"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .ok_or("Missing ACP session ID. Check the agent version.")?
+            .to_owned();
+        self.log.append(Event::Ready)?;
+        println!("Connected with ACP v1. Press F6 to chat. Use Stop in Chat to cancel a turn.");
+        Ok(())
+    }
+
+    async fn unsupported(&mut self, frame: &Value) -> Result<()> {
+        self.write(json!({"jsonrpc":"2.0","id":frame["id"],
+            "error":{"code":-32601,"message":"Unsupported client method"}}))
+            .await
+    }
+
+    async fn clear_permissions(&mut self) -> Result<()> {
+        while let Some(p) = self.pending.pop_front() {
+            self.write(permission::outcome(&p.rpc, None)).await?;
+            self.log.append(Event::Resolved(p.review.key))?;
+        }
+        Ok(())
+    }
+
+    async fn command(&mut self, command: Command) -> Result<Reply> {
+        match command {
+            Command::Prompt { after, text }
+                if self.phase == Phase::Idle
+                    && after == self.turn
+                    && !text.trim().is_empty()
+                    && text.len() <= 65536 =>
+            {
+                self.turn += 1;
+                self.write(
+                    json!({"jsonrpc":"2.0","id":self.turn+2,"method":"session/prompt",
+                    "params":{"sessionId":self.session,"prompt":[{"type":"text","text":text}]}}),
+                )
+                .await?;
+                self.phase = Phase::Running;
+                self.log.append(Event::Submitted)?;
+            }
+            Command::Cancel { turn } if turn == self.turn && self.phase == Phase::Running => {
+                self.write(json!({"jsonrpc":"2.0","method":"session/cancel","params":{"sessionId":self.session}})).await?;
+                self.phase = Phase::Cancelling(Instant::now() + Duration::from_secs(12));
+                self.clear_permissions().await?;
+                self.log.append(Event::Cancelling)?;
+            }
+            Command::Inspect { key }
+                if self.pending.front().is_some_and(|p| p.review.key == key) =>
+            {
+                return Ok(Reply::Review(self.pending[0].review.clone()));
+            }
+            Command::Decide { key, allow }
+                if self
+                    .pending
+                    .front()
+                    .is_some_and(|p| p.review.key == key && (!allow || p.review.can_allow)) =>
+            {
+                let response = self.pending[0].response(allow);
+                self.pending.pop_front();
+                self.write(response).await?;
+                self.log.append(Event::Resolved(key))?;
+            }
+            _ => {
+                return Ok(Reply::Rejected(
+                    "Request changed. Check Chat before trying again.".into(),
+                ));
+            }
+        }
+        Ok(Reply::Accepted)
+    }
+
+    async fn request(&mut self, frame: &Value) -> Result<()> {
+        if frame["method"] != "session/request_permission" {
+            return self.unsupported(frame).await;
+        }
+        let rpc = &frame["id"];
+        if !(rpc.is_string() || rpc.is_i64() || rpc.is_u64())
+            || self.pending.iter().any(|p| p.rpc == *rpc)
+        {
+            return Err("Invalid or duplicate permission request ID. Check the agent.".into());
+        }
+        let params = &frame["params"];
+        if self.phase != Phase::Running
+            || params["sessionId"] != self.session
+            || self.pending.len() >= 16
+        {
+            return self.write(permission::outcome(rpc, None)).await;
+        }
+        self.next_key += 1;
+        let Some(p) = Pending::parse(self.next_key, rpc.clone(), params) else {
+            return self.write(permission::outcome(rpc, None)).await;
+        };
+        self.pending.push_back(p);
+        self.log.append(Event::Permission(self.next_key))
+    }
+
+    fn update(&mut self, u: &Value) -> Result<()> {
+        let event = match u["sessionUpdate"].as_str() {
+            Some("agent_message_chunk") if u["content"]["type"] == "text" => Event::Text {
+                id: u["messageId"].as_str().unwrap_or_default().into(),
+                text: u["content"]["text"]
+                    .as_str()
+                    .ok_or("Invalid ACP text chunk.")?
+                    .into(),
+            },
+            Some("tool_call" | "tool_call_update") => Event::Tool {
+                id: u["toolCallId"]
+                    .as_str()
+                    .filter(|s| !s.is_empty())
+                    .ok_or("Missing ACP tool ID.")?
+                    .into(),
+                // Some agents put complete command lines in title.
+                title: u["kind"]
+                    .as_str()
+                    .filter(|k| {
+                        matches!(
+                            *k,
+                            "read"
+                                | "edit"
+                                | "delete"
+                                | "move"
+                                | "search"
+                                | "execute"
+                                | "think"
+                                | "fetch"
+                                | "switch_mode"
+                                | "other"
+                        )
+                    })
+                    .map(str::to_owned),
+                status: u["status"].as_str().map(str::to_owned),
+            },
+            _ => return Ok(()),
+        };
+        self.log.append(event)
+    }
+
+    async fn frame(&mut self, frame: Value) -> Result<()> {
+        if frame["jsonrpc"] != "2.0" {
+            return Err("Invalid ACP response. Check the agent version.".into());
+        }
+        if frame.get("method").is_some() {
+            if frame.get("id").is_some() {
+                return self.request(&frame).await;
+            }
+            if frame["method"] == "$/cancel_request"
+                && let Some(i) = self
+                    .pending
+                    .iter()
+                    .position(|p| p.rpc == frame["params"]["requestId"])
+            {
+                let p = self.pending.remove(i).unwrap();
+                self.write(permission::outcome(&p.rpc, None)).await?;
+                self.log.append(Event::Resolved(p.review.key))?;
+            }
+            if frame["method"] == "session/update"
+                && frame["params"]["sessionId"] == self.session
+                && self.phase != Phase::Idle
+            {
+                self.update(&frame["params"]["update"])?;
+            }
+            return Ok(());
+        }
+        if self.phase == Phase::Idle || frame["id"] != self.turn + 2 {
+            return Err("Unexpected ACP response. Check the agent version.".into());
+        }
+        self.clear_permissions().await?;
+        let reason = if let Some(error) = frame.get("error") {
+            let reason = rpc_error(error);
+            println!("Prompt failed. {reason}");
+            reason
+        } else {
+            let reason = frame["result"]["stopReason"]
+                .as_str()
+                .ok_or("Missing ACP stop reason.")?;
+            println!("Turn {} ended ({})", self.turn, diagnostic(reason));
+            diagnostic(reason)
+        };
+        self.phase = Phase::Idle;
+        self.log.append(Event::Finished(reason))
+    }
+
+    async fn control(&mut self, mut stream: UnixStream) -> Result<()> {
+        let read = async {
+            let value = read_line(
+                &mut BufReader::new(&mut stream),
+                &mut Vec::new(),
+                512 * 1024,
+            )
+            .await?;
+            Ok::<_, Box<dyn std::error::Error>>(serde_json::from_value(value)?)
+        };
+        let reply = match timeout(Duration::from_secs(1), read).await {
+            Ok(Ok(command)) => self.command(command).await?,
+            _ => Reply::Rejected("Invalid ACP command. Reopen this tab.".into()),
+        };
+        let mut bytes = serde_json::to_vec(&reply)?;
+        bytes.push(b'\n');
+        // A tab may detach before reading. Never retry a command.
+        let _ = timeout(Duration::from_secs(1), stream.write_all(&bytes)).await;
+        Ok(())
+    }
+
+    async fn run(&mut self, listener: UnixListener) -> Result<()> {
+        timeout(Duration::from_secs(45), self.start())
+            .await
+            .map_err(|_| "ACP startup timed out. Check login and the agent configuration.")??;
+        loop {
+            let cancelled = async {
+                if let Phase::Cancelling(deadline) = self.phase {
+                    sleep_until(deadline).await;
+                } else {
+                    std::future::pending().await
+                }
+            };
+            tokio::select! {
+                frame = read_line(&mut self.output, &mut self.buf, MAX_FRAME) => self.frame(frame?).await?,
+                client = listener.accept() => self.control(client?.0).await?,
+                _ = cancelled => return Err("Agent did not confirm cancellation. Check its state before starting another session.".into()),
+            }
+        }
+    }
+}
+
+const MAX_FRAME: usize = 8 * 1024 * 1024;
+
+async fn run() -> Result<()> {
+    let dir =
+        PathBuf::from(env::var_os("GLADTERM_EVENT_DIR").ok_or("Use gladterm run NAME --acp.")?);
+    let mut args = env::args_os().skip(1);
+    let cwd = args.next().ok_or("Choose a project directory.")?;
+    let program = args.next().ok_or("Choose an ACP agent.")?;
+    let log = Log {
+        file: fs::OpenOptions::new()
+            .append(true)
+            .open(dir.join("events.jsonl"))?,
+        bytes: 0,
+    };
+    // Diagnostics are read-only even for a terminal attached over the wire.
+    // Ctrl-S must not block the single RPC task on its next status line.
+    use rustix_openpty::rustix::termios::{self, InputModes, LocalModes, OptionalActions};
+    let mut tty = termios::tcgetattr(io::stdin())?;
+    tty.input_modes.remove(InputModes::IXON);
+    tty.local_modes.remove(LocalModes::ISIG | LocalModes::ECHO);
+    termios::tcsetattr(io::stdin(), OptionalActions::Now, &tty)?;
+    let listener = UnixListener::bind(dir.join("acp.sock"))?;
+    env::set_current_dir(cwd)?;
+    println!("GladTerm ACP · diagnostics only · F6 opens Chat");
+    println!("Starting {:?}…", program);
+    let mut cmd = tokio::process::Command::new(program);
+    cmd.args(args)
+        .env_remove("GLADTERM_EVENT_DIR")
+        .kill_on_drop(true)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    #[cfg(target_os = "linux")]
+    {
+        let parent = std::process::id() as libc::pid_t;
+        // SAFETY: only async-signal-safe syscalls between fork and exec. Also
+        // cover forced termination of the session leader by the service.
+        unsafe {
+            cmd.pre_exec(move || {
+                if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) < 0 {
+                    return Err(io::Error::last_os_error());
+                }
+                if libc::getppid() != parent {
+                    return Err(io::Error::from_raw_os_error(libc::ECHILD));
+                }
+                Ok(())
+            });
+        }
+    }
+    let mut child = cmd.spawn()?;
+    let mut agent = Agent {
+        input: child.stdin.take().unwrap(),
+        output: BufReader::new(child.stdout.take().unwrap()),
+        buf: vec![],
+        session: String::new(),
+        turn: 0,
+        phase: Phase::Idle,
+        next_key: 0,
+        pending: VecDeque::new(),
+        log,
+    };
+    let mut hangup = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::hangup())?;
+    let result = tokio::select! {
+        result = agent.run(listener) => result,
+        _ = hangup.recv() => Ok(()),
+    };
+    if let Err(e) = &result {
+        let _ = agent.log.append(Event::Failed(diagnostic(&e.to_string())));
+    }
+    drop(agent);
+    if timeout(Duration::from_millis(150), child.wait())
+        .await
+        .is_err()
+    {
+        child.kill().await?;
+    }
+    result
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> ExitCode {
+    match run().await {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("ACP: {}", diagnostic(&e.to_string()));
+            ExitCode::FAILURE
+        }
+    }
+}

@@ -40,7 +40,7 @@ cp -i plugins/chat-hooks/20-language.lua "$dir/"
 
 回到托管 Chat 按 **F5**，输入 `你好 private@example.com` 后按回车。先看到“请用中文回答。”以及下一行“你好 [email]”。检查后再次发送。含 `PRIVATE:` 的提问会被拦截。移走脚本后在每个已开的 Chat 按 F5 可停用。[邮箱示例](../plugins/chat-hooks/10-privacy.lua)只替换一个固定邮箱，[语言示例](../plugins/chat-hooks/20-language.lua)匹配常用汉字区间，可能把日文或代码当成中文。
 
-此目录中的普通 `.lua` 文件按文件名排序运行，前一个脚本的结果是下一个脚本的输入。每个脚本在当前 Chat 的工作线程上有独立的 Lua 状态，重载或退出视图会重建或释放。入口为 `function handle(event)`，其中 `event.harness` 是 `claude`、`codex` 或第三方 Chat 适配器的文件名去除 `.chat.lua`。只写草稿的 Chat 没有发送操作。
+此目录中的普通 `.lua` 文件按文件名排序运行，前一个脚本的结果是下一个脚本的输入。每个脚本在当前 Chat 的工作线程上有独立的 Lua 状态，重载或退出视图会重建或释放。入口为 `function handle(event)`，其中 `event.harness` 是 `claude`、`codex` 或第三方 Chat 适配器的文件名去除 `.chat.lua`。[ACP 模式](agents.md#双向-acp)使用启动时指定的 NAME，同一个名称的两种模式使用相同的 Hook。只写草稿的 Chat 没有发送操作。
 
 | event.kind | event.text | 处理时机 |
 | --- | --- | --- |

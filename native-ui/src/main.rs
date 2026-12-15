@@ -260,6 +260,10 @@ impl Client {
     fn terminal_help(&self) -> &'static str {
         if self.view.watching() {
             "Watching only   ·   Select to copy   ·   Take control to type"
+        } else if self.chat.as_ref().is_some_and(|c| c.harness.is_acp())
+            && self.plugins.as_ref().is_some_and(|p| p.plugin == "events")
+        {
+            "ACP diagnostics   ·   Read only   ·   F6   Return to Chat"
         } else if self.plugins.is_none() {
             "Plugins off   ·   F6 goes to the application   ·   Ctrl Shift P   Plugins"
         } else if self.plugins.as_ref().is_some_and(|p| p.plugin == "events") {

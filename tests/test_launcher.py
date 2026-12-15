@@ -251,6 +251,61 @@ class LauncherTests(unittest.TestCase):
         self.assertIn("Rename one", result.stderr)
         self.assertEqual(self.cli("list").stdout, "")
 
+    def test_native_mode_selects_builtin_or_installed_adapter(self):
+        self.cli("plugin", "install", ROOT / "plugins/length.chat.lua")
+        for app in ("codex", "claude", "length"):
+            with self.subTest(app=app), closing(Connection(str(self.socket))) as control:
+                sid = self.cli("run", app, "--detach", "--native").stdout.strip()
+                reader = control.call("claim", id=int(sid))["reader"]
+                if app == "length":
+                    self.assertEqual(reader, "length.chat.lua")
+                    self.wait_for_screen(control, sid, "Text>")
+                    control.call("input", id=int(sid), data=list(b"hello\r"))
+                    self.wait_for_screen(control, sid, "5 characters")
+                else:
+                    self.assertEqual(reader, app)
+                self.cli("close", sid)
+
+    def test_invalid_modes_and_missing_acp_bridges_never_spawn(self):
+        self.env["PATH"] = "."
+        (self.home / "sample").symlink_to("/bin/true")
+        cases = [
+            (("run", "sample", "--acp"), "absolute directory"),
+            (("run", "../sample", "--acp"), "executable name"),
+            (("run", "sample.chat.lua", "--acp"), "executable name"),
+            (("run", "claude", "--acp"), "@agentclientprotocol/claude-agent-acp"),
+            (("run", "codex", "--acp"), "@agentclientprotocol/codex-acp"),
+            (("run", "codex", "--native", "--acp"), "one launch mode"),
+            (("run", "codex", "--native", "--", "ignored"), "without extra arguments"),
+            (("--socket", self.socket, "run", "opencode", "--acp"), "Remove --socket"),
+        ]
+        for args, message in cases:
+            with self.subTest(args=args):
+                result = self.cli(*args, check=False)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stderr)
+        self.assertEqual(self.cli("list").stdout, "")
+        self.assertEqual(list(self.socket.parent.glob("events-*")), [])
+
+    def test_acp_uses_callers_path_project_and_literal_argv(self):
+        project = self.home / "sample 项目"
+        project.mkdir()
+        (self.home / "sample").symlink_to("/bin/sh")
+        self.env["PATH"] = str(self.home)
+        text = "中文 $HOME ; $(echo expanded)"
+        sid = self.cli(
+            "run", "sample", "--acp", "--detach", "--cd", project.name, "--",
+            "-c", 'printf "%s|%s|%s" "$PWD" "$1" "$2" > launch', "probe", text, "--native",
+        ).stdout.strip()
+        with closing(Connection(str(self.socket))) as control:
+            self.assertEqual(control.call("claim", id=int(sid))["reader"], "acp:sample")
+        output = project / "launch"
+        deadline = time.monotonic() + 5
+        while not (output.exists() and output.stat().st_size) and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertEqual(output.read_text(), f"{project}|{text}|--native")
+        self.cli("close", sid)
+
     def test_adapter_receives_literal_args_project_and_private_log(self):
         project = self.home / "sample 项目"
         project.mkdir()

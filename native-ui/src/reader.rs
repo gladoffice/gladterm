@@ -1,5 +1,6 @@
 //! A read-only projection of a validated plugin document. Text positions refer
 //! to this document only. Neither wrapping nor inline controls create PTY cells.
+mod adapter;
 mod chat;
 #[path = "editor.rs"]
 mod editor;

@@ -93,35 +93,7 @@ class Provider(BaseHTTPRequestHandler):
         self.send_error(404)
 
 
-if os.environ.get("GLADTERM_NATIVE_TEST") != "1":
-    raise RuntimeError("Run using native-ui/tests/run.sh")
 inputs = []
-server = ThreadingHTTPServer(("127.0.0.1", 0), Provider)
-threading.Thread(target=server.serve_forever, daemon=True).start()
-home = Path.home()
-(home / "demo").mkdir()
-(home / "bin").mkdir()
-(home / "bin" / "claude").symlink_to(os.environ["GLADTERM_CLAUDE"])
-(home / ".claude.json").write_text(
-    json.dumps(
-        {
-            "customApiKeyResponses": {"approved": ["local-test-only"]},
-            "hasCompletedOnboarding": True,
-            "theme": "dark",
-            "projects": {str(home / "demo"): {"hasTrustDialogAccepted": True}},
-        }
-    )
-)
-env = {
-    "HOME": str(home),
-    "PATH": str(home / "bin") + ":/usr/bin:/bin",
-    "LANG": "C.UTF-8",
-    "ANTHROPIC_API_KEY": "local-test-only",
-    "ANTHROPIC_BASE_URL": "http://127.0.0.1:" + str(server.server_port),
-    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
-    "DISABLE_AUTOUPDATER": "1",
-    "TERM": "xterm-256color",
-}
 
 
 def shot(name):
@@ -204,106 +176,140 @@ def selection_actions():
     x("key", "BackSpace")
 
 
-with sp.Popen([*CLI, "serve"], env=env, cwd=home) as proc:
-    try:
-        wait("server", Path(SOCKET).is_socket)
-        sid = int(
-            sp.check_output(
-                [*CLI, "claude", "--cd", home / "demo", "--detach"], env=env
-            )
+if __name__ == "__main__":
+    if os.environ.get("GLADTERM_NATIVE_TEST") != "1":
+        raise RuntimeError("Run using native-ui/tests/run.sh")
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Provider)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    home = Path.home()
+    (home / "demo").mkdir()
+    (home / "bin").mkdir()
+    (home / "bin" / "claude").symlink_to(os.environ["GLADTERM_CLAUDE"])
+    (home / ".claude.json").write_text(
+        json.dumps(
+            {
+                "customApiKeyResponses": {"approved": ["local-test-only"]},
+                "hasCompletedOnboarding": True,
+                "theme": "dark",
+                "projects": {str(home / "demo"): {"hasTrustDialogAccepted": True}},
+            }
         )
-        with closing(Connection(SOCKET)) as api, window(sid):
+    )
+    env = {
+        "HOME": str(home),
+        "PATH": str(home / "bin") + ":/usr/bin:/bin",
+        "LANG": "C.UTF-8",
+        "ANTHROPIC_API_KEY": "local-test-only",
+        "ANTHROPIC_BASE_URL": "http://127.0.0.1:" + str(server.server_port),
+        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+        "DISABLE_AUTOUPDATER": "1",
+        "TERM": "xterm-256color",
+    }
 
-            def poll():
-                return api.call("poll", id=sid, after=0, wait=0)
+    with sp.Popen([*CLI, "serve"], env=env, cwd=home) as proc:
+        try:
+            wait("server", Path(SOCKET).is_socket)
+            sid = int(
+                sp.check_output(
+                    [*CLI, "claude", "--cd", home / "demo", "--detach"], env=env
+                )
+            )
+            with closing(Connection(SOCKET)) as api, window(sid):
 
-            try:
-                wait("enabled Send button", ready)
-                time.sleep(0.25)
-                shot("initial")
-                x("type", "Show me a Rust example.")
-                x("key", "shift+Return")
-                x("type", "Include a short explanation.")
-                x("key", "Return")
-                log = next(home.glob("events-*/events.jsonl"))
-                wait("submitted to CLI", lambda: '"submitted"' in log.read_text())
-                wait("Stop event", lambda: '"Stop"' in log.read_text())
-                wait("send after answer", ready)
-                time.sleep(0.4)
-                shot("answer")
-                assert '"prompt"' not in log.read_text()
-                assert "Show me a Rust example." not in log.read_text()
-                assert any(
-                    "Show me a Rust example." in i
-                    and "Include a short explanation." in i
-                    for i in inputs
-                )
-                assert log.read_text().count('"submitted"') == 1
-                click(815, 423)
-                assert clipboard() == RESPONSE.split("```rust\n")[1].split("\n```")[0]
-                selection_actions()
-                click(664, 25)
-                wait("original terminal", lambda: not reader())
-                conflict(
-                    "claude",
-                    lambda: "\n".join(
-                        "".join(c[1] for c in row) for row in poll()["lines"]
-                    ),
-                    ready,
-                )
-                assert log.read_text().count('"submitted"') == 1
-                x("type", "How about a table?")
-                click(815, 775)
-                wait("send button", lambda: log.read_text().count('"Stop"') == 2)
-                wait("ready after two turns", ready)
-                time.sleep(0.5)
-                shot("two-turns")
-                if "--measure" in sys.argv:
-                    measure_input(poll)
-                # Only the transcript should move. Keep the editor controls
-                # and the original CLI status line fixed under it.
-                before = screen()
-                x("mousemove", 480, 356, "click", "--repeat", 6, "4")
-                body = (75, 120, 795, 645)
-                footer = (75, 755, 865, 835)
-                wait(
-                    "scroll to earlier messages",
-                    lambda: (
-                        screen().crop(body).tobytes() != before.crop(body).tobytes()
-                    ),
-                )
-                assert screen().crop(footer).tobytes() == before.crop(footer).tobytes()
-                # Test a hook arriving while a third draft is in progress.
-                x("type", "unfinished")
-                first = json.loads(log.read_text().splitlines()[0])
-                with log.open("a") as out:
-                    print(
-                        json.dumps(
-                            {
-                                "session_id": first["session_id"],
-                                "event": "tool",
-                                "phase": "PermissionRequest",
-                                "name": "Read",
-                            }
-                        ),
-                        file=out,
+                def poll():
+                    return api.call("poll", id=sid, after=0, wait=0)
+
+                try:
+                    wait("enabled Send button", ready)
+                    time.sleep(0.25)
+                    shot("initial")
+                    x("type", "Show me a Rust example.")
+                    x("key", "shift+Return")
+                    x("type", "Include a short explanation.")
+                    x("key", "Return")
+                    log = next(home.glob("events-*/events.jsonl"))
+                    wait("submitted to CLI", lambda: '"submitted"' in log.read_text())
+                    wait("Stop event", lambda: '"Stop"' in log.read_text())
+                    wait("send after answer", ready)
+                    time.sleep(0.4)
+                    shot("answer")
+                    assert '"prompt"' not in log.read_text()
+                    assert "Show me a Rust example." not in log.read_text()
+                    assert any(
+                        "Show me a Rust example." in i
+                        and "Include a short explanation." in i
+                        for i in inputs
                     )
-                wait("permission opens paused grid", lambda: not reader())
-                x("key", "Return")
-                time.sleep(0.2)
-                assert log.read_text().count('"submitted"') == 2
-                print("two turns, terminal guard, permission handoff OK")
-            except Exception:
-                shot("failure")
-                print(poll()["cursor"], poll()["modes"])
-                print(
-                    "".join(c[1] for l in poll()["lines"] for c in l if c[1].strip())[
-                        -740:
-                    ]
-                )
-                for f in home.glob("events-*/events.jsonl"):
-                    print(f.read_text()[-470:])
-                raise
-    finally:
-        proc.terminate()
-        server.shutdown()
+                    assert log.read_text().count('"submitted"') == 1
+                    click(815, 423)
+                    assert (
+                        clipboard() == RESPONSE.split("```rust\n")[1].split("\n```")[0]
+                    )
+                    selection_actions()
+                    click(664, 25)
+                    wait("original terminal", lambda: not reader())
+                    conflict(
+                        "claude",
+                        lambda: "\n".join(
+                            "".join(c[1] for c in row) for row in poll()["lines"]
+                        ),
+                        ready,
+                    )
+                    assert log.read_text().count('"submitted"') == 1
+                    x("type", "How about a table?")
+                    click(815, 775)
+                    wait("send button", lambda: log.read_text().count('"Stop"') == 2)
+                    wait("ready after two turns", ready)
+                    time.sleep(0.5)
+                    shot("two-turns")
+                    if "--measure" in sys.argv:
+                        measure_input(poll)
+                    # Only the transcript should move. Keep the editor controls
+                    # and the original CLI status line fixed under it.
+                    before = screen()
+                    x("mousemove", 480, 356, "click", "--repeat", 6, "4")
+                    body = (75, 120, 795, 645)
+                    footer = (75, 755, 865, 835)
+                    wait(
+                        "scroll to earlier messages",
+                        lambda: (
+                            screen().crop(body).tobytes() != before.crop(body).tobytes()
+                        ),
+                    )
+                    assert (
+                        screen().crop(footer).tobytes() == before.crop(footer).tobytes()
+                    )
+                    # Test a hook arriving while a third draft is in progress.
+                    x("type", "unfinished")
+                    first = json.loads(log.read_text().splitlines()[0])
+                    with log.open("a") as out:
+                        print(
+                            json.dumps(
+                                {
+                                    "session_id": first["session_id"],
+                                    "event": "tool",
+                                    "phase": "PermissionRequest",
+                                    "name": "Read",
+                                }
+                            ),
+                            file=out,
+                        )
+                    wait("permission opens paused grid", lambda: not reader())
+                    x("key", "Return")
+                    time.sleep(0.2)
+                    assert log.read_text().count('"submitted"') == 2
+                    print("two turns, terminal guard, permission handoff OK")
+                except Exception:
+                    shot("failure")
+                    print(poll()["cursor"], poll()["modes"])
+                    print(
+                        "".join(
+                            c[1] for l in poll()["lines"] for c in l if c[1].strip()
+                        )[-740:]
+                    )
+                    for f in home.glob("events-*/events.jsonl"):
+                        print(f.read_text()[-470:])
+                    raise
+        finally:
+            proc.terminate()
+            server.shutdown()

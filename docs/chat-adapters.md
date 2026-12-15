@@ -9,6 +9,8 @@ Linux 上可以安装一份 `NAME.chat.lua`，复用内置的对话列表、Mark
 | 有每个会话独立的事件来源，希望得到现成的对话界面 | 本页的 NAME.chat.lua |
 | 只改现有 Chat 的提问或回复 | [发送和显示 Hook](worker.md#给内置-chat-添加-lua-hook) |
 
+如果程序已有可运行的 ACP v1 服务，可[直接启动双向 ACP](agents.md#双向-acp)，无需编写 Lua 适配器。下文的 `source = "acp"` 只用来读取已有通知文件。
+
 ## 先试一个没有模型的例子
 
 阅读 [length.chat.lua](../plugins/length.chat.lua) 后，从仓库根目录执行以下命令。

@@ -20,6 +20,8 @@ from ui.wire import Connection
 sys.path.append(str(ROOT / "research/codex-live"))
 from inside import CONFIG
 
+inputs = []
+
 
 class Responses(BaseHTTPRequestHandler):
     def do_GET(self):
@@ -95,6 +97,21 @@ def ready():
     return reader() and count((56, 189, 248), (700, 580, 930, 840)) > 440
 
 
+def copy_last():
+    img = screen()
+    ys = [
+        y
+        for y in range(110, 630)
+        if any(
+            img.getpixel((x, y))[2] > 170 and img.getpixel((x, y))[0] < 80
+            for x in range(82, 104)
+        )
+    ]
+    assert ys
+    click(775, max(y for y in ys if all(i in ys for i in range(y - 14, y))) - 8)
+    return clipboard()
+
+
 def exercise_hooks(log, raw):
     folder = Path.home() / ".config/gladterm/chat-hooks"
     folder.mkdir(parents=True)
@@ -117,20 +134,6 @@ end
         x("key", "F5")
         time.sleep(0.45)
         wait("reloaded", ready)
-
-    def copy_last():
-        img = screen()
-        ys = [
-            y
-            for y in range(110, 630)
-            if any(
-                img.getpixel((x, y))[2] > 170 and img.getpixel((x, y))[0] < 80
-                for x in range(82, 104)
-            )
-        ]
-        assert ys
-        click(775, max(y for y in ys if all(i in ys for i in range(y - 14, y))) - 8)
-        return clipboard()
 
     reload_chat()
     assert copy_last() == "Old reply"
@@ -278,7 +281,6 @@ if __name__ == "__main__":
     (home / "bin").mkdir()
     (home / "bin/codex").symlink_to(sys.argv[1])
     (home / ".codex").mkdir()
-    inputs = []
     server = ThreadingHTTPServer(("127.0.0.1", 0), Responses)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     (home / "instructions").write_text("Answer briefly.")

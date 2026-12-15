@@ -2,7 +2,10 @@
 #[path = "../../shared/plugin_paths.rs"]
 mod plugin_paths;
 
-use rustix_openpty::rustix::process::{getuid, setsid};
+use rustix_openpty::rustix::{
+    fs::{Access, access},
+    process::{getuid, setsid},
+};
 use serde_json::{Value, json};
 use socket2::{Domain, SockAddr, Socket, Type};
 use std::{
@@ -30,7 +33,10 @@ const HELP: &str = "Usage: gladterm [--socket PATH] [COMMAND]
       Starts in the caller's directory. With --socket, use an absolute host directory or the service default.
   codex [--cd DIR] [--detach]   Start Codex with private local events (Linux)
   claude [--cd DIR] [--detach]  Start Claude Code with private local events (Linux)
-  run NAME [--cd DIR] [--detach] [-- ARG ...]   Run a trusted NAME.adapter.lua or NAME.chat.lua
+  run NAME [--native|--acp] [--cd DIR] [--detach] [-- ARG ...]
+      Default: a trusted NAME.adapter.lua or NAME.chat.lua
+      --native: built-in claude/codex or an installed Lua adapter
+      --acp: local opencode acp, claude-agent-acp, codex-acp or a stdio agent on PATH
   attach ID [--watch] [OPTIONS]
   plugin install [--native] FILE | plugin list | plugin remove NAME
   plugin replay NAME EVENTS.jsonl       Preview an installed Chat adapter offline
@@ -185,31 +191,63 @@ fn client(bin: &Path, ui: &str) -> Result<Command> {
     }
 }
 
+fn acp_program(name: &str) -> Result<PathBuf> {
+    if !plugin_paths::valid_name(name) || name.ends_with(".lua") {
+        return Err("Use an ACP executable name without a path or .lua suffix.".into());
+    }
+    let program = match name {
+        "claude" => "claude-agent-acp",
+        "codex" => "codex-acp",
+        other => other,
+    };
+    // Resolve before handing off to the service. Its PATH may be stale, and
+    // a relative PATH entry could otherwise select a program in --cd DIR.
+    let path = env::var_os("PATH").unwrap_or_default();
+    if let Some(executable) = env::split_paths(&path)
+        .filter(|dir| dir.is_absolute())
+        .map(|dir| dir.join(program))
+        .find(|file| file.is_file() && access(file, Access::EXEC_OK).is_ok())
+    {
+        return Ok(executable);
+    }
+    if matches!(name, "claude" | "codex") {
+        return Err(format!(
+            "Missing {program}. Install @agentclientprotocol/{program} on PATH or use gladterm run {name} --native."
+        )
+        .into());
+    }
+    Err(format!("Cannot find {program}. Add its absolute directory to PATH.").into())
+}
+
+fn lua_adapter(name: &str) -> Result<PathBuf> {
+    let reader = plugin_paths::adapter(name, false)?;
+    let chat = plugin_paths::adapter(name, true)?;
+    let regular = |p: &Path| p.symlink_metadata().is_ok_and(|m| m.is_file());
+    match (regular(&reader), regular(&chat)) {
+        (false, true) => Ok(chat),
+        (true, false) => Ok(reader),
+        (true, true) => Err(format!("Both {name}.adapter.lua and {name}.chat.lua are installed. Rename one or remove it with gladterm plugin remove FILE.").into()),
+        _ => Err(format!("Install a regular {name}.adapter.lua or {name}.chat.lua with gladterm plugin install FILE.").into()),
+    }
+}
+
 fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[String]) -> Result<()> {
     let open = action != "attach";
-    let adapter = if action == "run" {
+    let name = if action == "run" {
         let (name, rest) = args
             .split_first()
-            .ok_or("Specify an adapter name. See gladterm plugin list.")?;
+            .ok_or("Specify an adapter or ACP agent name. See gladterm run --help.")?;
         if matches!(name.as_str(), "-h" | "--help") {
             println!("{HELP}");
             return Ok(());
         }
-        let reader = plugin_paths::adapter(name, false)?;
-        let chat = plugin_paths::adapter(name, true)?;
-        let regular = |p: &Path| p.symlink_metadata().is_ok_and(|m| m.is_file());
-        let path = match (regular(&reader), regular(&chat)) {
-            (false, true) => chat,
-            (true, false) => reader,
-            (true, true) => return Err(format!("Both {name}.adapter.lua and {name}.chat.lua are installed. Rename one or remove it with gladterm plugin remove FILE.").into()),
-            _ => return Err(format!("Install a regular {name}.adapter.lua or {name}.chat.lua with gladterm plugin install FILE.").into()),
-        };
         args = rest;
-        Some(path)
+        name.as_str()
     } else {
-        None
+        action
     };
-    let managed = adapter.is_some() || matches!(action, "codex" | "claude");
+    let managed = matches!(action, "run" | "codex" | "claude");
+    let mut mode = None;
     let mut project = None;
     let mut id = None;
     let mut ui = "gpui";
@@ -238,9 +276,17 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
                 println!("{HELP}");
                 return Ok(());
             }
-            "--" if adapter.is_some() => break,
-            _ if adapter.is_some() => {
-                return Err("Use gladterm run NAME [--cd DIR] [--detach] [-- ARG ...]".into());
+            "--acp" | "--native" if action == "run" => {
+                if mode.replace(flag.as_str()).is_some() {
+                    return Err("Choose one launch mode: --native or --acp.".into());
+                }
+            }
+            "--" if action == "run" => break,
+            _ if action == "run" => {
+                return Err(
+                    "Use gladterm run NAME [--native|--acp] [--cd DIR] [--detach] [-- ARG ...]"
+                        .into(),
+                );
             }
             _ if managed => {
                 return Err(format!("Use gladterm {action} [--cd DIR] [--detach]").into());
@@ -286,7 +332,34 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
     let id = if open {
         let mut request = json!({"op":"spawn", "argv":args, "cols":100, "rows":40});
         if managed {
-            let helper = if adapter.is_some() { "adapter" } else { action };
+            let mut extra = Vec::new();
+            let (helper, reader) = if mode == Some("--acp") {
+                if !local {
+                    return Err("ACP requires a local session. Remove --socket.".into());
+                }
+                extra.push(serde_json::to_value(acp_program(name)?)?);
+                if name == "opencode" {
+                    extra.push(json!("acp"));
+                }
+                ("acp", format!("acp:{name}"))
+            } else if action != "run"
+                || mode == Some("--native") && matches!(name, "claude" | "codex")
+            {
+                if !args.is_empty() {
+                    return Err(format!(
+                        "Use gladterm {name} [--cd DIR] [--detach] without extra arguments."
+                    )
+                    .into());
+                }
+                (name, name.to_owned())
+            } else {
+                let script = lua_adapter(name)?;
+                extra.push(serde_json::to_value(&script)?);
+                (
+                    "adapter",
+                    script.file_name().unwrap().to_str().unwrap().to_owned(),
+                )
+            };
             let launcher = bin.join(format!("gladterm-{helper}"));
             if !launcher.is_file() {
                 return Err(format!(
@@ -299,13 +372,9 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
                 request["cwd"] = serde_json::to_value(&cwd)?;
             }
             let mut argv = vec![serde_json::to_value(launcher)?, serde_json::to_value(cwd)?];
-            request["events"] = if let Some(script) = adapter {
-                argv.push(serde_json::to_value(&script)?);
-                argv.extend(args.iter().cloned().map(Value::String));
-                json!(script.file_name().unwrap().to_str().unwrap())
-            } else {
-                json!(action)
-            };
+            argv.extend(extra);
+            argv.extend(args.iter().cloned().map(Value::String));
+            request["events"] = Value::String(reader);
             request["argv"] = Value::Array(argv);
         } else if let Some(dir) = &project {
             request["cwd"] = serde_json::to_value(dir)?;

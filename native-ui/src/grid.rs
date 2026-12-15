@@ -572,6 +572,7 @@ impl Client {
 
     fn accepts_input(&self) -> bool {
         self.active
+            && !self.chat.as_ref().is_some_and(|c| c.harness.is_acp())
             && !self.view.watching()
             && matches!(self.mode, Mode::Terminal)
             && self.handoff.is_none()

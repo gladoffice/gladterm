@@ -50,8 +50,17 @@ pub struct Conversation {
     pub idle: bool,
 }
 
+#[derive(Default, Debug, Clone)]
+pub struct Live {
+    pub running: bool,
+    pub cancelling: bool,
+    pub review: Option<u64>,
+    pub issue: Option<String>,
+}
+
 #[derive(Default)]
 pub(super) struct Reader {
+    pub(super) live: Option<Live>,
     pub(super) chat: bool,
     pub(super) hooks: Option<super::hooks::Chain>,
     pub(super) initial: bool,
@@ -74,7 +83,13 @@ pub(super) struct Reader {
 impl Reader {
     pub fn update(&mut self, records: Vec<Value>) -> Result<Screen, String> {
         for r in records {
-            self.native_record(r)?;
+            if self.live.is_some() {
+                self.live_event(
+                    serde_json::from_value(r).map_err(|e| format!("Invalid ACP event. {e}"))?,
+                )?;
+            } else {
+                self.native_record(r)?;
+            }
             self.trim()?;
         }
         self.render()
@@ -200,6 +215,9 @@ impl Reader {
                     )?);
                 }
             }
+        }
+        if let Some(live) = &mut self.live {
+            live.review = self.approvals.iter().filter_map(|s| s.parse().ok()).min();
         }
         self.conversation.status = self.status;
         self.conversation.permission = !self.approvals.is_empty();
@@ -351,7 +369,11 @@ impl Reader {
                     });
                     screen.blocks.push(paragraph(
                         text.as_deref()
-                            .unwrap_or("Sent from terminal")
+                            .unwrap_or(if self.live.is_some() {
+                                "Prompt sent · text kept in the sending tab"
+                            } else {
+                                "Sent from terminal"
+                            })
                             .replace(['\n', '\r'], " "),
                         "body",
                     ));
@@ -378,7 +400,14 @@ impl Reader {
                                     .into(),
                             );
                         }
-                        screen.blocks.push(paragraph(line.into(), "body"));
+                        // A stream can split CRLF between frames. Keep the
+                        // original chunk for reassembly and sanitize display only.
+                        let text = if self.live.is_some() {
+                            line.replace(['\0', '\r', '\u{2029}'], "�")
+                        } else {
+                            line.into()
+                        };
+                        screen.blocks.push(paragraph(text, "body"));
                     }
                     screen.sections.push(Section {
                         id: format!("message-{i}"),
@@ -430,6 +459,40 @@ mod tests {
             state,
             progress: None,
         }
+    }
+
+    #[test]
+    fn acp_reassembly_survives_split_lines_and_replaying_a_resolved_request() {
+        let mut reader = Reader {
+            chat: true,
+            live: Some(Live::default()),
+            ..Default::default()
+        };
+        use super::super::acp::Event::*;
+        let frame = |e| serde_json::to_value(e).unwrap();
+        let delta = |t: &str| {
+            frame(Text {
+                id: "".into(),
+                text: t.into(),
+            })
+        };
+        let partial = reader
+            .update(vec![frame(Ready), frame(Submitted), delta("line one\r")])
+            .unwrap();
+        assert_eq!(partial.blocks.last().unwrap().text, "line one�");
+        let done = reader
+            .update(vec![
+                delta("\nline two"),
+                frame(Permission(9)),
+                frame(Resolved(9)),
+                frame(Finished("end_turn".into())),
+            ])
+            .unwrap();
+        assert_eq!(done.blocks[1].text, "line one");
+        assert_eq!(done.blocks[2].text, "line two");
+        assert!(reader.conversation.idle && !reader.conversation.permission);
+        assert!(reader.live.as_ref().unwrap().review.is_none());
+        assert_eq!(reader.conversation.prompts, 1);
     }
 
     #[test]

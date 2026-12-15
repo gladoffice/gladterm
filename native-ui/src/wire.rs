@@ -157,6 +157,46 @@ impl Connection {
     }
 }
 
+// A managed ACP socket is a sibling of the private, daemon-selected log.
+// Verify that the socket belongs to the foreground helper before sending text.
+pub(crate) async fn acp(
+    path: &Path,
+    pid: u32,
+    cmd: &crate::worker::acp::Command,
+) -> io::Result<crate::worker::acp::Reply> {
+    let path = path.with_file_name("acp.sock");
+    let mut conn = Connection::open(
+        path.to_str()
+            .ok_or_else(|| io::Error::other("Use a UTF-8 session path."))?,
+    )
+    .await?;
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::fd::AsRawFd;
+        let mut peer = std::mem::MaybeUninit::<libc::ucred>::uninit();
+        let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
+        // SAFETY: Linux fills ucred on a successful SO_PEERCRED query.
+        unsafe {
+            if libc::getsockopt(
+                conn.0.get_ref().as_raw_fd(),
+                libc::SOL_SOCKET,
+                libc::SO_PEERCRED,
+                peer.as_mut_ptr().cast(),
+                &mut len,
+            ) != 0
+            {
+                return Err(io::Error::last_os_error());
+            }
+            if peer.assume_init().pid as u32 != pid {
+                return Err(io::Error::other(
+                    "ACP process changed. Reopen this session.",
+                ));
+            }
+        }
+    }
+    Ok(serde_json::from_slice(&conn.call(cmd).await?)?)
+}
+
 type Event = Result<Frame, String>;
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -210,7 +250,11 @@ fn local_events(socket: &str, name: &str) -> Option<PathBuf> {
 // Only an installed Lua adapter can be selected by name. Never pass a
 // program or a path from the service directly to Worker::start.
 fn local_reader(name: &str) -> Option<String> {
-    if name == "builtin" || crate::chat::Harness::lookup(name).is_some() {
+    if name == "builtin"
+        || crate::chat::Harness::lookup(name).is_some()
+        || (std::env::var_os("GLADTERM_LAUNCHERS").is_some()
+            && crate::worker::profile::acp_name(name).is_some())
+    {
         return Some(name.to_owned());
     }
     let chat = name.ends_with(".chat.lua");
@@ -313,6 +357,17 @@ impl SessionList {
 pub struct Foreground {
     pub group: u32,
     pub program: String,
+}
+
+impl Foreground {
+    pub fn acp_helper(&self) -> bool {
+        // Linux appends this suffix after a per-user binary upgrade.
+        // Control also requires matching the live peer's PID on the socket.
+        matches!(
+            self.program.as_str(),
+            "gladterm-acp" | "gladterm-acp (deleted)"
+        )
+    }
 }
 
 #[derive(Serialize)]

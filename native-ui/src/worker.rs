@@ -1,4 +1,6 @@
 //! One thread per enabled Reader. Only external plugins use IPC.
+#[path = "../../shared/acp.rs"]
+pub mod acp;
 #[path = "agent.rs"]
 mod agent;
 #[path = "worker/hooks.rs"]
@@ -13,7 +15,7 @@ pub mod profile;
 pub mod rich;
 
 use crate::rules;
-pub use agent::Conversation;
+pub use agent::{Conversation, Live};
 use async_channel::Receiver;
 pub use gladterm_plugin::{Block, DraftAction, Reply, Request, Screen};
 use gladterm_plugin::{Control, Field, SectionKind};
@@ -370,6 +372,7 @@ type Response = Result<Reply, String>;
 pub struct Update {
     pub profile: Option<profile::Profile>,
     pub conversation: Option<Conversation>,
+    pub live: Option<Live>,
     pub hooked: bool,
     pub reply: Reply,
     pub input: Option<Box<AdapterInput>>,
@@ -381,7 +384,8 @@ type Updates = Receiver<Result<Update, String>>;
 impl Worker {
     pub fn start(plugin: &str, paths: Vec<String>) -> io::Result<(Self, Updates)> {
         let native = profile::Harness::lookup(plugin);
-        let builtin = plugin == "builtin" || native.is_some();
+        let live = profile::acp_name(plugin).is_some();
+        let builtin = plugin == "builtin" || native.is_some() || live;
         let external = match plugin {
             _ if builtin => None,
             p if p.ends_with(".lua") => None,
@@ -452,6 +456,7 @@ impl Worker {
                     };
                     let mut agent = agent::Reader::default();
                     let mut painter = rich::Painter::default();
+                    if live { agent.live = Some(Live::default()); }
                     if let Some(h) = native {
                         agent.expect(h.into());
                     }
@@ -474,13 +479,13 @@ impl Worker {
                         };
                         let screen = !matches!(&request, Request::Draft { .. });
                         agent.chat = matches!(&request, Request::Events { .. })
-                            && (native.is_some() || adapter.is_some());
+                            && (live || native.is_some() || adapter.is_some());
                         if agent.chat && index == 0 {
                             let name = Path::new(&plugin)
                                 .file_name()
                                 .and_then(|n| n.to_str())
                                 .and_then(|s| s.strip_suffix(".chat.lua"))
-                                .unwrap_or(&plugin);
+                                .unwrap_or_else(|| profile::acp_name(&plugin).unwrap_or(&plugin));
                             if adapter.is_some() && profile::Harness::lookup(name).is_some() {
                                 return Err(format!("The hook name {name} is reserved. Rename this .chat.lua adapter."));
                             }
@@ -517,6 +522,7 @@ impl Worker {
                         let update = Update {
                             profile: adapter.as_mut().and_then(|a| a.profile.take()),
                             conversation: agent.chat.then_some(agent.conversation),
+                            live: agent.live.clone(),
                             hooked: agent.hooks.is_some(),
                             reply,
                             input: input.take(),

@@ -2,7 +2,7 @@
 //! owns the watcher and the worker. Neither depends on PTY repaint cadence.
 use crate::{
     Client, Foreground, Frame, Mode, Projection, Worker,
-    worker::{Prompt, Reply, Request, Update},
+    worker::{Prompt, Reply, Request, Update, acp},
 };
 use anyhow::{Context as _, Result};
 use gpui::{AppContext, Context, Window};
@@ -50,6 +50,7 @@ type Document = (
     Update,
     Option<Revision>,
     Option<crate::worker::PromptFilter>,
+    Option<acp::Review>,
 );
 
 impl Prompt {
@@ -122,6 +123,12 @@ impl Client {
     }
 
     fn event_hint(&mut self, cx: &mut Context<Self>) {
+        if self.in_chat() && self.chat.as_ref().unwrap().harness.is_acp() {
+            return self.status(
+                "ACP   ·   F6   Diagnostics   ·   Ctrl Shift E   Composer   ·   Ctrl R   History",
+                cx,
+            );
+        }
         if self.in_chat() {
             self.status(
                 "F6   Original terminal   ·   Ctrl Shift E   Composer   ·   Ctrl R   History",
@@ -156,8 +163,12 @@ impl Client {
         let installed = source.installed_adapter;
         let rules = self.plugins.as_ref().unwrap().rules.clone();
         let (sender, receiver) = async_channel::bounded(1);
+        let helper = target
+            .as_ref()
+            .filter(|t| t.acp_helper() && self.chat.as_ref().is_some_and(|c| c.harness.is_acp()))
+            .map(|t| t.group);
         let work = cx.background_spawn(async move {
-            if let Err(e) = source.follow(rules, &sender).await {
+            if let Err(e) = source.follow(rules, helper, &sender).await {
                 let _ = sender.send(Err(format!("{e:#}"))).await;
             }
         });
@@ -166,8 +177,8 @@ impl Client {
             let mut initial = true;
             while let Ok(update) = receiver.recv().await {
                 let result = this.update_in(cx, |this, window, cx| match update {
-                    Ok((update, revision, hooks)) => {
-                        let Update { reply, lines, input: bindings, conversation, profile, .. } = update;
+                    Ok((update, revision, hooks, approval)) => {
+                        let Update { reply, lines, input: bindings, conversation, profile, live, .. } = update;
                         let Reply::Screen(mut doc) = reply else {
                             return this.pause("Return a screen for an events request.", window, cx);
                         };
@@ -200,13 +211,16 @@ impl Client {
                             section.actions.clear();
                         }
                         if let Some(state) = conversation && this.in_chat() {
-                            if state.permission {
+                            if state.permission && live.is_none() {
                                 this.pause(
                                     "Permission requested. Click the terminal to review. Draft kept in this tab.",
                                     window, cx,
                                 );
                                 return;
                             }
+                            let chat = this.chat.as_mut().unwrap();
+                            chat.live = live;
+                            chat.review = approval;
                             this.receive_chat(state, &mut doc, cx);
                         }
                         this.reader.document(doc.blocks, doc.sections, lines);
@@ -256,6 +270,7 @@ impl Source {
     async fn follow(
         self,
         _: Vec<String>,
+        _: Option<u32>,
         _: &async_channel::Sender<Result<Document, String>>,
     ) -> Result<()> {
         anyhow::bail!("Local event logs require Linux. Use Terminal or select Rust Lens.")
@@ -265,20 +280,46 @@ impl Source {
     async fn follow(
         self,
         rules: Vec<String>,
+        helper: Option<u32>,
         sender: &async_channel::Sender<Result<Document, String>>,
     ) -> Result<()> {
         let mut tail = log::Tail::open(&self.path)?;
         let (worker, replies) = Worker::start(&self.plugin, rules)?;
         let mut initial = true;
+        let mut approval: Option<acp::Review> = None;
         loop {
             let (records, revision) = tail.read()?;
             if initial || !records.is_empty() {
                 worker
                     .enqueue(Request::Events { initial, records })
                     .map_err(anyhow::Error::msg)?;
-                let update = replies.recv().await?.map_err(anyhow::Error::msg)?;
+                let mut update = replies.recv().await?.map_err(anyhow::Error::msg)?;
+                if let Some(live) = &mut update.live
+                    && live.review != approval.as_ref().map(|p| p.key)
+                {
+                    approval = None;
+                    if let (Some(key), Some(pid)) = (live.review, helper) {
+                        // Only the active helper can supply a review. Replaying a
+                        // transcript must never recreate a past approval action.
+                        match crate::wire::acp(&self.path, pid, &acp::Command::Inspect { key })
+                            .await
+                        {
+                            Ok(acp::Reply::Review(p)) if p.key == key => approval = Some(p),
+                            _ => {
+                                live.issue = Some(
+                                    "Cannot verify this request. Reload with F5 or stop the turn."
+                                        .into(),
+                                )
+                            }
+                        }
+                    }
+                }
                 let filter = (initial && update.hooked).then(|| worker.prompt_filter());
-                if sender.send(Ok((update, revision, filter))).await.is_err() {
+                if sender
+                    .send(Ok((update, revision, filter, approval.clone())))
+                    .await
+                    .is_err()
+                {
                     return Ok(());
                 }
                 initial = false;

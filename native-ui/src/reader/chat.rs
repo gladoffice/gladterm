@@ -11,7 +11,7 @@ use gpui::{
     size,
 };
 
-fn action(label: &'static str) -> gpui::Stateful<Div> {
+pub(super) fn action(label: &'static str) -> gpui::Stateful<Div> {
     div()
         .id(label)
         .px_2()
@@ -267,7 +267,11 @@ impl Client {
         let status = if self.frame.exit.is_some() {
             "Exited"
         } else if s.permission {
-            "Check permissions in Terminal"
+            if h.is_acp() {
+                "Permission required"
+            } else {
+                "Check permissions in Terminal"
+            }
         } else if matches!(
             self.mode,
             crate::Mode::Reader(crate::Projection::Events {
@@ -291,6 +295,11 @@ impl Client {
         } else {
             s.status
         };
+        let running = chat
+            .live
+            .as_ref()
+            .is_some_and(|live| live.running && !live.cancelling);
+        let turn = s.prompts;
         let header = div()
             .flex()
             .flex_none()
@@ -325,9 +334,41 @@ impl Client {
                     .child(status),
             )
             .child(div().flex_1())
+            .when(
+                running && !self.observe && !self.view.watching() && self.frame.exit.is_none(),
+                |row| {
+                    row.child(
+                        action("Stop")
+                            .text_color(rgb(0xffb7ac))
+                            .bg(rgb(0x3c282d))
+                            .on_click(cx.listener(move |client, _, w, cx| {
+                                client.acp_command(
+                                    crate::worker::acp::Command::Cancel { turn },
+                                    w,
+                                    cx,
+                                );
+                            })),
+                    )
+                },
+            )
             .child(
-                action("Terminal   F6")
-                    .on_click(cx.listener(|this, _, w, cx| this.request(Handoff::Terminal, w, cx))),
+                action("Adapter")
+                    .when(chat.details_open, |el| {
+                        el.bg(rgb(0x203850)).text_color(rgb(crate::SKY))
+                    })
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let chat = this.chat.as_mut().unwrap();
+                        chat.details_open = !chat.details_open;
+                        cx.notify();
+                    })),
+            )
+            .child(
+                action(if h.is_acp() {
+                    "Diagnostics   F6"
+                } else {
+                    "Terminal   F6"
+                })
+                .on_click(cx.listener(|this, _, w, cx| this.request(Handoff::Terminal, w, cx))),
             );
         let mut root = div()
             .flex()
@@ -337,6 +378,21 @@ impl Client {
             .w_full()
             .bg(rgb(0x111823))
             .child(header);
+        if chat.details_open {
+            root = root.child(self.adapter_panel(blocker.as_ref(), cx));
+        }
+        if let Some(message) = chat.live.as_ref().and_then(|live| live.issue.as_ref()) {
+            root = root.child(
+                div()
+                    .flex_none()
+                    .px_5()
+                    .py_2()
+                    .text_size(px(13.))
+                    .bg(rgb(0x382629))
+                    .text_color(rgb(0xffc4b8))
+                    .child(message.clone()),
+            );
+        }
         let messages = div().px(pad).flex().flex_1().min_h_0();
         root = root.child(if self.reader.blocks.is_empty() {
             messages
@@ -360,7 +416,9 @@ impl Client {
                         .child(format!("Chat with {}", h.title)),
                 )
                 .child(div().text_color(rgb(0x90a4bf)).text_size(px(14.)).child(
-                    if h.draft_only() {
+                    if h.is_acp() {
+                        "Send a prompt here. F6 shows connection diagnostics."
+                    } else if h.draft_only() {
                         "F6 opens Terminal for sign-in, permissions and sending. Replies appear here."
                     } else if blocker.is_some() {
                         "F6 opens the original terminal and keeps your draft."
@@ -392,6 +450,16 @@ impl Client {
                 gpui::StyledText::new(text).with_highlights(colors)
             })
             .collect();
+        if let Some(p) = &chat.review
+            && self.frame.exit.is_none()
+        {
+            root = root.child(
+                div()
+                    .flex_none()
+                    .px(pad)
+                    .child(self.permission_panel(p, cx)),
+            );
+        }
         root = root.child(self.chat_composer(pad, blocker, cx));
         if !info.is_empty() {
             root = root.child(

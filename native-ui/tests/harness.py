@@ -9,7 +9,7 @@ from pathlib import Path
 
 from crash import serve, window
 from editor import clipboard
-from flow import CLI, ROOT, Connection, count, screen, wait, x
+from flow import CLI, ROOT, Connection, click, count, screen, wait, x
 
 
 def plugin(*args):
@@ -40,6 +40,16 @@ end
             return "\n".join("".join(r[1] for r in row) for row in f["lines"])
 
         wait("automatic Chat at the empty prompt", ready)
+        click(780, 76)  # Adapter
+        wait(
+            "adapter status panel",
+            lambda: count((22, 34, 49), (80, 110, 700, 160)) > 500,
+        )
+        click(880, 122)
+        details = clipboard()
+        assert "length.chat.lua" in details and "Ready to send" in details, details
+        assert "Enabled" in details and "bash" in details
+        click(780, 76)
         x("type", "first")
         x("key", "shift+Return")
         x("type", "second")
@@ -72,6 +82,16 @@ end
         x("key", "F6")
         time.sleep(0.45)
         assert not ready()
+        click(780, 76)
+        wait(
+            "paused adapter details",
+            lambda: count((22, 34, 49), (80, 110, 700, 160)) > 500,
+        )
+        click(880, 122)
+        details = clipboard()
+        assert "empty prompt" in details and "old" not in details, details
+        screen().save(ROOT / "native-ui/target/chat-adapter.png")
+        click(780, 76)
         x("type", "new")
         x("key", "Return")
         time.sleep(0.25)

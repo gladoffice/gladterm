@@ -26,6 +26,8 @@ cargo build --release --locked
 
 构建后运行`./scripts/install.sh`。从应用菜单点**GladTerm**新建Shell，或右键选**Sessions**打开会话列表。也可运行`~/.local/bin/gladterm`，若该目录已在`PATH`中，直接输入`gladterm`即可。安装使用当前用户权限，保留原有的`PATH`和Shell配置。
 
+可选用[Bash或Zsh命令补全](docs/cli.md#shell-completion)，按**Tab**补全启动参数和窗口动作名称。
+
 ## 日常操作
 
 点左上角图标打开[应用菜单](docs/images/native-app-menu.png)。拖动顶栏空白处移动窗口，右侧按钮可最小化、切换全屏或关闭窗口。

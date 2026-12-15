@@ -1,0 +1,84 @@
+#compdef gladterm
+
+local state line
+local -A opt_args
+local -a launcher view launch modes
+launcher=(serve mobile list open attach close run claude codex)
+launch=('--workspace:workspace name:' '(--events)--detach')
+modes=('(--acp)--native')
+if [[ $words[2] == --socket ]]; then
+  launch+=('--cd:absolute host directory:')
+else
+  launcher+=(stop cli actions lua mcp plugin)
+  launch+=('--cd:directory:_directories')
+  modes+=('(--native)--acp')
+fi
+
+_arguments -A '-*' \
+  '(- 1 *)--help' '--socket:service socket:_files' \
+  '1:command:($launcher)' '*::argument:->command' && return
+[[ $state == command ]] || return 1
+(( ${launcher[(Ie)$words[1]]} )) || return 1
+
+view=(
+  '--ui:desktop:(gpui gtk)' '--rich' '--plugin:plugin:_files'
+  '*--rules:rules:_files' '--observe' '(--detach)--events:event log:_files'
+)
+case $words[1] in
+  serve) _arguments '--engine:engine:(alacritty ghostty)' ;;
+  mobile) _arguments '--control' ;;
+  list) _arguments '(-)'{--details,--json} ;;
+  actions) _arguments '(-)'{--json,--markdown,--help} ;;
+  open) _arguments -S -A '-*' $launch $view '--help' ;;
+  attach) _arguments $view '--watch' '--help' '1:session ID:' ;;
+  codex|claude) _arguments $launch '--help' ;;
+  run)
+    if (( CURRENT == 2 )); then
+      compadd -- claude codex opencode --help
+    else
+      _arguments -S $launch $modes '--help' '1:agent name:'
+    fi
+    ;;
+  lua) _arguments -A '-*' '--window:window PID:' '--help' '1:Lua script:_files' ;;
+  mcp) _arguments '--window:window PID:' '--layout' '(-)--help' ;;
+  plugin)
+    _arguments '1:plugin command:(install list remove replay)' '*::argument:->plugin' && return
+    case $words[1] in
+      install) _arguments '--native' '1:plugin:_files' ;;
+      replay) _arguments '1:adapter name:' '2:event log:_files' ;;
+      remove) _message 'installed plugin filename' ;;
+    esac
+    ;;
+  cli)
+    local -a desktop=(
+      list spawn split-pane activate-pane activate-tab set-tab-title set-window-title
+      get-text send-text get-pane-direction activate-pane-direction zoom-pane
+      move-pane-to-new-tab adjust-pane-size perform
+    )
+    [[ $words[2] == --window ]] || desktop+=(list-windows)
+    _arguments -A '-*' '--window:window PID:' '--help' \
+      '1:window command:($desktop)' '*::argument:->desktop' && return
+    [[ $state == desktop ]] || return 1
+    case $words[1] in
+      list|list-windows) _arguments '(-)--json' '(-)--format:format:(json table)' ;;
+      spawn|split-pane)
+        local -a sides
+        if [[ $words[1] == split-pane ]]; then
+          sides=('(--right --bottom --left --top --horizontal)'{--right,--bottom,--left,--top,--horizontal})
+        fi
+        _arguments -S $sides '--cwd:directory:_directories' '--json'
+        ;;
+      activate-tab) _arguments '--tab-index:tab number:' ;;
+      activate-pane|get-text|send-text) _arguments '--pane-id:pane ID:' ;;
+      get-pane-direction|activate-pane-direction) _arguments '1:direction:(left right up down)' ;;
+      adjust-pane-size) _arguments '1:size:(wider narrower taller shorter)' ;;
+      perform)
+        (( CURRENT == 2 )) || return 1
+        # Read only the built-in catalog. Never execute a path from the command line.
+        local -a catalog
+        catalog=("${(@f)$(command gladterm actions 2>/dev/null)}") || return 1
+        compadd -- ${catalog%% *}
+        ;;
+    esac
+    ;;
+esac

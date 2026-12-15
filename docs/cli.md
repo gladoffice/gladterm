@@ -18,6 +18,32 @@ Use `gladterm` after installing the application, or `./gladterm` from a [built c
 
 A **session** holds a program and its terminal on a host. Closing a window can leave the session running. Session numbers can repeat on other services or after a restart. A **pane** displays one session. Its number belongs to one window and stays with the pane as you move it. A **tab number** is a one-based position and can change. Refresh the list after rearranging tabs. PIDs and pane numbers are temporary.
 
+## Shell completion
+
+Use **Tab** to finish GladTerm commands in Bash or Zsh. This works in any terminal. From a built checkout, run the following line in the current shell if the launcher is not already on your `PATH`.
+
+```sh
+export PATH="$PWD/target/release:$PATH"
+```
+
+**Bash** loads the [completion function](../shell/gladterm.bash) from the repository root.
+
+```bash
+source "$PWD/shell/gladterm.bash"
+```
+
+**Zsh** discovers [the completion file](../shell/_gladterm) in `fpath`. In a fresh shell, run these commands from the repository root.
+
+```zsh
+fpath=("$PWD/shell" $fpath)
+autoload -Uz compinit
+compinit
+```
+
+For future sessions, use the absolute path to the checkout in place of `$PWD` in your shell configuration. In `~/.bashrc`, add the `source` line. In `~/.zshrc`, put the `fpath` line before your existing `compinit` or framework initialization. The installer leaves these files alone.
+
+Type `gladterm cli split-pane --ri` and press **Tab** to complete `--right`. Try `gladterm cli perform pane.ba` for `pane.balance`. Action names come from `gladterm actions` on your `PATH`, even when the command line starts with `./gladterm`. The catalog includes desktop-only actions. The [window command rules](#window-commands) still apply. Completion does not list your windows or sessions, connect to a remote host or execute the command being edited.
+
 ## Control a running desktop
 
 In an open GladTerm pane, try these commands one at a time. The first opens a new shell in the same project. Run the next commands inside the new shell.

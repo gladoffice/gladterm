@@ -26,6 +26,8 @@ cargo build --release --locked
 
 Run `./scripts/install.sh` after building. Open **GladTerm** from the desktop menu for a new shell, or right-click and choose **Sessions** for the picker. You can also run `~/.local/bin/gladterm`, or just `gladterm` if that directory is on your `PATH`. The installer runs as your user and leaves `PATH` and shell settings alone.
 
+Enable optional [Bash or Zsh completion](docs/cli.md#shell-completion) to finish launcher flags and window action names with **Tab**.
+
 ## Everyday controls
 
 Click the logo for the [app menu](docs/images/native-app-menu.png). Drag the empty title bar to move the window. The buttons on the right minimize, toggle full screen and close.

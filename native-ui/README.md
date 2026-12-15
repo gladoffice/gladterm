@@ -163,6 +163,7 @@ native-ui/tests/run.sh native-ui/tests/flow.py
 native-ui/tests/run.sh native-ui/tests/events.py
 # 分别需要可独立执行的原版 CLI。模型请求使用本机固定回复
 native-ui/tests/run.sh native-ui/tests/codex_chat.py "$(readlink -f "$(command -v codex)")" --hooks
+native-ui/tests/run.sh native-ui/tests/codex_chat.py "$(readlink -f "$(command -v codex)")" --no-color
 GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh native-ui/tests/claude_chat.py
 native-ui/tests/run.sh native-ui/tests/activities.py
 native-ui/tests/run.sh native-ui/tests/adapters.py

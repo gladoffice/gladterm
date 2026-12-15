@@ -268,7 +268,7 @@ impl Client {
         let pane = self.area.unwrap();
 
         let pad = px(((pane.w - 840.) / 2.).max(0.));
-        let can_send = self.can_send();
+        let blocker = self.send_blocker();
         let status = if self.frame.exit.is_some() {
             "Exited"
         } else if s.permission {
@@ -283,8 +283,10 @@ impl Client {
             "Checking message…"
         } else if chat.sending {
             "Sending…"
-        } else if s.status.is_empty() {
+        } else if s.status.is_empty() || chat.starting.is_some() {
             "Connecting…"
+        } else if s.idle && blocker.is_some() {
+            "Input paused"
         } else if s.status == "Session started" || s.status == "Stopped" {
             "Ready"
         } else {
@@ -354,20 +356,17 @@ impl Client {
                         .line_height(px(32.))
                         .child(format!("Chat with {}", h.title())),
                 )
-                .child(
-                    div()
-                        .text_color(rgb(0x90a4bf))
-                        .text_size(px(14.))
-                        .child(if can_send {
-                            "Write a message below to get started."
-                        } else {
-                            "F6 opens the original terminal."
-                        }),
-                )
+                .child(div().text_color(rgb(0x90a4bf)).text_size(px(14.)).child(
+                    if blocker.is_some() {
+                        "F6 opens the original terminal and keeps your draft."
+                    } else {
+                        "Write a message below to get started."
+                    },
+                ))
         } else {
             messages.child(self.reader.scroller(cx))
         });
-        root = root.child(self.chat_composer(pad, can_send, cx));
+        root = root.child(self.chat_composer(pad, blocker, cx));
         let info: Vec<_> = status_lines(&self.frame, h)
             .map(|line| {
                 let mut text = String::new();
@@ -405,7 +404,13 @@ impl Client {
         root
     }
 
-    fn chat_composer(&mut self, pad: gpui::Pixels, can_send: bool, cx: &mut Context<Self>) -> Div {
+    fn chat_composer(
+        &mut self,
+        pad: gpui::Pixels,
+        blocker: Option<&'static str>,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let can_send = blocker.is_none();
         let pane = self.area.unwrap();
         let compact = pane.w < 560.;
         if self.reader.visible() {
@@ -450,11 +455,10 @@ impl Client {
                             .text_size(px(12.))
                             .text_color(rgb(0x9dadc3))
                             .mr_2()
-                            .child(if can_send {
-                                "Enter to send    ·    Shift Enter for a new line"
-                            } else {
-                                "F6 to check the original prompt"
-                            }),
+                            .child(
+                                blocker
+                                    .unwrap_or("Enter to send    ·    Shift Enter for a new line"),
+                            ),
                     );
                 }
                 actions = actions.child(

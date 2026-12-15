@@ -202,7 +202,10 @@ def exercise(api):
         wait("new tab", lambda: x("getwindowname", wid).endswith("Session 2"))
         wait("automatic Codex Chat", ready)
         wait("Codex status", lambda: "/example" in raw(2))
-        time.sleep(0.35)
+        if "--no-color" in sys.argv:
+            frame = api.call("poll", id=2, after=0, wait=0)
+            row = frame["cursor"][1]
+            assert not frame["lines"][row - 1] and not frame["lines"][row + 1]
         log = next(control.parent.glob("events-*/events.jsonl"))
         for n in [1, 2]:
             text = f"Describe {n} colors"
@@ -282,6 +285,8 @@ if __name__ == "__main__":
         "PS1": "ready> ",
         "PATH": f"{home}/bin:/usr/bin:/bin",
     }
+    if "--no-color" in sys.argv:
+        env["NO_COLOR"] = "1"
     with sp.Popen([CLI[0], "serve"], env=env, cwd=home) as daemon:
         try:
             wait("server", control.is_socket)

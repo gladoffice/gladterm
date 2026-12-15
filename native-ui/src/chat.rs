@@ -18,17 +18,24 @@ impl Harness {
             Self::Codex => "codex",
         }
     }
-    pub fn empty_prompt(self, frame: &Frame) -> bool {
+    fn prompt_blocker(self, frame: &Frame) -> Option<&'static str> {
         match self {
-            Self::Claude => claude_prompt(frame).is_some(),
-            Self::Codex => codex_prompt(frame),
+            Self::Claude if claude_prompt(frame).is_some() => None,
+            Self::Codex if codex_prompt(frame) => None,
+            // A service that discards SGR 2 merges the placeholder with the
+            // leading space. Text typed by the user can look identical.
+            Self::Codex if merged_hint(frame) => {
+                Some("F6: check draft. If empty, update and restart gladtermd.")
+            }
+            Self::Codex => Some("F6: check that the Codex input is empty."),
+            Self::Claude => Some("F6: check that the Claude input is empty."),
         }
     }
 
     // The transcript comes from structured events. Repainting the hidden
     // raw transcript is unnecessary unless the composer or status changed.
     pub fn same_surface(self, a: &Frame, b: &Frame) -> bool {
-        self.empty_prompt(a) == self.empty_prompt(b)
+        self.prompt_blocker(a) == self.prompt_blocker(b)
             && status_lines(a, self).eq(status_lines(b, self))
     }
 
@@ -66,6 +73,14 @@ fn prompt_row(f: &Frame, h: Harness) -> Option<usize> {
     })
 }
 
+fn merged_hint(f: &Frame) -> bool {
+    let Some((2, row)) = f.cursor else {
+        return false;
+    };
+    prompt_row(f, Harness::Codex) == Some(row)
+        && matches!(&*f.lines[row], [_, text] if text.1.trim_end() == " Ask Codex to do anything")
+}
+
 // Codex paints its placeholder with SGR 2. The same text typed by the
 // user with Home pressed is otherwise indistinguishable. Require both the
 // dim run and a single-line input area before allowing Return.
@@ -95,6 +110,11 @@ fn codex_prompt(f: &Frame) -> bool {
         && rest.iter().all(blank)
         && [row - 1, row + 1].into_iter().all(|i| {
             let line = &f.lines[i];
+            // With NO_COLOR, Codex uses the default background. The service
+            // trims a whole row of unstyled spaces down to zero runs.
+            if line.is_empty() {
+                return arrow.3 == 0x10151e;
+            }
             line.first().is_some_and(|r| r.0 == 0)
                 && line.last().is_some_and(|r| r.0 + r.5 == f.cols)
                 && line.iter().all(blank)
@@ -146,6 +166,7 @@ pub(crate) struct Chat {
     pub open_when_ready: bool,
     pub state: Conversation,
     pub sending: bool,
+    pub starting: Option<Task<()>>,
     // Messages are tied to the index in this tab's append-only, session-bound
     // stream. No user text is written to the event file.
     sent: VecDeque<(usize, String)>,
@@ -163,6 +184,7 @@ impl Chat {
             open_when_ready: true,
             state: Conversation::default(),
             sending: false,
+            starting: None,
             sent: VecDeque::new(),
             pending: None,
         })
@@ -198,7 +220,7 @@ impl Client {
             && self
                 .chat
                 .as_ref()
-                .is_some_and(|c| c.open_when_ready && c.harness.empty_prompt(frame))
+                .is_some_and(|c| c.open_when_ready && c.harness.prompt_blocker(frame).is_none())
             && !self.composing(cx)
             && !self.observe
             && !self.view.watching()
@@ -216,6 +238,31 @@ impl Client {
         cx: &mut Context<Self>,
     ) {
         let chat = self.chat.as_mut().unwrap();
+        // On startup Codex can show a valid prompt while still redrawing
+        // its welcome screen. Wait for one quiet interval before showing
+        // Send as ready. This task never queues or retries an input.
+        if chat.harness == Harness::Codex && !chat.state.idle && state.idle && state.prompts == 0 {
+            let mut seq = self.frame.seq;
+            chat.starting = Some(cx.spawn(async move |this, cx| {
+                loop {
+                    async_io::Timer::after(std::time::Duration::from_millis(180)).await;
+                    let waiting = this.update(cx, |this, cx| {
+                        if this.in_chat() && this.frame.seq != seq {
+                            seq = this.frame.seq;
+                            return true;
+                        }
+                        this.chat.as_mut().unwrap().starting = None;
+                        cx.notify();
+                        false
+                    });
+                    if !matches!(waiting, Ok(true)) {
+                        break;
+                    }
+                }
+            }));
+        } else if !state.idle || state.prompts > 0 {
+            chat.starting = None;
+        }
         chat.state = state;
         chat.populate(doc);
         self.finish_send(cx);
@@ -245,23 +292,41 @@ impl Client {
             && !self.composing(cx)
     }
 
-    pub(crate) fn can_send(&self) -> bool {
-        let Mode::Reader(Projection::Events {
-            target: Some(target),
-            review: Some(_),
-            checking: None,
-            ..
-        }) = &self.mode
+    pub(crate) fn send_blocker(&self) -> Option<&'static str> {
+        let (
+            Some(chat),
+            Mode::Reader(Projection::Events {
+                target,
+                review,
+                checking,
+                ..
+            }),
+        ) = (&self.chat, &self.mode)
         else {
-            return false;
+            return Some("Open Chat to send a message.");
         };
-        self.chat.as_ref().is_some_and(|c| {
-            c.state.idle
-                && !c.state.permission
-                && !c.sending
-                && target.program == c.harness.program()
-                && c.harness.empty_prompt(&self.frame)
-        }) && self.event_draft() == Some(true)
+        if self.frame.exit.is_some() {
+            Some("Session ended. Open a new tab.")
+        } else if chat.state.permission {
+            Some("F6: review the permission request.")
+        } else if chat.starting.is_some() {
+            Some("Wait for Codex to finish starting, then press Send.")
+        } else if checking.is_some() {
+            Some("Checking the draft…")
+        } else if chat.sending {
+            Some("Waiting for submission. Check F6 before retrying.")
+        } else if target
+            .as_ref()
+            .is_none_or(|t| t.program != chat.harness.program())
+        {
+            Some("F6: check the foreground app, then reload with F5.")
+        } else if !chat.state.idle || review.is_none() {
+            Some("Waiting for the app. Check its status with F6.")
+        } else if self.event_draft() != Some(true) {
+            Some("Ctrl Shift E: open the composer.")
+        } else {
+            chat.harness.prompt_blocker(&self.frame)
+        }
     }
 
     pub(crate) fn send_message(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -273,8 +338,8 @@ impl Client {
             Ok(s) => s.to_owned(),
             Err(e) => return self.status(e, cx),
         };
-        if !self.can_send() {
-            return self.status("Send paused. Press F6 to check the original prompt.", cx);
+        if let Some(reason) = self.send_blocker() {
+            return self.status(reason, cx);
         }
         if text.trim_start().starts_with(['!', '/']) {
             return self.status("Use F6 to run commands in the original terminal.", cx);
@@ -308,7 +373,7 @@ impl Client {
                     cx.notify();
                     if *review != Some(expected)
                         || seq != this.frame.seq
-                        || !this.can_send()
+                        || this.send_blocker().is_some()
                         || !this.active
                         || !w.is_window_active()
                         || this.handoff.is_some()
@@ -426,6 +491,37 @@ mod tests {
             ],
         }
     }
+    #[test]
+    fn codex_default_background_trims_blanks_but_still_requires_dim() {
+        let mut f = idle();
+        f.cols = 100;
+        f.modes.push("alt".into());
+        f.lines[0] = vec![].into();
+        f.lines[2] = vec![].into();
+        let run =
+            |x, t: &str, style| Run(x, t.into(), 0xd9e2ef, 0x10151e, style, t.chars().count());
+        let arrow = run(0, "›", 1);
+        f.lines[1] = vec![
+            arrow.clone(),
+            run(1, " ", 0),
+            run(2, "Ask Codex to do anything", 16),
+        ]
+        .into();
+        assert_eq!(Harness::Codex.prompt_blocker(&f), None);
+        let mut merged = f.clone();
+        merged.lines[1] = vec![arrow, run(1, " Ask Codex to do anything    ", 0)].into();
+        assert!(
+            Harness::Codex
+                .prompt_blocker(&merged)
+                .unwrap()
+                .contains("gladtermd")
+        );
+        assert!(!Harness::Codex.same_surface(&f, &merged));
+        f.lines[2] = vec![run(0, "another line", 0)].into();
+        assert!(Harness::Codex.prompt_blocker(&f).is_some());
+        assert!(!Harness::Codex.same_surface(&f, &merged));
+    }
+
     #[test]
     fn same_codex_text_without_dim_is_a_real_draft() {
         let mut f = idle();

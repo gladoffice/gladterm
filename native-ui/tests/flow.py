@@ -45,7 +45,11 @@ def count(color, bounds):
 
 
 def reader():
-    return count((56, 189, 248), (728, 8, 820, 44)) > 1200
+    image = screen()
+    # Paste once is wider and has no segmented switch behind it.
+    return image.getpixel((710, 24)) != (56, 189, 248) and image.getpixel(
+        (731, 24)
+    ) == (56, 189, 248)
 
 
 def editable():
@@ -53,7 +57,12 @@ def editable():
 
 
 def review():
-    return count((56, 189, 248), (810, 8, 924, 44)) > 1200
+    image = screen()
+    return all(image.getpixel((x, 24)) == (56, 189, 248) for x in (710, 805))
+
+
+def confirm_paste():
+    click(760, 26)
 
 
 def capture(name):
@@ -204,7 +213,7 @@ class Flow(Desktop):
             wait("Review paste", review)
             self.assertEqual(before["lines"], self.frame()["lines"])
             capture("review")
-            click(863, 26)
+            confirm_paste()
             wait("pasted draft", lambda: "$ ECHO PREVIEW" in self.raw())
             self.assertEqual(self.frame()["cursor"][0], 14)
             x("key", "ctrl+c")
@@ -407,7 +416,7 @@ class Flow(Desktop):
             try:
                 os.write(trigger, b"go\n")
                 wait("output during review", lambda: "background update" in self.raw())
-                click(863, 26)
+                confirm_paste()
                 x("key", "Return")
             finally:
                 app.send_signal(signal.SIGCONT)

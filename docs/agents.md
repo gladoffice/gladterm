@@ -4,7 +4,7 @@
 
 例如在 GladTerm 的 Bash 里设 `alias cc=claude`，运行 `cc` 后按 F6，默认按前台进程识别 Claude Code，显示 **Local draft**，回车换行，可以复制草稿。包装脚本或 tmux 可能只暴露外层进程。想用短命令在当前目录启动完整 Chat，可以另设 `alias gclaude='gladterm claude'`，在任意 Shell 里运行 `gclaude` 会另开 GladTerm 窗口。已经运行的 Claude 不会获得这些启动钩子。
 
-**在同一窗口使用两种 Chat**　运行 `gladterm open`。点击 **+ Claude** 或 **+ Codex**，分别对应 **Ctrl+Shift+A** 和 **Ctrl+Shift+D**。宽度不足 900 时用快捷键。按 **Ctrl+PageUp** 切回原来的标签。快捷入口只在本地启动，显式指定 `--socket` 时隐藏。
+**在同一窗口使用两种 Chat**　运行 `gladterm open`。点击左上角图标，选择 **New Claude Code** 或 **New Codex**，分别对应 **Ctrl+Shift+A** 和 **Ctrl+Shift+D**。按 **Ctrl+PageUp** 切回原来的标签。快捷入口只在本地启动，显式指定 `--socket` 时隐藏。
 
 每次打开一个新 PTY，沿用来源标签的启动目录。Shell 中后来执行的 `cd` 不会改变该目录。已有进程、聊天记录和草稿都留在原标签，不会给已经运行的程序补装观察钩子。要精确指定目录，用下方的 `--cd`。新窗口可以接回已有托管会话。升级程序文件不会更新正在运行的后台或会话。
 

@@ -5,11 +5,8 @@ use gladterm_plugin::{Composer, Screen};
 use gpui::{App, Context, Task, Window};
 use std::collections::VecDeque;
 
-#[derive(Clone, Copy, PartialEq)]
-pub(crate) enum Harness {
-    Claude,
-    Codex,
-}
+use crate::worker::profile::Detector;
+pub(crate) use crate::worker::profile::{Harness, Profile};
 
 #[derive(Debug, PartialEq)]
 pub(crate) enum Blocker {
@@ -29,12 +26,6 @@ impl Blocker {
 }
 
 impl Harness {
-    pub fn program(self) -> &'static str {
-        match self {
-            Self::Claude => "claude",
-            Self::Codex => "codex",
-        }
-    }
     fn prompt_blocker(self, frame: &Frame) -> Option<Blocker> {
         match self {
             Self::Claude if claude_prompt(frame).is_some() => return None,
@@ -59,13 +50,6 @@ impl Harness {
     pub fn same_surface(self, a: &Frame, b: &Frame) -> bool {
         self.prompt_blocker(a) == self.prompt_blocker(b)
             && status_lines(a, self).eq(status_lines(b, self))
-    }
-
-    pub fn title(self) -> &'static str {
-        match self {
-            Self::Claude => "Claude Code",
-            Self::Codex => "Codex",
-        }
     }
 }
 
@@ -257,8 +241,65 @@ pub(crate) fn status_lines(f: &Frame, h: Harness) -> impl Iterator<Item = &[crat
         .filter(|row| row.iter().any(|r| !r.1.trim().is_empty()))
 }
 
+impl Profile {
+    pub fn icon(&self) -> (&'static str, u32) {
+        match self.detector {
+            Detector::Native(Harness::Claude) => ("✳", 0xf2a17d),
+            _ => ("◇", crate::SKY),
+        }
+    }
+
+    fn check_draft(&self, text: &str) -> Result<(), &'static str> {
+        let multiline = matches!(self.detector, Detector::Native(_));
+        if !multiline && text.contains('\n') {
+            return Err("This adapter sends one line at a time. Use F6 for multiline input.");
+        }
+        reader::check_paste(text, multiline)
+    }
+
+    fn prompt_blocker(&self, frame: &Frame) -> Option<Blocker> {
+        match &self.detector {
+            Detector::Native(h) => h.prompt_blocker(frame),
+            Detector::Draft => Some(Blocker::Paused(
+                "Copy the draft and use F6 to paste in Terminal.",
+            )),
+            Detector::Exact(prompt) => {
+                if frame.exit.is_none()
+                    && frame.offset == 0
+                    && frame.mode("bracketed")
+                    && !frame.reports_mouse()
+                    && !frame.mode("alt")
+                    && crate::feed::exact_prompt(prompt, frame)
+                    && frame.cursor.is_some_and(|(_, row)| {
+                        frame.lines[row + 1..].iter().all(|line| line.is_empty())
+                    })
+                {
+                    None
+                } else {
+                    Some(Blocker::Paused("F6: check the empty prompt in Terminal."))
+                }
+            }
+        }
+    }
+
+    pub fn same_surface(&self, a: &Frame, b: &Frame) -> bool {
+        match self.detector {
+            Detector::Native(h) => h.same_surface(a, b),
+            _ => self.prompt_blocker(a) == self.prompt_blocker(b),
+        }
+    }
+
+    pub fn footer<'a>(&self, f: &'a Frame) -> impl Iterator<Item = &'a [crate::wire::Run]> {
+        let native = match self.detector {
+            Detector::Native(h) => Some(h),
+            _ => None,
+        };
+        native.into_iter().flat_map(move |h| status_lines(f, h))
+    }
+}
+
 pub(crate) struct Chat {
-    pub harness: Harness,
+    pub harness: Profile,
     pub open_when_ready: bool,
     pub state: Conversation,
     pub sending: bool,
@@ -270,10 +311,15 @@ pub(crate) struct Chat {
 }
 impl Chat {
     pub fn new(name: &str) -> Option<Self> {
-        let harness = match name {
-            "claude" => Harness::Claude,
-            "codex" => Harness::Codex,
-            _ => return None,
+        let harness = if let Some(h) = Harness::lookup(name) {
+            Profile::native(h)
+        } else {
+            // Metadata is loaded off the UI thread, once per Reader activation.
+            let name = std::path::Path::new(name)
+                .file_name()?
+                .to_str()?
+                .strip_suffix(".chat.lua")?;
+            Profile::custom(name.into(), String::new(), None)
         };
         Some(Self {
             harness,
@@ -289,7 +335,7 @@ impl Chat {
         self.open_when_ready = false;
         Composer {
             label: "Message".into(),
-            placeholder: format!("Message {}…", self.harness.title()),
+            placeholder: format!("Message {}…", self.harness.title),
             rows: 2,
             monospace: false,
             side: false,
@@ -313,10 +359,14 @@ impl Client {
     pub(crate) fn auto_chat(&self, frame: &Frame, cx: &App) -> bool {
         matches!(self.mode, Mode::Terminal)
             && self.active
-            && self
-                .chat
-                .as_ref()
-                .is_some_and(|c| c.open_when_ready && c.harness.prompt_blocker(frame).is_none())
+            && self.chat.as_ref().is_some_and(|c| {
+                c.open_when_ready
+                    && frame.exit.is_none()
+                    && match c.harness.detector {
+                        Detector::Native(h) => h.prompt_blocker(frame).is_none(),
+                        _ => frame.mode("bracketed") && frame.offset == 0,
+                    }
+            })
             && !self.composing(cx)
             && !self.observe
             && !self.view.watching()
@@ -337,7 +387,11 @@ impl Client {
         // On startup Codex can show a valid prompt while still redrawing
         // its welcome screen. Wait for one quiet interval before showing
         // Send as ready. This task never queues or retries an input.
-        if chat.harness == Harness::Codex && !chat.state.idle && state.idle && state.prompts == 0 {
+        if matches!(chat.harness.detector, Detector::Native(Harness::Codex))
+            && !chat.state.idle
+            && state.idle
+            && state.prompts == 0
+        {
             let mut seq = self.frame.seq;
             chat.starting = Some(cx.spawn(async move |this, cx| {
                 loop {
@@ -382,6 +436,7 @@ impl Client {
 
     pub(crate) fn enter_submits(&self, window: &Window, cx: &App) -> bool {
         self.in_chat()
+            && self.chat.as_ref().is_some_and(|c| !c.harness.draft_only())
             && self.handoff.is_none()
             && self.ime_check.is_none()
             && self.reader.editing(window, cx)
@@ -405,6 +460,8 @@ impl Client {
             "Session ended. Open a new tab."
         } else if chat.state.permission {
             "F6: review the permission request."
+        } else if chat.harness.draft_only() {
+            return chat.harness.prompt_blocker(&self.frame);
         } else if chat.starting.is_some() {
             "Wait for Codex to finish starting, then press Send."
         } else if checking.is_some() {
@@ -413,7 +470,7 @@ impl Client {
             "Waiting for submission. Check F6 before retrying."
         } else if target
             .as_ref()
-            .is_none_or(|t| t.program != chat.harness.program())
+            .is_none_or(|t| t.program != chat.harness.program)
         {
             "F6: check the foreground app, then reload with F5."
         } else if !chat.state.idle || review.is_none() {
@@ -441,7 +498,7 @@ impl Client {
         if text.trim_start().starts_with(['!', '/']) {
             return self.status("Use F6 to run commands in the original terminal.", cx);
         }
-        if let Err(e) = reader::check_paste(&text, true) {
+        if let Err(e) = self.chat.as_ref().unwrap().harness.check_draft(&text) {
             return self.status(e, cx);
         }
         if let Mode::Reader(Projection::Events {
@@ -487,7 +544,7 @@ impl Client {
                         }
                         Ok(Err(reason)) => this.status(format!("Not sent   ·   {reason}"), cx),
                         Ok(Ok(new)) if new != text => {
-                            if let Err(e) = reader::check_paste(&new, true) {
+                            if let Err(e) = this.chat.as_ref().unwrap().harness.check_draft(&new) {
                                 return this.status(format!("Hook result not sent   ·   {e}"), cx);
                             }
                             if this.reader.transformed(&text, new, cx) {
@@ -588,6 +645,25 @@ mod tests {
             ],
         }
     }
+    #[test]
+    fn exact_prompt_checks_rows_below_cursor_and_rejects_multiline() {
+        let h = Profile::custom("Test".into(), "bash".into(), Some("> ".into()));
+        let mut f = idle();
+        f.lines[1] = vec![Run(0, ">".into(), 1, 0, 0, 1)].into();
+        f.lines[2] = vec![].into();
+        f.lines[3] = vec![].into();
+        assert_eq!(h.prompt_blocker(&f), None);
+        assert!(h.check_draft("一行").is_ok());
+        assert!(h.check_draft("a\nb").is_err());
+        f.lines[2] = vec![Run(0, "old".into(), 1, 0, 0, 3)].into();
+        assert!(h.prompt_blocker(&f).is_some());
+        assert!(
+            Profile::custom("Test".into(), "bash".into(), None)
+                .prompt_blocker(&f)
+                .is_some()
+        );
+    }
+
     #[test]
     fn claude_draft_requires_a_complete_line_and_an_end_caret() {
         let mut f = idle();

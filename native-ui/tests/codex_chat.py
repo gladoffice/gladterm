@@ -165,7 +165,10 @@ end
     x("key", "Return")
     time.sleep(0.6)
     x("key", "ctrl+a", "ctrl+c")
-    assert clipboard() == "do not send"
+    draft = clipboard()
+    if draft != "do not send":
+        screen().save(ROOT / "native-ui/target/codex-hook-error.png")
+    assert draft == "do not send", repr(draft)
     assert log.read_text().count('"turn/completed"') == 3
     x("key", "BackSpace")
     policy.unlink()
@@ -199,7 +202,8 @@ def exercise(api):
         x("type", "echo keep-shell")
         wait("original draft", lambda: "echo keep-shell" in raw(1))
         time.sleep(0.2)
-        click(351, 26)
+        click(28, 26)  # GladTerm menu
+        click(94, 134)  # New Codex
         wait("new tab", lambda: x("getwindowname", wid).endswith("Session 2"))
         wait("automatic Codex Chat", ready)
         wait("Codex status", lambda: "/example" in raw(2))

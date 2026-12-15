@@ -7,6 +7,8 @@ mod hooks;
 mod lens;
 #[path = "lua.rs"]
 pub(crate) mod lua;
+#[path = "worker/profile.rs"]
+pub mod profile;
 #[path = "worker/rich/mod.rs"]
 pub mod rich;
 
@@ -366,6 +368,7 @@ type Response = Result<Reply, String>;
 // Private to the native client. Plugin replies cannot supply input bindings.
 #[derive(Debug)]
 pub struct Update {
+    pub profile: Option<profile::Profile>,
     pub conversation: Option<Conversation>,
     pub hooked: bool,
     pub reply: Reply,
@@ -377,8 +380,10 @@ type Updates = Receiver<Result<Update, String>>;
 
 impl Worker {
     pub fn start(plugin: &str, paths: Vec<String>) -> io::Result<(Self, Updates)> {
+        let native = profile::Harness::lookup(plugin);
+        let builtin = plugin == "builtin" || native.is_some();
         let external = match plugin {
-            "builtin" | "codex" | "claude" => None,
+            _ if builtin => None,
             p if p.ends_with(".lua") => None,
             p if p.ends_with(".py") || Path::new(p).is_absolute() => Some(UnixStream::pair()?),
             _ => {
@@ -430,7 +435,15 @@ impl Worker {
                     } else {
                         None
                     };
-                    let (script, mut input) = if plugin.ends_with(".lua") {
+                    let mut adapter = if plugin.ends_with(".chat.lua") {
+                        Some(
+                            lua::ChatAdapter::load(&plugin, cancelled.clone())
+                                .map_err(|e| e.to_string())?,
+                        )
+                    } else {
+                        None
+                    };
+                    let (script, mut input) = if adapter.is_none() && plugin.ends_with(".lua") {
                         let (script, input) = lua::Plugin::load(&plugin, cancelled.clone())
                             .map_err(|e| e.to_string())?;
                         (Some(script), input)
@@ -439,7 +452,9 @@ impl Worker {
                     };
                     let mut agent = agent::Reader::default();
                     let mut painter = rich::Painter::default();
-                    let builtin = matches!(plugin.as_str(), "builtin" | "codex" | "claude");
+                    if let Some(h) = native {
+                        agent.expect(h.into());
+                    }
                     for (index, job) in requests.enumerate() {
                         if cancelled.load(Ordering::Relaxed) {
                             break;
@@ -459,14 +474,24 @@ impl Worker {
                         };
                         let screen = !matches!(&request, Request::Draft { .. });
                         agent.chat = matches!(&request, Request::Events { .. })
-                            && matches!(plugin.as_str(), "codex" | "claude");
+                            && (native.is_some() || adapter.is_some());
                         if agent.chat && index == 0 {
-                            agent.hooks = hooks::Chain::load(&plugin, cancelled.clone())
+                            let name = Path::new(&plugin)
+                                .file_name()
+                                .and_then(|n| n.to_str())
+                                .and_then(|s| s.strip_suffix(".chat.lua"))
+                                .unwrap_or(&plugin);
+                            if adapter.is_some() && profile::Harness::lookup(name).is_some() {
+                                return Err(format!("The hook name {name} is reserved. Rename this .chat.lua adapter."));
+                            }
+                            agent.hooks = hooks::Chain::load(name, cancelled.clone())
                                 .map_err(|e| format!("{e:#}"))?;
                         }
                         agent.initial = matches!(&request, Request::Events { initial: true, .. });
                         let mut reply = if let Some((channel, _)) = &mut external {
                             exchange(channel, &request, if index == 0 { 1000 } else { 350 })?
+                        } else if let Some(adapter) = &mut adapter {
+                            adapter.project(request, &mut agent)?
                         } else if let Some(script) = &script {
                             script.project(request).map_err(|e| e.to_string())?
                         } else {
@@ -474,7 +499,7 @@ impl Worker {
                         };
                         if let Reply::Screen(ref mut doc) = reply
                             && !agent.chat
-                            && matches!(plugin.as_str(), "codex" | "claude")
+                            && native.is_some()
                         {
                             lens::prompt(&plugin, doc);
                         }
@@ -490,6 +515,7 @@ impl Worker {
                             Vec::new()
                         };
                         let update = Update {
+                            profile: adapter.as_mut().and_then(|a| a.profile.take()),
                             conversation: agent.chat.then_some(agent.conversation),
                             hooked: agent.hooks.is_some(),
                             reply,

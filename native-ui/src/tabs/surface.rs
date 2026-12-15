@@ -222,6 +222,9 @@ impl Tabs {
     }
 
     fn pointer(&mut self, e: &MouseDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        if self.app_menu.is_some() {
+            return;
+        }
         let Some((id, _)) = self
             .geometry
             .panes
@@ -298,10 +301,13 @@ impl Render for Tabs {
             .overflow_hidden()
             .bg(rgb(0x10151e));
         if let Some(panel) = &self.panel {
-            return root.child(self.render_panel(panel, cx));
+            return root
+                .child(self.render_panel(panel, cx))
+                .child(self.toolbar(window, cx))
+                .children(super::toolbar::resize_handles(window));
         }
         let active = &self.pages[self.current].1;
-        let toolbar = active.update(cx, |page, cx| page.toolbar(window, self, cx));
+        let toolbar = self.toolbar(window, cx);
         let mut root = root
             .font_family("sans-serif")
             .text_size(px(15.))
@@ -358,6 +364,9 @@ impl Render for Tabs {
                     ),
             );
         }
-        root
+        root.children(super::toolbar::resize_handles(window))
+            .when_some(self.app_menu.as_ref(), |root, menu| {
+                root.child(self.render_app_menu(menu, cx))
+            })
     }
 }

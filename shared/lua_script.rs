@@ -18,7 +18,7 @@ use std::{
 
 pub struct Script {
     pub lua: Lua,
-    entry: Function,
+    pub(crate) entry: Function,
     budget: Rc<Cell<(u32, Instant)>>,
 }
 
@@ -29,7 +29,7 @@ fn budget() -> (u32, Instant) {
 impl Script {
     pub fn load(path: &str, entry: &str, stopped: Arc<AtomicBool>) -> Result<(Self, Table)> {
         let mut flags = libc::O_NONBLOCK;
-        if path.ends_with(".adapter.lua") {
+        if path.ends_with(".adapter.lua") || path.ends_with(".chat.lua") {
             flags |= libc::O_NOFOLLOW;
         }
         let file = File::options()

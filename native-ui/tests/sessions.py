@@ -63,7 +63,8 @@ def exercise(api):
         wait(
             "terminal painted", lambda: screen().getpixel((650, 16)) == (56, 189, 248)
         )
-        click(875, 26)
+        click(28, 26)
+        click(98, 111)  # Sessions on a remote connection
         title("Sessions")
         x("key", "Up", "Return")
         title("Session 1")
@@ -124,7 +125,7 @@ def exercise(api):
         wait("released finished PTY", lambda: not sessions()[5]["controlled"])
         api.call("close", id=5)
 
-        close_window(wid)
+        click(921, 26)  # Window × must protect drafts in inactive tabs too.
         title("Unsaved drafts")
         capture("close")
         close_window(wid)

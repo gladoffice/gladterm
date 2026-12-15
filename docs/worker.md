@@ -13,6 +13,7 @@ GPUI 默认按前台程序选择适配器。没有匹配项时使用 [Rust Lens]
 | 进入或重载 Reader | 按前台程序选择适配器，每个标签可以覆盖、禁用、重载 | [自动选择](#按前台程序选择适配器)、Plugins、F5 |
 | VT 解析后、Reader 排版前 | 处理可见逻辑行，隐藏、替换、重组段落，定义编辑器与只读状态。重绘可合并，滚动会重读 | [`screen`](#事件与返回值) |
 | 应用事件进入 Reader 时 | 处理显式绑定的事件文件，首批回放与后续追加分开处理，组织多轮消息和工具状态 | [`events`](#用-lua-接自己的事件文件)，含 `initial` 和 `records` |
+| 新程序的 Chat 消息、工具和状态 | 为每个会话提供事件来源，映射到共用对话界面，声明受限的输入能力 | [NAME.chat.lua 和离线回放](chat-adapters.md) |
 | 主投影完成、富文本排版前 | 按文字叠加样式、复制按钮或只读限制。规则不读取草稿 | [JSON 规则](extensions.md) |
 | 文档渲染和交互 | 段落、Markdown、代码、Diff、折叠卡、进度、信息字段、行内操作、按钮和表单 | [排版](#编排输出和输入区)、[行内操作](#在文字旁插入操作)、[表单](#给卡片操作加表单) |
 | 草稿编辑和复核 | 声明编辑区、模板、斜杠补全、追问和可复核提示符。明确点击或按快捷键触发变换，结果返回本地编辑器 | [输入模板](#输入模板和原屏复核)、[`draft`](#添加草稿操作)及其 `action`、`fields` |
@@ -39,7 +40,7 @@ cp -i plugins/chat-hooks/20-language.lua "$dir/"
 
 回到托管 Chat 按 **F5**，输入 `你好 private@example.com` 后按回车。先看到“请用中文回答。”以及下一行“你好 [email]”。检查后再次发送。含 `PRIVATE:` 的提问会被拦截。移走脚本后在每个已开的 Chat 按 F5 可停用。[邮箱示例](../plugins/chat-hooks/10-privacy.lua)只替换一个固定邮箱，[语言示例](../plugins/chat-hooks/20-language.lua)匹配常用汉字区间，可能把日文或代码当成中文。
 
-此目录中的普通 `.lua` 文件按文件名排序运行，前一个脚本的结果是下一个脚本的输入。每个脚本在当前 Chat 的工作线程上有独立的 Lua 状态，重载或退出视图会重建或释放。入口为 `function handle(event)`，其中 `event.harness` 是 `claude` 或 `codex`。
+此目录中的普通 `.lua` 文件按文件名排序运行，前一个脚本的结果是下一个脚本的输入。每个脚本在当前 Chat 的工作线程上有独立的 Lua 状态，重载或退出视图会重建或释放。入口为 `function handle(event)`，其中 `event.harness` 是 `claude`、`codex` 或第三方 Chat 适配器的文件名去除 `.chat.lua`。只写草稿的 Chat 没有发送操作。
 
 | event.kind | event.text | 处理时机 |
 | --- | --- | --- |
@@ -105,7 +106,7 @@ end
 ./gladterm plugin list
 ```
 
-1. 在终端里运行 `cat tests/guide.txt`。按 **Ctrl+Shift+P** 或点 Plugins，打开[当前标签的插件面板](images/native-plugins.png)。窄窗口使用快捷键。X11 输入法开启时根据底部提示先完成选词。
+1. 在终端里运行 `cat tests/guide.txt`。按 **Ctrl+Shift+P** 或从左上角图标菜单选择 **Plugins**，打开[当前标签的插件面板](images/native-plugins.png)。X11 输入法开启时根据底部提示先完成选词。
 2. 选中 lens.lua，再点 guide.json。也可以用 ↑ ↓ 移动、空格选中。只能选择一种 Reader，多份规则按选中顺序叠加。再点一次规则即可移除。点 **Apply** 或回车会立即打开 Reader。按 Esc 放弃本次选择。面板打开期间原 Reader 实例已停止，取消时若原来在阅读，会重新载入之前的插件。
 3. 要热重载，修改 `plugin list` 列出的安装副本，在 Reader 按 F5。要回到网格但保留这组选择，按 F6。要清空当前标签的插件选择，在面板点 **Disable** 或按 Delete。此后 F6 发送给应用，重新启用用 Ctrl+Shift+P。草稿保留在原标签内。
 4. 要卸载，先对使用该插件的标签停用或换掉它，再运行例如 `./gladterm plugin remove lens.lua`。删除的是安装副本。没有常驻监视器，已在运行的实例不会被其他进程远程终止。若插件出错，输入暂停以保护终端，可重新打开面板选 Rust Lens 或 Disable。

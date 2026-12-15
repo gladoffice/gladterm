@@ -16,8 +16,8 @@ mod worker;
 
 use anyhow::{Context as _, Result, bail};
 use gpui::{
-    App, Bounds, Context, Div, FocusHandle, FontWeight, KeyDownEvent, Task, Window, WindowBounds,
-    WindowOptions, div, prelude::*, px, rgb, size,
+    App, Bounds, Context, FocusHandle, KeyDownEvent, Task, Window, WindowBounds, WindowOptions,
+    div, prelude::*, px, rgb, size,
 };
 use grid::Grid;
 use reader::Reader;
@@ -382,14 +382,15 @@ impl Client {
             return self.request(Handoff::Tab(Action::Plugins), window, cx);
         };
         let events = selection.plugin == "events";
-        let harness = self.chat.as_ref().map(|c| c.harness);
+        let chat = self.chat.is_some();
         let installed = self.feed.as_ref().is_some_and(|s| s.installed_adapter);
         let live = !self.view.watching() && !self.observe && self.frame.exit.is_none();
         if events {
             if !live
-                || self.feed.as_ref().is_none_or(|s| {
-                    s.plugin != "builtin" && !s.installed_adapter && harness.is_none()
-                })
+                || self
+                    .feed
+                    .as_ref()
+                    .is_none_or(|s| s.plugin != "builtin" && !s.installed_adapter && !chat)
             {
                 return self.follow_events(None, window, cx);
             }
@@ -412,10 +413,11 @@ impl Client {
                 // Only the built-in reader can use the Codex completion
                 // signal and its multiline paste policy.
                 let target = target.filter(|f| {
-                    if installed {
-                        !matches!(f.program.as_str(), "codex" | "claude")
-                    } else if let Some(h) = harness {
-                        h.program() == f.program
+                    if chat {
+                        // The immutable profile checks its program in send_blocker.
+                        true
+                    } else if installed {
+                        chat::Harness::lookup(&f.program).is_none()
                     } else {
                         f.program == "codex"
                     }
@@ -1007,172 +1009,6 @@ impl Client {
             Err(e) => self.status(e, cx),
         }
     }
-
-    fn toolbar(&self, window: &Window, tabs: &Tabs, cx: &mut Context<Self>) -> Div {
-        let bar = div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .h(px(BAR))
-            .px(px(20.))
-            .gap(px(8.))
-            .border_b_1()
-            .border_color(rgb(0x273546))
-            .bg(rgb(0x151f2c));
-        let button = |label: &'static str, width: f32, selected: bool| {
-            div()
-                .id(label)
-                .flex()
-                .flex_none()
-                .items_center()
-                .justify_center()
-                .h(px(30.))
-                .w(px(width))
-                .rounded_md()
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_size(px(14.))
-                .cursor_pointer()
-                .on_mouse_down(gpui::MouseButton::Left, |_, win, _| win.prevent_default())
-                .child(label)
-                .when(selected, |s| {
-                    s.bg(rgb(crate::SKY))
-                        .text_color(rgb(0x082439))
-                        .hover(|s| s.bg(rgb(0x7dd3fc)))
-                })
-                .when(!selected, |s| {
-                    s.text_color(rgb(0xd0ddee)).hover(|s| s.bg(rgb(0x293d54)))
-                })
-        };
-        if matches!(self.mode, Mode::Sending { .. }) {
-            return bar.child("Pasting…");
-        }
-        if let Mode::Review { preview, .. } = &self.mode {
-            return bar
-                .child(
-                    div()
-                        .flex_none()
-                        .text_color(rgb(crate::SKY))
-                        .child("Paste  →"),
-                )
-                .child(
-                    div()
-                        .id("paste-preview")
-                        .flex_1()
-                        .min_w_0()
-                        .max_h(px(48.))
-                        .overflow_y_scroll()
-                        .font_family(MONO)
-                        .whitespace_normal()
-                        .line_height(px(19.))
-                        .child(preview.clone()),
-                )
-                .child(
-                    button("Cancel", 90., false)
-                        .on_click(cx.listener(|this, _, w, cx| this.show_grid(w, cx))),
-                )
-                .child(
-                    button("Paste once", 112., true)
-                        .on_click(cx.listener(|this, _, w, cx| this.confirm(w, cx))),
-                );
-        }
-        let reading = matches!(self.mode, Mode::Reader(_));
-        let bar = bar
-            .on_mouse_down(gpui::MouseButton::Left, |event, w, _| {
-                if w.default_prevented() {
-                    return;
-                }
-                w.prevent_default();
-                if event.click_count == 2 {
-                    w.zoom_window();
-                } else {
-                    w.start_window_move();
-                }
-            })
-            .child(gpui::img(tabs.logo.clone()).size(px(26.)).flex_none())
-            .child(self.tab_strip(tabs, cx))
-            .when(
-                window.viewport_size().width >= px(820.)
-                    && !matches!(self.mode, Mode::Disconnected),
-                |bar| {
-                    bar.child(button("Plugins", 80., false).on_click(cx.listener(
-                        |this, _, w, cx| this.request(Handoff::Tab(Action::Plugins), w, cx),
-                    )))
-                },
-            )
-            .when(self.reader.hidden_draft(cx).is_some(), |bar| {
-                bar.child(button("Copy draft", 100., false).on_click(cx.listener(
-                    |this, _, _, cx| {
-                        if let Some(text) = this.reader.hidden_draft(cx) {
-                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.to_owned()));
-                            let _ = this.reader.remember(cx);
-                            if !matches!(this.mode, Mode::Paused | Mode::Disconnected) {
-                                this.status("Copied local draft. Terminal input unchanged.", cx);
-                            }
-                        }
-                    },
-                )))
-            });
-        if matches!(self.mode, Mode::Disconnected) {
-            return bar.child(
-                button("Reconnect", 106., false)
-                    .text_color(rgb(0xffacb3))
-                    .on_click(cx.listener(|client, _, w, cx| {
-                        client.request(Handoff::Tab(Action::Reconnect), w, cx)
-                    })),
-            );
-        }
-        bar.when_some(
-            self.event_draft().filter(|_| !self.in_chat()),
-            |bar, open| {
-                bar.child(button("Draft", 78., open).on_click(
-                    cx.listener(|this, _, w, cx| this.request(Handoff::EventDraft, w, cx)),
-                ))
-            },
-        )
-        .when(self.view.watching(), |bar| {
-            bar.child(
-                button("Take control", 118., false)
-                    .text_color(rgb(0xffd69a))
-                    .on_click(cx.listener(|this, _, w, cx| {
-                        this.request(Handoff::Tab(Action::Access), w, cx)
-                    })),
-            )
-        })
-        .child(
-            button("Terminal", 106., !reading)
-                .on_click(cx.listener(|this, _, w, cx| this.show_grid(w, cx))),
-        )
-        .child(
-            button(
-                if self.chat.is_some()
-                    && self.plugins.as_ref().is_some_and(|p| p.plugin == "events")
-                {
-                    "Chat"
-                } else if self.plugins.is_some() {
-                    "Reader"
-                } else {
-                    "Off"
-                },
-                94.,
-                reading,
-            )
-            .on_click(cx.listener(|this, _, w, cx| {
-                let target = if this.plugins.is_some() {
-                    Handoff::Reader
-                } else {
-                    Handoff::Tab(Action::Plugins)
-                };
-                this.request(target, w, cx)
-            })),
-        )
-        .child(if reading {
-            button("Reload", 88., false).on_click(cx.listener(|this, _, w, cx| this.enable(w, cx)))
-        } else {
-            button("Sessions", 88., false).on_click(
-                cx.listener(|this, _, w, cx| this.request(Handoff::Tab(Action::Sessions), w, cx)),
-            )
-        })
-    }
 }
 
 impl Render for Client {
@@ -1325,6 +1161,7 @@ fn main() -> Result<()> {
         cx.open_window(
             WindowOptions {
                 app_id: Some("gladterm".into()),
+                window_decorations: Some(gpui::WindowDecorations::Client),
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size(px(540.), px(360.))),
                 ..Default::default()

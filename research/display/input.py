@@ -169,7 +169,7 @@ def exercise(home, screen, env, args):
         assert copy_draft() == "ok"
         click(853, 711)  # Review paste
         until(lambda: (screen.grab(810, 8, 114, 36)[1] == 189).sum() > 1200)
-        click(865)  # Paste once
+        click(760)  # Paste once
         expected = b"zx\x1b[200~ok\x1b[201~"
         until(lambda: bytes_received() == expected)
         key("-k", "Return")  # Still paused until Escape.

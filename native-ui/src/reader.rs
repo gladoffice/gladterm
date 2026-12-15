@@ -527,7 +527,7 @@ impl Reader {
     fn render_row(
         &self,
         row: usize,
-        chat: Option<crate::chat::Harness>,
+        chat: Option<&crate::chat::Profile>,
         cx: &Context<Client>,
     ) -> gpui::AnyElement {
         let (index, section) = match self.layout.row(row) {
@@ -669,7 +669,7 @@ impl Reader {
                             row,
                             client
                                 .in_chat()
-                                .then(|| client.chat.as_ref().unwrap().harness),
+                                .then(|| &client.chat.as_ref().unwrap().harness),
                             cx,
                         )
                     }),

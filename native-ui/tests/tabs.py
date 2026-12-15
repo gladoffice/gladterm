@@ -143,7 +143,7 @@ def exercise(api, app):
     def discarding():
         return x("getwindowname", wid) == "GladTerm · Unsaved drafts"
 
-    x("key", "ctrl+shift+w")
+    click(339, 30)  # Active tab × detaches only this pane.
     wait("draft confirmation", discarding)
     x("key", "ctrl+shift+w", "Return")
     assert discarding() and sessions()[2]["controlled"]
@@ -159,8 +159,8 @@ def exercise(api, app):
     assert "draft two" not in raw(2)
     x("key", "F6")
     wait("first grid", lambda: not reader())
-    # New tab is left of both Plugins and Copy draft in this toolbar.
-    click(360, 26)
+    # The + button follows the last tab.
+    click(223, 26)
     selected(3)
     verify(3, 9)
     x("key", "ctrl+shift+t")

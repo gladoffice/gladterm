@@ -17,6 +17,7 @@ fn launch() -> Result<(), Box<dyn std::error::Error>> {
     let lua = &script.lua;
     let context = lua.create_table()?;
     context.set("cwd", cwd)?;
+    context.set("plugin_dir", std::path::Path::new(&path).parent().unwrap())?;
     context.set("events", directory.join("events.jsonl"))?;
     context.set("args", lua.create_sequence_from(args)?)?;
     let launch = script.call(context)?;

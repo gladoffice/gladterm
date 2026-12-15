@@ -1,0 +1,134 @@
+"""Install a third-party Chat adapter, type into GPUI and check the same live PTY."""
+
+import json
+import os
+import subprocess as sp
+import time
+from contextlib import closing
+from pathlib import Path
+
+from crash import serve, window
+from editor import clipboard
+from flow import CLI, ROOT, Connection, count, screen, wait, x
+
+
+def plugin(*args):
+    return sp.check_output([CLI[0], "plugin", *args], text=True)
+
+
+def ready():
+    return count((56, 189, 248), (700, 580, 930, 840)) > 440
+
+
+def exercise():
+    plugin("install", ROOT / "plugins/length.chat.lua")
+    hooks = Path.home() / ".config/gladterm/chat-hooks"
+    hooks.mkdir()
+    (hooks / "test.lua").write_text("""
+function handle(e)
+    assert(e.harness == "length")
+    if e.kind == "before_prompt_send" and e.text == "private" then
+        return {text = "public"}
+    end
+    return {}
+end
+""")
+    with serve() as (_, api), window(cli=[*CLI, "run", "length"]):
+
+        def raw():
+            f = api.call("poll", id=1, after=0, wait=0)
+            return "\n".join("".join(r[1] for r in row) for row in f["lines"])
+
+        wait("automatic Chat at the empty prompt", ready)
+        x("type", "first")
+        x("key", "shift+Return")
+        x("type", "second")
+        x("key", "Return")
+        time.sleep(0.35)
+        x("key", "ctrl+a", "ctrl+c")
+        assert clipboard() == "first\nsecond" and "characters" not in raw()
+        x("type", "private")
+        x("key", "Return")
+        time.sleep(0.35)
+        x("key", "ctrl+a", "ctrl+c")
+        assert clipboard() == "public"
+        assert "characters" not in raw()
+        x("key", "End", "Return")
+        wait("guarded send", lambda: "6 characters" in raw())
+        wait("next empty prompt", ready)
+        assert "private" not in raw()
+        log = next(Path.home().glob("events-*/events.jsonl"))
+        result = json.loads(plugin("replay", "length", log))
+        assert result["prompts"] == 1 and result["idle"]
+        assert any("**6**" in b["text"] for b in result["blocks"])
+        x("key", "F5")
+        time.sleep(0.35)
+        wait("replayed Chat", ready)
+        screen().save(ROOT / "native-ui/target/length-chat.png")
+        x("key", "F6")
+        wait("Terminal", lambda: not ready())
+        x("type", "old")
+        wait("original draft", lambda: "Text> old" in raw())
+        x("key", "F6")
+        time.sleep(0.45)
+        assert not ready()
+        x("type", "new")
+        x("key", "Return")
+        time.sleep(0.25)
+        assert raw().count("characters") == 1 and "new" not in raw()
+        x("key", "F6")
+        time.sleep(0.3)
+        x("key", "Return")
+        wait("original input kept", lambda: "3 characters" in raw())
+        assert len(api.call("list")["sessions"]) == 1
+
+
+def picker():
+    home = Path.home()
+    control = home / f"gladterm-{os.getuid()}/control"
+    with sp.Popen([CLI[0], "serve"], cwd=home) as daemon:
+        try:
+            wait("local service", control.is_socket)
+            with (
+                closing(Connection(str(control))) as api,
+                window(cli=[CLI[0], "open", "--", "/bin/bash", "--norc", "-i"]) as win,
+            ):
+
+                def title(suffix):
+                    return x("getwindowname", win).endswith(suffix)
+
+                wait("initial shell", lambda: title("Session 1"))
+                x("key", "ctrl+shift+p")
+                wait("Plugins", lambda: title("Plugins"))
+                x("key", "End", "space")
+                time.sleep(0.2)
+                assert len(api.call("list")["sessions"]) == 1
+                x("key", "Return")
+                wait("new adapter tab", lambda: title("Session 2") and ready())
+                x("type", "test")
+                x("key", "Return")
+                wait(
+                    "new tab sends",
+                    lambda: any(
+                        "4 characters" in "".join(r[1] for r in row)
+                        for row in api.call("poll", id=2, after=0, wait=0)["lines"]
+                    ),
+                )
+                x("key", "ctrl+Page_Up")
+                wait("same shell", lambda: title("Session 1"))
+        finally:
+            daemon.terminate()
+
+
+if __name__ == "__main__":
+    if os.getenv("GLADTERM_NATIVE_TEST") != "1":
+        raise RuntimeError("Run via native-ui/tests/run.sh")
+    try:
+        exercise()
+        picker()
+    except Exception:
+        screen().save(ROOT / "native-ui/target/length-error.png")
+        raise
+    print(
+        "Chat adapter installed, filtered, submitted, replayed and protected a PTY draft."
+    )

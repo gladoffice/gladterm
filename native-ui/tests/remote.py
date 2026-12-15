@@ -79,7 +79,7 @@ def exercise():
                 wait("frozen", lambda: not reader())
                 x("type", "do not replay")
                 x("key", "Return")
-                check_draft("copy from disconnected tab", lambda: click(740, 25))
+                check_draft("copy from disconnected tab", lambda: click(650, 25))
                 ssh.wait(timeout=5)
                 local.unlink(missing_ok=True)
                 with tunnel(SOCKET, local):

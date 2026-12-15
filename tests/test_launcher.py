@@ -1,5 +1,6 @@
 """Run ./gladterm from an unrelated directory with a private runtime directory."""
 
+import json
 import os
 import resource
 import socket
@@ -203,9 +204,15 @@ class LauncherTests(unittest.TestCase):
                 self.assertIn(f"Use gladterm {app}", bad.stderr)
                 self.assertNotEqual(bad.returncode, 0)
                 self.assertEqual(self.cli("list").stdout, "")
-                sid = self.cli(app, "--cd", "missing project", "--detach").stdout.strip()
+                # The daemon sets cwd before exec, so a missing project cannot
+                # create a session or leave a temporary event directory behind.
+                missing = self.cli(app, "--cd", "missing project", "--detach", check=False)
+                self.assertNotEqual(missing.returncode, 0)
+                self.assertIn("working directory", missing.stderr)
+                self.assertEqual(self.cli("list").stdout, "")
+                self.assertEqual(list(private.glob("events-*")), [])
+                sid = self.cli(app, "--cd", self.home, "--detach").stdout.strip()
                 with closing(Connection(str(self.socket))) as control:
-                    self.wait_for_screen(control, sid, "Check the project passed to --cd")
                     directory = private / control.call("claim", id=int(sid))["events"]
                     self.assertTrue((directory / "events.jsonl").is_file())
                 self.cli("close", sid)
@@ -218,6 +225,31 @@ class LauncherTests(unittest.TestCase):
             self.assertNotIn("events", control.call("claim", id=int(shell)))
         self.assertEqual(list(private.glob("events-*")), [])
         self.cli("close", shell)
+
+    def test_chat_replay_never_starts_a_program_and_reports_bad_input(self):
+        self.cli("plugin", "install", ROOT / "plugins/length.chat.lua")
+        log = self.home / "sample.jsonl"
+        events = '{"event":"input"}\n{"event":"length","n":1,"size":7}\n{"event":"ready"}\n'
+        log.write_text(events)
+        doc = json.loads(self.cli("plugin", "replay", "length", log).stdout)
+        self.assertIn("**7**", doc["blocks"][1]["text"])
+        self.assertTrue(doc["idle"])
+        log.write_text(events + '{"event":"other"}\n')
+        error = self.cli("plugin", "replay", "length", log, check=False)
+        self.assertIn("record 4", error.stderr)
+        log.write_text(events + '{"event":')
+        error = self.cli("plugin", "replay", "length", log, check=False)
+        self.assertIn("newline", error.stderr)
+        self.assertEqual(self.cli("list").stdout, "")
+
+    def test_conflicting_adapter_names_do_not_start_the_wrong_application(self):
+        self.cli("plugin", "install", ROOT / "plugins/length.chat.lua")
+        duplicate = self.home / "length.adapter.lua"
+        duplicate.write_text('function launch(ctx) return {argv={"true"}} end')
+        self.cli("plugin", "install", duplicate)
+        result = self.cli("run", "length", "--detach", check=False)
+        self.assertIn("Rename one", result.stderr)
+        self.assertEqual(self.cli("list").stdout, "")
 
     def test_adapter_receives_literal_args_project_and_private_log(self):
         project = self.home / "sample 项目"

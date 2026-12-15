@@ -126,7 +126,7 @@ class Codex(flow.Desktop):
                 flow.wait("original prompt for review", flow.review)
                 self.assertNotIn(question, self.raw())
                 flow.capture("events-review")
-                flow.click(865, 25)
+                flow.confirm_paste()
                 flow.wait(
                     "unsent in original TUI",
                     lambda: all(line in self.raw() for line in draft.splitlines()),

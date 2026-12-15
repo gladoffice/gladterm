@@ -30,9 +30,10 @@ const HELP: &str = "Usage: gladterm [--socket PATH] [COMMAND]
       Starts in the caller's directory. With --socket, use an absolute host directory or the service default.
   codex [--cd DIR] [--detach]   Start Codex with private local events (Linux)
   claude [--cd DIR] [--detach]  Start Claude Code with private local events (Linux)
-  run NAME [--cd DIR] [--detach] [-- ARG ...]   Run a trusted NAME.adapter.lua
+  run NAME [--cd DIR] [--detach] [-- ARG ...]   Run a trusted NAME.adapter.lua or NAME.chat.lua
   attach ID [--watch] [OPTIONS]
   plugin install [--native] FILE | plugin list | plugin remove NAME
+  plugin replay NAME EVENTS.jsonl       Preview an installed Chat adapter offline
 
 Options: --ui gpui|gtk (default gpui), --rich, --plugin FILE
 GPUI only: --watch (read-only tab), --rules FILE (repeatable), --observe (read-only Reader)
@@ -194,15 +195,17 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
             println!("{HELP}");
             return Ok(());
         }
-        let path = plugin_paths::adapter(name)?;
-        if !path.symlink_metadata().is_ok_and(|m| m.is_file()) {
-            return Err(format!(
-                "Install a regular {name}.adapter.lua with gladterm plugin install FILE."
-            )
-            .into());
-        }
+        let reader = plugin_paths::adapter(name, false)?;
+        let chat = plugin_paths::adapter(name, true)?;
+        let regular = |p: &Path| p.symlink_metadata().is_ok_and(|m| m.is_file());
+        let path = match (regular(&reader), regular(&chat)) {
+            (false, true) => chat,
+            (true, false) => reader,
+            (true, true) => return Err(format!("Both {name}.adapter.lua and {name}.chat.lua are installed. Rename one or remove it with gladterm plugin remove FILE.").into()),
+            _ => return Err(format!("Install a regular {name}.adapter.lua or {name}.chat.lua with gladterm plugin install FILE.").into()),
+        };
         args = rest;
-        Some((name, path))
+        Some(path)
     } else {
         None
     };
@@ -296,10 +299,10 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
                 request["cwd"] = serde_json::to_value(&cwd)?;
             }
             let mut argv = vec![serde_json::to_value(launcher)?, serde_json::to_value(cwd)?];
-            request["events"] = if let Some((name, script)) = adapter {
-                argv.push(serde_json::to_value(script)?);
+            request["events"] = if let Some(script) = adapter {
+                argv.push(serde_json::to_value(&script)?);
                 argv.extend(args.iter().cloned().map(Value::String));
-                json!(format!("{name}.adapter.lua"))
+                json!(script.file_name().unwrap().to_str().unwrap())
             } else {
                 json!(action)
             };

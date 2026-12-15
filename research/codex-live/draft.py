@@ -99,7 +99,7 @@ class Draft(flow.Desktop):
             flow.click(718, 663)
             flow.wait("explicit review", flow.review)
             self.assertNotIn("What risks", self.raw())
-            flow.click(865, 25)
+            flow.confirm_paste()
             flow.wait(
                 "pasted into original TUI", lambda: "请列出验证方法。" in self.raw()
             )
@@ -179,7 +179,7 @@ class Draft(flow.Desktop):
                     '{"event":"item/permissions/requestApproval","threadId":"demo","requestId":7}\n'
                 )
             self.assertEqual(self.frame(), before)
-            flow.click(865, 25)
+            flow.confirm_paste()
             flow.wait("review closed", lambda: not flow.review())
             flow.x("key", "F6")
             flow.wait(
@@ -223,7 +223,7 @@ class Draft(flow.Desktop):
             flow.wait("review on original screen", flow.review)
             self.assertIn("Ask Codex", self.raw())
             flow.capture("prompt-review")
-            flow.click(865, 25)
+            flow.confirm_paste()
             flow.wait(
                 "unsent in original TUI",
                 lambda: all(line in self.raw() for line in prompt.splitlines()),

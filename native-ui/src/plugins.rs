@@ -55,7 +55,7 @@ fn kind(name: &str) -> Option<Kind> {
     if !paths::valid_name(name) {
         return None;
     }
-    if name.ends_with(".adapter.lua") {
+    if name.ends_with(".adapter.lua") || name.ends_with(".chat.lua") {
         return Some(Kind::Adapter);
     }
     match Path::new(name).extension() {
@@ -81,10 +81,9 @@ pub fn automatic(program: &str) -> Result<Option<String>> {
                 anyhow::anyhow!("Choose a UTF-8 configuration directory.")
             })?))
         }
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(match program {
-            "codex" | "claude" => Some(program.to_owned()),
-            _ => None,
-        }),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            Ok(crate::chat::Harness::lookup(program).map(|h| h.program().to_owned()))
+        }
         Err(e) => Err(e).context(format!("Cannot inspect {}", file.display())),
     }
 }
@@ -125,6 +124,12 @@ fn install(path: &str, native: bool) -> Result<()> {
         .file_name()
         .and_then(|n| n.to_str())
         .context("Specify a plugin file.")?;
+    if let Some(id) = name.strip_suffix(".chat.lua") {
+        ensure!(
+            crate::chat::Harness::lookup(id).is_none(),
+            "The hook name {id} is reserved. Choose another .chat.lua filename."
+        );
+    }
     let k = kind(name).context("Use a .lua script, .json rules or an extensionless executable. Start the name with a letter or digit and use ASCII letters, numbers, dots, - or _.")?;
     ensure!(
         (k == Kind::Program) == native,
@@ -156,7 +161,10 @@ fn install(path: &str, native: bool) -> Result<()> {
     tmp.persist_noclobber(&dest).map_err(|e| e.error).with_context(|| format!(
         "Cannot install at {}. To replace an existing copy, remove it with ./gladterm plugin remove {name} first.",dest.display()
     ))?;
-    if let Some(adapter) = name.strip_suffix(".adapter.lua") {
+    if let Some(adapter) = name
+        .strip_suffix(".adapter.lua")
+        .or_else(|| name.strip_suffix(".chat.lua"))
+    {
         println!(
             "Installed {}. Run ./gladterm run {adapter} only if you trust its launch command.",
             dest.display()
@@ -179,6 +187,14 @@ pub fn command(args: &[String]) -> Result<()> {
     match args {
         [op, path] if op == "install" => install(path, false),
         [op, flag, path] if op == "install" && flag == "--native" => install(path, true),
+        #[cfg(target_os = "linux")]
+        [op, name, file] if op == "replay" => {
+            let path = adapter(name, true)?;
+            crate::feed::replay(
+                path.to_str().context("Use a UTF-8 install directory")?,
+                Path::new(file),
+            )
+        }
         [op] if op == "list" => {
             println!("Built-in\tRust Lens");
             for (kind, path) in installed()? {
@@ -203,6 +219,8 @@ pub fn command(args: &[String]) -> Result<()> {
             );
             Ok(())
         }
-        _ => bail!("Usage: ./gladterm plugin install [--native] FILE | list | remove NAME"),
+        _ => bail!(
+            "Usage: ./gladterm plugin install [--native] FILE | list | remove NAME | replay NAME EVENTS.jsonl"
+        ),
     }
 }

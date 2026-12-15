@@ -188,7 +188,7 @@ def exercise():
                 assert not replacement.call("list")["sessions"][0]["controlled"]
                 assert len(replacement.call("list")["sessions"]) == 1
                 capture("disconnected")
-                click(740, 25)
+                click(650, 25)
                 text = sp.check_output(
                     ["xclip", "-selection", "clipboard", "-o"], timeout=3
                 )

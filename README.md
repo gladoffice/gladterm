@@ -8,7 +8,7 @@ Linux 上的 Rust + GPUI 终端。一个窗口可以打开多个真实 PTY。按
 
 **Ctrl+Shift+L** 打开 [Layout 菜单](native-ui/README.md#分屏和停靠视图)。按 **R / B** [向右或向下分屏](docs/images/native-panes.png)，**Y** 停靠[原版 Yazi](docs/images/native-yazi-dock.png)，**F** 浏览[项目目录和源码](docs/images/native-builtin-code.png)，**X** 看 [Hex](docs/images/native-builtin-hex.png)，**H / D** 看 [Git 历史和 Diff](docs/images/native-builtin-diff.png)。左、右、底部停靠区默认收起，支持[自定义 Lua 视图](docs/worker.md#添加自己的停靠视图)。
 
-**Ctrl+Shift+F** [查找最近输出](docs/images/native-find.png)，↑ ↓ 选择，Ctrl+Shift+C 复制整行，Enter 跳转。**Ctrl+Tab** 循环切换，**Ctrl+Alt+1～9** 直达标签。[字体与滚轮设置](native-ui/README.md)可为所有新窗口生效。拖动顶栏空白处移动窗口。选中文字后右键复制，输入框里右键剪切、复制、粘贴或全选。应用接管鼠标时用 Shift+右键。
+**Ctrl+Shift+F** [查找最近输出](docs/images/native-find.png)，↑ ↓ 选择，Ctrl+Shift+C 复制整行，Enter 跳转。**Ctrl+Tab** 循环切换，**Ctrl+Alt+1～9** 直达标签。[字体与滚轮设置](native-ui/README.md)可为所有新窗口生效。点左上角图标展开常用菜单。拖动顶栏空白处移动窗口，右侧可最小化、切换全屏或关闭窗口。选中文字后右键复制，输入框里右键剪切、复制、粘贴或全选。应用接管鼠标时用 Shift+右键。
 
 **双击选词，三击选行**，Ctrl+Shift+C 复制。Ctrl+= / Ctrl+- 调整当前网格字号，Ctrl+0 重置。Shift+Home / End 跳到历史开头或最新一屏。
 
@@ -30,11 +30,13 @@ Linux 上的 Rust + GPUI 终端。一个窗口可以打开多个真实 PTY。按
 
 **按前台程序切换 Reader**　用新版后台启动一个 Shell，运行 `codex`，等原始输入框出现后按 **F6**。在[独立草稿](docs/images/native-prompt-codex.png)里编辑多行中英文，点击 Review paste 回到原屏核对，再点 Paste once。是否提交由你在原程序里决定。已有输入或无法确认空提示时，只提供复制。支持[自己的 Lua 适配器](docs/worker.md#按前台程序选择适配器)。[匹配范围和限制](docs/agents.md#在原版应用里交接草稿)。
 
-**从终端打开 Chat**　在本地窗口点 **+ Claude** 或 **+ Codex**，也可以按 **Ctrl+Shift+A** 或 **Ctrl+Shift+D**。新标签使用原标签的启动目录，原程序和草稿留在原标签。两个内置 Chat 都支持[发送前和显示前的 Lua 脚本](docs/worker.md#给内置-chat-添加-lua-hook)。[Claude 截图](docs/images/native-chat-claude.png) · [Codex 截图](docs/images/native-chat-codex.png)
+**从终端打开 Chat**　在本地窗口点左上角图标，选择 **New Claude Code** 或 **New Codex**，也可以按 **Ctrl+Shift+A** 或 **Ctrl+Shift+D**。新标签使用原标签的启动目录，原程序和草稿留在原标签。两个内置 Chat 都支持[发送前和显示前的 Lua 脚本](docs/worker.md#给内置-chat-添加-lua-hook)。[Claude 截图](docs/images/native-chat-claude.png) · [Codex 截图](docs/images/native-chat-codex.png)
 
 **一键启动 Codex**　运行 `./gladterm codex`，或用 `./gladterm codex --cd ~/项目` 指定工作目录。新版默认后台识别到空提示后自动进入 Chat。**Enter** 发送，**Shift+Enter** 换行，**F6** 回原屏。重新接回这个会话时自动绑定。此模式会在本机暂存明文回复，见[保存范围和清理方法](docs/agents.md#一键启动-codex)。只想使用原屏和网格插件时用 `./gladterm open -- codex`。
 
 **一键启动 Claude Code**　运行 `./gladterm claude` 或 `./gladterm claude --cd ~/项目`，自动为原版 CLI 配置本次会话的观察钩子。识别到空提示后自动进入 Chat。**Enter** 发送，**Shift+Enter** 换行，**F6** 回原屏操作命令、审批或查看完整状态。此模式会在本机暂存明文回复。[使用方法和数据范围](docs/agents.md#一键启动-claude-code)。
+
+**给新程序添加 Chat**　[编写 NAME.chat.lua](docs/chat-adapters.md) 即可复用消息列表、Markdown、工具卡片、独立输入框和 Lua Hook。在本机按 Ctrl+Shift+P，选中已安装的 Chat 适配器，点 **Open Chat tab**。可试用[单行直发示例](plugins/length.chat.lua)和 [OpenCode 2](plugins/opencode/README.md)。OpenCode 目前从原屏发送。[OpenCode 截图](docs/images/native-chat-opencode.png)
 
 **用 Lua 接自己的程序**　先阅读 [Bash 示例](plugins/status.adapter.lua)。启动适配器可以执行本机命令。用 `./gladterm plugin install plugins/status.adapter.lua` 安装，再运行 `./gladterm run status`。在新窗口里运行 `true` 和 `false`，按 F6 查看两张退出状态卡片。按 Ctrl+Shift+E 打开[带模板的草稿框](docs/images/native-adapter-input.png)，Alt+1 插入 `pwd`，Ctrl+A 后按 Alt+2 生成 `help pwd`。用 Review paste 核对原屏，Paste once 只粘贴，回车由你决定。[编写启动适配器](docs/worker.md#编写启动适配器)
 

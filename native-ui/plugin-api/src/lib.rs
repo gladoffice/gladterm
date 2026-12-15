@@ -2,6 +2,7 @@
 //! Run a standalone executable with [serve]. Reserve stdout for the protocol.
 //! Choose a viewport with explicit draft transformations or a read-only event log.
 //! Screen requests may be coalesced or repeated, including on scroll and reload.
+pub mod harness;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::io::{self, BufRead, Write};

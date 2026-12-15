@@ -38,13 +38,15 @@ ln -s /usr/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0 native-ui/target/lib/libxk
 
 在新窗口中键入 `cat tests/guide.txt` 后回车，再按 F6。Reader 支持选中文本、复制 URL 和引用到本地草稿。F5 重载插件。F6 返回终端，Shift+F6 在终端内发送应用的 F6。Ctrl+Shift+C/V 复制和粘贴，应用接管鼠标时按 Shift 拖选。原始网格按窗口大小调整 PTY，Reader 布局变化不会改变 PTY 尺寸。插件失败后按页脚提示恢复键入。
 
-**鼠标**　拖动顶栏空白处移动窗口，双击请求最大化或还原。Plugins 打开当前标签的设置面板，按 Esc 返回。Chat 或 Reader 里先拖选再右键，可复制可见文字，输入区打开时还可引用到草稿。输入框的右键菜单支持剪切、复制、粘贴和全选。在普通终端用右键复制或粘贴。程序接管鼠标时用 Shift+右键。菜单粘贴和快捷键使用相同检查，不附加回车。
+**顶栏**　点左上角图标打开常用菜单。点击命令，或用 ↑ ↓ 选择后按 Enter。按 Esc 或点菜单外关闭。拖动顶栏空白处移动窗口，双击请求最大化或还原。右侧依次为最小化、进入或退出全屏、关闭窗口。终端和阅读视图之间用右侧的 Terminal 和 Reader 或 Chat 切换。
+
+**鼠标**　Chat 或 Reader 里先拖选再右键，可复制可见文字，输入区打开时还可引用到草稿。输入框的右键菜单支持剪切、复制、粘贴和全选。在普通终端用右键复制或粘贴。程序接管鼠标时用 Shift+右键。菜单粘贴和快捷键使用相同检查，不附加回车。
 
 **插件**　Ctrl+Shift+P 在当前标签切换 Reader、叠加规则或停用插件。停用后 F6 交给前台应用。安装示例用 `./gladterm plugin install plugins/review.lua`，选中后点 Apply。草稿上的 [Alt+1 到 Alt+3](../docs/images/native-actions.png) 由脚本定义。[开发接口和使用方法](../docs/worker.md)。
 
 **前台程序**　默认由 Match foreground app 选择[应用适配器](../docs/worker.md#按前台程序选择适配器)。须同时构建新版本的后台和客户端。进入 Codex 后按 F6 可在[本地草稿](../docs/agents.md#在原版应用里交接草稿)编辑和引用文字。选择 Rust Lens 可固定为通用投影。切换程序后 F5 重新识别。
 
-**应用事件**　在本地 GPUI 窗口点 **+ Claude** 或 **+ Codex**，也可以按 Ctrl+Shift+A 或 Ctrl+Shift+D。也可运行 [`./gladterm codex`](../docs/agents.md#一键启动-codex) 或 [`./gladterm claude`](../docs/agents.md#一键启动-claude-code)，用 `--cd ~/项目` 选择目录。识别到空提示时自动进入 Chat。消息、输入框和原版状态栏独立显示。Enter 发送，Shift+Enter 换行，F6 回原屏。可选用[Lua Hook](../docs/worker.md#给内置-chat-添加-lua-hook)。回复会明文暂存到会话关闭为止。直发需要配套新版后台、启动器和受支持的提示行。
+**应用事件**　在本地 GPUI 窗口点左上角图标，选择 **New Claude Code** 或 **New Codex**，也可以按 Ctrl+Shift+A 或 Ctrl+Shift+D。也可运行 [`./gladterm codex`](../docs/agents.md#一键启动-codex) 或 [`./gladterm claude`](../docs/agents.md#一键启动-claude-code)，用 `--cd ~/项目` 选择目录。识别到空提示时自动进入 Chat。消息、输入框和原版状态栏独立显示。Enter 发送，Shift+Enter 换行，F6 回原屏。可选用[Lua Hook](../docs/worker.md#给内置-chat-添加-lua-hook)。回复会明文暂存到会话关闭为止。直发需要配套新版后台、启动器和受支持的提示行。
 
 **用户启动适配器**　用 `./gladterm plugin install plugins/status.adapter.lua` 安装可信的 Bash 示例，运行 `./gladterm run status`。按 F6 查看提示符和命令退出码，Ctrl+Shift+E 打开三行草稿框。Alt+1 到 Alt+3 插入[本地模板](../docs/worker.md#输入模板和原屏复核)，匹配 Bash 空提示时可回原屏复核粘贴。从会话列表接回后，F6 仍使用已安装的同名适配器。[开发和卸载](../docs/worker.md#编写启动适配器)
 
@@ -84,7 +86,7 @@ Ctrl+= 和 Ctrl+- 调整当前标签，Ctrl+0 回到配置的字号。恢复窗�
 
 ## 分屏和停靠视图
 
-[查看双窗格和三个停靠区的组合](../docs/images/native-workspace.png)。在项目里运行 `gladterm open`。打开时只有终端，所有停靠区默认收起。点顶部 **Layout** 或按 **Ctrl+Shift+L**，再按下表里的单个字母。Esc 退出菜单。
+[查看双窗格和三个停靠区的组合](../docs/images/native-workspace.png)。在项目里运行 `gladterm open`。打开时只有终端，所有停靠区默认收起。点左上角图标，再选 **Layout** 或按 **Ctrl+Shift+L**，再按下表里的单个字母。Esc 退出菜单。
 
 | 菜单键 | 操作 | 直接快捷键 |
 |---|---|---|
@@ -113,9 +115,9 @@ Ctrl+= 和 Ctrl+- 调整当前标签，Ctrl+0 回到配置的字号。恢复窗�
 
 **标签**　Ctrl+Shift+T 或 ＋ 使用同一后台的默认 Shell 新建 PTY，每次执行一次[全局启动脚本](../docs/startup.md)。新标签从原屏开始，默认自动匹配，不继承第一项的 `--plugin`、`--events`、`--observe` 或规则。用 Ctrl+Tab / Ctrl+Shift+Tab 或 Ctrl+PageDown / PageUp 循环切换，Ctrl+Alt+1 到 9 直达对应标签，也可以点击标签。切走会挂起后续拉帧并销毁阅读插件，后台继续解析，控制权、最后画面和本地草稿留在标签内。切回来时可短暂看到上一帧，插件状态会重新初始化。程序启用焦点报告时，从 Reader 标签切走或切回也会发送失焦或聚焦通知。草稿输入仍留在本地，只读标签不发送通知。
 
-**接回会话**　在网格点 Sessions，或在网格、Reader 按 Ctrl+Shift+O 打开[会话列表](../docs/images/native-sessions.png)。按 ↑ ↓ 或 Home / End 选择，按 Enter 打开，或直接点击一行。Switch 切到已有标签，Attach 把后台会话接到新标签，View 查看已结束程序的最后一屏。Watch 表示已有控制端，打开时只读。选择未打开的会话按 W 也可只读。主控在列表中点 Release，对端点 Take control 即可[交接](../docs/remote.md#在两端交接)。打开列表会暂停当前标签的输入和阅读插件。列表按 F5 刷新，接管时仍由服务端检查控制权。接回会话沿用原进程，不重跑启动脚本。
+**接回会话**　点左上角图标，再选 **Sessions**，或在网格、Reader 按 Ctrl+Shift+O 打开[会话列表](../docs/images/native-sessions.png)。按 ↑ ↓ 或 Home / End 选择，按 Enter 打开，或直接点击一行。Switch 切到已有标签，Attach 把后台会话接到新标签，View 查看已结束程序的最后一屏。Watch 表示已有控制端，打开时只读。选择未打开的会话按 W 也可只读。主控在列表中点 Release，对端点 Take control 即可[交接](../docs/remote.md#在两端交接)。打开列表会暂停当前标签的输入和阅读插件。列表按 F5 刷新，接管时仍由服务端检查控制权。接回会话沿用原进程，不重跑启动脚本。
 
-Ctrl+Shift+W 或顶部 × 分离当前窗格。正常关闭窗口会分离其中所有标签。若受影响的标签里有本地草稿，会出现[丢弃确认](../docs/images/native-close.png)。按 Esc 或点 Keep editing 保留，只有点红色按钮才会丢弃。草稿不写到磁盘，进程崩溃或被强制关闭时无法恢复。后台服务存活时可用 `./gladterm attach ID` 在新窗口接回会话，其他标签按需接入。结束并回收会话用 `./gladterm close ID`。在 Linux glibc 上，移除最后一个会话后持续空闲 3 秒，后台会尝试[归还空闲内存](../bench/soak.md#mvp-清空会话后的内存)。若创建后没能接管，用 `./gladterm list` 查找是否存在已分离的新会话。
+Ctrl+Shift+W 或活动标签内的 × 分离当前窗格。点窗口右上角的 × 会分离所有标签。若受影响的标签里有本地草稿，会出现[丢弃确认](../docs/images/native-close.png)。按 Esc 或点 Keep editing 保留，只有点红色按钮才会丢弃。草稿不写到磁盘，进程崩溃或被强制关闭时无法恢复。后台服务存活时可用 `./gladterm attach ID` 在新窗口接回会话，其他标签按需接入。结束并回收会话用 `./gladterm close ID`。在 Linux glibc 上，移除最后一个会话后持续空闲 3 秒，后台会尝试[归还空闲内存](../bench/soak.md#mvp-清空会话后的内存)。若创建后没能接管，用 `./gladterm list` 查找是否存在已分离的新会话。
 
 **连接中断**　[恢复连接](../docs/remote.md)后，在离线标签按 F5 或点 Reconnect。仅接回同一个服务实例的同一 PTY，保留本地草稿。主控先暂停输入，按页脚提示恢复。若后台已经重启，请先用 Copy draft 取回草稿，再重新打开会话列表。
 
@@ -143,7 +145,7 @@ Ctrl+Shift+W 或顶部 × 分离当前窗格。正常关闭窗口会分离其中
 
 ## 检查
 
-用 `native-ui/tests/run.sh native-ui/tests/toolbar.py` 在 Xvfb 中启动独立的 Weston 桌面，检查面板、视图切换、原 Bash 回显和窗口拖动。需要 Weston 14、NumPy 和下列 X11 测试依赖。用 `GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh native-ui/tests/claude_chat.py --measure` 在本地固定响应的两轮对话后，测同一 CLI 的 Chat 输入框和原输入框。测量沿用[按键到像素](../bench/desktop.md)方法，另需 PyGObject 和 GDK 3。
+用 `native-ui/tests/run.sh native-ui/tests/toolbar.py` 在 Xvfb 中启动独立的 Weston 桌面，检查菜单、面板、视图切换、原 Bash 回显、窗口拖动、全屏与恢复、缩放和最小化。需要 Weston 14、NumPy 和下列 X11 测试依赖。用 `GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh native-ui/tests/claude_chat.py --measure` 在本地固定响应的两轮对话后，测同一 CLI 的 Chat 输入框和原输入框。测量沿用[按键到像素](../bench/desktop.md)方法，另需 PyGObject 和 GDK 3。
 
 以下命令假设使用上面的仓库内工具链。X11 交互测试另需 Xvfb、xauth、xdotool、xclip、python3-gi、gir1.2-gtk-3.0 和 python3-pil。测试脚本使用独立显示器和临时 HOME。若 Mesa 的 lvp_icd.json 路径不同，调整 [run.sh](tests/run.sh) 的 VK_DRIVER_FILES。
 
@@ -167,6 +169,8 @@ native-ui/tests/run.sh native-ui/tests/codex_chat.py "$(readlink -f "$(command -
 GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh native-ui/tests/claude_chat.py
 native-ui/tests/run.sh native-ui/tests/activities.py
 native-ui/tests/run.sh native-ui/tests/adapters.py
+native-ui/tests/run.sh native-ui/tests/harness.py
+native-ui/tests/run.sh tests/opencode_live.py  # 需要 opencode 2
 native-ui/tests/run.sh native-ui/tests/automatic.py
 native-ui/tests/run.sh native-ui/tests/plugins.py
 native-ui/tests/run.sh native-ui/tests/plugins.py --paths

@@ -2,6 +2,7 @@
 mod docks;
 pub(super) mod layout;
 mod surface;
+mod toolbar;
 use super::chat::Harness;
 use docks::{Docks, Side};
 use layout::{Axis, Group};
@@ -11,11 +12,8 @@ mod find;
 mod panel;
 mod picker;
 mod workspace;
-use super::{Access, Client, Grid, Handoff, Mode, Reader, grid, plugins, wire};
-use gpui::{
-    App, Context, Div, Entity, EventEmitter, FontWeight, KeyDownEvent, MouseButton, ScrollHandle,
-    Window, div, prelude::*, px, rgb,
-};
+use super::{Access, Client, Grid, Mode, Reader, grid, plugins, wire};
+use gpui::{App, Context, Entity, EventEmitter, KeyDownEvent, ScrollHandle, Window, prelude::*};
 use panel::Panel;
 
 #[derive(Clone, Copy)]
@@ -37,10 +35,10 @@ pub enum Action {
 
 impl EventEmitter<Action> for Client {}
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum Placement {
     Tab,
-    Chat(Harness),
+    Chat(String),
     Split(Axis),
     Yazi(Side),
 }
@@ -55,7 +53,7 @@ pub struct Settings {
 }
 
 pub struct Tabs {
-    pub(super) logo: std::sync::Arc<gpui::Image>,
+    logo: std::sync::Arc<gpui::Image>,
     launchers: Option<PathBuf>,
     path: String,
     instance: Option<String>,
@@ -67,6 +65,7 @@ pub struct Tabs {
     geometry: Geometry,
     drag: Option<Drag>,
     scroll: ScrollHandle,
+    app_menu: Option<toolbar::AppMenu>,
     panel: Option<Panel>,
     panel_focus: gpui::FocusHandle,
 }
@@ -96,12 +95,35 @@ impl Tabs {
             geometry: Geometry::default(),
             drag: None,
             scroll: ScrollHandle::new(),
+            app_menu: None,
             panel: None,
             panel_focus: cx.focus_handle(),
         };
-        cx.observe_window_bounds(window, |tabs: &mut Self, w, cx| {
+        let mut fullscreen = None;
+        cx.observe_window_bounds(window, move |tabs: &mut Self, w, cx| {
+            // Weston may leave the size unspecified when leaving full screen.
+            // GPUI 0.3 then keeps the full-screen extent at the old origin.
+            if cx.compositor_name() == "Wayland" {
+                if let gpui::WindowBounds::Fullscreen(bounds) = w.window_bounds() {
+                    fullscreen = Some((bounds.size, w.viewport_size()));
+                } else if let Some((restore, full)) = fullscreen.take()
+                    && !w.is_maximized()
+                    && w.viewport_size() == full
+                    && restore != full
+                {
+                    // Finish the compositor configure before setting new geometry.
+                    w.on_next_frame(move |w, _| w.resize(restore));
+                    return;
+                }
+            }
             if tabs.panel.is_none() {
                 tabs.reflow(w, cx);
+            }
+        })
+        .detach();
+        cx.observe_window_activation(window, |tabs, w, cx| {
+            if !w.is_window_active() {
+                tabs.dismiss_menu(w, cx);
             }
         })
         .detach();
@@ -218,7 +240,7 @@ impl Tabs {
             Action::Find => self.find(window, cx),
             Action::Reconnect => self.reconnect(window, cx),
             Action::Access => self.change_access(window, cx),
-            Action::Chat(h) => self.connect(None, Placement::Chat(h), window, cx),
+            Action::Chat(h) => self.connect(None, Placement::Chat(h.program().into()), window, cx),
             Action::Open => self.open(None, window, cx),
             Action::Sessions => self.browse(window, cx),
             Action::Plugins => self.pick_plugins(window, cx),
@@ -281,14 +303,17 @@ impl Tabs {
         let instance = self.instance.clone();
         let parent = self.groups.get(self.group).map(|g| g.selected);
         let launchers = self.launchers.clone();
+        let launch = placement.clone();
         let job = cx.background_spawn(async move {
             match resume {
                 Some((list, id, access)) => list.attach(&path, id, access).await,
                 None => {
                     let helper;
-                    let (argv, events): (&[&str], _) = match placement {
-                        Placement::Chat(h) => {
-                            helper = launchers.unwrap().join(format!("gladterm-{}", h.program()));
+                    let (argv, events): (&[&str], _) = match &launch {
+                        Placement::Chat(plugin) => {
+                            let builtin = Harness::lookup(plugin);
+                            let name = builtin.map_or("adapter", Harness::program);
+                            helper = launchers.unwrap().join(format!("gladterm-{name}"));
                             if !helper.is_file() {
                                 return Err(std::io::Error::other(format!(
                                     "Reinstall GladTerm to restore {}.",
@@ -298,7 +323,17 @@ impl Tabs {
                             let exe = helper.to_str().ok_or_else(|| {
                                 std::io::Error::other("Use a UTF-8 install directory.")
                             })?;
-                            (&[exe, "."], Some(h.program()))
+                            if let Some(h) = builtin {
+                                (&[exe, "."], Some(h.program()))
+                            } else {
+                                let file = std::path::Path::new(plugin)
+                                    .file_name()
+                                    .and_then(|n| n.to_str())
+                                    .ok_or_else(|| {
+                                        std::io::Error::other("Choose an installed Chat adapter.")
+                                    })?;
+                                (&[exe, ".", plugin.as_str()], Some(file))
+                            }
                         }
                         Placement::Yazi(_) => (&["yazi"], None),
                         _ => (&[], None),
@@ -573,91 +608,5 @@ impl Client {
             }
             _ => None,
         }
-    }
-
-    pub fn tab_strip(&self, tabs: &Tabs, cx: &mut Context<Self>) -> Div {
-        let mut row = div()
-            .id("tabs")
-            .flex_1()
-            .min_w_0()
-            .flex()
-            .items_center()
-            .overflow_x_scroll()
-            .track_scroll(&tabs.scroll)
-            .gap(px(4.));
-        let current = tabs.group;
-        let button =
-            |id: gpui::ElementId, action| {
-                div()
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .h(px(30.))
-                    .rounded_md()
-                    .cursor_pointer()
-                    .text_size(px(14.))
-                    .text_color(rgb(0xa6b8cf))
-                    .hover(|s| s.bg(rgb(0x293d54)).text_color(rgb(0xe4efff)))
-                    .on_mouse_down(MouseButton::Left, |_, win, _| win.prevent_default())
-                    .id(id)
-                    .on_click(cx.listener(move |client, _, w, cx| {
-                        client.request(Handoff::Tab(action), w, cx)
-                    }))
-            };
-        for (index, group) in tabs.groups.iter().enumerate() {
-            let id = group.selected;
-            row = row.child(
-                button(("session", index).into(), tabs.group_action(index))
-                    .px_3()
-                    .when(index == current, |s| {
-                        s.bg(rgb(0x293d54))
-                            .text_color(rgb(crate::SKY))
-                            .font_weight(FontWeight::SEMIBOLD)
-                    })
-                    .child(if matches!(group.tree, layout::Tile::Pane(_)) {
-                        format!("PTY  {id}")
-                    } else {
-                        format!("▥  PTY  {id}")
-                    }),
-            );
-        }
-        div()
-            .flex_1()
-            .min_w_0()
-            .flex()
-            .items_center()
-            .gap_1()
-            .child(row)
-            .when(
-                tabs.launchers.is_some() && self.area.is_some_and(|r| r.w >= 900.),
-                |bar| {
-                    bar.child(
-                        button("claude".into(), Action::Chat(Harness::Claude))
-                            .px_2()
-                            .child("+ Claude"),
-                    )
-                    .child(
-                        button("codex".into(), Action::Chat(Harness::Codex))
-                            .px_2()
-                            .child("+ Codex"),
-                    )
-                },
-            )
-            .child(
-                button("layout".into(), Action::Layout)
-                    .px_2()
-                    .child("Layout"),
-            )
-            .child(
-                button("new-tab".into(), Action::Open)
-                    .w(px(32.))
-                    .child("＋"),
-            )
-            .child(
-                button("detach".into(), Action::Detach)
-                    .w(px(32.))
-                    .child("×"),
-            )
     }
 }

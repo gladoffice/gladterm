@@ -16,16 +16,16 @@ def pixels():
 
 
 def origin():
-    # The toolbar bottom border spans the whole window. The compositor
-    # decides where the window goes on first map.
-    mask = (pixels() == (39, 53, 70)).all(axis=-1)
+    # The compositor picks the origin and returns a different size in full screen.
+    mask = (pixels() == (27, 40, 57)).all(axis=-1)
     y = mask.sum(axis=1).argmax()
     if mask[y].sum() > 900:
-        return int(np.where(mask[y])[0][0]), int(y) - 51
+        xs = np.where(mask[y])[0]
+        return int(xs[0]), int(y), int(xs[-1] - xs[0] + 1)
 
 
 def exercise(api):
-    left, top = wait("mapped GladTerm", origin)
+    left, top, width = wait("mapped GladTerm", origin)
 
     def choose(xpos):
         click(left + xpos, top + 25)
@@ -35,8 +35,19 @@ def exercise(api):
         image = pixels()[top + 10 : top + 40, left + xpos : left + xpos + 80]
         return ((image == (56, 189, 248)).all(axis=-1)).sum() > 1500
 
-    choose(571)
-    wait("Plugins panel", lambda: not origin())
+    def menu_visible():
+        body = pixels()[top + 72 : top + 208, left + 18 : left + 260]
+        return ((body == (27, 40, 57)).all(axis=-1)).sum() > 15_000
+
+    choose(27)
+    wait("application menu", menu_visible)
+    x("type", "ignored")
+    x("key", "Escape")
+    wait("closed without typing", lambda: not menu_visible())
+    choose(27)
+    wait("reopened menu", menu_visible)
+    click(left + 86, top + 174)
+    wait("Plugins panel", lambda: not active(623) and not menu_visible())
     x("key", "Escape")
     wait("return from Plugins", lambda: active(623))
     choose(780)
@@ -54,22 +65,53 @@ def exercise(api):
     dx = 130 if left < 330 else -130
     x(
         "mousemove",
-        left + 220,
+        left + 340,
         top + 25,
         "mousedown",
         1,
         "sleep",
         0.15,
         "mousemove",
-        left + 220 + dx,
+        left + 340 + dx,
         top + 60,
         "sleep",
         0.2,
         "mouseup",
         1,
     )
-    wait("window moved", lambda: origin() == (left + dx, top + 35))
-    print("Plugins, Reader, Bash and Wayland window drag OK")
+    left, top = left + dx, top + 35
+    wait("window moved", lambda: origin() == (left, top, width))
+    choose(width - 57)
+    wait("full screen", lambda: origin() == (0, 0, 1440))
+    click(1440 - 57, 25)
+    left, top, width = wait("restored", lambda: window_of_width(width))
+    x(
+        "mousemove",
+        left + width - 2,
+        top + 420,
+        "mousedown",
+        1,
+        "sleep",
+        0.15,
+        "mousemove_relative",
+        50,
+        0,
+        "sleep",
+        0.2,
+        "mouseup",
+        1,
+    )
+    left, top, width = wait("window resized", lambda: window_of_width(width + 50))
+    choose(width - 95)
+    wait("minimized", lambda: not origin())
+    assert api.call("list")["sessions"][0]["controlled"]
+    print("Menu, Plugins, Reader, Bash, move, full screen, resize and minimize OK")
+
+
+def window_of_width(width):
+    bounds = origin()
+    if bounds and bounds[2] == width:
+        return bounds
 
 
 if __name__ == "__main__":
@@ -102,6 +144,11 @@ if __name__ == "__main__":
                 with sp.Popen([*CLI, "attach", "1"], env=env) as app:
                     try:
                         exercise(api)
+                    except Exception:
+                        ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).save(
+                            "native-ui/target/failed-toolbar.png"
+                        )
+                        raise
                     finally:
                         app.terminate()
         finally:

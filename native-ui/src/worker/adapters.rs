@@ -1,0 +1,346 @@
+//! Protocol details stop here. All sources share one transcript, approval set,
+//! draft reconciliation and renderer. Preserve source-specific ordering.
+use super::*;
+
+fn field<'a>(v: &'a Value, key: &str) -> Result<&'a str, String> {
+    v[key]
+        .as_str()
+        .ok_or_else(|| format!("Missing {key} in event. Check the adapter."))
+}
+
+fn id<'a>(v: &'a Value, key: &str) -> Result<&'a str, String> {
+    let value = field(v, key)?;
+    if value.is_empty() {
+        return Err(format!("Empty {key}. Check the adapter."));
+    }
+    Ok(value)
+}
+
+impl Reader {
+    pub(super) fn native_record(&mut self, r: Value) -> Result<(), String> {
+        let name = r["event"].as_str().unwrap_or("");
+        if name == "observer/listening"
+            && self.source.is_none()
+            && self.expected.is_none_or(|s| s == Source::Codex)
+        {
+            self.source = Some(Source::Codex);
+            self.status = "Ready";
+            if self.chat {
+                self.apply(Event::Idle)?;
+            }
+            return Ok(());
+        }
+        let (source, session) = match name {
+            "submitted" | "message" | "tool" | "interrupt" | "hook" | "ready" => {
+                (Source::Claude, id(&r, "session_id")?)
+            }
+            "observer/changed" => {
+                return Err(
+                    "Conversation changed. Use Terminal or start another gladterm codex session."
+                        .into(),
+                );
+            }
+            "observer/error" => {
+                return Err("Observer disconnected. Continue in Terminal.".into());
+            }
+            "observer/ready"
+            | "item/started"
+            | "item/completed"
+            | "item/agentMessage/delta"
+            | "turn/started"
+            | "turn/completed"
+            | "thread/status/changed"
+            | "serverRequest/resolved"
+            | "error"
+            | "item/commandExecution/requestApproval"
+            | "item/fileChange/requestApproval"
+            | "item/permissions/requestApproval" => (Source::Codex, id(&r, "threadId")?),
+            _ if r["method"] == "session/update" => (Source::Acp, id(&r["params"], "sessionId")?),
+            _ => {
+                return Err(
+                    "Unknown record. Select a matching --plugin or check the event log.".into(),
+                );
+            }
+        };
+        self.bind(source, session)?;
+        match source {
+            Source::Claude => self.claude(name, &r)?,
+            Source::Codex => self.codex(name, &r)?,
+            Source::Adapter => unreachable!(),
+            Source::Acp => self.acp(&r["params"]["update"])?,
+        }
+        Ok(())
+    }
+    fn codex(&mut self, name: &str, r: &Value) -> Result<(), String> {
+        if name.starts_with("turn/")
+            || name.starts_with("item/") && !name.ends_with("/requestApproval")
+        {
+            let id = id(r, "turnId")?;
+            // The TUI starts the first turn before a new persistent thread
+            // can be observed. Its first item may be our first turn event.
+            if self.turn.is_none() || name == "turn/started" && self.turn.as_deref() != Some(id) {
+                if !self.chat {
+                    self.first_entry += self.entries.len();
+                    self.entries.clear();
+                }
+                self.apply(Event::Submitted { text: None })?;
+                self.turn = Some(id.into());
+            }
+            if self.turn.as_deref() != Some(id) {
+                return Err("Out-of-order Codex turn. Check the original terminal.".into());
+            }
+        }
+        // A new activity, including an approval, withdraws the review hint.
+        // Never derive it from a message or the displayed status label.
+        self.conversation.idle = match name {
+            "turn/completed" => r["status"] == "completed" && self.approvals.is_empty(),
+            "thread/status/changed" => self.conversation.idle && r["status"] == "idle",
+            _ => false,
+        };
+        match name {
+            "observer/ready" => {
+                self.status = if r["status"] == "active" {
+                    "Working"
+                } else {
+                    "Observer connected"
+                }
+            }
+            "turn/started" => self.status = "Working",
+            "item/agentMessage/delta" | "item/completed" if r["item"] == "agentMessage" => {
+                let done = name == "item/completed";
+                let id = id(r, "itemId")?.to_owned();
+                let text = field(r, "text")?.to_owned();
+                self.apply(if done {
+                    Event::Message { id, text }
+                } else {
+                    Event::MessageDelta { id, text }
+                })?;
+            }
+            "item/started" | "item/completed"
+                if matches!(
+                    r["item"].as_str(),
+                    Some("commandExecution" | "fileChange" | "mcpToolCall" | "webSearch")
+                ) =>
+            {
+                let phase = if name == "item/started" {
+                    "Started"
+                } else {
+                    "Finished"
+                };
+                self.apply(Event::Tool {
+                    id: id(r, "itemId")?.into(),
+                    name: field(r, "item")?.into(),
+                    phase: phase.into(),
+                })?;
+            }
+            "turn/completed" => {
+                self.status = match r["status"].as_str() {
+                    Some("completed") => "Completed",
+                    Some("interrupted") => "Interrupted",
+                    Some("failed") => "Failed",
+                    _ => "Check Terminal",
+                };
+            }
+            n if n.ends_with("/requestApproval") || n == "serverRequest/resolved" => {
+                let key = &r["requestId"];
+                if !key.is_string() && !key.is_number() {
+                    return Err("Missing request ID. Check permissions in Terminal.".into());
+                }
+                let id = key.to_string();
+                self.apply(if n == "serverRequest/resolved" {
+                    Event::Resolved { id }
+                } else {
+                    Event::Permission { id }
+                })?;
+            }
+            "error" => self.status = "Check Terminal",
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn claude(&mut self, name: &str, r: &Value) -> Result<(), String> {
+        match name {
+            "ready" => {
+                self.apply(Event::Idle)?;
+                self.status = "Session started";
+            }
+            "submitted" => self.apply(Event::Submitted { text: None })?,
+            "message" => {
+                let i = r["index"].as_u64().ok_or("Check the Claude batch index.")?;
+                let done = r["final"].as_bool().ok_or("Check the Claude final flag.")?;
+                let key = id(r, "message_id")?;
+                let delta = field(r, "delta")?;
+                if !self.chat {
+                    self.message(key, delta, Some(i), done)?;
+                } else {
+                    self.claude_batch(key, i, delta, done)?;
+                }
+                if !self.conversation.idle || self.conversation.prompts == 0 {
+                    self.status = if self.waiting.is_empty() && done {
+                        "Message received"
+                    } else {
+                        "Writing"
+                    };
+                }
+            }
+            "tool" => {
+                let phase = field(r, "phase")?;
+                self.apply(Event::Tool {
+                    id: String::new(),
+                    name: field(r, "name")?.into(),
+                    phase: phase.into(),
+                })?;
+                let id = "tool".to_owned();
+                if phase == "PermissionRequest" {
+                    self.apply(Event::Permission { id })?;
+                    self.status = "Check permissions in Terminal";
+                } else {
+                    self.apply(Event::Resolved { id })?;
+                }
+            }
+            "interrupt" => {
+                self.approvals.clear();
+                self.apply(Event::Idle)?;
+                self.status = "Interrupted";
+            }
+            "hook" => {
+                self.approvals.clear();
+                self.apply(
+                    if matches!(r["name"].as_str(), Some("Stop" | "StopFailure")) {
+                        Event::Idle
+                    } else {
+                        Event::Busy
+                    },
+                )?;
+                self.status = match field(r, "name")? {
+                    "Stop" => "Stopped",
+                    "StopFailure" => "Failed",
+                    _ => "Check Terminal",
+                }
+            }
+            _ => unreachable!(),
+        }
+        Ok(())
+    }
+
+    fn claude_batch(&mut self, key: &str, i: u64, delta: &str, done: bool) -> Result<(), String> {
+        if !self
+            .entries
+            .iter()
+            .any(|entry| matches!(entry,Entry::Message{id,..} if id==key))
+        {
+            self.entries.push(Entry::Message {
+                id: key.into(),
+                body: String::new(),
+                display: None,
+                next: Some(0),
+            });
+        }
+        let Some(Entry::Message {
+            body,
+            display,
+            next,
+            ..
+        }) = self
+            .entries
+            .iter_mut()
+            .find(|entry| matches!(entry,Entry::Message{id,..} if id==key))
+        else {
+            unreachable!()
+        };
+        if next.is_none_or(|n| i < n)
+            || self
+                .waiting
+                .insert((key.into(), i), (delta.into(), done))
+                .is_some()
+        {
+            return Err("Repeated Claude batch. Check Terminal.".into());
+        }
+        while let Some(n) = *next
+            && let Some((text, last)) = self.waiting.remove(&(key.into(), n))
+        {
+            *display = None;
+            body.push_str(&text);
+            *next = (!last).then_some(n + 1);
+        }
+        Ok(())
+    }
+
+    fn acp(&mut self, u: &Value) -> Result<(), String> {
+        self.status = "Session updates";
+        match field(u, "sessionUpdate")? {
+            "agent_message_chunk" if u["content"]["type"] == "text" => {
+                let text = field(&u["content"], "text")?;
+                // Some agents send diagnostics on this same stream with no
+                // message ID. Preserve bytes, without inferring their role.
+                let key = u["messageId"].as_str().unwrap_or_default();
+                if let Some(Entry::Message {
+                    body,
+                    id,
+                    display,
+                    next: Some(_),
+                    ..
+                }) = self.entries.last_mut()
+                    && id == key
+                {
+                    *display = None;
+                    body.push_str(text);
+                } else {
+                    self.entries.push(Entry::Message {
+                        id: key.into(),
+                        body: text.into(),
+                        display: None,
+                        next: Some(1),
+                    });
+                }
+            }
+            "tool_call" | "tool_call_update" => {
+                self.tool(
+                    id(u, "toolCallId")?,
+                    u["title"].as_str(),
+                    u["status"].as_str(),
+                );
+            }
+            "user_message_chunk" => {
+                if let Some(Entry::Message { next, display, .. }) = self.entries.last_mut() {
+                    *display = None;
+                    *next = None;
+                }
+            }
+            _ => {} // Thoughts, user input, raw tool arguments and results are private.
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn activity<'a>(
+    source: Option<Source>,
+    name: &'a str,
+    phase: &str,
+) -> (ActivityState, &'a str) {
+    use ActivityState::*;
+    let state = match (source, phase) {
+        (Some(Source::Codex), "Started") => Started,
+        (Some(Source::Codex), "Finished")
+        | (Some(Source::Claude), "PostToolUse")
+        | (Some(Source::Acp | Source::Adapter), "completed") => Finished,
+        (Some(Source::Claude), "PreToolUse") | (Some(Source::Acp | Source::Adapter), "pending") => {
+            Pending
+        }
+        (Some(Source::Claude), "PermissionRequest" | "PermissionDenied") => Attention,
+        (Some(Source::Claude), "PostToolUseFailure")
+        | (Some(Source::Acp | Source::Adapter), "failed") => Failed,
+        (Some(Source::Acp | Source::Adapter), "in_progress") => Running,
+        _ => Unknown,
+    };
+    let title = match (source, name) {
+        (Some(Source::Codex), "commandExecution") => "Shell command",
+        (Some(Source::Codex), "fileChange") => "File changes",
+        (Some(Source::Codex), "mcpToolCall") => "MCP tool",
+        (Some(Source::Codex), "webSearch") => "Web search",
+        (_, name) if crate::worker::caption(name, 120) => name,
+        _ => "Tool event",
+    };
+    (state, title)
+}

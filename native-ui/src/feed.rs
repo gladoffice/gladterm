@@ -2,9 +2,9 @@
 //! owns the watcher and the worker. Neither depends on PTY repaint cadence.
 use crate::{
     Client, Foreground, Frame, Mode, Projection, Worker,
-    worker::{AdapterInput, Prompt, Reply, Request, Screen, rich::Line},
+    worker::{Prompt, Reply, Request, Update},
 };
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 use gpui::{AppContext, Context, Window};
 use std::{
     fs::Metadata,
@@ -47,11 +47,8 @@ impl Revision {
 }
 
 type Document = (
-    Screen,
-    Vec<Line>,
-    Option<Box<AdapterInput>>,
+    Update,
     Option<Revision>,
-    Option<crate::worker::Conversation>,
     Option<crate::worker::PromptFilter>,
 );
 
@@ -59,32 +56,35 @@ impl Prompt {
     // The grid may trim trailing blanks. Check their physical width via
     // the cursor, and never match a fragment of a soft-wrapped input line.
     pub fn matches(&self, target: &Foreground, frame: &Frame) -> bool {
-        let Some((x, row)) = frame.cursor else {
-            return false;
-        };
-        if self.program != target.program
-            || x != self.prompt.len()
-            || x >= frame.cols
-            || frame.wraps.binary_search(&row).is_ok()
-            || (row > 0 && frame.wraps.binary_search(&(row - 1)).is_ok())
-        {
-            return false;
-        }
-        let Some(line) = frame.lines.get(row) else {
-            return false;
-        };
-        let mut rest = self.prompt.as_str();
-        for run in line.iter() {
-            if run.0 != x - rest.len() || run.5 != run.1.len() {
-                return false;
-            }
-            let Some(tail) = rest.strip_prefix(run.1.as_str()) else {
-                return false;
-            };
-            rest = tail;
-        }
-        rest.trim_end_matches(' ').is_empty()
+        self.program == target.program && exact_prompt(&self.prompt, frame)
     }
+}
+
+pub(super) fn exact_prompt(prompt: &str, frame: &Frame) -> bool {
+    let Some((x, row)) = frame.cursor else {
+        return false;
+    };
+    if x != prompt.len()
+        || x >= frame.cols
+        || frame.wraps.binary_search(&row).is_ok()
+        || (row > 0 && frame.wraps.binary_search(&(row - 1)).is_ok())
+    {
+        return false;
+    }
+    let Some(line) = frame.lines.get(row) else {
+        return false;
+    };
+    let mut rest = prompt;
+    for run in line.iter() {
+        if run.0 != x - rest.len() || run.5 != run.1.len() {
+            return false;
+        }
+        let Some(tail) = rest.strip_prefix(run.1.as_str()) else {
+            return false;
+        };
+        rest = tail;
+    }
+    rest.trim_end_matches(' ').is_empty()
 }
 
 impl Client {
@@ -166,7 +166,11 @@ impl Client {
             let mut initial = true;
             while let Ok(update) = receiver.recv().await {
                 let result = this.update_in(cx, |this, window, cx| match update {
-                    Ok((mut doc, lines, bindings, revision, conversation, hooks)) => {
+                    Ok((update, revision, hooks)) => {
+                        let Update { reply, lines, input: bindings, conversation, profile, .. } = update;
+                        let Reply::Screen(mut doc) = reply else {
+                            return this.pause("Return a screen for an events request.", window, cx);
+                        };
                         let Mode::Reader(Projection::Events {
                             review,
                             filter,
@@ -181,6 +185,10 @@ impl Client {
                         if initial {
                             *filter = hooks;
                         }
+                        if let Some(profile) = profile && let Some(chat) = &mut this.chat {
+                            chat.harness = profile;
+                            *composer = Some(chat.open());
+                        }
                         if initial && adapter {
                             *composer = doc.composer.take();
                             if installed {
@@ -192,7 +200,7 @@ impl Client {
                             section.actions.clear();
                         }
                         if let Some(state) = conversation && this.in_chat() {
-                            if !initial && state.permission {
+                            if state.permission {
                                 this.pause(
                                     "Permission requested. Click the terminal to review. Draft kept in this tab.",
                                     window, cx,
@@ -207,7 +215,7 @@ impl Client {
                         }
                         if initial {
                             // Never move the editor under the user's caret on a live update.
-                            if adapter && this.event_draft() == Some(true) {
+                            if (adapter || this.in_chat()) && this.event_draft() == Some(true) {
                                 this.configure_draft(true, window, cx);
                             }
                             this.event_hint(cx);
@@ -269,21 +277,8 @@ impl Source {
                     .enqueue(Request::Events { initial, records })
                     .map_err(anyhow::Error::msg)?;
                 let update = replies.recv().await?.map_err(anyhow::Error::msg)?;
-                let Reply::Screen(doc) = update.reply else {
-                    anyhow::bail!("Return a screen for an events request.");
-                };
-                if sender
-                    .send(Ok((
-                        doc,
-                        update.lines,
-                        update.input,
-                        revision,
-                        update.conversation,
-                        (initial && update.hooked).then(|| worker.prompt_filter()),
-                    )))
-                    .await
-                    .is_err()
-                {
+                let filter = (initial && update.hooked).then(|| worker.prompt_filter());
+                if sender.send(Ok((update, revision, filter))).await.is_err() {
                     return Ok(());
                 }
                 initial = false;
@@ -296,7 +291,7 @@ impl Source {
 #[cfg(target_os = "linux")]
 mod log {
     use super::*;
-    use anyhow::{Context as _, ensure};
+    use anyhow::ensure;
     use async_io::Async;
     use futures_lite::io::AsyncReadExt;
     use inotify::{Inotify, WatchMask};
@@ -405,6 +400,37 @@ mod log {
             Ok(())
         }
     }
+}
+
+/// Exercise the same parser, event reducer, filters and layout as F5. No PTY,
+/// launcher, GPUI application or delivery target is created during a replay.
+#[cfg(target_os = "linux")]
+pub(crate) fn replay(adapter: &str, path: &Path) -> Result<()> {
+    let (records, revision) = log::Tail::open(path)?.read()?;
+    anyhow::ensure!(
+        revision.is_some(),
+        "End the last JSONL record with a newline."
+    );
+    let (worker, rx) = Worker::start(adapter, vec![])?;
+    worker
+        .enqueue(Request::Events {
+            initial: true,
+            records,
+        })
+        .map_err(anyhow::Error::msg)?;
+    let update = rx.recv_blocking()?.map_err(anyhow::Error::msg)?;
+    let state = update.conversation.context("Select a Chat adapter")?;
+    let Reply::Screen(doc) = update.reply else {
+        anyhow::bail!("Expected a Chat document.");
+    };
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&serde_json::json!({
+            "status": state.status, "prompts": state.prompts, "permission": state.permission,
+            "idle": state.idle, "blocks": doc.blocks, "sections": doc.sections
+        }))?
+    );
+    Ok(())
 }
 
 #[cfg(all(test, target_os = "linux"))]

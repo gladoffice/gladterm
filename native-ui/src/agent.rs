@@ -1,18 +1,32 @@
 //! Read-only projections of selected, user-provided event streams.
 //! Never classify text as a command, permission request or lifecycle event.
 use super::{MAX_BLOCKS, Screen, lens::paragraph};
+use gladterm_plugin::harness::{Event, Record};
 use gladterm_plugin::{ActivityState, Section, SectionKind};
 use serde_json::Value;
+#[path = "worker/adapters.rs"]
+mod adapters;
 
 #[derive(Clone, Copy, PartialEq)]
-enum Source {
+pub(super) enum Source {
     Claude,
     Codex,
     Acp,
+    Adapter,
+}
+
+impl From<super::profile::Harness> for Source {
+    fn from(h: super::profile::Harness) -> Self {
+        use super::profile::Harness;
+        match h {
+            Harness::Claude => Self::Claude,
+            Harness::Codex => Self::Codex,
+        }
+    }
 }
 
 enum Entry {
-    User(usize),
+    User(usize, Option<String>),
     Message {
         id: String,
         body: String,
@@ -26,8 +40,8 @@ enum Entry {
     },
 }
 
-/// Only the built-in adapter produces this state. Rendered text never grants
-/// permission to send. User prompts are not persisted by the event logger.
+/// Derived from semantic events. A separate live foreground and prompt check
+/// is required for every write, including after reload.
 #[derive(Clone, Copy, Default, Debug)]
 pub struct Conversation {
     pub status: &'static str,
@@ -45,6 +59,7 @@ pub(super) struct Reader {
     // Hook processes append in completion order, not necessarily display order.
     waiting: std::collections::BTreeMap<(String, u64), (String, bool)>,
     source: Option<Source>,
+    expected: Option<Source>,
     session: Option<String>,
     turn: Option<String>,
     entries: Vec<Entry>,
@@ -52,91 +67,119 @@ pub(super) struct Reader {
     // between two redraws, even if the same tool runs again.
     first_entry: usize,
     status: &'static str,
-    approvals: std::collections::HashSet<Value>,
-    codex_completed: bool,
-}
-
-fn field<'a>(v: &'a Value, key: &str) -> Result<&'a str, String> {
-    v[key]
-        .as_str()
-        .ok_or_else(|| format!("Missing {key} in event. Check the adapter."))
-}
-
-fn id<'a>(v: &'a Value, key: &str) -> Result<&'a str, String> {
-    let value = field(v, key)?;
-    if value.is_empty() {
-        return Err(format!("Empty {key}. Check the adapter."));
-    }
-    Ok(value)
+    approvals: std::collections::HashSet<String>,
+    mapped_bytes: usize,
 }
 
 impl Reader {
     pub fn update(&mut self, records: Vec<Value>) -> Result<Screen, String> {
         for r in records {
-            let name = r["event"].as_str().unwrap_or("");
-            if name == "observer/listening" && self.source.is_none() {
-                self.source = Some(Source::Codex);
-                self.status = "Ready";
-                self.codex_completed = self.chat;
-                continue;
-            }
-            let (source, session) = match name {
-                "submitted" | "message" | "tool" | "interrupt" | "hook" | "ready" => {
-                    (Source::Claude, id(&r, "session_id")?)
-                }
-                "observer/changed" => {
-                    return Err("Conversation changed. Use Terminal or start another gladterm codex session.".into());
-                }
-                "observer/error" => {
-                    return Err("Observer disconnected. Continue in Terminal.".into());
-                }
-                "observer/ready"
-                | "item/started"
-                | "item/completed"
-                | "item/agentMessage/delta"
-                | "turn/started"
-                | "turn/completed"
-                | "thread/status/changed"
-                | "serverRequest/resolved"
-                | "error"
-                | "item/commandExecution/requestApproval"
-                | "item/fileChange/requestApproval"
-                | "item/permissions/requestApproval" => (Source::Codex, id(&r, "threadId")?),
-                _ if r["method"] == "session/update" => {
-                    (Source::Acp, id(&r["params"], "sessionId")?)
-                }
-                _ => {
-                    return Err(
-                        "Unknown record. Select a matching --plugin or check the event log.".into(),
-                    );
-                }
-            };
-            if self.source.is_some_and(|s| s != source)
-                || self.session.as_deref().is_some_and(|s| s != session)
-            {
-                return Err(
-                    "Mixed sessions. Attach a separate event file for each session.".into(),
-                );
-            }
-            self.source = Some(source);
-            if self.session.is_none() {
-                self.session = Some(session.into());
-            }
-            match source {
-                Source::Claude => self.claude(name, &r)?,
-                Source::Codex => self.codex(name, &r)?,
-                Source::Acp => self.acp(&r["params"]["update"])?,
-            }
-            if self.chat && self.entries.len() > MAX_BLOCKS - 2 {
-                self.entries.remove(0);
-                self.first_entry += 1;
-            }
-            if self.entries.len() > MAX_BLOCKS - 2 {
+            self.native_record(r)?;
+            self.trim()?;
+        }
+        self.render()
+    }
+
+    pub(super) fn expect(&mut self, source: Source) {
+        self.expected = Some(source);
+    }
+
+    fn bind(&mut self, source: Source, session: &str) -> Result<(), String> {
+        if session.is_empty()
+            || self.expected.is_some_and(|s| s != source)
+            || self.source.is_some_and(|s| s != source)
+            || self.session.as_deref().is_some_and(|s| s != session)
+        {
+            return Err(
+                "Mixed or missing session. Attach a separate event file for each session.".into(),
+            );
+        }
+        self.source = Some(source);
+        if self.session.is_none() {
+            self.session = Some(session.into());
+        }
+        Ok(())
+    }
+
+    pub(super) fn mapped(&mut self, record: Record, bytes: usize) -> Result<(), String> {
+        // A tiny source record can expand to a large Lua result. As with the
+        // source log, bound a replay and release all state on Reader close.
+        self.mapped_bytes += bytes;
+        if self.mapped_bytes > 4 * super::LIMIT {
+            return Err("Chat data exceeds 4 MiB. Shorten the log or continue in Terminal.".into());
+        }
+        self.bind(Source::Adapter, &record.session)?;
+        self.apply(record.event)?;
+        self.trim()
+    }
+
+    fn trim(&mut self) -> Result<(), String> {
+        while self.entries.len() > MAX_BLOCKS - 2 {
+            if !self.chat {
                 return Err(
                     "Too many events. Continue in Terminal or attach a shorter log.".into(),
                 );
             }
+            self.entries.remove(0);
+            self.first_entry += 1;
         }
+        Ok(())
+    }
+
+    fn apply(&mut self, event: Event) -> Result<(), String> {
+        use Event::*;
+        self.conversation.idle = false;
+        match event {
+            Idle => {
+                self.conversation.idle = self.approvals.is_empty();
+                self.status = "Ready";
+            }
+            Busy => self.status = "Working",
+            Interrupted => self.status = "Interrupted",
+            Failed => self.status = "Failed",
+            Submitted { text } => {
+                if self.chat {
+                    self.entries
+                        .push(Entry::User(self.conversation.prompts, text));
+                }
+                self.conversation.prompts += 1;
+                self.status = "Thinking";
+            }
+            MessageDelta { id, text } => {
+                self.message(&id, &text, None, false)?;
+                self.status = "Writing";
+            }
+            Message { id, text } => {
+                self.message(&id, &text, None, true)?;
+                self.status = "Message received";
+            }
+            MessageEnd { id } => {
+                let Some(Entry::Message { next, display, .. }) = self
+                    .entries
+                    .iter_mut()
+                    .find(|e| matches!(e, Entry::Message{id:k,next:Some(_),..} if k == &id))
+                else {
+                    return Err("Missing message delta. Check Terminal.".into());
+                };
+                *next = None;
+                *display = None;
+                self.status = "Message received";
+            }
+            Tool { id, name, phase } => {
+                self.tool(&id, Some(&name), Some(&phase));
+                self.status = "Tool event";
+            }
+            Permission { id } => {
+                self.approvals.insert(id);
+            }
+            Resolved { id } => {
+                self.approvals.remove(&id);
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn render(&mut self) -> Result<Screen, String> {
         if let Some(hooks) = &self.hooks {
             // One projection per changed message and batch, including replay.
             // Raw deltas still assemble against the untouched original body.
@@ -159,10 +202,7 @@ impl Reader {
             }
         }
         self.conversation.status = self.status;
-        if self.source == Some(Source::Codex) {
-            self.conversation.permission = !self.approvals.is_empty();
-            self.conversation.idle = self.codex_completed;
-        }
+        self.conversation.permission = !self.approvals.is_empty();
         self.screen()
     }
 
@@ -212,246 +252,13 @@ impl Reader {
         Ok(())
     }
 
-    fn codex(&mut self, name: &str, r: &Value) -> Result<(), String> {
-        // A new activity, including an approval, withdraws the review hint.
-        // Never derive it from a message or the displayed status label.
-        self.codex_completed = match name {
-            "turn/completed" => r["status"] == "completed" && self.approvals.is_empty(),
-            "thread/status/changed" => self.codex_completed && r["status"] == "idle",
-            _ => false,
-        };
-        if name.starts_with("turn/")
-            || name.starts_with("item/") && !name.ends_with("/requestApproval")
-        {
-            let id = id(r, "turnId")?;
-            // The TUI starts the first turn before a new persistent thread
-            // can be observed. Its first item may be our first turn event.
-            if self.turn.is_none() || name == "turn/started" && self.turn.as_deref() != Some(id) {
-                if !self.chat {
-                    self.first_entry += self.entries.len();
-                    self.entries.clear();
-                }
-                if self.chat {
-                    self.entries.push(Entry::User(self.conversation.prompts));
-                    self.conversation.prompts += 1;
-                }
-                self.turn = Some(id.into());
-            }
-            if self.turn.as_deref() != Some(id) {
-                return Err("Out-of-order Codex turn. Check the original terminal.".into());
-            }
-        }
-        match name {
-            "observer/ready" => {
-                self.status = if r["status"] == "active" {
-                    "Working"
-                } else {
-                    "Observer connected"
-                }
-            }
-            "turn/started" => self.status = "Working",
-            "item/agentMessage/delta" | "item/completed" if r["item"] == "agentMessage" => {
-                let done = name == "item/completed";
-                self.message(id(r, "itemId")?, field(r, "text")?, None, done)?;
-                self.status = if done { "Message received" } else { "Writing" };
-            }
-            "item/started" | "item/completed"
-                if matches!(
-                    r["item"].as_str(),
-                    Some("commandExecution" | "fileChange" | "mcpToolCall" | "webSearch")
-                ) =>
-            {
-                let phase = if name == "item/started" {
-                    "Started"
-                } else {
-                    "Finished"
-                };
-                self.tool(id(r, "itemId")?, r["item"].as_str(), Some(phase));
-            }
-            "turn/completed" => {
-                self.status = match r["status"].as_str() {
-                    Some("completed") => "Completed",
-                    Some("interrupted") => "Interrupted",
-                    Some("failed") => "Failed",
-                    _ => "Check Terminal",
-                };
-            }
-            n if n.ends_with("/requestApproval") || n == "serverRequest/resolved" => {
-                let key = &r["requestId"];
-                if !key.is_string() && !key.is_number() {
-                    return Err("Missing request ID. Check permissions in Terminal.".into());
-                }
-                if n == "serverRequest/resolved" {
-                    self.approvals.remove(key);
-                } else {
-                    self.approvals.insert(key.clone());
-                }
-            }
-            "error" => self.status = "Check Terminal",
-            _ => {}
-        }
-        Ok(())
-    }
-
-    fn claude(&mut self, name: &str, r: &Value) -> Result<(), String> {
-        match name {
-            "ready" => {
-                self.status = "Session started";
-                self.conversation.idle = true;
-            }
-            "submitted" => {
-                self.status = "Thinking";
-                self.conversation.idle = false;
-                if self.chat {
-                    self.entries.push(Entry::User(self.conversation.prompts));
-                }
-                self.conversation.prompts += 1;
-            }
-            "message" => {
-                let i = r["index"].as_u64().ok_or("Check the Claude batch index.")?;
-                let done = r["final"].as_bool().ok_or("Check the Claude final flag.")?;
-                let key = id(r, "message_id")?;
-                let delta = field(r, "delta")?;
-                if !self.chat {
-                    self.message(key, delta, Some(i), done)?;
-                } else {
-                    self.claude_batch(key, i, delta, done)?;
-                }
-                if !self.conversation.idle || self.conversation.prompts == 0 {
-                    self.status = if self.waiting.is_empty() && done {
-                        "Message received"
-                    } else {
-                        "Writing"
-                    };
-                }
-            }
-            "tool" => {
-                let phase = field(r, "phase")?;
-                self.conversation.idle = false;
-                self.conversation.permission = phase == "PermissionRequest";
-                self.status = if phase == "PermissionRequest" {
-                    "Check permissions in Terminal"
-                } else {
-                    "Tool event"
-                };
-                self.entries.push(Entry::Tool {
-                    id: String::new(),
-                    name: field(r, "name")?.into(),
-                    phase: phase.into(),
-                });
-            }
-            "interrupt" => {
-                self.conversation.permission = false;
-                self.conversation.idle = true;
-                self.status = "Interrupted";
-            }
-            "hook" => {
-                self.conversation.permission = false;
-                self.conversation.idle = matches!(r["name"].as_str(), Some("Stop" | "StopFailure"));
-                self.status = match field(r, "name")? {
-                    "Stop" => "Stopped",
-                    "StopFailure" => "Failed",
-                    _ => "Check Terminal",
-                }
-            }
-            _ => unreachable!(),
-        }
-        Ok(())
-    }
-
-    fn claude_batch(&mut self, key: &str, i: u64, delta: &str, done: bool) -> Result<(), String> {
-        if !self
-            .entries
-            .iter()
-            .any(|entry| matches!(entry,Entry::Message{id,..} if id==key))
-        {
-            self.entries.push(Entry::Message {
-                id: key.into(),
-                body: String::new(),
-                display: None,
-                next: Some(0),
-            });
-        }
-        let Some(Entry::Message {
-            body,
-            display,
-            next,
-            ..
-        }) = self
-            .entries
-            .iter_mut()
-            .find(|entry| matches!(entry,Entry::Message{id,..} if id==key))
-        else {
-            unreachable!()
-        };
-        if next.is_none_or(|n| i < n)
-            || self
-                .waiting
-                .insert((key.into(), i), (delta.into(), done))
-                .is_some()
-        {
-            return Err("Repeated Claude batch. Check Terminal.".into());
-        }
-        while let Some(n) = *next
-            && let Some((text, last)) = self.waiting.remove(&(key.into(), n))
-        {
-            *display = None;
-            body.push_str(&text);
-            *next = (!last).then_some(n + 1);
-        }
-        Ok(())
-    }
-
-    fn acp(&mut self, u: &Value) -> Result<(), String> {
-        self.status = "Session updates";
-        match field(u, "sessionUpdate")? {
-            "agent_message_chunk" if u["content"]["type"] == "text" => {
-                let text = field(&u["content"], "text")?;
-                // Some agents send diagnostics on this same stream with no
-                // message ID. Preserve bytes, without inferring their role.
-                let key = u["messageId"].as_str().unwrap_or_default();
-                if let Some(Entry::Message {
-                    body,
-                    id,
-                    next: Some(_),
-                    ..
-                }) = self.entries.last_mut()
-                    && id == key
-                {
-                    body.push_str(text);
-                } else {
-                    self.entries.push(Entry::Message {
-                        id: key.into(),
-                        body: text.into(),
-                        display: None,
-                        next: Some(1),
-                    });
-                }
-            }
-            "tool_call" | "tool_call_update" => {
-                self.tool(
-                    id(u, "toolCallId")?,
-                    u["title"].as_str(),
-                    u["status"].as_str(),
-                );
-            }
-            "user_message_chunk" => {
-                if let Some(Entry::Message { next, .. }) = self.entries.last_mut() {
-                    *next = None;
-                }
-            }
-            _ => {} // Thoughts, user input, raw tool arguments and results are private.
-        }
-        Ok(())
-    }
-
-    // Only the two sources with stable call IDs can update in place. A log
+    // Only sources with stable call IDs can update in place. A log
     // opened mid-turn may start with a completion or a partial ACP update.
     fn tool(&mut self, key: &str, title: Option<&str>, status: Option<&str>) {
         if let Some(Entry::Tool { name, phase, .. }) = self
             .entries
             .iter_mut()
-            .find(|e| matches!(e,Entry::Tool{id,..} if id==key))
+            .find(|e| matches!(e,Entry::Tool{id,..} if !key.is_empty() && id==key))
         {
             if let Some(t) = title {
                 t.clone_into(name);
@@ -474,6 +281,7 @@ impl Reader {
             Some(Source::Claude) => "Claude Code",
             Some(Source::Codex) => "Codex",
             Some(Source::Acp) => "ACP",
+            Some(Source::Adapter) => "Chat",
         };
         let status = if !self.approvals.is_empty() {
             "Check permissions in Terminal"
@@ -488,11 +296,10 @@ impl Reader {
             _ => "code",
         };
         let mut screen = Screen {
-            readonly: !(self.codex_completed
-                || self.chat
-                    && self.conversation.idle
-                    && !self.conversation.permission
-                    && self.waiting.is_empty()),
+            readonly: !((self.chat || self.source == Some(Source::Codex))
+                && self.conversation.idle
+                && !self.conversation.permission
+                && self.waiting.is_empty()),
             blocks: vec![
                 paragraph(title.into(), "title"),
                 paragraph(status.into(), style),
@@ -515,7 +322,7 @@ impl Reader {
                         (view.lines().count(), view.len())
                     }
                     Entry::Tool { name, phase, .. } => (1, name.len() + phase.len() + 8),
-                    Entry::User(_) => (1, 32),
+                    Entry::User(_, text) => (1, text.as_ref().map_or(32, String::len)),
                 };
                 if rows + n > MAX_BLOCKS || bytes + len > 65000 {
                     start_entry = if i + 1 == self.entries.len() {
@@ -532,7 +339,7 @@ impl Reader {
         for (i, entry) in self.entries.iter().enumerate().skip(start_entry) {
             let i = self.first_entry + i;
             match entry {
-                Entry::User(n) => {
+                Entry::User(n, text) => {
                     screen.sections.push(Section {
                         id: format!("user-{n}"),
                         title: "You".into(),
@@ -542,9 +349,12 @@ impl Reader {
                         facts: vec![],
                         actions: vec![],
                     });
-                    screen
-                        .blocks
-                        .push(paragraph("Sent from terminal".into(), "body"));
+                    screen.blocks.push(paragraph(
+                        text.as_deref()
+                            .unwrap_or("Sent from terminal")
+                            .replace(['\n', '\r'], " "),
+                        "body",
+                    ));
                 }
                 Entry::Message { body, display, .. } if !body.is_empty() => {
                     let body = display.as_ref().unwrap_or(body);
@@ -586,31 +396,7 @@ impl Reader {
                     });
                 }
                 Entry::Tool { name, phase, .. } => {
-                    use ActivityState::*;
-                    let state = match (self.source, phase.as_str()) {
-                        (Some(Source::Codex), "Started") => Started,
-                        (Some(Source::Codex), "Finished")
-                        | (Some(Source::Claude), "PostToolUse")
-                        | (Some(Source::Acp), "completed") => Finished,
-                        (Some(Source::Claude), "PreToolUse") | (Some(Source::Acp), "pending") => {
-                            Pending
-                        }
-                        (Some(Source::Claude), "PermissionRequest" | "PermissionDenied") => {
-                            Attention
-                        }
-                        (Some(Source::Claude), "PostToolUseFailure")
-                        | (Some(Source::Acp), "failed") => Failed,
-                        (Some(Source::Acp), "in_progress") => Running,
-                        _ => Unknown,
-                    };
-                    let title = match (self.source, name.as_str()) {
-                        (Some(Source::Codex), "commandExecution") => "Shell command",
-                        (Some(Source::Codex), "fileChange") => "File changes",
-                        (Some(Source::Codex), "mcpToolCall") => "MCP tool",
-                        (Some(Source::Codex), "webSearch") => "Web search",
-                        (_, name) if super::caption(name, 120) => name,
-                        _ => "Tool event",
-                    };
+                    let (state, title) = adapters::activity(self.source, name, phase);
                     screen.sections.push(Section {
                         id: format!("tool-{i}"),
                         title: title.into(),
@@ -644,6 +430,23 @@ mod tests {
             state,
             progress: None,
         }
+    }
+
+    #[test]
+    fn late_codex_attachment_accepts_a_completed_first_turn() {
+        let mut reader = Reader {
+            chat: true,
+            ..Default::default()
+        };
+        reader.expect(Source::Codex);
+        let doc = reader
+            .update(vec![
+                json!({"event":"observer/ready","threadId":"t","status":"active"}),
+                json!({"event":"turn/completed","threadId":"t","turnId":"x","status":"completed"}),
+            ])
+            .unwrap();
+        assert!(!doc.readonly);
+        assert_eq!(reader.conversation.prompts, 1);
     }
 
     #[test]

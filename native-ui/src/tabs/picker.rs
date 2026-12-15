@@ -20,13 +20,16 @@ impl Picker {
         choice: Selection,
         event_label: Option<String>,
         files: anyhow::Result<Vec<(Kind, String)>>,
+        local: bool,
     ) -> Self {
         let (mut files, error) = match files {
             Ok(files) => (files, None),
             Err(e) => (vec![], Some(format!("{e:#}"))),
         };
         // A launch adapter needs the log of its own PTY, never the active grid.
-        files.retain(|(kind, _)| *kind != Kind::Adapter);
+        files.retain(|(kind, name)| {
+            *kind != Kind::Adapter || (local && name.ends_with(".chat.lua"))
+        });
         files.insert(0, (Kind::Builtin, "builtin".into()));
         files.insert(1, (Kind::Auto, "auto".into()));
         if event_label.is_some() {
@@ -63,6 +66,12 @@ impl Picker {
             scroll,
             error,
         }
+    }
+
+    fn launch(&self) -> bool {
+        self.files
+            .iter()
+            .any(|(kind, file)| *kind == Kind::Adapter && file == &self.choice.plugin)
     }
 
     fn toggle(&mut self, index: usize) {
@@ -104,6 +113,8 @@ impl Picker {
                 }
             } else if file == &self.choice.plugin {
                 "Selected".into()
+            } else if *kind == Kind::Adapter {
+                "New Chat tab".into()
             } else {
                 String::new()
             };
@@ -154,6 +165,8 @@ impl Picker {
         };
         let note = if let Some(error) = &self.error {
             error.as_str()
+        } else if self.launch() {
+            "Opens a new tab. Only run adapters you trust with your user permissions."
         } else if self.choice.plugin == "events" {
             "Read-only local file. Use F6 for input and permissions."
         } else if self.choice.plugin == "auto" {
@@ -227,11 +240,15 @@ impl Picker {
                 )
                 .child(button("Cancel").on_click(cx.listener(|tabs, _, w, cx| tabs.show(w, cx))))
                 .child(
-                    button("Apply")
-                        .bg(rgb(crate::SKY))
-                        .text_color(rgb(0x082439))
-                        .hover(|s| s.bg(rgb(0x7dd3fc)))
-                        .on_click(cx.listener(|tabs, _, w, cx| tabs.apply_plugins(true, w, cx))),
+                    button(if self.launch() {
+                        "Open Chat tab"
+                    } else {
+                        "Apply"
+                    })
+                    .bg(rgb(crate::SKY))
+                    .text_color(rgb(0x082439))
+                    .hover(|s| s.bg(rgb(0x7dd3fc)))
+                    .on_click(cx.listener(|tabs, _, w, cx| tabs.apply_plugins(true, w, cx))),
                 ),
         )
     }
@@ -246,9 +263,10 @@ impl Tabs {
             .feed
             .as_ref()
             .map(|feed| format!("{}  ·  {}", feed.plugin, feed.path.display()));
+        let local = self.launchers.is_some();
         let files = cx.background_spawn(async { plugins::installed() });
         cx.spawn_in(window, async move |this, cx| {
-            let picker = Picker::new(choice, event_label, files.await);
+            let picker = Picker::new(choice, event_label, files.await, local);
             let _ = this.update_in(cx, |this, w, cx| {
                 this.finish_pending(Some(Panel::Plugins(picker)), w, cx)
             });
@@ -260,6 +278,14 @@ impl Tabs {
         let Some(Panel::Plugins(picker)) = self.panel.take() else {
             return;
         };
+        if enabled && picker.launch() {
+            return self.connect(
+                None,
+                super::Placement::Chat(picker.choice.plugin),
+                window,
+                cx,
+            );
+        }
         self.pages[self.current].1.update(cx, |page, cx| {
             if matches!(page.mode, Mode::Disconnected) {
                 return;

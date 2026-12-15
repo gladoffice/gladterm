@@ -3,7 +3,7 @@
 use super::{Client, Gutter, Rc, Reader};
 use crate::{
     Handoff,
-    chat::{Blocker, Harness, status_lines},
+    chat::{Blocker, Profile},
 };
 use gladterm_plugin::SectionKind;
 use gpui::{
@@ -27,19 +27,13 @@ fn action(label: &'static str) -> gpui::Stateful<Div> {
         .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
         .child(label)
 }
-fn accent(h: Harness) -> u32 {
-    match h {
-        Harness::Claude => 0xf2a17d,
-        Harness::Codex => crate::SKY,
-    }
-}
-fn mark(h: Harness) -> Div {
+fn mark(h: &Profile) -> Div {
     div()
         .flex_none()
-        .text_color(rgb(accent(h)))
+        .text_color(rgb(h.icon().1))
         .text_size(px(24.))
         .line_height(px(28.))
-        .child(if h == Harness::Claude { "✳" } else { "◇" })
+        .child(h.icon().0)
 }
 impl Reader {
     pub(crate) fn editing(&self, window: &Window, cx: &App) -> bool {
@@ -54,7 +48,7 @@ impl Reader {
     pub(super) fn message_header(
         &self,
         index: usize,
-        h: Harness,
+        h: &Profile,
         cx: &Context<Client>,
     ) -> gpui::AnyElement {
         let section = &self.layout.sections[index];
@@ -65,7 +59,7 @@ impl Reader {
         let title = if tool || user {
             section.title.clone()
         } else {
-            h.title().to_string()
+            h.title.clone()
         };
         let mut bar = div()
             .id(("message", index))
@@ -263,7 +257,7 @@ impl Reader {
 impl Client {
     pub(crate) fn render_chat(&mut self, cx: &mut Context<Self>) -> Div {
         let chat = self.chat.as_ref().unwrap();
-        let h = chat.harness;
+        let h = &chat.harness;
         let s = chat.state;
         let pane = self.area.unwrap();
 
@@ -284,11 +278,13 @@ impl Client {
             "Checking message…"
         } else if chat.sending {
             "Sending…"
+        } else if h.draft_only() && (s.status.is_empty() || s.idle) {
+            "Draft only · F6 for Terminal"
         } else if s.status.is_empty() || chat.starting.is_some() {
             "Connecting…"
         } else if conflict {
             "Draft in Terminal"
-        } else if s.idle && blocker.is_some() {
+        } else if s.idle && blocker.is_some() && !h.draft_only() {
             "Input paused"
         } else if s.status == "Session started" || s.status == "Stopped" {
             "Ready"
@@ -305,7 +301,11 @@ impl Client {
             .border_b_1()
             .border_color(rgb(0x263244))
             .child(mark(h))
-            .child(div().font_weight(FontWeight::SEMIBOLD).child(h.title()))
+            .child(
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(h.title.clone()),
+            )
             .child(div().ml_2().flex_none().rounded_full().size(px(7.)).bg(rgb(
                 if self.frame.exit.is_some() {
                     0x8997a9
@@ -346,10 +346,10 @@ impl Client {
                 .gap_3()
                 .child(
                     div()
-                        .text_color(rgb(accent(h)))
+                        .text_color(rgb(h.icon().1))
                         .text_size(px(46.))
                         .line_height(px(54.))
-                        .child(if h == Harness::Claude { "✳" } else { "◇" }),
+                        .child(h.icon().0),
                 )
                 .child(
                     div()
@@ -357,10 +357,12 @@ impl Client {
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_size(px(24.))
                         .line_height(px(32.))
-                        .child(format!("Chat with {}", h.title())),
+                        .child(format!("Chat with {}", h.title)),
                 )
                 .child(div().text_color(rgb(0x90a4bf)).text_size(px(14.)).child(
-                    if blocker.is_some() {
+                    if h.draft_only() {
+                        "F6 opens Terminal for sign-in, permissions and sending. Replies appear here."
+                    } else if blocker.is_some() {
                         "F6 opens the original terminal and keeps your draft."
                     } else {
                         "Write a message below to get started."
@@ -369,8 +371,8 @@ impl Client {
         } else {
             messages.child(self.reader.scroller(cx))
         });
-        root = root.child(self.chat_composer(pad, blocker, cx));
-        let info: Vec<_> = status_lines(&self.frame, h)
+        let info: Vec<_> = h
+            .footer(&self.frame)
             .map(|line| {
                 let mut text = String::new();
                 let mut colors = Vec::new();
@@ -390,6 +392,7 @@ impl Client {
                 gpui::StyledText::new(text).with_highlights(colors)
             })
             .collect();
+        root = root.child(self.chat_composer(pad, blocker, cx));
         if !info.is_empty() {
             root = root.child(
                 div()
@@ -516,6 +519,7 @@ impl Client {
         cx: &mut Context<Self>,
     ) -> Div {
         let can_send = blocker.is_none();
+        let copy_only = self.chat.as_ref().unwrap().harness.draft_only();
         let hint = match &blocker {
             Some(Blocker::OriginalDraft(_)) => "Sending paused until Terminal input is empty",
             Some(other) => other.message(),
@@ -571,26 +575,29 @@ impl Client {
                             .child(hint),
                     );
                 }
-                actions = actions.child(
-                    div()
-                        .id("send")
-                        .rounded_md()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .h(px(31.))
-                        .px_4()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_size(px(14.))
-                        .bg(rgb(if can_send { crate::SKY } else { 0x2a394f }))
-                        .text_color(rgb(if can_send { 0x171d24 } else { 0xb3c5db }))
-                        .cursor_pointer()
-                        .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                        .on_click(
-                            cx.listener(|client, _, window, cx| client.send_message(window, cx)),
-                        )
-                        .child("Send   ↑"),
-                );
+                if !copy_only {
+                    actions =
+                        actions.child(
+                            div()
+                                .id("send")
+                                .rounded_md()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .h(px(31.))
+                                .px_4()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_size(px(14.))
+                                .bg(rgb(if can_send { crate::SKY } else { 0x2a394f }))
+                                .text_color(rgb(if can_send { 0x171d24 } else { 0xb3c5db }))
+                                .cursor_pointer()
+                                .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                                .on_click(cx.listener(|client, _, window, cx| {
+                                    client.send_message(window, cx)
+                                }))
+                                .child("Send   ↑"),
+                        );
+                }
                 compose = compose.child(actions);
             }
             compose

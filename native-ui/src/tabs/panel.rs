@@ -28,6 +28,7 @@ pub(super) enum Panel {
 
 impl Tabs {
     pub(super) fn present(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
+        self.app_menu = None;
         if self.panel.is_none() {
             self.suspend(window, cx);
         }
@@ -315,7 +316,8 @@ impl Tabs {
             .flex()
             .items_center()
             .justify_center()
-            .p_5()
+            .px_5()
+            .py(px(crate::BAR))
             .track_focus(&self.panel_focus)
             .capture_key_down(cx.listener(Self::panel_key))
             .font_family("sans-serif")

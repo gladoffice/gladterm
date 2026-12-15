@@ -210,11 +210,12 @@ fn local_events(socket: &str, name: &str) -> Option<PathBuf> {
 // Only an installed Lua adapter can be selected by name. Never pass a
 // program or a path from the service directly to Worker::start.
 fn local_reader(name: &str) -> Option<String> {
-    if matches!(name, "builtin" | "claude" | "codex") {
+    if name == "builtin" || crate::chat::Harness::lookup(name).is_some() {
         return Some(name.to_owned());
     }
-    let adapter = name.strip_suffix(".adapter.lua")?;
-    crate::plugins::adapter(adapter)
+    let chat = name.ends_with(".chat.lua");
+    let adapter = name.strip_suffix(if chat { ".chat.lua" } else { ".adapter.lua" })?;
+    crate::plugins::adapter(adapter, chat)
         .ok()?
         .into_os_string()
         .into_string()

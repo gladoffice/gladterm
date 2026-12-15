@@ -11,6 +11,23 @@ pub(crate) enum Harness {
     Codex,
 }
 
+#[derive(Debug, PartialEq)]
+pub(crate) enum Blocker {
+    Paused(&'static str),
+    OriginalDraft(String),
+}
+
+impl Blocker {
+    pub fn message(&self) -> &'static str {
+        match self {
+            Self::Paused(message) => message,
+            Self::OriginalDraft(_) => {
+                "Clear the original draft in Terminal before sending from Chat."
+            }
+        }
+    }
+}
+
 impl Harness {
     pub fn program(self) -> &'static str {
         match self {
@@ -18,18 +35,23 @@ impl Harness {
             Self::Codex => "codex",
         }
     }
-    fn prompt_blocker(self, frame: &Frame) -> Option<&'static str> {
+    fn prompt_blocker(self, frame: &Frame) -> Option<Blocker> {
         match self {
-            Self::Claude if claude_prompt(frame).is_some() => None,
-            Self::Codex if codex_prompt(frame) => None,
+            Self::Claude if claude_prompt(frame).is_some() => return None,
+            Self::Codex if codex_prompt(frame) => return None,
             // A service that discards SGR 2 merges the placeholder with the
             // leading space. Text typed by the user can look identical.
             Self::Codex if merged_hint(frame) => {
-                Some("F6: check draft. If empty, update and restart gladtermd.")
+                return Some(Blocker::Paused(
+                    "F6: check draft. If empty, update and restart gladtermd.",
+                ));
             }
-            Self::Codex => Some("F6: check that the Codex input is empty."),
-            Self::Claude => Some("F6: check that the Claude input is empty."),
+            _ => {}
         }
+        Some(match original_draft(frame, self) {
+            Some(text) => Blocker::OriginalDraft(text),
+            None => Blocker::Paused("F6: check the prompt or move to the end of a single line."),
+        })
     }
 
     // The transcript comes from structured events. Repainting the hidden
@@ -81,45 +103,125 @@ fn merged_hint(f: &Frame) -> bool {
         && matches!(&*f.lines[row], [_, text] if text.1.trim_end() == " Ask Codex to do anything")
 }
 
+fn codex_input_row(f: &Frame) -> Option<usize> {
+    let row = prompt_row(f, Harness::Codex)?;
+    if !f.mode("alt") || !f.mode("bracketed") || row == 0 || row + 1 >= f.lines.len() {
+        return None;
+    }
+    let arrow = &f.lines[row][0];
+    if arrow.0 != 0
+        || arrow.1 != "›"
+        || arrow.4 & 1 == 0
+        || (row - 1..=row + 1).any(|i| f.wraps.binary_search(&i).is_ok())
+    {
+        return None;
+    }
+    for i in [row - 1, row + 1] {
+        let line = &f.lines[i];
+        // With NO_COLOR a whole row of unstyled spaces is trimmed.
+        if line.is_empty() && arrow.3 == 0x10151e {
+            continue;
+        }
+        if !line.first().is_some_and(|r| r.0 == 0)
+            || !line.last().is_some_and(|r| r.0 + r.5 == f.cols)
+            || !line
+                .iter()
+                .all(|r| r.3 == arrow.3 && r.1.trim_matches(' ').is_empty())
+        {
+            return None;
+        }
+    }
+    Some(row)
+}
+
 // Codex paints its placeholder with SGR 2. The same text typed by the
-// user with Home pressed is otherwise indistinguishable. Require both the
-// dim run and a single-line input area before allowing Return.
+// user with Home pressed is otherwise indistinguishable.
 fn codex_prompt(f: &Frame) -> bool {
-    if !f.mode("alt") || !f.mode("bracketed") {
+    if !matches!(f.cursor, Some((2, _))) {
         return false;
     }
-    let Some((2, row)) = f.cursor else {
+    let Some(row) = codex_input_row(f) else {
         return false;
     };
-    if row == 0 || row + 1 >= f.lines.len() || prompt_row(f, Harness::Codex) != Some(row) {
-        return false;
-    }
     let [arrow, space, hint, rest @ ..] = &*f.lines[row] else {
         return false;
     };
-    let blank = |r: &crate::wire::Run| r.3 == arrow.3 && r.1.trim_matches(' ').is_empty();
-    arrow.0 == 0
-        && arrow.1 == "›"
-        && arrow.4 & 1 != 0
-        && space.0 == 1
+    space.0 == 1
         && space.1 == " "
         && hint.0 == 2
         && hint.4 & 16 != 0
         && hint.3 == arrow.3
         && !hint.1.trim().is_empty()
-        && rest.iter().all(blank)
-        && [row - 1, row + 1].into_iter().all(|i| {
-            let line = &f.lines[i];
-            // With NO_COLOR, Codex uses the default background. The service
-            // trims a whole row of unstyled spaces down to zero runs.
-            if line.is_empty() {
-                return arrow.3 == 0x10151e;
+        && rest
+            .iter()
+            .all(|r| r.3 == arrow.3 && r.1.trim_matches(' ').is_empty())
+}
+
+// Only copy visible, single-line text up to an end caret. A terminal row
+// cannot recover hidden paste buffers, attachments or an application's model.
+fn original_draft(f: &Frame, h: Harness) -> Option<String> {
+    if !f.mode("bracketed") {
+        return None;
+    }
+    let row = match h {
+        Harness::Claude => prompt_row(f, h)?,
+        Harness::Codex => codex_input_row(f)?,
+    };
+    let line = &f.lines[row];
+    let (end, runs) = match f.cursor {
+        Some((x, y)) if y == row => (x, &line[1..]),
+        None if h == Harness::Claude => {
+            let (caret, body) = line[1..].split_last()?;
+            if !inverse_caret(&line[0], caret) {
+                return None;
             }
-            line.first().is_some_and(|r| r.0 == 0)
-                && line.last().is_some_and(|r| r.0 + r.5 == f.cols)
-                && line.iter().all(blank)
-        })
-        && !(row - 1..=row + 1).any(|i| f.wraps.binary_search(&i).is_ok())
+            (caret.0, body)
+        }
+        _ => return None,
+    };
+    if end <= 2 || end >= f.cols {
+        return None;
+    }
+    let mut col = 1;
+    let mut text = String::new();
+    for run in runs {
+        if run.0 != col || run.4 != 0 || run.3 != line[0].3 {
+            return None;
+        }
+        // Codex can coalesce the leading space, text and right padding.
+        // Only ASCII can be sliced by cell count.
+        if col >= end {
+            if !run.1.trim_matches(' ').is_empty() {
+                return None;
+            }
+        } else if col + run.5 > end {
+            if !run.1.is_ascii() || run.1.len() != run.5 {
+                return None;
+            }
+            let (part, padding) = run.1.split_at(end - col);
+            if !padding.trim_matches(' ').is_empty() {
+                return None;
+            }
+            text.push_str(part);
+        } else {
+            text.push_str(&run.1);
+        }
+        col += run.5;
+    }
+    let body = text.strip_prefix(if h == Harness::Claude { '\u{a0}' } else { ' ' })?;
+    if col < end
+        || body.trim().is_empty()
+        || body.starts_with("[Pasted ")
+        || body.starts_with("[Image ")
+        || reader::check_paste(body, false).is_err()
+    {
+        return None;
+    }
+    Some(body.to_owned())
+}
+
+fn inverse_caret(arrow: &crate::wire::Run, run: &crate::wire::Run) -> bool {
+    run.1 == " " && run.2 == arrow.3 && run.3 == arrow.2
 }
 
 // Claude Code 2.1.346 draws either a real caret or an inverse blank block.
@@ -138,13 +240,7 @@ pub(crate) fn claude_prompt(f: &Frame) -> Option<usize> {
                     && text.starts_with("Try \"")
                     && text.ends_with('"'))
         }
-        None => {
-            line.len() == 3
-                && line[2].0 == 2
-                && line[2].1 == " "
-                && line[2].2 == line[0].3
-                && line[2].3 == line[0].2
-        }
+        None => line.len() == 3 && line[2].0 == 2 && inverse_caret(&line[0], &line[2]),
         _ => false,
     };
     empty.then_some(y)
@@ -292,7 +388,7 @@ impl Client {
             && !self.composing(cx)
     }
 
-    pub(crate) fn send_blocker(&self) -> Option<&'static str> {
+    pub(crate) fn send_blocker(&self) -> Option<Blocker> {
         let (
             Some(chat),
             Mode::Reader(Projection::Events {
@@ -303,30 +399,31 @@ impl Client {
             }),
         ) = (&self.chat, &self.mode)
         else {
-            return Some("Open Chat to send a message.");
+            return Some(Blocker::Paused("Open Chat to send a message."));
         };
-        if self.frame.exit.is_some() {
-            Some("Session ended. Open a new tab.")
+        let reason = if self.frame.exit.is_some() {
+            "Session ended. Open a new tab."
         } else if chat.state.permission {
-            Some("F6: review the permission request.")
+            "F6: review the permission request."
         } else if chat.starting.is_some() {
-            Some("Wait for Codex to finish starting, then press Send.")
+            "Wait for Codex to finish starting, then press Send."
         } else if checking.is_some() {
-            Some("Checking the draft…")
+            "Checking the draft…"
         } else if chat.sending {
-            Some("Waiting for submission. Check F6 before retrying.")
+            "Waiting for submission. Check F6 before retrying."
         } else if target
             .as_ref()
             .is_none_or(|t| t.program != chat.harness.program())
         {
-            Some("F6: check the foreground app, then reload with F5.")
+            "F6: check the foreground app, then reload with F5."
         } else if !chat.state.idle || review.is_none() {
-            Some("Waiting for the app. Check its status with F6.")
+            "Waiting for the app. Check its status with F6."
         } else if self.event_draft() != Some(true) {
-            Some("Ctrl Shift E: open the composer.")
+            "Ctrl Shift E: open the composer."
         } else {
-            chat.harness.prompt_blocker(&self.frame)
-        }
+            return chat.harness.prompt_blocker(&self.frame);
+        };
+        Some(Blocker::Paused(reason))
     }
 
     pub(crate) fn send_message(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -339,7 +436,7 @@ impl Client {
             Err(e) => return self.status(e, cx),
         };
         if let Some(reason) = self.send_blocker() {
-            return self.status(reason, cx);
+            return self.status(reason.message(), cx);
         }
         if text.trim_start().starts_with(['!', '/']) {
             return self.status("Use F6 to run commands in the original terminal.", cx);
@@ -492,6 +589,68 @@ mod tests {
         }
     }
     #[test]
+    fn claude_draft_requires_a_complete_line_and_an_end_caret() {
+        let mut f = idle();
+        let mut line = f.lines[1].to_vec();
+        line.push(Run(2, "你".into(), 0xffeeee, 0x111111, 0, 2));
+        line.push(Run(4, " ok".into(), 0xffeeee, 0x111111, 0, 3));
+        f.cursor = Some((7, 1));
+        f.lines[1] = line.clone().into();
+        let h = Harness::Claude;
+        assert_eq!(
+            h.prompt_blocker(&f),
+            Some(Blocker::OriginalDraft("你 ok".into()))
+        );
+        let mut next = f.clone();
+        std::sync::Arc::make_mut(&mut next.lines[1])[3].1 = " no".into();
+        assert!(!h.same_surface(&f, &next));
+        for mutate in [
+            |f: &mut Frame| f.cursor = Some((4, 1)),
+            |f: &mut Frame| f.cursor = Some((7, 2)),
+            |f: &mut Frame| f.wraps.push(1),
+            |f: &mut Frame| f.offset = 1,
+            |f: &mut Frame| f.modes.clear(),
+            |f: &mut Frame| f.lines[2] = vec![].into(),
+            |f: &mut Frame| std::sync::Arc::make_mut(&mut f.lines[1])[3].4 = 16,
+        ] {
+            let mut changed = f.clone();
+            mutate(&mut changed);
+            assert!(matches!(
+                h.prompt_blocker(&changed),
+                Some(Blocker::Paused(_))
+            ));
+        }
+        f.cursor = None;
+        line.push(Run(7, " ".into(), 0x111111, 0xffeeee, 0, 1));
+        f.lines[1] = line.into();
+        assert_eq!(original_draft(&f, h).as_deref(), Some("你 ok"));
+    }
+
+    #[test]
+    fn codex_copies_text_by_cell_position_without_padding_or_hint() {
+        let mut f = idle();
+        f.modes.push("alt".into());
+        f.cursor = Some((7, 1));
+        f.lines[0] = vec![].into();
+        f.lines[2] = vec![].into();
+        f.lines[1] = vec![
+            Run(0, "›".into(), 1, 0x10151e, 1, 1),
+            Run(1, " hello   ".into(), 1, 0x10151e, 0, 9),
+        ]
+        .into();
+        let h = Harness::Codex;
+        assert_eq!(
+            h.prompt_blocker(&f),
+            Some(Blocker::OriginalDraft("hello".into()))
+        );
+        f.cursor = Some((4, 1));
+        assert!(original_draft(&f, h).is_none());
+        f.cursor = Some((7, 1));
+        f.lines[2] = f.lines[1].clone();
+        assert!(original_draft(&f, h).is_none());
+    }
+
+    #[test]
     fn codex_default_background_trims_blanks_but_still_requires_dim() {
         let mut f = idle();
         f.cols = 100;
@@ -514,6 +673,7 @@ mod tests {
             Harness::Codex
                 .prompt_blocker(&merged)
                 .unwrap()
+                .message()
                 .contains("gladtermd")
         );
         assert!(!Harness::Codex.same_surface(&f, &merged));

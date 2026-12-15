@@ -10,6 +10,7 @@ from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from conflict import conflict
 from crash import window
 from editor import clipboard
 from flow import CLI, ROOT, click, count, reader, screen, wait, x
@@ -232,6 +233,9 @@ def exercise(api):
             exercise_hooks(log, raw)
         x("key", "F6")
         wait("original", lambda: not reader())
+        conflict("codex", lambda: raw(2), ready)
+        x("key", "F6")
+        wait("back to Codex", lambda: not reader())
         # User-entered text identical to the empty placeholder, cursor at Home.
         sp.run(
             ["xclip", "-selection", "clipboard", "-i"],

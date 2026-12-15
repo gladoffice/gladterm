@@ -3,7 +3,7 @@
 use super::{Client, Gutter, Rc, Reader};
 use crate::{
     Handoff,
-    chat::{Harness, status_lines},
+    chat::{Blocker, Harness, status_lines},
 };
 use gladterm_plugin::SectionKind;
 use gpui::{
@@ -269,6 +269,7 @@ impl Client {
 
         let pad = px(((pane.w - 840.) / 2.).max(0.));
         let blocker = self.send_blocker();
+        let conflict = matches!(blocker, Some(Blocker::OriginalDraft(_)));
         let status = if self.frame.exit.is_some() {
             "Exited"
         } else if s.permission {
@@ -285,6 +286,8 @@ impl Client {
             "Sending…"
         } else if s.status.is_empty() || chat.starting.is_some() {
             "Connecting…"
+        } else if conflict {
+            "Draft in Terminal"
         } else if s.idle && blocker.is_some() {
             "Input paused"
         } else if s.status == "Session started" || s.status == "Stopped" {
@@ -306,7 +309,7 @@ impl Client {
             .child(div().ml_2().flex_none().rounded_full().size(px(7.)).bg(rgb(
                 if self.frame.exit.is_some() {
                     0x8997a9
-                } else if s.permission {
+                } else if s.permission || conflict {
                     0xffbc74
                 } else if s.idle {
                     crate::SKY
@@ -404,13 +407,120 @@ impl Client {
         root
     }
 
+    fn draft_conflict(&self, original: String, compact: bool, cx: &Context<Self>) -> Div {
+        let included = self
+            .reader
+            .editor
+            .read(cx)
+            .text()
+            .lines()
+            .any(|line| line == original);
+        let title = if included {
+            "Draft copied to Chat"
+        } else {
+            "There’s a draft in Terminal"
+        };
+        let guidance = if included {
+            "Clear the original in Terminal, then press F6 to send from Chat."
+        } else {
+            "Add a copy below or edit the original. Nothing will be sent."
+        };
+        let buttons = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap_2()
+            .when(!included, |row| {
+                row.child(
+                    action("Add to Chat")
+                        .text_color(rgb(crate::SKY))
+                        .bg(rgb(0x1b3951))
+                        .on_click(cx.listener({
+                            let original = original.clone();
+                            move |c, _, w, cx| c.import_original(&original, w, cx)
+                        })),
+                )
+            })
+            .child(
+                action("Edit in Terminal")
+                    .text_color(rgb(0xe4ecf7))
+                    .bg(rgb(0x34445b))
+                    .on_click(cx.listener(|c, _, w, cx| c.request(Handoff::Terminal, w, cx))),
+            );
+        div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .gap_1()
+            .px_3()
+            .py_2()
+            .mb_2()
+            .rounded_md()
+            .bg(rgb(0x222c3b))
+            .border_l_2()
+            .border_color(rgb(0xffbc74))
+            .child(
+                div()
+                    .flex()
+                    .gap_1()
+                    .when(compact, |d| d.flex_col())
+                    .when(!compact, |d| d.items_center())
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .text_size(px(14.))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(rgb(0xffcf96))
+                            .child(title),
+                    )
+                    .child(buttons),
+            )
+            .child(
+                div()
+                    .truncate()
+                    .text_size(px(14.))
+                    .text_color(rgb(0xf1f5fb))
+                    .child(original),
+            )
+            .child(
+                div()
+                    .text_size(px(13.))
+                    .text_color(rgb(0xafc2d7))
+                    .child(guidance),
+            )
+    }
+
+    fn import_original(&mut self, original: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if !matches!(self.send_blocker(), Some(Blocker::OriginalDraft(current)) if current == original)
+        {
+            return self.status("Terminal changed. Check the original draft again.", cx);
+        }
+        let draft = match self.reader.editable_text(cx) {
+            Ok(text) => text,
+            Err(reason) => return self.status(reason, cx),
+        };
+        if !draft.lines().any(|line| line == original) {
+            self.reader.add_to_draft(original, window, cx);
+        }
+        self.status(
+            "Copied to Chat. Original kept. Edit it in Terminal with F6.",
+            cx,
+        );
+    }
+
     fn chat_composer(
         &mut self,
         pad: gpui::Pixels,
-        blocker: Option<&'static str>,
+        blocker: Option<Blocker>,
         cx: &mut Context<Self>,
     ) -> Div {
         let can_send = blocker.is_none();
+        let hint = match &blocker {
+            Some(Blocker::OriginalDraft(_)) => "Sending paused until Terminal input is empty",
+            Some(other) => other.message(),
+            None => "Enter to send    ·    Shift Enter for a new line",
+        };
         let pane = self.area.unwrap();
         let compact = pane.w < 560.;
         if self.reader.visible() {
@@ -427,8 +537,11 @@ impl Client {
                 .rounded_xl()
                 .border_1()
                 .border_color(rgb(0x3c506b))
-                .bg(rgb(0x182333))
-                .child(self.reader.editor.clone());
+                .bg(rgb(0x182333));
+            if let Some(Blocker::OriginalDraft(original)) = blocker {
+                compose = compose.child(self.draft_conflict(original, compact, cx));
+            }
+            compose = compose.child(self.reader.editor.clone());
             if !self.reader.editor.read(cx).searching() {
                 let mut actions = div()
                     .flex()
@@ -455,10 +568,7 @@ impl Client {
                             .text_size(px(12.))
                             .text_color(rgb(0x9dadc3))
                             .mr_2()
-                            .child(
-                                blocker
-                                    .unwrap_or("Enter to send    ·    Shift Enter for a new line"),
-                            ),
+                            .child(hint),
                     );
                 }
                 actions = actions.child(

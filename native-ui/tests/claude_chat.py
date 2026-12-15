@@ -11,6 +11,7 @@ from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from conflict import conflict
 from crash import window
 from editor import clipboard
 from flow import CLI, ROOT, SOCKET, click, count, reader, screen, wait, x
@@ -243,27 +244,14 @@ with sp.Popen([*CLI, "serve"], env=env, cwd=home) as proc:
                 selection_actions()
                 click(664, 25)
                 wait("original terminal", lambda: not reader())
-                x("type", "kept")
-                wait(
-                    "original prompt",
-                    lambda: any("kept" in c[1] for l in poll()["lines"] for c in l),
+                conflict(
+                    "claude",
+                    lambda: "\n".join(
+                        "".join(c[1] for c in row) for row in poll()["lines"]
+                    ),
+                    ready,
                 )
-                click(771, 25)
-                x("mousemove", 120, 80)
-                wait("chat reopens", reader)
-                time.sleep(0.4)
-                assert not ready()
-                x("type", "blocked")
-                x("key", "Return")
-                time.sleep(0.35)
                 assert log.read_text().count('"submitted"') == 1
-                x("key", "F6")
-                wait("return to edit", lambda: not reader())
-                x("key", "ctrl+u")
-                time.sleep(0.3)
-                x("key", "F6")
-                wait("empty prompt enabled", ready)
-                x("key", "ctrl+a")
                 x("type", "How about a table?")
                 click(815, 775)
                 wait("send button", lambda: log.read_text().count('"Stop"') == 2)

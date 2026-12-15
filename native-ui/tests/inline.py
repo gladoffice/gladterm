@@ -4,10 +4,10 @@ import os
 import unittest
 from time import sleep
 
-from editor import clipboard
+from editor import check_draft, clipboard
 from events import open_draft
 from flow import ROOT, Desktop, capture, click, reader, screen, wait, x
-from forms import LINK, RUST, form, paste, submit
+from forms import LINK, RUST, close_form, form, paste, submit
 from layout import HOME, drag
 
 from plugins import copy_draft
@@ -67,9 +67,7 @@ class Inline(Desktop):
             paste("请确认回滚方案。")
             submit()
             wait("question appended", lambda: not form())
-            self.assertEqual(
-                copy_draft(), "Release notes\nWhat is next for #107?\n请确认回滚方案。"
-            )
+            check_draft("Release notes\nWhat is next for #107?\n请确认回滚方案。")
             x("key", "Right")
             capture("inline")
             win = x("search", "--onlyvisible", "--pid", app.pid).splitlines()[0]
@@ -110,10 +108,9 @@ class Inline(Desktop):
             sleep(0.2)
             submit()
             self.assertTrue(form())
-            self.assertEqual(copy_draft(), "Private notes")
-            x("key", "Escape")
-            wait("cancel", lambda: not form())
-            self.assertEqual(copy_draft(), "Draft")
+            check_draft("Private notes")
+            close_form()
+            check_draft("Draft")
 
     def test_observer_can_copy_the_issue_but_cannot_run_its_action(self):
         self.notes()
@@ -151,7 +148,7 @@ class Inline(Desktop):
             self.assertFalse(buttons())
             click(*buttons(COPY)[0])
             self.assertEqual(clipboard(), "#107")
-            self.assertEqual(copy_draft(), "Private")
+            check_draft("Private")
             self.assertEqual(self.frame(), before)
 
     def test_rust_cites_the_url_without_other_words_or_sending_input(self):

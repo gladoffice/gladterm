@@ -12,17 +12,21 @@ use unicode_segmentation::UnicodeSegmentation;
 use super::selected_text;
 #[path = "editor/suggestions.rs"]
 mod suggestions;
+#[path = "editor/undo.rs"]
+mod undo;
 use suggestions::Suggestions;
 
 struct Composition {
     range: Range<usize>,
     replaced: String,
+    before: (usize, usize),
 }
 
 #[derive(Default)]
 struct Buffer {
     text: String,
     mark: Option<Composition>,
+    history: undo::History,
     // Positions within the editor are always UTF-8 byte offsets.
     anchor: usize,
     head: usize,
@@ -58,29 +62,51 @@ impl Buffer {
         offset(bytes.start)..offset(bytes.end)
     }
 
-    fn replace(&mut self, range: Option<Range<usize>>, new: &str) -> Range<usize> {
-        let r = range
-            .or(self.mark.take().map(|m| m.range))
+    fn replace(&mut self, range: Option<Range<usize>>, new: &str) {
+        let target = self
+            .mark
+            .as_ref()
+            .map(|m| m.range.clone())
+            .or(range)
             .unwrap_or_else(|| self.selection());
-        let inserted = r.start..r.start + new.len();
-        self.text.replace_range(r, new);
-        self.set_selection(inserted.end..inserted.end);
-        inserted
+        let caret = target.start + new.len();
+        self.change(target, new, caret, false);
+    }
+
+    fn replace_all(&mut self, text: &str) {
+        self.replace(Some(0..self.text.len()), text);
+    }
+
+    fn input(&mut self, range: Option<Range<usize>>, text: &str) {
+        if text.is_empty() && self.mark.is_some() {
+            self.cancel_composition();
+        } else if range.is_none() && self.mark.is_none() && text.chars().count() == 1 {
+            let target = self.selection();
+            let caret = target.start + text.len();
+            self.change(target, text, caret, true);
+        } else {
+            self.replace(range, text);
+        }
     }
 
     fn template(&mut self, text: &str) {
+        self.expand(self.selection(), text);
+    }
+
+    fn expand(&mut self, range: Range<usize>, text: &str) {
         let Some((before, after)) = text.split_once("${selection}") else {
-            self.replace(None, text);
+            self.replace(Some(range), text);
             return;
         };
-        let selection = self.selection();
-        self.text.insert_str(selection.end, after);
-        self.text.insert_str(selection.start, before);
-        let mut caret = selection.end + before.len();
-        if !selection.is_empty() {
-            caret += after.len();
-        }
-        self.set_selection(caret..caret);
+        let selection = &self.text[self.selection()];
+        let expanded = format!("{before}{selection}{after}");
+        let caret = range.start
+            + if selection.is_empty() {
+                before.len()
+            } else {
+                expanded.len()
+            };
+        self.change(range, &expanded, caret, false);
     }
 
     fn preedit(&mut self, range: Option<Range<usize>>, new: &str, relative: Option<Range<usize>>) {
@@ -88,14 +114,17 @@ impl Buffer {
             self.cancel_composition();
             return;
         }
-        let (target, replaced) = if let Some(mark) = self.mark.take() {
-            (range.unwrap_or(mark.range), mark.replaced)
+        self.history.typing = None;
+        let (target, replaced, before) = if let Some(mark) = self.mark.take() {
+            (range.unwrap_or(mark.range), mark.replaced, mark.before)
         } else {
             let target = range.unwrap_or_else(|| self.selection());
             let replaced = self.text[target.clone()].to_owned();
-            (target, replaced)
+            (target, replaced, (self.anchor, self.head))
         };
-        let inserted = self.replace(Some(target), new);
+        let inserted = target.start..target.start + new.len();
+        self.text.replace_range(target, new);
+        self.set_selection(inserted.end..inserted.end);
         if let Some(selected) = relative {
             let r = from_utf16(new, selected);
             self.set_selection(inserted.start + r.start..inserted.start + r.end);
@@ -103,17 +132,19 @@ impl Buffer {
         self.mark = Some(Composition {
             range: inserted,
             replaced,
+            before,
         });
     }
 
     fn cancel_composition(&mut self) {
         if let Some(mark) = self.mark.take() {
-            let original = self.replace(Some(mark.range), &mark.replaced);
-            self.set_selection(original);
+            self.text.replace_range(mark.range, &mark.replaced);
+            (self.anchor, self.head) = mark.before;
         }
     }
 
     fn reset_selection(&mut self) {
+        self.history.typing = None;
         self.cancel_composition();
         self.anchor = self.head;
     }
@@ -239,19 +270,28 @@ impl Draft {
     }
 
     pub fn append(&mut self, text: &str, cx: &mut Context<Self>) {
-        if !self.buffer.text.is_empty() && !self.buffer.text.ends_with('\n') {
-            self.buffer.text.push('\n');
-        }
-        self.buffer.text.push_str(text);
         let end = self.buffer.text.len();
-        self.buffer.set_selection(end..end);
+        if !self.buffer.text.is_empty() && !self.buffer.text.ends_with('\n') {
+            self.buffer.replace(Some(end..end), &format!("\n{text}"));
+        } else {
+            self.buffer.replace(Some(end..end), text);
+        }
         self.changed(cx);
     }
 
     pub fn set_text(&mut self, text: String, cx: &mut Context<Self>) {
         let end = text.len();
-        self.buffer.text = text;
-        self.buffer.set_selection(end..end);
+        self.buffer = Buffer {
+            text,
+            anchor: end,
+            head: end,
+            ..Buffer::default()
+        };
+        self.changed(cx);
+    }
+
+    pub fn transform(&mut self, text: &str, cx: &mut Context<Self>) {
+        self.buffer.replace_all(text);
         self.changed(cx);
     }
 
@@ -272,6 +312,7 @@ impl Draft {
     }
 
     fn move_to(&mut self, index: usize, extend: bool, window: &Window, cx: &mut Context<Self>) {
+        self.buffer.history.typing = None;
         if !extend {
             self.buffer.anchor = index;
         }
@@ -325,21 +366,36 @@ impl Draft {
         let key = k.key.as_str();
         let selection = self.buffer.selection();
         let extend = k.modifiers.shift;
+        let shortcut = gpui::Modifiers::secondary_key(cx);
         match (k.modifiers.secondary(cx), key) {
+            (true, "z") if k.modifiers == shortcut => {
+                if self.buffer.undo() {
+                    self.changed(cx);
+                }
+            }
+            (true, _)
+                if (key == "z" && k.modifiers == (shortcut | gpui::Modifiers::shift()))
+                    || (key == "y" && k.modifiers == gpui::Modifiers::control()) =>
+            {
+                if self.buffer.redo() {
+                    self.changed(cx);
+                }
+            }
             (true, "a") => self.edit(TextEdit::SelectAll, window, cx),
             (true, "v") => self.edit(TextEdit::Paste, window, cx),
             (true, "c") => self.edit(TextEdit::Copy, window, cx),
             (true, "x") => self.edit(TextEdit::Cut, window, cx),
             (false, "enter") => self.insert("\n", cx),
             (false, "backspace" | "delete") => {
-                if selection.is_empty() {
-                    self.buffer.anchor = if key == "delete" {
-                        self.buffer.next()
-                    } else {
-                        self.buffer.previous()
-                    };
-                }
-                self.insert("", cx);
+                let target = if !selection.is_empty() {
+                    selection
+                } else if key == "delete" {
+                    self.buffer.head..self.buffer.next()
+                } else {
+                    self.buffer.previous()..self.buffer.head
+                };
+                self.buffer.replace(Some(target), "");
+                self.changed(cx);
             }
             (false, "left" | "right" | "home" | "end") => {
                 let buf = &self.buffer;
@@ -405,6 +461,7 @@ impl EntityInputHandler for Draft {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.buffer.history.typing = None;
         self.buffer
             .set_selection(from_utf16(&self.buffer.text, range));
         if !self.searching() {
@@ -444,11 +501,7 @@ impl EntityInputHandler for Draft {
             return;
         }
         let bytes = range.map(|r| from_utf16(&self.buffer.text, r));
-        if text.is_empty() && self.buffer.mark.is_some() {
-            self.buffer.cancel_composition();
-        } else {
-            self.buffer.replace(bytes, text);
-        }
+        self.buffer.input(bytes, text);
         window.notify_text_input_changed(&self.focus);
         self.changed(cx);
     }
@@ -695,6 +748,19 @@ impl Render for Draft {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn empty_transform_preserves_the_draft_and_earlier_edits_for_undo() {
+        let mut b = Buffer::default();
+        b.replace(None, "original");
+        b.replace_all("/upper ");
+        b.replace_all("");
+        assert!(b.text.is_empty());
+        assert!(b.undo());
+        assert_eq!(b.text, "/upper ");
+        assert!(b.undo());
+        assert_eq!(b.text, "original");
+    }
 
     #[test]
     fn templates_wrap_reversed_selection_or_place_the_caret_in_the_slot() {

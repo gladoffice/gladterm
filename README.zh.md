@@ -41,9 +41,10 @@ cargo build --release --locked
 | Ctrl+Shift+L | 打开[布局菜单](native-ui/README.md#splits-and-docks)。按**R**或**B**[向右或向下分屏](docs/images/native-panes.png)，**Y**停靠[Yazi](docs/images/native-yazi-dock.png)，**F**浏览[目录和源码](docs/images/native-builtin-code.png)，**X**打开[十六进制预览](docs/images/native-builtin-hex.png)，**H**和**D**查看[Git历史和差异](docs/images/native-builtin-diff.png)。 |
 | Ctrl+Shift+M | 打开[工作区、Agent看板和通知](native-ui/README.md#workspaces-and-notifications)。按启动目录或工作区名查找会话，点组旁的＋新建Shell。 |
 | Ctrl+Shift+O / Ctrl+Shift+H | 打开[会话列表](docs/images/native-sessions.png)或管理[SSH主机](docs/remote.md)。同一个窗口里可以同时使用本机和远程标签。 |
-| Ctrl+Shift+F | [查找最近输出](docs/images/native-find.png)。按↑或↓选择，用**Ctrl+Shift+C**复制整行，按**Enter**跳转。 |
+| Ctrl+Shift+F | [查找最近输出](docs/images/native-find.png)。按↑或↓选择，用**Ctrl+Shift+C**复制整行，按**Enter**跳转。按**Alt+Q**进入[快速选取](docs/guide/quick-select.md)。 |
+| Ctrl+Z / Ctrl+Shift+Z | 在Reader或Chat草稿中[撤销或重做](docs/guide/editing.md)。 |
 
-用鼠标中键点击标签，或点标签上的**×**，可分离其中的所有窗格。右键打开[标签菜单](docs/images/native-tab-menu.png)，可重命名标签、拆分当前窗格或关闭其他标签。会话仍在后台运行。若提示会丢失草稿，按**Esc**保留草稿。
+拖动标签可连同其中的窗格一起调整顺序。用鼠标中键点击标签，或点标签上的**×**，可分离其中的所有窗格。右键打开[标签菜单](docs/images/native-tab-menu.png)，可重命名标签、拆分当前窗格或关闭其他标签。会话仍在后台运行。若提示会丢失草稿，按**Esc**保留草稿。
 
 [界面语言](docs/languages.md)可跟随系统，也可在设置中选择英语、法语、简体中文或繁体中文（台湾）。台湾繁体版由OpenCC从简体中文自动转换而来。
 

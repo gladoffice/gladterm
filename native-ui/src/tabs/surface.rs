@@ -109,7 +109,13 @@ impl Tabs {
         let (_, area) = geometry.panes.iter().find(|p| p.0 == selected).unwrap();
         area.length(axis) >= 2. * axis.minimum() + GAP
     }
-    pub(super) fn start_split(&mut self, axis: Axis, w: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn start_split(
+        &mut self,
+        axis: Axis,
+        before: bool,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if !self.can_split(axis, w) {
             self.present(
                 super::Panel::ViewError(
@@ -120,9 +126,9 @@ impl Tabs {
             );
             return;
         }
-        self.connect(None, Placement::Split(axis, false), w, cx);
+        self.connect(None, Placement::Split(axis, before), w, cx);
     }
-    pub(super) fn cycle(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn cycle(&mut self, reverse: bool, w: &mut Window, cx: &mut Context<Self>) {
         if self.zoomed.take().is_some() {
             self.geometry = self.arrange(w, None);
         }
@@ -131,7 +137,8 @@ impl Tabs {
             .iter()
             .position(|p| p.0 == self.pages[self.current].0)
             .unwrap();
-        let id = panes[(here + 1) % panes.len()].0;
+        let step = if reverse { panes.len() - 1 } else { 1 };
+        let id = panes[(here + step) % panes.len()].0;
         self.panel = None;
         self.select(self.index(id), w, cx)
     }
@@ -414,6 +421,11 @@ impl Render for Tabs {
             .text_size(crate::theme::ui_text(cx, 15.))
             .line_height(px(22.))
             .text_color(rgb(0xd9e2ef))
+            .capture_key_down(|e, w, cx| {
+                if e.keystroke.key == "escape" && cx.stop_active_drag(w) {
+                    cx.stop_propagation();
+                }
+            })
             .capture_any_mouse_down(cx.listener(Self::pointer))
             .on_mouse_move(cx.listener(Self::drag_move))
             .capture_any_mouse_up(cx.listener(|s, _, _, _| s.drag = None))

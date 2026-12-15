@@ -21,6 +21,15 @@ pub(super) struct Launch {
     pub reply: Option<async_channel::Sender<Reply>>,
 }
 
+fn custom_title(title: &str) -> Result<Option<String>> {
+    let name = title.trim();
+    ensure!(
+        name.is_empty() || crate::worker::caption(name, 80),
+        "Use one line of up to 80 characters."
+    );
+    Ok((!name.is_empty()).then(|| name.to_owned()))
+}
+
 async fn read_request(stream: &mut crate::platform::local::Stream) -> io::Result<Request> {
     let mut line = Vec::new();
     BufReader::new(stream.take(gladterm_control::MAX_REQUEST as u64))
@@ -141,6 +150,7 @@ impl Tabs {
                 .collect();
             return Ok(Task::ready(Ok(json!(WindowInfo {
                 window: process::id(),
+                title: self.window_title.clone(),
                 panes
             }))));
         }
@@ -185,12 +195,17 @@ impl Tabs {
                 argv: vec![],
             },
             Request::Perform {
-                action: action @ (Action::SplitRight | Action::SplitDown),
+                action:
+                    action @ (Action::SplitRight
+                    | Action::SplitLeft
+                    | Action::SplitDown
+                    | Action::SplitUp),
             } => Request::SplitPane {
-                direction: if action == Action::SplitRight {
-                    Direction::Right
-                } else {
-                    Direction::Down
+                direction: match action {
+                    Action::SplitRight => Direction::Right,
+                    Action::SplitLeft => Direction::Left,
+                    Action::SplitUp => Direction::Up,
+                    _ => Direction::Down,
                 },
                 cwd: None,
                 argv: vec![],
@@ -208,14 +223,13 @@ impl Tabs {
                 self.select(find(self.groups[tab - 1].selected)?, w, cx);
             }
             Request::SetTabTitle { title } => {
-                let name = title.trim();
-                ensure!(
-                    name.is_empty() || crate::worker::caption(name, 80),
-                    "Use a single short tab title."
-                );
-                self.groups[self.group].name = (!name.is_empty()).then(|| name.into());
+                self.groups[self.group].name = custom_title(&title)?;
                 self.title(w, cx);
                 cx.notify();
+            }
+            Request::SetWindowTitle { title } => {
+                self.window_title = custom_title(&title)?;
+                self.title(w, cx);
             }
             Request::GetPaneDirection { direction } => {
                 let action = match direction {
@@ -230,6 +244,13 @@ impl Tabs {
                 ensure!(
                     !matches!(action, Action::Paste | Action::Primary | Action::Copy),
                     "Use the desktop for clipboard actions."
+                );
+                ensure!(
+                    !matches!(
+                        action,
+                        Action::CloseTab | Action::CloseOthers | Action::CloseRight
+                    ),
+                    "Close tabs in the desktop to review affected panes and drafts."
                 );
                 // Relative actions can implicitly change the target of the next
                 // keystroke. Never let a layout client select an unlisted SSH pane.

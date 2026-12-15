@@ -108,11 +108,12 @@ impl Suggestions {
         match &self.items[self.active] {
             Choice::Command(command) => {
                 let slash = buffer.text.rfind('/').unwrap();
-                buffer.replace(Some(slash..buffer.head), "");
-                buffer.template(&command.text);
+                buffer.expand(slash..buffer.head, &command.text);
             }
             Choice::Recall(text) => {
-                self.original = None;
+                if let Some(original) = self.original.take() {
+                    *buffer = original;
+                }
                 buffer.replace(Some(0..buffer.text.len()), text);
             }
         }
@@ -132,6 +133,7 @@ impl Draft {
         if self.searching() {
             self.suggestions.cancel(&mut self.buffer);
         } else {
+            self.buffer.history.typing = None;
             self.suggestions.original = Some(std::mem::take(&mut self.buffer));
             self.suggestions.refresh(&self.buffer);
         }
@@ -253,11 +255,17 @@ impl Draft {
                         })))
                     })
                     .child(
-                        button("Cancel   Esc").on_click(cx.listener(|this, _, w, cx| {
-                            if this.searching() && !this.composing() {
-                                this.toggle_history(w, cx);
-                            }
-                        })),
+                        button("Cancel   Esc")
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .px_1()
+                            .child(div().text_size(px(19.)).child("×"))
+                            .on_click(cx.listener(|this, _, w, cx| {
+                                if this.searching() && !this.composing() {
+                                    this.toggle_history(w, cx);
+                                }
+                            })),
                     ),
             );
             if count == 0 && !self.composing() {
@@ -353,6 +361,8 @@ mod tests {
         s.apply(&mut query);
         assert_eq!(query.text, "中文\nDraft last");
         assert!(s.original.is_none());
+        assert!(query.undo());
+        assert_eq!(query.text, "unsaved");
     }
 
     #[test]
@@ -389,6 +399,9 @@ mod tests {
         b.anchor = b.head;
         s.refresh(&b);
         s.apply(&mut b);
+        assert!(b.undo());
+        assert_eq!(b.text, "🙂\n/he");
+        assert!(b.redo());
         b.replace(None, "中文");
         assert_eq!(b.text, "🙂\n帮助【中文】");
         assert!(s.items.is_empty());

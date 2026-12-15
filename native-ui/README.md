@@ -173,6 +173,8 @@ native-ui/tests/run.sh native-ui/tests/selection.py
 native-ui/tests/run.sh native-ui/tests/pressure.py
 native-ui/tests/run.sh native-ui/tests/editor.py
 native-ui/tests/run.sh native-ui/tests/history.py
+native-ui/tests/run.sh native-ui/tests/undo.py
+native-ui/tests/run.sh native-ui/tests/quick_select.py
 ./native-ui/build.sh --example rust_lens
 native-ui/tests/run.sh native-ui/tests/flow.py
 native-ui/tests/run.sh native-ui/tests/events.py
@@ -205,6 +207,10 @@ research/ime/native.sh --on-the-spot history
 native-ui/tests/run.sh native-ui/tests/crash.py
 native-ui/tests/run.sh native-ui/tests/tabs.py
 native-ui/tests/run.sh native-ui/tests/tab_close.py
+native-ui/tests/run.sh native-ui/tests/drag_tabs.py
+native-ui/tests/run.sh native-ui/tests/window_actions.py
+native-ui/tests/run.sh native-ui/tests/window_title.py
+native-ui/tests/run.sh native-ui/tests/toolbar.py --actions  # Requires Weston
 # Install Yazi for the dock test and Git for the built-in views.
 native-ui/tests/run.sh native-ui/tests/panes.py
 native-ui/tests/run.sh native-ui/tests/builtin_views.py

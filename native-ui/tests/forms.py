@@ -7,7 +7,7 @@ import unittest
 from time import sleep
 
 from actions import PURPLE, rust_process
-from editor import clipboard
+from editor import check_draft, clipboard
 from flow import ROOT, Desktop, capture, click, count, reader, screen, wait, x
 from layout import headers
 from rich import CODE, HOME, HUNK
@@ -50,6 +50,11 @@ def open_review():
     wait("review form", form)
 
 
+def close_form():
+    click(905, 539)
+    wait("form dismissed", lambda: not form())
+
+
 def submit():
     click(863, 807)
 
@@ -82,21 +87,20 @@ class Forms(Desktop):
             win = x("search", "--onlyvisible", "--pid", app.pid).splitlines()[0]
             x("windowsize", win, 1280, 866)
             wait("side form", lambda: count((58, 48, 85), (820, 52, 940, 140)) > 150)
-            self.assertEqual(copy_draft(), "temporary")
+            check_draft("temporary")
             x("windowsize", win, 540, 360)
             wait("compact form", lambda: count((58, 48, 85), (0, 90, 170, 230)) > 150)
-            self.assertEqual(copy_draft(), "temporary")
+            check_draft("temporary")
             x("key", "F5")
             x("windowsize", win, 940, 866)
             wait("card ready after reload", lambda: bool(headers()) and not form())
-            self.assertEqual(copy_draft(), "draft")
+            check_draft("draft")
             open_review()
             submit()
             wait("defaults", lambda: not form())
-            self.assertEqual(
-                copy_draft(),
+            check_draft(
                 "draft\nReview this change. Focus on Correctness. Suggest tests.\n"
-                + HUNK,
+                + HUNK
             )
 
     def test_readonly_does_not_open_form_or_change_the_shell(self):
@@ -120,12 +124,12 @@ class Forms(Desktop):
             before = self.frame()
             x("key", "F6")
             wait("review", headers)
-            x("type", "Prior note")
+            x("type", "Prior")
             open_review()
             x("type", "discard me")
-            x("key", "Escape")
-            wait("cancelled", lambda: not form())
-            self.assertEqual(copy_draft(), "Prior note")
+            close_form()
+            x("type", " note")
+            check_draft("Prior note")
             open_review()
             click(166, 601)
             click(135, 645)
@@ -133,16 +137,14 @@ class Forms(Desktop):
             x("key", "Return")
             x("type", "Keep the API stable.")
             capture("form")
-            self.assertEqual(
-                copy_draft(), "请检查弱网下的重试次数。\nKeep the API stable."
-            )
+            check_draft("请检查弱网下的重试次数。\nKeep the API stable.")
             submit()
             wait("new draft", lambda: not form())
             expected = (
                 "Prior note\nReview this change. Focus on Performance.\n请检查弱网下的重试次数。\nKeep the API stable.\n"
                 + HUNK
             )
-            self.assertEqual(copy_draft(), expected)
+            check_draft(expected)
             self.assertEqual(self.frame(), before)
             x("key", "F6")
             wait("original shell", lambda: not reader())
@@ -179,7 +181,7 @@ class Forms(Desktop):
             self.assertEqual(clipboard(), hunk)
             click(879, y)
             quote = "".join("> " + line + "\n" for line in hunk.splitlines())
-            self.assertEqual(copy_draft(), quote)
+            check_draft(quote)
             click(*actions[1])
             plan = quote + "Suggest a focused test plan for this change.\n" + hunk
             wait("test plan added", lambda: copy_draft() == plan)
@@ -189,10 +191,7 @@ class Forms(Desktop):
             x("type", "Why?")
             submit()
             wait("explanation added", lambda: not form())
-            self.assertEqual(
-                copy_draft(),
-                plan + "\nExplain this change for a Maintainer.\nWhy?\n" + hunk,
-            )
+            check_draft(plan + "\nExplain this change for a Maintainer.\nWhy?\n" + hunk)
             click(42, y)
             wait("summary and buttons folded", lambda: not card_actions())
             click(42, y)
@@ -247,10 +246,10 @@ class Forms(Desktop):
                 os.kill(pid, signal.SIGCONT)
             sleep(0.18)
             self.assertTrue(form())
-            self.assertEqual(copy_draft(), "Guide.")
+            check_draft("Guide.")
             submit()
             wait("formatted link", lambda: not form())
-            self.assertEqual(copy_draft(), f"[Guide.](<{LINK}>)")
+            check_draft(f"[Guide.](<{LINK}>)")
             self.assertEqual(self.frame(), before)
 
     def test_changed_card_keeps_notes_but_does_not_apply_to_replacement(self):
@@ -270,13 +269,13 @@ class Forms(Desktop):
             sleep(0.2)
             submit()
             self.assertTrue(form())
-            self.assertEqual(copy_draft(), "Old label")
+            check_draft("Old label")
             x("key", "Escape")
             wait("cancelled", lambda: not form())
             open_form()
             submit()
             wait("new card applied", lambda: not form())
-            self.assertEqual(copy_draft(), LINK + "/new")
+            check_draft(LINK + "/new")
 
     def test_summary_change_alone_invalidates_the_open_form(self):
         plugin = HOME / "jobs.lua"
@@ -312,14 +311,14 @@ class Forms(Desktop):
             wait("only summary value changed", copied_second_job)
             submit()
             self.assertTrue(form())
-            self.assertEqual(copy_draft(), "private")
+            check_draft("private")
             x("key", "Escape")
             wait("cancelled", lambda: not form())
             open_form()
             x("type", "new")
             submit()
             wait("new build draft", lambda: not form())
-            self.assertEqual(copy_draft(), "new same output")
+            check_draft("new same output")
 
 
 if __name__ == "__main__":

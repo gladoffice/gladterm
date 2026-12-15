@@ -18,10 +18,11 @@ def xdo(*args):
 
 def wait_for(what, condition):
     limit = monotonic() + 10
-    while not condition():
+    while not (value := condition()):
         if monotonic() > limit:
             raise TimeoutError(what)
         sleep(0.08)
+    return value
 
 
 def keys(*names):
@@ -29,15 +30,22 @@ def keys(*names):
 
 
 def clipboard():
-    return sp.check_output(
-        ["xclip", "-selection", "clipboard", "-o"], timeout=4
-    ).decode()
+    # The X11 owner may still be updating its targets after the key event.
+    def read():
+        result = sp.run(
+            ["xclip", "-selection", "clipboard", "-o"],
+            check=False,
+            capture_output=True,
+            timeout=4,
+        )
+        return result if result.returncode == 0 else None
+
+    return wait_for("X11 clipboard", read).stdout.decode()
 
 
 def check_draft(expected):
     keys("ctrl+a", "ctrl+c")
-    actual = clipboard()
-    assert actual == expected, (actual, expected)
+    wait_for(f"copied draft {expected!r}", lambda: clipboard() == expected)
 
 
 def exercise(pid):

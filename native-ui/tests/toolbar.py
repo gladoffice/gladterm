@@ -2,6 +2,7 @@
 
 import os
 import subprocess as sp
+import sys
 from pathlib import Path
 from time import sleep
 
@@ -26,6 +27,17 @@ def origin():
 
 def exercise(api):
     left, top, width = wait("mapped GladTerm", origin)
+
+    if "--actions" in sys.argv:
+        x("key", "ctrl+shift+y")
+        wait("maximized to desktop width", lambda: window_of_width(1440))
+        x("key", "ctrl+shift+y")
+        wait("unmaximized", lambda: window_of_width(width))
+        x("key", "ctrl+shift+i")
+        wait("minimized by shortcut", lambda: not origin())
+        assert api.call("list")["sessions"][0]["controlled"]
+        print("Maximize, restore and minimize shortcuts kept the PTY attached.")
+        return
 
     def choose(xpos):
         click(left + xpos, top + 25)
@@ -117,6 +129,12 @@ def window_of_width(width):
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise SystemExit("Use native-ui/tests/run.sh in an isolated desktop")
+    if "--actions" in sys.argv:
+        config = Path.home() / ".config/gladterm"
+        config.mkdir(parents=True)
+        (config / "keys.json").write_text(
+            '{"window.maximize":"ctrl-shift-y","window.minimize":"ctrl-shift-i"}'
+        )
     with sp.Popen(
         [
             "weston",

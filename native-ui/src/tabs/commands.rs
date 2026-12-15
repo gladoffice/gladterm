@@ -1,6 +1,8 @@
 //! Window-level command resolution. All UI actions converge on Tabs::action.
 //! Parameterized operations (such as selecting a particular PTY) stay internal.
-use super::{Action, Axis, Client, Group, Harness, Mode, Side, Tabs, docks::Item, layout::Tile};
+use super::{
+    Action, Axis, Client, Close, Group, Harness, Mode, Side, Tabs, docks::Item, layout::Tile,
+};
 use crate::views::Kind;
 use gladterm_control::Action as Cmd;
 use gpui::{App, Context, KeyDownEvent, Window};
@@ -30,7 +32,15 @@ impl Tabs {
         use Cmd::*;
         let split = self.can_zoom();
         match cmd {
-            Palette | Keys | Help | Settings | Detach | Hosts => None,
+            CloseTab | CloseOthers | CloseRight
+                if self.docks.yazi == Some(self.pages[self.current].0) =>
+            {
+                Some("Select a tab outside the dock first")
+            }
+            CloseOthers if self.groups.len() < 2 => Some("Open another tab first"),
+            CloseRight if self.group + 1 == self.groups.len() => Some("No tabs to the right"),
+            Palette | Keys | Help | Settings | Detach | Hosts | CloseTab | CloseOthers
+            | CloseRight | Minimize | Maximize | Fullscreen => None,
             Reconnect if !matches!(page.mode, Mode::Disconnected) => {
                 Some("Available after disconnection")
             }
@@ -58,10 +68,12 @@ impl Tabs {
             {
                 Some("Split a pane first")
             }
-            PageUp | PageDown | Start | End if page.frame.mode("alt") => {
+            LineUp | LineDown | PageUp | PageDown | Start | End if page.frame.mode("alt") => {
                 Some("Application controls scrolling")
             }
-            _ if (cmd.is_grid() || cmd == Find) && !matches!(page.mode, Mode::Terminal) => {
+            _ if (cmd.is_grid() || matches!(cmd, Find | QuickSelect))
+                && !matches!(page.mode, Mode::Terminal) =>
+            {
                 Some("Return to Terminal first")
             }
             _ => None,
@@ -102,16 +114,26 @@ impl Tabs {
                 } else {
                     (i + 1).min(n - 1)
                 };
-                self.groups.swap(i, to);
-                self.group = to;
-                self.scroll.scroll_to_item(to);
-                cx.notify();
+                self.move_tab(i, to, cx);
                 return Ok(());
             }
             Detach => Action::Detach,
-            SplitRight => Action::Split(Axis::Across),
-            SplitDown => Action::Split(Axis::Down),
-            Cycle => Action::Cycle,
+            CloseTab => Action::Close(Close::Tab(i)),
+            CloseOthers => Action::Close(Close::Others(i)),
+            CloseRight => Action::Close(Close::Right(i)),
+            SplitRight | SplitLeft | SplitDown | SplitUp => {
+                let axis = if matches!(cmd, SplitRight | SplitLeft) {
+                    Axis::Across
+                } else {
+                    Axis::Down
+                };
+                self.start_split(axis, matches!(cmd, SplitLeft | SplitUp), w, cx);
+                return Ok(());
+            }
+            Cycle | PreviousPane => {
+                self.cycle(cmd == PreviousPane, w, cx);
+                return Ok(());
+            }
             Zoom => Action::ZoomPane,
             Left | Right | Up | Down => {
                 Action::Select(self.neighbour(cmd).ok_or("No pane in that direction.")?)
@@ -192,19 +214,26 @@ impl Tabs {
                 self.docks_changed(w, cx);
                 return Ok(());
             }
-            Find => Action::Find,
+            Find | QuickSelect => {
+                self.find(cmd == QuickSelect, w, cx);
+                return Ok(());
+            }
             Settings => Action::Preferences,
             Plugins => Action::Plugins,
-            Fullscreen => {
-                w.toggle_fullscreen();
+            Minimize | Maximize | Fullscreen => {
+                match cmd {
+                    Minimize => w.minimize_window(),
+                    Maximize => w.zoom_window(),
+                    _ => w.toggle_fullscreen(),
+                }
                 return Ok(());
             }
             Palette | Keys | Help => {
                 self.open_palette(cmd, w, cx);
                 return Ok(());
             }
-            Copy | Paste | Primary | PageUp | PageDown | Start | End | FontUp | FontDown
-            | FontReset => {
+            Copy | Paste | Primary | LineUp | LineDown | PageUp | PageDown | Start | End
+            | FontUp | FontDown | FontReset => {
                 page.update(cx, |p, cx| p.terminal_command(cmd, w, cx));
                 return Ok(());
             }

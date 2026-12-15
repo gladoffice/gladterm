@@ -1,5 +1,5 @@
 //! Screen forms share a snapshot on Add. Event follow-ups never leave the editor.
-use super::{Client, Draft, Reader, Template};
+use super::{Client, Draft, Reader, Template, chat::action};
 use crate::i18n::tr;
 use crate::{Mode, Projection};
 use gladterm_plugin::{Composer, Control, Field, FieldValue, FormValues, Section, SectionAction};
@@ -306,7 +306,7 @@ impl Form {
             .items_center()
             .gap_2()
             .px_5()
-            .pt_3()
+            .pt_2()
             .pb_1()
             .child(
                 div()
@@ -326,6 +326,12 @@ impl Form {
                     .text_size(px(15.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(format!("{label}    ·    {title}")),
+            )
+            .child(
+                action("×")
+                    .flex_none()
+                    .text_size(px(19.))
+                    .on_click(cx.listener(|client, _, window, cx| client.cancel_form(window, cx))),
             );
         let footer = div()
             .flex()

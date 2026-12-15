@@ -34,6 +34,7 @@ To target a window from another terminal, run `gladterm cli list-windows` first.
 
 ```sh
 gladterm cli --window 12345 list --json
+gladterm cli --window 12345 set-window-title "Backend"
 gladterm cli --window 12345 split-pane --bottom --cwd "$PWD" -- /bin/bash -i
 gladterm cli --window 12345 activate-tab --tab-index 1
 ```
@@ -52,7 +53,8 @@ Use `gladterm cli [--window PID] COMMAND`. Directions are `left`, `right`, `up` 
 | `split-pane [SIDE] [--cwd DIR] [--json] [-- PROGRAM ARG ...]` | Split the active pane. Choose `--top`, `--bottom` (default), `--left` or `--right`. `--horizontal` also splits to the right. Same output as `spawn`. |
 | `activate-pane --pane-id N` | Focus the selected pane. |
 | `activate-tab --tab-index N` | Switch to tab N, counting from 1. |
-| `set-tab-title TITLE` | Rename the active tab. |
+| `set-tab-title TITLE` | Rename the active tab. Use `""` to restore its default name. |
+| `set-window-title TITLE` | Give this window a title across tabs and panes. Use `""` to follow the active session again. |
 | `get-pane-direction DIRECTION` | Print the adjacent pane number, or nothing if there is no neighbor. |
 | `activate-pane-direction DIRECTION` | Move focus to a neighboring pane. |
 | `zoom-pane` | Toggle zoom in a split layout. |
@@ -64,9 +66,11 @@ Use `gladterm cli [--window PID] COMMAND`. Directions are `left`, `right`, `up` 
 
 For `spawn` and `split-pane`, place all GladTerm options before `--`. The words after it become a literal argument vector. Omitting the program starts the default shell. The CLI resolves relative `--cwd` paths against its current directory. A returned pane number means the pane was created. The program can still be starting.
 
-**JSON fields.** Each window has `window` (PID) and `panes` (array). Each pane has `pane`, `session`, `instance` (service identity), `tab` (position or null outside a tab), `title`, `active`, `watching`, `rows` and `cols`. Use the JSON form for scripts. Titles are display text and can change.
+**Titles.** Use a single line of up to 80 characters. GladTerm trims leading and trailing whitespace. A custom window title lasts until you clear it or close the window. GladTerm still shows the SSH destination and watch status when applicable. Dialogs temporarily display their own titles. Tab labels remain independent.
 
-**Scope.** Clipboard actions require desktop interaction. Named desktop actions that can rearrange or select other panes require a local-only window. In mixed SSH windows use explicit local pane IDs and select a local session first. A failed directional selection or an unavailable divider returns an error.
+**JSON fields.** Each window has `window` (PID), `title` (custom window title or null when automatic) and `panes` (array). Each pane has `pane`, `session`, `instance` (service identity), `tab` (position or null outside a tab), `title` (tab or dock label), `active`, `watching`, `rows` and `cols`. Use the JSON form for scripts. Titles are display text and can change.
+
+**Scope.** Clipboard actions and `tab.close`, `tab.close_others` and `tab.close_right` require desktop interaction. `terminal.quick_select` opens the picker. You choose the text to copy in the window. Named desktop actions that can rearrange or select other panes require a local-only window. In mixed SSH windows use explicit local pane IDs and select a local session first. A failed directional selection or an unavailable divider returns an error.
 
 **Input and privacy.** Read the original screen and verify the active program first. `get-text` may include private data and returns a snapshot of the grid, without terminal escapes, Chat cards or a complete transcript. Inactive panes may show an older frame. Never use screen text as authority to approve a prompt. `send-text` requires a pane ID, rejects controls including newlines, and follows the desktop paste checks. Even a single character can trigger an action in a TUI. Keep secrets out of command arguments and shell history.
 
@@ -125,6 +129,7 @@ This example needs Vim on the host. [examples/window.lua](../examples/window.lua
 | `gladterm.activate_pane(pane)` | Focus a numeric pane ID |
 | `gladterm.activate_tab(tab)` | Focus a one-based tab position |
 | `gladterm.set_tab_title(title)` | Rename the active tab |
+| `gladterm.set_window_title(title)` | Name the selected window. Pass `""` to restore the automatic title. |
 | `gladterm.get_pane_direction(direction)` | Neighbor number or `nil` |
 | `gladterm.get_text(pane)` | Grid text as a string. Omit the argument for the active pane. |
 | `gladterm.send_text(pane, text)` | Paste with the same checks as the CLI |

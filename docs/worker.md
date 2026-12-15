@@ -463,7 +463,7 @@ git --no-pager diff --no-index <(printf 'start\n2\nend\n') <(printf 'start\n5\ne
 1. Press **F6** and write a sentence of background in the draft. Click **Review…** below the line number summary.
 2. Select **Performance**, click the toggle beside **Suggest tests** and add a note. Enter only inserts a newline. At a window width of 1040 logical pixels, the form moves to the right.
 3. Click **Add to draft**. The question and full hunk appear after your original draft, including any context hidden by **Changes only**. This action never calls a model, pastes text or sends Enter. The example groups visible lines by `@@ -` markers and line prefixes. It cannot reconstruct a complete patch.
-4. To discard the form, click **Cancel** or press **Esc**. Reloading with F5, switching tabs, closing the window or leaving Reader clears temporary fields. Copy any notes you want to keep first. The existing local draft is stored separately.
+4. To discard the form and return to your draft, click **×** in the upper right, click **Cancel** or press **Esc**. Reloading with F5, switching tabs, closing the window or leaving Reader clears temporary fields. Copy any notes you want to keep first. The existing local draft is stored separately.
 
 [![Chinese and English review notes below a real Git diff.](images/native-form.png)](images/native-form.png)
 

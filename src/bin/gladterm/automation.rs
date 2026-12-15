@@ -12,7 +12,8 @@ const HELP: &str = "Usage: gladterm cli [--window PID] COMMAND
   split-pane [--right|--bottom|--left|--top] [--cwd DIR] [--json] [-- COMMAND ...]
   activate-pane --pane-id N
   activate-tab --tab-index N          Tabs start at 1
-  set-tab-title TITLE
+  set-tab-title TITLE                 Use an empty title to restore the default
+  set-window-title TITLE              Use an empty title to follow the active session
   get-text [--pane-id N]              Read visible grid text
   send-text --pane-id N TEXT          Paste a single line in the active pane, without Enter
   get-pane-direction DIRECTION        Print adjacent pane number, if present
@@ -27,7 +28,8 @@ Use --window PID before the command to target a specific window.";
 const LUA_HELP: &str = "Usage: gladterm lua [--window PID] FILE [ARG ...]
 Run a trusted Lua 5.4 script against a local window. See examples/window.lua.
 The gladterm table exposes list_windows, list, spawn, split_pane, activate_pane,
-activate_tab, set_tab_title, get_text, send_text, get_pane_direction, actions and perform.";
+activate_tab, set_tab_title, set_window_title, get_text, send_text,
+get_pane_direction, actions and perform.";
 const ACTIONS_HELP: &str = "Usage: gladterm actions [--json|--markdown]";
 
 pub fn run(args: &[String]) -> Result<()> {
@@ -83,20 +85,21 @@ fn show_windows(windows: &[WindowInfo]) {
         println!("No desktop windows found. Start one with gladterm open.");
         return;
     }
-    println!("WINDOW\tTAB\tPANE\tSESSION\tSIZE\tMODE\tTITLE");
+    println!("WINDOW\tTAB\tPANE\tSESSION\tSIZE\tMODE\tTITLE\tWINDOW_TITLE");
     for w in windows {
         for p in &w.panes {
             let tab = p.tab.map_or_else(|| "-".into(), |n| n.to_string());
             let mode = if p.watching { "watch" } else { "control" };
             let marker = if p.active { "*" } else { "" };
             println!(
-                "{}\t{tab}\t{}{marker}\t{}\t{}x{}\t{mode}\t{}",
+                "{}\t{tab}\t{}{marker}\t{}\t{}x{}\t{mode}\t{}\t{}",
                 w.window,
                 p.pane,
                 p.session,
                 p.cols,
                 p.rows,
-                p.title.escape_debug()
+                p.title.escape_debug(),
+                w.title.as_deref().unwrap_or("-").escape_debug()
             );
         }
     }
@@ -221,6 +224,9 @@ fn command(args: &[&str]) -> Result<Request> {
                 .ok_or("Tab numbers start at 1.")?,
         },
         ["set-tab-title", title] => Request::SetTabTitle {
+            title: title.to_string(),
+        },
+        ["set-window-title", title] => Request::SetWindowTitle {
             title: title.to_string(),
         },
         ["get-text"] => Request::GetText { pane: None },
@@ -349,6 +355,10 @@ fn run_lua(window: Option<u32>, file: &str, args: &[&str]) -> Result<()> {
         api.set(
             "set_tab_title",
             scope.create_function(|_, title| call(Request::SetTabTitle { title }))?,
+        )?;
+        api.set(
+            "set_window_title",
+            scope.create_function(|_, title| call(Request::SetWindowTitle { title }))?,
         )?;
         api.set(
             "get_text",

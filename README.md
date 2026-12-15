@@ -41,9 +41,10 @@ Click the logo for the [app menu](docs/images/native-app-menu.png). Drag the emp
 | Ctrl+Shift+L | Open [Layout](native-ui/README.md#splits-and-docks). **R** and **B** [split right or below](docs/images/native-panes.png). **Y** docks [Yazi](docs/images/native-yazi-dock.png). **F** opens [Files](docs/images/native-builtin-code.png), **X** opens [Hex](docs/images/native-builtin-hex.png), **H** and **D** show [Git history and diffs](docs/images/native-builtin-diff.png). |
 | Ctrl+Shift+M | Open [Workspaces, the agent board and Inbox](native-ui/README.md#workspaces-and-notifications). Find sessions by launch directory or workspace and click **+** beside a group for a new shell. |
 | Ctrl+Shift+O / Ctrl+Shift+H | Open [Sessions](docs/images/native-sessions.png) or manage [SSH hosts](docs/remote.md). Local and remote tabs can share a window. |
-| Ctrl+Shift+F | [Find recent output](docs/images/native-find.png). Select with **↑** or **↓**, copy the line with **Ctrl+Shift+C** or jump with **Enter**. |
+| Ctrl+Shift+F | [Find recent output](docs/images/native-find.png). Select with **↑** or **↓**, copy the line with **Ctrl+Shift+C** or jump with **Enter**. Press **Alt+Q** for [Quick Select](docs/guide/quick-select.md). |
+| Ctrl+Z / Ctrl+Shift+Z | [Undo or redo](docs/guide/editing.md) in a Reader or Chat draft. |
 
-Middle-click a tab or click its **×** to detach every pane in it. Right-click for the [tab menu](docs/images/native-tab-menu.png) to rename a tab, split the active pane or close other tabs. Sessions keep running. If prompted to discard drafts, press **Esc** to keep them.
+Drag a tab to reorder its panes as a group. Middle-click a tab or click its **×** to detach every pane in it. Right-click for the [tab menu](docs/images/native-tab-menu.png) to rename a tab, split the active pane or close other tabs. Sessions keep running. If prompted to discard drafts, press **Esc** to keep them.
 
 In Settings, follow the [system language](docs/languages.md) or choose English, French, Simplified Chinese or Traditional Chinese (Taiwan). OpenCC automatically converts the Simplified Chinese translation to Traditional Chinese for Taiwan.
 

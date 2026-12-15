@@ -36,6 +36,8 @@ pub enum Direction {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct WindowInfo {
     pub window: u32,
+    /// User-supplied title, or None when following the active session.
+    pub title: Option<String>,
     pub panes: Vec<PaneInfo>,
 }
 
@@ -75,6 +77,9 @@ pub enum Request {
         tab: usize,
     },
     SetTabTitle {
+        title: String,
+    },
+    SetWindowTitle {
         title: String,
     },
     GetText {
@@ -385,7 +390,8 @@ mod tests {
                     "instance":instance, "session":7, "pane":1, "tab":1, "watching":watching,
                     "title":"Editor", "active":true, "rows":20, "cols":80
                 });
-                writeln!(socket, "{}", json!({"ok":{"window":pid,"panes":[pane]}})).unwrap();
+                let info = json!({"window":pid, "title":null, "panes":[pane]});
+                writeln!(socket, "{}", json!({"ok":info})).unwrap();
             }));
         }
         let windows = discover(dir.path())?;
@@ -408,6 +414,7 @@ mod tests {
                 Client::pin(path.clone()).unwrap(),
                 WindowInfo {
                     window: 1,
+                    title: None,
                     panes: vec![],
                 },
             )

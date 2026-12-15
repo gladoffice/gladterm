@@ -251,9 +251,9 @@ impl Tabs {
             return;
         };
         let item = match ENTRIES.get(index).map(|e| e.0) {
-            Some("r") => return self.start_split(Axis::Across, w, cx),
-            Some("b") => return self.start_split(Axis::Down, w, cx),
-            Some("n") => return self.cycle(w, cx),
+            Some("r") => return self.start_split(Axis::Across, false, w, cx),
+            Some("b") => return self.start_split(Axis::Down, false, w, cx),
+            Some("n") => return self.cycle(false, w, cx),
             Some("y") => return self.open_yazi(w, cx),
             Some("f") => Item::Builtin(Kind::Files),
             Some("t") => Item::Builtin(Kind::Text),

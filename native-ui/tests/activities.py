@@ -6,13 +6,11 @@ import unittest
 from pathlib import Path
 
 import flow
-from editor import clipboard
+from editor import check_draft, clipboard
 from events import copy, draft_open, open_draft
 from flow import capture, click, screen, wait, x
-from forms import form, open_form, submit
+from forms import close_form, form, open_form, submit
 from layout import drag, headers
-
-from plugins import copy_draft
 
 
 class Activities(flow.Desktop):
@@ -47,7 +45,7 @@ class Activities(flow.Desktop):
             submit()
             wait("question in draft", draft_open)
             expected = "> Build\n> Step **3**\nWhat does this activity mean?\nlocal"
-            self.assertEqual(copy_draft(), expected)
+            check_draft(expected)
             open_form()
             x("type", "new note")
             build("failed", 80)
@@ -57,10 +55,10 @@ class Activities(flow.Desktop):
             )
             submit()
             self.assertTrue(form())
-            self.assertEqual(copy_draft(), "new note")
-            x("key", "Escape")
+            check_draft("new note")
+            close_form()
             wait("back to prior draft", draft_open)
-            self.assertEqual(copy_draft(), expected)
+            check_draft(expected)
             self.assertEqual(before, self.frame())
 
     def test_acp_follow_up_keeps_its_tool_when_a_message_arrives(self):
@@ -92,10 +90,9 @@ class Activities(flow.Desktop):
             wait("unrelated card appeared", lambda: len(headers()) == 2)
             submit()
             wait("tool question", draft_open)
-            self.assertEqual(
-                copy_draft(),
+            check_draft(
                 "> Read guide\n> Read guide   ·   completed\n"
-                "What should I check next, and why?\nFocus on setup.",
+                "What should I check next, and why?\nFocus on setup."
             )
             self.assertEqual(before, self.frame())
 
@@ -181,9 +178,8 @@ class Activities(flow.Desktop):
             open_form(2)
             submit()
             wait("Claude hook question", draft_open)
-            self.assertEqual(
-                copy_draft(),
-                "> Read\n> Read   ·   PostToolUse\nWhat does this activity mean?",
+            check_draft(
+                "> Read\n> Read   ·   PostToolUse\nWhat does this activity mean?"
             )
             self.assertEqual(before, self.frame())
 
@@ -249,7 +245,7 @@ class Activities(flow.Desktop):
             self.assertEqual(copy(2), "Testing **中文输入** and clipboard selection.")
             open_draft()
             click(879, headers()[1])
-            self.assertEqual(copy_draft(), "> " + failed + "\n")
+            check_draft("> " + failed + "\n")
             click(835, 72)
             wait("expand finished", lambda: headers()[1] == second)
             click(42, first)
@@ -259,7 +255,7 @@ class Activities(flow.Desktop):
                 "same text but different state opens the card",
                 lambda: headers()[1] == second,
             )
-            self.assertEqual(copy_draft(), "> " + failed + "\n")
+            check_draft("> " + failed + "\n")
             self.assertEqual(before, self.frame())
 
     def test_codex_two_calls_approval_and_new_turn(self):
@@ -322,7 +318,7 @@ class Activities(flow.Desktop):
             )
             submit()
             self.assertTrue(form())
-            self.assertEqual(copy_draft(), "previous turn")
+            check_draft("previous turn")
             x("key", "Escape", "ctrl+shift+e")
             wait("hide the local editor", lambda: not draft_open() and not form())
             self.assertEqual(copy(), finished)

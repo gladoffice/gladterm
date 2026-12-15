@@ -32,18 +32,16 @@ pub enum Action {
     Visit(u64),
     NewIn(u64),
     Layout,
-    Cycle,
     ZoomPane,
     Toggle(Side),
-    Split(Axis),
     Open,
     Chat(Harness),
     Access,
     Plugins,
-    Find,
     SearchTabs,
     Preferences,
     RenameTab(usize),
+    MoveTab(usize, usize),
     Reconnect,
     Sessions,
     Hosts,
@@ -85,6 +83,7 @@ pub struct Tabs {
     launchers: Option<PathBuf>,
     primary: Route,
     control: Option<gpui::Task<()>>,
+    window_title: Option<String>,
     // Layout keys belong to this window. PTY numbers belong to a daemon.
     next_key: u64,
     pages: Vec<(u64, Entity<Client>)>,
@@ -122,6 +121,7 @@ impl Tabs {
             launchers: std::env::var_os("GLADTERM_LAUNCHERS").map(PathBuf::from),
             primary: Route::Primary(path),
             control: None,
+            window_title: None,
             next_key: 0,
             pages: vec![],
             current: 0,
@@ -240,19 +240,24 @@ impl Tabs {
 
     fn title(&self, window: &mut Window, cx: &App) {
         let (id, page) = &self.pages[self.current];
-        let mode = if page.read(cx).view.watching() {
-            "Watching"
-        } else {
-            "Session"
-        };
         let page = page.read(cx);
-        let mut title =
-            crate::i18n::msg("GladTerm · {} {}", &[&crate::i18n::tr(mode), &page.view.id]);
+        let watching = page.view.watching();
+        let mut title = if let Some(name) = &self.window_title {
+            if watching {
+                format!("{name} · {}", crate::i18n::tr("Watching"))
+            } else {
+                name.clone()
+            }
+        } else {
+            let mode = if watching { "Watching" } else { "Session" };
+            crate::i18n::msg("GladTerm · {} {}", &[&crate::i18n::tr(mode), &page.view.id])
+        };
         if let Some(host) = page.route.host() {
             title.push_str(" · ");
             title.push_str(&host.target);
         }
-        if self.docks.yazi != Some(*id)
+        if self.window_title.is_none()
+            && self.docks.yazi != Some(*id)
             && let Some(name) = &self.groups[self.group].name
         {
             title.push_str(" · ");
@@ -280,12 +285,10 @@ impl Tabs {
             Action::Open
                 | Action::NewIn(_)
                 | Action::Visit(_)
-                | Action::Split(_)
                 | Action::Chat(_)
                 | Action::Sessions
                 | Action::Access
                 | Action::Plugins
-                | Action::Find
         ) && matches!(source.read(cx).mode, Mode::Disconnected)
         {
             return source.update(cx, |page, cx| {
@@ -302,16 +305,14 @@ impl Tabs {
             Action::NewIn(id) => self.connect(None, Placement::Sibling(id), window, cx),
             Action::Layout => self.layout_menu(window, cx),
             Action::Toggle(side) => self.toggle(side, window, cx),
-            Action::Cycle => self.cycle(window, cx),
             Action::ZoomPane => {
                 self.zoomed = self.zoomed.is_none().then_some(self.pages[self.current].0);
                 self.reflow(window, cx);
             }
-            Action::Split(axis) => self.start_split(axis, window, cx),
-            Action::Find => self.find(window, cx),
             Action::Preferences => self.preferences(window, cx),
             Action::SearchTabs => self.open_titles(None, window, cx),
             Action::RenameTab(i) => self.open_titles(Some(i), window, cx),
+            Action::MoveTab(from, to) => self.move_tab(from, to, cx),
             Action::Reconnect => self.reconnect(window, cx),
             Action::Access => self.change_access(window, cx),
             Action::Chat(h) => self.connect(None, Placement::Chat(h.program().into()), window, cx),

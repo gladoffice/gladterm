@@ -632,9 +632,11 @@ impl Client {
                     self.paste(item, window, cx)
                 }
             }
-            PageUp | PageDown | Start | End => {
+            LineUp | LineDown | PageUp | PageDown | Start | End => {
                 let rows = frame.rows as i32;
                 let delta = match cmd {
+                    LineUp => 1,
+                    LineDown => -1,
                     PageUp => rows,
                     PageDown => -rows,
                     Start => i32::MAX,

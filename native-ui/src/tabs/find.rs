@@ -9,18 +9,25 @@ use gpui::{
     MouseButton, ScrollStrategy, StyledText, Subscription, Task, UniformListScrollHandle, Window,
     div, prelude::*, px, rgb, uniform_list,
 };
-use std::{ops::Range, sync::Arc, time::Duration};
+use std::{
+    collections::HashSet,
+    ops::Range,
+    sync::{Arc, LazyLock},
+    time::Duration,
+};
 
 #[derive(Default, Clone, Copy)]
 struct Options {
     ignore_case: bool,
     regex: bool,
+    quick_select: bool,
 }
 
 #[derive(Clone, Copy)]
 enum Toggle {
     Case,
     Regex,
+    QuickSelect,
 }
 
 enum Notice {
@@ -44,6 +51,33 @@ fn matches(snapshot: &Transcript, find: impl Fn(&str) -> Option<Range<usize>>) -
         .collect()
 }
 
+fn quick_hits(snapshot: &Transcript, filter: &regex::Regex) -> Vec<Hit> {
+    // Match whole URLs before their path or a commit ID inside them. Only the
+    // path alternative consumes a leading delimiter, outside capture 1.
+    static ITEM: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(
+            r#"(?x)
+                (?i:https?)://(?:[^\s<>"'`()，。]|\([^\s()]*\))+
+                | (?:^|[\s<("'`=:\[：]) ([\w.~-]*/[^\s<>"'`():,\]，。]+)
+                | \b(?:[[:xdigit:]]{7,40}|[[:xdigit:]]{64})\b
+            "#,
+        )
+        .unwrap()
+    });
+    let mut hits = Vec::new();
+    let mut seen = HashSet::new();
+    for (i, (_, line)) in snapshot.lines.iter().enumerate().rev() {
+        for item in ITEM.captures_iter(line) {
+            let m = item.get(1).unwrap_or_else(|| item.get(0).unwrap());
+            let text = m.as_str().trim_end_matches(['.', ',', ';', ':', '!', '?']);
+            if filter.is_match(text) && seen.insert(text) {
+                hits.push((i, m.start()..m.start() + text.len()));
+            }
+        }
+    }
+    hits
+}
+
 fn pattern_hits(
     snapshot: &Transcript,
     query: &str,
@@ -59,6 +93,9 @@ fn pattern_hits(
     let regex = regex::RegexBuilder::new(pattern)
         .case_insensitive(options.ignore_case)
         .build()?;
+    if options.quick_select {
+        return Ok(quick_hits(snapshot, &regex));
+    }
     Ok(matches(snapshot, |line| {
         regex.find(line).map(|m| m.range())
     }))
@@ -86,6 +123,7 @@ impl Find {
         match toggle {
             Toggle::Case => self.options.ignore_case ^= true,
             Toggle::Regex => self.options.regex ^= true,
+            Toggle::QuickSelect => self.options.quick_select ^= true,
         }
         self.filter(cx);
         cx.notify();
@@ -101,7 +139,9 @@ impl Find {
             return;
         };
         let options = self.options;
-        if self.query.is_empty() || !(options.regex || options.ignore_case) {
+        if !options.quick_select
+            && (self.query.is_empty() || !(options.regex || options.ignore_case))
+        {
             let query = self.query.as_str();
             return self.show_hits(matches(snapshot, |line| {
                 line.find(query).map(|at| at..at + query.len())
@@ -147,10 +187,15 @@ impl Find {
     }
 
     fn copy(&mut self, cx: &mut Context<Tabs>) {
-        if let Some(&(i, _)) = self.hits.get(self.selected) {
-            let text = &self.snapshot.as_ref().unwrap().lines[i].1;
-            cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
-            self.notice = Notice::Status(tr("Copied full line"));
+        if let Some((i, span)) = self.hits.get(self.selected) {
+            let line = &self.snapshot.as_ref().unwrap().lines[*i].1;
+            let (text, notice) = if self.options.quick_select {
+                (&line[span.clone()], "Copied selected text.")
+            } else {
+                (line.as_str(), "Copied full line")
+            };
+            cx.write_to_clipboard(ClipboardItem::new_string(text.to_owned()));
+            self.notice = Notice::Status(tr(notice));
             cx.notify();
         }
     }
@@ -213,6 +258,8 @@ impl Find {
             String::new()
         } else if self.hits.is_empty() {
             tr("No matches").to_owned()
+        } else if self.options.quick_select {
+            format!("{} / {}", self.selected + 1, self.hits.len())
         } else {
             msg("{} / {} lines", &[&(self.selected + 1), &self.hits.len()])
         };
@@ -221,25 +268,35 @@ impl Find {
             Notice::Error(error) => footer.rounded_md().px_2().py_1()
                 .bg(rgb(0x482d34)).text_color(rgb(0xffb7a3)).child(error.clone()),
             Notice::Status(text) => footer.child(*text),
-            Notice::Shortcuts => footer.child(tr(if watching {
+            Notice::Shortcuts => footer.child(tr(if self.options.quick_select {
+                "URLs, paths and commit IDs   ·   ↑ ↓   Select     Enter   Copy     F5   Refresh     Esc   Back"
+            } else if watching {
                 "Read only   ·   ↑ ↓   Select     Ctrl Shift C   Copy     F5   Refresh     Esc   Back"
             } else {
                 "↑ ↓   Select     Enter   Jump     Ctrl Shift C   Copy     F5   Refresh     Esc   Back"
             })),
         };
-        let action = |id: &'static str| {
-            div()
-                .id(id)
-                .px_3()
-                .py_1()
-                .rounded_md()
-                .bg(rgb(0x28415a))
-                .text_color(rgb(0xd0e6ff))
-                .cursor_pointer()
-                .hover(|s| s.bg(rgb(0x375979)))
-                .child(tr(id))
-                .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+        let copy = if self.options.quick_select {
+            "Copy match"
+        } else {
+            "Copy line"
         };
+        let copy_button = div()
+            .id(copy)
+            .px_3()
+            .py_1()
+            .rounded_md()
+            .bg(rgb(0x28415a))
+            .text_color(rgb(0xd0e6ff))
+            .cursor_pointer()
+            .hover(|s| s.bg(rgb(0x375979)))
+            .child(tr(copy))
+            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+            .on_click(cx.listener(|tabs, _, _, cx| {
+                if let Some(Panel::Find(f)) = &mut tabs.panel {
+                    f.copy(cx)
+                }
+            }));
         let toggle =
             |label: &'static str, binding: &'static str, setting: Toggle, enabled: bool| {
                 div()
@@ -285,17 +342,17 @@ impl Find {
                             .text_color(rgb(crate::SKY))
                             .child(count),
                     )
-                    .child(action("Copy line").on_click(cx.listener(|tabs, _, _, cx| {
-                        if let Some(Panel::Find(f)) = &mut tabs.panel {
-                            f.copy(cx)
-                        }
-                    })))
+                    .when(watching, |row| {
+                        row.child(div().text_size(px(13.)).child(tr("Watching")))
+                    })
+                    .child(copy_button)
                     .child(Tabs::panel_close(cx)),
             )
             .child(self.input.clone())
             .child(
                 div()
                     .flex()
+                    .flex_wrap()
                     .gap_2()
                     .items_center()
                     .child(toggle(
@@ -304,7 +361,13 @@ impl Find {
                         Toggle::Case,
                         !self.options.ignore_case,
                     ))
-                    .child(toggle("Regex", "Alt+R", Toggle::Regex, self.options.regex)),
+                    .child(toggle("Regex", "Alt+R", Toggle::Regex, self.options.regex))
+                    .child(toggle(
+                        "Quick Select",
+                        "Alt+Q",
+                        Toggle::QuickSelect,
+                        self.options.quick_select,
+                    )),
             )
             .child(
                 uniform_list(
@@ -325,7 +388,7 @@ impl Find {
 }
 
 impl Tabs {
-    pub(super) fn find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn find(&mut self, quick_select: bool, window: &mut Window, cx: &mut Context<Self>) {
         let page = self.pages[self.current].1.read(cx);
         let path = page.route.path().to_owned();
         let instance = page.view.instance.clone();
@@ -344,7 +407,13 @@ impl Tabs {
                 });
                 draft
             });
-            (input, Options::default())
+            (
+                input,
+                Options {
+                    quick_select,
+                    ..Default::default()
+                },
+            )
         };
         let subscription = cx.observe(&input, |tabs, input, cx| {
             if let Some(Panel::Find(f)) = &mut tabs.panel
@@ -410,16 +479,15 @@ impl Tabs {
             return;
         }
         let k = &event.keystroke;
-        if k.modifiers == Modifiers::alt() && matches!(k.key.as_str(), "c" | "r") {
+        if k.modifiers == Modifiers::alt() {
+            let toggle = match k.key.as_str() {
+                "c" => Toggle::Case,
+                "r" => Toggle::Regex,
+                "q" => Toggle::QuickSelect,
+                _ => return,
+            };
             if !event.is_held {
-                f.toggle(
-                    if k.key == "c" {
-                        Toggle::Case
-                    } else {
-                        Toggle::Regex
-                    },
-                    cx,
-                );
+                f.toggle(toggle, cx);
             }
             cx.stop_propagation();
             return;
@@ -434,7 +502,10 @@ impl Tabs {
         }
         match k.key.as_str() {
             "escape" => self.show(window, cx),
-            "f5" if !event.is_held => self.find(window, cx),
+            "f5" if !event.is_held => {
+                let quick = f.options.quick_select;
+                self.find(quick, window, cx)
+            }
             "up" | "down" if !f.hits.is_empty() => {
                 let n = f.hits.len();
                 f.selected = if k.key == "up" {
@@ -448,8 +519,14 @@ impl Tabs {
             }
             "enter" => {
                 cx.stop_propagation();
+                if event.is_held {
+                    return;
+                }
+                if f.options.quick_select {
+                    return f.copy(cx);
+                }
                 let page = self.pages[self.current].1.read(cx);
-                if page.view.watching() || event.is_held {
+                if page.view.watching() {
                     return;
                 }
                 let Some(&(i, _)) = f.hits.get(f.selected) else {
@@ -494,6 +571,53 @@ mod tests {
     use super::*;
 
     #[test]
+    fn quick_select_keeps_distinct_items_with_original_spelling_and_newest_context() {
+        let snapshot = Transcript {
+            seq: 1,
+            offset: 0,
+            lines: vec![
+                (1, "abc1234 /tmp/file.txt:23:5 src/main.rs".into()),
+                (
+                    0,
+                    "中文(https://example.org/a_(b)?id=abc1234), abc1234 ~/文档/log.txt。".into(),
+                ),
+            ],
+        };
+        let options = Options {
+            quick_select: true,
+            ..Options::default()
+        };
+        let hits = pattern_hits(&snapshot, "", options).unwrap();
+        let items: Vec<_> = hits
+            .into_iter()
+            .map(|(i, span)| (i, &snapshot.lines[i].1[span]))
+            .collect();
+        assert_eq!(
+            items,
+            [
+                (1, "https://example.org/a_(b)?id=abc1234"),
+                (1, "abc1234"),
+                (1, "~/文档/log.txt"),
+                (0, "/tmp/file.txt"),
+                (0, "src/main.rs"),
+            ]
+        );
+        let filtered = pattern_hits(
+            &snapshot,
+            r"^SRC/.*\.rs$",
+            Options {
+                regex: true,
+                ignore_case: true,
+                ..options
+            },
+        )
+        .unwrap();
+        assert_eq!(filtered.len(), 1);
+        let (i, span) = &filtered[0];
+        assert_eq!(&snapshot.lines[*i].1[span.clone()], "src/main.rs");
+    }
+
+    #[test]
     fn case_insensitive_text_keeps_literal_punctuation_and_original_utf8_spans() {
         let snapshot = Transcript {
             seq: 1,
@@ -502,7 +626,7 @@ mod tests {
         };
         let options = Options {
             ignore_case: true,
-            regex: false,
+            ..Options::default()
         };
         let hits = pattern_hits(&snapshot, "k.", options).unwrap();
         assert_eq!(hits, [(0, 6..10)]);
@@ -521,7 +645,7 @@ mod tests {
         };
         let options = Options {
             regex: true,
-            ignore_case: false,
+            ..Options::default()
         };
         let hits = pattern_hits(&snapshot, r"\d+", options).unwrap();
         assert_eq!(hits, [(2, 6..9), (0, 6..7)]);

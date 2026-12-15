@@ -421,7 +421,7 @@ impl Reader {
             if draft.composing() || draft.searching() || draft.text() != before {
                 return false;
             }
-            draft.set_text(text, cx);
+            draft.transform(&text, cx);
             true
         })
     }

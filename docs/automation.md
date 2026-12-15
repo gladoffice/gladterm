@@ -16,6 +16,8 @@ gladterm cli perform pane.balance
 
 The first launch starts `top` in a new tab. The split opens a shell on the right. Run `gladterm cli list-windows --json` to see which window owns the new panes. Use `gladterm cli --window PID list` to disambiguate from outside a terminal. The names of actions and their arguments are stable across the desktop's interface languages.
 
+To recognize this window in the desktop switcher even when you change tabs, run `gladterm cli set-window-title "Monitoring"` or call `gladterm.set_window_title("Monitoring")` in Lua. The window's `title` in `list-windows --json` holds the custom name. Run `gladterm cli set-window-title ""` to restore the automatic session title.
+
 [Lua](cli.md) can retain the returned pane number, choose the next target and build up a whole layout. Try [the three-pane example](../examples/window.lua) in a disposable local window.
 
 ```bash

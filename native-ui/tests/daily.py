@@ -122,6 +122,11 @@ class Daily(Desktop):
         x("key", "ctrl+shift+f")
         title("Find")
         paste(query)
+        # Wait until GPUI consumed the paste before replacing the clipboard.
+        wait(
+            "highlighted search text",
+            lambda: count((101, 80, 43), (40, 100, 905, 740)) > 250,
+        )
         copied("build中文 passed on retry")
 
     def test_find_and_copy_wrapped_unicode_then_jump_to_result(self):

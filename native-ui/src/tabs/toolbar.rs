@@ -12,10 +12,93 @@ use crate::{
 use gladterm_control::Action as Cmd;
 use gpui::{
     Context, Div, FocusHandle, FontWeight, KeyDownEvent, MouseButton, Pixels, Point, ResizeEdge,
-    Stateful, Window, anchored, div, point, prelude::*, px, rgb,
+    ScrollHandle, SharedString, Stateful, Window, anchored, div, point, prelude::*, px, rgb,
 };
 
 const HOVER: u32 = 0x30445d;
+
+struct TabDrag(u64);
+
+struct TabPreview {
+    title: SharedString,
+    scroll: ScrollHandle,
+    cursor: Point<Pixels>,
+}
+
+// Use the same scrolled, variable-width tab bounds for the marker and drop.
+fn insertion(scroll: &ScrollHandle, pointer: Point<Pixels>) -> Option<(usize, Pixels)> {
+    let strip = scroll.bounds();
+    if !strip.contains(&pointer) {
+        return None;
+    }
+    let offset = scroll.offset().x;
+    let mut slot = 0;
+    let mut edge = strip.left() + offset;
+    while let Some(tab) = scroll.bounds_for_item(slot) {
+        if pointer.x < tab.center().x + offset {
+            break;
+        }
+        edge = tab.right() + offset;
+        slot += 1;
+    }
+    Some((slot, edge.min(strip.right() - px(3.)).max(strip.left())))
+}
+
+impl Render for TabPreview {
+    fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let pointer = w.mouse_position();
+        let accent = Theme::get(cx).accent;
+        let preview = div().relative().child(
+            div()
+                .absolute()
+                .left(self.cursor.x + px(10.))
+                .top(self.cursor.y + px(14.))
+                .px_3()
+                .py_1()
+                .max_w(px(220.))
+                .truncate()
+                .rounded_md()
+                .shadow_md()
+                .font_family(cx.global::<crate::theme::Preferences>().ui_family.clone())
+                .text_size(crate::theme::ui_text(cx, 14.))
+                .bg(rgb(accent.0))
+                .text_color(rgb(accent.ink(0xffffff)))
+                .child(self.title.clone()),
+        );
+        let Some((_, edge)) = insertion(&self.scroll, pointer) else {
+            return preview;
+        };
+        let strip = self.scroll.bounds();
+        let offset = self.scroll.offset();
+        let step = if pointer.x < strip.left() + px(20.) {
+            px(6.)
+        } else if pointer.x > strip.right() - px(20.) {
+            px(-6.)
+        } else {
+            px(0.)
+        };
+        let next = (offset.x + step).clamp(-self.scroll.max_offset().x, px(0.));
+        if next != offset.x {
+            cx.on_next_frame(w, move |this, w, cx| {
+                if cx.has_active_drag() {
+                    this.scroll.set_offset(point(next, offset.y));
+                    w.refresh();
+                }
+            });
+        }
+        let origin = pointer - self.cursor;
+        preview.child(
+            div()
+                .absolute()
+                .left(edge - origin.x)
+                .top(strip.top() + px(8.) - origin.y)
+                .w(px(3.))
+                .h(px(BAR - 10.))
+                .rounded_full()
+                .bg(rgb(accent.0)),
+        )
+    }
+}
 
 struct Tip(gpui::SharedString);
 
@@ -240,12 +323,25 @@ impl Tabs {
                     .hover(|s| s.bg(rgb(HOVER)))
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                     .on_click(
-                        cx.listener(move |t, _, w, cx| t.choose_action(Action::Split(axis), w, cx)),
+                        cx.listener(move |t, _, w, cx| t.choose_action(Action::Run(cmd), w, cx)),
                     )
                     .child(frame),
             );
         }
         tools
+    }
+
+    pub(super) fn move_tab(&mut self, from: usize, to: usize, cx: &mut Context<Self>) {
+        let active = self.groups[self.group].selected;
+        let group = self.groups.remove(from);
+        self.groups.insert(to, group);
+        self.group = self
+            .groups
+            .iter()
+            .position(|g| g.selected == active)
+            .unwrap();
+        self.scroll.scroll_to_item(to);
+        cx.notify();
     }
 
     fn tab_strip(&self, window: &Window, cx: &Context<Self>) -> Div {
@@ -258,6 +354,16 @@ impl Tabs {
             .items_end()
             .overflow_x_scroll()
             .track_scroll(&self.scroll)
+            .on_drop(cx.listener(|this, drag: &TabDrag, w, cx| {
+                if let Some((slot, _)) = insertion(&this.scroll, w.mouse_position())
+                    && let Some(from) = this.groups.iter().position(|g| g.tree.contains(drag.0))
+                {
+                    let to = slot - usize::from(slot > from);
+                    if from != to {
+                        this.choose_action(Action::MoveTab(from, to), w, cx);
+                    }
+                }
+            }))
             .gap(px(3.));
         for (index, group) in self.groups.iter().enumerate() {
             let id = group.selected;
@@ -265,7 +371,7 @@ impl Tabs {
             let selected = index == self.group;
             let single = matches!(group.tree, Tile::Pane(_));
             let select = self.group_action(index);
-            let title = self.tab_title(index, cx);
+            let title = SharedString::from(self.tab_title(index, cx));
             let wide = group.name.is_some() || page.chat.is_some() || page.route.host().is_some();
             // The sliver of a scrolled tab must remain a safe target for switching.
             let clipped = self
@@ -305,6 +411,17 @@ impl Tabs {
                 })
                 .cursor_pointer()
                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                .when(self.groups.len() > 1, |s| {
+                    let scroll = self.scroll.clone();
+                    let title = title.clone();
+                    s.on_drag(TabDrag(id), move |_, cursor, _, cx| {
+                        cx.new(|_| TabPreview {
+                            title: title.clone(),
+                            scroll: scroll.clone(),
+                            cursor,
+                        })
+                    })
+                })
                 .on_mouse_down(
                     MouseButton::Right,
                     cx.listener(move |this, e: &gpui::MouseDownEvent, w, cx| {
@@ -342,6 +459,10 @@ impl Tabs {
                             .tooltip(tip(tr("Close tab")))
                             .h(px(22.))
                             .text_size(px(17.))
+                            .on_mouse_down(MouseButton::Left, |_, w, cx| {
+                                w.prevent_default();
+                                cx.stop_propagation();
+                            })
                             .on_click(cx.listener(move |this, _, w, cx| {
                                 cx.stop_propagation();
                                 this.choose_action(Action::Close(Close::Tab(index)), w, cx);

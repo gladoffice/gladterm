@@ -451,8 +451,10 @@ impl Client {
         {
             chat.sending = false;
             if self.reader.editable_text(cx) == Ok(text.as_str()) {
-                let _ = self.reader.remember(cx);
-                self.reader.transformed(text, String::new(), cx);
+                self.reader.editor.update(cx, |draft, cx| {
+                    let _ = draft.remember();
+                    draft.set_text(String::new(), cx);
+                });
             }
             let notice = if chat.harness.is_acp() {
                 "Sent to ACP   ·   F6   Diagnostics"

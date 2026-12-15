@@ -28,7 +28,7 @@ Releasing a drag also writes the selection to Linux PRIMARY. Other applications 
 
 ## Scroll and find
 
-On the normal screen, use the wheel, **Shift+PageUp** or **Shift+PageDown**. **Shift+Home** jumps to the oldest retained row and **Shift+End** returns to live output. Typing also returns to live output. Full-screen alternate-screen programs receive the scrolling keys themselves.
+Bind `scroll.line_up` and `scroll.line_down` in Keyboard shortcuts to move one row at a time. On the normal screen, use the wheel, **Shift+PageUp** or **Shift+PageDown**. **Shift+Home** jumps to the oldest retained row and **Shift+End** returns to live output. Typing also returns to live output. Full-screen alternate-screen programs receive the scrolling keys themselves.
 
 1. Press **Ctrl+Shift+F** in Terminal for [Find](../images/native-find.png). Start with a literal, case-sensitive query. Toggle **Match case** with **Alt+C** and **Regex** with **Alt+R**. For example, try `error|warning` with Regex on and Match case off.
 2. Select a match with **↑** or **↓**. Results run newest first, once per nonempty logical line, with the first match highlighted. Soft-wrapped rows are joined.
@@ -37,6 +37,8 @@ On the normal screen, use the wheel, **Shift+PageUp** or **Shift+PageDown**. **S
 
 Find searches the screen and retained history. The default Alacritty backend keeps up to 1,000 history rows and limits the snapshot to 4 MiB. Overwritten TUI frames and external log files fall outside the search. The experimental Ghostty backend lacks this search.
 
+For a single URL, path or commit ID, press **Alt+Q** in Find or choose [Quick Select](quick-select.md) in the command palette. **Enter** copies just the highlighted item.
+
 ## Input methods
 
 Finish choosing a candidate or cancel composition before changing panes, switching views or sending a draft. If a yellow prompt appears, read the footer. A pending view switch may ask for plain **Esc** to confirm or **F6** to cancel. The input method may consume the first Esc. In a live terminal, Esc goes to the running program.
@@ -44,6 +46,8 @@ Finish choosing a candidate or cancel composition before changing panes, switchi
 On X11, Fcitx5 can report when the input method is inactive. Hidden candidates or unavailable status may require an extra confirmation. On Wayland, a slow input method can also delay switching. If paste opens a review, inspect the target and text before clicking **Paste once**. Resume typing as indicated in the footer.
 
 ## Reader and Chat
+
+Use [draft editing](editing.md) to undo with **Ctrl+Z** and redo with **Ctrl+Shift+Z**. On the terminal grid the program keeps its own bindings.
 
 In a checkout, run `cat tests/guide.txt` or `git diff`. Press **F6** to open [Reader](../images/native-rich-reader.png). Try a link's copy button, fold a card, switch **Source** and **Preview** on Markdown, or toggle **Changes only** on a diff. **F6** returns to the same grid. Use **Shift+F6** in Terminal to send F6 to your program when Reader is enabled.
 

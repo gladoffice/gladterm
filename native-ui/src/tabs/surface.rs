@@ -366,7 +366,7 @@ impl Render for Tabs {
         }
         root.children(super::toolbar::resize_handles(window))
             .when_some(self.app_menu.as_ref(), |root, menu| {
-                root.child(self.render_app_menu(menu, cx))
+                root.child(self.render_app_menu(menu, window, cx))
             })
     }
 }

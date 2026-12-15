@@ -40,6 +40,8 @@ ln -s /usr/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0 native-ui/target/lib/libxk
 
 **顶栏**　点左上角图标打开常用菜单。点击命令，或用 ↑ ↓ 选择后按 Enter。按 Esc 或点菜单外关闭。拖动顶栏空白处移动窗口，双击请求最大化或还原。右侧依次为最小化、进入或退出全屏、关闭窗口。终端和阅读视图之间用右侧的 Terminal 和 Reader 或 Chat 切换。
 
+**标签名称**　右键点击标签或按 Ctrl+Shift+R 为整个分屏组改名。名称留空时恢复默认标题。Ctrl+Shift+G 按名称或会话编号搜索本窗口的标签，用方向键和 Enter 切换。恢复窗口时一起恢复标签名称。
+
 **鼠标**　Chat 或 Reader 里先拖选再右键，可复制可见文字，输入区打开时还可引用到草稿。输入框的右键菜单支持剪切、复制、粘贴和全选。在普通终端用右键复制或粘贴。程序接管鼠标时用 Shift+右键。菜单粘贴和快捷键使用相同检查，不附加回车。
 
 **插件**　Ctrl+Shift+P 在当前标签切换 Reader、叠加规则或停用插件。停用后 F6 交给前台应用。安装示例用 `./gladterm plugin install plugins/review.lua`，选中后点 Apply。草稿上的 [Alt+1 到 Alt+3](../docs/images/native-actions.png) 由脚本定义。[开发接口和使用方法](../docs/worker.md)。

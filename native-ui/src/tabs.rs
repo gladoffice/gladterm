@@ -2,6 +2,7 @@
 mod docks;
 pub(super) mod layout;
 mod surface;
+mod titles;
 mod toolbar;
 use super::chat::Harness;
 use docks::{Docks, Side};
@@ -27,6 +28,8 @@ pub enum Action {
     Access,
     Plugins,
     Find,
+    SearchTabs,
+    RenameTab(usize),
     Reconnect,
     Sessions,
     Select(u64),
@@ -198,7 +201,14 @@ impl Tabs {
         } else {
             "Session"
         };
-        window.set_window_title(&format!("GladTerm · {mode} {id}"));
+        let mut title = format!("GladTerm · {mode} {id}");
+        if self.docks.yazi != Some(*id)
+            && let Some(name) = &self.groups[self.group].name
+        {
+            title.push_str(" · ");
+            title.push_str(name);
+        }
+        window.set_window_title(&title);
     }
 
     fn action(
@@ -238,6 +248,8 @@ impl Tabs {
             Action::Cycle => self.cycle(window, cx),
             Action::Split(axis) => self.start_split(axis, window, cx),
             Action::Find => self.find(window, cx),
+            Action::SearchTabs => self.open_titles(None, window, cx),
+            Action::RenameTab(i) => self.open_titles(Some(i), window, cx),
             Action::Reconnect => self.reconnect(window, cx),
             Action::Access => self.change_access(window, cx),
             Action::Chat(h) => self.connect(None, Placement::Chat(h.program().into()), window, cx),
@@ -597,6 +609,8 @@ impl Client {
             (true, "down") => Some(Action::Split(Axis::Down)),
             (true, "space") => Some(Action::Cycle),
             (true, "f") if matches!(self.mode, Mode::Terminal) => Some(Action::Find),
+            (true, "g") => Some(Action::SearchTabs),
+            (true, "r") => Some(Action::RenameTab(tabs.group)),
             (true, "o") => Some(Action::Sessions),
             (true, "p") => Some(Action::Plugins),
             (true, "a") if tabs.launchers.is_some() => Some(Action::Chat(Harness::Claude)),

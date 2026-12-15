@@ -93,6 +93,8 @@ impl Rect {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Group {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     pub selected: u64,
     pub tree: Tile,
 }
@@ -101,6 +103,7 @@ impl Group {
     pub fn new(id: u64) -> Self {
         Self {
             selected: id,
+            name: None,
             tree: Tile::Pane(id),
         }
     }
@@ -111,7 +114,11 @@ impl Group {
         } else {
             tree.first()
         };
-        Some(Self { selected, tree })
+        Some(Self {
+            name: self.name,
+            selected,
+            tree,
+        })
     }
 }
 

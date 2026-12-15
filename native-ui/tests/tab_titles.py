@@ -1,0 +1,118 @@
+"""Rename, search and restore split tab groups in a real GPUI window."""
+
+import os
+import subprocess as sp
+from contextlib import contextmanager
+from time import sleep
+
+from crash import serve, shell, window
+from flow import screen, wait, x
+from sessions import close_window
+from workspace import send, title
+
+from tests.test_daemon import visible
+
+
+def paste(text):
+    sp.run(["xclip", "-selection", "clipboard", "-i"], input=text.encode(), check=True)
+    x("key", "ctrl+v")
+
+
+@contextmanager
+def tab_window(sid=None):
+    with window(sid) as wid:
+        try:
+            yield wid
+        except Exception:
+            screen().save("native-ui/target/failed-tab-titles.png")
+            raise
+
+
+def exercise(api):
+    def shell_text(sid):
+        return visible(api.call("poll", id=sid, after=0, wait=0))
+
+    shell(api)
+    with tab_window(1) as wid:
+        title(wid, "Session 1")
+        x("key", "ctrl+shift+r")
+        title(wid, "Rename tab")
+        paste("客户端")
+        x("key", "Return")
+        title(wid, "Session 1 · 客户端")
+        x("key", "ctrl+shift+Right")
+        title(wid, "Session 2 · 客户端")
+        x("key", "ctrl+shift+t")
+        title(wid, "Session 3")
+        x("key", "ctrl+shift+r")
+        title(wid, "Rename tab")
+        send("Build")
+        title(wid, "Session 3 · Build")
+
+        # Rename an inactive group, leaving its selected split intact.
+        x("mousemove", 122, 28, "click", 3, "mousemove", 1200, 980)
+        title(wid, "Rename tab")
+        paste("服务端")
+        sleep(0.18)
+        screen().save("native-ui/target/tab-rename.png")
+        x("key", "Return")
+        title(wid, "Session 3 · Build")
+        x("key", "ctrl+shift+g")
+        title(wid, "Search tabs")
+        x("type", "nothing")
+        x("key", "Return")
+        title(wid, "Search tabs")
+        x("key", "ctrl+a")
+        paste("服务")
+        x("key", "Return")
+        title(wid, "Session 2 · 服务端")
+        send("echo $((20+7))")
+        wait("kept the selected split", lambda: "\n27\n" in shell_text(2))
+        x("key", "ctrl+shift+space")
+        title(wid, "Session 1 · 服务端")
+        x("key", "ctrl+shift+g")
+        title(wid, "Search tabs")
+        sleep(0.2)
+        screen().save("native-ui/target/tab-search.png")
+        send("bUiLd")
+        title(wid, "Session 3 · Build")
+        for sid in (1, 2, 3):
+            assert all(
+                text not in shell_text(sid)
+                for text in ("服务", "客户端", "nothing", "bUiLd", "Build")
+            )
+        close_window(wid)
+        wait(
+            "saved layout",
+            lambda: not any(s["controlled"] for s in api.call("list")["sessions"]),
+        )
+
+    with tab_window() as wid:
+        title(wid, "Sessions")
+        x("key", "r")
+        title(wid, "Session 3 · Build")
+        x("key", "ctrl+shift+g")
+        title(wid, "Search tabs")
+        x("key", "Down", "Up", "Return")
+        title(wid, "Session 1 · 服务端")
+        x("key", "ctrl+shift+w")
+        title(wid, "Session 2 · 服务端")
+        sleep(0.2)
+        screen().save("native-ui/target/tabs-named.png")
+        x("key", "ctrl+shift+r")
+        title(wid, "Rename tab")
+        paste("not\nallowed")
+        x("key", "Return")
+        title(wid, "Rename tab")
+        x("key", "ctrl+a", "BackSpace", "Return")
+        title(wid, "Session 2")
+        send("echo $((7*9))")
+        wait("renaming returned to the same shell", lambda: "\n63\n" in shell_text(2))
+    print("Unicode tab names, search, restore and split focus passed.")
+
+
+if __name__ == "__main__":
+    if not os.getenv("GLADTERM_NATIVE_TEST"):
+        raise SystemExit("Use native-ui/tests/run.sh")
+    with serve() as (_, api):
+        exercise(api)

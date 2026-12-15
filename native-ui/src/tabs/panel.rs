@@ -8,6 +8,7 @@ pub(super) enum Panel {
     Layout(super::docks::Menu),
     ViewError(String),
     Find(Box<super::find::Find>),
+    Titles(super::titles::Titles),
     Plugins(super::picker::Picker),
     Busy,
     Closing,
@@ -36,6 +37,8 @@ impl Tabs {
             Panel::Layout(_) => "GladTerm · Layout",
             Panel::ViewError(_) => "GladTerm · View",
             Panel::Find(_) => "GladTerm · Find",
+            Panel::Titles(ref t) if t.rename.is_some() => "GladTerm · Rename tab",
+            Panel::Titles(_) => "GladTerm · Search tabs",
             Panel::Plugins(_) => "GladTerm · Plugins",
             Panel::Busy => "GladTerm · Connecting",
             Panel::Closing => "GladTerm · Closing",
@@ -181,6 +184,9 @@ impl Tabs {
     fn panel_key(&mut self, key: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         if matches!(self.panel, Some(Panel::Find(_))) {
             return self.find_key(key, window, cx);
+        }
+        if matches!(self.panel, Some(Panel::Titles(_))) {
+            return self.title_key(key, window, cx);
         }
         cx.stop_propagation();
         if !window.is_window_active() {
@@ -366,6 +372,7 @@ impl Tabs {
             Panel::Layout(menu)=>menu.render(card,cx),
             Panel::ViewError(e)=>card.child(heading("View unavailable")).child(e.clone()).child(actions().child(back(close))),
             Panel::Find(find) => find.render(card,self.pages[self.current].1.read(cx).view.watching(),cx),
+            Panel::Titles(t) => self.render_titles(t,card,cx),
             Panel::Plugins(picker) => picker.render(card, self.pages[self.current].0, cx),
             Panel::Busy => return root.child("Connecting…"),
             Panel::Closing => return root.child("Finishing the session change before closing…"),

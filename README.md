@@ -14,6 +14,8 @@ Linux 上的 Rust + GPUI 终端。一个窗口可以打开多个真实 PTY。按
 
 **Ctrl+Shift+T** 或 **＋** 新建标签，**Ctrl+PageUp / PageDown** 或点击标签切换，**Ctrl+Shift+W** 或 **×** 只分离当前窗格。分离标签或关闭整个窗口前会检查受影响的本地草稿，按 Esc 可保留草稿并返回。
 
+**标签改名和搜索**　右键点击要改名的标签，或按 **Ctrl+Shift+R** 重命名当前标签。按 **Ctrl+Shift+G** [搜索本窗口标签](docs/images/native-tab-search.png)。这两项也在[左上角菜单](docs/images/native-app-menu.png)里。
+
 **Ctrl+Shift+O** 打开[会话列表](docs/images/native-sessions.png)。用方向键和 Enter 切换标签或把后台会话接回当前窗口。关掉所有窗口后，运行 **`./gladterm`** 重新打开列表。选中旧会话后才会接管，点击 New shell 才会新建。X11 下 Fcitx5 报告未激活时可直接使用切换快捷键，出现黄色提示时请先完成选词，再按 Esc 确认。
 
 **恢复上次窗口**　正常关闭含多个 PTY 的窗口，保持后台运行。下次运行 `./gladterm` 时按 **R** 或点 [Restore](docs/images/native-restore.png)，恢复可用标签、原有顺序、当前标签和网格字号。[保存范围和故障处理](native-ui/README.md#恢复上次窗口)。

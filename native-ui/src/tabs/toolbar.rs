@@ -142,10 +142,6 @@ impl Tabs {
         for (index, group) in self.groups.iter().enumerate() {
             let id = group.selected;
             let page = self.pages[self.index(id)].1.read(cx);
-            let name = page
-                .chat
-                .as_ref()
-                .map_or("PTY", |chat| chat.harness.title.as_str());
             let selected = index == self.group;
             let single = matches!(group.tree, Tile::Pane(_));
             let select = self.group_action(index);
@@ -169,6 +165,13 @@ impl Tabs {
                 .when(!selected, |s| s.hover(|s| s.bg(rgb(HOVER))))
                 .cursor_pointer()
                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                .on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(move |this, _, w, cx| {
+                        w.prevent_default();
+                        this.choose_action(Action::RenameTab(index), w, cx);
+                    }),
+                )
                 .on_click(cx.listener(move |this, _, w, cx| this.choose_action(select, w, cx)))
                 .child(
                     div()
@@ -182,7 +185,7 @@ impl Tabs {
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .child(format!("{name} {id}")),
+                        .child(self.tab_title(index, cx)),
                 )
                 .when(id == self.pages[self.current].0, |s| {
                     s.child(
@@ -371,7 +374,19 @@ impl Tabs {
                 _ => {}
             }
         }
-        items.push(("Detach pane", "Ctrl+Shift+W", Handoff::Tab(Action::Detach)));
+        items.extend([
+            (
+                "Search tabs",
+                "Ctrl+Shift+G",
+                Handoff::Tab(Action::SearchTabs),
+            ),
+            (
+                "Rename tab",
+                "Ctrl+Shift+R",
+                Handoff::Tab(Action::RenameTab(self.group)),
+            ),
+            ("Detach pane", "Ctrl+Shift+W", Handoff::Tab(Action::Detach)),
+        ]);
         let previous_focus = w
             .focused(cx)
             .unwrap_or_else(|| client.read(cx).focus.clone());
@@ -415,7 +430,10 @@ impl Tabs {
         cx.notify();
     }
 
-    pub(super) fn render_app_menu(&self, menu: &AppMenu, cx: &Context<Self>) -> Div {
+    pub(super) fn render_app_menu(&self, menu: &AppMenu, w: &Window, cx: &Context<Self>) -> Div {
+        // Keep the last command accessible even at the 360px minimum height.
+        let row_height =
+            ((f32::from(w.viewport_size().height) - BAR - 34.) / menu.items.len() as f32).min(32.);
         let mut popup = div()
             .absolute()
             .left(px(10.))
@@ -444,7 +462,7 @@ impl Tabs {
                     .flex()
                     .items_center()
                     .justify_between()
-                    .h(px(32.))
+                    .h(px(row_height))
                     .px_3()
                     .rounded_md()
                     .cursor_pointer()

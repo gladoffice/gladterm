@@ -2,9 +2,35 @@
 
 平时从 Shell 运行原版程序，按 F6 查看当前画面和本地草稿。想读实时事件，可以通过 GladTerm 启动 Codex、Claude Code 或[自己的 Lua 适配器](worker.md#编写启动适配器)，也可以自行绑定事件文件。两种视图共用当前标签的草稿。程序识别本身不读取事件文件。
 
-**在同一窗口使用两种 Chat**　先运行 `gladterm claude`。在另一个 Shell 里运行 `gladterm codex --detach`，记下编号。回到 GladTerm 按 **Ctrl+Shift+O**，选择该编号并回车。在 Codex 中按 **F6** 进入 Chat，按 **Ctrl+PageUp** 切回 Claude。两个标签分别持有自己的事件来源、未提交文字和原屏。
+**在同一窗口使用两种 Chat**　运行 `gladterm open`。点击 **+ Claude** 或 **+ Codex**，分别对应 **Ctrl+Shift+A** 和 **Ctrl+Shift+D**。宽度不足 900 时用快捷键。按 **Ctrl+PageUp** 切回原来的标签。快捷入口只在本地启动，显式指定 `--socket` 时隐藏。
 
-两个内置适配器的[提示行识别和发送条件](../native-ui/src/chat.rs)目前用 Rust 编写。匹配依赖提示符、分隔线、光标和占位文字等可见特征，可能误判外观完全相同的已输入内容。Lua 适配器可以提供事件卡片、草稿和复核条件，尚不能注册整套 Chat 识别和直接发送逻辑。
+每次打开一个新 PTY，沿用来源标签的启动目录。Shell 中后来执行的 `cd` 不会改变该目录。已有进程、聊天记录和草稿都留在原标签，不会给已经运行的程序补装观察钩子。要精确指定目录，用下方的 `--cd`。新窗口可以接回已有托管会话。升级程序文件不会更新正在运行的后台或会话。
+
+| [Claude Code 和两个 Lua 脚本](images/native-chat-claude.png) | [Codex 多轮对话](images/native-chat-codex.png) |
+| --- | --- |
+| ![中文回复要求和邮箱替换](images/native-chat-claude.png) | ![原版 Codex 的独立消息区、输入框和状态栏](images/native-chat-codex.png) |
+
+截图使用原版 Claude Code 2.1.347、Codex 0.177.4 和本机固定流式回复。输入框接入[发送和显示 Hook](worker.md#给内置-chat-添加-lua-hook)后，改写过的文字需要再次确认。
+
+两个内置适配器都用 Rust 检查[提示行和发送条件](../native-ui/src/chat.rs)。前台进程、事件状态、光标、文字样式和粘贴模式共同决定是否允许发送。仅看到提示符不足以分辨权限页和普通消息，主题、版本和显示模式也会影响判断。Lua 适配器可以提供事件卡片、草稿和复核条件，尚不能注册整套 Chat 识别和直接发送逻辑。
+
+### 保留旧后台时试用新版
+
+若 `gladterm list` 还有需要保留的会话，可在同一台 Linux 机器另开两个 Shell。第一个 Shell 启动独立的临时服务。
+
+```bash
+d=$(mktemp -d)
+echo "$d/control"
+gladterm --socket "$d/control" serve
+```
+
+第二个 Shell 把下面的路径换成刚才打印的绝对路径。在需要的项目目录中运行，确认能看到本机的程序和事件文件。
+
+```bash
+gladterm --socket /tmp/实际目录/control codex --cd "$PWD"
+```
+
+可以把 `codex` 换为 `claude`。确认临时会话里的任务都已保存后，在第一个 Shell 按 Ctrl+C 退出该服务。正常使用时，等原后台所有会话都不再需要并关闭后，运行 `gladterm stop`，再运行 `gladterm open` 自动启用新版。已有 PTY 不会移到另一个后台。
 
 ## 一键启动 Codex
 
@@ -15,13 +41,17 @@
 ./gladterm codex --cd ~/项目     # 指定项目目录
 ```
 
-1. 在原版 Codex 里输入并提交问题，按 **F6** 看回复。首次提问前事件区为空。Chat 默认显示输入框，点 **Quote** 引用，接着写追问。[复核后粘贴](#边读事件边写回复)不会代按回车。授权、取消和发送均在原屏操作。
+1. 在原版 Codex 完成登录和信任确认。识别到空提示后自动进入 Chat，按 **Enter** 或点 **Send** 提交普通消息，**Shift+Enter** 换行。点 **Quote** 引用回复。按 **F6** 回原屏操作命令、授权或取消。
 2. 关窗后可运行 `./gladterm` 从列表接回，或用 `./gladterm attach ID`。也可在启动命令后加 `--detach`，只打印 ID。重新以控制者身份打开时，F6 仍能读到该会话的回复。原程序里还没提交的字留在原程序，本地 Draft 不随关窗保存。
 3. 要清除本次事件记录，先确认程序里的工作已保存，用 `./gladterm list` 找到编号，执行 `./gladterm close ID`。这会结束整个会话。只想退出阅读视图按 F6。
 
 **保存范围**　此启动方式为每个 PTY 创建独立的本机 app-server。控制套接字旁的私有目录（0700）内有 `app.sock` 和明文 `events.jsonl`（0600）。记录助手正文、状态、类型及关联编号，不直接记录提问正文、命令输出或审批内容。回复仍可能复述敏感信息。关闭 Reader、禁用插件或分离窗口后仍会记录。单会话达到 1 MiB 时停止跟随，原屏可继续用。关闭会话或正常停止后台会回收目录，强制杀死后台可能留下文件。Codex 本身的历史和设置由它自己管理。
 
+**发送条件**　新版观察端报告已就绪或上一轮成功结束，且没有待处理的审批。默认 Alacritty 后台保留了淡色属性（SGR 2），用于区分灰色占位符和把相同文字输入后按 Home 的真实草稿。还会检查备用屏、单行布局、括号粘贴、前台程序、画面和事件版本。旧后台及实验性 Ghostty 路径缺少这个属性时，请在原屏操作。提交后等待原程序的轮次事件，若未收到先按 F6 查看，客户端不会重发。
+
 **范围限制**　只对这样新开的本机会话自动绑定。普通 `./gladterm open -- codex` 不启动观察端，也不能事后补接实时事件。只读 `--watch` 不自动绑定。SSH 控制端不能直接读取服务端文件。每个会话跟随一个主对话，订阅前已经发出的增量可能缺失。
+
+[窗口测试](../native-ui/tests/codex_chat.py)在临时 HOME 通过本机固定响应验证一键启动、连续多行发送、Lua 拦截与重载、原屏草稿保护和切回 Shell。偶发情况是首次在 Codex 启动过程中提交没有产生模型请求，测试改为等待原屏状态栏出现项目目录后通过。
 
 **切换对话**　执行 `/new` 时可能还会看到上一轮卡片。检测到另一个主对话开始活动后，读取事件会提示 Conversation changed 并暂停输入。点击原屏即可继续操作。想让新对话也有实时卡片，请另开 `./gladterm codex`。
 
@@ -59,6 +89,8 @@ GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh native-ui/tests/cl
 ```
 
 ## 在原版应用里交接草稿
+
+以下手动复核流程适用于普通 Shell 启动的原程序或手动绑定事件的 Reader。上面的托管 Chat 在发送条件满足时直接提交。
 
 用同一版本的 GladTerm 后台和客户端。进入 Bash 后运行 `codex`，等原版提示出现，按 F6。也可以直接 `./gladterm open -- codex`。确认插件面板里选中了 [Match foreground app](images/native-prompt-plugins.png)。按 F5 可重新识别。
 

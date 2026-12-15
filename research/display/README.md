@@ -184,6 +184,23 @@ GLADTERM_CLAUDE="$(command -v claude)" taskset -c 0,2,4,6 native-ui/tests/run.sh
 
 **Chat 输入框**。第二条命令在修正后的同一个 GladTerm 窗口和原版 Claude Code 2.1.347 会话中，使用临时 HOME 和本机固定流式回复。完成两轮 Markdown 对话后，先测 Chat 再切回原屏，各 100 次。回显 p50 / p95 分别为 48.96 / 75.22 和 51.06 / 89.02 毫秒。两个视图均已预热，GUI PSS 分别为 151,686 和 151,690 KiB，不能据此估算首次启用 Chat 的增量内存。仅测本地编辑回显，未测模型首字时间、长对话重排，也没有在真实 GPU 上比较这两个视图。
 
+## 流式回复时的 Markdown 排版
+
+在 native-ui 目录运行以下命令，按本机可用核心调整绑核编号。
+
+```sh
+taskset -c 4 cargo test --release --locked --target-dir target --bin gladterm-ui chat_projection_cost -- --ignored --nocapture
+```
+
+[基准](../../native-ui/src/worker/rich/tests.rs)构造 24 张消息卡片，每张 7 个文本块，含中文标题、粗体、行内代码和表格。每轮只改最后一行，轮流交换两种路径的测量顺序。预热 10 轮后各取 400 个样本。
+
+| 在同一台 Linux 主机上的 Release 实测 | p50（毫秒） | p95（毫秒） |
+| --- | ---: | ---: |
+| 重新解析所有消息 | 0.855 | 1.065 |
+| 复用上一轮内容未变的消息 | 0.269 | 0.329 |
+
+缓存只保留上一轮消息块和排版结果，淘汰的卡片不进入下一轮。仍要比较内容并复制行，单条长消息持续变化时收益会缩小。这里只计入生成富文本行的耗时，未计入 PTY、Lua、读取事件、GPU 绘制或合成。不能从表中推算整机输入延迟或每秒帧数。
+
 ## 四个 Shell 的窗口边际成本
 
 正式测量选用含可变行高 List 的发布版，Sway 原生 Wayland，Intel GPU，940×866，默认 Alacritty 引擎，普通终端无插件。表中单位均为 KiB。

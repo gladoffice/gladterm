@@ -178,7 +178,9 @@ fn client(bin: &Path, ui: &str) -> Result<Command> {
             )
             .into());
         }
-        Ok(Command::new(path))
+        let mut cmd = Command::new(path);
+        cmd.env_remove("GLADTERM_LAUNCHERS");
+        Ok(cmd)
     }
 }
 
@@ -290,6 +292,9 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
                 .into());
             }
             let cwd = project.clone().map_or_else(env::current_dir, Ok)?;
+            if local {
+                request["cwd"] = serde_json::to_value(&cwd)?;
+            }
             let mut argv = vec![serde_json::to_value(launcher)?, serde_json::to_value(cwd)?];
             request["events"] = if let Some((name, script)) = adapter {
                 argv.push(serde_json::to_value(script)?);
@@ -326,6 +331,9 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
     let Some(mut cmd) = cmd else {
         return Ok(());
     };
+    if local && ui == "gpui" {
+        cmd.env("GLADTERM_LAUNCHERS", bin);
+    }
     cmd.arg(socket).arg(id.to_string()).args(native);
     // A remote server must never choose a path on the control machine.
     if local
@@ -367,6 +375,7 @@ fn run(args: &[String]) -> Result<()> {
     let Some((action, rest)) = args.split_first() else {
         let mut picker = client(bin, "gpui")?;
         if local {
+            picker.env("GLADTERM_LAUNCHERS", bin);
             start_local(bin, &socket)?;
         }
         let err = picker.arg(socket).exec();

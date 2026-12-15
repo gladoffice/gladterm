@@ -13,13 +13,13 @@ from plugins import command, copy_draft
 
 
 def search_open():
-    return flow.count((132, 230, 206), (20, 768, 918, 826)) > 550
+    return flow.count((56, 189, 248), (20, 768, 918, 826)) > 550
 
 
 def choice():
     shot = flow.screen()
     for y in range(460, 816):
-        if shot.getpixel((40, y)) == (34, 70, 80):
+        if shot.getpixel((40, y)) == (24, 67, 98):
             return (280, y + 13)
 
 

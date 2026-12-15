@@ -241,7 +241,7 @@ impl Draft {
                         div()
                             .flex_1()
                             .truncate()
-                            .text_color(rgb(0x84e6ce))
+                            .text_color(rgb(crate::SKY))
                             .child("Draft history   ·   This tab"),
                     )
                     .when(!menu.history.is_empty(), |s| {
@@ -295,7 +295,7 @@ impl Draft {
                     .px_2()
                     .py_1()
                     .cursor_pointer()
-                    .when(selected, |s| s.bg(rgb(0x224650)))
+                    .when(selected, |s| s.bg(rgb(0x184362)))
                     .hover(|s| s.bg(rgb(0x293d54)))
                     .child(div().flex_none().text_color(rgb(0x9fe5d6)).child(label))
                     .child(div().flex_1().min_w_0().truncate().child(detail))

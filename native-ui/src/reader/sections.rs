@@ -41,7 +41,7 @@ impl Reader {
             .child(format!("{} activities", summary.total))
             .child(
                 div()
-                    .text_color(rgb(0x91ead2))
+                    .text_color(rgb(0x7dd3fc))
                     .child(format!("{} finished", summary.finished)),
             )
             .when(summary.issues > 0, |row| {
@@ -98,13 +98,13 @@ impl Reader {
         }
         let (badge, ink, tint) = match section.kind {
             SectionKind::Code => ("CODE", 0xa3ceff, 0x243b56),
-            SectionKind::Diff => ("DIFF", 0x91ead2, 0x1b403e),
+            SectionKind::Diff => ("DIFF", 0x7dd3fc, 0x123f5c),
             SectionKind::Card => ("CARD", 0xd0bfff, 0x3a3055),
             SectionKind::Activity { state, .. } => match state {
                 ActivityState::Pending => ("PENDING", 0xffd08f, 0x453526),
                 ActivityState::Started => ("STARTED", 0xa3ceff, 0x243b56),
                 ActivityState::Running => ("RUNNING", 0x9dcfff, 0x204366),
-                ActivityState::Finished => ("FINISHED", 0x91ead2, 0x1b403e),
+                ActivityState::Finished => ("FINISHED", 0x7dd3fc, 0x123f5c),
                 ActivityState::Failed => ("FAILED", 0xffacb3, 0x522837),
                 ActivityState::Attention => ("CHECK", 0xffbf94, 0x583524),
                 ActivityState::Unknown => ("UNKNOWN", 0xc3cfde, 0x344354),
@@ -125,7 +125,7 @@ impl Reader {
             .h(px(42.))
             .cursor_pointer()
             .text_color(rgb(0xe4efff))
-            .hover(|s| s.text_color(rgb(0x84e6ce)))
+            .hover(|s| s.text_color(rgb(crate::SKY)))
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             .on_click(cx.listener(move |client, _, _, cx| {
                 client
@@ -235,7 +235,7 @@ impl Reader {
                     button()
                         .id("view")
                         .child(label)
-                        .when(alternate, |s| s.bg(rgb(0x224650)).text_color(rgb(0x91ead2)))
+                        .when(alternate, |s| s.bg(rgb(0x184362)).text_color(rgb(0x7dd3fc)))
                         .on_click(cx.listener(move |client, _, _, cx| {
                             client.reader.change_view(&source, cx, |layout, len| {
                                 layout.switch_view(index, len)
@@ -428,7 +428,7 @@ impl Reader {
             _ if gutter == Some(Gutter::Hunk) => 0x20324b,
             "added" => 0x153630,
             "removed" => 0x38232e,
-            "accent" => 0x193831,
+            "accent" => 0x113551,
             _ => 0x151f2c,
         };
         let number = |value: Option<usize>| {

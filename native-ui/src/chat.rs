@@ -18,6 +18,20 @@ impl Harness {
             Self::Codex => "codex",
         }
     }
+    pub fn empty_prompt(self, frame: &Frame) -> bool {
+        match self {
+            Self::Claude => claude_prompt(frame).is_some(),
+            Self::Codex => codex_prompt(frame),
+        }
+    }
+
+    // The transcript comes from structured events. Repainting the hidden
+    // raw transcript is unnecessary unless the composer or status changed.
+    pub fn same_surface(self, a: &Frame, b: &Frame) -> bool {
+        self.empty_prompt(a) == self.empty_prompt(b)
+            && status_lines(a, self).eq(status_lines(b, self))
+    }
+
     pub fn title(self) -> &'static str {
         match self {
             Self::Claude => "Claude Code",
@@ -52,6 +66,42 @@ fn prompt_row(f: &Frame, h: Harness) -> Option<usize> {
     })
 }
 
+// Codex paints its placeholder with SGR 2. The same text typed by the
+// user with Home pressed is otherwise indistinguishable. Require both the
+// dim run and a single-line input area before allowing Return.
+fn codex_prompt(f: &Frame) -> bool {
+    if !f.mode("alt") || !f.mode("bracketed") {
+        return false;
+    }
+    let Some((2, row)) = f.cursor else {
+        return false;
+    };
+    if row == 0 || row + 1 >= f.lines.len() || prompt_row(f, Harness::Codex) != Some(row) {
+        return false;
+    }
+    let [arrow, space, hint, rest @ ..] = &*f.lines[row] else {
+        return false;
+    };
+    let blank = |r: &crate::wire::Run| r.3 == arrow.3 && r.1.trim_matches(' ').is_empty();
+    arrow.0 == 0
+        && arrow.1 == "›"
+        && arrow.4 & 1 != 0
+        && space.0 == 1
+        && space.1 == " "
+        && hint.0 == 2
+        && hint.4 & 16 != 0
+        && hint.3 == arrow.3
+        && !hint.1.trim().is_empty()
+        && rest.iter().all(blank)
+        && [row - 1, row + 1].into_iter().all(|i| {
+            let line = &f.lines[i];
+            line.first().is_some_and(|r| r.0 == 0)
+                && line.last().is_some_and(|r| r.0 + r.5 == f.cols)
+                && line.iter().all(blank)
+        })
+        && !(row - 1..=row + 1).any(|i| f.wraps.binary_search(&i).is_ok())
+}
+
 // Claude Code 2.1.346 draws either a real caret or an inverse blank block.
 // A process check, session events and the guarded PTY write are also required.
 pub(crate) fn claude_prompt(f: &Frame) -> Option<usize> {
@@ -63,7 +113,10 @@ pub(crate) fn claude_prompt(f: &Frame) -> Option<usize> {
     let empty = match f.cursor {
         Some((2, row)) if row == y => {
             let text: String = line[2..].iter().map(|r| r.1.as_str()).collect();
-            text.is_empty() || (text.starts_with("Try \"") && text.ends_with('"'))
+            text.is_empty()
+                || (line[2..].iter().all(|run| run.4 & 16 != 0)
+                    && text.starts_with("Try \"")
+                    && text.ends_with('"'))
         }
         None => {
             line.len() == 3
@@ -107,7 +160,7 @@ impl Chat {
         };
         Some(Self {
             harness,
-            open_when_ready: harness == Harness::Claude,
+            open_when_ready: true,
             state: Conversation::default(),
             sending: false,
             sent: VecDeque::new(),
@@ -139,6 +192,19 @@ impl Chat {
 }
 
 impl Client {
+    pub(crate) fn auto_chat(&self, frame: &Frame, cx: &App) -> bool {
+        matches!(self.mode, Mode::Terminal)
+            && self.active
+            && self
+                .chat
+                .as_ref()
+                .is_some_and(|c| c.open_when_ready && c.harness.empty_prompt(frame))
+            && !self.composing(cx)
+            && !self.observe
+            && !self.view.watching()
+            && self.plugins.as_ref().is_some_and(|s| s.plugin == "events")
+    }
+
     pub(crate) fn in_chat(&self) -> bool {
         self.chat.is_some() && matches!(self.mode, Mode::Reader(Projection::Events { .. }))
     }
@@ -158,6 +224,7 @@ impl Client {
     fn finish_send(&mut self, cx: &mut Context<Self>) {
         let chat = self.chat.as_mut().unwrap();
         if chat.sending
+            && chat.pending.is_none()
             && let Some((n, text)) = chat.sent.back()
             && chat.state.prompts > *n
         {
@@ -174,7 +241,6 @@ impl Client {
         self.in_chat()
             && self.handoff.is_none()
             && self.ime_check.is_none()
-            && self.chat.as_ref().unwrap().harness == Harness::Claude
             && self.reader.editing(window, cx)
             && !self.composing(cx)
     }
@@ -183,16 +249,19 @@ impl Client {
         let Mode::Reader(Projection::Events {
             target: Some(target),
             review: Some(_),
+            checking: None,
             ..
         }) = &self.mode
         else {
             return false;
         };
         self.chat.as_ref().is_some_and(|c| {
-            c.harness == Harness::Claude && c.state.idle && !c.state.permission && !c.sending
-        }) && target.program == "claude"
-            && self.event_draft() == Some(true)
-            && claude_prompt(&self.frame).is_some()
+            c.state.idle
+                && !c.state.permission
+                && !c.sending
+                && target.program == c.harness.program()
+                && c.harness.empty_prompt(&self.frame)
+        }) && self.event_draft() == Some(true)
     }
 
     pub(crate) fn send_message(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -205,10 +274,7 @@ impl Client {
             Err(e) => return self.status(e, cx),
         };
         if !self.can_send() {
-            return self.status(
-                "Send paused. Press F6 to check Claude and the original prompt.",
-                cx,
-            );
+            return self.status("Send paused. Press F6 to check the original prompt.", cx);
         }
         if text.trim_start().starts_with(['!', '/']) {
             return self.status("Use F6 to run commands in the original terminal.", cx);
@@ -216,6 +282,69 @@ impl Client {
         if let Err(e) = reader::check_paste(&text, true) {
             return self.status(e, cx);
         }
+        if let Mode::Reader(Projection::Events {
+            filter: Some(filter),
+            checking,
+            review: Some(revision),
+            ..
+        }) = &mut self.mode
+        {
+            let rx = match filter.check(text.clone()) {
+                Ok(rx) => rx,
+                Err(e) => return self.status(e, cx),
+            };
+            let seq = self.frame.seq;
+            let expected = *revision;
+            *checking = Some(cx.spawn_in(window, async move |this, cx| {
+                let result = rx.recv().await;
+                let _ = this.update_in(cx, |this, w, cx| {
+                    let Mode::Reader(Projection::Events {
+                        checking, review, ..
+                    }) = &mut this.mode
+                    else {
+                        return;
+                    };
+                    *checking = None;
+                    cx.notify();
+                    if *review != Some(expected)
+                        || seq != this.frame.seq
+                        || !this.can_send()
+                        || !this.active
+                        || !w.is_window_active()
+                        || this.handoff.is_some()
+                        || this.reader.editable_text(cx) != Ok(&text)
+                    {
+                        return this.status(
+                            "Draft or session changed. Check the message and send again.",
+                            cx,
+                        );
+                    }
+                    match result {
+                        Err(_) => {
+                            this.status("Hook stopped. Reload Chat with F5. Nothing sent.", cx)
+                        }
+                        Ok(Err(reason)) => this.status(format!("Not sent   ·   {reason}"), cx),
+                        Ok(Ok(new)) if new != text => {
+                            if let Err(e) = reader::check_paste(&new, true) {
+                                return this.status(format!("Hook result not sent   ·   {e}"), cx);
+                            }
+                            if this.reader.transformed(&text, new, cx) {
+                                this.status(
+                                    "Hook edited your draft. Review it and press Send again.",
+                                    cx,
+                                );
+                            }
+                        }
+                        Ok(Ok(_)) => this.write_message(text, w, cx),
+                    }
+                });
+            }));
+            return self.status("Checking message…", cx);
+        }
+        self.write_message(text, window, cx);
+    }
+
+    fn write_message(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
         let Mode::Reader(Projection::Events {
             target,
             review: Some(revision),
@@ -246,6 +375,7 @@ impl Client {
                 let chat = this.chat.as_mut().unwrap();
                 match received {
                     Ok(Ok(_)) => {
+                        chat.pending = None;
                         chat.sent.push_back((index, text));
                         if chat.sent.len() > 32 {
                             chat.sent.pop_front();
@@ -253,6 +383,7 @@ impl Client {
                         this.finish_send(cx);
                     }
                     Ok(Err(reason)) => {
+                        chat.pending = None;
                         chat.sending = false;
                         this.status(reason, cx);
                     }
@@ -265,7 +396,7 @@ impl Client {
             });
         }));
         self.status(
-            "Waiting for Claude Code   ·   F6 to check the original prompt",
+            "Waiting for the original app   ·   F6 to check the original prompt",
             cx,
         );
     }
@@ -294,6 +425,36 @@ mod tests {
                 vec![run(0, "   model")].into(),
             ],
         }
+    }
+    #[test]
+    fn same_codex_text_without_dim_is_a_real_draft() {
+        let mut f = idle();
+        f.modes.push("alt".into());
+        let blank = vec![Run(0, "          ".into(), 1, 0, 0, 10)];
+        f.lines[0] = blank.clone().into();
+        f.lines[2] = blank.into();
+        f.lines[1] = vec![
+            Run(0, "›".into(), 1, 0, 1, 1),
+            Run(1, " ".into(), 1, 0, 0, 1),
+            Run(2, "提问".into(), 1, 0, 16, 4),
+        ]
+        .into();
+        assert!(codex_prompt(&f));
+        let mut changed = f.clone();
+        std::sync::Arc::make_mut(&mut changed.lines[1])[2].4 = 0;
+        assert!(!codex_prompt(&changed));
+        assert!(!Harness::Codex.same_surface(&f, &changed));
+        let mut edited = f.clone();
+        edited.lines[2] = edited.lines[1].clone();
+        assert!(!codex_prompt(&edited));
+        let mut status = f.clone();
+        status.lines[3] = vec![].into();
+        assert!(!Harness::Codex.same_surface(&f, &status));
+        f.lines.insert(0, vec![].into());
+        f.cursor = Some((2, 2));
+        let mut transcript = f.clone();
+        transcript.lines[0] = status.lines[1].clone();
+        assert!(Harness::Codex.same_surface(&f, &transcript));
     }
     #[test]
     fn only_a_live_empty_claude_prompt_can_send() {

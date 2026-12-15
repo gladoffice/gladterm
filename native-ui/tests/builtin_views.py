@@ -176,7 +176,7 @@ class BuiltinViews(Desktop):
             # The activated Working button distinguishes both same-sized diffs.
             wait(
                 "working diff",
-                lambda: count((32, 70, 65), (690, 92, 750, 118)) > 300 and added_row(),
+                lambda: count((20, 71, 106), (690, 92, 750, 118)) > 300 and added_row(),
             )
             copy_row(663, added_row(), "+fn working() {}")
 

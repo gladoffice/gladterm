@@ -128,9 +128,9 @@ def exercise(client, sid, win, case, screenshot):
             return image().getpixel((w // 2, h - 80)) == (32, 43, 61)
         # A patch inside Review paste, clear of the text, corners and hover.
         return image().getpixel((w - 138, h - (199 if case == "split" else 155))) == (
-            132,
-            230,
-            206,
+            56,
+            189,
+            248,
         )
 
     def click(a, b):

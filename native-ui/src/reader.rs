@@ -129,8 +129,8 @@ fn paragraph(style: &str) -> Div {
             .text_color(rgb(0x92a8c7)),
         "accent" => row
             .font_weight(FontWeight::SEMIBOLD)
-            .text_color(rgb(0x84e6ce))
-            .bg(rgb(0x193831)),
+            .text_color(rgb(crate::SKY))
+            .bg(rgb(0x113551)),
         "added" => row
             .font_family(crate::MONO)
             .text_color(rgb(0x94e9c2))
@@ -826,9 +826,9 @@ impl Reader {
             }))
         };
         let primary = |s: gpui::Stateful<Div>| {
-            s.bg(rgb(0x84e6ce))
-                .text_color(rgb(0x102723))
-                .hover(|s| s.bg(rgb(0xa6f6e1)))
+            s.bg(rgb(crate::SKY))
+                .text_color(rgb(0x082439))
+                .hover(|s| s.bg(rgb(0x7dd3fc)))
         };
         tools = tools.child(
             (if narrow {

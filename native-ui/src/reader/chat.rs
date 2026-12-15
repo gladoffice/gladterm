@@ -30,7 +30,7 @@ fn action(label: &'static str) -> gpui::Stateful<Div> {
 fn accent(h: Harness) -> u32 {
     match h {
         Harness::Claude => 0xf2a17d,
-        Harness::Codex => 0x80e0cf,
+        Harness::Codex => crate::SKY,
     }
 }
 fn mark(h: Harness) -> Div {
@@ -273,6 +273,14 @@ impl Client {
             "Exited"
         } else if s.permission {
             "Check permissions in Terminal"
+        } else if matches!(
+            self.mode,
+            crate::Mode::Reader(crate::Projection::Events {
+                checking: Some(_),
+                ..
+            })
+        ) {
+            "Checking message…"
         } else if chat.sending {
             "Sending…"
         } else if s.status.is_empty() {
@@ -299,7 +307,7 @@ impl Client {
                 } else if s.permission {
                     0xffbc74
                 } else if s.idle {
-                    0x70d5b1
+                    crate::SKY
                 } else {
                     0x92b7ff
                 },
@@ -359,7 +367,7 @@ impl Client {
         } else {
             messages.child(self.reader.scroller(cx))
         });
-        root = root.child(self.chat_composer(h, pad, can_send, cx));
+        root = root.child(self.chat_composer(pad, can_send, cx));
         let info: Vec<_> = status_lines(&self.frame, h)
             .map(|line| {
                 let mut text = String::new();
@@ -397,13 +405,7 @@ impl Client {
         root
     }
 
-    fn chat_composer(
-        &mut self,
-        h: Harness,
-        pad: gpui::Pixels,
-        can_send: bool,
-        cx: &mut Context<Self>,
-    ) -> Div {
+    fn chat_composer(&mut self, pad: gpui::Pixels, can_send: bool, cx: &mut Context<Self>) -> Div {
         let pane = self.area.unwrap();
         let compact = pane.w < 560.;
         if self.reader.visible() {
@@ -423,12 +425,6 @@ impl Client {
                 .bg(rgb(0x182333))
                 .child(self.reader.editor.clone());
             if !self.reader.editor.read(cx).searching() {
-                let claude = h == Harness::Claude;
-                let send = if claude {
-                    can_send
-                } else {
-                    self.can_review(&self.frame)
-                };
                 let mut actions = div()
                     .flex()
                     .items_center()
@@ -454,10 +450,8 @@ impl Client {
                             .text_size(px(12.))
                             .text_color(rgb(0x9dadc3))
                             .mr_2()
-                            .child(if claude && can_send {
+                            .child(if can_send {
                                 "Enter to send    ·    Shift Enter for a new line"
-                            } else if send {
-                                "Confirm in the original terminal"
                             } else {
                                 "F6 to check the original prompt"
                             }),
@@ -474,18 +468,14 @@ impl Client {
                         .px_4()
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_size(px(14.))
-                        .bg(rgb(if send { accent(h) } else { 0x2a394f }))
-                        .text_color(rgb(if send { 0x171d24 } else { 0xb3c5db }))
+                        .bg(rgb(if can_send { crate::SKY } else { 0x2a394f }))
+                        .text_color(rgb(if can_send { 0x171d24 } else { 0xb3c5db }))
                         .cursor_pointer()
                         .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                        .on_click(cx.listener(move |client, _, window, cx| {
-                            if claude {
-                                client.send_message(window, cx)
-                            } else {
-                                client.request(Handoff::Review, window, cx)
-                            }
-                        }))
-                        .child(if claude { "Send   ↑" } else { "Review paste" }),
+                        .on_click(
+                            cx.listener(|client, _, window, cx| client.send_message(window, cx)),
+                        )
+                        .child("Send   ↑"),
                 );
                 compose = compose.child(actions);
             }

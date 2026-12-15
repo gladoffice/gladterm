@@ -71,7 +71,7 @@ def exercise(api, wid, folder):
         return visible(api.call("poll", id=1, after=0, wait=0))
 
     def decorated():
-        return count((25, 56, 49), (10, 100, 930, 650)) > 1500
+        return count((17, 53, 81), (10, 100, 930, 650)) > 1500
 
     tasks = Path("/proc") / x("getwindowpid", wid) / "task"
 
@@ -101,7 +101,7 @@ def exercise(api, wid, folder):
     # The panel grows with the installed catalog. Hit the painted Apply
     # button instead of assuming a fixed number of rows.
     image = screen()
-    y = next(y for y in range(740, 410, -1) if image.getpixel((675, y)) == (132, 230, 206))
+    y = next(y for y in range(740, 410, -1) if image.getpixel((675, y)) == (56, 189, 248))
     click(697, y - 14)
     wait("combined Lua and rules", lambda: editable() and decorated())
     x("type", "/upper sample")
@@ -137,7 +137,7 @@ def exercise(api, wid, folder):
     x("key", 72)
     wait(
         "second tab independent",
-        lambda: count((132, 230, 206), (728, 8, 820, 44)) > 1200,
+        lambda: count((56, 189, 248), (728, 8, 820, 44)) > 1200,
     )
     x("key", "ctrl+Page_Up")
     title(wid, "Session 1")

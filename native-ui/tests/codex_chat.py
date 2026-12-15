@@ -1,0 +1,294 @@
+"""Private HOME, stock Codex and a local Responses SSE server. No user login."""
+
+import json
+import os
+import subprocess as sp
+import sys
+import threading
+import time
+from contextlib import closing
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from crash import window
+from editor import clipboard
+from flow import CLI, ROOT, click, count, reader, screen, wait, x
+
+from ui.wire import Connection
+
+sys.path.append(str(ROOT / "research/codex-live"))
+from inside import CONFIG
+
+
+class Responses(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_error(404)
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["content-length"])))
+        if not self.path.startswith("/v1/responses"):
+            return self.send_error(404)
+        inputs.append(str(body["input"]))
+        n = len(inputs)
+        self.send_response(200)
+        self.send_header("Content-type", "text/event-stream")
+        self.end_headers()
+
+        def event(t, **data):
+            self.wfile.write(
+                (
+                    "event: "
+                    + t
+                    + "\ndata: "
+                    + json.dumps(dict(type=t, **data))
+                    + "\n\n"
+                ).encode()
+            )
+            self.wfile.flush()
+
+        text = f"## A separate conversation\n\nThis reply belongs to **Codex**.\n\n- One input field\n- Reply {n}"
+        rid = f"resp_{n}"
+        event(
+            "response.created",
+            response={"id": rid, "status": "in_progress", "output": []},
+        )
+        msg = {
+            "id": f"msg_{n}",
+            "type": "message",
+            "role": "assistant",
+            "status": "in_progress",
+            "content": [],
+        }
+        event("response.output_item.added", output_index=0, item=msg)
+        event(
+            "response.content_part.added",
+            item_id=msg["id"],
+            output_index=0,
+            content_index=0,
+            part={"type": "output_text", "text": "", "annotations": []},
+        )
+        event(
+            "response.output_text.delta",
+            item_id=msg["id"],
+            output_index=0,
+            content_index=0,
+            delta=text,
+        )
+        msg.update(
+            status="completed",
+            content=[{"type": "output_text", "text": text, "annotations": []}],
+        )
+        event("response.output_item.done", output_index=0, item=msg)
+        event(
+            "response.completed",
+            response={
+                "id": rid,
+                "status": "completed",
+                "output": [msg],
+                "usage": {"input_tokens": 7, "output_tokens": 20, "total_tokens": 27},
+            },
+        )
+
+
+def ready():
+    return reader() and count((56, 189, 248), (700, 580, 930, 840)) > 440
+
+
+def exercise_hooks(log, raw):
+    folder = Path.home() / ".config/gladterm/chat-hooks"
+    folder.mkdir(parents=True)
+    (folder / "10-privacy.lua").write_bytes(
+        (ROOT / "plugins/chat-hooks/10-privacy.lua").read_bytes()
+    )
+    policy = folder / "20-test.lua"
+    policy.write_text("""
+function handle(e)
+    assert(e.harness == "codex")
+    if e.kind == "before_message_display" then
+        return {text = e.initial and "Old reply" or "New reply"}
+    end
+    if e.text == "[email]" then return {text = "check [email]"} end
+    return {}
+end
+""")
+
+    def reload_chat():
+        x("key", "F5")
+        time.sleep(0.45)
+        wait("reloaded", ready)
+
+    def copy_last():
+        img = screen()
+        ys = [
+            y
+            for y in range(110, 630)
+            if any(
+                img.getpixel((x, y))[2] > 170 and img.getpixel((x, y))[0] < 80
+                for x in range(82, 104)
+            )
+        ]
+        assert ys
+        click(775, max(y for y in ys if all(i in ys for i in range(y - 14, y))) - 8)
+        return clipboard()
+
+    reload_chat()
+    assert copy_last() == "Old reply"
+    x("type", "PRIVATE: blocked")
+    x("key", "Return")
+    time.sleep(0.45)
+    x("key", "ctrl+a", "ctrl+c")
+    assert clipboard() == "PRIVATE: blocked"
+    x("type", "private@example.com")
+    x("key", "Return")
+    time.sleep(0.6)
+    x("key", "ctrl+a", "ctrl+c")
+    assert clipboard() == "check [email]", clipboard()
+    assert log.read_text().count('"turn/completed"') == 2
+    x("key", "End", "Return")
+    wait("reviewed and sent", lambda: log.read_text().count('"turn/completed"') == 3)
+    wait("new reply", ready)
+    assert any("check [email]" in body for body in inputs)
+    assert all(
+        "PRIVATE: blocked" not in body and "private@example.com" not in body
+        for body in inputs
+    )
+    time.sleep(0.3)
+    assert copy_last() == "New reply"
+    assert "separate conversation" in raw(2)
+    assert "New reply" not in log.read_text()
+    policy.write_text(
+        'function handle(e) if e.kind=="before_prompt_send" then while true do end end return {} end'
+    )
+    reload_chat()
+    x("type", "do not send")
+    x("key", "Return")
+    time.sleep(0.6)
+    x("key", "ctrl+a", "ctrl+c")
+    assert clipboard() == "do not send"
+    assert log.read_text().count('"turn/completed"') == 3
+    x("key", "BackSpace")
+    policy.unlink()
+    (folder / "10-privacy.lua").unlink()
+    reload_chat()
+
+
+def exercise(api):
+    def raw(sid):
+        f = api.call("poll", id=sid, after=0, wait=0)
+        return "\n".join("".join(r[1] for r in row) for row in f["lines"])
+
+    with window(
+        cli=[
+            CLI[0],
+            "open",
+            "--cd",
+            project,
+            "--",
+            "bash",
+            "--noprofile",
+            "--norc",
+            "-i",
+        ]
+    ) as wid:
+        wait("painted", lambda: count((56, 189, 248), (500, 0, 940, 52)) > 500)
+        wait(
+            "Shell",
+            lambda: "bracketed" in api.call("poll", id=1, after=0, wait=0)["modes"],
+        )
+        x("type", "echo keep-shell")
+        wait("original draft", lambda: "echo keep-shell" in raw(1))
+        time.sleep(0.2)
+        click(351, 26)
+        wait("new tab", lambda: x("getwindowname", wid).endswith("Session 2"))
+        wait("automatic Codex Chat", ready)
+        wait("Codex status", lambda: "/example" in raw(2))
+        time.sleep(0.35)
+        log = next(control.parent.glob("events-*/events.jsonl"))
+        for n in [1, 2]:
+            text = f"Describe {n} colors"
+            x("type", text)
+            x("key", "shift+Return")
+            x("type", "in detail")
+            x("key", "Return")
+            try:
+                wait(
+                    "Codex completion",
+                    lambda n=n: log.read_text().count('"turn/completed"') == n,
+                )
+            except TimeoutError:
+                screen().save(ROOT / "native-ui/target/codex-error.png")
+                print(raw(2)[-800:], log.read_text()[-600:])
+                raise
+            wait("ready again", ready)
+            assert text not in log.read_text()
+            assert any(text in i and "in detail" in i for i in inputs)
+            wait("TUI reply", lambda: "separate conversation" in raw(2))
+        time.sleep(0.3)
+        screen().save(ROOT / "native-ui/target/chat-codex.png")
+        if "--hooks" in sys.argv:
+            exercise_hooks(log, raw)
+        x("key", "F6")
+        wait("original", lambda: not reader())
+        # User-entered text identical to the empty placeholder, cursor at Home.
+        sp.run(
+            ["xclip", "-selection", "clipboard", "-i"],
+            input=b"Ask Codex to do anything",
+            check=True,
+        )
+        x("key", "ctrl+shift+v")
+        time.sleep(0.4)
+        x("key", "ctrl+a")
+        time.sleep(0.3)
+        x("key", "F6")
+        wait("reopened Chat", reader)
+        time.sleep(0.35)
+        assert not ready()
+        x("type", "draft only")
+        x("key", "Return")
+        time.sleep(0.3)
+        x("key", "ctrl+a", "ctrl+c")
+        assert clipboard() == "draft only"
+        assert log.read_text().count('"turn/completed"') == (
+            3 if "--hooks" in sys.argv else 2
+        )
+        x("key", "ctrl+Page_Up")
+        wait("same Bash", lambda: x("getwindowname", wid).endswith("Session 1"))
+        x("key", "Return")
+        wait("still usable", lambda: "\nkeep-shell\n" in raw(1))
+
+
+if __name__ == "__main__":
+    if os.getenv("GLADTERM_NATIVE_TEST") != "1":
+        raise RuntimeError("Run via native-ui/tests/run.sh")
+    home = Path.home()
+    control = home / f"gladterm-{os.getuid()}/control"
+    project = home / "example"
+    project.mkdir()
+    (home / "bin").mkdir()
+    (home / "bin/codex").symlink_to(sys.argv[1])
+    (home / ".codex").mkdir()
+    inputs = []
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Responses)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    (home / "instructions").write_text("Answer briefly.")
+    (home / ".codex/config.toml").write_text(
+        CONFIG.replace('env_key = "GLADTERM_LOCAL_KEY"', "")
+        .replace("8080", str(server.server_port))
+        .replace("/instructions", str(home / "instructions"))
+        .replace("/example", str(project))
+    )
+    env = os.environ | {
+        "SHELL": "/bin/bash",
+        "PS1": "ready> ",
+        "PATH": f"{home}/bin:/usr/bin:/bin",
+    }
+    with sp.Popen([CLI[0], "serve"], env=env, cwd=home) as daemon:
+        try:
+            wait("server", control.is_socket)
+            with closing(Connection(str(control))) as api:
+                exercise(api)
+            print(
+                "Codex Chat auto-opened, sent two multiline turns, protected a draft and returned to Bash."
+            )
+        finally:
+            daemon.terminate()

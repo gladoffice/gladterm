@@ -56,7 +56,7 @@ def measure(label, title, top):
         if label.startswith("gpui/"):
             # The first frame can precede keyboard focus. At the default
             # 9x19 cell size the unfocused outline covers only 52 pixels.
-            until(lambda: grab().count(b"\x84\xe6\xce") > 52)
+            until(lambda: grab().count(b"\x38\xbd\xf8") > 52)
         else:
             sleep(1)
         print(label, xdo("getwindowgeometry", win), flush=True)

@@ -516,7 +516,7 @@ impl Render for Draft {
             StyledText::new(text).with_highlights([(
                 mark.range.clone(),
                 HighlightStyle {
-                    color: Some(rgb(0x84e6ce).into()),
+                    color: Some(rgb(crate::SKY).into()),
                     underline: Some(gpui::UnderlineStyle {
                         thickness: px(1.),
                         ..Default::default()
@@ -557,7 +557,7 @@ impl Render for Draft {
                             window.request_animation_frame();
                         }
                     }
-                    window.paint_quad(fill(caret, rgb(0x84e6ce)));
+                    window.paint_quad(fill(caret, rgb(crate::SKY)));
                 } else {
                     last_caret.set(None);
                 }
@@ -575,7 +575,7 @@ impl Render for Draft {
             .when(side && !self.searching(), |s| s.flex_1().min_h_0())
             .when(!side, |s| s.h(height))
             .when(self.searching(), |s| {
-                s.h(px(48.)).border_color(rgb(0x84e6ce))
+                s.h(px(48.)).border_color(rgb(crate::SKY))
             })
             .when(editor.is_some_and(|c| c.monospace), |s| {
                 s.font_family(crate::MONO)

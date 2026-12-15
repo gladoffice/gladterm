@@ -128,7 +128,7 @@ def shot(name):
 
 
 def ready():
-    return count((242, 161, 125), (500, 560, 940, 841)) > 440
+    return count((56, 189, 248), (500, 560, 940, 841)) > 440
 
 
 def measure_input(poll):

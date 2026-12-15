@@ -300,7 +300,7 @@ impl Tabs {
                             .text_color(rgb(if tab.is_none() && entry.controlled {
                                 0xffd69a
                             } else {
-                                0x84e6ce
+                                crate::SKY
                             }))
                             .child(action),
                     ),
@@ -458,7 +458,7 @@ impl Tabs {
                         })
                         .child(
                             button("New shell")
-                                .text_color(rgb(0x84e6ce))
+                                .text_color(rgb(crate::SKY))
                                 .on_click(cx.listener(|this, _, w, cx| this.open(None, w, cx))),
                         )
                         .child(back(close)),
@@ -484,9 +484,9 @@ impl Tabs {
                             )
                             .child(
                                 button("Restore    R")
-                                    .bg(rgb(0x84e6ce))
-                                    .text_color(rgb(0x102723))
-                                    .hover(|s| s.bg(rgb(0xa6f6e1)))
+                                    .bg(rgb(crate::SKY))
+                                    .text_color(rgb(0x082439))
+                                    .hover(|s| s.bg(rgb(0x7dd3fc)))
                                     .on_click(cx.listener(|this, _, w, cx| this.restore(w, cx))),
                             ),
                     ),

@@ -136,7 +136,7 @@ impl Picker {
                     .child(
                         div()
                             .text_size(px(13.))
-                            .text_color(rgb(if state == "Off" { 0x9eb3ce } else { 0x84e6ce }))
+                            .text_color(rgb(if state == "Off" { 0x9eb3ce } else { crate::SKY }))
                             .child(state),
                     ),
             );
@@ -228,9 +228,9 @@ impl Picker {
                 .child(button("Cancel").on_click(cx.listener(|tabs, _, w, cx| tabs.show(w, cx))))
                 .child(
                     button("Apply")
-                        .bg(rgb(0x84e6ce))
-                        .text_color(rgb(0x102723))
-                        .hover(|s| s.bg(rgb(0xa6f6e1)))
+                        .bg(rgb(crate::SKY))
+                        .text_color(rgb(0x082439))
+                        .hover(|s| s.bg(rgb(0x7dd3fc)))
                         .on_click(cx.listener(|tabs, _, w, cx| tabs.apply_plugins(true, w, cx))),
                 ),
         )

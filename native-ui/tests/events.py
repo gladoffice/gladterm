@@ -25,7 +25,7 @@ def open_draft():
 
 
 def review_available():
-    return flow.count((132, 230, 206), (665, 647, 780, 683)) > 1300
+    return flow.count((56, 189, 248), (665, 647, 780, 683)) > 1300
 
 
 def copy(index=0):
@@ -150,7 +150,7 @@ class Events(flow.Desktop):
             wait(
                 "session start",
                 lambda: (
-                    reader() and flow.count((25, 56, 49), (24, 94, 920, 180)) > 1700
+                    reader() and flow.count((17, 53, 81), (24, 94, 920, 180)) > 1700
                 ),
             )
             self.emit(

@@ -182,7 +182,7 @@ impl Menu {
                 .child(
                     div()
                         .w(px(20.))
-                        .text_color(rgb(0x84e6ce))
+                        .text_color(rgb(crate::SKY))
                         .child(key.to_uppercase()),
                 )
                 .child(div().flex_1().min_w_0().truncate().child(title))
@@ -407,7 +407,9 @@ impl Tabs {
                     .rounded_sm()
                     .cursor_pointer()
                     .child(v.title().to_string())
-                    .when(v == item, |s| s.bg(rgb(0x293d54)).text_color(rgb(0x84e6ce)))
+                    .when(v == item, |s| {
+                        s.bg(rgb(0x293d54)).text_color(rgb(crate::SKY))
+                    })
                     .hover(|s| s.bg(rgb(0x304962)))
                     .on_click(cx.listener(move |tabs, _, w, cx| {
                         let dock = &mut tabs.docks.slots[side as usize];

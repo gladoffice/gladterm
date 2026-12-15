@@ -453,7 +453,10 @@ impl Grid {
                 if *bg != 0x10151e {
                     window.paint_quad(fill(area, rgb(*bg)));
                 }
-                let fg = rgb(*fg);
+                let mut fg = rgb(*fg);
+                if flags & 16 != 0 {
+                    fg.a = 0.62;
+                }
                 if !text.trim().is_empty() {
                     let line = shape(&family, m, text, *flags, fg, window);
                     window.with_content_mask(Some(ContentMask { bounds: area }), |window| {
@@ -484,11 +487,11 @@ impl Grid {
         }
         if let Some((x, y)) = frame.cursor {
             let area = rect(x, y, 1);
-            window.paint_quad(outline(area, rgb(0x84e6ce), Default::default()));
+            window.paint_quad(outline(area, rgb(crate::SKY), Default::default()));
             if active {
                 window.paint_quad(fill(
                     Bounds::new(area.origin, size(px(2.), px(m.ch))),
-                    rgb(0x84e6ce),
+                    rgb(crate::SKY),
                 ));
             }
         }
@@ -610,6 +613,10 @@ impl Client {
             self.grid.last_motion = None;
         }
         self.report_focus(window.is_window_active(), cx);
+        if window.is_window_active() && self.auto_chat(&self.frame, cx) {
+            self.chat.as_mut().unwrap().open_when_ready = false;
+            return self.enable(window, cx);
+        }
         cx.notify();
     }
 

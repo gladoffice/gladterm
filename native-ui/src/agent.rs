@@ -16,6 +16,7 @@ enum Entry {
     Message {
         id: String,
         body: String,
+        display: Option<String>,
         next: Option<u64>,
     },
     Tool {
@@ -38,6 +39,8 @@ pub struct Conversation {
 #[derive(Default)]
 pub(super) struct Reader {
     pub(super) chat: bool,
+    pub(super) hooks: Option<super::hooks::Chain>,
+    pub(super) initial: bool,
     pub(super) conversation: Conversation,
     // Hook processes append in completion order, not necessarily display order.
     waiting: std::collections::BTreeMap<(String, u64), (String, bool)>,
@@ -71,6 +74,12 @@ impl Reader {
     pub fn update(&mut self, records: Vec<Value>) -> Result<Screen, String> {
         for r in records {
             let name = r["event"].as_str().unwrap_or("");
+            if name == "observer/listening" && self.source.is_none() {
+                self.source = Some(Source::Codex);
+                self.status = "Ready";
+                self.codex_completed = self.chat;
+                continue;
+            }
             let (source, session) = match name {
                 "submitted" | "message" | "tool" | "interrupt" | "hook" | "ready" => {
                     (Source::Claude, id(&r, "session_id")?)
@@ -128,6 +137,27 @@ impl Reader {
                 );
             }
         }
+        if let Some(hooks) = &self.hooks {
+            // One projection per changed message and batch, including replay.
+            // Raw deltas still assemble against the untouched original body.
+            for entry in &mut self.entries {
+                if let Entry::Message {
+                    body,
+                    display,
+                    next,
+                    ..
+                } = entry
+                    && display.is_none()
+                {
+                    *display = Some(hooks.apply(
+                        body.clone(),
+                        "before_message_display",
+                        next.is_none(),
+                        self.initial,
+                    )?);
+                }
+            }
+        }
         self.conversation.status = self.status;
         if self.source == Some(Source::Codex) {
             self.conversation.permission = !self.approvals.is_empty();
@@ -147,7 +177,13 @@ impl Reader {
             .entries
             .iter_mut()
             .find(|e| matches!(e,Entry::Message{id:k,..} if k==id));
-        if let Some(Entry::Message { body, next, .. }) = found {
+        if let Some(Entry::Message {
+            body,
+            display,
+            next,
+            ..
+        }) = found
+        {
             if next.is_none() || index.is_some_and(|i| Some(i) != *next) {
                 return Err("Missing or repeated message batch. Check Terminal.".into());
             }
@@ -155,6 +191,7 @@ impl Reader {
             if index.is_none() && final_batch {
                 body.clear();
             }
+            *display = None;
             body.push_str(delta);
             *next = if final_batch {
                 None
@@ -168,6 +205,7 @@ impl Reader {
             self.entries.push(Entry::Message {
                 id: id.into(),
                 body: delta.into(),
+                display: None,
                 next: (!final_batch).then_some(1),
             });
         }
@@ -186,15 +224,20 @@ impl Reader {
             || name.starts_with("item/") && !name.ends_with("/requestApproval")
         {
             let id = id(r, "turnId")?;
-            if name == "turn/started" && self.turn.as_deref() != Some(id) {
+            // The TUI starts the first turn before a new persistent thread
+            // can be observed. Its first item may be our first turn event.
+            if self.turn.is_none() || name == "turn/started" && self.turn.as_deref() != Some(id) {
                 if !self.chat {
                     self.first_entry += self.entries.len();
                     self.entries.clear();
                 }
-                self.approvals.clear();
+                if self.chat {
+                    self.entries.push(Entry::User(self.conversation.prompts));
+                    self.conversation.prompts += 1;
+                }
                 self.turn = Some(id.into());
             }
-            if self.turn.get_or_insert_with(|| id.into()) != id {
+            if self.turn.as_deref() != Some(id) {
                 return Err("Out-of-order Codex turn. Check the original terminal.".into());
             }
         }
@@ -206,13 +249,7 @@ impl Reader {
                     "Observer connected"
                 }
             }
-            "turn/started" => {
-                self.status = "Working";
-                if self.chat {
-                    self.entries.push(Entry::User(self.conversation.prompts));
-                    self.conversation.prompts += 1;
-                }
-            }
+            "turn/started" => self.status = "Working",
             "item/agentMessage/delta" | "item/completed" if r["item"] == "agentMessage" => {
                 let done = name == "item/completed";
                 self.message(id(r, "itemId")?, field(r, "text")?, None, done)?;
@@ -331,10 +368,16 @@ impl Reader {
             self.entries.push(Entry::Message {
                 id: key.into(),
                 body: String::new(),
+                display: None,
                 next: Some(0),
             });
         }
-        let Some(Entry::Message { body, next, .. }) = self
+        let Some(Entry::Message {
+            body,
+            display,
+            next,
+            ..
+        }) = self
             .entries
             .iter_mut()
             .find(|entry| matches!(entry,Entry::Message{id,..} if id==key))
@@ -352,6 +395,7 @@ impl Reader {
         while let Some(n) = *next
             && let Some((text, last)) = self.waiting.remove(&(key.into(), n))
         {
+            *display = None;
             body.push_str(&text);
             *next = (!last).then_some(n + 1);
         }
@@ -370,6 +414,7 @@ impl Reader {
                     body,
                     id,
                     next: Some(_),
+                    ..
                 }) = self.entries.last_mut()
                     && id == key
                 {
@@ -378,6 +423,7 @@ impl Reader {
                     self.entries.push(Entry::Message {
                         id: key.into(),
                         body: text.into(),
+                        display: None,
                         next: Some(1),
                     });
                 }
@@ -464,7 +510,10 @@ impl Reader {
         if self.chat {
             for (i, entry) in self.entries.iter().enumerate().rev() {
                 let (n, len) = match entry {
-                    Entry::Message { body, .. } => (body.lines().count(), body.len()),
+                    Entry::Message { body, display, .. } => {
+                        let view = display.as_ref().unwrap_or(body);
+                        (view.lines().count(), view.len())
+                    }
                     Entry::Tool { name, phase, .. } => (1, name.len() + phase.len() + 8),
                     Entry::User(_) => (1, 32),
                 };
@@ -497,7 +546,11 @@ impl Reader {
                         .blocks
                         .push(paragraph("Sent from terminal".into(), "body"));
                 }
-                Entry::Message { body, .. } if !body.is_empty() => {
+                Entry::Message { body, display, .. } if !body.is_empty() => {
+                    let body = display.as_ref().unwrap_or(body);
+                    if body.is_empty() {
+                        continue;
+                    }
                     let start = screen.blocks.len();
                     let body = if self.chat {
                         let tail =

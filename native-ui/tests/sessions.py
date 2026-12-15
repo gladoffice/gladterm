@@ -61,7 +61,7 @@ def exercise(api):
     shell(api)
     with window(2) as wid, closing(Connection(SOCKET)) as other:
         wait(
-            "terminal painted", lambda: screen().getpixel((650, 16)) == (132, 230, 206)
+            "terminal painted", lambda: screen().getpixel((650, 16)) == (56, 189, 248)
         )
         click(875, 26)
         title("Sessions")

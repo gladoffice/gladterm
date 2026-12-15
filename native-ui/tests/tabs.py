@@ -170,7 +170,7 @@ def exercise(api, app):
     verify(5, 11)
     assert len(x("search", "--onlyvisible", "--pid", app.pid).splitlines()) == 1
     resources(4)
-    click(49, 26)
+    click(86, 26)
     selected(1)
     x("key", "F6")
     wait("first editor after click", editable)

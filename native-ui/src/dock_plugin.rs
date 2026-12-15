@@ -276,8 +276,8 @@ impl Render for PluginView {
                                 .child(
                                     action()
                                         .flex_none()
-                                        .bg(rgb(0x20463f))
-                                        .text_color(rgb(0x84e6ce))
+                                        .bg(rgb(0x14476a))
+                                        .text_color(rgb(crate::SKY))
                                         .hover(|s| s.bg(rgb(0x28594e)))
                                         .child(if self.copied == Some(i) {
                                             "Copied"

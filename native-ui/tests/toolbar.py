@@ -33,7 +33,7 @@ def exercise(api):
 
     def active(xpos):
         image = pixels()[top + 10 : top + 40, left + xpos : left + xpos + 80]
-        return ((image == (132, 230, 206)).all(axis=-1)).sum() > 1500
+        return ((image == (56, 189, 248)).all(axis=-1)).sum() > 1500
 
     choose(571)
     wait("Plugins panel", lambda: not origin())

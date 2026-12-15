@@ -11,7 +11,7 @@ from flow import ROOT, capture, click, screen, wait, x
 
 from tests.test_daemon import visible
 
-COPY = (32, 70, 63)
+COPY = (20, 71, 106)
 SWITCH = (37, 68, 102)
 RELOAD = (43, 61, 86)
 

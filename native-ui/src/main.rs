@@ -4,6 +4,8 @@ mod context_menu;
 mod dock_plugin;
 mod feed;
 mod grid;
+#[path = "../../shared/plugin_paths.rs"]
+mod plugin_paths;
 mod plugins;
 mod reader;
 mod rules;
@@ -24,6 +26,7 @@ use tabs::{Action, Settings, Tabs};
 use wire::{Access, Foreground, Frame, View};
 use worker::{Reply, Worker};
 
+const SKY: u32 = 0x38bdf8;
 const BAR: f32 = 52.;
 const FOOTER: f32 = 30.;
 const MONO: &str = "DejaVu Sans Mono";
@@ -51,6 +54,8 @@ enum Projection {
         _task: Task<()>,
         target: Option<Foreground>,
         review: Option<feed::Revision>,
+        filter: Option<worker::PromptFilter>,
+        checking: Option<Task<()>>,
         composer: Option<gladterm_plugin::Composer>,
         input: Option<Box<worker::AdapterInput>>,
     },
@@ -489,13 +494,7 @@ impl Client {
         // Preserve the latest paste guard even when no paint is necessary.
         // Review must still invalidate and Reader must still see revisions.
         // Events only depend on the PTY meter and prompt eligibility.
-        if matches!(self.mode, Mode::Terminal)
-            && self.chat.as_ref().is_some_and(|c| c.open_when_ready)
-            && self.active
-            && !self.composing(cx)
-            && self.plugins.as_ref().is_some_and(|s| s.plugin == "events")
-            && chat::claude_prompt(&frame).is_some()
-        {
+        if self.auto_chat(&frame, cx) {
             self.chat.as_mut().unwrap().open_when_ready = false;
             self.frame = Rc::new(frame);
             return self.enable(window, cx);
@@ -503,13 +502,15 @@ impl Client {
         let previous = &self.frame;
         if matches!(self.mode, Mode::Terminal) && previous.same_grid(&frame)
             || matches!(self.mode, Mode::Reader(Projection::Events { .. }))
-                && (!self.in_chat() || previous.same_grid(&frame))
                 && previous.exit == frame.exit
                 && previous.cols == frame.cols
                 && previous.rows == frame.rows
                 && previous.offset == frame.offset
                 && (frame.offset == 0 || previous.history == frame.history)
-                && self.can_review(previous) == self.can_review(&frame)
+                && self.chat.as_ref().map_or_else(
+                    || self.can_review(previous) == self.can_review(&frame),
+                    |c| c.harness.same_surface(previous, &frame),
+                )
         {
             self.frame = Rc::new(frame);
             return;
@@ -704,7 +705,8 @@ impl Client {
                 input,
                 ..
             }) => {
-                self.event_draft() == Some(true)
+                !self.in_chat()
+                    && self.event_draft() == Some(true)
                     && target.can_paste(frame)
                     && (target.program == "codex"
                         || input
@@ -1033,9 +1035,9 @@ impl Client {
                 .on_mouse_down(gpui::MouseButton::Left, |_, win, _| win.prevent_default())
                 .child(label)
                 .when(selected, |s| {
-                    s.bg(rgb(0x84e6ce))
-                        .text_color(rgb(0x102723))
-                        .hover(|s| s.bg(rgb(0xa6f6e1)))
+                    s.bg(rgb(crate::SKY))
+                        .text_color(rgb(0x082439))
+                        .hover(|s| s.bg(rgb(0x7dd3fc)))
                 })
                 .when(!selected, |s| {
                     s.text_color(rgb(0xd0ddee)).hover(|s| s.bg(rgb(0x293d54)))
@@ -1049,7 +1051,7 @@ impl Client {
                 .child(
                     div()
                         .flex_none()
-                        .text_color(rgb(0x84e6ce))
+                        .text_color(rgb(crate::SKY))
                         .child("Paste  →"),
                 )
                 .child(
@@ -1086,6 +1088,7 @@ impl Client {
                     w.start_window_move();
                 }
             })
+            .child(gpui::img(tabs.logo.clone()).size(px(26.)).flex_none())
             .child(self.tab_strip(tabs, cx))
             .when(
                 window.viewport_size().width >= px(820.)
@@ -1251,7 +1254,7 @@ impl Render for Client {
                 .child(
                     div()
                         .flex_none()
-                        .when(self.active, |d| d.text_color(rgb(0x84e6ce)))
+                        .when(self.active, |d| d.text_color(rgb(crate::SKY)))
                         .child(meter),
                 ),
         )

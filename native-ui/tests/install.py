@@ -77,6 +77,11 @@ def exercise():
     """
     startup.write_text(script)
     try:
+        icon = home / ".local/share/icons/hicolor/scalable/apps/gladterm.svg"
+        assert (
+            "Icon=gladterm" in desktop.read_text()
+            and icon.read_bytes() == (ROOT / "assets/gladterm.svg").read_bytes()
+        )
         sp.run(["gio", "launch", desktop], cwd=home, timeout=10, check=True)
         wid = x("search", "--sync", "--onlyvisible", "--name", "GladTerm").splitlines()[
             0
@@ -153,7 +158,11 @@ def exercise():
             run(client, "close", str(sid))
         run(client, "stop")
         run(install, "--uninstall")
-        assert not client.is_symlink() and not desktop.is_symlink()
+        assert (
+            not client.is_symlink()
+            and not desktop.is_symlink()
+            and not icon.is_symlink()
+        )
         assert startup.read_text() == script
         print(
             "Installed desktop, auto-start, same Bash on upgrade, idle stop, concurrent launch and uninstall passed."

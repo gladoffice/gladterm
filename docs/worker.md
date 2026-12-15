@@ -20,11 +20,35 @@ GPUI 默认按前台程序选择适配器。没有匹配项时使用 [Rust Lens]
 
 ### 内置 Chat 和原版程序
 
-Claude Code 和 Codex 的托管会话使用内置 Rust 适配器。上表的屏幕、事件和草稿请求可以用于自己的 Reader。当前没有通用的插件链可以叠加在内置 Chat 的每次提交和每条回复上。普通终端也没有公开逐字节 PTY、VT 状态写入、任意按键、剪贴板、选择、菜单、GPU 绘制或任意会话生命周期回调。
+Claude Code 和 Codex 的托管会话使用内置 Rust 适配器。上表的屏幕、事件和草稿请求可以用于自己的 Reader。内置 Chat 另提供两种[可组合的 Lua Hook](#给内置-chat-添加-lua-hook)。普通终端没有公开逐字节 PTY、VT 状态写入、任意按键、剪贴板、选择、菜单、GPU 绘制或任意会话生命周期回调。
 
 * [Claude 适配器](../src/bin/gladterm-claude.rs)登记 `SessionStart`、`UserPromptSubmit`、`MessageDisplay`、`PreToolUse`、`PostToolUse`、`PostToolUseFailure`、`PermissionRequest`、`PermissionDenied`、`Interrupt`、`Stop`、`StopFailure`。它只记录筛选后的观察结果。提交标记不带提问正文。官方的 [UserPromptSubmit](https://code.claude.com/docs/en/hooks#userpromptsubmit) 可以由用户自己的钩子阻止提交或添加上下文。[MessageDisplay](https://code.claude.com/docs/en/hooks#messagedisplay) 可以替换原版界面的增量显示，不能改变会话记录或模型上下文。该事件始于 [Claude Code 2.1.152](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md#21152)。
 * [Codex 适配器](../src/bin/gladterm-codex/events.rs)通过 [app-server](https://developers.openai.com/codex/app-server/) 观察线程状态、轮次开始和结束、项目开始和完成、助手增量、三类审批请求、请求解决和错误。没有调用 `turn/start` 或代答审批。Codex 自己的 [Hooks](https://developers.openai.com/codex/hooks/) 另行配置。
-* [Chat 提交](../native-ui/src/chat.rs)与[复核粘贴](../native-ui/src/main.rs)需分别处理。Claude 的 Send 会提交，Codex 复核后仍可以在原屏编辑。通过原始终端、其他客户端或工具引入的信息不会经过 Chat 草稿。
+* [Chat 提交](../native-ui/src/chat.rs)在 Claude Code 和 Codex 中都可以直接发送。普通 Reader 的[复核粘贴](../native-ui/src/main.rs)只把文字写入原屏，随后可继续编辑。原始终端、其他客户端和工具输入不会经过 Chat 草稿。
+
+### 给内置 Chat 添加 Lua Hook
+
+在仓库根目录执行以下命令，在自己的本地 Chat 中试用。默认不加载示例。
+
+```sh
+dir="${XDG_CONFIG_HOME:-$HOME/.config}/gladterm/chat-hooks"
+mkdir -p "$dir"
+cp -i plugins/chat-hooks/10-privacy.lua "$dir/"
+cp -i plugins/chat-hooks/20-language.lua "$dir/"
+```
+
+回到托管 Chat 按 **F5**，输入 `你好 private@example.com` 后按回车。先看到“请用中文回答。”以及下一行“你好 [email]”。检查后再次发送。含 `PRIVATE:` 的提问会被拦截。移走脚本后在每个已开的 Chat 按 F5 可停用。[邮箱示例](../plugins/chat-hooks/10-privacy.lua)只替换一个固定邮箱，[语言示例](../plugins/chat-hooks/20-language.lua)匹配常用汉字区间，可能把日文或代码当成中文。
+
+此目录中的普通 `.lua` 文件按文件名排序运行，前一个脚本的结果是下一个脚本的输入。每个脚本在当前 Chat 的工作线程上有独立的 Lua 状态，重载或退出视图会重建或释放。入口为 `function handle(event)`，其中 `event.harness` 是 `claude` 或 `codex`。
+
+| event.kind | event.text | 处理时机 |
+| --- | --- | --- |
+| `before_prompt_send` | 当前草稿 | 点击 Send 或回车。修改后显示新草稿，确认时重新执行整条链，重复处理同一内容应保持不变 |
+| `before_message_display` | 当前累计的助手正文 | 每批事件对有变动的消息执行一次，在 Markdown 排版之前。重新加载也会处理已有记录 |
+
+`event.initial` 指示本次是否读入初始记录，`event.complete` 表示消息在适配器中已结束，提交草稿时两者分别为 false 和 true。返回 `{}` 保持原文，`{text = "…"}` 替换文本，`{block = "原因"}` 中止处理。返回的正文最多 64 KiB，发送仍受 8 KiB 和原屏状态限制。输入脚本失败时保留草稿，输出处理出错时请按 F6 查看原屏。脚本改不了工具、审批或发送条件。
+
+使用[受限 Lua](../shared/lua_script.rs)，每个状态 8 MiB，每次调用约 200 万条指令或 100 毫秒的预算，按指令间隔检查。没有文件和网络访问。只加载可信脚本，脚本能看到提问和回复。原屏和事件文件仍可含未过滤的回复，流式片段也可能先出现敏感文本，不能把显示过滤当作安全边界。
 
 ### 如果要增加翻译或脱敏
 

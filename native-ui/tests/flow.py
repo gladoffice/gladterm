@@ -45,15 +45,15 @@ def count(color, bounds):
 
 
 def reader():
-    return count((132, 230, 206), (728, 8, 820, 44)) > 1200
+    return count((56, 189, 248), (728, 8, 820, 44)) > 1200
 
 
 def editable():
-    return count((132, 230, 206), (780, 683, 925, 738)) > 600
+    return count((56, 189, 248), (780, 683, 925, 738)) > 600
 
 
 def review():
-    return count((132, 230, 206), (810, 8, 924, 44)) > 1200
+    return count((56, 189, 248), (810, 8, 924, 44)) > 1200
 
 
 def capture(name):
@@ -127,7 +127,7 @@ class Desktop(unittest.TestCase):
             x("windowmove", win, 0, 0, "windowfocus", win, "mousemove", 1200, 980)
             wait(
                 "Terminal toolbar",
-                lambda: count((132, 230, 206), (610, 8, 710, 44)) > 1200,
+                lambda: count((56, 189, 248), (610, 8, 710, 44)) > 1200,
             )
             yield app
         except Exception:
@@ -258,7 +258,7 @@ class Flow(Desktop):
             x("key", "F6")
 
             def decorated():
-                return count((25, 56, 49), (10, 100, 930, 650)) > 1500
+                return count((17, 53, 81), (10, 100, 930, 650)) > 1500
 
             wait("first file wins the style", decorated)
             self.assertFalse(editable())

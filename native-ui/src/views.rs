@@ -314,7 +314,7 @@ impl Views {
             .pr_2()
             .cursor_pointer()
             .hover(|s| s.bg(rgb(0x1d2b3c)))
-            .when(selected, |s| s.bg(rgb(0x21384a)).text_color(rgb(0x95ead6)))
+            .when(selected, |s| s.bg(rgb(0x21384a)).text_color(rgb(0x7dd3fc)))
             .child(
                 div()
                     .w(px(16.))
@@ -397,7 +397,7 @@ impl Views {
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default());
         if let Some(commit) = row.commit.clone() {
             let metadata = StyledText::new(row.metadata.clone())
-                .with_highlights([(0..8, highlight(0x84e6ce)), (10..20, highlight(0x93b5da))]);
+                .with_highlights([(0..8, highlight(crate::SKY)), (10..20, highlight(0x93b5da))]);
             return item
                 .h(px(52.))
                 .w_full()
@@ -524,7 +524,7 @@ impl Views {
             footer = footer.child(
                 div()
                     .flex_none()
-                    .text_color(rgb(0x84e6ce))
+                    .text_color(rgb(crate::SKY))
                     .child(id[..8].to_owned()),
             );
         }
@@ -595,7 +595,7 @@ fn button(label: &'static str, active: bool) -> Stateful<Div> {
         .bg(rgb(0x223147))
         .text_color(rgb(0xc6d6e8))
         .hover(|s| s.bg(rgb(0x304660)))
-        .when(active, |s| s.bg(rgb(0x204641)).text_color(rgb(0x95ead6)))
+        .when(active, |s| s.bg(rgb(0x14476a)).text_color(rgb(0x7dd3fc)))
         .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
         .child(label)
 }

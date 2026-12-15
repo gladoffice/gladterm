@@ -172,7 +172,7 @@ def failures(daemon, api, saved):
             (
                 y + 14
                 for y in range(260, 440)
-                if img.getpixel((624, y)) == (132, 230, 206)
+                if img.getpixel((624, y)) == (56, 189, 248)
             ),
             None,
         )

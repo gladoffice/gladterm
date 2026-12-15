@@ -21,7 +21,7 @@ from plugins import command, copy_draft
 
 
 def composer():
-    return flow.count((132, 230, 206), (792, 645, 918, 683)) > 1500
+    return flow.count((56, 189, 248), (792, 645, 918, 683)) > 1500
 
 
 class Draft(flow.Desktop):
@@ -123,7 +123,7 @@ class Draft(flow.Desktop):
         with self.window("--events", str(path)):
             flow.x("key", "F6")
             flow.wait(
-                "completed", lambda: flow.count((25, 56, 49), (10, 90, 930, 210)) > 1500
+                "completed", lambda: flow.count((17, 53, 81), (10, 90, 930, 210)) > 1500
             )
             open_draft()
             flow.wait("review offered", review_available)
@@ -146,7 +146,7 @@ class Draft(flow.Desktop):
             flow.wait(
                 "reloaded completed turn plus local draft",
                 lambda: (
-                    draft_open() and flow.count((25, 56, 49), (10, 90, 930, 210)) > 1500
+                    draft_open() and flow.count((17, 53, 81), (10, 90, 930, 210)) > 1500
                 ),
             )
             self.assertFalse(review_available())

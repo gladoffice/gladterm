@@ -62,7 +62,9 @@ def exercise(conn, sid, gui, daemon):
         return green == [False] * 9 + [True] * 27 + [False] * 9
 
     def terminal_active():
-        return Gdk.pixbuf_get_from_window(root, 630, 15, 1, 1).get_pixels()[1] > 200
+        return Gdk.pixbuf_get_from_window(root, 630, 15, 1, 1).get_pixels()[
+            :3
+        ] == bytes((56, 189, 248))
 
     def frame():
         return conn.call("poll", id=sid, after=0, wait=0)
@@ -164,7 +166,9 @@ def main():
             sid = conn.call(
                 "spawn", argv=[sys.executable, "-c", PROBE], cols=100, rows=40
             )["id"]
-            with sp.Popen(["native-ui/target/release/gladterm-ui", sock, str(sid)]) as gui:
+            with sp.Popen(
+                ["native-ui/target/release/gladterm-ui", sock, str(sid)]
+            ) as gui:
                 try:
                     exercise(conn, sid, gui, daemon)
                 finally:

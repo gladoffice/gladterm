@@ -93,7 +93,7 @@ def exercise(home, screen, env, args):
 
     def reader():
         # Green channel of the solid active Reader toolbar button.
-        return screen.grab(742, 21, 1, 1)[1][0, 0] == 230
+        return screen.grab(742, 21, 1, 1)[1][0, 0] == 189
 
     def bytes_received():
         return (home / "received").read_bytes()
@@ -154,7 +154,7 @@ def exercise(home, screen, env, args):
         key("-k", "F6")
         until(reader)
         key("second")
-        delayed_enter(47)  # First tab
+        delayed_enter(86)  # First tab
         assert bytes_received() == b"z", bytes_received()
         assert selected(sid + 1) and reader()
         key("-k", "Escape")
@@ -168,7 +168,7 @@ def exercise(home, screen, env, args):
         key("-M", "ctrl", "-k", "a", "-m", "ctrl", "ok")
         assert copy_draft() == "ok"
         click(853, 711)  # Review paste
-        until(lambda: (screen.grab(810, 8, 114, 36)[1] == 230).sum() > 1200)
+        until(lambda: (screen.grab(810, 8, 114, 36)[1] == 189).sum() > 1200)
         click(865)  # Paste once
         expected = b"zx\x1b[200~ok\x1b[201~"
         until(lambda: bytes_received() == expected)

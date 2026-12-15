@@ -1,4 +1,4 @@
-# GladTerm · 可编程终端架构原型
+# <img src="assets/gladterm.svg" width="36" alt=""> GladTerm · 可编程终端架构原型
 
 Linux 上的 Rust + GPUI 终端。一个窗口可以打开多个真实 PTY。按 **F6** 在字符网格和可重排的阅读视图之间切换。关闭窗口后，Rust 后台继续运行原程序并维护终端状态。默认启动器和阅读插件均使用 Rust，日常运行不需要 Python。
 
@@ -30,7 +30,9 @@ Linux 上的 Rust + GPUI 终端。一个窗口可以打开多个真实 PTY。按
 
 **按前台程序切换 Reader**　用新版后台启动一个 Shell，运行 `codex`，等原始输入框出现后按 **F6**。在[独立草稿](docs/images/native-prompt-codex.png)里编辑多行中英文，点击 Review paste 回到原屏核对，再点 Paste once。是否提交由你在原程序里决定。已有输入或无法确认空提示时，只提供复制。支持[自己的 Lua 适配器](docs/worker.md#按前台程序选择适配器)。[匹配范围和限制](docs/agents.md#在原版应用里交接草稿)。
 
-**一键启动 Codex**　启动同版本的本地后台后，运行 `./gladterm codex`，或用 `./gladterm codex --cd ~/项目` 指定工作目录。在原版 Codex 里提问，按 **F6** 进入 Chat，点 **Quote** 引用回复。可复核粘贴，提交仍在原屏完成。重新接回这个会话时自动绑定。此模式会在本机暂存明文回复，见[保存范围和清理方法](docs/agents.md#一键启动-codex)。只想使用原屏和网格插件时用 `./gladterm open -- codex`。
+**从终端打开 Chat**　在本地窗口点 **+ Claude** 或 **+ Codex**，也可以按 **Ctrl+Shift+A** 或 **Ctrl+Shift+D**。新标签使用原标签的启动目录，原程序和草稿留在原标签。两个内置 Chat 都支持[发送前和显示前的 Lua 脚本](docs/worker.md#给内置-chat-添加-lua-hook)。[Claude 截图](docs/images/native-chat-claude.png) · [Codex 截图](docs/images/native-chat-codex.png)
+
+**一键启动 Codex**　运行 `./gladterm codex`，或用 `./gladterm codex --cd ~/项目` 指定工作目录。新版默认后台识别到空提示后自动进入 Chat。**Enter** 发送，**Shift+Enter** 换行，**F6** 回原屏。重新接回这个会话时自动绑定。此模式会在本机暂存明文回复，见[保存范围和清理方法](docs/agents.md#一键启动-codex)。只想使用原屏和网格插件时用 `./gladterm open -- codex`。
 
 **一键启动 Claude Code**　运行 `./gladterm claude` 或 `./gladterm claude --cd ~/项目`，自动为原版 CLI 配置本次会话的观察钩子。识别到空提示后自动进入 Chat。**Enter** 发送，**Shift+Enter** 换行，**F6** 回原屏操作命令、审批或查看完整状态。此模式会在本机暂存明文回复。[使用方法和数据范围](docs/agents.md#一键启动-claude-code)。
 

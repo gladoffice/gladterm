@@ -281,3 +281,88 @@ fn gfm_table_in_a_reply_preserves_non_table_rows_and_escaped_pipes() {
     assert_eq!(lines[4].display.as_ref().unwrap().text, "中文\ta|b");
     assert!(lines[0].display.is_none() && lines[7].display.is_none());
 }
+
+fn transcript(n: usize) -> Screen {
+    let mut doc = Screen::default();
+    for i in 0..n {
+        let start = doc.blocks.len();
+        doc.blocks.extend(
+            [
+                "## 你好",
+                "Some **rich** text and `inline code`.",
+                "| a | b |",
+                "|---|---|",
+                "| 1 | 2 |",
+                "before",
+                "after",
+            ]
+            .into_iter()
+            .map(|s| paragraph(s.into(), "body")),
+        );
+        doc.sections.push(Section {
+            id: format!("message-{i}"),
+            title: "Assistant".into(),
+            kind: SectionKind::Card,
+            start,
+            count: doc.blocks.len() - start,
+            facts: vec![],
+            actions: vec![],
+        });
+    }
+    doc
+}
+
+fn uncached(painter: &mut Painter, doc: &Screen) -> Vec<Line> {
+    let mut lines = painter.render(doc, true);
+    for section in &doc.sections {
+        let range = section.start..section.start + section.count;
+        markdown::tables(&doc.blocks[range.clone()], &mut lines[range]);
+    }
+    lines
+}
+
+#[test]
+fn streamed_tail_and_evicted_cards_match_fresh_markdown() {
+    let mut doc = transcript(4);
+    let mut p = Painter::default();
+    let mut fresh = Painter::default();
+    assert_eq!(p.chat(&doc), uncached(&mut fresh, &doc));
+    doc.blocks.last_mut().unwrap().text = "a **changed** reply".into();
+    doc.blocks.remove(0);
+    doc.sections[0].count -= 1;
+    for section in doc.sections.iter_mut().skip(1) {
+        section.start -= 1;
+    }
+    assert_eq!(p.chat(&doc), uncached(&mut fresh, &doc));
+    p.chat(&Screen::default());
+    assert!(p.messages.is_empty());
+}
+
+#[test]
+#[ignore = "manual timing, run in release mode"]
+fn chat_projection_cost() {
+    use std::{hint::black_box, time::Instant};
+    let mut doc = transcript(24);
+    let mut p = Painter::default();
+    let mut fresh = Painter::default();
+    let mut samples = [Vec::new(), Vec::new()];
+    for i in 0..410 {
+        doc.blocks.last_mut().unwrap().text = format!("stream **{i}**");
+        for j in [i % 2, (i + 1) % 2] {
+            let start = Instant::now();
+            let lines = if j == 0 {
+                uncached(&mut fresh, &doc)
+            } else {
+                p.chat(&doc)
+            };
+            black_box(lines);
+            if i >= 10 {
+                samples[j].push(start.elapsed().as_nanos());
+            }
+        }
+    }
+    for (name, mut times) in ["reparse", "reuse"].into_iter().zip(samples) {
+        times.sort_unstable();
+        println!("{name}: p50 {} ns p95 {} ns", times[199], times[379]);
+    }
+}

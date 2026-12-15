@@ -44,7 +44,7 @@ ln -s /usr/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0 native-ui/target/lib/libxk
 
 **前台程序**　默认由 Match foreground app 选择[应用适配器](../docs/worker.md#按前台程序选择适配器)。须同时构建新版本的后台和客户端。进入 Codex 后按 F6 可在[本地草稿](../docs/agents.md#在原版应用里交接草稿)编辑和引用文字。选择 Rust Lens 可固定为通用投影。切换程序后 F5 重新识别。
 
-**应用事件**　在 Linux 上运行 [`./gladterm codex`](../docs/agents.md#一键启动-codex) 或 [`./gladterm claude`](../docs/agents.md#一键启动-claude-code)。都可以加 `--cd ~/项目` 选择目录。原版程序由后台环境启动。本地控制窗口共用 Chat，消息可滚动，输入框和识别到的原版状态栏独立显示。Claude Code 识别到空提示后自动打开，Enter 发送，Shift+Enter 换行。Codex 用 F6 打开，复核粘贴后在原屏提交。两者都可按 F6 回原屏。回复会明文暂存到会话关闭为止。
+**应用事件**　在本地 GPUI 窗口点 **+ Claude** 或 **+ Codex**，也可以按 Ctrl+Shift+A 或 Ctrl+Shift+D。也可运行 [`./gladterm codex`](../docs/agents.md#一键启动-codex) 或 [`./gladterm claude`](../docs/agents.md#一键启动-claude-code)，用 `--cd ~/项目` 选择目录。识别到空提示时自动进入 Chat。消息、输入框和原版状态栏独立显示。Enter 发送，Shift+Enter 换行，F6 回原屏。可选用[Lua Hook](../docs/worker.md#给内置-chat-添加-lua-hook)。回复会明文暂存到会话关闭为止。直发需要配套新版后台、启动器和受支持的提示行。
 
 **用户启动适配器**　用 `./gladterm plugin install plugins/status.adapter.lua` 安装可信的 Bash 示例，运行 `./gladterm run status`。按 F6 查看提示符和命令退出码，Ctrl+Shift+E 打开三行草稿框。Alt+1 到 Alt+3 插入[本地模板](../docs/worker.md#输入模板和原屏复核)，匹配 Bash 空提示时可回原屏复核粘贴。从会话列表接回后，F6 仍使用已安装的同名适配器。[开发和卸载](../docs/worker.md#编写启动适配器)
 
@@ -161,6 +161,9 @@ native-ui/tests/run.sh native-ui/tests/history.py
 ./native-ui/build.sh --example rust_lens
 native-ui/tests/run.sh native-ui/tests/flow.py
 native-ui/tests/run.sh native-ui/tests/events.py
+# 分别需要可独立执行的原版 CLI。模型请求使用本机固定回复
+native-ui/tests/run.sh native-ui/tests/codex_chat.py "$(readlink -f "$(command -v codex)")" --hooks
+GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh native-ui/tests/claude_chat.py
 native-ui/tests/run.sh native-ui/tests/activities.py
 native-ui/tests/run.sh native-ui/tests/adapters.py
 native-ui/tests/run.sh native-ui/tests/automatic.py

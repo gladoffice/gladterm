@@ -28,6 +28,10 @@ impl Log {
         })
     }
 
+    pub fn listening(&mut self) -> Result<()> {
+        self.send(&json!({"event":"observer/listening"}))
+    }
+
     fn send(&mut self, record: &Value) -> Result<()> {
         let mut line = serde_json::to_vec(record)?;
         line.push(b'\n');

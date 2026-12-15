@@ -83,6 +83,11 @@ mod linux {
                 _ => return Err("Cannot connect to Codex app-server. Check Unix socket support and the socket path length.".into()),
             },
         };
+        // The first user turn creates the persistent thread. Report a live
+        // observer before starting the TUI rather than inferring it from an empty log.
+        if connection.is_some() {
+            out.listening()?;
+        }
         let mut tui = codex(true).args(["--remote", &address]).spawn()?;
         let status = {
             let observer = events::observe(connection, &mut out);

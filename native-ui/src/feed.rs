@@ -52,6 +52,7 @@ type Document = (
     Option<Box<AdapterInput>>,
     Option<Revision>,
     Option<crate::worker::Conversation>,
+    Option<crate::worker::PromptFilter>,
 );
 
 impl Prompt {
@@ -165,9 +166,10 @@ impl Client {
             let mut initial = true;
             while let Ok(update) = receiver.recv().await {
                 let result = this.update_in(cx, |this, window, cx| match update {
-                    Ok((mut doc, lines, bindings, revision, conversation)) => {
+                    Ok((mut doc, lines, bindings, revision, conversation, hooks)) => {
                         let Mode::Reader(Projection::Events {
                             review,
+                            filter,
                             composer,
                             input,
                             ..
@@ -176,6 +178,9 @@ impl Client {
                             return;
                         };
                         *review = if doc.readonly { None } else { revision };
+                        if initial {
+                            *filter = hooks;
+                        }
                         if initial && adapter {
                             *composer = doc.composer.take();
                             if installed {
@@ -223,6 +228,8 @@ impl Client {
                 _task: task,
                 target,
                 review: None,
+                filter: None,
+                checking: None,
                 composer,
                 input: None,
             }),
@@ -272,6 +279,7 @@ impl Source {
                         update.input,
                         revision,
                         update.conversation,
+                        (initial && update.hooked).then(|| worker.prompt_filter()),
                     )))
                     .await
                     .is_err()

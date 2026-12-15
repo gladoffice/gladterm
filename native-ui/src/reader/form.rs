@@ -249,9 +249,9 @@ impl Form {
                     .text_color(rgb(0xb9d8fa))
                     .hover(|s| s.bg(rgb(0x294059)))
                     .when(active, |s| {
-                        s.bg(rgb(0x1b403e))
-                            .border_color(rgb(0x65cdb7))
-                            .text_color(rgb(0x97f2dc))
+                        s.bg(rgb(0x123f5c))
+                            .border_color(rgb(crate::SKY))
+                            .text_color(rgb(0xbae6fd))
                     })
                     .child(label)
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
@@ -349,7 +349,7 @@ impl Form {
             )
             .child(
                 button("apply-form", "Add to draft")
-                    .bg(rgb(0x84e6ce))
+                    .bg(rgb(crate::SKY))
                     .text_color(rgb(0x10151e))
                     .hover(|s| s.bg(rgb(0xa6f4de)))
                     .on_click(cx.listener(|client, _, window, cx| client.submit_form(window, cx))),

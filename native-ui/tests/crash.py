@@ -99,7 +99,7 @@ def stalled_input():
             wait(command, lambda: f"\n{expected}\n" in raw(sid))
 
         def terminal_active():
-            return count((132, 230, 206), (610, 8, 730, 44)) > 1200
+            return count((56, 189, 248), (610, 8, 730, 44)) > 1200
 
         with window(1) as wid:
             run(1, "n=11; echo $((n*2))", 22)

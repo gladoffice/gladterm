@@ -10,8 +10,9 @@ data=${XDG_DATA_HOME:-"$HOME/.local/share"}
 dir=$HOME/.local/lib/gladterm
 cli=$HOME/.local/bin/gladterm
 desktop=$data/applications/gladterm.desktop
+icon=$data/icons/hicolor/scalable/apps/gladterm.svg
 bins=(gladterm gladtermd gladterm-adapter gladterm-codex gladterm-claude)
-files=("${bins[@]}" gladterm-ui gladterm.desktop ui/{app.py,document.py,grid.py,style.css,wire.py,worker.py})
+files=("${bins[@]}" gladterm-ui gladterm.desktop gladterm.svg ui/{app.py,document.py,grid.py,style.css,wire.py,worker.py})
 
 check_link() {
     if [[ -e $1 || -L $1 ]]; then
@@ -20,12 +21,13 @@ check_link() {
 }
 check_link "$cli"
 check_link "$desktop"
+check_link "$icon"
 if [[ -e $dir || -L $dir ]]; then
     [[ -d $dir && ! -L $dir && ! -L $dir/ui && -L $cli ]] || die "Cannot replace unmanaged $dir."
 fi
 
 if (( $# )); then
-    rm -f -- "$cli" "$desktop"
+    rm -f -- "$cli" "$desktop" "$icon"
     for file in "${files[@]}"; do rm -f -- "$dir/$file"; done
     if [[ -d $dir ]]; then
         rmdir -- "$dir/ui" "$dir" || die "Kept additional files under $dir."
@@ -34,13 +36,14 @@ if (( $# )); then
     exit 0
 fi
 
-mkdir -p -- "${dir%/*}" "${cli%/*}" "${desktop%/*}"
+mkdir -p -- "${dir%/*}" "${cli%/*}" "${desktop%/*}" "${icon%/*}"
 stage=$(mktemp -d "${dir%/*}/.gladterm.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
 for bin in "${bins[@]}"; do
     install -m755 "target/release/$bin" "$stage/$bin"
 done
 install -m755 native-ui/target/release/gladterm-ui "$stage/"
+install -m644 assets/gladterm.svg "$stage/"
 install -d "$stage/ui"
 install -m644 ui/{app.py,document.py,grid.py,style.css,wire.py,worker.py} "$stage/ui/"
 
@@ -52,7 +55,7 @@ Type=Application
 Name=GladTerm
 Comment=Open a new terminal session
 Exec="$exe" open
-Icon=utilities-terminal
+Icon=gladterm
 Terminal=false
 Categories=System;TerminalEmulator;
 Actions=Sessions;
@@ -72,5 +75,6 @@ else
     mv -T -- "$stage" "$dir"
 fi
 ln -sfnT -- "$dir/gladterm" "$cli"
+ln -sfnT -- "$dir/gladterm.svg" "$icon"
 ln -sfnT -- "$dir/gladterm.desktop" "$desktop"
 printf 'Installed %s and %s\nExisting sessions keep their service until you close them and run gladterm stop.\n' "$cli" "$desktop"

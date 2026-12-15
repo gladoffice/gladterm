@@ -2,6 +2,7 @@
 mod docks;
 pub(super) mod layout;
 mod surface;
+use super::chat::Harness;
 use docks::{Docks, Side};
 use layout::{Axis, Group};
 use std::path::PathBuf;
@@ -24,6 +25,7 @@ pub enum Action {
     Toggle(Side),
     Split(Axis),
     Open,
+    Chat(Harness),
     Access,
     Plugins,
     Find,
@@ -38,6 +40,7 @@ impl EventEmitter<Action> for Client {}
 #[derive(Clone, Copy)]
 enum Placement {
     Tab,
+    Chat(Harness),
     Split(Axis),
     Yazi(Side),
 }
@@ -52,6 +55,8 @@ pub struct Settings {
 }
 
 pub struct Tabs {
+    pub(super) logo: std::sync::Arc<gpui::Image>,
+    launchers: Option<PathBuf>,
     path: String,
     instance: Option<String>,
     pages: Vec<(u64, Entity<Client>)>,
@@ -76,6 +81,11 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> Self {
         let mut tabs = Self {
+            logo: std::sync::Arc::new(gpui::Image::from_bytes(
+                gpui::ImageFormat::Svg,
+                include_bytes!("../../assets/gladterm.svg").to_vec(),
+            )),
+            launchers: std::env::var_os("GLADTERM_LAUNCHERS").map(PathBuf::from),
             path,
             instance: None,
             pages: vec![],
@@ -119,7 +129,7 @@ impl Tabs {
         let id = session.id;
         self.instance = Some(session.instance.clone());
         match placement {
-            Placement::Tab => self.groups.push(Group::new(id)),
+            Placement::Tab | Placement::Chat(_) => self.groups.push(Group::new(id)),
             Placement::Split(axis) => {
                 let group = &mut self.groups[self.group];
                 group.tree.split(group.selected, id, axis);
@@ -185,7 +195,12 @@ impl Tabs {
         // A replacement service may now own the same socket path.
         if matches!(
             action,
-            Action::Open | Action::Sessions | Action::Access | Action::Plugins | Action::Find
+            Action::Open
+                | Action::Chat(_)
+                | Action::Sessions
+                | Action::Access
+                | Action::Plugins
+                | Action::Find
         ) && matches!(source.read(cx).mode, Mode::Disconnected)
         {
             return source.update(cx, |page, cx| {
@@ -203,6 +218,7 @@ impl Tabs {
             Action::Find => self.find(window, cx),
             Action::Reconnect => self.reconnect(window, cx),
             Action::Access => self.change_access(window, cx),
+            Action::Chat(h) => self.connect(None, Placement::Chat(h), window, cx),
             Action::Open => self.open(None, window, cx),
             Action::Sessions => self.browse(window, cx),
             Action::Plugins => self.pick_plugins(window, cx),
@@ -264,15 +280,32 @@ impl Tabs {
         let path = self.path.clone();
         let instance = self.instance.clone();
         let parent = self.groups.get(self.group).map(|g| g.selected);
-        let argv: &[&str] = if matches!(placement, Placement::Yazi(_)) {
-            &["yazi"]
-        } else {
-            &[]
-        };
+        let launchers = self.launchers.clone();
         let job = cx.background_spawn(async move {
             match resume {
                 Some((list, id, access)) => list.attach(&path, id, access).await,
-                None => wire::Session::spawn(&path, dims, instance.as_deref(), parent, argv).await,
+                None => {
+                    let helper;
+                    let (argv, events): (&[&str], _) = match placement {
+                        Placement::Chat(h) => {
+                            helper = launchers.unwrap().join(format!("gladterm-{}", h.program()));
+                            if !helper.is_file() {
+                                return Err(std::io::Error::other(format!(
+                                    "Reinstall GladTerm to restore {}.",
+                                    helper.display()
+                                )));
+                            }
+                            let exe = helper.to_str().ok_or_else(|| {
+                                std::io::Error::other("Use a UTF-8 install directory.")
+                            })?;
+                            (&[exe, "."], Some(h.program()))
+                        }
+                        Placement::Yazi(_) => (&["yazi"], None),
+                        _ => (&[], None),
+                    };
+                    wire::Session::spawn(&path, dims, instance.as_deref(), parent, argv, events)
+                        .await
+                }
             }
         });
         cx.spawn_in(window, async move |this, cx| {
@@ -528,6 +561,8 @@ impl Client {
             (true, "f") if matches!(self.mode, Mode::Terminal) => Some(Action::Find),
             (true, "o") => Some(Action::Sessions),
             (true, "p") => Some(Action::Plugins),
+            (true, "a") if tabs.launchers.is_some() => Some(Action::Chat(Harness::Claude)),
+            (true, "d") if tabs.launchers.is_some() => Some(Action::Chat(Harness::Codex)),
             (true, "t") => Some(Action::Open),
             (true, "w") => Some(Action::Detach),
             (false, "pageup") | (true, "tab") if count > 1 => {
@@ -577,7 +612,7 @@ impl Client {
                     .px_3()
                     .when(index == current, |s| {
                         s.bg(rgb(0x293d54))
-                            .text_color(rgb(0x84e6ce))
+                            .text_color(rgb(crate::SKY))
                             .font_weight(FontWeight::SEMIBOLD)
                     })
                     .child(if matches!(group.tree, layout::Tile::Pane(_)) {
@@ -594,6 +629,21 @@ impl Client {
             .items_center()
             .gap_1()
             .child(row)
+            .when(
+                tabs.launchers.is_some() && self.area.is_some_and(|r| r.w >= 900.),
+                |bar| {
+                    bar.child(
+                        button("claude".into(), Action::Chat(Harness::Claude))
+                            .px_2()
+                            .child("+ Claude"),
+                    )
+                    .child(
+                        button("codex".into(), Action::Chat(Harness::Codex))
+                            .px_2()
+                            .child("+ Codex"),
+                    )
+                },
+            )
             .child(
                 button("layout".into(), Action::Layout)
                     .px_2()

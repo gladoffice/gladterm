@@ -44,7 +44,9 @@ class Codex(flow.Desktop):
         self.addCleanup(self.api.call, "close", id=self.sid)
         try:
             flow.wait("Codex", lambda: "Ask Codex" in self.raw())
-            with self.window():
+            # Explicit events keep this manual Reader experiment separate from Chat.
+            (log,) = SERVICE.glob("events-*/events.jsonl")
+            with self.window("--events", log):
                 prompt = "Name three colors in one short sentence. /no_think"
                 sp.run(
                     ["xclip", "-selection", "clipboard", "-i"],
@@ -68,7 +70,9 @@ class Codex(flow.Desktop):
                 done = next(r for r in rows if r["event"] == "turn/completed")
                 self.assertEqual(done["status"], "completed")
                 self.assertNotIn(prompt, json.dumps(rows))
-                self.assertEqual(len({r["threadId"] for r in rows}), 1)
+                self.assertEqual(
+                    len({r["threadId"] for r in rows if "threadId" in r}), 1
+                )
                 message = next(
                     r
                     for r in reversed(rows)
@@ -89,7 +93,7 @@ class Codex(flow.Desktop):
                 flow.wait("TUI response", lambda: reply in self.raw())
                 flow.wait(
                     "completed status",
-                    lambda: flow.count((25, 56, 49), (10, 90, 930, 210)) > 1500,
+                    lambda: flow.count((17, 53, 81), (10, 90, 930, 210)) > 1500,
                 )
                 self.assertFalse(flow.editable())
                 self.assertEqual(copy_reply(), reply.rstrip("\n"))
@@ -137,7 +141,7 @@ class Codex(flow.Desktop):
                 "detached",
                 lambda: not self.api.call("list")["sessions"][0]["controlled"],
             )
-            with self.window():
+            with self.window("--events", log):
                 flow.wait(
                     "unsent text restored", lambda: question + " Why?" in self.raw()
                 )

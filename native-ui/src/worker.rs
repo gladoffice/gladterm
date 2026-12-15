@@ -1,6 +1,8 @@
 //! One thread per enabled Reader. Only external plugins use IPC.
 #[path = "agent.rs"]
 mod agent;
+#[path = "worker/hooks.rs"]
+mod hooks;
 #[path = "lens.rs"]
 mod lens;
 #[path = "lua.rs"]
@@ -335,8 +337,26 @@ fn executable(path: &str, peer: UnixStream) -> io::Result<ChildGroup> {
     Ok(ChildGroup(cmd.spawn()?))
 }
 
+enum Job {
+    Project(Request),
+    Prompt(String, async_channel::Sender<Result<String, String>>),
+}
+
+#[derive(Clone, Debug)]
+pub struct PromptFilter(mpsc::SyncSender<Job>);
+
+impl PromptFilter {
+    pub fn check(&self, text: String) -> Result<Receiver<Result<String, String>>, &'static str> {
+        let (reply, result) = async_channel::bounded(1);
+        self.0
+            .try_send(Job::Prompt(text, reply))
+            .map_err(|_| "Chat busy. Check the latest message and try again.")?;
+        Ok(result)
+    }
+}
+
 pub struct Worker {
-    send: mpsc::SyncSender<Request>,
+    send: mpsc::SyncSender<Job>,
     socket: Option<UnixStream>,
     stopped: Arc<AtomicBool>,
 }
@@ -347,6 +367,7 @@ type Response = Result<Reply, String>;
 #[derive(Debug)]
 pub struct Update {
     pub conversation: Option<Conversation>,
+    pub hooked: bool,
     pub reply: Reply,
     pub input: Option<Box<AdapterInput>>,
     pub lines: Vec<rich::Line>,
@@ -373,7 +394,9 @@ impl Worker {
         let stopped = Arc::new(AtomicBool::new(false));
         let cancelled = stopped.clone();
         let plugin = plugin.to_owned();
-        let (send, requests) = mpsc::sync_channel(1);
+        // One projection and one explicit prompt can be queued. Do not retain a
+        // sender in the worker itself: closing a tab must end the request loop.
+        let (send, requests) = mpsc::sync_channel(2);
         let (results, rx) = async_channel::bounded(1);
         thread::Builder::new()
             .name("gladterm-plugin".into())
@@ -417,13 +440,31 @@ impl Worker {
                     let mut agent = agent::Reader::default();
                     let mut painter = rich::Painter::default();
                     let builtin = matches!(plugin.as_str(), "builtin" | "codex" | "claude");
-                    for (index, request) in requests.enumerate() {
+                    for (index, job) in requests.enumerate() {
                         if cancelled.load(Ordering::Relaxed) {
                             break;
                         }
+                        let request = match job {
+                            Job::Prompt(text, reply) => {
+                                let result = agent.hooks.as_ref().unwrap().apply(
+                                    text,
+                                    "before_prompt_send",
+                                    true,
+                                    false,
+                                );
+                                let _ = reply.try_send(result);
+                                continue;
+                            }
+                            Job::Project(request) => request,
+                        };
                         let screen = !matches!(&request, Request::Draft { .. });
                         agent.chat = matches!(&request, Request::Events { .. })
                             && matches!(plugin.as_str(), "codex" | "claude");
+                        if agent.chat && index == 0 {
+                            agent.hooks = hooks::Chain::load(&plugin, cancelled.clone())
+                                .map_err(|e| format!("{e:#}"))?;
+                        }
+                        agent.initial = matches!(&request, Request::Events { initial: true, .. });
                         let mut reply = if let Some((channel, _)) = &mut external {
                             exchange(channel, &request, if index == 0 { 1000 } else { 350 })?
                         } else if let Some(script) = &script {
@@ -440,26 +481,17 @@ impl Worker {
                         validate(screen, &reply)?;
                         let lines = if let Reply::Screen(doc) = &mut reply {
                             rules::apply(&rules, &mut doc.blocks, &mut doc.readonly)?;
-                            let mut lines = painter.render(doc, builtin);
                             if agent.chat {
-                                for section in &doc.sections {
-                                    if matches!(section.kind, SectionKind::Card)
-                                        && section.id.starts_with("message-")
-                                    {
-                                        let range = section.start..section.start + section.count;
-                                        rich::markdown::tables(
-                                            &doc.blocks[range.clone()],
-                                            &mut lines[range],
-                                        );
-                                    }
-                                }
+                                painter.chat(doc)
+                            } else {
+                                painter.render(doc, builtin)
                             }
-                            lines
                         } else {
                             Vec::new()
                         };
                         let update = Update {
                             conversation: agent.chat.then_some(agent.conversation),
+                            hooked: agent.hooks.is_some(),
                             reply,
                             input: input.take(),
                             lines,
@@ -483,9 +515,12 @@ impl Worker {
             rx,
         ))
     }
+    pub fn prompt_filter(&self) -> PromptFilter {
+        PromptFilter(self.send.clone())
+    }
     pub fn enqueue(&self, request: Request) -> Result<(), String> {
         self.send
-            .try_send(request)
+            .try_send(Job::Project(request))
             .map_err(|_| "Plugin busy or stopped. Reload with F5.".into())
     }
     pub fn screen(&self, lines: Vec<String>) -> Result<(), String> {

@@ -1,4 +1,6 @@
 //! Measure the actual worker and the rule pass separately, without a window.
+#[path = "../../shared/plugin_paths.rs"]
+pub mod plugin_paths;
 #[path = "../src/rules.rs"]
 mod rules;
 #[path = "../src/worker.rs"]

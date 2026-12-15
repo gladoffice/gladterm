@@ -61,7 +61,7 @@ class Pressure(Desktop):
                 with window(self.sid, [CLI[0], "--socket", local]):
                     wait(
                         "terminal",
-                        lambda: count((132, 230, 206), (610, 8, 710, 44)) > 1200,
+                        lambda: count((56, 189, 248), (610, 8, 710, 44)) > 1200,
                     )
                     text = "abcdefghijklmnopqrstuvwxyz" * 3
                     start = monotonic()

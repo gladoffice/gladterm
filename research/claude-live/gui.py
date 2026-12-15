@@ -100,7 +100,7 @@ class Claude(flow.Desktop):
                 "received startup",
                 lambda: (
                     flow.reader()
-                    and flow.count((25, 56, 49), (20, 110, 920, 161)) > 1600
+                    and flow.count((17, 53, 81), (20, 110, 920, 161)) > 1600
                 ),
             )
             flow.capture("events-claude")

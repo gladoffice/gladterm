@@ -22,7 +22,7 @@ def three_rows():
 
 
 def can_review():
-    return flow.count((132, 230, 206), (665, 691, 780, 727)) > 1300
+    return flow.count((56, 189, 248), (665, 691, 780, 727)) > 1300
 
 
 def open_editor():
@@ -92,7 +92,7 @@ class Adapters(flow.Desktop):
             flow.x("type", "/")
             flow.wait(
                 "command choices",
-                lambda: flow.count((34, 70, 80), (25, 490, 915, 735)) > 5000,
+                lambda: flow.count((24, 67, 98), (25, 490, 915, 735)) > 5000,
             )
             flow.capture("slash-commands")
             flow.x("key", "Down", "Tab")
@@ -120,10 +120,10 @@ class Adapters(flow.Desktop):
             flow.x("type", "/")
             flow.wait(
                 "commands at minimum size",
-                lambda: flow.count((34, 70, 80), (20, 72, 515, 325)) > 2500,
+                lambda: flow.count((24, 67, 98), (20, 72, 515, 325)) > 2500,
             )
             # Text cursor and the input border must still be above the footer.
-            self.assertGreater(flow.count((132, 230, 206), (38, 231, 66, 316)), 20)
+            self.assertGreater(flow.count((56, 189, 248), (38, 231, 66, 316)), 20)
             self.assertGreater(flow.count((51, 68, 87), (20, 310, 518, 326)), 350)
             flow.x("key", "Up", "Tab")
             self.assertEqual(copy_draft(), "git status --short")
@@ -131,7 +131,7 @@ class Adapters(flow.Desktop):
             flow.x("type", "/")
             flow.wait(
                 "first command",
-                lambda: flow.count((34, 70, 80), (26, 194, 515, 220)) > 2500,
+                lambda: flow.count((24, 67, 98), (26, 194, 515, 220)) > 2500,
             )
             flow.x(
                 "mousemove",
@@ -403,7 +403,7 @@ class Adapters(flow.Desktop):
             flow.x("key", "alt+1")
             flow.click(850, 710)
             self.assertEqual(clipboard(), "abc")
-            self.assertLess(flow.count((132, 230, 206), (665, 691, 780, 727)), 1300)
+            self.assertLess(flow.count((56, 189, 248), (665, 691, 780, 727)), 1300)
             flow.click(815, headers()[0])
             self.assertEqual(clipboard(), "Exit status 9")
             self.assertNotIn("abc", self.raw())

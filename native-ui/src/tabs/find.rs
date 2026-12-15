@@ -86,7 +86,7 @@ impl Find {
                             .w(px(42.))
                             .flex_none()
                             .text_size(px(12.))
-                            .text_color(rgb(0x84e6ce))
+                            .text_color(rgb(crate::SKY))
                             .child(format!("{}", i + 1)),
                     )
                     .child(div().flex_1().min_w_0().truncate().child(text))
@@ -126,7 +126,7 @@ impl Find {
         card.max_w(px(840.)).h_full()
             .child(div().flex().gap_3().items_center()
                 .child(div().flex_1().text_size(px(20.)).font_weight(FontWeight::SEMIBOLD).child("Find in terminal"))
-                .child(div().text_size(px(13.)).text_color(rgb(0x84e6ce)).child(count))
+                .child(div().text_size(px(13.)).text_color(rgb(crate::SKY)).child(count))
                 .child(action("Copy line").on_click(cx.listener(|tabs,_,_,cx|if let Some(Panel::Find(f))=&mut tabs.panel{ f.copy(cx) }))))
             .child(self.input.clone())
             .child(uniform_list("results",self.hits.len(),cx.processor(|tabs,range,_,cx|{

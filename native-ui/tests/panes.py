@@ -104,7 +104,7 @@ class Panes(unittest.TestCase):
             x("key", "F6")
             wait(
                 "narrow reader",
-                lambda: reader() and count((132, 230, 206), (560, 210, 939, 369)) > 350,
+                lambda: reader() and count((56, 189, 248), (560, 210, 939, 369)) > 350,
             )
             x("type", "local ")
             x("key", "ctrl+shift+space")

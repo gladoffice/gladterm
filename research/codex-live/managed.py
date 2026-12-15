@@ -90,6 +90,9 @@ class Managed(flow.Desktop):
             (self.sid,) = [s["id"] for s in self.api.call("list")["sessions"]]
             self.addCleanup(self.api.call, "close", id=self.sid)
             flow.wait("empty Codex", lambda: "Ask Codex to do anything" in self.raw())
+            flow.wait("automatic Chat", flow.reader)
+            flow.x("key", "F6")
+            flow.wait("return to Codex", lambda: not flow.reader())
             (log,) = SERVICE.glob("events-*/events.jsonl")
 
             def submit(text):
@@ -167,6 +170,9 @@ class Managed(flow.Desktop):
         with self.window():
             flow.x("key", "ctrl+c")
             flow.wait("cleared", lambda: "Ask Codex to do anything" in self.raw())
+            flow.wait("Chat after clearing old draft", flow.reader)
+            flow.x("key", "F6")
+            flow.wait("return for slash command", lambda: not flow.reader())
             flow.x("type", "--delay", 110, "/quit")
             flow.wait("quit command", lambda: "/quit" in self.raw())
             flow.x("key", "Return")
@@ -200,6 +206,9 @@ class Managed(flow.Desktop):
                 self.assertEqual(folder.stat().st_mode & 0o777, 0o700)
                 log = folder / "events.jsonl"
                 self.assertEqual(log.stat().st_mode & 0o777, 0o600)
+                flow.wait("automatic Chat", flow.reader)
+                flow.x("key", "F6")
+                flow.wait("return to Codex", lambda: not flow.reader())
                 flow.x("type", "draft in TUI")
                 flow.wait("unsent prompt", lambda: "draft in TUI" in self.raw())
                 flow.x("key", "F6")

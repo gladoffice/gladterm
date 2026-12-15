@@ -170,7 +170,7 @@ def custom(wid, diff):
     flattened = expected.replace("\n", "  /  ")
     wait("flattened draft", lambda: copy_draft() == flattened)
     x("windowsize", wid, 940, 866)
-    wait("bottom editor", lambda: screen().getpixel((815, 661)) == (132, 230, 206))
+    wait("bottom editor", lambda: screen().getpixel((815, 661)) == (56, 189, 248))
     assert copy_draft() == flattened
     script = HOME / ".config/gladterm/plugins/commands.lua"
     original = script.read_text()

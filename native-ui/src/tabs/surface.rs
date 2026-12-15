@@ -327,7 +327,7 @@ impl Render for Tabs {
                             .left_0()
                             .w_full()
                             .h(px(2.))
-                            .bg(rgb(0x79dbc6)),
+                            .bg(rgb(crate::SKY)),
                     )
                 },
             ));

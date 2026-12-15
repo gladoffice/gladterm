@@ -54,7 +54,7 @@ def exercise(pid):
 
     def reader():
         r, g, b = screen().getpixel((w - 138, h - 155))
-        return g > 200 and b > 175 and r < 180
+        return (r, g, b) == (56, 189, 248)
 
     wait_for("Reader with local draft", reader)
     keys("k", "e", "e", "p")

@@ -295,7 +295,8 @@ impl Screen for Alacritty {
                 let style = u8::from(f.contains(F::BOLD))
                     + 2 * u8::from(f.contains(F::ITALIC))
                     + 4 * u8::from(f.intersects(F::ALL_UNDERLINES))
-                    + 8 * u8::from(f.contains(F::STRIKEOUT));
+                    + 8 * u8::from(f.contains(F::STRIKEOUT))
+                    + 16 * u8::from(f.contains(F::DIM));
                 let key = (fg, bg, style);
                 let simple = ch.is_ascii() && width == 1 && marks.is_empty();
                 if simple && previous == Some(key) {
@@ -456,6 +457,17 @@ mod tests {
         #[cfg(feature = "ghostty")]
         Engine::Ghostty,
     ];
+
+    #[test]
+    fn dim_placeholder_and_user_input_stay_distinct() {
+        let (mut screen, _) = Engine::Alacritty.open(Size(20, 2)).unwrap();
+        screen.advance(b"\x1b[2mHint\x1b[22mHint");
+        let f = screen.frame(1, None).unwrap();
+        let runs = &f.lines[0];
+        assert_eq!(runs[0].1, runs[1].1);
+        assert_eq!(runs[0].4, 16);
+        assert_eq!(runs[1].4, 0);
+    }
 
     #[test]
     fn deleted_column_moves_a_wrap_spacer_into_the_middle() {

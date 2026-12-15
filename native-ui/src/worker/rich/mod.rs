@@ -39,7 +39,7 @@ pub enum Gutter {
     },
 }
 
-#[derive(Default, Debug)]
+#[derive(Clone, Default, PartialEq, Debug)]
 pub struct Line {
     pub display: Option<Box<Block>>,
     pub spans: Vec<(Range<usize>, Ink)>,
@@ -58,10 +58,22 @@ pub(super) fn fence(text: &str) -> Option<&str> {
 #[derive(Default)]
 pub(super) struct Painter {
     syntax: syntax::Syntax,
+    messages: std::collections::HashMap<String, (Vec<Block>, Vec<Line>)>,
 }
 
 impl Painter {
     pub fn render(&mut self, doc: &Screen, builtin: bool) -> Vec<Line> {
+        self.paint(doc, builtin, false)
+    }
+
+    pub fn chat(&mut self, doc: &Screen) -> Vec<Line> {
+        self.paint(doc, true, true)
+    }
+
+    fn paint(&mut self, doc: &Screen, builtin: bool, chat: bool) -> Vec<Line> {
+        // Keep only the previous projection. A streaming tail must not cause
+        // earlier Markdown, code fences and tables to be parsed again.
+        let mut previous = std::mem::take(&mut self.messages);
         let mut lines = Vec::new();
         // Keep the plain path allocation-free. Section ranges have already
         // been checked for ordering, overlap and bounds by the host.
@@ -78,6 +90,20 @@ impl Painter {
                         .paint(&section.title, blocks, &mut lines[start..end])
                 }
                 SectionKind::Diff => diff::decorate(blocks, &mut lines[start..end]),
+                SectionKind::Card if chat && section.id.starts_with("message-") => {
+                    let cached = previous
+                        .remove(&section.id)
+                        .filter(|(old, _)| old == blocks);
+                    let entry = if let Some((old, projected)) = cached {
+                        lines[start..end].clone_from_slice(&projected);
+                        (old, projected)
+                    } else {
+                        self.prose(doc, start..end, builtin, &mut lines);
+                        markdown::tables(blocks, &mut lines[start..end]);
+                        (blocks.to_vec(), lines[start..end].to_vec())
+                    };
+                    self.messages.insert(section.id.clone(), entry);
+                }
                 SectionKind::Card | SectionKind::Activity { .. } => {
                     self.prose(doc, start..end, builtin, &mut lines)
                 }

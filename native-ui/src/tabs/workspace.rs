@@ -10,7 +10,7 @@ use gpui::{App, AppContext, Context, Window};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
-    env, fs,
+    fs,
     io::{self, Write},
     path::PathBuf,
 };
@@ -43,16 +43,7 @@ pub(super) struct Workspace {
 }
 
 fn location() -> io::Result<PathBuf> {
-    let root = env::var_os("XDG_STATE_HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .or_else(|| {
-            env::home_dir()
-                .filter(|p| p.is_absolute())
-                .map(|p| p.join(".local/state"))
-        })
-        .ok_or_else(|| io::Error::other("Set XDG_STATE_HOME to an absolute path."))?;
-    Ok(root.join("gladterm/last-window.json"))
+    Ok(crate::platform::files::state_dir()?.join("last-window.json"))
 }
 
 impl Workspace {

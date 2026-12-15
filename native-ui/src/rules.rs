@@ -3,7 +3,7 @@
 use crate::worker::Block;
 use gladterm_plugin::Link;
 use serde::Deserialize;
-use std::{fs::File, io::Read, os::unix::fs::OpenOptionsExt};
+use std::io::Read;
 use unicode_segmentation::UnicodeSegmentation;
 
 pub fn valid_style(style: &str) -> bool {
@@ -46,10 +46,7 @@ pub fn load(paths: &[String]) -> Result<Vec<Rule>, String> {
     for path in paths {
         let read = || -> anyhow::Result<Vec<Rule>> {
             let mut json = String::new();
-            let file = File::options()
-                .read(true)
-                .custom_flags(libc::O_NONBLOCK)
-                .open(path)?;
+            let file = crate::platform::files::open_source(path)?;
             anyhow::ensure!(file.metadata()?.is_file(), "Choose a regular JSON file");
             file.take(65537).read_to_string(&mut json)?;
             anyhow::ensure!(json.len() <= 65536, "Shorten this rules file to 64 KiB");

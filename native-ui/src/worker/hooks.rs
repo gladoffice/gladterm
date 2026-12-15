@@ -16,7 +16,7 @@ pub struct Chain {
 
 impl Chain {
     pub fn load(harness: &str, stopped: Arc<AtomicBool>) -> anyhow::Result<Option<Self>> {
-        let dir = paths::directory()?.with_file_name("chat-hooks");
+        let dir = paths::config_dir()?.join("chat-hooks");
         if !dir.try_exists()? {
             return Ok(None);
         }

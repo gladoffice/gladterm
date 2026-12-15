@@ -5,10 +5,9 @@ use crate::worker::rich::{Ink, Line, syntax::Syntax};
 use gladterm_plugin::Block;
 use std::{
     fmt::Write,
-    fs::{self, File},
+    fs,
     io::{self, Read},
     ops::Range,
-    os::unix::fs::OpenOptionsExt,
     path::{Component, Path, PathBuf},
 };
 
@@ -103,10 +102,7 @@ pub fn load_view(root: &Path, file: Option<&Path>, kind: View) -> Result<Documen
 
 fn preview(path: &Path, hex: bool) -> io::Result<Document> {
     // Recheck the opened file. It may have changed since the tree was expanded.
-    let f = File::options()
-        .read(true)
-        .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW)
-        .open(path)?;
+    let f = crate::platform::files::open_no_follow(path)?;
     if !f.metadata()?.is_file() {
         return Err(io::Error::other("Choose a regular file."));
     }

@@ -14,7 +14,10 @@ pub mod profile;
 #[path = "worker/rich/mod.rs"]
 pub mod rich;
 
-use crate::rules;
+use crate::{
+    platform::process::{PluginChannel, spawn_plugin},
+    rules,
+};
 pub use agent::{Conversation, Live};
 use async_channel::Receiver;
 pub use gladterm_plugin::{Block, DraftAction, Reply, Request, Screen};
@@ -23,12 +26,7 @@ pub use lua::{AdapterInput, Prompt, SlashCommand, Template};
 use std::{
     io::{self, Read, Write},
     net::Shutdown,
-    os::{
-        fd::{AsRawFd, OwnedFd},
-        unix::{net::UnixStream, process::CommandExt},
-    },
     path::Path,
-    process::{self, Child, Command, Stdio},
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -268,79 +266,6 @@ fn validate(screen: bool, result: &Reply) -> Result<(), String> {
     Ok(())
 }
 
-struct ChildGroup(Child);
-impl Drop for ChildGroup {
-    fn drop(&mut self) {
-        // SAFETY: process_group(0) below creates a private group. The leader
-        // has not been reaped, so its PID cannot have been reused.
-        unsafe {
-            libc::kill(-(self.0.id() as i32), libc::SIGKILL);
-        }
-        let _ = self.0.wait();
-    }
-}
-
-fn python(plugin: &str, peer: UnixStream) -> io::Result<ChildGroup> {
-    let fd = peer.as_raw_fd();
-    let installed = std::env::current_exe()?
-        .with_file_name("ui")
-        .join("worker.py");
-    let script = if installed.is_file() {
-        installed
-    } else {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui/worker.py")
-    };
-    let mut cmd = Command::new("/usr/bin/python3");
-    cmd.args(["-I", "-B"])
-        .arg(script)
-        .arg(plugin)
-        .arg(fd.to_string())
-        .arg(process::id().to_string())
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .process_group(0);
-    // SAFETY: fcntl is async-signal-safe. Inherit just the worker socket,
-    // in this child only, without exposing it to concurrent spawns.
-    unsafe {
-        cmd.pre_exec(move || {
-            if libc::fcntl(fd, libc::F_SETFD, 0) == -1 {
-                return Err(io::Error::last_os_error());
-            }
-            Ok(())
-        });
-    }
-    Ok(ChildGroup(cmd.spawn()?))
-}
-
-// A trusted standalone program reads requests from stdin and writes replies
-// to stdout. Use the same cancellation, validation and timeout as Python.
-fn executable(path: &str, peer: UnixStream) -> io::Result<ChildGroup> {
-    let mut cmd = Command::new(path);
-    cmd.stdin(OwnedFd::from(peer.try_clone()?))
-        .stdout(OwnedFd::from(peer))
-        .stderr(Stdio::null())
-        .process_group(0);
-    #[cfg(target_os = "linux")]
-    {
-        let parent = process::id();
-        // SAFETY: the child performs only the Linux prctl and getppid syscalls
-        // before exec. Detect a parent exit that raced installation.
-        unsafe {
-            cmd.pre_exec(move || {
-                if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) < 0 {
-                    return Err(io::Error::last_os_error());
-                }
-                if libc::getppid() as u32 != parent {
-                    return Err(io::Error::from_raw_os_error(libc::ESRCH));
-                }
-                Ok(())
-            });
-        }
-    }
-    Ok(ChildGroup(cmd.spawn()?))
-}
-
 enum Job {
     Project(Request),
     Prompt(String, async_channel::Sender<Result<String, String>>),
@@ -361,7 +286,7 @@ impl PromptFilter {
 
 pub struct Worker {
     send: mpsc::SyncSender<Job>,
-    socket: Option<UnixStream>,
+    socket: Option<PluginChannel>,
     stopped: Arc<AtomicBool>,
 }
 
@@ -389,7 +314,7 @@ impl Worker {
         let external = match plugin {
             _ if builtin => None,
             p if p.ends_with(".lua") => None,
-            p if p.ends_with(".py") || Path::new(p).is_absolute() => Some(UnixStream::pair()?),
+            p if p.ends_with(".py") || Path::new(p).is_absolute() => Some(PluginChannel::pair()?),
             _ => {
                 return Err(io::Error::other(
                     "Choose a Lua or Python script, or an absolute executable path",
@@ -425,12 +350,7 @@ impl Worker {
                         return Ok(());
                     }
                     let mut external = if let Some((channel, peer)) = external {
-                        let child = if plugin.ends_with(".py") {
-                            python(&plugin, peer)
-                        } else {
-                            executable(&plugin, peer)
-                        }
-                        .map_err(|e| {
+                        let child = spawn_plugin(&plugin, peer).map_err(|e| {
                             format!(
                                 "Check {plugin} or choose another plugin with Ctrl Shift P. {e}"
                             )
@@ -577,7 +497,7 @@ impl Drop for Worker {
     }
 }
 
-fn exchange(stream: &mut UnixStream, request: &Request, ms: u64) -> Response {
+fn exchange(stream: &mut PluginChannel, request: &Request, ms: u64) -> Response {
     let end = Instant::now() + Duration::from_millis(ms);
     let remaining = || {
         end.checked_duration_since(Instant::now())
@@ -626,7 +546,7 @@ fn exchange(stream: &mut UnixStream, request: &Request, ms: u64) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{fs, path::PathBuf};
+    use std::{fs, path::PathBuf, process};
     const PYTHON: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../plugins/lens.py");
 
     #[test]

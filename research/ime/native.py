@@ -167,6 +167,36 @@ def exercise(client, sid, win, case, screenshot):
         print("Unavailable controller kept manual confirmation.")
         return
 
+    if case == "pane":
+        activate("keyboard-us")
+        key("ctrl+shift+Right")
+        until("second pane", lambda: "Session 2" in xdo("getwindowname", win))
+        other = Path.home() / "other"
+        xdo("type", "--delay", 35, 'stty raw -echo; exec tee "$HOME/other"')
+        key("Return")
+        until("second raw PTY", other.exists)
+        click(w // 4, 140)
+        until("first pane", lambda: "Session 1" in xdo("getwindowname", win))
+        key("F6")
+        key(*"local")
+        assert copy_draft() == "local"
+        activate("rime")
+        key(*"nihao")
+        click(3 * w // 4, 140)
+        assert "Session 1" in xdo("getwindowname", win)
+        key("space")
+        activate("keyboard-us")
+        assert copy_draft() == "local你好"
+        assert other.read_bytes() == b""
+        expect(direct)
+        click(3 * w // 4, 140)
+        until("confirmed second pane", lambda: "Session 2" in xdo("getwindowname", win))
+        key("z")
+        until("input in new pane", lambda: other.read_bytes() == b"z")
+        expect(direct)
+        print("Rime stayed in the local draft. Only z reached the second PTY.")
+        return
+
     if case == "inline-switch":
         assert inline
         key("F6")
@@ -549,6 +579,7 @@ if __name__ == "__main__":
             "inline-switch",
             "unavailable",
             "tab",
+            "pane",
             "sessions",
             "split",
             "form",

@@ -108,24 +108,9 @@ impl Tabs {
             panel: None,
             panel_focus: cx.focus_handle(),
         };
-        let mut fullscreen = None;
+        let mut fullscreen = crate::platform::window::FullscreenRestore::default();
         cx.observe_window_bounds(window, move |tabs: &mut Self, w, cx| {
-            // Weston may leave the size unspecified when leaving full screen.
-            // GPUI 0.3 then keeps the full-screen extent at the old origin.
-            if cx.compositor_name() == "Wayland" {
-                if let gpui::WindowBounds::Fullscreen(bounds) = w.window_bounds() {
-                    fullscreen = Some((bounds.size, w.viewport_size()));
-                } else if let Some((restore, full)) = fullscreen.take()
-                    && !w.is_maximized()
-                    && w.viewport_size() == full
-                    && restore != full
-                {
-                    // Finish the compositor configure before setting new geometry.
-                    w.on_next_frame(move |w, _| w.resize(restore));
-                    return;
-                }
-            }
-            if tabs.panel.is_none() {
+            if !fullscreen.pending(w, cx) && tabs.panel.is_none() {
                 tabs.reflow(w, cx);
             }
         })
@@ -542,12 +527,7 @@ impl Client {
             active: false,
             area: None,
             focus,
-            xim: cx.compositor_name() == "X11"
-                && std::env::var("XMODIFIERS").is_ok_and(|value| {
-                    value
-                        .strip_prefix("@im=")
-                        .is_some_and(|im| !im.is_empty() && im != "none")
-                }),
+            ime: crate::platform::input::InputMethod::detect(cx),
             notice: String::new(),
             view,
             viewport: Some((frame.cols, frame.rows)),
@@ -629,7 +609,7 @@ impl Client {
     pub fn shortcut(&self, key: &KeyDownEvent, cx: &App) -> Option<Action> {
         let stroke = &key.keystroke;
         let m = stroke.modifiers;
-        if !m.control || m.platform {
+        if !(m.control ^ m.platform) || !m.secondary(cx) {
             return None;
         }
         let state = self.tabs.upgrade()?;
@@ -654,11 +634,9 @@ impl Client {
             (true, "down") => Some(Action::Split(Axis::Down)),
             (true, "space") => Some(Action::Cycle),
             (true, "f") if matches!(self.mode, Mode::Terminal) => Some(Action::Find),
-            (false, ",") => Some(Action::Preferences),
             (true, "g") => Some(Action::SearchTabs),
             (true, "r") => Some(Action::RenameTab(tabs.group)),
             (true, "o") => Some(Action::Sessions),
-            (true, "h") => Some(Action::Hosts),
             (true, "p") => Some(Action::Plugins),
             (true, "a") if tabs.launchers.is_some() && self.route.host().is_none() => {
                 Some(Action::Chat(Harness::Claude))
@@ -666,7 +644,6 @@ impl Client {
             (true, "d") if tabs.launchers.is_some() && self.route.host().is_none() => {
                 Some(Action::Chat(Harness::Codex))
             }
-            (true, "t") => Some(Action::Open),
             (true, "w") => Some(Action::Detach),
             (false, "pageup") | (true, "tab") if count > 1 => {
                 Some(tabs.group_action((tabs.group + count - 1) % count))
@@ -674,6 +651,20 @@ impl Client {
             (false, "pagedown" | "tab") if count > 1 => {
                 Some(tabs.group_action((tabs.group + 1) % count))
             }
+            _ => Action::session_shortcut(stroke, cx),
+        }
+    }
+}
+
+impl Action {
+    // These commands are also available before any session has been attached.
+    fn session_shortcut(stroke: &gpui::Keystroke, cx: &App) -> Option<Self> {
+        let command = gpui::Modifiers::secondary_key(cx);
+        let shifted = command | gpui::Modifiers::shift();
+        match stroke.key.as_str() {
+            "," if stroke.modifiers == command => Some(Self::Preferences),
+            "h" if stroke.modifiers == shifted => Some(Self::Hosts),
+            "t" if stroke.modifiers == shifted => Some(Self::Open),
             _ => None,
         }
     }

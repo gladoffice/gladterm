@@ -587,7 +587,9 @@ impl Client {
         let frame = &self.frame;
         let m = stroke.modifiers;
         let key = stroke.key.as_str();
-        if m.control && !m.alt && matches!(key, "=" | "+" | "-" | "0") {
+        // App commands use GPUI's platform modifier. Terminal key encoding
+        // below must still see the original Control, Alt and Shift bits.
+        if matches!(key, "=" | "+" | "-" | "0") && !m.alt && m.secondary(cx) {
             let metrics = &mut self.grid.metrics;
             *metrics = match key {
                 "0" => Metrics::configured(cx, None),
@@ -598,14 +600,14 @@ impl Client {
             self.status(format!("Font size {font} px   ·   Ctrl 0 resets"), cx);
             self.resize(window, cx);
             window.invalidate_character_coordinates();
-        } else if m.control && ((m.shift && key == "c") || key == "insert") {
+        } else if ((m.shift && key == "c") || key == "insert") && m.secondary(cx) {
             if let Some(text) = self.grid.selected(frame) {
                 cx.write_to_clipboard(ClipboardItem::new_string(text));
                 self.status("Copied terminal selection.", cx);
             }
         } else if self.view.watching() {
             self.status("Watching only. Take control to type or scroll.", cx);
-        } else if m.shift && m.control && key == "v" {
+        } else if m.shift && key == "v" && m.secondary(cx) {
             if let Some(item) = cx.read_from_clipboard() {
                 self.paste(item, window, cx);
             }
@@ -802,7 +804,7 @@ impl EntityInputHandler for Client {
                 return self.status(super::COMPOSING, cx);
             }
             match paste(&text, frame.mode("bracketed")) {
-                Ok(data) if self.xim => {
+                Ok(data) if self.ime.review_paste() => {
                     if data.len() > 128 * 1024 {
                         return self.status("Paste in chunks smaller than 128 KiB.", cx);
                     }

@@ -1,15 +1,10 @@
 //! Use Git's own history and patch generation, with literal pathspecs.
 use super::{BYTES, Document, Row, display, lines};
-use async_io::{Async, Timer};
-use futures_lite::{
-    future,
-    io::{AsyncRead, AsyncReadExt},
-};
+use crate::platform::process;
 use std::{
     io,
     path::Path,
     process::{Command, Stdio},
-    time::Duration,
 };
 
 fn git(root: &Path) -> Command {
@@ -17,7 +12,7 @@ fn git(root: &Path) -> Command {
     cmd.current_dir(root)
         .env_clear()
         .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_GLOBAL", process::NULL_DEVICE)
         .env("GIT_NO_LAZY_FETCH", "1")
         .env("GIT_ALLOW_PROTOCOL", "")
         .args([
@@ -27,7 +22,7 @@ fn git(root: &Path) -> Command {
             "-c",
             "core.fsmonitor=false",
             "-c",
-            "core.hooksPath=/dev/null",
+            &format!("core.hooksPath={}", process::NULL_DEVICE),
             "-c",
             "core.quotePath=false",
             "-c",
@@ -39,43 +34,12 @@ fn git(root: &Path) -> Command {
     cmd
 }
 
-async fn read(pipe: impl AsyncRead + Unpin, out: &mut Vec<u8>, limit: usize) -> io::Result<()> {
-    if pipe.take(limit as u64 + 1).read_to_end(out).await? > limit {
-        return Err(io::ErrorKind::FileTooLarge.into());
-    }
-    Ok(())
-}
-
 fn run(cmd: &mut Command) -> Result<(String, bool), String> {
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("Cannot start Git. Check the folder and Git installation. {e}"))?;
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    // Drain both pipes concurrently. On either limit stop Git and reap it,
-    // even if it is still walking a very large history.
-    let result = async_io::block_on(future::or(
-        async {
-            future::try_zip(
-                read(Async::new(child.stdout.take().unwrap())?, &mut out, BYTES),
-                read(Async::new(child.stderr.take().unwrap())?, &mut err, 4096),
-            )
-            .await?;
-            loop {
-                if let Some(status) = child.try_wait()? {
-                    return Ok(status);
-                }
-                Timer::after(Duration::from_millis(5)).await;
-            }
-        },
-        async {
-            Timer::after(Duration::from_secs(5)).await;
-            Err(io::Error::from(io::ErrorKind::TimedOut))
-        },
-    ));
-    if result.is_err() {
-        let _ = child.kill();
-        let _ = child.wait();
-    }
+    let result = process::output(&mut child, &mut out, &mut err, BYTES);
     let truncated = out.len() > BYTES;
     if !truncated {
         match result {

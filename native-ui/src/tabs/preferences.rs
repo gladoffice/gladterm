@@ -206,7 +206,7 @@ impl Tabs {
         }
         let key = e.keystroke.key.as_str();
         let mods = e.keystroke.modifiers;
-        if key == "s" && mods == Modifiers::control() {
+        if key == "s" && mods == Modifiers::secondary_key(cx) {
             self.finish_preferences(true, w, cx);
         } else if mods == Modifiers::default() {
             match key {

@@ -1,9 +1,9 @@
 //! Local Reader files. Discovery never loads code, starts a process or reads the PTY.
+use crate::platform::files;
 use anyhow::{Context, Result, bail, ensure};
 use std::{
     fs, io,
     io::Read,
-    os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
 };
 use tempfile::NamedTempFile;
@@ -103,7 +103,7 @@ pub fn installed() -> Result<Vec<(Kind, String)>> {
             continue;
         };
         if !entry.file_type()?.is_file()
-            || k == Kind::Program && entry.metadata()?.permissions().mode() & 0o100 == 0
+            || k == Kind::Program && !files::owner_executable(&entry.metadata()?)
         {
             continue;
         }
@@ -136,15 +136,11 @@ fn source(path: &str, native: bool) -> Result<(&str, Kind, fs::File)> {
         (k == Kind::Program) == native,
         "Use --native only for trusted extensionless executables. They run with your full user permissions."
     );
-    let src = fs::File::options()
-        .read(true)
-        .custom_flags(libc::O_NONBLOCK)
-        .open(path)
-        .with_context(|| format!("Cannot open {path}"))?;
+    let src = files::open_source(path).with_context(|| format!("Cannot open {path}"))?;
     let meta = src.metadata()?;
     ensure!(meta.is_file(), "Choose a regular file.");
     ensure!(
-        !native || meta.permissions().mode() & 0o111 != 0,
+        !native || files::executable_source(&meta),
         "Choose an executable program."
     );
     Ok((name, k, src))
@@ -152,15 +148,11 @@ fn source(path: &str, native: bool) -> Result<(&str, Kind, fs::File)> {
 
 fn save(dest: &Path, mut src: impl Read, native: bool, previous: Option<&str>) -> Result<()> {
     let dir = dest.parent().unwrap();
-    fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(dir)?;
+    files::create_private_dir(dir)?;
     let mut tmp = NamedTempFile::new_in(dir)?;
     io::copy(&mut src, &mut tmp)?;
     if native {
-        tmp.as_file()
-            .set_permissions(fs::Permissions::from_mode(0o700))?;
+        files::make_executable(tmp.as_file())?;
     }
     if let Some(previous) = previous {
         // Serialize the compare-and-replace across local installer windows.
@@ -235,11 +227,7 @@ fn read_text(file: fs::File) -> Result<String> {
 }
 
 fn installed_text(dest: &Path) -> Result<Option<String>> {
-    match fs::File::options()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(dest)
-    {
+    match files::open_no_follow(dest) {
         Ok(file) => Ok(Some(read_text(file)?)),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e)
@@ -295,7 +283,6 @@ pub fn command(args: &[String]) -> Result<()> {
     match args {
         [op, path] if op == "install" => install(path, false),
         [op, flag, path] if op == "install" && flag == "--native" => install(path, true),
-        #[cfg(target_os = "linux")]
         [op, name, file] if op == "replay" => {
             let path = adapter(name, true)?;
             crate::feed::replay(

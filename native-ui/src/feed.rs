@@ -6,11 +6,7 @@ use crate::{
 };
 use anyhow::{Context as _, Result};
 use gpui::{AppContext, Context, Window};
-use std::{
-    fs::Metadata,
-    os::unix::fs::MetadataExt,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
 #[derive(Clone)]
 pub struct Source {
@@ -20,31 +16,7 @@ pub struct Source {
     pub draft: bool,
 }
 
-// Review closes the event watcher. An approval can reach the local log
-// before the PTY redraws, so confirmation also checks the reviewed file.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) struct Revision {
-    device: u64,
-    inode: u64,
-    bytes: u64,
-    changed: (i64, i64),
-}
-
-impl Revision {
-    fn new(info: &Metadata) -> Self {
-        Self {
-            device: info.dev(),
-            inode: info.ino(),
-            bytes: info.len(),
-            changed: (info.ctime(), info.ctime_nsec()),
-        }
-    }
-
-    pub(super) fn matches(self, path: &Path) -> bool {
-        path.symlink_metadata()
-            .is_ok_and(|info| Self::new(&info) == self)
-    }
-}
+pub(super) use crate::platform::log::Revision;
 
 type Document = (
     Update,
@@ -266,17 +238,6 @@ impl Client {
 }
 
 impl Source {
-    #[cfg(not(target_os = "linux"))]
-    async fn follow(
-        self,
-        _: Vec<String>,
-        _: Option<u32>,
-        _: &async_channel::Sender<Result<Document, String>>,
-    ) -> Result<()> {
-        anyhow::bail!("Local event logs require Linux. Use Terminal or select Rust Lens.")
-    }
-
-    #[cfg(target_os = "linux")]
     async fn follow(
         self,
         rules: Vec<String>,
@@ -329,92 +290,29 @@ impl Source {
     }
 }
 
-#[cfg(target_os = "linux")]
 mod log {
     use super::*;
+    use crate::platform::log::LogFile;
     use anyhow::ensure;
-    use async_io::Async;
-    use futures_lite::io::AsyncReadExt;
-    use inotify::{Inotify, WatchMask};
-    use std::{
-        fs::File,
-        io::Read,
-        os::{
-            fd::{AsRawFd, OwnedFd},
-            unix::fs::{MetadataExt, OpenOptionsExt},
-        },
-        path::Path,
-    };
 
     pub struct Tail<'a> {
-        path: &'a Path,
-        file: File,
-        watcher: Async<File>,
+        file: LogFile<'a>,
         partial: Vec<u8>,
-        bytes: u64,
         line: usize,
     }
 
     impl<'a> Tail<'a> {
         pub fn open(path: &'a Path) -> Result<Self> {
-            let file = File::options()
-                .read(true)
-                .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW)
-                .open(path)
-                .context("Check the local --events file and reopen Reader")?;
-            ensure!(
-                file.metadata()?.is_file(),
-                "Use a regular JSONL file with --events."
-            );
-            let watch = Inotify::init()?;
-            // Bind to the opened inode before the initial read, even if a
-            // writer is already appending. The path must keep naming it.
-            watch.watches().add(
-                format!("/proc/self/fd/{}", file.as_raw_fd()),
-                WatchMask::MODIFY
-                    | WatchMask::ATTRIB
-                    | WatchMask::MOVE_SELF
-                    | WatchMask::DELETE_SELF,
-            )?;
-            let watcher = Async::new(File::from(OwnedFd::from(watch)))?;
             Ok(Self {
-                path,
-                file,
-                watcher,
+                file: LogFile::open(path)?,
                 partial: vec![],
-                bytes: 0,
                 line: 0,
             })
         }
 
         pub fn read(&mut self) -> Result<(Vec<serde_json::Value>, Option<Revision>)> {
-            const LIMIT: u64 = 1024 * 1024;
-            let current = self
-                .path
-                .symlink_metadata()
-                .context("Event log missing. Check Terminal.")?;
-            let opened = self.file.metadata()?;
-            ensure!(
-                current.dev() == opened.dev()
-                    && current.ino() == opened.ino()
-                    && opened.len() >= self.bytes,
-                "Event log changed or truncated. Check its source before reopening."
-            );
-            ensure!(
-                opened.len() <= LIMIT,
-                "Event log exceeds 1 MiB. Continue in Terminal or attach a shorter log."
-            );
-            // Read exactly the prefix described by this metadata. A concurrent
-            // append belongs to the next notification, not this document.
             let start = self.partial.len();
-            let n = Read::by_ref(&mut self.file)
-                .take(opened.len() - self.bytes)
-                .read_to_end(&mut self.partial)?;
-            self.bytes += n as u64;
-            ensure!(
-                self.bytes == opened.len(),
-                "Event log truncated while reading. Check Terminal."
-            );
+            let revision = self.file.append_to(&mut self.partial)?;
             let mut rows = Vec::new();
             if let Some(last) = self.partial[start..].iter().rposition(|b| *b == b'\n') {
                 let end = start + last;
@@ -431,21 +329,17 @@ mod log {
                 }
                 self.partial.drain(..=end);
             }
-            let revision = self.partial.is_empty().then(|| Revision::new(&opened));
-            Ok((rows, revision))
+            Ok((rows, self.partial.is_empty().then_some(revision)))
         }
 
         pub async fn changed(&mut self) -> Result<()> {
-            let mut notifications = [0u8; 4096];
-            self.watcher.read(&mut notifications).await?;
-            Ok(())
+            self.file.changed().await
         }
     }
 }
 
 /// Exercise the same parser, event reducer, filters and layout as F5. No PTY,
 /// launcher, GPUI application or delivery target is created during a replay.
-#[cfg(target_os = "linux")]
 pub(crate) fn replay(adapter: &str, path: &Path) -> Result<()> {
     let (records, revision) = log::Tail::open(path)?.read()?;
     anyhow::ensure!(
@@ -474,7 +368,7 @@ pub(crate) fn replay(adapter: &str, path: &Path) -> Result<()> {
     Ok(())
 }
 
-#[cfg(all(test, target_os = "linux"))]
+#[cfg(test)]
 mod tests {
     use super::{Foreground, Frame, Prompt, log::Tail};
     use crate::wire::Run;

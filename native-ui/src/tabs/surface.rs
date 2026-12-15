@@ -246,7 +246,9 @@ impl Tabs {
             cx.stop_propagation();
             return;
         }
-        if source.read(cx).check_pointer_input(cx) || source.read(cx).composing(cx) {
+        if source.read(cx).ime.pointer_switch() != crate::Switch::Immediate
+            || source.read(cx).composing(cx)
+        {
             w.prevent_default();
             cx.stop_propagation();
             source.update(cx, |p, cx| {

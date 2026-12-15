@@ -2,6 +2,21 @@
 
 当前验证 Linux X11 和 Wayland。客户端用 Unix socket 连接现有 gladtermd，也可经[SSH 隧道](../docs/remote.md)连接远端。每个会话只允许一个控制端，分离后可以换 GTK 接管。所有命令从仓库根执行。
 
+## 桌面平台边界
+
+标签、分屏、Chat、草稿和会话协议留在 GPUI 客户端的功能模块中。依赖操作系统的操作集中在 [platform](src/platform/mod.rs)，按编译目标选择实现。桌面主程序在这个模块之外禁止使用 `unsafe`。
+
+| 功能 | 功能模块负责 | Linux 实现负责 |
+|---|---|---|
+| 输入与焦点 | 决定切换目标，检查合成状态，等待确认或取消 | [识别输入法和查询 Fcitx5](src/platform/input.rs)，[还原 Wayland 窗口](src/platform/window.rs) |
+| 本地与远程连接 | 管理会话、路由、消息格式，发草稿前要求核对 ACP 进程 | [连接本地套接字并校验对端 PID](src/platform/local.rs)，[管理 SSH 子进程和转发套接字](src/platform/ssh.rs) |
+| Chat 事件 | 解析 JSONL，跟进新消息，发送前检查日志版本 | [跟踪打开的文件及其变更](src/platform/log.rs)，[处理文件权限和链接](src/platform/files.rs) |
+| 插件与 Git | 执行插件协议和超时策略，构造 Git 查询 | [管理子进程、进程组和管道](src/platform/process.rs) |
+
+应用快捷键通过 GPUI 的 `secondary_key` 和 `secondary` 匹配。传给 PTY 的按键由 [grid](src/grid.rs) 按实际修饰键编码。改菜单键位时要保留 Shell 和 TUI 收到的 Ctrl 组合键语义。
+
+目前只有 Linux 实现。移植桌面时还需要检查快捷键提示、主选择区、[配置目录](../shared/plugin_paths.rs)和输入法行为。若需要在目标系统本机启动 Shell，还要单独移植后台的 PTY、进程跟踪和信号处理。可先用远端 Linux 主机验证新桌面客户端。
+
 ## 构建和运行
 
 需要 rustup、C 编译器、pkg-config、可用的 Vulkan 或 OpenGL 设备和字体。Ubuntu 可准备 build-essential、libxkbcommon-dev、libxkbcommon-x11-dev、libwayland-dev、libfontconfig1-dev、libfreetype-dev、mesa-vulkan-drivers、fonts-dejavu-core、fonts-noto-cjk 和 fonts-noto-color-emoji。硬件驱动依显卡选择。
@@ -189,6 +204,7 @@ native-ui/tests/run.sh native-ui/tests/layout.py --builtin
 native-ui/tests/run.sh native-ui/tests/layout.py --redraw
 native-ui/tests/run.sh native-ui/tests/layout.py
 # 另需 Fcitx5 和 Rime
+research/ime/native.sh pane
 research/ime/native.sh --on-the-spot split
 research/ime/native.sh --on-the-spot history
 native-ui/tests/run.sh native-ui/tests/crash.py

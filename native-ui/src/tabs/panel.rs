@@ -1,5 +1,5 @@
 //! The panel takes focus away from the entire PTY, including the text input handler.
-use super::{Access, Route, Tabs, wire, workspace::Workspace};
+use super::{Access, Action, Route, Tabs, wire, workspace::Workspace};
 use gpui::{
     Context, Div, FontWeight, KeyDownEvent, ScrollHandle, Window, div, prelude::*, px, rgb,
 };
@@ -235,27 +235,16 @@ impl Tabs {
         if !window.is_window_active() {
             return;
         }
+        if matches!(self.panel, Some(Panel::Sessions { .. })) {
+            match Action::session_shortcut(&key.keystroke, cx) {
+                Some(Action::Preferences) => return self.preferences(window, cx),
+                Some(Action::Hosts) => return self.open_hosts(window, cx),
+                Some(Action::Open) => return self.open(None, window, cx),
+                _ => {}
+            }
+        }
         let modifiers = key.keystroke.modifiers;
         let key = key.keystroke.key.as_str();
-        if key == ","
-            && modifiers == gpui::Modifiers::control()
-            && matches!(self.panel, Some(Panel::Sessions { .. }))
-        {
-            return self.preferences(window, cx);
-        }
-        if matches!(key, "t" | "h")
-            && modifiers.control
-            && modifiers.shift
-            && !modifiers.alt
-            && !modifiers.platform
-            && matches!(self.panel, Some(Panel::Sessions { .. }))
-        {
-            return if key == "h" {
-                self.open_hosts(window, cx)
-            } else {
-                self.open(None, window, cx)
-            };
-        }
         if modifiers != gpui::Modifiers::default() {
             return;
         }

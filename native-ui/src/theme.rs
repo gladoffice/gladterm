@@ -113,12 +113,7 @@ impl Default for Preferences {
 
 impl Preferences {
     fn path() -> Result<PathBuf> {
-        let dir = std::env::var_os("XDG_CONFIG_HOME")
-            .map(PathBuf::from)
-            .filter(|p| p.is_absolute())
-            .or_else(|| std::env::home_dir().map(|p| p.join(".config")))
-            .context("Set HOME or XDG_CONFIG_HOME to read GladTerm preferences.")?;
-        Ok(dir.join("gladterm/ui.json"))
+        Ok(crate::plugin_paths::config_dir()?.join("ui.json"))
     }
 
     pub fn validate(&self) -> Result<()> {

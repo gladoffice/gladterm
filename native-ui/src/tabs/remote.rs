@@ -15,7 +15,7 @@ use tunnel::Host;
 pub(crate) use tunnel::Route;
 
 fn location() -> io::Result<PathBuf> {
-    Ok(crate::plugin_paths::directory()?.with_file_name("hosts.json"))
+    Ok(crate::plugin_paths::config_dir()?.join("hosts.json"))
 }
 
 fn saved() -> io::Result<Vec<Host>> {
@@ -75,15 +75,11 @@ impl Hosts {
             Ok(v) => (v, None),
             Err(e) => (vec![], Some(format!("Check gladterm/hosts.json. {e}"))),
         };
-        // Most desktop accounts have the same default uid. Always show the
-        // full editable path, since it is the *host's* uid that matters.
-        // SAFETY: getuid has no preconditions.
-        let uid = unsafe { libc::getuid() };
         Self {
             profiles,
             target: input(String::new(), "SSH alias or user@host"),
             socket: input(
-                format!("/run/user/{uid}/gladterm-{uid}/control"),
+                crate::platform::local::suggested_remote_socket(),
                 "/absolute/path/to/control",
             ),
             error,

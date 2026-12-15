@@ -1,9 +1,12 @@
 //! A window shares one renderer. Each tab owns its session and local draft.
+#![deny(unsafe_code)]
 mod chat;
 mod context_menu;
 mod dock_plugin;
 mod feed;
 mod grid;
+#[cfg(target_os = "linux")]
+mod platform;
 #[path = "../../shared/plugin_paths.rs"]
 mod plugin_paths;
 mod plugins;
@@ -21,6 +24,7 @@ use gpui::{
     div, prelude::*, px, rgb, size,
 };
 use grid::Grid;
+use platform::input::{InputMethod, Switch};
 use reader::Reader;
 use std::rc::Rc;
 use tabs::{Action, Settings, Tabs};
@@ -109,7 +113,7 @@ struct Client {
     active: bool,
     area: Option<tabs::layout::Rect>,
     focus: FocusHandle,
-    xim: bool,
+    ime: InputMethod,
     handoff: Option<Handoff>,
     ime_check: Option<Task<()>>,
     route: tabs::Route,
@@ -136,65 +140,6 @@ fn observe_preedit(text: &str, cx: &mut App) {
     if !text.is_empty() && !cx.has_global::<InlinePreedit>() {
         cx.set_global(InlinePreedit);
     }
-}
-
-// Fcitx5's controller reports 1 for inactive, 2 for active, 0 when it
-// cannot identify a focused context. Never start a service to ask.
-#[cfg(target_os = "linux")]
-async fn input_ready(wayland: bool, inline: bool) -> zbus::Result<bool> {
-    use zbus::proxy::{Builder, CacheProperties, MethodFlags, Proxy};
-    let bus = zbus::Connection::session().await?;
-    // Wayland does not say whether Fcitx grabbed the keyboard. If present,
-    // wait for its event loop even on the English layout. A hung input
-    // method must not deliver an old Return to a newly selected PTY.
-    if wayland
-        && !zbus::fdo::DBusProxy::new(&bus)
-            .await?
-            .name_has_owner("org.fcitx.Fcitx5".try_into()?)
-            .await?
-    {
-        return Ok(true);
-    }
-    let controller = Builder::<Proxy>::new(&bus)
-        .destination("org.fcitx.Fcitx5")?
-        .path("/controller")?
-        .interface("org.fcitx.Fcitx.Controller1")?
-        .cache_properties(CacheProperties::No)
-        .build()
-        .await?;
-    let state: Option<i32> = controller
-        .call_with_flags("State", MethodFlags::NoAutoStart.into(), &())
-        .await?;
-    if wayland {
-        // GPUI receives Wayland preedit. composing() is checked again
-        // before switching. This is a liveness check, not a key serial.
-        return Ok(state.is_some());
-    }
-    if state != Some(2) || !inline {
-        return Ok(state == Some(1));
-    }
-    // Only the tested Rime inline path reports the candidate to our
-    // composing() guard. Other engines may keep an invisible candidate.
-    let flags = MethodFlags::NoAutoStart.into();
-    let engine: Option<String> = controller
-        .call_with_flags("CurrentInputMethod", flags, &())
-        .await?;
-    if engine.as_deref() != Some("rime") {
-        return Ok(false);
-    }
-    use std::collections::HashMap;
-    use zbus::zvariant::OwnedValue;
-    type Options = HashMap<String, OwnedValue>;
-    type Schema = Vec<(String, Vec<(String, String, String, OwnedValue, Options)>)>;
-    let config: Option<(OwnedValue, Schema)> = controller
-        .call_with_flags("GetConfig", flags, &("fcitx://config/addon/xim",))
-        .await?;
-    Ok(config
-        .and_then(|(values, _)| Options::try_from(values).ok())
-        .and_then(|mut values| values.remove("UseOnTheSpot"))
-        .and_then(|value| String::try_from(value).ok())
-        .as_deref()
-        == Some("True"))
 }
 
 impl Foreground {
@@ -241,7 +186,7 @@ impl Client {
         if self.active {
             window.focus(&self.focus, cx);
         }
-        if self.xim && matches!(self.mode, Mode::Terminal) {
+        if self.ime.update_caret() && matches!(self.mode, Mode::Terminal) {
             window.invalidate_character_coordinates();
         }
         cx.notify();
@@ -277,7 +222,7 @@ impl Client {
 
     fn pause(&mut self, reason: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.switch(Mode::Paused, window, cx);
-        let resume = if self.needs_resume_key(cx) {
+        let resume = if self.ime.needs_resume_key() {
             "Esc resumes typing · Cancel IME first"
         } else {
             "Click terminal to resume"
@@ -285,30 +230,19 @@ impl Client {
         self.status(format!("{resume}   ·   {reason}"), cx);
     }
 
-    fn needs_resume_key(&self, cx: &App) -> bool {
-        // After a failure, permission request or paste, a queued Enter must
-        // not resume terminal input. Ordinary navigation is handled separately.
-        self.xim || cx.compositor_name() == "Wayland"
-    }
-
-    fn check_pointer_input(&self, cx: &App) -> bool {
-        self.xim
-            || (cx.compositor_name() == "Wayland"
-                && std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_some())
-    }
-
     fn keyboard_switch(&mut self, next: Handoff, window: &mut Window, cx: &mut Context<Self>) {
-        self.begin_handoff(next, true, window, cx);
+        let gate = self.ime.keyboard_switch(cx.has_global::<InlinePreedit>());
+        self.begin_handoff(next, gate, window, cx);
     }
 
     fn request(&mut self, next: Handoff, window: &mut Window, cx: &mut Context<Self>) {
-        self.begin_handoff(next, false, window, cx);
+        self.begin_handoff(next, self.ime.pointer_switch(), window, cx);
     }
 
     fn begin_handoff(
         &mut self,
         next: Handoff,
-        keyboard: bool,
+        gate: Switch,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -316,29 +250,22 @@ impl Client {
         if self.composing(cx) {
             return self.status(COMPOSING, cx);
         }
-        if !self.xim && (keyboard || !self.check_pointer_input(cx)) {
+        if gate == Switch::Immediate {
             return self.complete(next, window, cx);
         }
         self.handoff = Some(next);
         cx.notify();
-        #[cfg(target_os = "linux")]
-        if !self.xim || std::env::var("XMODIFIERS").is_ok_and(|v| v == "@im=fcitx") {
-            // Only a keyboard shortcut passed through XIM orders earlier
-            // input. For clicks require the inactive (keyboard) state.
-            let state = cx.background_spawn(input_ready(
-                !self.xim,
-                keyboard && cx.has_global::<InlinePreedit>(),
-            ));
+        if let Switch::Check(probe) = gate {
+            let state = cx.background_spawn(probe.ready());
             let deadline = cx
                 .background_executor()
                 .timer(std::time::Duration::from_millis(150));
             self.ime_check = Some(cx.spawn_in(window, async move |this, cx| {
-                let ready =
-                    futures_lite::future::or(async { matches!(state.await, Ok(true)) }, async {
-                        deadline.await;
-                        false
-                    })
-                    .await;
+                let ready = futures_lite::future::or(state, async {
+                    deadline.await;
+                    false
+                })
+                .await;
                 let _ = this.update_in(cx, |this, window, cx| {
                     this.ime_check = None;
                     cx.notify();
@@ -370,7 +297,7 @@ impl Client {
     fn show_grid(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if matches!(self.mode, Mode::Reader(_)) {
             self.request(Handoff::Terminal, window, cx);
-        } else if self.needs_resume_key(cx) && !matches!(self.mode, Mode::Terminal) {
+        } else if self.ime.needs_resume_key() && !matches!(self.mode, Mode::Terminal) {
             self.pause("Terminal input paused.", window, cx);
         } else {
             self.terminal(window, cx);
@@ -524,7 +451,7 @@ impl Client {
             return;
         }
         if self.active
-            && self.xim
+            && self.ime.update_caret()
             && matches!(self.mode, Mode::Terminal)
             && window.is_window_active()
             && self.frame.cursor != frame.cursor
@@ -852,7 +779,7 @@ impl Client {
                     let _ = this.reader.remember(cx);
                 }
                 match result {
-                    Ok(_) if this.xim || (draft && this.needs_resume_key(cx)) => {
+                    Ok(_) if this.ime.review_paste() || (draft && this.ime.needs_resume_key()) => {
                         this.pause("Check terminal input before pressing Enter.", window, cx)
                     }
                     Ok(_) => {
@@ -920,7 +847,7 @@ impl Client {
             && !self.reader.form_open()
             && self.reader.visible()
             && !e.prefer_character_input
-            && k.modifiers == gpui::Modifiers::control()
+            && k.modifiers == gpui::Modifiers::secondary_key(cx)
             && matches!(k.key.as_str(), "r" | "s")
         {
             if !e.is_held {
@@ -949,7 +876,8 @@ impl Client {
             return;
         }
         match k.key.as_str() {
-            "e" if k.modifiers == gpui::Modifiers::control_shift()
+            "e" if k.modifiers
+                == (gpui::Modifiers::secondary_key(cx) | gpui::Modifiers::shift())
                 && self.event_draft().is_some() =>
             {
                 if !e.is_held {
@@ -964,7 +892,7 @@ impl Client {
                 self.keyboard_switch(Handoff::Tab(Action::Reconnect), window, cx)
             }
             _ if matches!(self.mode, Mode::Disconnected) => {}
-            _ if escape && self.needs_resume_key(cx) && matches!(self.mode, Mode::Paused) => {
+            _ if escape && self.ime.needs_resume_key() && matches!(self.mode, Mode::Paused) => {
                 self.terminal(window, cx)
             }
             "f6" if matches!(self.mode, Mode::Reader(_)) => {

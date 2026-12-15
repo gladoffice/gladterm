@@ -217,7 +217,7 @@ impl Tabs {
             return;
         }
         let k = &event.keystroke;
-        if k.modifiers == Modifiers::control_shift() && k.key == "c" {
+        if k.modifiers == (Modifiers::secondary_key(cx) | Modifiers::shift()) && k.key == "c" {
             f.copy(cx);
             cx.stop_propagation();
             return;

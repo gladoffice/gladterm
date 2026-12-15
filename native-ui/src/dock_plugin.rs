@@ -23,7 +23,7 @@ use std::{
 };
 
 pub(crate) fn discover() -> anyhow::Result<Vec<(String, PathBuf)>> {
-    let dir = paths::directory()?.with_file_name("views");
+    let dir = paths::config_dir()?.join("views");
     let entries = match fs::read_dir(&dir) {
         Ok(entries) => entries,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(vec![]),

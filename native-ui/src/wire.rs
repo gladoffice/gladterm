@@ -1,7 +1,8 @@
 //! One pull reader and one ordered control stream per attached tab.
 //! Only the pull reader holds the delta base. Dropping the tab releases both.
+use crate::platform::{files, local};
 use async_channel::{Receiver, Sender};
-use async_io::{Async, Timer};
+use async_io::Timer;
 use futures_lite::{
     future,
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
@@ -10,7 +11,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
     io,
-    os::unix::{fs::MetadataExt, net::UnixStream},
     path::{Path, PathBuf},
     sync::Arc,
     time::{Duration, Instant},
@@ -120,7 +120,7 @@ impl Frame<Option<Vec<Run>>> {
     }
 }
 
-struct Connection(BufReader<Async<UnixStream>>);
+struct Connection(BufReader<local::Stream>);
 
 // A timeout aborts this connection. Never reuse a partially read reply.
 async fn timed<T>(operation: impl Future<Output = io::Result<T>>) -> io::Result<T> {
@@ -136,7 +136,7 @@ async fn timed<T>(operation: impl Future<Output = io::Result<T>>) -> io::Result<
 
 impl Connection {
     async fn open(path: &str) -> io::Result<Self> {
-        let socket = timed(Async::<UnixStream>::connect(path)).await?;
+        let socket = timed(local::connect(path)).await?;
         Ok(Self(BufReader::new(socket)))
     }
 
@@ -172,30 +172,7 @@ pub(crate) async fn acp(
             .ok_or_else(|| io::Error::other("Use a UTF-8 session path."))?,
     )
     .await?;
-    #[cfg(target_os = "linux")]
-    {
-        use std::os::fd::AsRawFd;
-        let mut peer = std::mem::MaybeUninit::<libc::ucred>::uninit();
-        let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
-        // SAFETY: Linux fills ucred on a successful SO_PEERCRED query.
-        unsafe {
-            if libc::getsockopt(
-                conn.0.get_ref().as_raw_fd(),
-                libc::SOL_SOCKET,
-                libc::SO_PEERCRED,
-                peer.as_mut_ptr().cast(),
-                &mut len,
-            ) != 0
-            {
-                return Err(io::Error::last_os_error());
-            }
-            if peer.assume_init().pid as u32 != pid {
-                return Err(io::Error::other(
-                    "ACP process changed. Reopen this session.",
-                ));
-            }
-        }
-    }
+    local::verify_peer(conn.0.get_ref(), pid)?;
     Ok(serde_json::from_slice(&conn.call(cmd).await?)?)
 }
 
@@ -239,12 +216,8 @@ fn local_events(socket: &str, name: &str) -> Option<PathBuf> {
     }
     let parent = Path::new(socket).parent()?;
     let dir = parent.join(name);
-    for path in [parent, &dir] {
-        let meta = path.symlink_metadata().ok()?;
-        // SAFETY: geteuid has no preconditions.
-        if !meta.is_dir() || meta.uid() != unsafe { libc::geteuid() } || meta.mode() & 0o077 != 0 {
-            return None;
-        }
+    if !files::private_dir(parent) || !files::private_dir(&dir) {
+        return None;
     }
     Some(dir.join("events.jsonl"))
 }
@@ -805,6 +778,25 @@ mod tests {
                 .ends_with("/gladterm/plugins/build.adapter.lua")
         );
     }
+    #[test]
+    fn changed_acp_helper_receives_no_prompt_bytes() {
+        use std::{io::Read, os::unix::net::UnixListener};
+        let home = tempfile::tempdir().unwrap();
+        let listener = UnixListener::bind(home.path().join("acp.sock")).unwrap();
+        let command = crate::worker::acp::Command::Prompt {
+            after: 0,
+            text: "local draft".into(),
+        };
+        let other_pid = std::process::id() + 1;
+        let error = async_io::block_on(acp(&home.path().join("events.jsonl"), other_pid, &command))
+            .unwrap_err();
+        assert!(error.to_string().contains("ACP process changed"));
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut bytes = vec![];
+        stream.read_to_end(&mut bytes).unwrap();
+        assert!(bytes.is_empty());
+    }
+
     #[test]
     fn managed_log_stays_next_to_the_private_control_socket() {
         use std::{

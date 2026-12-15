@@ -1,7 +1,7 @@
 //! Both launch and reattachment resolve installed adapters on the local machine.
 use std::{env, io, path::PathBuf};
 
-pub fn directory() -> io::Result<PathBuf> {
+pub fn config_dir() -> io::Result<PathBuf> {
     let dir = env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
@@ -11,7 +11,11 @@ pub fn directory() -> io::Result<PathBuf> {
                 .map(|p| p.join(".config"))
         })
         .ok_or_else(|| io::Error::other("Set XDG_CONFIG_HOME to an absolute path."))?;
-    Ok(dir.join("gladterm/plugins"))
+    Ok(dir.join("gladterm"))
+}
+
+pub fn directory() -> io::Result<PathBuf> {
+    Ok(config_dir()?.join("plugins"))
 }
 
 pub fn valid_name(name: &str) -> bool {

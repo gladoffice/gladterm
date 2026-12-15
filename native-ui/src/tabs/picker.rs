@@ -1,4 +1,5 @@
 //! Draft a new configuration without running the highlighted program.
+mod install;
 use super::{
     Mode, Panel, Tabs,
     plugins::{self, Kind, Selection},
@@ -9,16 +10,30 @@ use std::path::Path;
 pub(super) struct Picker {
     files: Vec<(Kind, String)>,
     choice: Selection,
-    event_label: Option<String>,
+    event_label: Option<(String, &'static str)>,
     cursor: usize,
     scroll: ScrollHandle,
-    error: Option<String>,
+    notice: Option<String>,
+    preview: Option<Box<install::Preview>>,
+    inspect: Option<gpui::Task<()>>,
+}
+
+fn button(label: &'static str) -> gpui::Stateful<Div> {
+    div()
+        .id(label)
+        .px_3()
+        .py_1()
+        .rounded_md()
+        .bg(rgb(0x24364b))
+        .cursor_pointer()
+        .hover(|s| s.bg(rgb(0x304962)))
+        .child(label)
 }
 
 impl Picker {
     fn new(
         choice: Selection,
-        event_label: Option<String>,
+        event_label: Option<(String, &'static str)>,
         files: anyhow::Result<Vec<(Kind, String)>>,
         local: bool,
     ) -> Self {
@@ -64,7 +79,9 @@ impl Picker {
             choice,
             cursor,
             scroll,
-            error,
+            notice: error,
+            preview: None,
+            inspect: None,
         }
     }
 
@@ -75,6 +92,7 @@ impl Picker {
     }
 
     fn toggle(&mut self, index: usize) {
+        self.notice = None;
         self.cursor = index;
         let (kind, file) = &self.files[index];
         if *kind != Kind::Rules {
@@ -87,6 +105,9 @@ impl Picker {
     }
 
     pub(super) fn render(&self, card: Div, id: u64, cx: &Context<Tabs>) -> Div {
+        if let Some(preview) = &self.preview {
+            return preview.render(card, cx);
+        }
         let mut rows = div()
             .id("plugin-list")
             .min_h_0()
@@ -152,33 +173,25 @@ impl Picker {
                     ),
             );
         }
-        let button = |label: &'static str| {
-            div()
-                .id(label)
-                .px_3()
-                .py_1()
-                .rounded_md()
-                .bg(rgb(0x24364b))
-                .cursor_pointer()
-                .hover(|s| s.bg(rgb(0x304962)))
-                .child(label)
-        };
-        let note = if let Some(error) = &self.error {
+        let note = if self.inspect.is_some() {
+            "Choose a local Lua or JSON file. Press Esc to cancel."
+        } else if let Some(error) = &self.notice {
             error.as_str()
         } else if self.launch() {
             "Opens a new tab. Only run adapters you trust with your user permissions."
         } else if self.choice.plugin == "events" {
-            "Read-only local file. Use F6 for input and permissions."
+            self.event_label.as_ref().unwrap().1
         } else if self.choice.plugin == "auto" {
             "Uses installed NAME.auto.lua, Codex, Claude Code or Rust Lens."
         } else if self.choice.plugin == "builtin" {
-            "Install local files with ./gladterm plugin install FILE"
+            "To update a plugin, choose a local file with the same name."
         } else if self.choice.plugin.ends_with(".lua") {
             "Lua receives the screen and drafts you choose to transform."
         } else {
             "Only apply trusted programs. They run with your full permissions."
         };
         let (kind, file) = &self.files[self.cursor];
+        let card = card.py_4().gap_2();
         card.child(
             div()
                 .flex()
@@ -192,32 +205,53 @@ impl Picker {
                 )
                 .child(
                     div()
-                        .text_color(rgb(0xa6b8cf))
-                        .child(format!("PTY {id}   ·   This tab only")),
+                        .flex()
+                        .gap_2()
+                        .text_size(px(14.))
+                        .child(
+                            button("Install / update…")
+                                .text_color(rgb(crate::SKY))
+                                .on_click(
+                                    cx.listener(|tabs, _, w, cx| tabs.choose_plugin(false, w, cx)),
+                                ),
+                        )
+                        .child(button("Paste path").on_click(
+                            cx.listener(|tabs, _, w, cx| tabs.choose_plugin(true, w, cx)),
+                        )),
                 ),
         )
         .child(
             div()
                 .text_size(px(14.))
                 .text_color(rgb(0xa6b8cf))
-                .child("Choose one Reader and toggle rules in the order you want."),
+                .child(format!(
+                    "PTY {id}   ·   Choose a Reader and toggle rules for this tab."
+                )),
         )
         .child(rows)
         .child(
             div()
                 .flex_none()
                 .text_size(px(13.))
+                .line_height(px(18.))
                 .text_color(rgb(0xa6b8cf))
                 .child(div().truncate().child(if *kind == Kind::Builtin {
                     "Rust Lens   ·   Runs inside GladTerm".into()
                 } else if *kind == Kind::Auto {
                     "Match when opening Reader   ·   F5 to check again".into()
                 } else if *kind == Kind::Events {
-                    self.event_label.clone().unwrap()
+                    self.event_label.as_ref().unwrap().0.clone()
                 } else {
                     file.clone()
                 }))
-                .child(div().text_color(rgb(0xffd69a)).child(note.to_owned())),
+                .child(
+                    div()
+                        .id("plugin-notice")
+                        .max_h(px(36.))
+                        .overflow_y_scroll()
+                        .text_color(rgb(0xffd69a))
+                        .child(note.to_owned()),
+                ),
         )
         .child(
             div()
@@ -259,10 +293,18 @@ impl Tabs {
         self.present(Panel::Busy, window, cx);
         let page = self.pages[self.current].1.read(cx);
         let choice = page.plugins.clone().unwrap_or_default();
-        let event_label = page
-            .feed
-            .as_ref()
-            .map(|feed| format!("{}  ·  {}", feed.plugin, feed.path.display()));
+        let event_label = page.feed.as_ref().map(|feed| {
+            let note = if page.observe || page.view.watching() {
+                "Read-only. Reattach with control to send messages."
+            } else if page.chat.as_ref().is_some_and(|c| c.harness.is_acp()) {
+                "ACP · Send messages and review tool requests in Chat. F6 opens diagnostics."
+            } else if page.chat.is_some() {
+                "Check input status in Chat. F6 opens the original terminal for permissions."
+            } else {
+                "Local events. Use F6 for terminal input and permissions."
+            };
+            (format!("{}  ·  {}", feed.plugin, feed.path.display()), note)
+        });
         let local = self.launchers.is_some();
         let files = cx.background_spawn(async { plugins::installed() });
         cx.spawn_in(window, async move |this, cx| {
@@ -304,8 +346,20 @@ impl Tabs {
         let Some(Panel::Plugins(p)) = &mut self.panel else {
             return;
         };
+        if p.preview.is_some() {
+            match key {
+                "y" => return self.confirm_install(window, cx),
+                "backspace" => {
+                    p.preview = None;
+                    cx.notify();
+                }
+                _ => {}
+            }
+            return;
+        }
         let last = p.files.len() - 1;
         match key {
+            "p" | "i" => return self.choose_plugin(key == "p", window, cx),
             "up" => p.cursor = p.cursor.saturating_sub(1),
             "down" => p.cursor = (p.cursor + 1).min(last),
             "home" => p.cursor = 0,

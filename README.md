@@ -20,7 +20,7 @@ Linux 上的 Rust + GPUI 终端。一个窗口可以打开多个真实 PTY。按
 
 **恢复上次窗口**　正常关闭含多个 PTY 的窗口，保持后台运行。下次运行 `./gladterm` 时按 **R** 或点 [Restore](docs/images/native-restore.png)，恢复可用标签、原有顺序、当前标签和网格字号。[保存范围和故障处理](native-ui/README.md#恢复上次窗口)。
 
-**Ctrl+Shift+P** 打开[插件面板](docs/images/native-plugins.png)。用 `./gladterm plugin install plugins/lens.lua` 安装本地脚本，选中脚本后点 Apply。还可以叠加 JSON 规则，或点 Disable 把 F6 交还给当前应用。[安装、切换和卸载](docs/worker.md#管理当前标签的插件)。
+**Ctrl+Shift+P** 打开[插件面板](docs/images/native-plugins.png)。点 **Install / update…** 选择本地 Lua 或 JSON 文件。若已有同名插件，核对改动后再确认更新。选中脚本后点 Apply。还可以叠加 JSON 规则，或点 Disable 把 F6 交还给当前应用。[安装、切换和卸载](docs/worker.md#管理当前标签的插件)。
 
 **阅读 Markdown 和 Git Diff**　在 Shell 里输出带代码围栏的 Markdown 或运行 `git diff`，按 **F6** 看[代码高亮和变更行号](docs/images/native-rich-reader.png)。点标题折叠，点 Changes only 隐藏上下文。拖选后 Ctrl+C 只复制可见文字，卡片上的 Copy 和 Quote 始终使用整块正文。用 [commands.lua](plugins/commands.lua) 还可以按命令分组，在[宽窗口](docs/images/native-split.png)把草稿移到右侧。点击 Review diff 会把审查问题和变更内容一起追加到草稿。[试用步骤和插件接口](docs/worker.md#编排输出和输入区)
 

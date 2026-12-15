@@ -44,7 +44,7 @@ ln -s /usr/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0 native-ui/target/lib/libxk
 
 **鼠标**　Chat 或 Reader 里先拖选再右键，可复制可见文字，输入区打开时还可引用到草稿。输入框的右键菜单支持剪切、复制、粘贴和全选。在普通终端用右键复制或粘贴。程序接管鼠标时用 Shift+右键。菜单粘贴和快捷键使用相同检查，不附加回车。
 
-**插件**　Ctrl+Shift+P 在当前标签切换 Reader、叠加规则或停用插件。停用后 F6 交给前台应用。安装示例用 `./gladterm plugin install plugins/review.lua`，选中后点 Apply。草稿上的 [Alt+1 到 Alt+3](../docs/images/native-actions.png) 由脚本定义。[开发接口和使用方法](../docs/worker.md)。
+**插件**　Ctrl+Shift+P 在当前标签切换 Reader、叠加规则或停用插件。停用后 F6 交给前台应用。在 Install / update… 选择本机 Lua 或 JSON 文件，或复制绝对路径后点 Paste path。确认安装后选中脚本并点 Apply。草稿上的 [Alt+1 到 Alt+3](../docs/images/native-actions.png) 由脚本定义。[开发接口和使用方法](../docs/worker.md)。
 
 **前台程序**　默认由 Match foreground app 选择[应用适配器](../docs/worker.md#按前台程序选择适配器)。须同时构建新版本的后台和客户端。进入 Codex 后按 F6 可在[本地草稿](../docs/agents.md#在原版应用里交接草稿)编辑和引用文字。选择 Rust Lens 可固定为通用投影。切换程序后 F5 重新识别。
 

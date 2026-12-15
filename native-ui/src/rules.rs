@@ -24,6 +24,23 @@ pub struct Rule {
     readonly: bool,
 }
 
+pub fn parse(json: &str) -> anyhow::Result<Vec<Rule>> {
+    let entries: Vec<Rule> = serde_json::from_str(json)?;
+    for rule in &entries {
+        anyhow::ensure!(!rule.find.is_empty(), "Use a nonempty literal in find");
+        anyhow::ensure!(
+            rule.style.as_deref().is_none_or(valid_style),
+            "Unknown Reader style"
+        );
+        anyhow::ensure!(
+            rule.copy || rule.readonly || rule.style.is_some(),
+            "Specify copy, readonly or style"
+        );
+    }
+    anyhow::ensure!(entries.len() <= 64, "Reduce Reader rules to 64 in total");
+    Ok(entries)
+}
+
 pub fn load(paths: &[String]) -> Result<Vec<Rule>, String> {
     let mut rules = Vec::new();
     for path in paths {
@@ -36,19 +53,7 @@ pub fn load(paths: &[String]) -> Result<Vec<Rule>, String> {
             anyhow::ensure!(file.metadata()?.is_file(), "Choose a regular JSON file");
             file.take(65537).read_to_string(&mut json)?;
             anyhow::ensure!(json.len() <= 65536, "Shorten this rules file to 64 KiB");
-            let entries: Vec<Rule> = serde_json::from_str(&json)?;
-            for rule in &entries {
-                anyhow::ensure!(!rule.find.is_empty(), "Use a nonempty literal in find");
-                anyhow::ensure!(
-                    rule.style.as_deref().is_none_or(valid_style),
-                    "Unknown Reader style"
-                );
-                anyhow::ensure!(
-                    rule.copy || rule.readonly || rule.style.is_some(),
-                    "Specify copy, readonly or style"
-                );
-            }
-            Ok(entries)
+            parse(&json)
         };
         rules.extend(read().map_err(|e| format!("{path}: {e}"))?);
         if rules.len() > 64 {

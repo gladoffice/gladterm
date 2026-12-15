@@ -2,8 +2,9 @@
 use anyhow::{Context, Result, bail, ensure};
 use std::{
     fs, io,
+    io::Read,
     os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt},
-    path::Path,
+    path::{Path, PathBuf},
 };
 use tempfile::NamedTempFile;
 
@@ -119,7 +120,7 @@ pub fn installed() -> Result<Vec<(Kind, String)>> {
     Ok(files)
 }
 
-fn install(path: &str, native: bool) -> Result<()> {
+fn source(path: &str, native: bool) -> Result<(&str, Kind, fs::File)> {
     let name = Path::new(path)
         .file_name()
         .and_then(|n| n.to_str())
@@ -135,7 +136,7 @@ fn install(path: &str, native: bool) -> Result<()> {
         (k == Kind::Program) == native,
         "Use --native only for trusted extensionless executables. They run with your full user permissions."
     );
-    let mut src = fs::File::options()
+    let src = fs::File::options()
         .read(true)
         .custom_flags(libc::O_NONBLOCK)
         .open(path)
@@ -146,21 +147,51 @@ fn install(path: &str, native: bool) -> Result<()> {
         !native || meta.permissions().mode() & 0o111 != 0,
         "Choose an executable program."
     );
-    let dir = directory()?;
+    Ok((name, k, src))
+}
+
+fn save(dest: &Path, mut src: impl Read, native: bool, previous: Option<&str>) -> Result<()> {
+    let dir = dest.parent().unwrap();
     fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
-        .create(&dir)?;
-    let dest = dir.join(name);
-    let mut tmp = NamedTempFile::new_in(&dir)?;
+        .create(dir)?;
+    let mut tmp = NamedTempFile::new_in(dir)?;
     io::copy(&mut src, &mut tmp)?;
     if native {
         tmp.as_file()
             .set_permissions(fs::Permissions::from_mode(0o700))?;
     }
-    tmp.persist_noclobber(&dest).map_err(|e| e.error).with_context(|| format!(
-        "Cannot install at {}. To replace an existing copy, remove it with ./gladterm plugin remove {name} first.",dest.display()
-    ))?;
+    if let Some(previous) = previous {
+        // Serialize the compare-and-replace across local installer windows.
+        let guard = fs::File::open(dir)?;
+        guard
+            .try_lock()
+            .context("Another update is in progress. Try again.")?;
+        ensure!(
+            installed_text(dest)?.as_deref() == Some(previous),
+            "The installed file changed. Choose it again to review the latest changes."
+        );
+        tmp.persist(dest)
+            .map_err(|e| e.error)
+            .context("Cannot update the plugin. Check directory permissions.")?;
+    } else {
+        tmp.persist_noclobber(dest)
+            .map_err(|e| e.error)
+            .with_context(|| {
+                format!(
+                    "Cannot install at {}. Check permissions or remove the installed copy first.",
+                    dest.display()
+                )
+            })?;
+    }
+    Ok(())
+}
+
+fn install(path: &str, native: bool) -> Result<()> {
+    let (name, _, src) = source(path, native)?;
+    let dest = directory()?.join(name);
+    save(&dest, src, native, None)?;
     if let Some(adapter) = name
         .strip_suffix(".adapter.lua")
         .or_else(|| name.strip_suffix(".chat.lua"))
@@ -181,6 +212,83 @@ fn install(path: &str, native: bool) -> Result<()> {
         );
     }
     Ok(())
+}
+
+// A review owns the exact UTF-8 bytes that will be installed. A file
+// selected in a downloads directory may change while the dialog is open.
+pub struct Review {
+    pub source: String,
+    pub dest: PathBuf,
+    pub kind: Kind,
+    pub previous: Option<String>,
+    pub next: String,
+}
+
+fn read_text(file: fs::File) -> Result<String> {
+    ensure!(file.metadata()?.is_file(), "Choose a regular file.");
+    let mut text = String::new();
+    file.take(262145)
+        .read_to_string(&mut text)
+        .context("Choose a UTF-8 plugin.")?;
+    ensure!(text.len() <= 262144, "Shorten this plugin to 256 KiB.");
+    Ok(text)
+}
+
+fn installed_text(dest: &Path) -> Result<Option<String>> {
+    match fs::File::options()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(dest)
+    {
+        Ok(file) => Ok(Some(read_text(file)?)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e)
+            .context("Cannot review the installed copy. Check permissions and remove any symlink."),
+    }
+}
+
+impl Review {
+    pub fn open(path: String) -> Result<Self> {
+        ensure!(
+            Path::new(&path).is_absolute() && !path.chars().any(char::is_control),
+            "Copy one absolute path to a Lua or JSON file, then choose Paste path."
+        );
+        let (name, kind, file) = source(&path, false)?;
+        let dest = directory()?.join(name);
+        let next = read_text(file)?;
+        if kind == Kind::Rules {
+            ensure!(next.len() <= 65536, "Shorten this rules file to 64 KiB.");
+            crate::rules::parse(&next).context("Fix the JSON rules before installing.")?;
+        } else {
+            // Compile for syntax only. Loading a Script would execute its top level.
+            mlua::Lua::new()
+                .load(&next)
+                .set_mode(mlua::chunk::ChunkMode::Text)
+                .into_function()
+                .map_err(|e| anyhow::anyhow!("Fix the Lua syntax before installing. {e}"))?;
+        }
+        let previous = installed_text(&dest)?;
+        ensure!(
+            previous.as_ref() != Some(&next),
+            "{name} is already up to date."
+        );
+        Ok(Self {
+            source: path,
+            dest,
+            kind,
+            previous,
+            next,
+        })
+    }
+
+    pub fn save(&self) -> Result<()> {
+        save(
+            &self.dest,
+            self.next.as_bytes(),
+            false,
+            self.previous.as_deref(),
+        )
+    }
 }
 
 pub fn command(args: &[String]) -> Result<()> {

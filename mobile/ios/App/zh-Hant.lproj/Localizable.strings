@@ -75,3 +75,14 @@
 "input.down" = "向下鍵";
 "input.right" = "向右鍵";
 "input.tab" = "Tab";
+
+"pair.title" = "掃碼或貼上連線碼";
+"pair.instructions" = "請在電腦上的GladTerm中開啟共享。只掃描自己的二維碼，切勿分享給他人。斷開連線或切換到後臺後需要獲取新碼。";
+"pair.scan" = "掃描二維碼";
+"pair.paste" = "也可以貼上電腦上的完整連線碼。";
+"pair.code" = "一次性連線碼";
+"pair.connect" = "連線";
+"pair.camera" = "請在設定中允許訪問相機，或在下方貼上連線碼。";
+"pair.invalid" = "請使用電腦上GladTerm生成的共享連線碼。";
+"pair.once" = "一次性連線";
+"pair.retry" = "請在電腦上重新開啟共享並掃描新碼。";

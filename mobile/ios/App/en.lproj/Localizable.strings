@@ -75,3 +75,14 @@
 "input.down" = "Down arrow";
 "input.right" = "Right arrow";
 "input.tab" = "Tab";
+
+"pair.title" = "Join with a code";
+"pair.instructions" = "Open sharing in GladTerm on your computer. Scan only your own private QR code. You’ll need a new code after disconnecting or leaving the app.";
+"pair.scan" = "Scan QR code";
+"pair.paste" = "Or paste the entire invitation from your computer.";
+"pair.code" = "One-time invitation";
+"pair.connect" = "Connect";
+"pair.camera" = "Allow camera access in Settings or paste the invitation below.";
+"pair.invalid" = "Use a GladTerm sharing code from your computer.";
+"pair.once" = "One-time connection";
+"pair.retry" = "Open sharing on your computer and scan a new code to reconnect.";

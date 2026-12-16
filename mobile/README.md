@@ -1,12 +1,18 @@
 # GladTerm for Android and iOS
 
-Connect to an existing GladTerm daemon on Linux to check on running jobs and take control of a terminal from your phone. Android uses Jetpack Compose and iOS uses SwiftUI. Both apps use the same Rust SSH client through UniFFI. Your phone runs neither the GPUI desktop app nor a local shell.
+Connect to an existing GladTerm daemon on Linux to check on running jobs and take control of a terminal from your phone. Android uses Jetpack Compose and iOS uses SwiftUI. Both apps use the same Rust pairing and SSH client through UniFFI. Your phone runs neither the GPUI desktop app nor a local shell.
 
 Both apps follow your phone’s language preferences and support English, French, Simplified Chinese and Traditional Chinese. On Android 13 and later, you can also choose a language for GladTerm in the system’s app language settings. Terminal output and host messages appear as received.
 
 [Session list with a pending approval](../docs/images/mobile-sessions.png) · [Terminal and navigation keys](../docs/images/mobile-terminal.png)
 
-## Connect for the first time
+## Scan a code on the same Wi-Fi
+
+On the computer, open a local GladTerm window and choose **Ctrl+Shift+H → Share this computer → Wi-Fi / LAN → Create pairing code**. Keep the panel open. On the phone, use GladTerm’s QR scanner or paste the invitation privately within two minutes. Start with **Read only**. Closing the share or disconnecting requires a new code. The app does not save the invitation.
+
+See [pairing and Cloudflare Tunnel](../docs/remote.md#pair-without-ssh) for control permissions, privacy and Internet access. For repeat access without creating a new code, use SSH.
+
+## Connect over SSH
 
 1. On the Linux host, [update GladTerm](../README.md#install-for-your-linux-account). Use the same revision of the phone app and the host launcher. The launcher needs a daemon that supports `gladterm list --details`. If you need to replace a running daemon, finish or save your work first. Updating the app and launcher doesn't require a new authorization line if the device key and permissions stay the same. Run `gladterm list` to see your sessions. If there are none, start one with `gladterm open --detach`.
 2. Check that your phone can reach the host's SSH service over your LAN or VPN. The host needs OpenSSH public key login, an Ed25519 host key, and permission to run restricted commands. You don't need to open a network port for GladTerm. The app doesn't configure or start `sshd`.
@@ -37,7 +43,7 @@ The [OpenSSH options `restrict` and `command`](https://man.openbsd.org/sshd.8#AU
 - **Read only.** The phone can see the PID, program or agent name, activity, control status and current screen of every GladTerm session for this user, including any sensitive information on screen. The catalog omits directories, workspace names and event contents. The host rejects requests to take control, send input, create sessions, or close them. You can't limit access to a project or a single terminal.
 - **Allow control.** The phone can also take control, return to the live screen, send single-line text and press individual keys. An existing shell lets the phone run any command the user can run. Grant this permission only to devices you fully trust with the account. You must respond to permission prompts yourself. If you lose your phone, revoke its public key on every host and terminate its existing SSH connections. Removing a host on the phone only deletes its saved address and fingerprint.
 - **Terminal display.** The app shows the raw terminal's current viewport as plain text and leaves the PTY size unchanged. It has no full keyboard, terminal colors, independent scrollback, structured Chat, attachments, background notifications, or option to start sessions. Full-screen TUIs and double-width characters may look different from their desktop versions. If rapid screen updates cause the host to reject input, review the new screen before trying again.
-- **Connections and keys.** The phone connects directly to the host, independently of the desktop host manager. It doesn't read the computer's `~/.ssh/config` or use desktop plugins. The phone generates its own pairing key. Android encrypts it with a key in Android Keystore and stores it in an app directory excluded from backups. iOS uses Keychain.
+- **Connections and keys.** With SSH, the phone connects directly to the host, independently of the desktop host manager. It doesn't read the computer's `~/.ssh/config` or use desktop plugins. The phone generates its own pairing key. Android encrypts it with a key in Android Keystore and stores it in an app directory excluded from backups. iOS uses Keychain.
 - **Custom sockets.** If the SSH login uses a different runtime directory or the daemon has a custom socket path, edit the command in the host's authorization line to read `~/.local/bin/gladterm --socket /absolute/path/on/host/control mobile`. Keep the trailing ` --control` for devices allowed to take control. Never build this command from untrusted input.
 
 ## Build

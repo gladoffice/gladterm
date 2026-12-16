@@ -110,12 +110,17 @@ private fun Manager(model: Controller) {
                 Page.Home -> Hosts(model)
                 is Page.Key -> DeviceKey(page)
                 is Page.Add -> AddHost(model, page.pending)
-                is Page.Connecting -> Hint(page.host.endpoint)
+                is Page.Connecting -> Hint(page.host.connectionTitle())
                 is Page.Offline -> Sections {
-                    Text(page.host.endpoint, color = colors.primary)
+                    Text(page.host.connectionTitle(), color = colors.primary)
                     Text(page.reason)
-                    Primary(R.string.reconnect) { model.connect(page.host) }
-                    TextButton(onClick = model::key) { Text(stringResource(R.string.device_key)) }
+                    if (page.host == null) {
+                        Hint(stringResource(R.string.pair_again))
+                        Primary(R.string.pair_new, onClick = model::back)
+                    } else {
+                        Primary(R.string.reconnect) { model.connect(page.host) }
+                        TextButton(onClick = model::key) { Text(stringResource(R.string.device_key)) }
+                    }
                 }
                 is Page.Sessions -> Sessions(page, model)
                 is Page.Terminal -> Terminal(page, model)
@@ -165,7 +170,7 @@ private fun Sessions(page: Page.Sessions, model: Controller) {
     val catalog = page.catalog
     val count = catalog.entries.size
     Row(Modifier.padding(bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Heading(page.host.endpoint, pluralStringResource(R.plurals.session_count, count, count), Modifier.weight(1f))
+        Heading(page.host.connectionTitle(), pluralStringResource(R.plurals.session_count, count, count), Modifier.weight(1f))
         Chip(if (catalog.writable) R.string.control_allowed else R.string.read_only_access, catalog.writable)
     }
     if (catalog.entries.isEmpty()) {

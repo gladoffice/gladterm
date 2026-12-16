@@ -6,6 +6,12 @@ GladTerm uses SwiftUI and the shared Rust connection library. The minimum deploy
 
 The app follows the language you choose in iOS. It supports English, French, Simplified Chinese and Traditional Chinese. Terminal output, host messages and SSH commands stay in their original form.
 
+### One-time connection
+
+Start sharing in GladTerm on the computer. For local sharing, connect your iPhone to the same network and grant local network access when prompted. On your iPhone, choose **Join with a code → Scan QR code** and point the camera at the computer. If the camera is unavailable, paste the full invitation into the secure field and tap **Connect**. Anyone with the invitation can use it, so keep it private. The app does not add it to your saved hosts. Open a session to view it. Leaving the app disconnects the session and requires a fresh invitation.
+
+### Saved SSH hosts
+
 1. Install a version of GladTerm that includes `gladterm mobile` on your Linux host. Check that `~/.local/bin/gladterm list` shows your sessions and that your phone can reach the host over SSH on a trusted network or VPN.
 2. Tap **Public key**. Choose **Read only** or **Allow control**, then tap **Copy authorization line**. Append the **entire line**, including the `restrict,command=…` prefix, to the login user's `~/.ssh/authorized_keys` on the host. To change permissions, replace the existing line for the same key. Read-only access reveals all sessions for that account. Control access lets the device use the shell. Authorize only trusted devices.
 3. Tap **Add host**, enter the address, port and username, then tap **Check fingerprint**. Using a trusted device, run `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` directly on the host. Verify the entire SHA256 fingerprint before tapping **Confirm and connect**. A changed fingerprint blocks the connection. First verify why the host key changed, then remove the host and add it again.
@@ -18,6 +24,7 @@ The private key stays in [Keychain](https://developer.apple.com/documentation/se
 
 Add the [workflow](../../.github/workflows/ios.yml) to the repository's default branch. In Actions, select **GladTerm iOS → Run workflow** and leave `ad_hoc` unchecked. The job uses Xcode on a [macOS 26 runner](https://github.com/actions/runner-images/blob/main/images/macos/macos-26-Readme.md). It generates the project with XcodeGen and runs the UI tests in the simulator. Pull requests that change the iOS app or shared core also run this job without signing credentials.
 
+- `testInvalidInvitationShowsRecoveryInEnglish` submits an invalid invitation and checks that the app clears it and explains how to continue.
 - `testRestrictedAuthorizationAndDeviceKeySurviveRelaunch` switches access modes in Simplified Chinese, copies the authorization line and verifies that the same device key opens in read-only mode after relaunch.
 - `testHostFormShowsValidationInFrench` opens the host form in French and checks the guidance shown after submitting it with missing fields.
 

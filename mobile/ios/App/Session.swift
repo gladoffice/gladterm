@@ -1,16 +1,27 @@
 import Foundation
 import Combine
 
-// Synchronous UniFFI calls share one SSH stream. Keeping them on a separate
+enum Destination {
+    case ssh(Host)
+    case share(String)
+}
+
+// Synchronous UniFFI calls share one connection. Keeping them on a separate
 // actor also prevents new input from overtaking a refresh or a release.
 private actor Link {
     private var client: Mobile?
 
-    func open(_ host: Host) throws -> Catalog {
-        let key = try DeviceKey.load()
+    func open(_ destination: Destination) throws -> Catalog {
         try Task.checkCancellation()
-        let connection = try Mobile(host: host.host, port: host.port, user: host.user,
+        let connection: Mobile
+        switch destination {
+        case .ssh(let host):
+            let key = try DeviceKey.load()
+            connection = try Mobile(host: host.host, port: host.port, user: host.user,
                                     fingerprint: host.fingerprint, secret: key.secret)
+        case .share(let code):
+            connection = try connectPair(invitation: code)
+        }
         let catalog = try connection.sessions()
         client = connection
         return catalog
@@ -25,7 +36,6 @@ private actor Link {
 
 @MainActor
 final class Session: ObservableObject {
-    let host: Host
     @Published private(set) var catalog: Catalog?
     @Published private(set) var terminal: (id: UInt64, screen: Snapshot)?
     @Published private(set) var busy = false
@@ -34,8 +44,6 @@ final class Session: ObservableObject {
 
     private var link: Link?
     private var operation: Task<Void, Never>?
-
-    init(host: Host) { self.host = host }
 
     func disconnect() {
         operation?.cancel()
@@ -46,8 +54,7 @@ final class Session: ObservableObject {
         busy = false
     }
 
-    func connect() {
-        let target = host
+    func connect(_ target: Destination) {
         link = Link()
         perform({ try await $0.open(target) }) { self.catalog = $0 }
     }

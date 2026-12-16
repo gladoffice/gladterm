@@ -75,3 +75,14 @@
 "input.down" = "向下键";
 "input.right" = "向右键";
 "input.tab" = "Tab";
+
+"pair.title" = "扫码或粘贴连接码";
+"pair.instructions" = "请在电脑上的GladTerm中开启共享。只扫描自己的二维码，切勿分享给他人。断开连接或切换到后台后需要获取新码。";
+"pair.scan" = "扫描二维码";
+"pair.paste" = "也可以粘贴电脑上的完整连接码。";
+"pair.code" = "一次性连接码";
+"pair.connect" = "连接";
+"pair.camera" = "请在设置中允许访问相机，或在下方粘贴连接码。";
+"pair.invalid" = "请使用电脑上GladTerm生成的共享连接码。";
+"pair.once" = "一次性连接";
+"pair.retry" = "请在电脑上重新开启共享并扫描新码。";

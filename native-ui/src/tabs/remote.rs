@@ -1,5 +1,7 @@
 //! SSH destination management. OpenSSH owns authentication and known hosts.
 //! A destination is selected explicitly. Merely loading a profile never dials it.
+mod device;
+mod share;
 mod tunnel;
 use super::{Panel, Tabs};
 use crate::{
@@ -49,7 +51,21 @@ fn update_profile(host: &Host, forget: bool) -> io::Result<Vec<Host>> {
     Ok(list)
 }
 
+fn launcher() -> io::Result<std::process::Command> {
+    let bin = std::env::var_os("GLADTERM_LAUNCHERS")
+        .ok_or_else(|| io::Error::other("Open a local GladTerm window."))?;
+    Ok(std::process::Command::new(
+        PathBuf::from(bin).join("gladterm"),
+    ))
+}
+
+enum Pairing {
+    Share(Entity<share::Share>),
+    Join(Entity<device::Device>),
+}
+
 pub(super) struct Hosts {
+    pairing: Option<Pairing>,
     profiles: Vec<Host>,
     target: Entity<Draft>,
     socket: Entity<Draft>,
@@ -78,6 +94,7 @@ impl Hosts {
         };
         Self {
             profiles,
+            pairing: None,
             target: input(String::new(), "SSH alias or user@host"),
             socket: input(
                 crate::platform::local::suggested_remote_socket(),
@@ -143,6 +160,39 @@ impl Hosts {
                 .on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default())
                 .child(tr(label))
         };
+        let share = button("Share this computer")
+            .text_color(rgb(ui.link))
+            .on_click(cx.listener(|tabs, _, w, cx| tabs.pair(true, w, cx)));
+        let join = button("Join with code")
+            .on_click(cx.listener(|tabs, _, w, cx| tabs.pair(false, w, cx)));
+        if let Some(mode) = &self.pairing {
+            let (title, body) = match mode {
+                Pairing::Share(view) => ("Share this computer", view.clone().into_any_element()),
+                Pairing::Join(view) => ("Join with code", view.clone().into_any_element()),
+            };
+            return card
+                .child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .justify_between()
+                        .child(
+                            div()
+                                .text_size(px(21.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(tr(title)),
+                        )
+                        .child(Tabs::panel_close(cx)),
+                )
+                .child(
+                    div()
+                        .id("pair-scroll")
+                        .min_h_0()
+                        .overflow_y_scroll()
+                        .child(body),
+                );
+        }
         let mut content = div()
             .id("ssh-scroll")
             .min_h_0()
@@ -229,6 +279,9 @@ impl Hosts {
                 )
                 .child(Tabs::panel_close(cx)),
         )
+        .when(local, |el| {
+            el.child(div().flex().flex_wrap().gap_2().child(share).child(join))
+        })
         .child(content.child(editor))
         .child(
             div()
@@ -256,6 +309,20 @@ impl Hosts {
 }
 
 impl Tabs {
+    fn pair(&mut self, share: bool, w: &mut Window, cx: &mut Context<Self>) {
+        if let Some(Panel::Hosts(hosts)) = &mut self.panel
+            && hosts.can_leave(cx)
+        {
+            hosts.pairing = Some(if share {
+                Pairing::Share(cx.new(share::Share::new))
+            } else {
+                Pairing::Join(cx.new(device::Device::new))
+            });
+            w.focus(&self.panel_focus, cx);
+            cx.notify();
+        }
+    }
+
     pub(super) fn open_hosts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let hosts = Hosts::new(cx);
         let focus = hosts.target.read(cx).focus.clone();
@@ -290,6 +357,7 @@ impl Tabs {
         let target = &hosts.target.read(cx).focus;
         match key.key.as_str() {
             "escape" => self.close_hosts(window, cx),
+            _ if hosts.pairing.is_some() => return,
             "tab" | "enter" if target.is_focused(window) => {
                 let focus = hosts.socket.read(cx).focus.clone();
                 window.focus(&focus, cx);

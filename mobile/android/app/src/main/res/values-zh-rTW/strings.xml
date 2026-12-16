@@ -1,4 +1,13 @@
 <resources>
+    <string name="pair_once">一次性連線</string>
+    <string name="pair_hint">掃描電腦上GladTerm顯示的二維碼。請僅使用來自可信電腦的二維碼。</string>
+    <string name="scan_code">掃描二維碼</string>
+    <string name="pair_prompt">將GladTerm二維碼置於取景框中央</string>
+    <string name="paste_invite">貼上邀請連結</string>
+    <string name="pair_link">邀請連結</string>
+    <string name="pair_again">請在電腦上重新生成二維碼。每個邀請僅能使用一次。</string>
+    <string name="pair_new">返回配對</string>
+
     <string name="back">‹ 返回</string>
     <string name="device_key">裝置公鑰</string>
     <string name="add_host">新增主機</string>

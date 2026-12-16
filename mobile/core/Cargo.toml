@@ -13,6 +13,7 @@ name = "bindgen"
 required-features = ["bindings"]
 
 [dependencies]
+gladterm-pair = { path = "../../pair" }
 rand = "0.10"
 ssh-key = { version = "=0.7.0-rc.13", features = ["rand_core"] }
 russh = { version = "=0.66.1", default-features = false, features = ["ring", "cipher-aes-ctr"] }

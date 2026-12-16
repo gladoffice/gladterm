@@ -29,7 +29,7 @@ import uniffi.gladterm_mobile.TerminalKey
 fun ColumnScope.Terminal(page: Page.Terminal, model: Controller) {
     val frame = page.screen
     Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(page.host.endpoint, Modifier.weight(1f), fontSize = 14.sp,
+        Text(page.host.connectionTitle(), Modifier.weight(1f), fontSize = 14.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Chip(when {
             frame.exit != null -> R.string.ended

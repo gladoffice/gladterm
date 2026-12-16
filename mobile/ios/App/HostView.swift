@@ -3,13 +3,9 @@ import SwiftUI
 @MainActor
 struct HostView: View {
     @Environment(\.scenePhase) private var phase
-    @StateObject private var session: Session
+    @StateObject private var session = Session()
+    let destination: Destination
     let close: () -> Void
-
-    init(host: Host, close: @escaping () -> Void) {
-        _session = StateObject(wrappedValue: Session(host: host))
-        self.close = close
-    }
 
     var body: some View {
         VStack(spacing: 10) {
@@ -22,7 +18,12 @@ struct HostView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     (session.terminal.map { Text(verbatim: "PTY \($0.id)") } ?? Text("sessions.title"))
                         .font(.headline)
-                    Text(session.host.id).lineLimit(1).font(.caption).foregroundColor(.secondary)
+                    Group {
+                        switch destination {
+                        case .ssh(let host): Text(verbatim: host.id)
+                        case .share: Text("pair.once")
+                        }
+                    }.lineLimit(1).font(.caption).foregroundColor(.secondary)
                 }
                 Spacer()
                 if session.busy { ProgressView() }
@@ -44,8 +45,11 @@ struct HostView: View {
             } else {
                 Spacer()
                 if session.busy { Text("session.connecting") }
-                else {
-                    Button("session.reconnect", action: session.connect).buttonStyle(PrimaryAction())
+                else if case .share = destination {
+                    Text("pair.retry")
+                    Button("hosts.back", action: close).buttonStyle(PrimaryAction())
+                } else {
+                    Button("session.reconnect") { session.connect(destination) }.buttonStyle(PrimaryAction())
                     Text("session.reconnect.hint")
                         .foregroundColor(.secondary).font(.footnote)
                 }
@@ -55,7 +59,7 @@ struct HostView: View {
         .padding(.horizontal, 12).padding(.bottom, 8)
         .disabled(session.busy)
         .background(Color.canvas.ignoresSafeArea())
-        .onAppear { session.connect() }
+        .onAppear { session.connect(destination) }
         .onDisappear { session.disconnect() }
         .onChange(of: phase) { phase in
             if phase == .background { session.disconnect() }

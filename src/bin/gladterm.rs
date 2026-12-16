@@ -9,6 +9,8 @@ mod mcp;
 mod mobile;
 #[path = "../../shared/plugin_paths.rs"]
 mod plugin_paths;
+#[path = "gladterm/share.rs"]
+mod share;
 
 use gladterm_control::private_dir;
 use rustix_openpty::rustix::process::setsid;
@@ -508,6 +510,8 @@ fn run(args: &[String]) -> Result<()> {
         ("cli" | "actions" | "lua" | "mcp", _) => {
             Err("Desktop commands run locally. Omit --socket.".into())
         }
+        ("share", [pipe, options @ ..]) if pipe == "--pipe" => share::host(&socket, options),
+        ("join", []) => share::join(),
         ("mobile", []) => mobile::serve(&socket, false),
         ("mobile", [flag]) if flag == "--control" => mobile::serve(&socket, true),
         ("plugin", _) => {

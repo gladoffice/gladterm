@@ -39,14 +39,20 @@ private struct Home: View {
     @AppStorage("hosts") private var saved = Data()
     @State private var hosts: [Host] = []
     @State private var error: String?
-    @State private var selected: Host?
+    @State private var selected: Destination?
+    @State private var joining = false
     @State private var pairing = false
     @State private var adding = false
     @State private var removing: Host?
 
     var body: some View {
-        if let host = selected {
-            HostView(host: host) { selected = nil }
+        if let selected {
+            HostView(destination: selected) { self.selected = nil }
+        } else if joining {
+            JoinShare(join: { code in
+                joining = false
+                selected = .share(code)
+            }, cancel: { joining = false })
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
@@ -59,6 +65,9 @@ private struct Home: View {
                             Label("key.short", systemImage: "key").font(.subheadline)
                         }.accessibilityLabel("key.title").accessibilityIdentifier("deviceKey")
                     }
+                    Button { joining = true } label: {
+                        Label("pair.title", systemImage: "qrcode.viewfinder")
+                    }.buttonStyle(PrimaryAction()).accessibilityIdentifier("joinShare")
                     Text("hosts.title").font(.headline)
                     if hosts.isEmpty {
                         VStack(spacing: 16) {
@@ -74,7 +83,7 @@ private struct Home: View {
                     }
                     ForEach(hosts) { host in
                         HStack(spacing: 16) {
-                            Button { selected = host } label: {
+                            Button { selected = .ssh(host) } label: {
                                 VStack(alignment: .leading, spacing: 5) {
                                     Text(host.host).font(.headline).foregroundColor(.white)
                                     Text(verbatim: "\(host.user)  ·  SSH \(host.port)").font(.caption)
@@ -87,7 +96,7 @@ private struct Home: View {
                     }
                     Button { adding = true } label: {
                         Label("host.add", systemImage: "plus")
-                    }.buttonStyle(PrimaryAction())
+                    }.buttonStyle(.bordered)
                     if let error { Text(error).foregroundColor(.orange) }
                 }.padding(20)
             }
@@ -102,7 +111,7 @@ private struct Home: View {
                 AddHost(savedHosts: hosts) { host in
                     save(hosts.filter { $0.id != host.id } + [host])
                     adding = false
-                    selected = host
+                    selected = .ssh(host)
                 }
             }
             .alert("host.remove.title", isPresented: Binding(

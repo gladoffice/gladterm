@@ -1,6 +1,19 @@
 import XCTest
 
 final class PairingTests: XCTestCase {
+    func testInvalidInvitationShowsRecoveryInEnglish() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)"]
+        app.launch()
+        app.buttons["joinShare"].tap()
+        let field = app.secureTextFields["invitation"]
+        field.tap()
+        field.typeText("notacode")
+        app.buttons["pairConnect"].tap()
+        XCTAssertTrue(app.staticTexts["Use a GladTerm sharing code from your computer."].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["pairConnect"].isEnabled)
+    }
+
     func testRestrictedAuthorizationAndDeviceKeySurviveRelaunch() {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)"]

@@ -42,3 +42,18 @@ pub fn suggested_remote_socket() -> String {
     let uid = unsafe { libc::getuid() };
     format!("/run/user/{uid}/gladterm-{uid}/control")
 }
+
+pub fn lan_addresses() -> Vec<(String, String)> {
+    let mut list = Vec::new();
+    if let Ok(interfaces) = if_addrs::get_if_addrs() {
+        for interface in interfaces {
+            if let std::net::IpAddr::V4(ip) = interface.ip()
+                && (ip.is_private() || ip.is_link_local())
+            {
+                list.push((interface.name, ip.to_string()));
+            }
+        }
+    }
+    list.sort_by_key(|(name, _)| !name.starts_with(['w', 'e']));
+    list
+}

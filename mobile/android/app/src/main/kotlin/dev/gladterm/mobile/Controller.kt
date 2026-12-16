@@ -20,6 +20,7 @@ import uniffi.gladterm_mobile.Mobile
 import uniffi.gladterm_mobile.MobileException
 import uniffi.gladterm_mobile.Snapshot
 import uniffi.gladterm_mobile.TerminalKey
+import uniffi.gladterm_mobile.connectPair
 import uniffi.gladterm_mobile.hostFingerprint
 
 private fun MobileException.userMessage() = when (this) {
@@ -31,12 +32,12 @@ sealed interface Page {
     data object Home : Page
     data class Key(val publicKey: String) : Page
     data class Add(val pending: Host? = null) : Page
-    data class Connecting(val host: Host) : Page
-    data class Sessions(val host: Host, val catalog: Catalog) : Page
+    data class Connecting(val host: Host?) : Page
+    data class Sessions(val host: Host?, val catalog: Catalog) : Page
     data class Terminal(
-        val host: Host, val id: ULong, val writable: Boolean, val screen: Snapshot
+        val host: Host?, val id: ULong, val writable: Boolean, val screen: Snapshot
     ) : Page
-    data class Offline(val host: Host, val reason: String) : Page
+    data class Offline(val host: Host?, val reason: String) : Page
 }
 
 class Controller(private val scope: CoroutineScope, context: Context) {
@@ -130,19 +131,25 @@ class Controller(private val scope: CoroutineScope, context: Context) {
 
     fun remove(host: Host) = action { save(hosts - host) }
 
-    fun connect(host: Host) = action {
+    fun pair(invitation: String) = open(null) { connectPair(invitation.trim()) }
+
+    fun connect(host: Host) = open(host) {
+        Mobile(host.address, host.port, host.user, host.fingerprint, storage.identity().secret)
+    }
+
+    // Only SSH hosts persist. A QR invitation is consumed by a single connection.
+    private fun open(host: Host?, connect: () -> Mobile) = action {
         page = Page.Connecting(host)
-        if (host !in hosts) save(hosts + host)
+        if (host != null && host !in hosts) save(hosts + host)
         val catalog = withContext(lane) {
-            val client = Mobile(host.address, host.port, host.user, host.fingerprint,
-                storage.identity().secret)
+            val client = connect()
             link = client
             client.sessions()
         }
         page = Page.Sessions(host, catalog)
     }
 
-    fun refresh(host: Host) = action {
+    fun refresh(host: Host?) = action {
         page = Page.Sessions(host, remote { sessions() })
     }
 

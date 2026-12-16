@@ -1,5 +1,6 @@
-//! One authenticated SSH channel to a forced GladTerm command. UI callers
+//! One paired or SSH connection to the restricted mobile bridge. UI callers
 //! serialize operations off the main thread and discard the object on disconnect.
+use gladterm_pair::{Invitation, Stream};
 use russh::{
     ChannelStream, Preferred, client,
     keys::{Algorithm, HashAlg, PrivateKey, PrivateKeyWithHashAlg, PublicKeyOrCertificate},
@@ -8,6 +9,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     borrow::Cow,
+    io::{self, BufRead, Read, Write},
     sync::{Arc, Mutex, OnceLock},
     time::Duration,
 };
@@ -200,20 +202,62 @@ impl Link {
         })
     }
 
-    async fn request(&mut self, request: Value) -> Result<Value> {
-        let mut bytes = serde_json::to_vec(&request).map_err(disconnected)?;
-        bytes.push(b'\n');
+    async fn exchange(&mut self, bytes: &mut Vec<u8>) -> Result<()> {
         self.stream
             .get_mut()
-            .write_all(&bytes)
+            .write_all(bytes)
             .await
             .map_err(disconnected)?;
         bytes.clear();
         (&mut self.stream)
-            .take(16 * 1024 * 1024)
-            .read_until(b'\n', &mut bytes)
+            .take(MAX_REPLY)
+            .read_until(b'\n', bytes)
             .await
             .map_err(disconnected)?;
+        Ok(())
+    }
+}
+
+const MAX_REPLY: u64 = 16 * 1024 * 1024;
+
+struct Ssh {
+    link: Option<Link>,
+    runtime: Runtime,
+}
+
+// russh schedules a channel-close task from ChannelStream::drop. Both FFI
+// destructors and transport errors normally run outside the Tokio context.
+impl Drop for Ssh {
+    fn drop(&mut self) {
+        let _entered = self.runtime.enter();
+        self.link.take();
+    }
+}
+
+enum Transport {
+    Ssh(Box<Ssh>),
+    Paired(Box<io::BufReader<Stream>>),
+}
+
+impl Transport {
+    fn request(&mut self, request: Value) -> Result<Value> {
+        let mut bytes = serde_json::to_vec(&request).map_err(disconnected)?;
+        bytes.push(b'\n');
+        match self {
+            Self::Ssh(ssh) => {
+                let link = ssh.link.as_mut().expect("link lives until drop");
+                ssh.runtime.block_on(timed(link.exchange(&mut bytes)))?;
+            }
+            Self::Paired(stream) => {
+                stream.get_mut().write_all(&bytes).map_err(disconnected)?;
+                bytes.clear();
+                stream
+                    .by_ref()
+                    .take(MAX_REPLY)
+                    .read_until(b'\n', &mut bytes)
+                    .map_err(disconnected)?;
+            }
+        }
         if !bytes.ends_with(b"\n") {
             return Err(disconnected(
                 "Host connection closed. Check that the host runs an updated GladTerm service.",
@@ -231,23 +275,39 @@ impl Link {
 
 #[derive(uniffi::Object)]
 pub struct Mobile {
-    link: Mutex<Option<Link>>,
-    runtime: Runtime,
+    link: Mutex<Option<Transport>>,
 }
 
-// russh schedules a channel-close task from ChannelStream::drop. Both FFI
-// destructors and transport errors normally run outside the Tokio context.
-impl Drop for Mobile {
-    fn drop(&mut self) {
-        let _entered = self.runtime.enter();
-        self.link
-            .get_mut()
-            .unwrap_or_else(|e| e.into_inner())
-            .take();
+#[uniffi::export]
+pub fn connect_pair(invitation: String) -> Result<Arc<Mobile>> {
+    let offer = Invitation::parse(&invitation)
+        .map_err(|_| disconnected("Invalid pairing code. Scan a new code from GladTerm."))?;
+    let mut stream = offer.connect().map_err(|_| {
+        disconnected("Could not connect. Check the network and scan a new code from GladTerm.")
+    })?;
+    stream
+        .set_timeout(Duration::from_secs(10))
+        .map_err(disconnected)?;
+    stream.write_all(b"mobile\n").map_err(disconnected)?;
+    let mut reply = [0; 3];
+    stream.read_exact(&mut reply).map_err(disconnected)?;
+    if &reply != b"ok\n" {
+        return Err(disconnected(
+            "Pairing was not accepted. Scan a new code from GladTerm.",
+        ));
     }
+    Ok(Mobile::with_transport(Transport::Paired(Box::new(
+        io::BufReader::new(stream),
+    ))))
 }
 
 impl Mobile {
+    fn with_transport(link: Transport) -> Arc<Self> {
+        Arc::new(Self {
+            link: Mutex::new(Some(link)),
+        })
+    }
+
     fn call<T: serde::de::DeserializeOwned>(&self, request: Value) -> Result<T> {
         let mut guard = self
             .link
@@ -256,13 +316,11 @@ impl Mobile {
         let link = guard
             .as_mut()
             .ok_or_else(|| disconnected("Reconnect to continue."))?;
-        let response = self
-            .runtime
-            .block_on(timed(link.request(request)))
+        let response = link
+            .request(request)
             .and_then(|v| serde_json::from_value(v).map_err(disconnected));
         // A partial read or write makes the stream unusable. Never retry input.
         if matches!(response, Err(MobileError::Disconnected { .. })) {
-            let _entered = self.runtime.enter();
             *guard = None;
         }
         response
@@ -281,10 +339,10 @@ impl Mobile {
     ) -> Result<Arc<Self>> {
         let runtime = runtime()?;
         let link = runtime.block_on(timed(Link::open(&host, port, user, fingerprint, &secret)))?;
-        Ok(Arc::new(Self {
-            link: Mutex::new(Some(link)),
+        Ok(Self::with_transport(Transport::Ssh(Box::new(Ssh {
+            link: Some(link),
             runtime,
-        }))
+        }))))
     }
 
     pub fn sessions(&self) -> Result<Catalog> {
@@ -310,5 +368,39 @@ impl Mobile {
     }
     pub fn press(&self, key: TerminalKey, revision: u64) -> Result<()> {
         self.call(json!({"op":"press","key":key,"revision":revision}))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{net::TcpListener, thread};
+
+    #[test]
+    fn scanner_does_not_display_secret_from_an_invalid_invitation() {
+        let Err(error) = connect_pair("gladterm://pair/invalid#secret".into()) else {
+            panic!("accepted malformed invitation");
+        };
+        assert!(error.to_string().contains("Scan a new code"));
+        assert!(!error.to_string().contains("secret"));
+    }
+
+    #[test]
+    fn phone_checks_mobile_handshake_before_opening_a_session() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let offer = Invitation::new(&format!("ws://{}", listener.local_addr().unwrap())).unwrap();
+        let code = offer.code();
+        let server = thread::spawn(move || {
+            let mut socket = offer.accept(listener.accept().unwrap().0).unwrap();
+            let mut hello = [0; 7];
+            socket.read_exact(&mut hello).unwrap();
+            assert_eq!(&hello, b"mobile\n");
+            socket.write_all(b"no\n").unwrap();
+        });
+        let result = connect_pair(code);
+        server.join().unwrap();
+        assert!(
+            matches!(result, Err(MobileError::Disconnected { reason }) if reason.contains("not accepted"))
+        );
     }
 }

@@ -1,4 +1,13 @@
 <resources>
+    <string name="pair_once">Connexion unique</string>
+    <string name="pair_hint">Scannez le code affiché dans GladTerm sur votre ordinateur. Utilisez uniquement un code provenant d’un ordinateur de confiance.</string>
+    <string name="scan_code">Scanner le code QR</string>
+    <string name="pair_prompt">Centrez le code QR de GladTerm dans le cadre</string>
+    <string name="paste_invite">Coller une invitation</string>
+    <string name="pair_link">Lien d’invitation</string>
+    <string name="pair_again">Générez un nouveau code sur l’ordinateur. Les invitations sont à usage unique.</string>
+    <string name="pair_new">Revenir au jumelage</string>
+
     <string name="back">‹ Retour</string>
     <string name="device_key">Clé publique de l’appareil</string>
     <string name="add_host">Ajouter un hôte</string>

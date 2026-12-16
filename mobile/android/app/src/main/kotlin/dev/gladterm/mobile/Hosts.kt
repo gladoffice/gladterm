@@ -2,6 +2,7 @@ package dev.gladterm.mobile
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -17,16 +18,66 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 
 val Host.endpoint get() = "$label:$port"
+
+@Composable
+fun Host?.connectionTitle() = this?.endpoint ?: stringResource(R.string.pair_once)
+
+@Composable
+private fun QuickPair(model: Controller) {
+    var paste by remember { mutableStateOf(false) }
+    val scanner = rememberLauncherForActivityResult(ScanContract()) { scan ->
+        scan.contents?.let(model::pair)
+    }
+    val prompt = stringResource(R.string.pair_prompt)
+    Surface(shape = RoundedCornerShape(18.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Heading(stringResource(R.string.pair_once), stringResource(R.string.pair_hint))
+            Primary(R.string.scan_code, !model.busy) {
+                scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                    .setPrompt(prompt).setBeepEnabled(false).setOrientationLocked(false))
+            }
+            TextButton(onClick = { paste = true }, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.paste_invite))
+            }
+        }
+    }
+    if (paste) {
+        var invite by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { paste = false },
+            title = { Text(stringResource(R.string.paste_invite)) },
+            text = {
+                OutlinedTextField(invite, { invite = it }, singleLine = true,
+                    label = { Text(stringResource(R.string.pair_link)) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    visualTransformation = PasswordVisualTransformation())
+            },
+            confirmButton = {
+                TextButton(enabled = invite.isNotBlank() && !model.busy, onClick = {
+                    paste = false
+                    model.pair(invite)
+                }) { Text(stringResource(R.string.connect)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { paste = false }) { Text(stringResource(R.string.cancel)) }
+            }
+        )
+    }
+}
 
 @Composable
 fun ColumnScope.Hosts(model: Controller) {
     var deleting by remember { mutableStateOf<Host?>(null) }
     val hosts = model.hosts
     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { QuickPair(model) }
         item { Hint(stringResource(R.string.ssh_hosts, hosts.size)) }
         if (hosts.isEmpty()) {
             item {

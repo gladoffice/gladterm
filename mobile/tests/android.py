@@ -5,9 +5,11 @@ import re
 import subprocess as sp
 import time
 import xml.etree.ElementTree as ET
+from base64 import urlsafe_b64decode
 from contextlib import contextmanager
 from functools import cache
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import uiautomator2
 from host import ROOT, approval_session, daemon, ssh_host, wait
@@ -85,6 +87,47 @@ def loopback(host_port):
         adb("reverse", "--remove", f"tcp:{port}")
 
 
+def pair_once():
+    with (
+        daemon() as (path, client),
+        sp.Popen(
+            [
+                ROOT / "target/release/gladterm",
+                "--socket",
+                path,
+                "share",
+                "--pipe",
+                "--lan",
+                "127.0.0.1",
+            ],
+            stdin=sp.PIPE,
+            stdout=sp.PIPE,
+            text=True,
+        ) as host,
+    ):
+        client.call("input", id=1, data=list(b"echo paired_screen\r"))
+        invitation = host.stdout.readline().strip()
+        address = urlsplit(invitation).path.lstrip("/")
+        endpoint = urlsplit(urlsafe_b64decode(address + "==").decode())
+        port = f"tcp:{endpoint.port}"
+        adb("reverse", "--no-rebind", port, port)
+        try:
+            click("Paste invitation")
+            find("Invitation link")
+            device()(className="android.widget.EditText").set_text(invitation)
+            tap(next(n for n in screen() if n["text"] == "Connect"))
+            find("Read-only access")
+            click("PTY 1")
+            find("Read only")
+            find("\npaired_screen\n")
+            click("Back")
+            find("Read-only access")
+            click("Back")
+            find("SSH hosts · 0")
+        finally:
+            adb("reverse", "--remove", port)
+
+
 def exercise():
     assert adb("emu", "avd", "name").splitlines()[0] == "gladterm-test"
     assert adb("shell", "getprop", "sys.boot_completed") == "1"
@@ -96,6 +139,7 @@ def exercise():
     adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
     find("Connect to your first host")
     capture("welcome")
+    pair_once()
     click("Device public key")
     assert "--control" not in find("restrict,command=")["text"]
     click("Allow control")

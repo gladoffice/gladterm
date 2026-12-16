@@ -32,7 +32,7 @@ struct Screen {
     app_cursor: bool,
 }
 
-struct Bridge {
+pub(super) struct Bridge {
     socket: BufReader<UnixStream>,
     writable: bool,
     screen: Option<Screen>,
@@ -206,16 +206,29 @@ fn valid_input(text: &str) -> bool {
     !text.is_empty() && text.len() <= 4095 && !text.chars().any(char::is_control)
 }
 
+impl Bridge {
+    pub(super) fn open(path: &Path, writable: bool) -> Result<Self> {
+        let stream = connect(path)?;
+        let timeout = Some(Duration::from_secs(5));
+        stream.set_read_timeout(timeout)?;
+        stream.set_write_timeout(timeout)?;
+        Ok(Self {
+            socket: BufReader::new(stream),
+            writable,
+            screen: None,
+        })
+    }
+
+    pub(super) fn reply(&mut self, bytes: &[u8]) -> Result<Value> {
+        match serde_json::from_slice(bytes) {
+            Ok(request) => self.handle(request),
+            Err(_) => Ok(reject("Unknown request. Update both GladTerm devices.")),
+        }
+    }
+}
+
 pub(super) fn serve(path: &Path, writable: bool) -> Result<()> {
-    let stream = connect(path)?;
-    let timeout = Some(Duration::from_secs(5));
-    stream.set_read_timeout(timeout)?;
-    stream.set_write_timeout(timeout)?;
-    let mut bridge = Bridge {
-        socket: BufReader::new(stream),
-        writable,
-        screen: None,
-    };
+    let mut bridge = Bridge::open(path, writable)?;
     let mut input = io::stdin().lock();
     let mut output = io::stdout().lock();
     let mut bytes = Vec::new();
@@ -225,10 +238,7 @@ pub(super) fn serve(path: &Path, writable: bool) -> Result<()> {
         if !bytes.ends_with(b"\n") {
             return Ok(());
         }
-        let response = match serde_json::from_slice(&bytes) {
-            Ok(request) => bridge.handle(request)?,
-            Err(_) => reject("无法识别请求，请检查手机与主机版本。"),
-        };
+        let response = bridge.reply(&bytes)?;
         // This dedicated, single-process SSH command exits on a stalled phone,
         // including a blocked stdout. Closing the socket releases its claim.
         // SAFETY: alarm has no pointer arguments. No other timer is installed.

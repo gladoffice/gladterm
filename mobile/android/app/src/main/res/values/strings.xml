@@ -1,4 +1,13 @@
 <resources>
+    <string name="pair_once">Connect once</string>
+    <string name="pair_hint">Scan the code shown in GladTerm on your computer. Only use a code from a computer you trust.</string>
+    <string name="scan_code">Scan QR code</string>
+    <string name="pair_prompt">Center the GladTerm QR code in the frame</string>
+    <string name="paste_invite">Paste invitation</string>
+    <string name="pair_link">Invitation link</string>
+    <string name="pair_again">Ask for a new code on your computer. Invitations work only once.</string>
+    <string name="pair_new">Back to pairing</string>
+
     <string name="back">‹ Back</string>
     <string name="device_key">Device public key</string>
     <string name="add_host">Add host</string>

@@ -1,1 +1,2 @@
 "NSLocalNetworkUsageDescription" = "Connectez-vous à l’hôte GladTerm de votre choix sur le réseau local pour voir et contrôler les sessions du terminal.";
+"NSCameraUsageDescription" = "Scannez un code QR GladTerm pour vous connecter à votre ordinateur.";

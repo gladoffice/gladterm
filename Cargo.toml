@@ -19,6 +19,7 @@ tokio = {version = "1", features = ["rt", "net", "macros", "time", "sync", "proc
 tempfile = "3"
 futures-util = {version = "0.3", default-features = false, features = ["sink", "std"]}
 tokio-tungstenite = {version = "0.29", default-features = false, features = ["handshake"]}
+gladterm-pair = { version = "0.1.0-alpha.1", path = "pair" }
 
 [features]
 ghostty = []

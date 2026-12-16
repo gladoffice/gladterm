@@ -23,6 +23,7 @@ targets:
         CFBundleShortVersionString: "0.1.0"
         CFBundleVersion: "1"
         UILaunchScreen: {}
+        NSCameraUsageDescription: Scan a GladTerm QR code to connect to your computer.
         NSLocalNetworkUsageDescription: Connect to the GladTerm host you choose on your local network to view and control terminal sessions.
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait

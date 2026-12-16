@@ -174,11 +174,11 @@ def exercise(local, remote, accept, unknown=None):
         x("key", "ctrl+shift+h")
         title("Hosts")
         x("type", "unfinished-host")
-        click(680, 335)  # Connect to the saved host while editing another.
+        click(680, 358)  # Connect to the saved host while editing another.
 
         # Subpixel antialiasing can leave no pixels at the exact text color.
         def warning_visible():
-            colors = screen().crop((200, 578, 560, 613)).getcolors(15000)
+            colors = screen().crop((200, 600, 560, 638)).getcolors(15000)
             return (
                 sum(
                     n
@@ -196,7 +196,7 @@ def exercise(local, remote, accept, unknown=None):
         title("Hosts")
         sleep(0.2)
         capture("hosts")
-        click(680, 335)
+        click(680, 358)
         with accept():
             title("Sessions")
             x("key", "Home", "Return")
@@ -204,7 +204,7 @@ def exercise(local, remote, accept, unknown=None):
             _, next_path = forward()
             x("key", "ctrl+shift+h")
             title("Hosts")
-            click(545, 335)
+            click(545, 358)
             wait("profile forgotten", lambda: not profile())
             x("key", "Escape")
             title("Session 1 · workstation")

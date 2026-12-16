@@ -99,3 +99,5 @@ Older services and the experimental Ghostty backend may lack information about w
 From the repository root, run `native-ui/tests/run.sh native-ui/tests/preferences.py` to test the settings with a real Bash shell and a sample Chat adapter on an isolated X11 display with a temporary home directory.
 
 Use the same test runner with [appearance.py](../native-ui/tests/appearance.py) for switching and saving both palettes, [colors.py](../native-ui/tests/colors.py) for the picker and [font_selection.py](../native-ui/tests/font_selection.py) for the installed font list.
+
+For live system changes on Linux, run `native-ui/tests/run.sh native-ui/tests/portal_mode.py`. This uses a private session bus, X11, Python D-Bus and PyGObject to change the reported color preference while the terminal and Settings are open. Your desktop preferences are untouched.

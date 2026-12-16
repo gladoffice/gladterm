@@ -135,7 +135,7 @@ impl Tabs {
             slot.visible = false;
         } else {
             if self.board.is_none() {
-                slot.size = slot.size.max(304.);
+                slot.size = slot.size.max(side.default_size(Some(&Item::Board)));
             }
             slot.select(Item::Board);
         }

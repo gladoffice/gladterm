@@ -57,7 +57,8 @@ def exercise(api):
         title(wid, "Session 2 · 客户端")
         x("key", "ctrl+shift+t")
         title(wid, "Session 3")
-        x("key", "ctrl+shift+r")
+        # Double-click the second tab without triggering a window move or zoom.
+        x("mousemove", 287, 28, "click", "--repeat", 2, 1, "mousemove", 1200, 980)
         title(wid, "Rename tab")
         send("Build")
         title(wid, "Session 3 · Build")
@@ -112,10 +113,18 @@ def exercise(api):
         title(wid, "Sessions")
         x("key", "r")
         title(wid, "Session 3 · Build")
+        x("windowsize", wid, 540, 360)
+        wait(
+            "active tab visible after shrinking",
+            lambda: count((56, 189, 248), (54, 9, 201, 12)) > 80,
+        )
+        click(123, 28)
+        title(wid, "Session 3 · Build")
         x("key", "ctrl+shift+g")
         title(wid, "Search tabs")
         x("key", "Down", "Up", "Return")
         title(wid, "Session 1 · 服务端")
+        x("windowsize", wid, 940, 866)
         x("key", "ctrl+shift+w")
         title(wid, "Session 2 · 服务端")
         sleep(0.2)

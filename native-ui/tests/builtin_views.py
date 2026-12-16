@@ -41,6 +41,12 @@ def added_row():
     )
 
 
+def capture_view(name):
+    # Leave the selected item inside the window so its tooltip doesn't hide it.
+    x("mousemove", 450, 470)
+    capture(name)
+
+
 class BuiltinViews(Desktop):
     def setUp(self):
         project = Path(self.enterContext(TemporaryDirectory(dir=Path.home())))
@@ -115,8 +121,13 @@ class BuiltinViews(Desktop):
                 "Rust highlighting",
                 lambda: count((136, 200, 255), (612, 122, 818, 145)),
             )
-            capture("builtin-code")
+            capture_view("builtin-code")
+            click(171, 104)
+            wait("collapsed src folder", lambda: not text_at((32, 178, 126, 201)))
+            # The loaded file and its preview survive collapsing the tree.
             copy_row(670, 132, "fn greeting(name: &str) -> String {")
+            click(44, 135)
+            wait("reopened src folder", lambda: text_at((32, 178, 126, 201)))
             self.source.write_text("fn changed() {}\n\t// 中文\n")
             click(903, 104)
             wait("new line after refresh", lambda: text_at((638, 145, 737, 163)))
@@ -124,12 +135,15 @@ class BuiltinViews(Desktop):
             menu("x")
             wait("hex address", hex_address)
             copy_row(667, 132, "00000000  66 6e 20 63 68 61 6e 67  fn chang")
-            menu("t")
-            wait("text view restored", lambda: text_at((638, 145, 737, 163)))
+            x("mousemove", 646, 68, "click", 2)  # Middle-click the Hex tab.
+            wait(
+                "text view restored",
+                lambda: not hex_address() and text_at((638, 145, 737, 163)),
+            )
             copy_row(669, 132, "fn changed() {}")
             click(58, 188)
             wait("automatic binary view", hex_address)
-            capture("builtin-hex")
+            capture_view("builtin-hex")
             copy_row(667, 132, "00000000  00 ff 47 6c 61 64 21 21  ..Glad!!")
 
     def test_file_history_commit_diff_and_working_changes(self):
@@ -169,7 +183,7 @@ class BuiltinViews(Desktop):
             )
             click(96, 142)
             y = wait("committed patch", added_row)
-            capture("builtin-diff")
+            capture_view("builtin-diff")
             copy_row(663, y, "+fn committed() {}")
             click(720, 104)
             x("mousemove", 902, 450)  # Clear the hover color in the content area.

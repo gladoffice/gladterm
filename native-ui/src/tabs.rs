@@ -15,6 +15,7 @@ use docks::{Docks, Side};
 use layout::{Axis, Group};
 use std::path::PathBuf;
 use surface::{Drag, Geometry};
+pub(crate) use toolbar::tip;
 mod find;
 mod panel;
 mod picker;
@@ -134,6 +135,7 @@ impl Tabs {
         let mut fullscreen = crate::platform::window::FullscreenRestore::default();
         cx.observe_window_bounds(window, move |tabs: &mut Self, w, cx| {
             if !fullscreen.pending(w, cx) && tabs.panel.is_none() {
+                tabs.scroll.scroll_to_item(tabs.group);
                 tabs.reflow(w, cx);
             }
         })

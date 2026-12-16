@@ -1,21 +1,16 @@
 //! Window-level controls stay outside individual PTY views. Menu commands
 //! follow the same input-method and draft checks as their keyboard shortcuts.
-use super::{
-    Action, Client, Close, Mode, Tabs,
-    layout::{Axis, Tile},
-};
+use super::{Action, Client, Close, Mode, Tabs, layout::Axis};
 use crate::{
     BAR, Handoff, MONO,
     i18n::{msg, tr},
-    theme::Theme,
+    theme::{Color, Theme, ui_text},
 };
 use gladterm_control::Action as Cmd;
 use gpui::{
     Context, Div, FocusHandle, FontWeight, KeyDownEvent, MouseButton, Pixels, Point, ResizeEdge,
     ScrollHandle, SharedString, Stateful, Window, anchored, div, point, prelude::*, px, rgb,
 };
-
-const HOVER: u32 = 0x30445d;
 
 struct TabDrag(u64);
 
@@ -60,7 +55,7 @@ impl Render for TabPreview {
                 .rounded_md()
                 .shadow_md()
                 .font_family(cx.global::<crate::theme::Preferences>().ui_family.clone())
-                .text_size(crate::theme::ui_text(cx, 14.))
+                .text_size(ui_text(cx, 14.))
                 .bg(rgb(accent.0))
                 .text_color(rgb(accent.ink(0xffffff)))
                 .child(self.title.clone()),
@@ -100,10 +95,12 @@ impl Render for TabPreview {
     }
 }
 
-struct Tip(gpui::SharedString);
+struct Tip(SharedString);
 
 impl Render for Tip {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = Theme::get(cx);
+        let base = theme.toolbar.mix(theme.accent, 10);
         div()
             .px_3()
             .py_2()
@@ -111,22 +108,35 @@ impl Render for Tip {
             .rounded_md()
             .shadow_md()
             .font_family(cx.global::<crate::theme::Preferences>().ui_family.clone())
-            .text_size(crate::theme::ui_text(cx, 13.))
+            .text_size(ui_text(cx, 13.))
             .line_height(px(18.))
-            .bg(rgb(0x26374d))
-            .text_color(rgb(0xf0f6ff))
+            .bg(rgb(base.0))
+            .text_color(rgb(base.ink(0xf0f6ff)))
             .child(self.0.clone())
     }
 }
 
-pub(super) fn tip(
-    text: impl Into<gpui::SharedString>,
+pub(crate) fn tip(
+    text: impl Into<SharedString>,
 ) -> impl Fn(&mut Window, &mut gpui::App) -> gpui::AnyView {
     let text = text.into();
     move |_, cx| cx.new(|_| Tip(text.clone())).into()
 }
 
+pub(super) fn cursor_marker(accent: Color) -> Div {
+    div()
+        .absolute()
+        .left(px(3.))
+        .top(px(6.))
+        .bottom(px(6.))
+        .w(px(2.))
+        .rounded_full()
+        .bg(rgb(accent.0))
+}
+
 fn button(cx: &gpui::App, label: &'static str, width: f32, selected: bool) -> Stateful<Div> {
+    let theme = Theme::get(cx);
+    let hover = theme.toolbar.mix(theme.accent, 17);
     div()
         .id(label)
         .flex()
@@ -139,23 +149,26 @@ fn button(cx: &gpui::App, label: &'static str, width: f32, selected: bool) -> St
         .whitespace_nowrap()
         .rounded_md()
         .font_weight(FontWeight::MEDIUM)
-        .text_size(crate::theme::ui_text(cx, 14.))
-        .text_color(rgb(Theme::get(cx).toolbar.ink(0xc5d5e9)))
+        .text_size(ui_text(cx, 14.))
+        .text_color(rgb(theme.toolbar.ink(0xc5d5e9)))
         .cursor_pointer()
         .on_mouse_down(MouseButton::Left, |_, win, _| win.prevent_default())
         .child(tr(label))
         .when(selected, |s| {
-            let accent = Theme::get(cx).accent;
+            let accent = theme.accent;
             s.bg(rgb(accent.0)).text_color(rgb(accent.ink(0xffffff)))
         })
         .when(!selected, |s| {
-            s.hover(|s| s.bg(rgb(HOVER)).text_color(rgb(0xffffff)))
+            s.hover(|s| s.bg(rgb(hover.0)).text_color(rgb(hover.ink(0xffffff))))
+                .active(|s| s.bg(rgb(theme.toolbar.mix(theme.accent, 28).0)))
         })
 }
 
 impl Tabs {
     pub(super) fn toolbar(&self, window: &Window, cx: &mut Context<Self>) -> Div {
-        let strip = Theme::get(cx).toolbar;
+        let theme = Theme::get(cx);
+        let strip = theme.toolbar;
+        let hover = strip.mix(theme.accent, 17);
         let bar = div()
             .absolute()
             .top_0()
@@ -168,7 +181,7 @@ impl Tabs {
             .pl(px(10.))
             .bg(rgb(strip.0))
             .font_family(cx.global::<crate::theme::Preferences>().ui_family.clone())
-            .text_size(crate::theme::ui_text(cx, 14.))
+            .text_size(ui_text(cx, 14.))
             .text_color(rgb(strip.ink(0xd9e2ef)))
             .on_mouse_down(MouseButton::Left, |event, w, _| {
                 if w.default_prevented() || w.is_fullscreen() {
@@ -182,7 +195,13 @@ impl Tabs {
                 }
             });
         let bar = if self.panel.is_some() {
-            bar.child(div().flex_1().pl_2().child("GladTerm"))
+            bar.child(gpui::img(self.logo.clone()).ml(px(5.)).size(px(25.)))
+                .child(
+                    div()
+                        .flex_1()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child("GladTerm"),
+                )
         } else {
             let client = &self.pages[self.current].1;
             let bar = if matches!(
@@ -202,7 +221,7 @@ impl Tabs {
                         .size(px(36.))
                         .cursor_pointer()
                         .rounded_lg()
-                        .hover(|s| s.bg(rgb(HOVER)))
+                        .hover(|s| s.bg(rgb(hover.0)))
                         .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                         .on_click(cx.listener(|this, _, w, cx| this.open_menu(w, cx)))
                         .relative()
@@ -213,8 +232,10 @@ impl Tabs {
                                     .absolute()
                                     .top_0()
                                     .right_0()
-                                    .size(px(10.))
+                                    .size(px(12.))
                                     .rounded_full()
+                                    .border_2()
+                                    .border_color(rgb(strip.0))
                                     .bg(rgb(0xffbb65)),
                             )
                         }),
@@ -229,9 +250,16 @@ impl Tabs {
             };
             client.update(cx, |page, cx| page.controls(bar, window, cx))
         };
-        let control = |name: &'static str, glyph: &'static str| {
+        let control = |name: &'static str, glyph: &'static str, hint: String| {
+            let over = if name == "close" {
+                Color(0xc43e52)
+            } else {
+                hover
+            };
             div()
                 .id(name)
+                .tooltip(tip(hint))
+                .cursor_pointer()
                 .w(px(38.))
                 .h_full()
                 .flex()
@@ -239,10 +267,7 @@ impl Tabs {
                 .justify_center()
                 .text_color(rgb(strip.ink(0xc9d9ed)))
                 .text_size(px(19.))
-                .hover(move |s| {
-                    s.bg(rgb(if name == "close" { 0xc43e52 } else { HOVER }))
-                        .text_color(rgb(0xffffff))
-                })
+                .hover(|s| s.bg(rgb(over.0)).text_color(rgb(over.ink(0xffffff))))
                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                 .child(glyph)
         };
@@ -252,18 +277,27 @@ impl Tabs {
                 .flex()
                 .items_center()
                 .h_full()
-                .child(div().w(px(1.)).h(px(20.)).bg(rgb(0x36485d)))
-                .child(control("minimize", "−").on_click(|_, w, _| w.minimize_window()))
+                .child(div().w(px(1.)).h(px(20.)).bg(rgb(hover.0)))
                 .child(
-                    control("fullscreen", if window.is_fullscreen() { "❐" } else { "□" })
-                        .on_click(|_, w, _| w.toggle_fullscreen()),
+                    control("minimize", "−", self.command_hint(Cmd::Minimize))
+                        .on_click(|_, w, _| w.minimize_window()),
                 )
                 .child(
-                    control("close", "×").on_click(cx.listener(|this, _, w, cx| {
-                        if this.should_close(w, cx) {
-                            w.remove_window();
-                        }
-                    })),
+                    control(
+                        "fullscreen",
+                        if window.is_fullscreen() { "❐" } else { "□" },
+                        self.command_hint(Cmd::Fullscreen),
+                    )
+                    .on_click(|_, w, _| w.toggle_fullscreen()),
+                )
+                .child(
+                    control("close", "×", tr("Close").into()).on_click(cx.listener(
+                        |this, _, w, cx| {
+                            if this.should_close(w, cx) {
+                                w.remove_window();
+                            }
+                        },
+                    )),
                 ),
         )
     }
@@ -320,7 +354,7 @@ impl Tabs {
                     .justify_center()
                     .cursor_pointer()
                     .tooltip(tip(self.command_hint(cmd)))
-                    .hover(|s| s.bg(rgb(HOVER)))
+                    .hover(|s| s.bg(rgb(theme.toolbar.mix(theme.accent, 17).0)))
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                     .on_click(
                         cx.listener(move |t, _, w, cx| t.choose_action(Action::Run(cmd), w, cx)),
@@ -367,11 +401,17 @@ impl Tabs {
             .gap(px(3.));
         for (index, group) in self.groups.iter().enumerate() {
             let id = group.selected;
-            let page = self.pages[self.index(id)].1.read(cx);
+            let page = self.tab_page(group, cx);
             let selected = index == self.group;
-            let single = matches!(group.tree, Tile::Pane(_));
             let select = self.group_action(index);
-            let title = SharedString::from(self.tab_title(index, cx));
+            let title = SharedString::from(page.tab_title(group));
+            let surface = if !selected {
+                theme.tab
+            } else if page.in_chat() {
+                theme.chat
+            } else {
+                theme.background
+            };
             let wide = group.name.is_some() || page.chat.is_some() || page.route.host().is_some();
             // The sliver of a scrolled tab must remain a safe target for switching.
             let clipped = self
@@ -387,6 +427,7 @@ impl Tabs {
                     )))
                 })
                 .min_w(px(112.))
+                .relative()
                 .flex()
                 .items_center()
                 .h(px(42.))
@@ -394,20 +435,25 @@ impl Tabs {
                 .rounded_t(px(10.))
                 .pl(px(13.))
                 .pr(px(8.))
-                .text_color(rgb(theme.tab.ink(0xa6b8cf)))
-                .bg(rgb(theme.tab.0))
+                .text_color(rgb(surface.ink(0xb4c6de)))
+                .bg(rgb(surface.0))
                 .when(selected, |s| {
-                    let active = if page.in_chat() {
-                        theme.chat
-                    } else {
-                        theme.background
-                    };
-                    s.bg(rgb(active.0))
-                        .text_color(rgb(active.ink(0xe4efff)))
-                        .font_weight(FontWeight::MEDIUM)
+                    s.text_color(rgb(surface.ink(0xf0f6ff)))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(
+                            div()
+                                .absolute()
+                                .top_0()
+                                .left(px(10.))
+                                .right(px(10.))
+                                .h(px(2.))
+                                .rounded_full()
+                                .bg(rgb(theme.accent.0)),
+                        )
                 })
                 .when(!selected, |s| {
-                    s.hover(|s| s.bg(rgb(HOVER)).text_color(rgb(0xffffff)))
+                    let hover = surface.mix(theme.accent, 14);
+                    s.hover(|s| s.bg(rgb(hover.0)).text_color(rgb(hover.ink(0xffffff))))
                 })
                 .cursor_pointer()
                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
@@ -436,21 +482,18 @@ impl Tabs {
                         this.choose_action(Action::Close(Close::Tab(index)), w, cx);
                     }),
                 )
-                .on_click(cx.listener(move |this, _, w, cx| this.choose_action(select, w, cx)))
+                .on_click(cx.listener(move |this, e: &gpui::ClickEvent, w, cx| {
+                    let action = if e.click_count() == 2 {
+                        Action::RenameTab(index)
+                    } else {
+                        select
+                    };
+                    this.choose_action(action, w, cx);
+                }))
                 .child(
-                    div()
+                    page.tab_mark(group)
                         .mr_2()
-                        .flex_none()
-                        .when(selected, |s| s.text_color(rgb(theme.accent.0)))
-                        .map(|s| {
-                            if let Some(chat) = &page.chat {
-                                s.child(chat.harness.mark(19.))
-                            } else if !single {
-                                s.text_size(px(18.)).child("▥")
-                            } else {
-                                s.font_family(MONO).child(">_")
-                            }
-                        }),
+                        .when(selected, |s| s.text_color(rgb(theme.accent.0))),
                 )
                 .child(div().flex_1().min_w_0().truncate().child(title))
                 .when(selected || !clipped, |s| {
@@ -458,6 +501,7 @@ impl Tabs {
                         button(cx, "×", 22., false)
                             .tooltip(tip(tr("Close tab")))
                             .h(px(22.))
+                            .text_color(rgb(surface.ink(0xb4c6de)))
                             .text_size(px(17.))
                             .on_mouse_down(MouseButton::Left, |_, w, cx| {
                                 w.prevent_default();
@@ -756,6 +800,7 @@ impl Tabs {
     }
 
     fn app_menu_key(&mut self, event: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        w.prevent_default();
         cx.stop_propagation();
         let Some(menu) = &mut self.app_menu else {
             return;
@@ -767,7 +812,10 @@ impl Tabs {
             "end" => menu.cursor = Some(n - 1),
             "up" => menu.cursor = Some((menu.cursor.unwrap_or(0) + n - 1) % n),
             "down" => menu.cursor = Some(menu.cursor.map_or(0, |i| (i + 1) % n)),
-            "enter" if let Some(i) = menu.cursor => {
+            "enter"
+                if !event.is_held
+                    && let Some(i) = menu.cursor =>
+            {
                 let target = menu.items[i].2;
                 self.dismiss_menu(w, cx);
                 self.pages[self.current]
@@ -783,8 +831,11 @@ impl Tabs {
         // Keep the last command accessible even at the 360px minimum height.
         let row_height =
             ((f32::from(w.viewport_size().height) - BAR - 34.) / menu.items.len() as f32).min(32.);
+        let theme = Theme::get(cx);
         let mut popup = crate::context_menu::popup(cx)
-            .w(px(276.))
+            .w(ui_text(cx, 318.))
+            .text_size(ui_text(cx, 14.))
+            .border_color(rgb(theme.toolbar.mix(theme.accent, 30).0))
             .p(px(5.))
             .on_mouse_down(MouseButton::Left, |_, w, cx| {
                 w.prevent_default();
@@ -794,12 +845,16 @@ impl Tabs {
             if matches!(
                 target,
                 Handoff::Tab(
-                    Action::Run(
-                        gladterm_control::Action::Sessions | gladterm_control::Action::Detach
-                    ) | Action::Close(Close::Tab(_))
+                    Action::Run(Cmd::Sessions | Cmd::Detach) | Action::Close(Close::Tab(_))
                 )
             ) {
-                popup = popup.child(div().mx_2().my_1().h(px(1.)).bg(rgb(0x344962)));
+                popup = popup.child(
+                    div()
+                        .mx_2()
+                        .my_1()
+                        .h(px(1.))
+                        .bg(rgb(theme.toolbar.mix(theme.accent, 18).0)),
+                );
             }
             popup = popup.child(
                 crate::context_menu::row(
@@ -814,6 +869,9 @@ impl Tabs {
                     cx,
                 )
                 .h(px(row_height))
+                .when(menu.cursor == Some(i), |s| {
+                    s.relative().child(cursor_marker(theme.accent))
+                })
                 .on_click(cx.listener(move |this, _, w, cx| {
                     this.dismiss_menu(w, cx);
                     this.pages[this.current]

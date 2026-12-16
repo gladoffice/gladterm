@@ -51,6 +51,9 @@ def exercise(api):
         original = frame()
         settings(wid)
         screen().save(ROOT / "native-ui/target/settings.png")
+        click(160, 405)  # ANSI 1 in the Terminal preview.
+        x("key", "ctrl+c")
+        wait("red swatch selected for editing", lambda: clipboard() == "#f77d87")
         x("key", "Tab")
         paste("invalid")
         x("key", "Return")
@@ -82,7 +85,7 @@ def exercise(api):
         increase(203, 404)  # Terminal size
         x("key", "ctrl+Tab")
         wait("preview", lambda: count((27, 40, 57), (116, 303, 824, 340)) > 15000)
-        click(220, 265)
+        x("key", "alt+1")
         wait("Orchid option", lambda: count((197, 165, 255), (120, 326, 152, 355)) > 90)
         click(180, 340)
         wait("Orchid preview", lambda: count((23, 20, 32), (116, 345, 460, 420)) > 5000)
@@ -148,7 +151,7 @@ def exercise(api):
         assert count((23, 20, 32), outer_edge) == 0
         settings(wid)
         fonts()
-        click(310, 230)  # Messages
+        x("key", "alt+3")  # Messages
         paste("DejaVu Sans")
         increase(506, 404)  # Chat size
         click(775, 453)  # Full width
@@ -207,7 +210,15 @@ def exercise(api):
         wait(
             "font accessible at minimum size", lambda: clipboard() == "DejaVu Sans Mono"
         )
-        wait("compact fonts", lambda: count((36, 69, 98), (41, 126, 115, 157)) > 800)
+
+        def compact_terminal_selected():
+            return count((36, 69, 98), (41, 126, 115, 157)) > 800
+
+        wait("compact fonts", compact_terminal_selected)
+        x("key", "Page_Down")
+        wait("scroll below font roles", lambda: not compact_terminal_selected())
+        x("key", "Page_Up")
+        wait("return to font roles", compact_terminal_selected)
         click(68, 265)  # Reset
         x("key", "ctrl+s")
         wait(

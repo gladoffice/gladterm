@@ -3,6 +3,7 @@
 use super::{
     Group, Panel, Placement, Tabs,
     layout::{Axis, Rect, STRIP},
+    tip,
 };
 use crate::{
     dock_plugin::{self, PluginView},
@@ -27,11 +28,12 @@ impl Side {
             Axis::Across
         }
     }
-    fn icon(self) -> &'static str {
-        match self {
-            Self::Left => "◧",
-            Self::Right => "◨",
-            Self::Bottom => "⬒",
+    pub(super) fn default_size(self, active: Option<&Item>) -> f32 {
+        match (self, active) {
+            (Self::Left, Some(Item::Board)) => 304.,
+            (Self::Left, Some(Item::Yazi)) | (Self::Right, _) => 360.,
+            (Self::Left, _) => 252.,
+            (Self::Bottom, _) => 260.,
         }
     }
 }
@@ -94,6 +96,8 @@ impl Dock {
             }
             if self.items.is_empty() {
                 self.visible = false;
+            } else {
+                self.scroll.scroll_to_item(self.selected);
             }
         }
     }
@@ -122,7 +126,7 @@ impl Docks {
     pub fn new(project: PathBuf) -> Self {
         Self {
             project,
-            slots: [Dock::new(252.), Dock::new(360.), Dock::new(260.)],
+            slots: EDGES.map(|side| Dock::new(side.default_size(None))),
             yazi: None,
             views: None,
             plugins: HashMap::new(),
@@ -140,7 +144,7 @@ impl Docks {
     pub fn add_yazi(&mut self, id: u64, side: Side) {
         let slot = &mut self.slots[side as usize];
         if side == Side::Left && slot.items.is_empty() {
-            slot.size = slot.size.max(360.);
+            slot.size = slot.size.max(side.default_size(Some(&Item::Yazi)));
         }
         self.yazi = Some(id);
         slot.select(Item::Yazi);
@@ -184,14 +188,24 @@ impl Menu {
                 .hover(|s| s.bg(rgb(0x293d54)))
                 .child(
                     div()
-                        .w(px(20.))
+                        .flex_none()
+                        .min_w(px(23.))
+                        .h(px(23.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded_md()
+                        .border_1()
+                        .border_color(rgb(0x395574))
+                        .bg(rgb(0x1b2c3f))
+                        .text_size(crate::theme::ui_text(cx, 12.))
                         .text_color(rgb(crate::SKY))
                         .child(key.to_uppercase()),
                 )
                 .child(div().flex_1().min_w_0().truncate().child(title))
                 .child(
                     div()
-                        .text_size(px(13.))
+                        .text_size(crate::theme::ui_text(cx, 13.))
                         .text_color(rgb(0x9eb3ce))
                         .child(tr(hint)),
                 )
@@ -337,6 +351,20 @@ impl Tabs {
         }
         self.docks.slots[to as usize].select(item);
     }
+    fn close_view(&mut self, side: Side, view: &Item, w: &mut Window, cx: &mut Context<Self>) {
+        if *view == Item::Yazi {
+            // Closing a dock never kills a terminal or discards a draft.
+            let id = self.docks.yazi.unwrap();
+            self.docks.remove_yazi();
+            self.groups.push(Group::new(id));
+        } else {
+            if let Item::Plugin(name) = view {
+                self.docks.plugins.remove(name);
+            }
+            self.docks.slots[side as usize].remove(view);
+        }
+        self.docks_changed(w, cx)
+    }
     pub(super) fn docks_changed(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         if self.docks.yazi == Some(self.pages[self.current].0)
             && !self
@@ -386,6 +414,7 @@ impl Tabs {
     ) -> gpui::Stateful<Div> {
         let dock = &self.docks.slots[side as usize];
         let item = dock.active().unwrap();
+        let theme = *crate::theme::Theme::get(cx);
         let mut tabs = div()
             .id(("dock-tabs", side as usize))
             .flex()
@@ -393,22 +422,37 @@ impl Tabs {
             .min_w_0()
             .overflow_x_scroll()
             .track_scroll(&dock.scroll)
-            .gap_1();
+            .text_size(crate::theme::ui_text(cx, 13.));
         for (i, v) in dock.items.iter().enumerate() {
+            let view = v.clone();
+            let title = gpui::SharedString::from(v.title().to_owned());
             tabs = tabs.child(
                 div()
                     .id(("view", i))
                     .px_2()
                     .flex_none()
+                    .h(px(STRIP))
+                    .flex()
+                    .items_center()
                     .max_w(px(130.))
-                    .truncate()
-                    .rounded_sm()
+                    .text_color(rgb(0xa6b8cf))
                     .cursor_pointer()
-                    .child(v.title().to_string())
+                    .tooltip(tip(title.clone()))
+                    .child(div().min_w_0().truncate().child(title))
                     .when(v == item, |s| {
-                        s.bg(rgb(0x293d54)).text_color(rgb(crate::SKY))
+                        s.bg(rgb(0x22344a))
+                            .border_b_2()
+                            .border_color(rgb(theme.accent.0))
+                            .text_color(rgb(0xe4f2ff))
                     })
-                    .hover(|s| s.bg(rgb(0x304962)))
+                    .hover(|s| s.bg(rgb(0x304962)).text_color(rgb(0xffffff)))
+                    .on_mouse_down(
+                        MouseButton::Middle,
+                        cx.listener(move |tabs, _, w, cx| {
+                            w.prevent_default();
+                            tabs.close_view(side, &view, w, cx)
+                        }),
+                    )
                     .on_click(cx.listener(move |tabs, _, w, cx| {
                         let dock = &mut tabs.docks.slots[side as usize];
                         dock.selected = i;
@@ -417,16 +461,23 @@ impl Tabs {
                     })),
             );
         }
-        let button = |s: &'static str| {
+        let button = |icon: &'static str, label: &'static str| {
             div()
-                .id(s)
+                .id(icon)
                 .flex_none()
-                .w(px(24.))
-                .text_center()
+                .size(px(24.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_size(px(15.))
                 .cursor_pointer()
-                .rounded_sm()
-                .child(s)
-                .hover(|s| s.bg(rgb(0x304962)))
+                .rounded_md()
+                .tooltip(tip(label))
+                .child(icon)
+                .hover(move |s| {
+                    s.bg(rgb(if icon == "×" { 0x803945 } else { 0x304962 }))
+                        .text_color(rgb(0xffffff))
+                })
         };
         let mut header = div()
             .h(px(STRIP))
@@ -437,29 +488,33 @@ impl Tabs {
             .bg(rgb(0x182535))
             .child(tabs);
         for to in EDGES.into_iter().filter(|&s| s != side) {
+            let (icon, label) = match to {
+                Side::Left => ("◧", tr("Move view to left dock")),
+                Side::Right => ("◨", tr("Move view to right dock")),
+                Side::Bottom => ("⬒", tr("Move view to bottom dock")),
+            };
             let view = item.clone();
-            header = header.child(button(to.icon()).on_click(cx.listener(move |t, _, w, cx| {
-                t.move_view(view.clone(), to);
-                t.docks_changed(w, cx)
-            })));
+            header = header.child(
+                button(icon, label).on_click(cx.listener(move |t, _, w, cx| {
+                    t.move_view(view.clone(), to);
+                    t.docks_changed(w, cx)
+                })),
+            );
         }
-        header = header
-            .child(button("−").on_click(cx.listener(move |t, _, w, cx| t.toggle(side, w, cx))));
+        header = header.child(
+            button("−", tr("Hide dock"))
+                .on_click(cx.listener(move |t, _, w, cx| t.toggle(side, w, cx))),
+        );
         let view = item.clone();
-        header = header.child(button("×").on_click(cx.listener(move |t, _, w, cx| {
-            if view == Item::Yazi {
-                // Closing a dock never kills a terminal or discards a draft.
-                let id = t.docks.yazi.unwrap();
-                t.docks.remove_yazi();
-                t.groups.push(Group::new(id));
-            } else {
-                if let Item::Plugin(name) = &view {
-                    t.docks.plugins.remove(name);
-                }
-                t.docks.slots[side as usize].remove(&view);
-            }
-            t.docks_changed(w, cx)
-        })));
+        let close = if view == Item::Yazi {
+            tr("Move Yazi to a tab")
+        } else {
+            tr("Close view")
+        };
+        header = header.child(
+            button("×", close)
+                .on_click(cx.listener(move |t, _, w, cx| t.close_view(side, &view, w, cx))),
+        );
         let mut root = rect
             .element()
             .id(("dock", side as usize))

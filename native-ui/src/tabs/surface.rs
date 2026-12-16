@@ -2,7 +2,9 @@ use super::{
     Action, Client, Close, Mode, Placement, Tabs,
     docks::{Item, Side},
     layout::{Axis, Divider, GAP, Rect, STRIP, Tile},
+    tip,
 };
+use crate::i18n::tr;
 use gpui::{
     App, Context, MouseButton, MouseDownEvent, MouseMoveEvent, Window, div, prelude::*, px, rgb,
 };
@@ -403,11 +405,12 @@ impl Tabs {
 
 impl Render for Tabs {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = *crate::theme::Theme::get(cx);
         let root = div()
             .size_full()
             .relative()
             .overflow_hidden()
-            .bg(rgb(crate::theme::Theme::get(cx).background.0));
+            .bg(rgb(theme.background.0));
         if let Some(panel) = &self.panel {
             return root
                 .child(self.render_panel(panel, cx))
@@ -444,34 +447,42 @@ impl Render for Tabs {
                             .absolute()
                             .top_0()
                             .left_0()
-                            .w_full()
-                            .h(px(2.))
-                            .bg(rgb(crate::theme::Theme::get(cx).accent.0)),
+                            .size_full()
+                            .border_1()
+                            .border_t_2()
+                            .border_color(rgb(theme.accent.0)),
                     )
                 },
             ));
         }
-        let theme = *crate::theme::Theme::get(cx);
         for (i, &(rect, drag)) in self.geometry.handles.iter().enumerate() {
-            let axis = match drag {
-                Drag::Dock(s) => s.axis(),
-                Drag::Split(d) => d.axis,
+            let (axis, hint) = match drag {
+                Drag::Dock(s) => (
+                    s.axis(),
+                    tr("Drag to resize. Double-click to reset the dock."),
+                ),
+                Drag::Split(d) => (
+                    d.axis,
+                    tr("Drag to resize. Double-click to balance this split."),
+                ),
             };
             root = root.child(
                 rect.element()
                     .id(("divider", i))
-                    .bg(rgb(theme.tab.0))
+                    .bg(rgb(theme.tab.mix(theme.background, 30).0))
+                    .tooltip(tip(hint))
                     .flex()
                     .items_center()
                     .justify_center()
                     .child(
                         div()
                             .rounded_full()
-                            .bg(rgb(theme.tab.ink(0x70849e)))
-                            .when(axis == Axis::Across, |s| s.w(px(2.)).h(px(26.)))
-                            .when(axis == Axis::Down, |s| s.h(px(2.)).w(px(26.))),
+                            .bg(rgb(theme.tab.ink(0x879fb9)))
+                            .when(axis == Axis::Across, |s| s.w(px(2.)).h(px(32.)))
+                            .when(axis == Axis::Down, |s| s.h(px(2.)).w(px(32.))),
                     )
                     .hover(move |s| s.bg(rgb(theme.accent.0)))
+                    .active(move |s| s.bg(rgb(theme.accent.0)))
                     .map(|s| {
                         if axis == Axis::Across {
                             s.cursor_col_resize()
@@ -483,10 +494,16 @@ impl Render for Tabs {
                         MouseButton::Left,
                         cx.listener(move |t, event: &MouseDownEvent, w, cx| {
                             w.prevent_default();
-                            if event.click_count == 2
-                                && let Drag::Split(divider) = drag
-                            {
-                                t.groups[t.group].tree.drag(divider.second, 0.5);
+                            if event.click_count == 2 {
+                                match drag {
+                                    Drag::Split(divider) => {
+                                        t.groups[t.group].tree.drag(divider.second, 0.5);
+                                    }
+                                    Drag::Dock(side) => {
+                                        let dock = &mut t.docks.slots[side as usize];
+                                        dock.size = side.default_size(dock.active());
+                                    }
+                                }
                                 t.reflow(w, cx);
                             } else {
                                 t.drag = Some(drag);

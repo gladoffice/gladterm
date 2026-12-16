@@ -1,11 +1,11 @@
 # GladTerm appearance and terminal settings
 
-Press **Ctrl+,** in the Linux desktop app or choose **Settings** from the app menu or startup session list. Click **Appearance** or **Fonts & layout** to switch pages, or press **Ctrl+Tab**. Both pages share a live preview.
+Press **Ctrl+,** in the Linux desktop app or choose **Settings** from the app menu or startup session list. Click **Appearance** or **Fonts & layout** to switch pages, or press **Ctrl+Tab**. Both pages share a live preview. In a small window, scroll the page with the wheel or **Page Up** and **Page Down**. **Reset**, **Cancel** and **Save** stay in view.
 
 ## Appearance
 
-1. Open **Colour scheme** and choose **Sky** (the default), **Orchid** or **Ember**. Choosing a preset replaces all custom colors, including the 16 ANSI colors.
-2. Open **Colour target** and select an element or **ANSI 0** through **ANSI 15**. In either menu, use **↑** and **↓** to move, **Enter** to choose or **Esc** to dismiss.
+1. Open **Colour scheme** with **Alt+1** and choose **Sky** (the default), **Orchid** or **Ember**. Choosing a preset replaces all custom colors, including the 16 ANSI colors.
+2. Open **Colour target** with **Alt+2** and select an element or **ANSI 0** through **ANSI 15**. In either menu, use **↑** and **↓** to move, **Enter** to choose or **Esc** to dismiss. To edit an ANSI color directly, click its swatch in the Terminal preview. Hover to see the index and hex value.
 3. Enter a value such as `#38bdf8` in the **#RRGGBB** field. **Tab** selects the field again. Check the sample below as you edit.
 4. Choose a [language](languages.md) or follow your system locale. **Wheel lines** sets the number of lines per wheel step in terminal history (1–20, default 3).
 
@@ -17,7 +17,7 @@ The Settings panel keeps a dark background so you can recover from a low-contras
 
 ## Fonts & layout
 
-Choose a role, type part of a family name and click a match under **Installed**, or type the full installed name. **Tab** selects the name for editing. Choose a fixed-width font for **Terminal**. Chat code blocks use this family and scale with the Chat text. Use the **−** and **+** controls to adjust each size independently.
+Click a role or press **Alt+1** through **Alt+5** in the order shown below. Type part of a family name and click a match under **Installed**, or type the full installed name. **Tab** selects the name for editing. Choose a fixed-width font for **Terminal**. Chat code blocks use this family and scale with the Chat text. Use the **−** and **+** controls to adjust each size independently.
 
 | Font role | Where it appears | Size control | Range (px) |
 |---|---|---|---|
@@ -27,7 +27,7 @@ Choose a role, type part of a family name and click a match under **Installed**,
 | Composer | Chat draft text | Input px | 12–24 |
 | Status line | Pane footer and the CLI status shown in Chat | Status px | 10–20 |
 
-Under **Chat width**, **Reading width** centers messages and the composer in a column up to 840 px wide. Choose **Full width** to use the whole pane.
+Under **Chat width**, **Reading width** centers messages and the composer in a column up to 840 px wide. Choose **Full width** to use the whole pane. The preview illustrates the change in margins.
 
 ![Separate font choices, text sizes and Chat width](images/native-fonts.png)
 

@@ -24,7 +24,7 @@ Dragging a tab moves its name and all its panes together. You can move a backgro
 
 Each split starts a new shell. New tabs and splits inherit the host's recorded launch directory and workspace when available. Running `cd` later in the shell does not change those defaults. A new tab starts in Terminal with automatic plugin selection. Hidden tabs keep their sessions and drafts. Reader plugins can restart when you return.
 
-Click a pane to focus it, or use the keyboard to avoid sending a click to a TUI. Check the highlighted top edge and session number in the footer. Drag a divider or double-click to halve that split. Try more commands in **Ctrl+Shift+X**.
+Click a pane to focus it, or use the keyboard to avoid sending a click to a TUI. The focused pane has a colored outline. Check the session number in its footer. Drag a divider to resize adjacent panes or double-click it to halve that split. Try more commands in **Ctrl+Shift+X**.
 
 - **Split left** and **Split above** create a shell before the current pane. **Previous pane** cycles backwards through the layout. Use **Ctrl+Alt+K** to bind these commands.
 - **Balance splits** halves every divider. **Rotate panes** moves terminals around the existing layout. **Move pane to new tab** takes the selected session out of a split without restarting it.
@@ -49,13 +49,18 @@ Press **Ctrl+Shift+L** for [Layout](../images/native-workspace.png), then press 
 | H / D | [Git History and Diff](../images/native-builtin-diff.png) |
 | 1 through 9 | Open a local Lua view by its number in the menu |
 
-**Ctrl+Shift+B**, **Ctrl+Shift+K** and **Ctrl+Shift+J** toggle left, right and bottom docks. On first use they open Files, Text and Diff respectively. Docks persist across tabs in a window. Drag the inner edge to resize. Use the square icons on a view to move it, **−** to hide the whole dock or **×** to close the selected view. You can also add [custom dock views](../extensions/README.md#dock-views).
+**Ctrl+Shift+B**, **Ctrl+Shift+K** and **Ctrl+Shift+J** toggle left, right and bottom docks. On first use they open Files, Text and Diff respectively. Docks persist across tabs in a window.
+
+- Drag the inner edge to resize a dock. Double-click the grip to restore its default size.
+- Use the square icons to move the selected view to another edge. Hover over a control to see its action.
+- Click **−** to hide the whole dock or **×** to close the selected view. Middle-click a view tab to close it directly.
+- You can also add [custom dock views](../extensions/README.md#dock-views).
 
 **Yazi** needs `yazi` on the service's `PATH`. It runs in its own terminal using the current main pane's launch directory. Hiding it keeps it running. Closing its view with **×** moves it to a regular tab. Quitting with Yazi's **q** leaves the final screen. Opening it again from Layout normally replaces the exited session. A draft or read-only access can preserve it.
 
 **Files and Git always read the desktop computer's project**, including when the active shell is remote. Open a local window with `gladterm open --cd "$PWD"` to choose the project root. It stays fixed as you switch sessions or change directories. Use Yazi to browse on the remote host.
 
-1. Expand folders in Files and select a file. UTF-8 previews highlight Rust, Python, JavaScript and JSON by extension. NUL bytes or invalid UTF-8 open Hex. Click a line to copy. Click **Refresh** after editing elsewhere.
+1. Expand folders in Files and select a file. Hover over an entry for its project-relative path or over the preview title for its full path. **⊟** collapses the tree and keeps the preview open. UTF-8 previews highlight Rust, Python, JavaScript and JSON by extension. NUL bytes or invalid UTF-8 open Hex. Click a line to copy. Click **Refresh** after editing elsewhere.
 2. In History, switch between **Project** and **File** for the most recent 200 commits. Click a commit for its patch. Merge commits compare against the first parent.
 3. In Diff, **Worktree** compares tracked files with HEAD, combining staged and unstaged changes. Untracked files are excluded. You need local Git and an initial commit.
 

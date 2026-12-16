@@ -1,9 +1,11 @@
 //! A name belongs to an entire split tree. A tab search only changes focus
 //! within this window, never attaching or claiming another session.
-use super::{Panel, Tabs, layout::Tile};
+use super::{Client, Group, Panel, Tabs, layout::Tile, toolbar::cursor_marker};
 use crate::{
+    MONO,
     i18n::tr,
     reader::{Draft, TextEdit},
+    theme::{Color, Theme, ui_text},
 };
 use gpui::{
     App, Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, MouseButton, ScrollHandle,
@@ -41,28 +43,43 @@ impl Titles {
     }
 }
 
-impl Tabs {
-    fn default_title(&self, index: usize, cx: &App) -> String {
-        let id = self.groups[index].selected;
-        let page = self.pages[self.index(id)].1.read(cx);
-        let name = page
+impl Client {
+    fn default_title(&self) -> String {
+        let name = self
             .chat
             .as_ref()
             .map_or("PTY", |chat| chat.harness.title.as_str());
-        format!("{name} {}", page.view.id)
+        format!("{name} {}", self.view.id)
+    }
+
+    pub(super) fn tab_title(&self, group: &Group) -> String {
+        let title = group.name.clone().unwrap_or_else(|| self.default_title());
+        match self.route.host() {
+            Some(host) => format!("{title} · {}", host.target),
+            None => title,
+        }
+    }
+
+    pub(super) fn tab_mark(&self, group: &Group) -> Div {
+        let mark = div().flex_none();
+        if let Some(chat) = &self.chat {
+            mark.child(chat.harness.mark(19.))
+        } else if matches!(group.tree, Tile::Split { .. }) {
+            mark.text_size(px(18.)).child("▥")
+        } else {
+            mark.font_family(MONO).child(">_")
+        }
+    }
+}
+
+impl Tabs {
+    pub(super) fn tab_page<'a>(&self, group: &Group, cx: &'a App) -> &'a Client {
+        self.pages[self.index(group.selected)].1.read(cx)
     }
 
     pub(super) fn tab_title(&self, index: usize, cx: &App) -> String {
         let group = &self.groups[index];
-        let title = group
-            .name
-            .clone()
-            .unwrap_or_else(|| self.default_title(index, cx));
-        let page = self.pages[self.index(group.selected)].1.read(cx);
-        match page.route.host() {
-            Some(host) => format!("{title} · {}", host.target),
-            None => title,
-        }
+        self.tab_page(group, cx).tab_title(group)
     }
 
     pub(super) fn open_titles(
@@ -77,7 +94,7 @@ impl Tabs {
                 label: tr("Tab").into(),
                 placeholder: rename.map_or_else(
                     || tr("Filter by name or session number").into(),
-                    |i| self.default_title(i, cx),
+                    |i| self.tab_page(&self.groups[i], cx).default_title(),
                 ),
                 rows: 1,
                 monospace: false,
@@ -113,10 +130,14 @@ impl Tabs {
             panel.labels = self
                 .groups
                 .iter()
-                .enumerate()
-                .map(|(i, _)| {
-                    let name = self.tab_title(i, cx);
-                    format!("{name} {}", self.default_title(i, cx)).to_lowercase()
+                .map(|group| {
+                    let page = self.tab_page(group, cx);
+                    let mut name = page.tab_title(group);
+                    if group.name.is_some() {
+                        name.push(' ');
+                        name.push_str(&page.default_title());
+                    }
+                    name.to_lowercase()
                 })
                 .collect();
             panel.filter(cx);
@@ -190,12 +211,14 @@ impl Tabs {
     }
 
     pub(super) fn render_titles(&self, panel: &Titles, card: Div, cx: &Context<Self>) -> Div {
+        let accent = Theme::get(cx).accent;
+        let surface = Color(0x151f2c);
         let header = div().flex().gap_3().items_center();
         let title = div()
             .flex_1()
             .font_weight(FontWeight::SEMIBOLD)
-            .text_size(px(20.));
-        let hint = || div().text_size(px(13.)).text_color(rgb(0x9eb3ce));
+            .text_size(ui_text(cx, 20.));
+        let hint = || div().text_size(ui_text(cx, 13.)).text_color(rgb(0xa6bad4));
         if let Some(i) = panel.rename {
             let button = |label: &'static str| {
                 div()
@@ -214,7 +237,7 @@ impl Tabs {
                 .child(
                     header
                         .child(title.child(tr("Rename tab")))
-                        .child(hint().child(self.default_title(i, cx)))
+                        .child(hint().child(self.tab_page(&self.groups[i], cx).default_title()))
                         .child(Self::panel_close(cx)),
                 )
                 .child(panel.input.clone())
@@ -237,12 +260,21 @@ impl Tabs {
                             button("Cancel")
                                 .on_click(cx.listener(|tabs, _, w, cx| tabs.show(w, cx))),
                         )
-                        .child(button("Save").when(valid, |s| {
-                            s.bg(rgb(crate::SKY))
-                                .text_color(rgb(0x082439))
-                                .hover(|s| s.bg(rgb(0x7dd3fc)))
-                                .on_click(cx.listener(|tabs, _, w, cx| tabs.save_name(w, cx)))
-                        })),
+                        .child(
+                            button("Save")
+                                .when(!valid, |s| s.opacity(0.5).cursor_default())
+                                .when(valid, |s| {
+                                    let hover = accent.mix(Color(0xffffff), 22);
+                                    s.bg(rgb(accent.0))
+                                        .text_color(rgb(accent.ink(0xffffff)))
+                                        .hover(|s| {
+                                            s.bg(rgb(hover.0)).text_color(rgb(hover.ink(0xffffff)))
+                                        })
+                                        .on_click(
+                                            cx.listener(|tabs, _, w, cx| tabs.save_name(w, cx)),
+                                        )
+                                }),
+                        ),
                 );
         }
 
@@ -254,6 +286,7 @@ impl Tabs {
             .max_h(px(328.));
         for (row, &i) in panel.matches.iter().enumerate() {
             let group = &self.groups[i];
+            let page = self.tab_page(group, cx);
             rows = rows.child(
                 div()
                     .id(("tab-result", i))
@@ -264,44 +297,50 @@ impl Tabs {
                     .gap_3()
                     .rounded_md()
                     .cursor_pointer()
-                    .when(row == panel.selected, |s| s.bg(rgb(0x293d54)))
-                    .hover(|s| s.bg(rgb(0x314861)))
+                    .when(row == panel.selected, |s| {
+                        s.relative()
+                            .bg(rgb(surface.mix(accent, 20).0))
+                            .child(cursor_marker(accent))
+                    })
+                    .hover(|s| s.bg(rgb(surface.mix(accent, 14).0)))
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                     .on_click(cx.listener(move |tabs, _, w, cx| tabs.jump_to_tab(i, w, cx)))
                     .child(
                         hint()
-                            .text_color(rgb(crate::SKY))
+                            .font_family(MONO)
                             .w(px(23.))
                             .child((i + 1).to_string()),
                     )
-                    .when_some(
-                        self.pages[self.index(group.selected)]
-                            .1
-                            .read(cx)
-                            .chat
-                            .as_ref(),
-                        |s, chat| s.child(chat.harness.mark(18.)),
-                    )
+                    .child(page.tab_mark(group).w(px(20.)).text_color(rgb(accent.0)))
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .child(self.tab_title(i, cx)),
+                            .child(page.tab_title(group)),
                     )
                     .when(matches!(group.tree, Tile::Split { .. }), |s| {
                         s.child(hint().child(tr("Split")))
                     })
                     .when(group.name.is_some(), |s| {
-                        s.child(hint().child(self.default_title(i, cx)))
+                        s.child(hint().child(page.default_title()))
                     })
                     .when(i == self.group, |s| {
-                        s.child(hint().text_color(rgb(crate::SKY)).child(tr("Current")))
+                        s.child(
+                            hint()
+                                .rounded_md()
+                                .px_2()
+                                .py(px(2.))
+                                .bg(rgb(accent.0))
+                                .text_color(rgb(accent.ink(0xffffff)))
+                                .child(tr("Current")),
+                        )
                     }),
             );
         }
         card.child(
             header
+                .child(crate::icons::search())
                 .child(title.child(tr("Search tabs")))
                 .child(hint().child(format!("{} / {}", panel.matches.len(), self.groups.len())))
                 .child(Self::panel_close(cx)),

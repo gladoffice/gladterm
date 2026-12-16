@@ -123,6 +123,10 @@ class Panes(unittest.TestCase):
             copied("GladTerm")
             click(80, 130)
             title(wid, "Session 1")
+            wait(
+                "left shell has the focus outline",
+                lambda: count((56, 189, 248), (465, 135, 468, 700)) > 500,
+            )
             drag(470, 211, 555, 211)
             wait(
                 "split divider",
@@ -200,6 +204,11 @@ class Panes(unittest.TestCase):
             wait("wider Yazi", lambda: self.size(2)[0] > before[0])
             x("key", "l")
             wait("enter src", lambda: "main.rs" in self.output(2))
+            x("mousemove", 398, 459, "click", "--repeat", 2, "--delay", 55, 1)
+            wait(
+                "reset width with Yazi still in src",
+                lambda: self.size(2) == before and "main.rs" in self.output(2),
+            )
             click(580, 170)
             title(wid, "Session 1")
             send("ls -R")
@@ -220,7 +229,7 @@ class Panes(unittest.TestCase):
                 lambda: self.size(1)[0] < 70 and "main.rs" in self.output(2),
             )
             capture("yazi-dock")
-            click(330, 68)
+            click(295, 68)
             wait("bottom", lambda: self.size(2)[0] == 100 and self.size(1)[1] < 30)
             x("key", "ctrl+shift+j")
             wait("bottom hidden", lambda: self.size(1) == (100, 40))

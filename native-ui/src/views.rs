@@ -1,7 +1,10 @@
 //! Read-only project views. Selection belongs to the window, not a PTY.
 mod data;
 
-use crate::i18n::{msg, tr};
+use crate::{
+    i18n::{msg, tr},
+    tabs::tip,
+};
 use data::{Document, Entry, Row, View};
 use gpui::{
     AnyElement, ClipboardItem, Context, Div, EventEmitter, FontWeight, HighlightStyle,
@@ -229,8 +232,15 @@ impl Views {
         self.load_visible(cx);
     }
 
+    fn collapse_folders(&mut self, cx: &mut Context<Self>) {
+        self.dirs.retain(|dir, _| dir == &self.root);
+        self.rebuild_tree();
+        self.tree_scroll = Default::default();
+        cx.notify();
+    }
+
     fn toolbar(&self, kind: Kind, cx: &Context<Self>) -> Div {
-        let mut bar = strip().h(px(36.)).border_b_1();
+        let mut bar = strip(cx).h(px(36.)).border_b_1();
         if matches!(kind, Kind::History | Kind::Diff) {
             for (label, file) in [("Project", false), ("File", true)] {
                 if !file || self.file.is_some() {
@@ -264,16 +274,36 @@ impl Views {
             };
             bar = bar.child(
                 div()
+                    .id("preview-title")
                     .flex_1()
                     .min_w_0()
                     .truncate()
+                    .when_some(path, |d, p| d.tooltip(tip(display_path(p))))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(
                         path.map(|p| filename(p))
                             .unwrap_or_else(|| tr("No file").into()),
                     ),
             );
-            if kind != Kind::Files && self.file.is_some() {
+            if kind == Kind::Files && self.dirs.len() > 1 {
+                bar = bar.child(
+                    div()
+                        .id("collapse-folders")
+                        .size(px(23.))
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded_md()
+                        .text_size(px(17.))
+                        .text_color(rgb(0xb7cfe9))
+                        .cursor_pointer()
+                        .hover(|s| s.bg(rgb(0x304660)))
+                        .tooltip(tip(tr("Collapse all folders")))
+                        .child("⊟")
+                        .on_click(cx.listener(|views, _, _, cx| views.collapse_folders(cx))),
+                );
+            } else if kind != Kind::Files && self.file.is_some() {
                 let (label, target) = if kind == Kind::Text {
                     ("Hex", Kind::Hex)
                 } else {
@@ -298,7 +328,7 @@ impl Views {
             Some(Load::Message(_)) => ("!", 0xffacb3),
             Some(Load::Ready(_)) => ("▾", 0x86b9ed),
             None if entry.is_dir => ("▸", 0x86b9ed),
-            None => ("·", 0x8094ac),
+            None => ("", 0x93a8c1),
         };
         let mut label = filename(&entry.path);
         if let Some(Load::Ready(entries)) = self.dirs.get(&entry.path)
@@ -306,9 +336,11 @@ impl Views {
         {
             label.push_str(tr("  (empty)"));
         }
+        let relative = entry.path.strip_prefix(&self.root).unwrap_or(&entry.path);
         let item = entry.clone();
         div()
             .id(("entry", index))
+            .tooltip(tip(display_path(relative)))
             .h(px(27.))
             .w_full()
             .flex()
@@ -317,14 +349,49 @@ impl Views {
             .pr_2()
             .cursor_pointer()
             .hover(|s| s.bg(rgb(0x1d2b3c)))
-            .when(selected, |s| s.bg(rgb(0x21384a)).text_color(rgb(0x7dd3fc)))
+            .when(selected, |s| {
+                s.bg(rgb(0x21384a)).text_color(rgb(0x7dd3fc)).child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .top_0()
+                        .w(px(2.))
+                        .h_full()
+                        .bg(rgb(crate::theme::Theme::get(cx).accent.0)),
+                )
+            })
             .child(
                 div()
-                    .w(px(16.))
+                    .w(px(12.))
                     .flex_none()
                     .text_color(rgb(accent))
                     .child(icon),
             )
+            .child(div().flex_none().mr(px(6.)).rounded(px(1.5)).map(|symbol| {
+                if entry.is_dir {
+                    symbol
+                        .relative()
+                        .w(px(12.))
+                        .h(px(8.))
+                        .bg(rgb(accent))
+                        .child(
+                            div()
+                                .absolute()
+                                .left_0()
+                                .top(px(-2.))
+                                .w(px(6.))
+                                .h(px(3.))
+                                .rounded(px(1.))
+                                .bg(rgb(accent)),
+                        )
+                } else {
+                    symbol
+                        .w(px(10.))
+                        .h(px(12.))
+                        .border_1()
+                        .border_color(rgb(accent))
+                }
+            }))
             .child(div().min_w_0().truncate().child(label))
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             .on_click(cx.listener(move |views, _, _, cx| views.choose(item.clone(), cx)))
@@ -368,7 +435,7 @@ impl Views {
             )));
         }
         if self.file.is_some() {
-            let mut actions = strip().h(px(34.)).border_t_1();
+            let mut actions = strip(cx).h(px(34.)).border_t_1();
             for (label, kind) in [
                 ("Text", Kind::Text),
                 ("Hex", Kind::Hex),
@@ -402,6 +469,7 @@ impl Views {
             let metadata = StyledText::new(row.metadata.clone())
                 .with_highlights([(0..8, highlight(crate::SKY)), (10..20, highlight(0x93b5da))]);
             return item
+                .tooltip(tip(row.text.clone()))
                 .h(px(52.))
                 .w_full()
                 .flex_col()
@@ -516,7 +584,7 @@ impl Views {
         if doc.truncated {
             status.insert_str(0, tr("Partial preview  ·  "));
         }
-        let mut footer = strip()
+        let mut footer = strip(cx)
             .h(px(30.))
             .border_t_1()
             .text_size(px(11.))
@@ -566,13 +634,14 @@ impl Views {
 }
 
 fn filename(path: &Path) -> String {
-    path.file_name()
-        .unwrap_or(path.as_os_str())
-        .to_string_lossy()
-        .replace(char::is_control, "�")
+    display_path(Path::new(path.file_name().unwrap_or(path.as_os_str())))
 }
 
-fn strip() -> Div {
+fn display_path(path: &Path) -> String {
+    path.to_string_lossy().replace(char::is_control, "�")
+}
+
+fn strip(cx: &gpui::App) -> Div {
     div()
         .flex_none()
         .flex()
@@ -580,7 +649,7 @@ fn strip() -> Div {
         .px_2()
         .gap_1()
         .overflow_hidden()
-        .text_size(px(12.))
+        .text_size(crate::theme::ui_text(cx, 12.))
         .bg(rgb(0x151f2c))
         .border_color(rgb(0x26374a))
 }
@@ -590,17 +659,18 @@ fn button(label: &'static str, active: bool) -> Stateful<Div> {
         .id(label)
         .px(px(7.))
         .h(px(23.))
-        .flex_none()
+        .min_w_0()
         .flex()
         .items_center()
         .cursor_pointer()
+        .tooltip(tip(tr(label)))
         .rounded_md()
         .bg(rgb(0x223147))
         .text_color(rgb(0xc6d6e8))
         .hover(|s| s.bg(rgb(0x304660)))
         .when(active, |s| s.bg(rgb(0x14476a)).text_color(rgb(0x7dd3fc)))
         .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-        .child(tr(label))
+        .child(div().min_w_0().truncate().child(tr(label)))
 }
 
 fn note(message: &str) -> Div {

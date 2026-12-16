@@ -100,8 +100,12 @@ class Worker:
             callback,
         )
 
+    @property
+    def busy(self) -> bool:
+        return self._callback is not None
+
     def request(self, payload: dict, callback: Callable[[dict], None]):
-        if self._closed or self._callback is not None:
+        if self._closed or self.busy:
             raise RuntimeError("plugin closed or busy")
         self._callback = callback
         timeout = COLD_MS if self._proc is None else WARM_MS
@@ -135,7 +139,7 @@ class Worker:
             if not data:
                 return self._fail("plugin process exited")
             self._in += data
-            if len(self._in) > LIMIT or self._callback is None:
+            if len(self._in) > LIMIT or not self.busy:
                 return self._fail("unexpected plugin output")
             if b"\n" not in data:
                 return True

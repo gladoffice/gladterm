@@ -14,7 +14,6 @@ def project(events):
     status = "Waiting for a turn"
     items = []
     current = ""
-    streaming = False
     for data in events:
         event = data["event"]
         if event == "turn/started" or (
@@ -22,21 +21,17 @@ def project(events):
         ):
             items.clear()
             current = ""
-            streaming = False
             status = "Working"
         elif event == "item/started" and data["item"] == "agentMessage":
             current = ""
-            streaming = True
             status = "Writing"
         elif event == "item/agentMessage/delta":
             current += data["text"]
-            streaming = True
             status = "Writing"
         elif event == "item/completed" and data["item"] == "agentMessage":
             # The complete item supersedes its deltas. A late attachment may
             # have seen only a suffix, or none of those deltas at all.
             items.append(data["text"])
-            streaming = False
             current = ""
         elif event.endswith("/requestApproval"):
             status = "Check permissions in Terminal"
@@ -58,7 +53,7 @@ def project(events):
         block("accent" if status == "Completed" else "code", status),
         block("label", "ASSISTANT"),
     ]
-    if streaming and current:
+    if current:
         items.append(current)
     for item in items:
         blocks.extend(block("body", line) for line in item.splitlines())

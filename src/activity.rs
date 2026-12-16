@@ -25,7 +25,7 @@ impl Activity {
 
     pub fn read(&mut self) -> (State, Option<(u64, State)>) {
         if self.state != State::Unavailable && self.advance().is_err() {
-            self.update(State::Unavailable);
+            self.finish(State::Unavailable);
         }
         let state = if self.pending.is_empty() {
             self.state
@@ -63,35 +63,30 @@ impl Activity {
         Ok(())
     }
 
-    fn update(&mut self, state: State) {
-        use State::*;
-        if matches!(state, Completed | Interrupted | Failed | Unavailable) {
-            self.pending.clear();
+    fn finish(&mut self, state: State) {
+        self.pending.clear();
+        self.state = state;
+        if state != State::Unknown {
             self.notice = Some((self.offset, state));
         }
-        self.state = state;
     }
 
     fn apply(&mut self, e: &Value) {
         use State::*;
         let kind = e["event"].as_str().unwrap_or_default();
-        let data = e["data"].as_str().unwrap_or_default();
         let phase = e["phase"].as_str().unwrap_or_default();
         match kind {
-            "observer/error" | "observer/changed" => self.update(Unavailable),
-            "ready" => self.update(Ready),
+            "observer/error" | "observer/changed" => self.finish(Unavailable),
+            "ready" => self.state = Ready,
             "submitted" | "turn/started" => {
                 self.pending.clear();
-                self.update(Working);
+                self.state = Working;
             }
-            "observer/ready" | "thread/status/changed" if e["status"] == "active" => {
-                self.update(Working)
-            }
-            "observer/ready" | "thread/status/changed"
-                if e["status"] == "idle" && self.state == Unknown =>
-            {
-                self.update(Ready)
-            }
+            "observer/ready" | "thread/status/changed" => match e["status"].as_str() {
+                Some("active") => self.state = Working,
+                Some("idle") if self.state == Unknown => self.state = Ready,
+                _ => {}
+            },
             "permission"
             | "item/permissions/requestApproval"
             | "item/fileChange/requestApproval"
@@ -125,27 +120,21 @@ impl Activity {
             {
                 self.pending.remove(&e["name"].to_string());
             }
-            "interrupt" => self.update(Interrupted),
-            "hook" if e["name"] == "StopFailure" => self.update(Failed),
-            "hook" if e["name"] == "Stop" => self.update(Completed),
-            "turn/completed" => {
-                self.pending.clear();
-                self.update(match e["status"].as_str() {
-                    Some("completed") => Completed,
-                    Some("interrupted") => Interrupted,
-                    Some("failed") => Failed,
-                    _ => Unknown,
-                })
-            }
-            "finished" => {
-                self.pending.clear();
-                self.update(match data {
-                    "end_turn" => Completed,
-                    "cancelled" | "max_tokens" | "max_turn_requests" | "refusal" => Interrupted,
-                    _ => Unknown,
-                })
-            }
-            "failed" | "error" => self.update(Failed),
+            "interrupt" => self.finish(Interrupted),
+            "hook" if e["name"] == "StopFailure" => self.finish(Failed),
+            "hook" if e["name"] == "Stop" => self.finish(Completed),
+            "turn/completed" => self.finish(match e["status"].as_str() {
+                Some("completed") => Completed,
+                Some("interrupted") => Interrupted,
+                Some("failed") => Failed,
+                _ => Unknown,
+            }),
+            "finished" => self.finish(match e["data"].as_str() {
+                Some("end_turn") => Completed,
+                Some("cancelled" | "max_tokens" | "max_turn_requests" | "refusal") => Interrupted,
+                _ => Unknown,
+            }),
+            "failed" | "error" => self.finish(Failed),
             _ => {}
         }
     }
@@ -168,24 +157,22 @@ pub fn summary(id: u64, session: &Session) -> Report {
         .as_ref()
         .map(|e| e.reader.as_str())
         .unwrap_or_default();
-    let registered = match reader {
+    let managed = match reader {
         "claude" | "codex" => Some(reader),
-        _ => reader
-            .strip_prefix("acp:")
-            .or_else(|| reader.strip_suffix(".chat.lua")),
+        _ => reader.strip_prefix("acp:"),
     };
-    let agent = registered
+    let agent = managed
+        .or_else(|| reader.strip_suffix(".chat.lua"))
         .or_else(|| {
             program
                 .as_deref()
                 .filter(|name| matches!(*name, "claude" | "codex" | "opencode"))
         })
         .map(str::to_owned);
-    let managed = matches!(reader, "claude" | "codex") || reader.starts_with("acp:");
     let tracker = session
         .events
         .as_ref()
-        .filter(|_| managed && !exited)
+        .filter(|_| managed.is_some() && !exited)
         .map(|e| e.activity.clone());
     let state = if exited {
         State::Exited
@@ -260,6 +247,26 @@ mod tests {
         )
         .unwrap();
         assert_eq!(tracker.read().0, Failed);
+    }
+
+    #[test]
+    fn unknown_turn_outcomes_clear_approvals_without_announcing_completion() {
+        for (request, finish) in [
+            (
+                r#"{"event":"item/permissions/requestApproval","requestId":1}"#,
+                r#"{"event":"turn/completed","status":"other"}"#,
+            ),
+            (
+                r#"{"event":"permission","data":1}"#,
+                r#"{"event":"finished","data":"other"}"#,
+            ),
+        ] {
+            let (mut tracker, mut file) = log();
+            writeln!(file, "{request}").unwrap();
+            assert_eq!(tracker.read().0, Approval);
+            writeln!(file, "{finish}").unwrap();
+            assert_eq!(tracker.read(), (Unknown, None));
+        }
     }
 
     #[test]

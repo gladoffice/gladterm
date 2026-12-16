@@ -358,7 +358,8 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
     let cmd = if detach { None } else { Some(client(bin, ui)?) };
     let mut instance = None;
     let id = if open {
-        let mut request = json!({"op":"spawn", "argv":args, "cols":100, "rows":40});
+        let mut request = json!({"op":"spawn", "cols":100, "rows":40});
+        let mut argv = Vec::new();
         if let Some(name) = workspace {
             request["workspace"] = json!(name);
         }
@@ -402,16 +403,16 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
             if local {
                 request["cwd"] = serde_json::to_value(&cwd)?;
             }
-            let mut argv = vec![serde_json::to_value(launcher)?, serde_json::to_value(cwd)?];
+            argv.extend([serde_json::to_value(launcher)?, serde_json::to_value(cwd)?]);
             argv.extend(extra);
-            argv.extend(args.iter().cloned().map(Value::String));
             request["events"] = Value::String(reader);
-            request["argv"] = Value::Array(argv);
         } else if let Some(dir) = &project {
             request["cwd"] = serde_json::to_value(dir)?;
         } else if local {
             request["cwd"] = serde_json::to_value(env::current_dir()?)?;
         }
+        argv.extend(args.iter().cloned().map(Value::String));
+        request["argv"] = Value::Array(argv);
         // Keep stop from removing the listener between discovery and spawn.
         // Never repeat a spawn when a reply goes missing.
         let response = {

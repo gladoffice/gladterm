@@ -36,11 +36,10 @@ class Window(Gtk.Window):
         super().__init__(title=f"GladTerm · Session {session}")
         self.set_default_size(964, 890)
         self.plugin = plugin
-        self.frame = self.worker = self.pending = None
+        self.frame = self.worker = None
         self.sending = False
         self.last_handoff = None
         self.handoff = False
-        self.busy = False
         self.rendered = 0
         self.preedit = ""
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, name="base")
@@ -234,8 +233,7 @@ class Window(Gtk.Window):
         if self.worker:
             self.worker.close()
             self.document.render([])
-        self.worker = self.pending = None
-        self.busy = False
+        self.worker = None
         self.rendered = 0
 
     def external_im(self):
@@ -294,28 +292,23 @@ class Window(Gtk.Window):
             self.project()
 
     def project(self):
-        if set(self.frame["modes"]) & {
+        frame = self.frame
+        if frame["seq"] == self.rendered:
+            return
+        if set(frame["modes"]) & {
             "alt",
             "mouse_click",
             "mouse_drag",
             "mouse_motion",
         }:
             self.failed("Interactive screen. Use Terminal.")
-            return
-        self.pending = self.frame
-        if not self.busy:
-            self.dispatch()
-
-    def dispatch(self):
-        frame, self.pending = self.pending, None
-        self.busy = True
-        self.worker.request(
-            {"kind": "screen", "lines": logical_lines(frame)},
-            lambda result: self.display(frame, result),
-        )
+        elif not self.worker.busy:
+            self.worker.request(
+                {"kind": "screen", "lines": logical_lines(frame)},
+                lambda result: self.display(frame, result),
+            )
 
     def display(self, frame, result):
-        self.busy = False
         try:
             if type(result["readonly"]) is not bool:
                 raise ValueError("Expected readonly flag")
@@ -340,8 +333,7 @@ class Window(Gtk.Window):
             if locked
             else "F6   Terminal     ·     F5   Reload     ·     Draft stays local until pasted"
         )
-        if self.pending:
-            self.dispatch()
+        self.project()
 
     def composing(self, _, text):
         self.preedit = text
@@ -364,7 +356,7 @@ class Window(Gtk.Window):
     def ready(self):
         if self.preedit:
             self.status("Finish composing or press Escape first.")
-        elif self.busy or self.frame["seq"] != self.rendered:
+        elif self.frame["seq"] != self.rendered or self.worker.busy:
             self.status("Wait for a stable screen and review it.")
         elif not text_of(self.editor):
             self.status("Type a draft first.")
@@ -374,7 +366,6 @@ class Window(Gtk.Window):
 
     def transform(self):
         if self.ready():
-            self.busy = True
             draft = text_of(self.editor)
             self.worker.request(
                 {"kind": "draft", "text": draft},
@@ -382,7 +373,6 @@ class Window(Gtk.Window):
             )
 
     def transformed(self, draft, result):
-        self.busy = False
         text = result.get("text")
         if not isinstance(text, str) or "\0" in text:
             self.failed("Invalid draft. Check the plugin.")
@@ -390,8 +380,7 @@ class Window(Gtk.Window):
         if text_of(self.editor) == draft and not self.preedit:
             self.editor.get_buffer().set_text(text)
             self.status("Transformed locally. Review before pasting.")
-        if self.pending:
-            self.dispatch()
+        self.project()
 
     def paste_draft(self):
         if not self.ready():

@@ -74,7 +74,7 @@ A 120-second MVP test ran in 10-second cycles with 72 foreground keystrokes and 
 
 To distinguish memory in use from pages retained by the allocator, we used a temporary build to collect glibc's `malloc_stats()` and time `malloc_trim(0)` with the session list empty. Across three cycles of opening and closing 100 Bash shells each, Ghostty had 143,344–150,448 bytes of heap in use. After a manual trim, PSS was about 4 MiB for Ghostty and 2.5 MiB for Alacritty. Each trim took about 3–7 ms. Heap statistics cover only some process mappings, so these results cannot rule out leaks.
 
-**Current policy.** On Linux with glibc only, when `./gladterm close ID` removes the last session, the daemon waits 3 seconds for child processes to exit and idle frame caches to expire. It then asks the allocator to release unused pages. Starting a new session during that delay cancels the request. Detaching a window, closing only a tab or leaving the final frame open after a process exits does not trigger a trim. There is no periodic scan. The allocator decides how much memory to release. This policy cannot reduce scrollback memory while sessions remain open.
+**Current policy.** On Linux with glibc, closing the last session schedules a heap trim after 3 seconds. Starting another session cancels that request. Open sessions can now also return spare storage after [a quiet interval](daemon.md#quiet-scrollback). Each sweep that compacts grids asks glibc to release pages once on a worker thread. This keeps the scan off the PTY reactor, though allocator locks can still delay it. The measurements below cover closing the last session.
 
 ```sh
 taskset -c 0,2,4,6 /usr/bin/python3 bench/engines.py --reclaim

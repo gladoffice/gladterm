@@ -4,6 +4,22 @@
 
 This machine handled 50 idle Bash sessions easily. The first place to optimize is the snapshot API, which fetches the entire screen and encodes each text run separately. With the same 3,744 grid cells of text, a Chinese snapshot transferred 12.5 times as many bytes as an ASCII snapshot. When several terminals redraw at once, track how long input waits in the queue, how long each request takes, and how many updates get coalesced.
 
+## Quiet scrollback
+
+Run `python3 bench/quiet_history.py target/release/gladtermd` on Linux. For a comparison, run the script again with the previous daemon binary. Each run starts a private daemon and 20 Bash PTYs at 100×40. The driver uses different numbered lines in each session, including colored Chinese text and combining marks. It waits for cursor position replies before sampling, then checks the transcript and both ends of each viewport. The full case adds a 1,001st history line and checks eviction.
+
+| Daemon PSS in KiB | Previous | Compact quiet grids |
+|---|---:|---:|
+| Screen only | 5,855 | 5,754 |
+| One history line | 53,679 | 53,578 |
+| Same line after 125 seconds | 53,687 | 5,784 |
+| One more line in each PTY | 53,687 | 53,032 |
+| 1,000 history lines after 125 seconds | 53,831 | 53,751 |
+
+These are single runs of Linux release builds under heavy CPU contention. Bash, the driver and the GUI are excluded. The daemon had zero SwapPss at all samples. With one history line, RSS after the wait fell from 56,068 to 8,748 KiB. An intermediate build that dropped rows without asking glibc to return pages still held 55,952 KiB after 23 seconds with a 10-second sampling interval.
+
+**Cost on resume.** The next line after compaction allocated another batch. Across all 20 PTYs it used about 200 ms of daemon CPU, up from 20 ms. These process CPU ticks include worker threads and have 10 ms resolution here. They cannot predict keystroke latency. To avoid doing that work during short pauses the daemon samples once a minute. Grids that keep changing, alternate screens and partially filled histories deeper than a viewport keep their cache. Once history is full, scrolling rotates existing rows. A clear and refill to the same line count between samples can leave spare rows until the size changes again.
+
 ## Workspace queries
 
 Run `python3 bench/daemon.py overview`. The test used a Linux release build with the default engine, plain Bash shells idle at their prompts, and no agent logs. At each session count, the driver ran `list`, `overview`, `overview`, then `list`. Each batch used 10 warmup requests followed by 100 timed requests, each on a fresh connection. Round-trip time includes the local connection and decoding in the Python client. Daemon CPU time comes from changes in `schedstat` across the service's threads and excludes Bash and the client. This test used no CPU pinning. The ranges show the two runs for each operation.

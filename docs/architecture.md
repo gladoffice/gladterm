@@ -152,6 +152,8 @@ Scripts still have access to the environment, files accessible to the same UID, 
 
 ## 5. The cost of running many sessions
 
+**Idle memory.** [Alacritty storage](https://docs.rs/crate/alacritty_terminal/0.26.0/source/src/grid/storage.rs) grows by at least 1,000 rows. The daemon compares session revisions one minute apart. When the main grid has changed size since the last compaction and stayed quiet for an interval, it can release unused rows with [Grid::truncate](https://docs.rs/alacritty_terminal/0.26.0/alacritty_terminal/grid/struct.Grid.html#method.truncate). It yields between grids and keeps all history, cursor and parser state. See [measurements and resume cost](../bench/daemon.md#quiet-scrollback) for the limits of this policy.
+
 **Test environment.** The shared development machine ran Ubuntu 26.04.1 on an i7-12700H with roughly 64 GB of RAM. Builds ran concurrently and CPU frequency varied considerably, sometimes dropping to about 400 MHz. PSS apportions shared pages across processes. Kernel buffers, swapped pages and graphics memory require separate accounting. The conditions rule out precise speed rankings across groups. Each row describes an independent experiment. Adding the results would misrepresent a fully loaded machine.
 
 | Workload | Observation | Implication |

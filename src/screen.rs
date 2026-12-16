@@ -114,6 +114,9 @@ impl Engine {
 // One engine per PTY. Dispatch per read or viewport, never per cell.
 pub trait Screen {
     fn advance(&mut self, data: &[u8]);
+    fn compact_if_idle(&mut self, _seq: u64) -> bool {
+        false
+    }
     fn sync_deadline(&self) -> Option<std::time::Instant>;
     fn flush(&mut self);
     fn resize(&mut self, size: Size) -> io::Result<()>;
@@ -128,21 +131,27 @@ pub trait Screen {
     fn frame(&mut self, seq: u64, exit: Option<String>) -> io::Result<Frame>;
 }
 
+const HISTORY_LIMIT: usize = 1000;
+
 struct Alacritty {
     vt: Term<Replies>,
     parser: Processor,
+    sampled_seq: u64,
+    compacted_lines: usize,
 }
 
 impl Alacritty {
     fn new(size: Size, replies: Replies) -> Self {
         let config = Config {
-            scrolling_history: 1000,
+            scrolling_history: HISTORY_LIMIT,
             osc52: Osc52::Disabled,
             ..Default::default()
         };
         Self {
             vt: Term::new(config, &size, replies),
             parser: Processor::new(),
+            sampled_seq: 0,
+            compacted_lines: size.1.into(),
         }
     }
 
@@ -196,6 +205,26 @@ fn glyph(row: &Row<Glyph>, x: usize, cols: usize) -> Option<(char, &[char], usiz
 }
 
 impl Screen for Alacritty {
+    fn compact_if_idle(&mut self, seq: u64) -> bool {
+        // Two matching samples mean a whole interval without changes.
+        let grid = self.vt.grid();
+        if std::mem::replace(&mut self.sampled_seq, seq) != seq
+            || self.vt.mode().contains(M::ALT_SCREEN)
+            || grid.total_lines() == self.compacted_lines
+        {
+            return false;
+        }
+
+        // The next growth allocates another 1,000 rows. Limit that extra
+        // peak to one screen. Full history rotates without growing.
+        if grid.history_size() > grid.screen_lines() && grid.history_size() < HISTORY_LIMIT {
+            return false;
+        }
+        self.compacted_lines = grid.total_lines();
+        self.vt.grid_mut().truncate();
+        true
+    }
+
     fn reports_focus(&self) -> bool {
         self.vt.mode().contains(M::FOCUS_IN_OUT)
     }
@@ -474,6 +503,56 @@ mod tests {
         #[cfg(feature = "ghostty")]
         Engine::Ghostty,
     ];
+
+    #[test]
+    fn idle_compaction_preserves_scrollback_reflow_and_pending_input() {
+        let open = || Engine::Alacritty.open(Size(8, 3)).unwrap().0;
+        let (mut original, mut compact) = (open(), open());
+        for screen in [&mut original, &mut compact] {
+            screen.advance("中e\u{301}1234567\r\nnext\r\nlast\r\n\x1b[3".as_bytes());
+            screen.scroll(2);
+        }
+        assert_eq!(compact.offset(), 2);
+        assert!(!compact.compact_if_idle(1));
+        assert!(!compact.compact_if_idle(2));
+        assert!(compact.compact_if_idle(2));
+        assert!(!compact.compact_if_idle(2));
+        let mut compare = |step: fn(&mut dyn Screen)| {
+            step(&mut *original);
+            step(&mut *compact);
+            assert_eq!(
+                compact.frame(1, None).unwrap(),
+                original.frame(1, None).unwrap()
+            );
+            assert_eq!(
+                compact.transcript().unwrap(),
+                original.transcript().unwrap()
+            );
+        };
+        compare(|_| {});
+        compare(|s| s.advance(b"1mred\r\n"));
+        compare(|s| s.resize(Size(6, 4)).unwrap());
+        compare(|s| s.scroll(i32::MIN));
+    }
+
+    #[test]
+    fn idle_compaction_skips_alternate_and_nearly_full_grids() {
+        let (mut screen, _) = Engine::Alacritty.open(Size(10, 2)).unwrap();
+        screen.advance(b"top\r\nnext\r\nlast\x1b[?1049h");
+        assert!(!screen.compact_if_idle(1));
+        assert!(!screen.compact_if_idle(1));
+        screen.advance(b"\x1b[?1049l");
+        assert!(!screen.compact_if_idle(2));
+        assert!(screen.compact_if_idle(2));
+        screen.advance(&vec![b'\n'; HISTORY_LIMIT - 2]);
+        assert!(!screen.compact_if_idle(3));
+        assert!(!screen.compact_if_idle(3));
+        screen.advance(b"\n");
+        assert!(!screen.compact_if_idle(4));
+        assert!(screen.compact_if_idle(4));
+        screen.scroll(1200);
+        assert_eq!(screen.offset(), HISTORY_LIMIT);
+    }
 
     #[test]
     fn only_theme_clients_get_colour_sources_and_only_for_recolourable_slots() {

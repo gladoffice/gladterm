@@ -105,6 +105,25 @@ struct Server {
     idle_trim: Cell<Option<tokio::task::JoinHandle<()>>>,
 }
 impl Server {
+    async fn compact_grids(self: Rc<Self>) {
+        loop {
+            tokio::time::sleep(Duration::from_secs(60)).await;
+            let sessions: Vec<_> = self.sessions.borrow().values().map(Rc::downgrade).collect();
+            let mut freed = false;
+            for session in sessions {
+                if session.upgrade().is_some_and(|s| s.compact_if_idle()) {
+                    freed = true;
+                    // Let the reactor service PTYs between large grids.
+                    tokio::task::yield_now().await;
+                }
+            }
+            if freed {
+                #[cfg(all(target_os = "linux", target_env = "gnu"))]
+                tokio::task::spawn_blocking(trim_heap).await.unwrap();
+            }
+        }
+    }
+
     fn cancel_idle_trim(&self) {
         #[cfg(all(target_os = "linux", target_env = "gnu"))]
         if let Some(trim) = self.idle_trim.take() {
@@ -322,13 +341,12 @@ impl Server {
                 self.session(id)?.close();
                 self.sessions.borrow_mut().remove(&id);
                 // Give child reaping and idle delta bases time to release their
-                // buffers. Never scan the heap while another session is active.
+                // buffers before asking glibc to release the empty daemon's heap.
                 #[cfg(all(target_os = "linux", target_env = "gnu"))]
                 if self.sessions.borrow().is_empty() {
                     self.idle_trim.set(Some(tokio::task::spawn_local(async {
                         tokio::time::sleep(Duration::from_secs(3)).await;
-                        // SAFETY: glibc owns the heap and accepts any padding.
-                        unsafe { libc::malloc_trim(0) };
+                        trim_heap();
                     })));
                 }
             }
@@ -404,6 +422,12 @@ fn main() -> io::Result<()> {
     serve(engine, PathBuf::from(path))
 }
 
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn trim_heap() {
+    // SAFETY: glibc owns the heap and accepts any padding.
+    unsafe { libc::malloc_trim(0) };
+}
+
 #[tokio::main(flavor = "current_thread")]
 async fn serve(engine: Engine, path: PathBuf) -> io::Result<()> {
     let dir = std::fs::metadata(path.parent().unwrap())?;
@@ -426,6 +450,7 @@ async fn serve(engine: Engine, path: PathBuf) -> io::Result<()> {
     tasks
         .run_until(async {
             let mut clients = JoinSet::new();
+            clients.spawn_local(server.clone().compact_grids());
             loop {
                 tokio::select! {
                     _ = server.stop.notified() => break,

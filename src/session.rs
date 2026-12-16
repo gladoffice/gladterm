@@ -215,6 +215,11 @@ impl Session {
         self.published_seq.set(self.seq.get());
         self.changed.notify_waiters();
     }
+
+    pub fn compact_if_idle(&self) -> bool {
+        self.screen.borrow_mut().compact_if_idle(self.seq.get())
+    }
+
     pub fn close(&self) {
         self.closed.set(true);
         self.wake.notify_one();

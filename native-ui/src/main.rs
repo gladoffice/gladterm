@@ -118,6 +118,7 @@ enum Mode {
 
 struct Client {
     tabs: gpui::WeakEntity<Tabs>,
+    _window_observers: [gpui::Subscription; 3],
     active: bool,
     area: Option<tabs::layout::Rect>,
     focus: FocusHandle,

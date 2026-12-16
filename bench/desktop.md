@@ -146,6 +146,17 @@ The second command makes each Bash shell draw 39×96 runs of alternating red and
 
 With 50 tabs, GUI PSS fell from 181,521 to 165,873 KiB and daemon PSS from 76,676 to 43,777 KiB. Combined Bash PSS was 40,320 and 40,303 KiB. The GUI stores short text inline in each style run and shares rows sized to their actual length. The daemon retains RGB bytes, formats colors only when sending them, and releases the previous delta baseline after idle time. Together these changes saved about 47.4 MiB. This test cannot attribute savings to individual changes. Plain prompts showed much smaller savings.
 
+**Sharing adjacent rows in the GPUI client**
+
+A separate Alacritty run compared two GUI builds against the same daemon binary. Each tab contained 39 identical lines of alternating red and green runs. The client now shares the same immutable row when all runs match, including RGB and palette metadata. Wraps remain per line. A tab also drops its window listeners when it closes.
+
+| GUI PSS in KiB | Before, 1 → 50 tabs | After, 1 → 50 tabs |
+|---|---:|---:|
+| All 20 logical CPUs, previous build first | 180,123 → 193,090 | 179,689 → 191,756 |
+| CPUs 0, 2, 4, 6, revised build first | 181,309 → 193,314 | 182,671 → 188,321 |
+
+Reproduce with `native-ui/tests/run.sh bench/tabs.py --styles --tabs 50 --daemon PATH --ui PATH`. For the second pair prefix the command with `taskset -c 0,2,4,6`. Both runs used Xvfb and software Vulkan on a busy machine. All four windows returned to tab 1 and evaluated the same shell expression. Repeated rows favor sharing. Allocator retention, software rendering and concurrent jobs affect the totals. These samples do not establish savings on ordinary prompts or speedups on changing content.
+
 **Typing**
 
 The first three measurements report p95 latency in milliseconds for 100 keystrokes, from XTest injection to the expected pixels. Calibration follows the method above using the 170×80 area around the prompt. The last two columns show process CPU use during typing, where 100% is one logical core.

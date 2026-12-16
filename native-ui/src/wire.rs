@@ -93,18 +93,25 @@ impl Frame {
     }
 }
 
-impl Frame<Option<Vec<Run>>> {
+type WireFrame = Frame<Option<Vec<Run>>>;
+
+impl WireFrame {
     fn apply(self, base: &[Row]) -> io::Result<Frame> {
-        let lines = self
-            .lines
-            .into_iter()
-            .enumerate()
-            .map(|(i, row)| {
-                row.map(Arc::from)
-                    .or_else(|| base.get(i).cloned())
-                    .ok_or_else(|| io::Error::other("missing initial row"))
-            })
-            .collect::<io::Result<Vec<_>>>()?;
+        let mut lines: Vec<Row> = Vec::with_capacity(self.lines.len());
+        for (i, row) in self.lines.into_iter().enumerate() {
+            let line = match row {
+                None => base
+                    .get(i)
+                    .cloned()
+                    .ok_or_else(|| io::Error::other("missing initial row"))?,
+                // Runs are row-relative. Wraps still belong to each physical row.
+                Some(runs) => match lines.last() {
+                    Some(last) if last.as_ref() == runs.as_slice() => last.clone(),
+                    _ => runs.into(),
+                },
+            };
+            lines.push(line);
+        }
         Ok(Frame {
             lines,
             seq: self.seq,
@@ -502,7 +509,7 @@ impl Session {
         let bytes = frames
             .call(&json!({"op":"poll","instance":instance,"id":id,"after":0,"delta":true,"palette":true,"wait":0}))
             .await?;
-        let frame = serde_json::from_slice(&bytes).map_err(|e| {
+        let frame = serde_json::from_slice::<WireFrame>(&bytes).map_err(|e| {
             serde_json::from_slice::<Value>(&bytes)
                 .ok()
                 .and_then(|v| v["error"].as_str().map(io::Error::other))
@@ -516,7 +523,7 @@ impl Session {
                 Some((file, local_reader(response["reader"].as_str()?)?))
             }),
             instance: instance.to_owned(),
-            frame,
+            frame: frame.apply(&[])?,
             control,
             frames,
         })
@@ -786,7 +793,7 @@ async fn poll(
         let bytes = conn
             .call(&json!({"op":"poll","id":id,"after":seq,"delta":true,"palette":true,"wait":1000}))
             .await?;
-        let frame = match serde_json::from_slice::<Frame<Option<Vec<Run>>>>(&bytes) {
+        let frame = match serde_json::from_slice::<WireFrame>(&bytes) {
             Ok(delta) => delta.apply(&base)?,
             Err(e) => {
                 let status = serde_json::from_slice::<Value>(&bytes)?;
@@ -879,10 +886,50 @@ mod tests {
     }
 
     #[test]
+    fn initial_screen_shares_adjacent_rows_only_when_text_rgb_and_palette_match() {
+        let packet = r##"{
+            "seq":1,"cols":2,"rows":5,"offset":0,"history":0,"cursor":null,"modes":[],
+            "lines":[
+                [[0,"中","#ffffff","#10151e",0,2,[null,17]]],
+                [[0,"中","#ffffff","#10151e",0,2,[null,17]]],
+                [[0,"文","#ffffff","#10151e",0,2,[null,17]]],
+                [[0,"文","#dd0000","#10151e",0,2,[null,17]]],
+                [[0,"文","#dd0000","#10151e",0,2,[1,17]]]
+            ],"wraps":[0],"exit":null
+        }"##;
+        let frame = serde_json::from_slice::<WireFrame>(packet.as_bytes())
+            .unwrap()
+            .apply(&[])
+            .unwrap();
+        assert!(Arc::ptr_eq(&frame.lines[0], &frame.lines[1]));
+        assert_eq!(frame.logical_lines(), ["中中", "文", "文", "文"]);
+        assert_eq!(frame.lines[2][0].2, 0xffffff);
+        assert_eq!(frame.lines[3][0].2, 0xdd0000);
+        assert_eq!(frame.lines[3][0].6, [None, Some(17)]);
+        assert_eq!(frame.lines[4][0].6, [Some(1), Some(17)]);
+    }
+
+    #[test]
+    fn delta_can_repeat_a_base_row_and_erase_the_following_rows() {
+        let packet = r##"{
+            "seq":2,"cols":10,"rows":4,"offset":0,"history":0,"cursor":null,"modes":[],
+            "lines":[null,[[0,"ok","#ffffff","#10151e",0,2]],[],[]],"wraps":[],"exit":null
+        }"##;
+        let row: Row = vec![Run(0, "ok".into(), 0xffffff, 0x10151e, 0, 2, [None; 2])].into();
+        let frame = serde_json::from_slice::<WireFrame>(packet.as_bytes())
+            .unwrap()
+            .apply(&[row.clone(), Arc::default(), row.clone(), row.clone()])
+            .unwrap();
+        assert!(Arc::ptr_eq(&row, &frame.lines[1]));
+        assert!(Arc::ptr_eq(&frame.lines[2], &frame.lines[3]));
+        assert_eq!(frame.logical_lines(), ["ok", "ok", "", ""]);
+    }
+
+    #[test]
     fn unchanged_rows_are_shared_but_blanks_replace_text() {
         let packet = r##"{"seq":2,"cols":10,"rows":3,"offset":0,"history":1,"cursor":[1,2],"modes":[],"lines":[null,[[0,"é","#dddddd","#10151e",0,1]],[]],"wraps":[0],"exit":null}"##;
         let row: Row = vec![Run(0, "中文".into(), 0xffffff, 0x10151e, 0, 4, [None; 2])].into();
-        let frame = serde_json::from_slice::<Frame<Option<Vec<Run>>>>(packet.as_bytes())
+        let frame = serde_json::from_slice::<WireFrame>(packet.as_bytes())
             .unwrap()
             .apply(&[row.clone(), row.clone(), row.clone()])
             .unwrap();

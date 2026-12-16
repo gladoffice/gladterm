@@ -1,7 +1,7 @@
-//! Window-level command resolution. All UI actions converge on Tabs::action.
-//! Parameterized operations (such as selecting a particular PTY) stay internal.
+//! Window commands shared by shortcuts, menus, the palette and local control.
 use super::{
-    Action, Axis, Client, Close, Group, Harness, Mode, Side, Tabs, docks::Item, layout::Tile,
+    Action, Axis, Client, Close, Group, Harness, Mode, Placement, Side, Tabs, docks::Item,
+    layout::Tile,
 };
 use crate::views::Kind;
 use gladterm_control::Action as Cmd;
@@ -95,19 +95,19 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> Result<(), &'static str> {
         use Cmd::*;
-        let page = self.pages[self.current].1.clone();
+        let (id, page) = self.pages[self.current].clone();
         if let Some(reason) = self.unavailable(cmd, page.read(cx)) {
             return Err(reason);
         }
         let i = self.group;
         let n = self.groups.len();
-        let a = match cmd {
-            NewTab => Action::Open,
-            Search => Action::SearchTabs,
-            Rename => Action::RenameTab(i),
-            Next => self.group_action((i + 1) % n),
-            Previous => self.group_action((i + n - 1) % n),
-            Last => Action::Select(self.last_tab.unwrap()),
+        match cmd {
+            NewTab => self.open(None, w, cx),
+            Search => self.open_titles(None, w, cx),
+            Rename => self.open_titles(Some(i), w, cx),
+            Next => self.select_pane(self.groups[(i + 1) % n].selected, w, cx),
+            Previous => self.select_pane(self.groups[(i + n - 1) % n].selected, w, cx),
+            Last => self.select_pane(self.last_tab.unwrap(), w, cx),
             MoveLeft | MoveRight => {
                 let to = if cmd == MoveLeft {
                     i.saturating_sub(1)
@@ -115,12 +115,11 @@ impl Tabs {
                     (i + 1).min(n - 1)
                 };
                 self.move_tab(i, to, cx);
-                return Ok(());
             }
-            Detach => Action::Detach,
-            CloseTab => Action::Close(Close::Tab(i)),
-            CloseOthers => Action::Close(Close::Others(i)),
-            CloseRight => Action::Close(Close::Right(i)),
+            Detach => self.request_close(Close::Pane(id), w, cx),
+            CloseTab => self.request_close(Close::Tab(i), w, cx),
+            CloseOthers => self.request_close(Close::Others(i), w, cx),
+            CloseRight => self.request_close(Close::Right(i), w, cx),
             SplitRight | SplitLeft | SplitDown | SplitUp => {
                 let axis = if matches!(cmd, SplitRight | SplitLeft) {
                     Axis::Across
@@ -128,18 +127,14 @@ impl Tabs {
                     Axis::Down
                 };
                 self.start_split(axis, matches!(cmd, SplitLeft | SplitUp), w, cx);
-                return Ok(());
             }
-            Cycle | PreviousPane => {
-                self.cycle(cmd == PreviousPane, w, cx);
-                return Ok(());
-            }
-            Zoom => Action::ZoomPane,
+            Cycle | PreviousPane => self.cycle(cmd == PreviousPane, w, cx),
+            Zoom => self.toggle_zoom(w, cx),
             Left | Right | Up | Down => {
-                Action::Select(self.neighbour(cmd).ok_or("No pane in that direction.")?)
+                let target = self.neighbour(cmd).ok_or("No pane in that direction.")?;
+                self.select_pane(target, w, cx);
             }
             Promote => {
-                let id = self.pages[self.current].0;
                 let old = self.groups.remove(i);
                 let mut keep = self
                     .pages
@@ -151,7 +146,6 @@ impl Tabs {
                 self.groups.insert(i + 1, Group::new(id));
                 self.zoomed = None;
                 self.select(self.current, w, cx);
-                return Ok(());
             }
             Balance | Rotate | Wider | Narrower | Taller | Shorter => {
                 let g = &mut self.groups[i];
@@ -186,22 +180,20 @@ impl Tabs {
                 }
                 self.zoomed = None;
                 self.reflow(w, cx);
-                return Ok(());
             }
-            Board => Action::Board,
-            Sessions => Action::Sessions,
-            Hosts => Action::Hosts,
-            Claude => Action::Chat(Harness::Claude),
-            Codex => Action::Chat(Harness::Codex),
-            Reconnect => Action::Reconnect,
-            Layout => Action::Layout,
-            DockLeft => Action::Toggle(Side::Left),
-            DockRight => Action::Toggle(Side::Right),
-            DockBottom => Action::Toggle(Side::Bottom),
-            Yazi => {
-                self.open_yazi(w, cx);
-                return Ok(());
+            Board => self.toggle_board(w, cx),
+            Sessions => self.browse(w, cx),
+            Hosts => self.open_hosts(w, cx),
+            Claude | Codex => {
+                let harness = Harness::from_action(cmd).unwrap();
+                self.connect(None, Placement::Chat(harness.program().into()), w, cx);
             }
+            Reconnect => self.reconnect(w, cx),
+            Layout => self.layout_menu(w, cx),
+            DockLeft => self.toggle(Side::Left, w, cx),
+            DockRight => self.toggle(Side::Right, w, cx),
+            DockBottom => self.toggle(Side::Bottom, w, cx),
+            Yazi => self.open_yazi(w, cx),
             Files | Text | Hex | History | Diff => {
                 let kind = match cmd {
                     Files => Kind::Files,
@@ -212,33 +204,19 @@ impl Tabs {
                 };
                 self.docks.display(Item::Builtin(kind));
                 self.docks_changed(w, cx);
-                return Ok(());
             }
-            Find | QuickSelect => {
-                self.find(cmd == QuickSelect, w, cx);
-                return Ok(());
-            }
-            Settings => Action::Preferences,
-            Plugins => Action::Plugins,
-            Minimize | Maximize | Fullscreen => {
-                match cmd {
-                    Minimize => w.minimize_window(),
-                    Maximize => w.zoom_window(),
-                    _ => w.toggle_fullscreen(),
-                }
-                return Ok(());
-            }
-            Palette | Keys | Help => {
-                self.open_palette(cmd, w, cx);
-                return Ok(());
-            }
+            Find | QuickSelect => self.find(cmd == QuickSelect, w, cx),
+            Settings => self.preferences(w, cx),
+            Plugins => self.pick_plugins(w, cx),
+            Minimize => w.minimize_window(),
+            Maximize => w.zoom_window(),
+            Fullscreen => w.toggle_fullscreen(),
+            Palette | Keys | Help => self.open_palette(cmd, w, cx),
             Copy | Paste | Primary | LineUp | LineDown | PageUp | PageDown | Start | End
             | FontUp | FontDown | FontReset => {
                 page.update(cx, |p, cx| p.terminal_command(cmd, w, cx));
-                return Ok(());
             }
-        };
-        self.action(&page, &a, w, cx);
+        }
         Ok(())
     }
 }

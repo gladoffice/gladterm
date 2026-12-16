@@ -28,26 +28,18 @@ pub(super) use remote::Route;
 #[derive(Clone, Copy)]
 pub enum Action {
     Run(gladterm_control::Action),
-    Board,
     Visit(u64),
     NewIn(u64),
-    Layout,
     ZoomPane,
-    Toggle(Side),
     Open,
-    Chat(Harness),
     Access,
     Plugins,
     SearchTabs,
-    Preferences,
     RenameTab(usize),
     MoveTab(usize, usize),
     Reconnect,
-    Sessions,
-    Hosts,
     Select(u64),
     Close(Close),
-    Detach,
 }
 
 #[derive(Clone, Copy)]
@@ -273,22 +265,13 @@ impl Tabs {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.panel.is_some()
-            || self.pages[self.current].1 != *source
-            || matches!(action, Action::Select(id) if *id == self.pages[self.current].0)
-        {
+        if self.panel.is_some() || self.pages[self.current].1 != *source {
             return;
         }
         // A replacement service may now own the same socket path.
         if matches!(
             action,
-            Action::Open
-                | Action::NewIn(_)
-                | Action::Visit(_)
-                | Action::Chat(_)
-                | Action::Sessions
-                | Action::Access
-                | Action::Plugins
+            Action::Open | Action::NewIn(_) | Action::Visit(_) | Action::Access | Action::Plugins
         ) && matches!(source.read(cx).mode, Mode::Disconnected)
         {
             return source.update(cx, |page, cx| {
@@ -300,32 +283,30 @@ impl Tabs {
         }
         match *action {
             Action::Run(cmd) => self.command(cmd, window, cx),
-            Action::Board => self.toggle_board(window, cx),
             Action::Visit(id) => self.visit(id, window, cx),
             Action::NewIn(id) => self.connect(None, Placement::Sibling(id), window, cx),
-            Action::Layout => self.layout_menu(window, cx),
-            Action::Toggle(side) => self.toggle(side, window, cx),
-            Action::ZoomPane => {
-                self.zoomed = self.zoomed.is_none().then_some(self.pages[self.current].0);
-                self.reflow(window, cx);
-            }
-            Action::Preferences => self.preferences(window, cx),
+            Action::ZoomPane => self.toggle_zoom(window, cx),
             Action::SearchTabs => self.open_titles(None, window, cx),
             Action::RenameTab(i) => self.open_titles(Some(i), window, cx),
             Action::MoveTab(from, to) => self.move_tab(from, to, cx),
             Action::Reconnect => self.reconnect(window, cx),
             Action::Access => self.change_access(window, cx),
-            Action::Chat(h) => self.connect(None, Placement::Chat(h.program().into()), window, cx),
             Action::Open => self.open(None, window, cx),
-            Action::Sessions => self.browse(window, cx),
-            Action::Hosts => self.open_hosts(window, cx),
             Action::Plugins => self.pick_plugins(window, cx),
-            Action::Select(id) => self.select(self.index(id), window, cx),
-            Action::Detach => {
-                self.request_close(Close::Pane(self.pages[self.current].0), window, cx)
-            }
+            Action::Select(id) => self.select_pane(id, window, cx),
             Action::Close(target) => self.request_close(target, window, cx),
         }
+    }
+
+    fn select_pane(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
+        if id != self.pages[self.current].0 {
+            self.select(self.index(id), window, cx);
+        }
+    }
+
+    fn toggle_zoom(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.zoomed = self.zoomed.is_none().then_some(self.pages[self.current].0);
+        self.reflow(window, cx);
     }
 
     fn open(&mut self, resume: Option<(u64, Access)>, window: &mut Window, cx: &mut Context<Self>) {
@@ -588,6 +569,11 @@ impl Client {
         let focus = cx.focus_handle();
         let mut client = Client {
             tabs,
+            _window_observers: [
+                cx.observe_window_activation(window, Self::activation),
+                cx.observe_window_visibility(window, |this, _, w, cx| this.update_pacing(w, cx)),
+                cx.observe_window_display(window, Self::update_pacing),
+            ],
             route,
             active: false,
             area: None,
@@ -614,24 +600,15 @@ impl Client {
         };
         client.notice = client.terminal_help().into();
 
-        cx.observe_window_activation(window, Client::activation)
-            .detach();
-        cx.observe_window_visibility(window, |this, visibility, window, cx| {
-            this.view.set_pacing(
-                this.area.is_some() && visibility.is_visible(),
-                window.refresh_interval(cx),
-            )
-        })
-        .detach();
-        cx.observe_window_display(window, |this, window, cx| {
-            this.view.set_pacing(
-                this.area.is_some() && window.is_visible(),
-                window.refresh_interval(cx),
-            )
-        })
-        .detach();
         Self::listen(updates, window, cx);
         client
+    }
+
+    fn update_pacing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.view.set_pacing(
+            self.area.is_some() && window.is_visible(),
+            window.refresh_interval(cx),
+        )
     }
 
     fn listen(

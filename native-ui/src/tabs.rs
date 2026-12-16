@@ -91,6 +91,7 @@ pub struct Tabs {
     // Temporary view of one leaf. Never mutate the saved split tree to zoom.
     zoomed: Option<u64>,
     drag: Option<Drag>,
+    title_drag: crate::platform::window::TitleDrag,
     scroll: ScrollHandle,
     app_menu: Option<toolbar::AppMenu>,
     panel: Option<Panel>,
@@ -127,6 +128,7 @@ impl Tabs {
             geometry: Geometry::default(),
             zoomed: None,
             drag: None,
+            title_drag: Default::default(),
             scroll: ScrollHandle::new(),
             app_menu: None,
             panel: None,
@@ -142,6 +144,7 @@ impl Tabs {
         .detach();
         cx.observe_window_activation(window, |tabs, w, cx| {
             if !w.is_window_active() {
+                tabs.title_drag = Default::default();
                 tabs.dismiss_menu(w, cx);
             }
         })

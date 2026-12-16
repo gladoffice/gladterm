@@ -14,15 +14,15 @@ from workspace import send, title
 from tests.test_daemon import visible
 
 
-def settings(wid):
+def settings(wid, accent=(56, 189, 248)):
     x("key", "ctrl+comma")
     title(wid, "Settings")
-    wait("appearance", lambda: count((56, 189, 248), (765, 672, 830, 708)) > 800)
+    wait("appearance", lambda: count(accent, (765, 672, 830, 708)) > 800)
 
 
-def fonts():
+def fonts(selected=(28, 62, 84)):
     x("key", "ctrl+Tab")
-    wait("terminal font", lambda: count((36, 69, 98), (116, 215, 190, 245)) > 800)
+    wait("terminal font", lambda: count(selected, (116, 215, 190, 245)) > 800)
 
 
 def increase(xpos, ypos):
@@ -45,9 +45,9 @@ def exercise(api):
     with window(1) as wid:
         title(wid, "Session 1")
         wait("toolbar", lambda: count((56, 189, 248), (610, 8, 710, 44)) > 1200)
-        # Indexed red and an explicit RGB of exactly the same colour.
+        # Indexed red and an explicit RGB of exactly the same color.
         send(r"printf '\e[41m     \e[48;2;247;125;135m     \e[0m\n'")
-        wait("colour blocks", lambda: visible_color((247, 125, 135)))
+        wait("color blocks", lambda: visible_color((247, 125, 135)))
         original = frame()
         settings(wid)
         screen().save(ROOT / "native-ui/target/settings.png")
@@ -65,7 +65,7 @@ def exercise(api):
                 sum(r > 190 and r > g > b for r, g, b in hint.get_flattened_data()) > 20
             )
 
-        wait("reject invalid colour", correction_hint)
+        wait("reject invalid color", correction_hint)
         assert not config.exists()
         x("key", "Escape")
         title(wid, "Session 1")
@@ -79,7 +79,8 @@ def exercise(api):
         assert not config.exists()
         x("key", "Tab")
         paste("DejaVu Sans Mo")
-        click(245, 320)  # Choose the installed monospace family.
+        wait("suggested font", lambda: count((28, 62, 84), (122, 308, 816, 333)) > 1600)
+        x("key", "Return")
         x("key", "ctrl+c")
         wait("font completed", lambda: clipboard() == "DejaVu Sans Mono")
         increase(203, 404)  # Terminal size
@@ -90,21 +91,19 @@ def exercise(api):
         click(180, 340)
         wait("Orchid preview", lambda: count((23, 20, 32), (116, 345, 460, 420)) > 5000)
         click(500, 265)
-        wait(
-            "colour targets", lambda: count((25, 42, 62), (403, 287, 611, 523)) > 30000
-        )
+        wait("color targets", lambda: count((48, 42, 67), (384, 287, 592, 523)) > 30000)
         x("key", "End")
         wait(
-            "ANSI 15 visible", lambda: count((255, 255, 255), (410, 485, 440, 523)) > 90
+            "ANSI 15 visible", lambda: count((255, 255, 255), (386, 485, 423, 523)) > 90
         )
         x("key", "Home", *(["Down"] * 11))
         wait(
-            "ANSI 1 visible", lambda: count((247, 125, 135), (410, 485, 440, 523)) > 90
+            "ANSI 1 visible", lambda: count((247, 125, 135), (386, 485, 423, 523)) > 90
         )
         screen().save(ROOT / "native-ui/target/settings-targets.png")
         x("key", "Return")
         paste("#11ca87")
-        wait("custom swatch", lambda: count((17, 202, 135), (405, 245, 440, 282)) > 90)
+        wait("custom swatch", lambda: count((17, 202, 135), (385, 245, 429, 282)) > 90)
         increase(810, 562)  # Wheel lines
         assert frame()["lines"] == original["lines"]
         assert frame()["cols"] == original["cols"]
@@ -149,16 +148,16 @@ def exercise(api):
         height = input_height()
         outer_edge = (40, 725, 65, 760)
         assert count((23, 20, 32), outer_edge) == 0
-        settings(wid)
-        fonts()
+        settings(wid, (197, 165, 255))
+        fonts((69, 57, 94))
         x("key", "alt+3")  # Messages
         paste("DejaVu Sans")
         increase(506, 404)  # Chat size
         click(775, 453)  # Full width
-        x("mousemove", 565, 470)  # Move off the button to see its selected colour.
+        x("mousemove", 565, 470)  # Move off the button to see its selected color.
         wait(
             "full width selected",
-            lambda: count((36, 69, 98), (736, 438, 824, 468)) > 900,
+            lambda: count((69, 57, 94), (736, 438, 824, 468)) > 900,
         )
         screen().save(ROOT / "native-ui/target/settings-fonts.png")
         x("key", "ctrl+s")
@@ -169,8 +168,8 @@ def exercise(api):
         assert saved["chat_family"] == "DejaVu Sans" and saved["chat_size"] == 17
         assert saved["full_width"] and saved["composer_size"] == 16
 
-        settings(wid)
-        fonts()
+        settings(wid, (197, 165, 255))
+        fonts((69, 57, 94))
         for _ in range(4):
             increase(658, 404)  # Input size
         x("key", "ctrl+s")
@@ -195,7 +194,7 @@ def exercise(api):
             lambda: count((62, 50, 83), (30, 120, 65, 350)) > 900,
         )
         screen().save(ROOT / "native-ui/target/settings-chat.png")
-        settings(wid)
+        settings(wid, (197, 165, 255))
         assert count((23, 20, 32), (116, 345, 460, 420)) > 5000
         click(146, 690)
         wait("reset preview", lambda: count((16, 21, 30), (116, 345, 460, 420)) > 5000)
@@ -212,7 +211,7 @@ def exercise(api):
         )
 
         def compact_terminal_selected():
-            return count((36, 69, 98), (41, 126, 115, 157)) > 800
+            return count((69, 57, 94), (41, 126, 115, 157)) > 800
 
         wait("compact fonts", compact_terminal_selected)
         x("key", "Page_Down")

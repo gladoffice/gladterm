@@ -100,7 +100,7 @@ Control a session in GPUI on A, then run this command on B. You can also click *
 ```
 
 1. The [read-only window on B](images/native-watch.png) shows **Watching**. You can select and copy text. The grid follows the controller's scroll position and dimensions. If the screen doesn't fit, reduce the local font size or enlarge the window. Press **F6** to read. Draft editing and pasting are disabled. The window sends no keystrokes, mouse reports, focus events, or resize events to the PTY.
-2. On A, press **Ctrl+Shift+O** and click [Release PTY 1](images/native-release.png). A keeps watching. Only this tab gives up control. Input already submitted may still take effect.
+2. On A, press **Ctrl+Shift+O** and click [Release Session 1](images/native-release.png). A keeps watching. Only this tab gives up control. Input already submitted may still take effect.
 3. On B, review the screen and click **Take control**. If someone still has control, press **Esc** to keep watching. GladTerm doesn't queue requests or force a takeover. When the new controller enters the grid, it may resize the PTY and trigger a TUI redraw. To hand control back to A, repeat the steps with the roles reversed.
 
 `--watch` applies only to this tab. Opening a new shell creates a separate writable session. `--observe` restricts only Reader. You can still type after switching back to the raw terminal. Neither flag is suitable for giving an untrusted user restricted account access.

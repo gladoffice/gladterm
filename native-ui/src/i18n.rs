@@ -34,7 +34,7 @@ impl Language {
             Self::En => "English",
             Self::Fr => "Français",
             Self::ZhCn => "简体中文",
-            Self::ZhTw => &TW["Traditional Chinese (Taiwan)"],
+            Self::ZhTw => &TW["Traditional Chinese"],
         }
     }
 

@@ -7,8 +7,8 @@ Build a fast general-purpose terminal people can use every day. Prioritize Linux
 - Keep it simple. Solve real workflows. Give shared rules one definition and introduce an abstraction when its callers need it. Delete unused state, indirection and redundant checks.
 - Use Rust types and ownership to express internal invariants. Validate external input, permissions, concurrent handoffs and resource lifetimes at their boundaries. Give users actionable errors.
 - Make the interface attractive, consistent and welcoming. Keep common actions discoverable and occasional ones searchable. Check visual hierarchy, spacing, colors, keyboard and mouse operation, Chinese composition and compact layouts in a real window.
-- Write documentation in English, including Markdown files and these instructions. Keep the corresponding Simplified Chinese translation in `README.zh.md`. In Chinese and Japanese, leave no spaces between CJK characters (including full-width punctuation) and Latin letters or numbers. Keep literal program output and test inputs exact.
-- Localize desktop text at the presentation boundary. Generate Taiwan Traditional Chinese exclusively from Simplified Chinese with upstream OpenCC and the Taiwan phrase dictionary. Run `python3 scripts/localize.py` after editing the source catalogs. Never translate terminal output, protocol identifiers or user data as interface text.
+- Use American English for documentation (including Markdown files and these instructions), code comments, commit messages and the English interface. Keep the corresponding Simplified Chinese translation in `README.zh.md`. In Chinese and Japanese, leave no spaces between CJK characters (including full-width punctuation) and Latin letters or numbers. Keep literal program output and test inputs exact.
+- Localize desktop text at the presentation boundary. Generate Traditional Chinese exclusively from Simplified Chinese with upstream OpenCC and the Taiwan phrase dictionary. Run `python3 scripts/localize.py` after editing the source catalogs. Never translate terminal output, protocol identifiers or user data as interface text.
 
 ## Boundaries
 

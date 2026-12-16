@@ -4,20 +4,22 @@ Press **Ctrl+,** in the Linux desktop app or choose **Settings** from the app me
 
 ## Appearance
 
-1. Open **Colour scheme** with **Alt+1** and choose **Sky** (the default), **Orchid** or **Ember**. Choosing a preset replaces all custom colors, including the 16 ANSI colors.
-2. Open **Colour target** with **Alt+2** and select an element or **ANSI 0** through **ANSI 15**. In either menu, use **↑** and **↓** to move, **Enter** to choose or **Esc** to dismiss. To edit an ANSI color directly, click its swatch in the Terminal preview. Hover to see the index and hex value.
-3. Enter a value such as `#38bdf8` in the **#RRGGBB** field. **Tab** selects the field again. Check the sample below as you edit.
+1. Open **Color scheme** with **Alt+1** and choose **Sky** (the default), **Orchid** or **Ember**. Choosing a preset replaces all custom colors, including the 16 ANSI colors.
+2. Open **Color target** with **Alt+2** and select an element or **ANSI 0** through **ANSI 15**. In either menu, use **↑** and **↓** to move, **Enter** to choose or **Esc** to dismiss. To edit an ANSI color directly, click its swatch in the Terminal preview. Hover to see the index and hex value.
+3. Click the swatch beside **Hex** or press **Alt+3**. Drag along the hue strip, then pick a shade in the square. Use the arrow keys to change saturation and brightness, **Alt+←/→** to change hue and **Shift** for smaller steps. **Done** or **Enter** keeps the preview. **Restore** or **Esc** returns to the color you started with. To specify an exact color, press **Tab** on the Appearance page and type a hex value such as `#38bdf8`.
 4. Choose a [language](languages.md) or follow your system locale. **Wheel lines** sets the number of lines per wheel step in terminal history (1–20, default 3).
 
 ![Appearance settings with a terminal and Chat preview](images/native-settings.png)
 
 **Terminal** sets the grid background and **Text** sets its default foreground. The active tab follows the Terminal or Chat background. **Tab** colors inactive tabs. **Prompt** sets the background of your messages in Chat. **Composer** colors the area around the text box and **Input** colors the box itself.
 
-The Settings panel keeps a dark background so you can recover from a low-contrast theme. Dark backgrounds work best because plugins, syntax highlighting, warnings and some secondary text use their own colors.
+Settings previews the scheme as you edit. After you save, **Status** also colors panels such as Sessions, **Toolbar** colors menus, **Tab** colors controls and **Accent** marks actions and selections. Plugins, syntax highlighting and warning colors can still use their own palettes. Press **Esc** to discard a hard-to-read preview or **Reset** to start over.
 
 ## Fonts & layout
 
-Click a role or press **Alt+1** through **Alt+5** in the order shown below. Type part of a family name and click a match under **Installed**, or type the full installed name. **Tab** selects the name for editing. Choose a fixed-width font for **Terminal**. Chat code blocks use this family and scale with the Chat text. Use the **−** and **+** controls to adjust each size independently.
+Click a role or press **Alt+1** through **Alt+5** in the order shown below. Open the font list with the arrow beside the name or press **↓**. Type part of a name to filter the list. Click a family or use **↑**, **↓** and **Enter**. **Esc** dismisses the list. **Tab** selects the name for editing.
+
+GladTerm uses fonts installed on the computer running the desktop. It ships no fonts. The list previews each family in its own typeface. **Terminal** favors fixed-width fonts and requires matching advances for `i` and `W`. Other roles favor names containing “Sans”. Chat code blocks use this family and scale with the Chat text. Use the **−** and **+** controls to adjust each size independently.
 
 | Font role | Where it appears | Size control | Range (px) |
 |---|---|---|---|
@@ -86,3 +88,5 @@ The client applies your colors when drawing the grid. It preserves explicit RGB 
 Older services and the experimental Ghostty backend may lack information about where a color came from. Grid text and backgrounds may then keep the host colors. For full control over ANSI and default colors, run a current version of the default Alacritty backend on the host. You can change colors without ending active sessions.
 
 From the repository root, run `native-ui/tests/run.sh native-ui/tests/preferences.py` to test the settings with a real Bash shell and a sample Chat adapter on an isolated X11 display with a temporary home directory.
+
+Use the same test runner with [colors.py](../native-ui/tests/colors.py) for the picker and [font_selection.py](../native-ui/tests/font_selection.py) for the installed font list.

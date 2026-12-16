@@ -1,0 +1,85 @@
+"""Browse and search installed fonts in a private GPUI Settings window."""
+
+import json
+import os
+from pathlib import Path
+
+from crash import serve, shell, window
+from editor import clipboard
+from flow import ROOT, click, count, screen, wait, x
+from tab_titles import paste
+from workspace import title
+
+
+def highlighted():
+    return count((28, 62, 84), (122, 308, 816, 333)) > 1600
+
+
+def exercise(wid):
+    x("key", "ctrl+comma")
+    title(wid, "Settings")
+    x("key", "ctrl+Tab", "ctrl+c")
+    wait("selected terminal family", lambda: clipboard() == "DejaVu Sans Mono")
+
+    # The same partial query offers a grid font first for Terminal and a
+    # proportional face first for Interface. Copy reads the actual field.
+    paste("dejavu")
+    wait("terminal results", highlighted)
+    x("key", "Return", "ctrl+c")
+    wait("keyboard choice", lambda: clipboard() == "DejaVu Sans Mono")
+    x("key", "alt+2")
+    paste("DEJAVU")
+    wait("interface results", highlighted)
+    screen().save(ROOT / "native-ui/target/font-results.png")
+    click(650, 320)  # Click past the name to exercise the full row.
+    x("key", "ctrl+c")
+    wait("mouse choice", lambda: clipboard() == "DejaVu Sans")
+
+    click(790, 274)
+    wait("browse all families", highlighted)
+    area = (128, 307, 673, 489)
+    first = screen().crop(area)
+    x("key", "End")
+    wait("last installed family visible", lambda: screen().crop(area) != first)
+    x("key", "Home")
+    wait("first families visible again", lambda: screen().crop(area) == first)
+    x("mousemove", 460, 372, "click", "--repeat", 4, "5")
+    wait("scroll through samples", lambda: screen().crop(area) != first)
+    click(295, 182)  # Outside the dropdown.
+    wait("dismissed", lambda: not highlighted())
+    x("key", "Down")
+    wait("keyboard opens the picker", highlighted)
+    x("key", "Escape")
+    wait("Escape dismisses only the list", lambda: not highlighted())
+    title(wid, "Settings")
+
+    x("windowsize", wid, 540, 360)
+    x("key", "alt+3")
+    paste("DejaVu Ser")
+    wait(
+        "compact search results",
+        lambda: count((28, 62, 84), (42, 213, 492, 257)) > 1600,
+    )
+    screen().crop((0, 0, 540, 360)).save(ROOT / "native-ui/target/font-compact.png")
+    x("key", "Return", "ctrl+c")
+    wait("compact choice", lambda: clipboard() == "DejaVu Serif")
+    x("key", "ctrl+s")
+    title(wid, "Session 1")
+    config = json.loads((Path.home() / ".config/gladterm/ui.json").read_bytes())
+    assert config["chat_family"] == "DejaVu Serif"
+    assert config["ui_family"] == "DejaVu Sans"
+    assert config["font_family"] == "DejaVu Sans Mono"
+
+
+if __name__ == "__main__":
+    if os.environ.get("GLADTERM_NATIVE_TEST") != "1":
+        raise RuntimeError("Run via native-ui/tests/run.sh")
+    with serve() as (_, api):
+        shell(api)
+        with window(1) as wid:
+            try:
+                exercise(wid)
+            except Exception:
+                screen().save(ROOT / "native-ui/target/failed-font-selection.png")
+                raise
+    print("Selected installed fonts by role, mouse and keyboard in two window sizes.")

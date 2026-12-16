@@ -1,5 +1,6 @@
 """Explore real files and Git commits on the isolated GPUI desktop."""
 
+import json
 import subprocess as sp
 import unittest
 from contextlib import chdir, contextmanager
@@ -113,6 +114,36 @@ class BuiltinViews(Desktop):
                 screen().save(ROOT / "native-ui/target/failed-builtin-views.png")
                 raise
 
+    def test_theme_follows_docks_and_context_menu(self):
+        config = Path.home() / ".config/gladterm/ui.json"
+        config.parent.mkdir(parents=True, exist_ok=True)
+        theme = {
+            "accent": "#c5a5ff",
+            "background": "#171420",
+            "toolbar": "#fffaf0",
+            "status": "#251f36",
+        }
+        with config.open("x") as out:
+            json.dump({"theme": theme}, out)
+        self.addCleanup(config.unlink)
+        with self.project_window():
+            click(58, 161)
+            wait("opened source", lambda: text_at((638, 124, 766, 142)))
+            copy_row(670, 132, "fn greeting(name: &str) -> String {")
+            self.assertGreater(count((23, 20, 32), (590, 370, 920, 600)), 70000)
+            x("mousemove", 360, 330, "click", 3)
+            wait(
+                "custom terminal context menu",
+                lambda: count((255, 250, 240), (360, 330, 568, 405)) > 8000,
+            )
+            # The Paste label needs dark ink even when the status bar is dark.
+            self.assertLess(screen().crop((374, 372, 435, 395)).getextrema()[0][0], 80)
+            x("key", "Escape", "ctrl+shift+m")
+            wait(
+                "selected Projects tab in the themed workspace",
+                lambda: count((69, 57, 94), (12, 96, 95, 130)) > 1200,
+            )
+
     def test_file_tree_highlight_refresh_and_hex(self):
         with self.project_window():
             click(58, 161)
@@ -190,7 +221,7 @@ class BuiltinViews(Desktop):
             # The activated Working button distinguishes both same-sized diffs.
             wait(
                 "working diff",
-                lambda: count((20, 71, 106), (690, 92, 750, 118)) > 300 and added_row(),
+                lambda: count((28, 62, 84), (690, 92, 750, 118)) > 300 and added_row(),
             )
             copy_row(663, added_row(), "+fn working() {}")
 

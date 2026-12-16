@@ -11,9 +11,9 @@ from flow import ROOT, capture, click, screen, wait, x
 
 from tests.test_daemon import visible
 
-COPY = (20, 71, 106)
-SWITCH = (37, 68, 102)
-RELOAD = (43, 61, 86)
+COPY = (28, 62, 84)
+SWITCH = (56, 189, 248)
+RELOAD = (34, 49, 70)
 
 
 def button(color, xpos=910):

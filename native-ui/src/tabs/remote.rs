@@ -110,8 +110,8 @@ impl Hosts {
     }
 
     pub fn render(&self, card: Div, local: bool, cx: &Context<Tabs>) -> Div {
-        let accent = Theme::get(cx).accent;
-        let caption = || div().text_size(px(13.)).text_color(rgb(0x9eb3ce));
+        let ui = Theme::get(cx).ui();
+        let caption = || div().text_size(px(13.)).text_color(rgb(ui.muted));
         let button = |label: &'static str| {
             div()
                 .id(label)
@@ -119,8 +119,8 @@ impl Hosts {
                 .py_1()
                 .rounded_md()
                 .cursor_pointer()
-                .bg(rgb(0x24364b))
-                .hover(|s| s.bg(rgb(0x304962)))
+                .bg(rgb(ui.control))
+                .hover(|s| s.bg(rgb(ui.hover)))
                 .child(tr(label))
         };
         let mut content = div()
@@ -179,12 +179,12 @@ impl Hosts {
                         button("Edit")
                             .on_click(cx.listener(move |tabs, _, w, cx| tabs.edit_host(i, w, cx))),
                     )
-                    .child(button("Connect").text_color(rgb(accent.0)).on_click(
+                    .child(button("Connect").text_color(rgb(ui.link)).on_click(
                         cx.listener(move |tabs, _, w, cx| tabs.dial_host(Some(i), w, cx)),
                     )),
             );
         }
-        let editor = div().flex_none().flex().flex_col().gap_2().border_t_1().border_color(rgb(0x344961)).pt_3()
+        let editor = div().flex_none().flex().flex_col().gap_2().border_t_1().border_color(rgb(ui.border)).pt_3()
             .child(div().font_weight(FontWeight::MEDIUM).child(tr("Add or update an SSH host")))
             .child(self.target.clone())
             .child(caption().child(tr("GladTerm socket on the host")))
@@ -222,9 +222,9 @@ impl Hosts {
                 )
                 .child(
                     button("Save & connect")
-                        .bg(rgb(accent.0))
-                        .text_color(rgb(accent.ink(0xffffff)))
-                        .hover(|s| s.bg(rgb(0x7dd3fc)).text_color(rgb(0x082439)))
+                        .bg(rgb(ui.accent))
+                        .text_color(rgb(ui.on_accent))
+                        .hover(|s| s.bg(rgb(ui.accent_hover)))
                         .on_click(cx.listener(|tabs, _, w, cx| tabs.dial_host(None, w, cx))),
                 ),
         )

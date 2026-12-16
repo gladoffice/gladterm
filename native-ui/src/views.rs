@@ -4,6 +4,7 @@ mod data;
 use crate::{
     i18n::{msg, tr},
     tabs::tip,
+    theme::{Theme, UiColors},
 };
 use data::{Document, Entry, Row, View};
 use gpui::{
@@ -239,31 +240,29 @@ impl Views {
         cx.notify();
     }
 
-    fn toolbar(&self, kind: Kind, cx: &Context<Self>) -> Div {
-        let mut bar = strip(cx).h(px(36.)).border_b_1();
+    fn toolbar(&self, kind: Kind, ui: UiColors, cx: &Context<Self>) -> Div {
+        let mut bar = strip(ui, cx).h(px(36.)).border_b_1();
         if matches!(kind, Kind::History | Kind::Diff) {
             for (label, file) in [("Project", false), ("File", true)] {
                 if !file || self.file.is_some() {
-                    bar = bar.child(button(label, self.file_scope == file).on_click(cx.listener(
-                        move |views, _, _, cx| {
+                    bar = bar.child(button(ui, label, self.file_scope == file).on_click(
+                        cx.listener(move |views, _, _, cx| {
                             if views.file_scope != file {
                                 views.file_scope = file;
                                 views.reset_git();
                                 views.load_visible(cx);
                             }
-                        },
-                    )));
+                        }),
+                    ));
                 }
             }
             if kind == Kind::Diff {
-                bar = bar.child(
-                    button("Worktree", self.revision.is_none()).on_click(cx.listener(
-                        |views, _, _, cx| {
-                            views.revision = None;
-                            views.refresh(Kind::Diff, cx);
-                        },
-                    )),
-                );
+                bar = bar.child(button(ui, "Worktree", self.revision.is_none()).on_click(
+                    cx.listener(|views, _, _, cx| {
+                        views.revision = None;
+                        views.refresh(Kind::Diff, cx);
+                    }),
+                ));
             }
             bar = bar.child(div().flex_1());
         } else {
@@ -296,9 +295,9 @@ impl Views {
                         .justify_center()
                         .rounded_md()
                         .text_size(px(17.))
-                        .text_color(rgb(0xb7cfe9))
+                        .text_color(rgb(ui.muted))
                         .cursor_pointer()
-                        .hover(|s| s.bg(rgb(0x304660)))
+                        .hover(move |s| s.bg(rgb(ui.hover)))
                         .tooltip(tip(tr("Collapse all folders")))
                         .child("⊟")
                         .on_click(cx.listener(|views, _, _, cx| views.collapse_folders(cx))),
@@ -310,25 +309,26 @@ impl Views {
                     ("Text", Kind::Text)
                 };
                 bar = bar.child(
-                    button(label, false).on_click(cx.listener(move |_, _, _, cx| cx.emit(target))),
+                    button(ui, label, false)
+                        .on_click(cx.listener(move |_, _, _, cx| cx.emit(target))),
                 );
             }
         }
         bar.child(
-            button("Refresh", false)
+            button(ui, "Refresh", false)
                 .on_click(cx.listener(move |views, _, _, cx| views.refresh(kind, cx))),
         )
     }
 
-    fn tree_row(&self, index: usize, cx: &Context<Self>) -> Stateful<Div> {
+    fn tree_row(&self, index: usize, ui: UiColors, cx: &Context<Self>) -> Stateful<Div> {
         let (depth, entry) = &self.tree[index];
         let selected = self.file.as_ref() == Some(&entry.path);
         let (icon, accent) = match self.dirs.get(&entry.path) {
-            Some(Load::Pending { .. }) => ("…", 0x80a5c9),
+            Some(Load::Pending { .. }) => ("…", ui.muted),
             Some(Load::Message(_)) => ("!", 0xffacb3),
-            Some(Load::Ready(_)) => ("▾", 0x86b9ed),
-            None if entry.is_dir => ("▸", 0x86b9ed),
-            None => ("", 0x93a8c1),
+            Some(Load::Ready(_)) => ("▾", ui.link),
+            None if entry.is_dir => ("▸", ui.link),
+            None => ("", ui.muted),
         };
         let mut label = filename(&entry.path);
         if let Some(Load::Ready(entries)) = self.dirs.get(&entry.path)
@@ -348,16 +348,16 @@ impl Views {
             .pl(px(10. + *depth as f32 * 14.))
             .pr_2()
             .cursor_pointer()
-            .hover(|s| s.bg(rgb(0x1d2b3c)))
+            .hover(move |s| s.bg(rgb(ui.hover)))
             .when(selected, |s| {
-                s.bg(rgb(0x21384a)).text_color(rgb(0x7dd3fc)).child(
+                s.bg(rgb(ui.selected)).text_color(rgb(ui.link)).child(
                     div()
                         .absolute()
                         .left_0()
                         .top_0()
                         .w(px(2.))
                         .h_full()
-                        .bg(rgb(crate::theme::Theme::get(cx).accent.0)),
+                        .bg(rgb(ui.accent)),
                 )
             })
             .child(
@@ -397,7 +397,7 @@ impl Views {
             .on_click(cx.listener(move |views, _, _, cx| views.choose(item.clone(), cx)))
     }
 
-    fn files(&self, cx: &Context<Self>) -> Div {
+    fn files(&self, ui: UiColors, cx: &Context<Self>) -> Div {
         let mut pane = div().flex_1().min_h_0().flex().flex_col();
         if self.tree.is_empty() {
             let text = match self.dirs.get(&self.root) {
@@ -405,14 +405,14 @@ impl Views {
                 Some(Load::Ready(_)) => tr("This folder is empty."),
                 _ => tr("Opening folder…"),
             };
-            return pane.child(note(text));
+            return pane.child(note(ui, text));
         }
         pane = pane.child(
             uniform_list(
                 "tree",
                 self.tree.len(),
-                cx.processor(|views, range: std::ops::Range<usize>, _, cx| {
-                    range.map(|index| views.tree_row(index, cx)).collect()
+                cx.processor(move |views, range: std::ops::Range<usize>, _, cx| {
+                    range.map(|index| views.tree_row(index, ui, cx)).collect()
                 }),
             )
             .track_scroll(&self.tree_scroll)
@@ -423,26 +423,26 @@ impl Views {
             Load::Message(message) => Some(message.as_str()),
             _ => None,
         }) {
-            pane = pane.child(note(error));
+            pane = pane.child(note(ui, error));
         } else if self
             .dirs
             .values()
             .any(|dir| matches!(dir, Load::Ready(items) if items.len() == data::MAX_ENTRIES))
         {
-            pane = pane.child(note(&msg(
-                "Showing up to {} items per folder.",
-                &[&data::MAX_ENTRIES],
-            )));
+            pane = pane.child(note(
+                ui,
+                &msg("Showing up to {} items per folder.", &[&data::MAX_ENTRIES]),
+            ));
         }
         if self.file.is_some() {
-            let mut actions = strip(cx).h(px(34.)).border_t_1();
+            let mut actions = strip(ui, cx).h(px(34.)).border_t_1();
             for (label, kind) in [
                 ("Text", Kind::Text),
                 ("Hex", Kind::Hex),
                 ("History", Kind::History),
                 ("Diff", Kind::Diff),
             ] {
-                actions = actions.child(button(label, false).on_click(cx.listener(
+                actions = actions.child(button(ui, label, false).on_click(cx.listener(
                     move |views, _, _, cx| {
                         if matches!(kind, Kind::History | Kind::Diff) {
                             views.file_scope = true;
@@ -458,7 +458,14 @@ impl Views {
         pane
     }
 
-    fn page_row(&self, kind: Kind, index: usize, page: &Page, cx: &Context<Self>) -> Stateful<Div> {
+    fn page_row(
+        &self,
+        kind: Kind,
+        index: usize,
+        page: &Page,
+        ui: UiColors,
+        cx: &Context<Self>,
+    ) -> Stateful<Div> {
         let row = &page.doc.rows[index];
         let item = div()
             .id(("line", index))
@@ -467,7 +474,7 @@ impl Views {
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default());
         if let Some(commit) = row.commit.clone() {
             let metadata = StyledText::new(row.metadata.clone())
-                .with_highlights([(0..8, highlight(crate::SKY)), (10..20, highlight(0x93b5da))]);
+                .with_highlights([(0..8, highlight(ui.link)), (10..20, highlight(ui.muted))]);
             return item
                 .tooltip(tip(row.text.clone()))
                 .h(px(52.))
@@ -476,10 +483,10 @@ impl Views {
                 .justify_center()
                 .px_3()
                 .border_b_1()
-                .border_color(rgb(0x202d3f))
-                .hover(|s| s.bg(rgb(0x1d2b3c)))
+                .border_color(rgb(ui.border))
+                .hover(move |s| s.bg(rgb(ui.hover)))
                 .when(self.revision.as_ref() == Some(&commit), |s| {
-                    s.bg(rgb(0x21384a))
+                    s.bg(rgb(ui.selected))
                 })
                 .child(div().truncate().text_size(px(13.)).child(row.text.clone()))
                 .child(
@@ -487,7 +494,7 @@ impl Views {
                         .truncate()
                         .font_family(crate::MONO)
                         .text_size(px(11.))
-                        .text_color(rgb(0x91a3ba))
+                        .text_color(rgb(ui.muted))
                         .child(metadata),
                 )
                 .on_click(cx.listener(move |views, _, _, cx| {
@@ -510,7 +517,7 @@ impl Views {
                     .w(px(43.))
                     .pr_2()
                     .text_right()
-                    .text_color(rgb(0x768ba5))
+                    .text_color(rgb(ui.muted))
                     .child((index + 1).to_string()),
             );
         } else if kind == Kind::Diff {
@@ -520,8 +527,8 @@ impl Views {
                 item = item.bg(rgb(0x35222c));
             }
         }
-        item.hover(|s| s.bg(rgb(0x243b56)))
-            .when(page.copied == Some(index), |s| s.bg(rgb(0x25445a)))
+        item.hover(move |s| s.bg(rgb(ui.hover)))
+            .when(page.copied == Some(index), |s| s.bg(rgb(ui.selected)))
             .child(div().flex_none().child(styled(row)))
             .on_click(cx.listener(move |views, _, _, cx| {
                 if let Some(Load::Ready(page)) = views.pages.get_mut(&kind)
@@ -534,28 +541,33 @@ impl Views {
             }))
     }
 
-    fn document(&self, kind: Kind, cx: &Context<Self>) -> Div {
+    fn document(&self, kind: Kind, ui: UiColors, cx: &Context<Self>) -> Div {
         let pane = div().flex_1().min_h_0().flex().flex_col();
         let page = match self.pages.get(&kind) {
             None => {
-                return pane.child(note(tr("Choose a file to preview it."))).child(
-                    div().px_3().flex().child(
-                        button("Open Files", false)
-                            .on_click(cx.listener(|_, _, _, cx| cx.emit(Kind::Files))),
-                    ),
-                );
+                return pane
+                    .child(note(ui, tr("Choose a file to preview it.")))
+                    .child(
+                        div().px_3().flex().child(
+                            button(ui, "Open Files", false)
+                                .on_click(cx.listener(|_, _, _, cx| cx.emit(Kind::Files))),
+                        ),
+                    );
             }
-            Some(Load::Pending { .. }) => return pane.child(note(tr("Loading…"))),
-            Some(Load::Message(message)) => return pane.child(note(message)),
+            Some(Load::Pending { .. }) => return pane.child(note(ui, tr("Loading…"))),
+            Some(Load::Message(message)) => return pane.child(note(ui, message)),
             Some(Load::Ready(page)) => page,
         };
         let doc = &page.doc;
         if doc.rows.is_empty() {
-            return pane.child(note(match kind {
-                Kind::History => tr("No commits for this selection."),
-                Kind::Diff => tr("No tracked changes for this selection."),
-                _ => tr("This file is empty."),
-            }));
+            return pane.child(note(
+                ui,
+                match kind {
+                    Kind::History => tr("No commits for this selection."),
+                    Kind::Diff => tr("No tracked changes for this selection."),
+                    _ => tr("This file is empty."),
+                },
+            ));
         }
         let list = uniform_list(
             "content",
@@ -564,7 +576,9 @@ impl Views {
                 let Some(Load::Ready(page)) = views.pages.get(&kind) else {
                     return Vec::new();
                 };
-                range.map(|i| views.page_row(kind, i, page, cx)).collect()
+                range
+                    .map(|i| views.page_row(kind, i, page, ui, cx))
+                    .collect()
             }),
         )
         .track_scroll(&page.scroll)
@@ -584,18 +598,18 @@ impl Views {
         if doc.truncated {
             status.insert_str(0, tr("Partial preview  ·  "));
         }
-        let mut footer = strip(cx)
+        let mut footer = strip(ui, cx)
             .h(px(30.))
             .border_t_1()
             .text_size(px(11.))
-            .text_color(rgb(if doc.truncated { 0xffd69a } else { 0x95a9c2 }));
+            .text_color(rgb(if doc.truncated { 0xffd69a } else { ui.muted }));
         if kind == Kind::Diff
             && let Some(id) = &self.revision
         {
             footer = footer.child(
                 div()
                     .flex_none()
-                    .text_color(rgb(crate::SKY))
+                    .text_color(rgb(ui.link))
                     .child(id[..8].to_owned()),
             );
         }
@@ -610,6 +624,7 @@ impl Views {
     }
 
     pub(crate) fn render_view(&self, kind: Kind, cx: &mut Context<Self>) -> AnyElement {
+        let ui = Theme::get(cx).ui();
         div()
             .id(("view", kind as usize))
             .size_full()
@@ -618,16 +633,16 @@ impl Views {
             .flex()
             .flex_col()
             .overflow_hidden()
-            .bg(rgb(0x101822))
+            .bg(rgb(ui.field))
             .font_family(cx.global::<crate::theme::Preferences>().ui_family.clone())
             .text_size(crate::theme::ui_text(cx, 13.))
             .line_height(px(18.))
-            .text_color(rgb(0xd0ddee))
-            .child(self.toolbar(kind, cx))
+            .text_color(rgb(ui.text))
+            .child(self.toolbar(kind, ui, cx))
             .child(if kind == Kind::Files {
-                self.files(cx)
+                self.files(ui, cx)
             } else {
-                self.document(kind, cx)
+                self.document(kind, ui, cx)
             })
             .into_any_element()
     }
@@ -641,7 +656,7 @@ fn display_path(path: &Path) -> String {
     path.to_string_lossy().replace(char::is_control, "�")
 }
 
-fn strip(cx: &gpui::App) -> Div {
+fn strip(ui: UiColors, cx: &gpui::App) -> Div {
     div()
         .flex_none()
         .flex()
@@ -650,11 +665,11 @@ fn strip(cx: &gpui::App) -> Div {
         .gap_1()
         .overflow_hidden()
         .text_size(crate::theme::ui_text(cx, 12.))
-        .bg(rgb(0x151f2c))
-        .border_color(rgb(0x26374a))
+        .bg(rgb(ui.panel))
+        .border_color(rgb(ui.border))
 }
 
-fn button(label: &'static str, active: bool) -> Stateful<Div> {
+fn button(ui: UiColors, label: &'static str, active: bool) -> Stateful<Div> {
     div()
         .id(label)
         .px(px(7.))
@@ -665,18 +680,18 @@ fn button(label: &'static str, active: bool) -> Stateful<Div> {
         .cursor_pointer()
         .tooltip(tip(tr(label)))
         .rounded_md()
-        .bg(rgb(0x223147))
-        .text_color(rgb(0xc6d6e8))
-        .hover(|s| s.bg(rgb(0x304660)))
-        .when(active, |s| s.bg(rgb(0x14476a)).text_color(rgb(0x7dd3fc)))
+        .bg(rgb(ui.control))
+        .text_color(rgb(ui.text))
+        .hover(move |s| s.bg(rgb(ui.hover)))
+        .when(active, |s| s.bg(rgb(ui.selected)).text_color(rgb(ui.link)))
         .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
         .child(div().min_w_0().truncate().child(tr(label)))
 }
 
-fn note(message: &str) -> Div {
+fn note(ui: UiColors, message: &str) -> Div {
     div()
         .p_3()
-        .text_color(rgb(0xa6b8cf))
+        .text_color(rgb(ui.muted))
         .whitespace_normal()
         .child(message.to_owned())
 }

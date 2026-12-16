@@ -211,14 +211,13 @@ impl Tabs {
     }
 
     pub(super) fn render_titles(&self, panel: &Titles, card: Div, cx: &Context<Self>) -> Div {
-        let accent = Theme::get(cx).accent;
-        let surface = Color(0x151f2c);
+        let ui = Theme::get(cx).ui();
         let header = div().flex().gap_3().items_center();
         let title = div()
             .flex_1()
             .font_weight(FontWeight::SEMIBOLD)
             .text_size(ui_text(cx, 20.));
-        let hint = || div().text_size(ui_text(cx, 13.)).text_color(rgb(0xa6bad4));
+        let hint = || div().text_size(ui_text(cx, 13.)).text_color(rgb(ui.muted));
         if let Some(i) = panel.rename {
             let button = |label: &'static str| {
                 div()
@@ -227,8 +226,8 @@ impl Tabs {
                     .py_1()
                     .rounded_md()
                     .cursor_pointer()
-                    .bg(rgb(0x24364b))
-                    .hover(|s| s.bg(rgb(0x304962)))
+                    .bg(rgb(ui.control))
+                    .hover(|s| s.bg(rgb(ui.hover)))
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                     .child(tr(label))
             };
@@ -264,12 +263,9 @@ impl Tabs {
                             button("Save")
                                 .when(!valid, |s| s.opacity(0.5).cursor_default())
                                 .when(valid, |s| {
-                                    let hover = accent.mix(Color(0xffffff), 22);
-                                    s.bg(rgb(accent.0))
-                                        .text_color(rgb(accent.ink(0xffffff)))
-                                        .hover(|s| {
-                                            s.bg(rgb(hover.0)).text_color(rgb(hover.ink(0xffffff)))
-                                        })
+                                    s.bg(rgb(ui.accent))
+                                        .text_color(rgb(ui.on_accent))
+                                        .hover(|s| s.bg(rgb(ui.accent_hover)))
                                         .on_click(
                                             cx.listener(|tabs, _, w, cx| tabs.save_name(w, cx)),
                                         )
@@ -299,10 +295,10 @@ impl Tabs {
                     .cursor_pointer()
                     .when(row == panel.selected, |s| {
                         s.relative()
-                            .bg(rgb(surface.mix(accent, 20).0))
-                            .child(cursor_marker(accent))
+                            .bg(rgb(ui.selected))
+                            .child(cursor_marker(Color(ui.link)))
                     })
-                    .hover(|s| s.bg(rgb(surface.mix(accent, 14).0)))
+                    .hover(|s| s.bg(rgb(ui.hover)))
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                     .on_click(cx.listener(move |tabs, _, w, cx| tabs.jump_to_tab(i, w, cx)))
                     .child(
@@ -311,7 +307,7 @@ impl Tabs {
                             .w(px(23.))
                             .child((i + 1).to_string()),
                     )
-                    .child(page.tab_mark(group).w(px(20.)).text_color(rgb(accent.0)))
+                    .child(page.tab_mark(group).w(px(20.)).text_color(rgb(ui.link)))
                     .child(
                         div()
                             .flex_1()
@@ -331,8 +327,8 @@ impl Tabs {
                                 .rounded_md()
                                 .px_2()
                                 .py(px(2.))
-                                .bg(rgb(accent.0))
-                                .text_color(rgb(accent.ink(0xffffff)))
+                                .bg(rgb(ui.accent))
+                                .text_color(rgb(ui.on_accent))
                                 .child(tr("Current")),
                         )
                     }),

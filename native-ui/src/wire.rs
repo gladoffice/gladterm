@@ -16,7 +16,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-// Parse colours once on the frame reader. Unchanged rows share the result.
+// Parse colors once on the frame reader. Unchanged rows share the result.
 fn color<'de, D: serde::Deserializer<'de>>(input: D) -> Result<u32, D::Error> {
     let text = <&str>::deserialize(input)?;
     let hex = text
@@ -318,6 +318,7 @@ fn local_reader(name: &str) -> Option<String> {
 #[derive(Deserialize)]
 pub struct Entry {
     pub id: u64,
+    pub agent: Option<String>,
     pub pid: u32,
     pub exit: Option<String>,
     pub controlled: bool,
@@ -373,7 +374,8 @@ impl SessionList {
             sessions: Vec<Entry>,
         }
         let mut control = Connection::open(path).await?;
-        let reply: Reply = serde_json::from_slice(&control.call(&json!({"op":"list"})).await?)?;
+        let reply: Reply =
+            serde_json::from_slice(&control.call(&json!({"op":"list", "agents": true})).await?)?;
         let mut entries = reply.sessions;
         entries.sort_unstable_by_key(|s| s.id);
         Ok(Self {

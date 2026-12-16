@@ -16,7 +16,7 @@ def inspect(path):
 
 
 def picker():
-    return count((41, 61, 84), (210, 208, 725, 590)) > 2000
+    return count((28, 62, 84), (210, 208, 725, 590)) > 2000
 
 
 class LocalPlugin(Desktop):
@@ -106,7 +106,7 @@ class LocalPlugin(Desktop):
             )
             x("key", "F6")
             wait("explicitly reopen Reader", editable)
-            self.assertEqual(copy_draft(), "BEFORE")
+            wait("draft restored after update", lambda: copy_draft() == "BEFORE")
             x("type", "/upper after")
             click(733, 711)
             wait("updated Lua applied", lambda: copy_draft() == "new: AFTER")

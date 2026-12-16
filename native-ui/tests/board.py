@@ -64,7 +64,7 @@ def exercise(api):
             click(92, 207)
             wait(
                 "selected session in projects",
-                lambda: count((33, 59, 87), (0, 80, 330, 490)) > 4000,
+                lambda: count((28, 62, 84), (0, 80, 330, 490)) > 4000,
             )
             sleep(0.25)
             screen().save("native-ui/target/board.png")

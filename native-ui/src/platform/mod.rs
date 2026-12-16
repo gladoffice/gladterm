@@ -3,6 +3,7 @@
 #![allow(unsafe_code)]
 
 pub mod files;
+pub mod fonts;
 pub mod input;
 pub mod local;
 pub mod log;

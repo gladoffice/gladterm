@@ -174,6 +174,7 @@ const ENTRIES: [(&str, &str, &str); 9] = [
 ];
 impl Menu {
     pub fn render(&self, card: Div, cx: &mut Context<Tabs>) -> Div {
+        let ui = crate::theme::Theme::get(cx).ui();
         let mut rows = div().id("layout-choices").min_h_0().overflow_y_scroll();
         let row = |key: String, title: String, hint: &'static str, i: usize| {
             div()
@@ -185,7 +186,7 @@ impl Menu {
                 .h(px(36.))
                 .rounded_md()
                 .cursor_pointer()
-                .hover(|s| s.bg(rgb(0x293d54)))
+                .hover(move |s| s.bg(rgb(ui.hover)))
                 .child(
                     div()
                         .flex_none()
@@ -196,17 +197,17 @@ impl Menu {
                         .justify_center()
                         .rounded_md()
                         .border_1()
-                        .border_color(rgb(0x395574))
-                        .bg(rgb(0x1b2c3f))
+                        .border_color(rgb(ui.border))
+                        .bg(rgb(ui.control))
                         .text_size(crate::theme::ui_text(cx, 12.))
-                        .text_color(rgb(crate::SKY))
+                        .text_color(rgb(ui.link))
                         .child(key.to_uppercase()),
                 )
                 .child(div().flex_1().min_w_0().truncate().child(title))
                 .child(
                     div()
                         .text_size(crate::theme::ui_text(cx, 13.))
-                        .text_color(rgb(0x9eb3ce))
+                        .text_color(rgb(ui.muted))
                         .child(tr(hint)),
                 )
                 .on_click(cx.listener(move |tabs, _, w, cx| tabs.menu_choice(i, w, cx)))
@@ -237,7 +238,7 @@ impl Menu {
         .child(
             div()
                 .text_size(px(13.))
-                .text_color(rgb(0x9eb3ce))
+                .text_color(rgb(ui.muted))
                 .child(tr("Ctrl Shift    B   Left      K   Right      J   Bottom")),
         )
     }
@@ -414,7 +415,7 @@ impl Tabs {
     ) -> gpui::Stateful<Div> {
         let dock = &self.docks.slots[side as usize];
         let item = dock.active().unwrap();
-        let theme = *crate::theme::Theme::get(cx);
+        let ui = crate::theme::Theme::get(cx).ui();
         let mut tabs = div()
             .id(("dock-tabs", side as usize))
             .flex()
@@ -435,17 +436,17 @@ impl Tabs {
                     .flex()
                     .items_center()
                     .max_w(px(130.))
-                    .text_color(rgb(0xa6b8cf))
+                    .text_color(rgb(ui.muted))
                     .cursor_pointer()
                     .tooltip(tip(title.clone()))
                     .child(div().min_w_0().truncate().child(title))
                     .when(v == item, |s| {
-                        s.bg(rgb(0x22344a))
+                        s.bg(rgb(ui.selected))
                             .border_b_2()
-                            .border_color(rgb(theme.accent.0))
-                            .text_color(rgb(0xe4f2ff))
+                            .border_color(rgb(ui.accent))
+                            .text_color(rgb(ui.text))
                     })
-                    .hover(|s| s.bg(rgb(0x304962)).text_color(rgb(0xffffff)))
+                    .hover(move |s| s.bg(rgb(ui.hover)).text_color(rgb(ui.text)))
                     .on_mouse_down(
                         MouseButton::Middle,
                         cx.listener(move |tabs, _, w, cx| {
@@ -475,8 +476,11 @@ impl Tabs {
                 .tooltip(tip(label))
                 .child(icon)
                 .hover(move |s| {
-                    s.bg(rgb(if icon == "×" { 0x803945 } else { 0x304962 }))
-                        .text_color(rgb(0xffffff))
+                    if icon == "×" {
+                        s.bg(rgb(0x803945)).text_color(rgb(0xffffff))
+                    } else {
+                        s.bg(rgb(ui.hover))
+                    }
                 })
         };
         let mut header = div()
@@ -485,7 +489,7 @@ impl Tabs {
             .px_1()
             .flex()
             .items_center()
-            .bg(rgb(0x182535))
+            .bg(rgb(ui.panel))
             .child(tabs);
         for to in EDGES.into_iter().filter(|&s| s != side) {
             let (icon, label) = match to {
@@ -520,8 +524,8 @@ impl Tabs {
             .id(("dock", side as usize))
             .flex()
             .flex_col()
-            .bg(rgb(0x111b28))
-            .text_color(rgb(0xc9d9ed))
+            .bg(rgb(ui.field))
+            .text_color(rgb(ui.text))
             .text_size(px(14.))
             .line_height(px(22.))
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())

@@ -199,6 +199,7 @@ impl Drop for PluginView {
 
 impl Render for PluginView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let ui = crate::theme::Theme::get(cx).ui();
         let mut content = div()
             .id("view-rows")
             .min_h_0()
@@ -236,15 +237,16 @@ impl Render for PluginView {
                             .pt_1()
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_size(px(17.))
-                            .text_color(rgb(0xe6edf7))
+                            .text_color(rgb(ui.text))
                             .child(text.clone()),
-                        Row::Text(text) => div().text_color(rgb(0xa6b8cf)).child(text.clone()),
+                        Row::Text(text) => div().text_color(rgb(ui.muted)).child(text.clone()),
                         Row::Button { text, id } => {
                             let id = id.clone();
                             div().child(
                                 action()
-                                    .bg(rgb(0x254466))
-                                    .hover(|s| s.bg(rgb(0x30557b)))
+                                    .bg(rgb(ui.accent))
+                                    .text_color(rgb(ui.on_accent))
+                                    .hover(move |s| s.bg(rgb(ui.accent_hover)))
                                     .child(text.clone())
                                     .on_click(cx.listener(move |view, _, _, cx| {
                                         if active(view) {
@@ -276,9 +278,9 @@ impl Render for PluginView {
                                 .child(
                                     action()
                                         .flex_none()
-                                        .bg(rgb(0x14476a))
-                                        .text_color(rgb(crate::SKY))
-                                        .hover(|s| s.bg(rgb(0x28594e)))
+                                        .bg(rgb(ui.selected))
+                                        .text_color(rgb(ui.link))
+                                        .hover(move |s| s.bg(rgb(ui.hover)))
                                         .child(if self.copied == Some(i) {
                                             "Copied"
                                         } else {
@@ -309,8 +311,8 @@ impl Render for PluginView {
             .whitespace_normal()
             .text_size(px(14.))
             .line_height(px(20.))
-            .text_color(rgb(0xdce6f4))
-            .bg(rgb(0x131e2c))
+            .text_color(rgb(ui.text))
+            .bg(rgb(ui.field))
             .child(
                 div()
                     .flex()
@@ -322,7 +324,7 @@ impl Render for PluginView {
                     .child(
                         div()
                             .text_size(px(12.))
-                            .text_color(rgb(0x9eb3ce))
+                            .text_color(rgb(ui.muted))
                             .child(if self.busy {
                                 "Loading…"
                             } else {
@@ -335,8 +337,8 @@ impl Render for PluginView {
                             .px_3()
                             .py_1()
                             .rounded_md()
-                            .bg(rgb(0x2b3d56))
-                            .hover(|s| s.bg(rgb(0x354c68)))
+                            .bg(rgb(ui.control))
+                            .hover(move |s| s.bg(rgb(ui.hover)))
                             .cursor_pointer()
                             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                             .on_click(cx.listener(|view, _, _, cx| {

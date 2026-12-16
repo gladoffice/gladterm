@@ -152,7 +152,7 @@ class Daily(Desktop):
 
     def test_find_case_regex_refresh_and_recover_from_invalid_pattern(self):
         def selected():
-            return count((36, 59, 86), (40, 100, 905, 740)) > 10000
+            return count((28, 62, 84), (40, 100, 905, 740)) > 10000
 
         self.log()
         with self.window():

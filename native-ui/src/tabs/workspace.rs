@@ -101,9 +101,9 @@ impl Workspace {
             .count();
         msg(
             if count == 1 {
-                "{} tab   ·   PTY {} active   ·   {} read only"
+                "{} tab   ·   session {} active   ·   {} read only"
             } else {
-                "{} tabs   ·   PTY {} active   ·   {} read only"
+                "{} tabs   ·   session {} active   ·   {} read only"
             },
             &[&count, &self.active, &watching],
         )

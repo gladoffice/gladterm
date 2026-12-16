@@ -45,7 +45,10 @@ enum Request {
         rows: u16,
         events: Option<String>,
     },
-    List,
+    List {
+        #[serde(default)]
+        agents: bool,
+    },
     Overview,
     StopIdle,
     Watch {
@@ -287,16 +290,22 @@ impl Server {
                     sessions,
                 })?);
             }
-            Request::List => {
+            Request::List { agents } => {
                 let items: Vec<_> = self
                     .sessions
                     .borrow()
                     .iter()
                     .map(|(id, s)| {
-                        json!({
+                        let mut row = json!({
                             "id": id, "pid": s.pid, "exit": s.exit.borrow().as_ref(),
                             "controlled": s.controlled(),
-                        })
+                        });
+                        // Only the session picker needs process identification.
+                        // Unlike the dashboard, it never reads event logs.
+                        if agents && let Some(name) = activity::summary(*id, s).0.agent {
+                            row["agent"] = name.into();
+                        }
+                        row
                     })
                     .collect();
                 return Ok(json!({"instance":self.instance,"sessions":items})

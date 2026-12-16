@@ -20,13 +20,15 @@ A **session** is a program and its terminal on a host. A **pane** shows one sess
 | Detach one pane | **Ctrl+Shift+W** for the focused pane, or click **×** in a split pane’s footer |
 | Detach every pane in a tab | Middle-click the tab or click **×** on the tab |
 
+Drag the empty part of the title bar to move the window. Dragging a maximized window restores its normal size. Double-click empty space to toggle maximization.
+
 Dragging a tab moves its name and all its panes together. You can move a background tab while keeping the current pane focused.
 
 Each split starts a new shell. New tabs and splits inherit the host's recorded launch directory and workspace when available. Running `cd` later in the shell does not change those defaults. A new tab starts in Terminal with automatic plugin selection. Hidden tabs keep their sessions and drafts. Reader plugins can restart when you return.
 
 Click a pane to focus it, or use the keyboard to avoid sending a click to a TUI. The focused pane has a colored outline. Check the session number in its footer. Drag a divider to resize adjacent panes or double-click it to halve that split. Try more commands in **Ctrl+Shift+X**.
 
-- **Split left** and **Split above** create a shell before the current pane. **Previous pane** cycles backwards through the layout. Use **Ctrl+Alt+K** to bind these commands.
+- **Split left** and **Split above** create a shell before the current pane. **Previous pane** cycles backward through the layout. Use **Ctrl+Alt+K** to bind these commands.
 - **Balance splits** halves every divider. **Rotate panes** moves terminals around the existing layout. **Move pane to new tab** takes the selected session out of a split without restarting it.
 - **Widen pane**, **Narrow pane**, **Increase pane height** and **Reduce pane height** move the nearest matching divider in five percentage point steps.
 - **Last active tab** switches back. **Move tab left** and **Move tab right** reorder the tab strip.
@@ -36,6 +38,8 @@ Click a pane to focus it, or use the keyboard to avoid sending a click to a TUI.
 Right-click a tab for the [tab menu](../images/native-tab-menu.png). Use **Close tab**, **Close other tabs** or **Close tabs to the right**. Bind `tab.close`, `tab.close_others` or `tab.close_right` to act on the current tab. The menu uses the tab you clicked, even if another tab is active. The active tab also offers split commands when connected.
 
 Closing panes or tabs leaves their sessions running. GladTerm asks for confirmation if you close several tabs at once or would lose a local draft. Press **Esc** to cancel. To return to a detached session, open [Sessions](#reattach-and-restore).
+
+Detaching the last pane keeps the window open and shows **Sessions** for the host the window started on. Select a session and press **Enter** to reattach, or use **Ctrl+Shift+T** to start a new shell. To close the whole window, click **×** at the far right of the title bar.
 
 ## Docks and project tools
 
@@ -78,7 +82,7 @@ Updates pause about two seconds between polls. Quick changes can collapse into o
 
 ## Reattach and restore
 
-Open [Sessions](../images/native-sessions.png) with **Ctrl+Shift+O**, or run `gladterm` after closing the window. Choose a row with **↑** or **↓** and press **Enter**. **F5** refreshes the list.
+Open [Sessions](../images/native-sessions.png) with **Ctrl+Shift+O**, or run `gladterm` after closing the window. Choose a row with **↑** or **↓** and press **Enter**. **F5** refreshes the list. The session number matches `gladterm list` on that host. Managed agents keep their names after you close a tab. For plain shells, the list checks which program is in the foreground when you open or refresh it. Wrappers can hide the actual program.
 
 | Row | What happens |
 |---|---|
@@ -93,7 +97,7 @@ One client controls a session. Others can watch. To [hand off control](../images
 
 In Sessions, choose **End** to stop a running program or **Remove** to delete a finished session. You can also highlight a row with the arrow keys and press **Delete**. These actions are available for sessions you control and detached sessions. If you are watching, take control first.
 
-**Both actions delete terminal history for everyone and discard any local draft in that pane.** Check the host and PTY number, then press **Y** to confirm or **Esc** to return to the list.
+**Both actions delete terminal history for everyone and discard any local draft in that pane.** Check the host and session number, then press **Y** to confirm or **Esc** to return to the list.
 
 ### Restore a window
 

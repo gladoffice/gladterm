@@ -1,0 +1,309 @@
+//! The picker edits the same value as Hex. Keep hue while dragging through gray.
+use super::{Color, Editor, Panel, Tabs, button, label, row, tip, tr};
+use gpui::{
+    Anchor, Context, Div, HitboxBehavior, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
+    Pixels, Point, Window, anchored, canvas, deferred, div, hsla, linear_color_stop,
+    linear_gradient, prelude::*, px, rgb, rgba,
+};
+
+#[derive(Clone, Copy, PartialEq)]
+enum Track {
+    Hue,
+    Shade,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Spectrum {
+    original: Color,
+    hue: f32,
+    saturation: f32,
+    value: f32,
+    drag: Option<Track>,
+}
+
+impl Spectrum {
+    fn new(original: Color) -> Self {
+        let c = gpui::Hsla::from(rgb(original.0));
+        let value = c.l + c.s * c.l.min(1. - c.l);
+        Self {
+            original,
+            hue: c.h,
+            saturation: if value == 0. {
+                0.
+            } else {
+                2. * (1. - c.l / value)
+            },
+            value,
+            drag: None,
+        }
+    }
+
+    fn color(self) -> Color {
+        let rgb = hsla(self.hue % 1., 1., 0.5, 1.).to_rgb();
+        let byte = |channel: f32| {
+            (255. * self.value * (1. - self.saturation * (1. - channel))).round() as u32
+        };
+        Color(byte(rgb.r) << 16 | byte(rgb.g) << 8 | byte(rgb.b))
+    }
+
+    fn track(self, track: Track, cx: &Context<Tabs>) -> Div {
+        let (x, y) = match track {
+            Track::Shade => (self.saturation, 1. - self.value),
+            Track::Hue => (self.hue, 0.5),
+        };
+        let gradient = |angle, a: gpui::Hsla, b: gpui::Hsla| {
+            linear_gradient(angle, linear_color_stop(a, 0.), linear_color_stop(b, 1.))
+        };
+        let hue = |h: f32| hsla(h % 1., 1., 0.5, 1.);
+        let surface = match track {
+            Track::Shade => div()
+                .h(px(144.))
+                .bg(gradient(90., gpui::white(), hue(self.hue)))
+                .child(
+                    div()
+                        .size_full()
+                        .bg(gradient(180., rgba(0).into(), gpui::black())),
+                ),
+            Track::Hue => div().flex().h(px(18.)).children((0..6).map(|i| {
+                div().flex_1().h_full().bg(gradient(
+                    90.,
+                    hue(i as f32 / 6.),
+                    hue((i + 1) as f32 / 6.),
+                ))
+            })),
+        };
+        let indicator = div()
+            .absolute()
+            .left(gpui::relative(x))
+            .top(gpui::relative(y))
+            .ml(px(-7.))
+            .mt(px(-7.))
+            .size(px(14.))
+            .rounded_full()
+            .border_2()
+            .border_color(gpui::white())
+            .shadow_md()
+            .child(
+                div()
+                    .size_full()
+                    .rounded_full()
+                    .border_1()
+                    .border_color(gpui::black()),
+            );
+        let update = cx.listener(move |tabs, &(x, y): &(f32, f32), w, cx| {
+            tabs.edit_preferences(w, cx, |p, _, cx| {
+                let Some(s) = &mut p.spectrum else { return };
+                s.drag = Some(track);
+                match track {
+                    Track::Hue => s.hue = x,
+                    Track::Shade => {
+                        s.saturation = x;
+                        s.value = 1. - y;
+                    }
+                }
+                p.paint(cx);
+            });
+        });
+        // Use the painted hitbox even when the popover snaps against a window edge.
+        let overlay = canvas(
+            |bounds, w, _| w.insert_hitbox(bounds, HitboxBehavior::Normal),
+            move |bounds, hitbox, w, _| {
+                let position = move |point: Point<Pixels>| {
+                    (
+                        ((point.x - bounds.left()) / bounds.size.width).clamp(0., 1.),
+                        ((point.y - bounds.top()) / bounds.size.height).clamp(0., 1.),
+                    )
+                };
+                let id = hitbox.id;
+                if self.drag == Some(track) {
+                    w.on_mouse_event(move |e: &MouseMoveEvent, phase, w, cx| {
+                        if phase.capture() && e.pressed_button == Some(MouseButton::Left) {
+                            update(&position(e.position), w, cx);
+                        }
+                    });
+                } else {
+                    w.on_mouse_event(move |e: &MouseDownEvent, phase, w, cx| {
+                        if phase.bubble() && e.button == MouseButton::Left && id.is_hovered(w) {
+                            w.prevent_default();
+                            update(&position(e.position), w, cx);
+                            cx.stop_propagation();
+                        }
+                    });
+                }
+            },
+        )
+        .absolute()
+        .inset_0()
+        .size_full();
+        surface
+            .relative()
+            .w_full()
+            .cursor_crosshair()
+            .child(indicator)
+            .child(overlay)
+    }
+}
+
+impl Tabs {
+    pub(super) fn open_spectrum(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        w.focus(&self.panel_focus, cx);
+        self.edit_preferences(w, cx, |p, _, _| {
+            p.menu = None;
+            p.spectrum = Some(Spectrum::new(*p.color()));
+        });
+    }
+}
+
+impl Editor {
+    fn paint(&mut self, cx: &mut Context<Tabs>) {
+        let value = self.spectrum.unwrap().color();
+        *self.color() = value;
+        self.hex.update(cx, |f, cx| f.set_text(value.into(), cx));
+    }
+
+    pub(super) fn spectrum_key(
+        &mut self,
+        key: &str,
+        mods: Modifiers,
+        cx: &mut Context<Tabs>,
+    ) -> bool {
+        let Some(s) = &mut self.spectrum else {
+            return false;
+        };
+        let step = if mods.shift { 0.01 } else { 0.05 };
+        match key {
+            "escape" => {
+                let original = s.original;
+                self.spectrum = None;
+                self.hex.update(cx, |f, cx| f.set_text(original.into(), cx));
+            }
+            "enter" | "tab" => self.spectrum = None,
+            "left" | "right" | "up" | "down" => {
+                let step = if matches!(key, "left" | "down") {
+                    -step
+                } else {
+                    step
+                };
+                if mods.alt {
+                    s.hue = (s.hue + step).rem_euclid(1.);
+                } else if matches!(key, "left" | "right") {
+                    s.saturation = (s.saturation + step).clamp(0., 1.);
+                } else {
+                    s.value = (s.value + step).clamp(0., 1.);
+                }
+                self.paint(cx);
+            }
+            _ => return false,
+        }
+        cx.notify();
+        true
+    }
+
+    pub(super) fn color_field(&self, cx: &Context<Tabs>) -> Div {
+        let ui = self.options.theme.ui();
+        let value = self.hex.read(cx).text().trim().to_owned();
+        let swatch = Color::try_from(value).unwrap_or(Color(ui.control));
+        let trigger = div()
+            .id("color-picker")
+            .size(px(46.))
+            .flex_none()
+            .rounded_md()
+            .border_1()
+            .border_color(rgb(ui.border))
+            .bg(rgb(swatch.0))
+            .cursor_pointer()
+            .hover(|e| e.border_2().border_color(rgb(ui.text)))
+            .tooltip(tip(format!("{}  ·  Alt+3", tr("Pick a color"))))
+            .on_click(cx.listener(|tabs, _, w, cx| tabs.open_spectrum(w, cx)));
+        let field = div()
+            .relative()
+            .flex_none()
+            .w(px(174.))
+            .child(label(ui, tr("Hex")))
+            .child(
+                row()
+                    .mt_1()
+                    .child(trigger)
+                    .child(div().min_w_0().flex_1().child(self.hex.clone())),
+            );
+        let Some(s) = self.spectrum else {
+            return field;
+        };
+        let close =
+            cx.listener(|tabs, _, w, cx| tabs.edit_preferences(w, cx, |p, _, _| p.spectrum = None));
+        let popup = div()
+            .id("color-spectrum")
+            .occlude()
+            .p_3()
+            .w(px(290.))
+            .flex()
+            .flex_col()
+            .gap_3()
+            .rounded_lg()
+            .shadow_lg()
+            .bg(rgb(ui.panel))
+            .border_1()
+            .border_color(rgb(ui.border))
+            .on_mouse_down_out(close)
+            .on_mouse_up(MouseButton::Left, cx.listener(stop_drag))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(stop_drag))
+            .child(s.track(Track::Shade, cx))
+            .child(s.track(Track::Hue, cx))
+            .child(
+                row()
+                    .child(div().size(px(24.)).rounded_md().bg(rgb(s.color().0)))
+                    .child(div().flex_1().child(String::from(s.color())))
+                    .child(
+                        button(ui, tr("Restore"))
+                            .tooltip(tip("Esc"))
+                            .on_click(cx.listener(|tabs, _, w, cx| {
+                                tabs.edit_preferences(w, cx, |p, _, cx| {
+                                    p.spectrum_key("escape", Modifiers::default(), cx);
+                                });
+                            })),
+                    )
+                    .child(
+                        button(ui, tr("Done"))
+                            .bg(rgb(ui.accent))
+                            .text_color(rgb(ui.on_accent))
+                            .hover(|e| e.bg(rgb(ui.accent_hover)))
+                            .on_click(cx.listener(|tabs, _, w, cx| {
+                                tabs.edit_preferences(w, cx, |p, _, _| p.spectrum = None)
+                            })),
+                    ),
+            );
+        field.child(
+            div().absolute().right_0().top_full().child(
+                deferred(
+                    anchored()
+                        .anchor(Anchor::TopRight)
+                        .snap_to_window_with_margin(px(6.))
+                        .child(popup),
+                )
+                .priority(2),
+            ),
+        )
+    }
+}
+
+fn stop_drag(tabs: &mut Tabs, _: &gpui::MouseUpEvent, _: &mut Window, cx: &mut Context<Tabs>) {
+    if let Some(Panel::Preferences(p)) = &mut tabs.panel
+        && let Some(s) = &mut p.spectrum
+        && s.drag.take().is_some()
+    {
+        cx.notify();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn spectrum_preserves_hex_values_including_gray_and_black() {
+        for value in [
+            0, 0xffffff, 0x787878, 0x38bdf8, 0xc5a5ff, 0xffaf7b, 0xff0000, 0x00ff00, 0x0000ff,
+        ] {
+            assert_eq!(Spectrum::new(Color(value)).color(), Color(value));
+        }
+    }
+}

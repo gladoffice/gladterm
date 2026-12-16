@@ -201,6 +201,7 @@ impl Find {
     }
 
     fn render_rows(&self, range: Range<usize>, cx: &Context<Tabs>) -> Vec<gpui::Stateful<Div>> {
+        let ui = crate::theme::Theme::get(cx).ui();
         range
             .map(|index| {
                 let (i, ref span) = self.hits[index];
@@ -230,14 +231,14 @@ impl Find {
                     .px_3()
                     .rounded_md()
                     .cursor_pointer()
-                    .hover(|s| s.bg(rgb(0x1e3046)))
-                    .when(index == self.selected, |s| s.bg(rgb(0x243b56)))
+                    .hover(|s| s.bg(rgb(ui.hover)))
+                    .when(index == self.selected, |s| s.bg(rgb(ui.selected)))
                     .child(
                         div()
                             .w(px(42.))
                             .flex_none()
                             .text_size(px(12.))
-                            .text_color(rgb(crate::SKY))
+                            .text_color(rgb(ui.link))
                             .child(format!("{}", i + 1)),
                     )
                     .child(div().flex_1().min_w_0().truncate().child(text))
@@ -254,6 +255,7 @@ impl Find {
     }
 
     pub(super) fn render(&self, card: Div, watching: bool, cx: &Context<Tabs>) -> Div {
+        let ui = crate::theme::Theme::get(cx).ui();
         let count = if self.hits.is_empty() && !matches!(self.notice, Notice::Shortcuts) {
             String::new()
         } else if self.hits.is_empty() {
@@ -263,7 +265,7 @@ impl Find {
         } else {
             msg("{} / {} lines", &[&(self.selected + 1), &self.hits.len()])
         };
-        let footer = div().text_color(rgb(0xa6c2dd)).text_size(px(13.));
+        let footer = div().text_color(rgb(ui.muted)).text_size(px(13.));
         let footer = match &self.notice {
             Notice::Error(error) => footer.rounded_md().px_2().py_1()
                 .bg(rgb(0x482d34)).text_color(rgb(0xffb7a3)).child(error.clone()),
@@ -286,10 +288,10 @@ impl Find {
             .px_3()
             .py_1()
             .rounded_md()
-            .bg(rgb(0x28415a))
-            .text_color(rgb(0xd0e6ff))
+            .bg(rgb(ui.control))
+            .text_color(rgb(ui.text))
             .cursor_pointer()
-            .hover(|s| s.bg(rgb(0x375979)))
+            .hover(|s| s.bg(rgb(ui.hover)))
             .child(tr(copy))
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             .on_click(cx.listener(|tabs, _, _, cx| {
@@ -309,9 +311,11 @@ impl Find {
                     .rounded_md()
                     .cursor_pointer()
                     .text_size(px(13.))
-                    .when(enabled, |s| s.bg(rgb(0x214865)).text_color(rgb(0xc8eeff)))
-                    .when(!enabled, |s| s.bg(rgb(0x1d2b3d)).text_color(rgb(0x94a9c1)))
-                    .hover(|s| s.bg(rgb(0x30516f)))
+                    .when(enabled, |s| s.bg(rgb(ui.selected)).text_color(rgb(ui.text)))
+                    .when(!enabled, |s| {
+                        s.bg(rgb(ui.control)).text_color(rgb(ui.muted))
+                    })
+                    .hover(|s| s.bg(rgb(ui.hover)))
                     .child(if enabled { "✓" } else { "○" })
                     .child(tr(label))
                     .child(div().text_size(px(11.)).opacity(0.8).child(binding))
@@ -339,7 +343,7 @@ impl Find {
                     .child(
                         div()
                             .text_size(px(13.))
-                            .text_color(rgb(crate::SKY))
+                            .text_color(rgb(ui.link))
                             .child(count),
                     )
                     .when(watching, |row| {

@@ -46,13 +46,12 @@ impl Tabs {
             .filter(|(key, page)| keys.contains(key) && page.read(cx).reader.has_draft(cx))
             .count();
         if drafts == 0 && tabs.len() < 2 {
-            self.remove_pages(&keys, w, cx);
-            return self.show(w, cx);
+            return self.detach_pages(&keys, w, cx);
         }
         let heading = match target {
             Close::Pane(key) => {
                 let page = self.pages[self.index(key)].1.read(cx);
-                let mut title = format!("PTY {}", page.view.id);
+                let mut title = msg("Session {}", &[&page.view.id]);
                 if let Some(host) = page.route.host() {
                     title.push_str(" · ");
                     title.push_str(&host.target);
@@ -71,6 +70,15 @@ impl Tabs {
             w,
             cx,
         );
+    }
+
+    fn detach_pages(&mut self, keys: &HashSet<u64>, w: &mut Window, cx: &mut Context<Self>) {
+        self.remove_pages(keys, w, cx);
+        if self.pages.is_empty() {
+            self.browse(w, cx);
+        } else {
+            self.show(w, cx);
+        }
     }
 
     // Work in window keys throughout. Even a hidden tab can have the same PTY
@@ -107,6 +115,8 @@ impl Tabs {
         if self.pages.is_empty() {
             self.current = 0;
             self.group = 0;
+            self.geometry = Default::default();
+            self.board = None;
             return;
         }
         if self.groups.is_empty() {
@@ -135,6 +145,7 @@ impl Tabs {
             Panel::DiscardWindow(count) => (tr("Close window?").to_owned(), *count),
             _ => unreachable!(),
         };
+        let ui = crate::theme::Theme::get(cx).ui();
         let discard = drafts > 0;
         let button = |label: &'static str| {
             div()
@@ -181,8 +192,8 @@ impl Tabs {
                 .gap_3()
                 .child(
                     button(if discard { "Keep editing" } else { "Cancel" })
-                        .bg(rgb(0x24364b))
-                        .hover(|s| s.bg(rgb(0x304962)))
+                        .bg(rgb(ui.control))
+                        .hover(|s| s.bg(rgb(ui.hover)))
                         .on_click(cx.listener(|this, _, w, cx| this.show(w, cx))),
                 )
                 .child(
@@ -197,14 +208,13 @@ impl Tabs {
                             .hover(|s| s.bg(rgb(0x61313a)))
                     })
                     .when(!discard, |s| {
-                        s.text_color(rgb(0x082439))
-                            .bg(rgb(crate::SKY))
-                            .hover(|s| s.bg(rgb(0x7dd3fc)))
+                        s.text_color(rgb(ui.on_accent))
+                            .bg(rgb(ui.accent))
+                            .hover(|s| s.bg(rgb(ui.accent_hover)))
                     })
                     .on_click(cx.listener(|this, _, w, cx| match this.panel.take() {
                         Some(Panel::Detach(request)) => {
-                            this.remove_pages(&request.keys, w, cx);
-                            this.show(w, cx);
+                            this.detach_pages(&request.keys, w, cx);
                         }
                         Some(Panel::DiscardWindow(_)) if this.save_before_close(w, cx) => {
                             w.remove_window();

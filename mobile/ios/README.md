@@ -4,7 +4,7 @@ GladTerm uses SwiftUI and the shared Rust connection library. The minimum deploy
 
 ## Use GladTerm on your iPhone
 
-The app follows the language you choose in iOS. It supports English, French, Simplified Chinese and Traditional Chinese (Taiwan). Terminal output, host messages and SSH commands stay in their original form.
+The app follows the language you choose in iOS. It supports English, French, Simplified Chinese and Traditional Chinese. Terminal output, host messages and SSH commands stay in their original form.
 
 1. Install a version of GladTerm that includes `gladterm mobile` on your Linux host. Check that `~/.local/bin/gladterm list` shows your sessions and that your phone can reach the host over SSH on a trusted network or VPN.
 2. Tap **Public key**. Choose **Read only** or **Allow control**, then tap **Copy authorization line**. Append the **entire line**, including the `restrict,command=…` prefix, to the login user's `~/.ssh/authorized_keys` on the host. To change permissions, replace the existing line for the same key. Read-only access reveals all sessions for that account. Control access lets the device use the shell. Authorize only trusted devices.
@@ -50,7 +50,7 @@ open mobile/ios/GladTerm.xcodeproj
 
 The generated project, Swift bindings, and static libraries stay out of version control. Rerun `prepare.sh` after changing the Rust core, project configuration, or list of Swift source files.
 
-The interface and local network permission prompt use `Localizable.strings` and `InfoPlist.strings` in `App/*.lproj`. Edit the English, French and Simplified Chinese files directly. To regenerate the Taiwan translations, install OpenCC 1.4.1 and run `python3 scripts/localize.py --platform ios` from the repository root. The build also refreshes these files when the Simplified Chinese source changes.
+The interface and local network permission prompt use `Localizable.strings` and `InfoPlist.strings` in `App/*.lproj`. Edit the English, French and Simplified Chinese files directly. To regenerate the Traditional Chinese translations, install OpenCC 1.4.1 and run `python3 scripts/localize.py --platform ios` from the repository root. The build also refreshes these files when the Simplified Chinese source changes.
 
 ## Test the Swift and Rust integration on Linux
 

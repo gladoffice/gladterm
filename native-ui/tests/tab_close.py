@@ -1,10 +1,12 @@
 """Detach real PTYs from a split, a tab or a group of tabs in GPUI."""
 
 import os
+import subprocess as sp
 from pathlib import Path
 
 from crash import serve, window
 from flow import click, discard_draft, editable, screen, wait, x
+from sessions import close_window
 from workspace import send, title
 
 from tests.test_daemon import visible
@@ -109,8 +111,55 @@ def exercise(api, wid):
     attached(10)
     send("echo $((7*8))")
     wait("focus follows the retained tab", lambda: "\n56\n" in visible(frame(10)))
+
+    x("key", "ctrl+shift+w")
+    title(wid, "Sessions")
+    attached()
+    open_session(12)
+    send("exec /bin/bash --noprofile --norc -i")
+    wait("fresh Bash prompt", lambda: "bracketed" in frame(12)["modes"])
+    send("n=13; echo $((n*2))")
+    wait("new shell takes input", lambda: "\n26\n" in visible(frame(12)))
+    x("mousemove", 110, 30, "click", 2)
+    title(wid, "Sessions")
+    attached()
+    x("key", "End", "Return")
+    title(wid, "Session 12")
+    attached(12)
+    send("echo $((n*3))")
+    wait("reattached original Bash", lambda: "\n39\n" in visible(frame(12)))
+
+    x("key", "F6")
+    wait("last pane editor", editable)
+    x("type", "only draft")
+    x("key", "ctrl+shift+w")
+    title(wid, "Unsaved drafts")
+    x("key", "Escape")
+    title(wid, "Session 12")
+    attached(12)
+    x("key", "ctrl+shift+w")
+    title(wid, "Unsaved drafts")
+    discard_draft()
+    title(wid, "Sessions")
+    attached()
+    assert "only draft" not in visible(frame(12))
+
+    pid = x("getwindowpid", wid)
+    close_window(wid)
+    wait(
+        "explicit window close exits the picker",
+        lambda: (
+            sp.run(
+                ["xdotool", "search", "--onlyvisible", "--pid", pid],
+                check=False,
+                timeout=5,
+                capture_output=True,
+            ).returncode
+            == 1
+        ),
+    )
     sessions = api.call("list")["sessions"]
-    assert len(sessions) == 11 and all(s["exit"] is None for s in sessions)
+    assert len(sessions) == 12 and all(s["exit"] is None for s in sessions)
 
 
 if __name__ == "__main__":
@@ -138,5 +187,6 @@ if __name__ == "__main__":
                 screen().save("native-ui/target/failed-tab-close.png")
                 raise
         print(
-            "Pane, tab and batch closes preserved 11 sessions and protected hidden drafts."
+            "Pane, tab and batch closes preserved 12 sessions. Last-pane detach, "
+            "reattach, draft protection and window close passed."
         )

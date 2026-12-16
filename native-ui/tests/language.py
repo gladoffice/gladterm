@@ -48,7 +48,7 @@ def choose(api, language, xpos, next_id):
         screen().save(ROOT / f"native-ui/target/settings-{language}.png")
         x("key", "ctrl+Tab")
         wait(
-            "translated fonts", lambda: count((36, 69, 98), (116, 215, 195, 245)) > 800
+            "translated fonts", lambda: count((28, 62, 84), (116, 215, 195, 245)) > 800
         )
         screen().save(ROOT / f"native-ui/target/settings-fonts-{language}.png")
         x("key", "Escape")
@@ -77,15 +77,15 @@ def choose(api, language, xpos, next_id):
 
 def exercise(api):
     shell(api)
-    choose(api, "fr", 578, 2)
-    choose(api, "zh-CN", 650, 3)
-    session = choose(api, "zh-TW", 750, 4)
+    choose(api, "fr", 635, 2)
+    choose(api, "zh-CN", 711, 3)
+    session = choose(api, "zh-TW", 788, 4)
 
     with window(1) as wid:
         session(wid, 1)
         open_settings()
-        click(500, 491)
-        wait("English selected", lambda: selected(500))
+        click(565, 491)
+        wait("English selected", lambda: selected(565))
         x("key", "ctrl+s")
         title(wid, "Session 1")
     print("French, Simplified Chinese, OpenCC Taiwan and English passed.")

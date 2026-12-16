@@ -36,6 +36,7 @@ pub(super) enum Panel {
 
 impl Tabs {
     pub(super) fn panel_close(cx: &Context<Self>) -> gpui::Stateful<Div> {
+        let ui = crate::theme::Theme::get(cx).ui();
         div()
             .id("close-panel")
             .flex_none()
@@ -45,8 +46,8 @@ impl Tabs {
             .size(px(28.))
             .rounded_md()
             .text_size(px(19.))
-            .text_color(rgb(0xb9cbe0))
-            .hover(|s| s.bg(rgb(0x30445d)).text_color(rgb(0xffffff)))
+            .text_color(rgb(ui.muted))
+            .hover(|s| s.bg(rgb(ui.hover)).text_color(rgb(ui.text)))
             .cursor_pointer()
             .tooltip(super::toolbar::tip(tr("Close")))
             .on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default())
@@ -347,7 +348,7 @@ impl Tabs {
                 }
                 let error = result.err().map(|reason| {
                     msg(
-                        "Cannot change PTY {}. Refresh Sessions and check who has control. {}",
+                        "Cannot change session {}. Refresh Sessions and check who has control. {}",
                         &[&id, &tr(&reason)],
                     )
                 });
@@ -462,6 +463,7 @@ impl Tabs {
         scroll: &ScrollHandle,
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<Div> {
+        let ui = crate::theme::Theme::get(cx).ui();
         let mut rows = div()
             .id("session-list")
             .min_h_0()
@@ -470,6 +472,20 @@ impl Tabs {
         for (i, entry) in list.entries.iter().enumerate() {
             let tab = self.session_index(route, entry.id, cx);
             let draft = tab.is_some_and(|t| self.pages[t].1.read(cx).reader.has_draft(cx));
+            let harness = entry
+                .agent
+                .as_deref()
+                .and_then(crate::chat::Harness::lookup);
+            let chat = tab.and_then(|i| self.pages[i].1.read(cx).chat.as_ref());
+            let name = harness
+                .map(|h| h.title())
+                .or_else(|| chat.map(|c| c.harness.title.as_str()))
+                .or(entry.agent.as_deref());
+            let detail = if entry.exit.is_some() {
+                tr("Finished").to_owned()
+            } else {
+                format!("PID  {}", entry.pid)
+            };
             let action = match tab {
                 Some(t) if t == self.current => "Current",
                 Some(_) => "Switch",
@@ -486,26 +502,33 @@ impl Tabs {
                     .rounded_md()
                     .px_3()
                     .gap_3()
-                    .when(i == selected, |s| s.bg(rgb(0x293d54)))
+                    .when(i == selected, |s| s.bg(rgb(ui.selected)))
                     .cursor_pointer()
-                    .hover(|s| s.bg(rgb(0x314861)))
+                    .hover(|s| s.bg(rgb(ui.hover)))
                     .on_click(cx.listener(move |this, _, w, cx| this.choose(i, false, w, cx)))
                     .child(
                         div()
-                            .w(px(90.))
+                            .w(px(110.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(format!("PTY  {}", entry.id)),
+                            .child(msg("Session {}", &[&entry.id])),
                     )
                     .when_some(
-                        tab.and_then(|i| self.pages[i].1.read(cx).chat.as_ref()),
-                        |s, chat| s.child(chat.harness.mark(18.)),
+                        harness
+                            .map(|h| h.mark(18.))
+                            .or_else(|| chat.map(|c| c.harness.mark(18.))),
+                        |row, mark| row.child(mark),
                     )
-                    .child(div().flex_1().truncate().text_color(rgb(0x9eb3ce)).child(
-                        match &entry.exit {
-                            Some(_) => tr("Finished").to_owned(),
-                            None => format!("PID  {}", entry.pid),
-                        },
-                    ))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .flex_1()
+                            .truncate()
+                            .text_color(rgb(ui.muted))
+                            .child(match name {
+                                Some(name) => format!("{name}  ·  {detail}"),
+                                None => detail,
+                            }),
+                    )
                     .when(draft, |s| {
                         s.child(div().text_color(rgb(0xffd69a)).child(tr("Draft")))
                     })
@@ -514,7 +537,7 @@ impl Tabs {
                             .text_color(rgb(if tab.is_none() && entry.controlled {
                                 0xffd69a
                             } else {
-                                crate::SKY
+                                ui.link
                             }))
                             .child(tr(action)),
                     )
@@ -545,6 +568,7 @@ impl Tabs {
     }
 
     pub(super) fn render_panel(&self, panel: &Panel, cx: &mut Context<Self>) -> Div {
+        let ui = self.window_theme(cx).ui();
         let root = div()
             .size_full()
             .flex()
@@ -557,7 +581,7 @@ impl Tabs {
             .font_family(cx.global::<crate::theme::Preferences>().ui_family.clone())
             .text_size(crate::theme::ui_text(cx, 15.))
             .line_height(px(22.))
-            .text_color(rgb(0xd9e2ef));
+            .text_color(rgb(ui.text));
 
         let card = div()
             .w_full()
@@ -568,8 +592,8 @@ impl Tabs {
             .p_5()
             .gap_4()
             .border_1()
-            .border_color(rgb(0x2a3c50))
-            .bg(rgb(0x151f2c))
+            .border_color(rgb(ui.border))
+            .bg(rgb(ui.panel))
             .rounded_xl();
         let heading = |label: &'static str| {
             div()
@@ -585,8 +609,8 @@ impl Tabs {
                 .rounded_md()
                 .py_1()
                 .px_3()
-                .bg(rgb(0x24364b))
-                .hover(|s| s.bg(rgb(0x304962)))
+                .bg(rgb(ui.control))
+                .hover(|s| s.bg(rgb(ui.hover)))
                 .child(tr(label))
         };
         let title = |label| {
@@ -645,14 +669,14 @@ impl Tabs {
                     )
                 };
                 card.child(title(prompt))
-                    .child(div().text_color(rgb(crate::SKY))
-                        .child(format!("PTY  {}    ·    {detail}", entry.id))
+                    .child(div().text_color(rgb(ui.link))
+                        .child(msg("Session {}", &[&entry.id])).child(format!("    ·    {detail}"))
                         .when_some(route.host(), |row, host| row.child(format!("    ·    SSH  {}", host.target))))
                     .child(tr(message))
                     .when(draft, |card| card.child(div().text_color(rgb(0xffd69a))
                         .child(tr("The local draft will also be lost."))))
                     .child(actions()
-                        .child(div().flex_1().text_size(px(13.)).text_color(rgb(0x9eb3ce))
+                        .child(div().flex_1().text_size(px(13.)).text_color(rgb(ui.muted))
                             .child(tr("Y   Confirm     Esc   Cancel")))
                         .child(button("Cancel").on_click(cx.listener(|this, _, w, cx| this.cancel_end(w, cx))))
                         .child(div()
@@ -700,20 +724,20 @@ impl Tabs {
                                     .items_center()
                                     .whitespace_nowrap()
                                     .text_color(rgb(0xffd69a))
-                                    .child(format!("PTY {id}"))
+                                    .child(msg("Session {}", &[&id]))
                                     .on_click(cx.listener(|this, _, w, cx| this.change_access(w, cx))),
                             )
                         })
                         .child(
                             button("New shell")
-                                .text_color(rgb(crate::SKY))
+                                .text_color(rgb(ui.link))
                                 .on_click(cx.listener(|this, _, w, cx| this.open(None, w, cx))),
                         )
                         .child(Self::panel_close(cx)),
                 )
                 .when_some(route.host(), |card, host| {
                     card.child(div().flex().flex_none().items_center().gap_3()
-                        .child(div().flex_1().truncate().text_color(rgb(crate::SKY)).child(format!("SSH    {}", host.target)))
+                        .child(div().flex_1().truncate().text_color(rgb(ui.link)).child(format!("SSH    {}", host.target)))
                         .child(button("Hosts").on_click(cx.listener(|this, _, w, cx| this.open_hosts(w, cx)))))
                 })
                 .when_some(error.as_ref(), |card, text| {
@@ -728,7 +752,7 @@ impl Tabs {
                             .gap_3()
                             .p_3()
                             .rounded_md()
-                            .bg(rgb(0x1a3039))
+                            .bg(rgb(ui.selected))
                             .child(
                                 div()
                                     .flex_1()
@@ -736,13 +760,13 @@ impl Tabs {
                                     .flex_col()
                                     .gap_1()
                                     .child(div().font_weight(FontWeight::SEMIBOLD).child(tr("Last window")))
-                                    .child(div().text_size(px(13.)).text_color(rgb(0xa6b8cf)).child(layout.summary())),
+                                    .child(div().text_size(px(13.)).text_color(rgb(ui.muted)).child(layout.summary())),
                             )
                             .child(
                                 button("Restore    R")
-                                    .bg(rgb(crate::SKY))
-                                    .text_color(rgb(0x082439))
-                                    .hover(|s| s.bg(rgb(0x7dd3fc)))
+                                    .bg(rgb(ui.accent))
+                                    .text_color(rgb(ui.on_accent))
+                                    .hover(|s| s.bg(rgb(ui.accent_hover)))
                                     .on_click(cx.listener(|this, _, w, cx| this.restore(w, cx))),
                             ),
                     ),
@@ -762,7 +786,7 @@ impl Tabs {
                     div()
                         .flex_none()
                         .text_size(px(13.))
-                        .text_color(rgb(0x9eb3ce))
+                        .text_color(rgb(ui.muted))
                         .child(tr(if list.entries.is_empty() {
                             "Ctrl Shift T   New shell"
                         } else if self.pages.is_empty() {

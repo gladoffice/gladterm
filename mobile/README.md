@@ -2,7 +2,7 @@
 
 Connect to an existing GladTerm daemon on Linux to check on running jobs and take control of a terminal from your phone. Android uses Jetpack Compose and iOS uses SwiftUI. Both apps use the same Rust SSH client through UniFFI. Your phone runs neither the GPUI desktop app nor a local shell.
 
-Both apps follow your phone’s language preferences and support English, French, Simplified Chinese and Traditional Chinese (Taiwan). On Android 13 and later, you can also choose a language for GladTerm in the system’s app language settings. Terminal output and host messages appear as received.
+Both apps follow your phone’s language preferences and support English, French, Simplified Chinese and Traditional Chinese. On Android 13 and later, you can also choose a language for GladTerm in the system’s app language settings. Terminal output and host messages appear as received.
 
 [Session list with a pending approval](../docs/images/mobile-sessions.png) · [Terminal and navigation keys](../docs/images/mobile-terminal.png)
 
@@ -42,7 +42,7 @@ The [OpenSSH options `restrict` and `command`](https://man.openbsd.org/sshd.8#AU
 
 ## Build
 
-The [localization guide](../docs/languages.md) describes the source catalogs. Update the English, French and Simplified Chinese Android XML files under `app/src/main/res`. From the repository root, `python3 scripts/localize.py --platform android` uses OpenCC to regenerate the Taiwan strings. The Android build script refreshes changed language files.
+The [localization guide](../docs/languages.md) describes the source catalogs. Update the English, French and Simplified Chinese Android XML files under `app/src/main/res`. From the repository root, `python3 scripts/localize.py --platform android` uses OpenCC to regenerate the Traditional Chinese strings. The Android build script refreshes changed language files.
 
 Building for Android requires x86_64 Linux, Rust, JDK 21, Android SDK 36, and NDK 27.0.12077973. The build looks in `$HOME/Android/Sdk` by default. Set `ANDROID_HOME` and `ANDROID_NDK_HOME` to use other tool directories. Run these commands from the repository root.
 

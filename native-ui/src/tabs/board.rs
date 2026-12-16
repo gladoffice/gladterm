@@ -8,6 +8,7 @@ use super::{
 use crate::{
     i18n::{msg, tr},
     overview::{Overview, State, Summary},
+    theme::{Theme, UiColors},
     wire,
 };
 use gpui::{Context, Div, FontWeight, Task, Window, div, prelude::*, px, rgb};
@@ -103,7 +104,7 @@ fn label(entry: &Summary) -> &str {
     }
 }
 
-fn status(state: State) -> (&'static str, u32) {
+fn status(state: State, ui: UiColors) -> (&'static str, u32) {
     use State::*;
     let (label, color) = match state {
         Approval => ("Needs approval", 0xffbb65),
@@ -111,9 +112,9 @@ fn status(state: State) -> (&'static str, u32) {
         Working => ("Working", 0x6dd3ff),
         Completed => ("Completed", 0x70deba),
         Ready => ("Ready", 0x93d4ff),
-        Unknown => ("Unknown", 0xa1b3c9),
-        Running => ("Running", 0xa1b3c9),
-        Exited => ("Exited", 0x99aabc),
+        Unknown => ("Unknown", ui.muted),
+        Running => ("Running", ui.muted),
+        Exited => ("Exited", ui.muted),
         Unavailable => ("Check adapter", 0xffbb65),
         Interrupted => ("Interrupted", 0xffbb65),
     };
@@ -236,6 +237,7 @@ impl Tabs {
     }
 
     pub(super) fn render_board(&self, cx: &Context<Self>) -> Div {
+        let ui = Theme::get(cx).ui();
         let board = self.board.as_ref().unwrap();
         let current = self.pages[self.current].1.read(cx);
         let host = current
@@ -247,7 +249,7 @@ impl Tabs {
             div()
                 .p_2()
                 .text_size(px(13.))
-                .text_color(rgb(0xb2c5de))
+                .text_color(rgb(ui.muted))
                 .child(text)
         };
         if let Some(error) = &board.error {
@@ -263,7 +265,7 @@ impl Tabs {
             .p_1()
             .gap_1()
             .rounded_lg()
-            .bg(rgb(0x0b121e));
+            .bg(rgb(ui.panel));
         let n = board.unread();
         for (page, name) in [
             (Page::Projects, "Projects"),
@@ -287,9 +289,9 @@ impl Tabs {
                     .text_center()
                     .truncate()
                     .when(board.page == page, |s| {
-                        s.bg(rgb(0x284363)).text_color(rgb(0xedf6ff))
+                        s.bg(rgb(ui.selected)).text_color(rgb(ui.text))
                     })
-                    .hover(|s| s.bg(rgb(0x23374e)))
+                    .hover(move |s| s.bg(rgb(ui.hover)))
                     .child(text)
                     .on_click(cx.listener(move |t, _, _, cx| {
                         let b = t.board.as_mut().unwrap();
@@ -313,7 +315,7 @@ impl Tabs {
             .flex()
             .items_center()
             .justify_between()
-            .text_color(rgb(0x95aac5))
+            .text_color(rgb(ui.muted))
             .text_size(px(12.))
             .child(div().min_w_0().truncate().child(host.to_owned()));
         if board.page == Page::Inbox {
@@ -322,7 +324,7 @@ impl Tabs {
                     .id("Clear")
                     .px_1()
                     .cursor_pointer()
-                    .text_color(rgb(crate::SKY))
+                    .text_color(rgb(ui.link))
                     .child(tr("Clear"))
                     .on_click(cx.listener(|t, _, _, cx| {
                         t.board.as_mut().unwrap().feed.alerts.clear();
@@ -392,13 +394,13 @@ impl Tabs {
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .cursor_pointer()
                                     .rounded_md()
-                                    .hover(|s| s.bg(rgb(0x1d2b3d)))
+                                    .hover(move |s| s.bg(rgb(ui.hover)))
                                     .tooltip(tip(key.to_owned()))
                                     .child(if folded { "▸" } else { "▾" })
                                     .child(div().min_w_0().truncate().child(title.to_owned()))
                                     .child(
                                         div()
-                                            .text_color(rgb(0x96a8c1))
+                                            .text_color(rgb(ui.muted))
                                             .child(sessions.len().to_string()),
                                     )
                                     .on_click(cx.listener(move |t, _, _, cx| {
@@ -418,7 +420,7 @@ impl Tabs {
                                     .text_size(px(18.))
                                     .child("+")
                                     .rounded_md()
-                                    .hover(|s| s.bg(rgb(0x284363)))
+                                    .hover(move |s| s.bg(rgb(ui.hover)))
                                     .tooltip(tip(msg(
                                         "New shell in {}",
                                         &[&sessions[0]
@@ -433,7 +435,7 @@ impl Tabs {
                     );
                     if !folded {
                         for s in sessions {
-                            rows = rows.child(self.session_row(s, cx));
+                            rows = rows.child(self.session_row(s, ui, cx));
                         }
                     }
                 }
@@ -451,7 +453,7 @@ impl Tabs {
                     ));
                 }
                 for s in agents {
-                    rows = rows.child(self.session_row(s, cx));
+                    rows = rows.child(self.session_row(s, ui, cx));
                 }
             }
             Page::Inbox => {
@@ -462,7 +464,7 @@ impl Tabs {
                     ));
                 }
                 for (i, a) in board.feed.alerts.iter().enumerate() {
-                    let (text, color) = status(a.state);
+                    let (text, color) = status(a.state, ui);
                     let text = if a.state == State::Approval {
                         tr("Approval requested")
                     } else {
@@ -475,9 +477,9 @@ impl Tabs {
                             .mb_1()
                             .p_2()
                             .rounded_md()
-                            .bg(rgb(0x192638))
+                            .bg(rgb(ui.panel))
                             .cursor_pointer()
-                            .hover(|s| s.bg(rgb(0x23374e)))
+                            .hover(move |s| s.bg(rgb(ui.hover)))
                             .child(
                                 div()
                                     .truncate()
@@ -507,9 +509,14 @@ impl Tabs {
         root.child(rows)
     }
 
-    fn session_row(&self, entry: &Summary, cx: &Context<Self>) -> impl IntoElement + use<> {
+    fn session_row(
+        &self,
+        entry: &Summary,
+        ui: UiColors,
+        cx: &Context<Self>,
+    ) -> impl IntoElement + use<> {
         let id = entry.id;
-        let (text, color) = status(entry.state);
+        let (text, color) = status(entry.state, ui);
         let current = self.pages[self.current].1.read(cx);
         let page = self.pages.iter().find(|(_, p)| {
             let view = &p.read(cx).view;
@@ -539,8 +546,8 @@ impl Tabs {
             .py_1()
             .rounded_md()
             .cursor_pointer()
-            .when(active, |s| s.bg(rgb(0x213b57)))
-            .hover(|s| s.bg(rgb(0x25394f)))
+            .when(active, |s| s.bg(rgb(ui.selected)))
+            .hover(move |s| s.bg(rgb(ui.hover)))
             .tooltip(tip(msg(
                 "{} PTY {}  ·  {}  ·  {}",
                 &[
@@ -571,12 +578,12 @@ impl Tabs {
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .text_color(rgb(0xe5edf9))
+                            .text_color(rgb(ui.text))
                             .child(title.to_owned()),
                     )
                     .child(
                         div()
-                            .text_color(rgb(0xabbcd3))
+                            .text_color(rgb(ui.muted))
                             .text_size(px(12.))
                             .child(format!("PTY {id}")),
                     ),
@@ -595,7 +602,7 @@ impl Tabs {
                             .min_w_0()
                             .text_right()
                             .truncate()
-                            .text_color(rgb(0x9eb3ce))
+                            .text_color(rgb(ui.muted))
                             .child(detail.to_owned()),
                     ),
             )

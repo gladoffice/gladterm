@@ -45,7 +45,7 @@ def exercise(api):
         x("key", "End", "Up", "Up", "Up")
         wait(
             "keyboard selection",
-            lambda: count((33, 75, 102), (15, 70, 284, 470)) > 1500,
+            lambda: count((28, 62, 84), (15, 70, 284, 470)) > 1500,
         )
         screen().save("native-ui/target/tab-menu.png")
         x("key", "Return")
@@ -75,7 +75,7 @@ def exercise(api):
         click(482, 26)  # search from the tab strip
         title(wid, "Search tabs")
         wait("search panel", lambda: count((21, 31, 44), (200, 320, 730, 540)) > 13000)
-        click(715, 334)  # Dismiss via the panel × and type into the same foreground Bash.
+        click(715, 334)  # Dismiss with × and type into the same Bash.
         title(wid, "Session 3 · Build")
         send("echo $((7*11))")
         wait("keyboard returned to Build", lambda: "\n77\n" in shell_text(3))

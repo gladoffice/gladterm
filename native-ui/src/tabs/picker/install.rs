@@ -63,6 +63,7 @@ impl Preview {
     }
 
     pub(super) fn render(&self, card: Div, cx: &Context<Tabs>) -> Div {
+        let ui = crate::theme::Theme::get(cx).ui();
         let plan = &self.plan;
         let update = plan.previous.is_some();
         let permission = match plan.kind {
@@ -80,7 +81,7 @@ impl Preview {
                 .flex()
                 .gap_2()
                 .text_size(px(13.))
-                .child(div().w(px(60.)).text_color(rgb(0x9eb3ce)).child(tr(label)))
+                .child(div().w(px(60.)).text_color(rgb(ui.muted)).child(tr(label)))
                 .child(
                     div()
                         .id(label)
@@ -123,7 +124,7 @@ impl Preview {
         .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
         .flex_1()
         .min_h_0()
-        .bg(rgb(0x0f1721))
+        .bg(rgb(ui.field))
         .font_family(crate::MONO)
         .text_size(px(13.));
         card.max_w(px(792.))
@@ -145,15 +146,10 @@ impl Preview {
                                 tr("Install plugin")
                             }),
                     )
-                    .child(
-                        div()
-                            .text_size(px(13.))
-                            .text_color(rgb(crate::SKY))
-                            .child(msg(
-                                "{}   ·   {} bytes",
-                                &[&tr(plan.kind.label()), &plan.next.len()],
-                            )),
-                    )
+                    .child(div().text_size(px(13.)).text_color(rgb(ui.link)).child(msg(
+                        "{}   ·   {} bytes",
+                        &[&tr(plan.kind.label()), &plan.next.len()],
+                    )))
                     .child(Tabs::panel_close(cx)),
             )
             .child(
@@ -179,7 +175,7 @@ impl Preview {
                             .min_w_0()
                             .truncate()
                             .text_size(px(13.))
-                            .text_color(rgb(0xa6b8cf))
+                            .text_color(rgb(ui.muted))
                             .child(if update {
                                 tr("Replaces this copy for all tabs.    Y   Confirm")
                             } else {
@@ -187,7 +183,7 @@ impl Preview {
                             }),
                     )
                     .child(
-                        button("←")
+                        button(ui, "←")
                             .tooltip(super::super::toolbar::tip(tr("Back")))
                             .on_click(cx.listener(|tabs, _, _, cx| {
                                 if let Some(Panel::Plugins(p)) = &mut tabs.panel {
@@ -197,10 +193,10 @@ impl Preview {
                             })),
                     )
                     .child(
-                        button(if update { "Update" } else { "Install" })
-                            .bg(rgb(crate::SKY))
-                            .text_color(rgb(0x082439))
-                            .hover(|s| s.bg(rgb(0x7dd3fc)))
+                        button(ui, if update { "Update" } else { "Install" })
+                            .bg(rgb(ui.accent))
+                            .text_color(rgb(ui.on_accent))
+                            .hover(|s| s.bg(rgb(ui.accent_hover)))
                             .on_click(cx.listener(|tabs, _, w, cx| tabs.confirm_install(w, cx))),
                     ),
             )

@@ -89,7 +89,7 @@ def exercise(api, app):
                 (
                     y
                     for y in range(start, end)
-                    if img.getpixel((410, y)) == (41, 61, 84)
+                    if img.getpixel((410, y)) == (28, 62, 84)
                 ),
                 None,
             )

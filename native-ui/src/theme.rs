@@ -17,7 +17,7 @@ impl TryFrom<String> for Color {
         let hex = value
             .strip_prefix('#')
             .filter(|s| s.len() == 6 && s.bytes().all(|b| b.is_ascii_hexdigit()))
-            .ok_or_else(|| tr("Use #RRGGBB for each colour, for example #38bdf8."))?;
+            .ok_or_else(|| tr("Use #RRGGBB for each color, for example #38bdf8."))?;
         Ok(Self(u32::from_str_radix(hex, 16).unwrap()))
     }
 }
@@ -38,13 +38,13 @@ impl Color {
         Self(channel(16) | channel(8) | channel(0))
     }
 
-    pub fn ink(self, light: u32) -> u32 {
+    fn luma(self) -> u32 {
         let rgb = self.0;
-        if 299 * (rgb >> 16) + 587 * ((rgb >> 8) & 255) + 114 * (rgb & 255) >= 128000 {
-            0x082439
-        } else {
-            light
-        }
+        (299 * (rgb >> 16) + 587 * ((rgb >> 8) & 255) + 114 * (rgb & 255)) / 1000
+    }
+
+    pub fn ink(self, light: u32) -> u32 {
+        if self.luma() >= 128 { 0x082439 } else { light }
     }
 }
 
@@ -86,7 +86,62 @@ impl Default for Theme {
     }
 }
 
+/// Shared interface colors. ANSI entries remain reserved for terminal content.
+#[derive(Clone, Copy)]
+pub struct UiColors {
+    pub panel: u32,
+    pub field: u32,
+    pub popup: u32,
+    pub control: u32,
+    pub border: u32,
+    pub selected: u32,
+    pub hover: u32,
+    pub text: u32,
+    pub muted: u32,
+    pub accent: u32,
+    pub on_accent: u32,
+    pub accent_hover: u32,
+    pub link: u32,
+}
+
 impl Theme {
+    pub fn ui(&self) -> UiColors {
+        let base = self.status;
+        let text = if self.foreground.luma().abs_diff(base.luma()) >= 110 {
+            self.foreground
+        } else {
+            Color(base.ink(0xf4f8ff))
+        };
+        let accent = self.accent;
+        let on_accent = accent.ink(0xffffff);
+        let link = if accent.luma().abs_diff(base.luma()) >= 85 {
+            accent
+        } else {
+            accent.mix(text, 70)
+        };
+        UiColors {
+            panel: base.0,
+            field: self.background.0,
+            popup: self.toolbar.0,
+            control: self.tab.0,
+            border: base.mix(text, 14).0,
+            selected: base.mix(accent, 20).0,
+            hover: base.mix(accent, 13).0,
+            text: text.0,
+            muted: base.mix(text, 75).0,
+            accent: accent.0,
+            on_accent,
+            accent_hover: if accent.0 == crate::SKY {
+                0x7dd3fc
+            } else {
+                accent
+                    .mix(Color(if on_accent == 0xffffff { 0 } else { 0xffffff }), 18)
+                    .0
+            },
+            link: link.0,
+        }
+    }
+
     pub fn get(cx: &App) -> &Self {
         &cx.global::<Preferences>().theme
     }
@@ -212,7 +267,7 @@ impl Preferences {
 mod tests {
     use super::*;
     #[test]
-    fn colours_are_selected_by_source_not_by_rgb() {
+    fn colors_are_selected_by_source_not_by_rgb() {
         let prefs: Preferences =
             serde_json::from_str(r##"{"theme":{"foreground":"#00face","background":"#010203"}}"##)
                 .unwrap();

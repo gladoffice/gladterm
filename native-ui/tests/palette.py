@@ -11,8 +11,8 @@ from workspace import send, title
 from tests.test_daemon import visible
 
 
-def selected_row():
-    return count((33, 59, 85), (160, 240, 780, 640)) > 8000
+def selected_row(color=(28, 62, 84)):
+    return count(color, (160, 240, 780, 640)) > 8000
 
 
 def conflict_warning():
@@ -74,7 +74,19 @@ def exercise(api):
         send("echo $((6*7))")
         wait("shell focus restored", lambda: "\n42\n" in visible(frame(4)))
         assert "reconnects" not in visible(frame(4))
-    print("Command search, shortcut conflict, rebind, reset and Help passed.")
+
+        x("key", "ctrl+comma")
+        title(wid, "Settings")
+        x("key", "alt+1", "Down", "Return", "ctrl+s")
+        title(wid, "Session 4")
+        x("key", "ctrl+shift+x")
+        title(wid, "Command palette")
+        wait("Orchid selection", lambda: selected_row((69, 57, 94)))
+        assert count((37, 31, 54), (160, 240, 780, 640)) > 80000
+        screen().save("native-ui/target/commands-orchid.png")
+        send("tab.new")
+        title(wid, "Session 5")
+    print("Themed command search, shortcut conflict, rebind, reset and Help passed.")
 
 
 if __name__ == "__main__":

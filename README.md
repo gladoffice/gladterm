@@ -50,7 +50,7 @@ Click the logo for the [app menu](docs/images/native-app-menu.png). Drag the emp
 
 Drag a tab to reorder its panes as a group. Middle-click a tab or click its **×** to detach every pane in it. Right-click for the [tab menu](docs/images/native-tab-menu.png) to rename a tab, split the active pane or close other tabs. Sessions keep running. If prompted to discard drafts, press **Esc** to keep them.
 
-In Settings, follow the [system language](docs/languages.md) or choose English, French, Simplified Chinese or Traditional Chinese (Taiwan). OpenCC automatically converts the Simplified Chinese translation to Traditional Chinese for Taiwan.
+In Settings, follow the [system language](docs/languages.md) or choose English, French, Simplified Chinese or Traditional Chinese. OpenCC generates Traditional Chinese from Simplified Chinese using its Taiwan phrase dictionary.
 
 The left, right and bottom docks start collapsed and accept [custom Lua views](docs/worker.md#add-a-custom-docked-view).
 

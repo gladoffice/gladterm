@@ -34,7 +34,7 @@ argv = {"/bin/bash", "--noprofile", "--norc", "-i"}
     def retry():
         shot = screen()
         return next(
-            (y for y in range(430, 550) if shot.getpixel((660, y)) == (36, 54, 75)),
+            (y for y in range(430, 550) if shot.getpixel((660, y)) == (34, 49, 70)),
             None,
         )
 

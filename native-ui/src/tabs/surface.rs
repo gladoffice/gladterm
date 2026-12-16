@@ -36,6 +36,7 @@ impl Client {
         if tabs.docks.yazi == Some(key) {
             return None;
         }
+        let ui = crate::theme::Theme::get(cx).ui();
         Some(
             div()
                 .id("close-pane")
@@ -48,7 +49,7 @@ impl Client {
                 .cursor_pointer()
                 .text_size(px(17.))
                 .tooltip(super::toolbar::tip(crate::i18n::tr("Close pane")))
-                .hover(|s| s.bg(rgb(0x30445d)).text_color(rgb(0xffffff)))
+                .hover(|s| s.bg(rgb(ui.hover)).text_color(rgb(ui.text)))
                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                 .on_click(move |_, w, cx| {
                     owner.update(cx, |tabs, cx| {
@@ -368,6 +369,7 @@ impl Tabs {
     }
 
     fn drag_move(&mut self, e: &MouseMoveEvent, w: &mut Window, cx: &mut Context<Self>) {
+        self.title_drag.motion(e, w);
         let Some(drag) = self.drag else { return };
         if !e.dragging() {
             self.drag = None;
@@ -401,16 +403,25 @@ impl Tabs {
         }
         self.reflow(w, cx);
     }
+
+    fn end_drag(&mut self, _: &gpui::MouseUpEvent, _: &mut Window, _: &mut Context<Self>) {
+        self.drag = None;
+        self.title_drag = Default::default();
+    }
 }
 
 impl Render for Tabs {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = *crate::theme::Theme::get(cx);
+        let theme = self.window_theme(cx);
         let root = div()
             .size_full()
             .relative()
             .overflow_hidden()
-            .bg(rgb(theme.background.0));
+            .bg(rgb(theme.background.0))
+            .capture_any_mouse_down(cx.listener(|s, _, _, _| s.title_drag = Default::default()))
+            .on_mouse_move(cx.listener(Self::drag_move))
+            .capture_any_mouse_up(cx.listener(Self::end_drag))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(Self::end_drag));
         if let Some(panel) = &self.panel {
             return root
                 .child(self.render_panel(panel, cx))
@@ -423,16 +434,13 @@ impl Render for Tabs {
             .font_family(cx.global::<crate::theme::Preferences>().ui_family.clone())
             .text_size(crate::theme::ui_text(cx, 15.))
             .line_height(px(22.))
-            .text_color(rgb(0xd9e2ef))
+            .text_color(rgb(theme.ui().text))
             .capture_key_down(|e, w, cx| {
                 if e.keystroke.key == "escape" && cx.stop_active_drag(w) {
                     cx.stop_propagation();
                 }
             })
             .capture_any_mouse_down(cx.listener(Self::pointer))
-            .on_mouse_move(cx.listener(Self::drag_move))
-            .capture_any_mouse_up(cx.listener(|s, _, _, _| s.drag = None))
-            .on_mouse_up_out(MouseButton::Left, cx.listener(|s, _, _, _| s.drag = None))
             .child(toolbar);
         for &(side, rect) in &self.geometry.docks {
             root = root.child(self.render_dock(side, rect, cx));

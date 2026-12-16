@@ -1,10 +1,10 @@
-"""Use native-ui/tests/run.sh native-ui/tests/toolbar.py with Weston and Xvfb."""
+"""Exercise title bar controls with Weston or --openbox under Xvfb."""
 
 import os
 import subprocess as sp
 import sys
 from pathlib import Path
-from time import sleep
+from time import monotonic, sleep
 
 import numpy as np
 from crash import serve, shell
@@ -18,15 +18,66 @@ def pixels():
 
 def origin():
     # The compositor picks the origin and returns a different size in full screen.
-    mask = (pixels() == (27, 40, 57)).all(axis=-1)
+    red, green, blue = pixels().transpose(2, 0, 1)
+    mask = (red == 27) & (green == 40) & (blue == 57)
     y = mask.sum(axis=1).argmax()
     if mask[y].sum() > 900:
         xs = np.where(mask[y])[0]
         return int(xs[0]), int(y), int(xs[-1] - xs[0] + 1)
 
 
-def exercise(api):
-    left, top, width = wait("mapped GladTerm", origin)
+def mapped_window(app):
+    # Software rendering can take longer to start than subsequent interactions.
+    deadline = monotonic() + 60
+    while app.poll() is None and monotonic() < deadline:
+        if bounds := origin():
+            return bounds
+        sleep(0.25)
+    raise TimeoutError("GladTerm failed to paint its first title bar")
+
+
+def maximized_drag(api, desktop, bounds):
+    left, _, width = bounds
+    dx = 40 if left < 300 else -40
+    x("key", "ctrl+shift+y")
+    large = wait("maximized", lambda: window_of_width(desktop))
+    y = large[1] + 24
+    # A click with a little jitter must not restore the window.
+    x("mousemove", 340, y, "mousedown", 1, "mousemove_relative", 2, 1, "mouseup", 1)
+    sleep(0.25)
+    assert origin() == large
+    x("mousemove", 430, y, "click", "--repeat", 2, 1)
+    wait("double-click restored", lambda: window_of_width(width))
+    x("key", "ctrl+shift+y")
+    wait("maximized again", lambda: origin() == large)
+    # The compositor picks the restored origin. Check that the *same* press
+    # both restores the old width and tracks subsequent pointer displacement.
+    x("mousemove", 700, y, "mousedown", 1, "sleep", 0.1, "mousemove", 708, y + 7)
+    try:
+        restored = wait("restored while dragging", lambda: window_of_width(width))
+        x("sleep", 0.15, "mousemove", 708 + dx, y + 30)
+        wait("restored window moved", lambda: origin() != restored)
+        moved = wait("restored window still visible", lambda: window_of_width(width))
+        x("mousemove", 708 + 2 * dx, y + 45)
+        wait(
+            "followed pointer",
+            lambda: origin() == (moved[0] + dx, moved[1] + 15, width),
+        )
+    finally:
+        x("mouseup", 1)
+    # True fullscreen stays locked even when the pointer leaves the toolbar.
+    left, top, _ = origin()
+    click(left + width - 57, top + 25)
+    wait("fullscreen", lambda: origin() == (0, 0, desktop))
+    x("mousemove", 700, 25, "mousedown", 1, "mousemove", 800, 95, "mouseup", 1)
+    sleep(0.25)
+    assert origin() == (0, 0, desktop)
+    assert api.call("list")["sessions"][0]["controlled"]
+    print("Maximized click, double-click, drag to restore and locked fullscreen OK.")
+
+
+def exercise(api, bounds):
+    left, top, width = bounds
 
     if "--actions" in sys.argv:
         x("key", "ctrl+shift+y")
@@ -126,15 +177,50 @@ def window_of_width(width):
         return bounds
 
 
+def run_app(env, desktop):
+    with serve() as (_, api):
+        shell(api)
+        with sp.Popen([*CLI, "attach", "1"], env=env) as app:
+            try:
+                bounds = mapped_window(app)
+                if "--restore" in sys.argv or "--openbox" in sys.argv:
+                    maximized_drag(api, desktop, bounds)
+                else:
+                    exercise(api, bounds)
+            except Exception:
+                ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).save(
+                    "native-ui/target/failed-toolbar.png"
+                )
+                raise
+            finally:
+                app.terminate()
+
+
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise SystemExit("Use native-ui/tests/run.sh in an isolated desktop")
-    if "--actions" in sys.argv:
+    if {"--actions", "--restore", "--openbox"}.intersection(sys.argv):
         config = Path.home() / ".config/gladterm"
         config.mkdir(parents=True)
         (config / "keys.json").write_text(
             '{"window.maximize":"ctrl-shift-y","window.minimize":"ctrl-shift-i"}'
         )
+    if "--openbox" in sys.argv:
+        with sp.Popen(["openbox", "--sm-disable"]) as wm:
+            try:
+                wait(
+                    "openbox",
+                    lambda: (
+                        "window id #"
+                        in sp.check_output(
+                            ["xprop", "-root", "_NET_SUPPORTING_WM_CHECK"], text=True
+                        )
+                    ),
+                )
+                run_app(os.environ, 1600)
+            finally:
+                wm.terminate()
+        sys.exit()
     with sp.Popen(
         [
             "weston",
@@ -152,22 +238,11 @@ if __name__ == "__main__":
             sleep(0.6)
             wid = x("search", "--onlyvisible", "--name", ".*").splitlines()[-1]
             x("windowfocus", wid, "mousemove", 130, 90)
-            with serve() as (_, api):
-                shell(api)
-                env = os.environ | {
-                    "XDG_SESSION_TYPE": "wayland",
-                    "WAYLAND_DISPLAY": "wltest",
-                }
-                del env["DISPLAY"]
-                with sp.Popen([*CLI, "attach", "1"], env=env) as app:
-                    try:
-                        exercise(api)
-                    except Exception:
-                        ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).save(
-                            "native-ui/target/failed-toolbar.png"
-                        )
-                        raise
-                    finally:
-                        app.terminate()
+            env = os.environ | {
+                "XDG_SESSION_TYPE": "wayland",
+                "WAYLAND_DISPLAY": "wltest",
+            }
+            del env["DISPLAY"]
+            run_app(env, 1440)
         finally:
             compositor.terminate()

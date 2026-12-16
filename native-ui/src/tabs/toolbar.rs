@@ -165,8 +165,18 @@ fn button(cx: &gpui::App, label: &'static str, width: f32, selected: bool) -> St
 }
 
 impl Tabs {
-    pub(super) fn toolbar(&self, window: &Window, cx: &mut Context<Self>) -> Div {
-        let theme = Theme::get(cx);
+    pub(super) fn toolbar(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        use crate::platform::window::TitleDrag;
+        // The compositor must see the restored surface commit before the move.
+        if matches!(self.title_drag, TitleDrag::Restoring) && !window.is_maximized() {
+            cx.on_next_frame(window, |tabs, w, _| {
+                if matches!(tabs.title_drag, TitleDrag::Restoring) && !w.is_fullscreen() {
+                    tabs.title_drag = TitleDrag::Idle;
+                    w.start_window_move();
+                }
+            });
+        }
+        let theme = self.window_theme(cx);
         let strip = theme.toolbar;
         let hover = strip.mix(theme.accent, 17);
         let bar = div()
@@ -183,17 +193,10 @@ impl Tabs {
             .font_family(cx.global::<crate::theme::Preferences>().ui_family.clone())
             .text_size(ui_text(cx, 14.))
             .text_color(rgb(strip.ink(0xd9e2ef)))
-            .on_mouse_down(MouseButton::Left, |event, w, _| {
-                if w.default_prevented() || w.is_fullscreen() {
-                    return;
-                }
-                w.prevent_default();
-                if event.click_count == 2 {
-                    w.zoom_window();
-                } else {
-                    w.start_window_move();
-                }
-            });
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|tabs, event, w, cx| tabs.title_drag.press(event, w, cx)),
+            );
         let bar = if self.panel.is_some() {
             bar.child(gpui::img(self.logo.clone()).ml(px(5.)).size(px(25.)))
                 .child(

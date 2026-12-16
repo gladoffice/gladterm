@@ -426,13 +426,13 @@ impl Tabs {
         cx.stop_propagation();
     }
     pub(super) fn render_palette(&self, p: &Palette, card: Div, cx: &Context<Self>) -> Div {
-        let accent = crate::theme::Theme::get(cx).accent.0;
+        let ui = crate::theme::Theme::get(cx).ui();
         let mut bar = div()
             .flex()
             .flex_none()
             .items_center()
             .gap_1()
-            .bg(rgb(0x0d1521))
+            .bg(rgb(ui.field))
             .p_1()
             .rounded_lg();
         for (mode, label) in [
@@ -449,13 +449,13 @@ impl Tabs {
                     .text_size(px(14.))
                     .rounded_md()
                     .cursor_pointer()
-                    .text_color(rgb(0xa6b8ce))
+                    .text_color(rgb(ui.muted))
                     .when(p.mode == mode, |d| {
-                        d.bg(rgb(0x253d55))
-                            .text_color(rgb(0xe9f7ff))
+                        d.bg(rgb(ui.selected))
+                            .text_color(rgb(ui.text))
                             .font_weight(FontWeight::SEMIBOLD)
                     })
-                    .hover(|s| s.bg(rgb(0x25394f)))
+                    .hover(|s| s.bg(rgb(ui.hover)))
                     .child(tr(label))
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                     .on_click(cx.listener(move |t, _, w, cx| t.open_palette(mode, w, cx))),
@@ -472,7 +472,7 @@ impl Tabs {
                 div()
                     .py_5()
                     .text_center()
-                    .text_color(rgb(0xaac0d8))
+                    .text_color(rgb(ui.muted))
                     .child(tr("No matches. Try a shorter search.")),
             );
         }
@@ -500,7 +500,7 @@ impl Tabs {
                         div()
                             .text_size(px(12.))
                             .line_height(px(17.))
-                            .text_color(rgb(0xa5bed5))
+                            .text_color(rgb(ui.muted))
                             .child(line),
                     )
                 });
@@ -515,21 +515,21 @@ impl Tabs {
                     .mb_1()
                     .rounded_md()
                     .cursor_pointer()
-                    .when(active, |d| d.bg(rgb(0x213b55)))
-                    .hover(|d| d.bg(rgb(0x20354b)))
+                    .when(active, |d| d.bg(rgb(ui.selected)))
+                    .hover(|d| d.bg(rgb(ui.hover)))
                     .child(
                         div()
                             .w(px(3.))
                             .h(px(18.))
                             .rounded_full()
-                            .when(active, |d| d.bg(rgb(accent))),
+                            .when(active, |d| d.bg(rgb(ui.link))),
                     )
                     .when(!group.is_empty(), |d| {
                         d.child(
                             div()
                                 .w(px(82.))
                                 .text_size(px(12.))
-                                .text_color(rgb(0x95b2ce))
+                                .text_color(rgb(ui.muted))
                                 .child(group),
                         )
                     })
@@ -541,7 +541,7 @@ impl Tabs {
                         |s, h| s.child(h.mark(18.)),
                     )
                     .child(info)
-                    .when(!key.is_empty(), |d| d.child(keycap(key)))
+                    .when(!key.is_empty(), |d| d.child(keycap(ui, key)))
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                     .on_click(cx.listener(move |t, _, w, cx| t.pick_command(i, w, cx))),
             );
@@ -553,9 +553,9 @@ impl Tabs {
             .gap_1()
             .pt_2()
             .border_t_1()
-            .border_color(rgb(0x30465a))
+            .border_color(rgb(ui.border))
             .text_size(px(13.))
-            .text_color(rgb(0xacc4db));
+            .text_color(rgb(ui.muted));
         if let Some(cmd) = p.recording {
             let button = |s: &'static str| {
                 div()
@@ -563,8 +563,8 @@ impl Tabs {
                     .rounded_md()
                     .px_2()
                     .cursor_pointer()
-                    .bg(rgb(0x284362))
-                    .hover(|d| d.bg(rgb(0x36577c)))
+                    .bg(rgb(ui.control))
+                    .hover(|d| d.bg(rgb(ui.hover)))
                     .child(tr(s))
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             };
@@ -578,7 +578,7 @@ impl Tabs {
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .text_color(rgb(accent))
+                            .text_color(rgb(ui.link))
                             .child(msg("Press keys for {}", &[&tr(cmd.spec().title)])),
                     )
                     .child(
@@ -591,7 +591,7 @@ impl Tabs {
         if let Some(result) = &p.feedback {
             footer = footer.child(match result {
                 Ok(cmd) => div()
-                    .text_color(rgb(accent))
+                    .text_color(rgb(ui.link))
                     .child(msg("Saved  ·  {}", &[&tr(cmd.spec().title)])),
                 Err(message) => div().text_color(rgb(0xffbc74)).child(message.clone()),
             });
@@ -614,7 +614,7 @@ impl Tabs {
                 div()
                     .flex()
                     .justify_between()
-                    .child(div().text_color(rgb(accent)).child(s.action.id()))
+                    .child(div().text_color(rgb(ui.link)).child(s.action.id()))
                     .child(if p.mode == Cmd::Keys {
                         tr("Enter   Change      Esc   Close")
                     } else {
@@ -634,14 +634,14 @@ impl Tabs {
     }
 }
 
-fn keycap(text: String) -> Div {
+fn keycap(ui: crate::theme::UiColors, text: String) -> Div {
     div()
         .text_size(px(12.))
-        .text_color(rgb(0xc5d7eb))
+        .text_color(rgb(ui.text))
         .rounded_md()
         .px_2()
         .border_1()
-        .border_color(rgb(0x3a516c))
-        .bg(rgb(0x142232))
+        .border_color(rgb(ui.border))
+        .bg(rgb(ui.popup))
         .child(text)
 }

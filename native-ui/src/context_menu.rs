@@ -1,13 +1,18 @@
 //! Clipboard commands use the same editor and PTY paths as keyboard shortcuts.
 //! Keep the selected text at right click, since output can stream under the menu.
-use crate::{Client, Mode, i18n::tr, reader::TextEdit, theme::Theme};
+use crate::{
+    Client, Mode,
+    i18n::tr,
+    reader::TextEdit,
+    theme::{Color, Theme},
+};
 use gpui::{
     App, ClipboardItem, Context, Div, EntityInputHandler, KeyDownEvent, MouseButton,
     MouseDownEvent, Pixels, Point, Stateful, Window, anchored, deferred, div, prelude::*, px, rgb,
 };
 
 pub fn popup(cx: &App) -> Div {
-    let base = Theme::get(cx).toolbar;
+    let ui = Theme::get(cx).ui();
     div()
         .flex()
         .flex_col()
@@ -15,10 +20,10 @@ pub fn popup(cx: &App) -> Div {
         .rounded_lg()
         .shadow_lg()
         .border_1()
-        .border_color(rgb(0x40516a))
-        .bg(rgb(base.0))
+        .border_color(rgb(ui.border))
+        .bg(rgb(ui.popup))
         .text_size(px(14.))
-        .text_color(rgb(base.ink(0xe5edfa)))
+        .text_color(rgb(Color(ui.popup).ink(0xe5edfa)))
 }
 
 pub fn row(
@@ -29,8 +34,7 @@ pub fn row(
     harness: Option<crate::chat::Harness>,
     cx: &App,
 ) -> Stateful<Div> {
-    let theme = Theme::get(cx);
-    let focus = theme.toolbar.mix(theme.accent, 24);
+    let ui = Theme::get(cx).ui();
     div()
         .id(label)
         .flex()
@@ -40,11 +44,11 @@ pub fn row(
         .px_3()
         .rounded_md()
         .when(selected, |s| {
-            s.bg(rgb(focus.0)).text_color(rgb(focus.ink(0xffffff)))
+            s.bg(rgb(ui.selected)).text_color(rgb(ui.text))
         })
         .when(enabled, |s| {
             s.cursor_pointer()
-                .hover(move |s| s.bg(rgb(focus.0)).text_color(rgb(focus.ink(0xffffff))))
+                .hover(move |s| s.bg(rgb(ui.hover)).text_color(rgb(ui.text)))
         })
         .when(!enabled, |s| s.opacity(0.52))
         .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())

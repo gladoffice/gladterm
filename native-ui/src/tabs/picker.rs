@@ -19,15 +19,15 @@ pub(super) struct Picker {
     inspect: Option<gpui::Task<()>>,
 }
 
-fn button(label: &'static str) -> gpui::Stateful<Div> {
+fn button(ui: crate::theme::UiColors, label: &'static str) -> gpui::Stateful<Div> {
     div()
         .id(label)
         .px_3()
         .py_1()
         .rounded_md()
-        .bg(rgb(0x24364b))
+        .bg(rgb(ui.control))
         .cursor_pointer()
-        .hover(|s| s.bg(rgb(0x304962)))
+        .hover(|s| s.bg(rgb(ui.hover)))
         .child(tr(label))
 }
 
@@ -109,6 +109,7 @@ impl Picker {
         if let Some(preview) = &self.preview {
             return preview.render(card, cx);
         }
+        let ui = crate::theme::Theme::get(cx).ui();
         let mut rows = div()
             .id("plugin-list")
             .min_h_0()
@@ -128,12 +129,12 @@ impl Picker {
                     .and_then(|n| n.to_str())
                     .unwrap_or(file)
             };
-            let mut color = crate::SKY;
+            let mut color = ui.link;
             let state = if *kind == Kind::Rules {
                 match self.choice.rules.iter().position(|f| f == file) {
                     Some(i) => msg("On  ·  {}", &[&(i + 1)]),
                     None => {
-                        color = 0x9eb3ce;
+                        color = ui.muted;
                         tr("Off").into()
                     }
                 }
@@ -154,8 +155,8 @@ impl Picker {
                     .gap_3()
                     .rounded_md()
                     .cursor_pointer()
-                    .when(i == self.cursor, |s| s.bg(rgb(0x293d54)))
-                    .hover(|s| s.bg(rgb(0x314861)))
+                    .when(i == self.cursor, |s| s.bg(rgb(ui.selected)))
+                    .hover(|s| s.bg(rgb(ui.hover)))
                     .on_click(cx.listener(move |tabs, _, _, cx| {
                         if let Some(Panel::Plugins(picker)) = &mut tabs.panel {
                             picker.toggle(i);
@@ -166,7 +167,7 @@ impl Picker {
                         div()
                             .w(px(76.))
                             .text_size(px(13.))
-                            .text_color(rgb(0xa6b8cf))
+                            .text_color(rgb(ui.muted))
                             .child(tr(kind.label())),
                     )
                     .child(div().flex_1().min_w_0().truncate().child(name.to_owned()))
@@ -209,13 +210,13 @@ impl Picker {
                         .gap_2()
                         .text_size(px(14.))
                         .child(
-                            button("Install / update…")
-                                .text_color(rgb(crate::SKY))
+                            button(ui, "Install / update…")
+                                .text_color(rgb(ui.link))
                                 .on_click(
                                     cx.listener(|tabs, _, w, cx| tabs.choose_plugin(false, w, cx)),
                                 ),
                         )
-                        .child(button("Paste path").on_click(
+                        .child(button(ui, "Paste path").on_click(
                             cx.listener(|tabs, _, w, cx| tabs.choose_plugin(true, w, cx)),
                         ))
                         .child(Tabs::panel_close(cx)),
@@ -224,7 +225,7 @@ impl Picker {
         .child(
             div()
                 .text_size(px(14.))
-                .text_color(rgb(0xa6b8cf))
+                .text_color(rgb(ui.muted))
                 .child(msg(
                     "PTY {}   ·   Choose a Reader and toggle rules for this tab.",
                     &[&id],
@@ -236,7 +237,7 @@ impl Picker {
                 .flex_none()
                 .text_size(px(13.))
                 .line_height(px(18.))
-                .text_color(rgb(0xa6b8cf))
+                .text_color(rgb(ui.muted))
                 .child(div().truncate().child(if *kind == Kind::Builtin {
                     tr("Rust Lens   ·   Runs inside GladTerm").into()
                 } else if *kind == Kind::Auto {
@@ -262,7 +263,7 @@ impl Picker {
                 .gap_3()
                 .items_center()
                 .child(
-                    button("Disable")
+                    button(ui, "Disable")
                         .on_click(cx.listener(|tabs, _, w, cx| tabs.apply_plugins(false, w, cx))),
                 )
                 .child(
@@ -271,19 +272,24 @@ impl Picker {
                         .min_w_0()
                         .truncate()
                         .text_size(px(13.))
-                        .text_color(rgb(0xa6b8cf))
+                        .text_color(rgb(ui.muted))
                         .child(tr("↑ ↓   Move    Space   Select")),
                 )
-                .child(button("Cancel").on_click(cx.listener(|tabs, _, w, cx| tabs.show(w, cx))))
                 .child(
-                    button(if self.launch() {
-                        "Open Chat tab"
-                    } else {
-                        "Apply"
-                    })
-                    .bg(rgb(crate::SKY))
-                    .text_color(rgb(0x082439))
-                    .hover(|s| s.bg(rgb(0x7dd3fc)))
+                    button(ui, "Cancel").on_click(cx.listener(|tabs, _, w, cx| tabs.show(w, cx))),
+                )
+                .child(
+                    button(
+                        ui,
+                        if self.launch() {
+                            "Open Chat tab"
+                        } else {
+                            "Apply"
+                        },
+                    )
+                    .bg(rgb(ui.accent))
+                    .text_color(rgb(ui.on_accent))
+                    .hover(|s| s.bg(rgb(ui.accent_hover)))
                     .on_click(cx.listener(|tabs, _, w, cx| tabs.apply_plugins(true, w, cx))),
                 ),
         )

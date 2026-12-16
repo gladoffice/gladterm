@@ -50,7 +50,7 @@ cargo build --release --locked
 
 拖动标签可连同其中的窗格一起调整顺序。用鼠标中键点击标签，或点标签上的**×**，可分离其中的所有窗格。右键打开[标签菜单](docs/images/native-tab-menu.png)，可重命名标签、拆分当前窗格或关闭其他标签。会话仍在后台运行。若提示会丢失草稿，按**Esc**保留草稿。
 
-[界面语言](docs/languages.md)可跟随系统，也可在设置中选择英语、法语、简体中文或繁体中文（台湾）。台湾繁体版由OpenCC从简体中文自动转换而来。
+[界面语言](docs/languages.md)可跟随系统，也可在设置中选择英语、法语、简体中文或繁体中文。OpenCC使用台湾词汇表将简体中文自动转换为繁体中文。
 
 左、右、底部停靠区默认收起，支持[自定义Lua视图](docs/worker.md#add-a-custom-docked-view)。
 

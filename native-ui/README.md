@@ -171,6 +171,8 @@ Run these from the repository root after building both projects. In addition to 
 ```bash
 native-ui/tests/run.sh native-ui/tests/accessibility.py
 native-ui/tests/run.sh native-ui/tests/accessibility.py --wayland
+native-ui/tests/run.sh native-ui/tests/accessibility.py --large-dark
+native-ui/tests/run.sh native-ui/tests/accessibility.py --wayland --large-light
 native-ui/tests/run.sh native-ui/tests/tab_titles.py
 native-ui/tests/run.sh native-ui/tests/chat_shortcuts.py
 ```
@@ -183,7 +185,7 @@ The title bar exposes controls, selected tabs and menu focus through GPUI's Acce
 
 ### Build and test commands
 
-The following commands assume the checkout-local Rust toolchain. X11 interaction tests require Xvfb, xauth, xdotool, xclip, python3-gi, gir1.2-gtk-3.0 and python3-pil. [run.sh](tests/run.sh) uses a private display and temporary HOME. Adjust `VK_DRIVER_FILES` there if your Mesa `lvp_icd.json` lives elsewhere.
+The following commands assume the checkout-local Rust toolchain. X11 interaction tests require Xvfb, xauth, xdotool, xclip, python3-gi, gir1.2-gtk-3.0 and python3-pil. [run.sh](tests/run.sh) uses a private display and temporary HOME. The runner detects generic and architecture-specific Lavapipe manifests. Set `VK_DRIVER_FILES` before invoking it to select another path.
 
 - `native-ui/tests/run.sh native-ui/tests/toolbar.py` runs an isolated Weston desktop inside Xvfb. It checks menus, panels, view changes, Bash echo, title-bar dragging, full screen and restore, maximization and minimization. Install Weston 14 and NumPy as well.
 - `GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh native-ui/tests/claude_chat.py --measure` measures the Chat composer and original prompt of the same CLI after two turns with fixed local replies. See the [key-to-pixel method](../bench/desktop.md). It requires PyGObject and GDK 3.
@@ -255,6 +257,8 @@ native-ui/tests/run.sh native-ui/tests/workspace.py --failures
 native-ui/tests/run.sh native-ui/tests/workspace.py --handoff
 # Prepare the isolated OpenSSH fixture described in docs/remote.md for the next tests.
 native-ui/tests/run.sh native-ui/tests/remote.py
+native-ui/tests/run.sh native-ui/tests/remote_handoff.py
+native-ui/tests/run.sh native-ui/tests/session_rename_scope.py
 native-ui/tests/run.sh native-ui/tests/remote_chat.py codex "$(readlink -f "$(command -v codex)")"
 native-ui/tests/run.sh native-ui/tests/remote_chat.py claude "$(command -v claude)"
 native-ui/tests/run.sh native-ui/tests/hosts.py

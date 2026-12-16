@@ -8,13 +8,18 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 
 - [x] Give the CLI a version that matches the Rust packages. Run `./gladterm --version` without a service.
 - [x] Add [contributing instructions](CONTRIBUTING.md), issue forms, a pull request template, a [security policy](SECURITY.md) and [third-party notices](NOTICE.md).
-- [ ] Run [Linux CI](.github/workflows/ci.yml) from a clean GitHub checkout. Build and install in a fresh account, launch a shell, upgrade with a live session, then remove the installation without losing data.
+- [ ] Run [Linux CI](.github/workflows/ci.yml) from a clean GitHub checkout.
+- [x] Test Linux installation in an isolated account, launch a shell, upgrade with a live session, remove the installation without losing data and reinstall the previous build.
 - [ ] Complete an independent review of control ownership, remote and mobile consent, automation, clipboard, plugins, logs and permissions. Enable and test a private reporting channel before opening the repository.
-- [ ] Verify rights for source assets, product marks and screenshots or replace them. Include applicable license texts and source information with the actual distribution. Check the archive for private material.
+- [ ] Verify rights for source assets, product marks and screenshots or replace them. Resolve remaining attribution questions in [NOTICE.md](NOTICE.md) and review the public archive for private material.
+- [x] Include dependency license texts, source information and credits in the local preview. Check for local builder paths.
 - [x] Verify normal shell behavior with custom startup, aliases and flags. Test Claude Code and Codex with the original programs. Switching back to Terminal must preserve input, approvals and the running process.
-- [ ] On X11 and Wayland, type and edit with a CJK input method, paste multiline text, navigate tabs and close panels without a mouse. Check visible focus, contrast and large fonts. Verify the title bar with AT-SPI and Orca.
-- [ ] Confirm reconnect, detach, restore and daemon restart cannot direct a write to a different session. Check an SSH handoff with drafts and scrolled history. Verify one-time LAN pairing, revocation and a user-provided Cloudflare Tunnel on separate devices.
-- [ ] Publish Linux installation and rollback instructions, supported environments, known limitations, release notes and checksums for the reviewed build.
+- [x] On X11 and Wayland, type and edit with a CJK input method, paste multiline text, navigate tabs and close panels without a mouse. Check visible focus, contrast and large fonts. Verify the title bar with AT-SPI and Orca.
+- [x] Exercise reconnect, detach, restore and daemon restart with reused session IDs. Check SSH handoff with drafts and scrolled history, including competing controllers.
+- [x] Verify one-time LAN pairing, disconnect and revocation across isolated Linux network namespaces.
+- [ ] Verify LAN pairing, revocation and a user-provided Cloudflare Tunnel on separate physical devices.
+- [x] Prepare [Linux installation and rollback instructions](docs/linux-release.md), supported environments, [preview notes and limitations](docs/alpha-notes.md) and a local archive with a checksum.
+- [ ] Publish the reviewed Linux build, corresponding instructions, release notes and checksums.
 
 ## Before beta
 

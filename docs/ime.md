@@ -8,12 +8,16 @@ Install Xvfb, xauth, xdotool, xclip, dbus-run-session, Fcitx5 with Rime and the 
 
 ```sh
 research/ime/native.sh --on-the-spot inline-switch
+research/ime/native.sh sessions
+research/ime/native.sh --on-the-spot sessions
+research/ime/native.sh tab
+research/ime/native.sh --on-the-spot tab
 research/ime/native.sh pane
 research/ime/native.sh --on-the-spot split
 native-ui/tests/run.sh native-ui/tests/ime_paste.py
 ```
 
-The [XIM cases](../research/ime/native.md) check committing Chinese, changing tabs without an extra Escape after a commit, keeping a pending candidate in the original pane, and resizing the draft during composition. The separate clipboard case uses a raw PTY with bracketed paste enabled. It expects two Chinese lines with a single LF between them, no implicit Enter and a normal next keystroke. That case runs without XIM.
+The [XIM cases](../research/ime/native.md) check committing Chinese, changing tabs without an extra Escape after a commit, keeping a pending candidate in the original pane, and resizing the draft during composition. The Sessions and tab cases check both hidden and inline XIM candidates. Hidden XIM defers the switch until Escape confirms the handoff. Inline XIM refuses the switch while composing so the user can repeat the shortcut after committing the candidate. The separate clipboard case uses a raw PTY with bracketed paste enabled. It expects two Chinese lines with a single LF between them, no implicit Enter and a normal next keystroke. That case runs without XIM.
 
 ## Native Wayland
 
@@ -21,6 +25,6 @@ The [XIM cases](../research/ime/native.md) check committing Chinese, changing ta
 native-ui/tests/run.sh native-ui/tests/ime_wayland.py
 ```
 
-The test drives a nested Sway compositor through its X11 host window. Xwayland is disabled. Neither Fcitx5 nor GladTerm receives an X11 display. A raw PTY records the input. Editing pinyin with Backspace must produce no intermediate bytes, choosing a candidate must deliver exactly `你好`, and switching to the US keyboard must allow immediate typing. The test then pastes two Chinese lines through the Wayland clipboard and checks the paste delimiters and next key.
+The test drives a nested Sway compositor through its X11 host window. Xwayland is disabled. Neither Fcitx5 nor GladTerm receives an X11 display. A raw PTY records the input. Editing pinyin with Backspace must produce no intermediate bytes, choosing a candidate must deliver exactly `你好`, and switching to the US keyboard must allow immediate typing. The test then pastes two Chinese lines through the Wayland clipboard and checks the paste delimiters and next key. Using only the keyboard, it opens a second shell, checks its working directory, switches back, commits Chinese in Sessions search and copies the result. Closing the dock must return keyboard input to the original PTY without sending the search text.
 
 These software-rendered tests do not establish candidate placement on a scaled physical display or compatibility with other compositors, IBus, Japanese or Korean input engines.

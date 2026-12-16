@@ -84,7 +84,7 @@ Press **Ctrl+Shift+L** for **Layout**, then press one letter. **Esc** dismisses 
 
 [Code screenshot](../images/native-edit-code.png) · [Hex screenshot](../images/native-edit-hex.png)
 
-**Limits.** Code edits complete files up to 256 KiB and Hex up to 32 KiB. Larger files have a limited preview. Code previews and patches show at most 4,096 lines and 4,096 bytes per line. Files skips `.git`, symlinks and special files and lists up to 2,048 entries per directory. Save needs a writable project directory and a writable file you own, with matching group ownership, no hard links and no special permission bits. Replacement preserves ordinary permissions. Avoid files that depend on extended attributes or custom access control lists.
+**Limits.** Code edits complete files up to 256 KiB and Hex up to 32 KiB. Larger files have a limited preview. Code previews and patches show at most 4,096 lines and 4,096 bytes per line. Files skips `.git`, symlinks and special files and lists up to 2,048 entries per directory. Save needs a writable project directory and a writable file you own, with matching group ownership, no hard links and no special permission bits. Replacement preserves ordinary permissions. GladTerm refuses to replace files with extended attributes or custom access control lists. Use an editor that preserves that metadata.
 
 ### Inspect Git changes
 
@@ -154,7 +154,7 @@ One client controls a session. Others can watch. To [hand off control](../remote
 
 - Use [filters and sorting](#filter-and-sort) to find matching sessions. With the list focused, **Tab** cycles through **All states**, **Available**, **All running** and **Finished sessions**. **Shift+Tab** goes back.
 - **F2** renames the highlighted session. Enter a single line of up to 128 UTF-8 bytes or leave the name blank to reset it. Press **Enter** to save. The name belongs to the host session and survives detaching. A tab title belongs to a window. Take control before renaming a session that someone else controls.
-- **Space** marks or unmarks a row. **Ctrl+A** in the list toggles all visible rows. With marks, batch actions apply only to marked rows that still match the filter. With no marks, they apply to all matches. Rows in collapsed groups are excluded from selection and batch actions. Check the counts before confirming. **F5** reloads the list and clears the search and marks.
+- **Space** marks or unmarks a row. **Ctrl+A** in the list toggles all visible rows. With marks, batch actions apply only to marked rows that still match the filter. When you unmark the last row, batch actions apply to all matches again. If another client removes the last marked session, select rows again to enable batch actions. Rows in collapsed groups are excluded from selection and batch actions. Check the counts before confirming. **F5** refreshes the list without clearing your search, filters, sort order or marks. Renaming a session keeps collapsed groups closed.
 
 ### Attach available sessions
 

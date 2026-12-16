@@ -145,7 +145,7 @@ impl Docks {
             .into_iter()
             .find(|&side| self.slots[side as usize].items.contains(item))
     }
-    pub fn display(&mut self, item: Item) {
+    pub fn display(&mut self, item: Item) -> Side {
         let side = self.edge(&item).unwrap_or_else(|| {
             let side = item.edge();
             if matches!(item, Item::Sessions | Item::Inbox) {
@@ -154,7 +154,8 @@ impl Docks {
             }
             side
         });
-        self.slots[side as usize].select(item)
+        self.slots[side as usize].select(item);
+        side
     }
 }
 
@@ -302,8 +303,8 @@ impl Tabs {
                 Item::Plugin(name.clone())
             }
         };
-        self.docks.display(item);
-        self.show(w, cx);
+        let side = self.docks.display(item);
+        self.show_dock(side, w, cx);
     }
     pub(super) fn toggle(&mut self, side: Side, w: &mut Window, cx: &mut Context<Self>) {
         let slot = &mut self.docks.slots[side as usize];
@@ -317,7 +318,7 @@ impl Tabs {
         } else {
             slot.visible = !slot.visible;
         }
-        self.show(w, cx)
+        self.show_dock(side, w, cx);
     }
     fn move_view(&mut self, item: Item, to: Side) {
         if let Some(from) = self.docks.edge(&item) {
@@ -334,16 +335,21 @@ impl Tabs {
         {
             return;
         }
-        match change {
-            Change::Hide(side) => self.docks.slots[side as usize].visible = false,
+        let side = match change {
+            Change::Hide(side) => {
+                self.docks.slots[side as usize].visible = false;
+                side
+            }
             Change::Select(side, i) => {
                 let dock = &mut self.docks.slots[side as usize];
                 dock.selected = i;
                 dock.scroll.scroll_to_item(i);
+                side
             }
             Change::Move(from, to) => {
                 let view = self.docks.slots[from as usize].active().unwrap().clone();
                 self.move_view(view, to);
+                to
             }
             Change::Preview(kind) => self.docks.display(Item::Builtin(kind)),
             Change::Close(side, i) => {
@@ -353,9 +359,10 @@ impl Tabs {
                     self.docks.plugins.remove(name);
                 }
                 dock.remove(&view);
+                side
             }
-        }
-        self.show(w, cx)
+        };
+        self.show_dock(side, w, cx);
     }
     pub(super) fn visible_views(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         self.sync_board(cx);
@@ -376,7 +383,6 @@ impl Tabs {
                     return;
                 }
                 tabs.change_dock(Change::Preview(*kind), w, cx);
-                tabs.focus_editor(*kind, w, cx);
             })
             .detach();
             self.docks.views = Some(views);
@@ -511,14 +517,21 @@ impl Tabs {
         root.child(body)
     }
 
-    fn focus_editor(&self, kind: Kind, w: &mut Window, cx: &mut Context<Self>) {
-        if let Some(focus) = self
-            .docks
-            .views
-            .as_ref()
-            .and_then(|v| v.read(cx).editor_focus(kind, cx))
-        {
-            w.focus(&focus, cx);
+    pub(super) fn show_dock(&mut self, side: Side, w: &mut Window, cx: &mut Context<Self>) {
+        self.show(w, cx);
+        match self.docks.slots[side as usize].active() {
+            Some(Item::Sessions) => self.focus_sessions(w, cx),
+            Some(Item::Builtin(kind)) => {
+                if let Some(focus) = self
+                    .docks
+                    .views
+                    .as_ref()
+                    .and_then(|v| v.read(cx).editor_focus(*kind, cx))
+                {
+                    w.focus(&focus, cx);
+                }
+            }
+            _ => {}
         }
     }
 
@@ -531,9 +544,8 @@ impl Tabs {
         else {
             return false;
         };
-        self.docks.display(Item::Builtin(kind));
-        self.show(w, cx);
-        self.focus_editor(kind, w, cx);
+        let side = self.docks.display(Item::Builtin(kind));
+        self.show_dock(side, w, cx);
         true
     }
 }

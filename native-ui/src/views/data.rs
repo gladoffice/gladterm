@@ -185,6 +185,13 @@ pub fn save(root: &Path, path: &Path, original: &Source, bytes: &[u8]) -> Result
         {
             return Err(changed());
         }
+        if files::has_extended_attributes(&current)?
+            || files::has_extended_attributes(temp.as_file())?
+        {
+            return Err(io::Error::other(tr(
+                "This file has extended attributes. Use an editor that preserves them.",
+            )));
+        }
         temp.persist(target)?;
         Ok(Source {
             bytes: bytes.to_vec(),

@@ -629,6 +629,27 @@ mod tests {
     }
 
     #[test]
+    fn cancelled_acp_turn_is_interrupted_and_accepts_a_new_draft() {
+        let mut reader = Reader {
+            chat: true,
+            live: Some(Live::default()),
+            ..Default::default()
+        };
+        let doc = reader
+            .update(vec![
+                json!({"event":"submitted"}),
+                json!({"event":"finished","data":"cancelled"}),
+            ])
+            .unwrap();
+        assert_eq!(reader.conversation.status, "Interrupted");
+        assert_eq!(
+            reader.conversation.activity(),
+            crate::overview::State::Interrupted
+        );
+        assert!(!doc.readonly);
+    }
+
+    #[test]
     fn acp_checkpoint_rebuilds_status_and_preserves_absolute_turn_number() {
         let mut reader = Reader {
             chat: true,

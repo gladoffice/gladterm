@@ -1,11 +1,19 @@
 # Run sessions on the host and control them from your desktop
 
+| Goal | Use | Requirements |
+|---|---|---|
+| Quickly watch or type in a terminal on the same network | [Wi-Fi / LAN](#pair-without-ssh) | Two reachable devices and a private invitation. No SSH, VPN or cloud account required. |
+| Use the same short-lived viewer across networks | [Cloudflare Tunnel](#use-your-own-cloudflare-tunnel) | Your own tunnel, hostname and connector. |
+| Use full remote tabs, structured Chat or repeat desktop access | [SSH](#full-desktop-tabs-over-ssh) | An accessible SSH server and matching Linux builds. |
+
+The Linux archive includes both desktop ends. The [phone app](../mobile/README.md) is a separate preview. To try the examples with Daily, use `gladterm-daily` and the [Daily socket](daily.md#what-stays-separate) on the host.
+
 ## Pair without SSH
 
 Use this for a quick look at a running terminal or for a short handoff. You need a local GladTerm desktop on Linux and a matching phone or desktop build. Sharing is off by default. You do not need an account or Internet access on a LAN.
 
-1. Open a shell on the host. For control, first release the target session in **Sessions**. You can keep a separate window open to manage sharing.
-2. Press **Ctrl+Shift+H** in a local window. Choose **Share this computer**, then select the Wi-Fi or Ethernet address on the same network as the other device. Ignore container and VPN interfaces unless you intend to use them.
+1. Open a shell on the host. For control, first select the target tab, press **Ctrl+Shift+O** and choose **Release**. You can keep a separate window open to manage sharing.
+2. Press **Ctrl+Shift+H** in a local window. Choose **Share this computer**, select **Wi-Fi / LAN** and choose the Wi-Fi or Ethernet address on the same network as the other device. Ignore container and VPN interfaces unless you intend to use them.
 3. Keep **Read only** for viewing. **Allow control** lets the connected device claim an available terminal and run commands as you. Both options reveal all session screens, including anything private on them.
 4. Choose **Create pairing code**. On the phone, scan in GladTerm. On a second Linux desktop, copy the invitation privately, open **Ctrl+Shift+H → Join with code** and choose **Paste invitation and connect**. Treat the code like a password. Anyone who gets it first can connect immediately. Avoid shared clipboard histories and screenshots.
 5. Choose a session to watch. To type, select **Take control**, check the screen and send one line. **Enter** is a separate action. Closing the host panel or choosing **Stop sharing** ends the connection without ending the terminal.
@@ -18,8 +26,8 @@ This is a restricted text viewer. It does not create sessions, manage files, rep
 
 For access off your LAN, you need an existing Cloudflare account, a domain on Cloudflare and a running connector on the host. GladTerm does not provision a tunnel or ask for Cloudflare credentials.
 
-1. Follow [Cloudflare's setup guide](https://developers.cloudflare.com/tunnel/get-started/) to create a tunnel. Use a dedicated hostname, such as `term.example.com`. Set the service to HTTP at `127.0.0.1:7676`. The client needs WebSocket upgrades and a publicly trusted certificate. Browser sign-in pages and interactive Cloudflare Access challenges are unsupported.
-2. In **Share this computer**, choose **Cloudflare Tunnel**. Enter the public hostname. Keep **Read only** for the first test. Create a code and pair as above. The QR code alone does not verify the public route.
+1. Follow [Cloudflare's setup guide](https://developers.cloudflare.com/tunnel/get-started/) to create a tunnel. Use a dedicated hostname, such as `term.example.com`. Set the service to HTTP at `127.0.0.1:7676` on the same machine as the GladTerm desktop. The client needs WebSocket upgrades and a publicly trusted certificate. Browser sign-in pages and interactive Cloudflare Access challenges are unsupported.
+2. In **Share this computer**, choose **Cloudflare Tunnel**. Enter just the public hostname, such as `term.example.com`, without a scheme or path. Keep **Read only** for the first test. Create a code and pair as above. The QR code alone does not verify the public route.
 3. Stop sharing to close the local listener. The tunnel and its public DNS record remain under your control. Disable the route when finished to avoid forwarding to another program that later uses that port.
 
 Unlike LAN mode, the helper binds only to IPv4 loopback on port 7676. Traffic on this route traverses Cloudflare. The native clients use WSS and additionally authenticate the two endpoints using the invitation secret with Noise NNpsk0. The relay can observe connection metadata. The secret never goes in the network URL. The public endpoint accepts handshake attempts, so an unavailable or busy route can still prevent a connection. Do not expose the daemon socket. The pairing protocol has not received an independent security review.
@@ -39,11 +47,11 @@ Unlike LAN mode, the helper binds only to IPv4 loopback on port 7676. Traffic on
    ```
 
 2. On B, run `ssh user@host` to verify the host fingerprint. Set up key-based login that works without a prompt. For a custom port, identity file, IPv6 address, or jump host, define an alias in `~/.ssh/config`. The SSH server on A must allow [StreamLocal forwarding](https://man.openbsd.org/sshd_config.5#AllowStreamLocalForwarding).
-3. In GladTerm on B, click the logo and choose **Connect to host**, or press **Ctrl+Shift+H**. This works from an empty window too. You can also open **Sessions → Hosts**. Enter a trusted SSH alias or `user@host`. Enter A's socket path in the second field. Check the suggested path carefully because it uses B's user ID. Click **Save & connect**.
+3. In GladTerm on B, click the logo and choose **Connect to host**, or press **Ctrl+Shift+H**. This works from an empty window too. When Sessions already shows an SSH destination, you can also click **Hosts** beside it. Enter a trusted SSH alias or `user@host`. Enter A's socket path in the second field. Check the suggested path carefully because it uses B's user ID. Click **Save & connect**.
 4. **Sessions** lists the sessions on the selected host. Select a row and press **Enter** to attach or **W** to watch in read-only mode. If someone already controls the session, it opens read-only by default. **New shell** starts a session on that host. On the first connection, GladTerm won't install software on the host or restart the daemon.
 5. You can keep local and SSH tabs in the same window. Remote tabs and the window title show the SSH destination. Press **Ctrl+Shift+G** to search by destination, **Ctrl+Shift+T** to open a tab on the current host, or **Ctrl+Shift+O** to list its sessions. To return to the local list, open **Hosts** and click **Sessions** next to **This computer**. If you launched GladTerm with `--socket`, this row points to the original socket and is labeled **Startup socket**.
 
-**Reconnecting.** Tabs for the same SSH destination share a tunnel within each window. Closing the last tab closes the tunnel and leaves the sessions running on A. After a disconnect, press **F5** or click **Reconnect**. GladTerm waits for the old SSH process to exit, which can take a while after a network outage. It then rebuilds the tunnel and tries to reattach only to the tab's original daemon instance and session. Check the screen and follow the instructions in the footer to resume typing. GladTerm never replays keystrokes.
+**Reconnecting.** Tabs for the same SSH destination share a tunnel within each window. A Sessions pane browsing that host also keeps the tunnel open. Close the host’s tabs and dismiss its Sessions pane to disconnect. The sessions keep running on A. After a disconnect, press **F5** or click **Reconnect**. GladTerm waits for the old SSH process to exit, which can take a while after a network outage. It then rebuilds the tunnel and tries to reattach only to the tab's original daemon instance and session. Check the screen and follow the instructions in the footer to resume typing. GladTerm never replays keystrokes.
 
 When you close the window, GladTerm saves the tab layout only for the daemon it connected to at startup. Connect to SSH hosts again the next time you open the window.
 
@@ -66,7 +74,7 @@ gladterm codex --cd "$PWD" --detach
 
 The desktop reads the host's structured records through its existing SSH tunnel. The first read restores retained turns. An active Chat subsequently requests complete new records at 350 ms intervals plus network latency. The desktop uses its own built-in adapter and [Chat hooks](agents.md). These can see message contents. Only connect trusted computers and enable hooks you trust. The daemon checks the session instance, controller, event revision, terminal frame and foreground process before writing. These checks reduce races. They cannot guarantee the CLI will accept a particular prompt.
 
-Only the two managed launchers expose this feed. The host [reclaims older turns](agents.md#long-conversations-and-search). A reconnect restores the retained portion of the conversation. **F6** returns to the original screen if an adapter fails. An ordinary shell running `claude` or `codex`, a manually forwarded `--socket`, custom adapters and ACP do not enable this remote Chat path. You can still control the original TUI. GladTerm cannot attach to a process in an unrelated terminal by PID.
+The managed Claude Code and Codex launchers expose this feed. The host [reclaims older turns](agents.md#long-conversations-and-search). A reconnect restores the retained portion of the conversation. **F6** returns to the original screen if an adapter fails. A CLI started directly with `command claude` or `command codex`, a manually forwarded `--socket`, custom adapters and ACP do not enable this remote Chat path. You can still control the original TUI. GladTerm cannot attach to a process in an unrelated terminal by PID.
 
 [Android and iPhone](../mobile/README.md) can also use a separate restricted SSH command. Start in read-only mode. The session list includes program and activity information when available. With control, send single-line text and use the explicit arrow, Tab, Enter, Esc and Ctrl+C buttons. The phone displays the terminal's text snapshot. Structured Chat is a desktop feature.
 
@@ -152,6 +160,8 @@ Use a private test home with disposable sessions and a trusted LAN. Build the Li
 ```bash
 native-ui/tests/run.sh native-ui/tests/pair.py
 PYTHONPATH="$PWD:$PWD/mobile/core/target/debug" python3 mobile/tests/pair.py
+# Simulate two devices on a private LAN (Linux, Python 3.12+, util-linux and iproute2).
+PYTHONPATH="$PWD:$PWD/mobile/core/target/debug" unshare -Urn /usr/bin/python3 mobile/tests/pair.py --lan
 cargo test --locked --manifest-path pair/Cargo.toml
 ```
 
@@ -167,6 +177,7 @@ The [end-to-end test](../native-ui/tests/remote.py) uses an [isolated OpenSSH fi
 mkdir -p target/ssh-test
 (cd target/ssh-test && apt download openssh-server && dpkg-deb -x openssh-server_*.deb .)
 native-ui/tests/run.sh native-ui/tests/remote.py
+native-ui/tests/run.sh native-ui/tests/remote_handoff.py
 native-ui/tests/run.sh native-ui/tests/sharing.py
 native-ui/tests/run.sh native-ui/tests/remote_agents.py "$(command -v claude)" "$(command -v codex)"
 native-ui/tests/run.sh native-ui/tests/hosts.py

@@ -18,6 +18,7 @@ from flow import (
     Connection,
     capture,
     click,
+    count,
     screen,
     take_control,
     wait,
@@ -145,9 +146,11 @@ def exercise(local, remote, accept, unknown=None):
             )
             title("Session 1 · workstation")
             assert forward()[1] == path
-            click(135, 145)
+            click(780, 145)  # Resume inside the grid, beyond the Sessions dock.
             command("echo $((n*8))")
             wait("same remote Bash", lambda: "\n48\n" in raw(remote))
+            # The remote Sessions pane also owns the tunnel until dismissed.
+            click(363, 70)
             assert "never replay" not in raw(remote)
             x("key", "ctrl+Page_Down")
             title("Session 1")
@@ -199,7 +202,21 @@ def exercise(local, remote, accept, unknown=None):
         click(680, 358)
         with accept():
             title("Sessions")
-            x("key", "Home", "Return")
+            # A local tab is still current. Only the remote list changes.
+            x("key", "ctrl+f")
+            x("type", "remoteonly")
+            bounds = (0, 200, 380, 600)
+            wait("no remote match", lambda: count((28, 62, 84), bounds) < 2000)
+            with closing(Connection(SOCKET)) as client:
+                client.call(
+                    "spawn",
+                    workspace="remoteonly",
+                    argv=["/bin/bash", "--noprofile", "--norc", "-i"],
+                    cols=100,
+                    rows=40,
+                )
+            wait("new SSH session appears", lambda: count((28, 62, 84), bounds) > 2000)
+            x("key", "ctrl+a", "BackSpace", "Escape", "Home", "Return")
             title("Session 1 · workstation")
             _, next_path = forward()
             x("key", "ctrl+shift+h")

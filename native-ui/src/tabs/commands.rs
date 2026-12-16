@@ -248,8 +248,8 @@ impl Tabs {
                     History => Kind::History,
                     _ => Kind::Diff,
                 };
-                self.docks.display(Item::Builtin(kind));
-                self.show(w, cx);
+                let side = self.docks.display(Item::Builtin(kind));
+                self.show_dock(side, w, cx);
             }
             Find | QuickSelect => self.find(cmd == QuickSelect, w, cx),
             Settings => self.preferences(w, cx),

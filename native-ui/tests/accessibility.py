@@ -1,5 +1,6 @@
 """Use Linux AT-SPI to operate the title bar on run.sh's private X display."""
 
+import json
 import os
 import subprocess as sp
 import sys
@@ -9,6 +10,7 @@ from time import sleep
 import gi
 from crash import serve, shell, window
 from flow import CLI, wait, x
+from PIL import ImageChops, ImageGrab
 
 from tests.test_daemon import visible
 
@@ -53,6 +55,46 @@ def descendants(node):
     for child in children(node):
         yield child
         yield from descendants(child)
+
+
+def contrast(a, b):
+    def luminance(rgb):
+        def linear(byte):
+            c = byte / 255
+            return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+        return sum(linear(c) * w for c, w in zip(rgb, (0.2126, 0.7152, 0.0722)))
+
+    low, high = sorted((luminance(a), luminance(b)))
+    return (high + 0.05) / (low + 0.05)
+
+
+def focused_row(mode):
+    # The window has a variable position inside nested Weston. The leftmost
+    # accent pixels are the vertical focus marker, to the left of the tab.
+    image = ImageGrab.grab(xdisplay=os.environ["DISPLAY"])
+    accent = (3, 105, 177) if mode == "light" else (56, 189, 248)
+    r, g, b = [
+        ch.point([255 if i == c else 0 for i in range(256)])
+        for ch, c in zip(image.split(), accent)
+    ]
+    mask = ImageChops.darker(ImageChops.darker(r, g), b)
+    box = mask.getbbox()
+    if not box:
+        return
+    x = box[0]
+    _, y, _, bottom = mask.crop((x, 0, x + 2, image.height)).getbbox()
+    if bottom - y < 16:
+        return
+    # Measure rendered colors. Ignore sparse antialiasing fringes on the label.
+    label = image.crop((x + 8, y - 2, x + 122, bottom + 2))
+    colors = label.getcolors(label.width * label.height)
+    background = max(colors)[1]
+    text = max(contrast(color, background) for count, color in colors if count >= 4)
+    marker = contrast(accent, background)
+    assert marker >= 3 and text >= 4.5, (mode, marker, text)
+    print(f"{mode} menu contrast: marker {marker:.2f}, label {text:.2f}")
+    return y
 
 
 def exercise(api):
@@ -110,6 +152,20 @@ def exercise(api):
         "keyboard focus on Sessions",
         lambda: find(Atspi.Role.MENU_ITEM, "Sessions", Atspi.StateType.FOCUSED),
     )
+    if mode:
+        assert api.call("poll", id=1, after=0, wait=0)["cols"] < 55
+        first = wait("visible Sessions focus", lambda: focused_row(mode))
+        x("key", "Down")
+        wait(
+            "Layout focused",
+            lambda: find(Atspi.Role.MENU_ITEM, "Layout", Atspi.StateType.FOCUSED),
+        )
+        wait("visible focus follows Down", lambda: (focused_row(mode) or 0) > first)
+        x("key", "Up")
+        item = wait(
+            "Sessions refocused",
+            lambda: find(Atspi.Role.MENU_ITEM, "Sessions", Atspi.StateType.FOCUSED),
+        )
     assert item.do_action(0), "Sessions"
     title("Sessions")
     x("key", "Escape")
@@ -175,6 +231,15 @@ def wayland(api, bus):
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise SystemExit("Run via native-ui/tests/run.sh on a private display")
+    mode = next(
+        (name for name in ("dark", "light") if f"--large-{name}" in sys.argv), None
+    )
+    if mode:
+        config = Path.home() / ".config/gladterm/ui.json"
+        config.parent.mkdir(parents=True)
+        config.write_text(
+            json.dumps({"ui_size": 17, "font_size": 32, "appearance": mode})
+        )
     bus = accessibility_bus()
     Atspi.init()
     try:

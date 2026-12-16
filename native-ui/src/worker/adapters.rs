@@ -350,7 +350,7 @@ impl Reader {
                 self.reset_turn();
                 self.status = match reason.as_str() {
                     "end_turn" => "Ready",
-                    "cancelled" => "Stopped",
+                    "cancelled" => "Interrupted",
                     "max_tokens" => "Token limit reached",
                     "max_turn_requests" => "Turn limit reached",
                     "refusal" => "Request declined",

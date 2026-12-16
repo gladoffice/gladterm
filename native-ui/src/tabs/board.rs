@@ -1,6 +1,6 @@
 //! A host-wide view, independent of the visible tabs. Observation never
 //! attaches a PTY. Opening one goes through the normal handoff checks.
-use super::{Access, Action, Placement, Tabs, docks::Item, toolbar::tip};
+use super::{Access, Action, Placement, Route, Tabs, docks::Item, toolbar::tip};
 use crate::{
     i18n::{msg, tr},
     overview::{Overview, State, Summary},
@@ -173,24 +173,32 @@ impl Tabs {
         self.show(w, cx);
     }
 
+    // Browsing another host changes both the source of alerts and where
+    // opening an alert should attach, even while the current tab stays local.
+    fn board_target<'a>(&'a self, cx: &'a gpui::App) -> Option<(&'a Route, &'a str, Placement)> {
+        if let Some(s) = &self.sessions {
+            Some((&s.route, &s.list.instance, Placement::FromSessions))
+        } else {
+            let page = self.pages.get(self.current)?.1.read(cx);
+            Some((&page.route, &page.view.instance, Placement::Tab))
+        }
+    }
+
     pub(super) fn sync_board(&mut self, cx: &mut Context<Self>) {
         if self.docks.edge(&Item::Inbox).is_none() && !self.sessions_visible() {
             self.board = None;
             return;
         }
-        let (route, instance) = if let Some((_, page)) = self.pages.get(self.current) {
-            let page = page.read(cx);
-            (&page.route, &page.view.instance)
-        } else if let Some(s) = &self.sessions {
-            (&s.route, &s.list.instance)
-        } else {
+        let Some((route, instance, _)) = self.board_target(cx) else {
             self.board = None;
             return;
         };
+        let path = route.path().to_owned();
+        let instance = instance.to_owned();
         if let Some(b) = self
             .board
             .as_mut()
-            .filter(|b| &b.instance == instance && b.path == route.path())
+            .filter(|b| b.instance == instance && b.path == path)
         {
             if self
                 .docks
@@ -204,13 +212,12 @@ impl Tabs {
             }
             return;
         }
-        let route = route.clone();
-        let instance = instance.clone();
         let host = instance.clone();
-        let path = route.path().to_owned();
+        // Polling must not keep an SSH tunnel alive after its last view closes.
+        let poll_path = path.clone();
         let job = cx.spawn(async move |this, cx| {
             loop {
-                let path = route.path().to_owned();
+                let path = poll_path.clone();
                 let expected = host.clone();
                 let result = cx
                     .background_spawn(async move { wire::overview(&path, &expected).await })
@@ -235,7 +242,7 @@ impl Tabs {
                                 tabs.sessions = Some(sessions);
                             }
                             if refresh {
-                                tabs.update_sessions(cx);
+                                tabs.update_sessions(false, cx);
                             }
                             changed
                         }
@@ -291,19 +298,23 @@ impl Tabs {
             } else {
                 Access::Control
             };
-            self.connect(Some((id, access)), Placement::Tab, w, cx);
+            let Some((route, instance, placement)) = self.board_target(cx) else {
+                return;
+            };
+            if route.path() != board.path || instance != board.instance {
+                return;
+            }
+            self.connect(Some((id, access)), placement, w, cx);
         }
     }
 
     pub(super) fn render_inbox(&self, cx: &Context<Self>) -> Div {
         let ui = Theme::get(cx).ui();
         let mut root = div().size_full().flex().flex_col().p_2().gap_2();
-        let Some((_, current)) = self.pages.get(self.current) else {
+        let Some((route, _, _)) = self.board_target(cx) else {
             return root;
         };
-        let host = current
-            .read(cx)
-            .route
+        let host = route
             .host()
             .map_or_else(|| tr("This host"), |h| h.target.as_str());
         let Some(board) = self.board.as_ref() else {

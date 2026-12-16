@@ -6,7 +6,9 @@ It only updates when you reinstall it.
 
 ## Install and start
 
-From the repository root, build both parts from the same checkout. See the
+With a verified [Linux preview archive](linux-release.md#install-a-preview-archive), run `./scripts/install.sh --daily` from its extracted directory, then `~/.local/bin/gladterm-daily open`. This installs the preview in the Daily profile.
+
+For a source installation, build both parts from the same checkout. See the
 [desktop guide](../native-ui/README.md) for the toolchain and dependencies.
 
 ```bash
@@ -36,7 +38,7 @@ development profile with `./gladterm`. In help examples, substitute
 To distinguish a Daily window in the desktop switcher, run
 `gladterm-daily cli set-window-title "Daily"` in its shell.
 
-In a new default Daily Bash or Zsh shell, type `claude` or `codex` to open Chat in a new tab in the current directory. Daily leaves your personal startup files alone. Existing shells keep their current definitions. For aliases, direct CLI use, manual setup and opt-out, see [Bash and Zsh shortcuts](agents.md#bash-and-zsh-shortcuts).
+In a new default local Daily Bash or Zsh shell, type `claude` or `codex` without arguments to use Chat in the current pane. Keep **Match foreground app** selected. Press **F6** to return to Terminal and exit the agent normally to resume the same shell. The `opencode` shortcut starts ACP instead. Choose **Exit ACP** with an empty draft when idle. Existing aliases and functions take priority. Arguments, pipes, redirection and explicit launch commands skip automatic integration. Daily leaves your personal startup files alone. Existing shells keep their current definitions. For aliases, direct CLI use, manual setup and opt-out, see [Bash and Zsh shortcuts](agents.md#bash-and-zsh-shortcuts).
 
 ## What stays separate
 
@@ -71,7 +73,7 @@ To find the Daily socket path, run this on that host in the daemon's environment
 printf '%s/gladterm-daily-%s/control\n' "${XDG_RUNTIME_DIR:-/tmp}" "$(id -u)"
 ```
 
-The [mobile companion](../mobile/README.md) generates a restricted command
+For temporary LAN sharing, press **Ctrl+Shift+H** inside Daily and follow [Pair without SSH](remote.md#pair-without-ssh). For repeat SSH access, the [mobile companion](../mobile/README.md) generates a restricted command
 for the standard profile by default. To pair a phone with Daily, change only
 the executable in that command to `~/.local/bin/gladterm-daily` on the host.
 Keep the restrictions, `mobile` argument and chosen permission. Check that the
@@ -79,7 +81,7 @@ SSH login uses the same runtime directory as Daily.
 
 ## Update or remove
 
-To update, repeat the build and install steps. Existing windows and sessions
+To update, repeat the Daily installation with the new build. Keep the previous extracted directory or compiled checkout available for rollback. Existing windows and sessions
 keep running their current versions. To switch the daemon too, finish your work,
 close the Daily sessions you no longer need and quit its windows. Check
 `gladterm-daily list`, then run `gladterm-daily stop`. It refuses to stop
@@ -89,6 +91,8 @@ To remove the copy, stop the idle daemon first, then run
 `./scripts/install.sh --daily --uninstall`. This removes the installed files,
 command, menu entry and icon. It leaves settings, plugins, layouts and running
 processes alone.
+
+To roll back after removal, run `./scripts/install.sh --daily` from the saved previous directory. Use the Daily configuration and state paths above when making or restoring backups.
 
 To test both builds together without touching your own sessions, run
 `native-ui/tests/run.sh native-ui/tests/daily_install.py` after building.

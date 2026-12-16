@@ -1,3 +1,5 @@
 # Credits
 
-See [third-party notices](NOTICE.md) for software, tools, artwork and screenshots, including the [source and ownership of the Claude Code, Codex and OpenCode icons](NOTICE.md#artwork-fonts-and-screenshots).
+See [third-party notices](NOTICE.md) for dependencies, tools and [artwork sources](NOTICE.md#artwork-fonts-and-screenshots), including the Claude Code, Codex, OpenCode and ACP Registry icons.
+
+Development builds use local agent artwork. The Linux preview archive uses project symbols and text badges. GladTerm is independent of the named providers.

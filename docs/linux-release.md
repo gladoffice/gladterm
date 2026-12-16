@@ -11,7 +11,7 @@ This is a development build. No reviewed public archive or checksum is available
 
 ## Install a preview archive
 
-Use a trusted build for x86-64 Linux. You need Bash, a graphical session, a working graphics driver, system fonts and the XCB and xkbcommon runtime libraries. The archive uses the build system's glibc. For older distributions, build from source locally.
+Use a trusted build for x86-64 Linux. You need Bash, a graphical session, a working graphics driver, system fonts and the XCB and xkbcommon runtime libraries. The desktop runs under X11 or Wayland. The glibc requirement depends on the builder. For example, the Ubuntu 26.04.1 reference desktop uses glibc 2.43 symbols. Run `getconf GNU_LIBC_VERSION` to check your machine. If a binary reports a missing GLIBC version, build from source on that machine or use a compatible build. Do not replace your system libraries for this preview.
 
 Put the archive and its companion checksum in the same directory. Check the digest before extracting anything. A matching checksum detects a damaged download. Anyone who can replace both files can also replace the checksum. These previews are unsigned.
 
@@ -19,9 +19,11 @@ Put the archive and its companion checksum in the same directory. Check the dige
 bundle=gladterm-0.1.0-alpha.1-linux-x86_64
 sha256sum -c "$bundle.tar.gz.sha256" &&
     tar -xzf "$bundle.tar.gz" &&
-    "./$bundle/scripts/install.sh"
-~/.local/bin/gladterm open
+    "./$bundle/scripts/install.sh" &&
+    ~/.local/bin/gladterm open
 ```
+
+If the checksum fails, stop and obtain a fresh archive and checksum from the same trusted source. After a successful install, type `pwd` in the new shell. Close its tab, press **Ctrl+Shift+O**, select that session and press **Enter** to return to the same process.
 
 Install as your own user. Keep the extracted directory for uninstalling or rolling back. The archive includes [preview notes](alpha-notes.md), LICENSE, NOTICE.md, SECURITY.md and THIRD-PARTY-LICENSES.txt. Source and development guide links in these documents refer to the full repository.
 
@@ -54,7 +56,7 @@ The regular install shares sessions and settings with the source checkout. To ke
 
 ## Upgrade without interrupting work
 
-Keep the previous working checkout and its built files. Before updating, privately back up the `gladterm` directories under `${XDG_CONFIG_HOME:-$HOME/.config}` and `${XDG_STATE_HOME:-$HOME/.local/state}` if present. They can contain sensitive data. This backup cannot restore running processes.
+Keep the previous extracted directory or working checkout and its built files. If you have no earlier build, uninstalling is your recovery option. Before updating, privately back up the `gladterm` directories under `${XDG_CONFIG_HOME:-$HOME/.config}` and `${XDG_STATE_HOME:-$HOME/.local/state}` if present. They can contain sensitive data. This backup cannot restore running processes.
 
 Extract the new archive in a separate directory or build both components in a separate checkout. Run its installer. Existing windows and the daemon keep their loaded code. The CLI version identifies the installed launcher only. If you still need an active session, keep the old window open and postpone switching the daemon.
 

@@ -893,6 +893,7 @@
   "This adapter sends one line at a time. Use F6 for multiline input.": "此介面卡一次只能傳送一行。按F6輸入多行。",
   "This computer": "本機",
   "This deletes the finished session and its terminal history for everyone.": "這將為所有人刪除已結束的會話及其終端歷史記錄。",
+  "This file has extended attributes. Use an editor that preserves them.": "該檔案包含擴充套件屬性。請使用能保留這些屬性的編輯器。",
   "This file is empty.": "此檔案為空。",
   "This folder is empty.": "此資料夾為空。",
   "This host": "當前主機",

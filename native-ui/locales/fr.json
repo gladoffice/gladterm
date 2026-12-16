@@ -893,6 +893,7 @@
   "This adapter sends one line at a time. Use F6 for multiline input.": "Cet adaptateur envoie une ligne à la fois. F6 pour saisir plusieurs lignes.",
   "This computer": "Cet ordinateur",
   "This deletes the finished session and its terminal history for everyone.": "La session terminée et son historique seront supprimés pour tout le monde.",
+  "This file has extended attributes. Use an editor that preserves them.": "Ce fichier a des attributs étendus. Utilisez un éditeur qui les préserve.",
   "This file is empty.": "Ce fichier est vide.",
   "This folder is empty.": "Ce dossier est vide.",
   "This host": "Cet hôte",

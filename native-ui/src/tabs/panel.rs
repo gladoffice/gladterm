@@ -37,6 +37,19 @@ pub(super) struct Sessions {
     error: Option<String>,
 }
 
+async fn load_sessions(
+    route: &Route,
+    startup: bool,
+) -> std::io::Result<(wire::SessionList, Result<Option<Workspace>, String>)> {
+    let list = wire::SessionList::load(route.path()).await?;
+    let workspace = if startup {
+        Workspace::load(&list).map_err(|e| e.to_string())
+    } else {
+        Ok(None)
+    };
+    Ok((list, workspace))
+}
+
 impl wire::SessionList {
     pub(super) fn index_of(&self, id: u64) -> Option<usize> {
         self.entries.binary_search_by_key(&id, |s| s.id).ok()
@@ -177,12 +190,6 @@ impl Tabs {
         self.browse_route(route, window, cx);
     }
 
-    fn reload_sessions(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        if let Some(s) = &self.sessions {
-            self.browse_route(s.route.clone(), w, cx);
-        }
-    }
-
     fn open_session(
         &mut self,
         resume: Option<(u64, Access)>,
@@ -221,7 +228,7 @@ impl Tabs {
             if let Some(s) = &mut self.sessions {
                 s.workspace = Ok(None);
             } else {
-                self.update_sessions(cx);
+                self.update_sessions(false, cx);
             }
         }
     }
@@ -234,7 +241,7 @@ impl Tabs {
                 .is_none_or(|s| s.picker.rename.is_none() && !s.picker.composing(cx))
     }
 
-    pub(super) fn update_sessions(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn update_sessions(&mut self, manual: bool, cx: &mut Context<Self>) {
         if self.session_load.is_some() || !self.session_refresh_allowed(cx) {
             return;
         }
@@ -246,8 +253,14 @@ impl Tabs {
             return;
         };
         self.session_error = None;
-        let path = route.path().to_owned();
-        let job = cx.background_spawn(async move { wire::SessionList::load(&path).await });
+        let startup = self.pages.is_empty() && route == self.primary;
+        let target = route.clone();
+        let job = cx.background_spawn(async move {
+            if manual {
+                target.ensure().await?;
+            }
+            load_sessions(&target, startup).await
+        });
         self.session_load = Some(cx.spawn(async move |this, cx| {
             let result = job.await;
             let _ = this.update(cx, |tabs, cx| {
@@ -257,7 +270,19 @@ impl Tabs {
                 }
                 let result = result
                     .map_err(|e| e.to_string())
-                    .and_then(|list| tabs.accept_session_list(route, list, cx));
+                    .and_then(|(list, workspace)| {
+                        if manual {
+                            tabs.prune_drafts(&route, &list);
+                        }
+                        tabs.accept_session_list(route, list, cx)?;
+                        if let Some(s) = &mut tabs.sessions {
+                            s.workspace = workspace;
+                            if manual {
+                                s.error = None;
+                            }
+                        }
+                        Ok(())
+                    });
                 if let Err(error) = result {
                     if let Some(s) = &mut tabs.sessions {
                         s.error = Some(error);
@@ -320,14 +345,7 @@ impl Tabs {
         let target = route.clone();
         let job = cx.background_spawn(async move {
             target.ensure().await?;
-            wire::SessionList::load(target.path()).await.map(|list| {
-                let workspace = if startup {
-                    Workspace::load(&list).map_err(|e| e.to_string())
-                } else {
-                    Ok(None)
-                };
-                (list, workspace)
-            })
+            load_sessions(&target, startup).await
         });
         let load = cx.spawn_in(window, async move |this, cx| {
             let result = job.await;
@@ -768,7 +786,7 @@ impl Tabs {
                         let n = available.end.len();
                         let skipped = available.count - n;
                         (
-                            if !picker.marked.is_empty() { "End selected sessions?" } else if picker.filtered() { "End filtered sessions?" } else { "End all eligible sessions?" },
+                            if picker.marked.is_some() { "End selected sessions?" } else if picker.filtered() { "End filtered sessions?" } else { "End all eligible sessions?" },
                             picker.end_label(),
                             msg("Sessions to end or remove: {}", &[&n]),
                             tr("This stops running programs and deletes all selected history, including finished sessions, for everyone. Unsaved work may be lost."),
@@ -956,7 +974,7 @@ impl Tabs {
                         .flex_none()
                         .items_center()
                         .gap_3()
-                        .child(button("Refresh").on_click(cx.listener(|t,_,w,cx| t.reload_sessions(w,cx))))
+                        .child(button("Refresh").on_click(cx.listener(|t,_,_,cx| t.update_sessions(true,cx))))
                         .child(div().flex_1())
                         .when(self.pages.is_empty(), |row| {
                             row.child(button("Settings").on_click(cx.listener(|this, _, w, cx| this.preferences(w, cx))))
@@ -1036,7 +1054,18 @@ impl Tabs {
                 .map(|card| if list.entries.is_empty() {
                     card.child(div().text_size(px(13.)).text_color(rgb(ui.muted)).child(tr("Ctrl Shift T   New shell")))
                 } else {
+                    if picker.marked.as_ref().is_some_and(|marked| marked.is_empty()) {
+                        return card.child(actions().flex_none().text_size(px(13.))
+                            .child(msg("{} selected", &[&0]))
+                            .child(button("Clear").on_click(cx.listener(|tabs, _, w, cx| {
+                                if let Some(s) = &mut tabs.sessions {
+                                    s.picker.marked = None;
+                                    tabs.focus_sessions(w, cx);
+                                }
+                            }))));
+                    }
                     let available = self.available(route,list,picker,cx);
+                    let selected = picker.marked.as_ref().map_or(0, |marked| marked.len());
                     let end = available.end.len();
                     let attach = available.attach.len();
                     let hint = if self.pages.is_empty() {
@@ -1047,14 +1076,14 @@ impl Tabs {
                     card.child(actions().flex_none().text_size(px(13.))
                         .child(div().id("session-keys").flex_1().min_w_0().truncate()
                             .text_color(rgb(ui.muted)).tooltip(super::toolbar::tip(tr(hint)))
-                            .child(if picker.marked.is_empty() {
+                            .child(if picker.marked.is_none() {
                                 format!("W {}  F5 {}",tr("Watch"),tr("Refresh"))
-                            } else if available.count==picker.marked.len() {
+                            } else if available.count==selected {
                                 msg("{} selected",&[&available.count])
                             } else {
-                                msg("{} selected · {} hidden",&[&available.count,&(picker.marked.len()-available.count)])
+                                msg("{} selected · {} hidden",&[&available.count,&(selected-available.count)])
                             }))
-                        .child(button(if picker.marked.is_empty() {"Attach available"} else {"Attach selected"})
+                        .child(button(if picker.marked.is_none() {"Attach available"} else {"Attach selected"})
                             .flex().items_center().gap_1().whitespace_nowrap()
                             .child(format!("({attach})"))
                             .tooltip(super::toolbar::tip(tr("Alt+A   Open detached running sessions in new tabs.")))

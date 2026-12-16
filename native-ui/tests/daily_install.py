@@ -31,6 +31,9 @@ def exercise():
     def overview(client):
         return json.loads(run(client, "list", "--json"))
 
+    def processes(client):
+        return {s["id"]: s["pid"] for s in overview(client)["sessions"]}
+
     def start(stack, client, name):
         profile = config / client.name
         profile.mkdir(parents=True)
@@ -90,20 +93,23 @@ def exercise():
                 "nested session",
                 lambda target=target: len(overview(target)["sessions"]) == 2,
             )
-        session = overview(daily)["sessions"][0]
+        before = processes(daily)
         run(install, "--daily")
-        assert overview(daily)["sessions"][0]["pid"] == session["pid"]
+        assert processes(daily) == before
         for client, wid in [(daily, primary), (dev, other)]:
             # Only multi-tab layouts are persisted.
             x("windowfocus", wid)
+            original = processes(client)
             send('source ~/.local/lib/"$GLADTERM_PROFILE"/gladterm-chat.sh && claude')
-            title(wid, "Session 3")
             wait(
                 "Chat in the originating profile",
                 lambda client=client: (
                     f"Managed {client.name} session" in run(client, "cli", "get-text")
                 ),
             )
+            assert processes(client) == original
+            x("key", "ctrl+shift+t")
+            title(wid, "Session 3")
             close_window(wid)
             layout = state / client.name / "last-window.json"
             wait("saved window", layout.is_file)

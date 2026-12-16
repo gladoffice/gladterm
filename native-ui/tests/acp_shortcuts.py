@@ -6,15 +6,16 @@ from contextlib import closing
 from pathlib import Path
 
 from crash import window
-from flow import CLI, ROOT, Connection, click, count, screen, terminal_active, wait
-from workspace import send
+from editor import clipboard
+from flow import CLI, ROOT, Connection, click, count, screen, terminal_active, wait, x
+from workspace import send, title
 
 from tests.opencode_acp import ready
 from tests.test_acp import STATUS_AGENT
 from tests.test_daemon import visible
 
 
-def exercise(api):
+def exercise(api, wid):
     def shell():
         frame = api.call("poll", id=1, after=0, wait=0)
         return (
@@ -44,6 +45,17 @@ def exercise(api):
         "shell output",
         lambda: "\n391\n" in visible(api.call("poll", id=1, after=0, wait=0)),
     )
+    # A delayed launch must not redirect keystrokes from Sessions to Chat.
+    send('until test -f "$HOME/start"; do sleep 0.05; done; kimi')
+    x("key", "ctrl+shift+o")
+    title(wid, "Sessions")
+    x("key", "ctrl+f")
+    x("type", "before")
+    (Path.home() / "start").touch()
+    wait("inline Chat behind Sessions", ready)
+    x("type", "after")
+    x("key", "ctrl+a", "ctrl+c")
+    wait("Sessions search retained focus", lambda: clipboard() == "beforeafter")
 
 
 if __name__ == "__main__":
@@ -64,10 +76,10 @@ if __name__ == "__main__":
             wait("service", control.is_socket)
             with (
                 closing(Connection(str(control))) as api,
-                window(cli=[CLI[0], "open", "--cd", home]),
+                window(cli=[CLI[0], "open", "--cd", home]) as wid,
             ):
                 try:
-                    exercise(api)
+                    exercise(api, wid)
                 except Exception:
                     screen().save(ROOT / "native-ui/target/failed-acp-shortcuts.png")
                     raise

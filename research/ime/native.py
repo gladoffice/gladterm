@@ -403,7 +403,8 @@ def exercise(client, sid, win, case, screenshot):
         key("space")
         activate("keyboard-us")
         assert copy_draft() == draft + "你好"
-        key("Escape")
+        # Inline XIM refuses the shortcut while composing. Hidden XIM defers it.
+        key("ctrl+shift+o" if inline else "Escape")
         until("session list", lambda: "Sessions" in xdo("getwindowname", win))
         key("Return")
         until("draft after picker", reader)
@@ -423,10 +424,12 @@ def exercise(client, sid, win, case, screenshot):
         expect(direct)
         activate("keyboard-us")
         assert copy_draft() == draft + "你好"
-        key("Escape")
+        key("ctrl+shift+t" if inline else "Escape")
         until("new tab", lambda: "Session 2" in xdo("getwindowname", win))
         assert not reader()
-        key("ctrl+Page_Up", "Escape")
+        key("ctrl+Page_Up")
+        if not inline:
+            key("Escape")
         until("previous tab", reader)
         assert copy_draft() == draft + "你好"
         expect(direct)

@@ -20,6 +20,8 @@ Build a fast general-purpose terminal people can use every day. Prioritize Linux
 
 ## Work and verification
 
+- For an authorized milestone, continue through every locally actionable checklist item. A progress report or a blocked external check is not a stopping point. Review changes since the last pass and distinguish local verification from external sign-off.
+
 - From the root, run `cargo build --release --locked`, `./native-ui/build.sh`, then `./gladterm open`. The daemon and desktop have separate Cargo projects. See the [desktop guide](native-ui/README.md) for the toolchain and dependencies.
 - Deliver one user-visible feature at a time. During development check only affected code. Before committing run the affected package tests, lint and relevant end-to-end cases. For the root run `cargo test --release --locked` and `cargo clippy --release --locked --all-targets -- -D warnings`. Use Rust 1.100.1 in `native-ui/` and scripts such as `native-ui/tests/run.sh native-ui/tests/flow.py` for GPUI. Assert what users see after an action.
 - Use private sockets, temporary home directories and test programs. Leave daemons hosting user sessions running. Write every commit subject and body in English. Use three to six lines in the commit body to explain changes, checks and numerical results. Distinguish measurements from assumptions.

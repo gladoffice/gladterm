@@ -40,7 +40,9 @@ pub(in crate::tabs) struct Picker {
     items: Vec<Item>,
     pub rows: Vec<usize>,
     pub cursor: usize,
-    pub marked: HashSet<usize>,
+    // Only an explicit uncheck returns to all visible rows. A refresh can
+    // remove the last marked session, leaving an empty selection.
+    pub(super) marked: Option<HashSet<usize>>,
     pub scroll: ScrollHandle,
     pub(super) rename: Option<Rename>,
 }
@@ -97,7 +99,7 @@ impl Picker {
             rows: Vec::new(),
             items: Vec::new(),
             cursor: selected,
-            marked: HashSet::new(),
+            marked: None,
             scroll,
             rename: None,
         };
@@ -119,7 +121,7 @@ impl Picker {
     }
 
     pub(super) fn end_label(&self) -> &'static str {
-        if !self.marked.is_empty() {
+        if self.marked.is_some() {
             "End selected"
         } else if self.filtered() {
             "End filtered"
@@ -191,7 +193,6 @@ impl Picker {
 
     pub(super) fn refresh(&mut self, old: &wire::SessionList, new: &wire::SessionList) {
         let selected = self.rows.get(self.cursor).map(|&i| old.entries[i].id);
-        let marked: HashSet<_> = self.marked.drain().map(|i| old.entries[i].id).collect();
         if !self.folded.is_empty() {
             let projects: HashSet<_> = new
                 .entries
@@ -200,9 +201,12 @@ impl Picker {
                 .collect();
             self.folded.retain(|p| projects.contains(p));
         }
-        for (i, entry) in new.entries.iter().enumerate() {
-            if marked.contains(&entry.id) {
-                self.marked.insert(i);
+        if let Some(marked) = &mut self.marked {
+            let ids: HashSet<_> = marked.drain().map(|i| old.entries[i].id).collect();
+            for (i, entry) in new.entries.iter().enumerate() {
+                if ids.contains(&entry.id) {
+                    marked.insert(i);
+                }
             }
         }
         if self
@@ -223,20 +227,29 @@ impl Picker {
     }
 
     fn all_checked(&self) -> bool {
-        !self.rows.is_empty() && self.rows.iter().all(|i| self.marked.contains(i))
+        !self.rows.is_empty()
+            && self
+                .marked
+                .as_ref()
+                .is_some_and(|marked| self.rows.iter().all(|i| marked.contains(i)))
     }
 
     fn toggle(&mut self, index: Option<usize>) {
+        let clear_visible = index.is_none() && self.all_checked();
+        let marked = self.marked.get_or_insert_default();
         if let Some(i) = index {
-            if !self.marked.insert(i) {
-                self.marked.remove(&i);
+            if !marked.insert(i) {
+                marked.remove(&i);
             }
-        } else if self.all_checked() {
+        } else if clear_visible {
             for i in &self.rows {
-                self.marked.remove(i);
+                marked.remove(i);
             }
         } else {
-            self.marked.extend(&self.rows);
+            marked.extend(&self.rows);
+        }
+        if marked.is_empty() {
+            self.marked = None;
         }
     }
 
@@ -269,7 +282,7 @@ impl Picker {
                     .child(
                         chip(
                             if self.all_checked() { "☑" } else { "☐" },
-                            !self.marked.is_empty(),
+                            self.marked.is_some(),
                         )
                         .text_size(px(17.))
                         .tooltip(tip(tr("Select visible sessions    Ctrl+A")))
@@ -552,7 +565,7 @@ impl Tabs {
             );
         } else if focused && plain && key == "escape" {
             w.focus(&self.session_focus, cx);
-        } else if focused && !(plain && matches!(key, "up" | "down" | "enter" | "f2")) {
+        } else if focused && !(plain && matches!(key, "up" | "down" | "enter" | "f2" | "f5")) {
             return;
         } else if !focused && mods == Modifiers::secondary_key(cx) && key == "a" {
             self.toggle_sessions(None, w, cx);
@@ -608,7 +621,7 @@ impl Tabs {
                         self.change_access(w, cx)
                     }
                     "r" => self.restore(w, cx),
-                    "f5" => self.reload_sessions(w, cx),
+                    "f5" => self.update_sessions(true, cx),
                     "escape" => self.hide_sessions(w, cx),
                     _ => {}
                 },
@@ -720,7 +733,10 @@ impl Tabs {
                 None if entry.exit.is_some() => "View",
                 None => "Attach",
             };
-            let checked = picker.marked.contains(&i);
+            let checked = picker
+                .marked
+                .as_ref()
+                .is_some_and(|marked| marked.contains(&i));
             let id = entry.id;
             let current = move |tabs: &Tabs| tabs.sessions.as_ref()?.list.index_of(id);
             let cell = div()
@@ -965,7 +981,7 @@ impl Tabs {
                     Ok(()) => {
                         list.entries[index].name = updated;
                         picker.rename = None;
-                        picker.filter_rows(list);
+                        picker.rebuild(list);
                         picker.select(index);
                     }
                     Err(reason) => {

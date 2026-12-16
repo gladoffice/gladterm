@@ -41,7 +41,11 @@ impl Tabs {
     ) -> Available {
         let mut available = Available::default();
         for &i in &picker.rows {
-            if !picker.marked.is_empty() && !picker.marked.contains(&i) {
+            if picker
+                .marked
+                .as_ref()
+                .is_some_and(|marked| !marked.contains(&i))
+            {
                 continue;
             }
             available.count += 1;
@@ -80,7 +84,7 @@ impl Tabs {
         let (confirm, title) = match action {
             Batch::EndAll if !targets.end.is_empty() => (
                 Confirm::EndAll(targets),
-                if !picker.marked.is_empty() {
+                if picker.marked.is_some() {
                     "GladTerm · End selected"
                 } else if picker.filtered() {
                     "GladTerm · End filtered"

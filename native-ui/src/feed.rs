@@ -98,7 +98,7 @@ impl Client {
                 open,
                 composer.clone(),
                 input.as_deref(),
-                self.active.then_some(window),
+                self.can_focus_input(window, cx).then_some(window),
                 cx,
             );
         }

@@ -61,8 +61,17 @@ def exercise(api, wid):
     title(wid, "Sessions")
     x("key", "t", "Return", "t", "Down", "Down", "Return")
     x("key", "Home", "Down", "space", "Down", "space", "Down", "space")
-    alpha()
-    x("key", "alt+a")
+    # Names are not part of the background overview. F5 must read the new
+    # names, keep the query and attach only the visible marked rows.
+    x("key", "ctrl+f")
+    paste("filtered")
+    wait("empty query result", lambda: count((28, 62, 84), (0, 170, 380, 600)) < 2000)
+    instance = api.call("list")["instance"]
+    for sid in (2, 4, 5):
+        api.call("rename", instance=instance, id=sid, name=f"filtered-{sid}")
+    x("key", 71)  # Plain F5 on Xvfb.
+    wait("refreshed result", lambda: count((28, 62, 84), (0, 170, 380, 600)) > 2000)
+    x("key", "Escape", "alt+a")
     title(wid, "Session 2")
     assert owners() == {1, 2, 4}
     x("key", "ctrl+Page_Down")

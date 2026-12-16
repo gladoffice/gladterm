@@ -8,8 +8,10 @@ from pathlib import Path
 from time import sleep
 
 from crash import serve
-from flow import CLI, ROOT, screen, wait, x
+from flow import CLI, ROOT, count, screen, wait, x
 from toolbar import origin
+
+from tests.test_daemon import visible
 
 HOME = Path.home()
 
@@ -44,13 +46,11 @@ exec tee received >/dev/null""",
             lambda: received.exists() and api.call("list")["sessions"][0]["controlled"],
         )
         wait("toolbar", origin, timeout=30)
-        x("mousemove", 310, 230, "click", 1)
 
         def expect(text):
             try:
                 wait(text, lambda: received.read_bytes() == text.encode(), timeout=5)
             except TimeoutError:
-                screen().save(ROOT / "native-ui/target/failed-ime-wayland.png")
                 print("received", received.read_bytes(), flush=True)
                 raise
 
@@ -80,8 +80,47 @@ exec tee received >/dev/null""",
         expect("x你好z\x1b[200~甲\n乙\x1b[201~")
         x("key", "v")
         expect("x你好z\x1b[200~甲\n乙\x1b[201~v")
+
+        # Exercise keyboard focus after a commit without ever clicking a pane.
+        def frame(sid):
+            return api.call("poll", id=sid, after=0, wait=0)
+
+        cols = frame(1)["cols"]
+        x("key", "ctrl+shift+t")
+        wait("second session", lambda: len(api.call("list")["sessions"]) == 2)
+        wait("second shell prompt", lambda: "$" in visible(frame(2)))
+        wait(
+            "second tab active", lambda: count((56, 189, 248), (210, 8, 350, 14)) > 200
+        )
+        x("key", "--delay", 120, "p", "w", "d")
+        x("key", "Return")
+        wait("input reached the second tab", lambda: str(HOME) in visible(frame(2)))
+        x("key", "ctrl+Page_Up")
+        wait("first tab active", lambda: count((56, 189, 248), (54, 8, 200, 14)) > 200)
+        x("key", "ctrl+shift+o")
+        wait("Sessions dock opened", lambda: frame(1)["cols"] < cols)
+        wait("selected session", lambda: count((28, 62, 84), (0, 170, 375, 500)) > 2000)
+        x("key", "ctrl+f")
+        wait("search caret", lambda: count((56, 189, 248), (52, 130, 65, 160)) >= 30)
+        switch("rime")
+        x("key", "--delay", 120, *"nihao", "space")
+        switch("keyboard-us")
+        x("key", "ctrl+a")
+        wait(
+            "two selected glyphs",
+            lambda: count((52, 100, 144), (56, 130, 91, 160)) > 150,
+        )
+        x("key", "ctrl+c")
+        wait(
+            "committed search text",
+            lambda: sp.check_output(["wl-paste", "-n"], env=env) == "你好".encode(),
+        )
+        x("key", "Escape", "Escape")
+        wait("Sessions dock closed", lambda: frame(1)["cols"] == cols)
+        x("key", "w")
+        expect("x你好z\x1b[200~甲\n乙\x1b[201~vw")
         print(
-            "Committed Rime, switched back and pasted a bracketed multiline selection."
+            "Rime, multiline paste, keyboard tab switching and Sessions search passed."
         )
 
 
@@ -127,14 +166,32 @@ Layout=
         with process(["fcitx5", "-D", "--disable", "xcb,notificationitem"], env):
             wait("Rime", (rime / "user.yaml").exists, timeout=100)
             with serve() as (_, api):
-                exercise(api, env)
+                try:
+                    exercise(api, env)
+                except TimeoutError:
+                    screen().save(ROOT / "native-ui/target/failed-ime-wayland.png")
+                    raise
 
 
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run via native-ui/tests/run.sh")
     if "DBUS_SESSION_BUS_ADDRESS" not in os.environ:
+        # Do not let desktop portals mount gvfs in the temporary runtime directory.
+        bus = HOME / "bus.conf"
+        bus.write_text(
+            Path("/usr/share/dbus-1/session.conf")
+            .read_text()
+            .replace("<standard_session_servicedirs />", "")
+        )
         os.execvp(
-            "dbus-run-session", ["dbus-run-session", "--", sys.executable, __file__]
+            "dbus-run-session",
+            [
+                "dbus-run-session",
+                f"--config-file={bus}",
+                "--",
+                sys.executable,
+                __file__,
+            ],
         )
     main()

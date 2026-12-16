@@ -1,5 +1,6 @@
 """Drive the GPUI file editors against real files in a private project."""
 
+import os
 import subprocess as sp
 import unittest
 from pathlib import Path
@@ -44,6 +45,13 @@ class FileEdit(ProjectDesktop):
         click(907, 104)
         wait("preview reloaded", preview)
 
+    def discard(self):
+        dirty = toolbar()
+        click(907, 104)  # Discard
+        wait("discard confirmation", lambda: toolbar() != dirty)
+        click(830, 104)  # Discard edits
+        wait("preview reloaded", preview)
+
     def test_code_paste_undo_save(self):
         original = self.source.read_text()
         updated = 'fn hello() {\n    println!("你好，世界");\n}\n'
@@ -63,6 +71,14 @@ class FileEdit(ProjectDesktop):
             wait("saved Unicode code", lambda: self.source.read_text() == updated)
             self.done()
             copy_row(670, 154, updated.splitlines()[1])
+
+    def test_reselecting_code_tab_keeps_input_in_the_editor(self):
+        with self.project_window():
+            self.edit_code()
+            click(604, 68)  # Code dock tab
+            keys("ctrl+a", "k", "ctrl+s")
+            wait("editor receives input", lambda: self.source.read_text() == "k")
+            self.done()
 
     def test_hex_overwrite_undo_save(self):
         path = Path("src/z.bin")
@@ -117,6 +133,18 @@ class FileEdit(ProjectDesktop):
             title(wid, f"Session {self.sid}")
             self.save_guarded_file()
 
+    def test_save_refuses_to_drop_extended_attributes(self):
+        original = self.source.read_bytes()
+        os.setxattr(self.source, "user.review", b"keep")
+        with self.project_window():
+            self.edit_code()
+            keys("ctrl+a", "a", "b", "ctrl+s")
+            wait("metadata warning", error_message)
+            self.assertEqual(self.source.read_bytes(), original)
+            self.assertEqual(os.getxattr(self.source, "user.review"), b"keep")
+            check_draft("ab")
+            self.discard()
+
     def test_external_change_preserves_both_versions_until_discard(self):
         with self.project_window():
             self.edit_code()
@@ -127,11 +155,7 @@ class FileEdit(ProjectDesktop):
             wait("save conflict", error_message)
             check_draft("fn local() {}\n")
             self.assertEqual(self.source.read_text(), "fn external() {}\n")
-            dirty = toolbar()
-            click(907, 104)  # Discard
-            wait("discard confirmation", lambda: toolbar() != dirty)
-            click(830, 104)  # Discard edits
-            wait("preview reloaded", preview)
+            self.discard()
             copy_row(670, 132, "fn external() {}")
 
 

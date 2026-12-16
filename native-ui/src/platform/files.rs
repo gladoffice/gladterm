@@ -64,6 +64,22 @@ pub fn open_no_follow(path: &Path) -> io::Result<File> {
         .open(path)
 }
 
+/// Replacing a file would silently discard extended attributes, including ACLs.
+pub fn has_extended_attributes(file: &File) -> io::Result<bool> {
+    use std::os::fd::AsRawFd;
+    // SAFETY: a zero-length query returns the required size without writing a list.
+    let size = unsafe { libc::flistxattr(file.as_raw_fd(), std::ptr::null_mut(), 0) };
+    if size >= 0 {
+        return Ok(size > 0);
+    }
+    let error = io::Error::last_os_error();
+    if error.raw_os_error() == Some(libc::EOPNOTSUPP) {
+        Ok(false)
+    } else {
+        Err(error)
+    }
+}
+
 /// Keep the selected directory open across file checks, temporary file creation
 /// and rename. Resolve each path component below the project without symlinks.
 pub fn with_project_file<T>(

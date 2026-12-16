@@ -189,6 +189,11 @@ impl Client {
         !self.grid.mark.is_empty() || self.reader.composing(cx)
     }
 
+    fn can_focus_input(&self, window: &Window, cx: &App) -> bool {
+        // Inline jobs can start or exit while a dock owns keyboard focus.
+        self.active && (self.frame.inline.is_none() || self.focus.contains_focused(window, cx))
+    }
+
     fn switch(&mut self, mode: Mode, window: &mut Window, cx: &mut Context<Self>) {
         // A right click can arrive after the host sees a paste but before
         // its reply gets here. Keep a newly opened menu in charge of the keys.
@@ -205,7 +210,7 @@ impl Client {
         self.mode = mode;
         self.reader.reset(cx);
         self.grid.reset();
-        if self.active {
+        if self.can_focus_input(window, cx) {
             window.focus(&self.focus, cx);
         }
         if self.ime.update_caret() && matches!(self.mode, Mode::Terminal) {

@@ -4,7 +4,9 @@ Copyright 2026 GladTerm contributors. Original GladTerm code and documentation a
 
 ## Dependency inventory
 
-The Linux preview archive contains `THIRD-PARTY-LICENSES.txt` with license texts and versioned source links for the Rust build. The distribution build uses text badges in place of third-party agent logos. Source builds include the artwork credited below.
+The Linux preview archive contains `THIRD-PARTY-LICENSES.txt` with license texts and versioned source links for the Rust build. The [Linux packaging script](scripts/package-linux.sh) enables the desktop's `distribution` feature. The [icon renderer](native-ui/src/icons.rs) then uses CC, CX and OC for Claude Code, Codex and OpenCode and a generic symbol for other agents. The archive excludes third-party agent logos and screenshots. Default development builds and Daily copies installed from them contain third-party artwork.
+
+The [license collector](scripts/license_texts.py) reads downloaded Cargo sources and uses [supplementary texts](licenses/rust) for crates without a top-level license file. In particular, [SeaHash 4.1.0](https://crates.io/crates/seahash/4.1.0) declares MIT but omits a separate license text. Its [supplement](licenses/rust/seahash-4.1.0.txt) identifies the manifest authors and supplies standard MIT terms. Confirm the attribution with upstream before public distribution.
 
 [All locked Rust packages](docs/rust-dependencies.md) lists the exact version, source, declared license and consuming lockfiles for each external crate. It includes the service, control library, desktop, plugin API, mobile core and research workspaces. A lockfile also includes packages specific to other platforms or build options. Review the actual linked and bundled components for each release.
 
@@ -27,20 +29,20 @@ The Linux preview archive contains `THIRD-PARTY-LICENSES.txt` with license texts
 
 ## Artwork, fonts and screenshots
 
-The [GladTerm logo](assets/gladterm.svg), its [Android rendition](mobile/android/app/src/main/res/drawable/gladterm.xml), the title bar symbols and the [launcher glyphs](assets/launcher) are project artwork. GladTerm uses fonts installed on the user's system and ships no font files.
+The [GladTerm logo](assets/gladterm.svg), its [Android rendition](mobile/android/app/src/main/res/drawable/gladterm.xml), the [new tab](assets/launcher/new-tab.svg), [plus](assets/plus.svg), [search](assets/search.svg), [terminal](assets/terminal.svg), [reader](assets/reader.svg) and [chat](assets/chat.svg) symbols are project artwork. GladTerm uses fonts installed on the user's system and ships no font files.
 
 GladTerm is an independent terminal. Product marks in the desktop app identify the corresponding program or launch command. Their presence does not indicate sponsorship, endorsement, a verified publisher or permission to send input.
 
 | File | Owner and source |
 |---|---|
-| [ACP agent icons](assets/harness/acp) | 41 unmodified SVGs from the [ACP Registry](https://github.com/agentclientprotocol/registry#license) (Apache-2.0). Each filename is its registry ID followed by `.svg`. See the [catalog](docs/acp-agents.md) for individual source links. Product marks belong to their respective owners. |
+| [ACP agent icons](assets/harness/acp) | 41 unmodified SVGs from the [ACP Registry source tree](https://github.com/agentclientprotocol/registry/tree/e4ac9cc3820abd999768de9a814d40b8ea8c9aae). Each local `ID.svg` corresponds to `ID/icon.svg` in that revision. The [registry license](https://github.com/agentclientprotocol/registry/blob/e4ac9cc3820abd999768de9a814d40b8ea8c9aae/LICENSE) is Apache-2.0. See the [catalog](docs/acp-agents.md) for individual source links. Product marks belong to their respective owners. |
 | [OpenCode](assets/harness/opencode.svg) | OpenCode by Anomaly. Unmodified [dark square SVG](https://opencode.ai/brand/files/opencode-logo-dark-square.svg) from the [official brand kit](https://opencode.ai/brand). |
 | [Codex](assets/harness/codex.png) | © OpenAI. Codex app icon from the [OpenAI Codex page](https://openai.com/codex/), [128 px PNG from the publisher’s image service](https://images.ctfassets.net/kftzwdyauwt9/YgXvGzKvVcDvpJGOFyroe/777616dd860276400c9c955688dce373/codex-app.png.png?w=128). |
 | [Claude Code](assets/harness/claude-code.svg) | © Anthropic, PBC. Clawd, the pixel mascot shipped in Anthropic’s [Claude Code extension for VS Code](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code), version 2.1.345 for Linux x64, `resources/clawd.svg`. |
 
 The owners retain their rights in these assets and marks. Any source code license for GladTerm excludes this artwork. Attribution alone grants no permission to redistribute it. Before publishing a build or screenshots, review the [OpenAI brand guidelines](https://openai.com/brand/), [Anthropic trademark guidelines](https://assets.claude.com/f7874b435aabdaee5f836e888b4439b9b56a934b.pdf) and [Claude Code name and logo guidance](https://code.claude.com/docs/en/legal-and-compliance). Obtain any required permission or use plain product names.
 
-[Documentation images](docs/images) and screenshots in [display](research/display), [GUI](research/gui) and [IME](research/ime) come from project demonstrations and tests. They can show third-party programs, text, interface artwork and marks, including Claude Code and Codex. The owners retain rights in that material. Review screenshots and source assets before public distribution.
+[Documentation images](docs/images) and screenshots in [display](research/display), [GUI](research/gui) and [IME](research/ime) come from project demonstrations and tests. They can show third-party programs, text, interface artwork and marks, including Claude Code, Codex and OpenCode. The [desktop tests](native-ui/tests) exercise these programs and capture examples. The [mobile previews](mobile) include session and terminal views. The owners retain rights in that material. Review screenshots and source assets before public distribution.
 
 ## External programs, translations and experiments
 

@@ -119,7 +119,7 @@ impl Tabs {
                 } else {
                     (i + 1).min(n - 1)
                 };
-                self.move_tab(i, to, cx);
+                self.move_tab(i, to, w, cx);
             }
             Detach => self.request_close(Close::Pane(id), w, cx),
             CloseTab => self.request_close(Close::Tab(i), w, cx),

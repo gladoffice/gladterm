@@ -153,21 +153,21 @@ For a local AI client, [`gladterm mcp`](mcp.md) exposes a narrower interface ove
 
 ## Replace window event handlers
 
-The [12 WezTerm window events](https://wezterm.org/config/lua/window-events/index.html) are distinct from [GUI events](https://wezterm.org/config/lua/gui-events/index.html). GladTerm does not implement `wezterm.on`. These are ways to achieve specific outcomes. None registers a recurring window callback.
+The [12 WezTerm window events](https://wezterm.org/config/lua/window-events/index.html) are distinct from [GUI events](https://wezterm.org/config/lua/gui-events/index.html). The [GladTerm window callback](automation.md#format-a-running-window-with-lua) receives snapshots when visible state changes. Port your formatters to `function window(e)`. GladTerm does not load `wezterm.on` handlers.
 
 | WezTerm event | What to use or leave out |
 |---|---|
 | [`augment-command-palette`](https://wezterm.org/config/lua/window-events/augment-command-palette.html) | The palette reads the shared desktop action catalog. User scripts cannot append commands here. |
-| [`format-tab-title`](https://wezterm.org/config/lua/window-events/format-tab-title.html) | Rename with Ctrl+Shift+R, `cli set-tab-title` or `gladterm.set_tab_title` in a script. No per-render formatter. |
-| [`format-window-title`](https://wezterm.org/config/lua/window-events/format-window-title.html) | Set a static title using `gladterm.set_window_title("Build")` from Lua. The window manager still shows watch and SSH context. No formatting callback. |
+| [`format-tab-title`](https://wezterm.org/config/lua/window-events/format-tab-title.html) | Return `tab_title` from the callback for the active local tab. Use Ctrl+Shift+R or `gladterm.set_tab_title` to change the stored name. |
+| [`format-window-title`](https://wezterm.org/config/lua/window-events/format-window-title.html) | Return `title`. Use `e.title` to include a static name from `gladterm.set_window_title`. Watching and SSH indicators remain under desktop control. |
 | [`new-tab-button-click`](https://wezterm.org/config/lua/window-events/new-tab-button-click.html) | Bind `tab.new` or use a launch script. No click interception. |
-| [`update-status`](https://wezterm.org/config/lua/window-events/update-status.html), [`update-right-status`](https://wezterm.org/config/lua/window-events/update-right-status.html) | Check [Workspaces](guide/workspace.md#workspaces-and-inbox) for agent activity or use a docked view. The window title bar has no programmable refresh callback. |
+| [`update-status`](https://wezterm.org/config/lua/window-events/update-status.html), [`update-right-status`](https://wezterm.org/config/lua/window-events/update-right-status.html) | Return `status` for a short label on wide windows. Updates follow events without a periodic timer. |
 | [`open-uri`](https://wezterm.org/config/lua/window-events/open-uri.html) | Use URL copy or a Reader action. There is no global URI opener override. |
 | [`bell`](https://wezterm.org/config/lua/window-events/bell.html) | No user callback for the terminal bell. The activity inbox is a separate source of notifications. |
 | [`user-var-changed`](https://wezterm.org/config/lua/window-events/user-var-changed.html) | Use an [event file](extensions/reader.md#event-files) in Reader or [semantic events](extensions/chat.md#semantic-events) in Chat for cooperating programs. No pane variable change subscription. |
-| [`window-config-reloaded`](https://wezterm.org/config/lua/window-events/window-config-reloaded.html) | Apply edits in Settings or reopen a window after editing its settings file. No reload event. |
-| [`window-focus-changed`](https://wezterm.org/config/lua/window-events/window-focus-changed.html) | Application focus reporting is a terminal protocol feature. It does not expose a Lua window handler. |
-| [`window-resized`](https://wezterm.org/config/lua/window-events/window-resized.html) | The GUI updates terminal geometry. Read the current dimensions when needed with `cli list --json`. |
+| [`window-config-reloaded`](https://wezterm.org/config/lua/window-events/window-config-reloaded.html) | Save Settings to reload the Lua file. The new state receives `window-config-reloaded`. |
+| [`window-focus-changed`](https://wezterm.org/config/lua/window-events/window-focus-changed.html) | Check `e.focused` on `window-focus-changed` or any other update. |
+| [`window-resized`](https://wezterm.org/config/lua/window-events/window-resized.html) | Use `e.width` and `e.height` for logical pixels. Read PTY cell dimensions with `cli list --json`. |
 
 ## Move between machines
 

@@ -353,6 +353,7 @@ impl Tabs {
                 || old.font_family != p.options.font_family;
             set_language(p.options.language);
             cx.set_global(p.options.clone());
+            self.load_window_events("window-config-reloaded", w, cx);
             let metrics = Metrics::configured(cx, None);
             for (_, client) in &self.pages {
                 client.update(cx, |page, cx| {

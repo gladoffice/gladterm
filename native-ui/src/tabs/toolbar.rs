@@ -244,6 +244,23 @@ impl Tabs {
                         }),
                 )
                 .child(self.tab_strip(window, cx))
+                .when_some(
+                    self.events
+                        .as_ref()
+                        .and_then(|e| e.labels.status.as_ref())
+                        .filter(|_| window.viewport_size().width >= px(1050.)),
+                    |bar, status| {
+                        bar.child(
+                            div()
+                                .id("window-status")
+                                .max_w(px(160.))
+                                .truncate()
+                                .text_color(rgb(strip.ink(0xc9d9ed)))
+                                .tooltip(tip(status.clone()))
+                                .child(status.clone()),
+                        )
+                    },
+                )
                 .when(
                     window.viewport_size().width >= px(760.)
                         && self.docks.yazi != Some(self.pages[self.current].0)
@@ -368,7 +385,7 @@ impl Tabs {
         tools
     }
 
-    pub(super) fn move_tab(&mut self, from: usize, to: usize, cx: &mut Context<Self>) {
+    pub(super) fn move_tab(&mut self, from: usize, to: usize, w: &Window, cx: &mut Context<Self>) {
         let active = self.groups[self.group].selected;
         let group = self.groups.remove(from);
         self.groups.insert(to, group);
@@ -377,6 +394,7 @@ impl Tabs {
             .iter()
             .position(|g| g.selected == active)
             .unwrap();
+        self.update_window_events(w, cx);
         self.scroll.scroll_to_item(to);
         cx.notify();
     }
@@ -407,7 +425,14 @@ impl Tabs {
             let page = self.tab_page(group, cx);
             let selected = index == self.group;
             let select = self.group_action(index);
-            let title = SharedString::from(page.tab_title(group));
+            let title = if selected {
+                self.events
+                    .as_ref()
+                    .and_then(|e| e.labels.tab_title.clone())
+            } else {
+                None
+            };
+            let title = SharedString::from(title.unwrap_or_else(|| page.tab_title(group)));
             let surface = if !selected {
                 theme.tab
             } else if page.in_chat() {

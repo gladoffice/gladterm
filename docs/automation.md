@@ -53,10 +53,46 @@ gladterm list --json
 |---|---|---|
 | A new PTY | [Service startup](startup.md) via Lua or an executable | Set the working directory, arguments and environment. Reattaching skips the hook. |
 | A new local GPUI window from `gladterm open` | [window.lua](cli.md) in a separate launcher process | Create a layout once. Additional tabs, attach, restore, managed Chat and explicitly addressed services skip this hook. |
+| Tab, pane, focus, title and size changes | [Window events](#format-a-running-window-with-lua) on a dedicated Lua worker | Format the active tab, window title and a short toolbar status. |
 | User input | [Keyboard shortcuts and palette](actions.md) | Assign a key or search for a command. Context checks still apply. |
 | Explicit local automation | [CLI and Lua](cli.md) or the Rust client | Focus a pane, run a program, read a grid snapshot or paste a single line. |
 | Reader, Chat and docks | [Plugin APIs](extensions/README.md) | Render a document, handle button clicks, transform a local draft or filter a supported Chat event. |
 | An MCP client | [Local standard I/O](mcp.md) | List limited window metadata. Opt in to a fixed set of layout actions for a single PID. |
+
+## Format a running window with Lua
+
+Create `~/.config/gladterm/window-events.lua` on the desktop. Use `$XDG_CONFIG_HOME/gladterm` if you set an absolute config directory. Save Settings with **Ctrl+,** then **Ctrl+S** to load or reload this file without closing your sessions. Each window has its own Lua state. For example, count tab switches while keeping your original names in the tab search and CLI.
+
+```lua
+local switches = 0
+
+function window(e)
+  if e.kind == "tab-changed" then switches = switches + 1 end
+  local prefix = e.focused and "● " or "○ "
+  return {
+    title = prefix .. (e.title or "GladTerm") .. " · " .. e.tab_title,
+    tab_title = string.format("%d/%d", e.tab, e.tabs),
+    status = string.format("Pane %d · %d switches", e.pane, switches),
+  }
+end
+```
+
+Return a table on each call. Every field is optional. Omit a field to restore the usual display or return `{}` to reset all three. Use 1–80 printable characters per label. `title` goes to the desktop window manager and keeps the **Watching** suffix in read-only mode. `tab_title` changes the active tab label. `status` appears next to the tabs in windows at least 1,050 logical pixels wide. Long labels can be truncated.
+
+The callback receives a fresh table with the current values. Always derive labels from these values. Rapid changes can be combined into one update.
+
+| Field | Meaning |
+|---|---|
+| `kind` | `window-opened` for the first local pane or `window-config-reloaded` after saving Settings. Subsequent events are `tab-changed`, `pane-changed`, `window-focus-changed`, `access-changed`, `window-resized`, `layout-changed` or `title-changed`. |
+| `pane`, `session`, `tab` | Active window pane ID, service session number and one-based tab position. Switching a split can change the pane without changing the tab. |
+| `tabs`, `panes` | Counts in the window, including inactive tabs and terminal docks. |
+| `title`, `tab_title` | Original custom window name or `nil`, and the active tab's original label. Returned labels never replace those values. |
+| `focused`, `watching` | Active desktop window and read-only access flags. |
+| `width`, `height` | Window dimensions in logical pixels. |
+
+The local desktop checks this file on launch and when you save Settings. Saving recreates the Lua state. Remove the file and save Settings to stop it. Launches with `--socket` or `GLADTERM_NO_STARTUP=1` skip the script. Dialogs, SSH panes and the Yazi dock use their regular titles. Handlers receive no terminal output or keystrokes and cannot issue commands. Use [layout scripts](cli.md) for actions.
+
+Only use scripts you trust. When enabled, a worker sleeps between changes and runs the same [restricted Lua environment](../shared/lua_script.rs) as Reader, with a 256 KiB source limit, 8 MiB Lua memory limit and execution checks every 1,000 instructions. The hook cannot interrupt native functions. A script error stops the worker and restores normal labels. Fix the file and save Settings to try again.
 
 ## Rust API
 
@@ -86,6 +122,6 @@ Each request uses a short-lived Unix connection to a [window handler](../native-
 
 ## Current limits
 
-Window scripts run to completion. The desktop has no general subscription API for window events or persistent Lua window objects. Plugin-specific events, key handling in editors, approval dialogs and some platform actions remain separate. A sequence of requests can interleave with user input. Refresh identifiers before acting on an old selection. See [the WezTerm porting guide](wezterm.md) for individual mappings and gaps.
+Layout scripts run to completion. The persistent window callback can only return labels. Plugin-specific events, key handling in editors, approval dialogs and some platform actions remain separate. A sequence of requests can interleave with user input. Refresh identifiers before acting on an old selection. See [the WezTerm porting guide](wezterm.md) for individual mappings and gaps.
 
-[The window integration test](../native-ui/tests/automation.py) exercises the real CLI, Lua, stdio MCP and two desktop windows. Run it from a built checkout on Linux with `native-ui/tests/run.sh native-ui/tests/automation.py`.
+[The window integration test](../native-ui/tests/automation.py) exercises the real CLI, Lua, stdio MCP and two desktop windows. Run it from a built checkout on Linux with `native-ui/tests/run.sh native-ui/tests/automation.py`. Use `native-ui/tests/run.sh native-ui/tests/window_events.py` to exercise focus changes, live labels, reloads and recovery from a looping script.

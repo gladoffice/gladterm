@@ -311,6 +311,7 @@
   "Fix JSON in {}": "请修正{}中的JSON",
   "Fix the JSON rules before installing.": "请先修正JSON规则再安装。",
   "Fix the Lua syntax before installing. {}": "请先修正Lua语法再安装。{}",
+  "Fix window-events.lua and save Settings to reload. {}": "修复window-events.lua后保存设置以重新加载。{}",
   "Focus next pane": "切换到下一个窗格",
   "Focus pane above": "切换到上方窗格",
   "Focus pane below": "切换到下方窗格",

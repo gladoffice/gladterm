@@ -20,6 +20,8 @@ mod find;
 mod panel;
 mod picker;
 mod remote;
+#[path = "window_events.rs"]
+mod window_events;
 mod workspace;
 use super::{Access, Client, Grid, Mode, Reader, grid, plugins, wire};
 use gpui::{App, Context, Entity, EventEmitter, ScrollHandle, Window, prelude::*};
@@ -77,6 +79,7 @@ pub struct Tabs {
     primary: Route,
     control: Option<gpui::Task<()>>,
     window_title: Option<String>,
+    events: Option<Box<window_events::Events>>,
     // Layout keys belong to this window. PTY numbers belong to a daemon.
     next_key: u64,
     pages: Vec<(u64, Entity<Client>)>,
@@ -116,6 +119,7 @@ impl Tabs {
             primary: Route::Primary(path),
             control: None,
             window_title: None,
+            events: None,
             next_key: 0,
             pages: vec![],
             current: 0,
@@ -134,6 +138,7 @@ impl Tabs {
             panel: None,
             panel_focus: cx.focus_handle(),
         };
+        tabs.load_window_events("window-opened", window, cx);
         let mut fullscreen = crate::platform::window::FullscreenRestore::default();
         tabs.system_appearance(window, cx);
         cx.observe_window_appearance(window, Self::system_appearance)
@@ -142,10 +147,12 @@ impl Tabs {
             if !fullscreen.pending(w, cx) && tabs.panel.is_none() {
                 tabs.scroll.scroll_to_item(tabs.group);
                 tabs.reflow(w, cx);
+                tabs.update_window_events(w, cx);
             }
         })
         .detach();
         cx.observe_window_activation(window, |tabs, w, cx| {
+            tabs.update_window_events(w, cx);
             if !w.is_window_active() {
                 tabs.title_drag = Default::default();
                 tabs.dismiss_menu(w, cx);
@@ -238,11 +245,17 @@ impl Tabs {
         self.pages.push((id, client));
     }
 
-    fn title(&self, window: &mut Window, cx: &App) {
+    fn title(&mut self, window: &mut Window, cx: &App) {
+        self.update_window_events(window, cx);
         let (id, page) = &self.pages[self.current];
         let page = page.read(cx);
         let watching = page.view.watching();
-        let mut title = if let Some(name) = &self.window_title {
+        let custom = self
+            .events
+            .as_ref()
+            .and_then(|e| e.labels.title.as_ref())
+            .or(self.window_title.as_ref());
+        let mut title = if let Some(name) = custom {
             if watching {
                 format!("{name} · {}", crate::i18n::tr("Watching"))
             } else {
@@ -256,7 +269,7 @@ impl Tabs {
             title.push_str(" · ");
             title.push_str(&host.target);
         }
-        if self.window_title.is_none()
+        if custom.is_none()
             && self.docks.yazi != Some(*id)
             && let Some(name) = &self.groups[self.group].name
         {
@@ -296,7 +309,7 @@ impl Tabs {
             Action::ZoomPane => self.toggle_zoom(window, cx),
             Action::SearchTabs => self.open_titles(None, window, cx),
             Action::RenameTab(i) => self.open_titles(Some(i), window, cx),
-            Action::MoveTab(from, to) => self.move_tab(from, to, cx),
+            Action::MoveTab(from, to) => self.move_tab(from, to, window, cx),
             Action::Reconnect => self.reconnect(window, cx),
             Action::Access => self.change_access(window, cx),
             Action::Open => self.open(None, window, cx),

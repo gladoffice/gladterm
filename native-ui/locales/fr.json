@@ -311,6 +311,7 @@
   "Fix JSON in {}": "Corrigez le JSON dans {}",
   "Fix the JSON rules before installing.": "Corrigez les règles JSON avant l’installation.",
   "Fix the Lua syntax before installing. {}": "Corrigez la syntaxe Lua avant l’installation. {}",
+  "Fix window-events.lua and save Settings to reload. {}": "Corrigez window-events.lua et enregistrez les paramètres pour le recharger. {}",
   "Focus next pane": "Passer au volet suivant",
   "Focus pane above": "Activer le volet du haut",
   "Focus pane below": "Activer le volet du bas",

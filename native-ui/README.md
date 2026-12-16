@@ -57,6 +57,8 @@ For integration tests, the direct invocation is `native-ui/target/release/gladte
 
 ## Everyday controls
 
+Choose **Settings → Appearance → Color mode** for Dark, Light or System. Each palette keeps its own colors. [Customize the active tab label, title and status with Lua](../docs/automation.md#format-a-running-window-with-lua).
+
 See [Terminal and keyboard](../docs/guide/terminal.md) for grid controls, clipboard behavior, search and input methods. The [shortcut editor](../docs/guide/configuration.md#keyboard-shortcuts) uses **Ctrl+Alt+K**, the command palette **Ctrl+Shift+X** and Help **Ctrl+Alt+H**.
 
 - **Title bar.** Click the logo, then a command, or move the selection with **↑**, **↓**, **Home** or **End** and press **Enter**. **Esc** or an outside click dismisses the menu. The active tab has an accent line along its top edge. Hover over a tab for the full name. The magnifying glass beside **+** searches tabs. Use **Terminal** and **Reader** or **Chat** to switch modes. In narrow windows use the logo menu for search and right-click the active tab for split commands.

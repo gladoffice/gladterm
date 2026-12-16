@@ -18,6 +18,9 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 
 ## Before beta
 
+- [ ] Replay sanitized Claude Code and Codex recordings in CI against reviewed expectations. Track missing or duplicate turns, text and tool accuracy, and status transitions by CLI version. Fail on any false permission to send or approve.
+- [ ] Evaluate [OSC 7501 program status](https://contour-terminal.org/vt-extensions/program-status/) as an optional input to session activity. Test conflicting reports, clearing, program exit and replay. Keep Sessions and Chat consistent, preserve completion notices in Inbox and never authorize input from a status report.
+- [ ] Align Reader rows across redraws and reparse only changed turns. Compare with full parsing after resize, resume and scrollback replacement. Preserve intentional repeats and CJK wrapping, verify the original grid stays intact and measure latency and memory on long histories.
 - [ ] Cover the full keyboard path through launcher, menus, paste review, session picker and dialogs. Keep terminal Tab and Shift+Tab available to the running program. Verify focus restoration after closing overlays.
 - [ ] Expose terminal text, selection, Chat messages, composer and status to assistive technology. Check real announcements during updates without reading hidden or sensitive content.
 - [ ] Make session management and project navigation distinct and discoverable. Verify local and remote file scope, nested projects and Git views.

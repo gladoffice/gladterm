@@ -70,4 +70,19 @@
     <string name="invalid_input">Saisissez une seule ligne sans caractères de contrôle, de 4095 octets maximum.</string>
     <string name="draft_hint">Envoyez ou effacez le brouillon avant d’appuyer sur Enter.</string>
     <string name="send_hint">Envoyer saisit uniquement le texte. Vérifiez le terminal, puis appuyez sur Enter.</string>
+    <string name="agent_approval">Approbation requise</string>
+    <string name="agent_working">En cours</string>
+    <string name="agent_completed">Terminé</string>
+    <string name="agent_ready">Prêt</string>
+    <string name="agent_interrupted">Interrompu</string>
+    <string name="agent_failed">Échec</string>
+    <string name="agent_unavailable">État indisponible</string>
+    <string name="key_left">Flèche gauche</string>
+    <string name="key_up">Flèche haut</string>
+    <string name="key_down">Flèche bas</string>
+    <string name="key_right">Flèche droite</string>
+    <string name="key_tab">Tab</string>
+    <string name="key_enter">Entrée</string>
+    <string name="key_interrupt">Ctrl+C</string>
+    <string name="key_escape">Échap</string>
 </resources>

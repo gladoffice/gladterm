@@ -63,3 +63,15 @@
 "input.escape" = "Échap";
 "input.interrupt" = "Ctrl+C";
 "input.enter" = "Entrée ↵";
+"agent.approval" = "Approbation requise";
+"agent.working" = "En cours";
+"agent.completed" = "Terminé";
+"agent.ready" = "Prêt";
+"agent.interrupted" = "Interrompu";
+"agent.failed" = "Échec";
+"agent.unavailable" = "État indisponible";
+"input.left" = "Flèche gauche";
+"input.up" = "Flèche haut";
+"input.down" = "Flèche bas";
+"input.right" = "Flèche droite";
+"input.tab" = "Tab";

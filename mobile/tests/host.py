@@ -146,6 +146,80 @@ def bridge(path, *args):
             assert proc.wait(timeout=3) == 0
 
 
+def approval_session(client):
+    # A fixture producer announces a prompt, then blocks waiting for input.
+    # The catalog can show the status without exporting the path or event data.
+    program = r"""
+echo '{"event":"permission","data":"private prompt"}' > "$GLADTERM_EVENT_DIR/events.jsonl"
+echo 'Awaiting choice'
+read choice
+echo 'Input received'
+"""
+    session = client.call(
+        "spawn",
+        argv=["/bin/sh", "-c", program],
+        events="acp:/fixture-private/fixture-agent",
+        workspace="private project",
+        cols=44,
+        rows=12,
+    )
+    wait(
+        lambda: (
+            "Awaiting choice"
+            in str(client.call("poll", id=session["id"], after=0, wait=0)["lines"])
+        )
+    )
+    return session["id"]
+
+
+def navigation(path, client):
+    # A real raw PTY changes cursor mode and reports each keystroke as hex.
+    program = r"""
+import sys, tty
+tty.setraw(0)
+for mode in ("normal", "application"):
+    print(("\x1b[?1h" if mode == "application" else "") + mode, end="\r\n", flush=True)
+    for _ in range(4):
+        print(sys.stdin.buffer.read(3).hex(), end="\r\n", flush=True)
+for _ in range(4):
+    print(sys.stdin.buffer.read(1).hex(), end="\r\n", flush=True)
+"""
+    session = client.call(
+        "spawn", argv=["python3", "-I", "-c", program], cols=44, rows=20
+    )
+    with bridge(path, "--control") as writer:
+        rpc(writer, "watch", id=session["id"])
+        frame = rpc(writer, "claim")["result"]
+
+        def wait_for(marker):
+            def contains():
+                update = rpc(writer, "poll")["result"]
+                if update and marker in update["text"].splitlines():
+                    return update
+
+            return wait(contains)
+
+        def press(name, sequence):
+            nonlocal frame
+            assert rpc(writer, "press", key=name, revision=frame["revision"]) == {
+                "result": None
+            }
+            frame = wait_for(sequence.hex())
+
+        for mode, prefix in [("normal", b"\x1b["), ("application", b"\x1bO")]:
+            if mode not in frame["text"]:
+                frame = wait_for(mode)
+            for name, suffix in zip(["up", "down", "right", "left"], b"ABCD"):
+                press(name, prefix + bytes([suffix]))
+        for name, key in [
+            ("tab", b"\t"),
+            ("escape", b"\x1b"),
+            ("enter", b"\r"),
+            ("interrupt", b"\x03"),
+        ]:
+            press(name, key)
+
+
 def exercise():
     with daemon() as (path, client):
 
@@ -153,7 +227,11 @@ def exercise():
             return client.call("list")["sessions"][0]["controlled"]
 
         with bridge(path) as reader:
-            assert not rpc(reader, "sessions")["result"]["writable"]
+            catalog = rpc(reader, "sessions")["result"]
+            assert not catalog["writable"]
+            item = catalog["entries"][0]
+            assert set(item) == {"id", "pid", "controlled", "program", "state"}
+            assert item["program"] == "bash" and item["state"] == "running"
             first = rpc(reader, "watch", id=1)["result"]
             for op in ("claim", "close", "spawn", "live", "input"):
                 assert "error" in rpc(reader, op, id=1)
@@ -161,6 +239,7 @@ def exercise():
             assert "error" in rpc(
                 reader, "send", text="bad", revision=first["revision"]
             )
+            assert "error" in rpc(reader, "press", key="up", revision=first["revision"])
             assert not controlled()
         with bridge(path, "--control") as writer, bridge(path, "--control") as other:
             assert rpc(writer, "sessions")["result"]["writable"]
@@ -170,11 +249,13 @@ def exercise():
             assert "error" in rpc(other, "claim")
             assert controlled()
             seq = screen["revision"]
-            assert "error" in rpc(writer, "send", text="echo hi\n", revision=seq)
+            assert "error" in rpc(other, "press", key="enter", revision=seq)
+            assert "error" in rpc(writer, "press", key="\x1b[A", revision=seq)
+            for text in ("echo hi\n", "\t", "\r", "\x1b[A", "\x03"):
+                assert "error" in rpc(writer, "send", text=text, revision=seq)
             assert rpc(writer, "send", text="echo $((6*7))", revision=seq) == {
                 "result": None
             }
-            assert "error" in rpc(writer, "send", text="\r", revision=seq)
 
             def echoed():
                 frame = rpc(writer, "poll")["result"]
@@ -183,7 +264,8 @@ def exercise():
 
             typed = wait(echoed)
             assert "\n42\n" not in typed["text"]
-            assert rpc(writer, "send", text="\r", revision=typed["revision"]) == {
+            assert "error" in rpc(writer, "press", key="enter", revision=seq)
+            assert rpc(writer, "press", key="enter", revision=typed["revision"]) == {
                 "result": None
             }
             wait(
@@ -192,8 +274,16 @@ def exercise():
             assert not rpc(writer, "release")["result"]["controlled"]
             assert rpc(other, "claim")["result"]["controlled"]
         wait(lambda: not controlled())
+        agent = approval_session(client)
+        with bridge(path) as reader:
+            catalog = rpc(reader, "sessions")["result"]
+            entry = next(s for s in catalog["entries"] if s["id"] == agent)
+            assert entry["program"] == "fixture-agent" and entry["state"] == "approval"
+            assert "private" not in str(catalog)
+            assert "Awaiting choice" in rpc(reader, "watch", id=agent)["result"]["text"]
+        navigation(path, client)
         print(
-            "Read-only, two controllers, single-line input, stale Enter, Bash 42, release on EOF OK"
+            "Read-only, handoff, stale Enter, Bash 42, raw keys and both cursor modes OK"
         )
 
 

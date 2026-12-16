@@ -5,11 +5,12 @@ import re
 import subprocess as sp
 import time
 import xml.etree.ElementTree as ET
+from contextlib import contextmanager
 from functools import cache
 from pathlib import Path
 
 import uiautomator2
-from host import ROOT, daemon, ssh_host, wait
+from host import ROOT, approval_session, daemon, ssh_host, wait
 
 SDK = Path(os.environ.get("ANDROID_HOME", Path.home() / "Android/Sdk"))
 SERIAL = os.environ.get("ANDROID_SERIAL", "emulator-5582")
@@ -50,7 +51,7 @@ def find(text):
     while True:
         nodes = screen()
         for item in nodes:
-            if text in item["text"]:
+            if text in item["text"] or text == item.get("content-desc"):
                 return item
         if time.monotonic() > end:
             capture("error")
@@ -68,13 +69,20 @@ def click(text):
     print(text, flush=True)
 
 
-def fill(node, value, clear=False):
-    tap(node)
-    if clear:
-        adb("shell", "input keyevent KEYCODE_MOVE_END KEYCODE_DEL KEYCODE_DEL")
-    adb("shell", "input", "text", value)
-    if "mInputShown=true" in adb("shell", "dumpsys", "input_method"):
-        adb("shell", "input", "keyevent", "BACK")
+def fill(index, value):
+    field = device()(className="android.widget.EditText", instance=index)
+    field.set_text(value)
+    wait(lambda: field.get_text() == value)
+
+
+@contextmanager
+def loopback(host_port):
+    # Keep the temporary sshd reachable even on images without a network route.
+    port = adb("reverse", "tcp:0", f"tcp:{host_port}")
+    try:
+        yield port
+    finally:
+        adb("reverse", "--remove", f"tcp:{port}")
 
 
 def exercise():
@@ -99,32 +107,39 @@ def exercise():
     with (
         daemon() as (path, client),
         ssh_host(path, authorization) as (port, fingerprint, children),
+        loopback(port) as local_port,
     ):
 
         def controlled():
-            return client.call("list")["sessions"][0]["controlled"]
+            entries = client.call("list")["sessions"]
+            return next(s["controlled"] for s in entries if s["id"] == 1)
 
+        approval_session(client)
         click("Add host")
         find("Host address")
-        fields = [n for n in screen() if n["class"] == "android.widget.EditText"]
-        assert len(fields) == 3, fields
-        fill(fields[0], "10.0.2.2")
-        fill(fields[1], "gladterm")
-        fill(fields[2], str(port), clear=True)
+        fill(0, "127.0.0.1")
+        fill(1, "gladterm")
+        fill(2, local_port)
         click("Check fingerprint")
         find(fingerprint)
         click("Confirm and connect")
         find("Control allowed")
-        assert find("1 session")["text"] == "1 session"
+        assert find("2 sessions")["text"] == "2 sessions"
+        find("PTY 1 · bash")
+        find("PTY 2 · fixture-agent")
+        find("Needs approval")
         capture("sessions")
+        click("PTY 2")
+        find("Awaiting choice")
+        find("Read only")
+        click("Back")
         click("PTY 1")
         find("Read only")
         assert not controlled()
         click("Take control")
         wait(controlled)
         find("In control")
-        editor = next(n for n in screen() if n["class"] == "android.widget.EditText")
-        fill(editor, "echo%sgladterm42")
+        fill(0, "echo gladterm42")
         find("Send or clear your draft")
         capture("draft")
         click("Send")
@@ -137,8 +152,14 @@ def exercise():
         assert "\ngladterm42\n" not in text()
         click("Enter")
         wait(lambda: "\ngladterm42\n" in text())
-        find("\ngladterm42\n")
+        find("\ngladterm42\n$")
+        click("Up arrow")
+        history = find("\n$ echo gladterm42")["text"]
+        assert history.count("echo gladterm42") == 2
+        assert history.count("\ngladterm42\n") == 1
         capture("terminal")
+        click("Down arrow")
+        find("\ngladterm42\n$\n")
         click("Release")
         wait(lambda: not controlled())
         click("Take control")
@@ -151,16 +172,18 @@ def exercise():
         assert not controlled() and text().count("echo gladterm42") == 1
         click("Take control")
         wait(controlled)
+        find("In control")
         adb("shell", "input", "keyevent", "HOME")
-        wait(lambda: not controlled())
+        # A cold launcher can delay onStop. Stay below the 30s bridge timeout.
+        wait(lambda: not controlled(), timeout=24)
     adb("shell", "am", "force-stop", APP)
     adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
-    find("gladterm@10.0.2.2")
+    find("gladterm@127.0.0.1")
     click("Remove")
     click("Confirm removal")
     find("Connect to your first host")
     print(
-        "Android pairing, output, explicit Enter, handoff, reconnect, background release and host removal OK"
+        "Android pairing, explicit Enter, history, handoff, reconnect, background release and host removal OK"
     )
 
 

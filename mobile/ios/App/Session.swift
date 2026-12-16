@@ -66,14 +66,26 @@ final class Session: ObservableObject {
 
     func update(_ action: @escaping (Mobile) throws -> Snapshot) {
         guard let id = terminal?.id else { return }
-        perform({ try await $0.run(action) }) { self.terminal = (id, $0) }
+        perform({ try await $0.run(action) }) { frame in
+            if !frame.controlled { self.draft = "" }
+            self.terminal = (id, frame)
+        }
     }
 
-    func send(_ text: String, revision: UInt64, clearDraft: Bool = false) {
+    func sendDraft(revision: UInt64) {
+        let text = draft
+        write(clearDraft: true) { try $0.send(text: text, revision: revision) }
+    }
+
+    func press(_ key: TerminalKey, revision: UInt64) {
+        write { try $0.press(key: key, revision: revision) }
+    }
+
+    private func write(clearDraft: Bool = false, _ action: @escaping (Mobile) throws -> Void) {
         guard let id = terminal?.id else { return }
         perform({ link in
             try await link.run {
-                try $0.send(text: text, revision: revision)
+                try action($0)
                 return try $0.poll()
             }
         }) { screen in

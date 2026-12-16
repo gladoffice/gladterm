@@ -54,7 +54,7 @@ The interface and local network permission prompt use `Localizable.strings` and 
 
 ## Test the Swift and Rust integration on Linux
 
-This test requires Swift 6.2 for Linux, Rust, and the repository's [OpenSSH test fixture](../../tests/ssh_tunnel.py). Run the commands from the repository root. The test generates temporary keys in an isolated environment and connects to a real Bash session in both read-only and control modes. It checks Chinese input, sending Enter separately, releasing control, and Swift object deinitialization. It runs without the iOS SDK and doesn't cover SwiftUI or Keychain.
+This test requires Swift 6.2 for Linux, Rust, and the repository's [OpenSSH test fixture](../../tests/ssh_tunnel.py). Run the commands from the repository root. The test generates temporary keys in an isolated environment and connects to a real Bash session in both read-only and control modes. It checks foreground program metadata, Chinese input, sending Enter separately, navigating history with Up and Down, releasing control and Swift object deinitialization. It runs without the iOS SDK and doesn't cover SwiftUI or Keychain.
 
 ```bash
 cargo build --locked --release

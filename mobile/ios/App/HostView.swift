@@ -76,14 +76,21 @@ struct HostView: View {
                         .font(.subheadline).foregroundColor(.secondary)
                 }
                 ForEach(catalog.entries, id: \.id) { item in
-                    let status: LocalizedStringKey = item.exit != nil ? "session.ended"
+                    let status: LocalizedStringKey = item.state == "exited" ? "session.ended"
                         : item.controlled ? "session.busy" : "session.idle"
                     Button { session.watch(item.id) } label: {
                         HStack(spacing: 12) {
                             Image(systemName: "terminal").foregroundColor(.sky)
                             VStack(alignment: .leading, spacing: 5) {
-                                Text(verbatim: "PTY \(item.id)").font(.headline).foregroundColor(.white)
-                                Text(verbatim: "PID \(item.pid)").font(.caption.monospaced())
+                                Text(verbatim: "PTY \(item.id)" + (item.program.map { " · \($0)" } ?? ""))
+                                    .font(.headline).foregroundColor(.white).lineLimit(1)
+                                HStack(spacing: 4) {
+                                    Text(verbatim: "PID \(item.pid)").monospacedDigit()
+                                    if let label = activity(item.state) {
+                                        Text("·")
+                                        Text(label)
+                                    }
+                                }.font(.caption)
                             }
                             Spacer()
                             Text(status).font(.caption).foregroundColor(.secondary)
@@ -92,6 +99,19 @@ struct HostView: View {
                     }
                 }
             }
+        }
+    }
+
+    private func activity(_ state: String) -> LocalizedStringKey? {
+        switch state {
+        case "approval": return "agent.approval"
+        case "working": return "agent.working"
+        case "completed": return "agent.completed"
+        case "ready": return "agent.ready"
+        case "interrupted": return "agent.interrupted"
+        case "failed": return "agent.failed"
+        case "unavailable": return "agent.unavailable"
+        default: return nil
         }
     }
 
@@ -142,17 +162,31 @@ struct HostView: View {
                     .textInputAutocapitalization(.never).disableAutocorrection(true)
                     .submitLabel(.done).padding(10)
                     .background(Color.panel, in: RoundedRectangle(cornerRadius: 10))
-                Button("input.send") { session.send(session.draft, revision: revision, clearDraft: true) }
+                Button("input.send") { session.sendDraft(revision: revision) }
                     .buttonStyle(.borderedProminent).foregroundColor(.canvas)
                     .disabled(invalid || session.draft.isEmpty)
             }
             HStack {
-                Button("input.escape") { session.send("\u{1B}", revision: revision) }
-                Button("input.interrupt") { session.send("\u{03}", revision: revision) }
+                arrow(.left, "arrow.left", "input.left", revision)
+                arrow(.up, "arrow.up", "input.up", revision)
+                arrow(.down, "arrow.down", "input.down", revision)
+                arrow(.right, "arrow.right", "input.right", revision)
+                Button("input.tab") { session.press(.tab, revision: revision) }
+            }.buttonStyle(.bordered)
+            HStack {
+                Button("input.escape") { session.press(.escape, revision: revision) }
+                Button("input.interrupt") { session.press(.interrupt, revision: revision) }
                 Spacer()
-                Button("input.enter") { session.send("\r", revision: revision) }
+                Button("input.enter") { session.press(.enter, revision: revision) }
                     .disabled(!session.draft.isEmpty)
             }.buttonStyle(.bordered)
         }
+    }
+
+    private func arrow(_ key: TerminalKey, _ image: String, _ label: LocalizedStringKey,
+                       _ revision: UInt64) -> some View {
+        Button { session.press(key, revision: revision) } label: {
+            Image(systemName: image).frame(maxWidth: .infinity)
+        }.accessibilityLabel(Text(label))
     }
 }

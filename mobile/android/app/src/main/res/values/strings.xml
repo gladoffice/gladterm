@@ -56,7 +56,7 @@
     <string name="no_sessions">No sessions on this host yet. Start a GladTerm terminal, then tap Refresh.</string>
     <string name="ended">Ended</string>
     <string name="in_use">In use</string>
-    <string name="idle">Idle</string>
+    <string name="idle">Available</string>
     <string name="in_control">In control</string>
     <plurals name="scrollback">
         <item quantity="one">%1$d line above the bottom</item>
@@ -70,4 +70,19 @@
     <string name="invalid_input">Use one line without control characters, up to 4095 bytes.</string>
     <string name="draft_hint">Send or clear your draft before pressing Enter.</string>
     <string name="send_hint">Send enters text only. Check the terminal, then press Enter.</string>
+    <string name="agent_approval">Needs approval</string>
+    <string name="agent_working">Working</string>
+    <string name="agent_completed">Completed</string>
+    <string name="agent_ready">Ready</string>
+    <string name="agent_interrupted">Interrupted</string>
+    <string name="agent_failed">Failed</string>
+    <string name="agent_unavailable">Status unavailable</string>
+    <string name="key_left">Left arrow</string>
+    <string name="key_up">Up arrow</string>
+    <string name="key_down">Down arrow</string>
+    <string name="key_right">Right arrow</string>
+    <string name="key_tab">Tab</string>
+    <string name="key_enter">Enter</string>
+    <string name="key_interrupt">Ctrl+C</string>
+    <string name="key_escape">Esc</string>
 </resources>

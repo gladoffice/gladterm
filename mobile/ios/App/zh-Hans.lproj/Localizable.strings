@@ -50,7 +50,7 @@
 "session.reconnect.hint" = "重新连接后从只读开始。之前的输入不会重发。";
 "session.ended" = "已结束";
 "session.busy" = "有人控制";
-"session.idle" = "空闲";
+"session.idle" = "未占用";
 "session.inControl" = "控制中";
 "session.release" = "释放";
 "session.takeControl" = "接管";
@@ -63,3 +63,15 @@
 "input.escape" = "Esc";
 "input.interrupt" = "Ctrl+C";
 "input.enter" = "回车 ↵";
+"agent.approval" = "等待确认";
+"agent.working" = "处理中";
+"agent.completed" = "已完成";
+"agent.ready" = "就绪";
+"agent.interrupted" = "已中断";
+"agent.failed" = "失败";
+"agent.unavailable" = "状态未知";
+"input.left" = "向左键";
+"input.up" = "向上键";
+"input.down" = "向下键";
+"input.right" = "向右键";
+"input.tab" = "Tab";

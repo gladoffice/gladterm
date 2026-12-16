@@ -16,11 +16,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import uniffi.gladterm_mobile.TerminalKey
 
 @Composable
 fun ColumnScope.Terminal(page: Page.Terminal, model: Controller) {
@@ -86,11 +89,31 @@ private fun Controls(page: Page.Terminal, model: Controller) {
             modifier = Modifier.height(52.dp)) { Text(stringResource(R.string.send)) }
     }
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for ((key, text) in listOf("Esc" to "\u001b", "Ctrl+C" to "\u0003", "Enter" to "\r")) {
-            OutlinedButton(onClick = { model.send(page, text) },
-                enabled = !model.busy && (text != "\r" || input.isEmpty()),
+        for ((key, glyph, name) in listOf(
+            Triple(TerminalKey.LEFT, "←", R.string.key_left),
+            Triple(TerminalKey.UP, "↑", R.string.key_up),
+            Triple(TerminalKey.DOWN, "↓", R.string.key_down),
+            Triple(TerminalKey.RIGHT, "→", R.string.key_right),
+            Triple(TerminalKey.TAB, "Tab", R.string.key_tab)
+        )) {
+            val label = stringResource(name)
+            FilledTonalButton(onClick = { model.press(page, key) }, enabled = !model.busy,
+                modifier = Modifier.weight(1f).semantics { contentDescription = label },
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.primary),
+                contentPadding = PaddingValues(2.dp)) {
+                Text(glyph, fontSize = if (key == TerminalKey.TAB) 14.sp else 20.sp)
+            }
+        }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for ((key, label) in listOf(TerminalKey.ESCAPE to R.string.key_escape,
+            TerminalKey.INTERRUPT to R.string.key_interrupt, TerminalKey.ENTER to R.string.key_enter)) {
+            OutlinedButton(onClick = { model.press(page, key) },
+                enabled = !model.busy && (key != TerminalKey.ENTER || input.isEmpty()),
                 modifier = Modifier.weight(1f), contentPadding = PaddingValues(4.dp)) {
-                Text(key, fontFamily = FontFamily.Monospace)
+                Text(stringResource(label), fontFamily = FontFamily.Monospace)
             }
         }
     }

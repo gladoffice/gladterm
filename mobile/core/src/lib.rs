@@ -49,8 +49,23 @@ pub struct SessionInfo {
     pub id: u64,
     pub pid: u32,
     pub controlled: bool,
-    pub exit: Option<String>,
+    pub program: Option<String>,
+    pub state: String,
 }
+
+#[derive(uniffi::Enum, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TerminalKey {
+    Escape,
+    Interrupt,
+    Enter,
+    Tab,
+    Left,
+    Up,
+    Down,
+    Right,
+}
+
 #[derive(uniffi::Record, Deserialize)]
 pub struct Snapshot {
     pub text: String,
@@ -292,5 +307,8 @@ impl Mobile {
     }
     pub fn send(&self, text: String, revision: u64) -> Result<()> {
         self.call(json!({"op":"send","text":text,"revision":revision}))
+    }
+    pub fn press(&self, key: TerminalKey, revision: u64) -> Result<()> {
+        self.call(json!({"op":"press","key":key,"revision":revision}))
     }
 }

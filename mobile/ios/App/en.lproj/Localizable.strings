@@ -63,3 +63,15 @@
 "input.escape" = "Esc";
 "input.interrupt" = "Ctrl+C";
 "input.enter" = "Enter ↵";
+"agent.approval" = "Needs approval";
+"agent.working" = "Working";
+"agent.completed" = "Completed";
+"agent.ready" = "Ready";
+"agent.interrupted" = "Interrupted";
+"agent.failed" = "Failed";
+"agent.unavailable" = "Status unavailable";
+"input.left" = "Left arrow";
+"input.up" = "Up arrow";
+"input.down" = "Down arrow";
+"input.right" = "Right arrow";
+"input.tab" = "Tab";

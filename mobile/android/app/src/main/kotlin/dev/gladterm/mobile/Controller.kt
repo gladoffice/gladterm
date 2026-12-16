@@ -19,6 +19,7 @@ import uniffi.gladterm_mobile.Catalog
 import uniffi.gladterm_mobile.Mobile
 import uniffi.gladterm_mobile.MobileException
 import uniffi.gladterm_mobile.Snapshot
+import uniffi.gladterm_mobile.TerminalKey
 import uniffi.gladterm_mobile.hostFingerprint
 
 private fun MobileException.userMessage() = when (this) {
@@ -158,8 +159,14 @@ class Controller(private val scope: CoroutineScope, context: Context) {
         page = current.copy(screen = remote { live() })
     }
 
-    fun send(current: Page.Terminal, text: String, sent: () -> Unit = {}) = action {
-        remote { send(text, current.screen.revision) }
+    fun send(current: Page.Terminal, text: String, sent: () -> Unit) =
+        write(current, sent) { send(text, current.screen.revision) }
+
+    fun press(current: Page.Terminal, key: TerminalKey) =
+        write(current) { press(key, current.screen.revision) }
+
+    private fun write(current: Page.Terminal, sent: () -> Unit = {}, input: Mobile.() -> Unit) = action {
+        remote(input)
         sent()
         val frame = remote { poll() }
         if (frame != null) page = current.copy(screen = frame)

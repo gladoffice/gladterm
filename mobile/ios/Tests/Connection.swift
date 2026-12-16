@@ -19,6 +19,7 @@ struct LinkTest {
       fingerprint: h.fingerprint, secret: identity.secret)
     let sessions = try app.sessions()
     precondition(sessions.writable == control && sessions.entries.count == 1)
+    precondition(sessions.entries[0].program == "bash" && sessions.entries[0].state == "running")
     let screen = try app.watch(id: sessions.entries.first!.id)
     precondition(!screen.controlled)
     if !control {
@@ -42,10 +43,14 @@ struct LinkTest {
       fatalError("terminal output not received")
     }
     let typed = try wait("echo Swift手机")
-    try app.send(text: "\r", revision: typed.revision)
-    _ = try wait("\nSwift手机\n")
+    try app.press(key: .enter, revision: typed.revision)
+    let done = try wait("\nSwift手机\n$")
+    try app.press(key: .up, revision: done.revision)
+    let history = try wait("\n$ echo Swift手机")
+    try app.press(key: .down, revision: history.revision)
+    _ = try wait("\nSwift手机\n$\n")
     let released = try app.release()
     precondition(!released.controlled)
-    print("Swift input and release OK")
+    print("Swift input, history and release OK")
   }
 }

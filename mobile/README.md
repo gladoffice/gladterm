@@ -4,9 +4,11 @@ Connect to an existing GladTerm daemon on Linux to check on running jobs and tak
 
 Both apps follow your phone’s language preferences and support English, French, Simplified Chinese and Traditional Chinese (Taiwan). On Android 13 and later, you can also choose a language for GladTerm in the system’s app language settings. Terminal output and host messages appear as received.
 
+[Session list with a pending approval](../docs/images/mobile-sessions.png) · [Terminal and navigation keys](../docs/images/mobile-terminal.png)
+
 ## Connect for the first time
 
-1. On the Linux host, [update GladTerm](../README.md#install-for-your-linux-account). Check that `~/.local/bin/gladterm --help` lists `mobile`, then run `gladterm list` to see your sessions. If there are none, start one with `gladterm open --detach`. Only the launcher needs updating for authorization. You can leave the existing daemon running.
+1. On the Linux host, [update GladTerm](../README.md#install-for-your-linux-account). Use the same revision of the phone app and the host launcher. The launcher needs a daemon that supports `gladterm list --details`. If you need to replace a running daemon, finish or save your work first. Updating the app and launcher doesn't require a new authorization line if the device key and permissions stay the same. Run `gladterm list` to see your sessions. If there are none, start one with `gladterm open --detach`.
 2. Check that your phone can reach the host's SSH service over your LAN or VPN. The host needs OpenSSH public key login, an Ed25519 host key, and permission to run restricted commands. You don't need to open a network port for GladTerm. The app doesn't configure or start `sshd`.
 3. Open **Device public key** on Android or **Public key** on iPhone. Choose **Read only** or **Allow control**, then tap **Copy authorization line**. Append the **entire line** to `~/.ssh/authorized_keys` for the login account on the host. Preserve all other entries. You can prepare the directory with `install -d -m 700 ~/.ssh` and restrict file permissions after editing with `chmod 600 ~/.ssh/authorized_keys`. To change access, replace the existing line for that key. Use a separate key for each phone. Never copy the phone's private key to the host.
 4. Tap **Add host**. Enter the host's IP address or domain name, Linux username, and SSH port. Tap **Check fingerprint**. Run the following command in a trusted terminal on the host and compare the entire SHA256 fingerprint. If the fingerprints match exactly, tap **Confirm and connect**.
@@ -15,7 +17,16 @@ Both apps follow your phone’s language preferences and support English, French
    ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
    ```
 
-5. Tap a session to open it in read-only mode. The phone checks for screen changes about every half second. Drag to see the rest of the screen and long-press to copy. If the desktop has control, press **Ctrl+Shift+O** there and click **Release**. On your phone, tap **Take control**. After sending text, check what the program echoes before tapping **Enter** to send a carriage return. Some terminal applications act on a single keystroke. Tap **Release** so the desktop can take control again.
+5. Tap a session to open it in read-only mode. The phone checks for screen changes about every half second. Drag to see the rest of the screen and long-press to copy.
+
+## Find and control a running agent
+
+The session list shows the PTY, PID and foreground program or configured agent when available. Tap **Refresh** to update the list. Managed agents can report activity such as **Working** or **Needs approval**. An agent launched directly from the shell may show only a program name. **Available** and **In use** describe who controls the terminal, independently of agent activity. Always read the current screen before acting on a prompt.
+
+1. If the desktop has control, press **Ctrl+Shift+O** there and click **Release**. On the phone, tap **Take control**. If the desktop was scrolled up, return to the bottom to enable input.
+2. Tap **Send** to type a single line. Check what the program echoes, then tap **Enter** separately to submit. A local draft disables Enter until you send or clear it.
+3. Use the arrows to navigate a menu or shell history. Use **Tab** for completion or focus. **Esc** often closes a menu and **Ctrl+C** can interrupt a running task. Each tap goes directly to the live program, which may act immediately. Navigation keys never edit the phone's unsent draft.
+4. Tap **Release** to let the desktop take control again. Leaving the session also releases control and discards any local draft.
 
 When the app moves to the background, it disconnects and discards unsent input. After a network interruption, reconnect, select the session, and take control again. The app never replays keystrokes. Input you already sent may have taken effect. If the phone takes control and then stops sending requests, a dedicated bridge process on the host times out after 30 seconds, exits, and releases control.
 
@@ -23,8 +34,8 @@ When the app moves to the background, it disconnects and discards unsent input. 
 
 The [OpenSSH options `restrict` and `command`](https://man.openbsd.org/sshd.8#AUTHORIZED_KEYS_FILE_FORMAT) bind the device key to a fixed command on the host. **Keep the entire authorization line.** Installing the key without its prefix grants ordinary SSH access to the account. The app accepts no passwords and rejects changed host keys. If a host key changes, verify the reason, remove the old host from the app, and add it again.
 
-- **Read only.** The phone can see the PID, status, and current screen of every GladTerm session for this user, including any sensitive information on screen. The host rejects requests to take control, send input, create sessions, or close them. You can't limit access to a project or a single terminal.
-- **Allow control.** The phone can also take control, return to the live screen, send single-line text, and press Enter, Esc, or Ctrl+C. An existing shell lets the phone run any command the user can run. Grant this permission only to devices you fully trust with the account. You must respond to permission prompts yourself. If you lose your phone, revoke its public key on every host and terminate its existing SSH connections. Removing a host on the phone only deletes its saved address and fingerprint.
+- **Read only.** The phone can see the PID, program or agent name, activity, control status and current screen of every GladTerm session for this user, including any sensitive information on screen. The catalog omits directories, workspace names and event contents. The host rejects requests to take control, send input, create sessions, or close them. You can't limit access to a project or a single terminal.
+- **Allow control.** The phone can also take control, return to the live screen, send single-line text and press individual keys. An existing shell lets the phone run any command the user can run. Grant this permission only to devices you fully trust with the account. You must respond to permission prompts yourself. If you lose your phone, revoke its public key on every host and terminate its existing SSH connections. Removing a host on the phone only deletes its saved address and fingerprint.
 - **Terminal display.** The app shows the raw terminal's current viewport as plain text and leaves the PTY size unchanged. It has no full keyboard, terminal colors, independent scrollback, structured Chat, attachments, background notifications, or option to start sessions. Full-screen TUIs and double-width characters may look different from their desktop versions. If rapid screen updates cause the host to reject input, review the new screen before trying again.
 - **Connections and keys.** The phone connects directly to the host, independently of the desktop host manager. It doesn't read the computer's `~/.ssh/config` or use desktop plugins. The phone generates its own pairing key. Android encrypts it with a key in Android Keystore and stores it in an app directory excluded from backups. iOS uses Keychain.
 - **Custom sockets.** If the SSH login uses a different runtime directory or the daemon has a custom socket path, edit the command in the host's authorization line to read `~/.local/bin/gladterm --socket /absolute/path/on/host/control mobile`. Keep the trailing ` --control` for devices allowed to take control. Never build this command from untrusted input.
@@ -44,7 +55,7 @@ The build produces `mobile/android/app/build/outputs/apk/debug/app-debug.apk` fo
 
 ## Run the tests
 
-Follow the [desktop SSH test instructions](../docs/remote.md#test-coverage) to prepare an isolated `sshd` and bubblewrap, then build the release binary at the repository root. The test host listens only on loopback, uses fresh keys in a temporary directory, and starts a separate Bash process. Python only drives the tests.
+Follow the [desktop SSH test instructions](../docs/remote.md#test-coverage) to prepare an isolated `sshd` and bubblewrap, then build the release binary at the repository root. The test host listens only on loopback, uses fresh keys in a temporary directory, and starts a separate Bash process. The host test also runs a raw PTY to check the bytes of all eight keys in normal and application cursor modes. The approval prompt comes from a fixture event producer.
 
 ```bash
 PYTHONPATH=$PWD python3 mobile/tests/host.py
@@ -54,7 +65,7 @@ PYTHONPATH=$PWD python3 mobile/tests/host.py
 PYTHONPATH="$PWD:$PWD/mobile/core/target/debug" python3 mobile/tests/connection.py
 ```
 
-Use a dedicated, disposable `gladterm-test` emulator with the default English locale for the Android end-to-end test. **The test clears GladTerm's app data on this emulator** and starts the UI Automator test service. Use the lightweight API 31 AOSP ATD x86_64 image and create the AVD on the first run. This example uses port 5582. Run the install and test commands in a second terminal.
+Use a dedicated, disposable `gladterm-test` emulator with the default English locale for the Android end-to-end test. **The test clears GladTerm's app data on this emulator** and starts the UI Automator test service. It forwards a temporary emulator loopback port to the test SSH server using `adb reverse` and removes the mapping when the test ends. This exercises the SSH connection without testing Wi-Fi or VPN routing. Use the lightweight API 31 AOSP ATD x86_64 image and create the AVD on the first run. This example uses port 5582. Run the install and test commands in a second terminal.
 
 ```bash
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"

@@ -33,6 +33,8 @@ def exercise():
                 link = connect()
                 catalog = link.sessions()
                 assert catalog.writable is writable and len(catalog.entries) == 1
+                assert catalog.entries[0].program == "bash"
+                assert catalog.entries[0].state == "running"
                 frame = link.watch(1)
                 assert not frame.controlled and "$" in frame.text
                 assert link.poll() is None
@@ -49,8 +51,14 @@ def exercise():
                 link.send("echo 远程验证", claimed.revision)
 
                 typed = wait(lambda link=link: contains(link, "echo 远程验证"))
-                link.send("\r", typed.revision)
-                wait(lambda link=link: contains(link, "\n远程验证\n"))
+                link.press(api.TerminalKey.ENTER, typed.revision)
+                done = wait(lambda link=link: contains(link, "\n远程验证\n$"))
+                link.press(api.TerminalKey.UP, done.revision)
+                history = wait(lambda link=link: contains(link, "\n$ echo 远程验证"))
+                assert history.text.count("echo 远程验证") == 2
+                assert history.text.count("\n远程验证\n") == 1
+                link.press(api.TerminalKey.DOWN, history.revision)
+                wait(lambda link=link: contains(link, "\n远程验证\n$\n"))
                 children[-1].terminate()
                 children[-1].wait(timeout=5)
                 try:
@@ -65,7 +73,7 @@ def exercise():
                 assert not screen.controlled and screen.text.count("echo 远程验证") == 1
                 del with_again
         print(
-            "SSH host pins, forced permissions, UniFFI, Unicode, disconnect and same Bash PID OK"
+            "SSH host pins, permissions, UniFFI, Unicode history, reconnect and same Bash PID OK"
         )
 
 

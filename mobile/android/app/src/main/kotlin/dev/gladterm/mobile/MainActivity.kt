@@ -175,13 +175,25 @@ private fun Sessions(page: Page.Sessions, model: Controller) {
         items(catalog.entries, key = { it.id.toString() }) { entry ->
             Surface(onClick = { model.watch(page, entry.id) }, shape = RoundedCornerShape(16.dp)) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Heading("PTY ${entry.id}", "PID  ${entry.pid}", Modifier.weight(1f))
+                    val activity = when (entry.state) {
+                        "approval" -> R.string.agent_approval
+                        "working" -> R.string.agent_working
+                        "completed" -> R.string.agent_completed
+                        "ready" -> R.string.agent_ready
+                        "interrupted" -> R.string.agent_interrupted
+                        "failed" -> R.string.agent_failed
+                        "unavailable" -> R.string.agent_unavailable
+                        else -> null
+                    }
+                    val title = "PTY ${entry.id}" + (entry.program?.let { " · $it" } ?: "")
+                    val detail = "PID ${entry.pid}" + (activity?.let { " · ${stringResource(it)}" } ?: "")
+                    Heading(title, detail, Modifier.weight(1f))
                     val state = when {
-                        entry.exit != null -> R.string.ended
+                        entry.state == "exited" -> R.string.ended
                         entry.controlled -> R.string.in_use
                         else -> R.string.idle
                     }
-                    Chip(state, entry.exit == null && !entry.controlled)
+                    Chip(state, state == R.string.idle)
                     Text("›", Modifier.padding(start = 16.dp), fontSize = 24.sp, color = colors.onSurfaceVariant)
                 }
             }

@@ -20,6 +20,7 @@ enum Request {
     Release,
     Live,
     Send { text: String, revision: u64 },
+    Press { key: String, revision: u64 },
 }
 
 #[derive(Clone, Copy)]
@@ -28,6 +29,7 @@ struct Screen {
     seq: u64,
     controlled: bool,
     live: bool,
+    app_cursor: bool,
 }
 
 struct Bridge {
@@ -93,10 +95,28 @@ impl Bridge {
             seq,
             controlled,
             live: offset == 0 && frame["exit"].is_null(),
+            app_cursor: frame["modes"]
+                .as_array()
+                .ok_or("Missing terminal modes")?
+                .iter()
+                .any(|mode| mode == "app_cursor"),
         });
         Ok(
             json!({"result":{"revision":seq, "text":text, "controlled":controlled, "offset":offset, "exit":frame["exit"]}}),
         )
+    }
+
+    fn send(&mut self, screen: Screen, revision: u64, data: &str) -> Result<Value> {
+        if !screen.live || revision != screen.seq {
+            return Ok(reject("请回到实时画面，核对最新内容后再发送。"));
+        }
+        let reply = self.call(
+            json!({"op":"input","id":screen.id,"data":data.as_bytes(),"expected":revision}),
+        )?;
+        if reply["ok"] != true {
+            return Ok(reject("画面已变化或终端暂不可写，请核对后重试。"));
+        }
+        Ok(json!({"result":null}))
     }
 
     fn handle(&mut self, request: Request) -> Result<Value> {
@@ -105,19 +125,31 @@ impl Bridge {
         match (request, self.screen) {
             (Request::Sessions, _) => {
                 self.release()?;
-                let mut list = self.call(json!({"op":"list"}))?;
-                Ok(json!({"result":{"writable":self.writable,"entries":list["sessions"].take()}}))
+                let overview = self.call(json!({"op":"overview"}))?;
+                // Only expose the program name and activity alongside control
+                // metadata. Keep host paths, workspace names and notices local.
+                let entries: Vec<_> = overview["sessions"]
+                    .as_array()
+                    .ok_or("Missing session overview")?
+                    .iter()
+                    .map(|s| {
+                        json!({
+                            "id": s["id"], "pid": s["pid"], "controlled": s["controlled"],
+                            "program": s["agent"].as_str().or_else(|| s["program"].as_str())
+                                .and_then(|name| Path::new(name).file_name()?.to_str())
+                                .filter(|name| !name.chars().any(char::is_control)),
+                            "state": s["state"],
+                        })
+                    })
+                    .collect();
+                Ok(json!({"result":{"writable":self.writable,"entries":entries}}))
             }
-            (Request::Watch { id }, _) => {
+            (Request::Watch { id }, _) | (Request::Release, Some(Screen { id, .. })) => {
                 self.release()?;
                 self.frame(id, false, 0)
             }
             (_, None) => Ok(reject("请先在会话列表选择一个终端。")),
             (Request::Poll, Some(s)) => self.frame(s.id, s.controlled, s.seq),
-            (Request::Release, Some(Screen { id, .. })) => {
-                self.release()?;
-                self.frame(id, false, 0)
-            }
             _ if !self.writable => Ok(reject(
                 "这台设备只有查看权限。请在主机上修改授权后重新连接。",
             )),
@@ -142,28 +174,36 @@ impl Bridge {
                 }
                 self.frame(id, true, 0)
             }
-            (Request::Send { text, revision }, Some(Screen { id, live, seq, .. })) => {
-                if !live || revision != seq {
-                    return Ok(reject("请回到实时画面，核对最新内容后再发送。"));
-                }
+            (Request::Send { text, revision }, Some(s)) => {
                 if !valid_input(&text) {
-                    return Ok(reject("请输入不超过 4095 字节的单行文字，回车请单独按。"));
+                    return Ok(reject("请输入不超过4095字节的单行文字，回车请单独按。"));
                 }
-                let reply = self.call(
-                    json!({"op":"input","id":id,"data":text.as_bytes(),"expected":revision}),
-                )?;
-                if reply["ok"] != true {
-                    return Ok(reject("画面已变化或终端暂不可写，请核对后重试。"));
-                }
-                Ok(json!({"result":null}))
+                self.send(s, revision, &text)
+            }
+            (Request::Press { key, revision }, Some(s)) => {
+                let bytes = match key.as_str() {
+                    "enter" => "\r",
+                    "escape" => "\x1b",
+                    "interrupt" => "\x03",
+                    "tab" => "\t",
+                    "up" if s.app_cursor => "\x1bOA",
+                    "down" if s.app_cursor => "\x1bOB",
+                    "right" if s.app_cursor => "\x1bOC",
+                    "left" if s.app_cursor => "\x1bOD",
+                    "up" => "\x1b[A",
+                    "down" => "\x1b[B",
+                    "right" => "\x1b[C",
+                    "left" => "\x1b[D",
+                    _ => return Ok(reject("无法识别按键，请检查手机与主机版本。")),
+                };
+                self.send(s, revision, bytes)
             }
         }
     }
 }
 
 fn valid_input(text: &str) -> bool {
-    matches!(text, "\r" | "\u{3}" | "\u{1b}")
-        || (!text.is_empty() && text.len() <= 4095 && !text.chars().any(char::is_control))
+    !text.is_empty() && text.len() <= 4095 && !text.chars().any(char::is_control)
 }
 
 pub(super) fn serve(path: &Path, writable: bool) -> Result<()> {
@@ -211,10 +251,21 @@ mod tests {
 
     #[test]
     fn text_cannot_smuggle_an_enter_or_a_control_sequence() {
-        for text in ["", "hi\r", "x\ny", "\x1b[A", "\0", &"你".repeat(1366)] {
+        for text in [
+            "",
+            "hi\r",
+            "x\ny",
+            "\x1b[A",
+            "\0",
+            "\r",
+            "\t",
+            "\x03",
+            "\x1b",
+            &"你".repeat(1366),
+        ] {
             assert!(!valid_input(text));
         }
-        for text in ["\r", "\x03", "\x1b", "你好 🙂", &"你".repeat(1365)] {
+        for text in ["你好 🙂", &"你".repeat(1365)] {
             assert!(valid_input(text));
         }
     }

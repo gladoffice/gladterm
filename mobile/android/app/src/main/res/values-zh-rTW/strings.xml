@@ -55,7 +55,7 @@
     <string name="no_sessions">主機上還沒有會話。啟動一個GladTerm終端後點重新整理。</string>
     <string name="ended">已結束</string>
     <string name="in_use">使用中</string>
-    <string name="idle">空閒</string>
+    <string name="idle">未佔用</string>
     <string name="in_control">控制中</string>
     <plurals name="scrollback">
         <item quantity="other">正在檢視歷史 · %1$d行</item>
@@ -68,4 +68,19 @@
     <string name="invalid_input">請使用不含控制字元的單行文字，最多4095位元組。</string>
     <string name="draft_hint">先發送或清空草稿，再按Enter。</string>
     <string name="send_hint">傳送只輸入文本。核對終端後，按Enter回車。</string>
+    <string name="agent_approval">等待確認</string>
+    <string name="agent_working">處理中</string>
+    <string name="agent_completed">已完成</string>
+    <string name="agent_ready">就緒</string>
+    <string name="agent_interrupted">已中斷</string>
+    <string name="agent_failed">失敗</string>
+    <string name="agent_unavailable">狀態未知</string>
+    <string name="key_left">向左鍵</string>
+    <string name="key_up">向上鍵</string>
+    <string name="key_down">向下鍵</string>
+    <string name="key_right">向右鍵</string>
+    <string name="key_tab">Tab</string>
+    <string name="key_enter">回車</string>
+    <string name="key_interrupt">Ctrl+C</string>
+    <string name="key_escape">Esc</string>
 </resources>

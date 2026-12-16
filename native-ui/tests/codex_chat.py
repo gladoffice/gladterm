@@ -97,16 +97,16 @@ def ready():
     return reader() and count((56, 189, 248), (700, 580, 930, 840)) > 440
 
 
-def copy_last():
+def copy_last(*, watching=False):
     img = screen()
-    # Locate the paired Copy and Quote labels on the last message header.
+    # Locate Copy and Quote, or Source and Copy when watching.
     y = next(
         y
         for y in range(629, 110, -1)
         if any(img.getpixel((x, y))[0] > 110 for x in range(755, 787))
         and any(img.getpixel((x, y))[0] > 110 for x in range(806, 845))
     )
-    click(775, y - 4)
+    click(825 if watching else 775, y - 4)
 
 
 def exercise_hooks(log, raw):
@@ -206,6 +206,13 @@ def exercise(api):
         wait("new tab", lambda: x("getwindowname", wid).endswith("Session 2"))
         wait("automatic Codex Chat", ready)
         wait("Codex status", lambda: "/example" in raw(2))
+
+        def settled():
+            # A stock CLI can animate its splash after displaying the prompt.
+            seq = api.call("poll", id=2, after=0, wait=0)["seq"]
+            return api.call("poll", id=2, after=seq, wait=350)["seq"] == seq and ready()
+
+        wait("startup redraws finished", settled)
         if "--no-color" in sys.argv:
             frame = api.call("poll", id=2, after=0, wait=0)
             row = frame["cursor"][1]
@@ -236,9 +243,15 @@ def exercise(api):
         time.sleep(0.3)
         screen().save(ROOT / "native-ui/target/chat-codex.png")
         x("key", "ctrl+shift+m")
-        wait("Codex completion in Projects", lambda: count((112, 222, 186), (0, 170, 300, 450)) > 15)
+        wait(
+            "Codex completion in Projects",
+            lambda: count((112, 222, 186), (0, 170, 300, 450)) > 15,
+        )
         click(152, 113)
-        wait("Codex completion in Agents", lambda: count((112, 222, 186), (0, 170, 300, 230)) > 15)
+        wait(
+            "Codex completion in Agents",
+            lambda: count((112, 222, 186), (0, 170, 300, 230)) > 15,
+        )
         screen().save(ROOT / "native-ui/target/board-codex.png")
         x("key", "ctrl+shift+m")
         wait("Chat restored", ready)
@@ -277,30 +290,37 @@ def exercise(api):
         wait("still usable", lambda: "\nkeep-shell\n" in raw(1))
 
 
+def environment(home, port, binary):
+    project = home / "example"
+    project.mkdir()
+    (home / "bin").mkdir()
+    (home / "bin/codex").symlink_to(binary)
+    (home / ".codex").mkdir()
+    (home / "instructions").write_text("Answer briefly.")
+    (home / ".codex/config.toml").write_text(
+        CONFIG.replace('env_key = "GLADTERM_LOCAL_KEY"', "")
+        .replace("8080", str(port))
+        .replace("/instructions", str(home / "instructions"))
+        .replace("/example", str(project))
+    )
+    env = os.environ | {
+        "HOME": str(home),
+        "XDG_RUNTIME_DIR": str(home),
+        "SHELL": "/bin/bash",
+        "PS1": "ready> ",
+        "PATH": f"{home}/bin:/usr/bin:/bin",
+    }
+    return env, project
+
+
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run via native-ui/tests/run.sh")
     home = Path.home()
     control = home / f"gladterm-{os.getuid()}/control"
-    project = home / "example"
-    project.mkdir()
-    (home / "bin").mkdir()
-    (home / "bin/codex").symlink_to(sys.argv[1])
-    (home / ".codex").mkdir()
     server = ThreadingHTTPServer(("127.0.0.1", 0), Responses)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    (home / "instructions").write_text("Answer briefly.")
-    (home / ".codex/config.toml").write_text(
-        CONFIG.replace('env_key = "GLADTERM_LOCAL_KEY"', "")
-        .replace("8080", str(server.server_port))
-        .replace("/instructions", str(home / "instructions"))
-        .replace("/example", str(project))
-    )
-    env = os.environ | {
-        "SHELL": "/bin/bash",
-        "PS1": "ready> ",
-        "PATH": f"{home}/bin:/usr/bin:/bin",
-    }
+    env, project = environment(home, server.server_port, sys.argv[1])
     if "--no-color" in sys.argv:
         env["NO_COLOR"] = "1"
     with sp.Popen([CLI[0], "serve"], env=env, cwd=home) as daemon:

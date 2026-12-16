@@ -7,6 +7,35 @@ use gpui::{
 };
 use std::rc::Rc;
 
+pub(super) fn activity_badge(state: ActivityState) -> (&'static str, u32, u32) {
+    match state {
+        ActivityState::Pending => ("PENDING", 0xffd08f, 0x453526),
+        ActivityState::Started => ("STARTED", 0xa3ceff, 0x243b56),
+        ActivityState::Running => ("RUNNING", 0x9dcfff, 0x204366),
+        ActivityState::Finished => ("FINISHED", 0x7dd3fc, 0x123f5c),
+        ActivityState::Failed => ("FAILED", 0xffacb3, 0x522837),
+        ActivityState::Attention => ("CHECK", 0xffbf94, 0x583524),
+        ActivityState::Unknown => ("UNKNOWN", 0xc3cfde, 0x344354),
+    }
+}
+
+pub(super) fn diff_background(gutter: Gutter) -> Option<u32> {
+    match gutter {
+        Gutter::Hunk => Some(0x20324b),
+        Gutter::Patch { added: true, .. }
+        | Gutter::Diff {
+            old: None,
+            new: Some(_),
+        } => Some(0x153630),
+        Gutter::Patch { added: false, .. }
+        | Gutter::Diff {
+            old: Some(_),
+            new: None,
+        } => Some(0x38232e),
+        _ => None,
+    }
+}
+
 impl Reader {
     pub(super) fn change_view(
         &mut self,
@@ -101,15 +130,7 @@ impl Reader {
             SectionKind::Code => ("CODE", 0xa3ceff, 0x243b56),
             SectionKind::Diff => ("DIFF", 0x7dd3fc, 0x123f5c),
             SectionKind::Card => ("CARD", 0xd0bfff, 0x3a3055),
-            SectionKind::Activity { state, .. } => match state {
-                ActivityState::Pending => ("PENDING", 0xffd08f, 0x453526),
-                ActivityState::Started => ("STARTED", 0xa3ceff, 0x243b56),
-                ActivityState::Running => ("RUNNING", 0x9dcfff, 0x204366),
-                ActivityState::Finished => ("FINISHED", 0x7dd3fc, 0x123f5c),
-                ActivityState::Failed => ("FAILED", 0xffacb3, 0x522837),
-                ActivityState::Attention => ("CHECK", 0xffbf94, 0x583524),
-                ActivityState::Unknown => ("UNKNOWN", 0xc3cfde, 0x344354),
-            },
+            SectionKind::Activity { state, .. } => activity_badge(state),
         };
         let progress = match section.kind {
             SectionKind::Activity { progress, .. } => progress,
@@ -431,13 +452,15 @@ impl Reader {
         }
         let mono = gutter.is_some()
             || section.is_some_and(|s| matches!(s.kind, SectionKind::Code | SectionKind::Diff));
-        let bg = match self.blocks[block].style.as_str() {
-            _ if gutter == Some(Gutter::Hunk) => 0x20324b,
-            "added" => 0x153630,
-            "removed" => 0x38232e,
-            "accent" => 0x113551,
-            _ => 0x151f2c,
-        };
+        let bg =
+            gutter
+                .and_then(diff_background)
+                .unwrap_or(match self.blocks[block].style.as_str() {
+                    "added" => 0x153630,
+                    "removed" => 0x38232e,
+                    "accent" => 0x113551,
+                    _ => 0x151f2c,
+                });
         let number = |value: Option<usize>| {
             div()
                 .flex_none()
@@ -455,7 +478,7 @@ impl Reader {
         );
         let row = match gutter {
             Some(Gutter::Diff { old, new }) => row.child(number(old)).child(number(new)),
-            Some(Gutter::Code(n)) => row.child(number(Some(n))),
+            Some(Gutter::Code(n) | Gutter::Patch { line: n, .. }) => row.child(number(Some(n))),
             _ => match section {
                 Some(s) if s.kind == SectionKind::Code => {
                     row.child(number(Some(block - s.start + 1)))

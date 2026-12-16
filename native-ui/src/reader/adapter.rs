@@ -75,8 +75,10 @@ impl Client {
 
     pub(super) fn adapter_panel(&self, blocker: Option<&Blocker>, cx: &Context<Self>) -> Div {
         let info = self.adapter_info(blocker);
-        let mut panel = div()
-            .flex_none()
+        let panel = div()
+            .flex()
+            .flex_col()
+            .min_h_0()
             .px_5()
             .py_2()
             .bg(rgb(0x162231))
@@ -87,6 +89,7 @@ impl Client {
             .child(
                 div()
                     .flex()
+                    .flex_none()
                     .items_center()
                     .gap_2()
                     .child(
@@ -116,8 +119,9 @@ impl Client {
                         cx.notify();
                     }))),
             );
+        let mut details = div().id("adapter-details").min_h_0().overflow_y_scroll();
         for (key, value) in info {
-            panel = panel.child(
+            details = details.child(
                 div()
                     .flex()
                     .child(
@@ -141,7 +145,7 @@ impl Client {
                     ),
             );
         }
-        panel
+        panel.child(details)
     }
 
     pub(super) fn permission_panel(&self, p: &acp::Review, cx: &Context<Self>) -> Div {

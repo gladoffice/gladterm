@@ -78,15 +78,28 @@ impl Inline {
 
 pub(super) fn project(block: &Block) -> Option<Line> {
     let source = block.text.as_str();
-    if !(source.starts_with(['#', '>', '-', '+'])
-        || source.starts_with(|c: char| c.is_ascii_digit())
+    let content = source.trim_start_matches(' ');
+    if !(content.starts_with(['#', '>', '-', '+'])
+        || content.starts_with(|c: char| c.is_ascii_digit())
         || source
             .bytes()
             .any(|b| matches!(b, b'*' | b'_' | b'`' | b'~'))
         || source.contains("]("))
-        || source.starts_with(char::is_whitespace)
+        || content.starts_with(char::is_whitespace)
         || source.ends_with(char::is_whitespace)
     {
+        return None;
+    }
+    let mut parsed = Parser::new_ext(
+        source,
+        Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS,
+    )
+    .into_offset_iter()
+    .peekable();
+    // Keep list indentation in the displayed text and all selection offsets.
+    // Indented code and arbitrary terminal alignment must stay literal.
+    let indent = &source[..source.len() - content.len()];
+    if !indent.is_empty() && !matches!(parsed.peek(), Some((Event::Start(Tag::List(_)), _))) {
         return None;
     }
     let mut style = if block.style == "markdown" {
@@ -94,17 +107,12 @@ pub(super) fn project(block: &Block) -> Option<Line> {
     } else {
         &block.style
     };
-    let mut text = String::new();
+    let mut text = indent.to_owned();
     let mut pieces = vec![];
     let mut spans = vec![];
     let mut inline = Inline::default();
     let mut link = None;
-    for (event, range) in Parser::new_ext(
-        source,
-        Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS,
-    )
-    .into_offset_iter()
-    {
+    for (event, range) in parsed {
         if inline.consume(&event) {
             continue;
         }
@@ -141,10 +149,9 @@ pub(super) fn project(block: &Block) -> Option<Line> {
                 continue;
             }
             Event::TaskListMarker(done) => {
-                if !text.ends_with("•  ") {
-                    return None;
+                if text.ends_with("•  ") {
+                    text.truncate(text.len() - "•  ".len());
                 }
-                text.truncate(text.len() - "•  ".len());
                 text.push_str(if done { "☑  " } else { "☐  " });
                 continue;
             }

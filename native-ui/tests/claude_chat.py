@@ -100,8 +100,11 @@ def shot(name):
     screen().save(ROOT / "native-ui/target" / ("chat-" + name + ".png"))
 
 
+SEND_COLORS = ((56, 189, 248), (79, 196, 248))  # normal and hover
+
+
 def ready():
-    return count((56, 189, 248), (500, 560, 940, 841)) > 440
+    return any(count(c, (700, 580, 930, 840)) > 440 for c in SEND_COLORS)
 
 
 def edit_long_draft(poll):
@@ -173,13 +176,10 @@ def menu(xpos, ypos, row):
 def code_header():
     # The original CLI can show an extra status row below the editor.
     image = screen()
-    return next(
-        y for y in range(330, 475) if image.getpixel((706, y)) == (32, 44, 60)
-    )
+    return next(y for y in range(330, 475) if image.getpixel((706, y)) == (32, 44, 60))
 
 
-def selection_actions(heading_y):
-    # Select the Markdown heading. Copy uses the displayed text without ##.
+def select_heading(heading_y):
     x(
         "mousemove",
         83,
@@ -189,13 +189,43 @@ def selection_actions(heading_y):
         "sleep",
         0.1,
         "mousemove",
-        353,
+        480,
         heading_y,
         "sleep",
         0.1,
         "mouseup",
         1,
     )
+
+
+def markdown_source(top):
+    click(710, top - 183)  # Source
+
+    def preview_button():
+        # Switching to source changes the height of the last reply.
+        image = screen()
+        return next(
+            (y for y in range(101, 390) if image.getpixel((710, y)) == (24, 67, 98)),
+            None,
+        )
+
+    y = wait("reply in source view", preview_button) + 13
+    select_heading(y + 31)
+    x("key", "ctrl+c")
+    wait(
+        "source selection keeps Markdown",
+        lambda: clipboard() == RESPONSE.splitlines()[0],
+    )
+    click(710, y)  # Preview
+    wait(
+        "syntax highlighting restored",
+        lambda: screen().getpixel((706, top + 8)) == (32, 44, 60),
+    )
+
+
+def selection_actions(heading_y):
+    # Copy uses the displayed heading without ##.
+    select_heading(heading_y)
     heading = "A terminal with two views"
     menu(153, heading_y, 0)
     assert clipboard() == heading, repr(clipboard())
@@ -210,22 +240,18 @@ def selection_actions(heading_y):
     x("key", "BackSpace")
 
 
-if __name__ == "__main__":
-    if os.environ.get("GLADTERM_NATIVE_TEST") != "1":
-        raise RuntimeError("Run using native-ui/tests/run.sh")
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Provider)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    home = Path.home()
-    (home / "demo").mkdir()
+def environment(home, port, binary):
+    project = home / "demo"
+    project.mkdir()
     (home / "bin").mkdir()
-    (home / "bin" / "claude").symlink_to(os.environ["GLADTERM_CLAUDE"])
+    (home / "bin" / "claude").symlink_to(binary)
     (home / ".claude.json").write_text(
         json.dumps(
             {
                 "customApiKeyResponses": {"approved": ["local-test-only"]},
                 "hasCompletedOnboarding": True,
                 "theme": "dark",
-                "projects": {str(home / "demo"): {"hasTrustDialogAccepted": True}},
+                "projects": {str(project): {"hasTrustDialogAccepted": True}},
             }
         )
     )
@@ -234,19 +260,27 @@ if __name__ == "__main__":
         "PATH": str(home / "bin") + ":/usr/bin:/bin",
         "LANG": "C.UTF-8",
         "ANTHROPIC_API_KEY": "local-test-only",
-        "ANTHROPIC_BASE_URL": "http://127.0.0.1:" + str(server.server_port),
+        "ANTHROPIC_BASE_URL": "http://127.0.0.1:" + str(port),
         "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
         "DISABLE_AUTOUPDATER": "1",
         "TERM": "xterm-256color",
     }
+    return env, project
+
+
+if __name__ == "__main__":
+    if os.environ.get("GLADTERM_NATIVE_TEST") != "1":
+        raise RuntimeError("Run using native-ui/tests/run.sh")
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Provider)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    home = Path.home()
+    env, project = environment(home, server.server_port, os.environ["GLADTERM_CLAUDE"])
 
     with sp.Popen([*CLI, "serve"], env=env, cwd=home) as proc:
         try:
             wait("server", Path(SOCKET).is_socket)
             sid = int(
-                sp.check_output(
-                    [*CLI, "claude", "--cd", home / "demo", "--detach"], env=env
-                )
+                sp.check_output([*CLI, "claude", "--cd", project, "--detach"], env=env)
             )
             with closing(Connection(SOCKET)) as api, window(sid):
 
@@ -266,7 +300,10 @@ if __name__ == "__main__":
                     wait("submitted to CLI", lambda: '"submitted"' in log.read_text())
                     wait("Stop event", lambda: '"Stop"' in log.read_text())
                     overview = api.call("overview")["sessions"][0]
-                    assert (overview["agent"], overview["state"]) == ("claude", "completed")
+                    assert (overview["agent"], overview["state"]) == (
+                        "claude",
+                        "completed",
+                    )
                     assert "Rust example" not in json.dumps(overview)
                     wait("send after answer", ready)
                     time.sleep(0.4)
@@ -284,6 +321,7 @@ if __name__ == "__main__":
                     assert (
                         clipboard() == RESPONSE.split("```rust\n")[1].split("\n```")[0]
                     )
+                    markdown_source(top)
                     selection_actions(top - 138)
                     click(664, 25)
                     wait("original terminal", lambda: not reader())
@@ -298,8 +336,9 @@ if __name__ == "__main__":
                     x("type", "How about a table?")
                     image = screen()
                     send_y = next(
-                        y for y in range(700, 810)
-                        if image.getpixel((791, y)) == (56, 189, 248)
+                        y
+                        for y in range(700, 810)
+                        if image.getpixel((791, y)) in SEND_COLORS
                     )
                     click(815, send_y + 15)
                     wait("send button", lambda: log.read_text().count('"Stop"') == 2)
@@ -338,7 +377,9 @@ if __name__ == "__main__":
                     # and the original CLI status line fixed under it.
                     before = screen()
                     x("mousemove", 480, 356, "click", "--repeat", 6, "4")
-                    body = (75, 120, 795, 645)
+                    # Compare the title, prose and code. Message actions can
+                    # still be hovered, and the table selection remains visible.
+                    body = (75, top - 157, 795, top + 105)
                     footer = (75, 755, 865, 835)
                     wait(
                         "scroll to earlier messages",

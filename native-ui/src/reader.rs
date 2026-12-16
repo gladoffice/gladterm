@@ -551,7 +551,7 @@ impl Reader {
         let marks = decoration.map_or(&[][..], |d| d.spans.as_slice());
         let gutter = decoration.and_then(|d| d.gutter);
         let style = match gutter {
-            Some(Gutter::Code(_) | Gutter::Hunk) => "code",
+            Some(Gutter::Code(_) | Gutter::Hunk | Gutter::Patch { .. }) => "code",
             _ => &block.style,
         };
         if chat.is_some()
@@ -659,7 +659,7 @@ impl Reader {
         line.id(("row", row)).into_any()
     }
 
-    fn scroller(&self, cx: &Context<Client>) -> gpui::Stateful<Div> {
+    fn scroller(&self, margin: Pixels, cx: &Context<Client>) -> gpui::Stateful<Div> {
         div()
             .id("document")
             .on_mouse_down(MouseButton::Right, cx.listener(Client::document_menu))
@@ -684,7 +684,7 @@ impl Reader {
                     }),
                 )
                 .flex_1()
-                .px_6()
+                .px(margin)
                 .py_4(),
             )
             .on_key_down(cx.listener(|client, event: &KeyDownEvent, _, cx| {
@@ -714,7 +714,7 @@ impl Reader {
                     .editor
                     .update(cx, |draft, _| draft.set_pane(pane, false))
         };
-        let document = self.scroller(cx);
+        let document = self.scroller(px(24.), cx);
         let document = if self.layout.activities.total >= 2 {
             div()
                 .flex()

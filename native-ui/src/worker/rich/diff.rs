@@ -62,6 +62,21 @@ fn changed(old: &str, new: &str) -> (Range<usize>, Range<usize>) {
     (start..old.len() - tail, start..new.len() - tail)
 }
 
+// Replies often contain just a few +/- lines. Color those in an explicit
+// patch fence, but only report file coordinates for complete unified hunks.
+pub(super) fn fence(blocks: &[Block], lines: &mut [Line]) {
+    for (i, (block, line)) in blocks.iter().zip(lines.iter_mut()).enumerate() {
+        let text = &block.text;
+        if text.starts_with(['+', '-']) && !text.starts_with("+++ ") && !text.starts_with("--- ") {
+            line.gutter = Some(Gutter::Patch {
+                line: i + 1,
+                added: text.starts_with('+'),
+            });
+        }
+    }
+    decorate(blocks, lines);
+}
+
 pub(crate) fn decorate(blocks: &[Block], lines: &mut [Line]) {
     let mut i = 0;
     while i < blocks.len() {

@@ -9,7 +9,7 @@ from pathlib import Path
 import flow
 from actions import buttons
 from crash import window
-from editor import clipboard
+from editor import check_draft, clipboard
 from events import copy
 from forms import form, open_form, paste, submit
 from layout import headers
@@ -62,7 +62,7 @@ class Adapters(flow.Desktop):
                 "Build report\n> Prompt 2\n> Exit status 7\n"
                 "Which details would help diagnose this result?\n请说明还需要哪些信息。"
             )
-            self.assertEqual(copy_draft(), first)
+            check_draft(first)
             installed.write_text(
                 installed.read_text().replace(
                     "What does this exit status tell us?", "如何解释这个退出码？"
@@ -74,7 +74,7 @@ class Adapters(flow.Desktop):
             flow.click(133, 643)
             submit()
             flow.wait("draft without details", lambda: not form())
-            self.assertEqual(copy_draft(), first + "\n> Prompt 1\n如何解释这个退出码？")
+            check_draft(first + "\n> Prompt 1\n如何解释这个退出码？")
             flow.click(720, 710)
             self.assertFalse(
                 flow.review(), "Multi-line text cannot be pasted into Bash"

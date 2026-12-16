@@ -84,6 +84,9 @@ impl Syntax {
         if bytes > 32768 {
             return;
         }
+        if lang.eq_ignore_ascii_case("diff") || lang.eq_ignore_ascii_case("patch") {
+            return super::diff::fence(blocks, lines);
+        }
         let Some(config) = grammar(lang) else { return };
         let mut text = String::with_capacity(bytes);
         for block in blocks {

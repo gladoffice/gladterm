@@ -18,6 +18,10 @@ These screenshots show the original Claude Code 2.1.347 and Codex 0.177.4 with f
 
 **Reading and writing**
 
+Click a message or tool heading to fold or reopen its contents. Choose **Source** on a reply to inspect the Markdown after any display hooks, then **Preview** to return to the rendered text. The message's **Copy** and **Quote** actions use the entire message with Markdown intact. Selecting text and copying it uses the visible text in the current view. **Copy code** copies only the contents of a fenced block.
+
+Click the status next to the agent name or **Adapter** to see how GladTerm receives events and whether the agent can accept input. An **SSH** badge identifies a remote session. In a narrow pane the host name stays in the bottom status bar.
+
 After scrolling up to earlier replies, click **↓ Latest** at the top of the message area to return to the latest reply. Narrow panes show only **↓**. Press **Shift+Enter** for a line break. The input box grows as text wraps, and you can scroll within it to read long drafts. Editing a draft leaves the original PTY's row and column counts unchanged. If sending pauses, read the reason next to the input box, then press **F6** to see the original program or diagnostics.
 
 ### When both the terminal and Chat have drafts

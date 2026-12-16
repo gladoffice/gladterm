@@ -4,11 +4,11 @@ import json
 import unittest
 from pathlib import Path
 
-from editor import clipboard
+from editor import check_draft, clipboard
 from flow import Desktop, capture, click, count, reader, screen, wait, x
 from layout import drag, headers
 
-from plugins import command, copy_draft
+from plugins import command
 
 HOME = Path.home()
 CODE = """pub fn should_retry(attempt: u8) -> bool {
@@ -26,6 +26,9 @@ HUNK = """@@ -1,4 +1,4 @@
 
 class RichReader(Desktop):
     def test_select_filter_and_quote_git_output_without_changing_shell(self):
+        def copied(expected):
+            wait(f"copied {expected!r}", lambda: clipboard() == expected)
+
         (HOME / "guide.md").write_text(
             "# Retry policy\n"
             "Increase the **retry limit** from `3` to `5` for *slow connections*.\n"
@@ -61,29 +64,25 @@ class RichReader(Desktop):
                 if img.getpixel((i, j)) == (33, 55, 83)
             )
             click(pos[0] + 12, pos[1] + 10)
-            self.assertEqual(clipboard(), URL)
-            self.assertEqual(
-                drag(code - 80, code - 47),
+            copied(URL)
+            drag(code - 80, code - 47)
+            copied(
                 "Increase the retry limit from 3 to 5 for slow connections.\n设计说明   Connection guide  "
-                + URL,
+                + URL
             )
             click(815, code)
-            self.assertEqual(clipboard(), CODE)
+            copied(CODE)
             click(720, diff)
             wait(
                 "context hidden",
                 lambda: screen().getpixel((880, diff + 62)) == (56, 35, 46),
             )
-            self.assertEqual(
-                drag(diff + 34, diff + 85),
-                "@@ -1,4 +1,4 @@\n-    attempt < 3\n+    attempt < 5",
-            )
+            drag(diff + 34, diff + 85)
+            copied("@@ -1,4 +1,4 @@\n-    attempt < 3\n+    attempt < 5")
             click(815, diff)
-            self.assertEqual(clipboard(), HUNK)
+            copied(HUNK)
             click(875, diff)
-            self.assertEqual(
-                copy_draft(), "".join(f"> {line}\n" for line in HUNK.splitlines())
-            )
+            check_draft("".join(f"> {line}\n" for line in HUNK.splitlines()))
             click(715, diff)
             wait(
                 "context restored",
@@ -138,16 +137,23 @@ end
                     file=out,
                 )
 
-        original = "Review **配置** with `read`"
+        original = "Review **配置** with `read`\n  - [x] **Retry**"
         snippet = "\n```python\ndef read():\n    return '你好'\n```"
+        snippet += "\n```diff\n@@ -3 +8 @@\n-v1\n+v2\n```"
         append(0, original + snippet)
         with self.window("--events", str(log)):
             before = self.frame()
             x("key", "F6")
             head = wait("streaming message", headers)[0]
-            self.assertEqual(drag(head + 38, head + 38), "Review 配置 with read")
+            bounds = (120, head + 22, 705, 650)
+            self.assertGreater(count((120, 56, 72), bounds), 0)
+            self.assertGreater(count((35, 100, 81), bounds), 0)
+            self.assertEqual(
+                drag(head + 38, head + 70), "Review 配置 with read\n  ☑  Retry"
+            )
             click(800, head)
-            self.assertEqual(drag(head + 38, head + 38), original)
+            self.assertEqual(drag(head + 38, head + 70), original)
+            self.assertEqual(count((120, 56, 72), bounds), 0)
             click(879, head)
             self.assertEqual(clipboard(), original + snippet)
             append(1, "\n**Done**")

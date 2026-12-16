@@ -2,7 +2,7 @@
 //! coordinates; neither the composer nor the live footer is part of that list.
 use super::{Client, Gutter, Rc, Reader};
 use crate::i18n::{msg, tr};
-use crate::theme::Preferences;
+use crate::theme::{Color, Preferences, Theme};
 use crate::{
     Handoff,
     chat::{Blocker, Profile},
@@ -50,7 +50,13 @@ impl Reader {
         let source = self.layout.clone();
         let folded = self.layout.folded(index);
         let user = section.id.starts_with("user-");
-        let tool = matches!(section.kind, SectionKind::Activity { .. });
+        let theme = Theme::get(cx);
+        let badge = match section.kind {
+            SectionKind::Activity { state, .. } => Some(super::sections::activity_badge(state)),
+            _ => None,
+        };
+        let tool = badge.is_some();
+        let background = if tool { theme.tab } else { theme.chat };
         let title = if user {
             tr(&section.title).to_owned()
         } else if tool {
@@ -65,48 +71,88 @@ impl Reader {
             .items_center()
             .gap_1()
             .px_3()
-            .pt(px(if tool { 8. } else { 18. }))
+            .when(tool, |s| {
+                s.mt_2()
+                    .rounded_t_md()
+                    .bg(rgb(background.0))
+                    .when(folded, |s| s.rounded_b_md())
+            })
+            .pt(px(if tool { 4. } else { 12. }))
             .pb_1()
             .min_w_0();
         let heading = div()
             .id("fold-message")
             .cursor_pointer()
             .flex()
+            .flex_1()
             .min_w_0()
             .items_center()
             .gap_2()
+            .h(px(27.))
+            .hover(|s| s.text_color(rgb(background.ink(theme.accent.0))))
             .when(!user && !tool, |s| s.child(h.mark(21.)))
             .when(user, |s| {
                 s.child(
                     div()
                         .rounded_full()
-                        .bg(rgb(crate::theme::Theme::get(cx).accent.0))
+                        .flex_none()
+                        .bg(rgb(theme.accent.0))
                         .size(px(9.)),
                 )
             })
-            .when(tool, |s| {
-                s.child(div().text_color(rgb(0x92adcd)).child("⌘"))
+            .when_some(badge, |s, (label, fg, bg)| {
+                s.child(
+                    div()
+                        .flex_none()
+                        .rounded_md()
+                        .bg(rgb(bg))
+                        .text_color(rgb(fg))
+                        .text_size(px(11.))
+                        .line_height(px(19.))
+                        .px_2()
+                        .child(tr(label)),
+                )
             })
             .text_size(px(if tool { 13. } else { 15. }))
             .font_weight(FontWeight::SEMIBOLD)
-            .text_color(rgb(crate::theme::Theme::get(cx).chat.ink(if tool {
-                0xa3b4ca
-            } else {
-                0xeff4fc
-            })))
-            .child(div().truncate().child(title))
-            .when(folded, |s| s.child("▸"))
+            .text_color(rgb(background.ink(0xeff4fc)))
+            .child(div().min_w_0().truncate().child(title))
+            .child(
+                div()
+                    .flex_none()
+                    .text_color(rgb(background.ink(0x8fa6c3)))
+                    .child(if folded { "▸" } else { "▾" }),
+            )
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             .on_click(cx.listener(move |client, _, _, cx| {
                 client
                     .reader
                     .change_view(&source, cx, |layout, len| layout.toggle(index, len));
             }));
-        bar = bar.child(heading).child(div().flex_1());
-        if !folded && !tool {
-            for label in ["Copy", "Quote"] {
+        bar = bar.child(heading);
+        if !folded {
+            let control = |label| action(label).text_color(rgb(background.ink(0xa6bdd8)));
+            if section.id.starts_with("message-") {
                 let source = self.layout.clone();
-                bar = bar.child(action(label).on_click(cx.listener(
+                let raw = self.layout.alternate(index);
+                bar = bar.child(
+                    control(if raw { "Preview" } else { "Source" })
+                        .when(raw, |s| s.bg(rgb(0x184362)).text_color(rgb(0xabe4ff)))
+                        .on_click(cx.listener(move |client, _, _, cx| {
+                            client.reader.change_view(&source, cx, |layout, len| {
+                                layout.switch_view(index, len)
+                            });
+                        })),
+                );
+            }
+            let labels: &[&str] = if tool || !self.visible() {
+                &["Copy"]
+            } else {
+                &["Copy", "Quote"]
+            };
+            for &label in labels {
+                let source = self.layout.clone();
+                bar = bar.child(control(label).on_click(cx.listener(
                     move |client, _, window, cx| {
                         if !Rc::ptr_eq(&source, &client.reader.layout) {
                             return;
@@ -238,20 +284,23 @@ impl Reader {
                 .bg(rgb(theme.message.0))
                 .text_color(rgb(theme.message.ink(0xe4efff)))
                 .rounded_lg()
-                .py_3()
+                .py_2()
                 .px_4();
         }
         if matches!(s.kind, SectionKind::Activity { .. }) {
             return row
-                .bg(rgb(0x182433))
-                .rounded_md()
+                .bg(rgb(theme.composer.0))
+                .rounded_b_md()
+                .py_2()
                 .font_family(prefs.font_family.clone())
                 .text_size(px(body - 2.))
-                .text_color(rgb(0xb4c7df));
+                .text_color(rgb(theme.composer.ink(0xb4c7df)));
         }
-        if let Some(Gutter::Code(_)) = gutter {
+        if gutter.is_some() || self.layout.alternate(section) {
             return row
-                .bg(rgb(0x0b1018))
+                .bg(rgb(gutter
+                    .and_then(super::sections::diff_background)
+                    .unwrap_or(0x0b1018)))
                 .text_color(rgb(0xdce3ee))
                 .text_size(px(body - 2.))
                 .line_height(px(body + 5.))
@@ -286,13 +335,20 @@ impl Reader {
 }
 
 impl Client {
+    fn toggle_adapter(&mut self, cx: &mut Context<Self>) {
+        let chat = self.chat.as_mut().unwrap();
+        chat.details_open = !chat.details_open;
+        cx.notify();
+    }
+
     pub(crate) fn render_chat(&mut self, cx: &mut Context<Self>) -> Div {
         let chat = self.chat.as_ref().unwrap();
         let h = &chat.harness;
         let s = chat.state;
         let pane = self.area.unwrap();
-        let theme = *crate::theme::Theme::get(cx);
+        let theme = *Theme::get(cx);
         let compact = pane.w < 560.;
+        let side = px(if compact { 8. } else { 24. });
         let prefs = cx.global::<Preferences>();
         let pad = if prefs.full_width {
             px(0.)
@@ -301,8 +357,11 @@ impl Client {
         };
         let blocker = self.send_blocker();
         let conflict = matches!(blocker, Some(Blocker::OriginalDraft(_)));
+        let watching = self.view.watching() || self.observe;
         let status = if self.frame.exit.is_some() {
             "Exited"
+        } else if watching {
+            "Watching"
         } else if s.permission {
             if h.is_acp() {
                 "Permission required"
@@ -338,6 +397,17 @@ impl Client {
             .is_some_and(|live| live.running && !live.cancelling);
         let turn = s.prompts;
         let paused = blocker.is_some() && s.idle && !h.draft_only();
+        let alert = !watching && (s.permission || conflict || paused);
+        let signal = if self.frame.exit.is_some() {
+            Color(0x8997a9)
+        } else if alert {
+            Color(0xffbc74)
+        } else if s.idle {
+            theme.accent
+        } else {
+            Color(0x92b7ff)
+        };
+        let chip = theme.chat.mix(signal, 13);
         let header = div()
             .flex()
             .flex_none()
@@ -346,37 +416,63 @@ impl Client {
             .px(px(if compact { 10. } else { 20. }))
             .h(px(48.))
             .border_b_1()
-            .border_color(rgb(0x263244))
+            .border_color(rgb(theme.chat.mix(theme.foreground, 12).0))
             .child(h.mark(21.))
+            .when(!compact, |row| {
+                row.child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_color(rgb(theme.chat.ink(0xe4efff)))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(h.title.clone()),
+                )
+            })
+            .when_some(self.route.host(), |row, host| {
+                row.child(
+                    div()
+                        .flex_none()
+                        .max_w(px((pane.w * 0.24).min(200.)))
+                        .truncate()
+                        .px_2()
+                        .rounded_md()
+                        .bg(rgb(0x184362))
+                        .text_color(rgb(0xbde9ff))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_size(px(12.))
+                        .line_height(px(23.))
+                        .child(if compact {
+                            "SSH".into()
+                        } else {
+                            format!("SSH  {}", host.target)
+                        }),
+                )
+            })
             .child(
                 div()
+                    .id("chat-status")
+                    .cursor_pointer()
+                    .flex()
+                    .items_center()
                     .min_w_0()
-                    .truncate()
-                    .text_color(rgb(theme.chat.ink(0xe4efff)))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(h.title.clone()),
-            )
-            .child(div().ml_2().flex_none().rounded_full().size(px(7.)).bg(rgb(
-                if self.frame.exit.is_some() {
-                    0x8997a9
-                } else if s.permission || conflict || paused {
-                    0xffbc74
-                } else if s.idle {
-                    theme.accent.0
-                } else {
-                    0x92b7ff
-                },
-            )))
-            .child(
-                div()
-                    .truncate()
+                    .gap_2()
+                    .h(px(25.))
+                    .px_2()
+                    .rounded_full()
+                    .bg(rgb(chip.0))
+                    .hover(|s| s.bg(rgb(chip.mix(signal, 12).0)))
                     .text_size(px(13.))
-                    .text_color(rgb(theme.chat.ink(if paused {
-                        0xffce98
-                    } else {
-                        0xa6b8d0
-                    })))
-                    .child(tr(status)),
+                    .text_color(rgb(chip.ink(if alert { 0xffce98 } else { 0xc3daf4 })))
+                    .child(
+                        div()
+                            .flex_none()
+                            .rounded_full()
+                            .size(px(7.))
+                            .bg(rgb(signal.0)),
+                    )
+                    .child(div().min_w_0().truncate().child(tr(status)))
+                    .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                    .on_click(cx.listener(|client, _, _, cx| client.toggle_adapter(cx))),
             )
             .child(div().flex_1())
             .when(
@@ -394,35 +490,26 @@ impl Client {
                     )
                 },
             )
-            .when(
-                running && !self.observe && !self.view.watching() && self.frame.exit.is_none(),
-                |row| {
-                    row.child(
-                        action("Stop")
-                            .text_color(rgb(0xffb7ac))
-                            .bg(rgb(0x3c282d))
-                            .on_click(cx.listener(move |client, _, w, cx| {
-                                client.acp_command(
-                                    crate::worker::acp::Command::Cancel { turn },
-                                    w,
-                                    cx,
-                                );
-                            })),
-                    )
-                },
-            )
-            .child(
-                action("Adapter")
-                    .when(chat.details_open, |el| {
-                        el.bg(rgb(0x203850))
-                            .text_color(rgb(crate::theme::Theme::get(cx).accent.0))
-                    })
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        let chat = this.chat.as_mut().unwrap();
-                        chat.details_open = !chat.details_open;
-                        cx.notify();
-                    })),
-            )
+            .when(running && !watching && self.frame.exit.is_none(), |row| {
+                row.child(
+                    action("Stop")
+                        .text_color(rgb(0xffb7ac))
+                        .bg(rgb(0x3c282d))
+                        .on_click(cx.listener(move |client, _, w, cx| {
+                            client.acp_command(crate::worker::acp::Command::Cancel { turn }, w, cx);
+                        })),
+                )
+            })
+            .when(pane.w >= 360., |row| {
+                row.child(
+                    action("Adapter")
+                        .text_color(rgb(theme.chat.ink(0xb6c9df)))
+                        .when(chat.details_open, |el| {
+                            el.bg(rgb(0x203850)).text_color(rgb(theme.accent.0))
+                        })
+                        .on_click(cx.listener(|client, _, _, cx| client.toggle_adapter(cx))),
+                )
+            })
             .child(
                 action(if compact {
                     "F6"
@@ -431,6 +518,8 @@ impl Client {
                 } else {
                     "Terminal   F6"
                 })
+                .bg(rgb(theme.tab.0))
+                .text_color(rgb(theme.tab.ink(0xd0e2f7)))
                 .on_click(cx.listener(|this, _, w, cx| this.request(Handoff::Terminal, w, cx))),
             );
         let mut root = div()
@@ -456,26 +545,28 @@ impl Client {
                     .child(message.clone()),
             );
         }
-        let messages = div().px(pad).flex().flex_1().min_h_0();
+        let messages = div().px(pad).flex().flex_1().min_h_0().overflow_hidden();
         root = root.child(if self.reader.blocks.is_empty() {
             messages
                 .flex_col()
                 .justify_center()
                 .items_center()
                 .gap_3()
-                .child(
-                    h.mark(46.),
-                )
+                .when(pane.h > 440., |s| s.child(h.mark(if compact { 34. } else { 46. })))
                 .child(
                     div()
                         .text_color(rgb(theme.chat.ink(0xf2f5fc)))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_size(px(24.))
+                        .text_size(px(if compact { 20. } else { 24. }))
                         .line_height(px(32.))
                         .child(msg("Chat with {}", &[&h.title])),
                 )
                 .child(div().px_4().text_center().text_color(rgb(theme.chat.ink(0x9bafc8))).text_size(px(14.)).child(
-                    tr(if h.is_acp() {
+                    tr(if self.view.watching() {
+                        "Watching only   ·   Select to copy   ·   Take control to type"
+                    } else if self.observe {
+                        "Read-only. Reattach without --observe to send."
+                    } else if h.is_acp() {
                         "Send a prompt here. F6 shows connection diagnostics."
                     } else if h.draft_only() {
                         "F6 opens Terminal for sign-in, permissions and sending. Replies appear here."
@@ -486,7 +577,7 @@ impl Client {
                     }),
                 ))
         } else {
-            messages.child(self.reader.scroller(cx))
+            messages.child(self.reader.scroller(side, cx))
         });
         let info: Vec<_> = h
             .footer(&self.frame)
@@ -496,7 +587,7 @@ impl Client {
                 for run in line {
                     let start = text.len();
                     text.push_str(&run.1);
-                    let fg = crate::theme::Theme::get(cx).resolve(run.2, run.6[0]);
+                    let fg = theme.resolve(run.2, run.6[0]);
                     if fg != 0xd9e2ef {
                         colors.push((
                             start..text.len(),
@@ -511,6 +602,7 @@ impl Client {
             })
             .collect();
         if let Some(p) = &chat.review
+            && !watching
             && self.frame.exit.is_none()
         {
             root = root.child(
@@ -520,7 +612,9 @@ impl Client {
                     .child(self.permission_panel(p, cx)),
             );
         }
-        root = root.child(self.chat_composer(pad, blocker, cx));
+        if !watching {
+            root = root.child(self.chat_composer(pad + side, blocker, cx));
+        }
         if !info.is_empty() {
             let prefs = cx.global::<Preferences>();
             let font = f32::from(prefs.status_size);
@@ -529,12 +623,13 @@ impl Client {
                     .flex()
                     .flex_col()
                     .flex_none()
-                    .px(pad + px(if compact { 8. } else { 24. }))
-                    .pb_2()
+                    .px(pad + side)
+                    .py_1()
+                    .bg(rgb(theme.status.0))
                     .font_family(prefs.status_family.clone())
                     .line_height(px(font + 6.))
                     .text_size(px(font))
-                    .text_color(rgb(0x9aafca))
+                    .text_color(rgb(theme.status.ink(0xa6b9cf)))
                     .children(info.into_iter().map(|s| div().truncate().child(s))),
             );
         }
@@ -645,7 +740,7 @@ impl Client {
 
     fn chat_composer(
         &mut self,
-        pad: gpui::Pixels,
+        margin: gpui::Pixels,
         blocker: Option<Blocker>,
         cx: &mut Context<Self>,
     ) -> Div {
@@ -660,7 +755,7 @@ impl Client {
         let pane = self.area.unwrap();
         let compact = pane.w < 560.;
         if self.reader.visible() {
-            let margin = pad + px(if compact { 8. } else { 24. });
+            let theme = *Theme::get(cx);
             let width = px(pane.w) - margin * 2.;
             self.reader.editor.update(cx, |editor, _| {
                 if editor.text().is_empty()
@@ -670,21 +765,23 @@ impl Client {
                 }
                 editor.set_pane(size(width, px(pane.h)), true)
             });
+            let muted = theme.composer.ink(0xa9bbd1);
+            let warning = theme.composer.ink(0xffcc92);
             let mut compose = div()
                 .on_mouse_down(MouseButton::Right, cx.listener(Client::draft_menu))
                 .flex_none()
                 .mx(margin)
-                .mb_3()
+                .mb(px(if compact { 8. } else { 12. }))
                 .p_2()
                 .rounded_xl()
                 .border_1()
                 .border_color(rgb(if !can_send && !copy_only {
                     0x745637
                 } else {
-                    0x3c506b
+                    theme.composer.mix(theme.accent, 38).0
                 }))
-                .bg(rgb(crate::theme::Theme::get(cx).composer.0));
-            let separate_hint = compact && matches!(blocker, Some(Blocker::Paused(_)));
+                .bg(rgb(theme.composer.0));
+            let separate_hint = matches!(blocker, Some(Blocker::Paused(_))) && pane.w < 760.;
             if let Some(Blocker::OriginalDraft(original)) = blocker {
                 compose = compose.child(self.draft_conflict(original, compact, cx));
             }
@@ -699,34 +796,39 @@ impl Client {
                             .whitespace_normal()
                             .text_size(px(12.))
                             .line_height(px(16.))
-                            .text_color(rgb(0xffcc92))
+                            .text_color(rgb(warning))
                             .child(hint),
                     );
                 }
+                let control = |label| {
+                    action(label)
+                        .text_color(rgb(theme.tab.ink(0xc8d8ec)))
+                        .bg(rgb(theme.tab.0))
+                };
                 let mut actions = div()
                     .flex()
                     .items_center()
                     .gap_1()
                     .mt_2()
-                    .child(action("Quote").on_click(cx.listener(|c, _, w, cx| {
+                    .child(control("Quote").on_click(cx.listener(|c, _, w, cx| {
                         if let Err(e) = c.reader.quote(w, cx) {
                             c.status(e, cx)
                         }
                     })))
-                    .child(action("Copy").on_click(cx.listener(|c, _, _, cx| c.copy_draft(cx))))
+                    .child(control("Copy").on_click(cx.listener(|c, _, _, cx| c.copy_draft(cx))))
                     .when(pane.w >= 350., |row| {
                         row.child(
-                            action("History")
+                            control("History")
                                 .on_click(cx.listener(|c, _, w, cx| c.toggle_history(w, cx))),
                         )
                     })
                     .child(div().flex_1());
-                if !compact {
+                if !compact && !separate_hint {
                     actions = actions.child(
                         div()
                             .truncate()
                             .text_size(px(12.))
-                            .text_color(rgb(if can_send { 0xa9bbd1 } else { 0xffcc92 }))
+                            .text_color(rgb(if can_send { muted } else { warning }))
                             .mr_2()
                             .child(hint),
                     );
@@ -735,27 +837,25 @@ impl Client {
                     actions = actions.child(
                         div()
                             .id("send")
-                            .rounded_md()
+                            .rounded_lg()
                             .flex()
+                            .flex_none()
                             .items_center()
                             .justify_center()
                             .h(px(31.))
-                            .px_4()
+                            .px(px(if compact { 10. } else { 16. }))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_size(px(14.))
-                            .bg(rgb(if can_send {
-                                crate::theme::Theme::get(cx).accent.0
-                            } else {
-                                0x2a394f
-                            }))
+                            .bg(rgb(if can_send { theme.accent.0 } else { 0x423429 }))
                             .text_color(rgb(if can_send {
-                                crate::theme::Theme::get(cx).accent.ink(0xffffff)
+                                theme.accent.ink(0xffffff)
                             } else {
-                                0xb3c5db
+                                0xffcc92
                             }))
                             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                             .when(can_send, |s| {
                                 s.cursor_pointer()
+                                    .hover(|s| s.bg(rgb(theme.accent.mix(Color(0xffffff), 12).0)))
                                     .on_click(cx.listener(|client, _, window, cx| {
                                         client.send_message(window, cx)
                                     }))

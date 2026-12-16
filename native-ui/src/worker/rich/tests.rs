@@ -82,6 +82,8 @@ fn unsupported_markdown_or_conflicting_copy_ranges_remain_literal() {
         "[hidden](file:///tmp/x)",
         "a <b>**tag**</b>",
         "    **indented**",
+        "  **aligned**",
+        "    - **literal**",
     ] {
         assert!(
             markdown::project(&paragraph(s.into(), "markdown")).is_none(),
@@ -319,8 +321,12 @@ fn chat_table_keeps_alignment_and_styles_at_displayed_byte_offsets() {
 
 #[test]
 fn task_markers_display_checked_state_without_changing_copy_source() {
-    for (source, visible) in [("- [x] **完成**", "☑  完成"), ("- [ ] **完成**", "☐  完成")]
-    {
+    for (source, visible) in [
+        ("- [x] **完成**", "☑  完成"),
+        ("- [ ] **完成**", "☐  完成"),
+        ("  - [x] **完成**", "  ☑  完成"),
+        ("  2. [ ] **完成**", "  2.  ☐  完成"),
+    ] {
         let block = paragraph(source.into(), "markdown");
         let line = markdown::project(&block).unwrap();
         let text = line.display.unwrap().text;
@@ -328,6 +334,65 @@ fn task_markers_display_checked_state_without_changing_copy_source() {
         assert_eq!(&text[line.spans[0].0.clone()], "完成");
         assert_eq!(block.text, source);
     }
+}
+
+#[test]
+fn chat_patch_colors_fragments_but_only_numbers_complete_hunks() {
+    let mut doc = transcript(1);
+    doc.blocks = [
+        "```diff",
+        "--- a/file",
+        "+++ b/file",
+        "@@ -3 +8 @@",
+        "-v1",
+        "+v2",
+        "```",
+    ]
+    .map(|s| paragraph(s.into(), "body"))
+    .into();
+    doc.sections[0].count = doc.blocks.len();
+    let mut painter = Painter::default();
+    let lines = painter.chat(&doc);
+    assert_eq!(lines[1].gutter, Some(Gutter::Code(1)));
+    assert_eq!(lines[2].gutter, Some(Gutter::Code(2)));
+    assert_eq!(lines[3].gutter, Some(Gutter::Hunk));
+    assert_eq!(
+        lines[4].gutter,
+        Some(Gutter::Diff {
+            old: Some(3),
+            new: None
+        })
+    );
+    assert_eq!(
+        lines[5].gutter,
+        Some(Gutter::Diff {
+            old: None,
+            new: Some(8)
+        })
+    );
+    assert_eq!(lines[4].spans, [(2..3, Ink::Deleted)]);
+    assert_eq!(lines[5].spans, [(2..3, Ink::Inserted)]);
+
+    doc.blocks[0].text = "```patch".into();
+    doc.blocks[3].text = "@@ -3,2 +8,2 @@".into();
+    let lines = painter.chat(&doc);
+    assert_eq!(
+        lines[4].gutter,
+        Some(Gutter::Patch {
+            line: 4,
+            added: false
+        })
+    );
+    assert_eq!(
+        lines[5].gutter,
+        Some(Gutter::Patch {
+            line: 5,
+            added: true
+        })
+    );
+    assert!(lines[4].spans.is_empty());
+    doc.blocks[0].text = "```text".into();
+    assert_eq!(painter.chat(&doc)[4].gutter, Some(Gutter::Code(4)));
 }
 
 fn transcript(n: usize) -> Screen {

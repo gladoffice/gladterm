@@ -489,7 +489,9 @@ impl Client {
         };
         let reason = if self.frame.exit.is_some() {
             "Session ended. Open a new tab."
-        } else if chat.harness.is_acp() && (self.observe || self.view.watching()) {
+        } else if self.view.watching() {
+            "Read-only. Reattach with control to send messages."
+        } else if self.observe {
             "Read-only. Reattach without --observe to send."
         } else if chat.harness.is_acp() && chat.state.permission {
             "Review the tool request above."

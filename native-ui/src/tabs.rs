@@ -575,7 +575,7 @@ impl Client {
             && let Some((location, plugin)) = binding
         {
             settings.plugins.plugin = "events".into();
-            chat = crate::chat::Chat::new(&plugin).map(Box::new);
+            chat = crate::chat::Chat::new(&plugin, session.directory.take()).map(Box::new);
             if crate::worker::profile::acp_name(&plugin).is_some() {
                 settings.rich = true;
             }

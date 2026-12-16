@@ -26,6 +26,12 @@ class Provider(BaseHTTPRequestHandler):
             "model": "sample",
             "choices": [{"index": 0, "delta": delta, "finish_reason": reason}],
         }
+        if reason:
+            frame["usage"] = {
+                "prompt_tokens": 12000,
+                "completion_tokens": 345,
+                "total_tokens": 12345,
+            }
         self.wfile.write(("data: " + json.dumps(frame) + "\n\n").encode())
 
     def do_POST(self):
@@ -83,7 +89,12 @@ def configure(home, port):
                 "env": ["FIXTURE_KEY"],
                 "package": "@opencode/ai/providers/openai-compatible",
                 "settings": {"baseURL": f"http://127.0.0.1:{port}/v1"},
-                "models": {"sample": {"name": "OfflineDemo"}},
+                "models": {
+                    "sample": {
+                        "name": "OfflineDemo",
+                        "limit": {"context": 128000, "output": 4096},
+                    }
+                },
             }
         },
     }
@@ -151,6 +162,14 @@ def exercise(project, provider):
     copy_last_code("approved")
     log = next(project.parent.glob("gladterm-*/events-*/events.jsonl")).read_text()
     assert "a sample" not in log and "printf authorized" not in log
+    status = [
+        row["data"]
+        for row in map(json.loads, log.splitlines())
+        if row["event"] == "status"
+    ]
+    assert status[0]["model"] == "fixture/sample" and status[0]["mode"] == "build"
+    assert status[-1]["size"] == 128000 and status[-1]["used"] > 0, status[-1]
+    assert status[-1]["total"] >= 12345, status[-1]
     if os.getenv("GLADTERM_CAPTURE"):
         screen().save(ROOT / "native-ui/target/chat-acp.png")
 

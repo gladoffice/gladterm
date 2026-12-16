@@ -274,6 +274,7 @@ pub struct Session {
     pub id: u64,
     pub instance: String,
     pub remote_chat: Option<crate::chat::Harness>,
+    pub directory: Option<String>,
     pub events: Option<(PathBuf, String)>,
     access: Access,
     frame: Frame,
@@ -578,6 +579,7 @@ impl Session {
         Ok(Self {
             id,
             access,
+            directory: response["directory"].as_str().map(str::to_owned),
             remote_chat: response["chat"]
                 .as_str()
                 .and_then(crate::chat::Harness::lookup),
@@ -597,6 +599,7 @@ impl Session {
             id,
             instance,
             remote_chat: _,
+            directory: _,
             events: _,
             access,
             frame,

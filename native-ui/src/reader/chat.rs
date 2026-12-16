@@ -335,7 +335,7 @@ impl Reader {
 }
 
 impl Client {
-    fn toggle_adapter(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn toggle_adapter(&mut self, cx: &mut Context<Self>) {
         let chat = self.chat.as_mut().unwrap();
         chat.details_open = !chat.details_open;
         cx.notify();
@@ -614,6 +614,9 @@ impl Client {
         }
         if !watching {
             root = root.child(self.chat_composer(pad + side, blocker, cx));
+        }
+        if let Some(status) = self.acp_status(cx) {
+            root = root.child(status);
         }
         if !info.is_empty() {
             let prefs = cx.global::<Preferences>();

@@ -25,12 +25,30 @@ pub struct Review {
     pub can_allow: bool,
 }
 
+/// One complete snapshot. Context and cost describe the session; token counts
+/// describe the last reported turn. Plans include counts only.
+#[derive(Debug, Default, PartialEq, Clone, Serialize, Deserialize)]
+pub struct Status {
+    pub model: Option<String>,
+    pub mode: Option<String>,
+    pub effort: Option<String>,
+    pub used: Option<u64>,
+    pub size: Option<u64>,
+    pub input: Option<u64>,
+    pub output: Option<u64>,
+    pub total: Option<u64>,
+    pub cost: Option<String>,
+    /// In progress, completed, total.
+    pub plan: Option<[usize; 3]>,
+}
+
 // The event file belongs to one session. Store neither permission arguments
 // nor RPC ids, raw tool results, private reasoning or the user's prompt.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "event", content = "data", rename_all = "snake_case")]
 pub enum Event {
     Ready,
+    Status(Status),
     Submitted,
     Text {
         id: String,

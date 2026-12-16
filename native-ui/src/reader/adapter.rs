@@ -3,12 +3,166 @@ use super::{Client, chat::action};
 use crate::{
     Mode, Projection,
     chat::Blocker,
-    i18n::tr,
+    i18n::{msg, tr},
+    theme::{Preferences, Theme},
     worker::{acp, profile::Detector},
 };
-use gpui::{Context, Div, FontWeight, div, prelude::*, px, rgb};
+use gpui::{Context, Div, FontWeight, MouseButton, div, prelude::*, px, rgb};
+
+impl acp::Status {
+    fn context(&self) -> Option<(u64, u64, f32)> {
+        let used = self.used?;
+        let size = self.size.filter(|&n| n > 0)?;
+        Some((used, size, used as f32 / size as f32))
+    }
+
+    fn details(&self) -> Vec<(&'static str, String)> {
+        let mut rows = vec![];
+        for (key, value) in [
+            ("Model", &self.model),
+            ("Mode", &self.mode),
+            ("Effort", &self.effort),
+        ] {
+            if let Some(value) = value {
+                rows.push((key, value.clone()));
+            }
+        }
+        if let Some((used, size, ratio)) = self.context() {
+            rows.push((
+                "Context",
+                format!("{used} / {size}   ·   {:.1}%", ratio * 100.),
+            ));
+        }
+        for (key, value) in [
+            ("Last input", self.input),
+            ("Last output", self.output),
+            ("Last turn", self.total),
+        ] {
+            if let Some(n) = value {
+                rows.push((key, msg("{} tokens", &[&n])));
+            }
+        }
+        if let Some(cost) = &self.cost {
+            rows.push(("Session cost", cost.clone()));
+        }
+        if let Some([active, done, all]) = self.plan {
+            rows.push((
+                "Plan",
+                msg(
+                    "{} in progress   ·   {}/{} completed",
+                    &[&active, &done, &all],
+                ),
+            ));
+        }
+        rows
+    }
+}
 
 impl Client {
+    pub(super) fn acp_status(&self, cx: &Context<Self>) -> Option<gpui::Stateful<Div>> {
+        let chat = self.chat.as_ref()?;
+        if !chat.harness.is_acp() {
+            return None;
+        }
+        let metrics = chat.live.as_ref()?.metrics.as_deref();
+        let folder = chat.directory.as_deref().map(|dir| {
+            std::path::Path::new(dir)
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or(dir)
+        });
+        if metrics.is_none() && folder.is_none() {
+            return None;
+        }
+        let ui = Theme::get(cx).ui();
+        let prefs = cx.global::<Preferences>();
+        let width = self.area.unwrap().w;
+        let mut row = div()
+            .id("acp-status")
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap_3()
+            .px_3()
+            .py_1()
+            .bg(rgb(ui.panel))
+            .text_color(rgb(ui.muted))
+            .font_family(prefs.status_family.clone())
+            .text_size(px(prefs.status_size.into()))
+            .line_height(px(f32::from(prefs.status_size) + 6.))
+            .cursor_pointer()
+            .hover(|s| s.bg(rgb(ui.hover)))
+            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+            .on_click(cx.listener(|client, _, _, cx| client.toggle_adapter(cx)));
+        if let Some(m) = metrics {
+            if let Some(mode) = &m.mode {
+                row = row.child(
+                    div()
+                        .px_2()
+                        .rounded_md()
+                        .bg(rgb(ui.selected))
+                        .text_color(rgb(ui.link))
+                        .max_w(px(width * 0.25))
+                        .truncate()
+                        .child(mode.clone()),
+                );
+            }
+            if let Some(model) = &m.model {
+                row = row.child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_color(rgb(ui.text))
+                        .child(model.clone()),
+                );
+            }
+            if width >= 480.
+                && let Some(effort) = &m.effort
+            {
+                row = row.child(div().truncate().child(effort.clone()));
+            }
+        }
+        row = row.child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .child(folder.unwrap_or_default().to_owned()),
+        );
+        if let Some(m) = metrics {
+            if width >= 760.
+                && let Some([active, _, _]) = m.plan
+            {
+                row = row.child(div().flex_none().child(msg("Plan · {} active", &[&active])));
+            }
+            if width >= 680.
+                && let Some(cost) = &m.cost
+            {
+                row = row.child(div().flex_none().child(cost.clone()));
+            }
+            if let Some((_, _, ratio)) = m.context() {
+                if width >= 560. {
+                    row = row.child(tr("Context")).child(
+                        div()
+                            .w(px(52.))
+                            .h(px(5.))
+                            .rounded_full()
+                            .bg(rgb(ui.border))
+                            .child(
+                                div()
+                                    .h_full()
+                                    .rounded_full()
+                                    .w(gpui::relative(ratio.min(1.)))
+                                    .bg(rgb(ui.link)),
+                            ),
+                    );
+                }
+                row = row.child(div().flex_none().child(format!("{:.0}%", ratio * 100.)));
+            }
+        }
+        Some(row)
+    }
+
     fn adapter_info(&self, blocker: Option<&Blocker>) -> Vec<(&'static str, String)> {
         let c = self.chat.as_ref().unwrap();
         let h = &c.harness;
@@ -74,16 +228,26 @@ impl Client {
     }
 
     pub(super) fn adapter_panel(&self, blocker: Option<&Blocker>, cx: &Context<Self>) -> Div {
-        let info = self.adapter_info(blocker);
+        let mut info = self.adapter_info(blocker);
+        let chat = self.chat.as_ref().unwrap();
+        // Keep local paths and agent-supplied values out of Copy details.
+        if let Some(metrics) = chat.live.as_ref().and_then(|s| s.metrics.as_deref()) {
+            info.extend(metrics.details());
+        }
+        if let Some(directory) = &chat.directory {
+            info.push(("Working directory", directory.clone()));
+        }
+        let ui = Theme::get(cx).ui();
         let panel = div()
             .flex()
             .flex_col()
             .min_h_0()
             .px_5()
             .py_2()
-            .bg(rgb(0x162231))
+            .bg(rgb(ui.panel))
+            .text_color(rgb(ui.text))
             .border_b_1()
-            .border_color(rgb(0x30445b))
+            .border_color(rgb(ui.border))
             .text_size(px(13.))
             .line_height(px(20.))
             .child(
@@ -126,9 +290,9 @@ impl Client {
                     .flex()
                     .child(
                         div()
-                            .w(px(108.))
+                            .w(px(136.))
                             .flex_none()
-                            .text_color(rgb(0x8fa8c6))
+                            .text_color(rgb(ui.muted))
                             .child(tr(key)),
                     )
                     .child(
@@ -139,7 +303,7 @@ impl Client {
                             .text_color(rgb(if key == "Sending" && blocker.is_some() {
                                 0xffc690
                             } else {
-                                0xe3edf9
+                                ui.text
                             }))
                             .child(value),
                     ),
@@ -218,5 +382,27 @@ impl Client {
                     .child(control("Reject", false))
                     .when(p.can_allow, |row| row.child(control("Allow once", true))),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::acp::Status;
+
+    #[test]
+    fn acp_details_only_show_reported_values() {
+        let mut status = Status {
+            used: Some(12),
+            size: Some(0),
+            ..Status::default()
+        };
+        assert!(status.details().is_empty());
+        status.size = Some(48);
+        status.total = Some(100);
+        assert_eq!(status.context(), Some((12, 48, 0.25)));
+        let rows = status.details();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].1, "12 / 48   ·   25.0%");
+        assert_eq!(rows[1].0, "Last turn");
     }
 }

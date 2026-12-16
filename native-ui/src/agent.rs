@@ -53,6 +53,7 @@ pub struct Conversation {
 
 #[derive(Default, Debug, Clone)]
 pub struct Live {
+    pub metrics: Option<std::sync::Arc<super::acp::Status>>,
     pub running: bool,
     pub cancelling: bool,
     pub review: Option<u64>,
@@ -483,7 +484,15 @@ mod tests {
             })
         };
         let partial = reader
-            .update(vec![frame(Ready), frame(Submitted), delta("line one\r")])
+            .update(vec![
+                frame(Ready),
+                frame(Status(super::super::acp::Status {
+                    model: Some("example/test".into()),
+                    ..Default::default()
+                })),
+                frame(Submitted),
+                delta("line one\r"),
+            ])
             .unwrap();
         assert_eq!(partial.blocks.last().unwrap().text, "line one�");
         let done = reader
@@ -497,7 +506,12 @@ mod tests {
         assert_eq!(done.blocks[1].text, "line one");
         assert_eq!(done.blocks[2].text, "line two");
         assert!(reader.conversation.idle && !reader.conversation.permission);
-        assert!(reader.live.as_ref().unwrap().review.is_none());
+        let live = reader.live.as_ref().unwrap();
+        assert!(live.review.is_none());
+        assert_eq!(
+            live.metrics.as_ref().unwrap().model.as_deref(),
+            Some("example/test")
+        );
         assert_eq!(reader.conversation.prompts, 1);
     }
 

@@ -13,9 +13,7 @@ from ui.wire import Connection
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# Reverse request IDs may collide with outbound request IDs. Withdraw one
-# without ending the turn, then reuse the ID on a different operation.
-AGENT = """
+RPC = """
 import json
 
 def send(**msg):
@@ -24,6 +22,14 @@ def send(**msg):
 def read():
     return json.loads(input())
 
+send(id=read()["id"], result={"protocolVersion":1,"agentCapabilities":{}})
+"""
+
+# Reverse request IDs may collide with outbound request IDs. Withdraw one
+# without ending the turn, then reuse the ID on a different operation.
+AGENT = (
+    RPC
+    + """
 def ask(rpc, session, command):
     send(id=rpc, method="session/request_permission", params={
         "sessionId": session,
@@ -37,7 +43,6 @@ def cancelled(rpc):
     response = read()
     assert response["id"] == rpc and response["result"]["outcome"]["outcome"] == "cancelled"
 
-send(id=read()["id"], result={"protocolVersion":1,"agentCapabilities":{}})
 send(id=read()["id"], result={"sessionId":"active"})
 first = read()
 assert first["method"] == "session/prompt"
@@ -58,6 +63,45 @@ assert second["params"]["prompt"][0]["text"] == "next message"
 send(id=second["id"],result={"stopReason":"end_turn"})
 read()
 """
+)
+
+STATUS_AGENT = (
+    RPC
+    + """
+def option(category, value):
+    return {"id": category, "type": "select", "category": category,
+            "name": "private:label", "currentValue": value,
+            "options": [{"value": value, "name": "private:description"}]}
+
+def update(kind, session="active", **fields):
+    send(method="session/update", params={"sessionId": session,
+         "update": {"sessionUpdate": kind, **fields}})
+
+send(id=read()["id"], result={"sessionId": "active", "configOptions": [
+    option("model", "alpha"), option("mode", "plan"), option("thought_level", "low")
+]})
+turn = read()
+assert turn["method"] == "session/prompt"
+update("config_option_update", configOptions=[
+    option("model", "beta"), option("mode", "plan"), option("thought_level", "high"),
+    option("other", "private-arbitrary")
+])
+update("current_mode_update", currentModeId="edit")
+update("usage_update", used=1200, size=8192, cost={"amount": 0.125, "currency": "USD"})
+update("plan", entries=[
+    {"content": "private:task", "priority": "medium", "status": state}
+    for state in ("completed", "completed", "in_progress", "pending")
+])
+update("usage_update", session="other", used=9999, size=10000)
+update("usage_update", _meta={"opencode/child-session":{"id":"child"}}, used=99, size=100)
+send(id=turn["id"], result={"stopReason": "end_turn", "usage": {
+    "inputTokens": 80, "outputTokens": 13, "totalTokens": 93
+}})
+second = read()
+send(id=second["id"], result={"stopReason": "max_tokens"})
+read()
+"""
+)
 
 
 class AcpTests(unittest.TestCase):
@@ -135,8 +179,40 @@ class AcpTests(unittest.TestCase):
             self.command("prompt", after=1, text="next message"), "Accepted"
         )
         self.wait("finished", "end_turn")
-        self.assertNotIn("private:", self.log.read_text())
-        self.assertNotIn("hidden input", self.log.read_text())
+        log = self.log.read_text()
+        self.assertNotIn("private:", log)
+        self.assertNotIn("hidden input", log)
+        self.assertNotIn(
+            "status", [json.loads(line)["event"] for line in log.splitlines()]
+        )
+
+    def test_status_only_logs_active_session_metrics_and_identifiers(self):
+        self.start_agent(STATUS_AGENT)
+        self.wait("ready")
+        self.assertEqual(
+            self.command("prompt", after=0, text="private:prompt"), "Accepted"
+        )
+        self.wait("finished", "end_turn")
+        log = self.log.read_text()
+        self.assertNotIn("private:", log)
+        self.assertNotIn("private-arbitrary", log)
+        snapshots = [
+            {key: value for key, value in row["data"].items() if value is not None}
+            for row in map(json.loads, log.splitlines())
+            if row["event"] == "status"
+        ]
+        initial = {"model": "alpha", "mode": "plan", "effort": "low"}
+        config = {**initial, "model": "beta", "effort": "high"}
+        mode = {**config, "mode": "edit"}
+        usage = {**mode, "used": 1200, "size": 8192, "cost": "0.125 USD"}
+        plan = {**usage, "plan": [1, 2, 4]}
+        end = {**plan, "input": 80, "output": 13, "total": 93}
+        self.assertEqual(snapshots, [initial, config, mode, usage, plan, end])
+        self.assertEqual(self.command("prompt", after=1, text="next"), "Accepted")
+        self.wait("finished", "max_tokens")
+        rows = [json.loads(s) for s in self.log.read_text().splitlines()]
+        last = [r["data"] for r in rows if r["event"] == "status"][-1]
+        self.assertEqual({k: v for k, v in last.items() if v is not None}, plan)
 
     def test_unsupported_version_explains_how_to_recover(self):
         self.start_agent(

@@ -217,6 +217,9 @@ impl Server {
                     reply["events"] =
                         json!(events.dir.path().file_name().unwrap().to_str().unwrap());
                     reply["reader"] = json!(events.reader);
+                    if events.reader.starts_with("acp:") {
+                        reply["directory"] = json!(session.cwd);
+                    }
                 }
                 return Ok(serde_json::to_vec(&reply)?);
             }

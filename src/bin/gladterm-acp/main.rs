@@ -3,8 +3,9 @@
 #[path = "../../../shared/acp.rs"]
 mod acp;
 mod permission;
+mod status;
 
-use acp::{Command, Event, Reply, Review};
+use acp::{Command, Event, Reply, Review, Status};
 use permission::Pending;
 use serde_json::{Value, json};
 use std::{
@@ -90,6 +91,7 @@ struct Agent {
     output: BufReader<ChildStdout>,
     buf: Vec<u8>,
     session: String,
+    status: Status,
     turn: usize,
     phase: Phase,
     next_key: u64,
@@ -167,6 +169,7 @@ impl Agent {
             .ok_or("Missing ACP session ID. Check the agent version.")?
             .to_owned();
         self.log.append(Event::Ready)?;
+        self.report(Status::session(&session))?;
         println!("Connected with ACP v1. Press F6 to chat. Use Stop in Chat to cancel a turn.");
         Ok(())
     }
@@ -258,7 +261,21 @@ impl Agent {
         self.log.append(Event::Permission(self.next_key))
     }
 
+    fn report(&mut self, status: Status) -> Result<()> {
+        if status != self.status {
+            self.status = status;
+            self.log.append(Event::Status(self.status.clone()))?;
+        }
+        Ok(())
+    }
+
     fn update(&mut self, u: &Value) -> Result<()> {
+        if let Some(status) = self.status.updated(u) {
+            return self.report(status);
+        }
+        if self.phase == Phase::Idle {
+            return Ok(());
+        }
         let event = match u["sessionUpdate"].as_str() {
             Some("agent_message_chunk") if u["content"]["type"] == "text" => Event::Text {
                 id: u["messageId"].as_str().unwrap_or_default().into(),
@@ -317,10 +334,7 @@ impl Agent {
                 self.write(permission::outcome(&p.rpc, None)).await?;
                 self.log.append(Event::Resolved(p.review.key))?;
             }
-            if frame["method"] == "session/update"
-                && frame["params"]["sessionId"] == self.session
-                && self.phase != Phase::Idle
-            {
+            if frame["method"] == "session/update" && frame["params"]["sessionId"] == self.session {
                 self.update(&frame["params"]["update"])?;
             }
             return Ok(());
@@ -340,6 +354,14 @@ impl Agent {
             println!("Turn {} ended ({})", self.turn, diagnostic(reason));
             diagnostic(reason)
         };
+        // Missing usage must clear the previous turn's counters.
+        let result = &frame["result"];
+        let usage = if result.get("sessionId").is_none_or(|id| id == &self.session) {
+            &result["usage"]
+        } else {
+            &Value::Null
+        };
+        self.report(self.status.turn(usage))?;
         self.phase = Phase::Idle;
         self.log.append(Event::Finished(reason))
     }
@@ -441,6 +463,7 @@ async fn run() -> Result<()> {
         output: BufReader::new(child.stdout.take().unwrap()),
         buf: vec![],
         session: String::new(),
+        status: Status::default(),
         turn: 0,
         phase: Phase::Idle,
         next_key: 0,

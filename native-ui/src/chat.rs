@@ -306,6 +306,7 @@ impl Profile {
 
 pub(crate) struct Chat {
     pub harness: Profile,
+    pub directory: Option<String>,
     pub open_when_ready: bool,
     pub state: Conversation,
     pub live: Option<Live>,
@@ -319,7 +320,7 @@ pub(crate) struct Chat {
     pending: Option<Task<()>>,
 }
 impl Chat {
-    pub fn new(name: &str) -> Option<Self> {
+    pub fn new(name: &str, directory: Option<String>) -> Option<Self> {
         let harness = if let Some(name) = crate::worker::profile::acp_name(name) {
             let title = match name {
                 "codex" => "Codex",
@@ -344,6 +345,7 @@ impl Chat {
         };
         Some(Self {
             harness,
+            directory,
             open_when_ready: true,
             state: Conversation::default(),
             live: None,

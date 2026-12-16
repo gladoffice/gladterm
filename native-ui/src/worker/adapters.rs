@@ -305,16 +305,24 @@ impl Reader {
         }
     }
 
+    // Session metadata survives the turn, unlike permissions and cancellation.
+    fn reset_turn(&mut self) -> &mut Live {
+        let live = self.live.as_mut().unwrap();
+        *live = Live {
+            metrics: live.metrics.take(),
+            ..Live::default()
+        };
+        live
+    }
+
     pub(super) fn live_event(&mut self, event: super::super::acp::Event) -> Result<(), String> {
         use super::super::acp::Event as Wire;
         self.source = Some(Source::Acp);
         match event {
             Wire::Ready => self.apply(Event::Idle)?,
+            Wire::Status(info) => self.live.as_mut().unwrap().metrics = Some(info.into()),
             Wire::Submitted => {
-                self.live = Some(Live {
-                    running: true,
-                    ..Live::default()
-                });
+                self.reset_turn().running = true;
                 self.apply(Event::Submitted { text: None })?;
             }
             Wire::Text { id, text } => {
@@ -339,7 +347,7 @@ impl Reader {
             Wire::Finished(reason) => {
                 self.complete_chunk();
                 self.apply(Event::Idle)?;
-                self.live = Some(Live::default());
+                self.reset_turn();
                 self.status = match reason.as_str() {
                     "end_turn" => "Ready",
                     "cancelled" => "Stopped",
@@ -356,10 +364,7 @@ impl Reader {
                 self.complete_chunk();
                 self.apply(Event::Failed)?;
                 self.approvals.clear();
-                self.live = Some(Live {
-                    issue: Some(message),
-                    ..Live::default()
-                });
+                self.reset_turn().issue = Some(message);
             }
         }
         Ok(())

@@ -330,6 +330,18 @@ On Linux, use the local GPUI client to open a new [ACP v1](https://agentclientpr
 
 The launcher searches absolute directories on the caller's PATH for the program. Child processes inherit the daemon's environment, including the search path for interpreters such as Node. Install the bridges as needed, for example with npm using `@agentclientprotocol/claude-agent-acp` or `@agentclientprotocol/codex-acp`. Your chosen program determines sign-in, available models, subscriptions, and costs. A signed-in TUI alone cannot tell you which settings apply. For the original terminal interface, use `gladterm run claude --native`, `gladterm run codex --native`, or the [OpenCode Lua adapter](../plugins/opencode/README.md).
 
+### Reading live ACP status
+
+To add OpenCode to an existing Daily window, run `gladterm-daily run opencode --acp --cd "$PWD" --detach` in a local shell on the same host. Note the session number, press **Ctrl+Shift+O** in the window, select that session and press **Enter**. In the development build use `./gladterm` instead of `gladterm-daily` for both the window and the new session.
+
+Click the Chat status strip or **Adapter** for the full values, including the launch directory. This is the folder passed to the agent at startup. It does not follow directory changes inside a tool. Narrow windows can show fewer fields in the strip. **Copy details** omits the directory and live metrics.
+
+- [Session configuration](https://agentclientprotocol.com/protocol/v1/session-config-options) can identify the model, mode and reasoning effort. Agents can omit any of these.
+- [OpenCode usage updates](https://opencode.ai/docs/cli/acp/#usage) can supply context tokens used, window size and cost. The percentage is the fraction of context in use. Last-turn token totals can cover multiple model calls. Neither value measures a subscription balance.
+- The [agent plan](https://agentclientprotocol.com/protocol/v1/agent-plan) shows progress on reported checklist entries. A checklist cannot establish how many independent processes or agents are running.
+
+Reattaching restores the latest reported values. Missing data stays absent. These indicators have no effect on sending, stopping or approving.
+
 ### Sending, stopping, and approving
 
 - Press **Enter** to send and **Shift+Enter** for a line break. Each text message can contain up to 64 KiB. Replies stream in as they arrive, and tool cards update by ID. **Stop** requests an interruption. Wait for the agent to end the turn before sending again.
@@ -342,7 +354,7 @@ The launcher searches absolute directories on the caller's PATH for the program.
 
 The same local daemon manages each [ACP helper process](../src/bin/gladterm-acp/main.rs) and its diagnostic terminal. Each helper starts one agent, creates one new session, and handles at most one turn at a time. It provides a control socket in the private session directory. The UI verifies the peer process. The helper checks the turn and the current approval ID. The UI fetches approval details on demand from the running helper. Replaying a log cannot grant permission. This design trusts local programs running as the same system user and cannot isolate a malicious process running under that account. Start only programs you trust.
 
-The event file stores assistant replies, submission markers, tool IDs and statuses, approval sequence numbers, and errors in plaintext. Only the sending tab keeps the original prompts, with the most recent 32 available for redrawing. Replies and errors may also contain sensitive information. If you close the window and reconnect, placeholders appear for submitted prompts. When the log reaches 1 MiB, the helper stops and you need a new session. Closing the session on the daemon removes the directory. The agent manages its own history and credentials.
+The event file stores assistant replies, submission markers, tool IDs and statuses, approval sequence numbers, reported configuration identifiers, usage and plan summaries, and errors in plaintext. The launch directory is provided separately when connecting. Only the sending tab keeps the original prompts, with the most recent 32 available for redrawing. Replies and errors may also contain sensitive information. If you close the window and reconnect, placeholders appear for submitted prompts. When the log reaches 1 MiB, the helper stops and you need a new session. Closing the session on the daemon removes the directory. The agent manages its own history and credentials.
 
 Each single-line protocol message can be up to 8 MiB. Up to 16 approval requests can be pending at once. GladTerm disables approval when request details exceed 16 KiB. Startup times out after 45 seconds. If the agent fails to acknowledge a stop request within 12 seconds, the connection closes. Check the state of your project before continuing.
 

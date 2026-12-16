@@ -114,6 +114,7 @@ def stalled_input():
                 assert terminal_active()
                 daemon.send_signal(signal.SIGSTOP)
                 try:
+                    os.waitid(os.P_PID, daemon.pid, os.WSTOPPED)
                     # The space may already be in the socket. Subsequent keys
                     # must be discarded on detach or timeout, never replayed.
                     x("key", "space")

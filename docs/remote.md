@@ -66,9 +66,15 @@ If someone else has taken control, wait for them to release it and try again. If
 
 ## Typing over slow connections
 
+After a pause, GladTerm sends the first input event on its own. It can group ordinary keys already waiting when the service accepts that event. A separate Enter travels only after acceptance of the preceding text. This can add a round trip on a slow link. A paste or an IME commit can contain multiple characters in a single event.
+
+Detaching a tab closes its input queue immediately. If a timeout and a late reply arrive together, the timeout wins. Neither action can recall bytes already sent. After reconnecting, inspect the prompt and clear any partial command before continuing.
+
 The [input queue experiment](../native-ui/tests/pressure.py) types 78 letters followed by Tab and Enter in a private Xvfb display. A proxy delays each input reply from the real daemon by 30 ms. The terminal application records the bytes it receives in a file.
 
 The experiment ran once before and once after GladTerm began batching adjacent keystrokes in the queue. The time from the start of typing to reading the final byte fell from 2,795 ms to 502 ms. Input requests dropped from 80 to 14. The recorded bytes were identical. This measures a burst of typing over a simulated link. It gives no estimate of the time from a single keystroke to a screen update.
+
+Under CPU contention the old batching rule sent 74 characters in the first request in one run. The revised test checks that the first letter and the final Enter each travel alone and the program still receives all 80 bytes in order. The [stalled input test](../native-ui/tests/crash.py) also pauses a private daemon while typing, detaches or times out, and checks both shells after resuming. Bytes still in the client queue must never appear in either shell.
 
 The same test file covers input loss when the daemon stalls completely. In the previous version, the application received Enter after only 130 of 211 characters came through. GladTerm now pauses input when the queue overflows and waits for you to resume it explicitly. The start of the command may already have reached the daemon. Check the screen and clear any incomplete command.
 

@@ -90,6 +90,7 @@ impl Tabs {
             if page.read(cx).area.is_some() {
                 page.update(cx, |p, cx| p.hide(w, cx));
             }
+            page.read(cx).view.detach();
             false
         });
         if self.docks.yazi.is_some_and(|id| keys.contains(&id)) {

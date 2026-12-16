@@ -129,16 +129,17 @@ impl WireFrame {
 
 struct Connection(BufReader<local::Stream>);
 
-// A timeout aborts this connection. Never reuse a partially read reply.
+// Check the deadline first. A delayed executor may see both the timeout
+// and a reply as ready, but that reply must not release queued input.
 async fn timed<T>(operation: impl Future<Output = io::Result<T>>) -> io::Result<T> {
-    future::or(operation, async {
+    let timeout = async {
         Timer::after(Duration::from_secs(4)).await;
         Err(io::Error::new(
             io::ErrorKind::TimedOut,
             "Session service did not respond",
         ))
-    })
-    .await
+    };
+    future::or(timeout, operation).await
 }
 
 impl Connection {
@@ -582,6 +583,11 @@ impl Session {
 }
 
 impl View {
+    pub fn detach(&self) {
+        // A rendered frame can still hold the page after the tab is gone.
+        self.commands.close();
+    }
+
     fn send(&self, msg: Command, completion: Option<Sender<Response>>) -> Accepted {
         if self.commands.is_closed() {
             return Err("Disconnected. Reattach to the session.".into());
@@ -694,6 +700,7 @@ async fn write_commands(
     output: &Sender<Event>,
 ) -> io::Result<Option<Sender<Response>>> {
     let mut pending = None;
+    let mut batch = 0;
     loop {
         // With no outstanding request, a readable control stream means
         // disconnect or a protocol error. Watch it even while frames sleep.
@@ -714,16 +721,17 @@ async fn write_commands(
         if matches!(request, Command::End) {
             return Ok(done);
         }
-        // Never delay the first key. Only combine raw bytes that already
-        // queued up during the preceding round trip. A control command or
-        // a reviewed paste must keep its exact position and its own reply.
-        if let Command::Input {
-            data,
-            expected: None,
-            ..
-        } = &mut request
+        // Only combine keys waiting at the previous input reply. A slow wake
+        // must never fold a whole line into the first key. Return stays separate.
+        if batch > 0
+            && let Command::Input {
+                data,
+                expected: None,
+                ..
+            } = &mut request
+            && !submits_line(data)
         {
-            for _ in 0..queue.len() {
+            for _ in 0..batch {
                 let Ok(next) = queue.try_recv() else { break };
                 match next {
                     (
@@ -733,7 +741,9 @@ async fn write_commands(
                             ..
                         },
                         None,
-                    ) if data.len() + more.len() <= 4095 => data.extend(more),
+                    ) if data.len() + more.len() <= 4095 && !submits_line(&more) => {
+                        data.extend(more)
+                    }
                     other => {
                         pending = Some(other);
                         break;
@@ -765,8 +775,17 @@ async fn write_commands(
                 break;
             }
         }
+        batch = if pending.is_none() && matches!(request, Command::Input { expected: None, .. }) {
+            queue.len().saturating_sub(1)
+        } else {
+            0
+        };
     }
     Ok(None)
+}
+
+fn submits_line(data: &[u8]) -> bool {
+    data.contains(&b'\r') || data.contains(&b'\n')
 }
 
 async fn poll(
@@ -823,6 +842,58 @@ async fn poll(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_late_reply_cannot_revive_an_expired_connection() {
+        async_io::block_on(async {
+            let (client, mut peer) = local::Stream::pair().unwrap();
+            let mut connection = Connection(BufReader::new(client));
+            let mut reply = std::pin::pin!(connection.call(&Command::Watch));
+            assert!(future::poll_once(reply.as_mut()).await.is_none());
+            // Leave the client unscheduled until the deadline and reply are both ready.
+            Timer::after(Duration::from_secs(4)).await;
+            peer.write_all(b"{\"ok\":true}\n").await.unwrap();
+            assert_eq!(reply.await.unwrap_err().kind(), io::ErrorKind::TimedOut);
+        });
+    }
+
+    #[test]
+    fn a_delayed_writer_keeps_the_first_key_and_return_separate() {
+        async_io::block_on(async {
+            let (client, server) = local::Stream::pair().unwrap();
+            let mut connection = Connection(BufReader::new(client));
+            let mut peer = BufReader::new(server);
+            let (tx, rx) = async_channel::bounded(8);
+            let (events, _updates) = async_channel::bounded(1);
+            let mut writer = std::pin::pin!(write_commands(&mut connection, rx, &events));
+            // The writer sleeps until after all four keystrokes have arrived.
+            assert!(future::poll_once(writer.as_mut()).await.is_none());
+            for byte in b" ab\r" {
+                let key = Command::Input {
+                    id: 1,
+                    data: vec![*byte],
+                    target: None,
+                    expected: None,
+                };
+                tx.try_send((key, None)).unwrap();
+            }
+            for expected in [b" ".as_slice(), b"ab"] {
+                assert!(future::poll_once(writer.as_mut()).await.is_none());
+                let mut packet = String::new();
+                peer.read_line(&mut packet).await.unwrap();
+                assert_eq!(
+                    serde_json::from_str::<Value>(&packet).unwrap()["data"],
+                    json!(expected)
+                );
+                peer.get_mut().write_all(b"{\"ok\":true}\n").await.unwrap();
+            }
+            // Detach before the writer processes the second reply.
+            tx.close();
+            assert!(writer.await.unwrap().is_none());
+            assert!(future::poll_once(peer.fill_buf()).await.is_none());
+        });
+    }
+
     #[test]
     fn a_session_cannot_choose_an_arbitrary_local_plugin() {
         for value in [

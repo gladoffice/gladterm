@@ -7,6 +7,7 @@ import socket
 import socketserver
 import sys
 import unittest
+from contextlib import suppress
 from pathlib import Path
 from threading import Thread
 from time import monotonic, sleep
@@ -32,17 +33,17 @@ class Delay(socketserver.StreamRequestHandler):
     def handle(self):
         with socket.socket(socket.AF_UNIX) as upstream:
             upstream.connect(SOCKET)
-            with upstream.makefile("rb") as frames:
+            # The test window can close during either half of a delayed exchange.
+            with upstream.makefile("rb") as frames, suppress(BrokenPipeError, ConnectionResetError):
                 for packet in self.rfile:
+                    request = json.loads(packet)
+                    if request["op"] == "input":
+                        self.server.inputs.append(bytes(request["data"]))
                     upstream.sendall(packet)
                     reply = frames.readline()
-                    if json.loads(packet)["op"] == "input":
-                        self.server.inputs += 1
+                    if request["op"] == "input":
                         sleep(0.030)
-                    try:
-                        self.wfile.write(reply)
-                    except (BrokenPipeError, ConnectionResetError):
-                        return
+                    self.wfile.write(reply)
 
 
 class Pressure(Desktop):
@@ -54,7 +55,7 @@ class Pressure(Desktop):
     def test_slow_link_preserves_order(self):
         local = str(Path.home() / "proxy")
         with socketserver.ThreadingUnixStreamServer(local, Delay) as relay:
-            relay.inputs = 0
+            relay.inputs = []
             thread = Thread(target=relay.serve_forever)
             thread.start()
             try:
@@ -69,10 +70,12 @@ class Pressure(Desktop):
                     x("key", "Tab", "Return")
                     wait("last byte", lambda: self.path.read_bytes().endswith(b"\r"))
                     print(
-                        f"{relay.inputs} input requests, {(monotonic() - start) * 1000:.0f} ms until PTY file contained Return"
+                        f"{len(relay.inputs)} input requests, {(monotonic() - start) * 1000:.0f} ms until PTY file contained Return"
                     )
                     self.assertEqual(self.path.read_bytes(), text.encode() + b"\t\r")
-                    self.assertLess(relay.inputs, len(text))
+                    self.assertEqual(relay.inputs[0], b"a")
+                    self.assertEqual(relay.inputs[-1], b"\r")
+                    self.assertLess(len(relay.inputs), len(text))
             finally:
                 relay.shutdown()
                 thread.join()
@@ -84,6 +87,7 @@ class Pressure(Desktop):
             wait("first byte", lambda: path.read_bytes() == b"a")
             self.daemon.send_signal(signal.SIGSTOP)
             try:
+                os.waitid(os.P_PID, self.daemon.pid, os.WSTOPPED)
                 x("type", "--delay", "2", "b" * 210)
                 sleep(0.4)
             finally:

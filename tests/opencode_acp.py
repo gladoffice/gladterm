@@ -6,13 +6,17 @@ import shutil
 import subprocess as sp
 import sys
 import threading
+from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path.cwd() / "native-ui/tests"))
 from crash import window
 from editor import clipboard
-from flow import CLI, ROOT, click, count, screen, wait, x
+from flow import CLI, ROOT, Connection, click, count, screen, terminal_active, wait, x
+from workspace import send
+
+from tests.test_daemon import visible
 
 
 class Provider(BaseHTTPRequestHandler):
@@ -182,6 +186,57 @@ def exercise(project, provider):
         screen().save(ROOT / "native-ui/target/chat-acp.png")
 
 
+def inline(api, provider):
+    def session():
+        (row,) = api.call("list", agents=True)["sessions"]
+        return row
+
+    def frame():
+        return api.call("poll", id=1, after=0, wait=0)
+
+    def back(attempt):
+        wait(
+            "original shell",
+            lambda: (
+                terminal_active()
+                and visible(frame()).rstrip().endswith("inline-shell")
+                and not session().get("agent")
+            ),
+        )
+        send(f'test "$original" = "$$" && echo $((913*21 + {attempt}))')
+        wait(
+            "same Bash variables",
+            lambda: f"\n{19173 + attempt}\n" in visible(frame()),
+        )
+        assert session()["pid"] == pid
+
+    wait("default Bash", lambda: terminal_active() and "bracketed" in frame()["modes"])
+    pid = session()["pid"]
+    send("PS1=inline-shell; original=$$; echo $((7*9))")
+    wait("shell variable set", lambda: "\n63\n" in visible(frame()))
+    send("opencode")
+    wait_ready()
+    assert session()["agent"] == "opencode"
+    x("type", "Stream")
+    click(585, 74)
+    x("key", "ctrl+a", "ctrl+c")
+    assert clipboard() == "Stream"
+    x("key", "End", "shift+Return")
+    send("a sample")
+    copy_last_code("partial")
+    click(*wait("Stop", lambda: action((60, 40, 45), 65, 85)))
+    wait("OpenCode cancelled the model request", provider.cancelled.is_set)
+    wait("ready after cancellation", ready)
+    click(585, 74)  # Exit ACP
+    back(1)
+    send("opencode")
+    wait_ready()
+    x("key", "F6")
+    wait("diagnostics", terminal_active)
+    x("key", "ctrl+c")
+    back(2)
+
+
 def reattach(project, provider):
     hooks = project.parent / ".config/gladterm/chat-hooks"
     hooks.mkdir(parents=True)
@@ -243,6 +298,7 @@ def main():
     project.mkdir()
     control = home / f"gladterm-{os.getuid()}/control"
     os.environ.update(
+        SHELL="/bin/bash",
         FIXTURE_KEY="loopback-only",
         OPENCODE_DISABLE_MODELS_FETCH="true",
         OPENCODE_DISABLE_AUTOUPDATE="true",
@@ -255,6 +311,20 @@ def main():
         with sp.Popen([CLI[0], "serve"], cwd=home) as daemon:
             try:
                 wait("daemon", control.is_socket)
+                if "--inline" in sys.argv:
+                    with (
+                        closing(Connection(str(control))) as api,
+                        window(cli=[CLI[0], "open", "--cd", project]),
+                    ):
+                        try:
+                            inline(api, provider)
+                        except Exception:
+                            screen().save(
+                                ROOT / "native-ui/target/inline-acp-failed.png"
+                            )
+                            raise
+                    print("Returned from inline OpenCode via Exit ACP and Ctrl+C.")
+                    return
                 if "--reattach" in sys.argv:
                     reattach(project, provider)
                     print(

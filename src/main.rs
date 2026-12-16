@@ -35,6 +35,12 @@ use tokio::{
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 enum Request {
+    #[cfg(target_os = "linux")]
+    Inline {
+        token: String,
+        reader: String,
+        cwd: String,
+    },
     Spawn {
         instance: Option<String>,
         argv: Vec<String>,
@@ -128,7 +134,7 @@ fn valid_label(text: &str) -> bool {
 #[derive(Default)]
 struct Server {
     instance: String,
-    directory: PathBuf,
+    socket: PathBuf,
     engine: Engine,
     next: Cell<u64>,
     sessions: RefCell<HashMap<u64, Rc<Session>>>,
@@ -184,6 +190,7 @@ impl Server {
     async fn handle(
         &self,
         req: Request,
+        #[cfg(target_os = "linux")] peer: &UnixStream,
         client: &mut Option<Rc<()>>,
         base: &mut Option<(u64, bool, Rc<Frame>)>,
     ) -> io::Result<Vec<u8>> {
@@ -195,6 +202,34 @@ impl Server {
                 .ok_or_else(|| io::Error::other("Read only. Take control before sending commands."))
         };
         match req {
+            #[cfg(target_os = "linux")]
+            Request::Inline { token, reader, cwd } => {
+                writer()?;
+                let id = token
+                    .split_once(':')
+                    .filter(|(instance, _)| *instance == self.instance)
+                    .and_then(|(_, id)| id.parse().ok())
+                    .ok_or_else(|| io::Error::other("Open a shell on this GladTerm service."))?;
+                if !std::path::Path::new(&cwd).is_absolute()
+                    || !valid_label(&reader)
+                    || !(matches!(reader.as_str(), "claude" | "codex")
+                        || reader.strip_prefix("acp:").is_some_and(|name| {
+                            name.starts_with(|c: char| c.is_ascii_alphanumeric())
+                                && !name.ends_with(".lua")
+                                && name
+                                    .bytes()
+                                    .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+                        }))
+                {
+                    return Err(io::Error::other(
+                        "Choose a supported Chat program and an absolute project path.",
+                    ));
+                }
+                let dir =
+                    self.session(id)?
+                        .inline(peer, self.socket.parent().unwrap(), reader, cwd)?;
+                return Ok(serde_json::to_vec(&json!({"ok":true, "dir":dir}))?);
+            }
             Request::StopIdle => {
                 writer()?;
                 if !self.sessions.borrow().is_empty() {
@@ -211,6 +246,7 @@ impl Server {
                 let mut reply = json!({"ok":true,"instance":self.instance});
                 if let Some(id) = id
                     && let Some(chat) = self.session(id)?.chat_events()
+                    && chat.inline_cwd.is_none()
                 {
                     reply["chat"] = json!(chat.reader);
                 }
@@ -223,10 +259,15 @@ impl Server {
                 session.control(&owner, |_| Ok(()))?;
                 *client = Some(owner);
                 let mut reply = json!({"ok":true,"instance":self.instance});
-                if let Some(chat) = session.chat_events() {
+                if let Some(chat) = session.chat_events().filter(|e| e.inline_cwd.is_none()) {
                     reply["chat"] = json!(chat.reader);
                 }
-                if let Some(events) = &session.events {
+                if let Some(events) = session
+                    .events
+                    .borrow()
+                    .as_ref()
+                    .filter(|e| e.inline_cwd.is_none())
+                {
                     reply["events"] =
                         json!(events.dir.path().file_name().unwrap().to_str().unwrap());
                     reply["reader"] = json!(events.reader);
@@ -279,8 +320,8 @@ impl Server {
                     cwd,
                     workspace,
                     self.engine,
-                    events.map(|reader| (self.directory.as_path(), reader)),
-                    &format!("{}:{id}", self.instance),
+                    events.map(|reader| (self.socket.parent().unwrap(), reader)),
+                    (&self.socket, &format!("{}:{id}", self.instance)),
                 )?;
                 self.cancel_idle_trim();
                 self.next.set(id);
@@ -363,7 +404,16 @@ impl Server {
                 let Some(frame) = session.poll(after, wait).await? else {
                     return Ok(serde_json::to_vec(&json!({"seq":after}))?);
                 };
-                let bytes = frame.encode(base.as_ref().map(|(_, _, f)| f.as_ref()), palette)?;
+                let events = session.events.borrow();
+                let inline = events.as_ref().and_then(|e| {
+                    Some(screen::Inline {
+                        directory: e.inline_cwd.as_deref()?,
+                        reader: &e.reader,
+                        events: e.dir.path().file_name().unwrap().to_str().unwrap(),
+                    })
+                });
+                let bytes =
+                    frame.encode(base.as_ref().map(|(_, _, f)| f.as_ref()), palette, inline)?;
                 *base = (delta && frame.cacheable()).then_some((id, palette, frame));
                 return Ok(bytes);
             }
@@ -374,10 +424,11 @@ impl Server {
             } => {
                 self.check_instance(Some(instance))?;
                 let session = self.session(id)?;
-                let events = session
+                let activity = session
                     .chat_events()
-                    .ok_or_else(|| io::Error::other("No managed Chat events. Use Terminal."))?;
-                let activity = events.activity.clone();
+                    .ok_or_else(|| io::Error::other("No managed Chat events. Use Terminal."))?
+                    .activity
+                    .clone();
                 return tokio::task::spawn_blocking(move || {
                     let batch = activity.chat_events(after)?;
                     Ok(serde_json::to_vec(&batch)?)
@@ -500,7 +551,16 @@ impl Server {
             let request = serde_json::from_slice(&line);
             let stop = matches!(request, Ok(Request::StopIdle));
             let result = match request {
-                Ok(req) => self.handle(req, &mut client, &mut base).await,
+                Ok(req) => {
+                    self.handle(
+                        req,
+                        #[cfg(target_os = "linux")]
+                        r.get_ref().as_ref(),
+                        &mut client,
+                        &mut base,
+                    )
+                    .await
+                }
                 Err(e) => Err(e.into()),
             };
             let stopping = stop && result.is_ok();
@@ -557,7 +617,7 @@ async fn serve(engine: Engine, path: PathBuf) -> io::Result<()> {
     let node = std::fs::symlink_metadata(&path)?;
     let server = Rc::new(Server {
         instance: format!("{:032x}", u128::from_ne_bytes(nonce)),
-        directory: std::path::absolute(&path)?.parent().unwrap().to_owned(),
+        socket: std::path::absolute(&path)?,
         engine,
         ..Default::default()
     });

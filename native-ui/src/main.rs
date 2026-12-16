@@ -449,6 +449,30 @@ impl Client {
     }
 
     fn update(&mut self, frame: Frame, window: &mut Window, cx: &mut Context<Self>) {
+        // A shell can run several agents in sequence. Never carry the previous
+        // feed, approval, or pending send into the next foreground job.
+        if self.frame.inline != frame.inline {
+            if self.frame.inline.is_some() && self.chat.is_some() {
+                self.switch(Mode::Terminal, window, cx);
+                self.chat = None;
+                self.feed = None;
+                if let Some(selection) = &mut self.plugins
+                    && selection.plugin == "events"
+                {
+                    selection.plugin = "auto".into();
+                }
+                self.status(self.terminal_help(), cx);
+                self.resize(window, cx);
+            }
+            if let Some(inline) = frame.inline.as_deref() {
+                self.bind_inline(inline);
+                cx.notify();
+                if matches!(self.mode, Mode::Sleeping) && self.area.is_some() {
+                    self.frame = Rc::new(frame);
+                    return self.enable(window, cx);
+                }
+            }
+        }
         // Preserve the latest paste guard even when no paint is necessary.
         // Review must still invalidate and Reader must still see revisions.
         // Events only depend on the PTY meter and prompt eligibility.

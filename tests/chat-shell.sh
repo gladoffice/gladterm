@@ -1,5 +1,5 @@
 #!/bin/bash
-# Exercise Bash and Zsh dispatch on a real PTY, without starting either agent.
+# Exercise Bash and Zsh dispatch on a real PTY, without starting any agent.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 home=$(mktemp -d)
@@ -17,6 +17,10 @@ chmod +x "$home/gladterm"
 ln -s gladterm "$home/gladterm-daily"
 ln -s gladterm "$home/claude"
 ln -s gladterm "$home/codex"
+ln -s gladterm "$home/opencode"
+for program in kimi qwen gemini qodercli cline; do
+    ln -s gladterm "$home/$program"
+done
 
 run() {
     cat > "$home/check"
@@ -27,11 +31,23 @@ run() {
 for shell in 'bash --noprofile --norc' 'zsh -f'; do
     : > "$home/calls"
     run -i <<'SH'
+alias cline='command cline --personal'
+qodercli() { command qodercli --custom "$@"; }
 source shell/gladterm-chat.sh
 source shell/gladterm-chat.sh
+alias k=kimi
+k
+qwen
+gemini
+gemini --version
+command kimi
+cline
+qodercli
 alias cc=claude
 cc
 codex
+opencode
+opencode acp
 claude --model 'two words' '' '*'
 codex exec 'a;b'
 claude </dev/null
@@ -71,8 +87,17 @@ source shell/gladterm-chat.sh
 codex
 SH
     diff -u - "$home/calls" <<'EXPECTED'
-<gladterm><cli><chat><claude>
-<gladterm><cli><chat><codex>
+<gladterm><inline><kimi><--acp><--><acp>
+<gladterm><inline><qwen><--acp><--><--acp><--experimental-skills>
+<gladterm><inline><gemini><--acp><--><--acp>
+<gemini><--version>
+<kimi>
+<cline><--personal>
+<qodercli><--custom>
+<gladterm><inline><claude>
+<gladterm><inline><codex>
+<gladterm><inline><opencode>
+<opencode><acp>
 <claude><--model><two words><><*>
 <codex><exec><a;b>
 <claude>
@@ -82,10 +107,10 @@ SH
 <claude>
 <codex>
 <codex>
-<gladterm><cli><chat><claude>
+<gladterm><inline><claude>
 status 37
-<gladterm-daily><cli><chat><claude>
-<gladterm-daily><cli><chat><codex>
+<gladterm-daily><inline><claude>
+<gladterm-daily><inline><codex>
 <codex><--version>
 <claude>
 <codex>
@@ -157,9 +182,9 @@ exit
 SH
     diff -u - "$home/calls" <<'EXPECTED'
 rc
-<bound><cli><chat><claude><project dir>
-<bound><cli><chat><codex><project dir>
-<bound><cli><chat><claude><zsh config>
+<bound><inline><claude><project dir>
+<bound><inline><codex><project dir>
+<bound><inline><claude><zsh config>
 <codex><exec><a;b>
 <claude>
 <codex>
@@ -187,6 +212,6 @@ cx
 exit
 SH
 diff -u - "$home/calls" <<'EXPECTED'
-<bound><cli><chat><codex><project dir>
+<bound><inline><codex><project dir>
 EXPECTED
 echo 'Custom ZDOTDIR and user .zshenv redirection passed'

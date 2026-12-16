@@ -31,6 +31,7 @@ GladTerm is an independent terminal. Product marks in the desktop app identify t
 
 | File | Owner and source |
 |---|---|
+| [ACP agent icons](assets/harness/acp) | 41 unmodified SVGs from the [ACP Registry](https://github.com/agentclientprotocol/registry#license) (Apache-2.0). Each filename is its registry ID followed by `.svg`. See the [catalog](docs/acp-agents.md) for individual source links. Product marks belong to their respective owners. |
 | [OpenCode](assets/harness/opencode.svg) | OpenCode by Anomaly. Unmodified [dark square SVG](https://opencode.ai/brand/files/opencode-logo-dark-square.svg) from the [official brand kit](https://opencode.ai/brand). |
 | [Codex](assets/harness/codex.png) | © OpenAI. Codex app icon from the [OpenAI Codex page](https://openai.com/codex/), [128 px PNG from the publisher’s image service](https://images.ctfassets.net/kftzwdyauwt9/YgXvGzKvVcDvpJGOFyroe/777616dd860276400c9c955688dce373/codex-app.png.png?w=128). |
 | [Claude Code](assets/harness/claude-code.svg) | © Anthropic, PBC. Clawd, the pixel mascot shipped in Anthropic’s [Claude Code extension for VS Code](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code), version 2.1.345 for Linux x64, `resources/clawd.svg`. |

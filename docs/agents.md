@@ -2,7 +2,7 @@
 
 ## Open Chat from your shell
 
-In an active local GladTerm shell, `cd` to your project and run **one** of these commands.
+In a new default Linux shell, type `claude`, `codex` or `opencode` for [Chat in this pane](#bash-and-zsh-shortcuts). To keep the current shell available and start a **new tab**, run one of these commands in the project directory.
 
 ```sh
 gladterm cli chat claude
@@ -18,18 +18,44 @@ To open another agent in a named workspace, use [Workspaces](guide/workspace.md#
 
 ### Bash and Zsh shortcuts
 
-In a fresh default local desktop shell, `cd` to your project, then type `claude` or `codex`. An independent tab opens in that directory. Your shell and its variables stay in the first tab. GladTerm registers the event source at launch. Complete any sign-in or trust prompt in Terminal. Chat opens when the prompt is ready. Press **F6** to switch views on that process.
+In a new default local Bash or Zsh pane on Linux, `cd` into the project and run a bare command. Keep **Match foreground app** selected. The shell waits for the program in its current PTY. Exiting returns to the same shell, including unexported variables. No additional tab or PTY is created.
+
+| Command | What opens | How to return to the shell |
+|---|---|---|
+| `claude` | Original Claude Code with launch hooks | Press **F6** in Chat, then use `/exit` in Claude Code |
+| `codex` | Original Codex with the managed event connection | Press **F6** in Chat, then use `/exit` in Codex |
+| `opencode` | OpenCode in ACP mode | Use **Exit ACP** while idle with an empty draft. **F6** shows diagnostics where **Ctrl+C** interrupts the helper |
+
+For native programs, finish sign-in or trust prompts in Terminal. Chat opens when the prompt is ready. A missing event source cannot be reconstructed by inspecting the screen. In ACP mode, sign in before starting. Check pending work before interrupting an agent. The original OpenCode TUI is available separately via `command opencode`.
+
+When an executable is on PATH at shell startup, GladTerm also sets up these ACP shortcuts. Existing aliases and functions take priority. A shortcut only selects the launch arguments. It cannot determine whether the installed version implements ACP, has signed in, or supports a particular feature.
+
+| Bare command | Arguments passed to the executable |
+|---|---|
+| `kimi`, `kiro-cli`, `kilo`, `cursor-agent` | `acp` |
+| `qwen` | `--acp --experimental-skills` |
+| `gemini`, `qodercli`, `codebuddy`, `cline`, `auggie`, `autohand` | `--acp` |
+
+For other [ACP servers](acp-agents.md), run `gladterm inline NAME --acp -- ARG ...`. Omit the separator when there are no arguments. This opens a fresh ACP conversation in this pane. A short alias such as `alias chatgoose='gladterm inline goose --acp -- acp'` works for programs that take a subcommand. Use the matching launcher name for Daily. For GitHub Copilot, check that `copilot` is the CLI and supports `--acp` before using `gladterm inline copilot --acp -- --acp`. Some systems install an editor shim under the same name.
 
 The [helper](../shell/gladterm-chat.sh) loads after your shell settings, without changing your dotfiles or PATH. Bash loads the user's .bashrc. Zsh installs the helper at the first prompt. A custom Zsh setup that replaces all prompt hooks may skip it.
 
-- Simple aliases like `alias cc=claude` and `alias cx=codex` use the shortcuts. An existing alias or function named `claude` or `codex` wins. A wrapper that calls the bare name may itself call the shortcut.
-- Arguments, pipelines, redirection and noninteractive scripts retain their original behavior. A shortcut returns the new pane ID rather than waiting for the program. Use `command claude` or `command codex` for direct execution. If a launch reports an error, check the tabs before trying again. GladTerm does not retry.
+- Simple aliases like `alias cc=claude` and `alias cx=codex` use the shortcuts. An existing alias or function named `claude`, `codex` or `opencode` wins. A wrapper that calls the bare name may itself call the shortcut.
+- Arguments, pipelines, redirection and noninteractive scripts retain their original behavior. Use `command claude`, `command codex` or `command opencode` for direct execution. If startup fails, check the error in Terminal before trying again.
 - Set `GLADTERM_CHAT_SHORTCUTS=0` before opening the desktop to opt out. Explicit commands, remote launches, detached launches and custom PTY startup programs skip automatic setup. After handing a local shell to another host, use `command` to bypass a shortcut in that existing shell.
-- To enable shortcuts in an existing installed Bash or Zsh session with a local controller, run `source "$HOME/.local/lib/$GLADTERM_PROFILE/gladterm-chat.sh"`. For a checkout, use `source "$PWD/shell/gladterm-chat.sh"` in the repository root with its launcher on PATH.
+- Use a matching Linux daemon and shell. A shell created before the daemon upgrade lacks the socket environment variable. Start a fresh shell on the updated service. Keep existing work open until you are ready to end those sessions.
 
 If an ordinary CLI is **already running**, the automatic Reader can recognize the foreground executable on Linux, including one started with an alias. **F6** shows a screen view and a **Local draft**. With an eligible local controller, **New Claude Code Chat** or **New Codex Chat** opens a fresh conversation in another tab using the recorded launch folder. History, custom arguments and drafts are not transferred. A wrapper that remains the foreground executable, such as a script interpreter, can prevent matching. Use the **+** launcher in that case. For other programs see [Lua adapters](worker.md#write-a-launch-adapter).
 
-To check shell routing on Linux, run [`tests/chat-shell.sh`](../tests/chat-shell.sh) from the checkout. It runs Bash and Zsh in temporary terminals using `script` from util-linux. Local command recorders capture the arguments without starting an agent.
+To check shell routing on Linux, run [`tests/chat-shell.sh`](../tests/chat-shell.sh) from the checkout. It runs Bash and Zsh in temporary terminals using `script` from util-linux. Local command recorders capture the arguments without starting an agent. Run the following separately from the repository root with the original programs installed. These tests use private shells and local model fixtures. They verify the original Bash process, shell variables and return from Chat.
+
+```sh
+GLADTERM_CLAUDE=$(command -v claude) native-ui/tests/run.sh native-ui/tests/inline_chat.py
+native-ui/tests/run.sh native-ui/tests/inline_codex.py "$(readlink -f "$(command -v codex)")"
+native-ui/tests/run.sh tests/opencode_acp.py --inline
+```
+
+The separate `native-ui/tests/run.sh native-ui/tests/acp_shortcuts.py` test uses local ACP fixtures under two executable names. It checks argument selection and logo rendering without contacting those vendors.
 
 ### Launch from the desktop
 

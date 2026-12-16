@@ -104,6 +104,7 @@ enum Phase {
     Idle,
     Running,
     Cancelling(Instant),
+    Exiting,
 }
 
 impl Agent {
@@ -215,6 +216,13 @@ impl Agent {
                 self.phase = Phase::Cancelling(Instant::now() + Duration::from_secs(12));
                 self.clear_permissions().await?;
                 self.log.append(Event::Cancelling)?;
+            }
+            Command::Exit { turn }
+                if turn == self.turn
+                    && self.phase == Phase::Idle
+                    && env::var_os("GLADTERM_INLINE").is_some() =>
+            {
+                self.phase = Phase::Exiting;
             }
             Command::Inspect { key }
                 if self.pending.front().is_some_and(|p| p.review.key == key) =>
@@ -468,7 +476,7 @@ impl Agent {
         timeout(Duration::from_secs(45), self.start())
             .await
             .map_err(|_| "ACP startup timed out. Check login and the agent configuration.")??;
-        loop {
+        while self.phase != Phase::Exiting {
             let cancelled = async {
                 if let Phase::Cancelling(deadline) = self.phase {
                     sleep_until(deadline).await;
@@ -482,32 +490,55 @@ impl Agent {
                 _ = cancelled => return Err("Agent did not confirm cancellation. Check its state before starting another session.".into()),
             }
         }
+        Ok(())
     }
 }
 
 const MAX_FRAME: usize = 8 * 1024 * 1024;
 
 async fn run() -> Result<()> {
+    // Diagnostics are read-only even for a terminal attached over the wire.
+    // Ctrl-S must not block the single RPC task on its next status line.
+    use rustix_openpty::rustix::termios::{self, InputModes, LocalModes, OptionalActions};
+    use termios::SpecialCodeIndex as Key;
+    use tokio::signal::unix::{SignalKind, signal};
+    let inline = env::var_os("GLADTERM_INLINE").is_some();
+    let mut interrupt = signal(SignalKind::interrupt())?;
+    let original = termios::tcgetattr(io::stdin())?;
+    let mut tty = original.clone();
+    tty.input_modes.remove(InputModes::IXON);
+    tty.local_modes.remove(LocalModes::ECHO);
+    tty.local_modes.set(LocalModes::ISIG, inline);
+    if inline {
+        tty.special_codes[Key::VINTR] = 3;
+        tty.special_codes[Key::VQUIT] = 0;
+        tty.special_codes[Key::VSUSP] = 0;
+    }
+    termios::tcsetattr(io::stdin(), OptionalActions::Now, &tty)?;
+    let result = serve(inline, &mut interrupt).await;
+    // Never let queued diagnostics keystrokes reach the shell.
+    termios::tcsetattr(io::stdin(), OptionalActions::Flush, &original)?;
+    result
+}
+
+async fn serve(inline: bool, interrupt: &mut tokio::signal::unix::Signal) -> Result<()> {
     let dir =
         PathBuf::from(env::var_os("GLADTERM_EVENT_DIR").ok_or("Use gladterm run NAME --acp.")?);
     let mut args = env::args_os().skip(1);
     let cwd = args.next().ok_or("Choose a project directory.")?;
     let program = args.next().ok_or("Choose an ACP agent.")?;
     let log = Log(Journal::open(&dir.join("events.jsonl"))?);
-    // Diagnostics are read-only even for a terminal attached over the wire.
-    // Ctrl-S must not block the single RPC task on its next status line.
-    use rustix_openpty::rustix::termios::{self, InputModes, LocalModes, OptionalActions};
-    let mut tty = termios::tcgetattr(io::stdin())?;
-    tty.input_modes.remove(InputModes::IXON);
-    tty.local_modes.remove(LocalModes::ISIG | LocalModes::ECHO);
-    termios::tcsetattr(io::stdin(), OptionalActions::Now, &tty)?;
     let listener = UnixListener::bind(dir.join("acp.sock"))?;
     env::set_current_dir(cwd)?;
     println!("GladTerm ACP · diagnostics only · F6 opens Chat");
+    if inline {
+        println!("Press Ctrl+C in diagnostics to exit ACP and return to your shell.");
+    }
     println!("Starting {:?}…", program);
     let mut cmd = tokio::process::Command::new(program);
     cmd.args(args)
         .env_remove("GLADTERM_EVENT_DIR")
+        .env_remove("GLADTERM_INLINE")
         .kill_on_drop(true)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -546,6 +577,7 @@ async fn run() -> Result<()> {
     };
     let mut hangup = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::hangup())?;
     let result = tokio::select! {
+        _ = interrupt.recv(), if inline => Ok(()),
         result = agent.run(listener) => result,
         _ = hangup.recv() => Ok(()),
     };

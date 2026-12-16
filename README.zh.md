@@ -100,7 +100,7 @@ cargo build --release --locked
 
 ## Chat与Agent工具
 
-先安装并登录原版CLI。在新开的默认本地Bash或Zsh标签页中，输入`claude`或`codex`可在当前目录打开独立的Chat标签页。`alias cc=claude`这样的简单别名也有效。按**F6**在Chat和原程序间切换。适用范围和关闭方法见[Shell快捷方式](docs/agents.md#bash-and-zsh-shortcuts)。
+先安装并登录原版CLI。在新开的Linux默认Bash或Zsh窗格中输入`claude`、`codex`或`opencode`，即可在当前终端使用Chat。按**F6**可查看Claude Code或Codex的原版TUI，或OpenCode的ACP诊断信息。退出程序后回到原Shell。别名、其他ACP程序和关闭方法见[Shell快捷方式](docs/agents.md#bash-and-zsh-shortcuts)。
 
 在本地标签页中，将鼠标悬停在＋上选择程序，或用快捷键打开Chat。新会话沿用当前标签的启动目录，原程序和草稿留在原窗格。
 

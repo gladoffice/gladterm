@@ -685,7 +685,9 @@ impl Client {
         chat.pending = Some(cx.spawn_in(window, async move |this, cx| {
             let result = crate::wire::acp(&path, pid, &cmd).await;
             let _ = this.update_in(cx, |this, _, cx| {
-                let chat = this.chat.as_mut().unwrap();
+                let Some(chat) = this.chat.as_mut() else {
+                    return;
+                };
                 chat.pending = None;
                 match result {
                     Ok(acp::Reply::Accepted) => {
@@ -830,6 +832,7 @@ mod tests {
             )
         };
         Frame {
+            inline: None,
             seq: 5,
             cols: 10,
             rows: 4,

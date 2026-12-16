@@ -5,7 +5,7 @@ import shlex
 import subprocess as sp
 import sys
 import threading
-from contextlib import closing
+from contextlib import closing, contextmanager
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from time import sleep
@@ -65,7 +65,7 @@ def exercise(api, daemon, wid, name, project, fixture):
     wait("project", lambda: "\n63\n" in shell_text())
     assert sessions() == initial
     footprint("sourced")
-    send(name)
+    send(f"gladterm cli chat {name}")
     title(wid, "Session 2")
     wait("automatic Chat", fixture.ready)
     shell, agent = sessions()
@@ -121,7 +121,8 @@ def exercise(api, daemon, wid, name, project, fixture):
     assert log.read_text().count(marker) == 1
 
 
-def main(name, binary):
+@contextmanager
+def local_agent(name, binary):
     fixture, provider = {
         "codex": (codex_chat, codex_chat.Responses),
         "claude": (claude_chat, claude_chat.Provider),
@@ -139,20 +140,23 @@ def main(name, binary):
         with sp.Popen([APP, "serve"], env=env, cwd=HOME) as daemon:
             try:
                 wait("private service", control.is_socket)
-                with (
-                    closing(Connection(str(control))) as api,
-                    window(cli=[APP, "open", "--cd", HOME, "--", *BASH]) as wid,
-                ):
-                    try:
-                        exercise(api, daemon.pid, wid, name, project, fixture)
-                    except Exception:
-                        screen().save(
-                            ROOT / f"native-ui/target/failed-shell-{name}.png"
-                        )
-                        raise
+                with closing(Connection(str(control))) as api:
+                    yield api, daemon.pid, project, fixture
             finally:
                 daemon.terminate()
                 server.shutdown()
+
+
+def main(name, binary):
+    with (
+        local_agent(name, binary) as (api, daemon, project, fixture),
+        window(cli=[APP, "open", "--cd", HOME, "--", *BASH]) as wid,
+    ):
+        try:
+            exercise(api, daemon, wid, name, project, fixture)
+        except Exception:
+            screen().save(ROOT / f"native-ui/target/failed-shell-{name}.png")
+            raise
     print(name, "launched in the shell's new directory, sent once and reattached.")
 
 

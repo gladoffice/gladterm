@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 pub enum Command {
     Prompt { after: usize, text: String },
     Cancel { turn: usize },
+    Exit { turn: usize },
     Inspect { key: u64 },
     Decide { key: u64, allow: bool },
 }

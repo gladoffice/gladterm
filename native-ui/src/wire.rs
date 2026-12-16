@@ -43,7 +43,21 @@ pub struct Run(
 type Row = Arc<[Run]>;
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct Inline {
+    events: String,
+    pub reader: String,
+    pub directory: String,
+}
+
+impl Inline {
+    pub fn local_path(&self, socket: &str) -> Option<PathBuf> {
+        local_events(socket, &self.events)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Frame<R = Row> {
+    pub inline: Option<Box<Inline>>,
     pub seq: u64,
     pub cols: usize,
     pub rows: usize,
@@ -114,6 +128,7 @@ impl WireFrame {
         }
         Ok(Frame {
             lines,
+            inline: self.inline,
             seq: self.seq,
             cols: self.cols,
             rows: self.rows,

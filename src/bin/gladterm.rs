@@ -47,6 +47,8 @@ const HELP: &str = "Usage: gladterm [--socket PATH] [COMMAND]
       Default: a trusted NAME.adapter.lua or NAME.chat.lua
       --native: built-in claude/codex or an installed Lua adapter
       --acp: local opencode acp, claude-agent-acp, codex-acp or a stdio agent on PATH
+  inline claude|codex|opencode   Open Chat in this GladTerm shell (Linux)
+  inline NAME --acp [-- ARG ...] Use an installed ACP agent in this shell
   attach ID [--watch] [OPTIONS]
   plugin install [--native] FILE | plugin list | plugin remove NAME
   plugin replay NAME EVENTS.jsonl       Preview an installed Chat adapter offline
@@ -249,6 +251,58 @@ fn acp_program(name: &str) -> Result<PathBuf> {
     Err(format!("Cannot find {program}. Add its absolute directory to PATH.").into())
 }
 
+fn acp_arguments(name: &str) -> Result<Vec<PathBuf>> {
+    let mut args = vec![acp_program(name)?];
+    if name == "opencode" {
+        args.push("acp".into());
+    }
+    Ok(args)
+}
+
+fn inline(bin: &Path, args: &[String]) -> Result<()> {
+    let (name, flags) = args
+        .split_first()
+        .ok_or("Choose claude, codex, opencode or NAME --acp.")?;
+    let cwd = env::current_dir()?;
+    let (mut helper, reader) = if flags.is_empty() && matches!(name.as_str(), "claude" | "codex") {
+        let mut cmd = Command::new(bin.join(format!("gladterm-{name}")));
+        cmd.arg(&cwd);
+        (cmd, name.clone())
+    } else {
+        let extra = match flags {
+            [] if name == "opencode" => &[][..],
+            [mode] if mode == "--acp" => &[][..],
+            [mode, sep, extra @ ..] if mode == "--acp" && sep == "--" => extra,
+            _ => return Err("Use gladterm inline claude|codex|opencode or gladterm inline NAME --acp [-- ARG ...].".into()),
+        };
+        let mut cmd = Command::new(bin.join("gladterm-acp"));
+        cmd.env("GLADTERM_INLINE", "1")
+            .arg(&cwd)
+            .args(acp_arguments(name)?)
+            .args(extra);
+        (cmd, format!("acp:{name}"))
+    };
+    let required = "Run this command inside a new GladTerm shell.";
+    let token = env::var("GLADTERM_SESSION").map_err(|_| required)?;
+    let socket = env::var_os("GLADTERM_SOCKET").ok_or(required)?;
+    let reply = call(
+        Path::new(&socket),
+        json!({
+            "op":"inline", "token":token, "reader":reader, "cwd":cwd
+        }),
+    )?;
+    let dir = reply["dir"]
+        .as_str()
+        .ok_or("Restart the updated GladTerm service to use inline Chat.")?;
+    // The daemon tracks this PID until exit. Keep the shell's foreground
+    // process group leader intact so guarded writes can verify the TUI.
+    let error = helper.env("GLADTERM_EVENT_DIR", dir).exec();
+    Err(format!(
+        "Cannot start the Chat helper for {name}. Check the GladTerm installation. {error}"
+    )
+    .into())
+}
+
 fn lua_adapter(name: &str) -> Result<PathBuf> {
     let reader = plugin_paths::adapter(name, false)?;
     let chat = plugin_paths::adapter(name, true)?;
@@ -377,9 +431,8 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
                 if !local {
                     return Err("ACP requires a local session. Remove --socket.".into());
                 }
-                extra.push(serde_json::to_value(acp_program(name)?)?);
-                if name == "opencode" {
-                    extra.push(json!("acp"));
+                for arg in acp_arguments(name)? {
+                    extra.push(serde_json::to_value(arg)?);
                 }
                 ("acp", format!("acp:{name}"))
             } else if action != "run"
@@ -488,6 +541,11 @@ fn run(args: &[String]) -> Result<()> {
     let bin = executable.parent().unwrap();
     if args == ["--internal-shell"] {
         return interactive_shell(&executable, bin);
+    }
+    if let [action, rest @ ..] = args
+        && action == "inline"
+    {
+        return inline(bin, rest);
     }
     let runtime = gladterm_control::runtime_dir()?;
     let default = runtime.join("control");

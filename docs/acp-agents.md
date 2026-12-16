@@ -1,5 +1,7 @@
 # Launching other ACP agents
 
+For the [current terminal pane](agents.md#bash-and-zsh-shortcuts), use `gladterm inline` in place of `gladterm run` in these examples. The bare command shortcuts are listed in that guide.
+
 First install and sign in to a trusted agent using its own instructions. In a project directory, start a new conversation with the installed executable. Put its ACP arguments after the second `--` separator.
 
 ```sh

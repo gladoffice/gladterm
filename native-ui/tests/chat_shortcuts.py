@@ -1,4 +1,4 @@
-"""Use a Bash alias in the default shell to open a managed Chat tab."""
+"""Use a Bash alias in the default shell to open Chat in place."""
 
 import os
 import shutil
@@ -26,16 +26,14 @@ def exercise(api, wid, project):
     wait("interactive Bash", lambda: "bracketed" in frame(1)["modes"])
     shell(f"n=14; cd '{project.name}' && cat marker", "selected project")
     send("cc")
-    title(wid, "Session 2")
     wait(
         "managed Claude in project",
-        lambda: "Managed: selected project" in visible(frame(2)),
+        lambda: "Managed: selected project" in visible(frame(1)),
     )
     assert [(p["session"], p["tab"], p["active"]) for p in panes(pid)] == [
-        (1, 1, False),
-        (2, 2, True),
+        (1, 1, True),
     ]
-    agent = next(s for s in api.call("overview")["sessions"] if s["id"] == 2)
+    (agent,) = api.call("overview")["sessions"]
     assert agent["agent"] == "claude" and agent["directory"] == str(project)
 
     # The fixture has no Claude prompt. Open Chat by hand and return to its PTY.
@@ -45,16 +43,19 @@ def exercise(api, wid, project):
     x("key", "F6")
     wait("original Claude terminal", terminal_active)
     x("type", "agent-only")
-    wait("Claude receives input", lambda: "agent-only" in visible(frame(2)))
+    wait("Claude receives input", lambda: "agent-only" in visible(frame(1)))
 
-    x("key", "ctrl+alt+1")
-    title(wid, "Session 1")
+    x("key", "Return")
+    wait(
+        "Bash resumed",
+        lambda: "inline" not in frame(1) and "bracketed" in frame(1)["modes"],
+    )
     shell("echo $((n*3))", "42")
-    assert "agent-only" not in visible(frame(1))
+    (shell_row,) = api.call("overview")["sessions"]
+    assert shell_row["directory"] == str(HOME)
     shell("command claude", "Direct: 0")
     shell("claude --model 'two words'", "Direct: 2 <--model> <two words>")
-    assert len(api.call("list")["sessions"]) == 2
-    assert "Direct:" not in visible(frame(2))
+    assert len(api.call("list")["sessions"]) == 1
 
     # A custom executable and flags bypass the shortcut. Reader can offer
     # a new Chat without replacing the foreground program in the shell.
@@ -65,8 +66,8 @@ def exercise(api, wid, project):
     x("key", "F6")
     wait("new Chat offer", lambda: count((56, 189, 248), (700, 55, 922, 140)) > 1300)
     click(808, 78)
-    title(wid, "Session 3")
-    wait("fresh managed Chat", lambda: "Managed: launch directory" in visible(frame(3)))
+    title(wid, "Session 2")
+    wait("fresh managed Chat", lambda: "Managed: launch directory" in visible(frame(2)))
     x("key", "ctrl+alt+1")
     title(wid, "Session 1")
     wait("original Reader", reader)

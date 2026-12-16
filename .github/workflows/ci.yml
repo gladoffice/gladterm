@@ -87,3 +87,4 @@ jobs:
           native-ui/tests/run.sh native-ui/tests/flow.py Flow.test_lua_reader_and_local_draft
           native-ui/tests/run.sh native-ui/tests/accessibility.py
           native-ui/tests/run.sh native-ui/tests/chat_shortcuts.py
+          native-ui/tests/run.sh native-ui/tests/acp_shortcuts.py

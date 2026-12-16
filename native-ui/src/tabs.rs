@@ -637,6 +637,34 @@ impl Tabs {
 }
 
 impl Client {
+    pub(super) fn bind_inline(&mut self, inline: &wire::Inline) {
+        use super::feed::Location;
+        let native = Harness::lookup(&inline.reader).is_some();
+        let location = if self.route.host().is_some() {
+            if !native {
+                return;
+            }
+            Location::Remote {
+                socket: self.route.path().to_owned(),
+                instance: self.view.instance.clone(),
+                id: self.view.id,
+            }
+        } else {
+            if !native && crate::worker::profile::acp_name(&inline.reader).is_none() {
+                return;
+            }
+            let Some(path) = inline.local_path(self.route.path()) else {
+                return;
+            };
+            Location::Local(path)
+        };
+        self.bind_events(
+            location,
+            inline.reader.clone(),
+            Some(inline.directory.clone()),
+        );
+    }
+
     fn bind_events(
         &mut self,
         location: super::feed::Location,
@@ -720,7 +748,9 @@ impl Client {
             grid: Grid::new(settings.metrics),
             reader: Reader::new(cx),
         };
-        if let Some((location, plugin)) = binding {
+        if let Some(inline) = client.frame.clone().inline.as_deref() {
+            client.bind_inline(inline);
+        } else if let Some((location, plugin)) = binding {
             client.bind_events(location, plugin, directory);
         }
         client.notice = client.terminal_help().into();

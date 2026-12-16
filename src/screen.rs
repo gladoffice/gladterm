@@ -448,6 +448,13 @@ pub struct Frame {
     pub exit: Option<String>,
 }
 
+#[derive(Serialize)]
+pub struct Inline<'a> {
+    pub events: &'a str,
+    pub reader: &'a str,
+    pub directory: &'a str,
+}
+
 impl Frame {
     // Limit what one slow subscriber can retain. Larger views still work:
     // they receive a complete refresh on the next change.
@@ -463,7 +470,12 @@ impl Frame {
     }
 
     // All metadata is absolute. null means reuse the previous row, [] means erase it.
-    pub fn encode(&self, base: Option<&Self>, palette: bool) -> serde_json::Result<Vec<u8>> {
+    pub fn encode(
+        &self,
+        base: Option<&Self>,
+        palette: bool,
+        inline: Option<Inline<'_>>,
+    ) -> serde_json::Result<Vec<u8>> {
         struct WireRow<'a>(&'a [Run], bool);
         impl Serialize for WireRow<'_> {
             fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
@@ -480,6 +492,8 @@ impl Frame {
         struct Snapshot<'a> {
             #[serde(flatten)]
             frame: &'a Frame,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            inline: Option<Inline<'a>>,
             lines: Vec<Option<WireRow<'a>>>,
         }
         let base = base.filter(|f| f.cols == self.cols && f.rows == self.rows);
@@ -495,7 +509,11 @@ impl Frame {
                 }
             })
             .collect();
-        serde_json::to_vec(&Snapshot { frame: self, lines })
+        serde_json::to_vec(&Snapshot {
+            frame: self,
+            lines,
+            inline,
+        })
     }
 }
 
@@ -654,7 +672,8 @@ mod tests {
         screen.advance(b"X\x1b[31mA\x1b[38;2;247;125;135mB\x1b[0;7mC\x1b[0;48;2;16;21;30m  ");
         let f = screen.frame(1, None).unwrap();
         let encode = |palette| {
-            serde_json::from_slice::<serde_json::Value>(&f.encode(None, palette).unwrap()).unwrap()
+            serde_json::from_slice::<serde_json::Value>(&f.encode(None, palette, None).unwrap())
+                .unwrap()
         };
         let plain = encode(false);
         assert_eq!(plain["lines"][0][0].as_array().unwrap().len(), 6);

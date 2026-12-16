@@ -488,6 +488,7 @@ mod tests {
             program: "bash".into(),
         };
         let mut frame = Frame {
+            inline: None,
             seq: 1,
             cols: 20,
             rows: 2,

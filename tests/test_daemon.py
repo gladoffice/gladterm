@@ -83,6 +83,44 @@ class DaemonTests(unittest.TestCase):
     def type_bytes(self, data, **fields):
         return self.rpc("input", id=self.sid, data=list(data), **fields)
 
+    def test_inline_chat_follows_exec_then_returns_to_same_shell(self):
+        agent = """
+import json, os, socket
+with socket.socket(socket.AF_UNIX) as sock:
+    sock.connect(os.environ["GLADTERM_SOCKET"])
+    req = dict(op="inline", token=os.environ["GLADTERM_SESSION"],
+               reader="acp:sample", cwd=os.getcwd())
+    for field in ("dir", "error"):
+        sock.sendall(json.dumps(req).encode() + b"\\n")
+        assert field in json.loads(sock.makefile("rb").readline())
+os.execl("/bin/sh", "sh", "-c", "echo connected; read line")
+"""
+        self.spawn(
+            f"import subprocess; subprocess.run(['/usr/bin/python3', '-c', {agent!r}], check=True); "
+            "print('resumed'); input()"
+        )
+        self.wait_for("connected")
+        api = Connection(self.path)
+        self.addCleanup(api.close)
+        frame = api.call("poll", id=self.sid, after=0, wait=0, delta=True)
+        binding = frame["inline"]
+        self.assertEqual(binding["reader"], "acp:sample")
+        folder = Path(self.path).parent / binding["events"]
+        self.assertTrue((folder / "events.jsonl").is_file())
+        self.assertNotIn("events", api.call("claim", id=self.sid))
+        api.call("input", id=self.sid, data=[13])
+        for _ in range(10):
+            update = api.call(
+                "poll", id=self.sid, after=frame["seq"], wait=200, delta=True
+            )
+            if "lines" in update:
+                frame = update
+                if "inline" not in frame and "resumed" in visible(frame):
+                    break
+        self.assertNotIn("inline", frame)
+        self.assertIn("resumed", visible(frame))
+        self.assertFalse(folder.exists())
+
     def test_chat_needs_control_and_current_events_even_without_a_redraw(self):
         # A tiny interactive program with the same foreground executable name.
         app = Path(self.path).parent / "codex"

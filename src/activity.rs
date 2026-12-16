@@ -189,8 +189,8 @@ pub fn summary(id: u64, session: &Session) -> Report {
     } else {
         session.foreground().map(|f| f.program)
     };
-    let reader = session
-        .events
+    let events = session.events.borrow();
+    let reader = events
         .as_ref()
         .map(|e| e.reader.as_str())
         .unwrap_or_default();
@@ -206,8 +206,7 @@ pub fn summary(id: u64, session: &Session) -> Report {
                 .filter(|name| matches!(*name, "claude" | "codex" | "opencode"))
         })
         .map(str::to_owned);
-    let tracker = session
-        .events
+    let tracker = events
         .as_ref()
         .filter(|_| managed.is_some() && !exited)
         .map(|e| e.activity.clone());
@@ -223,10 +222,15 @@ pub fn summary(id: u64, session: &Session) -> Report {
             id,
             pid: session.pid,
             controlled: session.controlled(),
-            directory: session
-                .cwd
+            directory: events
                 .as_ref()
-                .map(|p| p.to_string_lossy().into_owned()),
+                .and_then(|e| e.inline_cwd.clone())
+                .or_else(|| {
+                    session
+                        .cwd
+                        .as_ref()
+                        .map(|p| p.to_string_lossy().into_owned())
+                }),
             workspace: session.workspace.clone(),
             program,
             agent,

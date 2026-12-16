@@ -100,7 +100,7 @@ Run `command codex` in a shell to bypass the Chat shortcut and wait for the orig
 
 ## Chat and agent tools
 
-Install and sign in to the original CLI first. In a new default local Bash or Zsh tab, type `claude` or `codex` to open a managed Chat tab in the current directory. Simple aliases such as `alias cc=claude` work. **F6** switches between Chat and the original program. See [shell shortcuts](docs/agents.md#bash-and-zsh-shortcuts) for exceptions and opt-out.
+Install and sign in to the original CLI first. In a new default Linux Bash or Zsh pane, type `claude`, `codex` or `opencode` to use Chat in the same terminal. **F6** shows the original Claude Code or Codex TUI, or ACP diagnostics for OpenCode. Exit the program to return to your shell. See [shell shortcuts](docs/agents.md#bash-and-zsh-shortcuts) for aliases, other ACP servers and opt-out.
 
 In a local tab, hover over **+** or use a shortcut to open Chat in the current tab's launch directory. Your existing program and draft stay in their pane.
 

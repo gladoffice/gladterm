@@ -532,9 +532,12 @@ impl Client {
     }
 
     pub(super) fn accepts_input(&self) -> bool {
+        self.can_type() && !self.chat.as_ref().is_some_and(|c| c.harness.is_acp())
+    }
+
+    fn can_type(&self) -> bool {
         self.active
             && self.menu.is_none()
-            && !self.chat.as_ref().is_some_and(|c| c.harness.is_acp())
             && !self.view.watching()
             && matches!(self.mode, Mode::Terminal)
             && self.handoff.is_none()
@@ -542,7 +545,8 @@ impl Client {
 
     pub(super) fn raw(&mut self, data: Vec<u8>, window: &mut Window, cx: &mut Context<Self>) {
         if !data.is_empty()
-            && self.accepts_input()
+            && (self.accepts_input()
+                || (self.frame.inline.is_some() && data == [3] && self.can_type()))
             && self.frame.exit.is_none()
             && let Err(e) = self.view.input(data)
         {
@@ -959,6 +963,7 @@ mod tests {
         let run =
             |col, text: &str, width| Run(col, text.into(), 0xffffff, 0x10151e, 0, width, [None; 2]);
         Frame {
+            inline: None,
             seq: 1,
             cols: 6,
             rows: 3,

@@ -25,6 +25,8 @@ fn accent_on_dark(accent: Color) -> u32 {
 pub(super) fn action(label: &'static str) -> gpui::Stateful<Div> {
     div()
         .id(label)
+        .role(gpui::Role::Button)
+        .aria_label(tr(label))
         .px_2()
         .h(px(27.))
         .flex()
@@ -513,6 +515,28 @@ impl Client {
                         })),
                 )
             })
+            .when(
+                self.frame.inline.is_some() && h.is_acp() && !watching && s.idle && !chat.sending,
+                |row| {
+                    row.child(
+                        action("Exit ACP")
+                            .text_color(rgb(theme.chat.ink(0xb6c9df)))
+                            .on_click(cx.listener(move |client, _, w, cx| {
+                                if client.reader.has_draft(cx) || client.composing(cx) {
+                                    return client.status(
+                                        "Save or clear your draft before leaving Chat.",
+                                        cx,
+                                    );
+                                }
+                                client.acp_command(
+                                    crate::worker::acp::Command::Exit { turn },
+                                    w,
+                                    cx,
+                                );
+                            })),
+                    )
+                },
+            )
             .when(pane.w >= 590., |row| {
                 row.child(
                     action("Find replies")

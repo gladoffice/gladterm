@@ -2,9 +2,11 @@
 
 import json
 import os
+import select
 import socket
 import subprocess as sp
 import tempfile
+import termios
 import time
 import unittest
 from pathlib import Path
@@ -246,6 +248,40 @@ class AgentSession(unittest.TestCase):
 class AcpTests(AgentSession):
     def start_agent(self, script):
         return self.launch("python3", "--acp", "--detach", "--", "-c", script)
+
+    def test_inline_exit_restores_terminal_and_discards_diagnostic_input(self):
+        self.directory = self.home
+        self.log = self.home / "events.jsonl"
+        self.log.touch(mode=0o600)
+        master, slave = os.openpty()
+        self.addCleanup(os.close, master)
+        self.addCleanup(os.close, slave)
+        settings = termios.tcgetattr(slave)
+        helper = sp.Popen(
+            [
+                ROOT / "target/release/gladterm-acp",
+                self.home,
+                "python3",
+                "-c",
+                AGENT,
+            ],
+            env=dict(self.env, GLADTERM_INLINE="1", GLADTERM_EVENT_DIR=self.home),
+            stdin=slave,
+            stdout=slave,
+        )
+        try:
+            self.wait("ready")
+            os.write(master, b"diagnostic keystrokes\n")
+            self.assertIn("Rejected", self.command("exit", turn=1))
+            self.assertEqual(self.command("exit", turn=0), "Accepted")
+            self.assertEqual(helper.wait(timeout=4), 0)
+            self.assertEqual(termios.tcgetattr(slave), settings)
+            os.write(master, b"shell input\n")
+            self.assertTrue(select.select([slave], [], [], 1)[0])
+            self.assertEqual(os.read(slave, 256), b"shell input\n")
+        finally:
+            helper.kill()
+            helper.wait()
 
     def test_only_current_request_can_be_approved_and_stop_releases_the_next_turn(self):
         sid = self.start_agent(AGENT)

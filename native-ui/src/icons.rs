@@ -39,8 +39,78 @@ pub fn agent_mark(name: &str, size: f32) -> Option<Div> {
                         .size_full(),
                 ),
         ),
-        _ => Harness::lookup(name).map(|h| h.mark(size)),
+        "claude-agent-acp" => Some(Harness::Claude.mark(size)),
+        "codex-acp" => Some(Harness::Codex.mark(size)),
+        _ => Harness::lookup(name).map(|h| h.mark(size)).or_else(|| {
+            let icon = acp_icon(name)?;
+            Some(
+                div()
+                    .flex_none()
+                    .size(px(size))
+                    .rounded(px(3.))
+                    .bg(rgb(0xf5f7fa))
+                    .p(px(1.))
+                    .child(img(icon).object_fit(gpui::ObjectFit::Contain).size_full()),
+            )
+        }),
     }
+}
+
+// Executable names can differ from the registry IDs used for the SVG files.
+fn acp_icon(program: &str) -> Option<Arc<Image>> {
+    macro_rules! icon {
+        ($id:literal) => {{
+            static ICON: LazyLock<Arc<Image>> = LazyLock::new(|| {
+                let bytes = include_bytes!(concat!("../../assets/harness/acp/", $id, ".svg"));
+                Arc::new(Image::from_bytes(ImageFormat::Svg, bytes.to_vec()))
+            });
+            ICON.clone()
+        }};
+    }
+    Some(match program {
+        "amp-acp" => icon!("amp-acp"),
+        "antigravity" => icon!("antigravity-acp"),
+        "auggie" => icon!("auggie"),
+        "autohand" => icon!("autohand"),
+        "bob" => icon!("bob"),
+        "cline" => icon!("cline"),
+        "codebuddy" => icon!("codebuddy-code"),
+        "cortex" => icon!("cortex-code"),
+        "corust-agent-acp" => icon!("corust-agent"),
+        "crow-cli" => icon!("crow-cli"),
+        "cursor-agent" => icon!("cursor"),
+        "deepagents-acp" => icon!("deepagents"),
+        "devin" => icon!("devin"),
+        "dimcode" => icon!("dimcode"),
+        "dirac" => icon!("dirac"),
+        "droid" => icon!("factory-droid"),
+        "fast-agent-acp" => icon!("fast-agent"),
+        "gemini" => icon!("gemini"),
+        "copilot" => icon!("github-copilot-cli"),
+        "duo-linux-x64" => icon!("gitlab-duo"),
+        "glm-acp-agent" => icon!("glm-acp-agent"),
+        "goose" => icon!("goose"),
+        "grok" => icon!("grok-build"),
+        "harn" => icon!("harn"),
+        "junie" => icon!("junie"),
+        "kilo" => icon!("kilo"),
+        "kimchi" => icon!("kimchi"),
+        "kimi" => icon!("kimi-code"),
+        "kiro-cli" => icon!("kiro"),
+        "code-acp" => icon!("minimax-code"),
+        "minion-code" => icon!("minion-code"),
+        "vibe-acp" => icon!("mistral-vibe"),
+        "muse" => icon!("muse-code"),
+        "nova" => icon!("nova"),
+        "pi-acp" => icon!("pi-acp"),
+        "pool-linux-amd64" => icon!("poolside"),
+        "qodercli" => icon!("qoder"),
+        "qwen" => icon!("qwen-code"),
+        "sigit-linux-amd64" => icon!("sigit"),
+        "stakpak" => icon!("stakpak"),
+        "vtcode" => icon!("vtcode"),
+        _ => return None,
+    })
 }
 
 pub fn action_mark(action: Action, size: f32) -> Option<Div> {

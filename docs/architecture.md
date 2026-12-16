@@ -103,6 +103,14 @@ Codex app-server completed a local handshake and `thread/list` with an empty `HO
 
 The generic layer can support local editing, selecting text to quote, searching local draft history, templates and transformations. Application history recall, image attachments, model selection, slash commands, expanding tool details and exact synchronization with the original input field depend on the specific application. Terminal output can imitate any visible prompt, so it cannot establish identity or authorization. Users run the CLI themselves. Distribution plans that involve bundling, hosting or subscriptions require a separate check of the [official terms](https://code.claude.com/docs/en/legal-and-compliance). The prototype neither extracted authentication material nor impersonated another client.
 
+### Chat inside an existing Linux shell
+
+[Inline launch](agents.md#bash-and-zsh-shortcuts) leaves the shell as the session leader. A foreground launcher registers a temporary event source on the shell's daemon socket. The daemon checks the session instance, the peer's session ID and its foreground process group. Only one event source can belong to a terminal at a time. No agent process, event directory or polling task is created for an unused shortcut.
+
+The daemon watches a Linux process descriptor across `exec`. For Claude Code it follows the original process. For Codex and ACP it follows the supervising helper. A full or delta frame describes the active event source so a window can reattach in the middle of a conversation. Each launch has its own private event directory. On exit, the daemon removes it and wakes observers. The terminal and scrollback survive. A suspended job still owns its event source until it exits. Resume it with `fg` before starting another managed agent in that pane.
+
+The desktop drops the old event subscription and pending actions when the source changes. Native sends still require the expected foreground target, screen and journal revision. ACP sends use the helper's private connection, with diagnostics on the shell PTY. Exiting that helper restores the terminal input settings. Losing the connection during submission never triggers an automatic resend.
+
 ## 4. A minimal extension interface
 
 **Implemented.** The [Worker interface](worker.md) has two events. One returns a complete, disposable description of the display. The other performs a draft transformation on explicit request. For display updates, the client keeps at most one request in flight and the latest pending screen. The resulting view can briefly lag behind. Copy acts on the text the user sees. Actions involving the PTY require a check against the current screen. Closing the worker destroys the instance and its event sources.

@@ -31,7 +31,7 @@ fn open(
     argv: &[String],
     cwd: Option<&Path>,
     events: Option<&Events>,
-    token: &str,
+    launch: (&Path, &str),
 ) -> io::Result<(AsyncFd<File>, Child)> {
     let mut cmd = crate::startup::command(argv)?;
     if let Some(dir) = cwd {
@@ -50,7 +50,8 @@ fn open(
     cmd.kill_on_drop(true)
         .env("TERM", "xterm-256color")
         .env("COLORTERM", "truecolor")
-        .env("GLADTERM_SESSION", token)
+        .env("GLADTERM_SOCKET", launch.0)
+        .env("GLADTERM_SESSION", launch.1)
         .env("GLADTERM_PROFILE", gladterm_control::app_id()?)
         .env_remove("GLADTERM_WINDOW")
         .env_remove("LINES")
@@ -92,9 +93,32 @@ pub struct Foreground {
 }
 
 pub struct Events {
+    pub inline_cwd: Option<String>,
     pub dir: tempfile::TempDir,
     pub reader: String,
     pub activity: std::sync::Arc<crate::activity::Activity>,
+}
+
+impl Events {
+    fn new(directory: &Path, reader: String, inline_cwd: Option<String>) -> io::Result<Self> {
+        let dir = tempfile::Builder::new()
+            .prefix("events-")
+            .rand_bytes(16)
+            .permissions(std::fs::Permissions::from_mode(0o700))
+            .tempdir_in(directory)?;
+        let file = File::options()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(dir.path().join("events.jsonl"))?;
+        Ok(Self {
+            dir,
+            reader,
+            inline_cwd,
+            activity: std::sync::Arc::new(crate::activity::Activity::new(file)),
+        })
+    }
 }
 
 pub struct Session {
@@ -102,7 +126,7 @@ pub struct Session {
     pub cwd: Option<PathBuf>,
     pub workspace: Option<String>,
     pub name: RefCell<Option<String>>,
-    pub events: Option<Events>,
+    pub events: RefCell<Option<Events>>,
     controller: RefCell<Weak<()>>,
     master: Weak<AsyncFd<File>>,
     screen: RefCell<Box<dyn Screen>>,
@@ -125,39 +149,22 @@ impl Session {
         workspace: Option<String>,
         engine: Engine,
         feed: Option<(&Path, String)>,
-        token: &str,
+        launch: (&Path, &str),
     ) -> io::Result<Rc<Self>> {
         let (screen, replies) = engine.open(size.check()?)?;
         // The log belongs to this PTY, including while detached. Only the
         // producer knows the adapter protocol. Ordinary shells create no files.
-        let events = if let Some((directory, reader)) = feed {
-            let dir = tempfile::Builder::new()
-                .prefix("events-")
-                .rand_bytes(16)
-                .permissions(std::fs::Permissions::from_mode(0o700))
-                .tempdir_in(directory)?;
-            let file = File::options()
-                .read(true)
-                .write(true)
-                .create_new(true)
-                .mode(0o600)
-                .open(dir.path().join("events.jsonl"))?;
-            Some(Events {
-                dir,
-                reader,
-                activity: std::sync::Arc::new(crate::activity::Activity::new(file)),
-            })
-        } else {
-            None
-        };
-        let (pty, mut child) = open(size, &argv, cwd.as_deref(), events.as_ref(), token)?;
+        let events = feed
+            .map(|(directory, reader)| Events::new(directory, reader, None))
+            .transpose()?;
+        let (pty, mut child) = open(size, &argv, cwd.as_deref(), events.as_ref(), launch)?;
         let pty = Rc::new(pty);
         let s = Rc::new(Self {
             pid: child.id().unwrap(),
             cwd,
             workspace,
             name: RefCell::default(),
-            events,
+            events: RefCell::new(events),
             controller: RefCell::default(),
             master: Rc::downgrade(&pty),
             screen: RefCell::new(screen),
@@ -217,10 +224,57 @@ impl Session {
         self.changed.notify_waiters();
     }
 
-    pub fn chat_events(&self) -> Option<&Events> {
-        self.events
-            .as_ref()
-            .filter(|events| matches!(events.reader.as_str(), "claude" | "codex"))
+    pub fn chat_events(&self) -> Option<std::cell::Ref<'_, Events>> {
+        std::cell::Ref::filter_map(self.events.borrow(), |e| {
+            e.as_ref()
+                .filter(|events| matches!(events.reader.as_str(), "claude" | "codex"))
+        })
+        .ok()
+    }
+
+    // The launcher execs the harness. A pidfd follows it across exec without
+    // giving the harness a socket or relying on a cooperative exit hook.
+    #[cfg(target_os = "linux")]
+    pub fn inline(
+        self: &Rc<Self>,
+        peer: &tokio::net::UnixStream,
+        directory: &Path,
+        reader: String,
+        cwd: String,
+    ) -> io::Result<PathBuf> {
+        if self.events.borrow().is_some() {
+            return Err(io::Error::other(
+                "Exit the active Chat before starting another.",
+            ));
+        }
+        let pid = peer
+            .peer_cred()?
+            .pid()
+            .and_then(process::Pid::from_raw)
+            .ok_or_else(|| io::Error::other("Cannot identify the Chat launcher."))?;
+        let fd = process::pidfd_open(pid, process::PidfdFlags::empty())?;
+        // SAFETY: AsyncFd exclusively owns the pidfd until the watcher ends.
+        let fd = unsafe { AsyncFd::register_with_interest(fd, Interest::READABLE)? };
+        if process::getsid(Some(pid))?.as_raw_nonzero().get() as u32 != self.pid
+            || termios::tcgetpgrp(self.master()?.get_ref())? != process::getpgid(Some(pid))?
+        {
+            return Err(io::Error::other(
+                "Launch Chat from the foreground GladTerm shell.",
+            ));
+        }
+        let events = Events::new(directory, reader, Some(cwd))?;
+        let path = events.dir.path().to_owned();
+        self.events.replace(Some(events));
+        // Let the first PTY update publish the binding after the launcher execs.
+        let session = Rc::downgrade(self);
+        task::spawn_local(async move {
+            let _ = fd.readable().await;
+            if let Some(s) = session.upgrade() {
+                s.events.take();
+                s.bump();
+            }
+        });
+        Ok(path)
     }
 
     pub fn compact_if_idle(&self) -> bool {

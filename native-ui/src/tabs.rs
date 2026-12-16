@@ -551,9 +551,25 @@ impl Client {
         cx: &mut Context<Self>,
     ) -> Self {
         let mut chat = None;
-        if route.host().is_none()
-            && settings.plugins.plugin == "auto"
-            && let Some((path, plugin)) = session.events.take()
+        let binding = if route.host().is_some() {
+            session.remote_chat.map(|h| {
+                (
+                    super::feed::Location::Remote {
+                        socket: route.path().to_owned(),
+                        instance: session.instance.clone(),
+                        id: session.id,
+                    },
+                    h.program().to_owned(),
+                )
+            })
+        } else {
+            session
+                .events
+                .take()
+                .map(|(path, plugin)| (super::feed::Location::Local(path), plugin))
+        };
+        if settings.plugins.plugin == "auto"
+            && let Some((location, plugin)) = binding
         {
             settings.plugins.plugin = "events".into();
             chat = crate::chat::Chat::new(&plugin).map(Box::new);
@@ -561,7 +577,7 @@ impl Client {
                 settings.rich = true;
             }
             settings.feed = Some(super::feed::Source {
-                path,
+                location,
                 installed_adapter: plugin.ends_with(".adapter.lua"),
                 draft: chat.is_some(),
                 plugin,

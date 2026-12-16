@@ -87,7 +87,7 @@ Press F6 to check the original input box. Handle any drafts or approvals there f
 
 **Limits**
 
-GladTerm automatically attaches the event file only for new local sessions launched this way. A regular `./gladterm open -- codex` starts without an observer, and you cannot add live events to it later. Read-only `--watch` sessions skip automatic attachment. An SSH controller cannot read files directly from the server. Each session follows one main conversation and may miss updates emitted before subscription.
+The desktop can open events for managed sessions locally or through the [SSH host picker](remote.md#pick-up-a-running-claude-code-or-codex-session). A regular `./gladterm open -- codex` starts without an observer, and you cannot add live events to it later. Read-only sessions skip automatic Chat. In a managed SSH tab, use F6 to read the conversation. Each session follows one main conversation and may miss updates emitted before subscription.
 
 The [window test](../native-ui/tests/codex_chat.py) uses a temporary HOME and fixed local responses to check one-step launch, consecutive multiline submissions, Lua interception and reload, protection of drafts on the original screen, and switching back to the shell. The first message occasionally failed to send because the welcome animation kept changing the screen version after the input box appeared. On first connection, GladTerm now waits for the screen version to stay stable for at least 180 ms before enabling Send. The daemon still refuses to write if the screen redraws just as you submit. Check the draft and the original screen before sending again. The client never retries automatically.
 
@@ -124,7 +124,7 @@ The [Rust launcher](../src/bin/gladterm-claude.rs) uses [`--settings`](https://c
 
 **What gets saved**
 
-A private directory (0700) next to the control socket holds `settings.json` and a plaintext `events.jsonl` (0600). The upstream hooks keep running when you close the window or reading view, or disable plugins. Each session's log has a 1 MiB limit. GladTerm stops following events if the log exceeds the limit or a record fails to parse. The original screen stays usable. Shutting down the daemon normally also removes these files. Killing the daemon may leave files behind. SSH does not transfer event files automatically. If the session ID changes in the same window, Reader refuses to mix records. Start another `./gladterm claude` session.
+A private directory (0700) next to the control socket holds `settings.json` and a plaintext `events.jsonl` (0600). The upstream hooks keep running when you close the window or reading view, or disable plugins. Each session's log has a 1 MiB limit. GladTerm stops following events if the log exceeds the limit or a record fails to parse. The original screen stays usable. Shutting down the daemon normally also removes these files. Killing the daemon may leave files behind. A managed SSH tab reads complete records through the host daemon. If the session ID changes in the same window, Reader refuses to mix records. Start another `./gladterm claude` session.
 
 **Test coverage**
 

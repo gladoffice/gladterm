@@ -170,6 +170,8 @@ Run `./gladterm` for the picker. Choosing **New shell** creates a session. Selec
 
 Run `./gladterm attach 1 --watch` in another terminal for a read-only view. In the original window, press **Ctrl+Shift+O** and choose **Release**. In the watcher, choose **Take control**. Only one connection can type, resize or scroll. Closing the controlling window releases control. The list shows `controlled` or `detached`. [Local and SSH handoff](docs/remote.md#hand-off-control-between-machines) use the same service. See also [mobile access](mobile/README.md).
 
+For [Chat over SSH](docs/remote.md#pick-up-a-running-claude-code-or-codex-session), start `gladterm claude --detach` or `gladterm codex --detach` on the host. On the desktop, press **Ctrl+Shift+H**, connect to that host and select the session. Use **F6** to switch between Chat and the original program.
+
 To [end a session](docs/guide/workspace.md#end-a-session), open **Sessions** and choose **End** for a running program or **Remove** for a finished one. **Both delete terminal history for everyone.** Press **Y** to confirm or **Esc** to cancel.
 
 If the service is busy, detach an unused pane with **Ctrl+Shift+W** and retry. If `open` lost its reply, check `gladterm list` before launching again. Keep the same `--socket` option for that check. An explicit socket requires the selected service or tunnel. It disables local auto-start and fallback. The `attach`, `list`, `close` and plugin commands also leave a stopped service alone.

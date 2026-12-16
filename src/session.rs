@@ -216,6 +216,12 @@ impl Session {
         self.changed.notify_waiters();
     }
 
+    pub fn chat_events(&self) -> Option<&Events> {
+        self.events
+            .as_ref()
+            .filter(|events| matches!(events.reader.as_str(), "claude" | "codex"))
+    }
+
     pub fn compact_if_idle(&self) -> bool {
         self.screen.borrow_mut().compact_if_idle(self.seq.get())
     }

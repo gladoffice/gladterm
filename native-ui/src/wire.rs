@@ -142,6 +142,57 @@ async fn timed<T>(operation: impl Future<Output = io::Result<T>>) -> io::Result<
     future::or(timeout, operation).await
 }
 
+fn decode_reply<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> io::Result<T> {
+    serde_json::from_slice(bytes).map_err(|e| {
+        serde_json::from_slice::<Value>(bytes)
+            .ok()
+            .and_then(|v| v["error"].as_str().map(io::Error::other))
+            .unwrap_or_else(|| io::Error::other(e))
+    })
+}
+
+// A separate connection keeps event reads off the keyboard and frame paths.
+pub struct RemoteLog<'a> {
+    connection: Connection,
+    instance: &'a str,
+    id: u64,
+    after: u64,
+}
+
+impl<'a> RemoteLog<'a> {
+    pub async fn open(socket: &str, instance: &'a str, id: u64) -> io::Result<Self> {
+        Ok(Self {
+            connection: Connection::open(socket).await?,
+            instance,
+            id,
+            after: 0,
+        })
+    }
+
+    pub async fn read(&mut self) -> io::Result<(String, Option<crate::event_log::Revision>)> {
+        let bytes = self
+            .connection
+            .call(&json!({
+                "op":"chat_events", "instance":self.instance, "id":self.id, "after":self.after
+            }))
+            .await?;
+        let batch: crate::event_log::Batch = decode_reply(&bytes)?;
+        self.after += batch.text.len() as u64;
+        if batch.revision.bytes > crate::event_log::LIMIT
+            || self.after > batch.revision.bytes
+            || (!batch.text.is_empty() && !batch.text.ends_with('\n'))
+        {
+            return Err(io::Error::other(
+                "Invalid host event stream. Use F6 for Terminal.",
+            ));
+        }
+        Ok((
+            batch.text,
+            (self.after == batch.revision.bytes).then_some(batch.revision),
+        ))
+    }
+}
+
 impl Connection {
     async fn open(path: &str) -> io::Result<Self> {
         let socket = timed(local::connect(path)).await?;
@@ -210,7 +261,7 @@ pub enum Access {
 impl Access {
     fn command(self, id: u64, instance: Option<&str>) -> Command {
         match self {
-            Self::Watch => Command::Watch,
+            Self::Watch => Command::Watch { id },
             Self::Control => Command::Claim {
                 id,
                 instance: instance.map(str::to_owned),
@@ -222,6 +273,7 @@ impl Access {
 pub struct Session {
     pub id: u64,
     pub instance: String,
+    pub remote_chat: Option<crate::chat::Harness>,
     pub events: Option<(PathBuf, String)>,
     access: Access,
     frame: Frame,
@@ -396,7 +448,17 @@ impl Foreground {
 enum Command {
     #[serde(skip)]
     End,
-    Watch,
+    Watch {
+        id: u64,
+    },
+    ChatInput {
+        instance: String,
+        id: u64,
+        expected: u64,
+        target: Foreground,
+        revision: crate::event_log::Revision,
+        data: Vec<u8>,
+    },
     Focus {
         id: u64,
         active: bool,
@@ -510,15 +572,13 @@ impl Session {
         let bytes = frames
             .call(&json!({"op":"poll","instance":instance,"id":id,"after":0,"delta":true,"palette":true,"wait":0}))
             .await?;
-        let frame = serde_json::from_slice::<WireFrame>(&bytes).map_err(|e| {
-            serde_json::from_slice::<Value>(&bytes)
-                .ok()
-                .and_then(|v| v["error"].as_str().map(io::Error::other))
-                .unwrap_or_else(|| io::Error::other(e))
-        })?;
+        let frame: WireFrame = decode_reply(&bytes)?;
         Ok(Self {
             id,
             access,
+            remote_chat: response["chat"]
+                .as_str()
+                .and_then(crate::chat::Harness::lookup),
             events: response["events"].as_str().and_then(|name| {
                 let file = local_events(path, name)?;
                 Some((file, local_reader(response["reader"].as_str()?)?))
@@ -534,6 +594,7 @@ impl Session {
         let Self {
             id,
             instance,
+            remote_chat: _,
             events: _,
             access,
             frame,
@@ -653,6 +714,23 @@ impl View {
             target,
         })
     }
+    pub fn chat_input(
+        &self,
+        data: Vec<u8>,
+        expected: u64,
+        target: Foreground,
+        revision: crate::event_log::Revision,
+    ) -> Result<Receiver<Response>, String> {
+        self.request(Command::ChatInput {
+            instance: self.instance.clone(),
+            id: self.id,
+            data,
+            expected,
+            target,
+            revision,
+        })
+    }
+
     pub fn scroll(&self, delta: i32) -> Accepted {
         self.send(
             Command::Scroll {
@@ -848,7 +926,7 @@ mod tests {
         async_io::block_on(async {
             let (client, mut peer) = local::Stream::pair().unwrap();
             let mut connection = Connection(BufReader::new(client));
-            let mut reply = std::pin::pin!(connection.call(&Command::Watch));
+            let mut reply = std::pin::pin!(connection.call(&Command::Watch { id: 1 }));
             assert!(future::poll_once(reply.as_mut()).await.is_none());
             // Leave the client unscheduled until the deadline and reply are both ready.
             Timer::after(Duration::from_secs(4)).await;

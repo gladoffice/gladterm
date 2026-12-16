@@ -170,6 +170,8 @@ print("Starting " .. argv[1])
 
 **交接控制权**　在另一个终端运行`./gladterm attach 1 --watch`只读观察。原窗口按**Ctrl+Shift+O**，点**Release**，再到观察窗口点**Take control**。只有一条连接可以输入、调整尺寸或滚动。关闭控制窗口会释放控制权，列表显示`controlled`或`detached`。[本地和SSH交接](docs/remote.md#hand-off-control-between-machines)使用同一个后台。另见[手机管理已有终端](mobile/README.md)。
 
+要使用[SSH远程Chat](docs/remote.md#pick-up-a-running-claude-code-or-codex-session)，在主机上运行`gladterm claude --detach`或`gladterm codex --detach`。在桌面按**Ctrl+Shift+H**，连接主机并选择会话。按**F6**可在Chat与原版程序之间切换。
+
 要[结束会话](docs/guide/workspace.md#end-a-session)，打开会话列表，点**结束**停止正在运行的程序，或点**移除**删除已结束的会话。**两种操作都会删除该会话的终端历史记录，所有人都将无法查看**。按**Y**确认或按**Esc**取消。
 
 **连接出错时**　若服务忙，先用**Ctrl+Shift+W**分离暂时不用的窗格再试。若`open`已发出请求却没收到回复，先用`gladterm list`查看会话是否已创建，避免重复执行。查询时带上同样的`--socket`参数。指定套接字时必须使用对应的服务或隧道，不会自动启动或改用本机后台。`attach`、`list`、`close`和插件管理命令也不会启动服务。

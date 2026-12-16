@@ -5,7 +5,7 @@ use async_io::Async;
 use futures_lite::io::AsyncReadExt;
 use inotify::{Inotify, WatchMask};
 use std::{
-    fs::{File, Metadata},
+    fs::File,
     io::Read,
     os::{
         fd::{AsRawFd, OwnedFd},
@@ -14,31 +14,7 @@ use std::{
     path::Path,
 };
 
-// Review closes the event watcher. An approval can reach the local log
-// before the PTY redraws, so confirmation also checks the reviewed file.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Revision {
-    device: u64,
-    inode: u64,
-    bytes: u64,
-    changed: (i64, i64),
-}
-
-impl Revision {
-    fn new(info: &Metadata) -> Self {
-        Self {
-            device: info.dev(),
-            inode: info.ino(),
-            bytes: info.len(),
-            changed: (info.ctime(), info.ctime_nsec()),
-        }
-    }
-
-    pub fn matches(self, path: &Path) -> bool {
-        path.symlink_metadata()
-            .is_ok_and(|info| Self::new(&info) == self)
-    }
-}
+pub use crate::event_log::Revision;
 
 pub struct LogFile<'a> {
     path: &'a Path,
@@ -72,7 +48,7 @@ impl<'a> LogFile<'a> {
     }
 
     pub fn append_to(&mut self, data: &mut Vec<u8>) -> Result<Revision> {
-        const LIMIT: u64 = 1024 * 1024;
+        use crate::event_log::LIMIT;
         let current = self
             .path
             .symlink_metadata()

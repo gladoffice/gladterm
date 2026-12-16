@@ -1,6 +1,9 @@
 //! Project managed logs only when an overview is requested. Read the original
 //! file descriptor off the PTY reactor. A log record can never authorize input.
-use crate::overview::State;
+use crate::{
+    event_log::{Batch, LIMIT, Revision},
+    overview::State,
+};
 use serde_json::Value;
 use std::{collections::HashSet, fs::File, io, os::unix::fs::FileExt};
 
@@ -38,17 +41,27 @@ impl Activity {
         (state, notice)
     }
 
-    fn advance(&mut self) -> io::Result<()> {
-        let size = self.file.metadata()?.len();
-        if size == self.offset {
-            return Ok(());
-        }
-        // All three producers enforce a 1 MiB per-session log.
-        if size < self.offset || size > 1024 * 1024 {
+    // Read only from the file opened at spawn. The client never supplies a path.
+    fn suffix(&self, after: u64) -> io::Result<(Revision, Vec<u8>)> {
+        let revision = Revision::new(&self.file.metadata()?);
+        if revision.bytes < after || revision.bytes > LIMIT {
             return Err(io::Error::other("Event stream replaced or too large"));
         }
-        let mut bytes = vec![0; (size - self.offset) as usize];
-        self.file.read_exact_at(&mut bytes, self.offset)?;
+        let mut bytes = vec![0; (revision.bytes - after) as usize];
+        self.file.read_exact_at(&mut bytes, after)?;
+        Ok((revision, bytes))
+    }
+
+    pub fn chat_events(&self, after: u64) -> io::Result<Batch> {
+        let (revision, mut bytes) = self.suffix(after)?;
+        // A producer can be halfway through a UTF-8 character or record.
+        bytes.truncate(bytes.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1));
+        let text = String::from_utf8(bytes).map_err(io::Error::other)?;
+        Ok(Batch { revision, text })
+    }
+
+    fn advance(&mut self) -> io::Result<()> {
+        let (_, bytes) = self.suffix(self.offset)?;
         for line in bytes.split_inclusive(|b| *b == b'\n') {
             if !line.ends_with(b"\n") {
                 break;

@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import socket
 import subprocess
 import tempfile
@@ -80,6 +81,71 @@ class DaemonTests(unittest.TestCase):
 
     def type_bytes(self, data, **fields):
         return self.rpc("input", id=self.sid, data=list(data), **fields)
+
+    def test_chat_needs_control_and_current_events_even_without_a_redraw(self):
+        # A tiny interactive program with the same foreground executable name.
+        app = Path(self.path).parent / "codex"
+        shutil.copy("/bin/sh", app)
+        self.addCleanup(app.unlink)
+        spawned = self.rpc(
+            "spawn",
+            argv=[str(app), "-c", 'echo ready; read line; echo "got $line"'],
+            events="codex",
+            cols=80,
+            rows=8,
+        )
+        self.sid = spawned["id"]
+        self.addCleanup(self.rpc, "close", id=self.sid)
+        frame = self.wait_for("ready")
+        key = {"id": self.sid, "instance": spawned["instance"]}
+        controller = Connection(self.path)
+        self.addCleanup(controller.close)
+        watch = Connection(self.path)
+        self.addCleanup(watch.close)
+        self.assertEqual(watch.call("watch", id=self.sid)["chat"], "codex")
+        initial = watch.call("chat_events", **key, after=0)
+        send = dict(
+            **key,
+            target=self.rpc("foreground", id=self.sid)["target"],
+            expected=frame["seq"],
+            revision=initial["revision"],
+            data=list(b"old\n"),
+        )
+        with self.assertRaisesRegex(ValueError, "Take control"):
+            controller.call("chat_input", **send)
+        claim = controller.call("claim", **key)
+        self.assertEqual(claim["chat"], "codex")
+        with self.assertRaisesRegex(ValueError, "Read only"):
+            watch.call("chat_input", **send)
+        with self.assertRaises(ValueError):
+            watch.call("chat_events", instance="another", id=self.sid, after=0)
+        log = app.parent / claim["events"] / "events.jsonl"
+        line = '{"text":"你好"}\n'.encode()
+        with log.open("ab", buffering=0) as writer:
+            writer.write(b"{}\n" + line[:10])
+            self.assertEqual(watch.call("chat_events", **key, after=0)["text"], "{}\n")
+            writer.write(line[10:])
+        batch = watch.call("chat_events", **key, after=3)
+        self.assertEqual(batch["text"].encode(), line)
+        with self.assertRaisesRegex(ValueError, "Conversation changed"):
+            controller.call("chat_input", **send)
+        controller.call(
+            "chat_input",
+            **(send | {"revision": batch["revision"], "data": list(b"new\n")}),
+        )
+        result = visible(self.wait_for("got new", exited=True))
+        self.assertNotIn("old", result)
+
+    def test_custom_reader_is_not_a_remote_chat_source(self):
+        session = self.rpc(
+            "spawn", argv=["/bin/cat"], events="custom.adapter.lua", cols=80, rows=8
+        )
+        self.addCleanup(self.rpc, "close", id=session["id"])
+        self.assertNotIn("chat", self.rpc("watch", id=session["id"]))
+        response = self.rpc(
+            "chat_events", id=session["id"], instance=session["instance"], after=0
+        )
+        self.assertIn("No managed Chat", response["error"])
 
     def test_detached_program_can_query_cursor_and_terminal_size(self):
         self.spawn(r"""

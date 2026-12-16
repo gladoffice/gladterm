@@ -1,4 +1,4 @@
-//! Only a tab with an explicit local binding can open a feed. The reader task
+//! A feed is bound to a local file or a managed host session. The reader task
 //! owns the watcher and the worker. Neither depends on PTY repaint cadence.
 use crate::{
     Client, Foreground, Frame, Mode, Projection, Worker,
@@ -9,8 +9,18 @@ use gpui::{AppContext, Context, Window};
 use std::path::{Path, PathBuf};
 
 #[derive(Clone)]
+pub enum Location {
+    Local(PathBuf),
+    Remote {
+        socket: String,
+        instance: String,
+        id: u64,
+    },
+}
+
+#[derive(Clone)]
 pub struct Source {
-    pub path: PathBuf,
+    pub location: Location,
     pub plugin: String,
     pub installed_adapter: bool,
     pub draft: bool,
@@ -233,23 +243,55 @@ impl Client {
         if self.event_draft() == Some(true) {
             self.configure_draft(true, window, cx);
         }
-        self.status("Opening local event log…", cx);
+        self.status(
+            if self.route.host().is_some() {
+                "SSH · Chat"
+            } else {
+                "Opening local event log…"
+            },
+            cx,
+        );
     }
 }
 
 impl Source {
+    pub fn local_path(&self) -> Option<&Path> {
+        match &self.location {
+            Location::Local(path) => Some(path),
+            Location::Remote { .. } => None,
+        }
+    }
+
     async fn follow(
         self,
         rules: Vec<String>,
         helper: Option<u32>,
         sender: &async_channel::Sender<Result<Document, String>>,
     ) -> Result<()> {
-        let mut tail = log::Tail::open(&self.path)?;
+        enum Stream<'a> {
+            Local(log::Tail<'a>),
+            Remote(crate::wire::RemoteLog<'a>),
+        }
+        let mut stream = match &self.location {
+            Location::Local(path) => Stream::Local(log::Tail::open(path)?),
+            Location::Remote {
+                socket,
+                instance,
+                id,
+            } => Stream::Remote(crate::wire::RemoteLog::open(socket, instance, *id).await?),
+        };
+        let mut line = 0;
         let (worker, replies) = Worker::start(&self.plugin, rules)?;
         let mut initial = true;
         let mut approval: Option<acp::Review> = None;
         loop {
-            let (records, revision) = tail.read()?;
+            let (records, revision) = match &mut stream {
+                Stream::Local(tail) => tail.read()?,
+                Stream::Remote(remote) => {
+                    let (text, revision) = remote.read().await?;
+                    (log::decode(text.as_bytes(), &mut line)?, revision)
+                }
+            };
             if initial || !records.is_empty() {
                 worker
                     .enqueue(Request::Events { initial, records })
@@ -262,8 +304,12 @@ impl Source {
                     if let (Some(key), Some(pid)) = (live.review, helper) {
                         // Only the active helper can supply a review. Replaying a
                         // transcript must never recreate a past approval action.
-                        match crate::wire::acp(&self.path, pid, &acp::Command::Inspect { key })
-                            .await
+                        match crate::wire::acp(
+                            self.local_path().context("ACP needs a local session")?,
+                            pid,
+                            &acp::Command::Inspect { key },
+                        )
+                        .await
                         {
                             Ok(acp::Reply::Review(p)) if p.key == key => approval = Some(p),
                             _ => live.issue = Some(
@@ -285,7 +331,12 @@ impl Source {
                 }
                 initial = false;
             }
-            tail.changed().await?;
+            match &mut stream {
+                Stream::Local(tail) => tail.changed().await?,
+                Stream::Remote(_) => {
+                    async_io::Timer::after(std::time::Duration::from_millis(350)).await;
+                }
+            }
         }
     }
 }
@@ -294,6 +345,22 @@ mod log {
     use super::*;
     use crate::platform::log::LogFile;
     use anyhow::ensure;
+
+    pub(super) fn decode(bytes: &[u8], line: &mut usize) -> Result<Vec<serde_json::Value>> {
+        bytes
+            .split_inclusive(|b| *b == b'\n')
+            .map(|record| {
+                *line += 1;
+                let row: serde_json::Value = serde_json::from_slice(record)
+                    .with_context(|| format!("Check event log line {line}"))?;
+                ensure!(
+                    row.is_object(),
+                    "Use a JSON object at event log line {line}."
+                );
+                Ok(row)
+            })
+            .collect()
+    }
 
     pub struct Tail<'a> {
         file: LogFile<'a>,
@@ -316,17 +383,7 @@ mod log {
             let mut rows = Vec::new();
             if let Some(last) = self.partial[start..].iter().rposition(|b| *b == b'\n') {
                 let end = start + last;
-                for line in self.partial[..end].split(|b| *b == b'\n') {
-                    self.line += 1;
-                    let row: serde_json::Value = serde_json::from_slice(line)
-                        .with_context(|| format!("Check event log line {}", self.line))?;
-                    ensure!(
-                        row.is_object(),
-                        "Use a JSON object at event log line {}.",
-                        self.line
-                    );
-                    rows.push(row);
-                }
+                rows = decode(&self.partial[..=end], &mut self.line)?;
                 self.partial.drain(..=end);
             }
             Ok((rows, self.partial.is_empty().then_some(revision)))

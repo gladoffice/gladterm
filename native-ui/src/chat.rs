@@ -638,7 +638,10 @@ impl Client {
             return;
         }
         let pid = target.group;
-        let path = self.feed.as_ref().unwrap().path.clone();
+        let Some(path) = self.feed.as_ref().and_then(crate::feed::Source::local_path) else {
+            return;
+        };
+        let path = path.to_owned();
         let sending = matches!(cmd, acp::Command::Prompt { .. });
         if let acp::Command::Prompt { after, text } = &cmd {
             chat.sending = true;
@@ -676,14 +679,15 @@ impl Client {
 
     fn write_message(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
         let Mode::Reader(Projection::Events {
-            target,
+            target: Some(target),
             review: Some(revision),
             ..
         }) = &self.mode
         else {
             return;
         };
-        if !revision.matches(&self.feed.as_ref().unwrap().path) {
+        let local = self.feed.as_ref().unwrap().local_path();
+        if local.is_some_and(|path| !revision.matches(path)) {
             return self.status(
                 "Conversation changed. Check the latest message before sending.",
                 cx,
@@ -703,7 +707,14 @@ impl Client {
         // One guarded write. Never enqueue a delayed Return which could land
         // in a later dialog, and never retry on a lost acknowledgement.
         let data = format!("\x1b[200~{text}\x1b[201~\r").into_bytes();
-        let rx = match self.view.guarded(data, self.frame.seq, target.clone()) {
+        let request = if local.is_some() {
+            self.view
+                .guarded(data, self.frame.seq, Some(target.clone()))
+        } else {
+            self.view
+                .chat_input(data, self.frame.seq, target.clone(), *revision)
+        };
+        let rx = match request {
             Ok(rx) => rx,
             Err(e) => return self.status(e, cx),
         };

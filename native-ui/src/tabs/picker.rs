@@ -306,7 +306,12 @@ impl Tabs {
                 "Local events. Use F6 for terminal input and permissions."
             };
             (
-                format!("{}  ·  {}", feed.plugin, feed.path.display()),
+                format!(
+                    "{}  ·  {}",
+                    feed.plugin,
+                    feed.local_path()
+                        .map_or_else(|| "SSH".to_owned(), |path| path.display().to_string())
+                ),
                 tr(note),
             )
         });

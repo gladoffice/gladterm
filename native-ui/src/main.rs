@@ -8,6 +8,8 @@ mod grid;
 mod i18n;
 mod icons;
 use i18n::{msg, tr};
+#[path = "../../shared/event_log.rs"]
+mod event_log;
 #[path = "../../shared/overview.rs"]
 mod overview;
 #[cfg(target_os = "linux")]
@@ -754,7 +756,8 @@ impl Client {
             && self
                 .feed
                 .as_ref()
-                .is_none_or(|feed| !revision.matches(&feed.path))
+                .and_then(feed::Source::local_path)
+                .is_none_or(|path| !revision.matches(path))
         {
             return self.pause(
                 "Events changed. Press F6 to review your draft again.",
@@ -1137,7 +1140,7 @@ fn main() -> Result<()> {
         (
             "events".into(),
             Some(feed::Source {
-                path,
+                location: feed::Location::Local(path),
                 plugin: plugin.unwrap_or_else(|| "builtin".into()),
                 installed_adapter: false,
                 draft: false,

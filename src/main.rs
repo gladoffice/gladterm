@@ -2,6 +2,8 @@ mod activity;
 #[cfg(all(test, feature = "ghostty"))]
 #[path = "../research/replay/chunks.rs"]
 mod chunks;
+#[path = "../shared/event_log.rs"]
+mod event_log;
 #[cfg(feature = "ghostty")]
 mod ghostty;
 #[path = "../shared/overview.rs"]
@@ -46,7 +48,22 @@ enum Request {
     List,
     Overview,
     StopIdle,
-    Watch,
+    Watch {
+        id: Option<u64>,
+    },
+    ChatEvents {
+        instance: String,
+        id: u64,
+        after: u64,
+    },
+    ChatInput {
+        instance: String,
+        id: u64,
+        expected: u64,
+        target: session::Foreground,
+        revision: event_log::Revision,
+        data: Vec<u8>,
+    },
     Claim {
         instance: Option<String>,
         id: u64,
@@ -173,11 +190,15 @@ impl Server {
                 // admission before yielding to send the shutdown reply.
                 self.stopping.set(true);
             }
-            Request::Watch => {
+            Request::Watch { id } => {
                 *client = None;
-                return Ok(serde_json::to_vec(
-                    &json!({"ok":true,"instance":self.instance}),
-                )?);
+                let mut reply = json!({"ok":true,"instance":self.instance});
+                if let Some(id) = id
+                    && let Some(chat) = self.session(id)?.chat_events()
+                {
+                    reply["chat"] = json!(chat.reader);
+                }
+                return Ok(serde_json::to_vec(&reply)?);
             }
             Request::Claim { id, instance } => {
                 self.check_instance(instance)?;
@@ -186,6 +207,9 @@ impl Server {
                 session.control(&owner, |_| Ok(()))?;
                 *client = Some(owner);
                 let mut reply = json!({"ok":true,"instance":self.instance});
+                if let Some(chat) = session.chat_events() {
+                    reply["chat"] = json!(chat.reader);
+                }
                 if let Some(events) = &session.events {
                     reply["events"] =
                         json!(events.dir.path().file_name().unwrap().to_str().unwrap());
@@ -303,6 +327,51 @@ impl Server {
                 let bytes = frame.encode(base.as_ref().map(|(_, _, f)| f.as_ref()), palette)?;
                 *base = (delta && frame.cacheable()).then_some((id, palette, frame));
                 return Ok(bytes);
+            }
+            Request::ChatEvents {
+                instance,
+                id,
+                after,
+            } => {
+                self.check_instance(Some(instance))?;
+                let session = self.session(id)?;
+                let events = session
+                    .chat_events()
+                    .ok_or_else(|| io::Error::other("No managed Chat events. Use Terminal."))?;
+                let activity = events.activity.clone();
+                return tokio::task::spawn_blocking(move || {
+                    let batch = activity.lock().unwrap().chat_events(after)?;
+                    Ok(serde_json::to_vec(&batch)?)
+                })
+                .await?;
+            }
+            Request::ChatInput {
+                instance,
+                id,
+                expected,
+                target,
+                revision,
+                data,
+            } => {
+                self.check_instance(Some(instance))?;
+                let client = writer()?;
+                let session = self.session(id)?;
+                if !session.controlled() {
+                    return Err(io::Error::other(
+                        "Take control before sending a Chat message.",
+                    ));
+                }
+                session.control(client, |s| {
+                    if !s.chat_events().is_some_and(|events| {
+                        events.reader == target.program
+                            && revision.matches(&events.dir.path().join("events.jsonl"))
+                    }) {
+                        return Err(io::Error::other(
+                            "Conversation changed. Check the latest message before sending.",
+                        ));
+                    }
+                    s.input(data, Some(expected), Some(target))
+                })?;
             }
             Request::Foreground { id } => {
                 let target = self.session(id)?.foreground();

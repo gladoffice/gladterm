@@ -221,12 +221,15 @@ native-ui/tests/run.sh native-ui/tests/sessions.py
 native-ui/tests/run.sh native-ui/tests/session_end.py
 native-ui/tests/run.sh native-ui/tests/launcher.py
 native-ui/tests/run.sh native-ui/tests/install.py
+native-ui/tests/run.sh native-ui/tests/daily_install.py
 native-ui/tests/run.sh native-ui/tests/preferences.py
 native-ui/tests/run.sh native-ui/tests/tab_titles.py
 native-ui/tests/run.sh native-ui/tests/workspace.py --failures
 native-ui/tests/run.sh native-ui/tests/workspace.py --handoff
 # Prepare the isolated OpenSSH fixture described in docs/remote.md for the next tests.
 native-ui/tests/run.sh native-ui/tests/remote.py
+native-ui/tests/run.sh native-ui/tests/remote_chat.py codex "$(readlink -f "$(command -v codex)")"
+native-ui/tests/run.sh native-ui/tests/remote_chat.py claude "$(command -v claude)"
 native-ui/tests/run.sh native-ui/tests/hosts.py
 native-ui/tests/run.sh native-ui/tests/sharing.py
 native-ui/tests/run.sh native-ui/tests/workspace.py

@@ -62,16 +62,16 @@ private struct Home: View {
                         Text(verbatim: "GladTerm").font(.title.bold())
                         Spacer()
                         Button { pairing = true } label: {
-                            Label("key.short", systemImage: "key").font(.subheadline)
+                            Label("key.short", image: "key").font(.subheadline)
                         }.accessibilityLabel("key.title").accessibilityIdentifier("deviceKey")
                     }
                     Button { joining = true } label: {
-                        Label("pair.title", systemImage: "qrcode.viewfinder")
+                        Label("pair.title", image: "scan-qr-code")
                     }.buttonStyle(PrimaryAction()).accessibilityIdentifier("joinShare")
                     Text("hosts.title").font(.headline)
                     if hosts.isEmpty {
                         VStack(spacing: 16) {
-                            Image(systemName: "desktopcomputer").font(.system(size: 42)).foregroundColor(.sky)
+                            Image("monitor").resizable().frame(width: 42, height: 42).foregroundColor(.sky)
                             Text("hosts.empty.title").font(.title3.bold())
                             Text("hosts.empty.instructions")
                                 .font(.subheadline).foregroundColor(.secondary)
@@ -90,12 +90,12 @@ private struct Home: View {
                                 }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                             }
                             Button { removing = host } label: {
-                                Image(systemName: "trash").frame(width: 44, height: 44)
+                                Image("trash").frame(width: 44, height: 44)
                             }.accessibilityLabel("host.remove")
                         }.padding().background(Color.panel, in: RoundedRectangle(cornerRadius: 16))
                     }
                     Button { adding = true } label: {
-                        Label("host.add", systemImage: "plus")
+                        Label("host.add", image: "plus")
                     }.buttonStyle(.bordered)
                     if let error { Text(error).foregroundColor(.orange) }
                 }.padding(20)

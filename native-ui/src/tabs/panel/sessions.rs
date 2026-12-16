@@ -255,18 +255,19 @@ impl Picker {
 
     pub(super) fn controls(&self, list: &wire::SessionList, cx: &Context<Tabs>) -> Div {
         let ui = Theme::get(cx).ui();
-        let chip = |name: &'static str, active: bool| {
+        let chip = |id: &'static str, active: bool| {
             div()
-                .id(name)
+                .id(id)
                 .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(px(26.))
                 .cursor_pointer()
                 .rounded_md()
-                .px_2()
-                .py_1()
                 .bg(rgb(if active { ui.selected } else { ui.control }))
                 .text_color(rgb(if active { ui.link } else { ui.text }))
                 .hover(|s| s.bg(rgb(ui.hover)))
-                .child(name)
         };
         div()
             .flex()
@@ -280,13 +281,12 @@ impl Picker {
                     .items_center()
                     .gap_1()
                     .child(
-                        chip(
-                            if self.all_checked() { "☑" } else { "☐" },
-                            self.marked.is_some(),
-                        )
-                        .text_size(px(17.))
-                        .tooltip(tip(tr("Select visible sessions    Ctrl+A")))
-                        .on_click(cx.listener(|tabs, _, w, cx| tabs.toggle_sessions(None, w, cx))),
+                        chip("select-visible", self.marked.is_some())
+                            .child(crate::icons::checkbox(self.all_checked(), ui))
+                            .tooltip(tip(tr("Select visible sessions    Ctrl+A")))
+                            .on_click(
+                                cx.listener(|tabs, _, w, cx| tabs.toggle_sessions(None, w, cx)),
+                            ),
                     )
                     .child(
                         div()
@@ -298,7 +298,8 @@ impl Picker {
                     )
                     .when(!self.search.read(cx).text().is_empty(), |row| {
                         row.child(
-                            chip("×", false)
+                            chip("clear-session-search", false)
+                                .child(crate::icon!("x", 15.))
                                 .tooltip(tip(tr("Clear")))
                                 .on_click(cx.listener(|tabs, _, w, cx| {
                                     if let Some(Sessions { picker, .. }) = &tabs.sessions
@@ -320,8 +321,8 @@ impl Picker {
                     if field == Field::Sort {
                         label = msg("Sort by {}", &[&label]);
                     }
-                    let active = self.filters.active(field)
-                        || self.menu.as_ref().is_some_and(|m| m.field == field);
+                    let expanded = self.menu.as_ref().is_some_and(|m| m.field == field);
+                    let active = self.filters.active(field) || expanded;
                     bar = bar.child(
                         div()
                             .id(("session-chip", field as usize))
@@ -338,23 +339,27 @@ impl Picker {
                             .hover(|s| s.bg(rgb(ui.hover)))
                             .tooltip(tip(format!("{label}    {key}")))
                             .child(div().min_w_0().truncate().child(label))
-                            .child("▾")
+                            .child(if expanded {
+                                crate::icon!("chevron-up", 13.)
+                            } else {
+                                crate::icon!("chevron-down", 13.)
+                            })
                             .on_click(
                                 cx.listener(move |tabs, _, w, cx| tabs.toggle_menu(field, w, cx)),
                             ),
                     );
                     if field == Field::Sort {
                         bar = bar.child(
-                            chip(
-                                if self.filters.reversed() {
-                                    "↓"
+                            chip("reverse-order", false)
+                                .child(if self.filters.reversed() {
+                                    crate::icon!("arrow-down", 15.)
                                 } else {
-                                    "↑"
-                                },
-                                false,
-                            )
-                            .tooltip(tip(tr("Reverse sort order    I")))
-                            .on_click(cx.listener(|tabs, _, w, cx| tabs.reverse_sessions(w, cx))),
+                                    crate::icon!("arrow-up", 15.)
+                                })
+                                .tooltip(tip(tr("Reverse sort order    I")))
+                                .on_click(
+                                    cx.listener(|tabs, _, w, cx| tabs.reverse_sessions(w, cx)),
+                                ),
                         );
                     }
                 }
@@ -392,7 +397,9 @@ impl Picker {
                             .when(i == menu.cursor, |d| d.bg(rgb(ui.selected)))
                             .hover(|d| d.bg(rgb(ui.hover)))
                             .tooltip(tip(label.clone()))
-                            .child(if checked { "✓" } else { "　" })
+                            .child(div().size(px(15.)).flex_none().when(checked, |d| {
+                                d.child(crate::icon!("check", 15.).text_color(rgb(ui.link)))
+                            }))
                             .child(div().truncate().child(label))
                             .on_click(cx.listener(move |tabs, _, w, cx| {
                                 tabs.choose_filter(field, i, false, w, cx)
@@ -673,7 +680,11 @@ impl Tabs {
                             .text_size(px(13.))
                             .font_weight(gpui::FontWeight::SEMIBOLD)
                             .tooltip(tip(title.clone()))
-                            .child(if folded { "▸" } else { "▾" })
+                            .child(if folded {
+                                crate::icon!("chevron-right", 14.)
+                            } else {
+                                crate::icon!("chevron-down", 14.)
+                            })
                             .child(div().min_w_0().truncate().child(title.clone()))
                             .child(div().text_color(rgb(ui.muted)).child(count.to_string()))
                             .on_click(cx.listener(move |tabs, _, w, cx| {
@@ -763,10 +774,12 @@ impl Tabs {
                     div()
                         .id(("mark-session", id))
                         .flex_none()
-                        .w(px(17.))
-                        .text_size(px(19.))
-                        .text_color(rgb(if checked { ui.link } else { ui.muted }))
-                        .child(if checked { "☑" } else { "☐" })
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .w(px(18.))
+                        .h_full()
+                        .child(crate::icons::checkbox(checked, ui))
                         .tooltip(tip(tr("Toggle selection    Space")))
                         .on_click(cx.listener(move |tabs, _, w, cx| {
                             cx.stop_propagation();
@@ -829,11 +842,15 @@ impl Tabs {
                         div()
                             .id(("session-rename", id))
                             .rounded_md()
-                            .px_1()
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .size(px(23.))
                             .text_color(rgb(ui.muted))
                             .hover(|s| s.text_color(rgb(ui.link)))
                             .tooltip(tip(tr("Rename session    F2")))
-                            .child("✎")
+                            .child(crate::icon!("pencil", 14.))
                             .on_click(cx.listener(move |tabs, _, w, cx| {
                                 cx.stop_propagation();
                                 if let Some(i) = current(tabs) {

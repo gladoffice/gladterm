@@ -16,7 +16,15 @@ pub struct Emphasis {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Marker {
+    Bullet,
+    Quote,
+    Task(bool),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Ink {
+    Marker(Marker),
     Inline(Emphasis),
     Keyword,
     Function,

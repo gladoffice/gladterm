@@ -39,10 +39,10 @@ fn pretty(s: &str) -> String {
     label.push_str(&match rest {
         "pageup" => tr("PgUp").into(),
         "pagedown" => tr("PgDn").into(),
-        "left" => "←".into(),
-        "right" => "→".into(),
-        "up" => "↑".into(),
-        "down" => "↓".into(),
+        "left" => tr("Left").into(),
+        "right" => tr("Right").into(),
+        "up" => tr("Up").into(),
+        "down" => tr("Down").into(),
         "space" => tr("Space").into(),
         "insert" => "Ins".into(),
         "tab" => "Tab".into(),
@@ -625,7 +625,7 @@ impl Tabs {
             ));
         } else if p.mode == Cmd::Help {
             footer = footer.child(tr(
-                "Ctrl+Tab   Switch section       ↑ ↓   Browse       Esc   Close",
+                "Ctrl+Tab   Switch section       Up/Down   Browse       Esc   Close",
             ));
         } else if let Some(&id) = p.rows.get(p.selected) {
             let s = &Cmd::ALL[id];
@@ -649,7 +649,7 @@ impl Tabs {
                     .child(if p.mode == Cmd::Keys {
                         tr("Enter   Change      Esc   Close")
                     } else {
-                        tr("↑ ↓   Select      Enter   Run      Esc   Close")
+                        tr("Up/Down   Select      Enter   Run      Esc   Close")
                     }),
             );
         } else {

@@ -46,8 +46,9 @@ impl Client {
                 .size(px(23.))
                 .rounded_md()
                 .cursor_pointer()
-                .text_size(px(17.))
-                .tooltip(super::toolbar::tip(crate::i18n::tr("Close pane")))
+                .role(gpui::Role::Button)
+                .aria_label(tr("Close pane"))
+                .tooltip(tip(tr("Close pane")))
                 .hover(|s| s.bg(rgb(ui.hover)).text_color(rgb(ui.text)))
                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                 .on_click(move |_, w, cx| {
@@ -55,7 +56,7 @@ impl Client {
                         tabs.choose_action(Action::Close(Close::Pane(key)), w, cx);
                     });
                 })
-                .child("×"),
+                .child(crate::icon!("x", 15.)),
         )
     }
 

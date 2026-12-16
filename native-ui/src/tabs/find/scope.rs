@@ -188,12 +188,7 @@ impl Find {
                             cx.notify();
                         }
                     }))
-                    .child(
-                        div()
-                            .text_size(px(17.))
-                            .text_color(rgb(if checked { ui.link } else { ui.muted }))
-                            .child(if checked { "☑" } else { "☐" }),
-                    )
+                    .child(crate::icons::checkbox(checked, ui))
                     .child(
                         div()
                             .flex_1()
@@ -253,7 +248,7 @@ impl Find {
                             .min_w_0()
                             .text_color(rgb(if valid { ui.muted } else { ui.warning }))
                             .child(tr(if valid {
-                                "↑ ↓   Move    Space   Select"
+                                "Up/Down   Move    Space   Select"
                             } else {
                                 "Select at least one terminal."
                             })),

@@ -6,7 +6,7 @@ import gi
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
-from gi.repository import Gdk, GLib, Gtk, Pango
+from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango
 
 from .document import Document, logical_lines
 from .grid import Grid
@@ -83,7 +83,13 @@ class Window(Gtk.Window):
         self.review.add(self.cancel)
         self.review.add(self.confirm)
         self.reviewing = None
-        bar.add(Gtk.Label(label="▰  GladTerm", name="brand"))
+        root = Path(__file__).resolve().parents[1]
+        logo = root / "gladterm.svg"
+        if not logo.is_file():
+            logo = root / "assets/gladterm.svg"
+        image = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(logo), 22, 22, True)
+        bar.add(Gtk.Image.new_from_pixbuf(image))
+        bar.add(Gtk.Label(label="GladTerm", name="brand"))
         bar.pack_start(
             Gtk.Label(label=f" /   PTY  {session:02}", name="tag", xalign=0),
             True,
@@ -95,7 +101,7 @@ class Window(Gtk.Window):
         self.raw = button("Terminal", self.disable)
         self.rich = button("Reader", self.enable)
         self.reload = button("Reload", self.enable)
-        self.reload.set_tooltip_text(f"Reload trusted local code • {self.plugin}")
+        self.reload.set_tooltip_text(f"Reload trusted local code · {self.plugin}")
         for obj in self.raw, self.rich, self.reload:
             bar.add(obj)
 
@@ -401,7 +407,7 @@ class Window(Gtk.Window):
         self.recover.set_visible(self.editor.get_buffer().get_char_count() > 0)
         self.stack.set_visible_child_name("grid")
         self.grid.set_sensitive(False)
-        self.preview.set_text("Paste  →   " + draft)
+        self.preview.set_text(draft)
         self.review.show()
         self.cancel.grab_focus()
         self.status(

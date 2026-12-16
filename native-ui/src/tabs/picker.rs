@@ -20,6 +20,10 @@ pub(super) struct Picker {
 }
 
 fn button(ui: crate::theme::UiColors, label: &'static str) -> gpui::Stateful<Div> {
+    control(ui, label).child(tr(label))
+}
+
+fn control(ui: crate::theme::UiColors, label: &'static str) -> gpui::Stateful<Div> {
     div()
         .id(label)
         .px_3()
@@ -28,7 +32,6 @@ fn button(ui: crate::theme::UiColors, label: &'static str) -> gpui::Stateful<Div
         .bg(rgb(ui.control))
         .cursor_pointer()
         .hover(|s| s.bg(rgb(ui.hover)))
-        .child(tr(label))
 }
 
 impl Picker {
@@ -277,7 +280,7 @@ impl Picker {
                         .truncate()
                         .text_size(px(13.))
                         .text_color(rgb(ui.muted))
-                        .child(tr("↑ ↓   Move    Space   Select")),
+                        .child(tr("Up/Down   Move    Space   Select")),
                 )
                 .child(
                     button(ui, "Cancel").on_click(cx.listener(|tabs, _, w, cx| tabs.show(w, cx))),

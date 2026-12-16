@@ -1046,21 +1046,29 @@ impl Render for Client {
         let compact = width < 560.;
         let meter = {
             let f = &self.frame;
-            let state = match &f.exit {
-                Some(status) => status.clone(),
-                None if matches!(self.mode, Mode::Disconnected) => tr("OFFLINE").to_owned(),
-                None if self.view.watching() => tr("WATCHING").to_owned(),
-                None if f.offset > 0 => format!("↑ {} / {}", f.offset, f.history),
-                None if compact => String::new(),
-                None => tr("Live").to_owned(),
+            let (state, scrolling) = match &f.exit {
+                Some(status) => (status.clone(), false),
+                None if matches!(self.mode, Mode::Disconnected) => {
+                    (tr("OFFLINE").to_owned(), false)
+                }
+                None if self.view.watching() => (tr("WATCHING").to_owned(), false),
+                None if f.offset > 0 => (format!("{} / {}", f.offset, f.history), true),
+                None if compact => (String::new(), false),
+                None => (tr("Live").to_owned(), false),
             };
-            if state.is_empty() {
-                format!("{} × {}", f.cols, f.rows)
-            } else if compact {
-                state
-            } else {
-                format!("{} × {}    ·    {}", f.cols, f.rows, state)
-            }
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap_1()
+                .text_size(px(status_size - 1.))
+                .when(!compact || state.is_empty(), |s| {
+                    s.child(div().mr_1().child(format!("{} × {}", f.cols, f.rows)))
+                })
+                .when(scrolling, |s| {
+                    s.child(crate::icon!("arrow-up", status_size))
+                })
+                .child(state)
         };
         let notice = match self.handoff {
             _ if self.ime_check.is_some() => "Checking input method…",
@@ -1129,14 +1137,7 @@ impl Render for Client {
                 )
                 .when(
                     self.handoff.is_none() && width >= 225. * status_size / 13.,
-                    |s| {
-                        s.child(
-                            div()
-                                .flex_none()
-                                .text_size(px(status_size - 1.))
-                                .child(meter),
-                        )
-                    },
+                    |s| s.child(meter),
                 )
                 .when_some(self.pane_close(cx), |s, close| s.child(close)),
         )

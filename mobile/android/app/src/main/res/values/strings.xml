@@ -8,7 +8,7 @@
     <string name="pair_again">Ask for a new code on your computer. Invitations work only once.</string>
     <string name="pair_new">Back to pairing</string>
 
-    <string name="back">‹ Back</string>
+    <string name="back">Back</string>
     <string name="device_key">Device public key</string>
     <string name="add_host">Add host</string>
     <string name="verify_fingerprint">Verify host fingerprint</string>

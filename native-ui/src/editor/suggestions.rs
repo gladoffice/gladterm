@@ -125,7 +125,7 @@ fn preview(text: &str) -> String {
     text.chars()
         .take(120)
         .collect::<String>()
-        .replace('\n', "  ↵  ")
+        .replace('\n', r"\n")
 }
 
 impl Draft {
@@ -260,7 +260,7 @@ impl Draft {
                             .items_center()
                             .gap_1()
                             .px_1()
-                            .child(div().text_size(px(19.)).child("×"))
+                            .child(crate::icon!("x", 15.))
                             .on_click(cx.listener(|this, _, w, cx| {
                                 if this.searching() && !this.composing() {
                                     this.toggle_history(w, cx);
@@ -290,7 +290,7 @@ impl Draft {
             let choice = item.clone();
             let hint = if self.searching() { tr("Enter") } else { "Tab" };
             let hint = if count > 1 {
-                format!("↑ ↓   {} / {count}    {hint}", i + 1)
+                format!("{} / {count}    {hint}", i + 1)
             } else {
                 hint.into()
             };
@@ -314,6 +314,12 @@ impl Draft {
                                 .flex_none()
                                 .text_size(px(12.))
                                 .text_color(rgb(0xb7cfe0))
+                                .when(count > 1, |s| {
+                                    s.flex()
+                                        .items_center()
+                                        .gap_1()
+                                        .child(crate::icon!("arrow-up-down", 14.))
+                                })
                                 .child(hint),
                         )
                     })

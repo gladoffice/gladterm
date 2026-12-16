@@ -4,6 +4,72 @@ use crate::worker::profile::Detector;
 use gladterm_control::Action;
 use gpui::{Div, div, prelude::*, px, rgb};
 
+#[macro_export]
+macro_rules! icon {
+    ("circle-fill", $size:expr) => {
+        $crate::icons::symbol(
+            "circle-fill",
+            include_bytes!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../assets/circle-fill.svg"
+            )),
+            $size,
+        )
+    };
+    ($name:literal, $size:expr) => {
+        $crate::icons::symbol(
+            $name,
+            include_bytes!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../assets/lucide/",
+                $name,
+                ".svg"
+            )),
+            $size,
+        )
+    };
+}
+
+// GPUI's Svg skips painting when its own color is unset. Read the actual
+// foreground at paint time so hover, selection and theme colors propagate.
+pub fn symbol(name: &'static str, data: &'static [u8], size: f32) -> Div {
+    div().size(px(size)).flex_none().child(
+        gpui::canvas(
+            |_, _, _| (),
+            move |bounds, (), window, cx| {
+                if let Err(e) = window.paint_svg(
+                    bounds,
+                    name.into(),
+                    Some(data),
+                    Default::default(),
+                    window.text_style().color,
+                    cx,
+                ) {
+                    eprintln!("Cannot draw icon {name}: {e}");
+                }
+            },
+        )
+        .size_full(),
+    )
+}
+
+pub fn checkbox(checked: bool, ui: crate::theme::UiColors) -> Div {
+    div()
+        .size(px(16.))
+        .flex_none()
+        .rounded(px(3.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .border_1()
+        .border_color(rgb(ui.muted))
+        .when(checked, |d| {
+            d.bg(rgb(ui.accent))
+                .border_color(rgb(ui.accent))
+                .child(crate::icon!("check", 14.).text_color(rgb(ui.on_accent)))
+        })
+}
+
 #[cfg(not(feature = "distribution"))]
 mod brands {
     use super::*;
@@ -18,8 +84,8 @@ mod brands {
     });
     static CODEX: LazyLock<Arc<Image>> = LazyLock::new(|| {
         Arc::new(Image::from_bytes(
-            ImageFormat::Png,
-            include_bytes!("../../assets/harness/codex.png").to_vec(),
+            ImageFormat::Svg,
+            include_bytes!("../../assets/harness/codex.svg").to_vec(),
         ))
     });
 
@@ -137,22 +203,13 @@ pub use brands::agent_mark;
 
 #[cfg(feature = "distribution")]
 pub fn agent_mark(name: &str, size: f32) -> Option<Div> {
-    let label = match name {
-        "claude" | "claude-agent-acp" => "CC",
-        "codex" | "codex-acp" => "CX",
-        "opencode" => "OC",
-        _ => return None,
+    let mark = match name {
+        "claude" | "claude-agent-acp" => crate::icon!("sparkles", size),
+        "codex" | "codex-acp" => crate::icon!("code-xml", size),
+        "opencode" => crate::icon!("terminal", size),
+        _ => crate::icon!("bot", size),
     };
-    Some(
-        div()
-            .flex_none()
-            .size(px(size))
-            .flex()
-            .items_center()
-            .justify_center()
-            .text_size(px(size * 0.6))
-            .child(label),
-    )
+    Some(div().flex_none().size(px(size)).child(mark))
 }
 
 #[cfg(feature = "distribution")]
@@ -203,9 +260,7 @@ impl Profile {
             div()
                 .flex_none()
                 .text_color(rgb(crate::SKY))
-                .text_size(px(size))
-                .line_height(px(size + 4.))
-                .child("◇")
+                .child(crate::icon!("bot", size))
         })
     }
 }

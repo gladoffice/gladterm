@@ -16,7 +16,7 @@ use crate::{
     Client,
     worker::{
         AdapterInput, Block, DraftAction, Template,
-        rich::{Gutter, Line},
+        rich::{Gutter, Ink, Line, Marker},
     },
 };
 pub(crate) use editor::{Draft, TextEdit};
@@ -76,9 +76,20 @@ fn selected_text(text: String, selected: Range<usize>, light: bool) -> StyledTex
         .with_highlights((!selected.is_empty()).then(|| (selected, selection_highlight(light))))
 }
 
+#[derive(Debug, PartialEq)]
+enum Fragment {
+    Text,
+    Link(usize),
+    Marker(Marker),
+}
+
 // Plugin offsets count Unicode scalar values. Convert monotonically, only
 // splitting around visible controls. No per-word or per-character elements.
-fn fragments(block: &Block, interactive: bool) -> Vec<(Range<usize>, Option<usize>)> {
+fn fragments(
+    block: &Block,
+    interactive: bool,
+    marks: &[(Range<usize>, Ink)],
+) -> Vec<(Range<usize>, Fragment)> {
     let mut result = Vec::new();
     let mut chars = block.text.char_indices();
     let mut scalar = 0;
@@ -90,6 +101,15 @@ fn fragments(block: &Block, interactive: bool) -> Vec<(Range<usize>, Option<usiz
         chars.offset()
     };
     let mut end = 0;
+    // Markdown markers precede all prose and links in a paragraph.
+    for (range, ink) in marks {
+        let Ink::Marker(marker) = ink else { break };
+        if end < range.start {
+            result.push((end..range.start, Fragment::Text));
+        }
+        result.push((range.clone(), Fragment::Marker(*marker)));
+        end = range.end;
+    }
     for (i, link) in block.links.iter().enumerate() {
         if !interactive && !link.copies() {
             continue;
@@ -97,13 +117,13 @@ fn fragments(block: &Block, interactive: bool) -> Vec<(Range<usize>, Option<usiz
         let (a, b) = link.bounds();
         let start = at(a);
         if end < start {
-            result.push((end..start, None));
+            result.push((end..start, Fragment::Text));
         }
         end = at(b);
-        result.push((start..end, Some(i)));
+        result.push((start..end, Fragment::Link(i)));
     }
     if end < block.text.len() {
-        result.push((end..block.text.len(), None));
+        result.push((end..block.text.len(), Fragment::Text));
     }
     result
 }
@@ -595,11 +615,30 @@ impl Reader {
         };
         let mut spans = Vec::new();
         let interactive = self.mode == EditorMode::Plugin;
-        for (range, link) in fragments(block, interactive) {
+        for (range, part) in fragments(block, interactive, marks) {
             let selected = self
                 .selection
                 .as_ref()
                 .map_or(0..0, |s| s.within(row, range.clone()));
+            if let Fragment::Marker(marker) = part {
+                let ui = theme.ui();
+                let slot = div()
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .w(px(22.))
+                    .h(px(20.))
+                    .when(!selected.is_empty(), |s| s.bg(rgb(0x346490)));
+                line = line.child(match marker {
+                    Marker::Bullet => {
+                        slot.child(crate::icon!("circle-fill", 5.).text_color(rgb(ui.muted)))
+                    }
+                    Marker::Task(done) => slot.child(crate::icons::checkbox(done, ui)),
+                    Marker::Quote => slot.child(div().w(px(3.)).h_full().bg(rgb(ui.accent))),
+                });
+                continue;
+            }
             let styled = paint::fragment(&block.text, range.clone(), marks, selected, light);
             spans.push((range.start, styled.layout().clone()));
             line = line.child(
@@ -607,13 +646,13 @@ impl Reader {
                     .flex_none()
                     .max_w_full()
                     .whitespace_normal()
-                    .when(link.is_some(), |s| {
+                    .when(matches!(part, Fragment::Link(_)), |s| {
                         s.text_color(rgb(if light { 0x07598c } else { 0x82baff }))
                             .underline()
                     })
                     .child(styled),
             );
-            let Some(i) = link else { continue };
+            let Fragment::Link(i) = part else { continue };
             let button = |name: &'static str| {
                 div()
                     .id((name, i))
@@ -1158,10 +1197,14 @@ mod tests {
                 links: vec![],
             },
         ];
-        let pieces = fragments(&blocks[0], true);
+        let pieces = fragments(&blocks[0], true, &[]);
         assert_eq!(
             pieces,
-            vec![(0..7, None), (7..9, Some(0)), (9..11, Some(1))]
+            vec![
+                (0..7, Fragment::Text),
+                (7..9, Fragment::Link(0)),
+                (9..11, Fragment::Link(1))
+            ]
         );
         let selected = Selection {
             head: (0, 3),

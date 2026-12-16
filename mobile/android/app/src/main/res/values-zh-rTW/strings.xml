@@ -8,7 +8,7 @@
     <string name="pair_again">請在電腦上重新生成二維碼。每個邀請僅能使用一次。</string>
     <string name="pair_new">返回配對</string>
 
-    <string name="back">‹ 返回</string>
+    <string name="back">返回</string>
     <string name="device_key">裝置公鑰</string>
     <string name="add_host">新增主機</string>
     <string name="verify_fingerprint">核對主機指紋</string>

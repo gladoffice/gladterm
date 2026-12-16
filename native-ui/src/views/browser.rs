@@ -188,7 +188,7 @@ impl Views {
                     .when(menu.cursor == Some(i), |r| r.bg(rgb(ui.selected)))
                     .hover(move |r| r.bg(rgb(ui.hover)))
                     .child(div().flex_1().truncate().child(label.clone()))
-                    .when(checked, |r| r.child("✓"))
+                    .when(checked, |r| r.child(crate::icon!("check", 16.)))
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                     .on_click(cx.listener(move |v, _, _, cx| v.apply(i, cx))),
             );
@@ -237,28 +237,21 @@ impl Views {
             )
             .when(self.dirs.len() > 1, |b| {
                 b.child(
-                    div()
-                        .id("collapse-folders")
-                        .size(px(23.))
-                        .flex_none()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded_md()
-                        .text_size(px(17.))
-                        .text_color(rgb(ui.muted))
-                        .cursor_pointer()
-                        .hover(move |s| s.bg(rgb(ui.hover)))
-                        .tooltip(tip(tr("Collapse all folders")))
-                        .child("⊟")
-                        .on_click(cx.listener(|v, _, _, cx| v.collapse_folders(cx))),
+                    tool(
+                        "Collapse all folders",
+                        crate::icon!("chevrons-down-up", 16.),
+                        ui,
+                    )
+                    .on_click(cx.listener(|v, _, _, cx| v.collapse_folders(cx))),
                 )
             })
             .child(
-                button(ui, "Refresh", false).on_click(cx.listener(|v, _, _, cx| {
-                    v.notice = None;
-                    v.refresh(Kind::Files, cx);
-                })),
+                tool("Refresh", crate::icon!("rotate-cw", 16.), ui).on_click(cx.listener(
+                    |v, _, _, cx| {
+                        v.notice = None;
+                        v.refresh(Kind::Files, cx);
+                    },
+                )),
             );
         div()
             .flex_none()
@@ -268,4 +261,22 @@ impl Views {
             .child(self.navigation_bar(ui, cx))
             .when_some(self.menu.as_ref(), |d, m| d.child(self.popup(m, ui, cx)))
     }
+}
+
+fn tool(label: &'static str, icon: gpui::Div, ui: UiColors) -> Stateful<Div> {
+    div()
+        .id(label)
+        .role(gpui::Role::Button)
+        .aria_label(tr(label))
+        .size(px(24.))
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_md()
+        .text_color(rgb(ui.text))
+        .cursor_pointer()
+        .hover(move |s| s.bg(rgb(ui.hover)))
+        .tooltip(tip(tr(label)))
+        .child(icon)
 }

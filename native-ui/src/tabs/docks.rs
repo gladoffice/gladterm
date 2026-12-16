@@ -472,21 +472,22 @@ impl Tabs {
                     })),
             );
         }
-        let button = |icon: &'static str, label: &'static str| {
+        let button = |icon: gpui::Div, label: &'static str| {
             div()
-                .id(icon)
+                .id(label)
+                .role(gpui::Role::Button)
+                .aria_label(tr(label))
                 .flex_none()
                 .size(px(24.))
                 .flex()
                 .items_center()
                 .justify_center()
-                .text_size(px(15.))
                 .cursor_pointer()
                 .rounded_md()
-                .tooltip(tip(label))
+                .tooltip(tip(tr(label)))
                 .child(icon)
                 .hover(move |s| {
-                    if icon == "×" {
+                    if label == "Close view" {
                         s.bg(rgb(0x803945)).text_color(rgb(0xffffff))
                     } else {
                         s.bg(rgb(ui.hover))
@@ -503,20 +504,23 @@ impl Tabs {
             .child(tabs);
         for to in EDGES.into_iter().filter(|&s| s != side) {
             let (icon, label) = match to {
-                Side::Left => ("◧", tr("Move view to left dock")),
-                Side::Right => ("◨", tr("Move view to right dock")),
-                Side::Bottom => ("⬒", tr("Move view to bottom dock")),
+                Side::Left => (crate::icon!("panel-left", 15.), "Move view to left dock"),
+                Side::Right => (crate::icon!("panel-right", 15.), "Move view to right dock"),
+                Side::Bottom => (
+                    crate::icon!("panel-bottom", 15.),
+                    "Move view to bottom dock",
+                ),
             };
             header = header.child(button(icon, label).on_click(
                 cx.listener(move |t, _, w, cx| t.change_dock(Change::Move(side, to), w, cx)),
             ));
         }
         header = header
-            .child(button("−", tr("Hide dock")).on_click(
+            .child(button(crate::icon!("minus", 16.), "Hide dock").on_click(
                 cx.listener(move |t, _, w, cx| t.change_dock(Change::Hide(side), w, cx)),
             ));
         let selected = dock.selected;
-        header = header.child(button("×", tr("Close view")).on_click(
+        header = header.child(button(crate::icon!("x", 16.), "Close view").on_click(
             cx.listener(move |t, _, w, cx| t.change_dock(Change::Close(side, selected), w, cx)),
         ));
         let root = rect

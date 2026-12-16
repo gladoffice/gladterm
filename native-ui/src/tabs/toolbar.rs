@@ -136,13 +136,16 @@ pub(super) fn cursor_marker(accent: Color) -> Div {
 }
 
 fn button(cx: &gpui::App, label: &'static str, width: f32, selected: bool) -> Stateful<Div> {
+    button_frame(cx, label, width, selected).child(tr(label))
+}
+
+fn button_frame(cx: &gpui::App, label: &'static str, width: f32, selected: bool) -> Stateful<Div> {
     let theme = Theme::get(cx);
     let hover = theme.toolbar.mix(theme.accent, 17);
-    let text = tr(label);
     div()
         .id(label)
         .role(Role::Button)
-        .aria_label(text)
+        .aria_label(tr(label))
         .flex()
         .flex_none()
         .items_center()
@@ -157,7 +160,6 @@ fn button(cx: &gpui::App, label: &'static str, width: f32, selected: bool) -> St
         .text_color(rgb(theme.toolbar.ink(0xc5d5e9)))
         .cursor_pointer()
         .on_mouse_down(MouseButton::Left, |_, win, _| win.prevent_default())
-        .child(text)
         .when(selected, |s| {
             let accent = theme.accent;
             s.bg(rgb(accent.0)).text_color(rgb(accent.ink(0xffffff)))
@@ -240,10 +242,12 @@ impl Tabs {
                             .top_0()
                             .right_0()
                             .size(px(12.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
                             .rounded_full()
-                            .border_2()
-                            .border_color(rgb(strip.0))
-                            .bg(rgb(0xffbb65)),
+                            .bg(rgb(strip.0))
+                            .child(crate::icon!("circle-fill", 10.).text_color(rgb(0xffbb65))),
                     )
                 })
         };
@@ -313,7 +317,7 @@ impl Tabs {
             };
             client.update(cx, |page, cx| page.controls(bar, cx))
         };
-        let control = |name: &'static str, glyph: &'static str, cmd: Option<Cmd>| {
+        let control = |name: &'static str, icon: gpui::Div, cmd: Option<Cmd>| {
             let over = if name == "close" {
                 Color(0xc43e52)
             } else {
@@ -335,10 +339,9 @@ impl Tabs {
                 .items_center()
                 .justify_center()
                 .text_color(rgb(strip.ink(0xc9d9ed)))
-                .text_size(px(19.))
                 .hover(|s| s.bg(rgb(over.0)).text_color(rgb(over.ink(0xffffff))))
                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                .child(glyph)
+                .child(icon)
         };
         bar.child(
             div()
@@ -348,24 +351,30 @@ impl Tabs {
                 .h_full()
                 .child(div().w(px(1.)).h(px(20.)).bg(rgb(hover.0)))
                 .child(
-                    control("minimize", "−", Some(Cmd::Minimize))
+                    control("minimize", crate::icon!("minus", 17.), Some(Cmd::Minimize))
                         .on_click(|_, w, _| w.minimize_window()),
                 )
                 .child(
                     control(
                         "maximize",
-                        if window.is_maximized() { "❐" } else { "□" },
+                        if window.is_maximized() {
+                            crate::icon!("copy", 15.)
+                        } else {
+                            crate::icon!("square", 15.)
+                        },
                         Some(Cmd::Maximize),
                     )
                     .aria_toggled(window.is_maximized().into())
                     .on_click(|_, w, _| w.zoom_window()),
                 )
                 .child(
-                    control("close", "×", None).on_click(cx.listener(|this, _, w, cx| {
-                        if this.should_close(w, cx) {
-                            w.remove_window();
-                        }
-                    })),
+                    control("close", crate::icon!("x", 18.), None).on_click(cx.listener(
+                        |this, _, w, cx| {
+                            if this.should_close(w, cx) {
+                                w.remove_window();
+                            }
+                        },
+                    )),
                 ),
         )
         .id("titlebar")
@@ -548,14 +557,13 @@ impl Tabs {
                 .child(div().flex_1().min_w_0().truncate().child(title.clone()))
                 .when(selected || !clipped, |s| {
                     s.child(
-                        button(cx, "×", 22., false)
-                            .aria_label(tr("Close tab"))
+                        button_frame(cx, "Close tab", 22., false)
+                            .child(crate::icon!("x", 14.))
                             .aria_description(title)
                             .map(|s| target_tab(s, Action::Close(Close::Tab(index))))
                             .tooltip(tip(tr("Close tab")))
                             .h(px(22.))
                             .text_color(rgb(surface.ink(0xb4c6de)))
-                            .text_size(px(17.))
                             .on_mouse_down(MouseButton::Left, |_, w, cx| {
                                 w.prevent_default();
                                 cx.stop_propagation();
@@ -640,7 +648,11 @@ impl Client {
                     div()
                         .flex_none()
                         .text_color(rgb(theme.ui().link))
-                        .child(tr("Paste  →")),
+                        .flex()
+                        .items_center()
+                        .gap_1()
+                        .child(tr("Paste"))
+                        .child(crate::icon!("arrow-right", 15.)),
                 )
                 .child(
                     div()

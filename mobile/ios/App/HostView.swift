@@ -13,7 +13,7 @@ struct HostView: View {
                 Button {
                     if session.terminal != nil { session.sessions() } else { close() }
                 } label: {
-                    Image(systemName: "chevron.left").frame(width: 40, height: 44)
+                    Image("chevron-left").frame(width: 40, height: 44)
                 }.accessibilityLabel(session.terminal == nil ? Text("hosts.back") : Text("session.leave"))
                 VStack(alignment: .leading, spacing: 3) {
                     (session.terminal.map { Text(verbatim: "PTY \($0.id)") } ?? Text("sessions.title"))
@@ -29,7 +29,7 @@ struct HostView: View {
                 if session.busy { ProgressView() }
                 else if session.terminal == nil, session.catalog != nil {
                     Button(action: session.sessions) {
-                        Image(systemName: "arrow.clockwise").frame(width: 44, height: 44)
+                        Image("rotate-cw").frame(width: 44, height: 44)
                     }.accessibilityLabel("sessions.refresh")
                 }
             }
@@ -73,7 +73,7 @@ struct HostView: View {
                     Text("sessions.count \(String(catalog.entries.count))")
                     Spacer()
                     Label(LocalizedStringKey(catalog.writable ? "sessions.controlAllowed" : "access.readOnly"),
-                          systemImage: catalog.writable ? "keyboard" : "eye")
+                          image: catalog.writable ? "keyboard" : "eye")
                 }.font(.subheadline).foregroundColor(.sky).padding(.vertical, 8)
                 if catalog.entries.isEmpty {
                     Text("sessions.empty")
@@ -84,7 +84,7 @@ struct HostView: View {
                         : item.controlled ? "session.busy" : "session.idle"
                     Button { session.watch(item.id) } label: {
                         HStack(spacing: 12) {
-                            Image(systemName: "terminal").foregroundColor(.sky)
+                            Image("terminal").foregroundColor(.sky)
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(verbatim: "PTY \(item.id)" + (item.program.map { " · \($0)" } ?? ""))
                                     .font(.headline).foregroundColor(.white).lineLimit(1)
@@ -98,7 +98,7 @@ struct HostView: View {
                             }
                             Spacer()
                             Text(status).font(.caption).foregroundColor(.secondary)
-                            Image(systemName: "chevron.right").font(.caption)
+                            Image("chevron-right").resizable().frame(width: 16, height: 16)
                         }.padding().background(Color.panel, in: RoundedRectangle(cornerRadius: 16))
                     }
                 }
@@ -123,7 +123,7 @@ struct HostView: View {
         VStack(spacing: 10) {
             HStack {
                 Label(LocalizedStringKey(frame.controlled ? "session.inControl" : "access.readOnly"),
-                      systemImage: frame.controlled ? "keyboard" : "eye")
+                      image: frame.controlled ? "keyboard" : "eye")
                     .foregroundColor(.sky)
                 Spacer()
                 if frame.exit != nil { Text("session.ended").foregroundColor(.secondary) }
@@ -171,18 +171,19 @@ struct HostView: View {
                     .disabled(invalid || session.draft.isEmpty)
             }
             HStack {
-                arrow(.left, "arrow.left", "input.left", revision)
-                arrow(.up, "arrow.up", "input.up", revision)
-                arrow(.down, "arrow.down", "input.down", revision)
-                arrow(.right, "arrow.right", "input.right", revision)
+                arrow(.left, "arrow-left", "input.left", revision)
+                arrow(.up, "arrow-up", "input.up", revision)
+                arrow(.down, "arrow-down", "input.down", revision)
+                arrow(.right, "arrow-right", "input.right", revision)
                 Button("input.tab") { session.press(.tab, revision: revision) }
             }.buttonStyle(.bordered)
             HStack {
                 Button("input.escape") { session.press(.escape, revision: revision) }
                 Button("input.interrupt") { session.press(.interrupt, revision: revision) }
                 Spacer()
-                Button("input.enter") { session.press(.enter, revision: revision) }
-                    .disabled(!session.draft.isEmpty)
+                Button { session.press(.enter, revision: revision) } label: {
+                    Label("input.enter", image: "corner-down-left")
+                }.disabled(!session.draft.isEmpty)
             }.buttonStyle(.bordered)
         }
     }
@@ -190,7 +191,7 @@ struct HostView: View {
     private func arrow(_ key: TerminalKey, _ image: String, _ label: LocalizedStringKey,
                        _ revision: UInt64) -> some View {
         Button { session.press(key, revision: revision) } label: {
-            Image(systemName: image).frame(maxWidth: .infinity)
+            Image(image).frame(maxWidth: .infinity)
         }.accessibilityLabel(Text(label))
     }
 }

@@ -62,7 +62,7 @@
 "input.send" = "Envoyer";
 "input.escape" = "Échap";
 "input.interrupt" = "Ctrl+C";
-"input.enter" = "Entrée ↵";
+"input.enter" = "Entrée";
 "agent.approval" = "Approbation requise";
 "agent.working" = "En cours";
 "agent.completed" = "Terminé";

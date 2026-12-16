@@ -74,6 +74,7 @@ private fun Manager(model: Controller) {
                     Spacer(Modifier.width(10.dp))
                 } else {
                     TextButton(onClick = model::back, contentPadding = PaddingValues(end = 14.dp)) {
+                        Icon(painterResource(R.drawable.chevron_left), null, Modifier.size(20.dp))
                         Text(stringResource(R.string.back), fontSize = 16.sp)
                     }
                 }
@@ -199,7 +200,8 @@ private fun Sessions(page: Page.Sessions, model: Controller) {
                         else -> R.string.idle
                     }
                     Chip(state, state == R.string.idle)
-                    Text("›", Modifier.padding(start = 16.dp), fontSize = 24.sp, color = colors.onSurfaceVariant)
+                    Icon(painterResource(R.drawable.chevron_right), null,
+                        Modifier.padding(start = 16.dp).size(20.dp), tint = colors.onSurfaceVariant)
                 }
             }
         }

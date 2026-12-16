@@ -237,7 +237,7 @@ impl Editor {
                                         .child("Aa 0O 1Il"),
                                 )
                                 .when(name == current, |s| {
-                                    s.child(div().text_color(rgb(ui.link)).child("✓"))
+                                    s.child(crate::icon!("check", 16.).text_color(rgb(ui.link)))
                                 })
                                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                                 .on_click(cx.listener(move |tabs, _, w, cx| {
@@ -273,9 +273,9 @@ impl Editor {
             .hover(|s| s.bg(rgb(ui.hover)))
             .child(tr("Installed"))
             .child(if self.picker.menu.is_some() {
-                "▴"
+                crate::icon!("chevron-up", 15.)
             } else {
-                "▾"
+                crate::icon!("chevron-down", 15.)
             })
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             .on_click(cx.listener(|tabs, _, w, cx| {

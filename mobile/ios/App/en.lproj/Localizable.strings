@@ -62,7 +62,7 @@
 "input.send" = "Send";
 "input.escape" = "Esc";
 "input.interrupt" = "Ctrl+C";
-"input.enter" = "Enter ↵";
+"input.enter" = "Enter";
 "agent.approval" = "Needs approval";
 "agent.working" = "Working";
 "agent.completed" = "Completed";

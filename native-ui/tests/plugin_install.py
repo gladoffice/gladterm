@@ -4,7 +4,7 @@ import subprocess as sp
 import unittest
 from pathlib import Path
 
-from flow import ROOT, Desktop, click, count, editable, screen, wait, x
+from flow import ROOT, Desktop, click, count, editable, screen, terminal_active, wait, x
 
 from plugins import choose, copy_draft, title
 
@@ -101,6 +101,7 @@ class LocalPlugin(Desktop):
             self.assertEqual(installed.stat().st_mode & 0o077, 0)
             x("key", "Escape")
             title(win, f"Session {self.sid}")
+            wait("updated Reader paused", terminal_active)
             self.assertFalse(
                 editable(), "closing Plugins must not activate changed code"
             )

@@ -39,6 +39,16 @@ def address(path):
 
 
 class FileBrowser(ProjectDesktop):
+    def test_refresh_reloads_directory_after_external_change(self):
+        with self.project_window():
+            new = Path.cwd() / "extra.rs"
+            new.write_text("fn main() {}")
+            self.assertTrue(text_at((223, 94, 239, 110)), "visible refresh icon")
+            click(231, 103)
+            wait("refreshed root", lambda: file_visible(1) and not file_visible(2))
+            copy_path(1, new)
+            click(370, 340)
+
     def test_keyboard_address_and_failed_navigation_preserve_tree(self):
         with self.project_window():
             keys("ctrl+l", "ctrl+c")

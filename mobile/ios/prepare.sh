@@ -42,4 +42,17 @@ cat > "$mark/Contents.json" <<'EOF'
   "properties":{"preserves-vector-representation":true}
 }
 EOF
+for name in arrow-{left,right,up,down} chevron-{left,right} corner-down-left eye key keyboard \
+            monitor plus rotate-cw scan-qr-code terminal trash; do
+  set_dir="$out/Assets.xcassets/$name.imageset"
+  mkdir -p "$set_dir"
+  sed 's/currentColor/#000000/g' "../../assets/lucide/$name.svg" > "$set_dir/$name.svg"
+  cat > "$set_dir/Contents.json" <<EOF
+{
+  "images":[{"filename":"$name.svg","idiom":"universal"}],
+  "info":{"author":"xcode","version":1},
+  "properties":{"preserves-vector-representation":true,"template-rendering-intent":"template"}
+}
+EOF
+done
 xcodegen generate

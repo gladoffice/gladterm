@@ -271,27 +271,38 @@ impl Views {
     pub(super) fn navigation_bar(&self, ui: UiColors, cx: &Context<Self>) -> Div {
         let history = &self.nav.history;
         let mut row = strip(ui, cx).h(px(50.)).border_b_1();
-        for (key, glyph, hint, enabled) in [
-            ("left", "←", tr("Back"), history.current > 0),
+        for (key, icon, hint, enabled) in [
+            (
+                "left",
+                crate::icon!("arrow-left", 16.),
+                tr("Back"),
+                history.current > 0,
+            ),
             (
                 "right",
-                "→",
+                crate::icon!("arrow-right", 16.),
                 tr("Forward"),
                 history.current + 1 < history.paths.len(),
             ),
-            ("up", "↑", tr("Parent folder"), self.root.parent().is_some()),
+            (
+                "up",
+                crate::icon!("arrow-up", 16.),
+                tr("Parent folder"),
+                self.root.parent().is_some(),
+            ),
         ] {
             row = row.child(
                 div()
                     .id(key)
+                    .role(gpui::Role::Button)
+                    .aria_label(hint)
                     .size(px(24.))
                     .flex_none()
                     .flex()
                     .items_center()
                     .justify_center()
-                    .text_size(px(17.))
                     .rounded_md()
-                    .child(glyph)
+                    .child(icon)
                     .tooltip(tip(hint))
                     .when(!enabled, |s| s.opacity(0.35))
                     .when(enabled, |s| {

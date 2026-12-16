@@ -62,7 +62,7 @@
 "input.send" = "傳送";
 "input.escape" = "Esc";
 "input.interrupt" = "Ctrl+C";
-"input.enter" = "回車 ↵";
+"input.enter" = "回車";
 "agent.approval" = "等待確認";
 "agent.working" = "處理中";
 "agent.completed" = "已完成";

@@ -14,10 +14,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -89,21 +88,20 @@ private fun Controls(page: Page.Terminal, model: Controller) {
             modifier = Modifier.height(52.dp)) { Text(stringResource(R.string.send)) }
     }
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for ((key, glyph, name) in listOf(
-            Triple(TerminalKey.LEFT, "←", R.string.key_left),
-            Triple(TerminalKey.UP, "↑", R.string.key_up),
-            Triple(TerminalKey.DOWN, "↓", R.string.key_down),
-            Triple(TerminalKey.RIGHT, "→", R.string.key_right),
-            Triple(TerminalKey.TAB, "Tab", R.string.key_tab)
+        for ((key, icon, name) in listOf(
+            Triple(TerminalKey.LEFT, R.drawable.arrow_left, R.string.key_left),
+            Triple(TerminalKey.UP, R.drawable.arrow_up, R.string.key_up),
+            Triple(TerminalKey.DOWN, R.drawable.arrow_down, R.string.key_down),
+            Triple(TerminalKey.RIGHT, R.drawable.arrow_right, R.string.key_right),
+            Triple(TerminalKey.TAB, R.drawable.arrow_right_to_line, R.string.key_tab)
         )) {
-            val label = stringResource(name)
             FilledTonalButton(onClick = { model.press(page, key) }, enabled = !model.busy,
-                modifier = Modifier.weight(1f).semantics { contentDescription = label },
+                modifier = Modifier.weight(1f),
                 colors = ButtonDefaults.filledTonalButtonColors(
                     containerColor = MaterialTheme.colorScheme.surfaceVariant,
                     contentColor = MaterialTheme.colorScheme.primary),
                 contentPadding = PaddingValues(2.dp)) {
-                Text(glyph, fontSize = if (key == TerminalKey.TAB) 14.sp else 20.sp)
+                Icon(painterResource(icon), stringResource(name), Modifier.size(20.dp))
             }
         }
     }

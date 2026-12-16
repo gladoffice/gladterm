@@ -320,6 +320,23 @@ fn chat_table_keeps_alignment_and_styles_at_displayed_byte_offsets() {
 }
 
 #[test]
+fn quote_and_list_markers_do_not_replace_literal_symbols() {
+    let source = "> - `☑`";
+    let block = paragraph(source.into(), "markdown");
+    let line = markdown::project(&block).unwrap();
+    assert!(matches!(
+        line.spans.as_slice(),
+        [
+            (_, Ink::Marker(Marker::Quote)),
+            (_, Ink::Marker(Marker::Bullet)),
+            (_, Ink::Inline(Emphasis { code: true, .. }))
+        ]
+    ));
+    assert_eq!(&line.display.unwrap().text[line.spans[2].0.clone()], "☑");
+    assert_eq!(block.text, source);
+}
+
+#[test]
 fn task_markers_display_checked_state_without_changing_copy_source() {
     for (source, visible) in [
         ("- [x] **完成**", "☑  完成"),
@@ -331,7 +348,11 @@ fn task_markers_display_checked_state_without_changing_copy_source() {
         let line = markdown::project(&block).unwrap();
         let text = line.display.unwrap().text;
         assert_eq!(text, visible);
-        assert_eq!(&text[line.spans[0].0.clone()], "完成");
+        assert_eq!(
+            line.spans[0].1,
+            Ink::Marker(Marker::Task(source.contains("[x]")))
+        );
+        assert_eq!(&text[line.spans[1].0.clone()], "完成");
         assert_eq!(block.text, source);
     }
 }

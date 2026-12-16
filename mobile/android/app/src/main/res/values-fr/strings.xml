@@ -8,7 +8,7 @@
     <string name="pair_again">Générez un nouveau code sur l’ordinateur. Les invitations sont à usage unique.</string>
     <string name="pair_new">Revenir au jumelage</string>
 
-    <string name="back">‹ Retour</string>
+    <string name="back">Retour</string>
     <string name="device_key">Clé publique de l’appareil</string>
     <string name="add_host">Ajouter un hôte</string>
     <string name="verify_fingerprint">Vérifier l’empreinte de l’hôte</string>

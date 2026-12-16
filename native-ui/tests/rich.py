@@ -24,11 +24,12 @@ HUNK = """@@ -1,4 +1,4 @@
  }"""
 
 
+def copied(expected):
+    wait(f"copied {expected!r}", lambda: clipboard() == expected)
+
+
 class RichReader(Desktop):
     def test_select_filter_and_quote_git_output_without_changing_shell(self):
-        def copied(expected):
-            wait(f"copied {expected!r}", lambda: clipboard() == expected)
-
         (HOME / "guide.md").write_text(
             "# Retry policy\n"
             "Increase the **retry limit** from `3` to `5` for *slow connections*.\n"
@@ -111,11 +112,14 @@ end
         with self.window(plugin=plugin):
             x("key", "F6")
             head = wait("Lua comparison", headers)[0]
-            self.assertEqual(drag(head + 38, head + 70), source + "\nNotice on main")
+            drag(head + 38, head + 70)
+            copied(source + "\nNotice on main")
             click(800, head)
-            self.assertEqual(drag(head + 38, head + 70), source + "\n" + source)
+            drag(head + 38, head + 70)
+            copied(source + "\n" + source)
             click(800, head)
-            self.assertEqual(drag(head + 38, head + 70), source + "\nNotice on main")
+            drag(head + 38, head + 70)
+            copied(source + "\nNotice on main")
 
     def test_card_source_preview_and_repaint(self):
         self.shell()
@@ -148,14 +152,14 @@ end
             bounds = (120, head + 22, 705, 650)
             self.assertGreater(count((120, 56, 72), bounds), 0)
             self.assertGreater(count((35, 100, 81), bounds), 0)
-            self.assertEqual(
-                drag(head + 38, head + 70), "Review 配置 with read\n  ☑  Retry"
-            )
+            drag(head + 38, head + 70)
+            copied("Review 配置 with read\n  ☑  Retry")
             click(800, head)
-            self.assertEqual(drag(head + 38, head + 70), original)
+            drag(head + 38, head + 70)
+            copied(original)
             self.assertEqual(count((120, 56, 72), bounds), 0)
             click(879, head)
-            self.assertEqual(clipboard(), original + snippet)
+            copied(original + snippet)
             # The replacement opens in Preview. Releasing the old Preview
             # button over the new Source button must not switch it back.
             x("mousemove", 800, head, "mousedown", 1)
@@ -165,12 +169,10 @@ end
             finally:
                 x("mouseup", 1)
 
-            def complete():
-                click(879, head)
-                return clipboard() == original + snippet + "\n**Done**"
-
-            wait("full message including markdown", complete)
-            self.assertEqual(drag(head + 38, head + 38), "Review 配置 with read")
+            click(879, head)
+            copied(original + snippet + "\n**Done**")
+            drag(head + 38, head + 38)
+            copied("Review 配置 with read")
             self.assertEqual(before, self.frame())
 
 

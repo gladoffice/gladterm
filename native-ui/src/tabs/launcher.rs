@@ -97,7 +97,10 @@ impl Tabs {
                     .when(target == split, |s| {
                         s.bg(rgb(ui.selected)).border_1().border_color(rgb(ui.link))
                     })
-                    .child(icons::target(split, ui.text, ui.accent))
+                    .child(icons::target(
+                        split,
+                        if target == split { ui.link } else { ui.text },
+                    ))
                     .when(!enabled, |s| s.opacity(0.35).cursor_default())
                     .when(enabled, |s| {
                         s.on_click(cx.listener(move |tabs, _, _, cx| {

@@ -140,9 +140,9 @@ impl Render for Share {
         };
         let body = div().flex().flex_col().gap_3();
         let permissions = if self.control {
-            "Control allowed • This device can run commands as you."
+            "Control allowed. This device can run commands as you."
         } else {
-            "Read only • This device can see all session screens."
+            "Read only. This device can see all session screens."
         };
         match &self.state {
             State::Setup | State::Ended(_) => {

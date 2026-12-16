@@ -183,7 +183,14 @@ impl Preview {
                             }),
                     )
                     .child(
-                        button(ui, "←")
+                        super::control(ui, "back")
+                            .role(gpui::Role::Button)
+                            .aria_label(tr("Back"))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .h(px(30.))
+                            .child(crate::icon!("arrow-left", 16.))
                             .tooltip(super::super::toolbar::tip(tr("Back")))
                             .on_click(cx.listener(|tabs, _, _, cx| {
                                 if let Some(Panel::Plugins(p)) = &mut tabs.panel {
@@ -311,11 +318,11 @@ impl Tabs {
                         }
                     });
 
-                    // Opening Plugins suspends visible Readers. Never resume
+                    // Visible Readers stay behind the dialog. Never resume
                     // a newly installed script just because the user hit Esc.
                     for (_, page) in &tabs.pages {
                         page.update(cx, |page, cx| {
-                            if matches!(page.mode, Mode::Sleeping)
+                            if matches!(page.mode, Mode::Sleeping | Mode::Reader(_))
                                 && page.plugins.as_ref().is_some_and(|s| {
                                     s.plugin == file
                                         || s.rules.iter().any(|r| r == &file)

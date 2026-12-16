@@ -1,6 +1,10 @@
 //! A name belongs to an entire split tree. A tab search only changes focus
 //! within this window, never attaching or claiming another session.
-use super::{Client, Group, Panel, Tabs, layout::Tile, toolbar::cursor_marker};
+use super::{
+    Client, Group, Panel, Tabs,
+    layout::{Axis, Tile},
+    toolbar::cursor_marker,
+};
 use crate::{
     MONO,
     i18n::tr,
@@ -64,10 +68,16 @@ impl Client {
         let mark = div().flex_none();
         if let Some(chat) = &self.chat {
             mark.child(chat.harness.mark(19.))
-        } else if matches!(group.tree, Tile::Split { .. }) {
-            mark.text_size(px(18.)).child("▥")
         } else {
-            mark.font_family(MONO).child(">_")
+            mark.child(match group.tree {
+                Tile::Pane(_) => crate::icon!("terminal", 18.),
+                Tile::Split {
+                    axis: Axis::Across, ..
+                } => crate::icon!("columns-2", 18.),
+                Tile::Split {
+                    axis: Axis::Down, ..
+                } => crate::icon!("rows-2", 18.),
+            })
         }
     }
 }
@@ -444,6 +454,6 @@ impl Tabs {
                 s.child(tr("No matching tabs. Try a shorter name."))
             })
             .child(rows)
-            .child(hint().child(tr("↑ ↓   Select     Enter   Switch     Esc   Back")))
+            .child(hint().child(tr("Up/Down   Select     Enter   Switch     Esc   Back")))
     }
 }

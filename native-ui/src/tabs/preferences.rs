@@ -695,11 +695,15 @@ impl Editor {
                         )
                         .child(
                             div()
-                                .px_2()
+                                .size(px(24.))
+                                .flex_none()
+                                .flex()
+                                .items_center()
+                                .justify_center()
                                 .rounded_md()
                                 .bg(rgb(t.accent.0))
                                 .text_color(rgb(t.accent.ink(0xffffff)))
-                                .child("↑"),
+                                .child(crate::icon!("arrow-up", 16.)),
                         ),
                 ),
             );
@@ -756,7 +760,11 @@ impl Editor {
                 .justify_center()
                 .rounded_md()
                 .bg(rgb(ui.control))
-                .child(if delta > 0 { "+" } else { "−" })
+                .child(if delta > 0 {
+                    crate::icon!("plus", 16.)
+                } else {
+                    crate::icon!("minus", 16.)
+                })
                 .map(|s| {
                     if range.contains(&next) {
                         s.cursor_pointer()
@@ -880,7 +888,7 @@ impl Editor {
                     .hover(|s| s.bg(rgb(ui.hover)).border_color(rgb(ui.accent)))
                     .tooltip(tip(shortcut))
                     .child(selected.flex_1().min_w_0())
-                    .child(div().text_color(rgb(ui.muted)).child("▾"))
+                    .child(crate::icon!("chevron-down", 15.).text_color(rgb(ui.muted)))
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                     .on_click(cx.listener(move |tabs, _, w, cx| tabs.open_color_menu(menu, w, cx))),
             );
@@ -912,7 +920,7 @@ impl Editor {
                         .h(px(32.))
                         .rounded_md()
                         .when(at == i, |d| d.bg(rgb(ui.selected)).text_color(rgb(ui.text)))
-                        .when(current == Some(i), |d| d.child("✓"))
+                        .when(current == Some(i), |d| d.child(crate::icon!("check", 16.)))
                         .hover(|d| d.bg(rgb(ui.hover)).text_color(rgb(ui.text)))
                         .cursor_pointer()
                         .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())

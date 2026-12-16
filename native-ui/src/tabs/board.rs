@@ -390,7 +390,7 @@ impl Tabs {
                             .gap_2()
                             .text_size(px(13.))
                             .text_color(rgb(color))
-                            .child(div().size(px(7.)).bg(rgb(color)).rounded_full())
+                            .child(crate::icon!("circle-fill", 7.))
                             .child(text),
                     )
                     .on_click(cx.listener(move |t, _, w, cx| {
@@ -448,7 +448,7 @@ impl Tabs {
             .gap_1()
             .text_size(px(12.))
             .text_color(rgb(color))
-            .child(div().rounded_full().size(px(7.)).flex_none().bg(rgb(color)))
+            .child(crate::icon!("circle-fill", 7.))
             .child(text)
     }
 
@@ -501,10 +501,12 @@ impl Tabs {
             div()
                 .id(("plus", first))
                 .w(px(25.))
-                .text_center()
+                .h(px(22.))
+                .flex()
+                .items_center()
+                .justify_center()
                 .cursor_pointer()
-                .text_size(px(18.))
-                .child("+")
+                .child(crate::icon!("plus", 16.))
                 .rounded_md()
                 .hover(move |s| s.bg(rgb(ui.hover)))
                 .tooltip(tip(msg("New shell in {}", &[&directory])))

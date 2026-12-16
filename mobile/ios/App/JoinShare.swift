@@ -28,7 +28,7 @@ struct JoinShare: View {
                                 else { error = "pair.camera" }
                             }
                         } label: {
-                            Label("pair.scan", systemImage: "qrcode.viewfinder")
+                            Label("pair.scan", image: "scan-qr-code")
                         }.buttonStyle(PrimaryAction())
                     }
                     Text("pair.paste").font(.subheadline)

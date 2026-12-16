@@ -1,6 +1,6 @@
 //! A deliberately local Markdown projection. Unsupported constructs leave the
 //! entire source line visible, including image syntax, HTML and unknown URLs.
-use super::{Emphasis, Gutter, Ink, Line};
+use super::{Emphasis, Gutter, Ink, Line, Marker};
 use crate::rules;
 use gladterm_plugin::{Block, Link};
 use pulldown_cmark::{Alignment, Event, HeadingLevel, LinkType, Options, Parser, Tag, TagEnd};
@@ -76,6 +76,21 @@ impl Inline {
     }
 }
 
+// Keep plain-text equivalents for selection and quoting. Reader replaces
+// these ranges with vector elements, without touching lookalike user text.
+impl Marker {
+    fn insert(self, text: &mut String, spans: &mut Vec<(Range<usize>, Ink)>) {
+        let start = text.len();
+        text.push_str(match self {
+            Self::Bullet => "•  ",
+            Self::Quote => "▎ ",
+            Self::Task(true) => "☑  ",
+            Self::Task(false) => "☐  ",
+        });
+        spans.push((start..text.len(), Ink::Marker(self)));
+    }
+}
+
 pub(super) fn project(block: &Block) -> Option<Line> {
     let source = block.text.as_str();
     let content = source.trim_start_matches(' ');
@@ -140,19 +155,22 @@ pub(super) fn project(block: &Block) -> Option<Line> {
                 continue;
             }
             Event::Start(Tag::List(None)) => {
-                text.push_str("•  ");
+                Marker::Bullet.insert(&mut text, &mut spans);
                 continue;
             }
             Event::Start(Tag::BlockQuote(_)) => {
-                text.push_str("▎ ");
+                Marker::Quote.insert(&mut text, &mut spans);
                 style = "accent";
                 continue;
             }
             Event::TaskListMarker(done) => {
-                if text.ends_with("•  ") {
-                    text.truncate(text.len() - "•  ".len());
+                if let Some((range, Ink::Marker(Marker::Bullet))) = spans.last()
+                    && range.end == text.len()
+                {
+                    text.truncate(range.start);
+                    spans.pop();
                 }
-                text.push_str(if done { "☑  " } else { "☐  " });
+                Marker::Task(done).insert(&mut text, &mut spans);
                 continue;
             }
             Event::Text(s) => {

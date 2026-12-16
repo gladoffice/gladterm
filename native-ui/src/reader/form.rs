@@ -1,5 +1,5 @@
 //! Screen forms share a snapshot on Add. Event follow-ups never leave the editor.
-use super::{Client, Draft, Reader, Template, chat::action};
+use super::{Client, Draft, Reader, Template, chat::close_button};
 use crate::i18n::tr;
 use crate::{Mode, Projection};
 use gladterm_plugin::{Composer, Control, Field, FieldValue, FormValues, Section, SectionAction};
@@ -254,6 +254,15 @@ impl Form {
                             .border_color(rgb(crate::SKY))
                             .text_color(rgb(0xbae6fd))
                     })
+                    .when(
+                        active && matches!(field.control, Control::Toggle { .. }),
+                        |s| {
+                            s.flex()
+                                .items_center()
+                                .gap_1()
+                                .child(crate::icon!("check", 14.))
+                        },
+                    )
                     .child(label)
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                     .on_click(cx.listener(move |client, _, _, cx| {
@@ -280,7 +289,7 @@ impl Form {
                     let checked = self.choices[&field.id] == FieldValue::Checked(true);
                     row = row.flex_row().items_center().gap_3().child(option(
                         0,
-                        tr(if checked { "✓  Yes" } else { "No" }).into(),
+                        tr(if checked { "Yes" } else { "No" }).into(),
                         checked,
                         FieldValue::Checked(!checked),
                     ));
@@ -328,9 +337,7 @@ impl Form {
                     .child(format!("{label}    ·    {title}")),
             )
             .child(
-                action("×")
-                    .flex_none()
-                    .text_size(px(19.))
+                close_button()
                     .on_click(cx.listener(|client, _, window, cx| client.cancel_form(window, cx))),
             );
         let footer = div()

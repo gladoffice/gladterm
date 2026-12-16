@@ -22,7 +22,7 @@ fn accent_on_dark(accent: Color) -> u32 {
     }
 }
 
-pub(super) fn action(label: &'static str) -> gpui::Stateful<Div> {
+fn button(label: &'static str) -> gpui::Stateful<Div> {
     div()
         .id(label)
         .role(gpui::Role::Button)
@@ -38,8 +38,19 @@ pub(super) fn action(label: &'static str) -> gpui::Stateful<Div> {
         .hover(|s| s.bg(rgb(0x28374a)).text_color(rgb(0xe6edf7)))
         .cursor_pointer()
         .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-        .child(tr(label))
 }
+
+pub(super) fn action(label: &'static str) -> gpui::Stateful<Div> {
+    button(label).child(tr(label))
+}
+
+pub(super) fn close_button() -> gpui::Stateful<Div> {
+    button("Close")
+        .flex_none()
+        .tooltip(crate::tabs::tip(tr("Close")))
+        .child(crate::icon!("x", 15.))
+}
+
 impl Reader {
     pub(crate) fn editing(&self, window: &Window, cx: &App) -> bool {
         let d = self.editor.read(cx);
@@ -102,13 +113,7 @@ impl Reader {
             .hover(|s| s.text_color(rgb(background.ink(theme.accent.0))))
             .when(!user && !tool, |s| s.child(h.mark(21.)))
             .when(user, |s| {
-                s.child(
-                    div()
-                        .rounded_full()
-                        .flex_none()
-                        .bg(rgb(theme.accent.0))
-                        .size(px(9.)),
-                )
+                s.child(crate::icon!("circle-user-round", 18.).text_color(rgb(theme.accent.0)))
             })
             .when_some(badge, |s, (label, fg, bg)| {
                 s.child(
@@ -127,12 +132,7 @@ impl Reader {
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(rgb(background.ink(0xeff4fc)))
             .child(div().min_w_0().truncate().child(title))
-            .child(
-                div()
-                    .flex_none()
-                    .text_color(rgb(background.ink(0x8fa6c3)))
-                    .child(if folded { "▸" } else { "▾" }),
-            )
+            .child(super::sections::chevron(folded).text_color(rgb(background.ink(0x8fa6c3))))
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             .on_click(cx.listener(move |client, _, _, cx| {
                 client
@@ -478,13 +478,7 @@ impl Client {
                     .hover(|s| s.bg(rgb(chip.mix(signal, 12).0)))
                     .text_size(px(13.))
                     .text_color(rgb(chip.ink(if alert { 0xffce98 } else { 0xc3daf4 })))
-                    .child(
-                        div()
-                            .flex_none()
-                            .rounded_full()
-                            .size(px(7.))
-                            .bg(rgb(signal.0)),
-                    )
+                    .child(crate::icon!("circle-fill", 8.).text_color(rgb(signal.0)))
                     .child(div().min_w_0().truncate().child(tr(status)))
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                     .on_click(cx.listener(|client, _, _, cx| client.toggle_adapter(cx))),
@@ -494,7 +488,11 @@ impl Client {
                 !self.reader.blocks.is_empty() && !self.reader.rows.is_following_tail(),
                 |row| {
                     row.child(
-                        action(if compact { "↓" } else { "↓  Latest" })
+                        button("Latest")
+                            .gap_1()
+                            .child(crate::icon!("arrow-down", 14.))
+                            .when(!compact, |b| b.child(tr("Latest")))
+                            .when(compact, |b| b.tooltip(crate::tabs::tip(tr("Latest"))))
                             .flex_none()
                             .bg(rgb(0x203850))
                             .text_color(rgb(0x9bdcff))
@@ -943,7 +941,8 @@ impl Client {
                                         client.send_message(window, cx)
                                     }))
                             })
-                            .child(tr(if can_send { "Send   ↑" } else { "Paused" })),
+                            .child(tr(if can_send { "Send" } else { "Paused" }))
+                            .when(can_send, |s| s.gap_1().child(crate::icon!("arrow-up", 15.))),
                     );
                 }
                 compose = compose.child(actions);

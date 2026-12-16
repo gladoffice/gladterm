@@ -17,6 +17,6 @@ This unsigned x86-64 build is for testing. Keep a working terminal available. Re
 
 ## Scope
 
-The archive includes the desktop, daemon, CLI, shell integration and helper programs. It uses text badges for third-party agents. Install shells, fonts and agents separately. The archive does not include a mobile client or a hosted connection service.
+The archive includes the desktop, daemon, CLI, shell integration and helper programs. It uses Lucide symbols for third-party agents. Install shells, fonts and agents separately. The archive does not include a mobile client or a hosted connection service.
 
 Feedback is most useful with your distribution, desktop, display server, GladTerm version, exact steps and expected result. Remove private terminal contents, hostnames and file paths from examples. See the included SECURITY.md for reporting guidance.

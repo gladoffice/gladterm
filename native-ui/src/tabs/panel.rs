@@ -80,20 +80,22 @@ impl Tabs {
             .justify_center()
             .size(px(28.))
             .rounded_md()
-            .text_size(px(19.))
+            .role(gpui::Role::Button)
+            .aria_label(tr("Close"))
             .text_color(rgb(ui.muted))
             .hover(|s| s.bg(rgb(ui.hover)).text_color(rgb(ui.text)))
             .cursor_pointer()
             .tooltip(super::toolbar::tip(tr("Close")))
             .on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default())
             .on_click(cx.listener(|tabs, _, w, cx| match &tabs.panel {
+                Some(Panel::Empty) => tabs.hide_sessions(w, cx),
                 Some(Panel::Hosts(_)) => tabs.close_hosts(w, cx),
                 Some(Panel::Preferences(_)) => tabs.finish_preferences(false, w, cx),
                 Some(Panel::ConfirmSessions(..)) => tabs.cancel_confirmation(w, cx),
                 Some(Panel::Restoring { .. }) => tabs.browse(w, cx),
                 _ => tabs.show(w, cx),
             }))
-            .child("×")
+            .child(crate::icon!("x", 16.))
     }
 
     pub(super) fn present(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
@@ -684,11 +686,7 @@ impl Tabs {
                                 .items_center()
                                 .p_2()
                                 .child(heading("Sessions"))
-                                .child(
-                                    button("×").on_click(
-                                        cx.listener(|t, _, w, cx| t.hide_sessions(w, cx)),
-                                    ),
-                                ),
+                                .child(Self::panel_close(cx)),
                         )
                         .child(self.render_sessions(cx)),
                 );
@@ -828,7 +826,7 @@ impl Tabs {
                             .when(
                                 route.host().is_some() || !matches!(kind, Confirm::End(_)),
                                 |row| {
-                                    row.child("·").child(
+                                    row.child(
                                         div()
                                             .id("session-host")
                                             .min_w_0()
@@ -1069,9 +1067,9 @@ impl Tabs {
                     let end = available.end.len();
                     let attach = available.attach.len();
                     let hint = if self.pages.is_empty() {
-                        "↑ ↓   Choose     Enter   Open     W   Watch     F5   Refresh"
+                        "Up/Down   Choose     Enter   Open     W   Watch     F5   Refresh"
                     } else {
-                        "↑ ↓   Choose     Enter   Open     W   Watch     F5   Refresh     Esc   Back"
+                        "Up/Down   Choose     Enter   Open     W   Watch     F5   Refresh     Esc   Back"
                     };
                     card.child(actions().flex_none().text_size(px(13.))
                         .child(div().id("session-keys").flex_1().min_w_0().truncate()

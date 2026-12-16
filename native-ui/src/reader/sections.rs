@@ -36,6 +36,14 @@ pub(super) fn diff_background(gutter: Gutter) -> Option<u32> {
     }
 }
 
+pub(super) fn chevron(folded: bool) -> gpui::Div {
+    if folded {
+        crate::icon!("chevron-right", 14.)
+    } else {
+        crate::icon!("chevron-down", 14.)
+    }
+}
+
 impl Reader {
     pub(super) fn change_view(
         &mut self,
@@ -154,7 +162,7 @@ impl Reader {
                     .reader
                     .change_view(&source, cx, |layout, len| layout.toggle(index, len));
             }))
-            .child(div().w(px(12.)).child(if folded { "▸" } else { "▾" }))
+            .child(chevron(folded))
             .child(
                 div()
                     .text_size(px(11.))

@@ -1,5 +1,8 @@
 //! Native controls are separate from Markdown and all plugin-rendered content.
-use super::{Client, chat::action};
+use super::{
+    Client,
+    chat::{action, close_button},
+};
 use crate::{
     Mode, Projection,
     chat::Blocker,
@@ -313,7 +316,7 @@ impl Client {
                             );
                         })),
                     )
-                    .child(action("×").on_click(cx.listener(|client, _, _, cx| {
+                    .child(close_button().on_click(cx.listener(|client, _, _, cx| {
                         client.chat.as_mut().unwrap().details_open = false;
                         cx.notify();
                     }))),

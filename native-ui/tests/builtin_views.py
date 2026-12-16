@@ -165,7 +165,7 @@ class BuiltinViews(ProjectDesktop):
                 lambda: count((136, 200, 255), (612, 122, 818, 145)),
             )
             capture_view("builtin-code")
-            click(171, 104)
+            click(204, 104)
             wait("collapsed src folder", lambda: not file_visible(2))
             # The loaded file and its preview survive collapsing the tree.
             copy_row(670, 132, "fn greeting(name: &str) -> String {")

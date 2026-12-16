@@ -455,15 +455,15 @@ impl Find {
                 .bg(rgb(0x482d34)).text_color(rgb(0xffb7a3)).child(error.clone()),
             Notice::Status(text) => footer.child(*text),
             Notice::Shortcuts => footer.child(tr(if self.options.quick_select && self.chat {
-                "URLs, paths and commit IDs   ·   ↑ ↓   Select     Enter   Copy     Esc   Return to Chat"
+                "URLs, paths and commit IDs   ·   Up/Down   Select     Enter   Copy     Esc   Return to Chat"
             } else if self.options.quick_select {
-                "URLs, paths and commit IDs   ·   ↑ ↓   Select     Enter   Copy     F5   Refresh     Esc   Back"
+                "URLs, paths and commit IDs   ·   Up/Down   Select     Enter   Copy     F5   Refresh     Esc   Back"
             } else if self.chat {
-                "Recent replies   ·   ↑ ↓   Select     Enter   Copy line     Esc   Return to Chat"
+                "Recent replies   ·   Up/Down   Select     Enter   Copy line     Esc   Return to Chat"
             } else if watching {
-                "Read only   ·   ↑ ↓   Select     Ctrl Shift C   Copy     F5   Refresh     Esc   Back"
+                "Read only   ·   Up/Down   Select     Ctrl Shift C   Copy     F5   Refresh     Esc   Back"
             } else {
-                "↑ ↓   Select     Enter   Jump     Ctrl Shift C   Copy     F5   Refresh     Esc   Back"
+                "Up/Down   Select     Enter   Jump     Ctrl Shift C   Copy     F5   Refresh     Esc   Back"
             })),
         };
         let copy = if self.options.quick_select {
@@ -504,7 +504,7 @@ impl Find {
                         s.bg(rgb(ui.control)).text_color(rgb(ui.muted))
                     })
                     .hover(|s| s.bg(rgb(ui.hover)))
-                    .child(if enabled { "✓" } else { "○" })
+                    .child(crate::icons::checkbox(enabled, ui))
                     .child(tr(label))
                     .child(div().text_size(px(11.)).opacity(0.8).child(binding))
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())

@@ -75,7 +75,7 @@ Press **Ctrl+Shift+L** for **Layout**, then press one letter. **Esc** dismisses 
 Open **Files** with **Ctrl+Shift+B**. The address, editors and Git views use the desktop computer's filesystem. Choose a starting directory with `gladterm open --cd "$PWD"`. Changing the address does not run a shell command.
 
 - Click the address or press **Ctrl+L** inside Files. Type an absolute path, a path relative to the displayed folder, `~` or `~/src`. Press **Enter** to open it. A file path opens its parent and previews the file. **Esc** restores the current address. While the terminal has focus, **Ctrl+L** stays with the running program.
-- Use the arrows for **Back**, **Forward** and **Parent folder**. The address field also accepts **Alt+Left**, **Alt+Right** and **Alt+Up**. History holds the last 128 locations for this window. A failed navigation leaves the current tree intact.
+- Use the arrows for **Back**, **Forward** and **Parent folder**. Click the circular arrow above the address to refresh the tree. The address field also accepts **Alt+Left**, **Alt+Right** and **Alt+Up**. History holds the last 128 locations for this window. A failed navigation leaves the current tree intact.
 - Right-click an entry to copy its path, relative path or name, or open it with your desktop's default app through GIO. Choose **Open in Code** or **Open in Hex** for a file. Click a folder to expand it or choose **Open folder** to make it the root.
 - To move a local Bash or Zsh shell to a folder, start with an empty prompt. Right-click the folder and choose **Change terminal directory**. Check the command and destination in the paste review. Confirm the paste and press **Enter** in the shell to run it.
 
@@ -91,7 +91,7 @@ On Linux, follow mode checks the foreground process group's working directory on
 
 ### Edit a local file
 
-1. Open **Files** with **Ctrl+Shift+L**, then **F**. Choose a file. Hover over the preview title for the full path. **⊟** collapses the tree without closing the file.
+1. Open **Files** with **Ctrl+Shift+L**, then **F**. Choose a file. Hover over the preview title for the full path. **Collapse all folders** collapses the tree without closing the file.
 2. UTF-8 files open in **Code**. A NUL byte or invalid UTF-8 opens **Hex** instead. Click a preview line to copy it. Use **Hex** to inspect the bytes of a text file.
 3. Choose **Edit**. In Code, **Tab** indents and **Enter** carries the current indentation to the next line. Tree-sitter highlights Rust, Python, JavaScript and JSON by extension within the first 32 KiB. Other text stays editable without syntax colors.
 4. In Hex, click a byte or move with the arrow keys. Type two hex digits to overwrite it and advance. For example, type `41` for ASCII `A`. **Shift+arrow** extends the selection and **Ctrl+C** copies hex. **Ctrl+Z** undoes an edit and **Ctrl+Shift+Z** redoes it. Hex preserves the file length.

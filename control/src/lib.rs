@@ -2,7 +2,7 @@
 mod client;
 pub use client::{
     Client, Direction, MAX_REQUEST, PaneInfo, Request, WindowGuard, WindowInfo, app_id,
-    bind_window, private_dir, runtime_dir,
+    bind_window, executable, private_dir, runtime_dir,
 };
 
 use serde::{Deserialize, Serialize};
@@ -76,6 +76,7 @@ catalog! {
         Sessions "session.list" "Sessions" "Attach, watch or return to an existing session." ["ctrl-shift-o"];
         Hosts "host.connect" "Connect to host" "Choose an SSH destination or return to this machine." ["ctrl-shift-h"];
         Claude "chat.claude" "New Claude Code" "Launch the original Claude Code with its local event adapter." ["ctrl-shift-a"];
+        OpenCode "chat.opencode" "New OpenCode" "Start OpenCode over ACP in a local tab." [];
         Codex "chat.codex" "New Codex" "Launch the original Codex with its local event adapter." ["ctrl-shift-d"];
         Reconnect "session.reconnect" "Reconnect" "Reconnect a disconnected pane to the same host service." [];
     }

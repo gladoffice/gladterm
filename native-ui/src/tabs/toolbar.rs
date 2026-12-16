@@ -772,7 +772,7 @@ impl Tabs {
         } else {
             items.push(item(Cmd::NewTab));
             if self.launchers.is_some() && client.read(cx).route.host().is_none() {
-                items.extend([item(Cmd::Claude), item(Cmd::Codex)]);
+                items.extend([Cmd::Claude, Cmd::Codex, Cmd::OpenCode].map(item));
             }
             items.extend([Cmd::Sessions, Cmd::Layout, Cmd::Plugins, Cmd::Board].map(item));
             match client.read(cx).mode {

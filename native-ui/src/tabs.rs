@@ -64,6 +64,15 @@ enum Placement {
     Yazi(Side),
 }
 
+impl Placement {
+    fn chat(action: gladterm_control::Action) -> Option<Self> {
+        if action == gladterm_control::Action::OpenCode {
+            return Some(Self::Chat("acp:opencode".into()));
+        }
+        Harness::from_action(action).map(|h| Self::Chat(h.program().into()))
+    }
+}
+
 #[derive(Default)]
 pub struct Settings {
     pub plugins: plugins::Selection,
@@ -355,6 +364,8 @@ impl Tabs {
         let control::Launch {
             cwd,
             argv: args,
+            parent,
+            draft,
             reply,
         } = launch.unwrap_or_default();
         // The picker can point at a different machine from the active tab.
@@ -374,7 +385,7 @@ impl Tabs {
         };
         let parent = match placement {
             Placement::Sibling(id) => Some(id),
-            _ => page.filter(|p| p.route == route).map(|p| p.view.id),
+            _ => parent.or_else(|| page.filter(|p| p.route == route).map(|p| p.view.id)),
         };
         let launchers = self.launchers.clone().filter(|_| route.host().is_none());
         let path = route.path().to_owned();
@@ -390,10 +401,12 @@ impl Tabs {
                 }
                 (_, None) => {
                     let helper;
+                    let program;
                     let (argv, events): (&[&str], _) = match &launch {
                         Placement::Chat(plugin) => {
                             let builtin = Harness::lookup(plugin);
-                            let name = builtin.map_or("adapter", Harness::program);
+                            let opencode = plugin == "acp:opencode";
+                            let name = if opencode { "acp" } else { builtin.map_or("adapter", Harness::program) };
                             helper = launchers
                                 .ok_or_else(|| {
                                     std::io::Error::other("Open a local tab to launch Chat.")
@@ -408,7 +421,12 @@ impl Tabs {
                             let exe = helper.to_str().ok_or_else(|| {
                                 std::io::Error::other("Use a UTF-8 install directory.")
                             })?;
-                            if let Some(h) = builtin {
+                            if opencode {
+                                program = gladterm_control::executable("opencode")
+                                    .and_then(|path| path.into_os_string().into_string().ok())
+                                    .ok_or_else(|| std::io::Error::other(crate::i18n::tr("Install OpenCode and add its directory to PATH, then reopen GladTerm.")))?;
+                                (&[exe, ".", &program, "acp"], Some(plugin.as_str()))
+                            } else if let Some(h) = builtin {
                                 (&[exe, "."], Some(h.program()))
                             } else {
                                 let file = std::path::Path::new(plugin)
@@ -450,6 +468,10 @@ impl Tabs {
                     window,
                     cx,
                 );
+                if let Some(text) = draft {
+                    let editor = this.pages[this.current].1.read(cx).reader.editor.clone();
+                    editor.update(cx, |draft, cx| draft.set_text(text, cx));
+                }
                 if let Some(reply) = reply {
                     let _ = reply.try_send(Ok(serde_json::json!(this.pane_info(this.current,cx))));
                 }

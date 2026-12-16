@@ -2,7 +2,7 @@
 
 use crate::Action;
 use rustix::{
-    fs::{Mode, OFlags, open},
+    fs::{Access, Mode, OFlags, access, open},
     process::getuid,
 };
 use serde::{Deserialize, Serialize};
@@ -20,6 +20,15 @@ use std::{
     path::{Path, PathBuf},
     time::Duration,
 };
+
+/// Resolve before handing off to the service. Relative PATH entries could
+/// otherwise select a program from the chosen project directory.
+pub fn executable(program: &str) -> Option<PathBuf> {
+    env::split_paths(&env::var_os("PATH")?)
+        .filter(|dir| dir.is_absolute())
+        .map(|dir| dir.join(program))
+        .find(|file| file.is_file() && access(file, Access::EXEC_OK).is_ok())
+}
 
 /// Maximum encoded request size, including the final newline.
 pub const MAX_REQUEST: usize = 1024 * 1024;

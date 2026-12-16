@@ -7,9 +7,14 @@ In an active local GladTerm shell, `cd` to your project and run **one** of these
 ```sh
 gladterm cli chat claude
 gladterm cli chat codex
+gladterm cli chat opencode
 ```
 
-GladTerm opens the original CLI in a new tab in the shell's current directory. The daemon supplies its environment and must be able to find the program on its `PATH`. Sign in and handle trust and permission prompts in the original CLI. Chat opens when GladTerm detects a ready prompt. **F6** switches between Chat and the original program. **Ctrl+PageUp** returns to the previous tab.
+For Claude Code and Codex, GladTerm opens the original CLI in a new tab in the shell's current directory. The daemon supplies its environment and must be able to find the program on its `PATH`. Sign in and handle trust and permission prompts in the original CLI. Chat opens when GladTerm detects a ready prompt. **F6** switches between Chat and the original program. **Ctrl+PageUp** returns to the previous tab.
+
+OpenCode runs as `opencode acp`. GladTerm looks for its executable in the desktop's absolute PATH entries. The **New OpenCode** action is available in the app menu, command palette, custom key bindings and `gladterm.perform("chat.opencode")` in a window script. Press **F6** in ACP for diagnostics.
+
+To open another agent in a named workspace, use [Workspaces](guide/workspace.md#workspaces-and-inbox). Starting a second agent in a project shares its files. Use separate Git worktrees for simultaneous edits. Only the draft you explicitly copy with Shift-click is shared. Each agent keeps its own history, connection, permissions and tools.
 
 ### Optional shortcuts for Bash and Zsh
 
@@ -379,6 +384,9 @@ GladTerm currently supports ACP v1 over standard streams, plain-text conversatio
 Tests ran with an isolated HOME, Xvfb, and Mesa software rendering, using the original OpenCode 2.0.32, Claude Agent ACP 0.117.1, and Codex ACP 2.15.0. A local HTTP test server supplied model responses. Cloud models, subscriptions, and real accounts were outside the scope of these tests. [Build GladTerm](../native-ui/README.md#build-and-run), put the relevant programs and bridges on PATH, then run these commands from the repository root.
 
 ```bash
+python3 -m unittest -v tests.test_acp tests.opencode_children
+native-ui/tests/run.sh native-ui/tests/acp_status.py
+GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh native-ui/tests/agent_workspaces.py
 native-ui/tests/run.sh tests/opencode_acp.py
 native-ui/tests/run.sh tests/opencode_acp.py --reattach
 native-ui/tests/run.sh tests/acp_bridges.py claude

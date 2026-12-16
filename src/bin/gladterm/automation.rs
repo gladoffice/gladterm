@@ -8,7 +8,7 @@ use std::path::{Path, absolute};
 const HELP: &str = "Usage: gladterm cli [--window PID] COMMAND
   list-windows [--json]               Discover all local desktop windows
   list [--json]                       Show this window's tabs, panes and sessions
-  chat claude|codex                   Open Chat in a new tab in the current directory
+  chat claude|codex|opencode          Open Chat in a new tab in the current directory
   spawn [--cwd DIR] [--json] [-- COMMAND ...]
   split-pane [--right|--bottom|--left|--top] [--cwd DIR] [--json] [-- COMMAND ...]
   activate-pane --pane-id N
@@ -214,7 +214,8 @@ fn command(args: &[&str]) -> Result<Request> {
             action: match *program {
                 "claude" => Action::Claude,
                 "codex" => Action::Codex,
-                _ => return Err("Use gladterm cli chat claude or gladterm cli chat codex.".into()),
+                "opencode" => Action::OpenCode,
+                _ => return Err("Use gladterm cli chat with claude, codex or opencode.".into()),
             },
             cwd: std::env::current_dir()?
                 .into_os_string()
@@ -419,7 +420,11 @@ mod tests {
 
     #[test]
     fn chat_launch_uses_the_callers_directory_and_only_builtin_harnesses() {
-        for (name, expected) in [("claude", Action::Claude), ("codex", Action::Codex)] {
+        for (name, expected) in [
+            ("claude", Action::Claude),
+            ("codex", Action::Codex),
+            ("opencode", Action::OpenCode),
+        ] {
             let Request::Chat { action, cwd, .. } = command(&["chat", name]).unwrap() else {
                 panic!("expected chat launch")
             };

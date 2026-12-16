@@ -9,10 +9,7 @@ mod mobile;
 mod plugin_paths;
 
 use gladterm_control::private_dir;
-use rustix_openpty::rustix::{
-    fs::{Access, access},
-    process::setsid,
-};
+use rustix_openpty::rustix::process::setsid;
 use serde_json::{Value, json};
 use socket2::{Domain, SockAddr, Socket, Type};
 use std::{
@@ -204,14 +201,7 @@ fn acp_program(name: &str) -> Result<PathBuf> {
         "codex" => "codex-acp",
         other => other,
     };
-    // Resolve before handing off to the service. Its PATH may be stale, and
-    // a relative PATH entry could otherwise select a program in --cd DIR.
-    let path = env::var_os("PATH").unwrap_or_default();
-    if let Some(executable) = env::split_paths(&path)
-        .filter(|dir| dir.is_absolute())
-        .map(|dir| dir.join(program))
-        .find(|file| file.is_file() && access(file, Access::EXEC_OK).is_ok())
-    {
+    if let Some(executable) = gladterm_control::executable(program) {
         return Ok(executable);
     }
     if matches!(name, "claude" | "codex") {

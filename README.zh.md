@@ -98,8 +98,11 @@ cargo build --release --locked
 |---|---|---|
 | [Codex](docs/images/native-chat-codex.png) | Ctrl+Shift+D | [`./gladterm codex`](docs/agents.md#launching-codex-in-one-step)或`./gladterm codex --cd ~/project` |
 | [Claude Code](docs/images/native-chat-claude.png) | Ctrl+Shift+A | [`./gladterm claude`](docs/agents.md#launching-claude-code-in-one-step)或`./gladterm claude --cd ~/project` |
+| [OpenCode](docs/agents.md#two-way-acp) | 应用菜单→**新建OpenCode** | `./gladterm run opencode --acp` |
 
-这两个启动器都会接入本机会话事件，Claude Code使用会话专属的观察钩子。识别到空提示框后自动进入Chat。可发送时按**Enter**发送，**Shift+Enter**换行，**F6**回原版CLI操作命令、审批或查看完整状态。重新接回这类Codex会话时，GladTerm会自动绑定事件流。**回复可能以明文暂存在本机磁盘上，直到会话被移除**。两个适配器都支持[发送前和显示前的Lua钩子](docs/worker.md#add-lua-hooks-to-built-in-chat)。
+按**Ctrl+Shift+M**打开工作区。点击项目旁的对话按钮，选择要启动的智能体。按住Shift点击可复制当前草稿，不会自动发送。OpenCode使用ACP，按**F6**查看诊断信息。
+
+Claude Code和Codex的启动器都会接入本机会话事件，Claude Code使用会话专属的观察钩子。识别到空提示框后自动进入Chat。可发送时按**Enter**发送，**Shift+Enter**换行，**F6**回原版CLI操作命令、审批或查看完整状态。重新接回这类Codex会话时，GladTerm会自动绑定事件流。**回复可能以明文暂存在本机磁盘上，直到会话被移除**。两个适配器都支持[发送前和显示前的Lua钩子](docs/worker.md#add-lua-hooks-to-built-in-chat)。
 
 - Chat输入框会随内容自动增高，长草稿可在输入框内滚动查看。在**字体与布局**中可分别调整消息和输入框的字号，也可选择**全宽**。
 - **发送暂停时**　打开[Adapter面板](docs/images/native-chat-adapter.png)，查看事件来源、前台程序、发送方式、钩子状态和暂停原因。点**Copy details**只复制面板信息。

@@ -1,7 +1,6 @@
 //! Window commands shared by shortcuts, menus, the palette and local control.
 use super::{
-    Action, Axis, Client, Close, Group, Harness, Mode, Placement, Side, Tabs, docks::Item,
-    layout::Tile,
+    Action, Axis, Client, Close, Group, Mode, Placement, Side, Tabs, docks::Item, layout::Tile,
 };
 use crate::views::Kind;
 use gladterm_control::Action as Cmd;
@@ -46,7 +45,9 @@ impl Tabs {
             }
             Reconnect => None,
             _ if matches!(page.mode, Mode::Disconnected) => Some("Reconnect this tab first"),
-            Claude | Codex if self.launchers.is_none() || page.route.host().is_some() => {
+            Claude | Codex | OpenCode
+                if self.launchers.is_none() || page.route.host().is_some() =>
+            {
                 Some("Requires a local launcher")
             }
             Next | Previous | MoveLeft | MoveRight if self.groups.len() < 2 => {
@@ -189,9 +190,8 @@ impl Tabs {
             Board => self.toggle_board(w, cx),
             Sessions => self.browse(w, cx),
             Hosts => self.open_hosts(w, cx),
-            Claude | Codex => {
-                let harness = Harness::from_action(cmd).unwrap();
-                self.connect(None, Placement::Chat(harness.program().into()), w, cx);
+            Claude | Codex | OpenCode => {
+                self.connect(None, Placement::chat(cmd).unwrap(), w, cx);
             }
             Reconnect => self.reconnect(w, cx),
             Layout => self.layout_menu(w, cx),

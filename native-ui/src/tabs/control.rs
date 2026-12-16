@@ -17,6 +17,8 @@ type Reply = Result<Value, String>;
 #[derive(Default)]
 pub(super) struct Launch {
     pub cwd: Option<String>,
+    pub parent: Option<u64>,
+    pub draft: Option<String>,
     pub argv: Vec<String>,
     pub reply: Option<async_channel::Sender<Reply>>,
 }
@@ -252,8 +254,8 @@ impl Tabs {
                 cwd,
                 source,
             } => {
-                let harness = crate::chat::Harness::from_action(action)
-                    .ok_or_else(|| anyhow::anyhow!("Choose Claude Code or Codex."))?;
+                let chat = Placement::chat(action)
+                    .ok_or_else(|| anyhow::anyhow!("Choose Claude Code, Codex or OpenCode."))?;
                 if let Some(source) = source {
                     ensure!(
                         !page.view.watching()
@@ -261,13 +263,7 @@ impl Tabs {
                         "Return to the shell that requested Chat and try again."
                     );
                 }
-                return self.control_launch(
-                    Placement::Chat(harness.program().into()),
-                    Some(cwd),
-                    vec![],
-                    w,
-                    cx,
-                );
+                return self.control_launch(chat, Some(cwd), vec![], w, cx);
             }
             Request::Spawn { cwd, argv } => {
                 return self.control_launch(Placement::Tab, cwd, argv, w, cx);
@@ -340,6 +336,7 @@ impl Tabs {
                 cwd,
                 argv,
                 reply: Some(tx),
+                ..Default::default()
             }),
             w,
             cx,

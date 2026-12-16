@@ -98,8 +98,11 @@ Install and sign in to the original CLI first. Use the local window's menu or a 
 |---|---|---|
 | [Codex](docs/images/native-chat-codex.png) | Ctrl+Shift+D | [`./gladterm codex`](docs/agents.md#launching-codex-in-one-step) or `./gladterm codex --cd ~/project` |
 | [Claude Code](docs/images/native-chat-claude.png) | Ctrl+Shift+A | [`./gladterm claude`](docs/agents.md#launching-claude-code-in-one-step) or `./gladterm claude --cd ~/project` |
+| [OpenCode](docs/agents.md#two-way-acp) | App menu → **New OpenCode** | `./gladterm run opencode --acp` |
 
-These launchers connect to local session events. Claude Code uses per-session hooks. Chat opens when GladTerm recognizes an empty prompt. **Enter** sends when enabled, **Shift+Enter** adds a line and **F6** returns to the original CLI for commands, approvals and full status. Reattaching to a managed Codex session reconnects its event stream. **Replies can remain on disk in plaintext until session removal.** Both adapters accept [Lua hooks before sending and displaying messages](docs/worker.md#add-lua-hooks-to-built-in-chat).
+Open **Workspaces** with **Ctrl+Shift+M**. Choose **Chat** beside a project, then pick an agent. Shift-click to copy a draft without sending it. OpenCode uses ACP and **F6** shows diagnostics.
+
+The Claude Code and Codex launchers connect to local session events. Claude Code uses per-session hooks. Chat opens when GladTerm recognizes an empty prompt. **Enter** sends when enabled, **Shift+Enter** adds a line and **F6** returns to the original CLI for commands, approvals and full status. Reattaching to a managed Codex session reconnects its event stream. **Replies can remain on disk in plaintext until session removal.** Both adapters accept [Lua hooks before sending and displaying messages](docs/worker.md#add-lua-hooks-to-built-in-chat).
 
 - The Chat composer grows as you type and scrolls inside the pane for longer drafts. In **Fonts & layout**, set message and input sizes independently or choose **Full width**.
 - **Sending paused?** The [Adapter panel](docs/images/native-chat-adapter.png) shows the event source, foreground app, send method, hook status and reason. **Copy details** copies just the panel information.

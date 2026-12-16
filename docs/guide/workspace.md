@@ -78,6 +78,10 @@ Press **Ctrl+Shift+M** for [Workspaces](../images/native-board-codex.png). The p
 - **Agents** brings approval requests and errors forward. Click to switch, attach or watch. Linux identifies the foreground executable. A wrapper may show its interpreter. A recognized CLI started directly in a shell may show **Unknown**. Supported event sources supply turn status. **Completed** means a turn ended. Check the result in the program.
 - **Inbox** begins with a snapshot when you open the panel. Later changes can light a yellow dot on the app icon. Open Inbox to mark items read, click an item to inspect the session or choose **Clear**. Check any request against the live session before acting.
 
+To start another agent on this computer, choose **Chat** beside a project and select **Claude**, **Codex** or **OpenCode**. The project launcher inherits the same launch directory and workspace as the group’s **+** button. Check the directory on the launcher before starting. On the **Agents** page the launcher follows the active session. Claude Code and Codex use their original interactive programs. OpenCode uses [ACP](../agents.md#two-way-acp).
+
+Click for an empty Chat. **Shift-click** to copy the active Chat draft into a new tab. Edit each draft independently and send only after checking the project and destination. Opening a tab does not submit a message or approve an action. Tabs in the same folder can change the same files. Use separate worktrees to isolate parallel changes.
+
 Updates pause about two seconds between polls. Quick changes can collapse into one alert per session. A window retains up to 64 alerts. Hiding the dock keeps monitoring active. Closing the view with **×** stops tracking and clears the list. Switching hosts rebuilds it. There are no system push notifications after closing the application.
 
 ## Reattach and restore

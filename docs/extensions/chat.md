@@ -147,6 +147,8 @@ end
 
 ## Live ACP
 
+From a local tab, choose **New OpenCode** or run `gladterm cli chat opencode`. [Workspaces](../guide/workspace.md#workspaces-and-inbox) also supports project-specific launches and copying a draft to a new agent. Select the [status strip](../agents.md#reading-live-acp-status) for reported model, effort, context, usage and activity. Agent-supplied values are indicators. They cannot authorize a tool.
+
 A local ACP v1 stdio connection starts one new agent session. **F6** shows a read-only diagnostic terminal in this mode. The agent communicates over standard streams and has no interactive TUI in this session. Install and authenticate the chosen program separately. Each program determines supported accounts, models and billing.
 
 | Command | Required executable |

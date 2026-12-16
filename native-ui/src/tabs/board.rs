@@ -86,6 +86,7 @@ pub(super) struct Board {
     feed: Activity,
     error: Option<String>,
     folded: HashSet<u64>,
+    launch: Option<u64>,
     _job: Task<()>,
 }
 impl Board {
@@ -209,6 +210,7 @@ impl Tabs {
             feed: Activity::default(),
             error: None,
             folded: HashSet::new(),
+            launch: None,
             _job: job,
         });
     }
@@ -242,6 +244,9 @@ impl Tabs {
         let ui = Theme::get(cx).ui();
         let board = self.board.as_ref().unwrap();
         let current = self.pages[self.current].1.read(cx);
+        let local = self.launchers.is_some()
+            && current.route.host().is_none()
+            && !matches!(current.mode, crate::Mode::Disconnected);
         let host = current
             .route
             .host()
@@ -298,6 +303,7 @@ impl Tabs {
                     .on_click(cx.listener(move |t, _, _, cx| {
                         let b = t.board.as_mut().unwrap();
                         b.page = page;
+                        b.launch = None;
                         if page == Page::Inbox {
                             for a in &mut b.feed.alerts {
                                 a.read = true;
@@ -334,15 +340,15 @@ impl Tabs {
                     })),
             );
         } else {
-            let ptys = snapshot.sessions.len();
+            let total = snapshot.sessions.len();
             let count = agents.len();
-            let summary = match (ptys == 1, count == 1) {
-                (true, true) => "{} PTY  ·  {} agent",
-                (true, false) => "{} PTY  ·  {} agents",
-                (false, true) => "{} PTYs  ·  {} agent",
-                (false, false) => "{} PTYs  ·  {} agents",
+            let summary = match (total == 1, count == 1) {
+                (true, true) => "{} session  ·  {} agent",
+                (true, false) => "{} session  ·  {} agents",
+                (false, true) => "{} sessions  ·  {} agent",
+                (false, false) => "{} sessions  ·  {} agents",
             };
-            header = header.child(msg(summary, &[&ptys, &count]));
+            header = header.child(msg(summary, &[&total, &count]));
         }
         root = root.child(bar).child(header);
         let mut rows = div()
@@ -413,6 +419,34 @@ impl Tabs {
                                         cx.notify();
                                     })),
                             )
+                            .when(local, |row| {
+                                row.child(
+                                    div()
+                                        .id(("start-chat", first))
+                                        .px_1()
+                                        .text_size(px(12.))
+                                        .text_color(rgb(ui.link))
+                                        .cursor_pointer()
+                                        .rounded_md()
+                                        .when(board.launch == Some(first), |d| {
+                                            d.bg(rgb(ui.selected))
+                                        })
+                                        .hover(move |d| d.bg(rgb(ui.hover)))
+                                        .child(tr("Chat"))
+                                        .tooltip(tip(msg(
+                                            "Start Chat in {}",
+                                            &[&sessions[0]
+                                                .directory
+                                                .as_deref()
+                                                .unwrap_or_else(|| tr("the default directory"))],
+                                        )))
+                                        .on_click(cx.listener(move |tabs, _, _, cx| {
+                                            let launch = &mut tabs.board.as_mut().unwrap().launch;
+                                            *launch = (*launch != Some(first)).then_some(first);
+                                            cx.notify();
+                                        })),
+                                )
+                            })
                             .child(
                                 div()
                                     .id(("plus", first))
@@ -435,6 +469,9 @@ impl Tabs {
                                     })),
                             ),
                     );
+                    if local && board.launch == Some(first) {
+                        rows = rows.child(self.agent_launchers(sessions[0], ui, cx));
+                    }
                     if !folded {
                         for s in sessions {
                             rows = rows.child(self.session_row(s, ui, cx));
@@ -450,12 +487,14 @@ impl Tabs {
                     _ => 3,
                 });
                 if agents.is_empty() {
-                    rows = rows.child(notice(
-                        tr("No agents detected. Start a Claude Code or Codex tab.").into(),
-                    ));
+                    rows = rows.child(notice(tr("No agents detected.").into()));
                 }
                 for s in agents {
                     rows = rows.child(self.session_row(s, ui, cx));
+                }
+                if local && let Some(s) = snapshot.sessions.iter().find(|s| s.id == current.view.id)
+                {
+                    rows = rows.child(self.agent_launchers(s, ui, cx));
                 }
             }
             Page::Inbox => {
@@ -485,7 +524,7 @@ impl Tabs {
                             .child(
                                 div()
                                     .truncate()
-                                    .child(msg("{}  ·  PTY {}", &[&a.title, &id])),
+                                    .child(msg("{}  ·  Session {}", &[&a.title, &id])),
                             )
                             .child(
                                 div()
@@ -498,8 +537,10 @@ impl Tabs {
                                     .child(text),
                             )
                             .on_click(cx.listener(move |t, _, w, cx| {
-                                if let Some(a) = t.board.as_mut().unwrap().feed.alerts.get_mut(i) {
-                                    a.read = true;
+                                for alert in &mut t.board.as_mut().unwrap().feed.alerts {
+                                    if alert.id == id {
+                                        alert.read = true;
+                                    }
                                 }
                                 t.choose_action(Action::Visit(id), w, cx);
                                 cx.notify();
@@ -509,6 +550,62 @@ impl Tabs {
             }
         }
         root.child(rows)
+    }
+
+    fn agent_launchers(&self, source: &Summary, ui: UiColors, cx: &Context<Self>) -> Div {
+        use gladterm_control::Action as Cmd;
+        let parent = source.id;
+        let target = source
+            .directory
+            .as_deref()
+            .unwrap_or_else(|| tr("the default directory"));
+        let header = msg("Start Chat in {}", &[&target]);
+        let mut row = div().flex().flex_wrap().gap_1();
+        for (cmd, name) in [
+            (Cmd::Claude, "Claude"),
+            (Cmd::Codex, "Codex"),
+            (Cmd::OpenCode, "OpenCode"),
+        ] {
+            row = row.child(div()
+                .id((name, parent)).rounded_md().py_1().px_2()
+                .text_size(px(12.)).text_color(rgb(ui.link))
+                .bg(rgb(ui.control)).hover(|d| d.bg(rgb(ui.selected)))
+                .cursor_pointer().child(name)
+                .tooltip(tip(msg("{} · Shift-click to copy the current Chat draft without sending.", &[&tr(cmd.spec().title)])))
+                .on_click(cx.listener(move |tabs, e: &gpui::ClickEvent, w, cx| {
+                    let page = tabs.pages[tabs.current].1.read(cx);
+                    if tabs.panel.is_some() || tabs.unavailable(cmd, page).is_some() || page.composing(cx) {
+                        return;
+                    }
+                    let mut launch = super::control::Launch { parent: Some(parent), ..Default::default() };
+                    if e.modifiers().shift {
+                        let text = page.reader.editable_text(cx).ok().filter(|s| !s.is_empty() && page.chat.is_some());
+                        let Some(text) = text else {
+                            tabs.pages[tabs.current].1.update(cx, |page,cx| page.status("Write a Chat draft first or click without Shift to open an empty Chat.", cx));
+                            return;
+                        };
+                        launch.draft = Some(text.to_owned());
+                    }
+                    tabs.board.as_mut().unwrap().launch = None;
+                    tabs.connect_with(None, Placement::chat(cmd).unwrap(), Some(launch), w, cx);
+                })));
+        }
+        div()
+            .mt_2()
+            .p_2()
+            .rounded_md()
+            .bg(rgb(ui.panel))
+            .child(
+                div()
+                    .id(("project-target", parent))
+                    .truncate()
+                    .text_size(px(12.))
+                    .text_color(rgb(ui.muted))
+                    .mb_1()
+                    .tooltip(tip(header.clone()))
+                    .child(header),
+            )
+            .child(row)
     }
 
     fn session_row(
@@ -551,7 +648,7 @@ impl Tabs {
             .when(active, |s| s.bg(rgb(ui.selected)))
             .hover(move |s| s.bg(rgb(ui.hover)))
             .tooltip(tip(msg(
-                "{} PTY {}  ·  {}  ·  {}",
+                "{} session {}  ·  {}  ·  {}",
                 &[
                     &hint,
                     &id,
@@ -587,7 +684,7 @@ impl Tabs {
                         div()
                             .text_color(rgb(ui.muted))
                             .text_size(px(12.))
-                            .child(format!("PTY {id}")),
+                            .child(msg("Session {}", &[&id])),
                     ),
             )
             .child(

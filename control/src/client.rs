@@ -33,6 +33,17 @@ pub enum Direction {
     Down,
 }
 
+impl Direction {
+    pub fn focus_action(self) -> Action {
+        match self {
+            Self::Left => Action::Left,
+            Self::Right => Action::Right,
+            Self::Up => Action::Up,
+            Self::Down => Action::Down,
+        }
+    }
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct WindowInfo {
     pub window: u32,

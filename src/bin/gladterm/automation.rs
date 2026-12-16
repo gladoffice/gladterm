@@ -151,8 +151,7 @@ fn list_json(args: &[&str]) -> Result<bool> {
 }
 
 fn launch(split: bool, mut args: &[&str]) -> Result<(Request, bool)> {
-    let mut cwd = None;
-    let mut direction = None;
+    let mut opts = LaunchOptions::default();
     let mut json = false;
     while let Some((&flag, rest)) = args.split_first() {
         args = rest;
@@ -160,11 +159,11 @@ fn launch(split: bool, mut args: &[&str]) -> Result<(Request, bool)> {
             "--" if !args.is_empty() => break,
             "--" => return Err("Expected a program after --".into()),
             "--json" if !json => json = true,
-            "--cwd" if cwd.is_none() => {
+            "--cwd" if opts.cwd.is_none() => {
                 let Some((&dir, rest)) = args.split_first() else {
                     return Err("Expected --cwd DIR".into());
                 };
-                cwd = Some(
+                opts.cwd = Some(
                     absolute(dir)?
                         .into_os_string()
                         .into_string()
@@ -172,8 +171,8 @@ fn launch(split: bool, mut args: &[&str]) -> Result<(Request, bool)> {
                 );
                 args = rest;
             }
-            dir if split && direction.is_none() => {
-                direction = Some(match dir {
+            dir if split && opts.direction.is_none() => {
+                opts.direction = Some(match dir {
                     "--right" | "--horizontal" => Direction::Right,
                     "--bottom" => Direction::Down,
                     "--left" => Direction::Left,
@@ -184,12 +183,7 @@ fn launch(split: bool, mut args: &[&str]) -> Result<(Request, bool)> {
             _ => return Err(format!("Unexpected {flag:?}. Run gladterm cli --help.").into()),
         }
     }
-    let argv = args.iter().map(|s| s.to_string()).collect();
-    let opts = LaunchOptions {
-        cwd,
-        argv,
-        direction,
-    };
+    opts.argv = args.iter().map(|s| s.to_string()).collect();
     Ok((opts.request(split)?, json))
 }
 
@@ -240,12 +234,7 @@ fn command(args: &[&str]) -> Result<Request> {
         ["get-pane-direction", dir] => Request::GetPaneDirection {
             direction: direction(dir)?,
         },
-        ["activate-pane-direction", dir] => perform(match direction(dir)? {
-            Direction::Left => Action::Left,
-            Direction::Right => Action::Right,
-            Direction::Up => Action::Up,
-            Direction::Down => Action::Down,
-        }),
+        ["activate-pane-direction", dir] => perform(direction(dir)?.focus_action()),
         ["zoom-pane"] => perform(Action::Zoom),
         ["move-pane-to-new-tab"] => perform(Action::Promote),
         ["adjust-pane-size", size] => perform(match *size {
@@ -274,16 +263,14 @@ impl LaunchOptions {
             argv,
             direction,
         } = self;
-        if split {
-            Ok(Request::SplitPane {
-                direction: direction.unwrap_or(Direction::Down),
+        match (split, direction) {
+            (true, dir) => Ok(Request::SplitPane {
+                direction: dir.unwrap_or(Direction::Down),
                 cwd,
                 argv,
-            })
-        } else if direction.is_some() {
-            Err("Only split_pane accepts direction.")
-        } else {
-            Ok(Request::Spawn { cwd, argv })
+            }),
+            (false, Some(_)) => Err("Only split_pane accepts direction."),
+            (false, None) => Ok(Request::Spawn { cwd, argv }),
         }
     }
 }

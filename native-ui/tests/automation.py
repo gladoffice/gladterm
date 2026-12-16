@@ -207,6 +207,23 @@ def exercise(api, wid):
     wait("promoted pane", lambda: frame(9)["cols"] == frame(1)["cols"])
     assert next(p for p in panes(pid) if p["pane"] == new)["tab"] == 3
 
+    # Action-based launches must return pane IDs and focus the same neighbours
+    # as direct split-pane commands.
+    for side, back in [
+        ("up", "down"),
+        ("down", "up"),
+        ("left", "right"),
+        ("right", "left"),
+    ]:
+        original = int(cli("perform", "tab.new"))
+        child = int(cli("perform", f"pane.split_{side}"))
+        assert int(cli("get-pane-direction", back)) == original
+        cli("activate-pane-direction", back)
+        assert int(cli("get-pane-direction", side)) == child
+        active = next(p for p in panes(pid) if p["active"])
+        assert active["pane"] == original
+        title(wid, f"Session {active['session']}")
+
 
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":

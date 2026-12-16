@@ -1,7 +1,7 @@
 //! One local endpoint per desktop process. The UI thread owns pane identity
 //! and focus. Clients wait for a new pane or a guarded paste to complete.
 use super::{Axis, Mode, Placement, Tabs};
-use anyhow::{Result, ensure};
+use anyhow::{Result, bail, ensure};
 use async_io::{Async, Timer};
 use futures_lite::{
     future,
@@ -187,31 +187,6 @@ impl Tabs {
                 ),
             "Finish editing or reviewing the active pane first."
         );
-        let req = match req {
-            Request::Perform {
-                action: Action::NewTab,
-            } => Request::Spawn {
-                cwd: None,
-                argv: vec![],
-            },
-            Request::Perform {
-                action:
-                    action @ (Action::SplitRight
-                    | Action::SplitLeft
-                    | Action::SplitDown
-                    | Action::SplitUp),
-            } => Request::SplitPane {
-                direction: match action {
-                    Action::SplitRight => Direction::Right,
-                    Action::SplitLeft => Direction::Left,
-                    Action::SplitUp => Direction::Up,
-                    _ => Direction::Down,
-                },
-                cwd: None,
-                argv: vec![],
-            },
-            other => other,
-        };
         match req {
             Request::List | Request::GetText { .. } => unreachable!(),
             Request::ActivatePane { pane } => self.select(find(pane)?, w, cx),
@@ -232,88 +207,42 @@ impl Tabs {
                 self.title(w, cx);
             }
             Request::GetPaneDirection { direction } => {
-                let action = match direction {
-                    Direction::Left => Action::Left,
-                    Direction::Right => Action::Right,
-                    Direction::Up => Action::Up,
-                    Direction::Down => Action::Down,
-                };
-                return Ok(Task::ready(Ok(json!(self.neighbour(action)))));
+                let pane = self.neighbour(direction.focus_action());
+                return Ok(Task::ready(Ok(json!(pane))));
             }
             Request::Perform { action } => {
-                ensure!(
-                    !matches!(action, Action::Paste | Action::Primary | Action::Copy),
-                    "Use the desktop for clipboard actions."
-                );
-                ensure!(
-                    !matches!(
-                        action,
-                        Action::CloseTab | Action::CloseOthers | Action::CloseRight
-                    ),
-                    "Close tabs in the desktop to review affected panes and drafts."
-                );
-                // Relative actions can implicitly change the target of the next
-                // keystroke. Never let a layout client select an unlisted SSH pane.
-                ensure!(
-                    (0..self.pages.len()).all(local),
-                    "Use a local-only window for desktop actions. Select a local pane by ID in a mixed window."
-                );
-                self.run_command(action, w, cx)
-                    .map_err(anyhow::Error::msg)?;
-            }
-            Request::Spawn { .. } | Request::SplitPane { .. } => {
-                ensure!(
-                    !matches!(page.mode, Mode::Disconnected),
-                    "Reconnect to the local session first."
-                );
-                let (placement, cwd, argv) = match req {
-                    Request::Spawn { cwd, argv } => (Placement::Tab, cwd, argv),
-                    Request::SplitPane {
-                        direction,
-                        cwd,
-                        argv,
-                    } => {
-                        let axis = match direction {
-                            Direction::Right | Direction::Left => Axis::Across,
-                            _ => Axis::Down,
-                        };
-                        ensure!(
-                            local(self.index(self.groups[self.group].selected)),
-                            "Choose a local tab to split."
-                        );
-                        ensure!(
-                            self.can_split(axis, w),
-                            "Enlarge the pane before splitting."
-                        );
-                        (
-                            Placement::Split(
-                                axis,
-                                matches!(direction, Direction::Left | Direction::Up),
-                            ),
-                            cwd,
-                            argv,
-                        )
+                let split = match action {
+                    Action::NewTab => None,
+                    Action::SplitLeft => Some(Direction::Left),
+                    Action::SplitRight => Some(Direction::Right),
+                    Action::SplitUp => Some(Direction::Up),
+                    Action::SplitDown => Some(Direction::Down),
+                    Action::Paste | Action::Primary | Action::Copy => {
+                        bail!("Use the desktop for clipboard actions.")
                     }
-                    _ => unreachable!(),
+                    Action::CloseTab | Action::CloseOthers | Action::CloseRight => {
+                        bail!("Close tabs in the desktop to review affected panes and drafts.")
+                    }
+                    _ => {
+                        // Relative actions can implicitly change the target of the next
+                        // keystroke. Never let a layout client select an unlisted SSH pane.
+                        ensure!(
+                            (0..self.pages.len()).all(local),
+                            "Use a local-only window for desktop actions. Select a local pane by ID in a mixed window."
+                        );
+                        self.run_command(action, w, cx)
+                            .map_err(anyhow::Error::msg)?;
+                        return Ok(Task::ready(Ok(Value::Null)));
+                    }
                 };
-                let (tx, rx) = async_channel::bounded(1);
-                self.connect_with(
-                    None,
-                    placement,
-                    Some(Launch {
-                        cwd,
-                        argv,
-                        reply: Some(tx),
-                    }),
-                    w,
-                    cx,
-                );
-                return Ok(cx.background_spawn(async move {
-                    rx.recv()
-                        .await
-                        .unwrap_or_else(|_| Err("Window closed. Check the session list.".into()))
-                }));
+                return self.control_launch(split, None, vec![], w, cx);
             }
+            Request::Spawn { cwd, argv } => return self.control_launch(None, cwd, argv, w, cx),
+            Request::SplitPane {
+                direction,
+                cwd,
+                argv,
+            } => return self.control_launch(Some(direction), cwd, argv, w, cx),
             Request::SendText { pane, text } => {
                 ensure!(
                     pane == id
@@ -342,5 +271,56 @@ impl Tabs {
             }
         }
         Ok(Task::ready(Ok(Value::Null)))
+    }
+
+    fn control_launch(
+        &mut self,
+        split: Option<Direction>,
+        cwd: Option<String>,
+        argv: Vec<String>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<Task<Reply>> {
+        ensure!(
+            !matches!(self.pages[self.current].1.read(cx).mode, Mode::Disconnected),
+            "Reconnect to the local session first."
+        );
+        let placement = if let Some(direction) = split {
+            let (axis, before) = match direction {
+                Direction::Left => (Axis::Across, true),
+                Direction::Right => (Axis::Across, false),
+                Direction::Up => (Axis::Down, true),
+                Direction::Down => (Axis::Down, false),
+            };
+            let index = self.index(self.groups[self.group].selected);
+            ensure!(
+                self.pages[index].1.read(cx).route.host().is_none(),
+                "Choose a local tab to split."
+            );
+            ensure!(
+                self.can_split(axis, w),
+                "Enlarge the pane before splitting."
+            );
+            Placement::Split(axis, before)
+        } else {
+            Placement::Tab
+        };
+        let (tx, rx) = async_channel::bounded(1);
+        self.connect_with(
+            None,
+            placement,
+            Some(Launch {
+                cwd,
+                argv,
+                reply: Some(tx),
+            }),
+            w,
+            cx,
+        );
+        Ok(cx.background_spawn(async move {
+            rx.recv()
+                .await
+                .unwrap_or_else(|_| Err("Window closed. Check the session list.".into()))
+        }))
     }
 }

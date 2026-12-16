@@ -23,6 +23,12 @@ When you close the window, GladTerm saves the tab layout only for the daemon it 
 
 **Local and remote tools.** You can use the shell and Yazi on the host. The Files and Git sidebars show projects on B. Chat launchers that depend on local events are available only in local tabs.
 
+## Pick up a running Claude Code or Codex session
+
+If you started the CLI inside a GladTerm session, select that session on B. Leave the CLI running on A. Release control on A and take control on B to use the original TUI. Check the current prompt before typing. Remote tabs do not receive the host's structured Chat events or a draft held in another window. GladTerm cannot attach to a process in an unrelated terminal by PID.
+
+[Android and iPhone](../mobile/README.md) use a separate restricted SSH command. Start in read-only mode. A device authorized for control can send single-line text and explicit Enter, Esc and Ctrl+C. The phone displays a text snapshot and has fewer input controls than the desktop.
+
 ## Forward the socket manually
 
 On A, start the daemon in the directory you want to use as the working directory. Use a user service that survives logout or a local terminal so the system won't stop the daemon when your SSH session ends. These commands create a private temporary directory. Save the absolute path they print.
@@ -99,6 +105,7 @@ mkdir -p target/ssh-test
 (cd target/ssh-test && apt download openssh-server && dpkg-deb -x openssh-server_*.deb .)
 native-ui/tests/run.sh native-ui/tests/remote.py
 native-ui/tests/run.sh native-ui/tests/sharing.py
+native-ui/tests/run.sh native-ui/tests/remote_agents.py "$(command -v claude)" "$(command -v codex)"
 native-ui/tests/run.sh native-ui/tests/hosts.py
 native-ui/tests/run.sh native-ui/tests/hosts.py --unknown-host
 native-ui/tests/run.sh native-ui/tests/workspace.py
@@ -109,3 +116,5 @@ The [Hosts panel test](../native-ui/tests/hosts.py) connects one window to two d
 In the tunnel test, GPUI took control of a new Bash session before the first keystroke. Local GPUI and GTK clients couldn't take it over. With `n=6` in the remote shell, the first calculation returned 42. After typing a draft and killing SSH, the test could still copy the draft from the disconnected window. Rebuilding the tunnel at the same path and pressing **F5** restored the session in the same window. The next calculation returned 54, and Reader still had the draft. After another window took control, the calculation returned 48. All three used the same Bash PID. GladTerm never replayed input typed while disconnected or paused. This test didn't cover two physical machines, packet loss on the public internet, prolonged network partitions, credential rotation, or mobile clients.
 
 The [two-window handoff test](../native-ui/tests/sharing.py) transferred control twice between local and SSH clients. Calculations with the same Bash variable returned 42, 56, and 70 in turn. The observer could select and copy the other client's results with the mouse. Resizing, scrolling, pasting, and typing in the observer window left the PTY unchanged. An early takeover attempt failed. After the controller released the session, neither side could type until one explicitly took control.
+
+The [agent handoff test](../native-ui/tests/remote_agents.py) uses the installed CLIs in a temporary home. A GPUI window connected over OpenSSH moves the selection down in the Claude Code theme picker and the Codex login menu. After each remote window closes, a local window sees the selection in the same process and moves it back up. The test stops before confirming any choice. It covers neither authenticated conversations nor mobile input.

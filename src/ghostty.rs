@@ -55,6 +55,7 @@ unsafe extern "C" {
     fn gladtermvt_flush(vt: Handle);
     fn gladtermvt_resize(vt: Handle, cols: u16, rows: u16) -> i32;
     fn gladtermvt_scroll(vt: Handle, delta: i32);
+    fn gladtermvt_clear_scrollback(vt: Handle) -> i32;
     fn gladtermvt_offset(vt: Handle) -> usize;
     fn gladtermvt_frame(vt: Handle, held: bool, out: *mut Meta) -> i32;
     fn gladtermvt_row(vt: Handle, wrap: *mut bool) -> i32;
@@ -199,6 +200,10 @@ impl Screen for Ghostty {
 
     fn scroll(&mut self, delta: i32) {
         unsafe { gladtermvt_scroll(self.vt, delta) }
+    }
+
+    fn clear_scrollback(&mut self) -> io::Result<()> {
+        check(unsafe { gladtermvt_clear_scrollback(self.vt) })
     }
 
     fn offset(&self) -> usize {

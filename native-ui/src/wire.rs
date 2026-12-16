@@ -464,6 +464,9 @@ enum Command {
         data: Vec<u8>,
         expected: Option<u64>,
     },
+    ClearScrollback {
+        id: u64,
+    },
     Scroll {
         id: u64,
         delta: i32,
@@ -747,6 +750,9 @@ impl View {
         })
     }
 
+    pub fn clear_scrollback(&self) -> Result<Receiver<Response>, String> {
+        self.request(Command::ClearScrollback { id: self.id })
+    }
     pub fn scroll(&self, delta: i32) -> Accepted {
         self.send(
             Command::Scroll {

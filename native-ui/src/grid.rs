@@ -632,6 +632,25 @@ impl Client {
                     self.paste(item, window, cx)
                 }
             }
+            ClearScrollback => {
+                let rx = match self.view.clear_scrollback() {
+                    Ok(rx) => rx,
+                    Err(error) => return self.status(error, cx),
+                };
+                cx.spawn(async move |this, cx| {
+                    let message = match rx.recv().await {
+                        Ok(Ok(_)) => "Scrollback cleared.".to_owned(),
+                        Ok(Err(error)) => error,
+                        Err(_) => return, // The view was disconnected.
+                    };
+                    let _ = this.update(cx, |page, cx| {
+                        if matches!(page.mode, Mode::Terminal) {
+                            page.status(message, cx);
+                        }
+                    });
+                })
+                .detach();
+            }
             LineUp | LineDown | PageUp | PageDown | Start | End => {
                 let rows = frame.rows as i32;
                 let delta = match cmd {

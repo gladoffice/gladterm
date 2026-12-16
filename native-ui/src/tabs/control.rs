@@ -229,6 +229,7 @@ impl Tabs {
                     Action::Paste | Action::Primary | Action::Copy => {
                         bail!("Use the desktop for clipboard actions.")
                     }
+                    Action::ClearScrollback => bail!("Clear scrollback in the desktop."),
                     Action::CloseTab | Action::CloseOthers | Action::CloseRight => {
                         bail!("Close tabs in the desktop to review affected panes and drafts.")
                     }

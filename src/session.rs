@@ -349,6 +349,17 @@ impl Session {
         })?)
     }
 
+    pub fn clear_scrollback(&self) -> io::Result<()> {
+        if self.screen.borrow().sync_deadline().is_some() {
+            return Err(io::Error::other(
+                "Screen update in progress. Try clearing scrollback again.",
+            ));
+        }
+        self.screen.borrow_mut().clear_scrollback()?;
+        self.bump();
+        Ok(())
+    }
+
     pub fn scroll(&self, delta: i32, expected: Option<u64>) -> io::Result<()> {
         if expected.is_some_and(|seq| seq != self.seq.get()) {
             return Err(io::Error::other(

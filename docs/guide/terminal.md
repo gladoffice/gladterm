@@ -37,6 +37,8 @@ Bind `scroll.line_up` and `scroll.line_down` in Keyboard shortcuts to move one r
 
 Find searches the screen and retained history. The default Alacritty backend keeps up to 1,000 history rows and limits the snapshot to 4 MiB. Overwritten TUI frames and external log files fall outside the search. The experimental Ghostty backend lacks this search.
 
+To discard earlier rows, return to **Terminal**, press **Ctrl+Shift+X**, search for **Clear scrollback** and press **Enter**. This immediately removes the session’s retained rows for all viewers and returns the viewport to the live screen. The current screen, shell command history, Chat events and any copies already made in Find or the clipboard stay intact. The action sends no keystrokes to the running program. You need control of the session and the normal screen. You can bind `terminal.clear_scrollback` in Keyboard shortcuts.
+
 For a single URL, path or commit ID, press **Alt+Q** in Find or choose [Quick Select](quick-select.md) in the command palette. **Enter** copies just the highlighted item.
 
 ## Input methods

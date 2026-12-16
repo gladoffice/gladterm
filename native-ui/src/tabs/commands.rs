@@ -68,7 +68,12 @@ impl Tabs {
             {
                 Some("Split a pane first")
             }
-            LineUp | LineDown | PageUp | PageDown | Start | End if page.frame.mode("alt") => {
+            ClearScrollback if page.view.watching() => {
+                Some("Watching only. Take control to type or scroll.")
+            }
+            ClearScrollback | LineUp | LineDown | PageUp | PageDown | Start | End
+                if page.frame.mode("alt") =>
+            {
                 Some("Application controls scrolling")
             }
             _ if (cmd.is_grid() || matches!(cmd, Find | QuickSelect))
@@ -212,8 +217,8 @@ impl Tabs {
             Maximize => w.zoom_window(),
             Fullscreen => w.toggle_fullscreen(),
             Palette | Keys | Help => self.open_palette(cmd, w, cx),
-            Copy | Paste | Primary | LineUp | LineDown | PageUp | PageDown | Start | End
-            | FontUp | FontDown | FontReset => {
+            Copy | Paste | Primary | ClearScrollback | LineUp | LineDown | PageUp | PageDown
+            | Start | End | FontUp | FontDown | FontReset => {
                 page.update(cx, |p, cx| p.terminal_command(cmd, w, cx));
             }
         }

@@ -81,6 +81,19 @@ void gladtermvt_scroll(Vt *vt, int32_t delta) {
     ghostty_terminal_scroll_viewport(vt->term, target);
 }
 
+GhosttyResult gladtermvt_clear_scrollback(Vt *vt) {
+    // The limit applies to the primary screen even when a TUI is active.
+    GhosttyTerminalScreen screen;
+    TRY(ghostty_terminal_get(vt->term, GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN, &screen));
+    if (screen == GHOSTTY_TERMINAL_SCREEN_ALTERNATE) return GHOSTTY_SUCCESS;
+
+    // A zero byte limit erases retained rows without touching the VT parser.
+    size_t bytes, zero = 0;
+    TRY(ghostty_terminal_get(vt->term, GHOSTTY_TERMINAL_DATA_SCROLLBACK_MAX_BYTES, &bytes));
+    TRY(ghostty_terminal_set(vt->term, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES, &zero));
+    return ghostty_terminal_set(vt->term, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES, &bytes);
+}
+
 static GhosttyResult capture(Vt *vt) {
     // Output can move a scrolled viewport past our logical limit just
     // before DECSET 2026 in the same read. Clamp before taking either

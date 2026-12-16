@@ -7,7 +7,7 @@ use alacritty_terminal::{
         Config, Osc52, TermMode as M,
         cell::{Cell as Glyph, Flags as F},
     },
-    vte::ansi::{Color, Processor, Rgb},
+    vte::ansi::{ClearMode, Color, Handler, Processor, Rgb},
 };
 use serde::Serialize;
 use std::{
@@ -121,6 +121,7 @@ pub trait Screen {
     fn flush(&mut self);
     fn resize(&mut self, size: Size) -> io::Result<()>;
     fn scroll(&mut self, delta: i32);
+    fn clear_scrollback(&mut self) -> io::Result<()>;
     fn offset(&self) -> usize;
     fn reports_focus(&self) -> bool;
     fn transcript(&self) -> io::Result<Vec<(usize, String)>> {
@@ -295,6 +296,14 @@ impl Screen for Alacritty {
         } else {
             Scroll::Delta(delta)
         });
+    }
+    fn clear_scrollback(&mut self) -> io::Result<()> {
+        if self.vt.grid().history_size() > 0 {
+            self.vt.clear_screen(ClearMode::Saved);
+            // The grid can be back at its original size but still own spare rows.
+            self.compacted_lines = 0;
+        }
+        Ok(())
     }
     fn offset(&self) -> usize {
         self.vt.grid().display_offset()
@@ -525,6 +534,31 @@ mod tests {
         #[cfg(feature = "ghostty")]
         Engine::Ghostty,
     ];
+
+    #[test]
+    fn clear_scrollback_keeps_the_live_grid_and_unfinished_escape_sequence() {
+        for &engine in ENGINES {
+            let (mut screen, replies) = engine.open(Size(12, 3)).unwrap();
+            screen.advance("old\r\n中\r\nnext\r\nlast".as_bytes());
+            let mut live = screen.frame(1, None).unwrap();
+            assert_eq!(live.history, 1);
+            screen.advance(b"\x1b[?1049hTUI");
+            screen.clear_scrollback().unwrap();
+            screen.advance(b"\x1b[?1049l");
+            assert_eq!(screen.frame(1, None).unwrap(), live);
+            screen.scroll(1);
+            assert_eq!(screen.offset(), 1);
+            screen.advance(b"\x1b[3");
+            screen.clear_scrollback().unwrap();
+            live.history = 0;
+            assert_eq!(screen.frame(1, None).unwrap(), live);
+            screen.advance(b"1mX");
+            assert_eq!(screen.frame(1, None).unwrap().cursor, Some((5, 2)));
+            screen.advance(b"\r\n");
+            assert_eq!(screen.frame(1, None).unwrap().history, 1);
+            assert!(replies.queue.borrow().is_empty());
+        }
+    }
 
     #[test]
     fn idle_compaction_preserves_scrollback_reflow_and_pending_input() {

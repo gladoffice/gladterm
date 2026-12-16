@@ -33,6 +33,8 @@ def exercise(api, wid):
     wait("one row back", lambda: frame()["offset"] == 1)
     cli("perform", "scroll.line_down")
     wait("one row forward", lambda: frame()["offset"] == 0)
+    assert "desktop" in cli("perform", "terminal.clear_scrollback", reject=True)
+    assert frame()["history"] > 45
     palette("terminal.quick_select", "Find")
 
     wait("URLs highlighted", highlighted)

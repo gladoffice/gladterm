@@ -93,6 +93,9 @@ enum Request {
         instance: String,
         id: u64,
     },
+    ClearScrollback {
+        id: u64,
+    },
     Scroll {
         id: u64,
         delta: i32,
@@ -406,6 +409,14 @@ impl Server {
             Request::Transcript { instance, id } => {
                 self.check_instance(Some(instance))?;
                 return self.session(id)?.transcript();
+            }
+            Request::ClearScrollback { id } => {
+                let client = writer()?;
+                let session = self.session(id)?;
+                if !session.controlled() {
+                    return Err(io::Error::other("Take control before clearing scrollback."));
+                }
+                session.control(client, Session::clear_scrollback)?;
             }
             Request::Scroll {
                 id,

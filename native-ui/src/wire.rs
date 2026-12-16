@@ -406,22 +406,6 @@ impl SessionList {
         Ok(true)
     }
 
-    // Close itself is an administrative command. Claim first so a different
-    // controller taking over since the picker opened prevents the close.
-    pub async fn end(mut self, id: u64) -> io::Result<()> {
-        let claim = Access::Control.command(id, Some(&self.instance));
-        let response: Value = serde_json::from_slice(&self.control.call(&claim).await?)?;
-        if response["ok"] != true {
-            return Err(io::Error::other(
-                response["error"]
-                    .as_str()
-                    .unwrap_or("Cannot control session")
-                    .to_owned(),
-            ));
-        }
-        self.control.close_session(id).await
-    }
-
     // Claim over the connection that supplied these IDs. A replacement
     // daemon at the same path may already have reused the same numbers.
     pub async fn attach(self, path: &str, id: u64, access: Access) -> io::Result<Session> {
@@ -531,6 +515,33 @@ impl Session {
             )
         })?;
         Self::attach(path, id, control, Access::Control, instance).await
+    }
+
+    // Close itself is an administrative command. Claim first so a different
+    // controller taking over since the picker opened prevents the close.
+    pub async fn end_detached(path: &str, instance: &str, id: u64) -> io::Result<()> {
+        let mut control = Connection::open(path).await?;
+        let claim = Access::Control.command(id, Some(instance));
+        let response: Value = serde_json::from_slice(&control.call(&claim).await?)?;
+        if response["ok"] != true {
+            return Err(io::Error::other(
+                response["error"]
+                    .as_str()
+                    .unwrap_or("Cannot control session")
+                    .to_owned(),
+            ));
+        }
+        control.close_session(id).await
+    }
+
+    pub async fn attach_running(path: &str, instance: &str, id: u64) -> io::Result<Session> {
+        let session = Self::connect(path, id, Access::Control, Some(instance)).await?;
+        if session.frame.exit.is_some() {
+            return Err(io::Error::other(
+                "Session finished. Choose View to inspect its output.",
+            ));
+        }
+        Ok(session)
     }
 
     pub async fn connect(

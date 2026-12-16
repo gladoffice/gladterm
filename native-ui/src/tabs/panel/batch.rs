@@ -1,0 +1,243 @@
+//! Only act on the session IDs shown in this picker, on the same daemon.
+//! An independent claim for each detached session protects other controllers.
+use super::{Panel, Route, Tabs, wire};
+use crate::{
+    grid::Metrics,
+    i18n::{msg, tr},
+    tabs::{Group, Settings},
+};
+use futures_util::{StreamExt, stream};
+use gpui::{AppContext, Context, Window};
+use std::collections::HashSet;
+
+#[derive(Clone, Copy)]
+pub(in crate::tabs) enum Confirm {
+    End,
+    EndAll,
+    Attach,
+}
+
+#[derive(Default)]
+pub(in crate::tabs) struct Available {
+    pub attach: Vec<u64>,
+    pub end: Vec<u64>,
+}
+
+const WARN_TABS: usize = 5;
+
+impl Tabs {
+    pub(super) fn available(
+        &self,
+        route: &Route,
+        list: &wire::SessionList,
+        cx: &Context<Self>,
+    ) -> Available {
+        let mut available = Available::default();
+        for entry in &list.entries {
+            let tab = self.session_index(route, entry.id, cx);
+            if !self.can_end(tab, entry, cx) {
+                continue;
+            }
+            if tab.is_some_and(|t| self.pages[t].1.read(cx).reader.has_draft(cx)) {
+                continue;
+            }
+            available.end.push(entry.id);
+            if tab.is_none() && entry.exit.is_none() {
+                available.attach.push(entry.id);
+            }
+        }
+        available
+    }
+
+    pub(super) fn request_batch(
+        &mut self,
+        action: Confirm,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(Panel::Sessions {
+            confirming,
+            available,
+            ..
+        }) = &mut self.panel
+        else {
+            return;
+        };
+        let title = match action {
+            Confirm::EndAll if !available.end.is_empty() => "GladTerm · End all",
+            Confirm::Attach if !available.attach.is_empty() => "GladTerm · Attach available",
+            _ => return,
+        };
+        *confirming = Some(action);
+        if matches!(action, Confirm::Attach) && available.attach.len() < WARN_TABS {
+            return self.confirm_sessions(w, cx);
+        }
+        w.set_window_title(tr(title));
+        cx.notify();
+    }
+
+    pub(super) fn confirm_sessions(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(Panel::Sessions {
+            route,
+            list,
+            selected,
+            confirming: Some(action),
+            available,
+            ..
+        }) = self.panel.take()
+        else {
+            return;
+        };
+        self.present(Panel::Busy, w, cx);
+        match action {
+            Confirm::Attach => self.attach_sessions(route, list.instance, available.attach, w, cx),
+            Confirm::EndAll => self.end_sessions(route, list.instance, available.end, w, cx),
+            Confirm::End => {
+                self.end_sessions(route, list.instance, vec![list.entries[selected].id], w, cx)
+            }
+        }
+    }
+
+    fn attach_sessions(
+        &mut self,
+        route: Route,
+        instance: String,
+        ids: Vec<u64>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let path = route.path().to_owned();
+        let job = cx.background_spawn(async move {
+            let (path, instance) = (path.as_str(), instance.as_str());
+            stream::iter(ids)
+                .map(|id| async move {
+                    (id, wire::Session::attach_running(path, instance, id).await)
+                })
+                .buffered(8)
+                .collect::<Vec<_>>().await
+        });
+        cx.spawn_in(w, async move |this, cx| {
+            let results = job.await;
+            let _ = this.update_in(cx, |tabs, w, cx| {
+                let first = tabs.pages.len();
+                let metrics = Metrics::configured(cx, None);
+                let mut failed = Vec::new();
+                // Push inactive tabs, then activate the first success only once.
+                for (id, result) in results {
+                    let Ok(session) = result else {
+                        failed.push(id);
+                        continue;
+                    };
+                    tabs.next_key += 1;
+                    tabs.groups.push(Group::new(tabs.next_key));
+                    tabs.push(
+                        tabs.next_key,
+                        route.clone(),
+                        session,
+                        Settings {
+                            metrics,
+                            ..Settings::default()
+                        },
+                        w,
+                        cx,
+                    );
+                }
+                if tabs.pages.len() > first {
+                    tabs.current = first;
+                }
+                if failed.is_empty() || matches!(tabs.panel, Some(Panel::Closing)) {
+                    tabs.finish_pending(None, w, cx);
+                } else {
+                    tabs.refresh_sessions(route, Some(failures(&failed)), w, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn end_sessions(
+        &mut self,
+        route: Route,
+        instance: String,
+        ids: Vec<u64>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let commands = ids
+            .into_iter()
+            .map(|id| {
+                let attached = self.session_index(&route, id, cx).map(|i| {
+                    let (key, page) = &self.pages[i];
+                    (*key, page.read(cx).view.end())
+                });
+                (id, attached)
+            })
+            .collect::<Vec<_>>();
+        let path = route.path().to_owned();
+        let job = cx.background_spawn(async move {
+            let (path, instance) = (path.as_str(), instance.as_str());
+            stream::iter(commands)
+                .map(|(id, attached)| async move {
+                    let result = async {
+                        if let Some((key, done)) = attached {
+                            done?
+                                .recv()
+                                .await
+                                .map_err(|_| "Connection lost. Check the session list.")??;
+                            Ok::<_, String>(Some(key))
+                        } else {
+                            wire::Session::end_detached(path, instance, id)
+                                .await
+                                .map_err(|e| e.to_string())?;
+                            Ok(None)
+                        }
+                    }
+                    .await;
+                    (id, result)
+                })
+                .buffered(8)
+                .collect::<Vec<_>>()
+                .await
+        });
+        cx.spawn_in(w, async move |this, cx| {
+            let results = job.await;
+            let _ = this.update_in(cx, |tabs, w, cx| {
+                let mut keys = HashSet::new();
+                let mut failed = Vec::new();
+                let mut error = None;
+                for (id, result) in results {
+                    match result {
+                        Ok(Some(key)) => { keys.insert(key); }
+                        Ok(None) => {}
+                        Err(reason) => {
+                            failed.push(id);
+                            error = Some(msg("Cannot change session {}. Refresh Sessions and check who has control. {}", &[&id, &tr(&reason)]));
+                        }
+                    }
+                }
+                if !keys.is_empty() {
+                    tabs.remove_pages(&keys, w, cx);
+                }
+                if matches!(tabs.panel, Some(Panel::Closing)) {
+                    return tabs.finish_pending(None, w, cx);
+                }
+                if failed.len() > 1 {
+                    error = Some(failures(&failed));
+                }
+                tabs.refresh_sessions(route, error, w, cx);
+            });
+        }).detach();
+    }
+}
+
+fn failures(ids: &[u64]) -> String {
+    let list = ids
+        .iter()
+        .map(u64::to_string)
+        .collect::<Vec<_>>()
+        .join(", ");
+    msg(
+        "Could not change sessions {}. Press F5 and check who has control.",
+        &[&list],
+    )
+}

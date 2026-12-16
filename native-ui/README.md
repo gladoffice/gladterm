@@ -133,6 +133,8 @@ Switching away stops polling and destroys the hidden tab's Reader plugin. The se
 
 Press **Ctrl+Shift+W** to detach the focused pane, or click **×** in a split pane’s footer. Middle-clicking a tab or clicking its **×** detaches the entire group. The window’s **×** detaches all panes. When prompted to [discard drafts](../docs/images/native-close.png), **Esc** or **Keep editing** preserves them. A crash or forced close loses unsaved drafts. `./gladterm attach ID` opens a new window for a running service.
 
+**Attach available** opens a tab for each available running session on the host. A [confirmation](../docs/guide/workspace.md#attach-available-sessions) appears before opening five or more. **End all** asks first, protects local drafts and skips sessions controlled elsewhere or watched in this window. It also deletes eligible finished sessions and their history.
+
 In Sessions, [End or Remove](../docs/guide/workspace.md#end-a-session) deletes the session and its history, as does `./gladterm close ID`. Ending a live session stops the program. On glibc Linux, after the last removal and three idle seconds the service attempts to [release unused memory](../bench/soak.md#mvp-memory-use-after-closing-all-sessions). After a failed attach, use `./gladterm list` to check for a newly detached session.
 
 ### Slow connections and input methods

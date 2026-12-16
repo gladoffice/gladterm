@@ -93,11 +93,19 @@ Open [Sessions](../images/native-sessions.png) with **Ctrl+Shift+O**, or run `gl
 
 One client controls a session. Others can watch. To [hand off control](../images/native-release.png), choose **Release** in Sessions on the controlling client, then **Take control** on the other. From a shell, `gladterm attach ID --watch` starts read-only. Replace `ID` with a number from `gladterm list` on that same service.
 
+### Attach available sessions
+
+Choose **Attach available** or press **Alt+A** to open each detached running session in its own tab. The count excludes finished sessions, sessions already in this window and sessions controlled elsewhere. GladTerm [asks before opening **five or more** tabs](../images/native-attach-available.png). Review the number of new tabs and the total, then click **Open tabs** or press **Y**. Press **Esc** to cancel. GladTerm focuses the first new tab and preserves the existing tabs and drafts.
+
 ### End a session
 
 In Sessions, choose **End** to stop a running program or **Remove** to delete a finished session. You can also highlight a row with the arrow keys and press **Delete**. These actions are available for sessions you control and detached sessions. If you are watching, take control first.
 
 **Both actions delete terminal history for everyone and discard any local draft in that pane.** Check the host and session number, then press **Y** to confirm or **Esc** to return to the list.
+
+**End all** or **Alt+Delete** opens a [confirmation for the eligible sessions](../images/native-end-all.png) on the displayed host. Check the host and count. This stops running programs and removes finished sessions and their history. Sessions with a draft in this window, read-only tabs and sessions controlled elsewhere are skipped. To include a draft, copy or clear it first. To stop just that session, use its individual **End** button. Confirm with **End all** or **Y**. **Enter** does not confirm.
+
+Both batch actions use the displayed list. Sessions created afterward are excluded. If someone else takes control in the meantime, the affected session stays with them and the other changes still apply. Press **F5** to refresh before choosing another action.
 
 ### Restore a window
 

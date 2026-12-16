@@ -1,6 +1,8 @@
 //! The panel takes focus away from the entire PTY, including the text input handler.
+mod batch;
 use super::{Access, Route, Tabs, wire, workspace::Workspace};
 use crate::i18n::{msg, tr};
+use batch::{Available, Confirm};
 use gpui::{
     Context, Div, FontWeight, KeyDownEvent, ScrollHandle, Window, div, prelude::*, px, rgb,
 };
@@ -26,7 +28,8 @@ pub(super) enum Panel {
         workspace: Result<Option<Workspace>, String>,
         selected: usize,
         scroll: ScrollHandle,
-        confirming: bool,
+        available: Available,
+        confirming: Option<Confirm>,
         error: Option<String>,
     },
     DiscardWindow(usize),
@@ -55,8 +58,9 @@ impl Tabs {
                 Some(Panel::Hosts(_)) => tabs.close_hosts(w, cx),
                 Some(Panel::Preferences(_)) => tabs.finish_preferences(false, w, cx),
                 Some(Panel::Sessions {
-                    confirming: true, ..
-                }) => tabs.cancel_end(w, cx),
+                    confirming: Some(_),
+                    ..
+                }) => tabs.cancel_confirmation(w, cx),
                 Some(Panel::Restoring { .. }) => tabs.browse(w, cx),
                 _ => tabs.show(w, cx),
             }))
@@ -229,12 +233,13 @@ impl Tabs {
         let scroll = ScrollHandle::new();
         scroll.scroll_to_item(selected);
         Panel::Sessions {
+            available: self.available(&route, &list, cx),
             route,
             list,
             workspace,
             selected,
             scroll,
-            confirming: false,
+            confirming: None,
             error,
         }
     }
@@ -295,67 +300,17 @@ impl Tabs {
         }) = &mut self.panel
         {
             *selected = index;
-            *confirming = true;
+            *confirming = Some(Confirm::End);
         }
         cx.notify();
     }
 
-    fn cancel_end(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn cancel_confirmation(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(Panel::Sessions { confirming, .. }) = &mut self.panel {
-            *confirming = false;
+            *confirming = None;
             window.set_window_title(tr("GladTerm · Sessions"));
             cx.notify();
         }
-    }
-
-    fn end_session(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(Panel::Sessions {
-            route,
-            list,
-            selected,
-            confirming: true,
-            ..
-        }) = self.panel.take()
-        else {
-            return;
-        };
-        let id = list.entries[selected].id;
-        let tab = self.session_index(&route, id, cx);
-        let done = tab.map(|i| self.pages[i].1.read(cx).view.end());
-        self.present(Panel::Busy, window, cx);
-        let job = cx.background_spawn(async move {
-            if let Some(done) = done {
-                done?
-                    .recv()
-                    .await
-                    .map_err(|_| "Connection lost. Check the session list.")?
-                    .map(|_| ())
-            } else {
-                list.end(id).await.map_err(|e| e.to_string())
-            }
-        });
-        cx.spawn_in(window, async move |this, cx| {
-            let result = job.await;
-            let _ = this.update_in(cx, |tabs, w, cx| {
-                if result.is_ok()
-                    && let Some(i) = tab
-                {
-                    let key = tabs.pages[i].0;
-                    tabs.remove_pages(&std::collections::HashSet::from([key]), w, cx);
-                }
-                if matches!(tabs.panel, Some(Panel::Closing)) {
-                    return tabs.finish_pending(None, w, cx);
-                }
-                let error = result.err().map(|reason| {
-                    msg(
-                        "Cannot change session {}. Refresh Sessions and check who has control. {}",
-                        &[&id, &tr(&reason)],
-                    )
-                });
-                tabs.refresh_sessions(route, error, w, cx);
-            });
-        })
-        .detach();
     }
 
     fn panel_key(&mut self, key: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -381,14 +336,14 @@ impl Tabs {
         if matches!(
             self.panel,
             Some(Panel::Sessions {
-                confirming: true,
+                confirming: Some(_),
                 ..
             })
         ) {
             if key.keystroke.modifiers == gpui::Modifiers::default() && !key.is_held {
                 match key.keystroke.key.as_str() {
-                    "escape" => self.cancel_end(window, cx),
-                    "y" => self.end_session(window, cx),
+                    "escape" => self.cancel_confirmation(window, cx),
+                    "y" => self.confirm_sessions(window, cx),
                     _ => {}
                 }
             }
@@ -396,6 +351,13 @@ impl Tabs {
         }
         if matches!(self.panel, Some(Panel::Sessions { .. })) {
             use gladterm_control::Action as Cmd;
+            if key.keystroke.modifiers == gpui::Modifiers::alt() && !key.is_held {
+                match key.keystroke.key.as_str() {
+                    "a" => return self.request_batch(Confirm::Attach, window, cx),
+                    "delete" => return self.request_batch(Confirm::EndAll, window, cx),
+                    _ => {}
+                }
+            }
             match self.keys.lookup(&key.keystroke) {
                 Some(Cmd::Settings) => return self.preferences(window, cx),
                 Some(Cmd::Hosts) => return self.open_hosts(window, cx),
@@ -649,47 +611,87 @@ impl Tabs {
                     button("Retry list").on_click(cx.listener(|this, _, w, cx| this.browse(w, cx))),
                 )),
             Panel::Detach(_) | Panel::DiscardWindow(_) => self.render_detach(panel, card, cx),
-            Panel::Sessions { route, list, selected, confirming: true, .. } => {
-                let entry = &list.entries[*selected];
-                let draft = self.session_index(route, entry.id, cx)
-                    .is_some_and(|t| self.pages[t].1.read(cx).reader.has_draft(cx));
-                let (prompt, detail, message, action) = if entry.exit.is_some() {
-                    (
-                        "Remove finished session?",
-                        tr("Finished").to_owned(),
-                        "This deletes the finished session and its terminal history for everyone.",
-                        "Remove session",
-                    )
-                } else {
-                    (
-                        "End session?",
-                        format!("PID  {}", entry.pid),
-                        "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.",
-                        "End session",
-                    )
+            Panel::Sessions { route, list, selected, confirming: Some(kind), available, .. } => {
+                let (prompt, action, summary, message, warning) = match kind {
+                    Confirm::End => {
+                        let entry = &list.entries[*selected];
+                        let draft = self.session_index(route, entry.id, cx)
+                            .is_some_and(|t| self.pages[t].1.read(cx).reader.has_draft(cx));
+                        let (prompt, detail, message, action) = if entry.exit.is_some() {
+                            (
+                                "Remove finished session?",
+                                tr("Finished").to_owned(),
+                                "This deletes the finished session and its terminal history for everyone.",
+                                "Remove session",
+                            )
+                        } else {
+                            (
+                                "End session?",
+                                format!("PID  {}", entry.pid),
+                                "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost.",
+                                "End session",
+                            )
+                        };
+                        let session = msg("Session {}", &[&entry.id]);
+                        (prompt, action, format!("{session}    ·    {detail}"), tr(message),
+                            draft.then(|| tr("The local draft will also be lost.").to_owned()))
+                    }
+                    Confirm::EndAll => {
+                        let n = available.end.len();
+                        let skipped = list.entries.len() - n;
+                        (
+                            "End all eligible sessions?",
+                            "End all",
+                            msg("Sessions to end or remove: {}", &[&n]),
+                            tr("This stops running programs and deletes all selected history, including finished sessions, for everyone. Unsaved work may be lost."),
+                            (skipped > 0).then(|| msg("Skipped: {}. Sessions with local drafts, read-only tabs and sessions controlled elsewhere stay open.", &[&skipped])),
+                        )
+                    }
+                    Confirm::Attach => {
+                        let n = available.attach.len();
+                        (
+                            "Open multiple tabs?",
+                            "Open tabs",
+                            msg("New tabs: {}    ·    Total tabs: {}", &[&n, &(self.groups.len() + n)]),
+                            tr("Each available running session opens in its own tab. Opening many tabs can increase memory use."),
+                            None,
+                        )
+                    }
                 };
-                card.child(title(prompt))
-                    .child(div().text_color(rgb(ui.link))
-                        .child(msg("Session {}", &[&entry.id])).child(format!("    ·    {detail}"))
-                        .when_some(route.host(), |row, host| row.child(format!("    ·    SSH  {}", host.target))))
-                    .child(tr(message))
-                    .when(draft, |card| card.child(div().text_color(rgb(ui.warning))
-                        .child(tr("The local draft will also be lost."))))
-                    .child(actions()
-                        .child(div().flex_1().text_size(px(13.)).text_color(rgb(ui.muted))
+                let host = match route.host() {
+                    Some(host) => format!("SSH  {}", host.target),
+                    None if self.launchers.is_some() => tr("This computer").to_owned(),
+                    None => route.path().to_owned(),
+                };
+                card.gap_3().py_3().child(title(prompt).flex_none())
+                    .child(div().flex().flex_none().items_center().gap_2().text_color(rgb(ui.link))
+                        .child(summary)
+                        .when(route.host().is_some() || !matches!(kind, Confirm::End), |row| {
+                            row.child("·").child(div().id("session-host").min_w_0().flex_1().truncate()
+                                .tooltip(super::toolbar::tip(host.clone())).child(host))
+                        }))
+                    .child(div().id("session-details").min_h_0().overflow_y_scroll()
+                        .text_size(crate::theme::ui_text(cx, 14.)).line_height(px(20.))
+                        .flex().flex_col().gap_2()
+                        .child(div().flex_none().child(message))
+                        .when_some(warning, |body, warning| body.child(div().flex_none().text_color(rgb(ui.warning)).child(warning))))
+                    .child(actions().flex_none()
+                        .child(div().flex_1().min_w_0().truncate().text_size(px(13.)).text_color(rgb(ui.muted))
                             .child(tr("Y   Confirm     Esc   Cancel")))
-                        .child(button("Cancel").on_click(cx.listener(|this, _, w, cx| this.cancel_end(w, cx))))
+                        .child(button("Cancel").on_click(cx.listener(|this, _, w, cx| this.cancel_confirmation(w, cx))))
                         .child(div()
-                            .id("confirm-end")
+                            .id("confirm-sessions")
                             .cursor_pointer()
                             .rounded_md()
                             .py_1()
                             .px_3()
-                            .bg(rgb(0x432733))
-                            .hover(|s| s.bg(rgb(0x61313a)))
-                            .text_color(rgb(0xffb2b5))
+                            .map(|s| if matches!(kind, Confirm::Attach) {
+                                s.bg(rgb(ui.accent)).text_color(rgb(ui.on_accent)).hover(|s| s.bg(rgb(ui.accent_hover)))
+                            } else {
+                                s.bg(rgb(0x432733)).text_color(rgb(0xffb2b5)).hover(|s| s.bg(rgb(0x61313a)))
+                            })
                             .child(tr(action))
-                            .on_click(cx.listener(|this, _, w, cx| this.end_session(w, cx)))))
+                            .on_click(cx.listener(|this, _, w, cx| this.confirm_sessions(w, cx)))))
             }
             Panel::Sessions {
                 route,
@@ -698,6 +700,7 @@ impl Tabs {
                 selected,
                 scroll,
                 error,
+                available,
                 ..
             } => card
                 .child(
@@ -782,19 +785,33 @@ impl Tabs {
                 .when(!list.entries.is_empty(), |s| {
                     s.child(self.session_rows(route, list, *selected, scroll, cx))
                 })
-                .child(
-                    div()
-                        .flex_none()
-                        .text_size(px(13.))
-                        .text_color(rgb(ui.muted))
-                        .child(tr(if list.entries.is_empty() {
-                            "Ctrl Shift T   New shell"
-                        } else if self.pages.is_empty() {
-                            "↑ ↓   Choose     Enter   Open     W   Watch     F5   Refresh"
-                        } else {
-                            "↑ ↓   Choose     Enter   Open     W   Watch     F5   Refresh     Esc   Back"
-                        })),
-                ),
+                .map(|card| if list.entries.is_empty() {
+                    card.child(div().text_size(px(13.)).text_color(rgb(ui.muted)).child(tr("Ctrl Shift T   New shell")))
+                } else {
+                    let end = available.end.len();
+                    let attach = available.attach.len();
+                    let hint = if self.pages.is_empty() {
+                        "↑ ↓   Choose     Enter   Open     W   Watch     F5   Refresh"
+                    } else {
+                        "↑ ↓   Choose     Enter   Open     W   Watch     F5   Refresh     Esc   Back"
+                    };
+                    card.child(actions().flex_none().text_size(px(13.))
+                        .child(button("End all")
+                            .flex().items_center().gap_1().whitespace_nowrap()
+                            .child(format!("({end})"))
+                            .tooltip(super::toolbar::tip(tr("Alt+Delete   Skip local drafts, read-only tabs and sessions controlled elsewhere.")))
+                            .when(end == 0, |s| s.cursor_default().text_color(rgb(ui.muted)))
+                            .when(end > 0, |s| s.text_color(rgb(ui.error)).on_click(cx.listener(|tabs, _, w, cx| tabs.request_batch(Confirm::EndAll, w, cx)))))
+                        .child(div().id("session-keys").flex_1().min_w_0().truncate().text_center()
+                            .text_color(rgb(ui.muted)).tooltip(super::toolbar::tip(tr(hint)))
+                            .child(tr("W   Watch     F5   Refresh")))
+                        .child(button("Attach available")
+                            .flex().items_center().gap_1().whitespace_nowrap()
+                            .child(format!("({attach})"))
+                            .tooltip(super::toolbar::tip(tr("Alt+A   Open detached running sessions in new tabs.")))
+                            .when(attach == 0, |s| s.cursor_default().text_color(rgb(ui.muted)))
+                            .when(attach > 0, |s| s.text_color(rgb(ui.link)).on_click(cx.listener(|tabs, _, w, cx| tabs.request_batch(Confirm::Attach, w, cx))))))
+                }),
         };
         root.child(content)
     }

@@ -159,6 +159,8 @@ You can also compile a [Rust startup program](examples/startup.rs) and set `GLAD
 
 ## Sessions and the service
 
+In [Sessions](docs/guide/workspace.md#find-and-organize-sessions), press **Ctrl+F** to search, **G** to group by project or **F2** to rename a session. Press **Space** to mark rows, then **Alt+A** to attach matching sessions. With a local Chat draft, choose **Keep draft & detach** to resume editing in the same window.
+
 The local picker, `open`, `codex`, `claude` and `run` start the service on demand. Programs inherit the service's launch environment. Local `gladterm open` starts in your current directory. Use `gladterm open --cd ~/project` to pick another. New tabs inherit the launch directory even after a later `cd` in the shell.
 
 Run `./gladterm` for the picker. Choosing **New shell** creates a session. Selecting an existing one and pressing **Enter** attaches it. After a normal close of a window with multiple PTYs, keep the same service running. [Restore](native-ui/README.md#restore-the-last-window) reopens available tabs in order with the previous active tab and grid font sizes. Use `./gladterm list --json` in scripts. Each ID belongs to one service instance. Replace `1` below with the ID from your list.

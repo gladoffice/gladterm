@@ -217,9 +217,8 @@ impl Connection {
         .await
     }
 
-    async fn close_session(&mut self, id: u64) -> io::Result<()> {
-        let response: Value =
-            serde_json::from_slice(&self.call(&json!({"op":"close","id":id})).await?)?;
+    async fn command(&mut self, request: &impl Serialize) -> io::Result<()> {
+        let response: Value = serde_json::from_slice(&self.call(request).await?)?;
         if response["ok"] != true {
             return Err(io::Error::other(
                 response["error"]
@@ -229,6 +228,10 @@ impl Connection {
             ));
         }
         Ok(())
+    }
+
+    async fn close_session(&mut self, id: u64) -> io::Result<()> {
+        self.command(&json!({"op":"close","id":id})).await
     }
 }
 
@@ -319,6 +322,10 @@ fn local_reader(name: &str) -> Option<String> {
 #[derive(Deserialize)]
 pub struct Entry {
     pub id: u64,
+    pub name: Option<String>,
+    pub workspace: Option<String>,
+    pub directory: Option<String>,
+    pub program: Option<String>,
     pub agent: Option<String>,
     pub pid: u32,
     pub exit: Option<String>,
@@ -454,6 +461,11 @@ enum Command {
         id: u64,
         instance: Option<String>,
     },
+    Rename {
+        id: u64,
+        instance: String,
+        name: String,
+    },
     Foreground {
         id: u64,
     },
@@ -520,20 +532,24 @@ impl Session {
         Self::attach(path, id, control, Access::Control, instance).await
     }
 
+    pub async fn rename(path: &str, instance: &str, id: u64, name: &str) -> anyhow::Result<()> {
+        let mut control = Connection::open(path).await?;
+        control
+            .command(&Command::Rename {
+                id,
+                instance: instance.to_owned(),
+                name: name.to_owned(),
+            })
+            .await?;
+        Ok(())
+    }
+
     // Close itself is an administrative command. Claim first so a different
     // controller taking over since the picker opened prevents the close.
     pub async fn end_detached(path: &str, instance: &str, id: u64) -> io::Result<()> {
         let mut control = Connection::open(path).await?;
         let claim = Access::Control.command(id, Some(instance));
-        let response: Value = serde_json::from_slice(&control.call(&claim).await?)?;
-        if response["ok"] != true {
-            return Err(io::Error::other(
-                response["error"]
-                    .as_str()
-                    .unwrap_or("Cannot control session")
-                    .to_owned(),
-            ));
-        }
+        control.command(&claim).await?;
         control.close_session(id).await
     }
 
@@ -694,6 +710,13 @@ impl View {
     }
     pub fn end(&self) -> Result<Receiver<Response>, String> {
         self.request(Command::End)
+    }
+    pub fn rename(&self, name: &str) -> Result<Receiver<Response>, String> {
+        self.request(Command::Rename {
+            id: self.id,
+            instance: self.instance.clone(),
+            name: name.to_owned(),
+        })
     }
     pub fn watching(&self) -> bool {
         self.access == Access::Watch

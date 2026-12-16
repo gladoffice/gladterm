@@ -64,6 +64,7 @@ def exercise(api):
             "terminal painted", lambda: screen().getpixel((650, 16)) == (56, 189, 248)
         )
         click(28, 26)
+        wait("Sessions menu", lambda: screen().getpixel((160, 112)) == (27, 40, 57))
         click(98, 111)  # Sessions on a remote connection
         title("Sessions")
         x("key", "Up", "Return")

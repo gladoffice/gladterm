@@ -49,6 +49,11 @@ enum Request {
         #[serde(default)]
         agents: bool,
     },
+    Rename {
+        instance: String,
+        id: u64,
+        name: String,
+    },
     Overview,
     StopIdle,
     Watch {
@@ -115,6 +120,11 @@ enum Request {
         id: u64,
     },
 }
+
+fn valid_label(text: &str) -> bool {
+    !text.trim().is_empty() && text.len() <= 128 && !text.contains(char::is_control)
+}
+
 #[derive(Default)]
 struct Server {
     instance: String,
@@ -254,9 +264,7 @@ impl Server {
                     (dir, None) => (dir, workspace),
                     _ => return Err(io::Error::other("Choose either cwd or cwd_from.")),
                 };
-                if workspace.as_ref().is_some_and(|s| {
-                    s.trim().is_empty() || s.len() > 128 || s.contains(char::is_control)
-                }) {
+                if workspace.as_ref().is_some_and(|s| !valid_label(s)) {
                     return Err(io::Error::other(
                         "Use a workspace name of 1–128 bytes without control characters.",
                     ));
@@ -306,10 +314,17 @@ impl Server {
                             "id": id, "pid": s.pid, "exit": s.exit.borrow().as_ref(),
                             "controlled": s.controlled(),
                         });
-                        // Only the session picker needs process identification.
-                        // Unlike the dashboard, it never reads event logs.
-                        if agents && let Some(name) = activity::summary(*id, s).0.agent {
-                            row["agent"] = name.into();
+                        if let Some(name) = s.name.borrow().as_ref() {
+                            row["name"] = name.as_str().into();
+                        }
+                        // The session picker needs project and process details
+                        // but, unlike the dashboard, never reads event logs.
+                        if agents {
+                            let summary = activity::summary(*id, s).0;
+                            row["agent"] = summary.agent.into();
+                            row["program"] = summary.program.into();
+                            row["directory"] = summary.directory.into();
+                            row["workspace"] = summary.workspace.into();
                         }
                         row
                     })
@@ -317,6 +332,16 @@ impl Server {
                 return Ok(json!({"instance":self.instance,"sessions":items})
                     .to_string()
                     .into_bytes());
+            }
+            Request::Rename { instance, id, name } => {
+                self.check_instance(Some(instance))?;
+                let client = writer()?;
+                if !name.is_empty() && !valid_label(&name) {
+                    return Err(io::Error::other(
+                        "Use a session name of 1–128 bytes without control characters, or clear the name.",
+                    ));
+                }
+                self.session(id)?.rename(client, name)?;
             }
 
             Request::Poll {

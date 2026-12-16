@@ -159,6 +159,8 @@ print("Starting " .. argv[1])
 
 ## 会话与后台服务
 
+在[会话列表](docs/guide/workspace.md#find-and-organize-sessions)中按**Ctrl+F**搜索，按**G**按项目分组，按**F2**重命名会话。按**空格**勾选，再按**Alt+A**连接符合条件的会话。关闭带有草稿的本地Chat标签页时，可选择**保留草稿并断开**，稍后在同一窗口重新连接并继续编辑。
+
 打开本地会话列表或用`open`、`codex`、`claude`、`run`新建会话时，启动器按需启动后台。程序继承后台首次启动时的环境。本机`gladterm open`默认使用当前目录，可用`gladterm open --cd ~/project`另选目录。新标签沿用原标签的启动目录，之后在Shell中执行的`cd`不影响它。
 
 运行`./gladterm`打开会话列表。点**New shell**新建会话，选中旧会话后按**Enter**接回。正常关闭含多个PTY的窗口后，保持原后台运行。[恢复上次窗口](native-ui/README.md#restore-the-last-window)会按原顺序打开可用标签，恢复活动标签和网格字号。脚本可用`./gladterm list --json`。每个编号只在所属服务实例内有效，以下示例中的`1`请替换为实际编号。

@@ -86,6 +86,8 @@ pub struct Tabs {
     logo: std::sync::Arc<gpui::Image>,
     launchers: Option<PathBuf>,
     primary: Route,
+    // At most one draft per local session. Never part of a saved workspace.
+    kept_drafts: std::collections::HashMap<u64, close::KeptDraft>,
     control: Option<gpui::Task<()>>,
     window_title: Option<String>,
     events: Option<Box<window_events::Events>>,
@@ -126,6 +128,7 @@ impl Tabs {
             )),
             launchers: std::env::var_os("GLADTERM_LAUNCHERS").map(PathBuf::from),
             primary: Route::Primary(path),
+            kept_drafts: Default::default(),
             control: None,
             window_title: None,
             events: None,
@@ -238,6 +241,7 @@ impl Tabs {
     ) {
         let tabs = cx.weak_entity();
         let client = cx.new(|cx| Client::new(tabs, route, session, settings, window, cx));
+        self.restore_draft(&client, cx);
         cx.subscribe_in(&client, window, Self::action).detach();
         // The global toolbar depends on mode changes, not on terminal frames.
         let mut state = client.read(cx).toolbar_state(cx);
@@ -575,6 +579,12 @@ impl Tabs {
 
     fn show(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.pages.is_empty() {
+            if !self.kept_drafts.is_empty() {
+                if matches!(self.panel, Some(Panel::DiscardWindow(_))) {
+                    return self.browse(window, cx);
+                }
+                return self.present(Panel::DiscardWindow(self.kept_drafts.len()), window, cx);
+            }
             return window.remove_window();
         }
         self.panel = None;

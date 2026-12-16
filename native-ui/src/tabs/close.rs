@@ -1,8 +1,13 @@
 //! Closing a view releases its attachment. Only the Sessions panel can end a PTY.
-use super::{Close, Group, Panel, Tabs, layout::Tile};
+use super::{Client, Close, Group, Mode, Panel, Route, Tabs, layout::Tile, wire};
 use crate::i18n::{msg, tr};
-use gpui::{Context, Div, FontWeight, Window, div, prelude::*, px, rgb};
+use gpui::{Context, Div, Entity, FontWeight, Window, div, prelude::*, px, rgb};
 use std::collections::HashSet;
+
+pub(super) struct KeptDraft {
+    instance: String,
+    text: String,
+}
 
 pub(super) struct Detach {
     keys: HashSet<u64>,
@@ -26,6 +31,84 @@ impl Tile {
 }
 
 impl Tabs {
+    pub(super) fn kept_draft(&self, route: &Route, instance: &str, id: u64) -> bool {
+        *route == self.primary
+            && self
+                .kept_drafts
+                .get(&id)
+                .is_some_and(|d| d.instance == instance)
+    }
+
+    pub(super) fn prune_drafts(&mut self, route: &Route, list: &wire::SessionList) {
+        if *route == self.primary {
+            self.kept_drafts.retain(|id, draft| {
+                draft.instance == list.instance
+                    && list.entries.iter().any(|e| e.id == *id && e.exit.is_none())
+            });
+        }
+    }
+
+    fn controlled_chat(&self, page: &Client) -> bool {
+        page.route == self.primary
+            && !page.view.watching()
+            && !page.observe
+            && !matches!(page.mode, Mode::Disconnected)
+            && page.frame.exit.is_none()
+            && page.chat.as_ref().is_some_and(|chat| !chat.sending)
+            && page.plugins.as_ref().is_some_and(|s| s.plugin == "events")
+    }
+
+    pub(super) fn restore_draft(&mut self, client: &Entity<Client>, cx: &mut Context<Self>) {
+        let page = client.read(cx);
+        let id = page.view.id;
+        if !self.kept_draft(&page.route, &page.view.instance, id) {
+            return;
+        }
+        if page.frame.exit.is_some() {
+            self.kept_drafts.remove(&id);
+        } else if self.controlled_chat(page) && !page.reader.has_draft(cx) {
+            let draft = self.kept_drafts.remove(&id).unwrap();
+            let editor = page.reader.editor.clone();
+            editor.update(cx, |editor, cx| editor.set_text(draft.text, cx));
+        }
+    }
+
+    // A group close can only offer Keep if every affected draft can be recovered.
+    fn can_keep(&self, request: &Detach, cx: &Context<Self>) -> bool {
+        request.drafts > 0
+            && self.pages.iter().all(|(key, client)| {
+                let page = client.read(cx);
+                !request.keys.contains(key)
+                    || !page.reader.has_draft(cx)
+                    || (self.controlled_chat(page)
+                        && !page.composing(cx)
+                        && !self.kept_drafts.contains_key(&page.view.id))
+            })
+    }
+
+    pub(super) fn keep_and_detach(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(Panel::Detach(request)) = &self.panel else {
+            return;
+        };
+        if !self.can_keep(request, cx) {
+            return;
+        }
+        for (key, client) in &self.pages {
+            let page = client.read(cx);
+            if request.keys.contains(key) && page.reader.has_draft(cx) {
+                self.kept_drafts.insert(
+                    page.view.id,
+                    KeptDraft {
+                        instance: page.view.instance.clone(),
+                        text: page.reader.editor.read(cx).text().to_owned(),
+                    },
+                );
+            }
+        }
+        let keys = request.keys.clone();
+        self.detach_pages(&keys, w, cx);
+    }
+
     pub(super) fn request_close(&mut self, target: Close, w: &mut Window, cx: &mut Context<Self>) {
         let tabs: Vec<_> = match target {
             Close::Pane(_) => vec![],
@@ -147,10 +230,14 @@ impl Tabs {
         };
         let ui = crate::theme::Theme::get(cx).ui();
         let discard = drafts > 0;
+        let keep = matches!(panel, Panel::Detach(request) if self.can_keep(request, cx));
+        let closing_with_kept =
+            matches!(panel, Panel::DiscardWindow(_)) && !self.kept_drafts.is_empty();
         let button = |label: &'static str| {
             div()
                 .id(label)
                 .cursor_pointer()
+                .whitespace_nowrap()
                 .rounded_md()
                 .py_1()
                 .px_3()
@@ -172,32 +259,60 @@ impl Tabs {
                 )
                 .child(Self::panel_close(cx)),
         )
-        .when(discard, |card| {
+        .when(discard && !closing_with_kept, |card| {
             card.child(if drafts == 1 {
                 tr("One pane has a local draft.").to_owned()
             } else {
                 msg("{} panes have local drafts.", &[&drafts])
             })
         })
-        .child(tr(if discard {
-            "Draft text will be lost. Background sessions stay open."
+        .child(if closing_with_kept {
+            if drafts == 1 {
+                tr("One draft kept for a detached session will be lost.").to_owned()
+            } else {
+                msg("{} drafts will be lost, including drafts kept for detached sessions.", &[&drafts])
+            }
+        } else if keep {
+            tr(if drafts == 1 {
+                "Reattach with control in this window to restore the draft. Closing the window discards it."
+            } else {
+                "Reattach with control in this window to restore the drafts. Closing the window discards them."
+            }).to_owned()
+        } else if discard {
+            tr("Draft text will be lost. Background sessions stay open.").to_owned()
         } else {
-            "Sessions stay open. Choose Sessions to reattach them."
-        }))
+            tr("Sessions stay open. Choose Sessions to reattach them.").to_owned()
+        })
         .child(
             div()
                 .flex()
+                .flex_wrap()
                 .justify_end()
                 .items_center()
                 .gap_3()
                 .child(
-                    button(if discard { "Keep editing" } else { "Cancel" })
+                    button(if closing_with_kept { "Keep window open" } else if discard { "Keep editing" } else { "Cancel" })
                         .bg(rgb(ui.control))
                         .hover(|s| s.bg(rgb(ui.hover)))
                         .on_click(cx.listener(|this, _, w, cx| this.show(w, cx))),
                 )
+                .when(keep, |actions| {
+                    actions.child(
+                        button(if drafts == 1 { "Keep draft & detach" } else { "Keep drafts & detach" })
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .text_color(rgb(ui.on_accent))
+                            .bg(rgb(ui.accent))
+                            .hover(|s| s.bg(rgb(ui.accent_hover)))
+                            .child(div().text_size(px(12.)).child("K"))
+                            .on_click(cx.listener(|this, _, w, cx| this.keep_and_detach(w, cx))),
+                    )
+                })
                 .child(
-                    button(if discard {
+                    button(if closing_with_kept {
+                        "Close window and discard"
+                    } else if discard {
                         "Discard and close"
                     } else {
                         "Close tabs"

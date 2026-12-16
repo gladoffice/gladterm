@@ -254,7 +254,7 @@ def handoff(daemon, api, saved):
         sleep(1.25)
         api.call("resize", id=2, cols=72, rows=20)
         api.call("watch")
-        click(500, 358)
+        click(500, 342)
         title(wid, "Session 2")
         send("stty size")
         wait(
@@ -266,7 +266,7 @@ def handoff(daemon, api, saved):
         sleep(0.2)
         daemon.send_signal(signal.SIGSTOP)
         try:
-            click(500, 358)
+            click(500, 342)
             title(wid, "Connecting")
             close_window(wid)
             title(wid, "Closing")

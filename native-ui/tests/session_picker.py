@@ -1,0 +1,129 @@
+"""Find, rename and act on selected sessions in an isolated GPUI window."""
+
+import os
+
+from crash import serve, window
+from flow import capture, screen, wait, x
+from forms import paste
+from workspace import send, title
+
+from tests.test_daemon import visible
+
+
+def exercise(api, wid):
+    def sessions():
+        return {s["id"]: s for s in api.call("list")["sessions"]}
+
+    def owners():
+        return {sid for sid, row in sessions().items() if row["controlled"]}
+
+    def text(sid):
+        return visible(api.call("poll", id=sid, after=0, wait=0))
+
+    def browse():
+        x("key", "ctrl+shift+o")
+        title(wid, "Sessions")
+
+    def alpha():
+        x("key", "ctrl+f")
+        paste("aLpHa")
+        x("key", "Escape")
+
+    title(wid, "Session 1")
+    send("n=14")
+    browse()
+    # Alphabetic project grouping puts Alpha 2, 4, 5 and 6 before Delta 1 and 3.
+    x("key", "g", "Home", "Down")
+    wait("selected grouped row", lambda: screen().getpixel((457, 382)) == (28, 62, 84))
+    capture("session-picker")
+    x("key", "68")  # Physical F2. xdotool sends Alt+F2 for the XKB name here.
+    title(wid, "Rename session")
+    x("key", "ctrl+a")
+    paste("构建日志")
+    x("key", "Return")
+    title(wid, "Sessions")
+    assert sessions()[4]["name"] == "构建日志"
+    x("key", "ctrl+f")
+    paste("构建")
+    x("key", "Return")
+    title(wid, "Session 4")
+    send("n=8; echo $((n*3))")
+    wait("renamed shell active", lambda: "\n24\n" in text(4))
+    assert "构建" not in text(1) + text(4)
+    x("key", "ctrl+shift+w")
+    title(wid, "Session 1")
+    wait("renamed shell detached", lambda: owners() == {1})
+
+    # Mark 2, 3 and 4. Session 3 is hidden by the search and 5 is unmarked.
+    browse()
+    x("key", "Home", "Down", "space", "Down", "space", "Down", "space")
+    alpha()
+    x("key", "alt+a")
+    title(wid, "Session 2")
+    assert owners() == {1, 2, 4}
+    x("key", "ctrl+Page_Down")
+    title(wid, "Session 4")
+    send("echo $((n*7))")
+    wait("same shell after batch attach", lambda: "\n56\n" in text(4))
+
+    # Check all except 5, then restrict the action to running Alpha sessions.
+    browse()
+    x("key", "ctrl+a", "End", "Up", "space")
+    alpha()
+    x("key", "Tab", "Tab", "alt+Delete")
+    title(wid, "End selected")
+    x("key", "Return", "Escape")
+    title(wid, "Sessions")
+    assert set(sessions()) == {1, 2, 3, 4, 5, 6}
+    x("key", "alt+Delete")
+    title(wid, "End selected")
+    x("key", "y")
+    title(wid, "Sessions")
+    assert set(sessions()) == {1, 3, 5, 6}
+
+    # Without marks, only the matching available shell should end.
+    alpha()
+    x("key", "Tab", "alt+Delete")
+    title(wid, "End filtered")
+    x("key", "y")
+    title(wid, "Sessions")
+    assert set(sessions()) == {1, 3, 6}
+    x("key", "shift+Tab", "Return")
+    title(wid, "Session 6")
+    assert "archived" in text(6)
+    x("key", "ctrl+shift+w")
+    title(wid, "Session 1")
+    send("echo $((n*3))")
+    wait("original shell untouched", lambda: "\n42\n" in text(1))
+
+
+if __name__ == "__main__":
+    if os.getenv("GLADTERM_NATIVE_TEST") != "1":
+        raise SystemExit("Run via native-ui/tests/run.sh")
+    with serve() as (_, api):
+        for project in ("Delta", "Alpha", "Delta", "Alpha", "Alpha"):
+            api.call(
+                "spawn",
+                workspace=project,
+                argv=["/bin/bash", "--noprofile", "--norc", "-i"],
+                cols=100,
+                rows=40,
+            )
+        api.call(
+            "spawn",
+            workspace="Alpha",
+            argv=["/usr/bin/printf", "archived"],
+            cols=100,
+            rows=40,
+        )
+        wait(
+            "finished output",
+            lambda: api.call("poll", id=6, after=0, wait=0)["exit"] is not None,
+        )
+        with window(1) as wid:
+            try:
+                exercise(api, wid)
+            except Exception:
+                screen().save("native-ui/target/failed-session-picker.png")
+                raise
+    print("Grouped rename, Unicode search and filtered batch attach and end passed.")

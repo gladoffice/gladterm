@@ -71,7 +71,7 @@ def exercise(api):
             title(owner, "Sessions")
             sleep(0.2)
             capture("release")
-            click(500, 390)
+            click(500, 366)
             title(owner, "Watching 1")
             wait("controller released", lambda: not state())
             send("echo wrong-owner")

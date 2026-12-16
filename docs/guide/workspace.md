@@ -39,6 +39,8 @@ Right-click a tab for the [tab menu](../images/native-tab-menu.png). Use **Close
 
 Closing panes or tabs leaves their sessions running. GladTerm asks for confirmation if you close several tabs at once or would lose a local draft. Press **Esc** to cancel. To return to a detached session, open [Sessions](#reattach-and-restore).
 
+When closing a local managed Chat tab with an unsent message, choose **Keep draft & detach** or press **K**. The window keeps just the text in memory. Reattach to the same running session **with control in this window** to continue editing. Another window or a read-only viewer cannot retrieve it. Reattaching sends nothing. This option applies only when every affected draft can be kept and no send is pending. Closing the window or ending the session discards the retained text.
+
 Detaching the last pane keeps the window open and shows **Sessions** for the host the window started on. Select a session and press **Enter** to reattach, or use **Ctrl+Shift+T** to start a new shell. To close the whole window, click **×** at the far right of the title bar.
 
 ## Docks and project tools
@@ -97,9 +99,18 @@ Open [Sessions](../images/native-sessions.png) with **Ctrl+Shift+O**, or run `gl
 
 One client controls a session. Others can watch. To [hand off control](../images/native-release.png), choose **Release** in Sessions on the controlling client, then **Take control** on the other. From a shell, `gladterm attach ID --watch` starts read-only. Replace `ID` with a number from `gladterm list` on that same service.
 
+### Find and organize sessions
+
+[See the grouped session list](../images/native-session-picker.png).
+
+- **Ctrl+F** searches session names, numbers, programs, agents, workspace names and launch directories on the displayed host. Press **Esc** in the field to return to the list without clearing the search.
+- **Tab** cycles through All, Available, Running and Finished. **Shift+Tab** goes back. Available means running without a controller. Choose **Projects** or press **G** in the list to group by workspace or launch directory.
+- **F2** renames the highlighted session. Enter a single line of up to 128 UTF-8 bytes or leave the name blank to reset it. Press **Enter** to save. The name belongs to the host session and survives detaching. A tab title belongs to a window. Take control before renaming a session that someone else controls.
+- **Space** marks or unmarks a row. **Ctrl+A** in the list toggles all visible rows. With marks, batch actions apply only to marked rows that still match the filter. With no marks, they apply to all matches. Hidden marks stay checked but never participate. Check the counts before confirming. **F5** reloads the list and clears the search and marks.
+
 ### Attach available sessions
 
-Choose **Attach available** or press **Alt+A** to open each detached running session in its own tab. The count excludes finished sessions, sessions already in this window and sessions controlled elsewhere. GladTerm [asks before opening **five or more** tabs](../images/native-attach-available.png). Review the number of new tabs and the total, then click **Open tabs** or press **Y**. Press **Esc** to cancel. GladTerm focuses the first new tab and preserves the existing tabs and drafts.
+Choose **Attach available** or press **Alt+A** to open each matching detached running session in its own tab. The count excludes finished sessions, sessions already in this window and sessions controlled elsewhere. GladTerm [asks before opening **five or more** tabs](../images/native-attach-available.png). Review the number of new tabs and the total, then click **Open tabs** or press **Y**. Press **Esc** to cancel. GladTerm focuses the first new tab and preserves the existing tabs and drafts.
 
 ### End a session
 
@@ -109,7 +120,7 @@ In Sessions, choose **End** to stop a running program or **Remove** to delete a 
 
 **End all** or **Alt+Delete** opens a [confirmation for the eligible sessions](../images/native-end-all.png) on the displayed host. Check the host and count. This stops running programs and removes finished sessions and their history. Sessions with a draft in this window, read-only tabs and sessions controlled elsewhere are skipped. To include a draft, copy or clear it first. To stop just that session, use its individual **End** button. Confirm with **End all** or **Y**. **Enter** does not confirm.
 
-Both batch actions use the displayed list. Sessions created afterward are excluded. If someone else takes control in the meantime, the affected session stays with them and the other changes still apply. Press **F5** to refresh before choosing another action.
+The batch buttons change to **Attach selected** and **End selected** when you mark rows. **End filtered** applies when you filter without marking rows. Both batch actions use the displayed list. Sessions created afterward are excluded. If someone else takes control in the meantime, the affected session stays with them and the other changes still apply. Press **F5** to refresh before choosing another action.
 
 ### Restore a window
 

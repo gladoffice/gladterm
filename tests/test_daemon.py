@@ -665,6 +665,7 @@ os.write(1,b"received "+first+second)
                 ("input", {"data": [13]}),
                 ("resize", {"rows": 10, "cols": 90}),
                 ("scroll", {"delta": 1}),
+                ("rename", {"instance": instance, "name": "other"}),
                 ("close", {}),
                 ("spawn", {"argv": ["/bin/true"], "cols": 80, "rows": 24}),
             ]:
@@ -681,6 +682,7 @@ os.write(1,b"received "+first+second)
         self.wait_for("ready")
         for op, args in [
             ("claim", {}),
+            ("rename", {"name": "other"}),
             ("poll", {"after": 0, "wait": 0}),
             ("spawn", {"argv": ["/bin/true"], "cols": 80, "rows": 24}),
         ]:
@@ -688,6 +690,49 @@ os.write(1,b"received "+first+second)
             self.assertIn("service changed", response["error"])
         self.assertEqual(len(self.rpc("list")["sessions"]), 1)
         self.assertIn("ok", self.type_bytes(b"ok\r"))
+
+    def test_rename_follows_the_session_without_claiming_or_changing_the_terminal(self):
+        directory = str(Path(self.path).parent)
+        spawned = self.rpc(
+            "spawn",
+            argv=["/bin/sh", "-c", 'echo ready; read line; echo "got $line"'],
+            cwd=directory,
+            workspace="Test",
+            events="codex",
+            cols=80,
+            rows=8,
+        )
+        self.sid = spawned["id"]
+        self.addCleanup(self.rpc, "close", id=self.sid)
+        frame = self.wait_for("ready")
+        key = {"id": self.sid, "instance": spawned["instance"]}
+        editor = Connection(self.path)
+        owner = Connection(self.path)
+        self.addCleanup(editor.close)
+        self.addCleanup(owner.close)
+
+        editor.call("rename", **key, name="构建🙂")
+        entry = owner.call("list", agents=True)["sessions"][0]
+        self.assertEqual(entry["name"], "构建🙂")
+        self.assertFalse(entry["controlled"])
+        self.assertEqual(entry["workspace"], "Test")
+        self.assertEqual(entry["directory"], directory)
+        self.assertEqual(entry["program"], Path("/bin/sh").resolve().name)
+        self.assertEqual(entry["agent"], "codex")
+
+        owner.call("claim", **key)
+        owner.call("rename", **key, name="Mes tests")
+        with self.assertRaisesRegex(ValueError, "already controlled"):
+            editor.call("rename", **key, name="other")
+        for invalid in [" ", "a\nb", "\x1b[2J", "字" * 43]:
+            with self.assertRaisesRegex(ValueError, "session name"):
+                owner.call("rename", **key, name=invalid)
+        owner.call("input", id=self.sid, data=list(b"ok\r"), expected=frame["seq"])
+        self.wait_for("got ok", exited=True)
+        owner.call("watch")
+        self.assertEqual(self.rpc("list")["sessions"][0]["name"], "Mes tests")
+        editor.call("rename", **key, name="")
+        self.assertIsNone(self.rpc("list", agents=True)["sessions"][0].get("name"))
 
     def test_control_is_per_session_and_rejected_requests_do_not_claim_it(self):
         controller = Connection(self.path)

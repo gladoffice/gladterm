@@ -101,6 +101,7 @@ pub struct Session {
     pub pid: u32,
     pub cwd: Option<PathBuf>,
     pub workspace: Option<String>,
+    pub name: RefCell<Option<String>>,
     pub events: Option<Events>,
     controller: RefCell<Weak<()>>,
     master: Weak<AsyncFd<File>>,
@@ -157,6 +158,7 @@ impl Session {
             pid: child.id().unwrap(),
             cwd,
             workspace,
+            name: RefCell::default(),
             events,
             controller: RefCell::default(),
             master: Rc::downgrade(&pty),
@@ -300,6 +302,26 @@ impl Session {
         self.controller.borrow().strong_count() != 0
     }
 
+    // A free session returns false. A conflicting controller is an error.
+    fn owns_control(&self, client: &Rc<()>) -> io::Result<bool> {
+        let Some(owner) = self.controller.borrow().upgrade() else {
+            return Ok(false);
+        };
+        if !Rc::ptr_eq(&owner, client) {
+            return Err(io::Error::other(
+                "Session already controlled. Use Sessions → Release in the other window or detach there, then try again.",
+            ));
+        }
+        Ok(true)
+    }
+
+    // Editing a label neither claims a detached PTY nor changes its revision.
+    pub fn rename(&self, client: &Rc<()>, name: String) -> io::Result<()> {
+        self.owns_control(client)?;
+        self.name.replace((!name.is_empty()).then_some(name));
+        Ok(())
+    }
+
     // The connection task owns the only strong reference. No await between
     // checking ownership and granting it after the first successful command.
     pub fn control(
@@ -307,12 +329,7 @@ impl Session {
         client: &Rc<()>,
         command: impl FnOnce(&Self) -> io::Result<()>,
     ) -> io::Result<()> {
-        if let Some(owner) = self.controller.borrow().upgrade() {
-            if !Rc::ptr_eq(&owner, client) {
-                return Err(io::Error::other(
-                    "Session already controlled. Use Sessions → Release in the other window or detach there, then try again.",
-                ));
-            }
+        if self.owns_control(client)? {
             return command(self);
         }
         command(self)?;

@@ -11,14 +11,20 @@ use gpui::{AppContext, Context, Window};
 use std::collections::HashSet;
 
 #[derive(Clone, Copy)]
-pub(in crate::tabs) enum Confirm {
-    End,
+pub(super) enum Batch {
     EndAll,
     Attach,
 }
 
+pub(in crate::tabs) enum Confirm {
+    End(usize),
+    EndAll(Available),
+    Attach(Vec<u64>),
+}
+
 #[derive(Default)]
 pub(in crate::tabs) struct Available {
+    pub count: usize,
     pub attach: Vec<u64>,
     pub end: Vec<u64>,
 }
@@ -30,10 +36,16 @@ impl Tabs {
         &self,
         route: &Route,
         list: &wire::SessionList,
+        picker: &super::Picker,
         cx: &Context<Self>,
     ) -> Available {
         let mut available = Available::default();
-        for entry in &list.entries {
+        for &i in &picker.rows {
+            if !picker.marked.is_empty() && !picker.marked.contains(&i) {
+                continue;
+            }
+            available.count += 1;
+            let entry = &list.entries[i];
             let tab = self.session_index(route, entry.id, cx);
             if !self.can_end(tab, entry, cx) {
                 continue;
@@ -41,7 +53,9 @@ impl Tabs {
             if tab.is_some_and(|t| self.pages[t].1.read(cx).reader.has_draft(cx)) {
                 continue;
             }
-            available.end.push(entry.id);
+            if !self.kept_draft(route, &list.instance, entry.id) {
+                available.end.push(entry.id);
+            }
             if tab.is_none() && entry.exit.is_none() {
                 available.attach.push(entry.id);
             }
@@ -49,29 +63,45 @@ impl Tabs {
         available
     }
 
-    pub(super) fn request_batch(
-        &mut self,
-        action: Confirm,
-        w: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub(super) fn request_batch(&mut self, action: Batch, w: &mut Window, cx: &mut Context<Self>) {
         let Some(Panel::Sessions {
-            confirming,
-            available,
+            route,
+            list,
+            picker,
             ..
-        }) = &mut self.panel
+        }) = &self.panel
         else {
             return;
         };
-        let title = match action {
-            Confirm::EndAll if !available.end.is_empty() => "GladTerm · End all",
-            Confirm::Attach if !available.attach.is_empty() => "GladTerm · Attach available",
+        if picker.composing(cx) {
+            return;
+        }
+        let targets = self.available(route, list, picker, cx);
+        let (confirm, title) = match action {
+            Batch::EndAll if !targets.end.is_empty() => (
+                Confirm::EndAll(targets),
+                if !picker.marked.is_empty() {
+                    "GladTerm · End selected"
+                } else if picker.filtered() {
+                    "GladTerm · End filtered"
+                } else {
+                    "GladTerm · End all"
+                },
+            ),
+            Batch::Attach if !targets.attach.is_empty() => (
+                Confirm::Attach(targets.attach),
+                "GladTerm · Attach available",
+            ),
             _ => return,
         };
-        *confirming = Some(action);
-        if matches!(action, Confirm::Attach) && available.attach.len() < WARN_TABS {
+        let open = matches!(&confirm, Confirm::Attach(ids) if ids.len() < WARN_TABS);
+        if let Some(Panel::Sessions { confirming, .. }) = &mut self.panel {
+            *confirming = Some(confirm);
+        }
+        if open {
             return self.confirm_sessions(w, cx);
         }
+        w.focus(&self.panel_focus, cx);
         w.set_window_title(tr(title));
         cx.notify();
     }
@@ -80,9 +110,7 @@ impl Tabs {
         let Some(Panel::Sessions {
             route,
             list,
-            selected,
             confirming: Some(action),
-            available,
             ..
         }) = self.panel.take()
         else {
@@ -90,10 +118,10 @@ impl Tabs {
         };
         self.present(Panel::Busy, w, cx);
         match action {
-            Confirm::Attach => self.attach_sessions(route, list.instance, available.attach, w, cx),
-            Confirm::EndAll => self.end_sessions(route, list.instance, available.end, w, cx),
-            Confirm::End => {
-                self.end_sessions(route, list.instance, vec![list.entries[selected].id], w, cx)
+            Confirm::Attach(ids) => self.attach_sessions(route, list.instance, ids, w, cx),
+            Confirm::EndAll(targets) => self.end_sessions(route, list.instance, targets.end, w, cx),
+            Confirm::End(i) => {
+                self.end_sessions(route, list.instance, vec![list.entries[i].id], w, cx)
             }
         }
     }

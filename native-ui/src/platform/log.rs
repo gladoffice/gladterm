@@ -47,6 +47,17 @@ impl<'a> LogFile<'a> {
         })
     }
 
+    pub fn managed(&self, after: u64) -> Result<crate::event_log::Batch> {
+        let batch = crate::event_log::Batch::read(&self.file, after)?;
+        let current = self.path.symlink_metadata()?;
+        let opened = self.file.metadata()?;
+        ensure!(
+            current.dev() == opened.dev() && current.ino() == opened.ino(),
+            "Event log changed or truncated. Check its source before reopening."
+        );
+        Ok(batch)
+    }
+
     pub fn append_to(&mut self, data: &mut Vec<u8>) -> Result<Revision> {
         use crate::event_log::LIMIT;
         let current = self

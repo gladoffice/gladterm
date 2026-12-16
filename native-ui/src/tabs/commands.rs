@@ -7,7 +7,7 @@ use gladterm_control::Action as Cmd;
 use gpui::{App, Context, KeyDownEvent, Window};
 
 impl Client {
-    pub fn shortcut(&self, ev: &KeyDownEvent, cx: &App) -> Option<Action> {
+    pub fn shortcut(&self, ev: &KeyDownEvent, w: &Window, cx: &App) -> Option<Action> {
         let k = &ev.keystroke;
         let m = k.modifiers;
         if !m.secondary(cx) && !m.shift && !m.alt {
@@ -22,11 +22,52 @@ impl Client {
             return (i < tabs.groups.len()).then(|| tabs.group_action(i));
         }
         let cmd = tabs.keys.lookup(k)?;
-        (tabs.unavailable(cmd, self).is_none()).then_some(Action::Run(cmd))
+        // The composer owns Redo even in a split.
+        if k.key == "z"
+            && m == gpui::Modifiers::secondary_key(cx) | gpui::Modifiers::shift()
+            && self.reader.editor.read(cx).focus.is_focused(w)
+        {
+            return None;
+        }
+        // A disabled launcher shortcut must never reach the shell as Ctrl+D.
+        (matches!(cmd, Cmd::Claude | Cmd::Codex | Cmd::OpenCode)
+            || tabs.unavailable(cmd, self).is_none())
+        .then_some(Action::Run(cmd))
     }
 }
 
 impl Tabs {
+    pub(super) fn launch_at(
+        &mut self,
+        cmd: Cmd,
+        split: Option<(Axis, bool)>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((axis, before)) = split else {
+            return self.command(cmd, w, cx);
+        };
+        // A dock can have focus while the selected pane is on another host.
+        let target = self.tab_page(&self.groups[self.group], cx);
+        if let Some(reason) = self.unavailable(cmd, target) {
+            return self.present(super::Panel::ViewError(reason.into()), w, cx);
+        }
+        if !self.can_split(axis, w) {
+            return self.present(
+                super::Panel::ViewError(
+                    "Enlarge this pane or hide a dock before splitting it again.".into(),
+                ),
+                w,
+                cx,
+            );
+        }
+        let placement = match Placement::chat(cmd) {
+            Some(Placement::Chat(plugin)) => Placement::ChatSplit(plugin, axis, before),
+            _ => Placement::Split(axis, before),
+        };
+        self.connect(None, placement, w, cx);
+    }
+
     pub(super) fn unavailable(&self, cmd: Cmd, page: &Client) -> Option<&'static str> {
         use Cmd::*;
         let split = self.can_zoom();
@@ -38,18 +79,6 @@ impl Tabs {
             }
             CloseOthers if self.groups.len() < 2 => Some("Open another tab first"),
             CloseRight if self.group + 1 == self.groups.len() => Some("No tabs to the right"),
-            Palette | Keys | Help | Settings | Detach | Hosts | CloseTab | CloseOthers
-            | CloseRight | Minimize | Maximize | Fullscreen => None,
-            Reconnect if !matches!(page.mode, Mode::Disconnected) => {
-                Some("Available after disconnection")
-            }
-            Reconnect => None,
-            _ if matches!(page.mode, Mode::Disconnected) => Some("Reconnect this tab first"),
-            Claude | Codex | OpenCode
-                if self.launchers.is_none() || page.route.host().is_some() =>
-            {
-                Some("Requires a local launcher")
-            }
             Next | Previous | MoveLeft | MoveRight if self.groups.len() < 2 => {
                 Some("Open another tab first")
             }
@@ -62,6 +91,19 @@ impl Tabs {
             }) =>
             {
                 Some("Switch to another tab first")
+            }
+            Search | Next | Previous | Last => None,
+            Palette | Keys | Help | Settings | Detach | Sessions | Hosts | CloseTab
+            | CloseOthers | CloseRight | Minimize | Maximize | Fullscreen => None,
+            Reconnect if !matches!(page.mode, Mode::Disconnected) => {
+                Some("Available after disconnection")
+            }
+            Reconnect => None,
+            _ if matches!(page.mode, Mode::Disconnected) => Some("Reconnect this tab first"),
+            Claude | Codex | OpenCode
+                if self.launchers.is_none() || page.route.host().is_some() =>
+            {
+                Some("Requires a local launcher")
             }
             Zoom | Balance | Rotate | Promote | Wider | Narrower | Shorter | Taller | Left
             | Right | Up | Down
@@ -77,6 +119,7 @@ impl Tabs {
             {
                 Some("Application controls scrolling")
             }
+            Find | QuickSelect if page.in_chat() => None,
             _ if (cmd.is_grid() || matches!(cmd, Find | QuickSelect))
                 && !matches!(page.mode, Mode::Terminal) =>
             {
@@ -132,7 +175,12 @@ impl Tabs {
                 } else {
                     Axis::Down
                 };
-                self.start_split(axis, matches!(cmd, SplitLeft | SplitUp), w, cx);
+                self.launch_at(
+                    NewTab,
+                    Some((axis, matches!(cmd, SplitLeft | SplitUp))),
+                    w,
+                    cx,
+                );
             }
             Cycle | PreviousPane => self.cycle(cmd == PreviousPane, w, cx),
             Zoom => self.toggle_zoom(w, cx),

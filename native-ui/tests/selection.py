@@ -13,7 +13,9 @@ import os, termios, tty
 tty.setraw(0)
 os.write(1, b'log\r\n' * 90 + b'\x1b[2J\x1b[H')
 os.write(1, ('read 中e\u0301文  https://example.org/a-b?q=1\r\n'
-             + 'w' * 97 + 'abcdefghij tail\r\nready').encode())
+             + 'w' * 97 + 'abcdefghij tail\r\nready\r\n\r\n'
+             + ' ' * 94 + 'hello中\r\n'
+             + ' ' * 94 + 'hello 中').encode())
 while True:
     key = os.read(0, 1)
     if key == b't':
@@ -72,6 +74,13 @@ def exercise(api, sid):
     )
     click(6, 0, 2)
     copied("中e\u0301文")
+    # A missing last cell before a wide glyph joins the word in both directions.
+    click(95, 5, 2)
+    copied("hello中")
+    click(1, 6, 2)
+    copied("hello中")
+    click(1, 8, 2)
+    copied("中")
     click(18, 0, 2)
     x("key", "t")
     shown("tick")

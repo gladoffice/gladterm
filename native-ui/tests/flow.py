@@ -17,6 +17,8 @@ ROOT = Path.cwd()
 SOCKET = str(Path.home() / "control")
 PLUGIN = Path.home() / "local.py"
 CLI = [ROOT / "gladterm", "--socket", SOCKET]
+TERMINAL_X = 763
+READER_X = 795
 
 
 def x(*args):
@@ -44,12 +46,31 @@ def count(color, bounds):
     return sum(n for n, rgb in screen().crop(bounds).getcolors(100000) if rgb == color)
 
 
-def reader():
-    image = screen()
-    # Paste once is wider and has no segmented switch behind it.
-    return image.getpixel((710, 24)) != (56, 189, 248) and image.getpixel(
-        (731, 24)
-    ) == (56, 189, 248)
+def _mode_active(button, other, left, top):
+    image = ImageGrab.grab(
+        xdisplay=os.environ["DISPLAY"],
+        bbox=(left + TERMINAL_X - 16, top + 10, left + READER_X + 16, top + 42),
+    )
+
+    def selected(center):
+        x0 = center - TERMINAL_X
+        tile = image.crop((x0, 0, x0 + 32, 32))
+        return sum(n for n, rgb in tile.getcolors(1024) if rgb == (56, 189, 248)) > 500
+
+    # Paste once covers both segments during review.
+    return selected(button) and not selected(other)
+
+
+def terminal_active(left=0, top=0):
+    return _mode_active(TERMINAL_X, READER_X, left, top)
+
+
+def reader(left=0, top=0):
+    return _mode_active(READER_X, TERMINAL_X, left, top)
+
+
+def take_control():
+    click(675, 25)
 
 
 def editable():
@@ -134,10 +155,7 @@ class Desktop(unittest.TestCase):
                 0
             ]
             x("windowmove", win, 0, 0, "windowfocus", win, "mousemove", 1200, 980)
-            wait(
-                "Terminal toolbar",
-                lambda: count((56, 189, 248), (610, 8, 710, 44)) > 1200,
-            )
+            wait("Terminal toolbar", terminal_active)
             yield app
         except Exception:
             screen().save(ROOT / "native-ui/target/failed-flow.png")
@@ -329,7 +347,7 @@ class Flow(Desktop):
                     input=b"empty",
                     check=True,
                 )
-                click(550, 25)
+                click(680, 25)  # Copy draft
                 self.assertEqual(
                     sp.check_output(
                         ["xclip", "-selection", "clipboard", "-o"], timeout=4
@@ -361,7 +379,7 @@ class Flow(Desktop):
                 x("type", "lost")
                 sleep(0.2)
                 self.assertNotIn("lost", self.raw())
-                click(664, 25)
+                click(TERMINAL_X, 25)
                 x("type", "echo $((9+7))")
                 x("key", "Return")
                 wait("raw input resumes", lambda: "\n16\n" in self.raw())
@@ -424,7 +442,7 @@ class Flow(Desktop):
             sleep(0.4)
             self.assertNotIn("rejected", self.raw())
             self.assertNotIn("\n17\n", self.raw())
-            click(664, 25)
+            click(TERMINAL_X, 25)
             x("key", "Return")
             wait("explicit Return", lambda: "\n17\n" in self.raw())
 
@@ -449,7 +467,7 @@ class Flow(Desktop):
             x("type", "iwrong")
             sleep(0.2)
             self.assertNotIn("wrong", self.raw())
-            click(664, 25)
+            click(TERMINAL_X, 25)
             x("key", "i")
             phrase = "中文 é"
             sp.run(

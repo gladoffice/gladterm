@@ -242,6 +242,9 @@ impl Tabs {
                             (0..self.pages.len()).all(local),
                             "Use a local-only window for desktop actions. Select a local pane by ID in a mixed window."
                         );
+                        if let Some(chat) = Placement::chat(action) {
+                            return self.control_launch(chat, None, vec![], w, cx);
+                        }
                         self.run_command(action, w, cx)
                             .map_err(anyhow::Error::msg)?;
                         return Ok(Task::ready(Ok(Value::Null)));

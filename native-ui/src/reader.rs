@@ -182,7 +182,11 @@ impl Selection {
         let end = self.anchor.0.max(self.head.0);
         (start..=end)
             .filter_map(|row| {
-                let text = &layout.visible(blocks, row)?.text;
+                let block = layout.visible(blocks, row)?;
+                if block.style == "separator" {
+                    return None;
+                }
+                let text = &block.text;
                 Some(&text[self.within(row, 0..text.len())])
             })
             .collect::<Vec<_>>()
@@ -406,6 +410,17 @@ impl Reader {
     pub fn hidden_draft<'a>(&self, cx: &'a App) -> Option<&'a str> {
         let text = self.editor.read(cx).text();
         (self.mode == EditorMode::Hidden && !text.is_empty()).then_some(text)
+    }
+
+    pub(crate) fn clear_sent_draft(&self, sent: &str, cx: &mut App) {
+        // The composer can be collapsed while the app confirms submission.
+        let draft = self.editor.read(cx);
+        if draft.text() == sent && !draft.searching() && !self.composing(cx) {
+            self.editor.update(cx, |draft, cx| {
+                let _ = draft.remember();
+                draft.set_text(String::new(), cx);
+            });
+        }
     }
 
     pub fn editable_text<'a>(&self, cx: &'a App) -> Result<&'a str, &'static str> {
@@ -678,7 +693,9 @@ impl Reader {
 
     fn scroller(&self, margin: Pixels, cx: &Context<Client>) -> gpui::Stateful<Div> {
         div()
-            .id("document")
+            // GPUI retains a press by element ID until release. A replacement
+            // document can reuse every row and button index.
+            .id(("document", Rc::as_ptr(&self.layout) as usize))
             .on_mouse_down(MouseButton::Right, cx.listener(Client::document_menu))
             .line_height(px(20.))
             .track_focus(&self.focus)
@@ -945,6 +962,85 @@ impl Reader {
 }
 
 impl Client {
+    pub(super) fn reader_chat_offer(&self, cx: &Context<Self>) -> Option<Div> {
+        use crate::chat::Harness;
+        use gladterm_control::Action as Cmd;
+
+        // Only automatic screen Readers have a foreground target. A shell
+        // alias resolves to the same program without inspecting terminal text.
+        let crate::Mode::Reader(crate::Projection::Screen(screen)) = &self.mode else {
+            return None;
+        };
+        let agent = Harness::lookup(&screen.target.as_ref()?.program)?;
+        if self.chat.is_some()
+            || self.observe
+            || self.view.watching()
+            || self.frame.exit.is_some()
+            || self.route.host().is_some()
+            || std::env::var_os("GLADTERM_LAUNCHERS").is_none()
+        {
+            return None;
+        }
+
+        let (cmd, label) = match agent {
+            Harness::Claude => (Cmd::Claude, tr("New Claude Code Chat")),
+            Harness::Codex => (Cmd::Codex, tr("New Codex Chat")),
+        };
+        let hint = tr(
+            "Chat starts a new conversation in a new tab. Your current session and draft stay here.",
+        );
+        let ui = crate::theme::Theme::get(cx).ui();
+        let pane = self.area?;
+        let narrow = pane.w < 540.;
+        let launch = div()
+            .id(cmd.id())
+            .flex_none()
+            .max_w_full()
+            .px_3()
+            .py_1()
+            .rounded_md()
+            .bg(rgb(ui.accent))
+            .text_color(rgb(ui.on_accent))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_center()
+            .cursor_pointer()
+            .hover(|s| s.bg(rgb(ui.accent_hover)))
+            .tooltip(crate::tabs::tip(hint))
+            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+            .on_click(cx.listener(move |client, _, w, cx| {
+                client.request(crate::Handoff::Tab(crate::tabs::Action::Run(cmd)), w, cx)
+            }))
+            .child(label);
+        Some(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap_2()
+                .px(px(if narrow { 10. } else { 24. }))
+                .py_2()
+                .bg(rgb(ui.panel))
+                .border_b_1()
+                .border_color(rgb(ui.border))
+                .text_color(rgb(ui.text))
+                .text_size(crate::theme::ui_text(cx, 13.))
+                .line_height(crate::theme::ui_text(cx, 20.))
+                .when(narrow, |s| s.flex_col())
+                .when(!narrow, |s| s.child(agent.mark(22.)))
+                .when(pane.h >= 340., |s| {
+                    s.child(
+                        div()
+                            .min_w_0()
+                            .when(narrow, |s| s.w_full().text_center())
+                            .when(!narrow, |s| s.flex_1())
+                            .whitespace_normal()
+                            .child(hint),
+                    )
+                })
+                .child(launch),
+        )
+    }
+
     pub(super) fn toggle_history(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.composing(cx) {
             return self.status(crate::COMPOSING, cx);
@@ -1010,6 +1106,39 @@ mod tests {
         for text in ["line\n", "a\rb", "a\n\x1b[201~", "a\t", "a\u{202e}b"] {
             assert!(check_paste(text, true).is_err());
         }
+    }
+
+    #[test]
+    fn copying_a_table_skips_the_divider_but_keeps_blank_paragraphs() {
+        let block = |text: &str, style: &str| Block {
+            text: text.into(),
+            style: style.into(),
+            links: vec![],
+        };
+        let blocks =
+            ["名称 | 状态", "--- | ---", "PTY | 已连接", "", "备注"].map(|s| block(s, "body"));
+        let lines = [
+            ("名称\t状态", "table-head"),
+            ("", "separator"),
+            ("PTY\t已连接", "table"),
+        ]
+        .map(|(text, style)| Line {
+            display: Some(Box::new(block(text, style))),
+            ..Line::default()
+        });
+        let layout = Layout::default().project(&[], &blocks, vec![], lines.into());
+        let selected = Selection {
+            anchor: (4, "备注".len()),
+            head: (0, 0),
+        };
+        assert_eq!(
+            selected.text(&blocks, &layout),
+            "名称\t状态\nPTY\t已连接\n\n备注"
+        );
+        assert_eq!(
+            selected.text(&blocks, &Layout::default()),
+            "名称 | 状态\n--- | ---\nPTY | 已连接\n\n备注"
+        );
     }
 
     #[test]

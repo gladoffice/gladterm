@@ -8,7 +8,7 @@ from pathlib import Path
 from time import sleep
 
 from crash import serve, shell, window
-from flow import CLI, ROOT, capture, click, count, editable, screen, wait, x
+from flow import CLI, ROOT, capture, click, count, editable, reader, screen, wait, x
 from sessions import close_window
 
 from tests.test_daemon import visible
@@ -145,10 +145,7 @@ def exercise(api, wid, folder):
     x("key", "ctrl+u", "ctrl+shift+t")
     title(wid, "Session 2")
     x("key", 72)
-    wait(
-        "second tab independent",
-        lambda: count((56, 189, 248), (728, 8, 820, 44)) > 1200,
-    )
+    wait("second tab independent", reader)
     x("key", "ctrl+Page_Up")
     title(wid, "Session 1")
     wait("no worker left", lambda: not workers())

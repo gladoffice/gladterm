@@ -32,6 +32,10 @@ fn button(ui: crate::theme::UiColors, label: &'static str) -> gpui::Stateful<Div
 }
 
 impl Picker {
+    pub(super) fn can_navigate(&self) -> bool {
+        self.preview.is_none() && self.inspect.is_none()
+    }
+
     fn new(
         choice: Selection,
         event_label: Option<(String, &'static str)>,

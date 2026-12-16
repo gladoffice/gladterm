@@ -1,0 +1,101 @@
+"""End a split or background Chat tab without disrupting another shell."""
+
+import os
+from pathlib import Path
+
+from crash import serve, shell, window
+from flow import CLI, ROOT, count, screen, take_control, wait, x
+from harness import plugin, ready
+from sessions import close_window
+from workspace import send, title
+
+from tests.test_daemon import visible
+
+
+def end_tab(wid, left):
+    x("mousemove", left, 28, "click", 3, "mousemove", 1200, 980)
+    x("key", "Home", "Down", "Down", "Down", "Return")
+    title(wid, "End session")
+
+
+def exercise(api, wid):
+    def pids():
+        return {s["id"]: s["pid"] for s in api.call("list")["sessions"]}
+
+    def output(sid):
+        return visible(api.call("poll", id=sid, after=0, wait=0))
+
+    title(wid, "Session 1")
+    send("n=14; echo $((n*3))")
+    wait("first shell ready", lambda: "\n42\n" in output(1))
+    x("key", "ctrl+shift+t")
+    title(wid, "Session 2")
+    x("key", "ctrl+shift+Right")
+    title(wid, "Session 3")
+    before = pids()
+    assert set(before) == {1, 2, 3}
+
+    end_tab(wid, 260)
+    x("key", "Return")
+    title(wid, "End session")
+    x("key", "Escape")
+    title(wid, "Session 3")
+    assert pids() == before
+    send("echo $((7*9))")
+    wait("canceled split still interactive", lambda: "\n63\n" in output(3))
+
+    end_tab(wid, 260)
+    x("key", "y")
+    title(wid, "Session 1")
+    wait("only original shell remains", lambda: pids() == {1: before[1]})
+    wait(
+        "both split processes exited",
+        lambda: all(not Path(f"/proc/{before[sid]}").exists() for sid in (2, 3)),
+    )
+    send("echo $((n*4))")
+    wait("original shell kept its variable", lambda: "\n56\n" in output(1))
+
+
+def retained_draft():
+    plugin("install", ROOT / "plugins/length.chat.lua")
+    with serve() as (_, api), window(cli=[*CLI, "run", "length"]) as wid:
+        wait("Chat ready", ready)
+        x("type", "unsent draft")
+        x("key", "ctrl+shift+w")
+        title(wid, "Unsaved drafts")
+        x("key", "k")
+        title(wid, "Sessions")
+        x("key", "w")
+        title(wid, "Watching 1")
+        take_control()
+        title(wid, "Session 1")
+        x("key", "ctrl+shift+t")
+        title(wid, "Session 2")
+        # A surviving tab avoids refreshing Sessions, which also prunes drafts.
+        end_tab(wid, 110)
+        wait(
+            "draft loss warning",
+            lambda: count((255, 214, 154), (205, 385, 725, 525)) > 10,
+        )
+        x("key", "y")
+        title(wid, "Session 2")
+        assert [s["id"] for s in api.call("list")["sessions"]] == [2]
+        close_window(wid)
+        wait(
+            "window closes without a stale draft warning",
+            lambda: not api.call("list")["sessions"][0]["controlled"],
+        )
+
+
+if __name__ == "__main__":
+    if os.getenv("GLADTERM_NATIVE_TEST") != "1":
+        raise SystemExit("Run via native-ui/tests/run.sh")
+    with serve() as (_, api):
+        shell(api)
+        with window(1) as wid:
+            try:
+                exercise(api, wid)
+            except Exception:
+                screen().save("native-ui/target/failed-end-tab.png")
+                raise
+    retained_draft()

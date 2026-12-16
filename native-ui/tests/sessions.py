@@ -15,6 +15,7 @@ from flow import (
     discard_draft,
     editable,
     screen,
+    terminal_active,
     wait,
     x,
 )
@@ -60,12 +61,10 @@ def exercise(api):
 
     shell(api)
     with window(2) as wid, closing(Connection(SOCKET)) as other:
-        wait(
-            "terminal painted", lambda: screen().getpixel((650, 16)) == (56, 189, 248)
-        )
+        wait("terminal painted", terminal_active)
         click(28, 26)
         wait("Sessions menu", lambda: screen().getpixel((160, 112)) == (27, 40, 57))
-        click(98, 111)  # Sessions on a remote connection
+        click(98, 70)  # Sessions is the first item on both local and remote hosts.
         title("Sessions")
         x("key", "Up", "Return")
         title("Session 1")

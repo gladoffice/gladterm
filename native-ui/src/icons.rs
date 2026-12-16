@@ -17,15 +17,17 @@ static CODEX: LazyLock<Arc<Image>> = LazyLock::new(|| {
         include_bytes!("../../assets/harness/codex.png").to_vec(),
     ))
 });
-static SEARCH: LazyLock<Arc<Image>> = LazyLock::new(|| {
-    Arc::new(Image::from_bytes(
-        ImageFormat::Svg,
-        include_bytes!("../../assets/search.svg").to_vec(),
-    ))
-});
 
-pub fn search() -> gpui::Img {
-    img(SEARCH.clone()).size(px(17.))
+pub fn search() -> gpui::Svg {
+    gpui::svg()
+        .data(include_bytes!("../../assets/search.svg"))
+        .size(px(20.))
+}
+
+pub fn plus() -> gpui::Svg {
+    gpui::svg()
+        .data(include_bytes!("../../assets/plus.svg"))
+        .size(px(20.))
 }
 
 impl Harness {

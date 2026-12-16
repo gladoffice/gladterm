@@ -314,8 +314,7 @@ pub(crate) struct Chat {
     pub details_open: bool,
     pub sending: bool,
     pub starting: Option<Task<()>>,
-    // Messages are tied to the index in this tab's append-only, session-bound
-    // stream. No user text is written to the event file.
+    // Absolute prompt numbers survive journal rotation. User text stays in this tab.
     sent: VecDeque<(usize, String)>,
     pending: Option<Task<()>>,
 }
@@ -359,6 +358,8 @@ impl Chat {
     }
     pub fn open(&mut self) -> Composer {
         self.open_when_ready = false;
+        // A request may have expired while the feed was suspended.
+        self.review = None;
         Composer {
             label: tr("Message").into(),
             placeholder: String::new(),
@@ -367,6 +368,42 @@ impl Chat {
             side: false,
         }
     }
+
+    pub fn leave_pty_chat(&mut self) {
+        if !self.sending || self.harness.is_acp() {
+            return;
+        }
+        // Terminal or a new controller may submit a different prompt at the
+        // same ordinal. Drop only the unconfirmed association, never the draft.
+        if self.pending.take().is_none() {
+            self.sent.pop_back();
+        }
+        self.sending = false;
+    }
+
+    fn record_pty_write(
+        &mut self,
+        reply: Result<Result<crate::wire::Answer, String>, async_channel::RecvError>,
+        index: usize,
+        text: String,
+    ) -> Result<(), String> {
+        self.pending = None;
+        // A lost reply leaves the draft in the editor. A later submission
+        // on the reconnected terminal may belong to a different prompt.
+        let result = reply.unwrap_or_else(|_| {
+            Err("Delivery unknown. Check the terminal before continuing.".into())
+        });
+        if let Err(reason) = result {
+            self.sending = false;
+            return Err(reason);
+        }
+        self.sent.push_back((index, text));
+        if self.sent.len() > 32 {
+            self.sent.pop_front();
+        }
+        Ok(())
+    }
+
     fn populate(&self, doc: &mut Screen) {
         for section in &doc.sections {
             if let Some(i) = section
@@ -452,12 +489,7 @@ impl Client {
             && chat.state.prompts > *n
         {
             chat.sending = false;
-            if self.reader.editable_text(cx) == Ok(text.as_str()) {
-                self.reader.editor.update(cx, |draft, cx| {
-                    let _ = draft.remember();
-                    draft.set_text(String::new(), cx);
-                });
-            }
+            self.reader.clear_sent_draft(text, cx);
             let notice = if chat.harness.is_acp() {
                 "Sent to ACP   ·   F6   Diagnostics"
             } else {
@@ -550,13 +582,14 @@ impl Client {
             return self.status(e, cx);
         }
         if let Mode::Reader(Projection::Events {
-            filter: Some(filter),
+            channel: Some(channel),
             checking,
             review: Some(revision),
             ..
         }) = &mut self.mode
+            && channel.hooked
         {
-            let rx = match filter.check(text.clone()) {
+            let rx = match channel.check(text.clone()) {
                 Ok(rx) => rx,
                 Err(e) => return self.status(e, cx),
             };
@@ -727,24 +760,9 @@ impl Client {
             let received = rx.recv().await;
             let _ = this.update_in(cx, |this, _, cx| {
                 let chat = this.chat.as_mut().unwrap();
-                match received {
-                    Ok(Ok(_)) => {
-                        chat.pending = None;
-                        chat.sent.push_back((index, text));
-                        if chat.sent.len() > 32 {
-                            chat.sent.pop_front();
-                        }
-                        this.finish_send(cx);
-                    }
-                    Ok(Err(reason)) => {
-                        chat.pending = None;
-                        chat.sending = false;
-                        this.status(reason, cx);
-                    }
-                    Err(_) => this.status(
-                        "Delivery unknown. Check the terminal before continuing.",
-                        cx,
-                    ),
+                match chat.record_pty_write(received, index, text) {
+                    Ok(()) => this.finish_send(cx),
+                    Err(reason) => this.status(reason, cx),
                 }
                 cx.notify();
             });
@@ -760,6 +778,45 @@ impl Client {
 mod tests {
     use super::*;
     use crate::wire::Run;
+
+    #[test]
+    fn handing_over_input_cannot_assign_a_draft_to_the_next_terminal_prompt() {
+        let mut chat = Chat::new("codex", None).unwrap();
+        chat.sent.push_back((0, "Previous turn".into()));
+        chat.sending = true;
+        chat.pending = Some(Task::ready(()));
+        chat.leave_pty_chat();
+        assert!(!chat.sending && chat.pending.is_none());
+        assert_eq!(chat.sent.len(), 1);
+        chat.sending = true;
+        chat.record_pty_write(Ok(Ok(Default::default())), 1, "Still editing".into())
+            .unwrap();
+        chat.leave_pty_chat();
+        assert!(!chat.sending && chat.pending.is_none());
+        assert_eq!(chat.sent.len(), 1);
+        assert_eq!(chat.sent[0].1, "Previous turn");
+    }
+
+    #[test]
+    fn lost_pty_reply_releases_the_composer_without_marking_the_draft_sent() {
+        let mut chat = Chat::new("claude", None).unwrap();
+        chat.sending = true;
+        chat.pending = Some(Task::ready(()));
+        let (sender, receiver) = async_channel::bounded(1);
+        drop(sender);
+
+        let reason = chat
+            .record_pty_write(receiver.recv_blocking(), 0, "Review this".into())
+            .unwrap_err();
+        assert_eq!(
+            reason,
+            "Delivery unknown. Check the terminal before continuing."
+        );
+        assert!(chat.pending.is_none());
+        assert!(!chat.sending);
+        assert!(chat.sent.is_empty());
+    }
+
     fn idle() -> Frame {
         let run = |x, t: &str| {
             Run(

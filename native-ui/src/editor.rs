@@ -169,6 +169,7 @@ pub(crate) struct Draft {
     pub composer: Option<gladterm_plugin::Composer>,
     buffer: Buffer,
     suggestions: Suggestions,
+    unmarked_since_render: bool,
     layout: Option<TextLayout>,
     last_caret: Rc<Cell<Option<Bounds<Pixels>>>>,
     scroll: ScrollHandle,
@@ -192,6 +193,7 @@ impl Draft {
             composer: None,
             buffer: Buffer::default(),
             suggestions: Suggestions::default(),
+            unmarked_since_render: false,
             layout: None,
             last_caret: Rc::default(),
             scroll: ScrollHandle::new(),
@@ -249,6 +251,10 @@ impl Draft {
 
     pub fn composing(&self) -> bool {
         self.buffer.mark.is_some()
+    }
+
+    pub(crate) fn canceling_composition(&self) -> bool {
+        self.unmarked_since_render || self.composing()
     }
 
     pub fn reset(&mut self, cx: &mut Context<Self>) {
@@ -485,6 +491,7 @@ impl EntityInputHandler for Draft {
     fn unmark_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // GPUI X11 unmarks before mouse-down on an active composition.
         // Only a separate IME commit should include that text in a review.
+        self.unmarked_since_render |= self.composing();
         self.buffer.cancel_composition();
         window.notify_text_input_changed(&self.focus);
         self.changed(cx);
@@ -554,6 +561,7 @@ impl EntityInputHandler for Draft {
 
 impl Render for Draft {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.unmarked_since_render = false;
         let theme = *crate::theme::Theme::get(cx);
         let light = theme.input.is_light();
         let marker = if light && theme.accent.is_light() {

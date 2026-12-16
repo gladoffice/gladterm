@@ -6,7 +6,7 @@ from pathlib import Path
 
 from crash import serve, shell, window
 from editor import clipboard
-from flow import CLI, ROOT, click, count, screen, wait, x
+from flow import CLI, ROOT, click, count, screen, terminal_active, wait, x
 from harness import plugin
 from tab_titles import paste
 from workspace import send, title
@@ -44,7 +44,7 @@ def exercise(api):
 
     with window(1) as wid:
         title(wid, "Session 1")
-        wait("toolbar", lambda: count((56, 189, 248), (610, 8, 710, 44)) > 1200)
+        wait("toolbar", terminal_active)
         # Indexed red and an explicit RGB of exactly the same color.
         send(r"printf '\e[41m     \e[48;2;247;125;135m     \e[0m\n'")
         wait("color blocks", lambda: visible_color((247, 125, 135)))

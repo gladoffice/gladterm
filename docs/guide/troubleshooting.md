@@ -9,7 +9,7 @@ Start by checking the host, session number and whether you control it. Before re
 | Screen | What F5 does |
 |---|---|
 | Sessions | Refresh the host's session list |
-| Find | Read a fresh snapshot and repeat the query |
+| Search in terminal | Refresh the selected terminals and repeat the query |
 | Reader | Reload the Reader or rematch the foreground program |
 | [Disconnected](../images/native-disconnected.png) | Reconnect to the original service instance and session |
 

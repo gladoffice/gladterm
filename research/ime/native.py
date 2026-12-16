@@ -64,7 +64,8 @@ def until(what, check, timeout=5):
         if result := check():
             return result
         sleep(0.06)
-    raise TimeoutError(f"Waiting for {what}. PTY received {RECEIVED.read_bytes()!r}")
+    received = RECEIVED.read_bytes() if RECEIVED.exists() else b""
+    raise TimeoutError(f"Waiting for {what}. PTY received {received!r}")
 
 
 def key(*symbols):
@@ -142,6 +143,40 @@ def exercise(client, sid, win, case, screenshot):
         text = run("xclip", "-selection", "clipboard", "-o")
         key("Right")
         return text
+
+    if case == "chat-send":
+        def button_color(rgb):
+            area = image().crop((w - 170, h - 100, w - 70, h - 38))
+            return sum(n for n, color in area.getcolors(10000) if color == rgb) > 400
+
+        until("Chat ready", lambda: button_color((56, 189, 248)))
+        key(*"before", "ctrl+a")
+        activate("rime")
+        key(*"nihao")
+        paused = (66, 52, 41)
+        until("Send paused during composition", lambda: button_color(paused))
+        # X11 cancels preedit on press. Keep the button down until the
+        # restored draft has been painted with Send enabled again.
+        send = (w - 128, h - 67)
+        xdo("mousemove", "--window", win, *send, "mousedown", 1)
+        try:
+            until("preedit cancelled", lambda: not button_color(paused))
+        finally:
+            xdo("mouseup", 1)
+        activate("keyboard-us")
+        draft = copy_draft()
+        assert draft == "before", repr(draft)
+        key("ctrl+a")
+        activate("rime")
+        key(*"nihao", "space")
+        activate("keyboard-us")
+        assert copy_draft() == "你好"
+        click(*send)
+        frame = client.see(sid, "2 characters")
+        text = "\n".join("".join(run[1] for run in row) for row in frame["lines"])
+        assert text.count("characters") == 1 and "before" not in text, text
+        print("Only the committed Chinese message reached the Chat program.")
+        return
 
     key("x", "y")
     expect(b"xy")
@@ -517,8 +552,13 @@ def check(client, path, case, screenshot):
     if case == "failure":
         os.mkfifo(Path.home() / "fail")
         command = '(read trigger < "$HOME/fail"; printf FAIL) &\n' + ECHO
-    sid = client.call(op="spawn", cols=100, rows=40, argv=["sh", "-ec", command])["id"]
-    client.see(sid, "raw>")
+    if case == "chat-send":
+        run("./gladterm", "plugin", "install", "plugins/length.chat.lua")
+        sid = int(run("./gladterm", "--socket", path, "run", "length", "--detach"))
+        client.see(sid, "Text>")
+    else:
+        sid = client.call(op="spawn", cols=100, rows=40, argv=["sh", "-ec", command])["id"]
+        client.see(sid, "raw>")
     until("XIM server", lambda: "@server=fcitx" in run("xprop", "-root", "XIM_SERVERS"))
     early = case in {"immediate", "warm-focus"}
     if case != "immediate":
@@ -527,6 +567,8 @@ def check(client, path, case, screenshot):
     # immediately, even before an explicit windowfocus request.
     xdo("mousemove", *(("640", "512") if early else ("0", "0")))
     plugin = "plugins/lens.py" if case.startswith(("gtk", "reset")) else "builtin"
+    if case == "chat-send":
+        plugin = "auto"
     if case == "split":
         plugin = "plugins/commands.lua"
     if case == "form":
@@ -574,6 +616,7 @@ if __name__ == "__main__":
         choices=[
             "flow",
             "boundaries",
+            "chat-send",
             "focus",
             "latin",
             "inline-switch",

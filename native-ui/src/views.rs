@@ -16,6 +16,7 @@ use std::{
     collections::HashMap,
     path::{Path, PathBuf},
 };
+use unicode_width::UnicodeWidthStr;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub(crate) enum Kind {
@@ -176,12 +177,7 @@ impl Views {
         let root = self.root.clone();
         let job = cx.background_spawn(async move {
             let doc = data::load_view(&root, file.as_deref(), view)?;
-            let widest = doc
-                .rows
-                .iter()
-                .enumerate()
-                .max_by_key(|(_, row)| row.text.len())
-                .map(|(i, _)| i);
+            let widest = widest_row(&doc.rows);
             Ok::<_, String>((doc, widest))
         });
         let task = cx.spawn(async move |this, cx| {
@@ -651,6 +647,13 @@ impl Views {
     }
 }
 
+fn widest_row(rows: &[Row]) -> Option<usize> {
+    rows.iter()
+        .enumerate()
+        .max_by_key(|(_, row)| row.text.width())
+        .map(|(i, _)| i)
+}
+
 fn filename(path: &Path) -> String {
     display_path(Path::new(path.file_name().unwrap_or(path.as_os_str())))
 }
@@ -708,4 +711,15 @@ fn styled(row: &Row, light: bool) -> StyledText {
         }
         (range.clone(), ink.into())
     }))
+}
+
+#[test]
+fn preview_scroll_uses_the_widest_display_row_in_a_multilingual_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("notes.txt");
+    let lines = ["e\u{301}".repeat(80), "x".repeat(100), "中".repeat(70)];
+    std::fs::write(&path, lines.join("\n")).unwrap();
+    let doc = data::load_view(dir.path(), Some(&path), View::Code).unwrap();
+    assert_eq!(widest_row(&doc.rows[..2]), Some(1));
+    assert_eq!(widest_row(&doc.rows), Some(2));
 }

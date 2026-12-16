@@ -1,0 +1,94 @@
+"""Use the plus button to open a shell tab and a managed Claude Code pane."""
+
+import os
+import subprocess as sp
+from contextlib import closing
+
+from automation import APP, BASH, HOME
+from crash import window
+from flow import Connection, click, count, screen, terminal_active, wait, x
+from workspace import send, title
+
+from tests.test_daemon import visible
+
+
+def launcher_visible():
+    return count((56, 189, 248), (116, 105, 332, 142)) > 80
+
+
+def hover_plus(button_x=224):
+    wait("terminal painted", terminal_active)
+    x("mousemove", button_x, 26)
+    wait("launcher destinations", launcher_visible)
+
+
+def exercise(api, wid):
+    def frame(sid):
+        return api.call("poll", id=sid, after=0, wait=0)
+
+    title(wid, "Session 1")
+    wait("shell", lambda: "bracketed" in frame(1)["modes"])
+    hover_plus()
+    screen().save("native-ui/target/launch-menu.png")
+    # Crossing the bottom edge slowly must not run a close timer.
+    x("mousemove", 224, 43, "sleep", 0.32, "mousemove", 159, 72, "sleep", 0.35)
+    assert launcher_visible(), "moving slowly from + to New tab dismissed the menu"
+    x("key", "Escape")
+    wait("launcher dismissed", lambda: not launcher_visible())
+    assert len(api.call("list")["sessions"]) == 1
+
+    click(224, 26)
+    title(wid, "Session 2")
+    send("echo $((7*9))")
+    wait("new tab accepts input", lambda: "\n63\n" in visible(frame(2)))
+    assert frame(2)["cols"] == frame(1)["cols"] == 100
+    x("key", "ctrl+shift+w")
+    title(wid, "Session 1")
+
+    hover_plus()
+    # Move directly onto a destination and stay past the close delay.
+    x("mousemove", 184, 123, "sleep", 0.3)
+    assert launcher_visible(), "launcher closed while hovering over Split left"
+    x("click", 1)
+    click(202, 73)  # Claude Code
+    title(wid, "Session 3")
+    wait("managed launch", lambda: "Managed Claude Code" in visible(frame(3)))
+    wait("two panes", lambda: frame(1)["cols"] == frame(3)["cols"] == 47)
+    hover_plus(260)  # The managed tab has a wider title.
+    click(740, 200)  # The first click outside must focus the other pane.
+    title(wid, "Session 1")
+    send("echo $((8*9))")
+    wait("original shell on the right", lambda: "\n72\n" in visible(frame(1)))
+    assert "72" not in visible(frame(3))
+
+
+def main():
+    # Exercise the real launcher without loading a personal account.
+    program = HOME / "claude"
+    program.write_text(
+        '#!/bin/sh\n[ "$1" = --settings ] && [ -f "$2" ] || exit 1\n'
+        'echo "Managed Claude Code"\nread -r line\n'
+    )
+    program.chmod(0o700)
+    env = dict(os.environ, PATH=f"{HOME}:/usr/bin:/bin", SHELL="/bin/bash")
+    socket = HOME / f"gladterm-{os.getuid()}/control"
+    with sp.Popen([APP, "serve"], cwd=HOME, env=env) as daemon:
+        try:
+            wait("private service", socket.is_socket)
+            with (
+                closing(Connection(str(socket))) as api,
+                window(cli=[APP, "open", "--cd", HOME, "--", *BASH]) as wid,
+            ):
+                try:
+                    exercise(api, wid)
+                except Exception:
+                    screen().save("native-ui/target/failed-launch-menu.png")
+                    raise
+        finally:
+            daemon.terminate()
+
+
+if __name__ == "__main__":
+    if os.getenv("GLADTERM_NATIVE_TEST") != "1":
+        raise SystemExit("Run via native-ui/tests/run.sh on a private display")
+    main()

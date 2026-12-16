@@ -1,5 +1,6 @@
 //! The panel takes focus away from the entire PTY, including the text input handler.
 mod batch;
+mod empty;
 mod sessions;
 use super::{Access, Route, Tabs, wire, workspace::Workspace};
 use crate::i18n::{msg, tr};
@@ -8,6 +9,7 @@ use gpui::{Context, Div, FontWeight, KeyDownEvent, Window, div, prelude::*, px, 
 use sessions::Picker;
 
 pub(super) enum Panel {
+    Empty,
     Commands(Box<super::palette::Palette>),
     Layout(super::docks::Menu),
     Hosts(super::remote::Hosts),
@@ -32,10 +34,35 @@ pub(super) enum Panel {
     },
     DiscardWindow(usize),
     Detach(super::close::Detach),
+    EndTab(std::collections::HashSet<u64>),
     Error(String),
 }
 
+impl wire::SessionList {
+    pub(super) fn index_of(&self, id: u64) -> Option<usize> {
+        self.entries.binary_search_by_key(&id, |s| s.id).ok()
+    }
+}
+
 impl Tabs {
+    pub(super) fn panel_menu_available(&self, cx: &gpui::App) -> bool {
+        match &self.panel {
+            Some(Panel::Empty | Panel::Layout(_) | Panel::ViewError(_) | Panel::Error(_)) => true,
+            Some(Panel::Sessions {
+                confirming: None,
+                picker,
+                ..
+            }) => picker.rename.is_none() && !picker.composing(cx),
+            Some(Panel::Preferences(p)) => !p.composing(cx),
+            Some(Panel::Hosts(h)) => !h.composing(cx),
+            Some(Panel::Find(f)) => !f.input.read(cx).composing(),
+            Some(Panel::Titles(t)) => t.rename.is_none() && !t.input.read(cx).composing(),
+            Some(Panel::Commands(p)) => p.can_navigate(cx),
+            Some(Panel::Plugins(p)) => p.can_navigate(),
+            _ => false,
+        }
+    }
+
     pub(super) fn panel_close(cx: &Context<Self>) -> gpui::Stateful<Div> {
         let ui = crate::theme::Theme::get(cx).ui();
         div()
@@ -70,10 +97,12 @@ impl Tabs {
 
     pub(super) fn present(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
         self.app_menu = None;
+        self.launcher = Default::default();
         if self.panel.is_none() {
-            self.suspend(window, cx);
+            self.suspend(cx);
         }
         window.set_window_title(tr(match panel {
+            Panel::Empty => "GladTerm",
             Panel::Commands(ref p) => p.title(),
             Panel::Layout(_) => "GladTerm · Layout",
             Panel::Hosts(_) => "GladTerm · Hosts",
@@ -88,6 +117,7 @@ impl Tabs {
             Panel::Restoring { .. } => "GladTerm · Restoring",
             Panel::SaveFailed(_) => "GladTerm · Save failed",
             Panel::Sessions { .. } => "GladTerm · Sessions",
+            Panel::EndTab(_) => "GladTerm · End session",
             Panel::Detach(ref request) if request.drafts == 0 => "GladTerm · Close tabs",
             Panel::DiscardWindow(_) | Panel::Detach(_) => "GladTerm · Unsaved drafts",
             Panel::Error(_) => "GladTerm · Connection failed",
@@ -125,9 +155,6 @@ impl Tabs {
             return self.save_before_close(window, cx);
         }
         if !matches!(self.panel, Some(Panel::DiscardWindow(_) | Panel::Detach(_))) {
-            if self.panel.is_none() {
-                active.update(cx, |page, cx| page.hide(window, cx));
-            }
             self.present(Panel::DiscardWindow(count), window, cx);
         }
         false
@@ -227,18 +254,23 @@ impl Tabs {
                 "Session service changed. Detach the old tabs or open a new window.".into(),
             );
         }
-        let current = self.pages.get(self.current).map(|p| p.1.read(cx));
-        let selected = if let Some(page) = current.filter(|p| p.route == route) {
-            let Some(i) = list.entries.iter().position(|s| s.id == page.view.id) else {
-                return Panel::Error("The current session is no longer connected.".into());
-            };
-            i
-        } else {
-            list.entries
-                .iter()
-                .position(|s| !s.controlled && s.exit.is_none())
-                .unwrap_or(0)
-        };
+        let current = self
+            .pages
+            .get(self.current)
+            .map(|p| p.1.read(cx))
+            .filter(|p| p.route == route);
+        let active = current.and_then(|page| list.index_of(page.view.id));
+        let error = error.or_else(|| {
+            (current.is_some() && active.is_none())
+                .then(|| tr("The current session is no longer connected.").to_owned())
+        });
+        let selected = active
+            .or_else(|| {
+                list.entries
+                    .iter()
+                    .position(|s| !s.controlled && s.exit.is_none())
+            })
+            .unwrap_or(0);
         Panel::Sessions {
             picker: Box::new(Picker::new(list.entries.len(), selected, cx)),
             route,
@@ -284,7 +316,21 @@ impl Tabs {
         }
     }
 
-    fn can_end(&self, tab: Option<usize>, entry: &wire::Entry, cx: &Context<Self>) -> bool {
+    fn can_end(
+        &self,
+        tab: Option<usize>,
+        entry: &wire::Entry,
+        instance: &str,
+        cx: &Context<Self>,
+    ) -> bool {
+        // A second SSH alias can reach a session already open through another
+        // socket. Only the original route can act on its local controller.
+        if self.pages.iter().enumerate().any(|(i, (_, page))| {
+            let view = &page.read(cx).view;
+            Some(i) != tab && view.id == entry.id && view.instance == instance
+        }) {
+            return false;
+        }
         match tab {
             Some(i) => {
                 let page = self.pages[i].1.read(cx);
@@ -308,7 +354,12 @@ impl Tabs {
             return;
         }
         let entry = &list.entries[index];
-        if !self.can_end(self.session_index(route, entry.id, cx), entry, cx) {
+        if !self.can_end(
+            self.session_index(route, entry.id, cx),
+            entry,
+            &list.instance,
+            cx,
+        ) {
             return;
         }
         window.set_window_title(tr(if entry.exit.is_some() {
@@ -332,6 +383,12 @@ impl Tabs {
     }
 
     fn panel_key(&mut self, key: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if matches!(self.panel, Some(Panel::Empty)) {
+            return self.empty_key(key, window, cx);
+        }
+        if self.search_tab_key(key, window, cx) {
+            return;
+        }
         if matches!(self.panel, Some(Panel::Commands(_))) {
             return self.palette_key(key, window, cx);
         }
@@ -383,6 +440,13 @@ impl Tabs {
         {
             return self.keep_and_detach(window, cx);
         }
+        if matches!(self.panel, Some(Panel::EndTab(_)))
+            && !key.is_held
+            && key.keystroke.modifiers == gpui::Modifiers::default()
+            && key.keystroke.key == "y"
+        {
+            return self.confirm_end_tab(window, cx);
+        }
         let modifiers = key.keystroke.modifiers;
         let key = key.keystroke.key.as_str();
         if modifiers != gpui::Modifiers::default() {
@@ -405,7 +469,10 @@ impl Tabs {
     pub(super) fn render_panel(&self, panel: &Panel, cx: &mut Context<Self>) -> Div {
         let ui = self.window_theme(cx).ui();
         let root = div()
-            .size_full()
+            .absolute()
+            .inset_0()
+            .occlude()
+            .bg(gpui::rgba(0x050c184d))
             .flex()
             .items_center()
             .justify_center()
@@ -429,7 +496,8 @@ impl Tabs {
             .border_1()
             .border_color(rgb(ui.border))
             .bg(rgb(ui.panel))
-            .rounded_xl();
+            .rounded_xl()
+            .shadow_lg();
         let heading = |label: &'static str| {
             div()
                 .flex_1()
@@ -458,12 +526,21 @@ impl Tabs {
         };
         let actions = || div().flex().justify_end().items_center().gap_3();
         let content = match panel {
+            Panel::Empty => {
+                return root
+                    .bg(rgb(self.window_theme(cx).background.0))
+                    .child(self.empty_actions(cx));
+            }
             Panel::Commands(p) => self.render_palette(p, card, cx),
             Panel::Layout(menu) => menu.render(card, cx),
             Panel::Hosts(hosts) => hosts.render(card, self.launchers.is_some(), cx),
-            Panel::ViewError(e) => card
-                .child(title("View unavailable"))
-                .child(tr(e).to_owned()),
+            Panel::ViewError(e) => card.child(title("View unavailable").flex_none()).child(
+                div()
+                    .id("view-error")
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .child(tr(e).to_owned()),
+            ),
             Panel::Find(find) => find.render(
                 card,
                 self.pages[self.current].1.read(cx).view.watching(),
@@ -474,10 +551,10 @@ impl Tabs {
             Panel::Plugins(picker) => {
                 picker.render(card, self.pages[self.current].1.read(cx).view.id, cx)
             }
-            Panel::Busy => return root.child(tr("Connecting…")),
-            Panel::Closing => {
-                return root.child(tr("Finishing the session change before closing…"));
-            }
+            Panel::Busy => card.w(gpui::auto()).child(tr("Connecting…")),
+            Panel::Closing => card
+                .w(gpui::auto())
+                .child(tr("Finishing the session change before closing…")),
             Panel::Restoring { .. } => card.child(title("Restoring tabs…    Esc   Cancel")),
             Panel::SaveFailed(e) => card
                 .child(title("Could not save this window"))
@@ -498,6 +575,7 @@ impl Tabs {
                 .child(actions().child(
                     button("Retry list").on_click(cx.listener(|this, _, w, cx| this.browse(w, cx))),
                 )),
+            Panel::EndTab(keys) => self.render_end_tab(keys, card, cx),
             Panel::Detach(_) | Panel::DiscardWindow(_) => self.render_detach(panel, card, cx),
             Panel::Sessions {
                 route,
@@ -509,7 +587,7 @@ impl Tabs {
                 let (prompt, action, summary, message, warning) = match kind {
                     Confirm::End(selected) => {
                         let entry = &list.entries[*selected];
-                        let draft = self.kept_draft(route, &list.instance, entry.id)
+                        let draft = self.kept_draft(&list.instance, entry.id)
                             || self
                                 .session_index(route, entry.id, cx)
                                 .is_some_and(|t| self.pages[t].1.read(cx).reader.has_draft(cx));
@@ -674,9 +752,13 @@ impl Tabs {
                         .when(self.pages.is_empty(), |row| {
                             row.child(button("Settings").on_click(cx.listener(|this, _, w, cx| this.preferences(w, cx))))
                         })
-                        .when_some(self.pages.get(self.current).filter(|(_, c)| c.read(cx).route == *route), |row, (_, current)| {
-                            let id = current.read(cx).view.id;
-                            let action = if current.read(cx).view.watching() {
+                        .when_some(self.pages.get(self.current).map(|(_, c)| c.read(cx)).filter(|p| {
+                            p.route == *route
+                                && !matches!(p.mode, super::Mode::Disconnected)
+                                && list.index_of(p.view.id).is_some()
+                        }), |row, current| {
+                            let id = current.view.id;
+                            let action = if current.view.watching() {
                                 "Take control"
                             } else {
                                 "Release"
@@ -758,13 +840,7 @@ impl Tabs {
                         "↑ ↓   Choose     Enter   Open     W   Watch     F5   Refresh     Esc   Back"
                     };
                     card.child(actions().flex_none().text_size(px(13.))
-                        .child(button(picker.end_label())
-                            .flex().items_center().gap_1().whitespace_nowrap()
-                            .child(format!("({end})"))
-                            .tooltip(super::toolbar::tip(tr("Alt+Delete   Skip local drafts, read-only tabs and sessions controlled elsewhere.")))
-                            .when(end == 0, |s| s.cursor_default().text_color(rgb(ui.muted)))
-                            .when(end > 0, |s| s.text_color(rgb(ui.error)).on_click(cx.listener(|tabs, _, w, cx| tabs.request_batch(Batch::EndAll, w, cx)))))
-                        .child(div().id("session-keys").flex_1().min_w_0().truncate().text_center()
+                        .child(div().id("session-keys").flex_1().min_w_0().truncate()
                             .text_color(rgb(ui.muted)).tooltip(super::toolbar::tip(tr(hint)))
                             .child(if picker.marked.is_empty() {
                                 tr("W   Watch     F5   Refresh").to_owned()
@@ -778,7 +854,13 @@ impl Tabs {
                             .child(format!("({attach})"))
                             .tooltip(super::toolbar::tip(tr("Alt+A   Open detached running sessions in new tabs.")))
                             .when(attach == 0, |s| s.cursor_default().text_color(rgb(ui.muted)))
-                            .when(attach > 0, |s| s.text_color(rgb(ui.link)).on_click(cx.listener(|tabs, _, w, cx| tabs.request_batch(Batch::Attach, w, cx))))))
+                            .when(attach > 0, |s| s.text_color(rgb(ui.link)).on_click(cx.listener(|tabs, _, w, cx| tabs.request_batch(Batch::Attach, w, cx)))))
+                        .child(button(picker.end_label())
+                            .flex().items_center().gap_1().whitespace_nowrap()
+                            .child(format!("({end})"))
+                            .tooltip(super::toolbar::tip(tr("Alt+Delete   Skip local drafts, read-only tabs and sessions controlled elsewhere.")))
+                            .when(end == 0, |s| s.cursor_default().text_color(rgb(ui.muted)))
+                            .when(end > 0, |s| s.text_color(rgb(ui.error)).on_click(cx.listener(|tabs, _, w, cx| tabs.request_batch(Batch::EndAll, w, cx))))))
                 })
             }
         };

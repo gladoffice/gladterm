@@ -20,7 +20,7 @@ def draft_open():
 
 
 def open_draft():
-    click(560, 25)
+    click(690, 25)
     wait("local event draft", draft_open)
 
 

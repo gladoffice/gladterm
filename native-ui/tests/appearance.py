@@ -35,7 +35,7 @@ def exercise(api):
         original = contents()
         settings(wid)
         screen().save(ROOT / "native-ui/target/settings-dark.png")
-        x("key", "alt+4", "alt+4")
+        x("key", "alt+4")
         preview(light)
         screen().save(ROOT / "native-ui/target/settings-light.png")
         x("key", "Escape")
@@ -69,10 +69,17 @@ def exercise(api):
         assert saved["light_theme"]["accent"] == "#762f9c"
         send("echo shell-$COLOR_TEST")
         wait("shell variable retained", lambda: "shell-preserved" in contents())
-        settings(wid)
-        x("key", "alt+4", "ctrl+s")
+
+    config.write_text('{"appearance":"light","light_theme":{"accent":"#762f9c"}}')
+    with window(1) as wid:
         title(wid, "Session 1")
-        assert json.loads(config.read_bytes())["appearance"] == "system"
+        grid(light)
+        settings(wid, custom)
+        click(800, 616)
+        preview(dark)
+        x("key", "ctrl+s")
+        title(wid, "Session 1")
+        assert json.loads(config.read_bytes())["appearance"] == "dark"
 
 
 if __name__ == "__main__":
@@ -80,4 +87,4 @@ if __name__ == "__main__":
         raise RuntimeError("Run via native-ui/tests/run.sh")
     with serve() as (_, api):
         exercise(api)
-    print("Light, Dark and System, Cancel, independent palettes and reattach passed.")
+    print("Light and Dark, Cancel, independent palettes and reattach passed.")

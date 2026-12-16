@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 
 import gi
+from flow import TERMINAL_X, terminal_active
 
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk
@@ -61,11 +62,6 @@ def exercise(conn, sid, gui, daemon):
         green = [abs(data[i * stride + 1] - 137) <= 2 for i in range(45)]
         return green == [False] * 9 + [True] * 27 + [False] * 9
 
-    def terminal_active():
-        return Gdk.pixbuf_get_from_window(root, 630, 15, 1, 1).get_pixels()[
-            :3
-        ] == bytes((56, 189, 248))
-
     def frame():
         return conn.call("poll", id=sid, after=0, wait=0)
 
@@ -117,7 +113,7 @@ def exercise(conn, sid, gui, daemon):
         until(terminal_active)
     until(lambda: frame()["offset"] > 0)
     x("key", "Return")  # Rejection keeps terminal input paused until a click.
-    x("mousemove", "655", "24", "click", "1", "key", "shift+Page_Down")
+    x("mousemove", str(TERMINAL_X), "24", "click", "1", "key", "shift+Page_Down")
     until(aligned)
     sp.run(["xclip", "-selection", "clipboard"], input=b"X\x1b[201~", check=True)
     x("key", "ctrl+shift+v")

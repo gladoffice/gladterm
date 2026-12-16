@@ -12,8 +12,9 @@ from pathlib import Path
 
 from conflict import conflict
 from crash import window
-from editor import clipboard
-from flow import CLI, ROOT, click, count, reader, screen, wait, x
+from editor import check_draft, clipboard
+from flow import CLI, ROOT, click, count, reader, screen, terminal_active, wait, x
+from launch_menu import hover_plus
 
 from ui.wire import Connection
 
@@ -97,12 +98,12 @@ def ready():
     return reader() and count((56, 189, 248), (700, 580, 930, 840)) > 440
 
 
-def copy_last(*, watching=False):
+def copy_last(*, watching=False, bottom=629):
     img = screen()
     # Locate Copy and Quote, or Source and Copy when watching.
     y = next(
         y
-        for y in range(629, 110, -1)
+        for y in range(bottom, 110, -1)
         if any(img.getpixel((x, y))[0] > 110 for x in range(755, 787))
         and any(img.getpixel((x, y))[0] > 110 for x in range(806, 845))
     )
@@ -193,16 +194,15 @@ def exercise(api):
             "-i",
         ]
     ) as wid:
-        wait("painted", lambda: count((56, 189, 248), (500, 0, 940, 52)) > 500)
+        wait("painted", terminal_active)
         wait(
             "Shell",
             lambda: "bracketed" in api.call("poll", id=1, after=0, wait=0)["modes"],
         )
         x("type", "echo keep-shell")
         wait("original draft", lambda: "echo keep-shell" in raw(1))
-        time.sleep(0.2)
-        click(28, 26)  # GladTerm menu
-        click(94, 134)  # New Codex
+        hover_plus()
+        click(246, 73)  # Codex in a new tab
         wait("new tab", lambda: x("getwindowname", wid).endswith("Session 2"))
         wait("automatic Codex Chat", ready)
         wait("Codex status", lambda: "/example" in raw(2))
@@ -279,8 +279,7 @@ def exercise(api):
         x("type", "draft only")
         x("key", "Return")
         time.sleep(0.3)
-        x("key", "ctrl+a", "ctrl+c")
-        assert clipboard() == "draft only"
+        check_draft("draft only")
         assert log.read_text().count('"turn/completed"') == (
             3 if "--hooks" in sys.argv else 2
         )

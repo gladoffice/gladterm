@@ -31,7 +31,7 @@ pub(super) use crate::platform::log::Revision;
 type Document = (
     Update,
     Option<Revision>,
-    Option<crate::worker::PromptFilter>,
+    Option<crate::worker::ChatChannel>,
     Option<acp::Review>,
 );
 
@@ -149,8 +149,11 @@ impl Client {
             .as_ref()
             .filter(|t| t.acp_helper() && self.chat.as_ref().is_some_and(|c| c.harness.is_acp()))
             .map(|t| t.group);
+        let managed = self.chat.as_ref().is_some_and(|chat| {
+            chat.harness.is_acp() || crate::chat::Harness::lookup(&source.plugin).is_some()
+        });
         let work = cx.background_spawn(async move {
-            if let Err(e) = source.follow(rules, helper, &sender).await {
+            if let Err(e) = source.follow(rules, helper, managed, &sender).await {
                 let _ = sender.send(Err(format!("{e:#}"))).await;
             }
         });
@@ -159,14 +162,14 @@ impl Client {
             let mut initial = true;
             while let Ok(update) = receiver.recv().await {
                 let result = this.update_in(cx, |this, window, cx| match update {
-                    Ok((update, revision, hooks, approval)) => {
+                    Ok((update, revision, chat_channel, approval)) => {
                         let Update { reply, lines, input: bindings, conversation, profile, live, .. } = update;
                         let Reply::Screen(mut doc) = reply else {
                             return this.pause("Return a screen for an events request.", window, cx);
                         };
                         let Mode::Reader(Projection::Events {
                             review,
-                            filter,
+                            channel,
                             composer,
                             input,
                             ..
@@ -176,7 +179,7 @@ impl Client {
                         };
                         *review = if doc.readonly { None } else { revision };
                         if initial {
-                            *filter = hooks;
+                            *channel = chat_channel;
                         }
                         if let Some(profile) = profile && let Some(chat) = &mut this.chat {
                             chat.harness = profile;
@@ -232,7 +235,7 @@ impl Client {
                 _task: task,
                 target,
                 review: None,
-                filter: None,
+                channel: None,
                 checking: None,
                 composer,
                 input: None,
@@ -266,13 +269,18 @@ impl Source {
         self,
         rules: Vec<String>,
         helper: Option<u32>,
+        managed: bool,
         sender: &async_channel::Sender<Result<Document, String>>,
     ) -> Result<()> {
         enum Stream<'a> {
             Local(log::Tail<'a>),
+            Managed(crate::platform::log::LogFile<'a>),
             Remote(crate::wire::RemoteLog<'a>),
         }
         let mut stream = match &self.location {
+            Location::Local(path) if managed => {
+                Stream::Managed(crate::platform::log::LogFile::open(path)?)
+            }
             Location::Local(path) => Stream::Local(log::Tail::open(path)?),
             Location::Remote {
                 socket,
@@ -284,17 +292,51 @@ impl Source {
         let (worker, replies) = Worker::start(&self.plugin, rules)?;
         let mut initial = true;
         let mut approval: Option<acp::Review> = None;
+        let mut after = 0;
+        let mut buffered = false;
+        let mut replay = true;
         loop {
             let (records, revision) = match &mut stream {
                 Stream::Local(tail) => tail.read()?,
-                Stream::Remote(remote) => {
-                    let (text, revision) = remote.read().await?;
-                    (log::decode(text.as_bytes(), &mut line)?, revision)
+                source => {
+                    let batch = match source {
+                        Stream::Managed(file) => file.managed(after)?,
+                        Stream::Remote(remote) => remote.read(after).await?,
+                        Stream::Local(_) => unreachable!(),
+                    };
+                    let checkpoint = batch.offset == 0 && batch.base != 0;
+                    let end = batch.offset + batch.text.len() as u64;
+                    after = batch.base + end;
+                    let mut records = log::decode(batch.text.as_bytes(), &mut line)?;
+                    if checkpoint {
+                        anyhow::ensure!(
+                            records.first().is_some_and(|r| r["event"] == "checkpoint"),
+                            "Invalid Chat checkpoint."
+                        );
+                        replay = true;
+                    }
+                    // A resolved permission can span two batches. Only project
+                    // the final state, after the entire available prefix is folded.
+                    if batch.more || checkpoint {
+                        worker.history(records, checkpoint).await?;
+                        buffered = true;
+                        if batch.more {
+                            continue;
+                        }
+                        records = Vec::new();
+                    }
+                    (
+                        records,
+                        (end == batch.revision.bytes).then_some(batch.revision),
+                    )
                 }
             };
-            if initial || !records.is_empty() {
+            if initial || buffered || !records.is_empty() {
                 worker
-                    .enqueue(Request::Events { initial, records })
+                    .enqueue(Request::Events {
+                        initial: replay,
+                        records,
+                    })
                     .map_err(anyhow::Error::msg)?;
                 let mut update = replies.recv().await?.map_err(anyhow::Error::msg)?;
                 if let Some(live) = &mut update.live
@@ -321,18 +363,22 @@ impl Source {
                         }
                     }
                 }
-                let filter = (initial && update.hooked).then(|| worker.prompt_filter());
+                let channel = (initial && update.conversation.is_some())
+                    .then(|| worker.chat_channel(update.hooked));
                 if sender
-                    .send(Ok((update, revision, filter, approval.clone())))
+                    .send(Ok((update, revision, channel, approval.clone())))
                     .await
                     .is_err()
                 {
                     return Ok(());
                 }
                 initial = false;
+                buffered = false;
+                replay = false;
             }
             match &mut stream {
                 Stream::Local(tail) => tail.changed().await?,
+                Stream::Managed(file) => file.changed().await?,
                 Stream::Remote(_) => {
                     async_io::Timer::after(std::time::Duration::from_millis(350)).await;
                 }

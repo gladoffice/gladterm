@@ -104,7 +104,9 @@ impl Frame {
         let line = &self.lines[row];
         let i = line.partition_point(|run| run.0 + run.5 <= col);
         let Some(Run(x, text, _, _, _, width, _)) = line.get(i) else {
-            return true;
+            // A wrapped row omits its last cell when a wide glyph moves
+            // to the next row. A real trailing space has its own cell.
+            return col + 1 != self.cols || !self.wraps.contains(&row);
         };
         if col < *x {
             return true;
@@ -291,7 +293,9 @@ impl Grid {
             self.selection = None;
             self.drag = None;
         }
-        if !new.reports_mouse() {
+        if (f.offset == 0) != (new.offset == 0) && new.reports_mouse() {
+            self.cancel_gesture();
+        } else if !new.reports_mouse() {
             self.button = None;
         }
         if f.modes != new.modes || (f.cols, f.rows) != (new.cols, new.rows) {
@@ -529,6 +533,7 @@ impl Client {
 
     pub(super) fn accepts_input(&self) -> bool {
         self.active
+            && self.menu.is_none()
             && !self.chat.as_ref().is_some_and(|c| c.harness.is_acp())
             && !self.view.watching()
             && matches!(self.mode, Mode::Terminal)
@@ -669,13 +674,18 @@ impl Client {
         }
     }
 
+    // Historical rows have no corresponding mouse coordinates in the program.
+    fn mouse_to_program(&self, modifiers: Modifiers) -> bool {
+        self.frame.offset == 0 && !modifiers.shift && !self.view.watching()
+    }
+
     fn down(&mut self, e: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         if matches!(self.mode, Mode::Paused) {
             self.show_grid(window, cx);
             return;
         }
         let frame = &self.frame;
-        let report = !self.view.watching() && !e.modifiers.shift && frame.reports_mouse();
+        let report = self.mouse_to_program(e.modifiers) && frame.reports_mouse();
         if e.button == MouseButton::Right && !report {
             return self.grid_menu(self.grid.selected(frame), e, window, cx);
         }
@@ -737,7 +747,7 @@ impl Client {
                 self.grid.selection = selection;
                 cx.notify();
             }
-        } else if !e.modifiers.shift
+        } else if self.mouse_to_program(e.modifiers)
             && (frame.mode("mouse_motion")
                 || frame.mode("mouse_drag") && self.grid.button.is_some())
         {
@@ -767,8 +777,9 @@ impl Client {
         if !self.accepts_input() {
             return;
         }
-        let reporting = !e.modifiers.shift && frame.reports_mouse();
-        let arrows = !e.modifiers.shift && frame.mode("alt") && frame.mode("alternate_scroll");
+        let to_program = self.mouse_to_program(e.modifiers);
+        let reporting = to_program && frame.reports_mouse();
+        let arrows = to_program && frame.mode("alt") && frame.mode("alternate_scroll");
         self.grid.wheel += match e.delta {
             ScrollDelta::Pixels(p) => f32::from(p.y) / self.grid.metrics.ch,
             // A wheel notch is three lines in GPUI but one event in a TUI.

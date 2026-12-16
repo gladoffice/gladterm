@@ -1,7 +1,7 @@
 //! Docks belong to a window. A view has one owner even if the user moves
 //! it between edges. A hidden Yazi is still an ordinary, attached PTY.
 use super::{
-    Group, Panel, Placement, Tabs,
+    Action, Group, Mode, Panel, Placement, Tabs,
     layout::{Axis, Rect, STRIP},
     tip,
 };
@@ -20,6 +20,16 @@ pub enum Side {
     Bottom,
 }
 pub const EDGES: [Side; 3] = [Side::Left, Side::Right, Side::Bottom];
+
+#[derive(Clone, Copy)]
+pub enum Change {
+    Hide(Side),
+    Select(Side, usize),
+    Move(Side, Side),
+    Close(Side, usize),
+    Preview(Kind),
+}
+
 impl Side {
     pub fn axis(self) -> Axis {
         if self == Side::Bottom {
@@ -137,8 +147,11 @@ impl Docks {
             .into_iter()
             .find(|&side| self.slots[side as usize].items.contains(item))
     }
+    fn destination(&self, item: &Item) -> Side {
+        self.edge(item).unwrap_or_else(|| item.edge())
+    }
     pub fn display(&mut self, item: Item) {
-        let side = self.edge(&item).unwrap_or_else(|| item.edge());
+        let side = self.destination(&item);
         self.slots[side as usize].select(item)
     }
     pub fn add_yazi(&mut self, id: u64, side: Side) {
@@ -266,8 +279,22 @@ impl Tabs {
             return;
         };
         let item = match ENTRIES.get(index).map(|e| e.0) {
-            Some("r") => return self.start_split(Axis::Across, false, w, cx),
-            Some("b") => return self.start_split(Axis::Down, false, w, cx),
+            Some("r") => {
+                return self.launch_at(
+                    gladterm_control::Action::NewTab,
+                    Some((Axis::Across, false)),
+                    w,
+                    cx,
+                );
+            }
+            Some("b") => {
+                return self.launch_at(
+                    gladterm_control::Action::NewTab,
+                    Some((Axis::Down, false)),
+                    w,
+                    cx,
+                );
+            }
             Some("n") => return self.cycle(false, w, cx),
             Some("y") => return self.open_yazi(w, cx),
             Some("f") => Item::Builtin(Kind::Files),
@@ -352,17 +379,65 @@ impl Tabs {
         }
         self.docks.slots[to as usize].select(item);
     }
-    fn close_view(&mut self, side: Side, view: &Item, w: &mut Window, cx: &mut Context<Self>) {
-        if *view == Item::Yazi {
-            // Closing a dock never kills a terminal or discards a draft.
-            let id = self.docks.yazi.unwrap();
-            self.docks.remove_yazi();
-            self.groups.push(Group::new(id));
-        } else {
-            if let Item::Plugin(name) = view {
-                self.docks.plugins.remove(name);
+    fn change_dock(&mut self, change: Change, w: &mut Window, cx: &mut Context<Self>) {
+        let (id, page) = &self.pages[self.current];
+        let page = page.read(cx);
+        // Keep the dock tabs in place until the pending click is confirmed or canceled.
+        if page.handoff.is_some() {
+            return;
+        }
+        let covered = match change {
+            Change::Hide(side) | Change::Move(_, side) => Some(side),
+            Change::Select(side, i) => {
+                (self.docks.slots[side as usize].selected != i).then_some(side)
             }
-            self.docks.slots[side as usize].remove(view);
+            Change::Preview(kind) => Some(self.docks.destination(&Item::Builtin(kind))),
+            Change::Close(..) => None,
+        };
+        if self.docks.yazi == Some(*id)
+            && covered
+                .is_some_and(|side| self.docks.slots[side as usize].active() == Some(&Item::Yazi))
+        {
+            if !matches!(page.mode, Mode::Review { .. } | Mode::Sending { .. }) {
+                self.choose_action(Action::Dock(change), w, cx);
+            }
+            return;
+        }
+        self.apply_dock_change(change, w, cx);
+    }
+    pub(super) fn apply_dock_change(
+        &mut self,
+        change: Change,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match change {
+            Change::Hide(side) => self.docks.slots[side as usize].visible = false,
+            Change::Select(side, i) => {
+                let dock = &mut self.docks.slots[side as usize];
+                dock.selected = i;
+                dock.scroll.scroll_to_item(i);
+            }
+            Change::Move(from, to) => {
+                let view = self.docks.slots[from as usize].active().unwrap().clone();
+                self.move_view(view, to);
+            }
+            Change::Preview(kind) => self.docks.display(Item::Builtin(kind)),
+            Change::Close(side, i) => {
+                let dock = &mut self.docks.slots[side as usize];
+                let view = dock.items[i].clone();
+                if view == Item::Yazi {
+                    // Closing a dock never kills a terminal or discards a draft.
+                    let id = self.docks.yazi.unwrap();
+                    self.docks.remove_yazi();
+                    self.groups.push(Group::new(id));
+                } else {
+                    if let Item::Plugin(name) = &view {
+                        self.docks.plugins.remove(name);
+                    }
+                    dock.remove(&view);
+                }
+            }
         }
         self.docks_changed(w, cx)
     }
@@ -396,8 +471,7 @@ impl Tabs {
                 if tabs.panel.is_some() {
                     return;
                 }
-                tabs.docks.display(Item::Builtin(*kind));
-                tabs.docks_changed(w, cx);
+                tabs.change_dock(Change::Preview(*kind), w, cx);
             })
             .detach();
             self.docks.views = Some(views);
@@ -425,7 +499,6 @@ impl Tabs {
             .track_scroll(&dock.scroll)
             .text_size(crate::theme::ui_text(cx, 13.));
         for (i, v) in dock.items.iter().enumerate() {
-            let view = v.clone();
             let title = gpui::SharedString::from(v.title().to_owned());
             tabs = tabs.child(
                 div()
@@ -451,14 +524,11 @@ impl Tabs {
                         MouseButton::Middle,
                         cx.listener(move |tabs, _, w, cx| {
                             w.prevent_default();
-                            tabs.close_view(side, &view, w, cx)
+                            tabs.change_dock(Change::Close(side, i), w, cx)
                         }),
                     )
                     .on_click(cx.listener(move |tabs, _, w, cx| {
-                        let dock = &mut tabs.docks.slots[side as usize];
-                        dock.selected = i;
-                        dock.scroll.scroll_to_item(i);
-                        tabs.docks_changed(w, cx);
+                        tabs.change_dock(Change::Select(side, i), w, cx);
                     })),
             );
         }
@@ -497,28 +567,23 @@ impl Tabs {
                 Side::Right => ("◨", tr("Move view to right dock")),
                 Side::Bottom => ("⬒", tr("Move view to bottom dock")),
             };
-            let view = item.clone();
-            header = header.child(
-                button(icon, label).on_click(cx.listener(move |t, _, w, cx| {
-                    t.move_view(view.clone(), to);
-                    t.docks_changed(w, cx)
-                })),
-            );
+            header = header.child(button(icon, label).on_click(
+                cx.listener(move |t, _, w, cx| t.change_dock(Change::Move(side, to), w, cx)),
+            ));
         }
-        header = header.child(
-            button("−", tr("Hide dock"))
-                .on_click(cx.listener(move |t, _, w, cx| t.toggle(side, w, cx))),
-        );
-        let view = item.clone();
-        let close = if view == Item::Yazi {
+        header = header
+            .child(button("−", tr("Hide dock")).on_click(
+                cx.listener(move |t, _, w, cx| t.change_dock(Change::Hide(side), w, cx)),
+            ));
+        let selected = dock.selected;
+        let close = if *item == Item::Yazi {
             tr("Move Yazi to a tab")
         } else {
             tr("Close view")
         };
-        header = header.child(
-            button("×", close)
-                .on_click(cx.listener(move |t, _, w, cx| t.close_view(side, &view, w, cx))),
-        );
+        header = header.child(button("×", close).on_click(
+            cx.listener(move |t, _, w, cx| t.change_dock(Change::Close(side, selected), w, cx)),
+        ));
         let mut root = rect
             .element()
             .id(("dock", side as usize))

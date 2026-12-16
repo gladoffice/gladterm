@@ -6,7 +6,7 @@ from pathlib import Path
 from time import sleep
 
 from crash import serve, shell, window
-from flow import CLI, click, count, screen, wait, x
+from flow import CLI, click, count, screen, terminal_active, wait, x
 from workspace import send, title
 
 from tests.test_daemon import visible
@@ -58,10 +58,10 @@ def exercise(api):
     with window(1) as wid:
         try:
             title(wid, "Session 1")
-            wait("painted", lambda: count((56, 189, 248), (610, 8, 710, 44)) > 1200)
+            wait("painted", terminal_active)
             click(26, 23)
             wait("app menu", lambda: count((27, 40, 57), (18, 72, 260, 208)) > 15000)
-            click(92, 207)
+            click(92, 166)  # Workspaces, fourth in the application menu
             wait(
                 "selected session in projects",
                 lambda: count((28, 62, 84), (0, 80, 330, 490)) > 4000,

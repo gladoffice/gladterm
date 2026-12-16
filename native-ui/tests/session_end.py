@@ -5,7 +5,7 @@ from contextlib import closing
 from pathlib import Path
 
 from crash import serve, shell, window
-from flow import SOCKET, Connection, click, screen, wait, x
+from flow import SOCKET, Connection, click, reader, screen, wait, x
 
 from tests.test_daemon import visible
 
@@ -99,9 +99,37 @@ def exercise(api):
         title("Session 4")
         assert set(sessions()) == {4}
 
+        # Another client removes the active session. The picker can still
+        # create a shell without inheriting the missing session's directory.
+        x("key", "F6")
+        wait("Reader open", reader)
+        api.call("close", id=4)
+        wait("offline pane", lambda: not reader())
+        occupied = shell(api)
+        api.call("claim", id=occupied["id"])
+        x("key", "ctrl+shift+o")
+        title("Sessions")
+        x("key", "ctrl+shift+t")
+        title("Session 6")
+        x("key", "ctrl+shift+w")
+        title("Session 4")
+        wait("new shell released", lambda: not sessions()[6]["controlled"])
+
+        # Enter should choose the first available shell over the occupied row.
+        x("key", "ctrl+shift+o")
+        title("Sessions")
+        x("key", "Return")
+        title("Session 6")
+        x("type", "echo $((6*7))")
+        x("key", "Return")
+        wait(
+            "reattached shell accepts input",
+            lambda: "\n42\n" in visible(api.call("poll", id=6, after=0, wait=0)),
+        )
+
     print(
         "Cancelled safely, protected a competing controller, "
-        "removed finished output and ended two shells."
+        "removed finished output, ended two shells and recovered from an offline pane."
     )
 
 

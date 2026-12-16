@@ -156,7 +156,14 @@ end
             self.assertEqual(count((120, 56, 72), bounds), 0)
             click(879, head)
             self.assertEqual(clipboard(), original + snippet)
-            append(1, "\n**Done**")
+            # The replacement opens in Preview. Releasing the old Preview
+            # button over the new Source button must not switch it back.
+            x("mousemove", 800, head, "mousedown", 1)
+            try:
+                append(1, "\n**Done**")
+                wait("updated preview", lambda: count((35, 100, 81), bounds) > 0)
+            finally:
+                x("mouseup", 1)
 
             def complete():
                 click(879, head)

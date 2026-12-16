@@ -3,7 +3,7 @@ use super::{Panel, Tabs};
 use crate::i18n::{msg, tr};
 use crate::reader::Draft;
 use anyhow::{Context as _, Result, ensure};
-use gladterm_control::Action as Cmd;
+use gladterm_control::{Action as Cmd, Spec};
 use gpui::{
     App, Context, Div, Entity, FontWeight, KeyDownEvent, Keystroke, Modifiers, MouseButton,
     OperatingSystem, ScrollHandle, Subscription, Window, div, prelude::*, px, rgb,
@@ -223,6 +223,7 @@ const GUIDE: &[(&str, &str, &str)] = &[
 
 pub(super) struct Palette {
     mode: Cmd,
+    chat_commands: bool,
     input: Entity<Draft>,
     _subscription: Subscription,
     rows: Vec<usize>,
@@ -234,6 +235,10 @@ pub(super) struct Palette {
 }
 
 impl Palette {
+    pub(super) fn can_navigate(&self, cx: &App) -> bool {
+        self.recording.is_none() && !self.input.read(cx).composing()
+    }
+
     pub(super) fn title(&self) -> &'static str {
         match self.mode {
             Cmd::Keys => "GladTerm · Keyboard shortcuts",
@@ -241,6 +246,24 @@ impl Palette {
             _ => "GladTerm · Command palette",
         }
     }
+
+    fn searches_replies(&self, cmd: Cmd) -> bool {
+        self.chat_commands && matches!(cmd, Cmd::Find | Cmd::QuickSelect)
+    }
+
+    fn labels(&self, spec: &Spec) -> (&'static str, &'static str) {
+        if self.searches_replies(spec.action) {
+            let title = if spec.action == Cmd::Find {
+                "Find replies"
+            } else {
+                spec.title
+            };
+            (tr(title), tr("Chat"))
+        } else {
+            (tr(spec.title), tr(spec.group))
+        }
+    }
+
     fn update(&mut self, keys: &Bindings, cx: &App) {
         let query = self.input.read(cx).text().trim().to_lowercase();
         let hits = |label: String| {
@@ -259,10 +282,9 @@ impl Palette {
                 .iter()
                 .enumerate()
                 .filter(|(_, s)| {
+                    let (title, group) = self.labels(s);
                     hits(format!(
-                        "{} {} {} {}",
-                        tr(s.title),
-                        tr(s.group),
+                        "{title} {group} {} {}",
                         s.action.id(),
                         keys.label(s.action)
                     ))
@@ -311,6 +333,7 @@ impl Tabs {
             .collect();
         let mut p = Palette {
             mode,
+            chat_commands: mode == Cmd::Palette && client.in_chat(),
             input,
             _subscription: sub,
             disabled,
@@ -328,7 +351,7 @@ impl Tabs {
         let Some(Panel::Commands(p)) = &mut self.panel else {
             return;
         };
-        if p.input.read(cx).composing() || p.recording.is_some() {
+        if !p.can_navigate(cx) {
             return;
         }
         let Some(&row) = p.rows.get(i) else { return };
@@ -482,9 +505,10 @@ impl Tabs {
                 (tr(title), "", tr(key).to_owned(), Some(tr(detail)), false)
             } else {
                 let s = &Cmd::ALL[id];
+                let (title, group) = p.labels(s);
                 (
-                    tr(s.title),
-                    tr(s.group),
+                    title,
+                    group,
                     self.keys.label(s.action),
                     None,
                     p.mode == Cmd::Palette && p.disabled.contains_key(&s.action),
@@ -605,12 +629,19 @@ impl Tabs {
             ));
         } else if let Some(&id) = p.rows.get(p.selected) {
             let s = &Cmd::ALL[id];
-            let message = if p.mode == Cmd::Keys {
-                s.detail
+            let message: gpui::SharedString = if p.searches_replies(s.action) {
+                let copy = if s.action == Cmd::Find {
+                    "Copy line"
+                } else {
+                    "Copy match"
+                };
+                format!("{} · {}", tr("Search recent replies"), tr(copy)).into()
+            } else if p.mode == Cmd::Keys {
+                tr(s.detail).into()
             } else {
-                p.disabled.get(&s.action).copied().unwrap_or(s.detail)
+                tr(p.disabled.get(&s.action).copied().unwrap_or(s.detail)).into()
             };
-            footer = footer.child(tr(message)).child(
+            footer = footer.child(message).child(
                 div()
                     .flex()
                     .justify_between()

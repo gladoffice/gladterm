@@ -2,6 +2,8 @@
 #![deny(unsafe_code)]
 mod chat;
 mod context_menu;
+#[path = "../../shared/desktop_shell.rs"]
+mod desktop_shell;
 mod dock_plugin;
 mod feed;
 mod grid;
@@ -69,7 +71,7 @@ enum Projection {
         _task: Task<()>,
         target: Option<Foreground>,
         review: Option<feed::Revision>,
-        filter: Option<worker::PromptFilter>,
+        channel: Option<worker::ChatChannel>,
         checking: Option<Task<()>>,
         composer: Option<gladterm_plugin::Composer>,
         input: Option<Box<worker::AdapterInput>>,
@@ -195,6 +197,11 @@ impl Client {
         }
         self.handoff = None;
         self.ime_check = None;
+        if (matches!(mode, Mode::Terminal | Mode::Disconnected) || self.view.watching())
+            && let Some(chat) = &mut self.chat
+        {
+            chat.leave_pty_chat();
+        }
         self.mode = mode;
         self.reader.reset(cx);
         self.grid.reset();
@@ -356,7 +363,8 @@ impl Client {
             let target = rx
                 .recv()
                 .await
-                .map_err(|_| "Disconnected. Reopen this session.")??;
+                .map_err(|_| "Disconnected. Reopen this session.")??
+                .target;
             if events {
                 // Only the built-in reader can use the Codex completion
                 // signal and its multiline paste policy.
@@ -853,7 +861,7 @@ impl Client {
             return;
         }
         if !matches!(self.mode, Mode::Review { .. })
-            && let Some(action) = self.shortcut(e, cx)
+            && let Some(action) = self.shortcut(e, window, cx)
         {
             if let tabs::Action::Run(cmd) = action
                 && cmd.is_grid()
@@ -995,10 +1003,11 @@ impl Render for Client {
         } else if matches!(self.mode, Mode::Reader(_)) {
             let copy_only = !self.can_review(&self.frame);
             let pane = self.area.unwrap();
-            root.child(
-                self.reader
-                    .render(copy_only, size(px(pane.w), px(pane.h + BAR)), cx),
-            )
+            root.when_some(self.reader_chat_offer(cx), |root, offer| root.child(offer))
+                .child(
+                    self.reader
+                        .render(copy_only, size(px(pane.w), px(pane.h + BAR)), cx),
+                )
         } else {
             root.child(self.grid(cx))
         };

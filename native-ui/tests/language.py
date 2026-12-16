@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 
 from crash import serve, shell, window
-from flow import ROOT, click, count, screen, wait, x
+from flow import ROOT, click, count, screen, terminal_active, wait, x
 from tab_titles import paste
 from workspace import send, title
 
@@ -13,7 +13,7 @@ from tests.test_daemon import visible
 
 
 def open_settings():
-    wait("terminal toolbar", lambda: count((56, 189, 248), (610, 8, 710, 44)) > 1200)
+    wait("terminal toolbar", terminal_active)
     x("key", "ctrl+comma")
     wait("settings form", lambda: count((56, 189, 248), (765, 672, 830, 708)) > 800)
 

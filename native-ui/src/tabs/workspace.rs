@@ -70,12 +70,10 @@ impl Workspace {
             }
             seen.insert(tab.id)
         });
-        let Some(first) = layout.tabs.first() else {
+        if layout.tabs.is_empty() {
             return Ok(None);
-        };
-        if !seen.contains(&layout.active) {
-            layout.active = first.id;
         }
+        let has_active = seen.contains(&layout.active);
         layout.groups = layout
             .groups
             .into_iter()
@@ -88,6 +86,10 @@ impl Workspace {
             if seen.remove(&t.id) {
                 layout.groups.push(super::Group::new(t.id));
             }
+        }
+        // The first surviving PTY could be a hidden dock.
+        if !has_active {
+            layout.active = layout.groups[0].selected;
         }
         Ok(Some(layout))
     }
@@ -135,18 +137,21 @@ impl Workspace {
     }
 }
 
-// A saved layout belongs to one daemon. Translate window keys back to
-// PTY numbers and keep SSH destinations out of automatic restoration.
-fn session_ids(tree: &mut super::layout::Tile, ids: &HashMap<u64, u64>) {
+// Saved groups use daemon session numbers. Live groups use window pane keys.
+fn remap_group(group: &mut super::Group, ids: &HashMap<u64, u64>) {
     use super::layout::Tile;
-    match tree {
-        Tile::Pane(key) => *key = ids[key],
-        Tile::Split { panes, .. } => {
-            for child in panes.iter_mut() {
-                session_ids(child, ids);
+    fn remap_tree(tree: &mut Tile, ids: &HashMap<u64, u64>) {
+        match tree {
+            Tile::Pane(key) => *key = ids[key],
+            Tile::Split { panes, .. } => {
+                for child in panes.iter_mut() {
+                    remap_tree(child, ids);
+                }
             }
         }
     }
+    group.selected = ids[&group.selected];
+    remap_tree(&mut group.tree, ids);
 }
 
 impl Tabs {
@@ -173,8 +178,7 @@ impl Tabs {
             .filter(|g| ids.contains_key(&g.selected))
             .cloned()
             .map(|mut g| {
-                g.selected = ids[&g.selected];
-                session_ids(&mut g.tree, &ids);
+                remap_group(&mut g, &ids);
                 g
             })
             .collect();
@@ -254,26 +258,17 @@ impl Tabs {
                     Ok(tabs) => tabs,
                     Err(e) => return this.present(Panel::Error(e.to_string()), window, cx),
                 };
-                this.groups = groups;
-                if let Some(yazi) = dock {
-                    this.group = this
-                        .groups
-                        .iter()
-                        .position(|g| g.tree.contains(yazi.main))
-                        .unwrap_or(0);
-                    this.docks.yazi = Some(yazi.id);
-                    let slot = &mut this.docks.slots[yazi.side as usize];
-                    slot.select(Item::Yazi);
-                    slot.visible = yazi.visible;
-                    slot.size = yazi.size;
-                }
+                // This picker can reopen after the last pane was detached.
+                // An automation client may still hold any of those pane IDs.
+                let mut keys = HashMap::with_capacity(tabs.len());
                 for (tab, session) in tabs {
                     if tab.id == active {
                         this.current = this.pages.len();
                     }
-                    this.next_key = this.next_key.max(tab.id);
+                    this.next_key += 1;
+                    keys.insert(tab.id, this.next_key);
                     this.push(
-                        tab.id,
+                        this.next_key,
                         this.primary.clone(),
                         session,
                         Settings {
@@ -284,6 +279,22 @@ impl Tabs {
                         window,
                         cx,
                     );
+                }
+                this.groups = groups;
+                if let Some(yazi) = dock {
+                    this.group = this
+                        .groups
+                        .iter()
+                        .position(|g| g.tree.contains(yazi.main))
+                        .unwrap_or(0);
+                    this.docks.yazi = Some(keys[&yazi.id]);
+                    let slot = &mut this.docks.slots[yazi.side as usize];
+                    slot.select(Item::Yazi);
+                    slot.visible = yazi.visible;
+                    slot.size = yazi.size;
+                }
+                for group in &mut this.groups {
+                    remap_group(group, &keys);
                 }
                 this.show(window, cx);
             });

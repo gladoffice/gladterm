@@ -93,7 +93,7 @@ catalog! {
         Yazi "view.yazi" "Open Yazi" "Run the installed Yazi file manager in a docked PTY." [];
     }
     "Terminal" => {
-        Find "terminal.find" "Find in terminal" "Search scrollback and jump to a matching line." ["ctrl-shift-f"];
+        Find "terminal.find" "Search in terminal" "Search scrollback and jump to a matching line." ["ctrl-shift-f"];
         QuickSelect "terminal.quick_select" "Quick Select" "Find and copy URLs, paths and commit IDs from terminal history." [];
         ClearScrollback "terminal.clear_scrollback" "Clear scrollback" "Delete this session’s earlier rows for everyone. Keep the live screen." [];
         Copy "terminal.copy" "Copy selection" "Copy selected terminal text to the clipboard." ["ctrl-shift-c","ctrl-insert"];

@@ -11,7 +11,18 @@ from pathlib import Path
 from time import sleep
 
 from crash import serve, shell, window
-from flow import CLI, SOCKET, Connection, capture, click, screen, wait, x
+from editor import check_draft
+from flow import (
+    CLI,
+    SOCKET,
+    Connection,
+    capture,
+    click,
+    screen,
+    take_control,
+    wait,
+    x,
+)
 from sessions import close_window
 
 from tests.ssh_tunnel import isolated_server
@@ -99,7 +110,7 @@ def exercise(local, remote, accept, unknown=None):
             command("never run")
             assert "never run" not in raw(remote)
             remote.call("watch")
-            click(545, 25)
+            take_control()
             title("Session 1 · workstation")
             command("n=6; echo $((n*9))")
             wait("remote result", lambda: "\n54\n" in raw(remote))
@@ -160,6 +171,27 @@ def exercise(local, remote, accept, unknown=None):
             x("key", "ctrl+shift+w")
             title("Session 2")
             wait("last tab closes tunnel", lambda: not path.parent.exists())
+        x("key", "ctrl+shift+h")
+        title("Hosts")
+        x("type", "unfinished-host")
+        click(680, 335)  # Connect to the saved host while editing another.
+
+        # Subpixel antialiasing can leave no pixels at the exact text color.
+        def warning_visible():
+            colors = screen().crop((200, 578, 560, 613)).getcolors(15000)
+            return (
+                sum(
+                    n
+                    for n, (r, g, b) in colors
+                    if r > 200 and 155 < g < 225 and b < 175
+                )
+                > 100
+            )
+
+        wait("warning before discarding the new host", warning_visible)
+        check_draft("unfinished-host")
+        x("key", "Escape")
+        title("Session 2")
         x("key", "ctrl+shift+h")
         title("Hosts")
         sleep(0.2)

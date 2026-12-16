@@ -219,7 +219,17 @@ impl Editor {
             .relative()
             .flex_none()
             .w(px(174.))
-            .child(label(ui, tr("Hex")))
+            .child(
+                row()
+                    .gap_0()
+                    .child(
+                        label(ui, tr("Color"))
+                            .w(px(54.))
+                            .flex_none()
+                            .whitespace_nowrap(),
+                    )
+                    .child(label(ui, tr("Hex"))),
+            )
             .child(
                 row()
                     .mt_1()

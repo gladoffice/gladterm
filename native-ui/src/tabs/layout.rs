@@ -141,6 +141,17 @@ pub struct Divider {
 }
 
 impl Tile {
+    pub fn for_each_pane(&self, visit: &mut impl FnMut(u64)) {
+        match self {
+            Self::Pane(id) => visit(*id),
+            Self::Split { panes, .. } => {
+                for child in panes.iter() {
+                    child.for_each_pane(visit);
+                }
+            }
+        }
+    }
+
     pub fn first(&self) -> u64 {
         match self {
             Self::Pane(id) => *id,

@@ -4,7 +4,7 @@ import json
 import os
 import subprocess as sp
 import time
-from contextlib import closing
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 from crash import serve, window
@@ -20,6 +20,26 @@ def ready():
     return count((56, 189, 248), (700, 580, 930, 840)) > 440
 
 
+@contextmanager
+def capture_failure():
+    try:
+        yield
+    except Exception:
+        screen().save(ROOT / "native-ui/target/length-error.png")
+        raise
+
+
+def adapter_details():
+    click(780, 76)  # Adapter
+    wait(
+        "adapter status panel",
+        lambda: count((21, 31, 44), (80, 110, 700, 160)) > 20000,
+    )
+    click(844, 120)  # Copy details, to the left of the close button
+    wait("copy adapter details", lambda: "length.chat.lua" in clipboard())
+    return clipboard()
+
+
 def exercise():
     plugin("install", ROOT / "plugins/length.chat.lua")
     hooks = Path.home() / ".config/gladterm/chat-hooks"
@@ -33,21 +53,15 @@ function handle(e)
     return {}
 end
 """)
-    with serve() as (_, api), window(cli=[*CLI, "run", "length"]):
+    with serve() as (_, api), window(cli=[*CLI, "run", "length"]), capture_failure():
 
         def raw():
             f = api.call("poll", id=1, after=0, wait=0)
             return "\n".join("".join(r[1] for r in row) for row in f["lines"])
 
         wait("automatic Chat at the empty prompt", ready)
-        click(780, 76)  # Adapter
-        wait(
-            "adapter status panel",
-            lambda: count((22, 34, 49), (80, 110, 700, 160)) > 500,
-        )
-        click(880, 122)
-        details = clipboard()
-        assert "length.chat.lua" in details and "Ready to send" in details, details
+        details = adapter_details()
+        assert "Ready to send" in details, details
         assert "Enabled" in details and "bash" in details
         click(780, 76)
         x("type", "first")
@@ -71,7 +85,7 @@ end
         result = json.loads(plugin("replay", "length", log))
         assert result["prompts"] == 1 and result["idle"]
         assert any("**6**" in b["text"] for b in result["blocks"])
-        x("key", "F5")
+        x("key", "71")  # Physical F5 on the Xvfb keymap.
         time.sleep(0.35)
         wait("replayed Chat", ready)
         screen().save(ROOT / "native-ui/target/length-chat.png")
@@ -82,13 +96,7 @@ end
         x("key", "F6")
         time.sleep(0.45)
         assert not ready()
-        click(780, 76)
-        wait(
-            "paused adapter details",
-            lambda: count((22, 34, 49), (80, 110, 700, 160)) > 500,
-        )
-        click(880, 122)
-        details = clipboard()
+        details = adapter_details()
         assert "empty prompt" in details and "old" not in details, details
         screen().save(ROOT / "native-ui/target/chat-adapter.png")
         click(780, 76)
@@ -112,6 +120,7 @@ def picker():
             with (
                 closing(Connection(str(control))) as api,
                 window(cli=[CLI[0], "open", "--", "/bin/bash", "--norc", "-i"]) as win,
+                capture_failure(),
             ):
 
                 def title(suffix):
@@ -143,12 +152,8 @@ def picker():
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run via native-ui/tests/run.sh")
-    try:
-        exercise()
-        picker()
-    except Exception:
-        screen().save(ROOT / "native-ui/target/length-error.png")
-        raise
+    exercise()
+    picker()
     print(
         "Chat adapter installed, filtered, submitted, replayed and protected a PTY draft."
     )

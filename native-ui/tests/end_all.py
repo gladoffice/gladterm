@@ -16,12 +16,12 @@ def footer():
     image = screen()
     control = (34, 49, 70)
     for y in range(830, 420, -2):
-        if all(image.getpixel((col, y)) == control for col in (219, 721)):
+        if all(image.getpixel((col, y)) == control for col in (510, 721)):
             return y - 10
 
 
 def batch(attach=False):
-    click(645 if attach else 242, wait("session actions", footer))
+    click(538 if attach else 697, wait("session actions", footer))
 
 
 def confirm(color):

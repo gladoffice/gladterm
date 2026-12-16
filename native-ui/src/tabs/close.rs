@@ -1,5 +1,6 @@
-//! Closing a view releases its attachment. Only the Sessions panel can end a PTY.
-use super::{Client, Close, Group, Mode, Panel, Route, Tabs, layout::Tile, wire};
+//! Ordinary close releases a view. Ending its sessions requires separate confirmation.
+mod end;
+use super::{Client, Close, Group, Mode, Panel, Route, Tabs, wire};
 use crate::i18n::{msg, tr};
 use gpui::{Context, Div, Entity, FontWeight, Window, div, prelude::*, px, rgb};
 use std::collections::HashSet;
@@ -15,28 +16,17 @@ pub(super) struct Detach {
     pub drafts: usize,
 }
 
-impl Tile {
-    fn collect_keys(&self, keys: &mut HashSet<u64>) {
-        match self {
-            Self::Pane(id) => {
-                keys.insert(*id);
-            }
-            Self::Split { panes, .. } => {
-                for child in panes.iter() {
-                    child.collect_keys(keys);
-                }
-            }
-        }
-    }
-}
-
 impl Tabs {
-    pub(super) fn kept_draft(&self, route: &Route, instance: &str, id: u64) -> bool {
-        *route == self.primary
-            && self
-                .kept_drafts
-                .get(&id)
-                .is_some_and(|d| d.instance == instance)
+    pub(super) fn kept_draft(&self, instance: &str, id: u64) -> bool {
+        self.kept_drafts
+            .get(&id)
+            .is_some_and(|d| d.instance == instance)
+    }
+
+    pub(super) fn forget_draft(&mut self, instance: &str, id: u64) {
+        if self.kept_draft(instance, id) {
+            self.kept_drafts.remove(&id);
+        }
     }
 
     pub(super) fn prune_drafts(&mut self, route: &Route, list: &wire::SessionList) {
@@ -61,7 +51,7 @@ impl Tabs {
     pub(super) fn restore_draft(&mut self, client: &Entity<Client>, cx: &mut Context<Self>) {
         let page = client.read(cx);
         let id = page.view.id;
-        if !self.kept_draft(&page.route, &page.view.instance, id) {
+        if page.route != self.primary || !self.kept_draft(&page.view.instance, id) {
             return;
         }
         if page.frame.exit.is_some() {
@@ -112,7 +102,7 @@ impl Tabs {
     pub(super) fn request_close(&mut self, target: Close, w: &mut Window, cx: &mut Context<Self>) {
         let tabs: Vec<_> = match target {
             Close::Pane(_) => vec![],
-            Close::Tab(i) => vec![i],
+            Close::Tab(i) | Close::EndTab(i) => vec![i],
             Close::Others(i) => (0..self.groups.len()).filter(|&j| j != i).collect(),
             Close::Right(i) => (i + 1..self.groups.len()).collect(),
         };
@@ -121,7 +111,12 @@ impl Tabs {
             keys.insert(key);
         }
         for &i in &tabs {
-            self.groups[i].tree.collect_keys(&mut keys);
+            self.groups[i].tree.for_each_pane(&mut |id| {
+                keys.insert(id);
+            });
+        }
+        if matches!(target, Close::EndTab(_)) {
+            return self.present(Panel::EndTab(keys), w, cx);
         }
         let drafts = self
             .pages

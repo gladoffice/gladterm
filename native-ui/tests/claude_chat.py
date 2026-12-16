@@ -14,7 +14,7 @@ from pathlib import Path
 from conflict import conflict
 from crash import window
 from editor import clipboard
-from flow import CLI, ROOT, SOCKET, click, count, reader, screen, wait, x
+from flow import CLI, ROOT, SOCKET, TERMINAL_X, click, count, reader, screen, wait, x
 
 from ui.wire import Connection
 
@@ -166,11 +166,16 @@ def measure_input(poll):
 
 
 def menu(xpos, ypos, row):
+    def opened():
+        return screen().getpixel((xpos + 8, ypos + 8)) == (27, 40, 57)
+
     x("mousemove", xpos, ypos, "click", 3)
-    wait(
-        "context menu", lambda: screen().getpixel((xpos + 8, ypos + 8)) == (27, 40, 57)
-    )
-    click(xpos + 55, ypos + 21 + row * 32)
+    wait("context menu", opened)
+    if row == "last":
+        x("key", "End", "Return")
+    else:
+        click(xpos + 55, ypos + 21 + row * 32)
+    wait("context menu closed", lambda: not opened())
 
 
 def code_header():
@@ -230,7 +235,7 @@ def selection_actions(heading_y):
     menu(153, heading_y, 0)
     assert clipboard() == heading, repr(clipboard())
     menu(172, 706, 2)  # paste
-    x("mousemove", 172, 706, "click", 3, "key", "End", "Return")  # select all
+    menu(172, 706, "last")  # select all
     menu(172, 706, 0)  # cut
     assert clipboard() == heading, repr(clipboard())
     menu(155, heading_y, 1)  # quote the same selection
@@ -323,7 +328,7 @@ if __name__ == "__main__":
                     )
                     markdown_source(top)
                     selection_actions(top - 138)
-                    click(664, 25)
+                    click(TERMINAL_X, 25)
                     wait("original terminal", lambda: not reader())
                     conflict(
                         "claude",
@@ -346,11 +351,12 @@ if __name__ == "__main__":
                     time.sleep(0.5)
                     shot("two-turns")
                     top = code_header()
-                    # Drag across an emphasized and a right-aligned cell.
+                    # Copy the header and first row without a blank TSV record
+                    # for the Markdown delimiter between them.
                     x(
                         "mousemove",
                         79,
-                        top + 164,
+                        top + 132,
                         "mousedown",
                         1,
                         "sleep",
@@ -364,7 +370,10 @@ if __name__ == "__main__":
                         1,
                     )
                     x("key", "ctrl+c")
-                    wait("displayed table row", lambda: clipboard() == "PTY\tConnected")
+                    wait(
+                        "table header and first row",
+                        lambda: clipboard() == "Component\tState\nPTY\tConnected",
+                    )
                     click(770, top - 183)
                     wait(
                         "whole message keeps Markdown",

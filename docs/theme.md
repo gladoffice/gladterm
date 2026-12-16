@@ -4,15 +4,15 @@ Press **Ctrl+,** in the Linux desktop app or choose **Settings** from the app me
 
 ## Appearance
 
-Under **Color mode**, choose **Dark** (default), **Light** or **System**. **Alt+4** cycles through the modes. System uses the window appearance GPUI receives from your desktop. On Linux, automatic updates depend on the desktop settings portal.
+Under **Color mode**, choose **Dark** (default) or **Light**. Press **Alt+4** to switch between them.
 
-Light and Dark remember independent color palettes. To prepare both, customize one, switch modes, customize the other and save. System picks the palette that matches the desktop. Fonts, language, scrolling and layout are shared. Cancel discards changes to both palettes.
+Light and Dark remember independent color palettes. To prepare both, customize one, switch modes, customize the other and save. Fonts, language, scrolling and layout are shared. Cancel discards changes to both palettes.
 
 ![Light mode with a terminal and Chat preview](images/native-settings-light.png)
 
 1. Open **Color scheme** with **Alt+1** and choose **Sky** (the default), **Orchid** or **Ember**. Choosing a preset replaces all colors in the selected palette, including the 16 ANSI colors.
 2. Open **Color target** with **Alt+2** and select an element or **ANSI 0** through **ANSI 15**. In either menu, use **↑** and **↓** to move, **Enter** to choose or **Esc** to dismiss. To edit an ANSI color directly, click its swatch in the Terminal preview. Hover to see the index and hex value.
-3. Click the swatch beside **Hex** or press **Alt+3**. Drag along the hue strip, then pick a shade in the square. Use the arrow keys to change saturation and brightness, **Alt+←/→** to change hue and **Shift** for smaller steps. **Done** or **Enter** keeps the preview. **Restore** or **Esc** returns to the color you started with. To specify an exact color, press **Tab** on the Appearance page and type a hex value such as `#38bdf8`.
+3. Click the **Color** swatch beside the **Hex** field or press **Alt+3**. Drag along the hue strip, then pick a shade in the square. Use the arrow keys to change saturation and brightness, **Alt+←/→** to change hue and **Shift** for smaller steps. **Done** or **Enter** keeps the preview. **Restore** or **Esc** returns to the color you started with. To specify an exact color, press **Tab** on the Appearance page and type a hex value such as `#38bdf8`.
 4. Choose a [language](languages.md) or follow your system locale. **Wheel lines** sets the number of lines per wheel step in terminal history (1–20, default 3).
 
 ![Appearance settings with a terminal and Chat preview](images/native-settings.png)
@@ -86,7 +86,7 @@ Edit `~/.config/gladterm/ui.json`. If `XDG_CONFIG_HOME` is an absolute path, use
 }
 ```
 
-Set `appearance` to `"dark"`, `"light"` or `"system"`. The dark palette is `theme`. Omit `light_theme` for the built-in Sky light palette. To customize it, save once from Settings and edit the generated `light_theme` object.
+Set `appearance` to `"dark"` or `"light"`. The dark palette is `theme`. Omit `light_theme` for the built-in Sky light palette. To customize it, save once from Settings and edit the generated `light_theme` object.
 
 If you include `ansi`, supply all 16 colors in ANSI index order from 0 to 15. GladTerm reports malformed files, unknown fields and out-of-range values at startup. Fix the file in an editor or move it aside and restart with the defaults.
 
@@ -99,5 +99,3 @@ Older services and the experimental Ghostty backend may lack information about w
 From the repository root, run `native-ui/tests/run.sh native-ui/tests/preferences.py` to test the settings with a real Bash shell and a sample Chat adapter on an isolated X11 display with a temporary home directory.
 
 Use the same test runner with [appearance.py](../native-ui/tests/appearance.py) for switching and saving both palettes, [colors.py](../native-ui/tests/colors.py) for the picker and [font_selection.py](../native-ui/tests/font_selection.py) for the installed font list.
-
-For live system changes on Linux, run `native-ui/tests/run.sh native-ui/tests/portal_mode.py`. This uses a private session bus, X11, Python D-Bus and PyGObject to change the reported color preference while the terminal and Settings are open. Your desktop preferences are untouched.

@@ -179,7 +179,15 @@ fn select_all(field: &Entity<Draft>, w: &mut Window, cx: &mut Context<Tabs>) {
 }
 
 impl Editor {
-    fn composing(&self, cx: &App) -> bool {
+    pub(super) fn can_leave(&mut self, cx: &App) -> bool {
+        if self.sync(cx).is_ok() && self.options == *cx.global::<Preferences>() {
+            return true;
+        }
+        self.error = Some(tr("Save or cancel your changes before switching panels.").into());
+        false
+    }
+
+    pub(super) fn composing(&self, cx: &App) -> bool {
         self.font.read(cx).composing() || self.hex.read(cx).composing()
     }
 
@@ -254,20 +262,6 @@ impl Editor {
 }
 
 impl Tabs {
-    pub(super) fn system_appearance(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        let system = w.appearance();
-        let changed = cx.global_mut::<Preferences>().follow(system);
-        if let Some(Panel::Preferences(p)) = &mut self.panel
-            && p.options.follow(system)
-        {
-            p.refresh_hex(cx);
-            cx.notify();
-        }
-        if changed {
-            w.refresh();
-        }
-    }
-
     pub(super) fn window_theme(&self, cx: &App) -> Theme {
         match &self.panel {
             Some(Panel::Preferences(p)) => *p.options.colors(),
@@ -444,9 +438,8 @@ impl Tabs {
                 });
             } else if index == 3 {
                 let mode = match p.options.appearance {
-                    Appearance::System => Appearance::Light,
                     Appearance::Light => Appearance::Dark,
-                    Appearance::Dark => Appearance::System,
+                    Appearance::Dark => Appearance::Light,
                 };
                 p.change_mode(mode, cx);
                 cx.notify();
@@ -913,18 +906,17 @@ impl Editor {
                             .child(tr("Color mode")),
                     )
                     .children(
-                        [
-                            (Appearance::System, "System"),
-                            (Appearance::Light, "Light"),
-                            (Appearance::Dark, "Dark"),
-                        ]
-                        .map(|(mode, name)| {
-                            choice(ui, tr(name), self.options.appearance == mode)
-                                .tooltip(tip("Alt+4"))
-                                .on_click(cx.listener(move |tabs, _, w, cx| {
-                                    tabs.edit_preferences(w, cx, |p, _, cx| p.change_mode(mode, cx))
-                                }))
-                        }),
+                        [(Appearance::Light, "Light"), (Appearance::Dark, "Dark")].map(
+                            |(mode, name)| {
+                                choice(ui, tr(name), self.options.appearance == mode)
+                                    .tooltip(tip("Alt+4"))
+                                    .on_click(cx.listener(move |tabs, _, w, cx| {
+                                        tabs.edit_preferences(w, cx, |p, _, cx| {
+                                            p.change_mode(mode, cx)
+                                        })
+                                    }))
+                            },
+                        ),
                     ),
             )
     }
@@ -1026,7 +1018,6 @@ impl Editor {
                     .on_click(cx.listener(|tabs, _, w, cx| {
                         tabs.edit_preferences(w, cx, |p, w, cx| {
                             p.options = Preferences::default();
-                            p.options.follow(w.appearance());
                             p.select_face(None, w, cx);
                             p.choose(0, w, cx);
                         })

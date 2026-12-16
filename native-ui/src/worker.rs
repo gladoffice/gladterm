@@ -39,6 +39,7 @@ const LIMIT: usize = 1024 * 1024;
 const MAX_ACTIONS: usize = 3;
 const MAX_FACTS: usize = 6;
 const MAX_BLOCKS: usize = 200;
+const MAX_LINKS: usize = 64;
 const MAX_FIELDS: usize = 6;
 const MAX_CHOICES: usize = 6;
 
@@ -250,7 +251,7 @@ fn validate(screen: bool, result: &Reply) -> Result<(), String> {
                     if start < pos
                         || start >= end
                         || end > n
-                        || buttons > 64
+                        || buttons > MAX_LINKS
                         || split(start)
                         || split(end)
                     {
@@ -268,16 +269,33 @@ fn validate(screen: bool, result: &Reply) -> Result<(), String> {
 
 enum Job {
     Project(Request),
+    History {
+        records: Vec<serde_json::Value>,
+        checkpoint: bool,
+        done: async_channel::Sender<Result<(), String>>,
+    },
     Prompt(String, async_channel::Sender<Result<String, String>>),
+    Replies(async_channel::Sender<Vec<String>>),
 }
 
 #[derive(Clone, Debug)]
-pub struct PromptFilter(mpsc::SyncSender<Job>);
+pub struct ChatChannel {
+    send: mpsc::SyncSender<Job>,
+    pub hooked: bool,
+}
 
-impl PromptFilter {
+impl ChatChannel {
+    pub fn replies(&self) -> Result<Receiver<Vec<String>>, &'static str> {
+        let (reply, result) = async_channel::bounded(1);
+        self.send
+            .try_send(Job::Replies(reply))
+            .map_err(|_| "Chat busy. Check the latest message and try again.")?;
+        Ok(result)
+    }
+
     pub fn check(&self, text: String) -> Result<Receiver<Result<String, String>>, &'static str> {
         let (reply, result) = async_channel::bounded(1);
-        self.0
+        self.send
             .try_send(Job::Prompt(text, reply))
             .map_err(|_| "Chat busy. Check the latest message and try again.")?;
         Ok(result)
@@ -375,6 +393,7 @@ impl Worker {
                         (None, None)
                     };
                     let mut agent = agent::Reader::default();
+                    let mut first_projection = true;
                     let mut painter = rich::Painter::default();
                     if live { agent.live = Some(Live::default()); }
                     if let Some(h) = native {
@@ -385,6 +404,21 @@ impl Worker {
                             break;
                         }
                         let request = match job {
+                            Job::History { mut records, checkpoint, done } => {
+                                // Do not render or inspect an intermediate permission.
+                                agent.chat = true;
+                                let result = if checkpoint {
+                                    agent.resume(&records.remove(0))
+                                } else {
+                                    Ok(())
+                                };
+                                let _ = done.try_send(result.and_then(|_| agent.consume(records)));
+                                continue;
+                            }
+                            Job::Replies(reply) => {
+                                let _ = reply.try_send(agent.recent_replies());
+                                continue;
+                            }
                             Job::Prompt(text, reply) => {
                                 let result = agent.hooks.as_ref().unwrap().apply(
                                     text,
@@ -400,7 +434,8 @@ impl Worker {
                         let screen = !matches!(&request, Request::Draft { .. });
                         agent.chat = matches!(&request, Request::Events { .. })
                             && (live || native.is_some() || adapter.is_some());
-                        if agent.chat && index == 0 {
+                        if agent.chat && first_projection {
+                            first_projection = false;
                             let name = Path::new(&plugin)
                                 .file_name()
                                 .and_then(|n| n.to_str())
@@ -467,8 +502,27 @@ impl Worker {
             rx,
         ))
     }
-    pub fn prompt_filter(&self) -> PromptFilter {
-        PromptFilter(self.send.clone())
+    pub async fn history(
+        &self,
+        records: Vec<serde_json::Value>,
+        checkpoint: bool,
+    ) -> anyhow::Result<()> {
+        let (done, reply) = async_channel::bounded(1);
+        self.send
+            .try_send(Job::History {
+                records,
+                checkpoint,
+                done,
+            })
+            .map_err(|_| anyhow::anyhow!("Plugin busy or stopped. Reload with F5."))?;
+        reply.recv().await?.map_err(anyhow::Error::msg)
+    }
+
+    pub fn chat_channel(&self, hooked: bool) -> ChatChannel {
+        ChatChannel {
+            send: self.send.clone(),
+            hooked,
+        }
     }
     pub fn enqueue(&self, request: Request) -> Result<(), String> {
         self.send

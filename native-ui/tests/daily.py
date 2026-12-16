@@ -88,6 +88,7 @@ class Daily(Desktop):
             wait("focus out", lambda: events.read_bytes().endswith(b"\x1b[O"))
             self.assertEqual(self.frame()["offset"], original)
             paste("37")
+            wait("matching row", lambda: count((101, 80, 43), (40, 100, 905, 740)) > 60)
             copied("37")
             x("key", "Return")
             title(f"Session {self.sid}")
@@ -109,7 +110,9 @@ class Daily(Desktop):
         text[3] = "build中文 failed on linux"
         text[8] = "build中文 passed on retry"
         (HOME / "report").write_text("\n".join(text) + "\n")
-        trigger = "(read go < trigger; echo update) &" if background else ""
+        trigger = (
+            r"(read go < trigger; printf '\nbuild中文 update\n') &" if background else ""
+        )
         self.start("sh", "-c", f"cat report; {trigger} exec bash --noprofile --norc -i")
         wait(
             "log in scrollback",
@@ -183,7 +186,7 @@ class Daily(Desktop):
             self.assertEqual(self.frame(), before)
             x("key", "ctrl+a")
             paste(r"^BUILD中文 pass")
-            x("key", "F5")
+            x("key", 71)  # Physical F5 on Xvfb.
             wait("refresh retains query and both options", selected)
             copied("build中文 passed on retry")
             x("key", "Return")
@@ -191,22 +194,40 @@ class Daily(Desktop):
             self.assertTrue(self.raw().startswith("build中文 passed on retry"))
 
     def test_stale_search_cannot_jump_or_execute_input(self):
+        def highlights():
+            return count((101, 80, 43), (40, 100, 905, 740))
+
         fd = self.output_trigger()
         self.log(True)
         with self.window():
-            self.find("build中文")
+            x("key", "ctrl+shift+t")
+            title(f"Session {self.sid + 1}")
+            self.addCleanup(self.api.call, "close", id=self.sid + 1)
+            # Search only the first shell while the second one has focus.
+            x("key", "ctrl+shift+f")
+            title("Find")
+            x("key", "alt+3", "space", "Up", "space", "Return")
+            paste("build中文")
+            wait("matches in the first shell", lambda: highlights() > 250)
+            original = highlights()
+            copied("build中文 passed on retry")
             os.write(fd, b"change\n")
             wait("new output", lambda: "update" in self.raw())
             latest = self.frame()
             x("key", "Return")
-            title(f"Session {self.sid}")
-            sleep(0.25)
+            wait(
+                "stale result warning",
+                lambda: count((72, 45, 52), (40, 450, 905, 865)) > 1500,
+            )
+            title("Find")
+            x("key", "ctrl+a", "ctrl+c")
+            wait("focus returned to the query", lambda: clipboard() == "build中文")
             self.assertEqual(self.frame(), latest)
-            self.find("build中文")
-            x("key", "F5")
-            copied("build中文 passed on retry")
+            x("key", 71)  # Physical F5 on Xvfb.
+            wait("new match after refresh", lambda: highlights() > original * 1.15)
+            copied("build中文 update")
             x("key", "Escape")
-            title(f"Session {self.sid}")
+            title(f"Session {self.sid + 1}")
             self.assertEqual(self.frame(), latest)
 
     def test_watcher_copies_a_match_without_moving_the_shared_view(self):

@@ -4,6 +4,7 @@ mod close;
 mod commands;
 mod control;
 mod docks;
+mod launcher;
 pub(super) mod layout;
 mod palette;
 mod preferences;
@@ -31,6 +32,7 @@ pub(super) use remote::Route;
 #[derive(Clone, Copy)]
 pub enum Action {
     Run(gladterm_control::Action),
+    Launch(gladterm_control::Action, Option<(Axis, bool)>),
     Visit(u64),
     NewIn(u64),
     ZoomPane,
@@ -40,6 +42,7 @@ pub enum Action {
     SearchTabs,
     RenameTab(usize),
     MoveTab(usize, usize),
+    Dock(docks::Change),
     Reconnect,
     Select(u64),
     Close(Close),
@@ -49,6 +52,7 @@ pub enum Action {
 pub enum Close {
     Pane(u64),
     Tab(usize),
+    EndTab(usize),
     Others(usize),
     Right(usize),
 }
@@ -60,6 +64,7 @@ enum Placement {
     Sibling(u64),
     Tab,
     Chat(String),
+    ChatSplit(String, Axis, bool),
     Split(Axis, bool),
     Yazi(Side),
 }
@@ -107,6 +112,7 @@ pub struct Tabs {
     drag: Option<Drag>,
     title_drag: crate::platform::window::TitleDrag,
     scroll: ScrollHandle,
+    launcher: launcher::Launcher,
     app_menu: Option<toolbar::AppMenu>,
     panel: Option<Panel>,
     panel_focus: gpui::FocusHandle,
@@ -146,15 +152,13 @@ impl Tabs {
             drag: None,
             title_drag: Default::default(),
             scroll: ScrollHandle::new(),
+            launcher: Default::default(),
             app_menu: None,
             panel: None,
             panel_focus: cx.focus_handle(),
         };
         tabs.load_window_events("window-opened", window, cx);
         let mut fullscreen = crate::platform::window::FullscreenRestore::default();
-        tabs.system_appearance(window, cx);
-        cx.observe_window_appearance(window, Self::system_appearance)
-            .detach();
         cx.observe_window_bounds(window, move |tabs: &mut Self, w, cx| {
             if !fullscreen.pending(w, cx) && tabs.panel.is_none() {
                 tabs.scroll.scroll_to_item(tabs.group);
@@ -217,7 +221,7 @@ impl Tabs {
             Placement::Tab | Placement::Sibling(_) | Placement::Chat(_) => {
                 self.groups.push(Group::new(id))
             }
-            Placement::Split(axis, before) => {
+            Placement::Split(axis, before) | Placement::ChatSplit(_, axis, before) => {
                 let group = &mut self.groups[self.group];
                 group.tree.split(group.selected, id, axis, before);
             }
@@ -305,7 +309,12 @@ impl Tabs {
         // A replacement service may now own the same socket path.
         if matches!(
             action,
-            Action::Open | Action::NewIn(_) | Action::Visit(_) | Action::Access | Action::Plugins
+            Action::Open
+                | Action::Launch(..)
+                | Action::NewIn(_)
+                | Action::Visit(_)
+                | Action::Access
+                | Action::Plugins
         ) && matches!(source.read(cx).mode, Mode::Disconnected)
         {
             return source.update(cx, |page, cx| {
@@ -317,12 +326,14 @@ impl Tabs {
         }
         match *action {
             Action::Run(cmd) => self.command(cmd, window, cx),
+            Action::Launch(cmd, split) => self.launch_at(cmd, split, window, cx),
             Action::Visit(id) => self.visit(id, window, cx),
             Action::NewIn(id) => self.connect(None, Placement::Sibling(id), window, cx),
             Action::ZoomPane => self.toggle_zoom(window, cx),
             Action::SearchTabs => self.open_titles(None, window, cx),
             Action::RenameTab(i) => self.open_titles(Some(i), window, cx),
             Action::MoveTab(from, to) => self.move_tab(from, to, window, cx),
+            Action::Dock(change) => self.apply_dock_change(change, window, cx),
             Action::Reconnect => self.reconnect(window, cx),
             Action::Access => self.change_access(window, cx),
             Action::Open => self.open(None, window, cx),
@@ -367,29 +378,40 @@ impl Tabs {
     ) {
         let control::Launch {
             cwd,
-            argv: args,
+            argv: mut args,
             parent,
             draft,
             reply,
         } = launch.unwrap_or_default();
         // The picker can point at a different machine from the active tab.
         // Never inherit a directory or a launcher across that boundary.
-        let source = if matches!(placement, Placement::Split(..)) {
+        let source = if matches!(placement, Placement::Split(..) | Placement::ChatSplit(..)) {
             self.index(self.groups[self.group].selected)
         } else {
             self.current
         };
         let page = self.pages.get(source).map(|(_, p)| p.read(cx));
         let (route, instance, attach) = match self.panel.take() {
-            Some(Panel::Sessions { route, list, .. }) => (route, list.instance.clone(), Some(list)),
+            Some(Panel::Empty) => (self.primary.clone(), None, None),
+            Some(Panel::Sessions { route, list, .. }) => {
+                (route, Some(list.instance.clone()), Some(list))
+            }
             _ => {
                 let page = page.unwrap();
-                (page.route.clone(), page.view.instance.clone(), None)
+                (page.route.clone(), Some(page.view.instance.clone()), None)
             }
         };
         let parent = match placement {
             Placement::Sibling(id) => Some(id),
-            _ => parent.or_else(|| page.filter(|p| p.route == route).map(|p| p.view.id)),
+            _ => parent.or_else(|| {
+                page.filter(|p| p.route == route)
+                    .map(|p| p.view.id)
+                    .filter(|&id| {
+                        attach
+                            .as_ref()
+                            .is_none_or(|list| list.index_of(id).is_some())
+                    })
+            }),
         };
         let launchers = self.launchers.clone().filter(|_| route.host().is_none());
         let path = route.path().to_owned();
@@ -401,13 +423,13 @@ impl Tabs {
             match (attach, resume) {
                 (Some(list), Some((id, access))) => list.attach(&path, id, access).await,
                 (None, Some((id, access))) => {
-                    wire::Session::connect(&path, id, access, Some(&instance)).await
+                    wire::Session::connect(&path, id, access, instance.as_deref()).await
                 }
                 (_, None) => {
                     let helper;
                     let program;
                     let (argv, events): (&[&str], _) = match &launch {
-                        Placement::Chat(plugin) => {
+                        Placement::Chat(plugin) | Placement::ChatSplit(plugin, ..) => {
                             let builtin = Harness::lookup(plugin);
                             let opencode = plugin == "acp:opencode";
                             let name = if opencode { "acp" } else { builtin.map_or("adapter", Harness::program) };
@@ -443,12 +465,17 @@ impl Tabs {
                             }
                         }
                         Placement::Yazi(_) => (&["yazi"], None),
-                        _ => (&args.iter().map(String::as_str).collect::<Vec<_>>(), None),
+                        _ => {
+                            if args.is_empty() && let Some(bin) = launchers {
+                                args = crate::desktop_shell::argv(&bin);
+                            }
+                            (&args.iter().map(String::as_str).collect::<Vec<_>>(), None)
+                        }
                     };
                     wire::Session::spawn(
                         &path,
                         dims,
-                        Some(&instance),
+                        instance.as_deref(),
                         parent,
                         argv,
                         events,
@@ -541,8 +568,7 @@ impl Tabs {
         .detach();
     }
 
-    // The page is hidden before this operation. Input stays suspended until
-    // the service processes the access change after all preceding commands.
+    // Keep input suspended until the service processes all preceding commands.
     fn change_access(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let view = &self.pages[self.current].1.read(cx).view;
         let next = if view.watching() {
@@ -561,16 +587,37 @@ impl Tabs {
                 .await
                 .unwrap_or_else(|_| Err("Connection lost. Check the session list.".into()));
             let _ = this.update_in(cx, |tabs, window, cx| {
-                if let Err(e) = result {
-                    return tabs.present(Panel::Error(e), window, cx);
-                }
-                tabs.pages[tabs.current].1.update(cx, |page, cx| {
+                let answer = match result {
+                    Ok(answer) => answer,
+                    Err(e) => return tabs.present(Panel::Error(e), window, cx),
+                };
+                let client = tabs.pages[tabs.current].1.clone();
+                client.update(cx, |page, cx| {
                     page.view.access = next;
+                    // A local watcher first learns about managed events on claim.
+                    if next == Access::Control
+                        && page.route.host().is_none()
+                        && page.feed.is_none()
+                        && let Some((path, plugin)) = answer.local_events(page.route.path())
+                    {
+                        page.bind_events(
+                            super::feed::Location::Local(path),
+                            plugin,
+                            answer.directory,
+                        );
+                    }
+                    // Reader chooses its editor and foreground target by access.
+                    if matches!(page.mode, Mode::Reader(_)) {
+                        page.switch(Mode::Sleeping, window, cx);
+                    }
                     // Another controller may have resized behind the picker
                     // while frame polling was suspended.
                     page.viewport = None;
                     page.status(page.terminal_help(), cx);
                 });
+                if next == Access::Control {
+                    tabs.restore_draft(&client, cx);
+                }
                 tabs.finish_pending(None, window, cx);
             });
         })
@@ -579,13 +626,10 @@ impl Tabs {
 
     fn show(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.pages.is_empty() {
-            if !self.kept_drafts.is_empty() {
-                if matches!(self.panel, Some(Panel::DiscardWindow(_))) {
-                    return self.browse(window, cx);
-                }
-                return self.present(Panel::DiscardWindow(self.kept_drafts.len()), window, cx);
+            if matches!(self.panel, Some(Panel::DiscardWindow(_))) {
+                return self.browse(window, cx);
             }
-            return window.remove_window();
+            return self.present(Panel::Empty, window, cx);
         }
         self.panel = None;
         self.select(self.current, window, cx);
@@ -593,15 +637,38 @@ impl Tabs {
 }
 
 impl Client {
+    fn bind_events(
+        &mut self,
+        location: super::feed::Location,
+        plugin: String,
+        directory: Option<String>,
+    ) {
+        let Some(selection) = self.plugins.as_mut().filter(|s| s.plugin == "auto") else {
+            return;
+        };
+        selection.plugin = "events".into();
+        self.chat = crate::chat::Chat::new(&plugin, directory).map(Box::new);
+        if matches!(self.mode, Mode::Terminal)
+            && crate::worker::profile::acp_name(&plugin).is_some()
+        {
+            self.mode = Mode::Sleeping;
+        }
+        self.feed = Some(super::feed::Source {
+            location,
+            installed_adapter: plugin.ends_with(".adapter.lua"),
+            draft: self.chat.is_some(),
+            plugin,
+        });
+    }
+
     fn new(
         tabs: gpui::WeakEntity<Tabs>,
         route: Route,
         mut session: wire::Session,
-        mut settings: Settings,
+        settings: Settings,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let mut chat = None;
         let binding = if route.host().is_some() {
             session.remote_chat.map(|h| {
                 (
@@ -619,21 +686,7 @@ impl Client {
                 .take()
                 .map(|(path, plugin)| (super::feed::Location::Local(path), plugin))
         };
-        if settings.plugins.plugin == "auto"
-            && let Some((location, plugin)) = binding
-        {
-            settings.plugins.plugin = "events".into();
-            chat = crate::chat::Chat::new(&plugin, session.directory.take()).map(Box::new);
-            if crate::worker::profile::acp_name(&plugin).is_some() {
-                settings.rich = true;
-            }
-            settings.feed = Some(super::feed::Source {
-                location,
-                installed_adapter: plugin.ends_with(".adapter.lua"),
-                draft: chat.is_some(),
-                plugin,
-            });
-        }
+        let directory = session.directory.take();
         let (view, frame, updates) = session.start(cx.background_executor());
         let focus = cx.focus_handle();
         let mut client = Client {
@@ -654,7 +707,7 @@ impl Client {
             frame: frame.into(),
             plugins: Some(settings.plugins),
             observe: settings.observe,
-            chat,
+            chat: None,
             menu: None,
             feed: settings.feed,
             mode: if settings.rich {
@@ -667,6 +720,9 @@ impl Client {
             grid: Grid::new(settings.metrics),
             reader: Reader::new(cx),
         };
+        if let Some((location, plugin)) = binding {
+            client.bind_events(location, plugin, directory);
+        }
         client.notice = client.terminal_help().into();
 
         Self::listen(updates, window, cx);
@@ -675,7 +731,12 @@ impl Client {
 
     fn update_pacing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.view.set_pacing(
-            self.area.is_some() && window.is_visible(),
+            self.area.is_some()
+                && window.is_visible()
+                && self
+                    .tabs
+                    .upgrade()
+                    .is_some_and(|tabs| tabs.read(cx).panel.is_none()),
             window.refresh_interval(cx),
         )
     }

@@ -10,6 +10,7 @@ from time import sleep
 
 from crash import shell, window
 from flow import CLI, SOCKET, Connection, capture, click, count, reader, wait, x
+from launch_menu import hover_plus
 from selection import copied
 from sessions import close_window
 from workspace import send, title
@@ -74,13 +75,15 @@ class Panes(unittest.TestCase):
         with window(1) as wid:
             title(wid, "Session 1")
             send("n=14")
-            click(560, 25)  # split right
+            hover_plus()
+            x("mousemove", 224, 123, "click", 1)  # Split right
+            click(224, 73)  # Explicit sockets only offer the host shell.
             title(wid, "Session 2")
             wait("two grids", lambda: self.size(1) == self.size(2) == (47, 40))
             send("n=7")
             drag(470, 200, 555, 200)
             wait("uneven split", lambda: self.size(2) == (38, 40))
-            click(504, 25)  # zoom the second pane
+            x("key", "ctrl+shift+z")
             wait("zoomed shell", lambda: self.size(2) == (100, 40))
             self.assertEqual(self.size(1), (56, 40))
             send("echo $((n*9))")
@@ -90,16 +93,27 @@ class Panes(unittest.TestCase):
             wait("restored ratio", lambda: self.size(2) == (38, 40))
             x("mousemove", 555, 200, "click", "--repeat", 2, "--delay", 55, 1)
             wait("balanced", lambda: self.size(1) == self.size(2) == (47, 40))
-            click(594, 25)  # split below
+            hover_plus()
+            x("mousemove", 304, 123, "click", 1)  # Split below
+            click(224, 73)
             title(wid, "Session 3")
             wait("nested split", lambda: self.size(2) == self.size(3) == (47, 18))
             x("key", "ctrl+shift+z")
             wait("zoomed third pane", lambda: self.size(3) == (100, 40))
-            x("key", "ctrl+shift+space")
+            x("key", "ctrl+shift+l")
+            title(wid, "Layout")
+            x("key", "n")
             title(wid, "Session 1")
             wait("all panes back", lambda: self.size(3) == (47, 18))
             send("echo $((n*8))")
             wait("focus back in first Bash", lambda: "\n112\n" in self.output(1))
+            click(720, 600)
+            title(wid, "Session 3")
+            send(r"printf '\e[48;2;240;54;74m      \e[0m\n'")
+            wait(
+                "previously zoomed pane draws new output",
+                lambda: count((240, 54, 74), (480, 470, 920, 820)) > 200,
+            )
             self.assertEqual(len(self.api.call("list")["sessions"]), 3)
 
     def test_nested_split(self):
@@ -185,6 +199,41 @@ class Panes(unittest.TestCase):
             x("key", "ctrl+shift+w")
             title(wid, "Session 2")
             wait("one grid", lambda: self.size(2) == (100, 40))
+
+    @unittest.skipUnless(shutil.which("yazi"), "install the unmodified yazi executable")
+    def test_restore_missing_active_tab_keeps_yazi_hidden(self):
+        with window(1) as wid:
+            title(wid, "Session 1")
+            x("key", "ctrl+shift+l")
+            title(wid, "Layout")
+            x("key", "y")
+            title(wid, "Session 2")
+            wait("Yazi", lambda: "alt" in self.frame(2)["modes"])
+            x("key", "ctrl+shift+b")
+            title(wid, "Session 1")
+            x("key", "ctrl+shift+t")
+            title(wid, "Session 3")
+            x("key", "ctrl+Page_Up")
+            title(wid, "Session 1")
+            close_window(wid)
+            wait(
+                "detached",
+                lambda: (
+                    not any(s["controlled"] for s in self.api.call("list")["sessions"])
+                ),
+            )
+        self.api.call("close", id=1)
+        with window() as wid:
+            title(wid, "Sessions")
+            x("key", "r")
+            title(wid, "Session 3")
+            wait("full-width shell", lambda: self.size(3) == (100, 40))
+            send("echo $((7*13))")
+            wait("input reached the surviving tab", lambda: "\n91\n" in self.output(3))
+            x("key", "ctrl+shift+b")
+            wait("restored dock", lambda: self.size(3)[0] < 70)
+            x("key", "ctrl+shift+space")
+            title(wid, "Session 2")
 
     @unittest.skipUnless(shutil.which("yazi"), "install the unmodified yazi executable")
     def test_yazi(self):

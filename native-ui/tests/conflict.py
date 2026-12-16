@@ -4,7 +4,7 @@ import subprocess as sp
 from time import sleep
 
 from editor import check_draft
-from flow import ROOT, click, reader, screen, wait, x
+from flow import ROOT, click, reader, screen, terminal_active, wait, x
 
 
 def conflict(app, raw, ready):
@@ -30,10 +30,7 @@ def conflict(app, raw, ready):
     # The PTY may echo the text before GPUI receives the paste result.
     wait(
         "terminal accepts keys after paste",
-        lambda: (
-            screen().getpixel((710, 24)) == (56, 189, 248)
-            and screen().crop(status).tobytes() != before
-        ),
+        lambda: terminal_active() and screen().crop(status).tobytes() != before,
     )
     x("key", "F6")
     wait("open Chat", reader)

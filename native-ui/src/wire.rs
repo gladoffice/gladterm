@@ -156,7 +156,6 @@ pub struct RemoteLog<'a> {
     connection: Connection,
     instance: &'a str,
     id: u64,
-    after: u64,
 }
 
 impl<'a> RemoteLog<'a> {
@@ -165,31 +164,29 @@ impl<'a> RemoteLog<'a> {
             connection: Connection::open(socket).await?,
             instance,
             id,
-            after: 0,
         })
     }
 
-    pub async fn read(&mut self) -> io::Result<(String, Option<crate::event_log::Revision>)> {
+    pub async fn read(&mut self, after: u64) -> io::Result<crate::event_log::Batch> {
         let bytes = self
             .connection
             .call(&json!({
-                "op":"chat_events", "instance":self.instance, "id":self.id, "after":self.after
+                "op":"chat_events", "instance":self.instance, "id":self.id, "after":after
             }))
             .await?;
         let batch: crate::event_log::Batch = decode_reply(&bytes)?;
-        self.after += batch.text.len() as u64;
-        if batch.revision.bytes > crate::event_log::LIMIT
-            || self.after > batch.revision.bytes
+        if batch.base.checked_add(batch.revision.bytes).is_none()
+            || batch.offset > batch.revision.bytes
+            || batch.text.len() as u64 > batch.revision.bytes - batch.offset
+            || (batch.more && batch.text.is_empty())
             || (!batch.text.is_empty() && !batch.text.ends_with('\n'))
+            || (batch.start() != after && !(batch.offset == 0 && batch.base > 0))
         {
             return Err(io::Error::other(
                 "Invalid host event stream. Use F6 for Terminal.",
             ));
         }
-        Ok((
-            batch.text,
-            (self.after == batch.revision.bytes).then_some(batch.revision),
-        ))
+        Ok(batch)
     }
 }
 
@@ -490,8 +487,28 @@ enum Command {
         rows: usize,
     },
 }
+
+#[derive(Default, Deserialize)]
+pub struct Answer {
+    ok: Option<bool>,
+    error: Option<String>,
+    pub target: Option<Foreground>,
+    instance: Option<String>,
+    chat: Option<String>,
+    events: Option<String>,
+    reader: Option<String>,
+    pub directory: Option<String>,
+}
+
+impl Answer {
+    pub fn local_events(&self, socket: &str) -> Option<(PathBuf, String)> {
+        let file = local_events(socket, self.events.as_deref()?)?;
+        Some((file, local_reader(self.reader.as_deref()?)?))
+    }
+}
+
 type Accepted = Result<(), String>;
-type Response = Result<Option<Foreground>, String>;
+type Response = Result<Answer, String>;
 type Outbound = (Command, Option<Sender<Response>>);
 pub struct View {
     pub access: Access,
@@ -579,17 +596,16 @@ impl Session {
         access: Access,
         expected: Option<&str>,
     ) -> io::Result<Session> {
-        let response: Value =
+        let response: Answer =
             serde_json::from_slice(&control.call(&access.command(id, expected)).await?)?;
-        if response["ok"] != true {
+        if response.ok != Some(true) {
             return Err(io::Error::other(
-                response["error"]
-                    .as_str()
-                    .unwrap_or("Cannot control session")
-                    .to_owned(),
+                response
+                    .error
+                    .unwrap_or_else(|| "Cannot control session".into()),
             ));
         }
-        let instance = response["instance"].as_str().ok_or_else(|| {
+        let instance = response.instance.as_deref().ok_or_else(|| {
             io::Error::other(
                 "Missing service identity. Use the same GladTerm version on both ends.",
             )
@@ -609,14 +625,12 @@ impl Session {
         Ok(Self {
             id,
             access,
-            directory: response["directory"].as_str().map(str::to_owned),
-            remote_chat: response["chat"]
-                .as_str()
+            events: response.local_events(path),
+            directory: response.directory,
+            remote_chat: response
+                .chat
+                .as_deref()
                 .and_then(crate::chat::Harness::lookup),
-            events: response["events"].as_str().and_then(|name| {
-                let file = local_events(path, name)?;
-                Some((file, local_reader(response["reader"].as_str()?)?))
-            }),
             instance: instance.to_owned(),
             frame: frame.apply(&[])?,
             control,
@@ -644,18 +658,26 @@ impl Session {
         let task = executor.spawn(async move {
             // Control goes first when both streams are ready. If either fails,
             // cancel its sibling and release the claim, even on a hidden tab.
-            let result = future::or(write_commands(&mut control, queue, &events), async {
+            let result = future::or(write_commands(&mut control, &queue, &events), async {
                 poll(frames, id, seq, base, intervals, &events)
                     .await
                     .map(|()| None)
             })
             .await;
+            // The View retains a sender after disconnect. Wake callers waiting
+            // for replies to commands that never reached the control stream.
+            queue.close();
+            while queue.try_recv().is_ok() {}
             match result {
                 Ok(Some(done)) => {
                     // Closing wakes a pending poll with an error. Drop that
                     // poll before we send the command on the owner's stream.
                     let result = control.close_session(id).await;
-                    let _ = done.try_send(result.map(|()| None).map_err(|e| e.to_string()));
+                    let _ = done.try_send(
+                        result
+                            .map(|()| Answer::default())
+                            .map_err(|e| e.to_string()),
+                    );
                 }
                 Err(e) => {
                     let _ = events.send(Err(e.to_string())).await;
@@ -706,7 +728,7 @@ impl View {
         self.request(Command::Foreground { id: self.id })
     }
     pub fn change_access(&self, next: Access) -> Result<Receiver<Response>, String> {
-        self.request(next.command(self.id, None))
+        self.request(next.command(self.id, Some(&self.instance)))
     }
     pub fn end(&self) -> Result<Receiver<Response>, String> {
         self.request(Command::End)
@@ -819,7 +841,7 @@ impl View {
 
 async fn write_commands(
     control: &mut Connection,
-    queue: Receiver<Outbound>,
+    queue: &Receiver<Outbound>,
     output: &Sender<Event>,
 ) -> io::Result<Option<Sender<Response>>> {
     let mut pending = None;
@@ -874,15 +896,9 @@ async fn write_commands(
                 }
             }
         }
-        #[derive(Deserialize)]
-        struct Answer {
-            ok: Option<bool>,
-            error: Option<String>,
-            target: Option<Foreground>,
-        }
         let response: Answer = serde_json::from_slice(&control.call(&request).await?)?;
         let accepted = if response.ok == Some(true) {
-            Ok(response.target)
+            Ok(response)
         } else {
             Err(response.error.unwrap_or_else(|| "Command rejected".into()))
         };
@@ -988,7 +1004,7 @@ mod tests {
             let mut peer = BufReader::new(server);
             let (tx, rx) = async_channel::bounded(8);
             let (events, _updates) = async_channel::bounded(1);
-            let mut writer = std::pin::pin!(write_commands(&mut connection, rx, &events));
+            let mut writer = std::pin::pin!(write_commands(&mut connection, &rx, &events));
             // The writer sleeps until after all four keystrokes have arrived.
             assert!(future::poll_once(writer.as_mut()).await.is_none());
             for byte in b" ab\r" {

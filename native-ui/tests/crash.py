@@ -14,9 +14,9 @@ from flow import (
     Connection,
     capture,
     click,
-    count,
     editable,
     reader,
+    terminal_active,
     wait,
     x,
 )
@@ -72,6 +72,17 @@ def window(sid=None, cli=CLI):
             app.terminate()
 
 
+def title(wid, label):
+    wait(label, lambda: x("getwindowname", wid) == f"GladTerm · {label}")
+
+
+def attach_second(wid):
+    x("key", "ctrl+shift+o")
+    title(wid, "Sessions")
+    x("key", "End", "Return")
+    title(wid, "Session 2")
+
+
 def stalled_input():
     """Detach with pending input, then let a second connection time out."""
     with serve() as (daemon, api):
@@ -84,27 +95,15 @@ def stalled_input():
         def raw(sid):
             return screen_text(api.call("poll", id=sid, after=0, wait=0))
 
-        def title(label):
-            wait(label, lambda: x("getwindowname", wid) == f"GladTerm · {label}")
-
-        def attach_second():
-            x("key", "ctrl+shift+o")
-            title("Sessions")
-            x("key", "End", "Return")
-            title("Session 2")
-
         def run(sid, command, expected):
             x("type", command)
             x("key", "Return")
             wait(command, lambda: f"\n{expected}\n" in raw(sid))
 
-        def terminal_active():
-            return count((56, 189, 248), (610, 8, 730, 44)) > 1200
-
         with window(1) as wid:
             run(1, "n=11; echo $((n*2))", 22)
             for timeout in (False, True):
-                attach_second()
+                attach_second(wid)
                 if timeout:
                     run(2, "echo $((n*4))", 32)
                 else:
@@ -126,7 +125,7 @@ def stalled_input():
                             lambda: not terminal_active(),
                         )
                     x("key", "ctrl+shift+w")
-                    title("Session 1")
+                    title(wid, "Session 1")
                 finally:
                     daemon.send_signal(signal.SIGCONT)
                 wait("released stalled tab", lambda: not session_two()["controlled"])
@@ -135,7 +134,7 @@ def stalled_input():
                 for sid in (1, 2):
                     assert "7*9" not in raw(sid) and "\n63\n" not in raw(sid)
                 assert f"n*{k}" not in raw(2)
-            attach_second()
+            attach_second(wid)
             x("key", "ctrl+u")
             run(2, "echo $((n*9))", 72)
             assert session_two()["pid"] == second["pid"]
@@ -150,16 +149,29 @@ def exercise():
         sessions = [shell(original) for _ in range(2)]
         sid = sessions[0]["id"]
         with window() as picker, window(sid) as tab:
-            wait(
-                "session list",
-                lambda: x("getwindowname", picker) == "GladTerm · Sessions",
-            )
+            title(picker, "Sessions")
+            attach_second(tab)
+            x("key", "ctrl+Tab")
+            title(tab, "Session 1")
             x("key", "F6")
             wait("editable Reader", editable)
             x("type", "draft survives disconnect")
             daemon.kill()
             daemon.wait(timeout=4)
             wait("disconnected view", lambda: not reader())
+            x("key", "ctrl+Tab")
+            title(tab, "Session 2")
+            x("key", "ctrl+shift+Tab")
+            title(tab, "Session 1")
+            x("key", "ctrl+shift+g")
+            title(tab, "Search tabs")
+            x("key", "2", "Return")
+            title(tab, "Session 2")
+            x("key", "ctrl+shift+x")
+            title(tab, "Command palette")
+            x("type", "tab.last")
+            x("key", "Return")
+            title(tab, "Session 1")
             for session in sessions:
                 wait(
                     "hangup of Bash",
@@ -178,10 +190,7 @@ def exercise():
                     )
 
                 x("key", "F5")
-                wait(
-                    "refused replacement daemon",
-                    lambda: x("getwindowname", tab) == f"GladTerm · Session {sid}",
-                )
+                title(tab, f"Session {sid}")
                 x("key", "ctrl+shift+t", "F6")
                 x("type", "ignored")
                 sleep(0.25)

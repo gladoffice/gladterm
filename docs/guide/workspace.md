@@ -24,7 +24,16 @@ Drag the empty part of the title bar to move the window. Dragging a maximized wi
 
 Dragging a tab moves its name and all its panes together. You can move a background tab while keeping the current pane focused.
 
-Each split starts a new shell. New tabs and splits inherit the host's recorded launch directory and workspace when available. Running `cd` later in the shell does not change those defaults. A new tab starts in Terminal with automatic plugin selection. Hidden tabs keep their sessions and drafts. Reader plugins can restart when you return.
+### Launch a tab or split
+
+Left-click **+** for a shell in a new tab. To choose another destination or program, hover over **+** until the [launcher](../images/native-launch-menu.png) opens.
+
+1. Choose a destination in the bottom row. **Main · New tab** is selected by default. Choose **Split left**, **Split right**, **Split above** or **Split below** to place a pane beside the focused terminal. If a direction is unavailable, enlarge the pane or hide a dock.
+2. Click a program in the top row. **New tab** starts the default shell in the selected location. Local windows with agent launchers also offer **New Claude Code**, **New Codex** and **New OpenCode**. Hover over an icon to read its name.
+
+Choosing a destination alone starts nothing. Press **Esc** to cancel. For example, to keep a build visible and start an agent beneath it, hover over **+**, choose **Split below**, then click **New Codex**.
+
+New tabs and splits inherit the host's recorded launch directory and workspace when available. Running `cd` later in the shell does not change those defaults. A new shell starts in Terminal with automatic plugin selection. Hidden tabs keep their sessions and drafts. Reader plugins can restart when you return.
 
 Click a pane to focus it, or use the keyboard to avoid sending a click to a TUI. The focused pane has a colored outline. Check the session number in its footer. Drag a divider to resize adjacent panes or double-click it to halve that split. Try more commands in **Ctrl+Shift+X**.
 
@@ -35,13 +44,13 @@ Click a pane to focus it, or use the keyboard to avoid sending a click to a TUI.
 
 ## Close panes and tabs
 
-Right-click a tab for the [tab menu](../images/native-tab-menu.png). Use **Close tab**, **Close other tabs** or **Close tabs to the right**. Bind `tab.close`, `tab.close_others` or `tab.close_right` to act on the current tab. The menu uses the tab you clicked, even if another tab is active. The active tab also offers split commands when connected.
+Right-click a tab to act on it, even when another tab is active. **Close tab**, **Close other tabs** and **Close tabs to the right** detach the affected panes and leave the sessions running. Bind `tab.close`, `tab.close_others` or `tab.close_right` to act on the current tab. GladTerm asks before closing several tabs at once or discarding a draft. Press **Esc** to cancel. To return to a detached session, open [Sessions](#reattach-and-restore).
 
-Closing panes or tabs leaves their sessions running. GladTerm asks for confirmation if you close several tabs at once or would lose a local draft. Press **Esc** to cancel. To return to a detached session, open [Sessions](#reattach-and-restore).
+**Close tab and session** stops the programs in the tab and deletes their terminal history for everyone. In a split tab this includes every pane. Reconnect any offline panes and take control of each session first. Save your work and copy any drafts. Review the listed sessions, then click **End session** or **End sessions**, or press **Y** to confirm. **Esc** cancels. If a connection fails, check **Sessions** to see which programs are still running.
 
 When closing a local managed Chat tab with an unsent message, choose **Keep draft & detach** or press **K**. The window keeps just the text in memory. Reattach to the same running session **with control in this window** to continue editing. Another window or a read-only viewer cannot retrieve it. Reattaching sends nothing. This option applies only when every affected draft can be kept and no send is pending. Closing the window or ending the session discards the retained text.
 
-Detaching the last pane keeps the window open and shows **Sessions** for the host the window started on. Select a session and press **Enter** to reattach, or use **Ctrl+Shift+T** to start a new shell. To close the whole window, click **×** at the far right of the title bar.
+Closing the last tab opens **Sessions** for the host the window started on. Select a session and press **Enter** to reattach. Click the picker's **×** to leave an empty window with **New tab** (**Ctrl+Shift+T**) and **Sessions** (**Ctrl+Shift+O**). In both the picker and an empty window, the GladTerm logo opens a menu with **Sessions**, **Connect to host** and **Settings**. To close the whole window, click **×** at the far right of the title bar.
 
 ## Docks and project tools
 
@@ -67,7 +76,7 @@ Press **Ctrl+Shift+L** for [Layout](../images/native-workspace.png), then press 
 **Files and Git always read the desktop computer's project**, including when the active shell is remote. Open a local window with `gladterm open --cd "$PWD"` to choose the project root. It stays fixed as you switch sessions or change directories. Use Yazi to browse on the remote host.
 
 1. Expand folders in Files and select a file. Hover over an entry for its project-relative path or over the preview title for its full path. **⊟** collapses the tree and keeps the preview open. UTF-8 previews highlight Rust, Python, JavaScript and JSON by extension. NUL bytes or invalid UTF-8 open Hex. Click a line to copy. Click **Refresh** after editing elsewhere.
-2. In History, switch between **Project** and **File** for the most recent 200 commits. Click a commit for its patch. Merge commits compare against the first parent.
+2. In History, switch between **Project** and **File** for the most recent 200 commits. The Project scope follows the launch folder even inside a larger repository. Click a commit for its patch. Merge commits compare against the first parent.
 3. In Diff, **Worktree** compares tracked files with HEAD, combining staged and unstaged changes. Untracked files are excluded. You need local Git and an initial commit.
 
 These are read-only previews for trusted local projects. Files skips `.git`, symlinks and special files and lists up to 2,048 entries per directory. Text and patches show up to 256 KiB, 4,096 lines and 4,096 bytes per line. Highlighting and Hex cover the first 32 KiB. Git queries time out after five seconds. Working comparisons can be refused for repositories with clean or process filters.

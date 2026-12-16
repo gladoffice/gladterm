@@ -13,7 +13,7 @@ use gpui::{
 };
 
 pub(super) struct Titles {
-    input: Entity<Draft>,
+    pub(super) input: Entity<Draft>,
     _subscription: Subscription,
     pub rename: Option<usize>,
     labels: Vec<String>,
@@ -73,6 +73,104 @@ impl Client {
 }
 
 impl Tabs {
+    fn search_input(&self) -> Option<&Entity<Draft>> {
+        match self.panel.as_ref()? {
+            Panel::Titles(t) if t.rename.is_none() => Some(&t.input),
+            Panel::Find(f) if !f.chat => Some(&f.input),
+            _ => None,
+        }
+    }
+
+    fn switch_search(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(input) = self.search_input() else {
+            return;
+        };
+        let draft = input.read(cx);
+        if draft.composing() {
+            return;
+        }
+        let query = draft.text().to_owned();
+        if matches!(self.panel, Some(Panel::Find(_))) {
+            self.open_titles(None, w, cx);
+        } else {
+            self.open_find(false, None, w, cx);
+        }
+        if let Some(input) = self.search_input() {
+            input.update(cx, |draft, cx| {
+                draft.set_text(query, cx);
+                draft.edit(TextEdit::SelectAll, w, cx);
+            });
+        }
+    }
+
+    pub(super) fn search_tab_key(
+        &mut self,
+        event: &KeyDownEvent,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let k = &event.keystroke;
+        if k.key != "tab"
+            || !w.is_window_active()
+            || event.prefer_character_input
+            || !(k.modifiers == Modifiers::default() || k.modifiers == Modifiers::control())
+            || self
+                .search_input()
+                .is_none_or(|input| input.read(cx).composing())
+        {
+            return false;
+        }
+        if !event.is_held {
+            self.switch_search(w, cx);
+        }
+        cx.stop_propagation();
+        true
+    }
+
+    pub(super) fn search_header(terminal: bool, count: String, cx: &Context<Self>) -> Div {
+        let ui = Theme::get(cx).ui();
+        let tab = |label: &'static str, active: bool| {
+            div()
+                .id(label)
+                .min_w_0()
+                .px_3()
+                .py_1()
+                .rounded_md()
+                .text_size(ui_text(cx, 15.))
+                .text_color(rgb(ui.muted))
+                .when(active, |s| {
+                    s.bg(rgb(ui.selected))
+                        .text_color(rgb(ui.link))
+                        .font_weight(FontWeight::SEMIBOLD)
+                })
+                .when(!active, |s| {
+                    s.cursor_pointer()
+                        .hover(|s| s.bg(rgb(ui.hover)).text_color(rgb(ui.text)))
+                        .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                        .on_click(cx.listener(|tabs, _, w, cx| tabs.switch_search(w, cx)))
+                })
+                .child(div().truncate().child(tr(label)))
+        };
+        div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(crate::icons::search().flex_none().text_color(rgb(ui.link)))
+            .child(tab("Search tabs", !terminal))
+            .child(tab("Search in terminal", terminal))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_right()
+                    .text_size(ui_text(cx, 13.))
+                    .text_color(rgb(ui.muted))
+                    .child(count),
+            )
+            .child(Self::panel_close(cx))
+    }
+
     pub(super) fn tab_page<'a>(&self, group: &Group, cx: &'a App) -> &'a Client {
         self.pages[self.index(group.selected)].1.read(cx)
     }
@@ -279,7 +377,7 @@ impl Tabs {
             .track_scroll(&panel.scroll)
             .overflow_y_scroll()
             .min_h_0()
-            .max_h(px(328.));
+            .flex_1();
         for (row, &i) in panel.matches.iter().enumerate() {
             let group = &self.groups[i];
             let page = self.tab_page(group, cx);
@@ -334,18 +432,18 @@ impl Tabs {
                     }),
             );
         }
-        card.child(
-            header
-                .child(crate::icons::search())
-                .child(title.child(tr("Search tabs")))
-                .child(hint().child(format!("{} / {}", panel.matches.len(), self.groups.len())))
-                .child(Self::panel_close(cx)),
-        )
-        .child(panel.input.clone())
-        .when(panel.matches.is_empty(), |s| {
-            s.child(tr("No matching tabs. Try a shorter name."))
-        })
-        .child(rows)
-        .child(hint().child(tr("↑ ↓   Select     Enter   Switch     Esc   Back")))
+        card.max_w(px(840.))
+            .h_full()
+            .child(Self::search_header(
+                false,
+                format!("{} / {}", panel.matches.len(), self.groups.len()),
+                cx,
+            ))
+            .child(panel.input.clone())
+            .when(panel.matches.is_empty(), |s| {
+                s.child(tr("No matching tabs. Try a shorter name."))
+            })
+            .child(rows)
+            .child(hint().child(tr("↑ ↓   Select     Enter   Switch     Esc   Back")))
     }
 }

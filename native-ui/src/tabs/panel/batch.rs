@@ -47,13 +47,13 @@ impl Tabs {
             available.count += 1;
             let entry = &list.entries[i];
             let tab = self.session_index(route, entry.id, cx);
-            if !self.can_end(tab, entry, cx) {
+            if !self.can_end(tab, entry, &list.instance, cx) {
                 continue;
             }
             if tab.is_some_and(|t| self.pages[t].1.read(cx).reader.has_draft(cx)) {
                 continue;
             }
-            if !self.kept_draft(route, &list.instance, entry.id) {
+            if !self.kept_draft(&list.instance, entry.id) {
                 available.end.push(entry.id);
             }
             if tab.is_none() && entry.exit.is_none() {
@@ -202,6 +202,7 @@ impl Tabs {
             })
             .collect::<Vec<_>>();
         let path = route.path().to_owned();
+        let service = instance.clone();
         let job = cx.background_spawn(async move {
             let (path, instance) = (path.as_str(), instance.as_str());
             stream::iter(commands)
@@ -235,8 +236,10 @@ impl Tabs {
                 let mut error = None;
                 for (id, result) in results {
                     match result {
-                        Ok(Some(key)) => { keys.insert(key); }
-                        Ok(None) => {}
+                        Ok(key) => {
+                            keys.extend(key);
+                            tabs.forget_draft(&service, id);
+                        }
                         Err(reason) => {
                             failed.push(id);
                             error = Some(msg("Cannot change session {}. Refresh Sessions and check who has control. {}", &[&id, &tr(&reason)]));

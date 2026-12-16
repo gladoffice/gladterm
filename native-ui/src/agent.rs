@@ -41,6 +41,18 @@ enum Entry {
     },
 }
 
+impl Entry {
+    fn retained_bytes(&self) -> usize {
+        match self {
+            Self::User(_, text) => text.as_ref().map_or(0, String::capacity),
+            Self::Message {
+                id, body, display, ..
+            } => id.capacity() + body.capacity() + display.as_ref().map_or(0, String::capacity),
+            Self::Tool { id, name, phase } => id.capacity() + name.capacity() + phase.capacity(),
+        }
+    }
+}
+
 /// Derived from semantic events. A separate live foreground and prompt check
 /// is required for every write, including after reload.
 #[derive(Clone, Copy, Default, Debug)]
@@ -84,6 +96,11 @@ pub(super) struct Reader {
 
 impl Reader {
     pub fn update(&mut self, records: Vec<Value>) -> Result<Screen, String> {
+        self.consume(records)?;
+        self.render()
+    }
+
+    pub(super) fn consume(&mut self, records: Vec<Value>) -> Result<(), String> {
         for r in records {
             if self.live.is_some() {
                 self.live_event(
@@ -94,7 +111,41 @@ impl Reader {
             }
             self.trim()?;
         }
-        self.render()
+        Ok(())
+    }
+
+    // Only the managed log reader recognizes a checkpoint. Start from retained
+    // turns without reusing stale permissions, pending deltas or approval keys.
+    pub(super) fn resume(&mut self, header: &Value) -> Result<(), String> {
+        let prompts = header["prompts"]
+            .as_u64()
+            .and_then(|n| usize::try_from(n).ok())
+            .filter(|&n| n <= isize::MAX as usize)
+            .ok_or("Invalid Chat checkpoint.")?;
+        let live = if self.live.is_some() {
+            Some(Live {
+                metrics: serde_json::from_value::<Option<super::acp::Status>>(
+                    header["status"].clone(),
+                )
+                .map_err(|e| msg("Invalid ACP event. {}", &[&e]))?
+                .map(Into::into),
+                ..Live::default()
+            })
+        } else {
+            None
+        };
+        *self = Self {
+            live,
+            hooks: self.hooks.take(),
+            chat: true,
+            expected: self.expected,
+            conversation: Conversation {
+                prompts,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        Ok(())
     }
 
     pub(super) fn expect(&mut self, source: Source) {
@@ -140,8 +191,40 @@ impl Reader {
                     tr("Too many events. Continue in Terminal or attach a shorter log.").into(),
                 );
             }
-            self.entries.remove(0);
-            self.first_entry += 1;
+            self.discard(1)?;
+        }
+        Ok(())
+    }
+
+    fn unfinished_claude_message(&self, count: usize) -> bool {
+        self.source == Some(Source::Claude)
+            && self.entries[..count]
+                .iter()
+                .any(|entry| matches!(entry, Entry::Message { next: Some(_), .. }))
+    }
+
+    fn discard(&mut self, count: usize) -> Result<(), String> {
+        if self.unfinished_claude_message(count) {
+            return Err(tr("Missing message delta. Check Terminal.").into());
+        }
+        self.entries.drain(..count);
+        self.first_entry += count;
+        Ok(())
+    }
+
+    // An attached window can outlive many journal rotations. Reclaim old
+    // payloads at a turn boundary, never while assembling the current answer.
+    fn trim_history(&mut self) -> Result<(), String> {
+        let mut bytes = 0;
+        for (i, entry) in self.entries.iter().enumerate().rev() {
+            bytes += entry.retained_bytes();
+            if bytes > super::LIMIT {
+                // A MessageDisplay hook may finish after the next submission.
+                if self.unfinished_claude_message(i + 1) {
+                    break;
+                }
+                return self.discard(i + 1);
+            }
         }
         Ok(())
     }
@@ -159,6 +242,7 @@ impl Reader {
             Failed => self.status = "Failed",
             Submitted { text } => {
                 if self.chat {
+                    self.trim_history()?;
                     self.entries
                         .push(Entry::User(self.conversation.prompts, text));
                 }
@@ -298,6 +382,44 @@ impl Reader {
         }
     }
 
+    // A stream can split CRLF between frames. Keep the original chunks for
+    // reassembly. Search and copy must use the same text as the visible reply.
+    fn reply_line(&self, line: &str) -> String {
+        if self.live.is_some() {
+            line.replace(['\0', '\r', '\u{2029}'], "�")
+        } else {
+            line.into()
+        }
+    }
+
+    // Build this only on explicit search. Never substitute unfiltered text
+    // while an older batch is being folded or a display hook is pending.
+    pub(super) fn recent_replies(&self) -> Vec<String> {
+        let mut lines = Vec::new();
+        let mut remaining = super::LIMIT;
+        for entry in self.entries.iter().rev() {
+            let Entry::Message { body, display, .. } = entry else {
+                continue;
+            };
+            let text = match display {
+                Some(text) => text,
+                None if self.hooks.is_none() => body,
+                None => continue,
+            };
+            for line in text.lines().rev().filter(|s| !s.is_empty()) {
+                let line = self.reply_line(line);
+                if lines.len() == 10_000 || line.len() > remaining {
+                    lines.reverse();
+                    return lines;
+                }
+                remaining -= line.len();
+                lines.push(line);
+            }
+        }
+        lines.reverse();
+        lines
+    }
+
     fn screen(&self) -> Result<Screen, String> {
         let title = match self.source {
             None => "Session events",
@@ -407,14 +529,7 @@ impl Reader {
                             )
                             .into());
                         }
-                        // A stream can split CRLF between frames. Keep the
-                        // original chunk for reassembly and sanitize display only.
-                        let text = if self.live.is_some() {
-                            line.replace(['\0', '\r', '\u{2029}'], "�")
-                        } else {
-                            line.into()
-                        };
-                        screen.blocks.push(paragraph(text, "body"));
+                        screen.blocks.push(paragraph(self.reply_line(line), "body"));
                     }
                     screen.sections.push(Section {
                         id: format!("message-{i}"),
@@ -452,6 +567,13 @@ impl Reader {
                 _ => {}
             }
         }
+        // Older links remain readable even when the most recent messages
+        // already use all the copy buttons a document can display.
+        let mut remaining = super::MAX_LINKS;
+        for block in screen.blocks.iter_mut().rev() {
+            block.links.truncate(remaining);
+            remaining -= block.links.len();
+        }
         Ok(screen)
     }
 }
@@ -466,6 +588,71 @@ mod tests {
             state,
             progress: None,
         }
+    }
+
+    #[test]
+    fn large_turns_release_old_text_and_keep_latest_links_and_approval_state() {
+        let mut reader = Reader {
+            chat: true,
+            ..Default::default()
+        };
+        reader.apply(Event::Permission { id: "1".into() }).unwrap();
+        for n in 0..50 {
+            reader.apply(Event::Submitted { text: None }).unwrap();
+            reader
+                .apply(Event::Message {
+                    id: n.to_string(),
+                    text: "x".repeat(256 * 1024),
+                })
+                .unwrap();
+            assert!(
+                reader
+                    .entries
+                    .iter()
+                    .map(Entry::retained_bytes)
+                    .sum::<usize>()
+                    <= super::super::LIMIT + 260 * 1024
+            );
+        }
+        reader.apply(Event::Submitted { text: None }).unwrap();
+        reader
+            .apply(Event::Message {
+                id: "links".into(),
+                text: "https://example.test/\n".repeat(120),
+            })
+            .unwrap();
+        let screen = reader.render().unwrap();
+        assert_eq!(screen.blocks.len(), 121);
+        assert!(screen.readonly && reader.conversation.permission);
+        assert!(!screen.blocks.last().unwrap().links.is_empty());
+        super::super::validate(true, &super::super::Reply::Screen(screen)).unwrap();
+    }
+
+    #[test]
+    fn acp_checkpoint_rebuilds_status_and_preserves_absolute_turn_number() {
+        let mut reader = Reader {
+            chat: true,
+            live: Some(Live::default()),
+            ..Default::default()
+        };
+        reader
+            .live_event(super::super::acp::Event::Permission(7))
+            .unwrap();
+        reader
+            .resume(&json!({"event":"checkpoint","prompts":700,"status":{"model":"local/tiny"}}))
+            .unwrap();
+        let doc = reader
+            .update(vec![
+                json!({"event":"submitted"}),
+                json!({"event":"finished","data":"end_turn"}),
+            ])
+            .unwrap();
+        assert_eq!(reader.conversation.prompts, 701);
+        assert_eq!(doc.sections[0].id, "user-700");
+        assert!(!doc.readonly);
+        let live = reader.live.unwrap();
+        assert_eq!(live.review, None);
+        assert_eq!(live.metrics.unwrap().model.as_deref(), Some("local/tiny"));
     }
 
     #[test]
@@ -495,6 +682,7 @@ mod tests {
             ])
             .unwrap();
         assert_eq!(partial.blocks.last().unwrap().text, "line one�");
+        assert_eq!(reader.recent_replies(), ["line one�"]);
         let done = reader
             .update(vec![
                 delta("\nline two"),
@@ -505,6 +693,7 @@ mod tests {
             .unwrap();
         assert_eq!(done.blocks[1].text, "line one");
         assert_eq!(done.blocks[2].text, "line two");
+        assert_eq!(reader.recent_replies(), ["line one", "line two"]);
         assert!(reader.conversation.idle && !reader.conversation.permission);
         let live = reader.live.as_ref().unwrap();
         assert!(live.review.is_none());
@@ -638,6 +827,31 @@ mod tests {
         assert!(doc.readonly && reader.conversation.permission);
         assert!(reader.update(vec![batch(0, "late", true)]).is_err());
     }
+    #[test]
+    fn late_claude_batch_completes_after_history_cleanup() {
+        let mut reader = Reader {
+            chat: true,
+            ..Default::default()
+        };
+        let submit = json!({"event":"submitted","session_id":"one"});
+        let stop = json!({"event":"hook","name":"Stop","session_id":"one"});
+        let part = "a".repeat(600 * 1024);
+        reader
+            .consume(vec![
+                submit.clone(),
+                batch(0, &part, false),
+                batch(1, &part, false),
+                stop.clone(),
+                submit,
+            ])
+            .unwrap();
+        let reply = reader.update(vec![batch(2, " tail", true), stop]).unwrap();
+        assert!(!reply.readonly);
+        assert!(
+            matches!(&reader.entries[1], Entry::Message {body, next: None, ..} if body.ends_with("a tail"))
+        );
+    }
+
     #[test]
     fn chat_keeps_completed_codex_turns_and_separate_approval_state() {
         let mut r = Reader {

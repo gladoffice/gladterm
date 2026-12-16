@@ -13,7 +13,7 @@ from threading import Thread
 from time import monotonic, sleep
 
 from crash import window
-from flow import CLI, SOCKET, Desktop, click, count, wait, x
+from flow import CLI, SOCKET, Desktop, click, terminal_active, wait, x
 
 PROBE = r"""
 import os, tty
@@ -60,10 +60,7 @@ class Pressure(Desktop):
             thread.start()
             try:
                 with window(self.sid, [CLI[0], "--socket", local]):
-                    wait(
-                        "terminal",
-                        lambda: count((56, 189, 248), (610, 8, 710, 44)) > 1200,
-                    )
+                    wait("terminal", terminal_active)
                     text = "abcdefghijklmnopqrstuvwxyz" * 3
                     start = monotonic()
                     x("type", "--delay", "2", text)

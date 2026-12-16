@@ -2,7 +2,7 @@
 //! selection, adapters, paste checks and every other controller of this PTY.
 use crate::i18n::{Language, msg, tr};
 use anyhow::{Context, Result, ensure};
-use gpui::{App, SharedString, WindowAppearance};
+use gpui::{App, SharedString};
 use serde::{Deserialize, Serialize};
 use std::{fs, io::Write, path::PathBuf};
 use tempfile::NamedTempFile;
@@ -131,6 +131,14 @@ impl Theme {
         }
     }
 
+    fn deserialize_light<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Self, D::Error> {
+        // Fill omitted light colors before Serde can apply Theme's dark defaults.
+        let overrides = serde_json::Map::deserialize(input)?;
+        let mut palette = serde_json::json!(Self::light());
+        palette.as_object_mut().unwrap().extend(overrides);
+        Self::deserialize(palette).map_err(serde::de::Error::custom)
+    }
+
     pub fn ui(&self) -> UiColors {
         let base = self.status;
         let text = if self.foreground.luma().abs_diff(base.luma()) >= 110 {
@@ -187,7 +195,6 @@ impl Theme {
 #[derive(Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Appearance {
-    System,
     Light,
     #[default]
     Dark,
@@ -211,9 +218,8 @@ pub struct Preferences {
     pub wheel_lines: u8,
     pub appearance: Appearance,
     theme: Theme,
+    #[serde(deserialize_with = "Theme::deserialize_light")]
     light_theme: Theme,
-    #[serde(skip)]
-    system_light: bool,
 }
 impl gpui::Global for Preferences {}
 impl Default for Preferences {
@@ -235,7 +241,6 @@ impl Default for Preferences {
             appearance: Appearance::default(),
             theme: Theme::default(),
             light_theme: Theme::light(),
-            system_light: false,
         }
     }
 }
@@ -247,11 +252,7 @@ pub fn ui_text(cx: &App, base: f32) -> gpui::Pixels {
 
 impl Preferences {
     pub fn is_light(&self) -> bool {
-        match self.appearance {
-            Appearance::System => self.system_light,
-            Appearance::Light => true,
-            Appearance::Dark => false,
-        }
+        self.appearance == Appearance::Light
     }
 
     pub fn colors(&self) -> &Theme {
@@ -268,15 +269,6 @@ impl Preferences {
         } else {
             &mut self.theme
         }
-    }
-
-    pub fn follow(&mut self, system: WindowAppearance) -> bool {
-        let was_light = self.is_light();
-        self.system_light = matches!(
-            system,
-            WindowAppearance::Light | WindowAppearance::VibrantLight
-        );
-        self.is_light() != was_light
     }
 
     fn path() -> Result<PathBuf> {
@@ -344,20 +336,14 @@ impl Preferences {
 mod tests {
     use super::*;
     #[test]
-    fn system_changes_switch_palettes_without_overwriting_custom_colors() {
+    fn switching_modes_preserves_custom_colors() {
         let mut p = Preferences::default();
         p.colors_mut().accent = Color(0xffcc00);
-        assert!(!p.follow(WindowAppearance::Light));
-        p.appearance = Appearance::System;
+        p.appearance = Appearance::Light;
         assert_eq!(*p.colors(), Theme::light());
         p.colors_mut().accent = Color(0x123456);
-        assert!(p.follow(WindowAppearance::VibrantDark));
-        assert_eq!(p.colors().accent, Color(0xffcc00));
-        assert!(p.follow(WindowAppearance::VibrantLight));
         let settings = serde_json::to_string(&p).unwrap();
-        assert!(!settings.contains("system_light"));
         let mut restored: Preferences = serde_json::from_str(&settings).unwrap();
-        restored.follow(WindowAppearance::Light);
         assert_eq!(restored.colors().accent, Color(0x123456));
         restored.appearance = Appearance::Dark;
         assert_eq!(restored.colors().accent, Color(0xffcc00));

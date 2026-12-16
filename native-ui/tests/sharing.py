@@ -6,7 +6,7 @@ from pathlib import Path
 from time import sleep
 
 from crash import serve, shell, window
-from flow import CLI, SOCKET, capture, click, screen, wait, x
+from flow import CLI, SOCKET, capture, click, screen, take_control, wait, x
 
 from tests.ssh_tunnel import tunnel
 from tests.test_daemon import visible
@@ -62,7 +62,7 @@ def exercise(api):
             assert frame() == before and state()
             x("windowsize", viewer, 940, 866)
             sleep(0.25)
-            click(545, 25)
+            take_control()
             title(viewer, "Connection failed")
             x("key", "Escape")
             title(viewer, "Watching 1")
@@ -79,7 +79,7 @@ def exercise(api):
             send("echo wrong-viewer")
             sleep(0.2)
             assert not state() and frame() == before
-            click(545, 25)
+            take_control()
             title(viewer, "Session 1")
             send("echo $((n*4))")
             wait("SSH controller", lambda: "\n56\n" in visible(frame()))
@@ -97,7 +97,7 @@ def exercise(api):
             )
         wait("SSH window closed", lambda: not state())
         focus(owner)
-        click(545, 25)
+        take_control()
         title(owner, "Session 1")
         send("echo $((n*5))")
         wait("returned to local", lambda: "\n70\n" in visible(frame()))

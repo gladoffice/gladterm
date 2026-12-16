@@ -105,7 +105,26 @@ impl Hosts {
         panel
     }
 
-    fn composing(&self, cx: &App) -> bool {
+    pub(super) fn can_leave(&mut self, cx: &mut Context<Tabs>) -> bool {
+        if self.composing(cx) {
+            return false;
+        }
+        let target = self.target.read(cx).text();
+        let socket = self.socket.read(cx).text();
+        if (target.is_empty() && socket == crate::platform::local::suggested_remote_socket())
+            || self
+                .profiles
+                .iter()
+                .any(|h| h.target == target && h.socket == socket)
+        {
+            return true;
+        }
+        self.error = Some(tr("Close Hosts to discard your unsaved edits.").into());
+        cx.notify();
+        false
+    }
+
+    pub(super) fn composing(&self, cx: &App) -> bool {
         self.target.read(cx).composing() || self.socket.read(cx).composing()
     }
 
@@ -121,6 +140,7 @@ impl Hosts {
                 .cursor_pointer()
                 .bg(rgb(ui.control))
                 .hover(|s| s.bg(rgb(ui.hover)))
+                .on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default())
                 .child(tr(label))
         };
         let mut content = div()
@@ -147,7 +167,11 @@ impl Hosts {
                             })),
                     )
                     .child(button("Sessions").on_click(cx.listener(|tabs, _, w, cx| {
-                        tabs.browse_route(tabs.primary.clone(), w, cx)
+                        if let Some(Panel::Hosts(hosts)) = &mut tabs.panel
+                            && hosts.can_leave(cx)
+                        {
+                            tabs.browse_route(tabs.primary.clone(), w, cx);
+                        }
                     }))),
             );
         for (i, host) in self.profiles.iter().enumerate() {
@@ -284,6 +308,9 @@ impl Tabs {
         let Some(Panel::Hosts(hosts)) = &mut self.panel else {
             return;
         };
+        if !hosts.can_leave(cx) {
+            return;
+        }
         hosts.edit(&hosts.profiles[i].clone(), cx);
         let focus = hosts.target.read(cx).focus.clone();
         w.focus(&focus, cx);
@@ -308,11 +335,10 @@ impl Tabs {
         let Some(Panel::Hosts(hosts)) = &mut self.panel else {
             return;
         };
-        if hosts.composing(cx) {
-            return;
-        }
         let host = match selected {
+            Some(_) if !hosts.can_leave(cx) => return,
             Some(i) => hosts.profiles[i].clone(),
+            None if hosts.composing(cx) => return,
             None => Host {
                 target: hosts.target.read(cx).text().trim().to_owned(),
                 socket: hosts.socket.read(cx).text().trim().to_owned(),

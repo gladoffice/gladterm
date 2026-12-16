@@ -196,7 +196,7 @@ impl Client {
         let h = &c.harness;
         let Mode::Reader(Projection::Events {
             target,
-            filter,
+            channel,
             review,
             ..
         }) = &self.mode
@@ -242,7 +242,12 @@ impl Client {
             ),
             (
                 "Chat hooks",
-                tr(if filter.is_some() { "Enabled" } else { "None" }).into(),
+                tr(if channel.as_ref().is_some_and(|c| c.hooked) {
+                    "Enabled"
+                } else {
+                    "None"
+                })
+                .into(),
             ),
             ("Sending", tr(diagnostic).into()),
         ];

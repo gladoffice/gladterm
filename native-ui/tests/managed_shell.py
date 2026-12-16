@@ -14,7 +14,7 @@ import claude_chat
 import codex_chat
 from automation import APP, BASH, HOME
 from crash import window
-from flow import ROOT, Connection, count, screen, wait, x
+from flow import ROOT, Connection, count, screen, terminal_active, wait, x
 from workspace import send, title
 
 from bench.daemon import memory
@@ -57,7 +57,7 @@ def exercise(api, daemon, wid, name, project, fixture):
     wait(
         "shell", lambda: "bracketed" in api.call("poll", id=1, after=0, wait=0)["modes"]
     )
-    wait("toolbar", lambda: count((56, 189, 248), (500, 0, 940, 52)) > 500)
+    wait("toolbar", terminal_active)
     initial = sessions()
     footprint("before")
     send(f"source {shlex.quote(str(ROOT / 'shell/gladterm-chat.sh'))}")

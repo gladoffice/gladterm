@@ -513,6 +513,21 @@ impl Client {
                         })),
                 )
             })
+            .when(pane.w >= 590., |row| {
+                row.child(
+                    action("Find replies")
+                        .text_color(rgb(theme.chat.ink(0xb6c9df)))
+                        .on_click(cx.listener(|client, _, w, cx| {
+                            client.request(
+                                Handoff::Tab(crate::tabs::Action::Run(
+                                    gladterm_control::Action::Find,
+                                )),
+                                w,
+                                cx,
+                            )
+                        })),
+                )
+            })
             .when(pane.w >= 360., |row| {
                 row.child(
                     action("Adapter")
@@ -766,6 +781,11 @@ impl Client {
         blocker: Option<Blocker>,
         cx: &mut Context<Self>,
     ) -> Div {
+        let blocker = blocker.or_else(|| {
+            self.reader
+                .composing(cx)
+                .then_some(Blocker::Paused(crate::COMPOSING))
+        });
         let can_send = blocker.is_none();
         let harness = &self.chat.as_ref().unwrap().harness;
         let copy_only = harness.draft_only();
@@ -858,7 +878,7 @@ impl Client {
                 if !copy_only {
                     actions = actions.child(
                         div()
-                            .id("send")
+                            .id(if can_send { "send" } else { "send-paused" })
                             .rounded_lg()
                             .flex()
                             .flex_none()
@@ -874,7 +894,18 @@ impl Client {
                             } else {
                                 0xffcc92
                             }))
-                            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                            // X11 unmarks before mouse-down. Stop the press before GPUI
+                            // can pair it with a release on the redrawn Send button.
+                            .capture_any_mouse_down(cx.listener(
+                                |client, e: &gpui::MouseDownEvent, w, cx| {
+                                    if e.button == MouseButton::Left {
+                                        w.prevent_default();
+                                        if client.reader.editor.read(cx).canceling_composition() {
+                                            cx.stop_propagation();
+                                        }
+                                    }
+                                },
+                            ))
                             .when(can_send, |s| {
                                 s.cursor_pointer()
                                     .hover(|s| {

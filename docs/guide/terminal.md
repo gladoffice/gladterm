@@ -2,11 +2,13 @@
 
 [Guide](README.md) · [All desktop actions](../actions.md) · [Tabs and panes](workspace.md)
 
-The **Terminal** view is the original character grid. Use it for shells, full-screen programs and prompts that require confirmation. **Reader** and **Chat** reflow content independently. Folding a card or clicking an inline button leaves the running program's grid alone.
+The prompt icon selects **Terminal**, the book selects **Reader** and a speech bubble identifies **Chat** when available. Press **F6** to switch modes. The **Terminal** view is the original character grid. Use it for shells, full-screen programs and prompts that require confirmation. **Reader** and **Chat** reflow content independently. Folding a card or clicking an inline button leaves the running program's grid alone.
 
 ## Find a command
 
-Click the GladTerm icon at top left for the [application menu](../images/native-app-menu.png). Use the arrow keys and **Enter**, or **Esc** to dismiss. Drag the empty part of the title bar to move the window. Double-click that area to toggle maximization. The buttons at the right minimize, toggle full screen and close the window. To dismiss a panel, click **×** in the panel’s upper-right corner.
+Click the GladTerm logo at top left for the application menu. You can switch panels from here. Finish an active confirmation, rename or text composition first. Save or discard pending settings and host edits before switching. Use the arrow keys and **Enter**, or **Esc** to dismiss. Drag the empty part of the title bar to move the window. Double-click that area to toggle maximization. The buttons at the right minimize, toggle full screen and close the window.
+
+Click **+** to start a shell or hover over it to [launch a tab or split](workspace.md#launch-a-tab-or-split). Click the magnifying glass for **Search**. Panels float over the dimmed panes and handle keyboard and mouse input while the programs keep running. Click **×** in a panel’s upper-right corner to dismiss it.
 
 - **Ctrl+Shift+X** opens the command palette. Search by title, action ID or displayed shortcut. Try `pane.balance` in a split tab, select the row and press **Enter**.
 - **Ctrl+Alt+K** opens the [shortcut editor](configuration.md#keyboard-shortcuts).
@@ -30,16 +32,19 @@ Releasing a drag also writes the selection to Linux PRIMARY. Other applications 
 
 Bind `scroll.line_up` and `scroll.line_down` in Keyboard shortcuts to move one row at a time. On the normal screen, use the wheel, **Shift+PageUp** or **Shift+PageDown**. **Shift+Home** jumps to the oldest retained row and **Shift+End** returns to live output. Typing also returns to live output. Full-screen alternate-screen programs receive the scrolling keys themselves.
 
-1. Press **Ctrl+Shift+F** in Terminal for [Find](../images/native-find.png). Start with a literal, case-sensitive query. Toggle **Match case** with **Alt+C** and **Regex** with **Alt+R**. For example, try `error|warning` with Regex on and Match case off.
-2. Select a match with **↑** or **↓**. Results run newest first, once per nonempty logical line, with the first match highlighted. Soft-wrapped rows are joined.
-3. **Ctrl+Shift+C** copies the entire line. **Enter** jumps to its screen if you control the session. A watcher can search and copy. **Esc** closes Find.
-4. Results stay still as output arrives. If the screen has changed or a jump is refused, use **F5** for a fresh snapshot with the same query and options. Reopening Find resets the options.
+Left-click the magnifying glass to open **Search**. Use **Tab** or **Ctrl+Tab** to switch between **Search tabs** and **Search in terminal**. **Ctrl+Shift+G** opens tab search directly.
 
-Find searches the screen and retained history. The default Alacritty backend keeps up to 1,000 history rows and limits the snapshot to 4 MiB. Overwritten TUI frames and external log files fall outside the search. The experimental Ghostty backend lacks this search.
+1. Press **Ctrl+Shift+F** in Terminal for **Search in terminal**. [Choose terminals](quick-select.md#choose-terminals) with **Alt+1** for the current pane, **Alt+2** for all panes in this window or **Alt+3** for selected panes.
+2. Start with a literal, case-sensitive query. Toggle **Match case** with **Alt+C** and **Regex** with **Alt+R**. For example, try `error|warning` with Regex on and Match case off.
+3. Select a match with **↑** or **↓**. Each nonempty logical line appears once, with the first match highlighted. Soft-wrapped rows are joined.
+4. **Ctrl+Shift+C** copies the entire line. **Enter** jumps to the matching pane and line if you control that session. A watcher can search and copy. **Esc** closes Search.
+5. Results stay still as output arrives. If the screen has changed or a jump is refused, use **F5** for a fresh snapshot with the same query and options.
 
-To discard earlier rows, return to **Terminal**, press **Ctrl+Shift+X**, search for **Clear scrollback** and press **Enter**. This immediately removes the session’s retained rows for all viewers and returns the viewport to the live screen. The current screen, shell command history, Chat events and any copies already made in Find or the clipboard stay intact. The action sends no keystrokes to the running program. You need control of the session and the normal screen. You can bind `terminal.clear_scrollback` in Keyboard shortcuts.
+Terminal search reads each selected screen and its retained history. The default Alacritty backend keeps up to 1,000 history rows and limits each snapshot to 4 MiB. Overwritten TUI frames and external log files fall outside the search. The experimental Ghostty backend lacks this search. In Chat, **Ctrl+Shift+F** searches [recent replies](../agents.md#long-conversations-and-search) after display hooks run.
 
-For a single URL, path or commit ID, press **Alt+Q** in Find or choose [Quick Select](quick-select.md) in the command palette. **Enter** copies just the highlighted item.
+To discard earlier rows, return to **Terminal**, press **Ctrl+Shift+X**, search for **Clear scrollback** and press **Enter**. This immediately removes the session’s retained rows for all viewers and returns the viewport to the live screen. The current screen, shell command history, Chat events and any copies already made in Search or the clipboard stay intact. The action sends no keystrokes to the running program. You need control of the session and the normal screen. You can bind `terminal.clear_scrollback` in Keyboard shortcuts.
+
+For a single URL, path or commit ID, press **Alt+Q** in **Search in terminal** or choose [Quick Select](quick-select.md) in the command palette. **Enter** copies just the highlighted item.
 
 ## Input methods
 

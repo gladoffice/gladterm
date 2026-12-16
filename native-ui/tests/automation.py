@@ -8,6 +8,7 @@ from pathlib import Path
 
 from crash import window
 from flow import ROOT, Connection, wait, x
+from sessions import close_window
 from workspace import send, title
 
 from tests.test_daemon import visible
@@ -224,6 +225,48 @@ def exercise(api, wid):
         assert active["pane"] == original
         title(wid, f"Session {active['session']}")
 
+    # A Chat action must report a failed launch to the caller and leave the
+    # original shell usable when its recorded directory no longer exists.
+    cli("activate-pane", "--pane-id", left)
+    project.rename(HOME / "Moved")
+    assert "working directory" in cli("perform", "chat.claude", reject=True)
+    title(wid, "Session 2 · Private build")
+    send("echo $((7*11))")
+    wait("shell after failed Chat launch", lambda: "\n77\n" in visible(frame(2)))
+
+    cli("activate-pane", "--pane-id", first["pane"])
+    title(wid, "Session 1")
+    close_window(wid)
+    wait(
+        "saved layout released",
+        lambda: not any(s["controlled"] for s in api.call("list")["sessions"]),
+    )
+
+
+def restore_after_detach(api):
+    with window(2, cli=[APP]) as wid:
+        title(wid, "Session 2")
+        pid = int(x("getwindowpid", wid))
+        (old,) = panes(pid)
+        x("key", "ctrl+shift+w")
+        title(wid, "Sessions")
+        x("key", "r")
+        title(wid, "Session 1")
+
+        # A stale ID must not redirect a paste to the newly active shell.
+        paste = ("cli", "--window", pid, "send-text", "--pane-id")
+        run(*paste, old["pane"], "wrong shell", reject=True)
+        restored = panes(pid)
+        assert all(p["pane"] != old["pane"] for p in restored)
+        active = next(p for p in restored if p["active"])
+        assert active["session"] == 1
+        run(*paste, active["pane"], "echo $((7*13))")
+        x("key", "Return")
+        wait(
+            "restored shell accepts its new pane ID",
+            lambda: "\n91\n" in visible(api.call("poll", id=1, after=0, wait=0)),
+        )
+
 
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
@@ -244,6 +287,7 @@ if __name__ == "__main__":
                 window(cli=[APP, "open", "--cd", HOME, "--", *BASH]) as first_window,
             ):
                 exercise(api, first_window)
+                restore_after_detach(api)
             print("CLI, Lua, MCP permissions and two-window routing passed")
         finally:
             daemon.terminate()

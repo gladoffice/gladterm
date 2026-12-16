@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 
 from crash import serve, shell, window
-from flow import click, count, screen, wait, x
+from flow import click, count, screen, terminal_active, wait, x
 from workspace import send, title
 
 from tests.test_daemon import visible
@@ -62,7 +62,7 @@ def exercise(api, wid):
             )
         close(name)
         print(name, flush=True)
-        wait("active grid", lambda: count((56, 189, 248), (610, 8, 710, 44)) > 1200)
+        wait("active grid", terminal_active)
     assert not (Path.home() / ".config/gladterm/ui.json").exists()
     send("echo $((n*3))")
     wait(

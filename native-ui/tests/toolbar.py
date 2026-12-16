@@ -8,7 +8,7 @@ from time import monotonic, sleep
 
 import numpy as np
 from crash import serve, shell
-from flow import CLI, click, wait, x
+from flow import CLI, READER_X, TERMINAL_X, click, reader, terminal_active, wait, x
 from PIL import ImageGrab
 
 
@@ -94,9 +94,10 @@ def exercise(api, bounds):
         click(left + xpos, top + 25)
         x("mousemove", left + 180, top + 30)
 
-    def active(xpos):
-        image = pixels()[top + 10 : top + 40, left + xpos : left + xpos + 80]
-        return ((image == (56, 189, 248)).all(axis=-1)).sum() > 1500
+    def selected_icon(xpos):
+        # Compare the dark strokes in the center of the highlighted square.
+        center = left + xpos
+        return pixels()[top + 16 : top + 36, center - 10 : center + 10, 1] < 120
 
     def menu_visible():
         body = pixels()[top + 72 : top + 208, left + 18 : left + 260]
@@ -109,14 +110,17 @@ def exercise(api, bounds):
     wait("closed without typing", lambda: not menu_visible())
     choose(27)
     wait("reopened menu", menu_visible)
-    click(left + 86, top + 174)
-    wait("Plugins panel", lambda: not active(623) and not menu_visible())
+    click(left + 86, top + 132)
+    wait("Plugins panel", lambda: not terminal_active(left, top) and not menu_visible())
     x("key", "Escape")
-    wait("return from Plugins", lambda: active(623))
-    choose(780)
-    wait("Reader by click", lambda: active(735))
-    choose(668)
-    wait("Terminal by click", lambda: active(623))
+    wait("return from Plugins", lambda: terminal_active(left, top))
+    choose(READER_X)
+    wait("Reader by click", lambda: reader(left, top))
+    book = selected_icon(READER_X)
+    choose(TERMINAL_X)
+    wait("Terminal by click", lambda: terminal_active(left, top))
+    prompt = selected_icon(TERMINAL_X)
+    assert book.sum() > 15 and prompt.sum() > 15 and (book ^ prompt).sum() > 15
     x("type", "echo $((7*9))")
     x("key", "Return")
 

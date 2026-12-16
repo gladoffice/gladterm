@@ -1,5 +1,5 @@
 use super::{
-    Action, Client, Close, Mode, Placement, Tabs,
+    Action, Client, Close, Mode, Tabs,
     docks::{Item, Side},
     layout::{Axis, Divider, GAP, Rect, STRIP, Tile},
     tip,
@@ -8,6 +8,7 @@ use crate::i18n::tr;
 use gpui::{
     App, Context, MouseButton, MouseDownEvent, MouseMoveEvent, Window, div, prelude::*, px, rgb,
 };
+use std::borrow::Cow;
 
 #[derive(Clone, Copy)]
 pub(super) enum Drag {
@@ -17,6 +18,7 @@ pub(super) enum Drag {
 
 #[derive(Default)]
 pub(super) struct Geometry {
+    suspended: bool,
     panes: Vec<(u64, Rect)>,
     docks: Vec<(Side, Rect)>,
     handles: Vec<(Rect, Drag)>,
@@ -99,49 +101,31 @@ impl Tabs {
             && matches!(group.tree, super::layout::Tile::Split { .. })
     }
 
-    pub(super) fn can_split(&self, axis: Axis, w: &Window) -> bool {
-        // A failed split must leave both the painted zoom and hit testing intact.
-        let normal;
-        let geometry = if self.zoomed.is_some() {
-            normal = self.arrange(w, None);
-            &normal
+    // Sessions can change the active tab while the panel keeps the old layout
+    // suspended. Leave the painted geometry intact until reflow resumes it.
+    fn unzoomed_panes(&self, w: &Window) -> Cow<'_, [(u64, Rect)]> {
+        if self.zoomed.is_some() || self.geometry.suspended {
+            Cow::Owned(self.arrange(w, None).panes)
         } else {
-            &self.geometry
-        };
+            Cow::Borrowed(&self.geometry.panes)
+        }
+    }
+
+    pub(super) fn can_split(&self, axis: Axis, w: &Window) -> bool {
+        let panes = self.unzoomed_panes(w);
         let selected = self.groups[self.group].selected;
-        let (_, area) = geometry.panes.iter().find(|p| p.0 == selected).unwrap();
+        let (_, area) = panes.iter().find(|p| p.0 == selected).unwrap();
         area.length(axis) >= 2. * axis.minimum() + GAP
     }
-    pub(super) fn start_split(
-        &mut self,
-        axis: Axis,
-        before: bool,
-        w: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if !self.can_split(axis, w) {
-            self.present(
-                super::Panel::ViewError(
-                    "Enlarge this pane or hide a dock before splitting it again.".into(),
-                ),
-                w,
-                cx,
-            );
-            return;
-        }
-        self.connect(None, Placement::Split(axis, before), w, cx);
-    }
     pub(super) fn cycle(&mut self, reverse: bool, w: &mut Window, cx: &mut Context<Self>) {
-        if self.zoomed.take().is_some() {
-            self.geometry = self.arrange(w, None);
-        }
-        let panes = &self.geometry.panes;
+        let panes = self.unzoomed_panes(w);
         let here = panes
             .iter()
             .position(|p| p.0 == self.pages[self.current].0)
             .unwrap();
         let step = if reverse { panes.len() - 1 } else { 1 };
         let id = panes[(here + step) % panes.len()].0;
+        self.zoomed = None;
         self.panel = None;
         self.select(self.index(id), w, cx)
     }
@@ -174,7 +158,7 @@ impl Tabs {
             let activate = !page.active;
             page.active = true;
             if !page.focus.contains_focused(w, cx) {
-                if matches!(page.mode, Mode::Reader(_)) {
+                if page.reader.visible() {
                     page.reader.focus_input(w, cx);
                 } else {
                     w.focus(&page.focus, cx);
@@ -287,20 +271,29 @@ impl Tabs {
         }
         geo
     }
-    pub(super) fn suspend(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn suspend(&mut self, cx: &mut Context<Self>) {
         self.drag = None;
+        self.geometry.suspended = true;
+        // Keep the visible projection, including any Chat display filters.
+        // Hidden tabs remain asleep and the panel owns input.
         for (_, page) in &self.pages {
             if page.read(cx).area.is_some() {
-                page.update(cx, |p, cx| p.hide(w, cx));
+                page.update(cx, |p, cx| {
+                    p.blur(cx);
+                    p.view.set_pacing(false, None);
+                });
             }
         }
     }
+
     pub(super) fn reflow(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let resume = self.geometry.suspended;
         self.geometry = self.arrange(w, self.zoomed);
         for (i, (id, client)) in self.pages.iter().enumerate() {
             let area = self.geometry.panes.iter().find(|p| p.0 == *id).map(|p| p.1);
             let page = client.read(cx);
-            if page.area == area && !(page.active && i != self.current) {
+            if page.area == area && !(page.active && i != self.current || resume && area.is_some())
+            {
                 continue;
             }
             client.update(cx, |p, cx| {
@@ -310,7 +303,7 @@ impl Tabs {
                 if i != self.current {
                     p.blur(cx);
                 }
-                if p.area.is_none() {
+                if resume || p.area.is_none() {
                     p.view.set_pacing(w.is_visible(), w.refresh_interval(cx));
                 }
                 p.area = Some(rect);
@@ -423,10 +416,27 @@ impl Render for Tabs {
             .capture_any_mouse_up(cx.listener(Self::end_drag))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::end_drag));
         if let Some(panel) = &self.panel {
-            return root
+            // Session actions can remove panes before the next layout.
+            // Draw only surviving visible clients, without pane hit testing.
+            let mut backdrop = root;
+            for (id, client) in &self.pages {
+                if let Some(rect) = client.read(cx).area {
+                    backdrop = backdrop.child(
+                        rect.element().id(("pane", *id)).child(
+                            client
+                                .clone()
+                                .cached(gpui::StyleRefinement::default().size_full()),
+                        ),
+                    );
+                }
+            }
+            return backdrop
                 .child(self.render_panel(panel, cx))
                 .child(self.toolbar(window, cx))
-                .children(super::toolbar::resize_handles(window));
+                .children(super::toolbar::resize_handles(window))
+                .when_some(self.app_menu.as_ref(), |root, menu| {
+                    root.child(self.render_app_menu(menu, window, cx))
+                });
         }
         let active = &self.pages[self.current].1;
         let toolbar = self.toolbar(window, cx);
@@ -435,11 +445,16 @@ impl Render for Tabs {
             .text_size(crate::theme::ui_text(cx, 15.))
             .line_height(px(22.))
             .text_color(rgb(theme.ui().text))
-            .capture_key_down(|e, w, cx| {
-                if e.keystroke.key == "escape" && cx.stop_active_drag(w) {
+            .capture_key_down(cx.listener(|tabs, e: &gpui::KeyDownEvent, w, cx| {
+                let open = tabs.launcher.anchor.is_some();
+                tabs.launcher = Default::default();
+                if open {
+                    cx.notify();
+                }
+                if e.keystroke.key == "escape" && (open || cx.stop_active_drag(w)) {
                     cx.stop_propagation();
                 }
-            })
+            }))
             .capture_any_mouse_down(cx.listener(Self::pointer))
             .child(toolbar);
         for &(side, rect) in &self.geometry.docks {
@@ -521,6 +536,9 @@ impl Render for Tabs {
             );
         }
         root.children(super::toolbar::resize_handles(window))
+            .when_some(self.launcher.anchor, |root, anchor| {
+                root.child(self.render_launcher(anchor, window, cx))
+            })
             .when_some(self.app_menu.as_ref(), |root, menu| {
                 root.child(self.render_app_menu(menu, window, cx))
             })

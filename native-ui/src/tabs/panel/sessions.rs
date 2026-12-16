@@ -33,7 +33,7 @@ impl Filter {
 }
 
 pub(in crate::tabs) struct Picker {
-    search: Entity<Draft>,
+    pub(super) search: Entity<Draft>,
     query: String,
     _subscription: Subscription,
     filter: Filter,
@@ -418,7 +418,7 @@ impl Tabs {
         for (row, &i) in picker.rows.iter().enumerate() {
             let entry = &list.entries[i];
             let tab = self.session_index(route, entry.id, cx);
-            let draft = self.kept_draft(route, &list.instance, entry.id)
+            let draft = self.kept_draft(&list.instance, entry.id)
                 || tab.is_some_and(|t| self.pages[t].1.read(cx).reader.has_draft(cx));
             let harness = entry
                 .agent
@@ -528,7 +528,7 @@ impl Tabs {
                         }))
                         .child(tr(action)),
                 )
-                .when(self.can_end(tab, entry, cx), |row| {
+                .when(self.can_end(tab, entry, &list.instance, cx), |row| {
                     row.child(
                         div()
                             .id(("session-rename", i))
@@ -606,7 +606,13 @@ impl Tabs {
             return;
         };
         let entry = &list.entries[index];
-        if picker.composing(cx) || !self.can_end(self.session_index(route, entry.id, cx), entry, cx)
+        if picker.composing(cx)
+            || !self.can_end(
+                self.session_index(route, entry.id, cx),
+                entry,
+                &list.instance,
+                cx,
+            )
         {
             return;
         }

@@ -26,6 +26,11 @@ def exercise(api, wid):
         x("key", key)
         title(wid, f"Session {sid}")
 
+    def dismiss_sessions():
+        x("key", "Escape")
+        wait("empty window", lambda: x("getwindowname", wid) == "GladTerm")
+        attached()
+
     def tab_menu(left, *keys):
         x("mousemove", left, 28, "click", 3, "mousemove", 1200, 980)
         if keys:
@@ -115,7 +120,19 @@ def exercise(api, wid):
     x("key", "ctrl+shift+w")
     title(wid, "Sessions")
     attached()
+    before = {s["pid"] for s in api.call("list")["sessions"]}
+    dismiss_sessions()
+    x("key", "ctrl+shift+o")
+    title(wid, "Sessions")
+    click(28, 26)
+    x("key", "End", "Return")
+    title(wid, "Settings")
+    x("key", "Escape")
+    title(wid, "Sessions")
+    dismiss_sessions()
+    assert {s["pid"] for s in api.call("list")["sessions"]} == before
     open_session(12)
+    attached(12)
     send("exec /bin/bash --noprofile --norc -i")
     wait("fresh Bash prompt", lambda: "bracketed" in frame(12)["modes"])
     send("n=13; echo $((n*2))")
@@ -141,13 +158,13 @@ def exercise(api, wid):
     title(wid, "Unsaved drafts")
     discard_draft()
     title(wid, "Sessions")
-    attached()
+    dismiss_sessions()
     assert "only draft" not in visible(frame(12))
 
     pid = x("getwindowpid", wid)
     close_window(wid)
     wait(
-        "explicit window close exits the picker",
+        "explicit window close exits the empty window",
         lambda: (
             sp.run(
                 ["xdotool", "search", "--onlyvisible", "--pid", pid],

@@ -68,6 +68,12 @@ fn full_id(id: &str) -> bool {
     matches!(id.len(), 40 | 64) && id.bytes().all(|c| c.is_ascii_hexdigit())
 }
 
+fn pathspec<'a>(root: &Path, file: Option<&'a Path>) -> Option<&'a Path> {
+    // Restrict nested projects to their launch directory. At the worktree root,
+    // even a "." pathspec would hide some merges and empty commits from log.
+    file.or_else(|| (!root.join(".git").exists()).then_some(Path::new(".")))
+}
+
 pub(super) fn history(root: &Path, file: Option<&Path>) -> Result<Document, String> {
     let mut cmd = git(root);
     cmd.args([
@@ -76,10 +82,11 @@ pub(super) fn history(root: &Path, file: Option<&Path>) -> Result<Document, Stri
         "--no-show-signature",
         "--no-notes",
         "--no-decorate",
+        "--encoding=UTF-8",
         "--format=%H%x00%cs%x00%an%x00%s",
         "--",
     ])
-    .args(file);
+    .args(pathspec(root, file));
     let (mut log, truncated) = run(&mut cmd)?;
     if truncated {
         log.truncate(log.rfind('\n').unwrap_or(0));
@@ -154,7 +161,7 @@ pub(super) fn diff(
         revision.unwrap_or("HEAD"),
         "--",
     ])
-    .args(file);
+    .args(pathspec(root, file));
     let (text, truncated) = run(&mut cmd)?;
     let mut doc = lines(&text, truncated);
     for row in &mut doc.rows {

@@ -76,8 +76,8 @@ def exercise(api, wid):
 
     wait("Build at the start", split_at_start)
     key("ctrl+alt+7", "Session 8")
-    wait("last tab active", lambda: screen().getpixel((403, 45)) == (16, 21, 30))
-    x("mousemove", 403, 28, "mousedown", 1, "mousemove", 60, 28)
+    wait("last tab active", lambda: screen().getpixel((570, 45)) == (16, 21, 30))
+    x("mousemove", 570, 28, "mousedown", 1, "mousemove", 60, 28)
     wait("scrolled to Build", split_at_start)
     x("mouseup", 1, "mousemove", 1200, 980)
     key("ctrl+alt+2", "Session 1 · Build")

@@ -67,6 +67,40 @@ class Primary(Desktop):
                 reports[reports.index(start) :], start + b"\x1b[<35;2;1M" + start + b"z"
             )
 
+    def test_scrollback_keeps_mouse_selection_and_wheel_local(self):
+        path = Path.home() / "reports"
+        self.start(
+            "sh",
+            "-ec",
+            r"""
+            printf '\033[48;2;255;0;0molder\033[m\n'
+            seq 1 101
+            stty raw -echo
+            : >reports
+            printf '\033[?1003h\033[?1006h'
+            exec tee reports >/dev/null
+            """,
+        )
+        wait("motion reporting", lambda: "mouse_motion" in self.frame()["modes"])
+        with self.window():
+            put("primary", "before")
+            x("key", "shift+Home")
+            wait(
+                "oldest row painted", lambda: count((255, 0, 0), (20, 64, 65, 83)) > 200
+            )
+            oldest = self.frame()["offset"]
+            before = path.read_bytes()
+            x("mousemove", 24, 72, "click", "--repeat", 2, "--delay", 55, 1)
+            wait("selected history word", lambda: primary() == "older")
+            x("click", 5)
+            wait(
+                "scrolled through history", lambda: 0 < self.frame()["offset"] < oldest
+            )
+            x("mousemove", 1200, 980, "key", "z")
+            wait("typing resumed", lambda: path.read_bytes().endswith(b"z"))
+            self.assertEqual(path.read_bytes(), before + b"z")
+            self.assertEqual(self.frame()["offset"], 0)
+
     def test_select_then_paste_without_sharing_the_regular_clipboard(self):
         path = Path.home() / "bytes"
         self.start(

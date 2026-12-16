@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""Collect distribution notices for the default Linux build from local Cargo sources."""
+
+import argparse
+import os
+import re
+import subprocess
+from collections import defaultdict
+from pathlib import Path
+
+from notices import ROOT
+
+
+def packages():
+    for project in (ROOT, ROOT / "native-ui"):
+        lines = subprocess.check_output(
+            [
+                "cargo",
+                "tree",
+                "--offline",
+                "--locked",
+                "--edges",
+                "normal,build",
+                "--prefix",
+                "none",
+                "--format",
+                "{p}|{l}",
+            ],
+            cwd=project,
+            text=True,
+        )
+        for line in lines.splitlines():
+            package, license = line.removesuffix(" (*)").split("|")
+            if " (/" in package:  # GladTerm workspace and local path crates
+                continue
+            name, version, *_ = package.split()
+            yield name, version.removeprefix("v"), license
+
+
+def texts(directory):
+    root_license = False
+    for path in sorted(directory.rglob("*")):
+        if not re.match(
+            r"^(unlicen[cs]e|licen[cs]e|copying|copyright|notices?|ftl)([._-]|$)",
+            path.name,
+            re.IGNORECASE,
+        ):
+            continue
+        if path.is_file():
+            root_license |= path.parent == directory
+            yield path.relative_to(directory), path.read_text()
+    if not root_license:
+        extra = ROOT / "licenses/rust" / (directory.name + ".txt")
+        if extra.exists():
+            yield extra.name, extra.read_text()
+        elif directory.name in {
+            "pathfinder_geometry-0.5.1",
+            "spirv-0.4.0+sdk-1.4.341.0",
+        }:
+            yield "Apache-2.0", (ROOT / "LICENSE").read_text()
+        else:
+            raise SystemExit(f"Review the missing license text for {directory.name}.")
+    if directory.name.startswith("lua-src-"):
+        header = next(directory.glob("lua-5.4.*/lua.h"))
+        content = header.read_text()
+        start = content.index("* Copyright (C) 1994-")
+        yield (
+            header.relative_to(directory),
+            content[start : content.index("****", start)],
+        )
+
+
+def collect(output):
+    registry = (
+        Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo")) / "registry/src"
+    )
+    groups = defaultdict(list)
+    crates = sorted(set(packages()))
+    for name, version, license in crates:
+        directory = next(registry.glob(f"index.crates.io-*/{name}-{version}"), None)
+        if directory is None:
+            raise SystemExit(
+                f"Run cargo fetch --locked for {name} {version} before packaging."
+            )
+        for filename, body in texts(directory):
+            groups[body.strip()].append(
+                f"https://crates.io/crates/{name}/{version}  ({license})  {filename}"
+            )
+    with output.open("w", encoding="utf-8") as file:
+        print("GladTerm Linux third-party notices\n", file=file)
+        print(
+            "Includes normal and build dependencies. Each text follows its source list.",
+            file=file,
+        )
+        print(
+            "Unmodified Rust crate sources are available at the versioned links below.",
+            file=file,
+        )
+        for body, sources in groups.items():
+            print("\n" + "=" * 72, *sources, "", body, sep="\n", file=file)
+    print(
+        f"Collected {len(groups)} distinct texts for {len(crates)} third-party packages."
+    )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    collect(parser.parse_args().output)

@@ -40,6 +40,8 @@ def inventory():
     yield ""
     yield "The table includes all platforms, optional features, build tools, development dependencies and experiments. Each link points to the exact crate release. The last column names the directories containing its lockfiles. The root is `.`."
     yield ""
+    yield "For a default Linux release, run `python3 scripts/license_texts.py THIRD-PARTY-LICENSES.txt` on the build host after compiling both projects. The [collector](../scripts/license_texts.py) follows normal and build dependencies offline, including packages used only at build time. It combines matching source texts, includes the Lua 5.4 notice and uses [supplemental notices](../licenses/rust) for crates without a root license file. Review non-Rust components, embedded sources, trademarks and the distributed archive separately."
+    yield ""
     yield "| Crate | Version | Declared license | Lockfile directories |"
     yield "|---|---|---|---|"
     for (name, version), paths in sorted(crates.items()):

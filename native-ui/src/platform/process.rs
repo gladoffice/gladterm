@@ -12,7 +12,6 @@ use std::{
         fd::{AsRawFd, OwnedFd},
         unix::{net::UnixStream, process::CommandExt},
     },
-    path::Path,
     process::{self, Child, Command, Stdio},
 };
 
@@ -58,13 +57,14 @@ impl Drop for ChildGroup {
 
 fn python(plugin: &str, peer: UnixStream) -> io::Result<ChildGroup> {
     let fd = peer.as_raw_fd();
-    let installed = std::env::current_exe()?
+    let script = std::env::current_exe()?
         .with_file_name("ui")
         .join("worker.py");
-    let script = if installed.is_file() {
-        installed
+    #[cfg(not(feature = "distribution"))]
+    let script = if script.is_file() {
+        script
     } else {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui/worker.py")
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui/worker.py")
     };
     let mut cmd = Command::new("/usr/bin/python3");
     cmd.args(["-I", "-B"])

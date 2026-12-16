@@ -1,0 +1,37 @@
+name: Linux preview archive
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install build tools and software rendering
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
+            libfontconfig1-dev libfreetype-dev libvulkan1 mesa-vulkan-drivers \
+            fonts-dejavu-core fonts-noto-color-emoji xvfb xauth xdotool
+
+      - name: Build and exercise the installed preview
+        run: |
+          scripts/package-linux.sh
+          tests/linux-preview.sh target/dist/*.tar.gz
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gladterm-linux-x86_64
+          path: target/dist/*.tar.gz*
+          if-no-files-found: error
+          retention-days: 7

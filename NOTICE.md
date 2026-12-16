@@ -4,6 +4,8 @@ Copyright 2026 GladTerm contributors. Original GladTerm code and documentation a
 
 ## Dependency inventory
 
+The Linux preview archive contains `THIRD-PARTY-LICENSES.txt` with license texts and versioned source links for the Rust build. The distribution build uses text badges in place of third-party agent logos. Source builds include the artwork credited below.
+
 [All locked Rust packages](docs/rust-dependencies.md) lists the exact version, source, declared license and consuming lockfiles for each external crate. It includes the service, control library, desktop, plugin API, mobile core and research workspaces. A lockfile also includes packages specific to other platforms or build options. Review the actual linked and bundled components for each release.
 
 | Role | Source and license |
@@ -12,7 +14,7 @@ Copyright 2026 GladTerm contributors. Original GladTerm code and documentation a
 | Desktop and accessibility | Zed Industries and contributors’ [GPUI](https://crates.io/crates/gpui/0.3.0) and platform crates (Apache-2.0), [AccessKit](https://github.com/AccessKit/accesskit) (MIT or Apache-2.0). [option-ext](https://crates.io/crates/option-ext/0.2.0) declares MPL-2.0. |
 | Tasks, transport and data | [Tokio](https://tokio.rs/) and [tokio-tungstenite](https://crates.io/crates/tokio-tungstenite) (MIT), [Serde](https://serde.rs/) and [socket2](https://crates.io/crates/socket2) (MIT or Apache-2.0). |
 | Scripts | [mlua](https://github.com/mlua-rs/mlua) (MIT), [lua-src](https://crates.io/crates/lua-src) (MIT) and embedded [Lua 5.4](https://www.lua.org/license.html) (MIT, copyright Lua.org, PUC-Rio). Preserve the Lua copyright and license in binaries that include it. |
-| Reader and preview | [pulldown-cmark](https://github.com/pulldown-cmark/pulldown-cmark), [Tree-sitter](https://tree-sitter.github.io/tree-sitter/) and the Rust, Python, JavaScript and JSON grammars (MIT). Unicode libraries and data have individual declarations in the inventory. |
+| Reader and file editors | [pulldown-cmark](https://github.com/pulldown-cmark/pulldown-cmark), [Tree-sitter](https://tree-sitter.github.io/tree-sitter/) and the Rust, Python, JavaScript and JSON grammars (MIT). Unicode libraries and data have individual declarations in the inventory. |
 | Optional terminal engine | [Ghostty](https://github.com/ghostty-org/ghostty/blob/main/LICENSE) (MIT) supplies libghostty-vt for the optional feature. The [build script](scripts/build-ghostty.sh) obtains the source separately. |
 | Mobile bindings | Mozilla and contributors’ [UniFFI](https://github.com/mozilla/uniffi-rs) (MPL-2.0), including generated bindings. Source versions appear in [mobile/core/Cargo.lock](mobile/core/Cargo.lock). |
 
@@ -43,7 +45,7 @@ The owners retain their rights in these assets and marks. Any source code licens
 ## External programs, translations and experiments
 
 - [OpenCC](https://github.com/BYVoid/OpenCC) (Apache-2.0) and its `s2twp.json` Taiwan phrase configuration generate Traditional Chinese strings from the project's Simplified Chinese catalogs. [The generator](scripts/localize.py) runs at development time. It does not install a dictionary in the terminal.
-- The optional Python desktop uses [GTK 3](https://www.gtk.org/) (LGPL-2.1-or-later) and [PyGObject](https://pygobject.gnome.org/) (LGPL-2.1-or-later) from the system. The native desktop uses the host's Linux display stack and graphics drivers. Git, OpenSSH, Yazi, user shells and external AI programs are invoked separately under their own terms. No provider subscription, authentication material, CLI binary or model weights are included.
+- The optional Python desktop uses [GTK 3](https://www.gtk.org/) (LGPL-2.1-or-later) and [PyGObject](https://pygobject.gnome.org/) (LGPL-2.1-or-later) from the system. The native desktop uses the host's Linux display stack and graphics drivers. Git, OpenSSH, user shells and external AI programs are invoked separately under their own terms. No provider subscription, authentication material, CLI binary or model weights are included.
 - The [engine](research/engines/corpus.py) and [replay](research/replay/compare.py) experiments use separately obtained [Alacritty regression recordings](https://github.com/alacritty/alacritty/tree/master/alacritty_terminal/tests/ref). Other experimental downloads, test programs and comparison projects are documented in the corresponding [research directories](research). A benchmark reference does not imply code incorporation.
 
 ## Updating notices

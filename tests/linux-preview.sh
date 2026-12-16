@@ -1,0 +1,89 @@
+#!/bin/bash
+# Run only against our build output. Start a separate X server and user profile.
+set -euo pipefail
+archive=$(realpath "${1:?Pass the preview tar.gz and optionally an earlier extracted release}")
+(cd "$(dirname "$archive")" && sha256sum -c "$(basename "$archive").sha256")
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+tar -xzf "$archive" -C "$work"
+mkdir -m700 "$work/home"
+preview=$work/$(basename "$archive" .tar.gz)
+env -i PATH="$PATH" HOME="$work/home" LANG=C.UTF-8 SHELL=/bin/bash \
+    XDG_RUNTIME_DIR="$work/home" XDG_SESSION_TYPE=x11 LP_NUM_THREADS=2 \
+    __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json \
+    xvfb-run -a -s '-screen 0 1280x960x24' bash -s -- "$preview" "$(realpath "${2:-$preview}")" <<'SCRIPT'
+set -euo pipefail
+cd "$HOME"
+preview=$1
+old=$2
+cli=$HOME/.local/bin/gladterm
+lib=$HOME/.local/lib/gladterm
+mkdir -p .config/gladterm .local/state/gladterm
+echo keep > .config/gladterm/example.lua
+echo saved > .local/state/gladterm/example.txt
+test -s "$preview/THIRD-PARTY-LICENSES.txt"
+test -s "$preview/LICENSE"
+"$old/scripts/install.sh"
+check_shell() {
+    for _ in {1..150}; do
+        if "$cli" cli --window "$window" get-text 2>/dev/null |grep -Fx "$1"; then return; fi
+        sleep 0.1
+    done
+    echo "Expected the original shell to display $1." >&2
+    exit 1
+}
+start() {
+    "$cli" serve &
+    daemon=$!
+    trap 'kill "$daemon" 2>/dev/null || true' EXIT
+    for _ in {1..100}; do
+        if "$cli" list >/dev/null 2>&1; then break; fi
+        sleep 0.1
+    done
+    "$cli" open >session &
+    window=$!
+    wid=$(timeout 45 xdotool search --sync --onlyvisible --pid "$window" |head -n1)
+    xdotool windowfocus "$wid"
+}
+stop() {
+    kill "$window"
+    wait "$window" || true
+    "$cli" close "$(head -n1 session)"
+    "$cli" stop
+    wait "$daemon"
+    trap - EXIT
+}
+start
+xdotool type --delay 25 'n=113; echo $((n*3))'
+xdotool key Return
+check_shell 339
+"$preview/scripts/install.sh"
+"$cli" --version
+test -x "$lib/gladterm-ui"
+test -s "$lib/gladterm-zsh/.zshenv"
+test -L .local/share/applications/gladterm.desktop
+if "$cli" stop; then echo 'Stopped a busy service.' >&2; exit 1; fi
+xdotool type --delay 25 'echo $((n*7))'
+xdotool key Return
+check_shell 791
+stop
+# The next window loads the new binaries and a fresh daemon.
+start
+xdotool type --delay 25 'echo $((17*23))'
+xdotool key Return
+check_shell 391
+stop
+"$preview/scripts/install.sh" --uninstall
+test ! -e "$lib"
+test ! -L "$cli"
+test ! -L .local/share/applications/gladterm.desktop
+grep -qx keep .config/gladterm/example.lua
+grep -qx saved .local/state/gladterm/example.txt
+if [[ $old != "$preview" ]]; then
+    "$old/scripts/install.sh"
+    cmp "$lib/gladterm-ui" "$old/native-ui/target/release/gladterm-ui"
+    "$old/scripts/install.sh" --uninstall
+    echo 'Prior build restored and uninstalled.'
+fi
+echo 'Live upgrade, original shell, safe stop, new shell, removal and retained data passed.'
+SCRIPT

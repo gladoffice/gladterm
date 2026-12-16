@@ -9,6 +9,33 @@ This is a development build. No reviewed public archive or checksum is available
 - Press **F6** to switch between the original terminal and Reader or Chat. The original CLI still handles sign-in and approvals.
 - Use [SSH](remote.md) to watch or control a session from a second Linux desktop.
 
+## Install a preview archive
+
+Use a trusted build for x86-64 Linux. You need Bash, a graphical session, a working graphics driver, system fonts and the XCB and xkbcommon runtime libraries. The archive uses the build system's glibc. For older distributions, build from source locally.
+
+Put the archive and its companion checksum in the same directory. Check the digest before extracting anything. A matching checksum detects a damaged download. Anyone who can replace both files can also replace the checksum. These previews are unsigned.
+
+```bash
+bundle=gladterm-0.1.0-alpha.1-linux-x86_64
+sha256sum -c "$bundle.tar.gz.sha256" &&
+    tar -xzf "$bundle.tar.gz" &&
+    "./$bundle/scripts/install.sh"
+~/.local/bin/gladterm open
+```
+
+Install as your own user. Keep the extracted directory for uninstalling or rolling back. The archive includes [preview notes](alpha-notes.md), LICENSE, NOTICE.md, SECURITY.md and THIRD-PARTY-LICENSES.txt. Source and development guide links in these documents refer to the full repository.
+
+## Build a preview archive
+
+From a clean source checkout with the desktop dependencies and Rust 1.100.1 active, run the following. The test needs Xvfb, xauth, xdotool and a software graphics driver such as Mesa Lavapipe.
+
+```bash
+scripts/package-linux.sh
+tests/linux-preview.sh target/dist/*.tar.gz
+```
+
+Pass a previous extracted build directory as the second test argument to exercise upgrading that version and restoring its files. The test runs a temporary installation with a private home and X server. Only use archives you trust. The manual **Linux preview archive** workflow creates a short-lived Actions artifact and does not publish a release.
+
 ## Install from source
 
 The target is Linux with X11 or Wayland and a working Vulkan or OpenGL driver. The reference build used Ubuntu 26.04.1 on x86-64. Install the [build dependencies](guide/README.md#build-and-install) and [Rust 1.100.1 for the desktop](../native-ui/README.md#build-and-run). From the repository root, run these as your own user.
@@ -29,7 +56,7 @@ The regular install shares sessions and settings with the source checkout. To ke
 
 Keep the previous working checkout and its built files. Before updating, privately back up the `gladterm` directories under `${XDG_CONFIG_HOME:-$HOME/.config}` and `${XDG_STATE_HOME:-$HOME/.local/state}` if present. They can contain sensitive data. This backup cannot restore running processes.
 
-Build both components in a separate checkout and rerun its installer. Existing windows and the daemon keep their loaded code. The CLI version identifies the installed launcher only. If you still need an active session, keep the old window open and postpone switching the daemon.
+Extract the new archive in a separate directory or build both components in a separate checkout. Run its installer. Existing windows and the daemon keep their loaded code. The CLI version identifies the installed launcher only. If you still need an active session, keep the old window open and postpone switching the daemon.
 
 ### Switch the daemon
 
@@ -40,7 +67,7 @@ Build both components in a separate checkout and rerun its installer. Existing w
 
 ## Remove or roll back
 
-Use the checkout that installed the **current** build. With the daemon stopped, run the following there.
+Use the extracted directory or checkout that installed the **current** build. With the daemon stopped, run the following there.
 
 ```bash
 ./scripts/install.sh --uninstall
@@ -48,7 +75,7 @@ Use the checkout that installed the **current** build. With the daemon stopped, 
 
 This removes the installed application, menu entry and icon. Configuration, plugins and saved layouts remain. If the installer reports extra files in its install directory, inspect and move the files you want to keep before continuing.
 
-For rollback, now run `./scripts/install.sh` from the saved **previous** checkout. Installing old files directly over a newer build can leave helpers that the old uninstaller does not recognize. If the older version cannot read your settings, move the new configuration and state directories aside and restore your private copies. Launch `~/.local/bin/gladterm open` and check a new shell.
+For rollback, now run `./scripts/install.sh` from the saved **previous** directory. Installing old files directly over a newer build can leave helpers that the old uninstaller does not recognize. If the older version cannot read your settings, move the new configuration and state directories aside and restore your private copies. Launch `~/.local/bin/gladterm open` and check a new shell.
 
 ## Known limits
 

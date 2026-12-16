@@ -2,115 +2,164 @@
 use crate::chat::{Harness, Profile};
 use crate::worker::profile::Detector;
 use gladterm_control::Action;
-use gpui::{Div, Image, ImageFormat, div, img, prelude::*, px, rgb};
-use std::sync::{Arc, LazyLock};
+use gpui::{Div, div, prelude::*, px, rgb};
 
-static CLAUDE: LazyLock<Arc<Image>> = LazyLock::new(|| {
-    Arc::new(Image::from_bytes(
-        ImageFormat::Svg,
-        include_bytes!("../../assets/harness/claude-code.svg").to_vec(),
-    ))
-});
-static CODEX: LazyLock<Arc<Image>> = LazyLock::new(|| {
-    Arc::new(Image::from_bytes(
-        ImageFormat::Png,
-        include_bytes!("../../assets/harness/codex.png").to_vec(),
-    ))
-});
+#[cfg(not(feature = "distribution"))]
+mod brands {
+    use super::*;
+    use gpui::{Image, ImageFormat, img};
+    use std::sync::{Arc, LazyLock};
 
-static OPENCODE: LazyLock<Arc<Image>> = LazyLock::new(|| {
-    Arc::new(Image::from_bytes(
-        ImageFormat::Svg,
-        include_bytes!("../../assets/harness/opencode.svg").to_vec(),
-    ))
-});
+    static CLAUDE: LazyLock<Arc<Image>> = LazyLock::new(|| {
+        Arc::new(Image::from_bytes(
+            ImageFormat::Svg,
+            include_bytes!("../../assets/harness/claude-code.svg").to_vec(),
+        ))
+    });
+    static CODEX: LazyLock<Arc<Image>> = LazyLock::new(|| {
+        Arc::new(Image::from_bytes(
+            ImageFormat::Png,
+            include_bytes!("../../assets/harness/codex.png").to_vec(),
+        ))
+    });
 
-pub fn agent_mark(name: &str, size: f32) -> Option<Div> {
-    match name {
-        "opencode" => Some(
-            div()
-                .flex_none()
-                .size(px(size))
-                .rounded(px(3.))
-                .bg(rgb(0x171717))
-                .child(
-                    img(OPENCODE.clone())
-                        .object_fit(gpui::ObjectFit::Contain)
-                        .size_full(),
-                ),
-        ),
-        "claude-agent-acp" => Some(Harness::Claude.mark(size)),
-        "codex-acp" => Some(Harness::Codex.mark(size)),
-        _ => Harness::lookup(name).map(|h| h.mark(size)).or_else(|| {
-            let icon = acp_icon(name)?;
-            Some(
+    static OPENCODE: LazyLock<Arc<Image>> = LazyLock::new(|| {
+        Arc::new(Image::from_bytes(
+            ImageFormat::Svg,
+            include_bytes!("../../assets/harness/opencode.svg").to_vec(),
+        ))
+    });
+
+    pub fn agent_mark(name: &str, size: f32) -> Option<Div> {
+        match name {
+            "opencode" => Some(
                 div()
                     .flex_none()
                     .size(px(size))
                     .rounded(px(3.))
-                    .bg(rgb(0xf5f7fa))
-                    .p(px(1.))
-                    .child(img(icon).object_fit(gpui::ObjectFit::Contain).size_full()),
-            )
-        }),
+                    .bg(rgb(0x171717))
+                    .child(
+                        img(OPENCODE.clone())
+                            .object_fit(gpui::ObjectFit::Contain)
+                            .size_full(),
+                    ),
+            ),
+            "claude-agent-acp" => Some(Harness::Claude.mark(size)),
+            "codex-acp" => Some(Harness::Codex.mark(size)),
+            _ => Harness::lookup(name).map(|h| h.mark(size)).or_else(|| {
+                let icon = acp_icon(name)?;
+                Some(
+                    div()
+                        .flex_none()
+                        .size(px(size))
+                        .rounded(px(3.))
+                        .bg(rgb(0xf5f7fa))
+                        .p(px(1.))
+                        .child(img(icon).object_fit(gpui::ObjectFit::Contain).size_full()),
+                )
+            }),
+        }
+    }
+
+    // Executable names can differ from the registry IDs used for the SVG files.
+    fn acp_icon(program: &str) -> Option<Arc<Image>> {
+        macro_rules! icon {
+            ($id:literal) => {{
+                static ICON: LazyLock<Arc<Image>> = LazyLock::new(|| {
+                    let bytes = include_bytes!(concat!("../../assets/harness/acp/", $id, ".svg"));
+                    Arc::new(Image::from_bytes(ImageFormat::Svg, bytes.to_vec()))
+                });
+                ICON.clone()
+            }};
+        }
+        Some(match program {
+            "amp-acp" => icon!("amp-acp"),
+            "antigravity" => icon!("antigravity-acp"),
+            "auggie" => icon!("auggie"),
+            "autohand" => icon!("autohand"),
+            "bob" => icon!("bob"),
+            "cline" => icon!("cline"),
+            "codebuddy" => icon!("codebuddy-code"),
+            "cortex" => icon!("cortex-code"),
+            "corust-agent-acp" => icon!("corust-agent"),
+            "crow-cli" => icon!("crow-cli"),
+            "cursor-agent" => icon!("cursor"),
+            "deepagents-acp" => icon!("deepagents"),
+            "devin" => icon!("devin"),
+            "dimcode" => icon!("dimcode"),
+            "dirac" => icon!("dirac"),
+            "droid" => icon!("factory-droid"),
+            "fast-agent-acp" => icon!("fast-agent"),
+            "gemini" => icon!("gemini"),
+            "copilot" => icon!("github-copilot-cli"),
+            "duo-linux-x64" => icon!("gitlab-duo"),
+            "glm-acp-agent" => icon!("glm-acp-agent"),
+            "goose" => icon!("goose"),
+            "grok" => icon!("grok-build"),
+            "harn" => icon!("harn"),
+            "junie" => icon!("junie"),
+            "kilo" => icon!("kilo"),
+            "kimchi" => icon!("kimchi"),
+            "kimi" => icon!("kimi-code"),
+            "kiro-cli" => icon!("kiro"),
+            "code-acp" => icon!("minimax-code"),
+            "minion-code" => icon!("minion-code"),
+            "vibe-acp" => icon!("mistral-vibe"),
+            "muse" => icon!("muse-code"),
+            "nova" => icon!("nova"),
+            "pi-acp" => icon!("pi-acp"),
+            "pool-linux-amd64" => icon!("poolside"),
+            "qodercli" => icon!("qoder"),
+            "qwen" => icon!("qwen-code"),
+            "sigit-linux-amd64" => icon!("sigit"),
+            "stakpak" => icon!("stakpak"),
+            "vtcode" => icon!("vtcode"),
+            _ => return None,
+        })
+    }
+
+    impl Harness {
+        pub fn mark(self, size: f32) -> Div {
+            let handle = match self {
+                Self::Claude => CLAUDE.clone(),
+                Self::Codex => CODEX.clone(),
+            };
+            div()
+                .flex_none()
+                .size(px(size))
+                .child(img(handle).object_fit(gpui::ObjectFit::Contain).size_full())
+        }
     }
 }
 
-// Executable names can differ from the registry IDs used for the SVG files.
-fn acp_icon(program: &str) -> Option<Arc<Image>> {
-    macro_rules! icon {
-        ($id:literal) => {{
-            static ICON: LazyLock<Arc<Image>> = LazyLock::new(|| {
-                let bytes = include_bytes!(concat!("../../assets/harness/acp/", $id, ".svg"));
-                Arc::new(Image::from_bytes(ImageFormat::Svg, bytes.to_vec()))
-            });
-            ICON.clone()
-        }};
-    }
-    Some(match program {
-        "amp-acp" => icon!("amp-acp"),
-        "antigravity" => icon!("antigravity-acp"),
-        "auggie" => icon!("auggie"),
-        "autohand" => icon!("autohand"),
-        "bob" => icon!("bob"),
-        "cline" => icon!("cline"),
-        "codebuddy" => icon!("codebuddy-code"),
-        "cortex" => icon!("cortex-code"),
-        "corust-agent-acp" => icon!("corust-agent"),
-        "crow-cli" => icon!("crow-cli"),
-        "cursor-agent" => icon!("cursor"),
-        "deepagents-acp" => icon!("deepagents"),
-        "devin" => icon!("devin"),
-        "dimcode" => icon!("dimcode"),
-        "dirac" => icon!("dirac"),
-        "droid" => icon!("factory-droid"),
-        "fast-agent-acp" => icon!("fast-agent"),
-        "gemini" => icon!("gemini"),
-        "copilot" => icon!("github-copilot-cli"),
-        "duo-linux-x64" => icon!("gitlab-duo"),
-        "glm-acp-agent" => icon!("glm-acp-agent"),
-        "goose" => icon!("goose"),
-        "grok" => icon!("grok-build"),
-        "harn" => icon!("harn"),
-        "junie" => icon!("junie"),
-        "kilo" => icon!("kilo"),
-        "kimchi" => icon!("kimchi"),
-        "kimi" => icon!("kimi-code"),
-        "kiro-cli" => icon!("kiro"),
-        "code-acp" => icon!("minimax-code"),
-        "minion-code" => icon!("minion-code"),
-        "vibe-acp" => icon!("mistral-vibe"),
-        "muse" => icon!("muse-code"),
-        "nova" => icon!("nova"),
-        "pi-acp" => icon!("pi-acp"),
-        "pool-linux-amd64" => icon!("poolside"),
-        "qodercli" => icon!("qoder"),
-        "qwen" => icon!("qwen-code"),
-        "sigit-linux-amd64" => icon!("sigit"),
-        "stakpak" => icon!("stakpak"),
-        "vtcode" => icon!("vtcode"),
+#[cfg(not(feature = "distribution"))]
+pub use brands::agent_mark;
+
+#[cfg(feature = "distribution")]
+pub fn agent_mark(name: &str, size: f32) -> Option<Div> {
+    let label = match name {
+        "claude" | "claude-agent-acp" => "CC",
+        "codex" | "codex-acp" => "CX",
+        "opencode" => "OC",
         _ => return None,
-    })
+    };
+    Some(
+        div()
+            .flex_none()
+            .size(px(size))
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_size(px(size * 0.6))
+            .child(label),
+    )
+}
+
+#[cfg(feature = "distribution")]
+impl Harness {
+    pub fn mark(self, size: f32) -> Div {
+        agent_mark(self.program(), size).unwrap()
+    }
 }
 
 pub fn action_mark(action: Action, size: f32) -> Option<Div> {
@@ -140,17 +189,6 @@ impl Harness {
             Action::Codex => Some(Self::Codex),
             _ => None,
         }
-    }
-
-    pub fn mark(self, size: f32) -> Div {
-        let handle = match self {
-            Self::Claude => CLAUDE.clone(),
-            Self::Codex => CODEX.clone(),
-        };
-        div()
-            .flex_none()
-            .size(px(size))
-            .child(img(handle).object_fit(gpui::ObjectFit::Contain).size_full())
     }
 }
 

@@ -4,6 +4,15 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 die() { printf '%s\n' "$*" >&2; exit 1; }
+bins=(gladterm gladtermd gladterm-adapter gladterm-acp gladterm-codex gladterm-claude)
+shell_files=(gladterm-chat.sh gladterm-bashrc gladterm-zsh/.zshenv)
+gtk_files=(ui/{app.py,document.py,grid.py,style.css,wire.py,worker.py} plugins/lens.py)
+if [[ $# == 1 && $1 == --payload ]]; then
+    printf 'target/release/%s\n' "${bins[@]}"
+    printf 'shell/%s\n' "${shell_files[@]}"
+    printf '%s\n' native-ui/target/release/gladterm-ui assets/gladterm.svg "${gtk_files[@]}"
+    exit 0
+fi
 profile=gladterm
 title=GladTerm
 if [[ ${1:-} == --daily ]]; then
@@ -18,9 +27,6 @@ dir=$HOME/.local/lib/$profile
 cli=$HOME/.local/bin/$profile
 desktop=$data/applications/$profile.desktop
 icon=$data/icons/hicolor/scalable/apps/$profile.svg
-bins=(gladterm gladtermd gladterm-adapter gladterm-acp gladterm-codex gladterm-claude)
-shell_files=(gladterm-chat.sh gladterm-bashrc gladterm-zsh/.zshenv)
-gtk_files=(ui/{app.py,document.py,grid.py,style.css,wire.py,worker.py} plugins/lens.py)
 files=("${bins[@]}" gladterm-ui gladterm.desktop gladterm.svg "${shell_files[@]}" "${gtk_files[@]}")
 
 check_link() {

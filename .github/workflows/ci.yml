@@ -22,7 +22,8 @@ jobs:
       - name: Install Rust and Python tools
         run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy --no-self-update
-          pipx install OpenCC==1.4.1 ruff==0.17.7
+          pipx install OpenCC==1.4.1
+          pipx install ruff==0.17.7
 
       - name: Check formatting, scripts and generated translations
         run: |
@@ -41,7 +42,7 @@ jobs:
             libfontconfig1-dev libfreetype-dev libvulkan1 mesa-vulkan-drivers \
             fonts-dejavu-core fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji \
             dbus-daemon at-spi2-core gir1.2-atspi-2.0 \
-            xvfb xauth xdotool xclip vim-tiny python3-pil python3-gi gir1.2-gtk-3.0
+            xvfb xauth xdotool xclip vim-tiny zsh python3-pil python3-gi gir1.2-gtk-3.0
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -65,7 +66,8 @@ jobs:
           cargo clippy --release --locked --all-targets -- -D warnings
           cargo build --release --locked
           ./gladterm --version
-          tests/run.sh tests.test_daemon
+          tests/run.sh tests.test_daemon tests.test_acp
+          tests/chat-shell.sh
 
       - name: Test the control and mobile libraries
         run: |
@@ -84,6 +86,8 @@ jobs:
       - name: Exercise the terminal, Reader and accessibility in Xvfb
         run: |
           native-ui/tests/run.sh native-ui/tests/grid.py
+          native-ui/tests/run.sh native-ui/tests/session_order.py
+          native-ui/tests/run.sh native-ui/tests/file_edit.py
           native-ui/tests/run.sh native-ui/tests/flow.py Flow.test_lua_reader_and_local_draft
           native-ui/tests/run.sh native-ui/tests/accessibility.py
           native-ui/tests/run.sh native-ui/tests/chat_shortcuts.py

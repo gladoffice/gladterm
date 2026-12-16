@@ -25,9 +25,9 @@ def exercise():
     control = Path(os.environ["XDG_RUNTIME_DIR"]) / f"gladterm-{os.getuid()}/control"
     os.environ.update(HOME=str(home), SHELL="/bin/bash", PS1="ready> ")
 
-    def run(*args, ok=True):
+    def run(*args, ok=True, cwd=home):
         result = sp.run(
-            args, cwd=home, capture_output=True, timeout=10, text=True, check=False
+            args, cwd=cwd, capture_output=True, timeout=10, text=True, check=False
         )
         assert (result.returncode == 0) == ok, (args, result.stderr)
         return result.stdout if ok else result.stderr
@@ -117,6 +117,24 @@ def exercise():
                 x("key", "Return")
                 wait("original shell state", lambda: "\n48\n" in frame())
             run(client, "close", "1")
+            gtk = [client, "open", "--ui", "gtk", "--rich"]
+            with window(cli=[*gtk, "--", "/bin/echo", "# Installed Lens"]):
+
+                def copied_heading():
+                    x("mousemove", 120, 110, "click", 1, "key", "ctrl+a", "ctrl+c")
+                    copied = sp.run(
+                        ["xclip", "-selection", "clipboard", "-o"],
+                        capture_output=True,
+                        timeout=4,
+                        check=False,
+                    )
+                    return copied.stdout.strip() == b"Installed Lens"
+
+                wait("copy the rendered heading in GTK Reader", copied_heading)
+            original = api.call("list")
+            (session,) = original["sessions"]
+            gtk_id = str(session["id"])
+            run(client, "close", gtk_id)
             project = home / "第二个项目"
             project.mkdir()
             (project / "example").write_text("only in project\n")
@@ -154,6 +172,21 @@ def exercise():
         with ThreadPoolExecutor(max_workers=5) as pool:
             ids = sorted(pool.map(start, range(5)))
         assert ids == [1, 2, 3, 4, 5]
+        # A GTK launch delayed across the restart must leave the new session alone.
+        stale = run(
+            "/usr/bin/python3",
+            "-EsB",
+            "-m",
+            "ui.app",
+            control,
+            gtk_id,
+            "--instance",
+            original["instance"],
+            cwd=client.resolve().parent,
+            ok=False,
+        )
+        assert "service changed" in stale
+        assert "controlled" not in run(client, "list")
         for sid in ids:
             run(client, "close", str(sid))
         run(client, "stop")

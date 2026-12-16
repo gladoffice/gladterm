@@ -1,6 +1,6 @@
 # GladTerm command line and Lua
 
-Use `gladterm` after installing the application, or `./gladterm` from a [built checkout](guide/README.md). Run `gladterm --help` for the launcher or `gladterm cli --help` for local window control. Arguments must be UTF-8. Quote spaces and any text your shell might expand.
+Use `gladterm` after installing the application, or `./gladterm` from a [built checkout](guide/README.md). Run `gladterm --version` (or `-V`) to print the build version without contacting the service. Run `gladterm --help` for the launcher or `gladterm cli --help` for local window control. Arguments must be UTF-8. Quote spaces and any text your shell might expand.
 
 ## Choose a target
 

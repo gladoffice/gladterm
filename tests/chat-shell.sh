@@ -8,6 +8,8 @@ trap 'rm -rf "$home"' EXIT
 cat > "$home/gladterm" <<'SH'
 #!/bin/sh
 printf '<%s>' "${0##*/}" "$@" >> "$HOME/calls"
+if [ "${0##*/}" = bound ]; then printf '<%s>' "${PWD##*/}" >> "$HOME/calls"; fi
+if [ -n "${GLADTERM_CHAT_CLI-}" ]; then echo "leaked launcher" >> "$HOME/calls"; fi
 echo >> "$HOME/calls"
 if [ "${0##*/}" = gladterm ]; then exit "${CHAT_STATUS-0}"; fi
 SH
@@ -94,3 +96,97 @@ status 37
 EXPECTED
     echo "$shell Chat dispatch passed"
 done
+
+# These are the default interactive shell invocations. Drive the first prompt
+# over a PTY so Zsh runs the normal startup sequence and precmd hooks.
+bundle="$home/GladTerm's copy ; \$HOME"
+mkdir "$bundle" "$home/project dir" "$home/zsh config"
+cp -r shell/gladterm-{chat.sh,bashrc,zsh} "$bundle/"
+ln -s "$home/gladterm" "$bundle/bound"
+
+default_shell() {
+    local launch args=()
+    if [[ $shell == bash ]]; then
+        launch='exec bash --rcfile "$BUNDLE/gladterm-bashrc" -i'
+    else
+        launch='exec zsh -i'
+        args+=("ZDOTDIR=$bundle/gladterm-zsh")
+    fi
+    env -i HOME="$home" TERM=dumb PATH="$home:$PATH" GLADTERM_SESSION=test:2 \
+        GLADTERM_PROFILE=gladterm-daily GLADTERM_CHAT_CLI="$bundle/bound" BUNDLE="$bundle" \
+        "${args[@]}" "$@" script -qec "$launch" /dev/null > "$home/terminal"
+}
+
+cat > "$home/.zshenv" <<'SH'
+[[ -z ${ZDOTDIR+x} && -z ${zshenv_seen-} ]] || exit 1
+zshenv_seen=1
+SH
+
+for shell in bash zsh; do
+    : > "$home/calls"
+    rc="$home/.${shell}rc"
+    cat > "$rc" <<'SH'
+[[ -z ${ZSH_VERSION-} || ${zshenv_seen-} == 1 ]] || exit 1
+echo rc >> "$HOME/calls"
+alias cc=claude
+cd "$HOME/project dir"
+SH
+    default_shell <<'SH'
+cc
+codex
+cd "$HOME/zsh config"
+claude
+codex exec 'a;b'
+cc | cat
+command codex
+exit
+SH
+    default_shell GLADTERM_CHAT_SHORTCUTS=0 <<'SH'
+cc
+codex
+exit
+SH
+    cat > "$rc" <<'SH'
+alias claude='command claude --custom'
+codex() { command codex --personal "$@"; }
+SH
+    default_shell <<'SH'
+claude
+codex
+exit
+SH
+    diff -u - "$home/calls" <<'EXPECTED'
+rc
+<bound><cli><chat><claude><project dir>
+<bound><cli><chat><codex><project dir>
+<bound><cli><chat><claude><zsh config>
+<codex><exec><a;b>
+<claude>
+<codex>
+rc
+<claude>
+<codex>
+<claude><--custom>
+<codex><--personal>
+EXPECTED
+    echo "$shell automatic Chat dispatch passed"
+done
+
+shell=zsh
+: > "$home/calls"
+cat > "$home/zsh config/.zshenv" <<'SH'
+[[ $ZDOTDIR == "$HOME/zsh config" && -z ${GLADTERM_ORIGINAL_ZDOTDIR+x} ]] || exit 1
+export ZDOTDIR="$HOME/project dir"
+SH
+cat > "$home/project dir/.zshrc" <<'SH'
+alias cx=codex
+cd "$ZDOTDIR"
+SH
+default_shell GLADTERM_ORIGINAL_ZDOTDIR="$home/zsh config" <<'SH'
+cx
+exit
+SH
+diff -u - "$home/calls" <<'EXPECTED'
+<bound><cli><chat><codex><project dir>
+EXPECTED
+echo 'Custom ZDOTDIR and user .zshenv redirection passed'

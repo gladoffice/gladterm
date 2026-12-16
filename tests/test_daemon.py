@@ -1,5 +1,6 @@
 """Black-box Linux PTY tests. Build target/release/gladtermd before running."""
 
+import fcntl
 import json
 import os
 import shutil
@@ -135,6 +136,87 @@ class DaemonTests(unittest.TestCase):
         )
         result = visible(self.wait_for("got new", exited=True))
         self.assertNotIn("old", result)
+
+    def test_overview_keeps_last_notice_and_refreshes_other_sessions_during_chat_writes(self):
+        def managed():
+            session = self.rpc("spawn", argv=["/bin/cat"], events="claude", cols=80, rows=8)
+            self.addCleanup(self.rpc, "close", id=session["id"])
+            key = {k: session[k] for k in ("instance", "id")}
+            directory = self.rpc("claim", **key)["events"]
+            return key, Path(self.path).parent / directory / "events.jsonl"
+
+        def overview():
+            return {
+                row["id"]: (row["state"], row["notice"])
+                for row in self.rpc("overview")["sessions"]
+            }
+
+        first, log = managed()
+        second, other = managed()
+        after = log.write_bytes(b'{"event":"hook","name":"Stop"}\n')
+        previous = ("completed", [after, "completed"])
+        self.assertEqual(overview()[first["id"]], previous)
+
+        submitted = '{"event":"submitted"}\n'
+        with self.connect() as chat, chat.makefile("rb") as stream:
+            with log.open("ab", buffering=0) as writer:
+                fcntl.flock(writer, fcntl.LOCK_EX)
+                writer.write(submitted.encode())
+                self.assertEqual(overview()[first["id"]], previous)
+                chat.sendall(request("chat_events", **first, after=after))
+                other.write_bytes(submitted.encode())
+                rows = overview()
+                self.assertEqual(rows[first["id"]], previous)
+                self.assertEqual(rows[second["id"]][0], "working")
+            self.assertEqual(json.loads(stream.readline())["text"], submitted)
+        self.assertEqual(overview()[first["id"]][0], "working")
+
+    def test_remote_chat_cursor_survives_two_rollovers_and_a_late_attach(self):
+        session = self.rpc("spawn", argv=["/bin/cat"], events="claude", cols=80, rows=8)
+        self.addCleanup(self.rpc, "close", id=session["id"])
+        key = {k: session[k] for k in ("instance", "id")}
+        events = Path(self.path).parent / self.rpc("claim", **key)["events"] / "events.jsonl"
+        producer = Path(__file__).resolve().parents[1] / "target/release/gladterm-claude"
+
+        def hook(name, **fields):
+            subprocess.run(
+                [producer, "--hook", events],
+                input=json.dumps(dict(session_id="test", hook_event_name=name, **fields),
+                                 ensure_ascii=False).encode(),
+                timeout=5,
+                check=True,
+            )
+
+        def read(after):
+            rows = []
+            while True:
+                batch = self.rpc("chat_events", after=after, **key)
+                data = batch["text"]
+                rows.extend(map(json.loads, data.splitlines()))
+                after = batch["base"] + batch["offset"] + len(data.encode())
+                if not batch["more"]:
+                    self.assertEqual(after, batch["base"] + batch["revision"]["bytes"])
+                    return rows, after
+
+        after = 0
+        rolls = 0
+        for i in range(25):
+            before = events.stat().st_size
+            hook("UserPromptSubmit")
+            if events.stat().st_size < before:
+                rolls += 1
+            hook("MessageDisplay", message_id=str(i), index=0, final=True, delta="中文🙂" * 24_000)
+            hook("Stop")
+            rows, after = read(after)
+            self.assertEqual([e["event"] for e in rows], ["submitted", "message", "hook"])
+            self.assertEqual(rows[1]["message_id"], str(i))
+        self.assertGreaterEqual(rolls, 2)
+        replay, end = read(0)
+        self.assertEqual(end, after)
+        self.assertEqual(replay[0]["event"], "checkpoint")
+        self.assertEqual(replay[0]["prompts"] + sum(e["event"] == "submitted" for e in replay), 25)
+        self.assertEqual(replay[-2]["message_id"], "24")
+        self.assertEqual(read(end), ([], end))
 
     def test_custom_reader_is_not_a_remote_chat_source(self):
         session = self.rpc(

@@ -1,12 +1,13 @@
 # Source in an interactive Bash or Zsh inside GladTerm.
-[[ $- == *i* && -n ${GLADTERM_SESSION-} ]] || return 0
+[[ $- == *i* && -n ${GLADTERM_SESSION-} && ${GLADTERM_CHAT_SHORTCUTS-1} != 0 ]] || return 0
+typeset -f _gladterm_chat >/dev/null && return 0
 
 _gladterm_chat() {
     if [[ $# == 1 && -n ${GLADTERM_SESSION-} && -t 0 && -t 1 && -t 2 &&
           ( ${GLADTERM_PROFILE-} == gladterm || ${GLADTERM_PROFILE-} == gladterm-daily ) &&
           ${BASH_SUBSHELL:-${ZSH_SUBSHELL:-0}} == 0 ]]; then
         # A lost reply can still mean the tab opened. Never launch twice.
-        command "$GLADTERM_PROFILE" cli chat "$1"
+        command "${GLADTERM_CHAT_CLI:-$GLADTERM_PROFILE}" cli chat "$1"
     else
         command "$@"
     fi

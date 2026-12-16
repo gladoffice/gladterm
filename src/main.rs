@@ -270,8 +270,7 @@ impl Server {
                     ));
                 }
                 if argv.is_empty() {
-                    let shell = std::env::var("SHELL").ok().filter(|s| !s.is_empty());
-                    argv.push(shell.unwrap_or_else(|| "/bin/sh".into()));
+                    argv.push(startup::default_shell());
                 }
                 let id = self.next.get() + 1;
                 let s = Session::start(
@@ -380,7 +379,7 @@ impl Server {
                     .ok_or_else(|| io::Error::other("No managed Chat events. Use Terminal."))?;
                 let activity = events.activity.clone();
                 return tokio::task::spawn_blocking(move || {
-                    let batch = activity.lock().unwrap().chat_events(after)?;
+                    let batch = activity.chat_events(after)?;
                     Ok(serde_json::to_vec(&batch)?)
                 })
                 .await?;

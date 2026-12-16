@@ -1,23 +1,21 @@
 //! Replace the PTY launcher with stock Claude Code. The same small binary is
 //! invoked as a one-way command hook. It never writes to the hook's stdout.
+#[path = "../../shared/journal.rs"]
+mod journal;
+
+use journal::{Journal, Kind};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     env,
     fs::File,
-    io::{self, BufReader, Read, Write},
-    os::unix::{
-        fs::{FileExt, OpenOptionsExt},
-        process::CommandExt,
-    },
+    io::{self, BufReader, Read},
+    os::unix::{fs::OpenOptionsExt, process::CommandExt},
     path::{Path, PathBuf},
     process::{Command, ExitCode},
 };
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
-const LIMIT: u64 = 1024 * 1024;
-const ERROR: &[u8] = b"{\"event\":\"observer/error\"}\n";
-
 fn settings(exe: &Path, log: &Path) -> Result<Value> {
     // Claude invokes a command hook through a shell. Only these two absolute
     // paths belong in the command. All event content arrives over stdin.
@@ -112,35 +110,23 @@ fn project(input: impl Read) -> Result<Option<Value>> {
 }
 
 fn record(path: &Path, input: impl Read) -> Result<()> {
-    let line = match project(input) {
+    let mut log = Journal::open(path)?;
+    match project(input) {
         Ok(Some(event)) => {
-            let mut line = serde_json::to_vec(&event)?;
-            line.push(b'\n');
-            line
+            let kind = if event["event"] == "submitted" {
+                Kind::Submit
+            } else {
+                Kind::Record
+            };
+            match log.append(&event, kind) {
+                Ok(()) => return Ok(()),
+                Err(e) => eprintln!("Cannot record a Claude event. {e} Use F6 for Terminal."),
+            }
         }
         Ok(None) => return Ok(()),
-        Err(_) => ERROR.to_vec(),
-    };
-    let mut options = File::options();
-    #[cfg(target_os = "linux")]
-    options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
-    let mut file = options.read(true).append(true).open(path)?;
-    // Parallel tool hooks can finish together. Make the size check and
-    // append one critical section. Close releases the lock even on failure.
-    file.lock()?;
-    let len = file.metadata()?.len();
-    let mut tail = [0; ERROR.len()];
-    if let Some(offset) = len.checked_sub(ERROR.len() as u64) {
-        file.read_exact_at(&mut tail, offset)?;
-        if tail == ERROR {
-            return Ok(());
-        }
+        Err(_) => eprintln!("Invalid Claude hook event. Use F6 for Terminal."),
     }
-    if len + line.len() as u64 > LIMIT - ERROR.len() as u64 {
-        file.write_all(ERROR)?;
-    } else {
-        file.write_all(&line)?;
-    }
+    log.append(&json!({"event":"observer/error"}), Kind::Failure)?;
     Ok(())
 }
 
@@ -226,13 +212,70 @@ mod tests {
     #[test]
     fn malformed_or_oversized_hooks_end_the_feed_once() {
         let large = json!({"session_id":"one","hook_event_name":"MessageDisplay",
-            "message_id":"message","index":0,"delta":"a".repeat(LIMIT as usize),"final":true});
+            "message_id":"message","index":0,"delta":"a".repeat(journal::LINE),"final":true});
         for input in ["{".to_owned(), large.to_string()] {
             let log = tempfile::NamedTempFile::new().unwrap();
             record(log.path(), input.as_bytes()).unwrap();
             let next = br#"{"session_id":"one","hook_event_name":"Stop"}"#;
             record(log.path(), &next[..]).unwrap();
-            assert_eq!(fs::read(log.path()).unwrap(), ERROR);
+            assert_eq!(fs::read(log.path()).unwrap(), journal::ERROR);
         }
+    }
+
+    #[test]
+    fn rolling_waits_for_late_and_out_of_order_claude_batches() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let write = |event: Value| record(file.path(), event.to_string().as_bytes()).unwrap();
+        let submit = || write(json!({"session_id":"one","hook_event_name":"UserPromptSubmit"}));
+        let stop = || write(json!({"session_id":"one","hook_event_name":"Stop"}));
+        let batch = |index: u64, text: &str| {
+            write(
+                json!({"session_id":"one","hook_event_name":"MessageDisplay",
+              "message_id":"message","index":index,"delta":text,"final":index==4}),
+            );
+        };
+        submit();
+        for i in 0..3 {
+            batch(i, &"a".repeat(750 * 1024));
+        }
+        stop();
+        let original = fs::read(file.path()).unwrap();
+        submit();
+        assert!(fs::read(file.path()).unwrap().starts_with(&original));
+        batch(4, "end");
+        stop();
+        submit();
+        assert!(fs::read(file.path()).unwrap().starts_with(&original));
+        batch(3, "middle");
+        stop();
+        submit();
+        let data = fs::read_to_string(file.path()).unwrap();
+        let mut lines = data
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).unwrap());
+        let checkpoint = lines.next().unwrap();
+        assert_eq!(checkpoint["event"], "checkpoint");
+        assert_eq!(checkpoint["prompts"], 3);
+        assert_eq!(lines.next().unwrap()["event"], "submitted");
+        assert!(lines.next().is_none());
+    }
+
+    #[test]
+    fn rolling_claude_hooks_preserves_the_new_session_check() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let write = |event: Value| record(file.path(), event.to_string().as_bytes()).unwrap();
+        write(json!({"session_id":"one","hook_event_name":"SessionStart"}));
+        write(json!({"session_id":"one","hook_event_name":"UserPromptSubmit"}));
+        for i in 0..3 {
+            write(
+                json!({"session_id":"one","hook_event_name":"MessageDisplay",
+                "message_id":"message","index":i,"delta":"a".repeat(750*1024),"final":i==2}),
+            );
+        }
+        write(json!({"session_id":"one","hook_event_name":"Stop"}));
+        write(json!({"session_id":"two","hook_event_name":"UserPromptSubmit"}));
+        let bytes = fs::read(file.path()).unwrap();
+        assert!(bytes.starts_with(br#"{"event":"ready","session_id":"one"}"#));
+        assert!(bytes.ends_with(journal::ERROR));
     }
 }

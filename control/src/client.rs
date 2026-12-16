@@ -171,6 +171,7 @@ pub fn app_id() -> io::Result<&'static str> {
 pub fn runtime_dir() -> io::Result<PathBuf> {
     Ok(env::var_os("XDG_RUNTIME_DIR")
         .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
         .unwrap_or_else(|| PathBuf::from("/tmp"))
         .join(format!("{}-{}", app_id()?, getuid().as_raw())))
 }

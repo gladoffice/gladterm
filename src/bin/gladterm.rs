@@ -1,6 +1,8 @@
 //! The launcher manages host sessions and controls local desktop windows.
 #[path = "gladterm/automation.rs"]
 mod automation;
+#[path = "../../shared/desktop_shell.rs"]
+mod desktop_shell;
 #[path = "gladterm/mcp.rs"]
 mod mcp;
 #[path = "gladterm/mobile.rs"]
@@ -29,6 +31,7 @@ use std::{
 const HELP: &str = "Usage: gladterm [--socket PATH] [COMMAND]
   Without a command, open the GPUI session picker.
   Local picker and new sessions start the service when needed. --socket disables auto-start.
+  --version, -V         Print the GladTerm version
   serve [--engine alacritty|ghostty]
   mobile [--control]    SSH forced command for the phone app. Read only by default.
   stop                  Stop the local service only when no sessions remain
@@ -159,20 +162,51 @@ fn start_local(bin: &Path, socket: &Path) -> Result<fs::File> {
     }
 }
 
+fn checkout(bin: &Path) -> Option<&Path> {
+    (bin.ends_with("target/release") || bin.ends_with("target/debug"))
+        .then(|| bin.ancestors().nth(2).unwrap())
+}
+
+// Run inside the new PTY, using the service's shell, environment and directory.
+// exec preserves the session leader and leaves no helper process running.
+fn interactive_shell(executable: &Path, bin: &Path) -> Result<()> {
+    let shell = env::var_os("SHELL")
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "/bin/sh".into());
+    let mut cmd = Command::new(&shell);
+    let scripts = checkout(bin).map_or_else(|| bin.to_owned(), |root| root.join("shell"));
+    let bashrc = scripts.join("gladterm-bashrc");
+    let zsh = scripts.join("gladterm-zsh");
+    match Path::new(&shell).file_name().and_then(|s| s.to_str()) {
+        Some("bash") if bashrc.is_file() => {
+            cmd.env("GLADTERM_CHAT_CLI", executable)
+                .arg("--rcfile")
+                .arg(bashrc)
+                .arg("-i");
+        }
+        Some("zsh") if zsh.join(".zshenv").is_file() => {
+            cmd.env_remove("GLADTERM_ORIGINAL_ZDOTDIR");
+            if let Some(dir) = env::var_os("ZDOTDIR") {
+                cmd.env("GLADTERM_ORIGINAL_ZDOTDIR", dir);
+            }
+            cmd.env("GLADTERM_CHAT_CLI", executable)
+                .env("ZDOTDIR", zsh)
+                .arg("-i");
+        }
+        _ => {}
+    }
+    Err(cmd.exec().into())
+}
+
 fn client(bin: &Path, ui: &str) -> Result<Command> {
-    let source = bin.ends_with("target/release") || bin.ends_with("target/debug");
-    let root = if source {
-        bin.ancestors().nth(2).unwrap()
-    } else {
-        bin
-    };
+    let root = checkout(bin).unwrap_or(bin);
     let mut cmd = if ui == "gtk" {
         // Only the trusted install directory may provide ui.app.
         let mut cmd = Command::new("/usr/bin/python3");
         cmd.current_dir(root).args(["-EsB", "-m", "ui.app"]);
         cmd
     } else {
-        let path = if source {
+        let path = if root != bin {
             root.join("native-ui/target/release/gladterm-ui")
         } else {
             bin.join("gladterm-ui")
@@ -266,7 +300,7 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
             }
             "--cd" if open => {
                 let (dir, rest) = args.split_first().ok_or("--cd needs a directory")?;
-                if !local && !managed && !Path::new(dir).is_absolute() {
+                if !local && !Path::new(dir).is_absolute() {
                     return Err("With --socket, pass an absolute host directory to --cd.".into());
                 }
                 project = Some(absolute(dir)?);
@@ -372,9 +406,7 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
                 .into());
             }
             let cwd = project.clone().map_or_else(env::current_dir, Ok)?;
-            if local {
-                request["cwd"] = serde_json::to_value(&cwd)?;
-            }
+            request["cwd"] = serde_json::to_value(&cwd)?;
             argv.extend([serde_json::to_value(launcher)?, serde_json::to_value(cwd)?]);
             argv.extend(extra);
             request["events"] = Value::String(reader);
@@ -382,6 +414,9 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
             request["cwd"] = serde_json::to_value(dir)?;
         } else if local {
             request["cwd"] = serde_json::to_value(env::current_dir()?)?;
+        }
+        if local && ui == "gpui" && !detach && action == "open" && args.is_empty() {
+            argv.extend(desktop_shell::argv(bin).into_iter().map(Value::String));
         }
         argv.extend(args.iter().cloned().map(Value::String));
         request["argv"] = Value::Array(argv);
@@ -426,9 +461,7 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
     {
         cmd.arg("--project").arg(root);
     }
-    if ui == "gpui"
-        && let Some(instance) = instance
-    {
+    if let Some(instance) = instance {
         cmd.arg("--instance").arg(instance);
     }
     if rich {
@@ -445,8 +478,15 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
 }
 
 fn run(args: &[String]) -> Result<()> {
+    if matches!(args, [flag] if flag == "--version" || flag == "-V") {
+        println!("GladTerm {}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
     let executable = env::current_exe()?;
     let bin = executable.parent().unwrap();
+    if args == ["--internal-shell"] {
+        return interactive_shell(&executable, bin);
+    }
     let runtime = gladterm_control::runtime_dir()?;
     let default = runtime.join("control");
     let (socket, args, local) = match args {

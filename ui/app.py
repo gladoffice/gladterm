@@ -32,7 +32,7 @@ def text_of(editor):
 
 
 class Window(Gtk.Window):
-    def __init__(self, path, session, plugin, rich):
+    def __init__(self, path, session, plugin, rich, instance=None):
         super().__init__(title=f"GladTerm · Session {session}")
         self.set_default_size(964, 890)
         self.plugin = plugin
@@ -54,8 +54,8 @@ class Window(Gtk.Window):
         self.meter = Gtk.Label(name="meter")
         footer.add(self.meter)
         self.connect("key-press-event", self.key)
+        self.view = View(path, session, self.update, self.failed, instance)
         self.connect("destroy", self.quit)
-        self.view = View(path, session, self.update, self.failed)
         # X11 window managers can unmap the native surface without hiding
         # the GtkWidget. Follow actual surface events for the poll reader.
         self.connect("unmap-event", lambda *_: self.view.visible.clear())
@@ -414,7 +414,7 @@ class Window(Gtk.Window):
             self.input(b"\x1b[200~" + draft.encode() + b"\x1b[201~", seq)
 
 
-def run(path, session, plugin, rich):
+def run(path, session, plugin, rich, instance=None):
     GLib.set_prgname("gladterm")
     Gdk.set_program_class("gladterm")
     css = Gtk.CssProvider()
@@ -422,7 +422,7 @@ def run(path, session, plugin, rich):
     Gtk.StyleContext.add_provider_for_screen(
         Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
     )
-    win = Window(path, session, plugin, rich)
+    win = Window(path, session, plugin, rich, instance)
     win.present()
     Gtk.main()
 
@@ -431,7 +431,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("socket")
     parser.add_argument("session", type=int)
+    parser.add_argument("--instance")
     parser.add_argument("--plugin", default="plugins/lens.py")
     parser.add_argument("--rich", action="store_true")
     args = parser.parse_args()
-    run(args.socket, args.session, args.plugin, args.rich)
+    try:
+        run(args.socket, args.session, args.plugin, args.rich, args.instance)
+    except (OSError, ValueError) as error:
+        parser.exit(1, f"Cannot open session {args.session}. {error}\n")

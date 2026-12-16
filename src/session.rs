@@ -94,7 +94,7 @@ pub struct Foreground {
 pub struct Events {
     pub dir: tempfile::TempDir,
     pub reader: String,
-    pub activity: std::sync::Arc<std::sync::Mutex<crate::activity::Activity>>,
+    pub activity: std::sync::Arc<crate::activity::Activity>,
 }
 
 pub struct Session {
@@ -145,9 +145,7 @@ impl Session {
             Some(Events {
                 dir,
                 reader,
-                activity: std::sync::Arc::new(std::sync::Mutex::new(
-                    crate::activity::Activity::new(file),
-                )),
+                activity: std::sync::Arc::new(crate::activity::Activity::new(file)),
             })
         } else {
             None

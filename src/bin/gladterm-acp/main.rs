@@ -2,16 +2,18 @@
 //! console only. Neither terminal bytes nor the event log are RPC input.
 #[path = "../../../shared/acp.rs"]
 mod acp;
+#[path = "../../../shared/journal.rs"]
+mod journal;
 mod permission;
 mod status;
 
 use acp::{Command, Event, Reply, Review, Status};
+use journal::{Journal, Kind};
 use permission::Pending;
 use serde_json::{Value, json};
 use std::{
     collections::VecDeque,
-    env, fs,
-    io::{self, Write},
+    env, io,
     path::PathBuf,
     process::{ExitCode, Stdio},
     time::Duration,
@@ -25,20 +27,16 @@ use tokio::{
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-struct Log {
-    file: fs::File,
-    bytes: usize,
-}
+struct Log(Journal);
 
 impl Log {
     fn append(&mut self, event: Event) -> Result<()> {
-        let mut line = serde_json::to_vec(&event)?;
-        line.push(b'\n');
-        if self.bytes + line.len() > 1024 * 1024 {
-            return Err("Chat log reached 1 MiB. Start a new ACP session.".into());
-        }
-        self.file.write_all(&line)?;
-        self.bytes += line.len();
+        let kind = match event {
+            Event::Submitted => Kind::Submit,
+            Event::Failed(_) => Kind::Failure,
+            _ => Kind::Record,
+        };
+        self.0.append(&event, kind)?;
         Ok(())
     }
 }
@@ -495,12 +493,7 @@ async fn run() -> Result<()> {
     let mut args = env::args_os().skip(1);
     let cwd = args.next().ok_or("Choose a project directory.")?;
     let program = args.next().ok_or("Choose an ACP agent.")?;
-    let log = Log {
-        file: fs::OpenOptions::new()
-            .append(true)
-            .open(dir.join("events.jsonl"))?,
-        bytes: 0,
-    };
+    let log = Log(Journal::open(&dir.join("events.jsonl"))?);
     // Diagnostics are read-only even for a terminal attached over the wire.
     // Ctrl-S must not block the single RPC task on its next status line.
     use rustix_openpty::rustix::termios::{self, InputModes, LocalModes, OptionalActions};
@@ -556,8 +549,10 @@ async fn run() -> Result<()> {
         result = agent.run(listener) => result,
         _ = hangup.recv() => Ok(()),
     };
-    if let Err(e) = &result {
-        let _ = agent.log.append(Event::Failed(diagnostic(&e.to_string())));
+    if let Err(e) = &result
+        && let Err(log_error) = agent.log.append(Event::Failed(diagnostic(&e.to_string())))
+    {
+        eprintln!("Cannot record the ACP failure. {log_error}");
     }
     drop(agent);
     if timeout(Duration::from_millis(150), child.wait())
@@ -577,5 +572,66 @@ async fn main() -> ExitCode {
             eprintln!("ACP: {}", diagnostic(&e.to_string()));
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{fs, os::unix::fs::MetadataExt};
+
+    #[test]
+    fn rolling_preserves_absolute_offsets_turn_numbers_and_last_prior_status() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let mut log = Log(Journal::open(file.path()).unwrap());
+        let mut base = 0u64;
+        let mut rolls = 0;
+        log.append(Event::Ready).unwrap();
+        for n in 1..=11 {
+            let before = file.as_file().metadata().unwrap().len();
+            log.append(Event::Submitted).unwrap();
+            if before > 2 * journal::LINE as u64 {
+                rolls += 1;
+                let bytes = fs::read(file.path()).unwrap();
+                assert!(bytes.starts_with(br#"{"base":""#));
+                let mut lines = bytes.split(|&b| b == b'\n');
+                let header: Value = serde_json::from_slice(lines.next().unwrap()).unwrap();
+                assert_eq!(header["event"], "checkpoint");
+                assert_eq!(header["prompts"], n - 2);
+                assert_eq!(header["status"]["model"], "model-3");
+                let value = header["base"].as_str().unwrap();
+                assert_eq!(value.len(), 20);
+                let next: u64 = value.parse().unwrap();
+                let submit = br#"{"event":"submitted"}"#;
+                assert_eq!(lines.next().unwrap(), submit);
+                assert_eq!(
+                    next + bytes.len() as u64,
+                    base + before + submit.len() as u64 + 1
+                );
+                assert_eq!(
+                    &bytes[(base + before - next) as usize..bytes.len() - 1],
+                    submit
+                );
+                base = next;
+            }
+            log.append(Event::Text {
+                id: n.to_string(),
+                text: "y".repeat(540 * 1024),
+            })
+            .unwrap();
+            if n <= 3 {
+                log.append(Event::Status(Status {
+                    model: Some(format!("model-{n}")),
+                    ..Default::default()
+                }))
+                .unwrap();
+            }
+            log.append(Event::Finished("end_turn".into())).unwrap();
+        }
+        assert_eq!(rolls, 3);
+        assert_eq!(
+            file.as_file().metadata().unwrap().ino(),
+            fs::metadata(file.path()).unwrap().ino()
+        );
     }
 }

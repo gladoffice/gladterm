@@ -137,6 +137,13 @@ class LauncherTests(unittest.TestCase):
         self.assertIn("running detached", self.cli("list").stdout)
         self.cli("close", second)
 
+    def test_version_matches_package_and_needs_no_socket(self):
+        import tomllib
+
+        package = tomllib.loads((ROOT / "Cargo.toml").read_text())["package"]
+        result = self.cli("--version")
+        self.assertEqual(result.stdout.strip(), f"GladTerm {package['version']}")
+
     def test_project_paths_are_local_to_each_invocation(self):
         project = self.home / "另一个项目 $HOME"
         project.mkdir()
@@ -156,6 +163,13 @@ class LauncherTests(unittest.TestCase):
                 self.cli("close", sid)
         relative = self.cli(*socket, "open", "--cd", "relative", "--detach", check=False)
         self.assertIn("absolute host directory", relative.stderr)
+        relative = self.cli(*socket, "claude", "--cd", "relative", "--detach", check=False)
+        self.assertIn("absolute host directory", relative.stderr)
+        sid = self.cli(*socket, "claude", "--cd", project, "--detach").stdout.strip()
+        with closing(Connection(str(self.socket))) as control:
+            (entry,) = control.call("overview")["sessions"]
+            self.assertEqual(entry["directory"], str(project))
+        self.cli("close", sid)
         missing = self.cli("open", "--cd", "missing", "--detach", check=False)
         self.assertIn("working directory", missing.stderr)
         self.assertEqual(self.cli("list").stdout, "")

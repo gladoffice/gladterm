@@ -68,7 +68,7 @@ Return a flat table. Every record except `skip` needs nonempty strings for `sess
 
 Keep tool arguments, credentials, reasoning and verbatim user input out of event files by default. The raw log exists in plaintext before Lua processes it. The service removes the temporary directory when the session closes.
 
-Each source log can hold up to 1 MiB. A single Lua return table can be up to 256 KiB and the mapped data can total up to 4 MiB. If you hit a limit, continue in Terminal. See the [worker documentation](worker.md#add-lua-hooks-to-built-in-chat) for limits on individual Lua calls. Before processing each new record, the worker checks the time left in the batch. Initial replay gets 1 second and live updates get 350 ms per batch.
+Each Lua adapter source log can hold up to 1 MiB. A single Lua return table can be up to 256 KiB and the mapped data can total up to 4 MiB. If you hit a limit, continue in Terminal. See the [worker documentation](worker.md#add-lua-hooks-to-built-in-chat) for limits on individual Lua calls. Before processing each new record, the worker checks the time left in the batch. Initial replay gets 1 second and live updates get 350 ms per batch.
 
 ## Input options
 

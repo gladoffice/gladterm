@@ -1,0 +1,6 @@
+# Bash already ran the system rc. Give the user's aliases and functions priority.
+typeset +x GLADTERM_CHAT_CLI
+if [[ -r $HOME/.bashrc ]]; then
+    builtin source "$HOME/.bashrc"
+fi
+builtin source "${BASH_SOURCE[0]%/*}/gladterm-chat.sh"

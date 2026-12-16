@@ -37,7 +37,7 @@ class Connection:
 
 
 class View:
-    def __init__(self, path, session, frame, error):
+    def __init__(self, path, session, frame, error, instance):
         self.session, self.frame, self.error = session, frame, error
         self.commands = queue.Queue(128)
         self.stop = threading.Event()
@@ -46,7 +46,8 @@ class View:
         self.ready.set()
         control = Connection(path)
         try:
-            control.call("claim", id=session)
+            claim = control.call("claim", id=session, instance=instance)
+            self.instance = claim["instance"]
             frames = Connection(path)
         except (OSError, ValueError):
             control.close()
@@ -77,7 +78,14 @@ class View:
             if self.stop.is_set():
                 break
             start = time.monotonic()
-            data = conn.call("poll", id=self.session, after=seq, wait=1000, delta=True)
+            data = conn.call(
+                "poll",
+                id=self.session,
+                instance=self.instance,
+                after=seq,
+                wait=1000,
+                delta=True,
+            )
             if data["seq"] != seq:
                 seq = data["seq"]
                 self.ready.clear()

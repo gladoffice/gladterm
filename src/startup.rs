@@ -34,30 +34,45 @@ fn script() -> io::Result<Option<PathBuf>> {
     }
 }
 
+pub fn default_shell() -> String {
+    env::var("SHELL")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "/bin/sh".into())
+}
+
 pub fn command(argv: &[String]) -> io::Result<Command> {
     let disabled = env::var_os("GLADTERM_NO_STARTUP").is_some_and(|v| v == "1");
-    if !disabled && let Some(path) = env::var_os("GLADTERM_STARTUP_EXEC") {
+    let mut cmd = if !disabled && let Some(path) = env::var_os("GLADTERM_STARTUP_EXEC") {
         if !Path::new(&path).is_absolute() {
             return Err(io::Error::other(
                 "Set GLADTERM_STARTUP_EXEC to an absolute path or unset it",
             ));
         }
-        let mut cmd = Command::new(path);
-        cmd.args(argv);
-        Ok(cmd)
+        Command::new(path)
     } else if !disabled && let Some(path) = script()? {
         // On Linux reopen this exact build, even if the executable was replaced.
         #[cfg(target_os = "linux")]
         let mut cmd = Command::new("/proc/self/exe");
         #[cfg(not(target_os = "linux"))]
         let mut cmd = Command::new(env::current_exe()?);
-        cmd.arg("--startup").arg(path).args(argv);
-        Ok(cmd)
+        cmd.arg("--startup").arg(path);
+        cmd
     } else {
         let mut cmd = Command::new(&argv[0]);
         cmd.args(&argv[1..]);
-        Ok(cmd)
+        return Ok(cmd);
+    };
+
+    // A desktop may not see the service's custom startup configuration.
+    // Give that startup program the requested shell, never the desktop helper.
+    if matches!(argv, [bin, flag] if flag == "--internal-shell" && Path::new(bin).ends_with("gladterm"))
+    {
+        cmd.arg(default_shell());
+    } else {
+        cmd.args(argv);
     }
+    Ok(cmd)
 }
 
 // exec preserves the session leader's PID and controlling terminal. Arguments

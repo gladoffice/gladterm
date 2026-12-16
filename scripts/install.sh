@@ -19,8 +19,9 @@ cli=$HOME/.local/bin/$profile
 desktop=$data/applications/$profile.desktop
 icon=$data/icons/hicolor/scalable/apps/$profile.svg
 bins=(gladterm gladtermd gladterm-adapter gladterm-acp gladterm-codex gladterm-claude)
-files=("${bins[@]}" gladterm-ui gladterm.desktop gladterm.svg gladterm-chat.sh
-       ui/{app.py,document.py,grid.py,style.css,wire.py,worker.py})
+shell_files=(gladterm-chat.sh gladterm-bashrc gladterm-zsh/.zshenv)
+gtk_files=(ui/{app.py,document.py,grid.py,style.css,wire.py,worker.py} plugins/lens.py)
+files=("${bins[@]}" gladterm-ui gladterm.desktop gladterm.svg "${shell_files[@]}" "${gtk_files[@]}")
 
 check_link() {
     if [[ -e $1 || -L $1 ]]; then
@@ -31,15 +32,16 @@ check_link "$cli" gladterm
 check_link "$desktop" gladterm.desktop
 check_link "$icon" gladterm.svg
 if [[ -e $dir || -L $dir ]]; then
-    [[ -d $dir && ! -L $dir && ! -L $dir/ui && -L $cli ]] || die "Cannot replace unmanaged $dir."
+    [[ -d $dir && ! -L $dir && ! -L $dir/ui && ! -L $dir/plugins && ! -L $dir/gladterm-zsh && -L $cli ]] \
+        || die "Cannot replace unmanaged $dir."
 fi
 
 if (( $# )); then
     rm -f -- "$cli" "$desktop" "$icon"
     for file in "${files[@]}"; do rm -f -- "$dir/$file"; done
-    if [[ -d $dir ]]; then
-        rmdir -- "$dir/ui" "$dir" || die "Kept additional files under $dir."
-    fi
+    for path in "$dir/ui" "$dir/plugins" "$dir/gladterm-zsh" "$dir"; do
+        if [[ -d $path ]]; then rmdir -- "$path" || die "Kept additional files under $dir."; fi
+    done
     echo "Removed $title. Running services, settings, plugins and window state were left untouched."
     exit 0
 fi
@@ -51,9 +53,13 @@ for bin in "${bins[@]}"; do
     install -m755 "target/release/$bin" "$stage/$bin"
 done
 install -m755 native-ui/target/release/gladterm-ui "$stage/"
-install -m644 assets/gladterm.svg shell/gladterm-chat.sh "$stage/"
-install -d "$stage/ui"
-install -m644 ui/{app.py,document.py,grid.py,style.css,wire.py,worker.py} "$stage/ui/"
+for file in "${shell_files[@]}"; do
+    install -Dm644 "shell/$file" "$stage/$file"
+done
+install -m644 assets/gladterm.svg "$stage/"
+for file in "${gtk_files[@]}"; do
+    install -Dm644 "$file" "$stage/$file"
+done
 
 # Exec is parsed as a desktop entry, then as quoted arguments. No shell is invoked.
 exe=$(printf '%s' "$cli" | sed 's/[\\"$`]/\\&/g; s/\\/\\\\/g; s/%/%%/g')
@@ -76,6 +82,7 @@ DESKTOP
 
 if [[ -d $dir ]]; then
     # Rename each file over its previous version, never truncate a live executable.
+    mkdir -p -- "$dir/gladterm-zsh" "$dir/plugins"
     for file in "${files[@]}"; do
         mv -Tf -- "$stage/$file" "$dir/$file"
     done

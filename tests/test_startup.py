@@ -78,6 +78,12 @@ class StartupTests(unittest.TestCase):
                     return last
         self.fail(f"Expected {expected!r}, saw {last!r}")
 
+    def test_service_startup_gets_the_actual_desktop_shell(self):
+        self.serve(SHELL="/bin/bash")
+        self.script.write_text('assert(#argv == 1); argv = {"/bin/echo", "Shell", argv[1]}')
+        sid = self.open(ROOT / "target/release/gladterm", "--internal-shell")
+        self.screen(sid, "Shell /bin/bash")
+
     def test_new_shell_inherits_startup_directory_environment_and_argv_once(self):
         self.serve()
         self.script.write_text("""

@@ -12,43 +12,30 @@ gladterm cli chat opencode
 
 For Claude Code and Codex, GladTerm opens the original CLI in a new tab in the shell's current directory. The daemon supplies its environment and must be able to find the program on its `PATH`. Sign in and handle trust and permission prompts in the original CLI. Chat opens when GladTerm detects a ready prompt. **F6** switches between Chat and the original program. **Ctrl+PageUp** returns to the previous tab.
 
-OpenCode runs as `opencode acp`. GladTerm looks for its executable in the desktop's absolute PATH entries. The **New OpenCode** action is available in the app menu, command palette, custom key bindings and `gladterm.perform("chat.opencode")` in a window script. Press **F6** in ACP for diagnostics.
+OpenCode runs as `opencode acp`. GladTerm looks for its executable in the desktop's absolute PATH entries. The **New OpenCode** action is available from the **+** launcher, command palette, custom key bindings and `gladterm.perform("chat.opencode")` in a window script. Press **F6** in ACP for diagnostics.
 
 To open another agent in a named workspace, use [Workspaces](guide/workspace.md#workspaces-and-inbox). Starting a second agent in a project shares its files. Use separate Git worktrees for simultaneous edits. Only the draft you explicitly copy with Shift-click is shared. Each agent keeps its own history, connection, permissions and tools.
 
-### Optional shortcuts for Bash and Zsh
+### Bash and Zsh shortcuts
 
-To open Chat by typing just `claude` or `codex`, put the matching executable on your `PATH`. In a new shell in an installed GladTerm window, load the [shell helper](../shell/gladterm-chat.sh) for the active profile.
+In a fresh default local desktop shell, `cd` to your project, then type `claude` or `codex`. An independent tab opens in that directory. Your shell and its variables stay in the first tab. GladTerm registers the event source at launch. Complete any sign-in or trust prompt in Terminal. Chat opens when the prompt is ready. Press **F6** to switch views on that process.
 
-```sh
-source "$HOME/.local/lib/$GLADTERM_PROFILE/gladterm-chat.sh"
-```
+The [helper](../shell/gladterm-chat.sh) loads after your shell settings, without changing your dotfiles or PATH. Bash loads the user's .bashrc. Zsh installs the helper at the first prompt. A custom Zsh setup that replaces all prompt hooks may skip it.
 
-The daemon sets `GLADTERM_PROFILE` to `gladterm` or `gladterm-daily` for each new session. The helper calls the matching launcher, so Daily and development windows can stay open together. From a development checkout, load the helper directly instead.
+- Simple aliases like `alias cc=claude` and `alias cx=codex` use the shortcuts. An existing alias or function named `claude` or `codex` wins. A wrapper that calls the bare name may itself call the shortcut.
+- Arguments, pipelines, redirection and noninteractive scripts retain their original behavior. A shortcut returns the new pane ID rather than waiting for the program. Use `command claude` or `command codex` for direct execution. If a launch reports an error, check the tabs before trying again. GladTerm does not retry.
+- Set `GLADTERM_CHAT_SHORTCUTS=0` before opening the desktop to opt out. Explicit commands, remote launches, detached launches and custom PTY startup programs skip automatic setup. After handing a local shell to another host, use `command` to bypass a shortcut in that existing shell.
+- To enable shortcuts in an existing installed Bash or Zsh session with a local controller, run `source "$HOME/.local/lib/$GLADTERM_PROFILE/gladterm-chat.sh"`. For a checkout, use `source "$PWD/shell/gladterm-chat.sh"` in the repository root with its launcher on PATH.
 
-```sh
-source "$PWD/shell/gladterm-chat.sh"
-```
-
-For future shells, add the following lines to `~/.bashrc` or `~/.zshrc` after your aliases and functions. Remove the lines and start a fresh shell to turn it off.
-
-```sh
-case ${GLADTERM_PROFILE-} in
-    gladterm|gladterm-daily) source "$HOME/.local/lib/$GLADTERM_PROFILE/gladterm-chat.sh" ;;
-esac
-```
-
-- Only bare commands in an interactive GladTerm terminal open Chat. An alias such as `alias cc=claude` works too. Existing aliases and functions named `claude` or `codex` take precedence.
-- Arguments, pipes, redirected streams and noninteractive scripts keep using the original executable. Use `command claude` or `command codex` to run it directly for one invocation.
-- The shortcut returns the pane ID when the tab opens. Use the original executable for commands that must wait for the agent to exit. If the launch reports an error, check the tab strip before trying again. The helper never retries or starts a second process on failure.
-
-An ordinary CLI that is already running keeps its original interface. **F6** can show the current screen and a **Local draft**. Detecting the foreground application cannot add live events to that process. For other programs, use [your own Lua adapter](worker.md#write-a-launch-adapter) or attach an event file manually.
+If an ordinary CLI is **already running**, the automatic Reader can recognize the foreground executable on Linux, including one started with an alias. **F6** shows a screen view and a **Local draft**. With an eligible local controller, **New Claude Code Chat** or **New Codex Chat** opens a fresh conversation in another tab using the recorded launch folder. History, custom arguments and drafts are not transferred. A wrapper that remains the foreground executable, such as a script interpreter, can prevent matching. Use the **+** launcher in that case. For other programs see [Lua adapters](worker.md#write-a-launch-adapter).
 
 To check shell routing on Linux, run [`tests/chat-shell.sh`](../tests/chat-shell.sh) from the checkout. It runs Bash and Zsh in temporary terminals using `script` from util-linux. Local command recorders capture the arguments without starting an agent.
 
 ### Launch from the desktop
 
-Run `gladterm open`. Click the icon in the upper left and choose **New Claude Code** (**Ctrl+Shift+A**) or **New Codex** (**Ctrl+Shift+D**). Press **Ctrl+PageUp** to return to the original tab. These shortcuts launch local sessions only. Specifying `--socket` hides them.
+Run `gladterm open`. Hover over **+** to [choose a tab or split](guide/workspace.md#launch-a-tab-or-split). Leave **Main · New tab** selected for a new tab, or pick a split direction in the bottom row. Click **New Claude Code**, **New Codex** or **New OpenCode** in the top row. Press **Esc** to cancel before launching.
+
+**Ctrl+Shift+A** opens Claude Code in a new tab and **Ctrl+Shift+D** opens Codex. Press **Ctrl+PageUp** to return to the original tab. These agent launchers require a local session and are unavailable with an explicit `--socket`.
 
 These desktop shortcuts use the source tab's startup directory. After changing directories in the shell, use `gladterm cli chat` above to launch in the new directory. Existing processes, chat history and drafts stay in the original tab. A new window can reattach to an existing managed session. Upgrading the program files leaves the running daemon and its sessions unchanged.
 
@@ -117,7 +104,7 @@ On Linux, [build the daemon and GPUI client](../native-ui/README.md#build-and-ru
 
 **What gets saved**
 
-Each PTY launched this way gets its own local app-server. A private directory (0700) next to the control socket holds `app.sock` and a plaintext `events.jsonl` (0600). The log contains assistant text, statuses, types, and related IDs. It omits prompt text, command output, and approval details, although replies can repeat sensitive information. Logging continues when you close Reader, disable plugins, or detach the window. At 1 MiB per session, GladTerm stops following events. You can still use the original screen. Closing the session or stopping the daemon normally removes the directory. Killing the daemon may leave files behind. Codex manages its own history and settings.
+Each PTY launched this way gets its own local app-server. A private directory (0700) next to the control socket holds `app.sock` and a plaintext `events.jsonl` (0600). The log contains assistant text, statuses, types, and related IDs. It omits prompt text, command output, and approval details, although replies can repeat sensitive information. Logging continues when you close Reader, disable plugins, or detach the window. GladTerm keeps [recent turns](#long-conversations-and-search) in a rolling log. You can still use the original screen. Closing the session or stopping the daemon normally removes the directory. Killing the daemon may leave files behind. Codex manages its own history and settings.
 
 **When you can send**
 
@@ -150,7 +137,7 @@ sid=$(./gladterm claude --cd ~/project --detach)
 ./gladterm attach "$sid"
 ```
 
-1. Choose a theme, sign in, and confirm trust in the original CLI. The local controller window automatically opens Chat when it detects an empty prompt line. **F6** switches between Chat and the original screen of the same process. Running `claude` directly in a regular shell skips these hooks.
+1. Choose a theme, sign in, and confirm trust in the original CLI. The local controller window automatically opens Chat when it detects an empty prompt line. **F6** switches between Chat and the original screen of the same process. Running `command claude` directly skips these hooks.
 2. Click **Send** or press **Enter** to submit a regular message. Use **Shift+Enter** for a line break, **Quote** to quote a reply or selection, and **Copy code** to copy code. **Ctrl+Shift+E** collapses or expands the input box. Return to the original screen for approvals, cancellation, and commands starting with `/` or `!`.
 3. After closing the window, reattach from the session list or with `./gladterm attach ID`. The local controller window automatically selects **Session events**. To end the session and remove its temporary settings and event file, confirm the ID with `./gladterm list` and run `./gladterm close ID`. A regular `./gladterm open -- claude` starts without GladTerm hooks.
 
@@ -166,7 +153,7 @@ The [Rust launcher](../src/bin/gladterm-claude.rs) uses [`--settings`](https://c
 
 **What gets saved**
 
-A private directory (0700) next to the control socket holds `settings.json` and a plaintext `events.jsonl` (0600). The upstream hooks keep running when you close the window or reading view, or disable plugins. Each session's log has a 1 MiB limit. GladTerm stops following events if the log exceeds the limit or a record fails to parse. The original screen stays usable. Shutting down the daemon normally also removes these files. Killing the daemon may leave files behind. A managed SSH tab reads complete records through the host daemon. If the session ID changes in the same window, Reader refuses to mix records. Start another `./gladterm claude` session.
+A private directory (0700) next to the control socket holds `settings.json` and a plaintext `events.jsonl` (0600). The upstream hooks keep running when you close the window or reading view, or disable plugins. GladTerm keeps [recent turns](#long-conversations-and-search) and stops following events on a malformed or oversized record. The original screen stays usable. Shutting down the daemon normally also removes these files. Killing the daemon may leave files behind. A managed SSH tab reads complete records through the host daemon. If the session ID changes in the same window, Reader refuses to mix records. Start another `./gladterm claude` session.
 
 **Test coverage**
 
@@ -198,6 +185,18 @@ Use the same GladTerm version for the daemon and the client. In Bash, run `comma
 GladTerm uses the app name and visible prompt only to choose the interface. The terminal cannot verify hidden drafts or permission dialogs. It may miss obscured content, identical-looking text, a replacement process with the same name, or a state change between the daemon accepting a paste and the program reading it. Always check the original input box before pasting. GladTerm uses the [Linux foreground matching rules](worker.md#select-an-adapter-by-foreground-program) to get the current process group name. With an SSH shell, tmux, or a wrapper, it may recognize only the outer process.
 
 The [offline window test](../research/codex-live/draft.py) launched the original Codex CLI 0.177.4 from Bash in isolation. It verified that two lines of English and Chinese text reached the original input box, that the user could continue typing, and that only copying was available for a second draft. The test made no model requests. It did not cover editing conversations in a signed-in Claude Code session. GladTerm has no general two-way draft synchronization for arbitrary TUIs.
+
+## Long conversations and search
+
+In Chat, press **Ctrl+Shift+F** or click **Find replies**. Use **↑** and **↓** to select a matching line and **Enter** to copy it. Use **Alt+Q** for links, paths and commit IDs. Press **Esc** to return to the draft. Reopen search for newer replies. To search the original output across panes, click the magnifying glass and choose [Search in terminal](guide/quick-select.md#choose-terminals). That view can include text hidden by Chat display hooks.
+
+Search takes a snapshot of recent assistant replies after Chat display hooks run. It can reach beyond the visible cards. It omits prompts, tool cards and permission dialogs. The snapshot holds up to 10,000 nonempty lines or 1 MiB of text, whichever comes first. The reader keeps up to 198 entries and trims older text to a 1 MiB budget as new turns start. A large current answer can use more. Reopening Chat can show a different slice of history.
+
+The built-in Claude Code, Codex and ACP launchers keep a temporary plaintext journal. Once it exceeds 2 MiB, the next submission can remove older turns. GladTerm looks for a turn boundary that retains up to 768 KiB of prior records. A single large turn can fall outside this window. An unresolved permission can delay cleanup. A checkpoint keeps the submission count and the last reported ACP status. A connected reader continues from its position. A reader that fell behind rebuilds from the checkpoint. Rebuilding the view never sends a prompt or answers a permission request.
+
+A record can be at most 1 MiB including its newline. The journal has a 16 MiB ceiling with space reserved for an error. If a turn exhausts it, check Claude Code or Codex in Terminal. For ACP, check the result of the last request before starting a new session. Use the original application's history for older work. Closing the session removes the temporary journal during normal cleanup.
+
+The [journal writer](../shared/journal.rs) and [reader](../shared/event_log.rs) share this format only for managed sessions. Files attached with `--events` and event logs for custom Lua adapters must stay append-only and fit in 1 MiB.
 
 ## Attaching a read-only event file
 
@@ -373,7 +372,7 @@ Reattaching restores the latest reported values. Missing data stays absent. Thes
 
 The same local daemon manages each [ACP helper process](../src/bin/gladterm-acp/main.rs) and its diagnostic terminal. Each helper starts one agent, creates one new session, and handles at most one turn at a time. It provides a control socket in the private session directory. The UI verifies the peer process. The helper checks the turn and the current approval ID. The UI fetches approval details on demand from the running helper. Replaying a log cannot grant permission. This design trusts local programs running as the same system user and cannot isolate a malicious process running under that account. Start only programs you trust.
 
-The event file stores assistant replies, submission markers, tool IDs and statuses, approval sequence numbers, reported configuration identifiers, usage and plan summaries, and errors in plaintext. The launch directory is provided separately when connecting. Only the sending tab keeps the original prompts, with the most recent 32 available for redrawing. Replies and errors may also contain sensitive information. If you close the window and reconnect, placeholders appear for submitted prompts. When the log reaches 1 MiB, the helper stops and you need a new session. Closing the session on the daemon removes the directory. The agent manages its own history and credentials.
+The event file stores assistant replies, submission markers, tool IDs and statuses, approval sequence numbers, reported configuration identifiers, usage and plan summaries, and errors in plaintext. The launch directory is provided separately when connecting. Only the sending tab keeps the original prompts, with the most recent 32 available for redrawing. Replies and errors may also contain sensitive information. If you close the window and reconnect, placeholders appear for submitted prompts. The helper [reclaims old turns](#long-conversations-and-search) as you work. If it runs out of space within a turn, check the last request before starting another session. Closing the session on the daemon removes the directory. The agent manages its own history and credentials.
 
 Each single-line protocol message can be up to 8 MiB. Up to 16 approval requests can be pending at once. GladTerm disables approval when request details exceed 16 KiB. Startup times out after 45 seconds. If the agent fails to acknowledge a stop request within 12 seconds, the connection closes. Check the state of your project before continuing.
 
@@ -413,5 +412,5 @@ A [single-turn experiment](../research/codex-live/README.md#test-acp-separately)
 1. **The host enforces read-only mode.** In GPUI, `--observe` affects only Reader. Even when a plugin requests editing, Reader provides no way to send a draft on either the normal or alternate screen. The original view still accepts input. Tests covered this with real Bash and Vim sessions. A manually selected generic plugin still pauses on the alternate screen or when the application takes over the mouse. An automatically matched adapter can offer a separate draft. A read-only view cannot restrict the system privileges of a trusted Python script.
 2. **Never grant permission based on screen text.** A local model once produced XML resembling a permission request. The protocol contained only `agentMessage`, and the original TUI showed no approval prompt. An active helper thread also reported `idle`. Determine status from the thread and turn, and treat model output as ordinary text. Even when an approval event arrives, the event viewer only directs you to the original screen to confirm. A missing event cannot establish failure or justify resending.
 3. **Screen updates and events can arrive at different times.** In the Codex experiment, the TUI and observer share a separate app-server from startup and support just one thread. Subscription may occur after the first message. GladTerm assembles the current turn by `turnId` and `itemId`, replacing incremental updates with complete items. Reader with a manually attached file keeps only the current turn. Chat keeps the most recent turns. Only unit tests covered interleaved items. Real concurrent tasks, approvals after reconnection, and thread switching still need testing. The reviewed bridge must keep control of the connection. Never hand it to a regular UI plugin.
-4. **Replay has no side effects.** When Reader opens, the [event reader](../native-ui/src/feed.rs) starts watching the file before reading it and delivers complete newline-terminated records independently of PTY redraws. Pressing F5, reopening Reader, or switching back to the tab starts a new instance and rereads the history. Closing the view releases the watcher and plugin while upstream collection continues. The built-in display never triggers commands. Files are limited to 1 MiB. Each document can contain up to 200 blocks, 65,536 code points, and 64 inline copy buttons. These limits suit short sessions. Only appends are supported. Detected truncation, replacement, or a parse failure pauses input. An in-place overwrite followed by rapid growth may go undetected. Long conversations need upstream snapshots and rotation. Earlier Python experiments with [Codex](../plugins/turns.py) and [Claude Code](../plugins/claude.py) relied on screen refreshes and remain available for comparison.
+4. **Replay has no side effects.** When Reader opens, the [event reader](../native-ui/src/feed.rs) starts watching the file before reading it and delivers complete newline-terminated records independently of PTY redraws. Pressing F5, reopening Reader, or switching back to the tab starts a new instance and rereads the history. Closing the view releases the watcher and plugin while upstream collection continues. The built-in display never triggers commands. Manually attached files are limited to 1 MiB. Each document can contain up to 200 blocks, 65,536 code points, and 64 inline copy buttons. Custom event writers must only append. Detected truncation, replacement, or a parse failure pauses input. An in-place overwrite followed by rapid growth may go undetected. Earlier Python experiments with [Codex](../plugins/turns.py) and [Claude Code](../plugins/claude.py) relied on screen refreshes and remain available for comparison.
 5. **When to expand editing permissions.** Consider one-time draft insertion only after testing how the target version's collaboration API handles rejection during editing, cursor movement, multiline paste, dialogs, disconnection, and interruption. Use only interfaces the target app explicitly supports for file and image attachments. If the API exposes only a visible string with no way to conditionally replace it atomically, keep separate drafts and let the user review the handoff.

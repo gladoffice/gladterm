@@ -2,6 +2,8 @@
 
 Use a Lua script or a compiled Rust program to customize how the service starts a program in a new PTY. The service runs at most one of them per PTY. With no startup configuration, it launches the requested program directly. To customize only the display and drafts on the client, see [Reader plugins](worker.md).
 
+For a new local desktop shell, GladTerm can load [Bash and Zsh shortcuts](agents.md#bash-and-zsh-shortcuts) without modifying your startup files. A global startup program or script receives the actual shell as its argument and takes precedence over that helper. Explicit commands and detached launches also skip automatic shortcuts.
+
 ## Lua script
 
 On the **machine running `gladtermd`**, save trusted Lua 5.4 code as `~/.config/gladterm/startup.lua`. If the service has an absolute `XDG_CONFIG_HOME`, it looks only in `$XDG_CONFIG_HOME/gladterm/startup.lua`. The service uses its own environment, ignores relative XDG paths and skips project directories when looking for startup files. The daemon includes Lua, so no separate interpreter is needed.

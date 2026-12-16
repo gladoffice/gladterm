@@ -1,31 +1,23 @@
 //! Only a fresh, private app-server is eligible. No history search, and no
 //! guessing the current session from project paths, dates or rendered text.
+#[path = "../../../shared/journal.rs"]
+mod journal;
+
 use futures_util::{SinkExt, StreamExt};
+use journal::{Journal, Kind};
 use serde_json::{Value, json};
-use std::{
-    fs::File,
-    io::{self, Write},
-    path::Path,
-    time::Duration,
-};
+use std::{io, path::Path, time::Duration};
 use tokio::{net::UnixStream, time::sleep};
 use tokio_tungstenite::{WebSocketStream, client_async, tungstenite::Message};
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 type Socket = WebSocketStream<UnixStream>;
-const FAILED: &[u8] = b"{\"event\":\"observer/error\"}\n";
 
-pub struct Log {
-    file: File,
-    remaining: usize,
-}
+pub struct Log(Journal);
 
 impl Log {
     pub fn open(path: &Path) -> Result<Self> {
-        Ok(Self {
-            file: File::options().append(true).open(path)?,
-            remaining: 1024 * 1024 - FAILED.len(),
-        })
+        Ok(Self(Journal::open(path)?))
     }
 
     pub fn listening(&mut self) -> Result<()> {
@@ -33,13 +25,12 @@ impl Log {
     }
 
     fn send(&mut self, record: &Value) -> Result<()> {
-        let mut line = serde_json::to_vec(record)?;
-        line.push(b'\n');
-        self.remaining = self
-            .remaining
-            .checked_sub(line.len())
-            .ok_or("Event log full")?;
-        self.file.write_all(&line)?;
+        let kind = if record["event"] == "turn/started" {
+            Kind::Submit
+        } else {
+            Kind::Record
+        };
+        self.0.append(record, kind)?;
         Ok(())
     }
 }
@@ -195,12 +186,16 @@ async fn follow(mut ws: Socket, log: &mut Log) -> Result<()> {
 pub async fn observe(ws: Option<Socket>, log: &mut Log) {
     // An adapter fault must not tear down the original TUI. End the feed
     // explicitly so the Reader cannot keep showing a stale ready state.
-    if let Some(ws) = ws
-        && follow(ws, log).await.is_ok()
-    {
-        return;
+    if let Some(ws) = ws {
+        match follow(ws, log).await {
+            Ok(()) => return,
+            Err(e) => eprintln!("Codex observer stopped. {e} Use F6 for Terminal."),
+        }
     }
-    if let Err(e) = log.file.write_all(FAILED) {
+    if let Err(e) = log
+        .0
+        .append(&json!({"event":"observer/error"}), Kind::Failure)
+    {
         eprintln!("Cannot update event log ({e}). Use F6 for Terminal.");
     }
 }
@@ -248,12 +243,62 @@ mod tests {
     async fn reserve_an_explicit_failure_record_at_the_log_limit() {
         let file = tempfile::NamedTempFile::new().unwrap();
         let mut log = Log::open(file.path()).unwrap();
-        let exact = "a".repeat(log.remaining - 3);
+        let full = json!("a".repeat(journal::LINE - 3));
+        for _ in 1..16 {
+            log.send(&full).unwrap();
+        }
+        let exact = "a".repeat(journal::LINE - journal::RESERVE - 3);
         log.send(&json!(exact)).unwrap();
         assert!(log.send(&json!({})).is_err());
         observe(None, &mut log).await;
         let data = std::fs::read(file.path()).unwrap();
-        assert_eq!(data.len(), 1024 * 1024);
-        assert!(data.ends_with(FAILED));
+        assert_eq!(
+            data.len(),
+            journal::LIMIT - journal::RESERVE + journal::ERROR.len()
+        );
+        assert!(data.ends_with(journal::ERROR));
+    }
+
+    #[test]
+    fn late_first_turn_counts_once_and_approval_must_survive_compaction() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let mut log = Log::open(file.path()).unwrap();
+        log.listening().unwrap();
+        log.send(&json!({"event":"observer/ready","threadId":"t"}))
+            .unwrap();
+        log.send(
+            &json!({"event":"turn/completed","threadId":"t","turnId":"late","status":"completed"}),
+        )
+        .unwrap();
+        log.send(&json!({"event":"item/permissions/requestApproval","threadId":"t","requestId":1}))
+            .unwrap();
+        let next = |turn: &str, thread: &str| json!({"event":"turn/started","threadId":thread,"turnId":turn});
+        for i in 1..=3 {
+            let turn = i.to_string();
+            log.send(&next(&turn, "t")).unwrap();
+            log.send(
+                &json!({"event":"item/completed","threadId":"t","item":"agentMessage",
+                "turnId":turn,"itemId":turn,"text":"x".repeat(800*1024)}),
+            )
+            .unwrap();
+        }
+        log.send(&next("4", "t")).unwrap();
+        let old = std::fs::read(file.path()).unwrap();
+        assert!(old.starts_with(br#"{"event":"observer/listening"}"#));
+        assert!(log.send(&next("5", "other")).is_err());
+        file.as_file().try_lock_shared().unwrap();
+        assert_eq!(std::fs::read(file.path()).unwrap(), old);
+        file.as_file().unlock().unwrap();
+        log.send(&json!({"event":"serverRequest/resolved","threadId":"t","requestId":1}))
+            .unwrap();
+        log.send(&next("5", "t")).unwrap();
+        let data = std::fs::read_to_string(file.path()).unwrap();
+        let mut records = data
+            .lines()
+            .map(|s| serde_json::from_str::<Value>(s).unwrap());
+        let header = records.next().unwrap();
+        assert_eq!(header["event"], "checkpoint");
+        assert_eq!(header["prompts"], 5);
+        assert_eq!(records.next().unwrap(), next("5", "t"));
     }
 }

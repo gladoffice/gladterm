@@ -1,13 +1,22 @@
 //! Project managed logs only when an overview is requested. Read the original
 //! file descriptor off the PTY reactor. A log record can never authorize input.
-use crate::{
-    event_log::{Batch, LIMIT, Revision},
-    overview::State,
-};
+use crate::{event_log::Batch, overview::State};
 use serde_json::Value;
-use std::{collections::HashSet, fs::File, io, os::unix::fs::FileExt};
+use std::{
+    collections::HashSet,
+    fs::File,
+    io,
+    sync::{Arc, Mutex},
+};
+
+type Status = (State, Option<(u64, State)>);
 
 pub struct Activity {
+    reader: Mutex<Reader>,
+    latest: Mutex<Status>,
+}
+
+struct Reader {
     file: File,
     offset: u64,
     state: State,
@@ -18,16 +27,43 @@ pub struct Activity {
 impl Activity {
     pub fn new(file: File) -> Self {
         Self {
-            file,
-            offset: 0,
-            state: State::Unknown,
-            notice: None,
-            pending: HashSet::new(),
+            reader: Mutex::new(Reader {
+                file,
+                offset: 0,
+                state: State::Unknown,
+                notice: None,
+                pending: HashSet::new(),
+            }),
+            latest: Mutex::new((State::Unknown, None)),
         }
     }
 
-    pub fn read(&mut self) -> (State, Option<(u64, State)>) {
-        if self.state != State::Unavailable && self.advance().is_err() {
+    // A remote Chat read can be waiting for a writer on the same descriptor.
+    // Publish only a complete update, even if a writer steps in between batches.
+    fn read(&self) -> Status {
+        if let Ok(mut reader) = self.reader.try_lock()
+            && let Some(status) = reader.read()
+        {
+            *self.latest.lock().unwrap() = status;
+            return status;
+        }
+        *self.latest.lock().unwrap()
+    }
+
+    // Read only from the file opened at spawn. The client never supplies a path.
+    pub fn chat_events(&self, after: u64) -> io::Result<Batch> {
+        Batch::read(&self.reader.lock().unwrap().file, after)
+    }
+}
+
+impl Reader {
+    fn read(&mut self) -> Option<Status> {
+        if self.state != State::Unavailable
+            && let Err(error) = self.advance()
+        {
+            if error.kind() == io::ErrorKind::WouldBlock {
+                return None;
+            }
             self.finish(State::Unavailable);
         }
         let state = if self.pending.is_empty() {
@@ -38,42 +74,30 @@ impl Activity {
         let notice = self
             .notice
             .filter(|&(_, kind)| kind != State::Approval || state == State::Approval);
-        (state, notice)
-    }
-
-    // Read only from the file opened at spawn. The client never supplies a path.
-    fn suffix(&self, after: u64) -> io::Result<(Revision, Vec<u8>)> {
-        let revision = Revision::new(&self.file.metadata()?);
-        if revision.bytes < after || revision.bytes > LIMIT {
-            return Err(io::Error::other("Event stream replaced or too large"));
-        }
-        let mut bytes = vec![0; (revision.bytes - after) as usize];
-        self.file.read_exact_at(&mut bytes, after)?;
-        Ok((revision, bytes))
-    }
-
-    pub fn chat_events(&self, after: u64) -> io::Result<Batch> {
-        let (revision, mut bytes) = self.suffix(after)?;
-        // A producer can be halfway through a UTF-8 character or record.
-        bytes.truncate(bytes.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1));
-        let text = String::from_utf8(bytes).map_err(io::Error::other)?;
-        Ok(Batch { revision, text })
+        Some((state, notice))
     }
 
     fn advance(&mut self) -> io::Result<()> {
-        let (_, bytes) = self.suffix(self.offset)?;
-        for line in bytes.split_inclusive(|b| *b == b'\n') {
-            if !line.ends_with(b"\n") {
-                break;
+        loop {
+            self.file.try_lock_shared()?;
+            let batch = Batch::read_locked(&self.file, self.offset)?;
+            if batch.start() != self.offset {
+                self.finish(State::Unknown);
+                self.notice = None;
+                self.offset = batch.start();
             }
-            self.offset += line.len() as u64;
-            let event: Value = serde_json::from_slice(line)?;
-            self.apply(&event);
-            if self.state == State::Unavailable {
-                break;
+            for line in batch.text.split_inclusive('\n') {
+                self.offset += line.len() as u64;
+                let event: Value = serde_json::from_str(line)?;
+                self.apply(&event);
+                if self.state == State::Unavailable {
+                    return Ok(());
+                }
+            }
+            if !batch.more {
+                return Ok(());
             }
         }
-        Ok(())
     }
 
     fn finish(&mut self, state: State) {
@@ -91,7 +115,8 @@ impl Activity {
         match kind {
             "observer/error" | "observer/changed" => self.finish(Unavailable),
             "ready" => self.state = Ready,
-            "submitted" | "turn/started" => {
+            "turn/started" => self.state = Working,
+            "submitted" => {
                 self.pending.clear();
                 self.state = Working;
             }
@@ -154,9 +179,8 @@ impl Activity {
 }
 
 use crate::{overview::Summary, session::Session};
-use std::sync::{Arc, Mutex};
 
-type Report = (Summary, Option<Arc<Mutex<Activity>>>);
+type Report = (Summary, Option<Arc<Activity>>);
 
 pub fn summary(id: u64, session: &Session) -> Report {
     let exited = session.exit.borrow().is_some();
@@ -218,7 +242,7 @@ pub fn collect(jobs: Vec<Report>) -> Vec<Summary> {
         .into_iter()
         .map(|(mut entry, tracker)| {
             if let Some(tracker) = tracker {
-                (entry.state, entry.notice) = tracker.lock().unwrap().read();
+                (entry.state, entry.notice) = tracker.read();
             }
             entry
         })
@@ -239,8 +263,56 @@ mod tests {
     }
 
     #[test]
+    fn a_new_codex_turn_does_not_resolve_a_pending_request() {
+        let (tracker, mut file) = log();
+        writeln!(
+            file,
+            r#"{{"event":"item/permissions/requestApproval","requestId":1}}"#
+        )
+        .unwrap();
+        writeln!(file, r#"{{"event":"turn/started"}}"#).unwrap();
+        assert_eq!(tracker.read().0, Approval);
+        writeln!(
+            file,
+            r#"{{"event":"serverRequest/resolved","requestId":1}}"#
+        )
+        .unwrap();
+        assert_eq!(tracker.read().0, Working);
+    }
+
+    #[test]
+    fn compacted_history_resumes_at_the_next_turn_or_from_a_checkpoint() {
+        use std::os::unix::fs::FileExt;
+        let (tracker, mut file) = log();
+        writeln!(file, r#"{{"event":"submitted"}}"#).unwrap();
+        let line = format!(
+            "{{\"event\":\"ignored\",\"text\":\"{}\"}}\n",
+            "好".repeat(32_768)
+        );
+        write!(file, "{line}").unwrap();
+        writeln!(file, r#"{{"event":"hook","name":"Stop"}}"#).unwrap();
+        let after = tracker.read().1.unwrap().0;
+        assert_eq!(file.metadata().unwrap().len(), after);
+        let mut header = format!(r#"{{"base":"{:020}","event":"checkpoint","prompts":1}}"#, 0);
+        let base = after - header.len() as u64 - 1;
+        header.replace_range(9..29, &format!("{base:020}"));
+        let submitted = "{\"event\":\"submitted\"}\n";
+        let compacted = format!("{header}\n{submitted}");
+        file.write_all_at(compacted.as_bytes(), 0).unwrap();
+        file.set_len(compacted.len() as u64).unwrap();
+        assert_eq!(tracker.chat_events(after).unwrap().text, submitted);
+        assert_eq!(tracker.chat_events(0).unwrap().text, compacted);
+        assert_eq!(tracker.chat_events(after - 1).unwrap().text, compacted);
+        assert_eq!(tracker.read().0, Working);
+        assert_eq!(
+            tracker.reader.lock().unwrap().offset,
+            after + submitted.len() as u64
+        );
+    }
+
+    #[test]
     fn codex_concurrent_requests_and_split_records() {
-        let (mut tracker, mut file) = log();
+        let (tracker, mut file) = log();
         file.write_all(
             br#"{"event":"turn/started"}
 {"event":"item/commandExecution/requestApproval","requestId":1}
@@ -274,7 +346,7 @@ mod tests {
                 r#"{"event":"finished","data":"other"}"#,
             ),
         ] {
-            let (mut tracker, mut file) = log();
+            let (tracker, mut file) = log();
             writeln!(file, "{request}").unwrap();
             assert_eq!(tracker.read().0, Approval);
             writeln!(file, "{finish}").unwrap();
@@ -284,7 +356,7 @@ mod tests {
 
     #[test]
     fn acp_finished_and_log_loss_do_not_leave_pending_permission() {
-        let (mut tracker, mut file) = log();
+        let (tracker, mut file) = log();
         file.write_all(
             br#"{"event":"submitted"}
 {"event":"permission","data":5}
@@ -307,7 +379,7 @@ mod tests {
 
     #[test]
     fn claude_hook_clears_review_and_distinguishes_fast_turns() {
-        let (mut tracker, mut file) = log();
+        let (tracker, mut file) = log();
         file.write_all(
             br#"{"event":"submitted"}
 {"event":"tool","phase":"PermissionRequest","name":"Read"}

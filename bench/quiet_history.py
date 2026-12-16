@@ -74,7 +74,15 @@ def run(binary, count, idle):
             c.see(sid, "ready")
         instance = c.call(op="list")["instance"]
         start = 0
-        phases = [("screen", 40), ("first", 41), ("append", 42), ("full", 1040), ("evict", 1041)]
+        phases = [
+            ("screen", 40),
+            ("first", 41),
+            ("append", 42),
+            ("resume-32", 73),
+            ("resume-33", 74),
+            ("full", 1040),
+            ("evict", 1041),
+        ]
         for phase, end in phases:
             for sid in sessions:
                 data = "\r\n".join(row(sid, i, True) for i in range(start, end))

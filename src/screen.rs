@@ -1,7 +1,7 @@
 use alacritty_terminal::{
     Term,
     event::{Event, EventListener, WindowSize},
-    grid::{Dimensions, Row, Scroll},
+    grid::{Dimensions, Grid, Row, Scroll},
     index::{Column, Line},
     term::{
         Config, Osc52, TermMode as M,
@@ -132,6 +132,7 @@ pub trait Screen {
 }
 
 const HISTORY_LIMIT: usize = 1000;
+const RESUME_ROWS: usize = 32;
 
 struct Alacritty {
     vt: Term<Replies>,
@@ -215,13 +216,34 @@ impl Screen for Alacritty {
             return false;
         }
 
-        // The next growth allocates another 1,000 rows. Limit that extra
-        // peak to one screen. Full history rotates without growing.
-        if grid.history_size() > grid.screen_lines() && grid.history_size() < HISTORY_LIMIT {
+        let grid = self.vt.grid_mut();
+        let history = grid.history_size();
+        let rows = grid.screen_lines();
+        if history == HISTORY_LIMIT {
+            // A full grid rotates without growing.
+            grid.truncate();
+        } else if history <= rows {
+            // truncate() alone makes the next newline allocate 1,000 rows.
+            // Shrink a blank grid to leave a small reserve, then move whole
+            // rows and cursors. Never resize or scroll the live terminal.
+            let mut next = Grid::new(
+                grid.total_lines() + RESUME_ROWS,
+                grid.columns(),
+                HISTORY_LIMIT,
+            );
+            next.resize(false, rows, grid.columns());
+            next.scroll_up(&(Line(0)..Line(rows as i32)), history);
+            next.scroll_display(Scroll::Delta(grid.display_offset() as i32));
+            for y in grid.topmost_line().0..rows as i32 {
+                std::mem::swap(&mut next[Line(y)], &mut grid[Line(y)]);
+            }
+            next.cursor = std::mem::take(&mut grid.cursor);
+            next.saved_cursor = std::mem::take(&mut grid.saved_cursor);
+            *grid = next;
+        } else {
             return false;
         }
         self.compacted_lines = grid.total_lines();
-        self.vt.grid_mut().truncate();
         true
     }
 
@@ -533,6 +555,44 @@ mod tests {
         compare(|s| s.advance(b"1mred\r\n"));
         compare(|s| s.resize(Size(6, 4)).unwrap());
         compare(|s| s.scroll(i32::MIN));
+    }
+
+    #[test]
+    fn resumed_output_keeps_saved_cursor_and_deferred_wrap() {
+        for rows in [1, 4] {
+            let open = || Engine::Alacritty.open(Size(8, rows)).unwrap().0;
+            let (mut original, mut compact) = (open(), open());
+            for screen in [&mut original, &mut compact] {
+                for i in 1..2 * rows {
+                    screen.advance(format!("line {i}\r\n").as_bytes());
+                }
+                // Save a styled cursor, then stop on the right margin with wrap pending.
+                screen.advance(b"\x1b[32mab\x1b7\x1b[0m123456");
+                screen.scroll(1200);
+            }
+            assert_eq!(compact.offset(), usize::from(rows));
+            assert!(!compact.compact_if_idle(1));
+            assert!(compact.compact_if_idle(1));
+            for data in [
+                b"X".as_slice(),
+                b"\x1b8R",
+                b"\x1b[?1049hTUI\x1b[?1049l",
+                &b"\r\nmore".repeat(RESUME_ROWS + 1),
+            ] {
+                for screen in [&mut original, &mut compact] {
+                    screen.advance(data);
+                    screen.scroll(i32::MIN);
+                }
+                assert_eq!(
+                    compact.frame(1, None).unwrap(),
+                    original.frame(1, None).unwrap()
+                );
+                assert_eq!(
+                    compact.transcript().unwrap(),
+                    original.transcript().unwrap()
+                );
+            }
+        }
     }
 
     #[test]

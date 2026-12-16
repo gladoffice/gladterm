@@ -8,17 +8,21 @@ This machine handled 50 idle Bash sessions easily. The first place to optimize i
 
 Run `python3 bench/quiet_history.py target/release/gladtermd` on Linux. For a comparison, run the script again with the previous daemon binary. Each run starts a private daemon and 20 Bash PTYs at 100×40. The driver uses different numbered lines in each session, including colored Chinese text and combining marks. It waits for cursor position replies before sampling, then checks the transcript and both ends of each viewport. The full case adds a 1,001st history line and checks eviction.
 
-| Daemon PSS in KiB | Previous | Compact quiet grids |
+| Daemon PSS in KiB | Release every spare row | Keep 32 spare rows |
 |---|---:|---:|
-| Screen only | 5,855 | 5,754 |
-| One history line | 53,679 | 53,578 |
-| Same line after 125 seconds | 53,687 | 5,784 |
-| One more line in each PTY | 53,687 | 53,032 |
-| 1,000 history lines after 125 seconds | 53,831 | 53,751 |
+| Screen only | 5,823 | 5,871 |
+| One history line | 53,651 | 53,695 |
+| Same line after 125 seconds | 6,607 | 7,103 |
+| First new line per PTY | 53,863 | 7,379 |
+| 32 new lines per PTY | 53,871 | 7,379 |
+| 33 new lines per PTY | 53,875 | 55,203 |
+| 1,000 history lines after 125 seconds | 53,371 | 53,717 |
 
-These are single runs of Linux release builds under heavy CPU contention. Bash, the driver and the GUI are excluded. The daemon had zero SwapPss at all samples. With one history line, RSS after the wait fell from 56,068 to 8,748 KiB. An intermediate build that dropped rows without asking glibc to return pages still held 55,952 KiB after 23 seconds with a 10-second sampling interval.
+These are single runs of Linux release builds under heavy CPU contention. Bash, the driver and the GUI are excluded. The daemon had zero SwapPss at all samples. In the earlier experiment without compaction, the daemon still held 53,687 KiB of PSS after 125 seconds with one history line per PTY. Dropping spare rows alone left most of those pages with the allocator.
 
-**Cost on resume.** The next line after compaction allocated another batch. Across all 20 PTYs it used about 200 ms of daemon CPU, up from 20 ms. These process CPU ticks include worker threads and have 10 ms resolution here. They cannot predict keystroke latency. To avoid doing that work during short pauses the daemon samples once a minute. Grids that keep changing, alternate screens and partially filled histories deeper than a viewport keep their cache. Once history is full, scrolling rotates existing rows. A clear and refill to the same line count between samples can leave spare rows until the size changes again.
+**Cost on resume.** Across all 20 PTYs, daemon CPU for the first new line fell from 200 to 20 ms. Adding the next 31 lines took 20 and 10 ms respectively. The 33rd line cost 10 and 190 ms respectively. At that point Alacritty allocates 1,000 more rows. The reserve helps short bursts after a pause. It shifts the cost of sustained output and slightly increases peak memory. Process CPU ticks include worker threads and have 10 ms resolution here. They cannot predict individual keystroke latency.
+
+The daemon samples once a minute. Grids that keep changing, alternate screens and partially filled histories deeper than a viewport keep their cache. Once history is full, scrolling rotates existing rows. A clear and refill to the same line count between samples can leave spare rows until the size changes again. Width changes can consume the reserve earlier through reflow.
 
 ## Workspace queries
 

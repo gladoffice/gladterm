@@ -179,6 +179,7 @@ pub(crate) struct Draft {
     reveal: bool,
     pane: Option<gpui::Size<Pixels>>,
     grow: bool,
+    pub(crate) single_line: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -204,6 +205,7 @@ impl Draft {
             reveal: false,
             pane: None,
             grow: false,
+            single_line: false,
         }
     }
 
@@ -615,7 +617,10 @@ impl Render for Draft {
         };
         let prefs = cx.global::<crate::theme::Preferences>();
         let chat = self.grow && !self.searching();
-        let font = if code {
+        let single = self.single_line;
+        let font = if single {
+            13.
+        } else if code {
             f32::from(prefs.font_size)
         } else if chat {
             f32::from(prefs.composer_size)
@@ -656,7 +661,8 @@ impl Render for Draft {
             |_, _, _| (),
             move |bounds, (), window, cx| {
                 window.handle_input(&focus, ElementInputHandler::new(bounds, entity), cx);
-                if focus.is_focused(window)
+                let active = focus.is_focused(window);
+                if (active || single)
                     && let Some(origin) = layout.position_for_index(index)
                 {
                     let caret = Bounds::new(origin, size(px(2.), layout.line_height()));
@@ -667,14 +673,23 @@ impl Render for Draft {
                         let view = scroll.bounds();
                         let delta = (view.top() - caret.top()).max(px(0.))
                             + (view.bottom() - caret.bottom()).min(px(0.));
-                        if delta != px(0.) {
+                        let dx = if single {
+                            (view.left() + px(6.) - caret.left()).max(px(0.))
+                                + (view.right() - px(6.) - caret.right()).min(px(0.))
+                        } else {
+                            px(0.)
+                        };
+                        if delta != px(0.) || dx != px(0.) {
                             let mut offset = scroll.offset();
                             offset.y += delta;
+                            offset.x += dx;
                             scroll.set_offset(offset);
                             window.request_animation_frame();
                         }
                     }
-                    window.paint_quad(fill(caret, rgb(marker)));
+                    if active {
+                        window.paint_quad(fill(caret, rgb(marker)));
+                    }
                 } else {
                     last_caret.set(None);
                 }
@@ -724,6 +739,9 @@ impl Render for Draft {
             .py_2()
             .cursor_text()
             .whitespace_normal()
+            .when(single, |s| {
+                s.flex().flex_row().whitespace_nowrap().overflow_x_scroll()
+            })
             .on_key_down(cx.listener(Self::key))
             .on_mouse_down(
                 MouseButton::Right,
@@ -762,7 +780,7 @@ impl Render for Draft {
             .child(
                 div()
                     .relative()
-                    .w_full()
+                    .map(|s| if single { s.flex_none() } else { s.w_full() })
                     .child(styled)
                     .when(
                         buf.text.is_empty() && (self.searching() || editor.is_some()),

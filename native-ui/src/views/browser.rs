@@ -1,0 +1,271 @@
+//! Commands act on the captured entry, even if a directory refresh reorders the tree.
+use super::*;
+use gpui::{Pixels, Point, anchored, deferred};
+
+#[derive(Clone)]
+enum Action {
+    Follow(Follow),
+    Folder,
+    Cd,
+    Editor(Kind),
+    External,
+    Copy(PathBuf),
+}
+
+pub(super) struct Menu {
+    position: Point<Pixels>,
+    path: PathBuf,
+    items: Vec<(String, Action)>,
+    cursor: Option<usize>,
+}
+
+impl Views {
+    pub(super) fn pin_directory(&mut self, cx: &mut Context<Self>) {
+        self.follow = Follow::Fixed;
+        cx.notify();
+    }
+
+    pub(crate) fn follow_directory(
+        &mut self,
+        path: Result<PathBuf, String>,
+        cx: &mut Context<Self>,
+    ) {
+        self.menu = None;
+        self.cancel_navigation();
+        self.notice = None;
+        match path {
+            Ok(path) => self.follow_path(path, cx),
+            Err(error) => self.notice = Some(error),
+        }
+        cx.notify();
+    }
+
+    fn mode_label(&self, mode: Follow) -> String {
+        match mode {
+            Follow::Fixed => tr("Fixed folder").into(),
+            Follow::Active => tr("Active terminal").into(),
+            Follow::Session(key) => self
+                .terminals
+                .iter()
+                .find(|(k, _)| *k == key)
+                .map(|(_, id)| msg("Session {}", &[id]))
+                .unwrap_or_else(|| tr("Session closed").into()),
+        }
+    }
+
+    fn modes(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
+        let items = [Follow::Fixed, Follow::Active]
+            .into_iter()
+            .chain(self.terminals.iter().map(|(key, _)| Follow::Session(*key)))
+            .map(|mode| (self.mode_label(mode), Action::Follow(mode)))
+            .collect();
+        self.menu = Some(Menu {
+            position,
+            path: PathBuf::new(),
+            items,
+            cursor: None,
+        });
+        cx.notify();
+    }
+
+    pub(super) fn entry_menu(
+        &mut self,
+        entry: Entry,
+        position: Point<Pixels>,
+        cx: &mut Context<Self>,
+    ) {
+        let path = entry.path;
+        let mut items = if entry.is_dir {
+            vec![
+                ("Open folder", Action::Folder),
+                ("Change terminal directory", Action::Cd),
+            ]
+        } else {
+            vec![
+                ("Open in Code", Action::Editor(Kind::Text)),
+                ("Open in Hex", Action::Editor(Kind::Hex)),
+            ]
+        };
+        items.extend([
+            ("Open with default app", Action::External),
+            ("Copy path", Action::Copy(path.clone())),
+            (
+                "Copy relative path",
+                Action::Copy(path.strip_prefix(&self.root).unwrap().to_owned()),
+            ),
+            ("Copy name", Action::Copy(path.file_name().unwrap().into())),
+        ]);
+        self.menu = Some(Menu {
+            position,
+            path,
+            items: items.into_iter().map(|(s, a)| (tr(s).into(), a)).collect(),
+            cursor: None,
+        });
+        cx.notify();
+    }
+
+    pub(crate) fn files_menu_open(&self) -> bool {
+        self.menu.is_some()
+    }
+
+    pub(crate) fn files_menu_key(&mut self, key: &str, cx: &mut Context<Self>) {
+        let Some(menu) = &mut self.menu else { return };
+        let n = menu.items.len();
+        match key {
+            "escape" => self.menu = None,
+            "up" => menu.cursor = Some((menu.cursor.unwrap_or(0) + n - 1) % n),
+            "down" => menu.cursor = Some(menu.cursor.map_or(0, |i| (i + 1) % n)),
+            "enter" => {
+                if let Some(i) = menu.cursor {
+                    return self.apply(i, cx);
+                }
+            }
+            _ => return,
+        }
+        cx.notify();
+    }
+
+    fn apply(&mut self, i: usize, cx: &mut Context<Self>) {
+        let Some(mut menu) = self.menu.take() else {
+            return;
+        };
+        self.notice = None;
+        cx.notify();
+        match menu.items.swap_remove(i).1 {
+            Action::Follow(mode) => {
+                self.cancel_navigation();
+                self.follow = mode;
+                self.restore_address(cx);
+            }
+            Action::Copy(path) => match path.to_str() {
+                Some(s) => cx.write_to_clipboard(ClipboardItem::new_string(s.into())),
+                None => self.notice = Some(tr("Cannot copy a non-UTF-8 path.").into()),
+            },
+            Action::Cd => cx.emit(Cd(menu.path)),
+            Action::Editor(kind) => self.open_file(menu.path, kind, false, cx),
+            Action::Folder => self.navigate(menu.path, cx),
+            Action::External => {
+                let job =
+                    cx.background_spawn(
+                        async move { crate::platform::files::open_default(&menu.path) },
+                    );
+                cx.spawn(async move |this, cx| {
+                    if let Err(e) = job.await {
+                        let _ = this.update(cx, |v, cx| {
+                            v.notice = Some(msg("Check the default app and GIO. {}", &[&e]));
+                            cx.notify();
+                        });
+                    }
+                })
+                .detach();
+            }
+        }
+    }
+
+    fn popup(&self, menu: &Menu, ui: UiColors, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let mut panel = crate::context_menu::popup(cx)
+            .id("files-menu")
+            .occlude()
+            .w(px(272.))
+            .max_h(px(320.))
+            .overflow_y_scroll()
+            .on_mouse_down_out(cx.listener(|v, _, _, cx| {
+                v.menu = None;
+                cx.notify();
+            }));
+        for (i, (label, action)) in menu.items.iter().enumerate() {
+            let checked = matches!(action,Action::Follow(f) if self.follow==*f);
+            panel = panel.child(
+                div()
+                    .id(("files-action", i))
+                    .flex_none()
+                    .h(px(30.))
+                    .rounded_md()
+                    .flex()
+                    .items_center()
+                    .px_3()
+                    .cursor_pointer()
+                    .when(menu.cursor == Some(i), |r| r.bg(rgb(ui.selected)))
+                    .hover(move |r| r.bg(rgb(ui.hover)))
+                    .child(div().flex_1().truncate().child(label.clone()))
+                    .when(checked, |r| r.child("✓"))
+                    .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                    .on_click(cx.listener(move |v, _, _, cx| v.apply(i, cx))),
+            );
+        }
+        deferred(
+            anchored()
+                .position(menu.position)
+                .snap_to_window_with_margin(px(6.))
+                .child(panel),
+        )
+        .priority(2)
+    }
+
+    pub(super) fn browser_bar(&self, ui: UiColors, cx: &Context<Self>) -> Div {
+        let bar = strip(ui, cx)
+            .h(px(32.))
+            .child(
+                div()
+                    .id("files-follow")
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .items_center()
+                    .h(px(24.))
+                    .px_2()
+                    .rounded_md()
+                    .cursor_pointer()
+                    .bg(rgb(ui.control))
+                    .hover(move |r| r.bg(rgb(ui.hover)))
+                    .tooltip(tip(tr("Choose which terminal to follow")))
+                    .child(
+                        div()
+                            .flex_1()
+                            .truncate()
+                            .child(self.mode_label(self.follow)),
+                    )
+                    .child(icons::chevron(true, ui.muted))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|v, e: &gpui::MouseDownEvent, w, cx| {
+                            w.prevent_default();
+                            cx.stop_propagation();
+                            v.modes(e.position, cx);
+                        }),
+                    ),
+            )
+            .when(self.dirs.len() > 1, |b| {
+                b.child(
+                    div()
+                        .id("collapse-folders")
+                        .size(px(23.))
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded_md()
+                        .text_size(px(17.))
+                        .text_color(rgb(ui.muted))
+                        .cursor_pointer()
+                        .hover(move |s| s.bg(rgb(ui.hover)))
+                        .tooltip(tip(tr("Collapse all folders")))
+                        .child("⊟")
+                        .on_click(cx.listener(|v, _, _, cx| v.collapse_folders(cx))),
+                )
+            })
+            .child(
+                button(ui, "Refresh", false).on_click(cx.listener(|v, _, _, cx| {
+                    v.notice = None;
+                    v.refresh(Kind::Files, cx);
+                })),
+            );
+        div()
+            .flex_none()
+            .flex()
+            .flex_col()
+            .child(bar)
+            .child(self.navigation_bar(ui, cx))
+            .when_some(self.menu.as_ref(), |d, m| d.child(self.popup(m, ui, cx)))
+    }
+}

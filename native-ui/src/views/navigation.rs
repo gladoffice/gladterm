@@ -1,0 +1,359 @@
+//! Change folders only after a successful read. Failed requests leave the tree,
+//! editor and history untouched so the user can correct the address.
+use super::{Entry, Follow, Kind, Load, ReturnFocus, UiColors, Views, data, msg, strip, tip, tr};
+use crate::reader::{Draft, TextEdit};
+use gpui::{
+    App, Context, Div, Entity, KeyDownEvent, Modifiers, MouseButton, Subscription, Task, Window,
+    div, prelude::*, px, rgb,
+};
+use std::path::{Path, PathBuf};
+
+#[derive(Clone, Copy, PartialEq)]
+enum Visit {
+    Manual,
+    History(usize),
+    Follow,
+}
+
+struct History {
+    paths: Vec<PathBuf>,
+    current: usize,
+}
+
+impl History {
+    fn new(root: &Path) -> Self {
+        Self {
+            paths: vec![root.into()],
+            current: 0,
+        }
+    }
+
+    fn record(&mut self, root: &Path, visit: Visit) {
+        if let Visit::History(i) = visit {
+            self.current = i;
+            self.paths[i] = root.into();
+        } else if self.paths[self.current] != root {
+            self.paths.truncate(self.current + 1);
+            // The address bar keeps only recent locations, including followed sessions.
+            if self.paths.len() == 128 {
+                self.paths.remove(0);
+            }
+            self.current = self.paths.len();
+            self.paths.push(root.into());
+        }
+    }
+}
+
+pub(super) struct Navigation {
+    address: Entity<Draft>,
+    _typing: Subscription,
+    history: History,
+    pending: Option<Task<()>>,
+}
+
+impl Navigation {
+    pub(super) fn new(root: &Path, cx: &mut Context<Views>) -> Self {
+        let address = cx.new(|cx| {
+            let mut field = Draft::new(cx);
+            field.single_line = true;
+            field.composer = Some(gladterm_plugin::Composer {
+                rows: 1,
+                monospace: false,
+                side: false,
+                label: String::new(),
+                placeholder: tr("Folder path").into(),
+            });
+            field.set_text(root.display().to_string(), cx);
+            field
+        });
+        // An automatic directory change must not overwrite an unfinished address.
+        let typing = cx.observe(&address, |views, field, cx| {
+            if views.follow != Follow::Fixed
+                && !field.read(cx).composing()
+                && field.read(cx).text() != views.root.to_string_lossy()
+            {
+                views.cancel_navigation();
+                views.pin_directory(cx);
+            }
+        });
+        Self {
+            address,
+            _typing: typing,
+            history: History::new(root),
+            pending: None,
+        }
+    }
+}
+
+fn resolve(root: &Path, input: &Path) -> Result<PathBuf, String> {
+    if input.as_os_str().is_empty() {
+        return Err(tr("Enter a folder path.").into());
+    }
+    if let Ok(rest) = input.strip_prefix("~") {
+        let home = std::env::home_dir()
+            .ok_or_else(|| tr("Home directory unavailable. Enter an absolute path.").to_owned())?;
+        return Ok(home.join(rest));
+    }
+    Ok(root.join(input))
+}
+
+struct Folder {
+    root: PathBuf,
+    entries: Vec<Entry>,
+    file: Option<PathBuf>,
+}
+
+fn read_folder(path: PathBuf) -> Result<Folder, String> {
+    let mut root = path
+        .canonicalize()
+        .map_err(|e| msg("Cannot list {}. {}", &[&path.display(), &e]))?;
+    let file = root.is_file().then(|| {
+        let file = root.clone();
+        root.pop();
+        file
+    });
+    let entries = data::load_dir(&root)?;
+    Ok(Folder {
+        root,
+        entries,
+        file,
+    })
+}
+
+impl Views {
+    pub(crate) fn address_composing(&self, cx: &App) -> bool {
+        self.nav.address.read(cx).canceling_composition()
+    }
+
+    pub(crate) fn address_focused(&self, w: &Window, cx: &App) -> bool {
+        self.nav.address.read(cx).focus.is_focused(w)
+    }
+
+    pub(crate) fn focus_address(&self, w: &mut Window, cx: &mut Context<Self>) {
+        w.focus(&self.nav.address.read(cx).focus.clone(), cx);
+        self.nav
+            .address
+            .update(cx, |field, cx| field.edit(TextEdit::SelectAll, w, cx));
+    }
+
+    pub(super) fn restore_address(&self, cx: &mut Context<Self>) {
+        self.nav.address.update(cx, |field, cx| {
+            field.set_text(self.root.display().to_string(), cx)
+        });
+    }
+
+    pub(super) fn cancel_navigation(&mut self) {
+        self.nav.pending = None;
+    }
+
+    pub(super) fn navigate(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.visit_folder(path, Visit::Manual, cx);
+    }
+
+    pub(super) fn follow_path(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        if path != self.root {
+            self.visit_folder(path, Visit::Follow, cx);
+        }
+    }
+
+    fn visit_folder(&mut self, path: PathBuf, visit: Visit, cx: &mut Context<Self>) {
+        let previous = self.nav.address.read(cx).text().to_owned();
+        self.notice = None;
+        let job = cx.background_spawn(async move { read_folder(path) });
+        self.nav.pending = Some(cx.spawn(async move |this, cx| {
+            let result = job.await;
+            let _ = this.update(cx, |v, cx| {
+                v.cancel_navigation();
+                let address = v.nav.address.read(cx);
+                if address.canceling_composition() || address.text() != previous {
+                    return;
+                }
+                match result {
+                    Ok(folder) => v.show_folder(folder, visit, cx),
+                    Err(error) => v.notice = Some(error),
+                }
+                cx.notify();
+            });
+        }));
+        cx.notify();
+    }
+
+    fn show_folder(&mut self, folder: Folder, visit: Visit, cx: &mut Context<Self>) {
+        if (self.root != folder.root || folder.file.is_some())
+            && let Some(kind) = self.guard_edit(cx)
+        {
+            if visit == Visit::Follow {
+                self.pin_directory(cx);
+                self.notice = Some(tr("Save or discard your edits first.").into());
+            } else {
+                cx.emit(kind);
+            }
+            return;
+        }
+        if visit != Visit::Follow {
+            self.pin_directory(cx);
+        }
+        self.menu = None;
+        self.nav.history.record(&folder.root, visit);
+        if self.root != folder.root {
+            self.root = folder.root;
+            self.edit = None;
+            self.file = None;
+            self.file_scope = false;
+            self.revision = None;
+            self.pages.clear();
+        }
+        self.restore_address(cx);
+        self.dirs.clear();
+        self.dirs
+            .insert(self.root.clone(), Load::Ready(folder.entries));
+        self.tree_scroll = Default::default();
+        self.rebuild_tree();
+        if let Some(path) = folder.file {
+            self.open_file(path, Kind::Text, true, cx);
+        }
+        self.load_visible(cx);
+    }
+
+    fn address_key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        let k = &e.keystroke;
+        let field = self.nav.address.read(cx);
+        if field.canceling_composition() {
+            return;
+        }
+        let key = k.key.as_str();
+        if k.modifiers == Modifiers::secondary_key(cx) && key == "l" {
+            self.focus_address(w, cx);
+        } else if k.modifiers == Modifiers::alt() && matches!(key, "left" | "right" | "up") {
+            self.step(key, cx);
+        } else if k.modifiers == Modifiers::default() && key == "escape" {
+            self.cancel_navigation();
+            self.notice = None;
+            self.restore_address(cx);
+            cx.emit(ReturnFocus);
+            cx.notify();
+        } else if k.modifiers == Modifiers::default() && key == "enter" {
+            if !e.is_held {
+                match resolve(&self.root, Path::new(field.text())) {
+                    Ok(path) => self.navigate(path, cx),
+                    Err(error) => {
+                        self.notice = Some(error);
+                        cx.notify();
+                    }
+                }
+            }
+        } else {
+            return;
+        }
+        cx.stop_propagation();
+    }
+
+    fn step(&mut self, direction: &str, cx: &mut Context<Self>) {
+        let history = &self.nav.history;
+        if direction == "up" {
+            if let Some(parent) = self.root.parent() {
+                self.navigate(parent.to_owned(), cx);
+            }
+        } else {
+            let index = if direction == "left" {
+                history.current.checked_sub(1)
+            } else {
+                Some(history.current + 1)
+            };
+            if let Some(i) = index
+                && let Some(path) = history.paths.get(i)
+            {
+                self.visit_folder(path.clone(), Visit::History(i), cx);
+            }
+        }
+    }
+
+    pub(super) fn navigation_bar(&self, ui: UiColors, cx: &Context<Self>) -> Div {
+        let history = &self.nav.history;
+        let mut row = strip(ui, cx).h(px(50.)).border_b_1();
+        for (key, glyph, hint, enabled) in [
+            ("left", "←", tr("Back"), history.current > 0),
+            (
+                "right",
+                "→",
+                tr("Forward"),
+                history.current + 1 < history.paths.len(),
+            ),
+            ("up", "↑", tr("Parent folder"), self.root.parent().is_some()),
+        ] {
+            row = row.child(
+                div()
+                    .id(key)
+                    .size(px(24.))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_size(px(17.))
+                    .rounded_md()
+                    .child(glyph)
+                    .tooltip(tip(hint))
+                    .when(!enabled, |s| s.opacity(0.35))
+                    .when(enabled, |s| {
+                        s.cursor_pointer()
+                            .hover(move |s| s.bg(rgb(ui.hover)))
+                            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                            .on_click(cx.listener(move |v, _, _, cx| v.step(key, cx)))
+                    }),
+            );
+        }
+        row.child(
+            div()
+                .id("files-address")
+                .min_w_0()
+                .flex_1()
+                .tooltip(tip(self.root.display().to_string()))
+                .capture_key_down(cx.listener(Self::address_key))
+                .child(self.nav.address.clone()),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn address_accepts_home_relative_and_absolute_paths() {
+        let root = Path::new("/work");
+        assert_eq!(
+            resolve(root, Path::new("~/src")).unwrap(),
+            std::env::home_dir().unwrap().join("src")
+        );
+        assert_eq!(
+            resolve(root, Path::new("~")).unwrap(),
+            std::env::home_dir().unwrap()
+        );
+        assert_eq!(
+            resolve(root, Path::new("~backup")).unwrap(),
+            root.join("~backup")
+        );
+        assert_eq!(resolve(root, Path::new("/tmp")).unwrap(), Path::new("/tmp"));
+        assert!(resolve(root, Path::new("")).is_err());
+    }
+
+    #[test]
+    fn entering_a_file_opens_its_parent_and_branches_history() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let path = root.join("子目录");
+        std::fs::create_dir(&path).unwrap();
+        let file = path.join("a b.rs");
+        std::fs::write(&file, "fn main() {}").unwrap();
+        let folder = read_folder(file.clone()).unwrap();
+        assert_eq!(folder.file, Some(file.clone()));
+        assert_eq!(folder.entries[0].path, file);
+        let mut history = History::new(&root);
+        history.record(&folder.root, Visit::Manual);
+        assert!(read_folder(root.join("missing")).is_err());
+        assert_eq!(history.paths[history.current], path);
+        history.record(&root, Visit::History(0));
+        history.record(Path::new("/"), Visit::Manual);
+        assert_eq!(history.paths, [root, PathBuf::from("/")]);
+    }
+}

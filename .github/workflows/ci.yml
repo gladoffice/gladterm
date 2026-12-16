@@ -41,7 +41,7 @@ jobs:
             build-essential pkg-config libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
             libfontconfig1-dev libfreetype-dev libvulkan1 mesa-vulkan-drivers \
             fonts-dejavu-core fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji \
-            dbus-daemon at-spi2-core gir1.2-atspi-2.0 \
+            libglib2.0-bin shared-mime-info dbus-daemon at-spi2-core gir1.2-atspi-2.0 \
             xvfb xauth xdotool xclip vim-tiny zsh python3-pil python3-gi gir1.2-gtk-3.0
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -88,6 +88,7 @@ jobs:
           native-ui/tests/run.sh native-ui/tests/grid.py
           native-ui/tests/run.sh native-ui/tests/session_order.py
           native-ui/tests/run.sh native-ui/tests/file_edit.py
+          native-ui/tests/run.sh native-ui/tests/file_browser.py
           native-ui/tests/run.sh native-ui/tests/flow.py Flow.test_lua_reader_and_local_draft
           native-ui/tests/run.sh native-ui/tests/accessibility.py
           native-ui/tests/run.sh native-ui/tests/accessibility.py --large-dark

@@ -5,7 +5,7 @@ import subprocess as sp
 from contextlib import closing
 from pathlib import Path
 
-from builtin_views import copy_row, text_at
+from builtin_views import copy_row, file_row, file_visible, text_at
 from crash import window
 from flow import CLI, Connection, click, screen, wait, x
 from sessions import close_window
@@ -82,8 +82,16 @@ argv = {"/bin/bash", "--noprofile", "--norc", "-i"}
                         x("key", "ctrl+shift+t")
                         title("Session 2")
                         wait("second startup", lambda: calls.read_text() == "xx")
-                        x("type", "n=9")
-                        x("key", "Return", "ctrl+shift+w")
+                        x("type", "n=9; echo $((n*3))")
+                        x("key", "Return")
+                        wait(
+                            "second Bash ready for detach",
+                            lambda: (
+                                "\n27\n"
+                                in visible(api.call("poll", id=2, after=0, wait=0))
+                            ),
+                        )
+                        x("key", "ctrl+shift+w")
                         title("Session 1")
                         wait(
                             "second tab released",
@@ -119,8 +127,8 @@ argv = {"/bin/bash", "--noprofile", "--norc", "-i"}
                     with window(cli=[CLI[0], "open", "--cd", project]) as wid:
                         title("Session 3")
                         x("key", "ctrl+shift+b")
-                        wait("project tree", lambda: text_at((21, 124, 101, 146)))
-                        click(57, 134)
+                        wait("project tree", lambda: file_visible(0))
+                        click(142, file_row(0))
                         wait("project preview", lambda: text_at((638, 124, 780, 146)))
                         copy_row(669, 132, "fn from_project() {}")
                         x("type", "pwd")

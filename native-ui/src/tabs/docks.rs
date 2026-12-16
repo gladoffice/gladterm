@@ -1,5 +1,7 @@
 //! Docks belong to a window. A view has one owner even if the user moves
 //! it between edges.
+mod follow;
+
 use super::{
     Panel, Tabs,
     layout::{Axis, Rect, STRIP},
@@ -8,7 +10,7 @@ use super::{
 use crate::{
     dock_plugin::{self, PluginView},
     i18n::tr,
-    views::{Kind, Views},
+    views::{Cd, Kind, ReturnFocus, Views},
 };
 use gpui::{Context, Div, Entity, MouseButton, Window, div, prelude::*, px, rgb};
 use std::{collections::HashMap, path::PathBuf};
@@ -128,15 +130,19 @@ pub(super) struct Docks {
     pub project: PathBuf,
     pub slots: [Dock; 3],
     views: Option<Entity<Views>>,
+    files_focus: gpui::FocusHandle,
+    following: Option<follow::Subscription>,
     plugins: HashMap<String, Entity<PluginView>>,
 }
 
 impl Docks {
-    pub fn new(project: PathBuf) -> Self {
+    pub fn new(project: PathBuf, files_focus: gpui::FocusHandle) -> Self {
         Self {
             project,
             slots: EDGES.map(|side| Dock::new(side.default_size(None))),
             views: None,
+            files_focus,
+            following: None,
             plugins: HashMap::new(),
         }
     }
@@ -377,8 +383,20 @@ impl Tabs {
             .collect();
         if self.docks.views.is_none() && !visible.is_empty() {
             let views = cx.new(|cx| Views::new(self.docks.project.clone(), cx));
-            cx.observe(&views, |_, _, cx| cx.notify()).detach();
-            cx.subscribe_in(&views, w, |tabs, _, kind, w, cx| {
+            cx.observe(&views, |tabs, views, cx| {
+                tabs.sync_follow(&views, cx);
+                cx.notify();
+            })
+            .detach();
+            cx.subscribe_in(&views, w, |tabs, _, _: &ReturnFocus, w, cx| {
+                tabs.show(w, cx)
+            })
+            .detach();
+            cx.subscribe_in(&views, w, |tabs, _, cd: &Cd, w, cx| {
+                tabs.preview_cd(&cd.0, w, cx)
+            })
+            .detach();
+            cx.subscribe_in(&views, w, |tabs, _, kind: &Kind, w, cx| {
                 if tabs.panel.is_some() {
                     return;
                 }
@@ -388,7 +406,18 @@ impl Tabs {
             self.docks.views = Some(views);
         }
         if let Some(views) = &self.docks.views {
-            views.update(cx, |v, cx| v.set_visible(&visible, cx));
+            views.update(cx, |v, cx| {
+                v.terminals = self
+                    .pages
+                    .iter()
+                    .filter_map(|(key, page)| {
+                        let page = page.read(cx);
+                        (self.launchers.is_some() && page.route.host().is_none())
+                            .then_some((*key, page.view.id))
+                    })
+                    .collect();
+                v.set_visible(&visible, cx);
+            });
         }
     }
 
@@ -514,13 +543,20 @@ impl Tabs {
                     .update(cx, |v, cx| v.render_view(*kind, cx)),
             ),
         };
-        root.child(body)
+        root.when(matches!(item, Item::Builtin(Kind::Files)), |root| {
+            root.track_focus(&self.docks.files_focus)
+                .capture_any_mouse_down(cx.listener(|tabs, _, w, cx| {
+                    w.focus(&tabs.docks.files_focus, cx);
+                }))
+        })
+        .child(body)
     }
 
     pub(super) fn show_dock(&mut self, side: Side, w: &mut Window, cx: &mut Context<Self>) {
         self.show(w, cx);
         match self.docks.slots[side as usize].active() {
             Some(Item::Sessions) => self.focus_sessions(w, cx),
+            Some(Item::Builtin(Kind::Files)) => w.focus(&self.docks.files_focus, cx),
             Some(Item::Builtin(kind)) => {
                 if let Some(focus) = self
                     .docks

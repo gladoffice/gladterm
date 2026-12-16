@@ -105,3 +105,20 @@ pub fn with_project_file<T>(
     }
     Err(io::Error::from(io::ErrorKind::InvalidInput))
 }
+
+// GIO resolves the desktop handler. Never interpret a selected path as shell text.
+pub fn open_default(path: &Path) -> io::Result<()> {
+    use std::process::{Command, Stdio};
+    let status = Command::new("gio")
+        .arg("open")
+        .arg(path)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(io::Error::other(status.to_string()))
+    }
+}

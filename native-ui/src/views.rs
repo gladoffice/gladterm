@@ -1,7 +1,10 @@
 //! Local project views. Selection belongs to the window, not a PTY.
+mod browser;
 pub(crate) mod data;
 mod edit;
 mod hex;
+mod icons;
+mod navigation;
 
 use crate::{
     i18n::{msg, tr},
@@ -44,7 +47,25 @@ struct Page {
     copied: Option<usize>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Follow {
+    #[default]
+    Fixed,
+    Active,
+    Session(u64),
+}
+
+pub(crate) struct Cd(pub PathBuf);
+pub(crate) struct ReturnFocus;
+impl EventEmitter<Cd> for Views {}
+impl EventEmitter<ReturnFocus> for Views {}
+
 pub(crate) struct Views {
+    nav: navigation::Navigation,
+    pub(crate) follow: Follow,
+    pub(crate) terminals: Vec<(u64, u64)>,
+    menu: Option<browser::Menu>,
+    pub(crate) notice: Option<String>,
     root: PathBuf,
     file: Option<PathBuf>,
     edit: Option<edit::Edit>,
@@ -60,8 +81,13 @@ pub(crate) struct Views {
 impl EventEmitter<Kind> for Views {}
 
 impl Views {
-    pub(crate) fn new(root: PathBuf, _: &mut Context<Self>) -> Self {
+    pub(crate) fn new(root: PathBuf, cx: &mut Context<Self>) -> Self {
         Self {
+            nav: navigation::Navigation::new(&root, cx),
+            follow: Follow::Fixed,
+            terminals: vec![],
+            menu: None,
+            notice: None,
             root,
             file: None,
             edit: None,
@@ -76,6 +102,9 @@ impl Views {
     }
 
     pub(crate) fn set_visible(&mut self, visible: &[Kind], cx: &mut Context<Self>) {
+        if !visible.contains(&Kind::Files) {
+            self.menu = None;
+        }
         self.visible = visible.to_vec();
         self.pages.retain(|kind, _| visible.contains(kind));
         self.load_visible(cx);
@@ -143,19 +172,31 @@ impl Views {
                 self.rebuild_tree();
             }
         } else {
-            if let Some(kind) = self.guard_edit(cx) {
-                return cx.emit(kind);
-            }
-            self.edit = None;
-            self.file = Some(item.path);
-            self.pages.remove(&Kind::Hex);
-            if self.file_scope {
-                self.reset_git();
-            }
-            self.load_page(Kind::Text, true, cx);
-            cx.emit(Kind::Text);
+            self.open_file(item.path, Kind::Text, true, cx);
         }
         cx.notify();
+    }
+
+    fn open_file(
+        &mut self,
+        path: PathBuf,
+        kind: Kind,
+        detect_binary: bool,
+        cx: &mut Context<Self>,
+    ) {
+        self.cancel_navigation();
+        if let Some(active) = self.guard_edit(cx) {
+            return cx.emit(active);
+        }
+        self.edit = None;
+        self.file = Some(path);
+        self.pages.remove(&Kind::Hex);
+        self.pages.remove(&Kind::Text);
+        if self.file_scope {
+            self.reset_git();
+        }
+        self.load_page(kind, detect_binary, cx);
+        cx.emit(kind);
     }
 
     fn reset_git(&mut self) {
@@ -245,6 +286,9 @@ impl Views {
     }
 
     fn toolbar(&self, kind: Kind, ui: UiColors, cx: &Context<Self>) -> Div {
+        if kind == Kind::Files {
+            return self.browser_bar(ui, cx);
+        }
         let mut bar = strip(ui, cx).h(px(36.)).border_b_1();
         if matches!(kind, Kind::History | Kind::Diff) {
             for (label, file) in [("Project", false), ("File", true)] {
@@ -270,11 +314,7 @@ impl Views {
             }
             bar = bar.child(div().flex_1());
         } else {
-            let path = if kind == Kind::Files {
-                Some(&self.root)
-            } else {
-                self.file.as_ref()
-            };
+            let path = self.file.as_ref();
             bar = bar.child(
                 div()
                     .id("preview-title")
@@ -288,25 +328,7 @@ impl Views {
                             .unwrap_or_else(|| tr("No file").into()),
                     ),
             );
-            if kind == Kind::Files && self.dirs.len() > 1 {
-                bar = bar.child(
-                    div()
-                        .id("collapse-folders")
-                        .size(px(23.))
-                        .flex_none()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded_md()
-                        .text_size(px(17.))
-                        .text_color(rgb(ui.muted))
-                        .cursor_pointer()
-                        .hover(move |s| s.bg(rgb(ui.hover)))
-                        .tooltip(tip(tr("Collapse all folders")))
-                        .child("⊟")
-                        .on_click(cx.listener(|views, _, _, cx| views.collapse_folders(cx))),
-                );
-            } else if kind != Kind::Files && self.file.is_some() {
+            if self.file.is_some() {
                 if let Some(edit) = self.edit.as_ref().filter(|e| e.kind() == kind) {
                     return edit.toolbar(bar, ui, cx);
                 }
@@ -336,13 +358,7 @@ impl Views {
     fn tree_row(&self, index: usize, ui: UiColors, cx: &Context<Self>) -> Stateful<Div> {
         let (depth, entry) = &self.tree[index];
         let selected = self.file.as_ref() == Some(&entry.path);
-        let (icon, accent) = match self.dirs.get(&entry.path) {
-            Some(Load::Pending { .. }) => ("…", ui.muted),
-            Some(Load::Message(_)) => ("!", ui.error),
-            Some(Load::Ready(_)) => ("▾", ui.link),
-            None if entry.is_dir => ("▸", ui.link),
-            None => ("", ui.muted),
-        };
+        let expanded = self.dirs.contains_key(&entry.path);
         let mut label = filename(&entry.path);
         if let Some(Load::Ready(entries)) = self.dirs.get(&entry.path)
             && entries.is_empty()
@@ -353,7 +369,9 @@ impl Views {
         let item = entry.clone();
         div()
             .id(("entry", index))
-            .tooltip(tip(display_path(relative)))
+            .when(label.width() + depth * 2 > 18, |row| {
+                row.tooltip(tip(display_path(relative)))
+            })
             .h(px(27.))
             .w_full()
             .flex()
@@ -373,38 +391,26 @@ impl Views {
                         .bg(rgb(ui.accent)),
                 )
             })
-            .child(
-                div()
-                    .w(px(12.))
-                    .flex_none()
-                    .text_color(rgb(accent))
-                    .child(icon),
-            )
-            .child(div().flex_none().mr(px(6.)).rounded(px(1.5)).map(|symbol| {
-                if entry.is_dir {
-                    symbol
-                        .relative()
-                        .w(px(12.))
-                        .h(px(8.))
-                        .bg(rgb(accent))
-                        .child(
-                            div()
-                                .absolute()
-                                .left_0()
-                                .top(px(-2.))
-                                .w(px(6.))
-                                .h(px(3.))
-                                .rounded(px(1.))
-                                .bg(rgb(accent)),
-                        )
-                } else {
-                    symbol
-                        .w(px(10.))
-                        .h(px(12.))
-                        .border_1()
-                        .border_color(rgb(accent))
-                }
+            .child(div().w(px(16.)).flex_none().when(entry.is_dir, |d| {
+                d.child(icons::chevron(expanded, ui.muted))
             }))
+            .child(div().mr(px(6.)).flex_none().child(icons::entry(
+                &entry.path,
+                entry.is_dir,
+                expanded,
+                Color(ui.panel).is_light(),
+            )))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener({
+                    let item = item.clone();
+                    move |v, e: &gpui::MouseDownEvent, w, cx| {
+                        w.prevent_default();
+                        cx.stop_propagation();
+                        v.entry_menu(item.clone(), e.position, cx);
+                    }
+                }),
+            )
             .child(div().min_w_0().truncate().child(label))
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             .on_click(cx.listener(move |views, _, _, cx| views.choose(item.clone(), cx)))
@@ -412,6 +418,9 @@ impl Views {
 
     fn files(&self, ui: UiColors, cx: &Context<Self>) -> Div {
         let mut pane = div().flex_1().min_h_0().flex().flex_col();
+        if let Some(text) = &self.notice {
+            pane = pane.child(note(ui, text));
+        }
         if self.tree.is_empty() {
             let text = match self.dirs.get(&self.root) {
                 Some(Load::Message(e)) => e.as_str(),

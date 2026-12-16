@@ -143,3 +143,7 @@ pub fn output(
     }
     result
 }
+
+pub fn working_directory(group: u32) -> io::Result<std::path::PathBuf> {
+    std::fs::read_link(format!("/proc/{group}/cwd"))
+}

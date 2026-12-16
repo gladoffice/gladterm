@@ -107,7 +107,7 @@ Each [split](../docs/images/native-panes.png) creates a PTY using normal new-tab
 
 A view has one location per window. Drag the inner edge to resize, use a square icon to move it, **−** to hide an edge and **×** to close the selected view. The window retains dock contents across tabs.
 
-- Files, editors and Git use the desktop project fixed at launch, even with SSH or `--socket`. Remote output cannot select a local project path.
+- Files, editors and Git use a [local folder](../docs/guide/workspace.md#browse-local-folders). Enter a path or follow an active or specific local terminal. Remote output cannot select a local project path.
 - Select a file in **Files**, then click **Edit** in the editor. **Code** accepts UTF-8 files up to 256 KiB and highlights supported languages. **Hex** lets you overwrite bytes in files up to 32 KiB without changing their length. Choose **Save** or press **Ctrl+S** to write the changes, or choose **Discard** to abandon them. GladTerm never saves edits automatically.
 - Git shows project or file history and first-parent patches. **Worktree** compares tracked content with HEAD, including staged and unstaged changes.
 - Use trusted local projects. Git disables external diffs and textconv and refuses working comparisons with clean or process filters. Concurrent changes to parent directories or Git configuration remain a risk. Use trusted Lua views too.
@@ -245,6 +245,7 @@ native-ui/tests/run.sh native-ui/tests/toolbar.py --actions  # Requires Weston
 native-ui/tests/run.sh native-ui/tests/panes.py
 native-ui/tests/run.sh native-ui/tests/builtin_views.py
 native-ui/tests/run.sh native-ui/tests/file_edit.py
+native-ui/tests/run.sh native-ui/tests/file_browser.py
 native-ui/tests/run.sh native-ui/tests/dock_plugin.py
 native-ui/tests/run.sh native-ui/tests/sessions.py
 native-ui/tests/run.sh native-ui/tests/session_end.py

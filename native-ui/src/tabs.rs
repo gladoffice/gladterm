@@ -176,7 +176,7 @@ impl Tabs {
             group: 0,
             last_tab: None,
             keys: palette::Bindings::load(cx.platform_info().os),
-            docks: Docks::new(project),
+            docks: Docks::new(project, cx.focus_handle()),
             board: None,
             geometry: Geometry::default(),
             zoomed: None,

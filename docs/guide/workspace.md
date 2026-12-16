@@ -70,11 +70,28 @@ Press **Ctrl+Shift+L** for **Layout**, then press one letter. **Esc** dismisses 
 - Click **−** to hide the whole dock or **×** to close the selected view. Middle-click a view tab to close it directly.
 - You can also add [custom dock views](../extensions/README.md#dock-views).
 
-**Files and Git always read the desktop computer's project**, including when the active shell is remote. Open a local window with `gladterm open --cd "$PWD"` to choose the project root. It stays fixed as you switch sessions or change directories. Use the remote shell to browse files on the host.
+### Browse local folders
+
+Open **Files** with **Ctrl+Shift+B**. The address, editors and Git views use the desktop computer's filesystem. Choose a starting directory with `gladterm open --cd "$PWD"`. Changing the address does not run a shell command.
+
+- Click the address or press **Ctrl+L** inside Files. Type an absolute path, a path relative to the displayed folder, `~` or `~/src`. Press **Enter** to open it. A file path opens its parent and previews the file. **Esc** restores the current address. While the terminal has focus, **Ctrl+L** stays with the running program.
+- Use the arrows for **Back**, **Forward** and **Parent folder**. The address field also accepts **Alt+Left**, **Alt+Right** and **Alt+Up**. History holds the last 128 locations for this window. A failed navigation leaves the current tree intact.
+- Right-click an entry to copy its path, relative path or name, or open it with your desktop's default app through GIO. Choose **Open in Code** or **Open in Hex** for a file. Click a folder to expand it or choose **Open folder** to make it the root.
+- To move a local Bash or Zsh shell to a folder, start with an empty prompt. Right-click the folder and choose **Change terminal directory**. Check the command and destination in the paste review. Confirm the paste and press **Enter** in the shell to run it.
+
+The menu above the address controls the relationship to the terminal.
+
+| Mode | Behavior |
+|---|---|
+| **Fixed folder** | Default. Switching tabs and running `cd` leave the tree alone. Manual navigation returns to this mode. |
+| **Active terminal** | Follow the foreground process of the selected local pane. |
+| **Session** | Keep following one local pane when you switch to another. Select a different source if you close that pane. |
+
+On Linux, follow mode checks the foreground process group's working directory once a second while Files is visible. This can follow Claude Code or Codex when the process itself changes directories. A command in a tool subprocess may use a different directory without changing the agent's own working directory. Terminal output never sets a local path. SSH and custom sockets cannot supply a local directory. Use the remote shell to browse remote files. Follow only trusted projects, particularly with Git views open. Unsaved edits block switching folders.
 
 ### Edit a local file
 
-1. Open **Files** with **Ctrl+Shift+L**, then **F**. Choose a file. Hover over the name in the tree for its project-relative path or over the preview title for the full path. **⊟** collapses the tree without closing the file.
+1. Open **Files** with **Ctrl+Shift+L**, then **F**. Choose a file. Hover over the preview title for the full path. **⊟** collapses the tree without closing the file.
 2. UTF-8 files open in **Code**. A NUL byte or invalid UTF-8 opens **Hex** instead. Click a preview line to copy it. Use **Hex** to inspect the bytes of a text file.
 3. Choose **Edit**. In Code, **Tab** indents and **Enter** carries the current indentation to the next line. Tree-sitter highlights Rust, Python, JavaScript and JSON by extension within the first 32 KiB. Other text stays editable without syntax colors.
 4. In Hex, click a byte or move with the arrow keys. Type two hex digits to overwrite it and advance. For example, type `41` for ASCII `A`. **Shift+arrow** extends the selection and **Ctrl+C** copies hex. **Ctrl+Z** undoes an edit and **Ctrl+Shift+Z** redoes it. Hex preserves the file length.
@@ -88,7 +105,7 @@ Press **Ctrl+Shift+L** for **Layout**, then press one letter. **Esc** dismisses 
 
 ### Inspect Git changes
 
-- In **History**, switch between **Project** and **File** for the most recent 200 commits. Project scope follows the launch folder even inside a larger repository. Click a commit for its patch. Merge commits compare against the first parent.
+- In **History**, switch between **Project** and **File** for the most recent 200 commits. Project scope follows the Files root even inside a larger repository. Click a commit for its patch. Merge commits compare against the first parent.
 - In **Diff**, **Worktree** compares tracked files with HEAD, combining staged and unstaged changes. Untracked files are excluded. You need local Git and an initial commit.
 - Use trusted projects. Git queries time out after five seconds. Working comparisons can be refused for repositories with clean or process filters.
 

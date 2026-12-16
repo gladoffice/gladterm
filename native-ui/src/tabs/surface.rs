@@ -430,6 +430,9 @@ impl Render for Tabs {
             .line_height(px(22.))
             .text_color(rgb(theme.ui().text))
             .capture_key_down(cx.listener(|tabs, e: &gpui::KeyDownEvent, w, cx| {
+                if tabs.files_key(e, w, cx) {
+                    return cx.stop_propagation();
+                }
                 let open = tabs.launcher.anchor.is_some();
                 tabs.launcher = Default::default();
                 if open {

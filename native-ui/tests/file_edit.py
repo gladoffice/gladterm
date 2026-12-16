@@ -5,7 +5,14 @@ import subprocess as sp
 import unittest
 from pathlib import Path
 
-from builtin_views import ProjectDesktop, capture_view, copy_row, hex_address, text_at
+from builtin_views import (
+    ProjectDesktop,
+    capture_view,
+    copy_row,
+    file_row,
+    hex_address,
+    text_at,
+)
 from crash import title
 from editor import check_draft, clipboard, keys
 from flow import click, count, screen, wait
@@ -31,14 +38,14 @@ def paste(text):
 
 class FileEdit(ProjectDesktop):
     def edit(self, row, ready):
-        click(58, row)
+        click(58, file_row(row))
         wait("file preview", ready)
         click(810, 104)  # Edit
         wait("editor toolbar", lambda: not preview())
         self.clean = toolbar()
 
     def edit_code(self):
-        self.edit(161, lambda: count((136, 200, 255), (612, 122, 818, 145)))
+        self.edit(1, lambda: count((136, 200, 255), (612, 122, 818, 145)))
 
     def done(self):
         wait("editor finished saving", lambda: toolbar() == self.clean)
@@ -84,7 +91,7 @@ class FileEdit(ProjectDesktop):
         path = Path("src/z.bin")
         original = path.read_bytes()
         with self.project_window():
-            self.edit(188, hex_address)
+            self.edit(2, hex_address)
             wait(
                 "selected first byte",
                 lambda: count((56, 189, 248), (640, 122, 675, 149)) > 150,
@@ -115,7 +122,7 @@ class FileEdit(ProjectDesktop):
         with self.project_window():
             self.edit_code()
             paste("fn kept() {}")
-            click(58, 188)  # A different file
+            click(58, file_row(2))  # A different file
             wait("blocked file change", error_message)
             click(185, 31)  # Last tab's close button
             self.save_guarded_file()

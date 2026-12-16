@@ -22,6 +22,16 @@ def text_at(bounds):
     return screen().crop(bounds).getextrema()[1][1] > 120
 
 
+def file_row(index):
+    # Row centers below the dock tabs, navigation controls and address field.
+    return 181 + index * 27
+
+
+def file_visible(index):
+    y = file_row(index)
+    return text_at((49, y - 10, 124, y + 10))
+
+
 def hex_address():
     # Hex draws at the left margin, before the text preview's line numbers.
     return text_at((589, 124, 604, 142))
@@ -95,14 +105,14 @@ class ProjectDesktop(Desktop):
             try:
                 wait("initial terminal", lambda: text_at((15, 60, 110, 97)))
                 menu("f")
+                # Wait for the green src icon, not the terminal behind the dock.
+                y = file_row(0)
                 wait(
                     "src folder",
-                    lambda: (
-                        text_at((9, 124, 54, 147)) and not text_at((67, 124, 140, 147))
-                    ),
+                    lambda: count((76, 175, 80), (26, y - 8, 42, y + 8)) > 20,
                 )
-                click(44, 135)
-                wait("second child", lambda: text_at((32, 178, 126, 201)))
+                click(142, file_row(0))
+                wait("second child", lambda: file_visible(2))
                 yield wid
                 self.assertEqual(self.received.read_bytes(), b"")
                 x("key", "q")
@@ -129,7 +139,7 @@ class BuiltinViews(ProjectDesktop):
             json.dump({"theme": theme}, out)
         self.addCleanup(config.unlink)
         with self.project_window():
-            click(58, 161)
+            click(142, file_row(1))
             wait("opened source", lambda: text_at((638, 124, 766, 142)))
             copy_row(670, 132, "fn greeting(name: &str) -> String {")
             self.assertGreater(count((23, 20, 32), (590, 370, 920, 600)), 70000)
@@ -148,7 +158,7 @@ class BuiltinViews(ProjectDesktop):
 
     def test_file_tree_highlight_refresh_and_hex(self):
         with self.project_window():
-            click(58, 161)
+            click(142, file_row(1))
             # tree-sitter colors the actual function name blue.
             wait(
                 "Rust highlighting",
@@ -156,11 +166,11 @@ class BuiltinViews(ProjectDesktop):
             )
             capture_view("builtin-code")
             click(171, 104)
-            wait("collapsed src folder", lambda: not text_at((32, 178, 126, 201)))
+            wait("collapsed src folder", lambda: not file_visible(2))
             # The loaded file and its preview survive collapsing the tree.
             copy_row(670, 132, "fn greeting(name: &str) -> String {")
-            click(44, 135)
-            wait("reopened src folder", lambda: text_at((32, 178, 126, 201)))
+            click(142, file_row(0))
+            wait("reopened src folder", lambda: file_visible(2))
             self.source.write_text("fn changed() {}\n\t// 中文\n")
             click(903, 104)
             wait("new line after refresh", lambda: text_at((638, 145, 737, 163)))
@@ -174,7 +184,7 @@ class BuiltinViews(ProjectDesktop):
                 lambda: not hex_address() and text_at((638, 145, 737, 163)),
             )
             copy_row(669, 132, "fn changed() {}")
-            click(58, 188)
+            click(142, file_row(2))
             wait("automatic binary view", hex_address)
             capture_view("builtin-hex")
             copy_row(667, 132, "00000000  00 ff 47 6c 61 64 21 21  ..Glad!!")
@@ -204,7 +214,7 @@ class BuiltinViews(ProjectDesktop):
         git("commit", "-qm", "unrelated")
         self.source.write_text("fn working() {}\n")
         with self.project_window():
-            click(58, 161)
+            click(142, file_row(1))
             wait("opened source", lambda: text_at((638, 124, 766, 142)))
             menu("h")
             third = (10, 230, 215, 270)

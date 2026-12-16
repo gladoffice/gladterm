@@ -1,0 +1,189 @@
+//! Follow the foreground process of one local pane. A page key survives tab
+//! reordering and cannot accidentally select a new session with a reused ID.
+use super::{Item, Kind, Panel, Tabs, Views, tr};
+use crate::{Mode, grid, platform, views::Follow};
+use gpui::{Context, Entity, KeyDownEvent, Task, Window, prelude::*};
+use std::{path::Path, time::Duration};
+
+pub(super) struct Subscription {
+    mode: Follow,
+    key: Option<u64>,
+    _task: Task<()>,
+}
+
+impl Tabs {
+    pub(super) fn sync_follow(&mut self, views: &Entity<Views>, cx: &mut Context<Self>) {
+        let mode = views.read(cx).follow;
+        let visible = self
+            .docks
+            .slots
+            .iter()
+            .any(|d| d.active() == Some(&Item::Builtin(Kind::Files)));
+        if !visible || mode == Follow::Fixed {
+            self.docks.following = None;
+            return;
+        }
+        let source = match mode {
+            Follow::Fixed => None,
+            Follow::Active => self.pages.get(self.current),
+            Follow::Session(id) => self.pages.iter().find(|(key, _)| id == *key),
+        }
+        .filter(|(_, page)| self.launchers.is_some() && page.read(cx).route.host().is_none())
+        .map(|(key, page)| (*key, page.downgrade()));
+        let key = source.as_ref().map(|(key, _)| *key);
+        if self
+            .docks
+            .following
+            .as_ref()
+            .is_some_and(|s| s.mode == mode && s.key == key)
+        {
+            return;
+        }
+        let views = views.clone();
+        let task = cx.spawn(async move |_, cx| {
+            let Some((_, page)) = source else {
+                views.update(cx, |v, cx| v.follow_directory(Err(tr("Choose a local terminal to follow.").into()), cx));
+                return;
+            };
+            let mut last = None;
+            loop {
+                let Ok(request) = page.read_with(cx, |p, _| p.view.foreground()) else { break };
+                let group = match request {
+                    Ok(rx) => rx.recv().await.ok().and_then(Result::ok).and_then(|r| r.target).map(|t| t.group),
+                    Err(_) => None,
+                };
+                let path = cx.background_spawn(async move {
+                    group.and_then(|pid| platform::process::working_directory(pid).ok())
+                }).await;
+                if last.as_ref() != Some(&path) {
+                    last = Some(path.clone());
+                    views.update(cx, |v, cx| v.follow_directory(path.ok_or_else(|| tr("Cannot read the working folder. Choose a running local terminal.").into()), cx));
+                }
+                async_io::Timer::after(Duration::from_secs(1)).await;
+            }
+        });
+        self.docks.following = Some(Subscription {
+            mode,
+            key,
+            _task: task,
+        });
+    }
+
+    pub(in crate::tabs) fn files_key(
+        &mut self,
+        e: &KeyDownEvent,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(views) = &self.docks.views else {
+            return false;
+        };
+        if !self.docks.files_focus.contains_focused(w, cx) {
+            return false;
+        }
+        let key = &e.keystroke.key;
+        if views.read(cx).files_menu_open() {
+            views.update(cx, |v, cx| v.files_menu_key(key, cx));
+            return true;
+        }
+        if e.keystroke.modifiers.shift
+            && e.keystroke.modifiers.secondary(cx)
+            && !views.read(cx).address_composing(cx)
+            && let Some(cmd) = self.keys.lookup(&e.keystroke)
+            && !cmd.is_grid()
+        {
+            if let Err(error) = self.run_command(cmd, w, cx) {
+                self.present(Panel::ViewError(error.into()), w, cx);
+            }
+            return true;
+        }
+        if views.read(cx).address_focused(w, cx) {
+            return false;
+        }
+        if key == "l" && e.keystroke.modifiers == gpui::Modifiers::secondary_key(cx) {
+            views.update(cx, |v, cx| v.focus_address(w, cx));
+            return true;
+        }
+        if key == "escape" {
+            self.show(w, cx);
+            return true;
+        }
+        false
+    }
+
+    pub(super) fn preview_cd(&mut self, path: &Path, w: &mut Window, cx: &mut Context<Self>) {
+        let error = tr("Switch to a local Bash or Zsh prompt to change folders.");
+        let Some(command) = cd_command(path) else {
+            return self.present(
+                Panel::ViewError(tr("Use a UTF-8 path without control characters.").into()),
+                w,
+                cx,
+            );
+        };
+        let Some((key, page)) = self.pages.get(self.current) else {
+            return self.present(Panel::ViewError(error.into()), w, cx);
+        };
+        let key = *key;
+        let client = page.read(cx);
+        if self.launchers.is_none()
+            || client.route.host().is_some()
+            || !client.accepts_input()
+            || client.composing(cx)
+        {
+            return self.present(Panel::ViewError(error.into()), w, cx);
+        }
+        let Ok(request) = client.view.foreground() else {
+            return self.present(Panel::ViewError(error.into()), w, cx);
+        };
+        cx.spawn_in(w, async move |this, cx| {
+            let target = request
+                .recv()
+                .await
+                .ok()
+                .and_then(Result::ok)
+                .and_then(|r| r.target);
+            let _ = this.update_in(cx, |tabs, w, cx| {
+                if tabs.panel.is_some()
+                    || tabs
+                        .pages
+                        .get(tabs.current)
+                        .is_none_or(|(id, _)| *id != key)
+                {
+                    return;
+                }
+                let Some(shell) = target.filter(|t| matches!(t.program.as_str(), "bash" | "zsh"))
+                else {
+                    return tabs.present(Panel::ViewError(error.into()), w, cx);
+                };
+                tabs.pages[tabs.current].1.update(cx, |page, cx| {
+                    if !page.accepts_input() || page.composing(cx) {
+                        return page.status(error, cx);
+                    }
+                    match grid::paste(&command, page.frame.mode("bracketed")) {
+                        Ok(data) => {
+                            page.preview(page.frame.seq, command, data, w, cx);
+                            if let Mode::Review { target, .. } = &mut page.mode {
+                                *target = Some(shell);
+                            }
+                        }
+                        Err(message) => page.status(message, cx),
+                    }
+                });
+            });
+        })
+        .detach();
+    }
+}
+
+fn cd_command(path: &Path) -> Option<String> {
+    let path = path.to_str()?;
+    (!path.chars().any(char::is_control))
+        .then(|| format!("cd -- '{}'", path.replace('\'', "'\\''")))
+}
+
+#[test]
+fn cd_quotes_shell_syntax_as_a_single_path() {
+    let path = Path::new("/work/a'b $(date)");
+    assert_eq!(cd_command(path).unwrap(), r"cd -- '/work/a'\''b $(date)'");
+    assert!(cd_command(Path::new("/work/x\ny")).is_none());
+}

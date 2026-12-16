@@ -147,6 +147,13 @@ def exercise(api):
         before = chat()
         height = input_height()
         outer_edge = (40, 725, 65, 760)
+        assert saved["full_width"] and count((23, 20, 32), outer_edge) > 500
+        settings(wid, (197, 165, 255))
+        fonts((69, 57, 94))
+        click(657, 453)  # Reading width
+        x("key", "ctrl+s")
+        wait_for_chat()
+        assert not json.loads(config.read_bytes())["full_width"]
         assert count((23, 20, 32), outer_edge) == 0
         settings(wid, (197, 165, 255))
         fonts((69, 57, 94))
@@ -225,7 +232,31 @@ def exercise(api):
         )
         defaults = json.loads(config.read_bytes())
         assert defaults["theme"]["ansi"][1] == "#f77d87"
-        assert defaults["composer_size"] == 16 and not defaults["full_width"]
+        assert defaults["composer_size"] == 16 and defaults["full_width"]
+
+    with window(1) as wid:
+        title(wid, "Session 1")
+        settings(wid)
+        for index, (name, rgb) in enumerate(
+            [
+                ("Forest Green", (8, 23, 16)),
+                ("Ruby Red", (27, 12, 17)),
+                ("Lagoon", (8, 23, 28)),
+                ("Honey Gold", (25, 20, 8)),
+            ],
+            start=3,
+        ):
+            x("key", "alt+1", "Home", *(["Down"] * index), "Return")
+            wait(name, lambda rgb=rgb: count(rgb, (116, 345, 460, 420)) > 5000)
+        x("key", "alt+1", "End", "Return")
+        wait("pure black preview", lambda: count((0, 0, 0), (116, 345, 460, 420)) > 5000)
+        x("key", "ctrl+s")
+        title(wid, "Session 1")
+        wait("pure black shell", lambda: count((0, 0, 0), (110, 300, 740, 670)) > 200000)
+        colors = json.loads(config.read_bytes())["theme"]
+        assert colors["background"] == colors["chat"] == colors["input"] == "#000000"
+        send("echo $((11*13))")
+        wait("same shell after preset", lambda: "\n143\n" in visible(frame()))
 
 
 if __name__ == "__main__":

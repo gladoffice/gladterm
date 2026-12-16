@@ -560,9 +560,9 @@ impl Tabs {
                     .when(disabled, |d| d.opacity(0.58))
                     .when_some(
                         (p.mode != Cmd::Help)
-                            .then(|| crate::chat::Harness::from_action(Cmd::ALL[id].action))
+                            .then(|| crate::icons::action_mark(Cmd::ALL[id].action, 18.))
                             .flatten(),
-                        |s, h| s.child(h.mark(18.)),
+                        |s, mark| s.child(mark),
                     )
                     .child(info)
                     .when(!key.is_empty(), |d| d.child(keycap(ui, key)))

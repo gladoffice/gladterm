@@ -353,12 +353,12 @@ impl Tabs {
                 )
                 .child(
                     control(
-                        "fullscreen",
-                        if window.is_fullscreen() { "❐" } else { "□" },
-                        Some(Cmd::Fullscreen),
+                        "maximize",
+                        if window.is_maximized() { "❐" } else { "□" },
+                        Some(Cmd::Maximize),
                     )
-                    .aria_toggled(window.is_fullscreen().into())
-                    .on_click(|_, w, _| w.toggle_fullscreen()),
+                    .aria_toggled(window.is_maximized().into())
+                    .on_click(|_, w, _| w.zoom_window()),
                 )
                 .child(
                     control("close", "×", None).on_click(cx.listener(|this, _, w, cx| {

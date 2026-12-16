@@ -485,8 +485,10 @@ impl Tabs {
                         })),
                 )
                 .when_some(
-                    harness
-                        .map(|h| h.mark(18.))
+                    entry
+                        .agent
+                        .as_deref()
+                        .and_then(|name| crate::icons::agent_mark(name, 18.))
                         .or_else(|| chat.map(|c| c.harness.mark(18.))),
                     |d, mark| d.child(mark),
                 )

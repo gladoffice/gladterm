@@ -24,7 +24,18 @@ use std::{
 /// Resolve before handing off to the service. Relative PATH entries could
 /// otherwise select a program from the chosen project directory.
 pub fn executable(program: &str) -> Option<PathBuf> {
-    env::split_paths(&env::var_os("PATH")?)
+    let path = env::var_os("PATH").unwrap_or_default();
+    let home = env::var_os("HOME").map(PathBuf::from);
+    resolve(program, &path, home.as_deref())
+}
+
+fn resolve(program: &str, path: &OsStr, home: Option<&Path>) -> Option<PathBuf> {
+    // Desktop launchers often lack the PATH addition made by OpenCode's installer.
+    let installer = home
+        .filter(|_| program == "opencode")
+        .map(|dir| dir.join(".opencode/bin"));
+    env::split_paths(path)
+        .chain(installer)
         .filter(|dir| dir.is_absolute())
         .map(|dir| dir.join(program))
         .find(|file| file.is_file() && access(file, Access::EXEC_OK).is_ok())
@@ -546,4 +557,17 @@ mod tests {
         assert_eq!(listener.accept().unwrap_err().kind(), ErrorKind::WouldBlock);
         Ok(())
     }
+}
+
+#[test]
+fn desktop_finds_opencode_without_interactive_shell_setup() {
+    let home = tempfile::tempdir().unwrap();
+    let bin = home.path().join(".opencode/bin");
+    fs::create_dir_all(&bin).unwrap();
+    let exe = bin.join("opencode");
+    std::os::unix::fs::symlink("/bin/sh", &exe).unwrap();
+    assert_eq!(
+        resolve("opencode", OsStr::new(""), Some(home.path())),
+        Some(exe)
+    );
 }

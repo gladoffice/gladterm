@@ -669,8 +669,8 @@ impl Tabs {
                         entry
                             .agent
                             .as_deref()
-                            .and_then(crate::chat::Harness::lookup),
-                        |d, h| d.child(h.mark(17.)),
+                            .and_then(|name| crate::icons::agent_mark(name, 17.)),
+                        |d, mark| d.child(mark),
                     )
                     .child(
                         div()

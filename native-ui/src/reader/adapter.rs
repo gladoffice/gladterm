@@ -218,7 +218,7 @@ impl Client {
                 .into_owned()
         };
         let delivery = match &h.detector {
-            Detector::Acp => "Direct prompt  ·  tool permissions in Chat",
+            Detector::Acp(_) => "Direct prompt  ·  tool permissions in Chat",
             Detector::Native(_) => "Guarded PTY  ·  permissions in Terminal",
             Detector::Exact(_) => "Single line  ·  fixed PTY prompt",
             Detector::Draft => "Draft only  ·  copy and paste in Terminal",

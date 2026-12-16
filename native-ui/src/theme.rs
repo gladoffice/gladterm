@@ -236,7 +236,7 @@ impl Default for Preferences {
             composer_size: 16,
             status_family: crate::UI_FONT.into(),
             status_size: 13,
-            full_width: false,
+            full_width: true,
             wheel_lines: 3,
             appearance: Appearance::default(),
             theme: Theme::default(),

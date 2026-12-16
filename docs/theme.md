@@ -10,7 +10,7 @@ Light and Dark remember independent color palettes. To prepare both, customize o
 
 ![Light mode with a terminal and Chat preview](images/native-settings-light.png)
 
-1. Open **Color scheme** with **Alt+1** and choose **Sky** (the default), **Orchid** or **Ember**. Choosing a preset replaces all colors in the selected palette, including the 16 ANSI colors.
+1. Open **Color scheme** with **Alt+1** and choose **Sky** (the default), **Orchid**, **Ember**, **Forest Green**, **Ruby Red**, **Lagoon**, **Honey Gold** or **Classic Black** (**Classic White** in light mode). Choosing a preset replaces all colors in the selected palette, including the 16 ANSI colors.
 2. Open **Color target** with **Alt+2** and select an element or **ANSI 0** through **ANSI 15**. In either menu, use **↑** and **↓** to move, **Enter** to choose or **Esc** to dismiss. To edit an ANSI color directly, click its swatch in the Terminal preview. Hover to see the index and hex value.
 3. Click the **Color** swatch beside the **Hex** field or press **Alt+3**. Drag along the hue strip, then pick a shade in the square. Use the arrow keys to change saturation and brightness, **Alt+←/→** to change hue and **Shift** for smaller steps. **Done** or **Enter** keeps the preview. **Restore** or **Esc** returns to the color you started with. To specify an exact color, press **Tab** on the Appearance page and type a hex value such as `#38bdf8`.
 4. Choose a [language](languages.md) or follow your system locale. **Wheel lines** sets the number of lines per wheel step in terminal history (1–20, default 3).
@@ -35,7 +35,7 @@ GladTerm uses fonts installed on the computer running the desktop. It ships no f
 | Composer | Chat draft text | Input px | 12–24 |
 | Status line | Pane footer and the CLI status shown in Chat | Status px | 10–20 |
 
-Under **Chat width**, **Reading width** centers messages and the composer in a column up to 840 px wide. Choose **Full width** to use the whole pane. The preview illustrates the change in margins.
+Under **Chat width**, **Full width** uses the entire pane by default. **Reading width** centers messages and the composer in a column up to 840 px wide. The preview illustrates the change in margins.
 
 ![Separate font choices, text sizes and Chat width](images/native-fonts.png)
 
@@ -63,7 +63,7 @@ Edit `~/.config/gladterm/ui.json`. If `XDG_CONFIG_HOME` is an absolute path, use
   "composer_size": 16,
   "status_family": "Noto Sans",
   "status_size": 13,
-  "full_width": false,
+  "full_width": true,
   "wheel_lines": 3,
   "theme": {
     "accent": "#38bdf8",

@@ -12,7 +12,7 @@ gladterm cli chat opencode
 
 For Claude Code and Codex, GladTerm opens the original CLI in a new tab in the shell's current directory. The daemon supplies its environment and must be able to find the program on its `PATH`. Sign in and handle trust and permission prompts in the original CLI. Chat opens when GladTerm detects a ready prompt. **F6** switches between Chat and the original program. **Ctrl+PageUp** returns to the previous tab.
 
-OpenCode runs as `opencode acp`. GladTerm looks for its executable in the desktop's absolute PATH entries. The **New OpenCode** action is available from the **+** launcher, command palette, custom key bindings and `gladterm.perform("chat.opencode")` in a window script. Press **F6** in ACP for diagnostics.
+OpenCode runs as `opencode acp`. GladTerm searches absolute PATH entries first, then the installer location `~/.opencode/bin/opencode` for desktop sessions that have not loaded your shell configuration. The **New OpenCode** action is available from the **+** launcher, command palette, custom key bindings and `gladterm.perform("chat.opencode")` in a window script. Press **F6** in ACP for diagnostics.
 
 To open another agent in a named workspace, use [Workspaces](guide/workspace.md#workspaces-and-inbox). Starting a second agent in a project shares its files. Use separate Git worktrees for simultaneous edits. Only the draft you explicitly copy with Shift-click is shared. Each agent keeps its own history, connection, permissions and tools.
 
@@ -334,6 +334,8 @@ Handle the original trust, sign-in, and permission prompts yourself. Try a promp
 After the test, exit the CLI, close the window, and run `./gladterm --socket "$d/control" close "$sid"`, `kill "$listener" "$server"`, `wait "$server"`, and `rm -r "${d:?}"`. Inspect the files in the temporary project directory and remove them only once you know you no longer need them. For automated offline tests, run `/usr/bin/python3 -I -B research/claude-live/probe.py` and `/usr/bin/python3 -m unittest discover -s research/claude-live`. These tests run without the manual setup above.
 
 ## Two-way ACP
+
+See the [ACP agent catalog](acp-agents.md) for additional programs and arguments.
 
 On Linux, use the local GPUI client to open a new [ACP v1](https://agentclientprotocol.com/protocol/v1/overview) session. Before launching, sign in as required by your chosen agent and check which directories and tools it can access. The launcher never downloads software or retrieves credentials. For a quick trial, run `gladterm run opencode --acp` in your project directory.
 

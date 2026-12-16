@@ -12,8 +12,8 @@ In **Settings** under **Appearance**, choose a [language](../languages.md) and s
 
 Press **Ctrl+,** or choose **Settings** from the app menu or startup session list. **Ctrl+Tab** switches between the two pages.
 
-- In [Appearance](../images/native-settings.png), choose **Light** or **Dark** under **Color mode** (Alt+4), then pick a **Color scheme**. A preset replaces colors only in the current palette. Choose a **Color target**, including any of the 16 ANSI colors, then click the swatch to pick a color or enter a value such as `#38bdf8` in **Hex**. Adjust **Wheel lines** for terminal history.
-- In [Fonts & layout](../images/native-fonts.png), select a role, open the font list and type to search installed families. Use a fixed-width family for **Terminal**. Adjust sizes separately for the terminal, interface, Chat messages, composer and status line. Use **Full width** for wider conversations.
+- In [Appearance](../images/native-settings.png), choose **Light** or **Dark** under **Color mode** (Alt+4), then pick a **Color scheme**. A preset replaces colors only in the current palette. Choose **Classic Black** in dark mode for a pure black background or **Classic White** in light mode for pure white. Choose a **Color target**, including any of the 16 ANSI colors, then click the swatch to pick a color or enter a value such as `#38bdf8` in **Hex**. Adjust **Wheel lines** for terminal history.
+- In [Fonts & layout](../images/native-fonts.png), select a role, open the font list and type to search installed families. Use a fixed-width family for **Terminal**. Adjust sizes separately for the terminal, interface, Chat messages, composer and status line. Chat uses **Full width** by default. Choose **Reading width** for a narrower column.
 
 **Reset** previews all defaults. **Save** or **Ctrl+S** applies both pages to the current window and new windows. **Cancel** discards the preview. Changing the terminal family or size resets grid zoom across this window.
 

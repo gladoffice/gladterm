@@ -18,18 +18,20 @@ Copyright 2026 GladTerm contributors. Original GladTerm code and documentation a
 
 ### Mobile projects and build files
 
+- Android pairing uses [JourneyApps ZXing Android Embedded](https://github.com/journeyapps/zxing-android-embedded) and [ZXing Core](https://github.com/zxing/zxing), both Apache-2.0.
 - The [Android app manifest of dependencies](mobile/android/app/build.gradle.kts) selects [AndroidX](https://developer.android.com/jetpack/androidx) Activity, Compose and Material 3 (Apache-2.0), [Kotlin](https://github.com/JetBrains/kotlin) and [coroutines](https://github.com/Kotlin/kotlinx.coroutines) (Apache-2.0), and [JNA](https://github.com/java-native-access/jna/blob/master/LICENSE) (Apache-2.0 or LGPL-2.1-or-later). Review the native components inside the resolved AAR files before distributing an APK.
 - [gradlew](mobile/android/gradlew), [gradlew.bat](mobile/android/gradlew.bat) and the [wrapper JAR](mobile/android/gradle/wrapper/gradle-wrapper.jar) come from [Gradle](https://github.com/gradle/gradle/blob/master/LICENSE), Apache-2.0. The launchers retain the 2015 original authors’ headers. The JAR carries its license in `META-INF/LICENSE`. The [wrapper properties](mobile/android/gradle/wrapper/gradle-wrapper.properties) pin the distribution.
 - The [iOS build](mobile/ios/prepare.sh) uses [XcodeGen](https://github.com/yonaskolb/XcodeGen) (MIT), [librsvg](https://gitlab.gnome.org/GNOME/librsvg) (LGPL-2.1-or-later) and the Apple SDK under Apple's terms. SwiftUI and other Apple system frameworks come from the platform.
 
 ## Artwork, fonts and screenshots
 
-The [GladTerm logo](assets/gladterm.svg), its [Android rendition](mobile/android/app/src/main/res/drawable/gladterm.xml), the title bar symbols and the [launcher glyphs](assets/launcher) are project artwork. The OpenCode launcher uses a terminal glyph. GladTerm uses fonts installed on the user's system and ships no font files.
+The [GladTerm logo](assets/gladterm.svg), its [Android rendition](mobile/android/app/src/main/res/drawable/gladterm.xml), the title bar symbols and the [launcher glyphs](assets/launcher) are project artwork. GladTerm uses fonts installed on the user's system and ships no font files.
 
 GladTerm is an independent terminal. Product marks in the desktop app identify the corresponding program or launch command. Their presence does not indicate sponsorship, endorsement, a verified publisher or permission to send input.
 
 | File | Owner and source |
 |---|---|
+| [OpenCode](assets/harness/opencode.svg) | OpenCode by Anomaly. Unmodified [dark square SVG](https://opencode.ai/brand/files/opencode-logo-dark-square.svg) from the [official brand kit](https://opencode.ai/brand). |
 | [Codex](assets/harness/codex.png) | © OpenAI. Codex app icon from the [OpenAI Codex page](https://openai.com/codex/), [128 px PNG from the publisher’s image service](https://images.ctfassets.net/kftzwdyauwt9/YgXvGzKvVcDvpJGOFyroe/777616dd860276400c9c955688dce373/codex-app.png.png?w=128). |
 | [Claude Code](assets/harness/claude-code.svg) | © Anthropic, PBC. Clawd, the pixel mascot shipped in Anthropic’s [Claude Code extension for VS Code](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code), version 2.1.345 for Linux x64, `resources/clawd.svg`. |
 

@@ -18,6 +18,39 @@ static CODEX: LazyLock<Arc<Image>> = LazyLock::new(|| {
     ))
 });
 
+static OPENCODE: LazyLock<Arc<Image>> = LazyLock::new(|| {
+    Arc::new(Image::from_bytes(
+        ImageFormat::Svg,
+        include_bytes!("../../assets/harness/opencode.svg").to_vec(),
+    ))
+});
+
+pub fn agent_mark(name: &str, size: f32) -> Option<Div> {
+    match name {
+        "opencode" => Some(
+            div()
+                .flex_none()
+                .size(px(size))
+                .rounded(px(3.))
+                .bg(rgb(0x171717))
+                .child(
+                    img(OPENCODE.clone())
+                        .object_fit(gpui::ObjectFit::Contain)
+                        .size_full(),
+                ),
+        ),
+        _ => Harness::lookup(name).map(|h| h.mark(size)),
+    }
+}
+
+pub fn action_mark(action: Action, size: f32) -> Option<Div> {
+    if action == Action::OpenCode {
+        agent_mark("opencode", size)
+    } else {
+        Harness::from_action(action).map(|h| h.mark(size))
+    }
+}
+
 pub fn search() -> gpui::Svg {
     gpui::svg()
         .data(include_bytes!("../../assets/search.svg"))
@@ -53,14 +86,18 @@ impl Harness {
 
 impl Profile {
     pub fn mark(&self, size: f32) -> Div {
-        match self.detector {
-            Detector::Native(h) => h.mark(size),
-            _ => div()
+        let mark = match &self.detector {
+            Detector::Native(h) => Some(h.mark(size)),
+            Detector::Acp(name) => agent_mark(name, size),
+            _ => None,
+        };
+        mark.unwrap_or_else(|| {
+            div()
                 .flex_none()
                 .text_color(rgb(crate::SKY))
                 .text_size(px(size))
                 .line_height(px(size + 4.))
-                .child("◇"),
-        }
+                .child("◇")
+        })
     }
 }

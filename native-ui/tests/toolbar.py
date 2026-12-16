@@ -39,7 +39,7 @@ def mapped_window(app):
 def maximized_drag(api, desktop, bounds):
     left, _, width = bounds
     dx = 40 if left < 300 else -40
-    x("key", "ctrl+shift+y")
+    click(left + width - 57, bounds[1] + 25)
     large = wait("maximized", lambda: window_of_width(desktop))
     y = large[1] + 24
     # A click with a little jitter must not restore the window.
@@ -48,6 +48,11 @@ def maximized_drag(api, desktop, bounds):
     assert origin() == large
     x("mousemove", 430, y, "click", "--repeat", 2, 1)
     wait("double-click restored", lambda: window_of_width(width))
+    left, top, _ = origin()
+    click(left + width - 57, top + 25)
+    wait("button maximized", lambda: origin() == large)
+    click(large[0] + desktop - 57, y)
+    wait("button restored", lambda: window_of_width(width))
     x("key", "ctrl+shift+y")
     wait("maximized again", lambda: origin() == large)
     # The compositor picks the restored origin. Check that the *same* press
@@ -66,8 +71,7 @@ def maximized_drag(api, desktop, bounds):
     finally:
         x("mouseup", 1)
     # True fullscreen stays locked even when the pointer leaves the toolbar.
-    left, top, _ = origin()
-    click(left + width - 57, top + 25)
+    x("key", "ctrl+shift+i")
     wait("fullscreen", lambda: origin() == (0, 0, desktop))
     x("mousemove", 700, 25, "mousedown", 1, "mousemove", 800, 95, "mouseup", 1)
     sleep(0.25)
@@ -149,8 +153,8 @@ def exercise(api, bounds):
     left, top = left + dx, top + 35
     wait("window moved", lambda: origin() == (left, top, width))
     choose(width - 57)
-    wait("full screen", lambda: origin() == (0, 0, 1440))
-    click(1440 - 57, 25)
+    large = wait("maximized", lambda: window_of_width(1440))
+    click(1440 - 57, large[1] + 25)
     left, top, width = wait("restored", lambda: window_of_width(width))
     x(
         "mousemove",
@@ -208,6 +212,8 @@ if __name__ == "__main__":
         config.mkdir(parents=True)
         (config / "keys.json").write_text(
             '{"window.maximize":"ctrl-shift-y","window.minimize":"ctrl-shift-i"}'
+            if "--actions" in sys.argv
+            else '{"window.maximize":"ctrl-shift-y","window.fullscreen":"ctrl-shift-i"}'
         )
     if "--openbox" in sys.argv:
         with sp.Popen(["openbox", "--sm-disable"]) as wm:

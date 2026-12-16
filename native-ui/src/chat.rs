@@ -259,12 +259,12 @@ impl Profile {
     }
 
     pub(crate) fn is_acp(&self) -> bool {
-        matches!(self.detector, Detector::Acp)
+        matches!(self.detector, Detector::Acp(_))
     }
 
     fn prompt_blocker(&self, frame: &Frame) -> Option<Blocker> {
         match &self.detector {
-            Detector::Acp => None,
+            Detector::Acp(_) => None,
             Detector::Native(h) => h.prompt_blocker(frame),
             Detector::Draft => Some(Blocker::Paused(
                 "Copy the draft and use F6 to paste in Terminal.",
@@ -330,7 +330,7 @@ impl Chat {
             Profile {
                 title: format!("{title} · ACP"),
                 program: "gladterm-acp".into(),
-                detector: Detector::Acp,
+                detector: Detector::Acp(name.into()),
             }
         } else if let Some(h) = Harness::lookup(name) {
             Profile::native(h)

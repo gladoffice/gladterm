@@ -50,7 +50,16 @@ enum Menu {
     Color,
 }
 
-const SCHEMES: [&str; 3] = ["Sky", "Orchid", "Ember"];
+const SCHEMES: [&str; 8] = [
+    "Sky",
+    "Orchid",
+    "Ember",
+    "Forest Green",
+    "Ruby Red",
+    "Lagoon",
+    "Honey Gold",
+    "Classic",
+];
 const UI_COLORS: usize = 10;
 
 impl Menu {
@@ -89,7 +98,65 @@ pub(super) struct Editor {
 }
 
 fn preset(name: &str, light: bool) -> Theme {
+    let tinted = |dark, day, base, text| {
+        let accent = Color(if light { day } else { dark });
+        let background = Color(if light { 0xffffff } else { base });
+        Theme {
+            accent,
+            background,
+            input: background,
+            foreground: if light {
+                Color(0x151515).mix(accent, 28)
+            } else {
+                Color(text)
+            },
+            chat: background.mix(accent, 3),
+            status: background.mix(accent, 6),
+            toolbar: background.mix(accent, 11),
+            tab: background.mix(accent, 18),
+            message: background.mix(accent, 15),
+            composer: background.mix(accent, 9),
+            ..if light {
+                Theme::light()
+            } else {
+                Theme::default()
+            }
+        }
+    };
     match (name, light) {
+        ("Forest Green", _) => tinted(0x65e39b, 0x126239, 0x081710, 0xdaf6e4),
+        ("Ruby Red", _) => tinted(0xff727c, 0xab1834, 0x1b0c11, 0xffe6e9),
+        ("Lagoon", _) => tinted(0x4fe0dd, 0x006a70, 0x08171c, 0xd9f7f6),
+        ("Honey Gold", _) => tinted(0xffcf5a, 0x805600, 0x191408, 0xfff0cc),
+        ("Classic", false) => Theme {
+            accent: Color(0x66ccff),
+            toolbar: Color(0x181818),
+            tab: Color(0x292929),
+            status: Color(0x111111),
+            foreground: Color(0xeeeeee),
+            background: Color(0),
+            chat: Color(0),
+            message: Color(0x242424),
+            composer: Color(0x181818),
+            input: Color(0),
+            ansi: [
+                0x000000, 0xcd3131, 0x0dbc79, 0xe5e510, 0x3b8eea, 0xbc3fbc, 0x11a8cd, 0xe5e5e5,
+                0x808080, 0xf14c4c, 0x23d18b, 0xf5f543, 0x6daaff, 0xd670d6, 0x29b8db, 0xffffff,
+            ]
+            .map(Color),
+        },
+        ("Classic", true) => Theme {
+            toolbar: Color(0xeeeeee),
+            tab: Color(0xe1e1e1),
+            status: Color(0xf5f5f5),
+            foreground: Color(0x111111),
+            background: Color(0xffffff),
+            chat: Color(0xffffff),
+            message: Color(0xeaeaea),
+            composer: Color(0xf5f5f5),
+            input: Color(0xffffff),
+            ..Theme::light()
+        },
         ("Orchid", true) => Theme {
             accent: Color(0x7442b5),
             toolbar: Color(0xeee7fb),
@@ -768,6 +835,15 @@ impl Editor {
                 .child(div().flex_1().min_w_0().truncate().child(name))
         };
         let mut option = |i: usize| match menu {
+            Menu::Scheme if SCHEMES[i] == "Classic" => item(
+                tr(if self.options.is_light() {
+                    "Classic White"
+                } else {
+                    "Classic Black"
+                })
+                .to_owned(),
+                preset(SCHEMES[i], self.options.is_light()).background,
+            ),
             Menu::Scheme => item(
                 tr(SCHEMES[i]).to_owned(),
                 preset(SCHEMES[i], self.options.is_light()).accent,

@@ -28,13 +28,13 @@ cargo build --release --locked
 
 Run `./scripts/install.sh` after building. Open **GladTerm** from the desktop menu for a new shell, or right-click and choose **Sessions** for the picker. You can also run `~/.local/bin/gladterm`, or just `gladterm` if that directory is on your `PATH`. The installer runs as your user and leaves `PATH` and shell settings alone.
 
-To keep work separate from development, install [GladTerm Daily](docs/daily.md) with `./scripts/install.sh --daily`. Start **GladTerm Daily** from the app menu or run `~/.local/bin/gladterm-daily open`. It keeps its own binaries, settings, plugins, layouts and sessions.
+See the [Linux preview and rollback guide](docs/linux-release.md). To keep work separate from development, install [GladTerm Daily](docs/daily.md) with `./scripts/install.sh --daily`. Start **GladTerm Daily** from the app menu or run `~/.local/bin/gladterm-daily open`. It keeps its own binaries, settings, plugins, layouts and sessions.
 
 Enable optional [Bash or Zsh completion](docs/cli.md#shell-completion) to finish launcher flags and window action names with **Tab**.
 
 ## Everyday controls
 
-Click the logo for the app menu. Drag the empty title bar to move the window. The buttons on the right minimize, toggle full screen and close. Floating panels dim the panes behind them and take keyboard and mouse input.
+Click the logo for the app menu. Drag the empty title bar to move the window. The buttons on the right minimize, maximize or restore, and close. Use **Toggle fullscreen** in the command palette for full screen. Floating panels dim the panes behind them and take keyboard and mouse input.
 
 Click **+** for a new shell tab. Hover over **+** to [choose a destination and program](docs/guide/workspace.md#launch-a-tab-or-split). Choose a new tab or a split on any side, then pick the shell or an available local agent. **Esc** cancels.
 
@@ -48,7 +48,7 @@ Click **+** for a new shell tab. Hover over **+** to [choose a destination and p
 | Ctrl+Shift+R / Ctrl+Shift+G | Rename the current tab or [search open tabs](docs/images/native-tab-search.png) in this window. |
 | Ctrl+Shift+L | Open [Layout](native-ui/README.md#splits-and-docks). **R** and **B** [split right or below](docs/images/native-panes.png). **Y** docks [Yazi](docs/images/native-yazi-dock.png). **F** opens [Files](docs/images/native-builtin-code.png), **X** opens [Hex](docs/images/native-builtin-hex.png), **H** and **D** show [Git history and diffs](docs/images/native-builtin-diff.png). |
 | Ctrl+Shift+M | Open [Workspaces, the agent board and Inbox](native-ui/README.md#workspaces-and-notifications). Find sessions by launch directory or workspace and click **+** beside a group for a new shell. |
-| Ctrl+Shift+O / Ctrl+Shift+H | Open [Sessions](docs/images/native-sessions.png) or manage [SSH hosts](docs/remote.md). Local and remote tabs can share a window. |
+| Ctrl+Shift+O / Ctrl+Shift+H | Open [Sessions](docs/images/native-sessions.png) or [pair a device or manage SSH hosts](docs/remote.md). Local and remote tabs can share a window. |
 | Ctrl+Shift+F | [Search in terminal](docs/images/native-find.png). Select with **↑** or **↓**, copy the line with **Ctrl+Shift+C** or jump with **Enter**. In [Chat](docs/agents.md#long-conversations-and-search), search recent replies and press **Enter** to copy a line. Press **Alt+Q** for [Quick Select](docs/guide/quick-select.md). |
 | Ctrl+Z / Ctrl+Shift+Z | [Undo or redo](docs/guide/editing.md) in a Reader or Chat draft. |
 

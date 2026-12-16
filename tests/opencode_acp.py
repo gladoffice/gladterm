@@ -116,7 +116,7 @@ def action(color, top, bottom):
         (
             (col + 7, row + 7)
             for row in range(top, bottom, 4)
-            for col in range(600, 865, 4)
+            for col in range(570, image.width - 30, 4)
             if image.getpixel((col, row)) == color
         ),
         None,
@@ -135,13 +135,16 @@ def copy_last_code(expected):
         return starts and starts[-1]
 
     y = wait("Chat code block", header)
-    click(815, y + 15)
+    click(screen().width - 77, y + 15)
     actual = clipboard()
     assert actual == expected, actual
 
 
 def exercise(project, provider):
     wait_ready()
+    # The square mark has a charcoal center in both the tab and Chat header.
+    for area in [(56, 14, 96, 42), (10, 59, 49, 92)]:
+        wait("OpenCode logo", lambda area=area: count((75, 75, 75), area) > 16)
     x("type", "Stream")
     x("key", "shift+Return")
     x("type", "a sample")

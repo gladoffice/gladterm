@@ -37,7 +37,7 @@ pub struct Profile {
 
 #[derive(Debug)]
 pub enum Detector {
-    Acp,
+    Acp(String),
     Native(Harness),
     Exact(String),
     Draft,

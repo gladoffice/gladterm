@@ -28,13 +28,13 @@ cargo build --release --locked
 
 构建后运行`./scripts/install.sh`。从应用菜单点**GladTerm**新建Shell，或右键选**Sessions**打开会话列表。也可运行`~/.local/bin/gladterm`，若该目录已在`PATH`中，直接输入`gladterm`即可。安装使用当前用户权限，保留原有的`PATH`和Shell配置。
 
-要把日常工作和开发测试分开，可运行`./scripts/install.sh --daily`安装[GladTerm Daily](docs/daily.md)。从应用菜单启动**GladTerm Daily**或运行`~/.local/bin/gladterm-daily open`。它有独立的程序、设置、插件、窗口布局和会话。
+要把日常工作和开发测试分开，可运行`./scripts/install.sh --daily`安装[GladTerm Daily](docs/daily.md)（参见[Linux预览版与回滚指南](docs/linux-release.md)）。从应用菜单启动**GladTerm Daily**或运行`~/.local/bin/gladterm-daily open`。它有独立的程序、设置、插件、窗口布局和会话。
 
 可选用[Bash或Zsh命令补全](docs/cli.md#shell-completion)，按**Tab**补全启动参数和窗口动作名称。
 
 ## 日常操作
 
-点左上角图标打开应用菜单。拖动顶栏空白处移动窗口，右侧按钮可最小化、切换全屏或关闭窗口。打开浮动面板时，后面的窗格会变暗，键盘和鼠标输入由面板接收。
+点左上角图标打开应用菜单。拖动顶栏空白处移动窗口，右侧按钮可最小化、最大化或还原、关闭窗口。要切换全屏，请使用命令面板。打开浮动面板时，后面的窗格会变暗，键盘和鼠标输入由面板接收。
 
 点＋新建Shell标签页。将鼠标悬停在＋上可[选择位置和程序](docs/guide/workspace.md#launch-a-tab-or-split)。先选新建标签页或向左、右、上、下分屏，再选Shell或可用的本地智能体。按**Esc**取消。
 
@@ -48,7 +48,7 @@ cargo build --release --locked
 | Ctrl+Shift+R / Ctrl+Shift+G | 重命名当前标签或[搜索本窗口标签](docs/images/native-tab-search.png)。 |
 | Ctrl+Shift+L | 打开[布局菜单](native-ui/README.md#splits-and-docks)。按**R**或**B**[向右或向下分屏](docs/images/native-panes.png)，**Y**停靠[Yazi](docs/images/native-yazi-dock.png)，**F**浏览[目录和源码](docs/images/native-builtin-code.png)，**X**打开[十六进制预览](docs/images/native-builtin-hex.png)，**H**和**D**查看[Git历史和差异](docs/images/native-builtin-diff.png)。 |
 | Ctrl+Shift+M | 打开[工作区、Agent看板和通知](native-ui/README.md#workspaces-and-notifications)。按启动目录或工作区名查找会话，点组旁的＋新建Shell。 |
-| Ctrl+Shift+O / Ctrl+Shift+H | 打开[会话列表](docs/images/native-sessions.png)或管理[SSH主机](docs/remote.md)。同一个窗口里可以同时使用本机和远程标签。 |
+| Ctrl+Shift+O / Ctrl+Shift+H | 打开[会话列表](docs/images/native-sessions.png)或[配对设备或管理SSH主机](docs/remote.md)。同一个窗口里可以同时使用本机和远程标签。 |
 | Ctrl+Shift+F | [在终端中搜索](docs/images/native-find.png)。按↑或↓选择，用**Ctrl+Shift+C**复制整行，按**Enter**跳转。在[对话](docs/agents.md#long-conversations-and-search)中可搜索最近的回复，按**Enter**复制所选行。按**Alt+Q**进入[快速选取](docs/guide/quick-select.md)。 |
 | Ctrl+Z / Ctrl+Shift+Z | 在Reader或Chat草稿中[撤销或重做](docs/guide/editing.md)。 |
 

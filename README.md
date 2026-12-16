@@ -21,12 +21,12 @@ cargo build --release --locked
 ```
 
 1. In the new shell, run `cat tests/guide.txt`. Press **F6** and click **Copy** beside a link. Select some text and click **Quote selection**. The buttons wrap with the text and stay out of the copy.
-2. Press **F6** again. Split the terminal with **Ctrl+Shift+Right** and switch panes with **Ctrl+Shift+Space**. Use **Ctrl+Shift+X** to find `pane.balance` and press **Enter** to give the panes equal space.
+2. Press **F6** again. Hover over **+**, choose **Split right**, then click **New tab**. Use **Ctrl+Shift+Space** to [switch panes](docs/images/native-panes.png). Use **Ctrl+Shift+X** to find `pane.balance` and press **Enter** to give the panes equal space.
 3. Discard the sample draft when prompted as you close the window. Run `./gladterm list --details` in the original terminal. Run `./gladterm` and press **R** to [restore the window](docs/images/native-restore.png). You can also select a session with the arrow keys and press **Enter** to attach.
 
 ### Install for your Linux account
 
-Run `./scripts/install.sh` after building. Open **GladTerm** from the desktop menu for a new shell, or right-click and choose **Sessions** for the picker. You can also run `~/.local/bin/gladterm`, or just `gladterm` if that directory is on your `PATH`. The installer runs as your user and leaves `PATH` and shell settings alone.
+Run `./scripts/install.sh` after building. Open **GladTerm** from the desktop menu for a new shell, or right-click and choose **Sessions** to reconnect. You can also run `~/.local/bin/gladterm`, or just `gladterm` if that directory is on your `PATH`. The installer runs as your user and leaves `PATH` and shell settings alone.
 
 See the [Linux preview and rollback guide](docs/linux-release.md). To keep work separate from development, install [GladTerm Daily](docs/daily.md) with `./scripts/install.sh --daily`. Start **GladTerm Daily** from the app menu or run `~/.local/bin/gladterm-daily open`. It keeps its own binaries, settings, plugins, layouts and sessions.
 
@@ -46,15 +46,15 @@ Click **+** for a new shell tab. Hover over **+** to [choose a destination and p
 | Ctrl+Shift+T / Ctrl+Shift+W | Open a tab (**+**) or detach the focused pane. In a split, click **×** in a pane’s footer to detach just that pane. |
 | Ctrl+Tab / Ctrl+PageUp / Ctrl+PageDown | Cycle tabs or switch to the previous or next tab. **Ctrl+Alt+1** through **Ctrl+Alt+9** jump by position. |
 | Ctrl+Shift+R / Ctrl+Shift+G | Rename the current tab or [search open tabs](docs/images/native-tab-search.png) in this window. |
-| Ctrl+Shift+L | Open [Layout](native-ui/README.md#splits-and-docks). **R** and **B** [split right or below](docs/images/native-panes.png). **Y** docks [Yazi](docs/images/native-yazi-dock.png). **F** opens [Files](docs/images/native-builtin-code.png), **X** opens [Hex](docs/images/native-builtin-hex.png), **H** and **D** show [Git history and diffs](docs/images/native-builtin-diff.png). |
-| Ctrl+Shift+M | Open [Workspaces, the agent board and Inbox](native-ui/README.md#workspaces-and-notifications). Find sessions by launch directory or workspace and click **+** beside a group for a new shell. |
-| Ctrl+Shift+O / Ctrl+Shift+H | Open [Sessions](docs/images/native-sessions.png) or [pair a device or manage SSH hosts](docs/remote.md). Local and remote tabs can share a window. |
+| Ctrl+Shift+L | Open [Layout](native-ui/README.md#splits-and-docks). **N** focuses the next pane. **F** opens Files. **T** and **X** open the local [Code and Hex editors](docs/guide/workspace.md#edit-a-local-file). **H** and **D** show [Git history and diffs](docs/images/native-builtin-diff.png). |
+| Ctrl+Shift+M | Open [Inbox](docs/guide/workspace.md#read-notifications) to review notifications and jump to a session. |
+| Ctrl+Shift+O / Ctrl+Shift+H | Open [Sessions](docs/guide/workspace.md#sessions-and-inbox) to find agents or terminals by workspace or launch directory. Use [Hosts](docs/remote.md) for pairing and SSH. |
 | Ctrl+Shift+F | [Search in terminal](docs/images/native-find.png). Select with **↑** or **↓**, copy the line with **Ctrl+Shift+C** or jump with **Enter**. In [Chat](docs/agents.md#long-conversations-and-search), search recent replies and press **Enter** to copy a line. Press **Alt+Q** for [Quick Select](docs/guide/quick-select.md). |
 | Ctrl+Z / Ctrl+Shift+Z | [Undo or redo](docs/guide/editing.md) in a Reader or Chat draft. |
 
 Left-click the magnifying glass beside **+** to open **Search**. Press **Tab** or **Ctrl+Tab** to switch between **Search tabs** and **Search in terminal**. [Search terminal output](docs/guide/quick-select.md#choose-terminals) in the current pane (**Alt+1**), every pane in this window (**Alt+2**) or selected panes (**Alt+3**). Press **F5** to refresh.
 
-Drag a tab to reorder its panes as a group. Middle-click a tab or click its **×** to detach every pane in it. The sessions keep running. Closing the last tab opens **Sessions**. Dismiss the picker to leave the window open with **New tab** and **Sessions**.
+Drag a tab to reorder its panes as a group. Middle-click a tab or click its **×** to detach every pane in it. The sessions keep running. Closing the last tab opens **Sessions**. Hide the pane to leave the window open with **New tab** and **Sessions**.
 
 Right-click a tab to rename it or close other tabs. **Close tab and session** [ends the programs](docs/guide/workspace.md#close-panes-and-tabs) in that tab and removes their terminal history after confirmation. You need control of every pane. Press **Esc** to cancel.
 
@@ -110,7 +110,7 @@ In a local tab, hover over **+** or use a shortcut to open Chat in the current t
 | [Claude Code](docs/images/native-chat-claude.png) | Ctrl+Shift+A | [`./gladterm claude`](docs/agents.md#launching-claude-code-in-one-step) or `./gladterm claude --cd ~/project` |
 | [OpenCode](docs/agents.md#two-way-acp) | Hover over **+** → **New OpenCode** | `./gladterm run opencode --acp` |
 
-Open **Workspaces** with **Ctrl+Shift+M**. Choose **Chat** beside a project, then pick an agent. Shift-click to copy a draft without sending it. OpenCode uses ACP and **F6** shows diagnostics.
+Open **Sessions** with **Ctrl+Shift+O**. Highlight a session with **↑** or **↓** and choose **Chat** on that row, then pick an agent. Shift-click to copy a draft without sending it. OpenCode uses ACP and **F6** shows diagnostics.
 
 The Claude Code and Codex launchers connect to local session events. Claude Code uses per-session hooks. Chat opens when GladTerm recognizes an empty prompt. **Enter** sends when enabled, **Shift+Enter** adds a line and **F6** returns to the original CLI for commands, approvals and full status. Reattaching to a managed Codex session reconnects its event stream. **Replies can remain on disk in plaintext until session removal.** Both adapters accept [Lua hooks before sending and displaying messages](docs/worker.md#add-lua-hooks-to-built-in-chat).
 
@@ -171,9 +171,9 @@ You can also compile a [Rust startup program](examples/startup.rs) and set `GLAD
 
 In [Sessions](docs/guide/workspace.md#find-and-organize-sessions), press **Ctrl+F** to search, **G** to group by project or **F2** to rename a session. Press **Space** to mark rows, then **Alt+A** to attach matching sessions. With a local Chat draft, choose **Keep draft & detach** to resume editing in the same window.
 
-The local picker, `open`, `codex`, `claude` and `run` start the service on demand. Programs inherit the service's launch environment. Local `gladterm open` starts in your current directory. Use `gladterm open --cd ~/project` to pick another. New tabs inherit the launch directory even after a later `cd` in the shell.
+The local Sessions pane, `open`, `codex`, `claude` and `run` start the service on demand. Programs inherit the service's launch environment. Local `gladterm open` starts in your current directory. Use `gladterm open --cd ~/project` to pick another. New tabs inherit the launch directory even after a later `cd` in the shell.
 
-Run `./gladterm` for the picker. Choosing **New shell** creates a session. Selecting an existing one and pressing **Enter** attaches it. After a normal close of a window with multiple PTYs, keep the same service running. [Restore](native-ui/README.md#restore-the-last-window) reopens available tabs in order with the previous active tab and grid font sizes. Use `./gladterm list --json` in scripts. Each ID belongs to one service instance. Replace `1` below with the ID from your list.
+Run `./gladterm` for the Sessions pane. Choosing **New shell** creates a session. Selecting an existing one and pressing **Enter** attaches it. After a normal close of a window with multiple PTYs, keep the same service running. [Restore](native-ui/README.md#restore-the-last-window) reopens available tabs in order with the previous active tab and grid font sizes. Use `./gladterm list --json` in scripts. Each ID belongs to one service instance. Replace `1` below with the ID from your list.
 
 ```sh
 ./gladterm open -- bash --noprofile --norc -i

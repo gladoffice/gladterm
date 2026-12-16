@@ -1,7 +1,7 @@
 use super::{
     Action, Client, Close, Mode, Tabs,
-    docks::{Item, Side},
-    layout::{Axis, Divider, GAP, Rect, STRIP, Tile},
+    docks::Side,
+    layout::{Axis, Divider, GAP, Rect, Tile},
     tip,
 };
 use crate::i18n::tr;
@@ -35,9 +35,6 @@ impl Client {
             .pages
             .iter()
             .find(|(_, p)| p.entity_id() == cx.entity_id())?;
-        if tabs.docks.yazi == Some(key) {
-            return None;
-        }
         let ui = crate::theme::Theme::get(cx).ui();
         Some(
             div()
@@ -96,9 +93,7 @@ impl Tabs {
         Action::Select(self.groups[i].selected)
     }
     pub(super) fn can_zoom(&self) -> bool {
-        let group = &self.groups[self.group];
-        group.selected == self.pages[self.current].0
-            && matches!(group.tree, super::layout::Tile::Split { .. })
+        matches!(self.groups[self.group].tree, Tile::Split { .. })
     }
 
     // Sessions can change the active tab while the panel keeps the old layout
@@ -135,23 +130,20 @@ impl Tabs {
         if self.zoomed != Some(id) {
             self.zoomed = None;
         }
-        if self.docks.yazi == Some(id) {
-            self.docks.display(Item::Yazi);
-        } else {
-            if let Some(previous) = self.groups.get(self.group)
-                && !previous.tree.contains(id)
-            {
-                self.last_tab = Some(previous.selected);
-            }
-            self.group = self
-                .groups
-                .iter()
-                .position(|g| g.tree.contains(id))
-                .unwrap();
-            self.groups[self.group].selected = id;
+        if let Some(previous) = self.groups.get(self.group)
+            && !previous.tree.contains(id)
+        {
+            self.last_tab = Some(previous.selected);
         }
+        self.group = self
+            .groups
+            .iter()
+            .position(|g| g.tree.contains(id))
+            .unwrap();
+        self.groups[self.group].selected = id;
         self.title(w, cx);
         self.scroll.scroll_to_item(self.group);
+        self.sync_sessions(cx);
         self.visible_views(w, cx);
         self.reflow(w, cx);
         client.update(cx, |page, cx| {
@@ -257,18 +249,6 @@ impl Tabs {
         }
         geo.handles
             .extend(bars.into_iter().map(|b| (b.bar, Drag::Split(b))));
-        for (side, rect) in &geo.docks {
-            if self.docks.slots[*side as usize].active() == Some(&Item::Yazi) {
-                geo.panes.push((
-                    self.docks.yazi.unwrap(),
-                    Rect {
-                        y: rect.y + STRIP,
-                        h: rect.h - STRIP,
-                        ..*rect
-                    },
-                ));
-            }
-        }
         geo
     }
     pub(super) fn suspend(&mut self, cx: &mut Context<Self>) {
@@ -335,6 +315,10 @@ impl Tabs {
         // A footer button targets its own pane without first focusing it.
         let footer = e.position.y >= px(rect.y + rect.h - crate::FOOTER);
         if current && !footer {
+            // A dock can own keyboard focus while this tab stays selected.
+            if !source.read(cx).focus.contains_focused(w, cx) {
+                self.select(self.current, w, cx);
+            }
             return;
         }
         if matches!(

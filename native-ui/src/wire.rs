@@ -331,8 +331,15 @@ fn local_reader(name: &str) -> Option<String> {
         .ok()
 }
 
+fn unknown_state() -> crate::overview::State {
+    crate::overview::State::Unknown
+}
+
 #[derive(Deserialize)]
 pub struct Entry {
+    // The lightweight list and the activity snapshot arrive separately.
+    #[serde(skip, default = "unknown_state")]
+    pub state: crate::overview::State,
     pub id: u64,
     pub name: Option<String>,
     pub workspace: Option<String>,
@@ -403,26 +410,6 @@ impl SessionList {
             control,
             instance: reply.instance,
         })
-    }
-
-    // A dock can be hidden long after its last frame. Check for exit and
-    // release on the same connection. Closing also wakes the old poller,
-    // which is then free to drop its control stream without losing our reply.
-    pub async fn reap_if_exited(path: &str, instance: &str, id: u64) -> io::Result<bool> {
-        let mut list = Self::load(path).await?;
-        if list.instance != instance {
-            return Err(io::Error::other(
-                "Session service changed. Open a new window.",
-            ));
-        }
-        let Some(entry) = list.entries.iter().find(|e| e.id == id) else {
-            return Ok(true);
-        };
-        if entry.exit.is_none() {
-            return Ok(false);
-        }
-        list.control.close_session(id).await?;
-        Ok(true)
     }
 
     // Claim over the connection that supplied these IDs. A replacement

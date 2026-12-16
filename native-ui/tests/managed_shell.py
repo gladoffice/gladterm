@@ -14,11 +14,39 @@ import claude_chat
 import codex_chat
 from automation import APP, BASH, HOME
 from crash import window
-from flow import ROOT, Connection, count, screen, terminal_active, wait, x
+from editor import check_draft
+from flow import (
+    ROOT,
+    Connection,
+    click,
+    count,
+    reader,
+    screen,
+    terminal_active,
+    wait,
+    x,
+)
 from workspace import send, title
 
 from bench.daemon import memory
 from tests.test_daemon import visible
+
+
+def round_trip_draft(api, prompt, ready):
+    def foreground():
+        return api.call("foreground", id=1)["target"]
+
+    before = foreground()
+    assert before
+    x("type", prompt)
+    x("key", "F6")
+    wait("original terminal with draft held locally", terminal_active)
+    assert prompt not in visible(api.call("poll", id=1, after=0, wait=0))
+    x("key", "F6")
+    wait("return to the same Chat", lambda: reader() and ready())
+    assert foreground() == before
+    check_draft(prompt)
+    x("key", "End")
 
 
 def tree_pss(pid):
@@ -91,13 +119,15 @@ def exercise(api, daemon, wid, name, project, fixture):
         "message sent by stock CLI",
         lambda: any("Tell me about colors" in p for p in fixture.inputs),
     )
-    wait(
-        "completed",
-        lambda: (
-            next(s for s in api.call("overview")["sessions"] if s["id"] == 2)["state"]
-            == "completed"
-        ),
-    )
+
+    def completed():
+        entry = next(s for s in api.call("overview")["sessions"] if s["id"] == 2)
+        return (
+            entry["state"] == "ready"
+            and (entry["notice"] or [None, None])[1] == "completed"
+        )
+
+    wait("completed", completed)
     wait("Chat ready", fixture.ready)
     # Codex may make additional requests for a title or a summary. Verify
     # submission events, not the number of HTTP requests to the local model.
@@ -112,7 +142,10 @@ def exercise(api, daemon, wid, name, project, fixture):
     x("key", "ctrl+shift+o")
     title(wid, "Sessions")
     x("key", "End")
-    wait("two sessions", lambda: count((28, 62, 84), (210, 429, 730, 492)) > 12000)
+    wait(
+        "detached agent selected in Sessions",
+        lambda: count((28, 62, 84), (8, 285, 372, 333)) > 8000,
+    )
     screen().save(ROOT / f"native-ui/target/sessions-{name}.png")
     x("key", "Return")
     title(wid, "Session 2")
@@ -122,7 +155,7 @@ def exercise(api, daemon, wid, name, project, fixture):
 
 
 @contextmanager
-def local_agent(name, binary):
+def local_agent(name, binary, *, approval=False):
     fixture, provider = {
         "codex": (codex_chat, codex_chat.Responses),
         "claude": (claude_chat, claude_chat.Provider),
@@ -130,6 +163,16 @@ def local_agent(name, binary):
     control = HOME / f"gladterm-{os.getuid()}/control"
     with ThreadingHTTPServer(("127.0.0.1", 0), provider) as server:
         env, project = fixture.environment(HOME, server.server_port, binary)
+        if name == "claude" and approval:
+            (HOME / ".claude").mkdir(exist_ok=True)
+            (HOME / ".claude/settings.json").write_text(
+                '{"permissions":{"ask":["Write"]}}'
+            )
+        if name == "codex" and approval:
+            config = HOME / ".codex/config.toml"
+            config.write_text(
+                config.read_text().replace("shell_tool = false", "shell_tool = true")
+            )
         env.update(
             PATH=f"{ROOT}:" + env["PATH"],
             XDG_RUNTIME_DIR=str(HOME),
@@ -147,12 +190,61 @@ def local_agent(name, binary):
                 server.shutdown()
 
 
-def main(name, binary):
+def main(name, binary, mode=None):
+    approval = mode == "--approval"
     with (
-        local_agent(name, binary) as (api, daemon, project, fixture),
-        window(cli=[APP, "open", "--cd", HOME, "--", *BASH]) as wid,
+        local_agent(name, binary, approval=approval) as (api, daemon, project, fixture),
+        window(
+            cli=[APP, "open", "--cd", project]
+            if approval
+            else [APP, "open", "--cd", HOME, "--", *BASH]
+        ) as wid,
     ):
         try:
+            if approval:
+                wait("shell", terminal_active)
+                send(name)
+                wait("ready", lambda: reader() and fixture.ready(), timeout=60)
+                x("type", "Request fixture write")
+
+                def settled():
+                    seq = api.call("poll", id=1, after=0, wait=0)["seq"]
+                    return (
+                        api.call("poll", id=1, after=seq, wait=700)["seq"] == seq
+                        and fixture.ready()
+                    )
+
+                wait("stable input", settled, timeout=15)
+                x("key", "Return")
+
+                def state():
+                    return api.call("overview")["sessions"][0].get("state")
+
+                def raw():
+                    return visible(api.call("poll", id=1, after=0, wait=0))
+
+                wait(
+                    "approval",
+                    lambda: (
+                        state() == "approval"
+                        and terminal_active()
+                        and "approval-fixture.txt" in raw()
+                    ),
+                    timeout=20,
+                )
+                # The first Enter after a permission handoff must never approve.
+                x("key", "Return")
+                sleep(0.55)
+                assert (
+                    state() == "approval"
+                    and not (project / "approval-fixture.txt").exists()
+                )
+                click(200, 150)
+                x("key", "Escape")
+                wait("rejected", lambda: state() != "approval", timeout=12)
+                assert not (project / "approval-fixture.txt").exists()
+                print(name, "blocked stray Enter and rejected the write from Terminal.")
+                return
             exercise(api, daemon, wid, name, project, fixture)
         except Exception:
             screen().save(ROOT / f"native-ui/target/failed-shell-{name}.png")

@@ -56,6 +56,30 @@ class Responses(BaseHTTPRequestHandler):
             "response.created",
             response={"id": rid, "status": "in_progress", "output": []},
         )
+        if "Request fixture write" in inputs[-1] and not getattr(
+            self.server, "requested", False
+        ):
+            self.server.requested = True
+            tool = {
+                "type": "function_call",
+                "id": "fc_test",
+                "call_id": "call_fixture",
+                "name": "exec_command",
+                "arguments": json.dumps(
+                    {
+                        "cmd": "touch approval-fixture.txt",
+                        "sandbox_permissions": "require_escalated",
+                        "justification": "Request fixture write?",
+                    }
+                ),
+                "status": "completed",
+            }
+            event("response.output_item.done", output_index=0, item=tool)
+            event(
+                "response.completed",
+                response={"id": rid, "status": "completed", "output": [tool]},
+            )
+            return
         msg = {
             "id": f"msg_{n}",
             "type": "message",
@@ -104,10 +128,10 @@ def copy_last(*, watching=False, bottom=629):
     y = next(
         y
         for y in range(bottom, 110, -1)
-        if any(img.getpixel((x, y))[0] > 110 for x in range(755, 787))
-        and any(img.getpixel((x, y))[0] > 110 for x in range(806, 845))
+        if any(img.getpixel((x, y))[0] > 110 for x in range(806, 836))
+        and any(img.getpixel((x, y))[0] > 110 for x in range(859, 890))
     )
-    click(825 if watching else 775, y - 4)
+    click(875 if watching else 821, y - 4)
 
 
 def exercise_hooks(log, raw):
@@ -235,25 +259,26 @@ def exercise(api):
                 raise
             wait("ready again", ready)
             overview = api.call("overview")["sessions"][1]
-            assert (overview["agent"], overview["state"]) == ("codex", "completed")
+            assert (overview["agent"], overview["state"]) == ("codex", "ready")
+            assert overview["notice"][1] == "completed"
             assert text not in json.dumps(overview)
             assert text not in log.read_text()
             assert any(text in i and "in detail" in i for i in inputs)
             wait("TUI reply", lambda: "separate conversation" in raw(2))
         time.sleep(0.3)
         screen().save(ROOT / "native-ui/target/chat-codex.png")
-        x("key", "ctrl+shift+m")
+        x("key", "ctrl+shift+o")
         wait(
-            "Codex completion in Projects",
-            lambda: count((112, 222, 186), (0, 170, 300, 450)) > 15,
+            "Codex ready in Sessions",
+            lambda: count((147, 212, 255), (0, 280, 375, 342)) > 15,
         )
-        click(152, 113)
+        x("key", "t", "Down", "Return")
         wait(
-            "Codex completion in Agents",
-            lambda: count((112, 222, 186), (0, 170, 300, 230)) > 15,
+            "Codex ready under Agents",
+            lambda: count((147, 212, 255), (0, 237, 375, 283)) > 15,
         )
         screen().save(ROOT / "native-ui/target/board-codex.png")
-        x("key", "ctrl+shift+m")
+        x("key", "Escape")
         wait("Chat restored", ready)
         if "--hooks" in sys.argv:
             exercise_hooks(log, raw)

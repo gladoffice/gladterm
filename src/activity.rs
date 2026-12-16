@@ -102,7 +102,12 @@ impl Reader {
 
     fn finish(&mut self, state: State) {
         self.pending.clear();
-        self.state = state;
+        // A successful turn is a notification. The conversation can take another turn.
+        self.state = if state == State::Completed {
+            State::Ready
+        } else {
+            state
+        };
         if state != State::Unknown {
             self.notice = Some((self.offset, state));
         }
@@ -114,6 +119,7 @@ impl Reader {
         let phase = e["phase"].as_str().unwrap_or_default();
         match kind {
             "observer/error" | "observer/changed" => self.finish(Unavailable),
+            "observer/listening" if self.state == Unknown => self.state = Ready,
             "ready" => self.state = Ready,
             "turn/started" => self.state = Working,
             "submitted" => {
@@ -267,6 +273,15 @@ mod tests {
     }
 
     #[test]
+    fn codex_listening_is_ready_before_the_first_turn() {
+        let (tracker, mut file) = log();
+        writeln!(file, r#"{{"event":"observer/listening"}}"#).unwrap();
+        assert_eq!(tracker.read(), (Ready, None));
+        writeln!(file, r#"{{"event":"turn/started"}}"#).unwrap();
+        assert_eq!(tracker.read(), (Working, None));
+    }
+
+    #[test]
     fn a_new_codex_turn_does_not_resolve_a_pending_request() {
         let (tracker, mut file) = log();
         writeln!(
@@ -369,7 +384,7 @@ mod tests {
 "#,
         )
         .unwrap();
-        assert_eq!(tracker.read().0, Completed);
+        assert!(matches!(tracker.read(), (Ready, Some((_, Completed)))));
         file.write_all(
             br#"{"event":"submitted"}
 {"event":"permission","data":6}
@@ -403,7 +418,7 @@ mod tests {
         file.write_all(b"{\"event\":\"submitted\"}\n").unwrap();
         file.write_all(stop).unwrap();
         let second = tracker.read();
-        assert_eq!(second.0, Completed);
+        assert!(matches!(second, (Ready, Some((_, Completed)))));
         assert_ne!(first.1, second.1);
     }
 }

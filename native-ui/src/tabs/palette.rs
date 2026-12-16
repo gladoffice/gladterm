@@ -206,12 +206,12 @@ const GUIDE: &[(&str, &str, &str)] = &[
     ),
     (
         "Return to a running command",
-        "Workspaces",
+        "Sessions",
         "Close a pane to detach. Open its session again to continue.",
     ),
     (
         "Review an approval",
-        "Agents",
+        "Inbox",
         "Check the original application before deciding. Notifications never approve a request.",
     ),
     (

@@ -7,7 +7,7 @@ from pathlib import Path
 from crash import serve, window
 from flow import click, discard_draft, editable, screen, wait, x
 from sessions import close_window
-from workspace import send, title
+from workspace import palette, send, title
 
 from tests.test_daemon import visible
 
@@ -22,8 +22,8 @@ def exercise(api, wid):
 
         wait(f"attached sessions {ids}", lambda: owners() == set(ids))
 
-    def open_session(sid, key="ctrl+shift+t"):
-        x("key", key)
+    def open_session(sid):
+        x("key", "ctrl+shift+t")
         title(wid, f"Session {sid}")
 
     def dismiss_sessions():
@@ -52,7 +52,7 @@ def exercise(api, wid):
         click(720, wait("confirm close tabs", confirm_y) + 10)
 
     title(wid, "Session 1")
-    open_session(2, "ctrl+shift+Right")
+    palette(wid, "pane.split_right", "Session 2")
     events = Path.home() / "focus"
     wait("focus left the first pane", lambda: events.read_bytes().endswith(b"\x1b[O"))
     before = events.read_bytes()
@@ -62,7 +62,7 @@ def exercise(api, wid):
     wait("remaining pane fills the tab", lambda: frame(2)["cols"] == 100)
     assert events.read_bytes() == before
 
-    open_session(3, "ctrl+shift+Right")
+    palette(wid, "pane.split_right", "Session 3")
     open_session(4)
     x("mousemove", 110, 30, "click", 2)
     attached(4)
@@ -75,7 +75,7 @@ def exercise(api, wid):
     x("key", "F6")
     wait("local editor", editable)
     x("type", "private draft")
-    open_session(5, "ctrl+shift+Right")
+    palette(wid, "pane.split_right", "Session 5")
     open_session(6)
     click(184, 28)  # Background tab × must find the draft in its other pane.
     title(wid, "Unsaved drafts")
@@ -89,7 +89,7 @@ def exercise(api, wid):
     attached(6)
     assert "private draft" not in visible(frame(4))
 
-    open_session(7, "ctrl+shift+Right")
+    palette(wid, "pane.split_right", "Session 7")
     open_session(8)
     open_session(9)
     tab_menu(112, "End")  # Close tabs to the right

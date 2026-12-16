@@ -401,7 +401,7 @@ impl Client {
             "Draft in Terminal"
         } else if s.idle && blocker.is_some() && !h.draft_only() {
             "Input paused"
-        } else if s.status == "Session started" || s.status == "Stopped" {
+        } else if s.activity() == crate::overview::State::Ready {
             "Ready"
         } else {
             s.status

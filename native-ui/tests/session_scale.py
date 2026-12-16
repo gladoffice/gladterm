@@ -15,7 +15,11 @@ def exercise(daemon, api):
     pids = {}
     for i in range(100):
         job = api.call(
-            "spawn", argv=["/bin/cat"], workspace=f"项目{i // 10:02d}", cols=100, rows=40
+            "spawn",
+            argv=["/bin/cat"],
+            workspace=f"项目{i // 10:02d}",
+            cols=100,
+            rows=40,
         )
         pids[job["id"]] = job["pid"]
 
@@ -59,7 +63,7 @@ def exercise(daemon, api):
         browse()
         x("key", "ctrl+a")
         search("项目08")
-        # With every mark hidden, Escape must close the picker in one step.
+        # With every mark hidden, Escape must hide Sessions in one step.
         x("key", "alt+a", "alt+Delete", "Escape")
         title(wid, "Session 1")
         check({1})

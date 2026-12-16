@@ -95,7 +95,7 @@ For `spawn` and `split-pane`, place all GladTerm options before `--`. The words 
 
 **Titles.** Use a single line of up to 80 characters. GladTerm trims leading and trailing whitespace. A custom window title lasts until you clear it or close the window. GladTerm still shows the SSH destination and watch status when applicable. Dialogs temporarily display their own titles. Tab labels remain independent.
 
-**JSON fields.** Each window has `window` (PID), `title` (custom window title or null when automatic) and `panes` (array). Each pane has `pane`, `session`, `instance` (service identity), `tab` (position or null outside a tab), `title` (tab or dock label), `active`, `watching`, `rows` and `cols`. Use the JSON form for scripts. Titles are display text and can change.
+**JSON fields.** Each window has `window` (PID), `title` (custom window title or null when automatic) and `panes` (array). Each pane has `pane`, `session`, `instance` (service identity), `tab` (one-based position), `title` (tab label), `active`, `watching`, `rows` and `cols`. Use the JSON form for scripts. Titles are display text and can change.
 
 **Scope.** Clipboard actions, `terminal.clear_scrollback`, `tab.close`, `tab.close_others` and `tab.close_right` require desktop interaction. `terminal.quick_select` opens the picker. You choose the text to copy in the window. Named desktop actions that can rearrange or select other panes require a local-only window. In mixed SSH windows use explicit local pane IDs and select a local session first. A failed directional selection or an unavailable divider returns an error.
 
@@ -175,13 +175,13 @@ Use `~/.config/gladterm/window.lua` for a desktop layout. With an absolute `XDG_
 gladterm.set_tab_title("Work")
 ```
 
-Local `gladterm open` starts this script once for its GPUI window, including when you specify `-- PROGRAM ...`. GladTerm supplies `GLADTERM_WINDOW` to target the new window. The picker, attach, restore, managed Chat launches, `--detach`, explicit `--socket` and additional tabs skip this hook. Remove the file to disable it, or use `GLADTERM_NO_STARTUP=1 gladterm open` to skip it for a launch.
+Local `gladterm open` starts this script once for its GPUI window, including when you specify `-- PROGRAM ...`. GladTerm supplies `GLADTERM_WINDOW` to target the new window. The Sessions pane, attach, restore, managed Chat launches, `--detach`, explicit `--socket` and additional tabs skip this hook. Remove the file to disable it, or use `GLADTERM_NO_STARTUP=1 gladterm open` to skip it for a launch.
 
 [`startup.lua`](extensions/startup.md) handles per-PTY environment and command changes on the service host. A layout script can launch several PTYs, each with its own startup hook. A running service uses its own startup environment. Starting a new service with `GLADTERM_NO_STARTUP=1` also disables its per-PTY hook.
 
 ## Manage host sessions
 
-Run `gladterm [--socket PATH] COMMAND`. With no command, the GPUI session picker opens. The local picker and new sessions start the local service when needed. Supplying `--socket PATH` selects an explicit service socket and disables auto-start. See [remote access](remote.md) for SSH forwarding and host paths.
+Run `gladterm [--socket PATH] COMMAND`. With no command, the GPUI Sessions pane opens. Opening the local Sessions pane or starting a local program starts the service when needed. Supplying `--socket PATH` selects an explicit service socket and disables auto-start. See [remote access](remote.md) for SSH forwarding and host paths.
 
 | Command | Effect |
 |---|---|

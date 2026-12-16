@@ -42,7 +42,6 @@ pub enum Action {
     SearchTabs,
     RenameTab(usize),
     MoveTab(usize, usize),
-    Dock(docks::Change),
     Reconnect,
     Select(u64),
     Close(Close),
@@ -62,11 +61,11 @@ impl EventEmitter<Action> for Client {}
 #[derive(Clone)]
 enum Placement {
     Sibling(u64),
+    FromSessions,
     Tab,
     Chat(String),
     ChatSplit(String, Axis, bool),
     Split(Axis, bool),
-    Yazi(Side),
 }
 
 impl Placement {
@@ -114,11 +113,43 @@ pub struct Tabs {
     scroll: ScrollHandle,
     launcher: launcher::Launcher,
     app_menu: Option<toolbar::AppMenu>,
+    sessions: Option<panel::Sessions>,
+    session_focus: gpui::FocusHandle,
+    session_load: Option<gpui::Task<()>>,
+    session_error: Option<String>,
     panel: Option<Panel>,
     panel_focus: gpui::FocusHandle,
 }
 
 impl Tabs {
+    pub(super) fn session_state(
+        &self,
+        instance: &str,
+        id: u64,
+        state: crate::overview::State,
+        cx: &gpui::App,
+    ) -> crate::overview::State {
+        use crate::overview::State::*;
+        if matches!(
+            state,
+            Exited | Approval | Unavailable | Failed | Interrupted | Working
+        ) {
+            return state;
+        }
+        let current = self.pages.iter().find_map(|(_, page)| {
+            let client = page.read(cx);
+            if client.view.instance != instance || client.view.id != id {
+                return None;
+            }
+            client.chat.as_ref().map(|chat| chat.state.activity())
+        });
+        match current {
+            Some(Approval) => Approval,
+            Some(activity) if state == Unknown && activity != Unknown => activity,
+            _ => state,
+        }
+    }
+
     pub fn new(
         path: String,
         project: PathBuf,
@@ -154,6 +185,10 @@ impl Tabs {
             scroll: ScrollHandle::new(),
             launcher: Default::default(),
             app_menu: None,
+            sessions: None,
+            session_focus: cx.focus_handle(),
+            session_load: None,
+            session_error: None,
             panel: None,
             panel_focus: cx.focus_handle(),
         };
@@ -218,14 +253,14 @@ impl Tabs {
         self.next_key += 1;
         let id = self.next_key;
         match placement {
-            Placement::Tab | Placement::Sibling(_) | Placement::Chat(_) => {
-                self.groups.push(Group::new(id))
-            }
+            Placement::Tab
+            | Placement::FromSessions
+            | Placement::Sibling(_)
+            | Placement::Chat(_) => self.groups.push(Group::new(id)),
             Placement::Split(axis, before) | Placement::ChatSplit(_, axis, before) => {
                 let group = &mut self.groups[self.group];
                 group.tree.split(group.selected, id, axis, before);
             }
-            Placement::Yazi(side) => self.docks.add_yazi(id, side),
         }
         self.push(id, route, session, settings, window, cx);
         self.current = self.pages.len() - 1;
@@ -264,8 +299,7 @@ impl Tabs {
 
     fn title(&mut self, window: &mut Window, cx: &App) {
         self.update_window_events(window, cx);
-        let (id, page) = &self.pages[self.current];
-        let page = page.read(cx);
+        let page = self.pages[self.current].1.read(cx);
         let watching = page.view.watching();
         let custom = self
             .events
@@ -287,7 +321,6 @@ impl Tabs {
             title.push_str(&host.target);
         }
         if custom.is_none()
-            && self.docks.yazi != Some(*id)
             && let Some(name) = &self.groups[self.group].name
         {
             title.push_str(" · ");
@@ -333,7 +366,6 @@ impl Tabs {
             Action::SearchTabs => self.open_titles(None, window, cx),
             Action::RenameTab(i) => self.open_titles(Some(i), window, cx),
             Action::MoveTab(from, to) => self.move_tab(from, to, window, cx),
-            Action::Dock(change) => self.apply_dock_change(change, window, cx),
             Action::Reconnect => self.reconnect(window, cx),
             Action::Access => self.change_access(window, cx),
             Action::Open => self.open(None, window, cx),
@@ -385,21 +417,20 @@ impl Tabs {
         } = launch.unwrap_or_default();
         // The picker can point at a different machine from the active tab.
         // Never inherit a directory or a launcher across that boundary.
-        let source = if matches!(placement, Placement::Split(..) | Placement::ChatSplit(..)) {
-            self.index(self.groups[self.group].selected)
+        let page = self.pages.get(self.current).map(|(_, p)| p.read(cx));
+        let (route, instance, attach) = if matches!(placement, Placement::FromSessions) {
+            let Some(sessions) = self.sessions.take() else {
+                return;
+            };
+            (
+                sessions.route,
+                Some(sessions.list.instance.clone()),
+                Some(sessions.list),
+            )
+        } else if let Some(page) = page {
+            (page.route.clone(), Some(page.view.instance.clone()), None)
         } else {
-            self.current
-        };
-        let page = self.pages.get(source).map(|(_, p)| p.read(cx));
-        let (route, instance, attach) = match self.panel.take() {
-            Some(Panel::Empty) => (self.primary.clone(), None, None),
-            Some(Panel::Sessions { route, list, .. }) => {
-                (route, Some(list.instance.clone()), Some(list))
-            }
-            _ => {
-                let page = page.unwrap();
-                (page.route.clone(), Some(page.view.instance.clone()), None)
-            }
+            (self.primary.clone(), None, None)
         };
         let parent = match placement {
             Placement::Sibling(id) => Some(id),
@@ -464,7 +495,6 @@ impl Tabs {
                                 (&[exe, ".", plugin.as_str()], Some(file))
                             }
                         }
-                        Placement::Yazi(_) => (&["yazi"], None),
                         _ => {
                             if args.is_empty() && let Some(bin) = launchers {
                                 args = crate::desktop_shell::argv(&bin);
@@ -488,33 +518,33 @@ impl Tabs {
         cx.spawn_in(window, async move |this, cx| {
             let result = job.await;
             let _ = this.update_in(cx, |this, window, cx| match result {
-                Ok(session) => {this.add(
-                    route,
-                    session,
-                    Settings {
-                        metrics,
-                        ..Settings::default()
-                    },
-                    placement,
-                    window,
-                    cx,
-                );
-                if let Some(text) = draft {
-                    let editor = this.pages[this.current].1.read(cx).reader.editor.clone();
-                    editor.update(cx, |draft, cx| draft.set_text(text, cx));
+                Ok(session) => {
+                    this.add(
+                        route,
+                        session,
+                        Settings {
+                            metrics,
+                            ..Settings::default()
+                        },
+                        placement,
+                        window,
+                        cx,
+                    );
+                    if let Some(text) = draft {
+                        let editor = this.pages[this.current].1.read(cx).reader.editor.clone();
+                        editor.update(cx, |draft, cx| draft.set_text(text, cx));
+                    }
+                    if let Some(reply) = reply {
+                        let _ =
+                            reply.try_send(Ok(serde_json::json!(this.pane_info(this.current, cx))));
+                    }
                 }
-                if let Some(reply) = reply {
-                    let _ = reply.try_send(Ok(serde_json::json!(this.pane_info(this.current,cx))));
-                }
-                },
                 Err(e) => {
                     if let Some(reply) = reply {
                         let _ = reply.try_send(Err(e.to_string()));
-                        return this.finish_pending(None,window,cx);
+                        return this.finish_pending(None, window, cx);
                     }
-                    let panel = if matches!(placement, Placement::Yazi(_)) {
-                        Panel::ViewError(crate::i18n::msg("Cannot start Yazi. Install yazi on the session host and check its PATH. {}", &[&e]))
-                    } else if let Some(host) = route.host() {
+                    let panel = if let Some(host) = route.host() {
                         Panel::Hosts(remote::Hosts::failed(host, e, cx))
                     } else {
                         Panel::Error(e.to_string())
@@ -629,7 +659,13 @@ impl Tabs {
             if matches!(self.panel, Some(Panel::DiscardWindow(_))) {
                 return self.browse(window, cx);
             }
-            return self.present(Panel::Empty, window, cx);
+            self.sync_sessions(cx);
+            self.sync_board(cx);
+            self.present(Panel::Empty, window, cx);
+            if self.sessions.is_some() {
+                self.focus_sessions(window, cx);
+            }
+            return;
         }
         self.panel = None;
         self.select(self.current, window, cx);

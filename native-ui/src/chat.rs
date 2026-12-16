@@ -776,10 +776,44 @@ impl Client {
     }
 }
 
+// Presentation only. Sending always requires the separate live input checks.
+impl Conversation {
+    pub(crate) fn activity(self) -> crate::overview::State {
+        use crate::overview::State::*;
+        if self.permission {
+            return Approval;
+        }
+        match self.status {
+            "" => Unknown,
+            "Failed" => Failed,
+            "Interrupted" | "Token limit reached" | "Turn limit reached" | "Request declined" => {
+                Interrupted
+            }
+            "Ready" | "Session started" | "Stopped" | "Completed" | "Observer connected" => Ready,
+            "Check Terminal" | "Check response" => Unavailable,
+            _ => Working,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::wire::Run;
+
+    #[test]
+    fn idle_chat_and_completed_turn_share_a_ready_badge_but_permissions_win() {
+        use crate::overview::State;
+        for status in ["Ready", "Session started", "Stopped", "Completed"] {
+            let mut conversation = Conversation {
+                status,
+                ..Default::default()
+            };
+            assert_eq!(conversation.activity(), State::Ready);
+            conversation.permission = true;
+            assert_eq!(conversation.activity(), State::Approval);
+        }
+    }
 
     #[test]
     fn handing_over_input_cannot_assign_a_draft_to_the_next_terminal_prompt() {

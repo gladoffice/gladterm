@@ -204,7 +204,10 @@ def exercise(client, sid, win, case, screenshot):
 
     if case == "pane":
         activate("keyboard-us")
-        key("ctrl+shift+Right")
+        key("ctrl+shift+x")
+        until("command palette", lambda: "Command palette" in xdo("getwindowname", win))
+        xdo("type", "pane.split_right")
+        key("Return")
         until("second pane", lambda: "Session 2" in xdo("getwindowname", win))
         other = Path.home() / "other"
         xdo("type", "--delay", 35, 'stty raw -echo; exec tee "$HOME/other"')

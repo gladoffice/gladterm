@@ -1,15 +1,20 @@
-"""Workspaces on X11 with real shells, a second controller and a Claude hook log."""
+"""Sessions and Inbox on X11 with real shells, a second controller and a Claude hook log."""
 
 import json
 import subprocess as sp
 from pathlib import Path
-from time import sleep
 
 from crash import serve, shell, window
 from flow import CLI, click, count, screen, terminal_active, wait, x
 from workspace import send, title
 
 from tests.test_daemon import visible
+
+FIRST_ROW = 237
+READY = (147, 212, 255)
+ROWS = (0, FIRST_ROW, 375, 540)
+APPROVAL = (255, 187, 101)
+COMPLETED = (112, 222, 186)
 
 
 def exercise(api):
@@ -61,28 +66,31 @@ def exercise(api):
             wait("painted", terminal_active)
             click(26, 23)
             wait("app menu", lambda: count((27, 40, 57), (18, 72, 260, 208)) > 15000)
-            click(92, 166)  # Workspaces, fourth in the application menu
+            click(92, 70)
+            title(wid, "Sessions")
+            wait("Web agent ready", lambda: count(READY, ROWS) > 15)
+            x("key", "g", "Down", "Return")
             wait(
-                "selected session in projects",
-                lambda: count((28, 62, 84), (0, 80, 330, 490)) > 4000,
+                "Agents group first",
+                lambda: count(READY, (0, FIRST_ROW + 32, 375, FIRST_ROW + 80)) > 15,
             )
-            sleep(0.25)
             screen().save("native-ui/target/board.png")
-            click(58, 277)
-            wait(
-                "collapsed Web", lambda: count((147, 212, 255), (0, 295, 300, 410)) == 0
-            )
-            click(58, 277)
-            wait(
-                "expanded Web", lambda: count((147, 212, 255), (0, 295, 300, 410)) > 15
-            )
-            click(65, 321)
+            click(58, FIRST_ROW + 16)
+            wait("collapsed Agents", lambda: count(READY, ROWS) == 0)
+            click(58, FIRST_ROW + 16)
+            wait("expanded Agents", lambda: count(READY, ROWS) > 15)
+            x("key", "t", "Up", "Return")
+            wait("Terminals excludes Claude", lambda: count(READY, ROWS) == 0)
+            x("key", "End", "Return")
             title(wid, "Watching 2")
             send("echo blocked")
             api.call("input", id=2, data=list(b"echo $((9*6))\r"))
             wait("original owner can still type", lambda: "\n54\n" in text(2))
             assert "blocked" not in text(2)
-            click(285, 278)
+            x("key", "ctrl+shift+o")
+            title(wid, "Sessions")
+            x("key", "Home", "Down")
+            click(20, FIRST_ROW + 96 + 10)
             title(wid, "Session 4")
             send("cat launch-ok")
             wait(
@@ -90,48 +98,46 @@ def exercise(api):
                 lambda: "Project directory inherited" in text(4),
             )
             assert sessions()[-1]["workspace"] == "Web"
-            click(62, 234)
+            x("key", "ctrl+alt+1")
             title(wid, "Session 1")
             assert len(sessions()) == 4
 
-            click(155, 113)
+            # Keep Inbox monitoring the host after switching back to Sessions.
+            x("key", "ctrl+shift+m")
+            wait("Inbox open", lambda: count((28, 62, 84), ROWS) == 0)
+            x("key", "ctrl+shift+o")
+            title(wid, "Sessions")
+            x("key", "t", "Down", "Return")
             wait(
-                "ready in dashboard",
-                lambda: count((147, 212, 255), (0, 170, 290, 245)) > 15,
+                "Agents puts Claude first",
+                lambda: count(READY, (0, FIRST_ROW, 375, FIRST_ROW + 48)) > 15,
             )
             event(event="submitted")
             event(event="tool", phase="PermissionRequest", name="Read")
-            wait(
-                "asks for approval",
-                lambda: count((255, 187, 101), (0, 170, 290, 245)) > 15,
-            )
+            wait("asks for approval", lambda: count(APPROVAL, ROWS) > 15)
             screen().save("native-ui/target/board-agents.png")
-            x("key", "ctrl+shift+m")
+            x("key", "Escape")
+            title(wid, "Session 1")
             event(event="hook", name="Stop")
+            wait("completion while hidden", lambda: sessions()[2]["state"] == "ready")
             wait(
-                "completion while hidden", lambda: sessions()[2]["state"] == "completed"
+                "alert badge while minimized",
+                lambda: count(APPROVAL, (0, 0, 55, 52)) > 30,
             )
-            wait("alert badge while minimized", lambda: count((255, 187, 101), (0, 0, 55, 52)) > 30)
             x("key", "ctrl+shift+m")
-            wait("live dashboard updated", lambda: count((112, 222, 186), (0, 170, 290, 245)) > 15)
-            click(249, 113)
-            wait(
-                "completed in inbox",
-                lambda: count((112, 222, 186), (0, 160, 290, 235)) > 8,
-            )
-            assert count((255, 187, 101), (0, 236, 290, 323)) > 8
+            alerts = (0, 116, 375, 300)
+            wait("completed in Inbox", lambda: count(COMPLETED, alerts) > 8)
+            assert count(APPROVAL, alerts) > 8
             screen().save("native-ui/target/board-inbox.png")
-            click(92, 196)
+            click(92, 150)
             title(wid, "Session 3")
             assert sessions()[2]["controlled"]
             assert len(sessions()) == 4
-            click(265, 151)
-            wait(
-                "inbox cleared", lambda: count((112, 222, 186), (0, 160, 290, 235)) == 0
-            )
+            click(347, 100)
+            wait("Inbox cleared", lambda: count(COMPLETED, alerts) == 0)
             assert "submitted" not in text(3)
             print(
-                "Projects, Watch, inherited shell, dashboard, background alert and Inbox attach passed"
+                "Session groups, type filters, Watch, inherited shell, alerts and Inbox attach passed"
             )
         except Exception:
             screen().save("native-ui/target/board-error.png")

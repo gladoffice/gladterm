@@ -8,7 +8,7 @@ from time import sleep
 from crash import serve, shell, window
 from flow import click, count, screen, terminal_active, wait, x
 from sessions import close_window
-from workspace import send, title
+from workspace import palette, send, title
 
 from tests.test_daemon import visible
 
@@ -85,8 +85,7 @@ def exercise(api):
         paste("客户端")
         x("key", "Return")
         title(wid, "Session 1 · 客户端")
-        x("key", "ctrl+shift+Right")
-        title(wid, "Session 2 · 客户端")
+        palette(wid, "pane.split_right", "Session 2 · 客户端")
         x("key", "ctrl+shift+t")
         title(wid, "Session 3")
         # Double-click the second tab without triggering a window move or zoom.

@@ -1,6 +1,6 @@
 //! Search and marks refer to stable indexes in one picker snapshot. A filtered
 //! batch never reaches hidden rows, even when all marked rows are hidden.
-use super::{Batch, Panel, Route, Tabs, wire};
+use super::{Batch, Panel, Route, Sessions, Tabs, wire};
 use crate::{
     i18n::{msg, tr},
     reader::{Draft, TextEdit},
@@ -13,31 +13,31 @@ use gpui::{
 };
 use std::collections::HashSet;
 
-#[derive(Clone, Copy, PartialEq)]
-enum Filter {
-    All,
-    Available,
-    Running,
-    Finished,
-}
+mod filter;
+use filter::{Field, Filters};
 
-impl Filter {
-    fn label(self) -> &'static str {
-        tr(match self {
-            Self::All => "All",
-            Self::Available => "Available",
-            Self::Running => "Running",
-            Self::Finished => "Finished",
-        })
-    }
+const FIELDS: [(Field, &str); 5] = [
+    (Field::Kind, "T"),
+    (Field::Status, "S"),
+    (Field::Directory, "D"),
+    (Field::Sort, "O"),
+    (Field::Group, "G"),
+];
+
+struct Menu {
+    field: Field,
+    cursor: usize,
+    scroll: ScrollHandle,
 }
 
 pub(in crate::tabs) struct Picker {
     pub(super) search: Entity<Draft>,
     query: String,
     _subscription: Subscription,
-    filter: Filter,
-    pub grouped: bool,
+    filters: Filters,
+    menu: Option<Menu>,
+    folded: HashSet<String>,
+    items: Vec<Item>,
     pub rows: Vec<usize>,
     pub cursor: usize,
     pub marked: HashSet<usize>,
@@ -66,25 +66,18 @@ fn field(placeholder: String, cx: &mut Context<Tabs>) -> Entity<Draft> {
     })
 }
 
-pub(super) fn project(entry: &wire::Entry) -> &str {
-    entry
-        .workspace
-        .as_deref()
-        .or(entry.directory.as_deref())
-        .unwrap_or_else(|| tr("Default"))
+// Scrolling counts project headings, but selection and batch actions only see rows.
+enum Item {
+    Heading { title: String, count: usize },
+    Row(usize),
 }
 
 impl Picker {
-    pub(super) fn new(count: usize, selected: usize, cx: &mut Context<Tabs>) -> Self {
+    pub(super) fn new(list: &wire::SessionList, selected: usize, cx: &mut Context<Tabs>) -> Self {
         let search = field(tr("Name, project, program or ID    Ctrl+F").into(), cx);
         let subscription = cx.observe(&search, |tabs, field, cx| {
             let query = field.read(cx).text().trim().to_lowercase();
-            if let Some(Panel::Sessions {
-                list,
-                picker,
-                confirming: None,
-                ..
-            }) = &mut tabs.panel
+            if let Some(Sessions { list, picker, .. }) = &mut tabs.sessions
                 && !picker.composing(cx)
                 && picker.query != query
             {
@@ -94,19 +87,23 @@ impl Picker {
             }
         });
         let scroll = ScrollHandle::new();
-        scroll.scroll_to_item(selected);
-        Self {
+        let mut picker = Self {
             search,
             query: String::new(),
             _subscription: subscription,
-            filter: Filter::All,
-            grouped: false,
-            rows: (0..count).collect(),
+            filters: Filters::default(),
+            menu: None,
+            folded: HashSet::new(),
+            rows: Vec::new(),
+            items: Vec::new(),
             cursor: selected,
             marked: HashSet::new(),
             scroll,
             rename: None,
-        }
+        };
+        picker.filter_rows(list);
+        picker.select(selected);
+        picker
     }
 
     pub(super) fn composing(&self, cx: &App) -> bool {
@@ -118,7 +115,7 @@ impl Picker {
     }
 
     pub(super) fn filtered(&self) -> bool {
-        self.filter != Filter::All || !self.query.is_empty()
+        self.filters.filtered() || !self.query.is_empty() || !self.folded.is_empty()
     }
 
     pub(super) fn end_label(&self) -> &'static str {
@@ -132,34 +129,97 @@ impl Picker {
     }
 
     fn filter_rows(&mut self, list: &wire::SessionList) {
-        let query = &self.query;
+        self.folded.clear();
         self.rows.clear();
-        for (i, e) in list.entries.iter().enumerate() {
-            let include = match self.filter {
-                Filter::All => true,
-                Filter::Running => e.exit.is_none(),
-                Filter::Finished => e.exit.is_some(),
-                Filter::Available => e.exit.is_none() && !e.controlled,
-            };
-            if !include {
-                continue;
-            }
-            if !query.is_empty()
-                && !e.id.to_string().contains(query)
-                && ![&e.name, &e.workspace, &e.directory, &e.program, &e.agent]
-                    .into_iter()
-                    .filter_map(|s| s.as_deref())
-                    .any(|s| s.to_lowercase().contains(query))
-            {
-                continue;
-            }
-            self.rows.push(i);
-        }
-        if self.grouped {
-            self.rows.sort_by_key(|&i| project(&list.entries[i]));
-        }
-        self.cursor = 0;
+        self.rebuild(list);
         self.scroll.scroll_to_item(0);
+    }
+
+    pub(in crate::tabs) fn rebuild(&mut self, list: &wire::SessionList) {
+        let selected = self.rows.get(self.cursor).copied();
+        let matches = self.filters.rows(list, &self.query);
+        self.items.clear();
+        self.rows.clear();
+        let mut start = 0;
+        while start < matches.len() {
+            let title = self.filters.group(&list.entries[matches[start]]);
+            let mut end = start + 1;
+            while end < matches.len() && self.filters.group(&list.entries[matches[end]]) == title {
+                end += 1;
+            }
+            if let Some(title) = title {
+                let folded = self.folded.contains(&title);
+                self.items.push(Item::Heading {
+                    title,
+                    count: end - start,
+                });
+                if folded {
+                    start = end;
+                    continue;
+                }
+            }
+            for &i in &matches[start..end] {
+                self.items.push(Item::Row(self.rows.len()));
+                self.rows.push(i);
+            }
+            start = end;
+        }
+        self.cursor = self
+            .rows
+            .iter()
+            .position(|&i| Some(i) == selected)
+            .unwrap_or(0);
+    }
+
+    fn select(&mut self, index: usize) {
+        if let Some(pos) = self.rows.iter().position(|&i| i == index) {
+            self.cursor = pos;
+            self.reveal();
+        }
+    }
+
+    fn reveal(&self) {
+        if let Some(index) = self
+            .items
+            .iter()
+            .position(|item| matches!(item, Item::Row(row) if *row == self.cursor))
+        {
+            self.scroll
+                .scroll_to_item(if self.cursor == 0 { 0 } else { index });
+        }
+    }
+
+    pub(super) fn refresh(&mut self, old: &wire::SessionList, new: &wire::SessionList) {
+        let selected = self.rows.get(self.cursor).map(|&i| old.entries[i].id);
+        let marked: HashSet<_> = self.marked.drain().map(|i| old.entries[i].id).collect();
+        if !self.folded.is_empty() {
+            let projects: HashSet<_> = new
+                .entries
+                .iter()
+                .filter_map(|e| self.filters.group(e))
+                .collect();
+            self.folded.retain(|p| projects.contains(p));
+        }
+        for (i, entry) in new.entries.iter().enumerate() {
+            if marked.contains(&entry.id) {
+                self.marked.insert(i);
+            }
+        }
+        if self
+            .menu
+            .as_ref()
+            .is_some_and(|m| m.field == Field::Directory)
+            && self.filters.items(Field::Directory, old)
+                != self.filters.items(Field::Directory, new)
+        {
+            self.menu = None;
+        }
+        self.rebuild(new);
+        self.cursor = self
+            .rows
+            .iter()
+            .position(|&i| Some(new.entries[i].id) == selected)
+            .unwrap_or(0);
     }
 
     fn all_checked(&self) -> bool {
@@ -180,7 +240,7 @@ impl Picker {
         }
     }
 
-    pub(super) fn controls(&self, cx: &Context<Tabs>) -> Div {
+    pub(super) fn controls(&self, list: &wire::SessionList, cx: &Context<Tabs>) -> Div {
         let ui = Theme::get(cx).ui();
         let chip = |name: &'static str, active: bool| {
             div()
@@ -198,85 +258,209 @@ impl Picker {
         div()
             .flex()
             .flex_none()
-            .items_center()
-            .gap_2()
-            .text_size(px(13.))
-            .child(
-                chip(
-                    if self.all_checked() { "☑" } else { "☐" },
-                    !self.marked.is_empty(),
-                )
-                .text_size(px(17.))
-                .tooltip(tip(tr("Select visible sessions    Ctrl+A")))
-                .on_click(cx.listener(|tabs, _, w, cx| tabs.toggle_sessions(None, w, cx))),
-            )
+            .flex_col()
+            .gap_1()
+            .text_size(px(12.))
             .child(
                 div()
-                    .id("session-search")
-                    .min_w_0()
-                    .flex_1()
-                    .tooltip(tip(tr("Filter sessions")))
-                    .child(self.search.clone()),
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .child(
+                        chip(
+                            if self.all_checked() { "☑" } else { "☐" },
+                            !self.marked.is_empty(),
+                        )
+                        .text_size(px(17.))
+                        .tooltip(tip(tr("Select visible sessions    Ctrl+A")))
+                        .on_click(cx.listener(|tabs, _, w, cx| tabs.toggle_sessions(None, w, cx))),
+                    )
+                    .child(
+                        div()
+                            .id("session-search")
+                            .min_w_0()
+                            .flex_1()
+                            .tooltip(tip(tr("Filter sessions")))
+                            .child(self.search.clone()),
+                    )
+                    .when(!self.search.read(cx).text().is_empty(), |row| {
+                        row.child(
+                            chip("×", false)
+                                .tooltip(tip(tr("Clear")))
+                                .on_click(cx.listener(|tabs, _, w, cx| {
+                                    if let Some(Sessions { picker, .. }) = &tabs.sessions
+                                        && !picker.composing(cx)
+                                    {
+                                        picker.search.update(cx, |field, cx| {
+                                            field.set_text(String::new(), cx)
+                                        });
+                                        w.focus(&tabs.session_focus, cx);
+                                    }
+                                })),
+                        )
+                    }),
             )
-            .when(!self.search.read(cx).text().is_empty(), |row| {
-                row.child(
-                    chip("×", false)
-                        .tooltip(tip(tr("Clear")))
-                        .on_click(cx.listener(|tabs, _, w, cx| {
-                            if let Some(Panel::Sessions { picker, .. }) = &tabs.panel
-                                && !picker.composing(cx)
-                            {
-                                picker
-                                    .search
-                                    .update(cx, |field, cx| field.set_text(String::new(), cx));
-                                w.focus(&tabs.panel_focus, cx);
-                            }
-                        })),
-                )
+            .child({
+                let mut bar = div().flex().flex_wrap().gap_1();
+                for (field, key) in FIELDS {
+                    let mut label = self.filters.label(field);
+                    if field == Field::Sort {
+                        label = msg("Sort by {}", &[&label]);
+                    }
+                    let active = self.filters.active(field)
+                        || self.menu.as_ref().is_some_and(|m| m.field == field);
+                    bar = bar.child(
+                        div()
+                            .id(("session-chip", field as usize))
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .px_2()
+                            .py_1()
+                            .cursor_pointer()
+                            .max_w(px(155.))
+                            .rounded_md()
+                            .bg(rgb(if active { ui.selected } else { ui.control }))
+                            .text_color(rgb(if active { ui.link } else { ui.text }))
+                            .hover(|s| s.bg(rgb(ui.hover)))
+                            .tooltip(tip(format!("{label}    {key}")))
+                            .child(div().min_w_0().truncate().child(label))
+                            .child("▾")
+                            .on_click(
+                                cx.listener(move |tabs, _, w, cx| tabs.toggle_menu(field, w, cx)),
+                            ),
+                    );
+                    if field == Field::Sort {
+                        bar = bar.child(
+                            chip(
+                                if self.filters.reversed() {
+                                    "↓"
+                                } else {
+                                    "↑"
+                                },
+                                false,
+                            )
+                            .tooltip(tip(tr("Reverse sort order    I")))
+                            .on_click(cx.listener(|tabs, _, w, cx| tabs.reverse_sessions(w, cx))),
+                        );
+                    }
+                }
+                bar
             })
-            .child(
-                chip(self.filter.label(), self.filter != Filter::All)
-                    .tooltip(tip(tr("Cycle status filters    Tab")))
-                    .on_click(
-                        cx.listener(|tabs, _, w, cx| tabs.filter_sessions(false, false, w, cx)),
-                    ),
-            )
-            .child(
-                chip(tr("Projects"), self.grouped)
-                    .tooltip(tip(tr("Group by project    G")))
-                    .on_click(
-                        cx.listener(|tabs, _, w, cx| tabs.filter_sessions(true, false, w, cx)),
-                    ),
-            )
+            .when_some(self.menu.as_ref(), |d, menu| {
+                let mut options = div()
+                    .id("session-options")
+                    .max_h(px(144.))
+                    .overflow_y_scroll()
+                    .track_scroll(&menu.scroll)
+                    .rounded_md()
+                    .border_1()
+                    .border_color(rgb(ui.border))
+                    .bg(rgb(ui.popup))
+                    .on_mouse_down_out(cx.listener(|tabs, _, _, cx| {
+                        if let Some(s) = &mut tabs.sessions {
+                            s.picker.menu = None;
+                            cx.notify();
+                        }
+                    }));
+                for (i, (label, checked)) in
+                    self.filters.items(menu.field, list).into_iter().enumerate()
+                {
+                    let field = menu.field;
+                    options = options.child(
+                        div()
+                            .id(("session-option", i))
+                            .flex()
+                            .items_center()
+                            .h(px(26.))
+                            .px_2()
+                            .gap_1()
+                            .cursor_pointer()
+                            .when(i == menu.cursor, |d| d.bg(rgb(ui.selected)))
+                            .hover(|d| d.bg(rgb(ui.hover)))
+                            .tooltip(tip(label.clone()))
+                            .child(if checked { "✓" } else { "　" })
+                            .child(div().truncate().child(label))
+                            .on_click(cx.listener(move |tabs, _, w, cx| {
+                                tabs.choose_filter(field, i, false, w, cx)
+                            })),
+                    );
+                }
+                d.child(options)
+            })
     }
 }
 
 impl Tabs {
-    fn filter_sessions(
+    pub(super) fn access_target<'a>(
+        &self,
+        route: &Route,
+        list: &wire::SessionList,
+        cx: &'a App,
+    ) -> Option<&'a crate::Client> {
+        self.pages
+            .get(self.current)
+            .map(|(_, c)| c.read(cx))
+            .filter(|p| {
+                p.route == *route
+                    && !matches!(p.mode, crate::Mode::Disconnected)
+                    && list.index_of(p.view.id).is_some()
+            })
+    }
+
+    fn toggle_menu(&mut self, field: Field, w: &mut Window, cx: &mut Context<Self>) {
+        if let Some(Sessions { picker, .. }) = &mut self.sessions
+            && !picker.composing(cx)
+        {
+            picker.menu = if picker.menu.as_ref().is_some_and(|m| m.field == field) {
+                None
+            } else {
+                Some(Menu {
+                    field,
+                    cursor: 0,
+                    scroll: ScrollHandle::new(),
+                })
+            };
+            w.focus(&self.session_focus, cx);
+            cx.notify();
+        }
+    }
+
+    fn choose_filter(
         &mut self,
-        group: bool,
-        reverse: bool,
+        field: Field,
+        index: usize,
+        close: bool,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(Panel::Sessions { picker, list, .. }) = &mut self.panel
+        if let Some(Sessions { picker, list, .. }) = &mut self.sessions
+            && let Some(menu) = &mut picker.menu
+        {
+            picker.filters.toggle(field, index, list);
+            menu.cursor = index;
+            if close || matches!(field, Field::Group | Field::Sort) {
+                picker.menu = None;
+            }
+            if field == Field::Sort {
+                picker.rebuild(list);
+                picker.reveal();
+            } else {
+                picker.filter_rows(list);
+            }
+            w.focus(&self.session_focus, cx);
+            cx.notify();
+        }
+    }
+
+    fn reverse_sessions(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if let Some(Sessions { picker, list, .. }) = &mut self.sessions
             && !picker.composing(cx)
         {
-            if group {
-                picker.grouped = !picker.grouped;
-            } else {
-                let filters = [
-                    Filter::All,
-                    Filter::Available,
-                    Filter::Running,
-                    Filter::Finished,
-                ];
-                let next = (picker.filter as usize + if reverse { filters.len() - 1 } else { 1 })
-                    % filters.len();
-                picker.filter = filters[next];
-            }
-            picker.filter_rows(list);
-            w.focus(&self.panel_focus, cx);
+            picker.filters.reverse();
+            picker.rebuild(list);
+            picker.reveal();
+            w.focus(&self.session_focus, cx);
             cx.notify();
         }
     }
@@ -287,7 +471,7 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(Panel::Sessions { picker, .. }) = &mut self.panel
+        if let Some(Sessions { picker, .. }) = &mut self.sessions
             && !picker.composing(cx)
         {
             picker.toggle(index);
@@ -296,14 +480,14 @@ impl Tabs {
             {
                 picker.cursor = row;
             }
-            w.focus(&self.panel_focus, cx);
+            w.focus(&self.session_focus, cx);
             cx.notify();
         }
     }
 
     pub(super) fn session_key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
         use gladterm_control::Action as Cmd;
-        let Some(Panel::Sessions { picker, list, .. }) = &mut self.panel else {
+        let Some(Sessions { picker, list, .. }) = &mut self.sessions else {
             return;
         };
         if !w.is_window_active() || e.prefer_character_input || picker.composing(cx) {
@@ -325,6 +509,25 @@ impl Tabs {
             }
             return;
         }
+        if let Some(menu) = &mut picker.menu {
+            cx.stop_propagation();
+            let field = menu.field;
+            let index = menu.cursor;
+            match key {
+                "up" | "down" => {
+                    let count = picker.filters.items(field, list).len();
+                    menu.cursor = (index + if key == "up" { count - 1 } else { 1 }) % count;
+                    menu.scroll.scroll_to_item(menu.cursor);
+                    cx.notify();
+                }
+                "enter" | "space" if plain && !e.is_held => {
+                    self.choose_filter(field, index, key == "enter", w, cx)
+                }
+                "escape" | "tab" => self.toggle_menu(field, w, cx),
+                _ => {}
+            }
+            return;
+        }
         let focused = picker.search.read(cx).focus.is_focused(w);
         let current = picker.rows.get(picker.cursor).copied();
         if !list.entries.is_empty() && mods == Modifiers::secondary_key(cx) && key == "f" {
@@ -333,7 +536,10 @@ impl Tabs {
                 .search
                 .update(cx, |s, cx| s.edit(TextEdit::SelectAll, w, cx));
         } else if key == "tab" && (plain || mods == Modifiers::shift()) {
-            self.filter_sessions(false, !plain, w, cx);
+            picker.filters.cycle_status(!plain);
+            picker.filter_rows(list);
+            w.focus(&self.session_focus, cx);
+            cx.notify();
         } else if mods == Modifiers::alt() && !e.is_held && matches!(key, "a" | "delete") {
             self.request_batch(
                 if key == "a" {
@@ -345,13 +551,20 @@ impl Tabs {
                 cx,
             );
         } else if focused && plain && key == "escape" {
-            w.focus(&self.panel_focus, cx);
+            w.focus(&self.session_focus, cx);
         } else if focused && !(plain && matches!(key, "up" | "down" | "enter" | "f2")) {
             return;
         } else if !focused && mods == Modifiers::secondary_key(cx) && key == "a" {
             self.toggle_sessions(None, w, cx);
-        } else if plain && !e.is_held && key == "g" {
-            self.filter_sessions(true, false, w, cx);
+        } else if plain
+            && !e.is_held
+            && let Some((field, _)) = FIELDS
+                .into_iter()
+                .find(|(_, k)| k.eq_ignore_ascii_case(key))
+        {
+            self.toggle_menu(field, w, cx);
+        } else if plain && !e.is_held && key == "i" {
+            self.reverse_sessions(w, cx);
         } else if plain
             && let Some(i) = current
             && matches!(
@@ -368,7 +581,7 @@ impl Tabs {
                         "home" => 0,
                         _ => last,
                     };
-                    picker.scroll.scroll_to_item(picker.cursor);
+                    picker.reveal();
                     cx.notify();
                 }
                 _ if e.is_held => {}
@@ -379,13 +592,24 @@ impl Tabs {
             }
         } else {
             match self.keys.lookup(&e.keystroke) {
+                Some(Cmd::Inbox) if !self.pages.is_empty() => self.toggle_inbox(w, cx),
                 Some(Cmd::Settings) => self.preferences(w, cx),
                 Some(Cmd::Hosts) => self.open_hosts(w, cx),
-                Some(Cmd::NewTab) => self.open(None, w, cx),
+                Some(Cmd::NewTab) => self.open_session(None, w, cx),
+                Some(Cmd::Sessions) => self.hide_sessions(w, cx),
                 _ if plain => match key {
+                    "a" if !e.is_held
+                        && self
+                            .sessions
+                            .as_ref()
+                            .and_then(|s| self.access_target(&s.route, &s.list, cx))
+                            .is_some() =>
+                    {
+                        self.change_access(w, cx)
+                    }
                     "r" => self.restore(w, cx),
-                    "f5" => self.browse(w, cx),
-                    "escape" => self.show(w, cx),
+                    "f5" => self.reload_sessions(w, cx),
+                    "escape" => self.hide_sessions(w, cx),
                     _ => {}
                 },
                 _ => {}
@@ -401,21 +625,59 @@ impl Tabs {
         route: &Route,
         list: &wire::SessionList,
         picker: &Picker,
-        cx: &mut Context<Self>,
+        cx: &Context<Self>,
     ) -> gpui::Stateful<Div> {
         let ui = Theme::get(cx).ui();
         let mut rows = div()
             .id("session-list")
+            .flex_1()
             .min_h_0()
             .overflow_y_scroll()
             .track_scroll(&picker.scroll);
-        if picker.rows.is_empty() {
+        if picker.items.is_empty() {
             return rows.child(div().py_2().text_color(rgb(ui.muted)).child(tr(
                 "No matching sessions. Clear the search or change the filter.",
             )));
         }
-        let mut last = None;
-        for (row, &i) in picker.rows.iter().enumerate() {
+        for (index, item) in picker.items.iter().enumerate() {
+            let row = match item {
+                Item::Row(row) => *row,
+                Item::Heading { title, count } => {
+                    let folded = picker.folded.contains(title);
+                    let title = title.clone();
+                    rows = rows.child(
+                        div()
+                            .id(("session-group", index))
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .h(px(32.))
+                            .px_1()
+                            .rounded_md()
+                            .cursor_pointer()
+                            .hover(|s| s.bg(rgb(ui.hover)))
+                            .text_color(rgb(ui.link))
+                            .text_size(px(13.))
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .tooltip(tip(title.clone()))
+                            .child(if folded { "▸" } else { "▾" })
+                            .child(div().min_w_0().truncate().child(title.clone()))
+                            .child(div().text_color(rgb(ui.muted)).child(count.to_string()))
+                            .on_click(cx.listener(move |tabs, _, w, cx| {
+                                if let Some(Sessions { picker, list, .. }) = &mut tabs.sessions {
+                                    if !picker.folded.remove(&title) {
+                                        picker.folded.insert(title.clone());
+                                    }
+                                    picker.rebuild(list);
+                                    w.focus(&tabs.session_focus, cx);
+                                    cx.notify();
+                                }
+                            })),
+                    );
+                    continue;
+                }
+            };
+            let i = picker.rows[row];
             let entry = &list.entries[i];
             let tab = self.session_index(route, entry.id, cx);
             let draft = self.kept_draft(&list.instance, entry.id)
@@ -437,7 +699,7 @@ impl Tabs {
             } else {
                 format!("PID {}", entry.pid)
             };
-            let project = project(entry);
+            let directory = filter::directory(entry);
             let mut details = vec![];
             if entry.name.is_some() {
                 details.push(session.as_str());
@@ -446,9 +708,10 @@ impl Tabs {
                 details.push(program);
             }
             details.push(&state);
-            if !picker.grouped {
-                details.push(project);
+            if let Some(name) = &entry.workspace {
+                details.push(name);
             }
+            details.push(&directory);
             let details = details.join("  ·  ");
             let action = match tab {
                 Some(t) if t == self.current => "Current",
@@ -458,30 +721,42 @@ impl Tabs {
                 None => "Attach",
             };
             let checked = picker.marked.contains(&i);
+            let id = entry.id;
+            let current = move |tabs: &Tabs| tabs.sessions.as_ref()?.list.index_of(id);
             let cell = div()
-                .id(("session-row", i))
+                .id(("session-row", id))
                 .flex()
                 .items_center()
                 .h(px(48.))
                 .rounded_md()
-                .px_3()
-                .gap_2()
+                .px_1()
+                .gap_1()
+                .text_size(px(12.))
                 .when(row == picker.cursor, |s| s.bg(rgb(ui.selected)))
                 .cursor_pointer()
                 .hover(|s| s.bg(rgb(ui.hover)))
-                .on_click(cx.listener(move |tabs, _, w, cx| tabs.choose(i, false, w, cx)))
+                .on_click(cx.listener(move |tabs, _, w, cx| {
+                    if let Some(s) = &mut tabs.sessions
+                        && let Some(i) = s.list.index_of(id)
+                    {
+                        s.picker.select(i);
+                        tabs.choose(i, false, w, cx)
+                    }
+                }))
                 .child(
                     div()
-                        .id(("mark-session", i))
+                        .id(("mark-session", id))
                         .flex_none()
-                        .w(px(21.))
+                        .w(px(17.))
                         .text_size(px(19.))
                         .text_color(rgb(if checked { ui.link } else { ui.muted }))
                         .child(if checked { "☑" } else { "☐" })
                         .tooltip(tip(tr("Toggle selection    Space")))
                         .on_click(cx.listener(move |tabs, _, w, cx| {
                             cx.stop_propagation();
-                            tabs.toggle_sessions(Some(i), w, cx);
+                            if let Some(i) = current(tabs) {
+                                tabs.toggle_sessions(Some(i), w, cx);
+                            }
                         })),
                 )
                 .when_some(
@@ -494,7 +769,7 @@ impl Tabs {
                 )
                 .child(
                     div()
-                        .id(("session-name", i))
+                        .id(("session-name", id))
                         .min_w_0()
                         .flex_1()
                         .line_height(px(19.))
@@ -507,10 +782,13 @@ impl Tabs {
                         )
                         .child(
                             div()
-                                .truncate()
+                                .flex()
+                                .items_center()
+                                .gap_1()
                                 .text_size(px(12.))
                                 .text_color(rgb(ui.muted))
-                                .child(details),
+                                .child(div().min_w_0().truncate().child(details))
+                                .child(self.agent_status(entry.state, ui)),
                         ),
                 )
                 .when(draft, |s| {
@@ -533,7 +811,7 @@ impl Tabs {
                 .when(self.can_end(tab, entry, &list.instance, cx), |row| {
                     row.child(
                         div()
-                            .id(("session-rename", i))
+                            .id(("session-rename", id))
                             .rounded_md()
                             .px_1()
                             .text_color(rgb(ui.muted))
@@ -542,14 +820,16 @@ impl Tabs {
                             .child("✎")
                             .on_click(cx.listener(move |tabs, _, w, cx| {
                                 cx.stop_propagation();
-                                tabs.rename_session(i, w, cx);
+                                if let Some(i) = current(tabs) {
+                                    tabs.rename_session(i, w, cx);
+                                }
                             })),
                     )
                     .child(
                         div()
-                            .id(("end-session", i))
+                            .id(("end-session", id))
                             .rounded_md()
-                            .px_2()
+                            .px_1()
                             .py_1()
                             .bg(rgb(0x432733))
                             .hover(|s| s.bg(rgb(0x61313a)))
@@ -561,29 +841,22 @@ impl Tabs {
                             }))
                             .on_click(cx.listener(move |tabs, _, w, cx| {
                                 cx.stop_propagation();
-                                tabs.confirm_end(i, w, cx);
+                                if let Some(i) = current(tabs) {
+                                    tabs.confirm_end(i, w, cx);
+                                }
                             })),
                     )
                 });
-            // Each scroll item represents one session, including its optional heading.
-            rows = rows.child(
+            rows = rows.child(if row == picker.cursor {
                 div()
-                    .when(picker.grouped && last != Some(project), |s| {
-                        s.child(
-                            div()
-                                .id(("project", i))
-                                .truncate()
-                                .text_color(rgb(ui.link))
-                                .text_size(px(13.))
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .pt_2()
-                                .tooltip(tip(project.to_owned()))
-                                .child(project.to_owned()),
-                        )
+                    .child(cell)
+                    .child(self.project_launcher(&list.instance, id, ui, cx))
+                    .when_some(self.project_choices(&list.instance, id, ui, cx), |d, c| {
+                        d.child(c)
                     })
-                    .child(cell),
-            );
-            last = Some(project);
+            } else {
+                div().child(cell)
+            });
         }
         rows
     }
@@ -598,12 +871,12 @@ impl Rename {
 
 impl Tabs {
     fn rename_session(&mut self, index: usize, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(Panel::Sessions {
+        let Some(Sessions {
             route,
             list,
             picker,
             ..
-        }) = &self.panel
+        }) = &self.sessions
         else {
             return;
         };
@@ -625,7 +898,7 @@ impl Tabs {
         });
         w.focus(&input.read(cx).focus.clone(), cx);
         let subscription = cx.observe(&input, |_, _, cx| cx.notify());
-        if let Some(Panel::Sessions { picker, .. }) = &mut self.panel {
+        if let Some(Sessions { picker, .. }) = &mut self.sessions {
             picker.rename = Some(Rename {
                 index,
                 name: input,
@@ -638,21 +911,21 @@ impl Tabs {
     }
 
     pub(super) fn cancel_rename(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        if let Some(Panel::Sessions { picker, .. }) = &mut self.panel {
+        if let Some(Sessions { picker, .. }) = &mut self.sessions {
             picker.rename = None;
-            w.focus(&self.panel_focus, cx);
+            w.focus(&self.session_focus, cx);
             w.set_window_title(tr("GladTerm · Sessions"));
             cx.notify();
         }
     }
 
     fn save_session_name(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(Panel::Sessions {
+        let Some(Sessions {
             route,
             list,
             picker,
             ..
-        }) = &self.panel
+        }) = &self.sessions
         else {
             return;
         };
@@ -682,23 +955,18 @@ impl Tabs {
                     .map_err(|e| e.to_string())
             }
         });
-        let mut panel = self.panel.take().unwrap();
+        let mut panel = self.sessions.take().unwrap();
         self.present(Panel::Busy, w, cx);
         cx.spawn_in(w, async move |this, cx| {
             let result = job.await;
             let _ = this.update_in(cx, |tabs, w, cx| {
-                let Panel::Sessions { list, picker, .. } = &mut panel else {
-                    unreachable!()
-                };
+                let Sessions { list, picker, .. } = &mut panel;
                 match result {
                     Ok(()) => {
                         list.entries[index].name = updated;
                         picker.rename = None;
                         picker.filter_rows(list);
-                        if let Some(pos) = picker.rows.iter().position(|&i| i == index) {
-                            picker.cursor = pos;
-                            picker.scroll.scroll_to_item(pos);
-                        }
+                        picker.select(index);
                     }
                     Err(reason) => {
                         picker.rename.as_mut().unwrap().error = Some(msg(
@@ -707,8 +975,8 @@ impl Tabs {
                         ));
                     }
                 }
-                tabs.finish_pending(Some(panel), w, cx);
-                if let Some(Panel::Sessions { picker, .. }) = &tabs.panel
+                tabs.finish_sessions(panel, w, cx);
+                if let Some(Sessions { picker, .. }) = &tabs.sessions
                     && let Some(rename) = &picker.rename
                 {
                     w.set_window_title(tr("GladTerm · Rename session"));
@@ -752,8 +1020,7 @@ impl Tabs {
                         .font_weight(gpui::FontWeight::SEMIBOLD)
                         .child(tr("Rename session")),
                 )
-                .child(msg("Session {}", &[&list.entries[r.index].id]))
-                .child(Self::panel_close(cx)),
+                .child(msg("Session {}", &[&list.entries[r.index].id])),
         )
         .child(r.name.clone())
         .when_some(r.error.as_ref(), |s, error| {

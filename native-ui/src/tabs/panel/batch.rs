@@ -1,6 +1,6 @@
 //! Only act on the session IDs shown in this picker, on the same daemon.
 //! An independent claim for each detached session protects other controllers.
-use super::{Panel, Route, Tabs, wire};
+use super::{Panel, Route, Sessions, Tabs, wire};
 use crate::{
     grid::Metrics,
     i18n::{msg, tr},
@@ -64,12 +64,12 @@ impl Tabs {
     }
 
     pub(super) fn request_batch(&mut self, action: Batch, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(Panel::Sessions {
+        let Some(Sessions {
             route,
             list,
             picker,
             ..
-        }) = &self.panel
+        }) = &self.sessions
         else {
             return;
         };
@@ -95,27 +95,21 @@ impl Tabs {
             _ => return,
         };
         let open = matches!(&confirm, Confirm::Attach(ids) if ids.len() < WARN_TABS);
-        if let Some(Panel::Sessions { confirming, .. }) = &mut self.panel {
-            *confirming = Some(confirm);
-        }
         if open {
-            return self.confirm_sessions(w, cx);
+            self.run_sessions(confirm, w, cx);
+        } else {
+            self.present(Panel::ConfirmSessions(confirm, title), w, cx);
         }
-        w.focus(&self.panel_focus, cx);
-        w.set_window_title(tr(title));
-        cx.notify();
     }
 
     pub(super) fn confirm_sessions(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(Panel::Sessions {
-            route,
-            list,
-            confirming: Some(action),
-            ..
-        }) = self.panel.take()
-        else {
-            return;
-        };
+        if let Some(Panel::ConfirmSessions(action, _)) = self.panel.take() {
+            self.run_sessions(action, w, cx);
+        }
+    }
+
+    fn run_sessions(&mut self, action: Confirm, w: &mut Window, cx: &mut Context<Self>) {
+        let Sessions { route, list, .. } = self.sessions.take().unwrap();
         self.present(Panel::Busy, w, cx);
         match action {
             Confirm::Attach(ids) => self.attach_sessions(route, list.instance, ids, w, cx),
@@ -191,6 +185,16 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // An edited file still needs a visible dock after this operation.
+        if !self.pages.is_empty()
+            && self.pages.iter().all(|(_, page)| {
+                let page = page.read(cx);
+                page.route == route && ids.contains(&page.view.id)
+            })
+            && self.guard_editor(w, cx)
+        {
+            return;
+        }
         let commands = ids
             .into_iter()
             .map(|id| {

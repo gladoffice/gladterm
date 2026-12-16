@@ -133,13 +133,17 @@ impl Tabs {
     pub(super) fn pane_info(&self, index: usize, cx: &App) -> PaneInfo {
         let (pane, client) = &self.pages[index];
         let page = client.read(cx);
-        let group = self.groups.iter().position(|g| g.tree.contains(*pane));
+        let group = self
+            .groups
+            .iter()
+            .position(|g| g.tree.contains(*pane))
+            .unwrap();
         PaneInfo {
             pane: *pane,
             session: page.view.id,
             instance: page.view.instance.clone(),
-            tab: group.map(|i| i + 1),
-            title: group.map_or_else(|| "Yazi".into(), |i| self.tab_title(i, cx)),
+            tab: group + 1,
+            title: self.tab_title(group, cx),
             active: index == self.current,
             watching: page.view.watching(),
             rows: page.frame.rows,
@@ -321,11 +325,6 @@ impl Tabs {
             "Reconnect to the local session first."
         );
         if let Placement::Split(axis, _) = placement {
-            let index = self.index(self.groups[self.group].selected);
-            ensure!(
-                self.pages[index].1.read(cx).route.host().is_none(),
-                "Choose a local tab to split."
-            );
             ensure!(
                 self.can_split(axis, w),
                 "Enlarge the pane before splitting."

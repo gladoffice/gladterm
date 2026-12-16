@@ -111,6 +111,10 @@ def exercise(api):
         browse()
         x("key", "End", "Return")
         title("Session 5")
+        # Hide Sessions so the terminal fills the window for mouse selection.
+        browse()
+        x("key", "Escape")
+        title("Session 5")
         wait(
             "last screen",
             lambda: screen().crop((20, 64, 92, 82)).getextrema()[0][1] > 160,

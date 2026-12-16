@@ -859,7 +859,7 @@ impl Tabs {
             items.push(item(Cmd::Sessions));
             items.push(("Reconnect", "F5".into(), Handoff::Tab(Action::Reconnect)));
         } else {
-            items.extend([Cmd::Sessions, Cmd::Layout, Cmd::Plugins, Cmd::Board].map(item));
+            items.extend([Cmd::Sessions, Cmd::Layout, Cmd::Plugins, Cmd::Inbox].map(item));
             if matches!(client.read(cx).mode, Mode::Reader(_)) {
                 items.push(("Reload", "F5".into(), Handoff::Reader));
             }

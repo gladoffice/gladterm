@@ -15,13 +15,13 @@ from tests.test_daemon import visible
 def footer():
     image = screen()
     control = (34, 49, 70)
-    for y in range(830, 420, -2):
-        if all(image.getpixel((col, y)) == control for col in (510, 721)):
+    for y in range(865, 720, -2):
+        if all(image.getpixel((col, y)) == control for col in (196, 339)):
             return y - 10
 
 
 def batch(attach=False):
-    click(538 if attach else 697, wait("session actions", footer))
+    click(196 if attach else 339, wait("session actions", footer))
 
 
 def confirm(color):
@@ -106,7 +106,7 @@ def exercise(api):
     wait("released on exit", lambda: not owners())
     with window() as wid:
         title(wid, "Sessions")
-        batch(attach=True)
+        x("key", "alt+a")
         title(wid, "Session 1")  # Four new tabs need no warning.
         assert owners() == {1, 7, 9, 11}
         x("key", "ctrl+shift+o")
@@ -127,7 +127,7 @@ def replaced_service():
         shell(original)
         with window() as wid:
             title(wid, "Sessions")
-            batch()
+            x("key", "alt+Delete")
             title(wid, "End all")
             Path(SOCKET).rename(Path.home() / "previous")
             with serve() as (_, replacement):

@@ -7,7 +7,7 @@ from crash import serve, shell, window
 from flow import CLI, ROOT, count, screen, take_control, wait, x
 from harness import plugin, ready
 from sessions import close_window
-from workspace import send, title
+from workspace import palette, send, title
 
 from tests.test_daemon import visible
 
@@ -30,8 +30,7 @@ def exercise(api, wid):
     wait("first shell ready", lambda: "\n42\n" in output(1))
     x("key", "ctrl+shift+t")
     title(wid, "Session 2")
-    x("key", "ctrl+shift+Right")
-    title(wid, "Session 3")
+    palette(wid, "pane.split_right", "Session 3")
     before = pids()
     assert set(before) == {1, 2, 3}
 

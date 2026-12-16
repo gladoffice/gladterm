@@ -1,7 +1,7 @@
 //! Docks belong to a window. A view has one owner even if the user moves
-//! it between edges. A hidden Yazi is still an ordinary, attached PTY.
+//! it between edges.
 use super::{
-    Action, Group, Mode, Panel, Placement, Tabs,
+    Panel, Tabs,
     layout::{Axis, Rect, STRIP},
     tip,
 };
@@ -21,8 +21,7 @@ pub enum Side {
 }
 pub const EDGES: [Side; 3] = [Side::Left, Side::Right, Side::Bottom];
 
-#[derive(Clone, Copy)]
-pub enum Change {
+enum Change {
     Hide(Side),
     Select(Side, usize),
     Move(Side, Side),
@@ -40,8 +39,9 @@ impl Side {
     }
     pub(super) fn default_size(self, active: Option<&Item>) -> f32 {
         match (self, active) {
-            (Self::Left, Some(Item::Board)) => 304.,
-            (Self::Left, Some(Item::Yazi)) | (Self::Right, _) => 360.,
+            (Self::Left, Some(Item::Sessions)) => 380.,
+            (Self::Left, Some(Item::Inbox)) => 304.,
+            (Self::Right, _) => 360.,
             (Self::Left, _) => 252.,
             (Self::Bottom, _) => 260.,
         }
@@ -49,27 +49,27 @@ impl Side {
 }
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(super) enum Item {
-    Board,
+    Sessions,
+    Inbox,
     Builtin(Kind),
-    Yazi,
     Plugin(String),
 }
 impl Item {
     fn title(&self) -> &str {
         match self {
             Self::Builtin(Kind::Files) => tr("Files"),
-            Self::Builtin(Kind::Text) => tr("Text"),
+            Self::Builtin(Kind::Text) => tr("Code"),
             Self::Builtin(Kind::Hex) => tr("Hex"),
             Self::Builtin(Kind::History) => tr("History"),
             Self::Builtin(Kind::Diff) => tr("Diff"),
-            Self::Board => tr("Workspaces"),
-            Self::Yazi => "Yazi",
+            Self::Sessions => tr("Sessions"),
+            Self::Inbox => tr("Inbox"),
             Self::Plugin(name) => name,
         }
     }
     fn edge(&self) -> Side {
         match self {
-            Self::Board | Self::Builtin(Kind::Files | Kind::History) | Self::Yazi => Side::Left,
+            Self::Inbox | Self::Sessions | Self::Builtin(Kind::Files | Kind::History) => Side::Left,
             _ => Side::Right,
         }
     }
@@ -127,7 +127,6 @@ impl Dock {
 pub(super) struct Docks {
     pub project: PathBuf,
     pub slots: [Dock; 3],
-    pub yazi: Option<u64>,
     views: Option<Entity<Views>>,
     plugins: HashMap<String, Entity<PluginView>>,
 }
@@ -137,7 +136,6 @@ impl Docks {
         Self {
             project,
             slots: EDGES.map(|side| Dock::new(side.default_size(None))),
-            yazi: None,
             views: None,
             plugins: HashMap::new(),
         }
@@ -147,26 +145,16 @@ impl Docks {
             .into_iter()
             .find(|&side| self.slots[side as usize].items.contains(item))
     }
-    fn destination(&self, item: &Item) -> Side {
-        self.edge(item).unwrap_or_else(|| item.edge())
-    }
     pub fn display(&mut self, item: Item) {
-        let side = self.destination(&item);
+        let side = self.edge(&item).unwrap_or_else(|| {
+            let side = item.edge();
+            if matches!(item, Item::Sessions | Item::Inbox) {
+                let slot = &mut self.slots[side as usize];
+                slot.size = slot.size.max(side.default_size(Some(&item)));
+            }
+            side
+        });
         self.slots[side as usize].select(item)
-    }
-    pub fn add_yazi(&mut self, id: u64, side: Side) {
-        let slot = &mut self.slots[side as usize];
-        if side == Side::Left && slot.items.is_empty() {
-            slot.size = slot.size.max(side.default_size(Some(&Item::Yazi)));
-        }
-        self.yazi = Some(id);
-        slot.select(Item::Yazi);
-    }
-    pub fn remove_yazi(&mut self) {
-        self.yazi = None;
-        for slot in &mut self.slots {
-            slot.remove(&Item::Yazi);
-        }
     }
 }
 
@@ -174,14 +162,11 @@ pub(super) struct Menu {
     plugins: Vec<(String, PathBuf)>,
     error: Option<String>,
 }
-const ENTRIES: [(&str, &str, &str); 9] = [
-    ("r", "Split right", "Ctrl Shift →"),
-    ("b", "Split below", "Ctrl Shift ↓"),
+const ENTRIES: [(&str, &str, &str); 6] = [
     ("n", "Focus next pane", "Ctrl Shift Space"),
-    ("y", "Yazi", "Session host"),
     ("f", "Files", "Project tree"),
-    ("t", "Text preview", "Syntax highlighting"),
-    ("x", "Hex preview", "Bytes and ASCII"),
+    ("t", "Code editor", "Syntax highlighting"),
+    ("x", "Hex editor", "Bytes and ASCII"),
     ("h", "Git history", "Project or file"),
     ("d", "Git diff", "Changes or commit"),
 ];
@@ -257,6 +242,28 @@ impl Menu {
     }
 }
 impl Tabs {
+    pub(super) fn display_sessions(&mut self) {
+        self.docks.display(Item::Sessions);
+    }
+
+    pub(super) fn sessions_visible(&self) -> bool {
+        self.docks
+            .slots
+            .iter()
+            .any(|slot| slot.active() == Some(&Item::Sessions))
+    }
+
+    pub(super) fn conceal_sessions(&mut self) {
+        if let Some(slot) = self
+            .docks
+            .slots
+            .iter_mut()
+            .find(|s| s.active() == Some(&Item::Sessions))
+        {
+            slot.visible = false;
+        }
+    }
+
     pub(super) fn layout_menu(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         let (plugins, error) = match dock_plugin::discover() {
             Ok(v) => (v, None),
@@ -279,24 +286,7 @@ impl Tabs {
             return;
         };
         let item = match ENTRIES.get(index).map(|e| e.0) {
-            Some("r") => {
-                return self.launch_at(
-                    gladterm_control::Action::NewTab,
-                    Some((Axis::Across, false)),
-                    w,
-                    cx,
-                );
-            }
-            Some("b") => {
-                return self.launch_at(
-                    gladterm_control::Action::NewTab,
-                    Some((Axis::Down, false)),
-                    w,
-                    cx,
-                );
-            }
             Some("n") => return self.cycle(false, w, cx),
-            Some("y") => return self.open_yazi(w, cx),
             Some("f") => Item::Builtin(Kind::Files),
             Some("t") => Item::Builtin(Kind::Text),
             Some("x") => Item::Builtin(Kind::Hex),
@@ -313,52 +303,8 @@ impl Tabs {
             }
         };
         self.docks.display(item);
-        self.docks_changed(w, cx);
+        self.show(w, cx);
     }
-    pub(super) fn open_yazi(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(id) = self.docks.yazi else {
-            return self.connect(None, Placement::Yazi(Side::Left), w, cx);
-        };
-        let index = self.index(id);
-        let page = self.pages[index].1.read(cx);
-        if page.view.watching() || page.reader.has_draft(cx) {
-            self.current = index;
-            return self.show(w, cx);
-        }
-        let side = self.docks.edge(&Item::Yazi).unwrap();
-        let path = page.route.path().to_owned();
-        let instance = page.view.instance.clone();
-        let id = page.view.id;
-        let job = cx.background_spawn(async move {
-            crate::wire::SessionList::reap_if_exited(&path, &instance, id).await
-        });
-        self.present(Panel::Busy, w, cx);
-        cx.spawn_in(w, async move |this, cx| {
-            let result = job.await;
-            let _ = this.update_in(cx, |tabs, w, cx| {
-                match result {
-                    Err(e) => {
-                        return tabs.finish_pending(Some(Panel::ViewError(e.to_string())), w, cx);
-                    }
-                    Ok(false) => {
-                        tabs.current = index;
-                        return tabs.finish_pending(None, w, cx);
-                    }
-                    Ok(true) => {}
-                }
-                tabs.pages.remove(index);
-                tabs.current = tabs.index(tabs.groups[tabs.group].selected);
-                tabs.docks.remove_yazi();
-                if matches!(tabs.panel, Some(Panel::Closing)) {
-                    tabs.finish_pending(None, w, cx);
-                } else {
-                    tabs.connect(None, Placement::Yazi(side), w, cx);
-                }
-            });
-        })
-        .detach();
-    }
-
     pub(super) fn toggle(&mut self, side: Side, w: &mut Window, cx: &mut Context<Self>) {
         let slot = &mut self.docks.slots[side as usize];
         if slot.items.is_empty() {
@@ -371,7 +317,7 @@ impl Tabs {
         } else {
             slot.visible = !slot.visible;
         }
-        self.docks_changed(w, cx)
+        self.show(w, cx)
     }
     fn move_view(&mut self, item: Item, to: Side) {
         if let Some(from) = self.docks.edge(&item) {
@@ -380,37 +326,14 @@ impl Tabs {
         self.docks.slots[to as usize].select(item);
     }
     fn change_dock(&mut self, change: Change, w: &mut Window, cx: &mut Context<Self>) {
-        let (id, page) = &self.pages[self.current];
-        let page = page.read(cx);
         // Keep the dock tabs in place until the pending click is confirmed or canceled.
-        if page.handoff.is_some() {
-            return;
-        }
-        let covered = match change {
-            Change::Hide(side) | Change::Move(_, side) => Some(side),
-            Change::Select(side, i) => {
-                (self.docks.slots[side as usize].selected != i).then_some(side)
-            }
-            Change::Preview(kind) => Some(self.docks.destination(&Item::Builtin(kind))),
-            Change::Close(..) => None,
-        };
-        if self.docks.yazi == Some(*id)
-            && covered
-                .is_some_and(|side| self.docks.slots[side as usize].active() == Some(&Item::Yazi))
+        if self
+            .pages
+            .get(self.current)
+            .is_some_and(|(_, page)| page.read(cx).handoff.is_some())
         {
-            if !matches!(page.mode, Mode::Review { .. } | Mode::Sending { .. }) {
-                self.choose_action(Action::Dock(change), w, cx);
-            }
             return;
         }
-        self.apply_dock_change(change, w, cx);
-    }
-    pub(super) fn apply_dock_change(
-        &mut self,
-        change: Change,
-        w: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
         match change {
             Change::Hide(side) => self.docks.slots[side as usize].visible = false,
             Change::Select(side, i) => {
@@ -426,32 +349,13 @@ impl Tabs {
             Change::Close(side, i) => {
                 let dock = &mut self.docks.slots[side as usize];
                 let view = dock.items[i].clone();
-                if view == Item::Yazi {
-                    // Closing a dock never kills a terminal or discards a draft.
-                    let id = self.docks.yazi.unwrap();
-                    self.docks.remove_yazi();
-                    self.groups.push(Group::new(id));
-                } else {
-                    if let Item::Plugin(name) = &view {
-                        self.docks.plugins.remove(name);
-                    }
-                    dock.remove(&view);
+                if let Item::Plugin(name) = &view {
+                    self.docks.plugins.remove(name);
                 }
+                dock.remove(&view);
             }
         }
-        self.docks_changed(w, cx)
-    }
-    pub(super) fn docks_changed(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        if self.docks.yazi == Some(self.pages[self.current].0)
-            && !self
-                .docks
-                .slots
-                .iter()
-                .any(|d| d.active() == Some(&Item::Yazi))
-        {
-            self.current = self.index(self.groups[self.group].selected);
-        }
-        self.show(w, cx);
+        self.show(w, cx)
     }
     pub(super) fn visible_views(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         self.sync_board(cx);
@@ -472,6 +376,7 @@ impl Tabs {
                     return;
                 }
                 tabs.change_dock(Change::Preview(*kind), w, cx);
+                tabs.focus_editor(*kind, w, cx);
             })
             .detach();
             self.docks.views = Some(views);
@@ -576,15 +481,10 @@ impl Tabs {
                 cx.listener(move |t, _, w, cx| t.change_dock(Change::Hide(side), w, cx)),
             ));
         let selected = dock.selected;
-        let close = if *item == Item::Yazi {
-            tr("Move Yazi to a tab")
-        } else {
-            tr("Close view")
-        };
-        header = header.child(button("×", close).on_click(
+        header = header.child(button("×", tr("Close view")).on_click(
             cx.listener(move |t, _, w, cx| t.change_dock(Change::Close(side, selected), w, cx)),
         ));
-        let mut root = rect
+        let root = rect
             .element()
             .id(("dock", side as usize))
             .flex()
@@ -596,22 +496,44 @@ impl Tabs {
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             .child(header);
         let body = div().flex_1().min_h_0().min_w_0().overflow_hidden();
-        match item {
-            Item::Board => root = root.child(body.child(self.render_board(cx))),
-            Item::Yazi => {}
-            Item::Plugin(name) => root = root.child(body.child(self.docks.plugins[name].clone())),
-            Item::Builtin(kind) => {
-                root = root.child(
-                    body.child(
-                        self.docks
-                            .views
-                            .as_ref()
-                            .unwrap()
-                            .update(cx, |v, cx| v.render_view(*kind, cx)),
-                    ),
-                )
-            }
+        let body = match item {
+            Item::Inbox => body.child(self.render_inbox(cx)),
+            Item::Sessions => body.child(self.render_sessions(cx)),
+            Item::Plugin(name) => body.child(self.docks.plugins[name].clone()),
+            Item::Builtin(kind) => body.child(
+                self.docks
+                    .views
+                    .as_ref()
+                    .unwrap()
+                    .update(cx, |v, cx| v.render_view(*kind, cx)),
+            ),
+        };
+        root.child(body)
+    }
+
+    fn focus_editor(&self, kind: Kind, w: &mut Window, cx: &mut Context<Self>) {
+        if let Some(focus) = self
+            .docks
+            .views
+            .as_ref()
+            .and_then(|v| v.read(cx).editor_focus(kind, cx))
+        {
+            w.focus(&focus, cx);
         }
-        root
+    }
+
+    pub(super) fn guard_editor(&mut self, w: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(kind) = self
+            .docks
+            .views
+            .as_ref()
+            .and_then(|v| v.update(cx, |v, cx| v.guard_edit(cx)))
+        else {
+            return false;
+        };
+        self.docks.display(Item::Builtin(kind));
+        self.show(w, cx);
+        self.focus_editor(kind, w, cx);
+        true
     }
 }

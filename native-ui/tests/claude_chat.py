@@ -73,6 +73,45 @@ class Provider(BaseHTTPRequestHandler):
             self.wfile.flush()
 
         event("message_start", message=msg)
+        if (
+            "Request fixture write" in str(data["messages"])
+            and any(t.get("name") == "Write" for t in data.get("tools", []))
+            and not getattr(self.server, "requested", False)
+        ):
+            self.server.requested = True
+            event(
+                "content_block_start",
+                index=0,
+                content_block={
+                    "type": "tool_use",
+                    "id": "toolu_fixture",
+                    "name": "Write",
+                    "input": {},
+                },
+            )
+            event(
+                "content_block_delta",
+                index=0,
+                delta={
+                    "type": "input_json_delta",
+                    "partial_json": json.dumps(
+                        {
+                            "file_path": str(
+                                Path.home() / "demo" / "approval-fixture.txt"
+                            ),
+                            "content": "fixture",
+                        }
+                    ),
+                },
+            )
+            event("content_block_stop", index=0)
+            event(
+                "message_delta",
+                delta={"stop_reason": "tool_use", "stop_sequence": None},
+                usage={"output_tokens": 30},
+            )
+            event("message_stop")
+            return
         event(
             "content_block_start", index=0, content_block={"type": "text", "text": ""}
         )
@@ -187,7 +226,7 @@ def code_header():
 def select_heading(heading_y):
     x(
         "mousemove",
-        83,
+        32,
         heading_y,
         "mousedown",
         1,
@@ -204,13 +243,13 @@ def select_heading(heading_y):
 
 
 def markdown_source(top):
-    click(710, top - 183)  # Source
+    click(765, top - 183)  # Source
 
     def preview_button():
         # Switching to source changes the height of the last reply.
         image = screen()
         return next(
-            (y for y in range(101, 390) if image.getpixel((710, y)) == (24, 67, 98)),
+            (y for y in range(101, 390) if image.getpixel((765, y)) == (24, 67, 98)),
             None,
         )
 
@@ -221,7 +260,7 @@ def markdown_source(top):
         "source selection keeps Markdown",
         lambda: clipboard() == RESPONSE.splitlines()[0],
     )
-    click(710, y)  # Preview
+    click(765, y)  # Preview
     wait(
         "syntax highlighting restored",
         lambda: screen().getpixel((706, top + 8)) == (32, 44, 60),
@@ -307,8 +346,9 @@ if __name__ == "__main__":
                     overview = api.call("overview")["sessions"][0]
                     assert (overview["agent"], overview["state"]) == (
                         "claude",
-                        "completed",
+                        "ready",
                     )
+                    assert overview["notice"][1] == "completed"
                     assert "Rust example" not in json.dumps(overview)
                     wait("send after answer", ready)
                     time.sleep(0.4)
@@ -322,7 +362,7 @@ if __name__ == "__main__":
                     )
                     assert log.read_text().count('"submitted"') == 1
                     top = code_header()
-                    click(815, top + 14)
+                    click(862, top + 14)
                     assert (
                         clipboard() == RESPONSE.split("```rust\n")[1].split("\n```")[0]
                     )
@@ -343,9 +383,9 @@ if __name__ == "__main__":
                     send_y = next(
                         y
                         for y in range(700, 810)
-                        if image.getpixel((791, y)) in SEND_COLORS
+                        if image.getpixel((845, y)) in SEND_COLORS
                     )
-                    click(815, send_y + 15)
+                    click(861, send_y + 15)
                     wait("send button", lambda: log.read_text().count('"Stop"') == 2)
                     wait("ready after two turns", ready)
                     time.sleep(0.5)
@@ -355,14 +395,14 @@ if __name__ == "__main__":
                     # for the Markdown delimiter between them.
                     x(
                         "mousemove",
-                        79,
+                        28,
                         top + 132,
                         "mousedown",
                         1,
                         "sleep",
                         0.1,
                         "mousemove",
-                        862,
+                        911,
                         top + 164,
                         "sleep",
                         0.1,
@@ -374,7 +414,7 @@ if __name__ == "__main__":
                         "table header and first row",
                         lambda: clipboard() == "Component\tState\nPTY\tConnected",
                     )
-                    click(770, top - 183)
+                    click(821, top - 183)
                     wait(
                         "whole message keeps Markdown",
                         lambda: "| **PTY** | Connected |" in clipboard(),

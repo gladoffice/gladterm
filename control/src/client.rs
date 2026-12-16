@@ -77,7 +77,7 @@ pub struct PaneInfo {
     pub pane: u64,
     pub session: u64,
     pub instance: String,
-    pub tab: Option<usize>,
+    pub tab: usize,
     pub title: String,
     pub active: bool,
     pub watching: bool,

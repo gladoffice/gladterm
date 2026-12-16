@@ -3,7 +3,7 @@
 import os
 
 from crash import serve, window
-from flow import capture, screen, wait, x
+from flow import capture, count, screen, wait, x
 from forms import paste
 from workspace import send, title
 
@@ -33,8 +33,8 @@ def exercise(api, wid):
     send("n=14")
     browse()
     # Alphabetic project grouping puts Alpha 2, 4, 5 and 6 before Delta 1 and 3.
-    x("key", "g", "Home", "Down")
-    wait("selected grouped row", lambda: screen().getpixel((457, 382)) == (28, 62, 84))
+    x("key", "g", "Up", "Return", "Home", "Down")
+    wait("selected grouped row", lambda: count((28, 62, 84), (0, 170, 380, 600)) > 2000)
     capture("session-picker")
     x("key", "68")  # Physical F2. xdotool sends Alt+F2 for the XKB name here.
     title(wid, "Rename session")
@@ -56,6 +56,10 @@ def exercise(api, wid):
 
     # Mark 2, 3 and 4. Session 3 is hidden by the search and 5 is unmarked.
     browse()
+    # Switch from an empty Agents list to Terminals in default ID order.
+    x("key", "t", "Down", "Return", "Return", "Delete")
+    title(wid, "Sessions")
+    x("key", "t", "Return", "t", "Down", "Down", "Return")
     x("key", "Home", "Down", "space", "Down", "space", "Down", "space")
     alpha()
     x("key", "alt+a")
@@ -70,7 +74,7 @@ def exercise(api, wid):
     browse()
     x("key", "ctrl+a", "End", "Up", "space")
     alpha()
-    x("key", "Tab", "Tab", "alt+Delete")
+    x("key", "s", "Down", "Down", "Return", "alt+Delete")
     title(wid, "End selected")
     x("key", "Return", "Escape")
     title(wid, "Sessions")

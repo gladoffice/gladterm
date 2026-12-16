@@ -10,6 +10,8 @@ use std::{cell::Cell, ops::Range, rc::Rc};
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::selected_text;
+#[path = "editor/code.rs"]
+mod code;
 #[path = "editor/suggestions.rs"]
 mod suggestions;
 #[path = "editor/undo.rs"]
@@ -169,6 +171,7 @@ pub(crate) struct Draft {
     pub composer: Option<gladterm_plugin::Composer>,
     buffer: Buffer,
     suggestions: Suggestions,
+    code: Option<Box<code::Code>>,
     unmarked_since_render: bool,
     layout: Option<TextLayout>,
     last_caret: Rc<Cell<Option<Bounds<Pixels>>>>,
@@ -193,6 +196,7 @@ impl Draft {
             composer: None,
             buffer: Buffer::default(),
             suggestions: Suggestions::default(),
+            code: None,
             unmarked_since_render: false,
             layout: None,
             last_caret: Rc::default(),
@@ -260,6 +264,9 @@ impl Draft {
     pub fn reset(&mut self, cx: &mut Context<Self>) {
         self.suggestions.cancel(&mut self.buffer);
         self.buffer.reset_selection();
+        if let Some(code) = &mut self.code {
+            code.refresh(&self.buffer.text, cx);
+        }
         self.layout = None;
         self.last_caret.set(None);
         cx.notify();
@@ -302,10 +309,24 @@ impl Draft {
     }
 
     fn changed(&mut self, cx: &mut Context<Self>) {
-        self.suggestions.refresh(&self.buffer);
+        if let Some(code) = &mut self.code {
+            code.refresh(&self.buffer.text, cx);
+        } else {
+            self.suggestions.refresh(&self.buffer);
+        }
         self.layout = None;
         self.reveal = true;
         cx.notify();
+    }
+
+    // GPUI reports positions in front of LF, including inside a CRLF pair.
+    fn caret_boundary(&self, index: usize) -> usize {
+        let text = &self.buffer.text;
+        if text[..index].ends_with('\r') && text[index..].starts_with('\n') {
+            index - 1
+        } else {
+            index
+        }
     }
 
     fn hit(&self, p: Point<Pixels>) -> Option<usize> {
@@ -314,7 +335,7 @@ impl Draft {
             .as_ref()?
             .index_for_position(p)
             .unwrap_or_else(|i| i);
-        Some(self.buffer.text.floor_char_boundary(index))
+        Some(self.caret_boundary(self.buffer.text.floor_char_boundary(index)))
     }
 
     fn move_to(&mut self, index: usize, extend: bool, window: &Window, cx: &mut Context<Self>) {
@@ -391,6 +412,17 @@ impl Draft {
             (true, "v") => self.edit(TextEdit::Paste, window, cx),
             (true, "c") => self.edit(TextEdit::Copy, window, cx),
             (true, "x") => self.edit(TextEdit::Cut, window, cx),
+            (true, "home") if self.code.is_some() => self.move_to(0, extend, window, cx),
+            (true, "end") if self.code.is_some() => {
+                self.move_to(self.buffer.text.len(), extend, window, cx)
+            }
+            (false, "tab") if self.code.is_some() && k.modifiers == gpui::Modifiers::default() => {
+                self.insert("\t", cx)
+            }
+            (false, "enter") if self.code.is_some() => {
+                self.buffer.split_code_line();
+                self.changed(cx);
+            }
             (false, "enter") => self.insert("\n", cx),
             (false, "backspace" | "delete") => {
                 let target = if !selection.is_empty() {
@@ -413,7 +445,7 @@ impl Draft {
                     "home" => buf.text[..buf.head].rfind('\n').map_or(0, |i| i + 1),
                     _ => buf.text[buf.head..]
                         .find('\n')
-                        .map_or(buf.text.len(), |i| buf.head + i),
+                        .map_or(buf.text.len(), |i| self.caret_boundary(buf.head + i)),
                 };
                 self.move_to(index, extend, window, cx);
             }
@@ -572,7 +604,8 @@ impl Render for Draft {
         let buf = &self.buffer;
         let editor = self.composer.as_ref();
         let viewport = self.pane.unwrap_or_else(|| window.viewport_size());
-        let side = self.side(viewport.width);
+        let code = self.code.is_some();
+        let side = code || self.side(viewport.width);
         let rows = editor.map_or(3, |c| c.rows);
         let choices = self.suggestions.visible_rows(viewport.height);
         let menu_height = if choices == 0 {
@@ -582,7 +615,9 @@ impl Render for Draft {
         };
         let prefs = cx.global::<crate::theme::Preferences>();
         let chat = self.grow && !self.searching();
-        let font = if chat {
+        let font = if code {
+            f32::from(prefs.font_size)
+        } else if chat {
             f32::from(prefs.composer_size)
         } else {
             16.
@@ -604,6 +639,8 @@ impl Render for Draft {
                     ..Default::default()
                 },
             )])
+        } else if let Some(code) = &self.code {
+            code.styled(text, buf.selection(), light)
         } else {
             selected_text(text, buf.selection(), light)
         };
@@ -664,9 +701,10 @@ impl Render for Draft {
             })
             .when(self.searching(), |s| s.h(px(48.)).border_color(rgb(marker)))
             .when(chat, |s| s.font_family(prefs.composer_family.clone()))
-            .when(!chat && editor.is_some_and(|c| c.monospace), |s| {
-                s.font_family(prefs.font_family.clone())
-            })
+            .when(
+                code || (!chat && editor.is_some_and(|c| c.monospace)),
+                |s| s.font_family(prefs.font_family.clone()),
+            )
             .w_full()
             .overflow_y_scroll()
             .text_size(px(font))
@@ -675,7 +713,7 @@ impl Render for Draft {
             .bg(rgb(theme.input.0))
             .border_1()
             .when(!self.searching(), |s| {
-                s.border_color(if self.grow && self.focus.is_focused(window) {
+                s.border_color(if (self.grow || code) && self.focus.is_focused(window) {
                     gpui::rgba((marker << 8) | 0x99)
                 } else {
                     rgb(0x334457)

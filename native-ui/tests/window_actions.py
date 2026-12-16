@@ -8,7 +8,7 @@ from editor import clipboard
 from flow import wait, x
 from hosts import local_service
 from quick_select import highlighted
-from workspace import send, title
+from workspace import palette, send, title
 
 
 def exercise(api, wid):
@@ -16,12 +16,6 @@ def exercise(api, wid):
 
     def cli(*args, reject=False):
         return run("cli", "--window", pid, *args, reject=reject)
-
-    def palette(action, expected):
-        x("key", "ctrl+shift+x")
-        title(wid, "Command palette")
-        send(action)
-        title(wid, expected)
 
     def frame():
         return api.call("poll", id=1, after=0, wait=0)
@@ -35,7 +29,7 @@ def exercise(api, wid):
     wait("one row forward", lambda: frame()["offset"] == 0)
     assert "desktop" in cli("perform", "terminal.clear_scrollback", reject=True)
     assert frame()["history"] > 45
-    palette("terminal.quick_select", "Find")
+    palette(wid, "terminal.quick_select", "Find")
 
     wait("URLs highlighted", highlighted)
     x("key", "Return")
@@ -43,7 +37,7 @@ def exercise(api, wid):
     x("key", "Escape")
     title(wid, "Session 1")
 
-    palette("pane.split_left", "Session 2")
+    palette(wid, "pane.split_left", "Session 2")
     first = panes(pid)[0]["pane"]
     assert int(cli("get-pane-direction", "right")) == first
     above = int(cli("perform", "pane.split_up"))
@@ -61,15 +55,15 @@ def exercise(api, wid):
     for action in ("tab.close", "tab.close_right", "tab.close_others"):
         assert "desktop" in cli("perform", action, reject=True)
     assert len(panes(pid)) == 4
-    palette("tab.close_right", "Session 3")
+    palette(wid, "tab.close_right", "Session 3")
     wait("detached right tab", lambda: len(panes(pid)) == 3)
     cli("spawn")
     title(wid, "Session 5")
-    palette("tab.close_others", "Session 5")
+    palette(wid, "tab.close_others", "Session 5")
     wait("detached all split panes", lambda: len(panes(pid)) == 1)
     cli("spawn")
     title(wid, "Session 6")
-    palette("tab.close", "Session 5")
+    palette(wid, "tab.close", "Session 5")
     assert [p["session"] for p in panes(pid)] == [5]
     assert len(api.call("list")["sessions"]) == 6
 

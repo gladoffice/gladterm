@@ -8,7 +8,7 @@ from claude_chat import RESPONSE, inputs, ready
 from crash import window
 from editor import clipboard
 from flow import click, reader, screen, terminal_active, wait, x
-from managed_shell import local_agent
+from managed_shell import local_agent, round_trip_draft
 from workspace import send
 
 from tests.test_daemon import visible
@@ -46,7 +46,7 @@ def exercise(api, wid):
         assert session()["pid"] == pid and session()["agent"] == "claude"
         assert not code_header(), "Previous reply carried over to a fresh launch"
         prompt = f"Show a Rust example for turn {attempt}"
-        x("type", prompt)
+        round_trip_draft(api, prompt, ready)
         wait("settled Claude prompt", settled)
         x("key", "Return")
         wait("Claude received prompt", lambda: any(prompt in p for p in inputs))

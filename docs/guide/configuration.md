@@ -54,7 +54,7 @@ See [CLI and Lua](../cli.md#trusted-lua-scripts) for scripts that work with an o
 
 ## What runs when a session starts
 
-The host reads a trusted [Lua startup script](../extensions/startup.md) from `startup.lua` once per new terminal, including splits, Yazi and detached sessions. Reattaching and switching views leave the running program alone. For example, save this line in the service user's `startup.lua`.
+The host reads a trusted [Lua startup script](../extensions/startup.md) from `startup.lua` once per new terminal, including splits and detached sessions. Reattaching and switching views leave the running program alone. For example, save this line in the service user's `startup.lua`.
 
 ```lua
 env.EDITOR = "vim"

@@ -1,0 +1,26 @@
+# Check Chinese input on Linux
+
+Run these checks as a regular user from a [built checkout](../native-ui/README.md). Each launcher creates a temporary home and Xvfb display. The composition tests run Fcitx5 with Rime on a private session bus. Do not run the Python files directly in your desktop session.
+
+Install Xvfb, xauth, xdotool, xclip, dbus-run-session, Fcitx5 with Rime and the Luna Pinyin schema. The tests use the system Python with Pillow, NumPy and the [desktop test dependencies](../native-ui/README.md). For Wayland, add Sway with the wlroots X11 backend and wl-clipboard. Keep these tools on PATH.
+
+## X11
+
+```sh
+research/ime/native.sh --on-the-spot inline-switch
+research/ime/native.sh pane
+research/ime/native.sh --on-the-spot split
+native-ui/tests/run.sh native-ui/tests/ime_paste.py
+```
+
+The [XIM cases](../research/ime/native.md) check committing Chinese, changing tabs without an extra Escape after a commit, keeping a pending candidate in the original pane, and resizing the draft during composition. The separate clipboard case uses a raw PTY with bracketed paste enabled. It expects two Chinese lines with a single LF between them, no implicit Enter and a normal next keystroke. That case runs without XIM.
+
+## Native Wayland
+
+```sh
+native-ui/tests/run.sh native-ui/tests/ime_wayland.py
+```
+
+The test drives a nested Sway compositor through its X11 host window. Xwayland is disabled. Neither Fcitx5 nor GladTerm receives an X11 display. A raw PTY records the input. Editing pinyin with Backspace must produce no intermediate bytes, choosing a candidate must deliver exactly `你好`, and switching to the US keyboard must allow immediate typing. The test then pastes two Chinese lines through the Wayland clipboard and checks the paste delimiters and next key.
+
+These software-rendered tests do not establish candidate placement on a scaled physical display or compatibility with other compositors, IBus, Japanese or Korean input engines.

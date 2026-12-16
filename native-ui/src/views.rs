@@ -1,5 +1,7 @@
-//! Read-only project views. Selection belongs to the window, not a PTY.
-mod data;
+//! Local project views. Selection belongs to the window, not a PTY.
+pub(crate) mod data;
+mod edit;
+mod hex;
 
 use crate::{
     i18n::{msg, tr},
@@ -45,6 +47,7 @@ struct Page {
 pub(crate) struct Views {
     root: PathBuf,
     file: Option<PathBuf>,
+    edit: Option<edit::Edit>,
     dirs: HashMap<PathBuf, Load<Vec<Entry>>>,
     tree: Vec<(usize, Entry)>,
     tree_scroll: UniformListScrollHandle,
@@ -61,6 +64,7 @@ impl Views {
         Self {
             root,
             file: None,
+            edit: None,
             dirs: HashMap::new(),
             tree: vec![],
             tree_scroll: UniformListScrollHandle::default(),
@@ -139,6 +143,10 @@ impl Views {
                 self.rebuild_tree();
             }
         } else {
+            if let Some(kind) = self.guard_edit(cx) {
+                return cx.emit(kind);
+            }
+            self.edit = None;
             self.file = Some(item.path);
             self.pages.remove(&Kind::Hex);
             if self.file_scope {
@@ -299,10 +307,19 @@ impl Views {
                         .on_click(cx.listener(|views, _, _, cx| views.collapse_folders(cx))),
                 );
             } else if kind != Kind::Files && self.file.is_some() {
+                if let Some(edit) = self.edit.as_ref().filter(|e| e.kind() == kind) {
+                    return edit.toolbar(bar, ui, cx);
+                }
+                if matches!(self.pages.get(&kind), Some(Load::Ready(p)) if p.doc.source.is_some()) {
+                    bar = bar.child(
+                        button(ui, "Edit", true)
+                            .on_click(cx.listener(move |v, _, w, cx| v.begin_edit(kind, w, cx))),
+                    );
+                }
                 let (label, target) = if kind == Kind::Text {
                     ("Hex", Kind::Hex)
                 } else {
-                    ("Text", Kind::Text)
+                    ("Code", Kind::Text)
                 };
                 bar = bar.child(
                     button(ui, label, false)
@@ -433,7 +450,7 @@ impl Views {
         if self.file.is_some() {
             let mut actions = strip(ui, cx).h(px(34.)).border_t_1();
             for (label, kind) in [
-                ("Text", Kind::Text),
+                ("Code", Kind::Text),
                 ("Hex", Kind::Hex),
                 ("History", Kind::History),
                 ("Diff", Kind::Diff),
@@ -542,6 +559,9 @@ impl Views {
 
     fn document(&self, kind: Kind, ui: UiColors, cx: &Context<Self>) -> Div {
         let pane = div().flex_1().min_h_0().flex().flex_col();
+        if let Some(edit) = self.edit.as_ref().filter(|e| e.kind() == kind) {
+            return edit.body(pane, ui, cx);
+        }
         let page = match self.pages.get(&kind) {
             None => {
                 return pane

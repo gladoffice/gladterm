@@ -1,16 +1,18 @@
-//! Read-only local previews. The caller runs these operations off the UI thread.
+//! Local project files. The caller runs these operations off the UI thread.
 mod git;
 
 use crate::{
     i18n::{msg, tr},
+    platform::files,
     worker::rich::{Ink, Line, syntax::Syntax},
 };
 use gladterm_plugin::Block;
 use std::{
     fmt::Write,
     fs,
-    io::{self, Read},
+    io::{self, Read, Write as _},
     ops::Range,
+    os::unix::fs::MetadataExt,
     path::{Component, Path, PathBuf},
 };
 
@@ -18,7 +20,7 @@ pub(super) const MAX_ENTRIES: usize = 2048;
 const BYTES: usize = 256 * 1024;
 const ROWS: usize = 4096;
 const WIDTH: usize = 4096;
-const HEX_WIDTH: usize = 8;
+pub(super) const HEX_WIDTH: usize = 8;
 
 #[derive(Debug, Clone)]
 pub struct Entry {
@@ -34,8 +36,15 @@ pub enum View {
     Diff(Option<String>),
 }
 
+#[derive(Clone, Debug)]
+pub struct Source {
+    pub bytes: Vec<u8>,
+    metadata: fs::Metadata,
+}
+
 #[derive(Debug, Default)]
 pub struct Document {
+    pub source: Option<Source>,
     pub rows: Vec<Row>,
     pub truncated: bool,
     pub binary: bool,
@@ -51,6 +60,13 @@ pub struct Row {
 }
 
 impl Row {
+    pub(crate) fn plain(text: String) -> Self {
+        Self {
+            text,
+            ..Self::default()
+        }
+    }
+
     pub(super) fn copy_text(&self) -> String {
         self.tabbed.as_deref().unwrap_or(&self.text).to_owned()
     }
@@ -80,22 +96,21 @@ pub fn load_dir(path: &Path) -> Result<Vec<Entry>, String> {
     Ok(entries)
 }
 
-pub fn load_view(root: &Path, file: Option<&Path>, kind: View) -> Result<Document, String> {
-    let relative = file
-        .map(|path| {
-            path.strip_prefix(root)
-                .ok()
-                .filter(|p| {
-                    !p.as_os_str().is_empty()
-                        && p.components().all(|c| matches!(c, Component::Normal(_)))
-                })
-                .ok_or_else(|| tr("Choose a file inside this folder."))
+fn relative_file<'a>(root: &Path, path: &'a Path) -> Result<&'a Path, &'static str> {
+    path.strip_prefix(root)
+        .ok()
+        .filter(|p| {
+            !p.as_os_str().is_empty() && p.components().all(|c| matches!(c, Component::Normal(_)))
         })
-        .transpose()?;
+        .ok_or_else(|| tr("Choose a file inside this folder."))
+}
+
+pub fn load_view(root: &Path, file: Option<&Path>, kind: View) -> Result<Document, String> {
+    let relative = file.map(|path| relative_file(root, path)).transpose()?;
     match kind {
         View::Code | View::Hex => {
-            let path = file.ok_or_else(|| tr("Choose a file to preview."))?;
-            preview(path, kind == View::Hex)
+            let path = relative.ok_or_else(|| tr("Choose a file to preview."))?;
+            files::with_project_file(root, path, |p| preview(p, kind == View::Hex))
                 .map_err(|e| msg("Cannot preview {}. {}", &[&path.display(), &e]))
         }
         View::History => git::history(root, relative),
@@ -104,9 +119,9 @@ pub fn load_view(root: &Path, file: Option<&Path>, kind: View) -> Result<Documen
 }
 
 fn preview(path: &Path, hex: bool) -> io::Result<Document> {
-    // Recheck the opened file. It may have changed since the tree was expanded.
-    let f = crate::platform::files::open_no_follow(path)?;
-    if !f.metadata()?.is_file() {
+    let f = files::open_no_follow(path)?;
+    let metadata = f.metadata()?;
+    if !metadata.is_file() {
         return Err(io::Error::other(tr("Choose a regular file.")));
     }
     let limit = if hex { HEX_WIDTH * ROWS } else { BYTES };
@@ -114,22 +129,88 @@ fn preview(path: &Path, hex: bool) -> io::Result<Document> {
     f.take(limit as u64 + 1).read_to_end(&mut bytes)?;
     let truncated = bytes.len() > limit;
     bytes.truncate(limit);
-    if hex || bytes.contains(&0) {
-        return Ok(hex_dump(&bytes, truncated));
+    let mut doc = render(path, &bytes, hex, truncated);
+    // The preview may clip long lines. Only original, complete bytes can be edited.
+    if !truncated && (!doc.binary || bytes.len() <= HEX_WIDTH * ROWS) {
+        doc.source = Some(Source { bytes, metadata });
     }
-    let text = match std::str::from_utf8(&bytes) {
+    Ok(doc)
+}
+
+pub fn save(root: &Path, path: &Path, original: &Source, bytes: &[u8]) -> Result<Source, String> {
+    let relative = relative_file(root, path)?;
+    if bytes.len() > BYTES {
+        return Err(tr("File exceeds the editor limit. Save a smaller file.").into());
+    }
+    files::with_project_file(root, relative, |target| {
+        let mut current = files::open_no_follow(target)?;
+        let metadata = current.metadata()?;
+        let old = &original.metadata;
+        let changed = || {
+            io::Error::other(tr(
+                "File changed on disk. Copy your edits before reloading.",
+            ))
+        };
+        if !metadata.is_file() || metadata.dev() != old.dev() || metadata.ino() != old.ino() {
+            return Err(changed());
+        }
+        let mut temp = tempfile::NamedTempFile::new_in(target.parent().unwrap())?;
+        let replacement = temp.as_file().metadata()?;
+        if metadata.nlink() != 1
+            || metadata.mode() & 0o7200 != 0o200
+            || metadata.uid() != replacement.uid()
+            || metadata.gid() != replacement.gid()
+        {
+            return Err(io::Error::other(tr(
+                "Save a writable file you own without hard links or special permissions.",
+            )));
+        }
+        temp.write_all(bytes)?;
+        temp.as_file().set_permissions(metadata.permissions())?;
+        temp.as_file().sync_all()?;
+        let replacement = temp.as_file().metadata()?;
+
+        // Compare again after staging. An uncooperative writer may still race rename.
+        current.try_lock().map_err(io::Error::from)?;
+        let mut disk = Vec::new();
+        (&mut current)
+            .take(original.bytes.len() as u64 + 1)
+            .read_to_end(&mut disk)?;
+        let latest = target.symlink_metadata()?;
+        if disk != original.bytes
+            || latest.dev() != metadata.dev()
+            || latest.ino() != metadata.ino()
+            || latest.mode() != metadata.mode()
+            || latest.nlink() != 1
+        {
+            return Err(changed());
+        }
+        temp.persist(target)?;
+        Ok(Source {
+            bytes: bytes.to_vec(),
+            metadata: replacement,
+        })
+    })
+    .map_err(|error| msg("Cannot save {}. {}", &[&path.display(), &error]))
+}
+
+fn render(path: &Path, bytes: &[u8], hex: bool, truncated: bool) -> Document {
+    if hex || bytes.contains(&0) {
+        return hex_dump(bytes, truncated);
+    }
+    let text = match std::str::from_utf8(bytes) {
         Ok(text) => text,
         // A byte limit inside the final character doesn't make a file binary.
         Err(err) if truncated && err.error_len().is_none() => {
             std::str::from_utf8(&bytes[..err.valid_up_to()]).unwrap()
         }
-        Err(_) => return Ok(hex_dump(&bytes, truncated)),
+        Err(_) => return hex_dump(bytes, truncated),
     };
     let mut document = lines(text, truncated);
     if let Some(ext) = path.extension().and_then(|s| s.to_str()) {
         highlight(ext, &mut document.rows);
     }
-    Ok(document)
+    document
 }
 
 fn lines(text: &str, truncated: bool) -> Document {
@@ -168,7 +249,7 @@ fn display(line: &str, truncated: &mut bool) -> String {
     text
 }
 
-fn highlight(ext: &str, rows: &mut [Row]) {
+pub(crate) fn highlight(ext: &str, rows: &mut [Row]) {
     // Match the Reader's parse budget. Leave the rest of the preview plain.
     let mut bytes = 0;
     let blocks: Vec<_> = rows
@@ -235,6 +316,7 @@ fn hex_dump(bytes: &[u8], truncated: bool) -> Document {
         rows,
         truncated: truncated || bytes.len() > HEX_WIDTH * ROWS,
         binary: true,
+        source: None,
     }
 }
 

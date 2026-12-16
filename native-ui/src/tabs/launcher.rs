@@ -62,11 +62,7 @@ impl Tabs {
                 .hover(|s| s.bg(rgb(ui.hover)))
         };
         let target = self.launcher.target;
-        let page = if target.is_some() {
-            self.tab_page(&self.groups[self.group], cx)
-        } else {
-            self.pages[self.current].1.read(cx)
-        };
+        let page = self.pages[self.current].1.read(cx);
         let row = || div().flex().items_center().justify_center().w_full();
         let mut programs = row().gap(px(8.));
         for cmd in [Cmd::NewTab, Cmd::Claude, Cmd::Codex, Cmd::OpenCode] {

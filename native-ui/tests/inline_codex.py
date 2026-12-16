@@ -6,7 +6,7 @@ import sys
 from automation import APP, panes
 from crash import window
 from flow import ROOT, screen, terminal_active, wait, x
-from managed_shell import local_agent
+from managed_shell import local_agent, round_trip_draft
 from workspace import send
 
 from tests.test_daemon import visible
@@ -36,7 +36,7 @@ def exercise(api, wid, fixture):
     wait("Codex Chat", fixture.ready, timeout=45)
     assert session()["agent"] == "codex" and len(panes(gui)) == 1
     prompt = "Tell me about colors"
-    x("type", prompt)
+    round_trip_draft(api, prompt, fixture.ready)
     wait("settled Codex prompt", settled)
     x("key", "Return")
     wait("prompt sent", lambda: any(prompt in p for p in fixture.inputs))

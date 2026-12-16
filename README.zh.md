@@ -21,7 +21,7 @@ cargo build --release --locked
 ```
 
 1. 在新开的Shell里运行`cat tests/guide.txt`。按**F6**，点链接旁的**Copy**。选一段文字后点**Quote selection**。按钮随文字换行，复制时只得到正文。
-2. 再按**F6**回到终端。按**Ctrl+Shift+Right**向右分屏，用**Ctrl+Shift+Space**切换窗格。按**Ctrl+Shift+X**搜索`pane.balance`，再按**Enter**平分窗格。
+2. 再按**F6**回到终端。将鼠标悬停在＋上，选择**向右分屏**，再点**新建标签页**。用**Ctrl+Shift+Space**[切换窗格](docs/images/native-panes.png)。按**Ctrl+Shift+X**搜索`pane.balance`，再按**Enter**平分窗格。
 3. 关闭窗口时，按提示丢弃刚才的示例草稿。回到原来的终端运行`./gladterm list --details`。运行`./gladterm`后按**R**[恢复窗口](docs/images/native-restore.png)。也可以用方向键选中一个会话，按**Enter**接回。
 
 ### 安装到当前Linux用户
@@ -46,9 +46,9 @@ cargo build --release --locked
 | Ctrl+Shift+T / Ctrl+Shift+W | 新建标签（＋）或分离当前窗格。分屏时，点窗格底部的**×**可单独分离该窗格。 |
 | Ctrl+Tab / Ctrl+PageUp / Ctrl+PageDown | 循环切换标签，或切到上一个、下一个标签。用**Ctrl+Alt+1**至**Ctrl+Alt+9**按位置直达。 |
 | Ctrl+Shift+R / Ctrl+Shift+G | 重命名当前标签或[搜索本窗口标签](docs/images/native-tab-search.png)。 |
-| Ctrl+Shift+L | 打开[布局菜单](native-ui/README.md#splits-and-docks)。按**R**或**B**[向右或向下分屏](docs/images/native-panes.png)，**Y**停靠[Yazi](docs/images/native-yazi-dock.png)，**F**浏览[目录和源码](docs/images/native-builtin-code.png)，**X**打开[十六进制预览](docs/images/native-builtin-hex.png)，**H**和**D**查看[Git历史和差异](docs/images/native-builtin-diff.png)。 |
-| Ctrl+Shift+M | 打开[工作区、Agent看板和通知](native-ui/README.md#workspaces-and-notifications)。按启动目录或工作区名查找会话，点组旁的＋新建Shell。 |
-| Ctrl+Shift+O / Ctrl+Shift+H | 打开[会话列表](docs/images/native-sessions.png)或[配对设备或管理SSH主机](docs/remote.md)。同一个窗口里可以同时使用本机和远程标签。 |
+| Ctrl+Shift+L | 打开[布局菜单](native-ui/README.md#splits-and-docks)。按**N**切换到下一个窗格，**F**浏览文件，**T**和**X**分别打开本地[代码编辑器和十六进制编辑器](docs/guide/workspace.md#edit-a-local-file)，**H**和**D**查看[Git历史和差异](docs/images/native-builtin-diff.png)。 |
+| Ctrl+Shift+M | 打开[收件箱](docs/guide/workspace.md#read-notifications)，查看通知并跳转到对应会话。 |
+| Ctrl+Shift+O / Ctrl+Shift+H | 打开[会话面板](docs/guide/workspace.md#sessions-and-inbox)，按工作区或启动目录查找智能体或终端。通过[主机面板](docs/remote.md)配对设备或管理SSH连接。 |
 | Ctrl+Shift+F | [在终端中搜索](docs/images/native-find.png)。按↑或↓选择，用**Ctrl+Shift+C**复制整行，按**Enter**跳转。在[对话](docs/agents.md#long-conversations-and-search)中可搜索最近的回复，按**Enter**复制所选行。按**Alt+Q**进入[快速选取](docs/guide/quick-select.md)。 |
 | Ctrl+Z / Ctrl+Shift+Z | 在Reader或Chat草稿中[撤销或重做](docs/guide/editing.md)。 |
 
@@ -110,7 +110,7 @@ cargo build --release --locked
 | [Claude Code](docs/images/native-chat-claude.png) | Ctrl+Shift+A | [`./gladterm claude`](docs/agents.md#launching-claude-code-in-one-step)或`./gladterm claude --cd ~/project` |
 | [OpenCode](docs/agents.md#two-way-acp) | 悬停在＋上→**新建OpenCode** | `./gladterm run opencode --acp` |
 
-按**Ctrl+Shift+M**打开工作区。点击项目旁的对话按钮，选择要启动的智能体。按住Shift点击可复制当前草稿，不会自动发送。OpenCode使用ACP，按**F6**查看诊断信息。
+按**Ctrl+Shift+O**打开会话面板。按**↑**或**↓**选中会话，点击该行的对话按钮，选择要启动的智能体。按住Shift点击可复制当前草稿，不会自动发送。OpenCode使用ACP，按**F6**查看诊断信息。
 
 Claude Code和Codex的启动器都会接入本机会话事件，Claude Code使用会话专属的观察钩子。识别到空提示框后自动进入Chat。可发送时按**Enter**发送，**Shift+Enter**换行，**F6**回原版CLI操作命令、审批或查看完整状态。重新接回这类Codex会话时，GladTerm会自动绑定事件流。**回复可能以明文暂存在本机磁盘上，直到会话被移除**。两个适配器都支持[发送前和显示前的Lua钩子](docs/worker.md#add-lua-hooks-to-built-in-chat)。
 

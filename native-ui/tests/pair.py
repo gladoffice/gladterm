@@ -1,6 +1,8 @@
 """Pair real desktop windows on a private IPv4 LAN. Run with native-ui/tests/run.sh."""
 
 import os
+import subprocess as sp
+from io import BytesIO
 from time import sleep
 
 from crash import shell, title, window
@@ -41,8 +43,20 @@ def exercise():
             # Never write an active QR or clipboard contents to test artifacts.
             gray = screen().crop((275, 220, 660, 700)).convert("L")
             box = gray.point(lambda p: 255 if p == 255 else 0).getbbox()
+            png = BytesIO()
+            gray.crop(box).save(png, "PNG")
+            scanned = (
+                sp.check_output(
+                    ["zbarimg", "--nodbus", "--quiet", "--raw", "-"],
+                    input=png.getvalue(),
+                    timeout=10,
+                )
+                .decode()
+                .strip()
+            )
+            assert scanned.startswith("gladterm://pair/")
             click(451, 220 + box[3] + 61)
-            assert clipboard().startswith("gladterm://pair/")
+            assert clipboard() == scanned
             shell(api)
             with window(2, cli=[CLI[0]]) as viewer:
                 open_hosts(viewer, 2)
@@ -69,7 +83,7 @@ def exercise():
                     lambda: count((34, 49, 70), (220, 430, 720, 535)) < 10000,
                 )
                 print(
-                    "Shared two sessions, viewed one, closed sharing and disconnected."
+                    "Decoded QR, matched invitation, viewed one of two sessions and revoked sharing."
                 )
 
 

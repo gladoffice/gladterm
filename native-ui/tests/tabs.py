@@ -89,15 +89,15 @@ def exercise(api, app):
                 (
                     y
                     for y in range(start, end)
-                    if img.getpixel((410, y)) == (28, 62, 84)
+                    if img.getpixel((210, y)) == (28, 62, 84)
                 ),
                 None,
             )
 
-        wait("last row scrolled into view", lambda: highlight(680, 800))
+        wait("last row scrolled into view", lambda: highlight(650, 841))
         x("key", "Home")
-        top = wait("first row scrolled into view", lambda: highlight(70, 160))
-        click(410, top + 16)
+        top = wait("first row scrolled into view", lambda: highlight(180, 400))
+        click(210, top + 16)
         selected(1)
         x("key", "ctrl+Page_Up")
         selected(50)

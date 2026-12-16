@@ -36,6 +36,13 @@ def send(text):
     x("key", "Return")
 
 
+def palette(wid, action, expected):
+    x("key", "ctrl+shift+x")
+    title(wid, "Command palette")
+    send(action)
+    title(wid, expected)
+
+
 def exercise(api, saved):
     pids = [shell(api)["pid"] for _ in range(3)]
 
@@ -171,8 +178,8 @@ def failures(daemon, api, saved):
         return next(
             (
                 y + 14
-                for y in range(260, 440)
-                if img.getpixel((624, y)) == (56, 189, 248)
+                for y in range(134, 300)
+                if img.getpixel((690, y)) == (56, 189, 248)
             ),
             None,
         )
@@ -226,7 +233,7 @@ def failures(daemon, api, saved):
             "cancel releases claims",
             lambda: not any(s["controlled"] for s in api.call("list")["sessions"]),
         )
-        click(668, wait("restore after cancellation", restore_button))
+        click(690, wait("restore after cancellation", restore_button))
         title(wid, "Session 2")
         send("echo $((9*6))")
         wait(
@@ -254,8 +261,15 @@ def handoff(daemon, api, saved):
         sleep(1.25)
         api.call("resize", id=2, cols=72, rows=20)
         api.call("watch")
-        click(500, 342)
+        x("key", "a")
         title(wid, "Session 2")
+        x("key", "ctrl+shift+o")
+        title(wid, "Sessions")
+        x("key", "Escape")
+        title(wid, "Session 2")
+        wait(
+            "full grid", lambda: api.call("poll", id=2, after=0, wait=0)["cols"] == 100
+        )
         send("stty size")
         wait(
             "new controller's geometry",
@@ -266,7 +280,7 @@ def handoff(daemon, api, saved):
         sleep(0.2)
         daemon.send_signal(signal.SIGSTOP)
         try:
-            click(500, 342)
+            x("key", "a")
             title(wid, "Connecting")
             close_window(wid)
             title(wid, "Closing")

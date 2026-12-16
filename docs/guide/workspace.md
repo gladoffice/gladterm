@@ -14,8 +14,8 @@ A **session** is a program and its terminal on a host. A **pane** shows one sess
 | Reorder tabs | Drag a tab and release at the highlighted line. Hold near either edge of the strip to scroll. **Esc** cancels the drag. |
 | [Search tabs](../images/native-tab-search.png) by label, session number or SSH destination | **Ctrl+Shift+G** or the magnifying glass beside **+**, then **↑** or **↓** and **Enter** |
 | Rename a tab and its split group | **Ctrl+Shift+R** or right-click the tab and choose **Rename tab**. Clear the name to restore the default. |
-| Split the pane to the right or below | **Ctrl+Shift+Right** / **Ctrl+Shift+Down** |
-| Move focus | **Ctrl+Alt+arrow** for direction or **Ctrl+Shift+Space** to cycle, including visible Yazi |
+| Split the focused pane | Hover over **+**, [choose a direction](#launch-a-tab-or-split), then click a program |
+| Move focus | **Ctrl+Alt+arrow** for direction or **Ctrl+Shift+Space** to cycle |
 | Expand a pane temporarily | **Ctrl+Shift+Z**. Repeat or switch to another pane or tab to restore proportions. |
 | Detach one pane | **Ctrl+Shift+W** for the focused pane, or click **×** in a split pane’s footer |
 | Detach every pane in a tab | Middle-click the tab or click **×** on the tab |
@@ -37,7 +37,7 @@ New tabs and splits inherit the host's recorded launch directory and workspace w
 
 Click a pane to focus it, or use the keyboard to avoid sending a click to a TUI. The focused pane has a colored outline. Check the session number in its footer. Drag a divider to resize adjacent panes or double-click it to halve that split. Try more commands in **Ctrl+Shift+X**.
 
-- **Split left** and **Split above** create a shell before the current pane. **Previous pane** cycles backward through the layout. Use **Ctrl+Alt+K** to bind these commands.
+- **Split left**, **Split right**, **Split above** and **Split below** each start a new shell in the chosen direction. **Previous pane** cycles backward through the layout. Use **Ctrl+Alt+K** to bind these commands.
 - **Balance splits** halves every divider. **Rotate panes** moves terminals around the existing layout. **Move pane to new tab** takes the selected session out of a split without restarting it.
 - **Widen pane**, **Narrow pane**, **Increase pane height** and **Reduce pane height** move the nearest matching divider in five percentage point steps.
 - **Last active tab** switches back. **Move tab left** and **Move tab right** reorder the tab strip.
@@ -50,54 +50,96 @@ Right-click a tab to act on it, even when another tab is active. **Close tab**, 
 
 When closing a local managed Chat tab with an unsent message, choose **Keep draft & detach** or press **K**. The window keeps just the text in memory. Reattach to the same running session **with control in this window** to continue editing. Another window or a read-only viewer cannot retrieve it. Reattaching sends nothing. This option applies only when every affected draft can be kept and no send is pending. Closing the window or ending the session discards the retained text.
 
-Closing the last tab opens **Sessions** for the host the window started on. Select a session and press **Enter** to reattach. Click the picker's **×** to leave an empty window with **New tab** (**Ctrl+Shift+T**) and **Sessions** (**Ctrl+Shift+O**). In both the picker and an empty window, the GladTerm logo opens a menu with **Sessions**, **Connect to host** and **Settings**. To close the whole window, click **×** at the far right of the title bar.
+Closing the last tab opens **Sessions** for the host the window started on. Select a session and press **Enter** to reattach. Click **×** in the Sessions pane to leave an empty window with **New tab** (**Ctrl+Shift+T**) and **Sessions** (**Ctrl+Shift+O**). With or without the pane, the GladTerm logo opens a menu with **Sessions**, **Connect to host** and **Settings**. To close the whole window, click **×** at the far right of the title bar.
 
 ## Docks and project tools
 
-Press **Ctrl+Shift+L** for [Layout](../images/native-workspace.png), then press one letter. **Esc** dismisses the menu.
+Press **Ctrl+Shift+L** for **Layout**, then press one letter. **Esc** dismisses the menu.
 
 | Key | View or command |
 |---|---|
-| R / B / N | Split right, split below, cycle focus |
-| Y | [Yazi](../images/native-yazi-dock.png) on the session host |
-| F / T / X | [Files and Text](../images/native-builtin-code.png), [Hex](../images/native-builtin-hex.png) |
+| N | Focus the next pane |
+| F / T / X | [Files, Code and Hex](#edit-a-local-file) |
 | H / D | [Git History and Diff](../images/native-builtin-diff.png) |
 | 1 through 9 | Open a local Lua view by its number in the menu |
 
-**Ctrl+Shift+B**, **Ctrl+Shift+K** and **Ctrl+Shift+J** toggle left, right and bottom docks. On first use they open Files, Text and Diff respectively. Docks persist across tabs in a window.
+**Ctrl+Shift+B**, **Ctrl+Shift+K** and **Ctrl+Shift+J** toggle left, right and bottom docks. On first use they open Files, Code and Diff respectively. Docks persist across tabs in a window.
 
 - Drag the inner edge to resize a dock. Double-click the grip to restore its default size.
 - Use the square icons to move the selected view to another edge. Hover over a control to see its action.
 - Click **−** to hide the whole dock or **×** to close the selected view. Middle-click a view tab to close it directly.
 - You can also add [custom dock views](../extensions/README.md#dock-views).
 
-**Yazi** needs `yazi` on the service's `PATH`. It runs in its own terminal using the current main pane's launch directory. Hiding it keeps it running. Closing its view with **×** moves it to a regular tab. Quitting with Yazi's **q** leaves the final screen. Opening it again from Layout normally replaces the exited session. A draft or read-only access can preserve it.
+**Files and Git always read the desktop computer's project**, including when the active shell is remote. Open a local window with `gladterm open --cd "$PWD"` to choose the project root. It stays fixed as you switch sessions or change directories. Use the remote shell to browse files on the host.
 
-**Files and Git always read the desktop computer's project**, including when the active shell is remote. Open a local window with `gladterm open --cd "$PWD"` to choose the project root. It stays fixed as you switch sessions or change directories. Use Yazi to browse on the remote host.
+### Edit a local file
 
-1. Expand folders in Files and select a file. Hover over an entry for its project-relative path or over the preview title for its full path. **⊟** collapses the tree and keeps the preview open. UTF-8 previews highlight Rust, Python, JavaScript and JSON by extension. NUL bytes or invalid UTF-8 open Hex. Click a line to copy. Click **Refresh** after editing elsewhere.
-2. In History, switch between **Project** and **File** for the most recent 200 commits. The Project scope follows the launch folder even inside a larger repository. Click a commit for its patch. Merge commits compare against the first parent.
-3. In Diff, **Worktree** compares tracked files with HEAD, combining staged and unstaged changes. Untracked files are excluded. You need local Git and an initial commit.
+1. Open **Files** with **Ctrl+Shift+L**, then **F**. Choose a file. Hover over the name in the tree for its project-relative path or over the preview title for the full path. **⊟** collapses the tree without closing the file.
+2. UTF-8 files open in **Code**. A NUL byte or invalid UTF-8 opens **Hex** instead. Click a preview line to copy it. Use **Hex** to inspect the bytes of a text file.
+3. Choose **Edit**. In Code, **Tab** indents and **Enter** carries the current indentation to the next line. Tree-sitter highlights Rust, Python, JavaScript and JSON by extension within the first 32 KiB. Other text stays editable without syntax colors.
+4. In Hex, click a byte or move with the arrow keys. Type two hex digits to overwrite it and advance. For example, type `41` for ASCII `A`. **Shift+arrow** extends the selection and **Ctrl+C** copies hex. **Ctrl+Z** undoes an edit and **Ctrl+Shift+Z** redoes it. Hex preserves the file length.
+5. Press **Ctrl+S** or click **Save**, then **Done** to return to the preview. To abandon changes, choose **Discard** and confirm. Only one file can be edited per window. Nothing is saved automatically.
 
-These are read-only previews for trusted local projects. Files skips `.git`, symlinks and special files and lists up to 2,048 entries per directory. Text and patches show up to 256 KiB, 4,096 lines and 4,096 bytes per line. Highlighting and Hex cover the first 32 KiB. Git queries time out after five seconds. Working comparisons can be refused for repositories with clean or process filters.
+**If the file changed on disk**, copy your edits somewhere safe before discarding them. Refresh the preview, compare the new version and reapply the changes you want. Save checks the original file and content before replacing the file. Avoid simultaneous writers. Another program can still write between the check and replacement.
 
-## Workspaces and Inbox
+[Code screenshot](../images/native-edit-code.png) · [Hex screenshot](../images/native-edit-hex.png)
 
-Press **Ctrl+Shift+M** for [Workspaces](../images/native-board-codex.png). The panel follows the active host and includes sessions outside the window.
+**Limits.** Code edits complete files up to 256 KiB and Hex up to 32 KiB. Larger files have a limited preview. Code previews and patches show at most 4,096 lines and 4,096 bytes per line. Files skips `.git`, symlinks and special files and lists up to 2,048 entries per directory. Save needs a writable project directory and a writable file you own, with matching group ownership, no hard links and no special permission bits. Replacement preserves ordinary permissions. Avoid files that depend on extended attributes or custom access control lists.
 
-- **Projects** groups sessions by launch directory, falling back to Default. Start sessions with `gladterm open --workspace Web --cd "$PWD"` to group different directories under one name. Click a header to collapse the group. **+** beside the group starts a shell using the earliest retained member's launch directory and group name.
-- **Agents** brings approval requests and errors forward. Click to switch, attach or watch. Linux identifies the foreground executable. A wrapper may show its interpreter. A recognized CLI started directly in a shell may show **Unknown**. Supported event sources supply turn status. **Completed** means a turn ended. Check the result in the program.
-- **Inbox** begins with a snapshot when you open the panel. Later changes can light a yellow dot on the app icon. Open Inbox to mark items read, click an item to inspect the session or choose **Clear**. Check any request against the live session before acting.
+### Inspect Git changes
 
-To start another agent on this computer, choose **Chat** beside a project and select **Claude**, **Codex** or **OpenCode**. The project launcher inherits the same launch directory and workspace as the group’s **+** button. Check the directory on the launcher before starting. On the **Agents** page the launcher follows the active session. Claude Code and Codex use their original interactive programs. OpenCode uses [ACP](../agents.md#two-way-acp).
+- In **History**, switch between **Project** and **File** for the most recent 200 commits. Project scope follows the launch folder even inside a larger repository. Click a commit for its patch. Merge commits compare against the first parent.
+- In **Diff**, **Worktree** compares tracked files with HEAD, combining staged and unstaged changes. Untracked files are excluded. You need local Git and an initial commit.
+- Use trusted projects. Git queries time out after five seconds. Working comparisons can be refused for repositories with clean or process filters.
+
+## Sessions and Inbox
+
+Press **Ctrl+Shift+O** to open or focus **Sessions** beside your terminal. It includes detached sessions on the displayed host. **Esc** in the list hides the pane. **Ctrl+Shift+M** opens **Inbox** in its own dock view.
+
+### Filter and sort
+
+Sessions starts as a flat list ordered by session ID. For example, to find a detached agent in a project, choose **Agents** in the type filter, **Available** in status and the project's launch directory in the directory filter. Press **Enter** on a matching session to reconnect.
+
+| Key in the list | Control |
+|---|---|
+| **Ctrl+F** | Search names, session numbers, programs, agents, workspace names and launch directories. **Esc** returns to the list without clearing the search. |
+| **T** | Filter by type. **Terminals** includes shells other than Bash and other sessions without a recognized agent. |
+| **S** | Filter by status. **Available** means running without a controller. **All running** includes every live session, even an agent waiting for approval. |
+| **D** | Filter by launch directory. |
+| **O** | Sort by session ID, name, category, directory, status or workspace. |
+| **I** | Reverse the sort order. |
+| **G** | Choose a grouping or return to a flat list. |
+
+In a filter menu, use **↑** and **↓** to move. Click an option or press **Space** to toggle it. **Enter** selects and closes the menu. Choose **All types** to include both agents and terminals. You can select multiple statuses and directories. For example, choose **Needs approval** and **Failed** to see either state, then select two directories to restrict the results to those projects.
+
+### How groups work
+
+Press **G** and choose a field. Click a group heading to collapse or expand it. See [Sessions grouped by category](../images/native-sessions.png). Sorting applies within each group. Choose **No grouping** for the flat list.
+
+- **Directory** uses the full launch path. For example, `/home/sam` identifies where the session started. It tells you nothing about who owns the process. Running `cd` later does not change it. An agent launched through shell integration can report its own launch directory. **Directory unknown** means the host did not record a path.
+- **Workspace** uses the explicit name assigned at launch. For example, `gladterm open --workspace Web --cd "$PWD"` puts the new session in Web. Use the same name in another directory to group the two. Sessions without a name appear under **No workspace**.
+- **Category** separates recognized agents from other terminal sessions.
+- **Status** groups by reported activity, such as **Working** or **Needs approval**. A session can move to another group as its state changes.
+
+With a connected tab on the same host, highlight a session with **↑** or **↓** and choose **+** on that row to start a shell in the same workspace and launch directory. Hover over **+** to check the destination.
+
+### Start or find an agent
+
+Press **T** in the list and choose **Agents**. Linux checks the foreground executable. A wrapper may show its interpreter. A recognized CLI started in a regular shell can have **Unknown** status. Managed event sources supply turn status. After a successful turn, **Ready** is the current state in Sessions and Chat. **Completed** in Inbox refers to the previous turn. Check the result in the program. Chat can additionally show local conditions such as a paused input or a pending draft. A status never grants permission to send.
+
+With a local tab active, highlight a session and choose **Chat** on that row. Check the directory and select **Claude**, **Codex** or **OpenCode**. Claude Code and Codex use their original interactive programs. OpenCode uses [ACP](../agents.md#two-way-acp).
 
 Click for an empty Chat. **Shift-click** to copy the active Chat draft into a new tab. Edit each draft independently and send only after checking the project and destination. Opening a tab does not submit a message or approve an action. Tabs in the same folder can change the same files. Use separate worktrees to isolate parallel changes.
 
-Updates pause about two seconds between polls. Quick changes can collapse into one alert per session. A window retains up to 64 alerts. Hiding the dock keeps monitoring active. Closing the view with **×** stops tracking and clears the list. Switching hosts rebuilds it. There are no system push notifications after closing the application.
+### Read notifications
+
+Open **Inbox** to mark alerts read. Click an alert to inspect the session or choose **Clear** to empty the list. A yellow dot indicates new activity. Check each request against the live session before acting.
+
+Monitoring starts when Sessions is visible or Inbox is open. The first snapshot establishes a starting point. Only later changes trigger alerts. Updates pause about two seconds between polls. Quick changes can collapse into one alert per session. A window retains up to 64 alerts. Keep Inbox open or minimized to monitor in the background. Switching hosts rebuilds the list. Notifications stop when the application closes.
 
 ## Reattach and restore
 
-Open [Sessions](../images/native-sessions.png) with **Ctrl+Shift+O**, or run `gladterm` after closing the window. Choose a row with **↑** or **↓** and press **Enter**. **F5** refreshes the list. The session number matches `gladterm list` on that host. Managed agents keep their names after you close a tab. For plain shells, the list checks which program is in the foreground when you open or refresh it. Wrappers can hide the actual program.
+Open [Sessions](#sessions-and-inbox) with **Ctrl+Shift+O**, or run `gladterm` after closing the window. Choose a row with **↑** or **↓** and press **Enter**. **F5** refreshes the list. The session number matches `gladterm list` on that host. Managed agents keep their names after you close a tab. For plain shells, the list checks which program is in the foreground when you open or refresh it. Wrappers can hide the actual program.
 
 | Row | What happens |
 |---|---|
@@ -106,20 +148,17 @@ Open [Sessions](../images/native-sessions.png) with **Ctrl+Shift+O**, or run `gl
 | Watch | View a session controlled elsewhere. Press **W** on an unopened row to choose read-only access yourself. |
 | View | Inspect the final screen of an exited program |
 
-One client controls a session. Others can watch. To [hand off control](../images/native-release.png), choose **Release** in Sessions on the controlling client, then **Take control** on the other. From a shell, `gladterm attach ID --watch` starts read-only. Replace `ID` with a number from `gladterm list` on that same service.
+One client controls a session. Others can watch. To [hand off control](../remote.md#hand-off-control-between-machines), choose **Release** in Sessions on the controlling client, then **Take control** on the other. The **A** shortcut affects the active pane. Check the session number on the control button first. From a shell, `gladterm attach ID --watch` starts read-only. Replace `ID` with a number from `gladterm list` on that same service.
 
 ### Find and organize sessions
 
-[See the grouped session list](../images/native-session-picker.png).
-
-- **Ctrl+F** searches session names, numbers, programs, agents, workspace names and launch directories on the displayed host. Press **Esc** in the field to return to the list without clearing the search.
-- **Tab** cycles through All, Available, Running and Finished. **Shift+Tab** goes back. Available means running without a controller. Choose **Projects** or press **G** in the list to group by workspace or launch directory.
+- Use [filters and sorting](#filter-and-sort) to find matching sessions. With the list focused, **Tab** cycles through **All states**, **Available**, **All running** and **Finished sessions**. **Shift+Tab** goes back.
 - **F2** renames the highlighted session. Enter a single line of up to 128 UTF-8 bytes or leave the name blank to reset it. Press **Enter** to save. The name belongs to the host session and survives detaching. A tab title belongs to a window. Take control before renaming a session that someone else controls.
-- **Space** marks or unmarks a row. **Ctrl+A** in the list toggles all visible rows. With marks, batch actions apply only to marked rows that still match the filter. With no marks, they apply to all matches. Hidden marks stay checked but never participate. Check the counts before confirming. **F5** reloads the list and clears the search and marks.
+- **Space** marks or unmarks a row. **Ctrl+A** in the list toggles all visible rows. With marks, batch actions apply only to marked rows that still match the filter. With no marks, they apply to all matches. Rows in collapsed groups are excluded from selection and batch actions. Check the counts before confirming. **F5** reloads the list and clears the search and marks.
 
 ### Attach available sessions
 
-Choose **Attach available** or press **Alt+A** to open each matching detached running session in its own tab. The count excludes finished sessions, sessions already in this window and sessions controlled elsewhere. GladTerm [asks before opening **five or more** tabs](../images/native-attach-available.png). Review the number of new tabs and the total, then click **Open tabs** or press **Y**. Press **Esc** to cancel. GladTerm focuses the first new tab and preserves the existing tabs and drafts.
+Choose **Attach available** or press **Alt+A** to open each matching detached running session in its own tab. The count excludes finished sessions, sessions already in this window and sessions controlled elsewhere. GladTerm asks before opening **five or more** tabs. Review the number of new tabs and the total, then click **Open tabs** or press **Y**. Press **Esc** to cancel. GladTerm focuses the first new tab and preserves the existing tabs and drafts.
 
 ### End a session
 
@@ -127,7 +166,7 @@ In Sessions, choose **End** to stop a running program or **Remove** to delete a 
 
 **Both actions delete terminal history for everyone and discard any local draft in that pane.** Check the host and session number, then press **Y** to confirm or **Esc** to return to the list.
 
-**End all** or **Alt+Delete** opens a [confirmation for the eligible sessions](../images/native-end-all.png) on the displayed host. Check the host and count. This stops running programs and removes finished sessions and their history. Sessions with a draft in this window, read-only tabs and sessions controlled elsewhere are skipped. To include a draft, copy or clear it first. To stop just that session, use its individual **End** button. Confirm with **End all** or **Y**. **Enter** does not confirm.
+**End all** or **Alt+Delete** opens a confirmation for the eligible sessions on the displayed host. Check the host and count. This stops running programs and removes finished sessions and their history. Sessions with a draft in this window, read-only tabs and sessions controlled elsewhere are skipped. To include a draft, copy or clear it first. To stop just that session, use its individual **End** button. Confirm with **End all** or **Y**. **Enter** does not confirm.
 
 The batch buttons change to **Attach selected** and **End selected** when you mark rows. **End filtered** applies when you filter without marking rows. Both batch actions use the displayed list. Sessions created afterward are excluded. If someone else takes control in the meantime, the affected session stays with them and the other changes still apply. Press **F5** to refresh before choosing another action.
 
@@ -137,6 +176,6 @@ The batch buttons change to **Attach selected** and **End selected** when you ma
 
 **To restore**, run `gladterm` on the same desktop against the same running service. Check the [restore preview](../images/native-restore.png), then click **Restore** or press **R**. **Esc** cancels. The latest qualifying close replaces the saved layout. Closing a single-session window leaves it intact.
 
-- Restoration keeps tab order and names, split ratios, focused pane, grid sizes, access modes and docked Yazi position, size and visibility. Missing sessions are skipped. Watched sessions and sessions controlled elsewhere open read-only.
+- Restoration keeps tab order and names, split ratios, focused pane, grid sizes and access modes. Missing sessions are skipped. Watched sessions and sessions controlled elsewhere open read-only.
 - Panes start on their original grids. Files, Git and custom views start collapsed. Window dimensions, drafts, output, plugin arguments and tabs on additional SSH hosts are outside this saved layout.
 - The desktop saves `$XDG_STATE_HOME/gladterm/last-window.json`, normally `~/.local/state/gladterm/last-window.json`. A replacement service can reuse session numbers. Restore requires the original service instance. It cannot restart a program.

@@ -6,7 +6,7 @@ from pathlib import Path
 from time import sleep
 
 from crash import serve, shell, window
-from flow import CLI, SOCKET, capture, click, screen, take_control, wait, x
+from flow import CLI, SOCKET, capture, screen, take_control, wait, x
 
 from tests.ssh_tunnel import tunnel
 from tests.test_daemon import visible
@@ -71,20 +71,25 @@ def exercise(api):
             title(owner, "Sessions")
             sleep(0.2)
             capture("release")
-            click(500, 366)
+            x("key", "a")
             title(owner, "Watching 1")
             wait("controller released", lambda: not state())
+            released = frame()
             send("echo wrong-owner")
             focus(viewer)
             send("echo wrong-viewer")
             sleep(0.2)
-            assert not state() and frame() == before
+            assert not state() and frame() == released
             take_control()
             title(viewer, "Session 1")
             send("echo $((n*4))")
             wait("SSH controller", lambda: "\n56\n" in visible(frame()))
             assert state()
             focus(owner)
+            x("key", "ctrl+shift+o")
+            title(owner, "Sessions")
+            x("key", "Escape")
+            title(owner, "Watching 1")
             wait(
                 "local observer updated",
                 lambda: screen().crop((20, 122, 38, 141)).getextrema()[0][1] > 170,

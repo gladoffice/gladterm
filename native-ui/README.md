@@ -41,9 +41,9 @@ ln -s /usr/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0 native-ui/target/lib/libxk
 ./native-ui/build.sh
 ```
 
-`./gladterm` opens the session picker and starts the default local service if needed. The picker prefers an available running session. Opening and dismissing it leaves control unchanged. **Enter** attaches, **New shell** or **Ctrl+Shift+T** creates a session. `./gladterm open` starts one in the calling directory. `./gladterm open --cd "$HOME"` sets the initial directory explicitly.
+`./gladterm` opens the Sessions pane and starts the default local service if needed. The pane prefers an available running session. Opening and dismissing it leaves control unchanged. **Enter** attaches, **New shell** or **Ctrl+Shift+T** creates a session. `./gladterm open` starts one in the calling directory. `./gladterm open --cd "$HOME"` sets the initial directory explicitly.
 
-The host records the requested launch directory. A new sibling tab or split inherits it when available, including for a local managed launcher that supplied a directory. Startup scripts can change the child's actual working directory. Running `cd` later in the shell leaves the recorded directory alone. With no parent session or launch directory, the service uses its own directory. An explicit `--socket` requires an existing service or tunnel. Supply an absolute **host** path for `--cd`. If the picker cannot connect, restore the original connection and choose **Retry list**.
+The host records the requested launch directory. A new sibling tab or split inherits it when available, including for a local managed launcher that supplied a directory. Startup scripts can change the child's actual working directory. Running `cd` later in the shell leaves the recorded directory alone. With no parent session or launch directory, the service uses its own directory. An explicit `--socket` requires an existing service or tunnel. Supply an absolute **host** path for `--cd`. If Sessions cannot connect, restore the original connection and choose **Retry list**.
 
 To try the raw terminal, launch Bash from a checkout. Run `cat tests/guide.txt` inside that shell. Press **F6** to select text, copy a URL or quote into a local draft. Press **F6** again to return to the same grid. Close the window, list sessions and replace `1` with the actual ID in the final command.
 
@@ -93,35 +93,32 @@ The [Reader](../docs/images/native-rich-reader.png) gives links, forms and cards
 
 ## Splits and docks
 
-See the [layout controls](../docs/guide/workspace.md) for all shortcuts, resizing, pane movement and the file preview limits. Launch `gladterm open` in a project. Initially the terminal fills the window and all three [docks](../docs/images/native-workspace.png) are collapsed. Open **Layout** from the app menu or with **Ctrl+Shift+L**, then press one key. **Esc** cancels.
+See the [layout controls](../docs/guide/workspace.md) for all shortcuts, resizing, pane movement and file size limits. Launch `gladterm open` in a project. Initially the terminal fills the window and all three docks are collapsed. Open **Layout** from the app menu or with **Ctrl+Shift+L**, then press one key. **Esc** cancels.
 
 | Layout key | Result | Direct shortcut |
 |---|---|---|
-| R / B | [Split](../docs/images/native-panes.png) the current main pane right or below | Ctrl+Shift+Right / Ctrl+Shift+Down |
-| N | Cycle through panes and visible Yazi | Ctrl+Shift+Space |
-| Y | Open or return to [Yazi](../docs/images/native-yazi-dock.png) | |
-| F | [Browse files](../docs/images/native-builtin-code.png) | |
-| T / X | Preview text or [hex](../docs/images/native-builtin-hex.png) | |
+| N | Cycle through panes | Ctrl+Shift+Space |
+| F | [Browse files](../docs/guide/workspace.md#edit-a-local-file) | |
+| T / X | Open the [Code editor or Hex editor](../docs/guide/workspace.md#edit-a-local-file) | |
 | H / D | Inspect [Git history or diff](../docs/images/native-builtin-diff.png) | |
 | 1–9 | Select a [local Lua view](../docs/worker.md#add-a-custom-docked-view) by number | |
 
-Each split creates a PTY using normal new-tab launch rules. Hover over **+** to split in any direction. Drag a divider or double-click for equal halves. Focus a pane by clicking or use the keyboard to avoid a mouse event in an application. Check the highlighted top edge and footer ID. **Zoom** or **Ctrl+Shift+Z** temporarily expands a main pane while keeping docks visible. **Restore**, a second press or a focus change restores the split. Other programs continue to run. Detaching one pane fills the gap with the remaining panes.
+Each [split](../docs/images/native-panes.png) creates a PTY using normal new-tab launch rules. Hover over **+**, choose a direction, then select a program. Drag a divider or double-click for equal halves. Focus a pane by clicking or use the keyboard to avoid a mouse event in an application. Check the highlighted top edge and footer ID. **Zoom** or **Ctrl+Shift+Z** temporarily expands a main pane while keeping docks visible. **Restore**, a second press or a focus change restores the split. Other programs continue to run. Detaching one pane fills the gap with the remaining panes.
 
 A view has one location per window. Drag the inner edge to resize, use a square icon to move it, **−** to hide an edge and **×** to close the selected view. The window retains dock contents across tabs.
 
-- Yazi uses the host's `PATH` and the main pane's launch directory. Global startup applies. A font covering its icons helps. Hiding keeps its PTY alive. **×** promotes it to a tab. After **q**, reopening Yazi usually removes the exited session and starts another. A draft or watch mode can preserve the original.
-- Files and Git read the desktop project fixed at launch, even with SSH or `--socket`. Remote output cannot select a local project path. Preview text by extension or inspect binary data in Hex. Click lines to copy and **Refresh** after edits. Git shows project or file history and first-parent patches. **Working** compares tracked content with HEAD, including staged and unstaged changes.
+- Files, editors and Git use the desktop project fixed at launch, even with SSH or `--socket`. Remote output cannot select a local project path.
+- Select a file in **Files**, then click **Edit** in the editor. **Code** accepts UTF-8 files up to 256 KiB and highlights supported languages. **Hex** lets you overwrite bytes in files up to 32 KiB without changing their length. Choose **Save** or press **Ctrl+S** to write the changes, or choose **Discard** to abandon them. GladTerm never saves edits automatically.
+- Git shows project or file history and first-parent patches. **Worktree** compares tracked content with HEAD, including staged and unstaged changes.
 - Use trusted local projects. Git disables external diffs and textconv and refuses working comparisons with clean or process filters. Concurrent changes to parent directories or Git configuration remain a risk. Use trusted Lua views too.
 
-## Workspaces and notifications
+## Sessions and notifications
 
-Open **Ctrl+Shift+M** or **Workspaces** from the logo menu for the current host, including unattached sessions. Use a matching host version or [try a separate service](../docs/agents.md#trying-a-new-version-while-keeping-the-old-daemon-running) if older sessions are still running.
+Open **Sessions** with **Ctrl+Shift+O** to see attached and detached sessions on the displayed host. Use a matching host version or [try a separate service](../docs/agents.md#trying-a-new-version-while-keeping-the-old-daemon-running) if older sessions are still running.
 
-- **Projects** groups by launch directory or an explicit name such as `./gladterm open --workspace Web --cd "$PWD"`. A name can span directories. Hover for paths. **+** inherits the earliest retained session's launch directory and workspace. A session with neither name nor directory falls under Default.
-- **Agents** prioritizes approvals and errors. The board never grants approval, submits text or takes control from another client. Linux reads the executable in the PTY foreground process group. A wrapper may appear as its interpreter. A recognized Claude Code, Codex or OpenCode process launched in a regular shell can show Unknown. Only supported managed Claude Code, Codex and ACP events provide turn status. A custom Chat adapter supplies a name. Completed indicates a finished turn. Concurrent Claude permission requests for identically named tools may be indistinguishable. Check the actual application if events are missing or malformed.
-- **Inbox** starts tracking after the initial snapshot. It does not notify for old completions. A yellow dot marks new items. Opening marks them read, clicking returns to the PTY and **Clear** removes the window's alerts. Historical requests may already be resolved. Check **Agents** and the application before acting. See [retention and polling](../docs/guide/workspace.md#workspaces-and-inbox).
-
-[![Codex and the workspace board with locally supplied model responses](../docs/images/native-board-codex.png)](../docs/images/native-board-codex.png)
+- Sessions starts as a flat list. [Filter and sort](../docs/guide/workspace.md#filter-and-sort) with **T** for type, **S** for status, **D** for directory and **O** for order. Press **G** to [group sessions](../docs/guide/workspace.md#how-groups-work). An explicit name such as `./gladterm open --workspace Web --cd "$PWD"` can group sessions across directories.
+- Linux reads the executable in the PTY foreground process group. A wrapper may appear as its interpreter. A recognized Claude Code, Codex or OpenCode process launched in a regular shell can show Unknown. Only supported managed Claude Code, Codex and ACP events provide turn status. A custom Chat adapter supplies a name. Completed indicates a finished turn. Concurrent Claude permission requests for identically named tools may be indistinguishable. Check the actual application if events are missing or malformed.
+- **Ctrl+Shift+M** opens [Inbox](../docs/guide/workspace.md#read-notifications) and marks alerts read. Click an alert to inspect the live session. **Clear** removes the window's alerts.
 
 Use `./gladterm list --details` interactively or `./gladterm list --json` for scripts. The overview includes the service instance and sessions sorted by ID, workspace, directory, foreground program, PID, control status, agent state and latest notification marker. Protect paths and process information. Conversations, arguments, grid text and event paths are omitted. An explicit `--socket` selects the service that interprets paths.
 
@@ -133,7 +130,7 @@ Double-click a tab title, choose **Rename tab** in the tab's right-click menu or
 
 Switching away stops polling and destroys the hidden tab's Reader plugin. The service keeps parsing. The tab keeps control, its last frame and local draft. On return the previous frame may briefly appear while the plugin reinitializes. If an application requests focus reporting, Reader tabs also report focus changes. Draft edits stay local and watchers send no such reports.
 
-**Ctrl+Shift+O** opens [Sessions](../docs/images/native-sessions.png) over the current panes. Select with **↑**, **↓**, **Home** or **End**, then **Enter**, or click the row. **Switch** finds an open pane, **Attach** reconnects without rerunning startup, **View** opens a final screen and **Watch** joins read-only. Press **W** on an unopened row to watch deliberately. **F5** refreshes. The host checks ownership again when a client claims control. See [control handoff](../docs/remote.md#hand-off-control-between-machines).
+**Ctrl+Shift+O** opens or focuses the [Sessions pane](../docs/guide/workspace.md#sessions-and-inbox). Select with **↑**, **↓**, **Home** or **End**, then **Enter**, or click the row. **Switch** finds an open pane, **Attach** reconnects without rerunning startup, **View** opens a final screen and **Watch** joins read-only. Press **W** on an unopened row to watch deliberately. **F5** refreshes. The host checks ownership again when a client claims control. See [control handoff](../docs/remote.md#hand-off-control-between-machines).
 
 Press **Ctrl+Shift+W** to detach the focused pane, or click **×** in a split pane’s footer. Middle-clicking a tab or clicking its **×** detaches the entire group. The window’s **×** detaches all panes. When prompted to [discard drafts](../docs/images/native-close.png), **Esc** or **Keep editing** preserves them. A crash or forced close loses unsaved drafts. `./gladterm attach ID` opens a new window for a running service.
 
@@ -159,7 +156,7 @@ After restoring the [connection](../docs/remote.md), use **F5** or **Reconnect**
 
 ## Restore the last window
 
-Use [Restore](../docs/images/native-restore.png) from the startup picker after normally closing a window containing at least two PTYs on its startup service. See the [restore instructions](../docs/guide/workspace.md#reattach-and-restore) for the saved fields and exclusions. `./gladterm --socket PATH` can use a new tunnel path to the same instance. **R** restores, **Enter** attaches a single selected row and **Esc** cancels a restore.
+Use [Restore](../docs/images/native-restore.png) from the Sessions pane at startup after normally closing a window containing at least two PTYs on its startup service. See the [restore instructions](../docs/guide/workspace.md#reattach-and-restore) for the saved fields and exclusions. `./gladterm --socket PATH` can use a new tunnel path to the same instance. **R** restores, **Enter** attaches a single selected row and **Esc** cancels a restore.
 
 The [restored window](../docs/images/native-restored.png) starts on original grids. Hidden tabs wait until selected to resize. Earlier read-only tabs retain that access. Controlled sessions open as watchers. Missing sessions are skipped and the first remaining item replaces a missing active pane in the preview. If ownership changes during restore, the client releases the batch of connections. Choose **Retry list** to see current ownership.
 
@@ -169,15 +166,16 @@ The client atomically replaces `last-window.json` using a private temporary file
 
 ### Accessibility and input
 
-Run these from the repository root after building both projects. In addition to the X11 test packages, the AT-SPI test needs `dbus-daemon`, `at-spi2-core` and `gir1.2-atspi-2.0` on Ubuntu.
+Run these from the repository root after building both projects. In addition to the X11 test packages, the AT-SPI test needs `dbus-daemon`, `at-spi2-core` and `gir1.2-atspi-2.0` on Ubuntu. For the optional Wayland run, install `weston` with its X11 backend and Pixman renderer, plus `wl-clipboard`.
 
 ```bash
 native-ui/tests/run.sh native-ui/tests/accessibility.py
+native-ui/tests/run.sh native-ui/tests/accessibility.py --wayland
 native-ui/tests/run.sh native-ui/tests/tab_titles.py
 native-ui/tests/run.sh native-ui/tests/chat_shortcuts.py
 ```
 
-The first test operates the title bar on a private D-Bus session through Linux AT-SPI. It activates New tab, changes the selection, searches and navigates to Sessions. The second exercises keyboard and pointer input. The third uses an isolated Bash alias and test executables to check managed and ordinary launches.
+The accessibility test operates the title bar on a private D-Bus session through Linux AT-SPI. It activates New tab, verifies tab selection and search, checks menu focus, closes Sessions and Settings with Esc, then pastes two lines containing CJK text into Bash. Only pressing Enter should execute the commands. The Wayland variant runs a native client inside nested Weston. These tests do not establish that a screen reader announces each change or that IME preedit works. The tab title test exercises keyboard and pointer input. The shortcut test uses an isolated Bash alias and test executables to check managed and ordinary launches.
 
 For a manual screen reader check, start GNOME Orca in a test desktop. Open a shell, press **Ctrl+Shift+T** and **Ctrl+Tab**, and listen for the changed session title. Open the logo menu and press **Home**, then **Down**. Check that the selected command is announced and **Esc** returns to the previous pane. Check the active tab at high zoom, with long names and in a narrow window. Run `research/ime/native.sh --on-the-spot chat-send` with the [IME test dependencies](../research/ime/native.md) to check composition and cancellation before sending.
 
@@ -241,9 +239,10 @@ native-ui/tests/run.sh native-ui/tests/drag_tabs.py
 native-ui/tests/run.sh native-ui/tests/window_actions.py
 native-ui/tests/run.sh native-ui/tests/window_title.py
 native-ui/tests/run.sh native-ui/tests/toolbar.py --actions  # Requires Weston
-# Install Yazi for the dock test and Git for the built-in views.
+# Install Git for the built-in views.
 native-ui/tests/run.sh native-ui/tests/panes.py
 native-ui/tests/run.sh native-ui/tests/builtin_views.py
+native-ui/tests/run.sh native-ui/tests/file_edit.py
 native-ui/tests/run.sh native-ui/tests/dock_plugin.py
 native-ui/tests/run.sh native-ui/tests/sessions.py
 native-ui/tests/run.sh native-ui/tests/session_end.py

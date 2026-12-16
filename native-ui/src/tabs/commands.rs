@@ -47,8 +47,7 @@ impl Tabs {
         let Some((axis, before)) = split else {
             return self.command(cmd, w, cx);
         };
-        // A dock can have focus while the selected pane is on another host.
-        let target = self.tab_page(&self.groups[self.group], cx);
+        let target = self.pages[self.current].1.read(cx);
         if let Some(reason) = self.unavailable(cmd, target) {
             return self.present(super::Panel::ViewError(reason.into()), w, cx);
         }
@@ -72,11 +71,6 @@ impl Tabs {
         use Cmd::*;
         let split = self.can_zoom();
         match cmd {
-            CloseTab | CloseOthers | CloseRight
-                if self.docks.yazi == Some(self.pages[self.current].0) =>
-            {
-                Some("Select a tab outside the dock first")
-            }
             CloseOthers if self.groups.len() < 2 => Some("Open another tab first"),
             CloseRight if self.group + 1 == self.groups.len() => Some("No tabs to the right"),
             Next | Previous | MoveLeft | MoveRight if self.groups.len() < 2 => {
@@ -235,7 +229,7 @@ impl Tabs {
                 self.zoomed = None;
                 self.reflow(w, cx);
             }
-            Board => self.toggle_board(w, cx),
+            Inbox => self.toggle_inbox(w, cx),
             Sessions => self.browse(w, cx),
             Hosts => self.open_hosts(w, cx),
             Claude | Codex | OpenCode => {
@@ -246,7 +240,6 @@ impl Tabs {
             DockLeft => self.toggle(Side::Left, w, cx),
             DockRight => self.toggle(Side::Right, w, cx),
             DockBottom => self.toggle(Side::Bottom, w, cx),
-            Yazi => self.open_yazi(w, cx),
             Files | Text | Hex | History | Diff => {
                 let kind = match cmd {
                     Files => Kind::Files,
@@ -256,7 +249,7 @@ impl Tabs {
                     _ => Kind::Diff,
                 };
                 self.docks.display(Item::Builtin(kind));
-                self.docks_changed(w, cx);
+                self.show(w, cx);
             }
             Find | QuickSelect => self.find(cmd == QuickSelect, w, cx),
             Settings => self.preferences(w, cx),

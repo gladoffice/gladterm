@@ -111,7 +111,7 @@ fn call(socket: &Path, request: Value) -> Result<Value> {
 
 fn overview(socket: &Path) -> Result<Value> {
     call(socket, json!({"op":"overview"})).map_err(|e| {
-        format!("Workspaces unavailable. Check the service version on this host. {e}").into()
+        format!("Session overview unavailable. Check the service version on this host. {e}").into()
     })
 }
 

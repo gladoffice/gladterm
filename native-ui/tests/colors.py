@@ -70,11 +70,11 @@ def exercise(wid):
     )
     x("key", "ctrl+shift+o")
     title(wid, "Sessions")
-    wait("Orchid panel", lambda: count((37, 31, 54), (210, 265, 735, 564)) > 15000)
+    wait("Orchid panel", lambda: count((37, 31, 54), (10, 95, 360, 800)) > 15000)
     highlight = tuple((4 * a + b) // 5 for a, b in zip((37, 31, 54), picked))
     wait(
         "new accent on selected session",
-        lambda: count(highlight, (210, 400, 730, 470)) > 12000,
+        lambda: count(highlight, (10, 145, 365, 530)) > 9000,
     )
     screen().save(ROOT / "native-ui/target/settings-sessions.png")
 

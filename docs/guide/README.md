@@ -7,8 +7,8 @@ GladTerm runs your shell or program in a terminal session on a Linux host. The d
 | Open a shell, try a build, upgrade | [First launch](#first-launch) · [Install](#build-and-install) · [Update](#update-or-uninstall) · [Isolate a development build](#isolate-a-development-build) |
 | Copy, paste, search, use an input method | [Terminal and keyboard](terminal.md) |
 | Read Markdown or work with an agent | [Reader and Chat](terminal.md#reader-and-chat) |
-| Split the window, use Yazi or inspect a project | [Tabs, panes and docks](workspace.md) |
-| Track agents or find a running shell | [Workspaces and Inbox](workspace.md#workspaces-and-inbox) · [Reattach and restore](workspace.md#reattach-and-restore) |
+| Split the window or edit local files | [Tabs, panes and docks](workspace.md) · [Code and Hex](workspace.md#edit-a-local-file) |
+| Track agents or find a running shell | [Sessions and Inbox](workspace.md#sessions-and-inbox) · [Reattach and restore](workspace.md#reattach-and-restore) |
 | Change colors, fonts, shortcuts or startup | [Preferences](configuration.md) · [Action reference](../actions.md) |
 | Customize Reader, add an adapter or change new sessions | [Extension guide](../extensions/README.md) |
 | Control a desktop from the shell or an agent | [CLI and Lua](../cli.md) · [MCP](../mcp.md) · [Moving from WezTerm](../wezterm.md) |
@@ -17,12 +17,12 @@ GladTerm runs your shell or program in a terminal session on a Linux host. The d
 
 ## First launch
 
-After [installation](#build-and-install), choose **GladTerm** in the desktop launcher for a new shell. Choose its **Sessions** action to pick up existing work. From a terminal, use `gladterm open` for a new shell or `gladterm` for the session picker.
+After [installation](#build-and-install), choose **GladTerm** in the desktop launcher for a new shell. Choose its **Sessions** action to pick up existing work. From a terminal, use `gladterm open` for a new shell or `gladterm` for the Sessions pane.
 
 For a quick tour, use a project with an ordinary shell and no custom startup scripts.
 
 1. Run `gladterm open --workspace Lab` in a project directory. Type `pwd` in the new shell.
-2. Press **Ctrl+Shift+Right** to open a second shell beside it. **Ctrl+Shift+Space** cycles between panes. Press **Ctrl+Shift+X** to find a command by name.
+2. Hover over **+**, select **Split right**, then click **New tab** to open a second shell beside it. **Ctrl+Shift+Space** cycles between panes. Press **Ctrl+Shift+X** to find a command by name.
 3. Close the window with the top-right **×**. In the original terminal, run `gladterm list --details`. Both sessions should still be there.
 4. Run `gladterm` and press **R** to restore the window. To finish a shell, type `exit` in that shell. GladTerm retains the last screen until you remove the session.
 

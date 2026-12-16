@@ -22,7 +22,7 @@ Start by checking the host, session number and whether you control it. Before re
 - **The window is read-only.** Ask the controller to release the session. A disconnected controller can retain ownership until the host sees the connection close. Receiving a final screen from an exited program also leaves nothing to type into. Start a new shell in that case.
 - **Connection lost.** Restore the tunnel or service connection, then click **Reconnect**. If the old SSH process is still exiting, wait for it to finish. If the service restarted, copy any remaining draft and open a fresh session list. A reused ID can refer to an entirely different program.
 - **Restore is missing or fails.** Check that the same service is running, the previous window had multiple sessions on its starting host and those sessions still exist. Choose **Retry list** if ownership changed. Reattach individual sessions if the local state file is damaged. If saving fails, press **Esc** to keep working and check write access to the [state directory](workspace.md#reattach-and-restore).
-- **The wrong shell starts or Yazi cannot be found.** Check the service's launch environment and [startup script](configuration.md#what-runs-when-a-session-starts). To try a particular shell, run `gladterm open -- /bin/bash`. Changing an environment variable in an existing shell only affects its descendants.
+- **The wrong shell starts.** Check the service's launch environment and [startup script](configuration.md#what-runs-when-a-session-starts). To try a particular shell, run `gladterm open -- /bin/bash`. Changing an environment variable in an existing shell only affects its descendants.
 
 ## Input and display
 

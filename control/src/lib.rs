@@ -52,12 +52,12 @@ catalog! {
         Detach "pane.detach" "Detach pane" "Remove this pane while keeping its session on the host." ["ctrl-shift-w"];
     }
     "Panes" => {
-        SplitRight "pane.split_right" "Split right" "Open a new shell to the right of this pane." ["ctrl-shift-right"];
-        SplitDown "pane.split_down" "Split below" "Open a new shell below this pane." ["ctrl-shift-down"];
+        SplitRight "pane.split_right" "Split right" "Open a new shell to the right of this pane." [];
+        SplitDown "pane.split_down" "Split below" "Open a new shell below this pane." [];
         SplitLeft "pane.split_left" "Split left" "Open a new shell to the left of this pane." [];
         SplitUp "pane.split_up" "Split above" "Open a new shell above this pane." [];
-        PreviousPane "pane.previous" "Previous pane" "Cycle backwards through visible panes, including a docked Yazi." [];
-        Cycle "pane.next" "Next pane" "Cycle through visible panes, including a docked Yazi." ["ctrl-shift-space"];
+        PreviousPane "pane.previous" "Previous pane" "Cycle backwards through visible panes." [];
+        Cycle "pane.next" "Next pane" "Cycle through visible panes." ["ctrl-shift-space"];
         Zoom "pane.zoom" "Toggle pane zoom" "Expand a split pane or restore the original proportions." ["ctrl-shift-z"];
         Left "pane.left" "Focus pane left" "Move to the closest pane on the left." ["ctrl-alt-left"];
         Right "pane.right" "Focus pane right" "Move to the closest pane on the right." ["ctrl-alt-right"];
@@ -72,8 +72,8 @@ catalog! {
         Promote "pane.to_tab" "Move pane to new tab" "Keep the process, selection and local draft in their own tab." [];
     }
     "Sessions" => {
-        Board "session.overview" "Workspaces" "Browse this host, monitor agents and check your inbox." ["ctrl-shift-m"];
-        Sessions "session.list" "Sessions" "Attach, watch or return to an existing session." ["ctrl-shift-o"];
+        Inbox "session.inbox" "Inbox" "Show or hide notifications for this host." ["ctrl-shift-m"];
+        Sessions "session.list" "Sessions" "Browse sessions by project, monitor agents and manage connections." ["ctrl-shift-o"];
         Hosts "host.connect" "Connect to host" "Choose an SSH destination or return to this machine." ["ctrl-shift-h"];
         Claude "chat.claude" "New Claude Code" "Launch the original Claude Code with its local event adapter." ["ctrl-shift-a"];
         OpenCode "chat.opencode" "New OpenCode" "Start OpenCode over ACP in a local tab." [];
@@ -83,14 +83,13 @@ catalog! {
     "Workspace" => {
         Layout "layout.menu" "Layout" "Choose a split, dock or installed view." ["ctrl-shift-l"];
         DockLeft "dock.left" "Toggle left dock" "Show or hide the left dock. Opens Files on first use." ["ctrl-shift-b"];
-        DockRight "dock.right" "Toggle right dock" "Show or hide the right dock. Opens Text on first use." ["ctrl-shift-k"];
+        DockRight "dock.right" "Toggle right dock" "Show or hide the right dock. Opens Code on first use." ["ctrl-shift-k"];
         DockBottom "dock.bottom" "Toggle bottom dock" "Show or hide the bottom dock. Opens Diff on first use." ["ctrl-shift-j"];
         Files "view.files" "Explorer" "Browse files in the local window project." [];
-        Text "view.text" "Text preview" "Read the selected file with syntax highlighting." [];
-        Hex "view.hex" "Hex preview" "Inspect bytes of the selected file." [];
+        Text "view.text" "Code editor" "Edit the selected file with syntax highlighting." [];
+        Hex "view.hex" "Hex editor" "Edit individual bytes of the selected file." [];
         History "view.history" "Git history" "List commits for the local project or selected file." [];
         Diff "view.diff" "Git diff" "Review a local change or the selected commit." [];
-        Yazi "view.yazi" "Open Yazi" "Run the installed Yazi file manager in a docked PTY." [];
     }
     "Terminal" => {
         Find "terminal.find" "Search in terminal" "Search scrollback and jump to a matching line." ["ctrl-shift-f"];

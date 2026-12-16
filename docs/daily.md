@@ -17,12 +17,12 @@ cargo build --release --locked
 ```
 
 The **GladTerm Daily** application menu entry opens a shell. Its **Sessions**
-action opens the picker. You can also use these commands if `~/.local/bin`
+action opens the Sessions pane. You can also use these commands if `~/.local/bin`
 is on your `PATH`.
 
 | What you want | Daily | Development checkout |
 |---|---|---|
-| Open the session picker | `gladterm-daily` | `./gladterm` |
+| Open the Sessions pane | `gladterm-daily` | `./gladterm` |
 | Start a shell | `gladterm-daily open` | `./gladterm open` |
 | Check sessions | `gladterm-daily list` | `./gladterm list` |
 | Reattach to session 1 | `gladterm-daily attach 1` | `./gladterm attach 1` |
@@ -83,7 +83,7 @@ To update, repeat the build and install steps. Existing windows and sessions
 keep running their current versions. To switch the daemon too, finish your work,
 close the Daily sessions you no longer need and quit its windows. Check
 `gladterm-daily list`, then run `gladterm-daily stop`. It refuses to stop
-while sessions remain. The next picker or `open` starts the installed build.
+while sessions remain. The next launch of Sessions or `open` starts the installed build.
 
 To remove the copy, stop the idle daemon first, then run
 `./scripts/install.sh --daily --uninstall`. This removes the installed files,

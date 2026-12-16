@@ -1,10 +1,6 @@
 //! Only the last multi-tab layout lives here. Terminal state belongs to the
 //! running service. Never persist PTY text, drafts, arguments or plugin paths.
-use super::{
-    Access, Panel, Settings, Tabs,
-    docks::{Item, Side},
-    grid, wire,
-};
+use super::{Access, Panel, Settings, Tabs, grid, wire};
 use crate::i18n::msg;
 use futures_util::{StreamExt, TryStreamExt, stream};
 use gpui::{App, AppContext, Context, Window};
@@ -26,21 +22,11 @@ struct Tab {
 }
 
 #[derive(Serialize, Deserialize)]
-struct DockedYazi {
-    id: u64,
-    side: Side,
-    size: f32,
-    visible: bool,
-    main: u64,
-}
-
-#[derive(Serialize, Deserialize)]
 pub(super) struct Workspace {
     instance: String,
     active: u64,
     tabs: Vec<Tab>,
     groups: Vec<super::Group>,
-    yazi: Option<DockedYazi>,
 }
 
 fn location() -> io::Result<PathBuf> {
@@ -79,15 +65,11 @@ impl Workspace {
             .into_iter()
             .filter_map(|g| g.retain(&mut seen))
             .collect();
-        layout.yazi = layout
-            .yazi
-            .filter(|y| !layout.groups.is_empty() && seen.remove(&y.id));
         for t in &layout.tabs {
             if seen.remove(&t.id) {
                 layout.groups.push(super::Group::new(t.id));
             }
         }
-        // The first surviving PTY could be a hidden dock.
         if !has_active {
             layout.active = layout.groups[0].selected;
         }
@@ -182,28 +164,13 @@ impl Tabs {
                 g
             })
             .collect();
-        let main = ids
-            .get(&self.groups[self.group].selected)
-            .copied()
-            .unwrap_or(groups[0].selected);
         Some(Workspace {
             instance: local[0].1.view.instance.clone(),
             active: ids
                 .get(&self.pages[self.current].0)
                 .copied()
-                .unwrap_or(main),
+                .unwrap_or(groups[0].selected),
             groups,
-            yazi: self.docks.yazi.and_then(|key| ids.get(&key)).map(|&id| {
-                let side = self.docks.edge(&Item::Yazi).unwrap();
-                let slot = &self.docks.slots[side as usize];
-                DockedYazi {
-                    id,
-                    side,
-                    size: slot.size,
-                    visible: slot.active() == Some(&Item::Yazi),
-                    main,
-                }
-            }),
             tabs: local
                 .into_iter()
                 .map(|(_, page)| Tab {
@@ -236,10 +203,13 @@ impl Tabs {
     }
 
     pub(super) fn restore(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(Panel::Sessions {
+        if !self.pages.is_empty() {
+            return;
+        }
+        let Some(super::panel::Sessions {
             workspace: Ok(saved),
             ..
-        }) = &mut self.panel
+        }) = &mut self.sessions
         else {
             return;
         };
@@ -249,7 +219,6 @@ impl Tabs {
         let path = self.primary.path().to_owned();
         let active = layout.active;
         let groups = std::mem::take(&mut layout.groups);
-        let dock = layout.yazi.take();
         let batch = cx.background_spawn(async move { layout.connect(&path).await });
         let job = cx.spawn_in(window, async move |this, cx| {
             let result = batch.await;
@@ -281,21 +250,10 @@ impl Tabs {
                     );
                 }
                 this.groups = groups;
-                if let Some(yazi) = dock {
-                    this.group = this
-                        .groups
-                        .iter()
-                        .position(|g| g.tree.contains(yazi.main))
-                        .unwrap_or(0);
-                    this.docks.yazi = Some(keys[&yazi.id]);
-                    let slot = &mut this.docks.slots[yazi.side as usize];
-                    slot.select(Item::Yazi);
-                    slot.visible = yazi.visible;
-                    slot.size = yazi.size;
-                }
                 for group in &mut this.groups {
                     remap_group(group, &keys);
                 }
+                this.conceal_sessions();
                 this.show(window, cx);
             });
         });

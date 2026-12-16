@@ -1,10 +1,11 @@
-"""Show a floating Sessions panel over a real Bash with mouse reporting."""
+"""Switch panels over a real Bash and verify input while Sessions is docked."""
 
 import unittest
 from pathlib import Path
 
 from daily import title
-from flow import Desktop, click, screen, wait, x
+from flow import Desktop, click, count, screen, wait, x
+from workspace import palette
 
 
 def menu(*keys):
@@ -30,10 +31,17 @@ class FloatingPanels(Desktop):
         self.shell()
         with self.window():
             end_new_tab_and_open_layout(self.sid + 1)
-            x("key", "r")
-            title(f"Session {self.sid + 2}")
+            x("key", "Escape")
+            title(f"Session {self.sid}")
+            x("key", "ctrl+shift+o")
+            title("Sessions")
+            x("key", "Escape")
+            title(f"Session {self.sid}")
+            palette(x("getwindowfocus"), "pane.split_right", f"Session {self.sid + 2}")
             self.addCleanup(self.api.call, "close", id=self.sid + 2)
-            wait("original shell fills the left pane", lambda: self.frame()["cols"] == 47)
+            wait(
+                "original shell fills the left pane", lambda: self.frame()["cols"] == 47
+            )
 
             end_new_tab_and_open_layout(self.sid + 3)
             x("key", "n")
@@ -64,7 +72,10 @@ class FloatingPanels(Desktop):
             title("Settings")
             x("key", "ctrl+s")
             title(f"Session {self.sid}")
-            wait("light palette was saved", lambda: screen().getpixel((45, 202)) == (255, 255, 255))
+            wait(
+                "light palette was saved",
+                lambda: count((255, 255, 255), (422, 95, 887, 750)) > 150000,
+            )
             x("type", "echo $((7*9))")
             x("key", "Return")
             wait("same terminal", lambda: "\n63\n" in self.raw())
@@ -87,21 +98,39 @@ class FloatingPanels(Desktop):
             """,
         )
         with self.window():
+
             def stripe():
                 return screen().getpixel((34, 72))
 
             wait("red terminal stripe", lambda: stripe() == (240, 54, 74))
             x("key", "ctrl+shift+o")
             title("Sessions")
-            wait("terminal dimmed but visible", lambda: 100 < stripe()[0] < 235)
-            screen().save("native-ui/target/floating-sessions.png")
-            click(34, 72)
+            wait(
+                "Sessions takes space beside the terminal",
+                lambda: (
+                    self.frame()["cols"] < 100
+                    and stripe() != (240, 54, 74)
+                    and screen().getpixel((420, 72)) == (240, 54, 74)
+                ),
+            )
             x("key", "Down", "Up")
+            title("Sessions")
+            self.assertFalse(received.exists())
+            click(292, 69)  # Move Sessions to the right dock.
+            title(f"Session {self.sid}")
+            wait(
+                "terminal returns to the left without hiding Sessions",
+                lambda: self.frame()["cols"] < 100 and stripe() == (240, 54, 74),
+            )
+            x("key", "ctrl+shift+o")
             title("Sessions")
             self.assertFalse(received.exists())
             x("key", "Escape")
             title(f"Session {self.sid}")
-            wait("undimmed terminal", lambda: stripe() == (240, 54, 74))
+            wait(
+                "terminal fills window",
+                lambda: self.frame()["cols"] == 100 and stripe() == (240, 54, 74),
+            )
             x("key", "a")
             wait("first byte reached Bash", received.exists)
             self.assertEqual(received.read_bytes(), b"a")

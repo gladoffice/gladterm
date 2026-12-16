@@ -640,9 +640,6 @@ impl Tabs {
                 ));
             });
         }
-        if let Some(key) = self.docks.yazi {
-            sources.push(Source::new(key, pages[&key], key == current, Some("Yazi")));
-        }
         sources
     }
 

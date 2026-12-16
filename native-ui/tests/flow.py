@@ -219,12 +219,17 @@ class Flow(Desktop):
             click(180, 775)
             x("type", "--delay", 20, "/upper echo preview")
             click(733, 711)
-            sleep(0.4)
-            x("key", "ctrl+a", "ctrl+c")
-            self.assertEqual(
-                sp.check_output(["xclip", "-selection", "clipboard", "-o"], timeout=4),
-                b"ECHO PREVIEW",
-            )
+
+            def copied_preview():
+                x("key", "ctrl+a", "ctrl+c")
+                return (
+                    sp.check_output(
+                        ["xclip", "-selection", "clipboard", "-o"], timeout=4
+                    )
+                    == b"ECHO PREVIEW"
+                )
+
+            wait("copy transformed draft", copied_preview)
             x("key", "Right")
             capture("reader")
             click(853, 711)
@@ -234,7 +239,10 @@ class Flow(Desktop):
             confirm_paste()
             wait("pasted draft", lambda: "$ ECHO PREVIEW" in self.raw())
             self.assertEqual(self.frame()["cursor"][0], 14)
+            # Bash can echo the text before the GUI leaves the sending state.
+            wait("terminal accepts keys after paste", terminal_active)
             x("key", "ctrl+c")
+            wait("empty prompt after cancel", lambda: self.raw().rstrip().endswith("$"))
             x("type", "echo $((6*7))")
             x("key", "Return")
             wait("shell still interactive", lambda: "\n42\n" in self.raw())

@@ -22,7 +22,7 @@ The **host** runs the service, terminal engine, shell and programs. The **deskto
 Local and remote tabs can share a window. Check the SSH destination in the tab title before typing. **Ctrl+Shift+T** opens a shell on the active host. **Ctrl+Shift+O** lists that host's sessions. To go back, open Hosts and choose **Sessions** next to **This computer** or **Startup socket**.
 
 - In [Watch](../images/native-watch.png), the controller sets the grid size and scroll position. You can copy text and open Reader. Ask the controller to **Release**, then choose **Take control**. A change of controller can resize and redraw a TUI. A watch tab leaves other sessions and new shells independent.
-- Shells and Yazi use host paths. Files, Git and local draft history stay on the desktop. For [structured Chat](../remote.md#pick-up-a-running-claude-code-or-codex-session), start a managed Claude Code or Codex session on the host and use the desktop host picker.
+- Shells use host paths. Files, Git and local draft history stay on the desktop. For [structured Chat](../remote.md#pick-up-a-running-claude-code-or-codex-session), start a managed Claude Code or Codex session on the host and use the desktop host picker.
 - A window shares its SSH connection across tabs for that destination. Detaching the last tab releases the tunnel. After a drop, use **F5** or **Reconnect** in the disconnected pane. Inspect the screen before resuming. Queued input is never replayed.
 - `hosts.json` in the [desktop configuration directory](configuration.md) stores destinations and socket paths. OpenSSH handles keys and trust. **Forget** removes the profile and leaves active connections running. Detach that host's tabs before changing its socket.
 
@@ -37,7 +37,7 @@ remote=/run/user/1000/gladterm-1000/control
 ssh -NT -o ExitOnForwardFailure=yes -L "$local_dir/host:$remote" myhost
 ```
 
-In a second desktop terminal, set `sock` to the printed **local** path. Verify the connection with `list` before opening a picker. If you use `open --cd`, supply an absolute host directory.
+In a second desktop terminal, set `sock` to the printed **local** path. Verify the connection with `list` before opening Sessions. If you use `open --cd`, supply an absolute host directory.
 
 ```bash
 sock=/tmp/REPLACE_WITH_PRINTED_DIRECTORY/host

@@ -1,6 +1,6 @@
 //! Ordinary close releases a view. Ending its sessions requires separate confirmation.
 mod end;
-use super::{Client, Close, Group, Mode, Panel, Route, Tabs, wire};
+use super::{Client, Close, Mode, Panel, Route, Tabs, wire};
 use crate::i18n::{msg, tr};
 use gpui::{Context, Div, Entity, FontWeight, Window, div, prelude::*, px, rgb};
 use std::collections::HashSet;
@@ -115,6 +115,9 @@ impl Tabs {
                 keys.insert(id);
             });
         }
+        if keys.len() == self.pages.len() && self.guard_editor(w, cx) {
+            return;
+        }
         if matches!(target, Close::EndTab(_)) {
             return self.present(Panel::EndTab(keys), w, cx);
         }
@@ -167,7 +170,6 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let active = self.pages[self.current].0;
         let selected = self.groups[self.group].selected;
         self.pages.retain(|(key, page)| {
             if !keys.contains(key) {
@@ -179,9 +181,6 @@ impl Tabs {
             page.read(cx).view.detach();
             false
         });
-        if self.docks.yazi.is_some_and(|id| keys.contains(&id)) {
-            self.docks.remove_yazi();
-        }
         self.last_tab = self.last_tab.filter(|id| !keys.contains(id));
         self.zoomed = self.zoomed.filter(|id| !keys.contains(id));
         let mut keep = self.pages.iter().map(|p| p.0).collect();
@@ -197,21 +196,12 @@ impl Tabs {
             self.board = None;
             return;
         }
-        if self.groups.is_empty() {
-            // Detaching the last normal pane promotes the live Yazi pane.
-            self.docks.remove_yazi();
-            self.groups.push(Group::new(self.pages[0].0));
-        }
         self.group = self
             .groups
             .iter()
             .position(|g| g.selected == selected)
             .unwrap_or_else(|| self.group.min(self.groups.len() - 1));
-        self.current = self.index(if keys.contains(&active) {
-            self.groups[self.group].selected
-        } else {
-            active
-        });
+        self.current = self.index(self.groups[self.group].selected);
         if !self.can_zoom() {
             self.zoomed = None;
         }

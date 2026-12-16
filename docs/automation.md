@@ -38,7 +38,7 @@ With multiple windows, place `--window PID` after `lua`. Leave the window focuse
 
 ## Start sessions without a window
 
-To create sessions independently of a desktop, use the service commands. The following example makes two detached sessions. Open Workspaces with Ctrl+Shift+M to attach to either one.
+To create sessions independently of a desktop, use the service commands. The following example makes two detached sessions. Open Sessions with Ctrl+Shift+O to attach to either one.
 
 ```bash
 gladterm open --workspace Web --cd "$PWD" --detach
@@ -85,12 +85,12 @@ The callback receives a fresh table with the current values. Always derive label
 |---|---|
 | `kind` | `window-opened` for the first local pane or `window-config-reloaded` after saving Settings. Subsequent events are `tab-changed`, `pane-changed`, `window-focus-changed`, `access-changed`, `window-resized`, `layout-changed` or `title-changed`. |
 | `pane`, `session`, `tab` | Active window pane ID, service session number and one-based tab position. Switching a split can change the pane without changing the tab. |
-| `tabs`, `panes` | Counts in the window, including inactive tabs and terminal docks. |
+| `tabs`, `panes` | Counts in the window, including inactive tabs and their panes. |
 | `title`, `tab_title` | Original custom window name or `nil`, and the active tab's original label. Returned labels never replace those values. |
 | `focused`, `watching` | Active desktop window and read-only access flags. |
 | `width`, `height` | Window dimensions in logical pixels. |
 
-The local desktop checks this file on launch and when you save Settings. Saving recreates the Lua state. Remove the file and save Settings to stop it. Launches with `--socket` or `GLADTERM_NO_STARTUP=1` skip the script. Dialogs, SSH panes and the Yazi dock use their regular titles. Handlers receive no terminal output or keystrokes and cannot issue commands. Use [layout scripts](cli.md) for actions.
+The local desktop checks this file on launch and when you save Settings. Saving recreates the Lua state. Remove the file and save Settings to stop it. Launches with `--socket` or `GLADTERM_NO_STARTUP=1` skip the script. Dialogs and SSH panes use their regular titles. Handlers receive no terminal output or keystrokes and cannot issue commands. Use [layout scripts](cli.md) for actions.
 
 Only use scripts you trust. When enabled, a worker sleeps between changes and runs the same [restricted Lua environment](../shared/lua_script.rs) as Reader, with a 256 KiB source limit, 8 MiB Lua memory limit and execution checks every 1,000 instructions. The hook cannot interrupt native functions. A script error stops the worker and restores normal labels. Fix the file and save Settings to try again.
 

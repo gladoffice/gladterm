@@ -48,7 +48,7 @@ def capture_view(name):
     capture(name)
 
 
-class BuiltinViews(Desktop):
+class ProjectDesktop(Desktop):
     def setUp(self):
         project = Path(self.enterContext(TemporaryDirectory(dir=Path.home())))
         (project / "hello").mkdir()
@@ -91,7 +91,7 @@ class BuiltinViews(Desktop):
             str(Path.cwd()),
         )
         wait("raw terminal", lambda: self.received.exists() and "ready" in self.raw())
-        with window(self.sid):
+        with window(self.sid) as wid:
             try:
                 wait("initial terminal", lambda: text_at((15, 60, 110, 97)))
                 menu("f")
@@ -103,7 +103,7 @@ class BuiltinViews(Desktop):
                 )
                 click(44, 135)
                 wait("second child", lambda: text_at((32, 178, 126, 201)))
-                yield
+                yield wid
                 self.assertEqual(self.received.read_bytes(), b"")
                 x("key", "q")
                 wait(
@@ -114,6 +114,8 @@ class BuiltinViews(Desktop):
                 screen().save(ROOT / "native-ui/target/failed-builtin-views.png")
                 raise
 
+
+class BuiltinViews(ProjectDesktop):
     def test_theme_follows_docks_and_context_menu(self):
         config = Path.home() / ".config/gladterm/ui.json"
         config.parent.mkdir(parents=True, exist_ok=True)
@@ -140,8 +142,8 @@ class BuiltinViews(Desktop):
             self.assertLess(screen().crop((374, 372, 435, 395)).getextrema()[0][0], 80)
             x("key", "Escape", "ctrl+shift+m")
             wait(
-                "selected Projects tab in the themed workspace",
-                lambda: count((69, 57, 94), (12, 96, 95, 130)) > 1200,
+                "selected Inbox tab in the themed dock",
+                lambda: count((69, 57, 94), (48, 52, 99, 86)) > 900,
             )
 
     def test_file_tree_highlight_refresh_and_hex(self):

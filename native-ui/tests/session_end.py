@@ -1,4 +1,4 @@
-"""End a program or remove finished output through the real Sessions picker."""
+"""End a program or remove finished output through the Sessions pane."""
 
 import os
 from contextlib import closing
@@ -17,20 +17,24 @@ def exercise(api):
     def title(label):
         wait(label, lambda: x("getwindowname", wid) == f"GladTerm · {label}")
 
-    def first_action(confirm=False):
-        # The confirmation action is wider than the per-row End button.
-        image = screen()
-        red = (67, 39, 51)
-        for y in range(220, 650, 3):
-            if image.getpixel((687, y)) != red:
-                continue
-            left = next(x for x in range(490, 688) if image.getpixel((x, y)) == red)
-            if (left < 636) == confirm:
-                return left, y + 10
-
     def click_action(confirm=False, cancel=False):
-        left, y = wait("session action", lambda: first_action(confirm))
-        click(left - 40 if cancel else left + 10, y)
+        # End lives in the left dock. Confirmation stays centered over the window.
+        def action():
+            image = screen()
+            column = 687 if confirm else 340
+            red = (67, 39, 51)
+            for y in range(160, 650, 3):
+                if image.getpixel((column, y)) == red:
+                    if cancel:
+                        left = next(
+                            i
+                            for i in range(490, column + 1)
+                            if image.getpixel((i, y)) == red
+                        )
+                        return left - 40, y + 10
+                    return column, y + 10
+
+        click(*wait("session action", action))
 
     first = shell(api)
     second = shell(api)

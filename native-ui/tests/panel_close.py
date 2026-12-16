@@ -50,7 +50,7 @@ def exercise(api, wid):
             x("key", "Tab")
             x("type", "#eeaabb")
         if name == "Sessions":
-            wait("session list", corner)
+            title(wid, name)
             x("key", "Delete")
             wait(
                 "confirmation", lambda: count((67, 39, 51), (510, 420, 720, 575)) > 1300
@@ -60,7 +60,10 @@ def exercise(api, wid):
                 "cancel returned to list",
                 lambda: count((67, 39, 51), (510, 420, 720, 575)) < 1300,
             )
-        close(name)
+            click(362, 68)  # Sessions dock close button
+            title(wid, "Session 1")
+        else:
+            close(name)
         print(name, flush=True)
         wait("active grid", terminal_active)
     assert not (Path.home() / ".config/gladterm/ui.json").exists()

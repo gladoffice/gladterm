@@ -476,7 +476,7 @@ impl Client {
         // Preserve the latest paste guard even when no paint is necessary.
         // Review must still invalidate and Reader must still see revisions.
         // Events only depend on the PTY meter and prompt eligibility.
-        if self.auto_chat(&frame, cx) {
+        if self.auto_chat(&frame, cx) && self.focus.contains_focused(window, cx) {
             self.chat.as_mut().unwrap().open_when_ready = false;
             self.frame = Rc::new(frame);
             return self.enable(window, cx);

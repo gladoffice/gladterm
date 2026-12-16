@@ -4,7 +4,7 @@ import os
 
 from crash import serve, shell, window
 from flow import count, screen, wait, x
-from workspace import send, title
+from workspace import palette, send, title
 
 from tests.test_daemon import visible
 
@@ -36,7 +36,7 @@ def exercise(api, wid):
 
     title(wid, "Session 1")
     x("windowsize", wid, 1280, 866)
-    key("ctrl+shift+Right", "Session 2")
+    palette(wid, "pane.split_right", "Session 2")
     key("ctrl+shift+r", "Rename tab")
     send("Build")
     title(wid, "Session 2 · Build")

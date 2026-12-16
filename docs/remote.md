@@ -49,7 +49,7 @@ When you close the window, GladTerm saves the tab layout only for the daemon it 
 
 **Saved hosts.** `$XDG_CONFIG_HOME/gladterm/hosts.json` (by default `~/.config/gladterm/hosts.json`) stores only SSH destinations and socket paths. Local OpenSSH settings manage ports, private keys, and host trust. **Forget** removes a saved host and leaves open tabs connected. Use **Edit** to change the selected host. GladTerm saves entries by SSH destination. Detach existing tabs for that destination before changing its socket. Hostnames must start with an ASCII letter or digit and may contain ASCII letters, digits, periods, underscores, and hyphens. Paths also allow slashes.
 
-**Local and remote tools.** You can use the shell and Yazi on the host. The Files and Git sidebars show projects on B. Chat launchers that depend on local events are available only in local tabs.
+**Local and remote tools.** The shell runs on the host. The Files and Git sidebars show projects on B. Chat launchers that depend on local events are available only in local tabs.
 
 ## Pick up a running Claude Code or Codex session
 
@@ -128,7 +128,7 @@ Control a session in GPUI on A, then run this command on B. You can also click *
 ```
 
 1. The [read-only window on B](images/native-watch.png) shows **Watching**. You can select and copy text. The grid follows the controller's scroll position and dimensions. If the screen doesn't fit, reduce the local font size or enlarge the window. Press **F6** to read. Draft editing and pasting are disabled. The window sends no keystrokes, mouse reports, focus events, or resize events to the PTY.
-2. On A, press **Ctrl+Shift+O** and click [Release Session 1](images/native-release.png). A keeps watching. Only this tab gives up control. Input already submitted may still take effect.
+2. On A, press **Ctrl+Shift+O** and choose **Release** for Session 1. A keeps watching. Only this tab gives up control. Input already submitted may still take effect.
 3. On B, review the screen and click **Take control**. If someone still has control, press **Esc** to keep watching. GladTerm doesn't queue requests or force a takeover. When the new controller enters the grid, it may resize the PTY and trigger a TUI redraw. To hand control back to A, repeat the steps with the roles reversed.
 
 `--watch` applies only to this tab. Opening a new shell creates a separate writable session. `--observe` restricts only Reader. You can still type after switching back to the raw terminal. Neither flag is suitable for giving an untrusted user restricted account access.
@@ -144,6 +144,22 @@ Control a session in GPUI on A, then run this command on B. You can also click *
 - **Recovery.** When a program exits, its final screen remains available until `close`. Recovery isn't guaranteed if the daemon crashes, the system stops it at logout, the daemon restarts, or another service replaces it at the same address. Before general release, protocol versions, network backpressure, and user feedback at different latencies still need testing. Run `list` and explicitly take control of the session you want. Avoid reconnecting automatically by a remembered ID.
 
 ## Test coverage
+
+### Pairing
+
+Use a private test home with disposable sessions and a trusted LAN. Build the Linux desktop and [mobile Python bindings](../mobile/README.md) first. The desktop test needs a private IPv4 interface and `zbarimg` from Ubuntu's `zbar-tools` package. Only the test uses this QR decoder.
+
+```bash
+native-ui/tests/run.sh native-ui/tests/pair.py
+PYTHONPATH="$PWD:$PWD/mobile/core/target/debug" python3 mobile/tests/pair.py
+cargo test --locked --manifest-path pair/Cargo.toml
+```
+
+The desktop test decodes the rendered QR in memory, compares it with **Copy invitation**, connects a second desktop and checks that closing the host panel ends viewing. The mobile test uses loopback to check canceled and used invitations, read-only access, control, Unicode input, rejection of a stale Enter and disconnection. The transport tests include a local TLS proxy.
+
+On two separate devices, use a test account containing only disposable sessions. Run `echo first` on the host. Scan a read-only invitation with the phone camera and look for that output. Run `echo second` on the host and verify the phone updates. Choose **Stop sharing** and check that another line no longer appears. Reusing the code must fail. For a tunnel, repeat over cellular data with Wi-Fi off, then disable the test route. The single-machine tests cannot verify camera scanning, network isolation or the public Cloudflare route.
+
+### SSH
 
 The [end-to-end test](../native-ui/tests/remote.py) uses an [isolated OpenSSH fixture](../tests/ssh_tunnel.py) over loopback on a single Linux machine. It uses temporary keys, a pinned test host key, a single-connection `sshd`, and a separate display and `HOME`. Only the test daemon's socket is mounted into the server-side SSH process. The machine must support bubblewrap. The tests ran on Ubuntu 26.04 with OpenSSH 10.2 and the [native UI dependencies](../native-ui/README.md).
 

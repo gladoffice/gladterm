@@ -49,17 +49,9 @@ def exercise(api, wid):
         wait("Chat ready", ready)
 
     def change_access():
-        def action_row():
-            image = screen()
-            for y in range(300, 410):
-                if all(
-                    image.getpixel((x, y)) == (34, 49, 70) for x in (480, 500, 520)
-                ):
-                    return y + 12
-
         keys("ctrl+shift+o")
         title(wid, "Sessions")
-        click(500, wait("access action for Session 1", action_row))
+        keys("a")
 
     resumed()
     pid = x("getwindowpid", wid)
@@ -148,4 +140,6 @@ if __name__ == "__main__":
     plugin("install", ROOT / "plugins/length.chat.lua")
     with serve() as (_, api), window(cli=[*CLI, "run", "length"]) as wid:
         exercise(api, wid)
-    print("Chat draft survived detach and control changes, then retired on session end.")
+    print(
+        "Chat draft survived detach and control changes, then retired on session end."
+    )

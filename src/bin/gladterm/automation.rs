@@ -89,7 +89,7 @@ fn show_windows(windows: &[WindowInfo]) {
     println!("WINDOW\tTAB\tPANE\tSESSION\tSIZE\tMODE\tTITLE\tWINDOW_TITLE");
     for w in windows {
         for p in &w.panes {
-            let tab = p.tab.map_or_else(|| "-".into(), |n| n.to_string());
+            let tab = p.tab;
             let mode = if p.watching { "watch" } else { "control" };
             let marker = if p.active { "*" } else { "" };
             println!(

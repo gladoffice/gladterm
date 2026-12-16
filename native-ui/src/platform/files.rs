@@ -63,3 +63,29 @@ pub fn open_no_follow(path: &Path) -> io::Result<File> {
         .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW)
         .open(path)
 }
+
+/// Keep the selected directory open across file checks, temporary file creation
+/// and rename. Resolve each path component below the project without symlinks.
+pub fn with_project_file<T>(
+    root: &Path,
+    relative: &Path,
+    op: impl FnOnce(&Path) -> io::Result<T>,
+) -> io::Result<T> {
+    use std::os::fd::AsRawFd;
+    let directory = |path: &Path| {
+        File::options()
+            .read(true)
+            .custom_flags(libc::O_PATH | libc::O_DIRECTORY | libc::O_NOFOLLOW)
+            .open(path)
+    };
+    let mut parent = directory(root)?;
+    let mut names = relative.components().peekable();
+    while let Some(std::path::Component::Normal(name)) = names.next() {
+        let path = PathBuf::from(format!("/proc/self/fd/{}", parent.as_raw_fd())).join(name);
+        if names.peek().is_none() {
+            return op(&path);
+        }
+        parent = directory(&path)?;
+    }
+    Err(io::Error::from(io::ErrorKind::InvalidInput))
+}

@@ -1,7 +1,6 @@
-"""Drive nested PTYs, restore the split layout and dock a real Yazi under X11."""
+"""Drive nested PTYs and restore the split layout under X11."""
 
 import os
-import shutil
 import subprocess as sp
 import unittest
 from contextlib import closing
@@ -13,7 +12,7 @@ from flow import CLI, SOCKET, Connection, capture, click, count, reader, wait, x
 from launch_menu import hover_plus
 from selection import copied
 from sessions import close_window
-from workspace import send, title
+from workspace import palette, send, title
 
 from tests.test_daemon import visible
 
@@ -74,7 +73,14 @@ class Panes(unittest.TestCase):
     def test_split_zoom_restore_and_balance(self):
         with window(1) as wid:
             title(wid, "Session 1")
-            send("n=14")
+            send("n=14; echo $((n*3))")
+            wait("first shell ready", lambda: "\n42\n" in self.output(1))
+            x("key", "ctrl+shift+Right", "ctrl+shift+Down", "ctrl+shift+l")
+            title(wid, "Layout")
+            x("key", "r", "b", "Escape")
+            title(wid, "Session 1")
+            self.assertEqual(len(self.api.call("list")["sessions"]), 1)
+            x("key", "ctrl+u")  # Clear any input from keys now sent to Bash.
             hover_plus()
             x("mousemove", 224, 123, "click", 1)  # Split right
             click(224, 73)  # Explicit sockets only offer the host shell.
@@ -120,13 +126,11 @@ class Panes(unittest.TestCase):
         with window(1) as wid:
             title(wid, "Session 1")
             send("ls -1")
-            x("key", "ctrl+shift+Right")
-            title(wid, "Session 2")
+            palette(wid, "pane.split_right", "Session 2")
             wait("two grids", lambda: self.size(1) == self.size(2) == (47, 40))
             send("n=14; echo $((n*3))")
             wait("second shell", lambda: "\n42\n" in self.output(2))
-            x("key", "ctrl+shift+Down")
-            title(wid, "Session 3")
+            palette(wid, "pane.split_down", "Session 3")
             wait("nested grids", lambda: self.size(2) == self.size(3) == (47, 18))
             send("clear; cat src/main.rs")
             wait("third grid", lambda: "GladTerm" in self.output(3))
@@ -199,128 +203,6 @@ class Panes(unittest.TestCase):
             x("key", "ctrl+shift+w")
             title(wid, "Session 2")
             wait("one grid", lambda: self.size(2) == (100, 40))
-
-    @unittest.skipUnless(shutil.which("yazi"), "install the unmodified yazi executable")
-    def test_restore_missing_active_tab_keeps_yazi_hidden(self):
-        with window(1) as wid:
-            title(wid, "Session 1")
-            x("key", "ctrl+shift+l")
-            title(wid, "Layout")
-            x("key", "y")
-            title(wid, "Session 2")
-            wait("Yazi", lambda: "alt" in self.frame(2)["modes"])
-            x("key", "ctrl+shift+b")
-            title(wid, "Session 1")
-            x("key", "ctrl+shift+t")
-            title(wid, "Session 3")
-            x("key", "ctrl+Page_Up")
-            title(wid, "Session 1")
-            close_window(wid)
-            wait(
-                "detached",
-                lambda: (
-                    not any(s["controlled"] for s in self.api.call("list")["sessions"])
-                ),
-            )
-        self.api.call("close", id=1)
-        with window() as wid:
-            title(wid, "Sessions")
-            x("key", "r")
-            title(wid, "Session 3")
-            wait("full-width shell", lambda: self.size(3) == (100, 40))
-            send("echo $((7*13))")
-            wait("input reached the surviving tab", lambda: "\n91\n" in self.output(3))
-            x("key", "ctrl+shift+b")
-            wait("restored dock", lambda: self.size(3)[0] < 70)
-            x("key", "ctrl+shift+space")
-            title(wid, "Session 2")
-
-    @unittest.skipUnless(shutil.which("yazi"), "install the unmodified yazi executable")
-    def test_yazi(self):
-        with window(1) as wid:
-            title(wid, "Session 1")
-            x("key", "ctrl+shift+l")
-            title(wid, "Layout")
-            x("key", "y")
-            title(wid, "Session 2")
-            wait(
-                "Yazi",
-                lambda: "alt" in self.frame(2)["modes"] and "src" in self.output(2),
-            )
-            before = self.size(2)
-            # Drag the grip on the initial 360px Yazi dock, independent of theme.
-            drag(363, 459, 395, 459)
-            wait("wider Yazi", lambda: self.size(2)[0] > before[0])
-            x("key", "l")
-            wait("enter src", lambda: "main.rs" in self.output(2))
-            x("mousemove", 398, 459, "click", "--repeat", 2, "--delay", 55, 1)
-            wait(
-                "reset width with Yazi still in src",
-                lambda: self.size(2) == before and "main.rs" in self.output(2),
-            )
-            click(580, 170)
-            title(wid, "Session 1")
-            send("ls -R")
-            wait("project", lambda: "main.rs" in self.output(1))
-            x("key", "ctrl+shift+t")
-            title(wid, "Session 3")
-            wait("Yazi across tabs", lambda: self.size(3) == self.size(1))
-            x("key", "ctrl+shift+space")
-            title(wid, "Session 2")
-            x("key", "ctrl+shift+b")
-            title(wid, "Session 3")
-            wait("hidden", lambda: self.size(3) == (100, 40))
-            x("key", "ctrl+Page_Up")
-            title(wid, "Session 1")
-            x("key", "ctrl+shift+b")
-            wait(
-                "same dock",
-                lambda: self.size(1)[0] < 70 and "main.rs" in self.output(2),
-            )
-            capture("yazi-dock")
-            click(295, 68)
-            wait("bottom", lambda: self.size(2)[0] == 100 and self.size(1)[1] < 30)
-            x("key", "ctrl+shift+j")
-            wait("bottom hidden", lambda: self.size(1) == (100, 40))
-            x("key", "ctrl+shift+j")
-            wait(
-                "bottom restored",
-                lambda: self.size(2)[0] == 100 and self.size(1)[1] < 30,
-            )
-            self.assertEqual(len(self.api.call("list")["sessions"]), 3)
-            close_window(wid)
-            wait(
-                "detached",
-                lambda: (
-                    not any(s["controlled"] for s in self.api.call("list")["sessions"])
-                ),
-            )
-        with window() as wid:
-            title(wid, "Sessions")
-            x("key", "r")
-            title(wid, "Session 1")
-            x("key", "ctrl+shift+space")
-            title(wid, "Session 2")
-            x("key", "h")
-            wait(
-                "reopened at bottom",
-                lambda: "README.md" in self.output(2) and self.size(2)[1] < 12,
-            )
-            x("key", "q")
-            wait("quit Yazi", lambda: self.frame(2)["exit"])
-            x("type", "afterquit")
-            self.assertNotIn("afterquit", self.output(1))
-            x("key", "ctrl+shift+l")
-            title(wid, "Layout")
-            x("key", "y")
-            title(wid, "Session 4")
-            wait(
-                "new Yazi",
-                lambda: "alt" in self.frame(4)["modes"] and self.size(4)[1] < 12,
-            )
-            self.assertEqual(
-                {s["id"] for s in self.api.call("list")["sessions"]}, {1, 3, 4}
-            )
 
 
 if __name__ == "__main__":

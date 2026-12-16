@@ -8,6 +8,7 @@ from http.server import ThreadingHTTPServer
 
 import claude_chat
 from automation import APP, BASH, HOME
+from board import FIRST_ROW, READY
 from crash import window
 from editor import clipboard
 from flow import ROOT, Connection, click, count, screen, wait, x
@@ -23,23 +24,25 @@ def exercise(api, wid, project, provider):
         return {s["id"]: s for s in api.call("overview")["sessions"]}
 
     def choose(xpos, copy=False):
-        click(243, 189)
+        launcher = FIRST_ROW + 58
+        click(26, launcher)
         wait(
             "agent launcher",
-            lambda: count((34, 49, 70), (12, 208, 286, 285)) > 2400,
+            lambda: count((34, 49, 70), (12, launcher + 30, 286, launcher + 95)) > 2400,
         )
         screen().save(OUT / "project-agents.png")
         if copy:
             x("keydown", "Shift_L")
         try:
-            click(xpos, 250)
+            click(xpos, launcher + 68)
         finally:
             if copy:
                 x("keyup", "Shift_L")
 
     title(wid, "Session 1")
-    x("key", "ctrl+shift+m")
-    wait("project", lambda: count((28, 62, 84), (0, 170, 300, 385)) > 4000)
+    x("key", "ctrl+shift+o")
+    title(wid, "Sessions")
+    wait("project", lambda: count((28, 62, 84), (0, FIRST_ROW, 300, 385)) > 4000)
     choose(46)
     title(wid, "Session 2")
     wait("Claude Code", claude_chat.ready)
@@ -47,22 +50,28 @@ def exercise(api, wid, project, provider):
     x("type", "Review the color palette")
     x("key", "ctrl+a", "ctrl+c")
     wait("local draft", lambda: clipboard() == "Review the color palette")
-    choose(178, copy=True)
+    x("key", "ctrl+shift+o")
+    title(wid, "Sessions")
+    x("key", "Home")
+    choose(220, copy=True)
     title(wid, "Session 3")
     opencode_acp.wait_ready()
     data = sessions()
     assert data[3]["agent"] == "opencode", data[3]
     assert all(s["directory"] == str(project) for s in data.values())
     assert all(s["workspace"] == "Web" for s in data.values())
-    click(152, 113)
-    for top in [168, 224]:
+    x("key", "ctrl+shift+o")
+    title(wid, "Sessions")
+    x("key", "t", "Down", "Return")
+    for top in [FIRST_ROW, FIRST_ROW + 69]:
         wait(
-            "agent ready in Workspaces",
-            lambda top=top: count((147, 212, 255), (0, top, 300, top + 56)) > 18,
+            "agent ready in Sessions",
+            lambda top=top: count(READY, (0, top, 375, top + 48)) > 18,
         )
     screen().save(OUT / "mixed-agents.png")
     # Change the clipboard before checking the new draft.
-    x("key", "ctrl+shift+m")
+    x("key", "Escape")
+    title(wid, "Session 3")
     sp.run(["xclip", "-selection", "clipboard", "-i"], input=b"unrelated", check=True)
     wait("clipboard cleared", lambda: clipboard() == "unrelated")
     x("key", "ctrl+a", "ctrl+x")

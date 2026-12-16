@@ -1,29 +1,14 @@
 //! A host-wide view, independent of the visible tabs. Observation never
 //! attaches a PTY. Opening one goes through the normal handoff checks.
-use super::{
-    Access, Action, Placement, Tabs,
-    docks::{Item, Side},
-    toolbar::tip,
-};
+use super::{Access, Action, Placement, Tabs, docks::Item, toolbar::tip};
 use crate::{
     i18n::{msg, tr},
     overview::{Overview, State, Summary},
     theme::{Color, Theme, UiColors},
     wire,
 };
-use gpui::{Context, Div, FontWeight, Task, Window, div, prelude::*, px, rgb};
-use std::{
-    collections::{BTreeMap, HashSet, VecDeque},
-    time::Duration,
-};
-
-#[derive(Default, Clone, Copy, PartialEq, Eq)]
-enum Page {
-    #[default]
-    Projects,
-    Agents,
-    Inbox,
-}
+use gpui::{Context, Div, Task, Window, div, prelude::*, px, rgb};
+use std::{collections::VecDeque, time::Duration};
 
 struct Alert {
     id: u64,
@@ -82,10 +67,8 @@ impl Activity {
 pub(super) struct Board {
     instance: String,
     path: String,
-    page: Page,
     feed: Activity,
     error: Option<String>,
-    folded: HashSet<u64>,
     launch: Option<u64>,
     _job: Task<()>,
 }
@@ -105,62 +88,124 @@ fn label(entry: &Summary) -> &str {
     }
 }
 
-fn status(state: State, ui: UiColors) -> (&'static str, u32) {
+pub(super) fn status_label(state: State) -> &'static str {
     use State::*;
-    let light = Color(ui.panel).is_light();
-    let warning = if light { ui.warning } else { 0xffbb65 };
-    let (label, color) = match state {
-        Approval => ("Needs approval", warning),
-        Failed => ("Failed", ui.error),
-        Working => ("Working", if light { 0x005a78 } else { 0x6dd3ff }),
-        Completed => ("Completed", if light { 0x006147 } else { 0x70deba }),
-        Ready => ("Ready", if light { 0x154e84 } else { 0x93d4ff }),
-        Unknown => ("Unknown", ui.muted),
-        Running => ("Running", ui.muted),
-        Exited => ("Exited", ui.muted),
-        Unavailable => ("Check adapter", warning),
-        Interrupted => ("Interrupted", warning),
-    };
-    (tr(label), color)
+    tr(match state {
+        Approval => "Needs approval",
+        Failed => "Failed",
+        Working => "Working",
+        Completed => "Completed",
+        Ready => "Ready",
+        Unknown => "Unknown",
+        Running => "Running",
+        Exited => "Exited",
+        Unavailable => "Check adapter",
+        Interrupted => "Interrupted",
+    })
 }
 
-fn project(s: &Summary) -> &str {
-    s.workspace
-        .as_deref()
-        .or(s.directory.as_deref())
-        .unwrap_or_else(|| tr("Default"))
+pub(super) fn status(state: State, ui: UiColors) -> (&'static str, u32) {
+    use State::*;
+    let light = Color(ui.panel).is_light();
+    let color = match state {
+        Approval | Unavailable | Interrupted => {
+            if light {
+                ui.warning
+            } else {
+                0xffbb65
+            }
+        }
+        Failed => ui.error,
+        Working => {
+            if light {
+                0x005a78
+            } else {
+                0x6dd3ff
+            }
+        }
+        Completed => {
+            if light {
+                0x006147
+            } else {
+                0x70deba
+            }
+        }
+        Ready => {
+            if light {
+                0x154e84
+            } else {
+                0x93d4ff
+            }
+        }
+        Unknown | Running | Exited => ui.muted,
+    };
+    (status_label(state), color)
+}
+
+// Compare with the displayed list so a refresh skipped during a rename or
+// IME composition is picked up on the next poll.
+fn list_changed(list: &wire::SessionList, overview: &Overview) -> bool {
+    list.instance == overview.instance
+        && (list.entries.len() != overview.sessions.len()
+            || list.entries.iter().zip(&overview.sessions).any(|(a, b)| {
+                a.id != b.id
+                    || a.program != b.program
+                    || a.agent != b.agent
+                    || a.controlled != b.controlled
+                    || a.directory != b.directory
+                    || a.workspace != b.workspace
+                    || a.exit.is_some() != (b.state == State::Exited)
+            }))
 }
 
 impl Tabs {
-    pub(super) fn toggle_board(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        let side = self.docks.edge(&Item::Board).unwrap_or(Side::Left);
-        let slot = &mut self.docks.slots[side as usize];
-        if slot.active() == Some(&Item::Board) {
+    pub(super) fn toggle_inbox(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if let Some(slot) = self
+            .docks
+            .slots
+            .iter_mut()
+            .find(|s| s.active() == Some(&Item::Inbox))
+        {
             slot.visible = false;
         } else {
-            if self.board.is_none() {
-                slot.size = slot.size.max(side.default_size(Some(&Item::Board)));
-            }
-            slot.select(Item::Board);
+            self.docks.display(Item::Inbox);
         }
-        self.docks_changed(w, cx);
+        self.show(w, cx);
     }
 
     pub(super) fn sync_board(&mut self, cx: &mut Context<Self>) {
-        if self.docks.edge(&Item::Board).is_none() {
+        if self.docks.edge(&Item::Inbox).is_none() && !self.sessions_visible() {
             self.board = None;
             return;
         }
-        let page = self.pages[self.current].1.read(cx);
-        let instance = page.view.instance.clone();
-        if self
+        let (route, instance) = if let Some((_, page)) = self.pages.get(self.current) {
+            let page = page.read(cx);
+            (&page.route, &page.view.instance)
+        } else if let Some(s) = &self.sessions {
+            (&s.route, &s.list.instance)
+        } else {
+            self.board = None;
+            return;
+        };
+        if let Some(b) = self
             .board
-            .as_ref()
-            .is_some_and(|b| b.instance == instance && b.path == page.route.path())
+            .as_mut()
+            .filter(|b| &b.instance == instance && b.path == route.path())
         {
+            if self
+                .docks
+                .slots
+                .iter()
+                .any(|d| d.active() == Some(&Item::Inbox))
+            {
+                for alert in &mut b.feed.alerts {
+                    alert.read = true;
+                }
+            }
             return;
         }
-        let route = page.route.clone();
+        let route = route.clone();
+        let instance = instance.clone();
         let host = instance.clone();
         let path = route.path().to_owned();
         let job = cx.spawn(async move |this, cx| {
@@ -176,11 +221,23 @@ impl Tabs {
                     };
                     let changed = match result {
                         Ok(data) => {
-                            b.folded.retain(|id| {
-                                data.sessions.binary_search_by_key(id, |s| s.id).is_ok()
-                            });
+                            let refresh = tabs
+                                .sessions
+                                .as_ref()
+                                .is_some_and(|s| list_changed(&s.list, &data));
                             let recovered = b.error.take().is_some();
-                            b.feed.accept(data) || recovered
+                            let mut changed = b.feed.accept(data) || recovered;
+                            if let Some(mut sessions) = tabs.sessions.take() {
+                                if tabs.resolve_states(&mut sessions.list, cx) {
+                                    sessions.picker.rebuild(&sessions.list);
+                                    changed = true;
+                                }
+                                tabs.sessions = Some(sessions);
+                            }
+                            if refresh {
+                                tabs.update_sessions(cx);
+                            }
+                            changed
                         }
                         Err(e) => {
                             let error = e.to_string();
@@ -206,10 +263,8 @@ impl Tabs {
         self.board = Some(Board {
             instance,
             path,
-            page: Page::Projects,
             feed: Activity::default(),
             error: None,
-            folded: HashSet::new(),
             launch: None,
             _job: job,
         });
@@ -240,18 +295,20 @@ impl Tabs {
         }
     }
 
-    pub(super) fn render_board(&self, cx: &Context<Self>) -> Div {
+    pub(super) fn render_inbox(&self, cx: &Context<Self>) -> Div {
         let ui = Theme::get(cx).ui();
-        let board = self.board.as_ref().unwrap();
-        let current = self.pages[self.current].1.read(cx);
-        let local = self.launchers.is_some()
-            && current.route.host().is_none()
-            && !matches!(current.mode, crate::Mode::Disconnected);
+        let mut root = div().size_full().flex().flex_col().p_2().gap_2();
+        let Some((_, current)) = self.pages.get(self.current) else {
+            return root;
+        };
         let host = current
+            .read(cx)
             .route
             .host()
             .map_or_else(|| tr("This host"), |h| h.target.as_str());
-        let mut root = div().size_full().flex().flex_col().p_2().gap_2();
+        let Some(board) = self.board.as_ref() else {
+            return root;
+        };
         let notice = |text: String| {
             div()
                 .p_2()
@@ -262,72 +319,18 @@ impl Tabs {
         if let Some(error) = &board.error {
             return root.child(notice(error.clone()));
         }
-        let Some(snapshot) = &board.feed.snapshot else {
+        if board.feed.snapshot.is_none() {
             return root.child(notice(tr("Loading sessions…").into()));
         };
-        let mut bar = div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .p_1()
-            .gap_1()
-            .rounded_lg()
-            .bg(rgb(ui.panel));
-        let n = board.unread();
-        for (page, name) in [
-            (Page::Projects, "Projects"),
-            (Page::Agents, "Agents"),
-            (Page::Inbox, "Inbox"),
-        ] {
-            let text = if page == Page::Inbox && n > 0 {
-                msg("Inbox {}", &[&n])
-            } else {
-                tr(name).to_string()
-            };
-            bar = bar.child(
-                div()
-                    .id(name)
-                    .flex_1()
-                    .min_w_0()
-                    .py_1()
-                    .rounded_md()
-                    .cursor_pointer()
-                    .text_size(px(13.))
-                    .text_center()
-                    .truncate()
-                    .when(board.page == page, |s| {
-                        s.bg(rgb(ui.selected)).text_color(rgb(ui.text))
-                    })
-                    .hover(move |s| s.bg(rgb(ui.hover)))
-                    .child(text)
-                    .on_click(cx.listener(move |t, _, _, cx| {
-                        let b = t.board.as_mut().unwrap();
-                        b.page = page;
-                        b.launch = None;
-                        if page == Page::Inbox {
-                            for a in &mut b.feed.alerts {
-                                a.read = true;
-                            }
-                        }
-                        cx.notify();
-                    })),
-            );
-        }
-        let mut agents = snapshot
-            .sessions
-            .iter()
-            .filter(|s| s.agent.is_some())
-            .collect::<Vec<_>>();
-        let mut header = div()
+        let header = div()
             .px_1()
             .flex()
             .items_center()
             .justify_between()
             .text_color(rgb(ui.muted))
             .text_size(px(12.))
-            .child(div().min_w_0().truncate().child(host.to_owned()));
-        if board.page == Page::Inbox {
-            header = header.child(
+            .child(div().min_w_0().truncate().child(host.to_owned()))
+            .child(
                 div()
                     .id("Clear")
                     .px_1()
@@ -339,220 +342,179 @@ impl Tabs {
                         cx.notify();
                     })),
             );
-        } else {
-            let total = snapshot.sessions.len();
-            let count = agents.len();
-            let summary = match (total == 1, count == 1) {
-                (true, true) => "{} session  ·  {} agent",
-                (true, false) => "{} session  ·  {} agents",
-                (false, true) => "{} sessions  ·  {} agent",
-                (false, false) => "{} sessions  ·  {} agents",
-            };
-            header = header.child(msg(summary, &[&total, &count]));
+
+        root = root.child(header);
+        let mut rows = div().id("alerts").flex_1().min_h_0().overflow_y_scroll();
+        if board.feed.alerts.is_empty() {
+            rows = rows.child(notice(
+                tr("No new alerts. Keep Inbox open or minimized to follow this host.").into(),
+            ));
         }
-        root = root.child(bar).child(header);
-        let mut rows = div()
-            .id(("overview", board.page as usize))
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll();
-        match board.page {
-            Page::Projects => {
-                let mut groups = BTreeMap::<_, Vec<&Summary>>::new();
-                for s in &snapshot.sessions {
-                    // A named workspace can have the same title as a path or "Default".
-                    let key = (
-                        s.workspace.as_deref(),
-                        if s.workspace.is_none() {
-                            s.directory.as_deref()
-                        } else {
-                            None
-                        },
-                    );
-                    groups.entry(key).or_default().push(s);
-                }
-                for sessions in groups.into_values() {
-                    let first = sessions[0].id;
-                    let folded = board.folded.contains(&first);
-                    let key = project(sessions[0]);
-                    let title = sessions[0].workspace.as_deref().unwrap_or_else(|| {
-                        key.trim_end_matches('/')
-                            .rsplit('/')
-                            .next()
-                            .filter(|s| !s.is_empty())
-                            .unwrap_or(key)
-                    });
-                    rows = rows.child(
+        for (i, a) in board.feed.alerts.iter().enumerate() {
+            let (text, color) = status(a.state, ui);
+            let text = if a.state == State::Approval {
+                tr("Approval requested")
+            } else {
+                text
+            };
+            let id = a.id;
+            rows = rows.child(
+                div()
+                    .id(("alert", i))
+                    .mb_1()
+                    .p_2()
+                    .rounded_md()
+                    .bg(rgb(ui.panel))
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(rgb(ui.hover)))
+                    .child(
+                        div()
+                            .truncate()
+                            .child(msg("{}  ·  Session {}", &[&a.title, &id])),
+                    )
+                    .child(
                         div()
                             .flex()
                             .items_center()
-                            .mt_1()
-                            .gap_1()
-                            .child(
-                                div()
-                                    .id(("project", first))
-                                    .flex_1()
-                                    .min_w_0()
-                                    .flex()
-                                    .items_center()
-                                    .gap_2()
-                                    .px_1()
-                                    .py_1()
-                                    .text_size(px(13.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .cursor_pointer()
-                                    .rounded_md()
-                                    .hover(move |s| s.bg(rgb(ui.hover)))
-                                    .tooltip(tip(key.to_owned()))
-                                    .child(if folded { "▸" } else { "▾" })
-                                    .child(div().min_w_0().truncate().child(title.to_owned()))
-                                    .child(
-                                        div()
-                                            .text_color(rgb(ui.muted))
-                                            .child(sessions.len().to_string()),
-                                    )
-                                    .on_click(cx.listener(move |t, _, _, cx| {
-                                        let folded = &mut t.board.as_mut().unwrap().folded;
-                                        if !folded.remove(&first) {
-                                            folded.insert(first);
-                                        }
-                                        cx.notify();
-                                    })),
-                            )
-                            .when(local, |row| {
-                                row.child(
-                                    div()
-                                        .id(("start-chat", first))
-                                        .px_1()
-                                        .text_size(px(12.))
-                                        .text_color(rgb(ui.link))
-                                        .cursor_pointer()
-                                        .rounded_md()
-                                        .when(board.launch == Some(first), |d| {
-                                            d.bg(rgb(ui.selected))
-                                        })
-                                        .hover(move |d| d.bg(rgb(ui.hover)))
-                                        .child(tr("Chat"))
-                                        .tooltip(tip(msg(
-                                            "Start Chat in {}",
-                                            &[&sessions[0]
-                                                .directory
-                                                .as_deref()
-                                                .unwrap_or_else(|| tr("the default directory"))],
-                                        )))
-                                        .on_click(cx.listener(move |tabs, _, _, cx| {
-                                            let launch = &mut tabs.board.as_mut().unwrap().launch;
-                                            *launch = (*launch != Some(first)).then_some(first);
-                                            cx.notify();
-                                        })),
-                                )
-                            })
-                            .child(
-                                div()
-                                    .id(("plus", first))
-                                    .w(px(25.))
-                                    .text_center()
-                                    .cursor_pointer()
-                                    .text_size(px(18.))
-                                    .child("+")
-                                    .rounded_md()
-                                    .hover(move |s| s.bg(rgb(ui.hover)))
-                                    .tooltip(tip(msg(
-                                        "New shell in {}",
-                                        &[&sessions[0]
-                                            .directory
-                                            .as_deref()
-                                            .unwrap_or_else(|| tr("the default directory"))],
-                                    )))
-                                    .on_click(cx.listener(move |t, _, w, cx| {
-                                        t.choose_action(Action::NewIn(first), w, cx)
-                                    })),
-                            ),
-                    );
-                    if local && board.launch == Some(first) {
-                        rows = rows.child(self.agent_launchers(sessions[0], ui, cx));
-                    }
-                    if !folded {
-                        for s in sessions {
-                            rows = rows.child(self.session_row(s, ui, cx));
+                            .gap_2()
+                            .text_size(px(13.))
+                            .text_color(rgb(color))
+                            .child(div().size(px(7.)).bg(rgb(color)).rounded_full())
+                            .child(text),
+                    )
+                    .on_click(cx.listener(move |t, _, w, cx| {
+                        for alert in &mut t.board.as_mut().unwrap().feed.alerts {
+                            if alert.id == id {
+                                alert.read = true;
+                            }
                         }
-                    }
-                }
-            }
-            Page::Agents => {
-                agents.sort_by_key(|s| match s.state {
-                    State::Approval => 0,
-                    State::Failed | State::Unavailable => 1,
-                    State::Working => 2,
-                    _ => 3,
-                });
-                if agents.is_empty() {
-                    rows = rows.child(notice(tr("No agents detected.").into()));
-                }
-                for s in agents {
-                    rows = rows.child(self.session_row(s, ui, cx));
-                }
-                if local && let Some(s) = snapshot.sessions.iter().find(|s| s.id == current.view.id)
-                {
-                    rows = rows.child(self.agent_launchers(s, ui, cx));
-                }
-            }
-            Page::Inbox => {
-                if board.feed.alerts.is_empty() {
-                    rows = rows.child(notice(
-                        tr("No new alerts. Keep Workspaces open or minimized to follow this host.")
-                            .into(),
-                    ));
-                }
-                for (i, a) in board.feed.alerts.iter().enumerate() {
-                    let (text, color) = status(a.state, ui);
-                    let text = if a.state == State::Approval {
-                        tr("Approval requested")
-                    } else {
-                        text
-                    };
-                    let id = a.id;
-                    rows = rows.child(
-                        div()
-                            .id(("alert", i))
-                            .mb_1()
-                            .p_2()
-                            .rounded_md()
-                            .bg(rgb(ui.panel))
-                            .cursor_pointer()
-                            .hover(move |s| s.bg(rgb(ui.hover)))
-                            .child(
-                                div()
-                                    .truncate()
-                                    .child(msg("{}  ·  Session {}", &[&a.title, &id])),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap_2()
-                                    .text_size(px(13.))
-                                    .text_color(rgb(color))
-                                    .child(div().size(px(7.)).bg(rgb(color)).rounded_full())
-                                    .child(text),
-                            )
-                            .on_click(cx.listener(move |t, _, w, cx| {
-                                for alert in &mut t.board.as_mut().unwrap().feed.alerts {
-                                    if alert.id == id {
-                                        alert.read = true;
-                                    }
-                                }
-                                t.choose_action(Action::Visit(id), w, cx);
-                                cx.notify();
-                            })),
-                    );
-                }
-            }
+                        t.choose_action(Action::Visit(id), w, cx);
+                        cx.notify();
+                    })),
+            );
         }
+
         root.child(rows)
     }
 
-    fn agent_launchers(&self, source: &Summary, ui: UiColors, cx: &Context<Self>) -> Div {
+    fn summary(&self, instance: &str, id: u64) -> Option<&Summary> {
+        let data = self
+            .board
+            .as_ref()?
+            .feed
+            .snapshot
+            .as_ref()
+            .filter(|s| s.instance == instance)?;
+        let index = data.sessions.binary_search_by_key(&id, |s| s.id).ok()?;
+        Some(&data.sessions[index])
+    }
+
+    pub(super) fn resolve_states(&self, list: &mut wire::SessionList, cx: &gpui::App) -> bool {
+        let mut changed = false;
+        for entry in &mut list.entries {
+            let state = if entry.exit.is_some() {
+                State::Exited
+            } else if let Some(s) = self.summary(&list.instance, entry.id) {
+                s.state
+            } else if entry.agent.is_none() && entry.program.is_some() {
+                State::Running
+            } else {
+                State::Unknown
+            };
+            let resolved = self.session_state(&list.instance, entry.id, state, cx);
+            changed |= resolved != entry.state;
+            entry.state = resolved;
+        }
+        changed
+    }
+
+    pub(super) fn agent_status(&self, state: State, ui: UiColors) -> Div {
+        let (text, color) = status(state, ui);
+        div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap_1()
+            .text_size(px(12.))
+            .text_color(rgb(color))
+            .child(div().rounded_full().size(px(7.)).flex_none().bg(rgb(color)))
+            .child(text)
+    }
+
+    pub(super) fn project_launcher(
+        &self,
+        instance: &str,
+        first: u64,
+        ui: UiColors,
+        cx: &Context<Self>,
+    ) -> Div {
+        let root = div().flex().items_center().gap_1();
+        let Some((_, current)) = self.pages.get(self.current) else {
+            return root;
+        };
+        let page = current.read(cx);
+        let Some(source) = self.summary(instance, first) else {
+            return root;
+        };
+        if page.view.instance != instance || matches!(page.mode, crate::Mode::Disconnected) {
+            return root;
+        }
+        let directory = source
+            .directory
+            .as_deref()
+            .unwrap_or_else(|| tr("the default directory"));
+        let local = self.launchers.is_some() && page.route.host().is_none();
+        let expanded = self.board.as_ref().is_some_and(|b| b.launch == Some(first));
+        root.when(local, |row| {
+            row.child(
+                div()
+                    .id(("start-chat", first))
+                    .px_1()
+                    .text_size(px(12.))
+                    .text_color(rgb(ui.link))
+                    .cursor_pointer()
+                    .rounded_md()
+                    .when(expanded, |d| d.bg(rgb(ui.selected)))
+                    .hover(move |d| d.bg(rgb(ui.hover)))
+                    .child(tr("Chat"))
+                    .tooltip(tip(msg("Start Chat in {}", &[&directory])))
+                    .on_click(cx.listener(move |tabs, _, _, cx| {
+                        cx.stop_propagation();
+                        let launch = &mut tabs.board.as_mut().unwrap().launch;
+                        *launch = (*launch != Some(first)).then_some(first);
+                        cx.notify();
+                    })),
+            )
+        })
+        .child(
+            div()
+                .id(("plus", first))
+                .w(px(25.))
+                .text_center()
+                .cursor_pointer()
+                .text_size(px(18.))
+                .child("+")
+                .rounded_md()
+                .hover(move |s| s.bg(rgb(ui.hover)))
+                .tooltip(tip(msg("New shell in {}", &[&directory])))
+                .on_click(cx.listener(move |t, _, w, cx| {
+                    cx.stop_propagation();
+                    t.choose_action(Action::NewIn(first), w, cx)
+                })),
+        )
+    }
+
+    pub(super) fn project_choices(
+        &self,
+        instance: &str,
+        id: u64,
+        ui: UiColors,
+        cx: &Context<Self>,
+    ) -> Option<Div> {
+        if self.board.as_ref()?.launch != Some(id) || self.pages.is_empty() {
+            return None;
+        }
+        let source = self.summary(instance, id)?;
         use gladterm_control::Action as Cmd;
         let parent = source.id;
         let target = source
@@ -566,149 +528,71 @@ impl Tabs {
             (Cmd::Codex, "Codex"),
             (Cmd::OpenCode, "OpenCode"),
         ] {
-            row = row.child(div()
-                .id((name, parent)).rounded_md().py_1().px_2()
-                .text_size(px(12.)).text_color(rgb(ui.link))
-                .bg(rgb(ui.control)).hover(|d| d.bg(rgb(ui.selected)))
-                .cursor_pointer().child(name)
-                .tooltip(tip(msg("{} · Shift-click to copy the current Chat draft without sending.", &[&tr(cmd.spec().title)])))
-                .on_click(cx.listener(move |tabs, e: &gpui::ClickEvent, w, cx| {
-                    let page = tabs.pages[tabs.current].1.read(cx);
-                    if tabs.panel.is_some() || tabs.unavailable(cmd, page).is_some() || page.composing(cx) {
-                        return;
-                    }
-                    let mut launch = super::control::Launch { parent: Some(parent), ..Default::default() };
-                    if e.modifiers().shift {
-                        let text = page.reader.editable_text(cx).ok().filter(|s| !s.is_empty() && page.chat.is_some());
-                        let Some(text) = text else {
-                            tabs.pages[tabs.current].1.update(cx, |page,cx| page.status("Write a Chat draft first or click without Shift to open an empty Chat.", cx));
-                            return;
-                        };
-                        launch.draft = Some(text.to_owned());
-                    }
-                    tabs.board.as_mut().unwrap().launch = None;
-                    tabs.connect_with(None, Placement::chat(cmd).unwrap(), Some(launch), w, cx);
-                })));
-        }
-        div()
-            .mt_2()
-            .p_2()
-            .rounded_md()
-            .bg(rgb(ui.panel))
-            .child(
+            let hint = msg(
+                "{} · Shift-click to copy the current Chat draft without sending.",
+                &[&tr(cmd.spec().title)],
+            );
+            row = row.child(
                 div()
-                    .id(("project-target", parent))
-                    .truncate()
-                    .text_size(px(12.))
-                    .text_color(rgb(ui.muted))
-                    .mb_1()
-                    .tooltip(tip(header.clone()))
-                    .child(header),
-            )
-            .child(row)
-    }
-
-    fn session_row(
-        &self,
-        entry: &Summary,
-        ui: UiColors,
-        cx: &Context<Self>,
-    ) -> impl IntoElement + use<> {
-        let id = entry.id;
-        let (text, color) = status(entry.state, ui);
-        let current = self.pages[self.current].1.read(cx);
-        let page = self.pages.iter().find(|(_, p)| {
-            let view = &p.read(cx).view;
-            view.id == id && view.instance == current.view.instance
-        });
-        let active = id == current.view.id;
-        let hint = tr(if page.is_some() {
-            "Open"
-        } else if entry.controlled {
-            "Watch"
-        } else {
-            "Attach"
-        });
-        let title = page
-            .and_then(|(key, _)| self.groups.iter().find(|g| g.tree.contains(*key)))
-            .and_then(|group| group.name.as_deref())
-            .unwrap_or_else(|| label(entry));
-        let detail = if self.board.as_ref().unwrap().page == Page::Agents {
-            project(entry)
-        } else {
-            hint
-        };
-        div()
-            .id(("pty", id))
-            .mt_1()
-            .px_2()
-            .py_1()
-            .rounded_md()
-            .cursor_pointer()
-            .when(active, |s| s.bg(rgb(ui.selected)))
-            .hover(move |s| s.bg(rgb(ui.hover)))
-            .tooltip(tip(msg(
-                "{} session {}  ·  {}  ·  {}",
-                &[
-                    &hint,
-                    &id,
-                    &entry.program.as_deref().unwrap_or_else(|| tr("Unknown")),
-                    &entry
-                        .directory
-                        .as_deref()
-                        .unwrap_or_else(|| tr("Default directory")),
-                ],
-            )))
-            .child(
-                div()
+                    .id((name, parent))
                     .flex()
                     .items_center()
-                    .gap_2()
-                    .child(div().rounded_full().size(px(7.)).flex_none().bg(rgb(color)))
-                    .when_some(
-                        entry
-                            .agent
-                            .as_deref()
-                            .and_then(|name| crate::icons::agent_mark(name, 17.)),
-                        |d, mark| d.child(mark),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_color(rgb(ui.text))
-                            .child(title.to_owned()),
-                    )
-                    .child(
-                        div()
-                            .text_color(rgb(ui.muted))
-                            .text_size(px(12.))
-                            .child(msg("Session {}", &[&id])),
-                    ),
-            )
-            .child(
-                div()
-                    .pl(px(15.))
-                    .flex()
-                    .gap_2()
+                    .gap_1()
+                    .rounded_md()
+                    .py_1()
+                    .px_2()
                     .text_size(px(12.))
-                    .text_color(rgb(color))
-                    .child(text)
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .text_right()
-                            .truncate()
-                            .text_color(rgb(ui.muted))
-                            .child(detail.to_owned()),
-                    ),
-            )
-            .on_click(cx.listener(move |t, _, w, cx| t.choose_action(Action::Visit(id), w, cx)))
+                    .text_color(rgb(ui.link))
+                    .bg(rgb(ui.control))
+                    .hover(|d| d.bg(rgb(ui.selected)))
+                    .cursor_pointer()
+                    .children(crate::icons::action_mark(cmd, 14.))
+                    .child(name)
+                    .tooltip(tip(hint))
+                    .on_click(cx.listener(move |tabs, e: &gpui::ClickEvent, w, cx| {
+                        cx.stop_propagation();
+                        let page = tabs.pages[tabs.current].1.read(cx);
+                        if tabs.panel.is_some() || tabs.unavailable(cmd, page).is_some() || page.composing(cx) {
+                            return;
+                        }
+                        let mut launch = super::control::Launch {
+                            parent: Some(parent),
+                            ..Default::default()
+                        };
+                        if e.modifiers().shift {
+                            let text = page.reader.editable_text(cx).ok().filter(|s| !s.is_empty() && page.chat.is_some());
+                            let Some(text) = text else {
+                                tabs.pages[tabs.current].1.update(cx, |page,cx| page.status(
+                                    "Write a Chat draft first or click without Shift to open an empty Chat.", cx));
+                                return;
+                            };
+                            launch.draft = Some(text.to_owned());
+                        }
+                        tabs.board.as_mut().unwrap().launch = None;
+                        tabs.connect_with(None, Placement::chat(cmd).unwrap(), Some(launch), w, cx);
+                    })),
+            );
+        }
+        Some(
+            div()
+                .mt_2()
+                .p_2()
+                .rounded_md()
+                .bg(rgb(ui.panel))
+                .child(
+                    div()
+                        .id(("project-target", parent))
+                        .truncate()
+                        .text_size(px(12.))
+                        .text_color(rgb(ui.muted))
+                        .mb_1()
+                        .tooltip(tip(header.clone()))
+                        .child(header),
+                )
+                .child(row),
+        )
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -726,7 +610,7 @@ mod tests {
                 workspace: None,
                 program: None,
                 agent: Some("claude".into()),
-                state: State::Completed,
+                state: State::Ready,
                 notice: Some((1, State::Completed)),
             }],
         };

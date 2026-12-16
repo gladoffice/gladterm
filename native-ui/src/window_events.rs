@@ -233,7 +233,7 @@ impl Tabs {
         }
         let (pane, page) = &self.pages[self.current];
         let page = page.read(cx);
-        if page.route.host().is_some() || self.docks.yazi == Some(*pane) {
+        if page.route.host().is_some() {
             events.last = None;
             events.labels = Labels::default();
             return;

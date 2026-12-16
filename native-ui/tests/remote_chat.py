@@ -61,7 +61,7 @@ def desktop(accept, new_host=None):
         x("key", "ctrl+shift+h")
         title(wid, "Hosts")
         if new_host is None:
-            click(680, 335)  # Connect to the saved host
+            click(680, 358)  # Connect to the saved host
         else:
             x("type", "workstation")
             x("key", "Tab")
@@ -107,7 +107,8 @@ end
     with desktop(accept, new_host=socket) as wid:
         title(wid, "Session 1 · workstation")
         wait("automatic remote Chat", ready)
-        assert count((24, 67, 98), (80, 52, 420, 100)) > 500  # SSH host badge
+        # Sessions stays docked after attach. Check the SSH badge in the Chat pane.
+        wait("Chat host badge", lambda: count((24, 67, 98), (390, 52, 700, 100)) > 500)
         assert session()["controlled"]
         x("type", "Explain rain")
         x("key", "Return")

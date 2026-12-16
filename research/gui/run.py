@@ -58,7 +58,7 @@ def measure(executable, mode, ime):
                 click(find(r"copy=(\d+),(\d+)"))
                 copied = wait_for(lambda: sp.run(
                     ("xclip", "-selection", "clipboard", "-o"), timeout=3,
-                    capture_output=True, text=True
+                    capture_output=True, text=True, check=False
                 ).stdout, 5)
                 assert copied == "https://example.org/00", copied
                 print("copied", copied)

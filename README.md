@@ -2,6 +2,8 @@
 
 [简体中文](README.zh.md) · [User guide](docs/guide/README.md) · [CLI and Lua](docs/cli.md) · [Actions](docs/actions.md) · [MCP](docs/mcp.md) · [Extensions](docs/extensions/README.md) · [Coming from WezTerm](docs/wezterm.md)
 
+**Linux preview · `0.1.0-alpha.1` in development** · [Release checklist](TODO.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE) · [Notices](NOTICE.md)
+
 GladTerm is a programmable Linux terminal built with Rust and GPUI. Split a window into independent terminals, close it while a build runs, then reconnect to the same shell. A background service keeps each program, its pseudoterminal (PTY) and its screen alive.
 
 Press **F6** to open Reader, where text reflows to fit the window. Quote a passage into a local draft and press **F6** again to return to the live terminal. The default launcher and Reader run in Rust. Python is optional.
@@ -32,7 +34,9 @@ Enable optional [Bash or Zsh completion](docs/cli.md#shell-completion) to finish
 
 ## Everyday controls
 
-Click the logo for the [app menu](docs/images/native-app-menu.png). Drag the empty title bar to move the window. The buttons on the right minimize, toggle full screen and close.
+Click the logo for the app menu. Drag the empty title bar to move the window. The buttons on the right minimize, toggle full screen and close. Floating panels dim the panes behind them and take keyboard and mouse input.
+
+Click **+** for a new shell tab. Hover over **+** to [choose a destination and program](docs/guide/workspace.md#launch-a-tab-or-split). Choose a new tab or a split on any side, then pick the shell or an available local agent. **Esc** cancels.
 
 | Default shortcut | What you can do |
 |---|---|
@@ -41,14 +45,18 @@ Click the logo for the [app menu](docs/images/native-app-menu.png). Drag the emp
 | Ctrl+, | Open [Settings](docs/theme.md). Use **Ctrl+Tab** to switch between **Appearance** and [Fonts & layout](docs/images/native-fonts.png). |
 | Ctrl+Shift+T / Ctrl+Shift+W | Open a tab (**+**) or detach the focused pane. In a split, click **×** in a pane’s footer to detach just that pane. |
 | Ctrl+Tab / Ctrl+PageUp / Ctrl+PageDown | Cycle tabs or switch to the previous or next tab. **Ctrl+Alt+1** through **Ctrl+Alt+9** jump by position. |
-| Ctrl+Shift+R / Ctrl+Shift+G | Rename the tab or [search this window](docs/images/native-tab-search.png). The magnifying glass beside **+** also searches tabs. |
+| Ctrl+Shift+R / Ctrl+Shift+G | Rename the current tab or [search open tabs](docs/images/native-tab-search.png) in this window. |
 | Ctrl+Shift+L | Open [Layout](native-ui/README.md#splits-and-docks). **R** and **B** [split right or below](docs/images/native-panes.png). **Y** docks [Yazi](docs/images/native-yazi-dock.png). **F** opens [Files](docs/images/native-builtin-code.png), **X** opens [Hex](docs/images/native-builtin-hex.png), **H** and **D** show [Git history and diffs](docs/images/native-builtin-diff.png). |
 | Ctrl+Shift+M | Open [Workspaces, the agent board and Inbox](native-ui/README.md#workspaces-and-notifications). Find sessions by launch directory or workspace and click **+** beside a group for a new shell. |
 | Ctrl+Shift+O / Ctrl+Shift+H | Open [Sessions](docs/images/native-sessions.png) or manage [SSH hosts](docs/remote.md). Local and remote tabs can share a window. |
-| Ctrl+Shift+F | [Find recent output](docs/images/native-find.png). Select with **↑** or **↓**, copy the line with **Ctrl+Shift+C** or jump with **Enter**. Press **Alt+Q** for [Quick Select](docs/guide/quick-select.md). |
+| Ctrl+Shift+F | [Search in terminal](docs/images/native-find.png). Select with **↑** or **↓**, copy the line with **Ctrl+Shift+C** or jump with **Enter**. In [Chat](docs/agents.md#long-conversations-and-search), search recent replies and press **Enter** to copy a line. Press **Alt+Q** for [Quick Select](docs/guide/quick-select.md). |
 | Ctrl+Z / Ctrl+Shift+Z | [Undo or redo](docs/guide/editing.md) in a Reader or Chat draft. |
 
-Drag a tab to reorder its panes as a group. Middle-click a tab or click its **×** to detach every pane in it. Right-click for the [tab menu](docs/images/native-tab-menu.png) to rename a tab, split the active pane or close other tabs. Sessions keep running. If prompted to discard drafts, press **Esc** to keep them.
+Left-click the magnifying glass beside **+** to open **Search**. Press **Tab** or **Ctrl+Tab** to switch between **Search tabs** and **Search in terminal**. [Search terminal output](docs/guide/quick-select.md#choose-terminals) in the current pane (**Alt+1**), every pane in this window (**Alt+2**) or selected panes (**Alt+3**). Press **F5** to refresh.
+
+Drag a tab to reorder its panes as a group. Middle-click a tab or click its **×** to detach every pane in it. The sessions keep running. Closing the last tab opens **Sessions**. Dismiss the picker to leave the window open with **New tab** and **Sessions**.
+
+Right-click a tab to rename it or close other tabs. **Close tab and session** [ends the programs](docs/guide/workspace.md#close-panes-and-tabs) in that tab and removes their terminal history after confirmation. You need control of every pane. Press **Esc** to cancel.
 
 In Settings, follow the [system language](docs/languages.md) or choose English, French, Simplified Chinese or Traditional Chinese. OpenCC generates Traditional Chinese from Simplified Chinese using its Taiwan phrase dictionary.
 
@@ -88,17 +96,19 @@ Print Markdown with fenced code or run `git diff`, then press **F6** for [highli
 
 In an editable Reader, press **Ctrl+S** to save a draft and **Ctrl+R** to [search this tab’s draft history](docs/images/native-draft-history.png). Type at least three characters and press **Tab** to accept a matching prefix. The Bash example also supports [slash commands](docs/images/native-slash-commands.png). Type `/br` on an empty line and press **Tab** to insert `git branch --show-current` into the draft. See [history and completion](docs/worker.md#draft-history-and-completion).
 
-Run `codex` in a shell and wait for its input box. Press **F6** to compose a [multiline draft](docs/images/native-prompt-codex.png). Review the target before pasting, then decide whether to submit in Codex. If the prompt contains text or GladTerm cannot confirm an empty prompt, use **Copy draft**. See [matching limits](docs/agents.md#handing-a-draft-to-the-original-app) and [custom Lua adapters](docs/worker.md#select-an-adapter-by-foreground-program).
+Run `command codex` in a shell to bypass the Chat shortcut and wait for the original input box. Press **F6** to compose a [multiline draft](docs/images/native-prompt-codex.png). Review the target before pasting, then decide whether to submit in Codex. If the prompt contains text or GladTerm cannot confirm an empty prompt, use **Copy draft**. See [matching limits](docs/agents.md#handing-a-draft-to-the-original-app) and [custom Lua adapters](docs/worker.md#select-an-adapter-by-foreground-program).
 
 ## Chat and agent tools
 
-Install and sign in to the original CLI first. Use the local window's menu or a shortcut to open a new Chat tab in the current tab's launch directory. Your existing program and draft stay in their tab.
+Install and sign in to the original CLI first. In a new default local Bash or Zsh tab, type `claude` or `codex` to open a managed Chat tab in the current directory. Simple aliases such as `alias cc=claude` work. **F6** switches between Chat and the original program. See [shell shortcuts](docs/agents.md#bash-and-zsh-shortcuts) for exceptions and opt-out.
+
+In a local tab, hover over **+** or use a shortcut to open Chat in the current tab's launch directory. Your existing program and draft stay in their pane.
 
 | Program | New tab | New window |
 |---|---|---|
 | [Codex](docs/images/native-chat-codex.png) | Ctrl+Shift+D | [`./gladterm codex`](docs/agents.md#launching-codex-in-one-step) or `./gladterm codex --cd ~/project` |
 | [Claude Code](docs/images/native-chat-claude.png) | Ctrl+Shift+A | [`./gladterm claude`](docs/agents.md#launching-claude-code-in-one-step) or `./gladterm claude --cd ~/project` |
-| [OpenCode](docs/agents.md#two-way-acp) | App menu → **New OpenCode** | `./gladterm run opencode --acp` |
+| [OpenCode](docs/agents.md#two-way-acp) | Hover over **+** → **New OpenCode** | `./gladterm run opencode --acp` |
 
 Open **Workspaces** with **Ctrl+Shift+M**. Choose **Chat** beside a project, then pick an agent. Shift-click to copy a draft without sending it. OpenCode uses ACP and **F6** shows diagnostics.
 
@@ -269,4 +279,4 @@ export PATH="$tools/usr/bin:$PATH"
 
 </details>
 
-The project has no distribution license yet. See [product artwork credits](CREDITS.md) for the third-party icons.
+GladTerm is licensed under [Apache-2.0](LICENSE). See [third-party notices](NOTICE.md) for dependencies, tools and artwork under their own terms. Run `./gladterm --version` to identify a build.

@@ -1,0 +1,39 @@
+name: Bug report
+description: Report a problem you encountered in GladTerm.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. Use sample data and remove private paths, hostnames, tokens, pairing codes and conversations from text and screenshots.
+        For a possible vulnerability, follow the repository’s security policy in `SECURITY.md`.
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the launch command, keys or clicks, and any relevant settings. Mention whether the session was local or remote.
+      placeholder: |
+        1. Run ./gladterm open in a test directory.
+        2. Press Ctrl+Shift+Right to split the window.
+        3. Press Ctrl+Shift+Space to switch panes.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened?
+      description: Include the exact error message if safe to share. How often does it happen?
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Include the GladTerm version or commit if known, OS, and affected program. For desktop issues, mention X11 or Wayland. For remote issues, include the host and client versions if available.
+    validations:
+      required: true

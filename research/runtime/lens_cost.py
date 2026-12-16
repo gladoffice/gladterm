@@ -5,6 +5,7 @@ from pathlib import Path
 from time import perf_counter_ns
 
 from gi.repository import GLib
+
 from plugins.lens import handle
 from ui.worker import Worker, _encode
 

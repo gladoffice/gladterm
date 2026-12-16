@@ -5,6 +5,7 @@ from pathlib import Path
 from time import perf_counter_ns, sleep
 
 from gi.repository import GLib
+
 from ui.worker import Worker
 
 

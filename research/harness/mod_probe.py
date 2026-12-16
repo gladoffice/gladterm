@@ -1,12 +1,11 @@
 """Verify what prompt.read() reports in a real headless Claude Code instance."""
 
-from pathlib import Path
 import shutil
 import subprocess as sp
 import tempfile
+from pathlib import Path
 
 from probe import env
-
 
 with tempfile.TemporaryDirectory() as work:
     plugin = shutil.copytree(Path(__file__).with_name("draft-meter"), Path(work, "draft-meter"))

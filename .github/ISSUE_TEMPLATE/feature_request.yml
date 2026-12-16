@@ -1,0 +1,26 @@
+name: Feature request
+description: Suggest an improvement to a GladTerm workflow.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This request will be public. Use sample commands and remove personal details, secrets and private session content.
+  - type: textarea
+    id: workflow
+    attributes:
+      label: What are you trying to do?
+      description: Describe the task, where you use GladTerm and what gets in the way.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What would help?
+      description: Give an example of the action you would take and what you would expect to see.
+    validations:
+      required: true
+  - type: textarea
+    id: workaround
+    attributes:
+      label: How do you handle this today?
+      description: Mention any shortcuts, plugins or other workarounds you have tried.

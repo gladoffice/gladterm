@@ -2,6 +2,8 @@
 
 [English](README.md) · [用户指南](docs/guide/README.md) · [命令行与Lua](docs/cli.md) · [操作一览](docs/actions.md) · [MCP](docs/mcp.md) · [扩展开发](docs/extensions/README.md) · [从WezTerm迁移](docs/wezterm.md)
 
+**Linux预览版·`0.1.0-alpha.1`开发中**·[发布清单](TODO.md)·[参与贡献](CONTRIBUTING.md)·[安全政策](SECURITY.md)·[许可证](LICENSE)·[第三方声明](NOTICE.md)
+
 GladTerm是用Rust和GPUI开发的可编程Linux终端。你可以把窗口拆成多个独立终端，在编译时关掉窗口，稍后再接回原来的Shell。后台服务会保留每个程序、它的伪终端（PTY）和屏幕状态。
 
 按**F6**切到能自动换行的Reader，选一段输出引用到本地草稿，再按一次即可回到原终端。默认启动器和Reader都用Rust编写，日常使用无需Python。
@@ -32,7 +34,9 @@ cargo build --release --locked
 
 ## 日常操作
 
-点左上角图标打开[应用菜单](docs/images/native-app-menu.png)。拖动顶栏空白处移动窗口，右侧按钮可最小化、切换全屏或关闭窗口。
+点左上角图标打开应用菜单。拖动顶栏空白处移动窗口，右侧按钮可最小化、切换全屏或关闭窗口。打开浮动面板时，后面的窗格会变暗，键盘和鼠标输入由面板接收。
+
+点＋新建Shell标签页。将鼠标悬停在＋上可[选择位置和程序](docs/guide/workspace.md#launch-a-tab-or-split)。先选新建标签页或向左、右、上、下分屏，再选Shell或可用的本地智能体。按**Esc**取消。
 
 | 默认快捷键 | 用法 |
 |---|---|
@@ -41,14 +45,18 @@ cargo build --release --locked
 | Ctrl+, | 打开[设置](docs/theme.md)，按**Ctrl+Tab**在**外观**和[字体与布局](docs/images/native-fonts.png)之间切换。 |
 | Ctrl+Shift+T / Ctrl+Shift+W | 新建标签（＋）或分离当前窗格。分屏时，点窗格底部的**×**可单独分离该窗格。 |
 | Ctrl+Tab / Ctrl+PageUp / Ctrl+PageDown | 循环切换标签，或切到上一个、下一个标签。用**Ctrl+Alt+1**至**Ctrl+Alt+9**按位置直达。 |
-| Ctrl+Shift+R / Ctrl+Shift+G | 重命名当前标签或[搜索本窗口标签](docs/images/native-tab-search.png)。点＋旁的放大镜也能搜索标签。 |
+| Ctrl+Shift+R / Ctrl+Shift+G | 重命名当前标签或[搜索本窗口标签](docs/images/native-tab-search.png)。 |
 | Ctrl+Shift+L | 打开[布局菜单](native-ui/README.md#splits-and-docks)。按**R**或**B**[向右或向下分屏](docs/images/native-panes.png)，**Y**停靠[Yazi](docs/images/native-yazi-dock.png)，**F**浏览[目录和源码](docs/images/native-builtin-code.png)，**X**打开[十六进制预览](docs/images/native-builtin-hex.png)，**H**和**D**查看[Git历史和差异](docs/images/native-builtin-diff.png)。 |
 | Ctrl+Shift+M | 打开[工作区、Agent看板和通知](native-ui/README.md#workspaces-and-notifications)。按启动目录或工作区名查找会话，点组旁的＋新建Shell。 |
 | Ctrl+Shift+O / Ctrl+Shift+H | 打开[会话列表](docs/images/native-sessions.png)或管理[SSH主机](docs/remote.md)。同一个窗口里可以同时使用本机和远程标签。 |
-| Ctrl+Shift+F | [查找最近输出](docs/images/native-find.png)。按↑或↓选择，用**Ctrl+Shift+C**复制整行，按**Enter**跳转。按**Alt+Q**进入[快速选取](docs/guide/quick-select.md)。 |
+| Ctrl+Shift+F | [在终端中搜索](docs/images/native-find.png)。按↑或↓选择，用**Ctrl+Shift+C**复制整行，按**Enter**跳转。在[对话](docs/agents.md#long-conversations-and-search)中可搜索最近的回复，按**Enter**复制所选行。按**Alt+Q**进入[快速选取](docs/guide/quick-select.md)。 |
 | Ctrl+Z / Ctrl+Shift+Z | 在Reader或Chat草稿中[撤销或重做](docs/guide/editing.md)。 |
 
-拖动标签可连同其中的窗格一起调整顺序。用鼠标中键点击标签，或点标签上的**×**，可分离其中的所有窗格。右键打开[标签菜单](docs/images/native-tab-menu.png)，可重命名标签、拆分当前窗格或关闭其他标签。会话仍在后台运行。若提示会丢失草稿，按**Esc**保留草稿。
+用鼠标左键点击＋旁的放大镜，打开**搜索**。按**Tab**或**Ctrl+Tab**在**搜索标签页**和**在终端中搜索**之间切换。可在当前窗格（**Alt+1**）、本窗口全部窗格（**Alt+2**）或指定窗格（**Alt+3**）中[搜索终端输出](docs/guide/quick-select.md#choose-terminals)。按**F5**刷新。
+
+拖动标签可连同其中的窗格一起调整顺序。用鼠标中键点击标签，或点标签上的**×**，可分离其中的所有窗格，会话仍在后台运行。关闭最后一个标签后会打开**会话**列表。关掉列表后窗口仍然保留，可以点**新建标签页**或**会话**。
+
+右键点击标签可重命名或关闭其他标签。选择**关闭标签页并结束会话**并确认后，会[停止该标签内的程序](docs/guide/workspace.md#close-panes-and-tabs)并删除对应的终端历史。此操作需要所有相关窗格的控制权。按**Esc**取消。
 
 [界面语言](docs/languages.md)可跟随系统，也可在设置中选择英语、法语、简体中文或繁体中文。OpenCC使用台湾词汇表将简体中文自动转换为繁体中文。
 
@@ -88,17 +96,19 @@ cargo build --release --locked
 
 **草稿历史**　在可编辑的Reader中按**Ctrl+S**暂存，用**Ctrl+R**[搜索当前标签的历史](docs/images/native-draft-history.png)。输入至少三个字符后可按**Tab**接受前缀补全。Bash示例还支持[斜杠命令](docs/images/native-slash-commands.png)。在空行输入`/br`后按**Tab**，即可在草稿中插入`git branch --show-current`。详见[历史与补全配置](docs/worker.md#draft-history-and-completion)。
 
-**前台程序**　在Shell里运行`codex`，等原版输入框出现后，按**F6**编辑[多行草稿](docs/images/native-prompt-codex.png)。先核对原屏再粘贴，是否提交由你在Codex中决定。已有输入或无法确认提示框为空时，只能用**Copy draft**复制。详见[匹配限制](docs/agents.md#handing-a-draft-to-the-original-app)和[自定义Lua适配器](docs/worker.md#select-an-adapter-by-foreground-program)。
+**前台程序**　在Shell里运行`command codex`跳过Chat快捷方式，等原版输入框出现后，按**F6**编辑[多行草稿](docs/images/native-prompt-codex.png)。先核对原屏再粘贴，是否提交由你在Codex中决定。已有输入或无法确认提示框为空时，只能用**Copy draft**复制。详见[匹配限制](docs/agents.md#handing-a-draft-to-the-original-app)和[自定义Lua适配器](docs/worker.md#select-an-adapter-by-foreground-program)。
 
 ## Chat与Agent工具
 
-先安装并登录原版CLI。在本地窗口用菜单或快捷键打开Chat，新标签沿用当前标签的启动目录，原程序和草稿留在原标签。
+先安装并登录原版CLI。在新开的默认本地Bash或Zsh标签页中，输入`claude`或`codex`可在当前目录打开独立的Chat标签页。`alias cc=claude`这样的简单别名也有效。按**F6**在Chat和原程序间切换。适用范围和关闭方法见[Shell快捷方式](docs/agents.md#bash-and-zsh-shortcuts)。
+
+在本地标签页中，将鼠标悬停在＋上选择程序，或用快捷键打开Chat。新会话沿用当前标签的启动目录，原程序和草稿留在原窗格。
 
 | 程序 | 新建标签 | 新建窗口 |
 |---|---|---|
 | [Codex](docs/images/native-chat-codex.png) | Ctrl+Shift+D | [`./gladterm codex`](docs/agents.md#launching-codex-in-one-step)或`./gladterm codex --cd ~/project` |
 | [Claude Code](docs/images/native-chat-claude.png) | Ctrl+Shift+A | [`./gladterm claude`](docs/agents.md#launching-claude-code-in-one-step)或`./gladterm claude --cd ~/project` |
-| [OpenCode](docs/agents.md#two-way-acp) | 应用菜单→**新建OpenCode** | `./gladterm run opencode --acp` |
+| [OpenCode](docs/agents.md#two-way-acp) | 悬停在＋上→**新建OpenCode** | `./gladterm run opencode --acp` |
 
 按**Ctrl+Shift+M**打开工作区。点击项目旁的对话按钮，选择要启动的智能体。按住Shift点击可复制当前草稿，不会自动发送。OpenCode使用ACP，按**F6**查看诊断信息。
 
@@ -269,4 +279,4 @@ export PATH="$tools/usr/bin:$PATH"
 
 </details>
 
-本仓库尚未选定发行许可证。第三方图标的来源和权利归属见[图标署名](CREDITS.md)。
+GladTerm采用[Apache-2.0许可证](LICENSE)。外部依赖、工具和素材各自的许可见[第三方声明](NOTICE.md)。运行`./gladterm --version`查看构建版本。

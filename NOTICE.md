@@ -1,0 +1,58 @@
+# GladTerm notices and third-party credits
+
+Copyright 2026 GladTerm contributors. Original GladTerm code and documentation are available under the [Apache License, Version 2.0](LICENSE). Third-party works retain their own licenses and copyright notices. Product names and trademarks belong to their respective owners.
+
+## Dependency inventory
+
+[All locked Rust packages](docs/rust-dependencies.md) lists the exact version, source, declared license and consuming lockfiles for each external crate. It includes the service, control library, desktop, plugin API, mobile core and research workspaces. A lockfile also includes packages specific to other platforms or build options. Review the actual linked and bundled components for each release.
+
+| Role | Source and license |
+|---|---|
+| Terminal emulation and PTYs | [Alacritty terminal library](https://crates.io/crates/alacritty_terminal/0.26.0) (Apache-2.0), [rustix-openpty](https://crates.io/crates/rustix-openpty/0.2.0) (Apache-2.0 with LLVM exception, Apache-2.0 or MIT). The operating system provides the PTY and the user selects the shell. |
+| Desktop and accessibility | Zed Industries and contributors’ [GPUI](https://crates.io/crates/gpui/0.3.0) and platform crates (Apache-2.0), [AccessKit](https://github.com/AccessKit/accesskit) (MIT or Apache-2.0). [option-ext](https://crates.io/crates/option-ext/0.2.0) declares MPL-2.0. |
+| Tasks, transport and data | [Tokio](https://tokio.rs/) and [tokio-tungstenite](https://crates.io/crates/tokio-tungstenite) (MIT), [Serde](https://serde.rs/) and [socket2](https://crates.io/crates/socket2) (MIT or Apache-2.0). |
+| Scripts | [mlua](https://github.com/mlua-rs/mlua) (MIT), [lua-src](https://crates.io/crates/lua-src) (MIT) and embedded [Lua 5.4](https://www.lua.org/license.html) (MIT, copyright Lua.org, PUC-Rio). Preserve the Lua copyright and license in binaries that include it. |
+| Reader and preview | [pulldown-cmark](https://github.com/pulldown-cmark/pulldown-cmark), [Tree-sitter](https://tree-sitter.github.io/tree-sitter/) and the Rust, Python, JavaScript and JSON grammars (MIT). Unicode libraries and data have individual declarations in the inventory. |
+| Optional terminal engine | [Ghostty](https://github.com/ghostty-org/ghostty/blob/main/LICENSE) (MIT) supplies libghostty-vt for the optional feature. The [build script](scripts/build-ghostty.sh) obtains the source separately. |
+| Mobile bindings | Mozilla and contributors’ [UniFFI](https://github.com/mozilla/uniffi-rs) (MPL-2.0), including generated bindings. Source versions appear in [mobile/core/Cargo.lock](mobile/core/Cargo.lock). |
+
+### Mobile projects and build files
+
+- The [Android app manifest of dependencies](mobile/android/app/build.gradle.kts) selects [AndroidX](https://developer.android.com/jetpack/androidx) Activity, Compose and Material 3 (Apache-2.0), [Kotlin](https://github.com/JetBrains/kotlin) and [coroutines](https://github.com/Kotlin/kotlinx.coroutines) (Apache-2.0), and [JNA](https://github.com/java-native-access/jna/blob/master/LICENSE) (Apache-2.0 or LGPL-2.1-or-later). Review the native components inside the resolved AAR files before distributing an APK.
+- [gradlew](mobile/android/gradlew), [gradlew.bat](mobile/android/gradlew.bat) and the [wrapper JAR](mobile/android/gradle/wrapper/gradle-wrapper.jar) come from [Gradle](https://github.com/gradle/gradle/blob/master/LICENSE), Apache-2.0. The launchers retain the 2015 original authors’ headers. The JAR carries its license in `META-INF/LICENSE`. The [wrapper properties](mobile/android/gradle/wrapper/gradle-wrapper.properties) pin the distribution.
+- The [iOS build](mobile/ios/prepare.sh) uses [XcodeGen](https://github.com/yonaskolb/XcodeGen) (MIT), [librsvg](https://gitlab.gnome.org/GNOME/librsvg) (LGPL-2.1-or-later) and the Apple SDK under Apple's terms. SwiftUI and other Apple system frameworks come from the platform.
+
+## Artwork, fonts and screenshots
+
+The [GladTerm logo](assets/gladterm.svg), its [Android rendition](mobile/android/app/src/main/res/drawable/gladterm.xml), the title bar symbols and the [launcher glyphs](assets/launcher) are project artwork. The OpenCode launcher uses a terminal glyph. GladTerm uses fonts installed on the user's system and ships no font files.
+
+GladTerm is an independent terminal. Product marks in the desktop app identify the corresponding program or launch command. Their presence does not indicate sponsorship, endorsement, a verified publisher or permission to send input.
+
+| File | Owner and source |
+|---|---|
+| [Codex](assets/harness/codex.png) | © OpenAI. Codex app icon from the [OpenAI Codex page](https://openai.com/codex/), [128 px PNG from the publisher’s image service](https://images.ctfassets.net/kftzwdyauwt9/YgXvGzKvVcDvpJGOFyroe/777616dd860276400c9c955688dce373/codex-app.png.png?w=128). |
+| [Claude Code](assets/harness/claude-code.svg) | © Anthropic, PBC. Clawd, the pixel mascot shipped in Anthropic’s [Claude Code extension for VS Code](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code), version 2.1.345 for Linux x64, `resources/clawd.svg`. |
+
+The owners retain their rights in these assets and marks. Any source code license for GladTerm excludes this artwork. Attribution alone grants no permission to redistribute it. Before publishing a build or screenshots, review the [OpenAI brand guidelines](https://openai.com/brand/), [Anthropic trademark guidelines](https://assets.claude.com/f7874b435aabdaee5f836e888b4439b9b56a934b.pdf) and [Claude Code name and logo guidance](https://code.claude.com/docs/en/legal-and-compliance). Obtain any required permission or use plain product names.
+
+[Documentation images](docs/images) and screenshots in [display](research/display), [GUI](research/gui) and [IME](research/ime) come from project demonstrations and tests. They can show third-party programs, text, interface artwork and marks, including Claude Code and Codex. The owners retain rights in that material. Review screenshots and source assets before public distribution.
+
+## External programs, translations and experiments
+
+- [OpenCC](https://github.com/BYVoid/OpenCC) (Apache-2.0) and its `s2twp.json` Taiwan phrase configuration generate Traditional Chinese strings from the project's Simplified Chinese catalogs. [The generator](scripts/localize.py) runs at development time. It does not install a dictionary in the terminal.
+- The optional Python desktop uses [GTK 3](https://www.gtk.org/) (LGPL-2.1-or-later) and [PyGObject](https://pygobject.gnome.org/) (LGPL-2.1-or-later) from the system. The native desktop uses the host's Linux display stack and graphics drivers. Git, OpenSSH, Yazi, user shells and external AI programs are invoked separately under their own terms. No provider subscription, authentication material, CLI binary or model weights are included.
+- The [engine](research/engines/corpus.py) and [replay](research/replay/compare.py) experiments use separately obtained [Alacritty regression recordings](https://github.com/alacritty/alacritty/tree/master/alacritty_terminal/tests/ref). Other experimental downloads, test programs and comparison projects are documented in the corresponding [research directories](research). A benchmark reference does not imply code incorporation.
+
+## Updating notices
+
+Run the following from the root of a Git checkout with Cargo and Python 3.11 or later. Commit the regenerated inventory with lockfile changes.
+
+```bash
+git ls-files '*Cargo.lock' | while read -r lock; do
+    cargo fetch --locked --manifest-path "${lock%.lock}.toml"
+done
+python3 scripts/notices.py
+python3 scripts/notices.py --check
+```
+
+For each binary release, inspect the final package, include the required license texts, attribution notices and source availability information, and check permissions for included artwork. This source inventory alone does not establish redistribution permission.

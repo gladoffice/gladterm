@@ -3,7 +3,8 @@ set -eu
 cd "$(dirname "$0")"
 python3 ../scripts/localize.py --platform desktop --changed
 if [[ -z "${RUSTUP_HOME:-}" && -d ../target/toolchain/toolchains ]]; then
-    export RUSTUP_HOME="$(cd ../target/toolchain && pwd)"
+    RUSTUP_HOME="$(cd ../target/toolchain && pwd)"
+    export RUSTUP_HOME
 fi
 if [[ -L target/lib/libxkbcommon-x11.so ]]; then
     export LIBRARY_PATH="$PWD/target/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"

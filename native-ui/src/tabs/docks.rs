@@ -224,7 +224,7 @@ impl Menu {
             ));
         }
         if let Some(e) = &self.error {
-            rows = rows.child(div().text_color(rgb(0xffb2b5)).child(e.clone()));
+            rows = rows.child(div().text_color(rgb(ui.error)).child(e.clone()));
         }
         card.child(
             div()

@@ -530,12 +530,12 @@ impl Tabs {
                             }),
                     )
                     .when(draft, |s| {
-                        s.child(div().text_color(rgb(0xffd69a)).child(tr("Draft")))
+                        s.child(div().text_color(rgb(ui.warning)).child(tr("Draft")))
                     })
                     .child(
                         div()
                             .text_color(rgb(if tab.is_none() && entry.controlled {
-                                0xffd69a
+                                ui.warning
                             } else {
                                 ui.link
                             }))
@@ -673,7 +673,7 @@ impl Tabs {
                         .child(msg("Session {}", &[&entry.id])).child(format!("    ·    {detail}"))
                         .when_some(route.host(), |row, host| row.child(format!("    ·    SSH  {}", host.target))))
                     .child(tr(message))
-                    .when(draft, |card| card.child(div().text_color(rgb(0xffd69a))
+                    .when(draft, |card| card.child(div().text_color(rgb(ui.warning))
                         .child(tr("The local draft will also be lost."))))
                     .child(actions()
                         .child(div().flex_1().text_size(px(13.)).text_color(rgb(ui.muted))
@@ -723,7 +723,7 @@ impl Tabs {
                                     .gap_1()
                                     .items_center()
                                     .whitespace_nowrap()
-                                    .text_color(rgb(0xffd69a))
+                                    .text_color(rgb(ui.warning))
                                     .child(msg("Session {}", &[&id]))
                                     .on_click(cx.listener(|this, _, w, cx| this.change_access(w, cx))),
                             )
@@ -741,7 +741,7 @@ impl Tabs {
                         .child(button("Hosts").on_click(cx.listener(|this, _, w, cx| this.open_hosts(w, cx)))))
                 })
                 .when_some(error.as_ref(), |card, text| {
-                    card.child(div().text_color(rgb(0xffb2b5)).child(text.clone()))
+                    card.child(div().text_color(rgb(ui.error)).child(text.clone()))
                 })
                 .map(|card| match workspace {
                     Ok(Some(layout)) => card.child(
@@ -771,7 +771,7 @@ impl Tabs {
                             ),
                     ),
                     Ok(None) => card,
-                    Err(error) => card.child(div().text_color(rgb(0xffd69a)).child(msg(
+                    Err(error) => card.child(div().text_color(rgb(ui.warning)).child(msg(
                         "Cannot read last-window.json ({}). Open a session below or fix the file and press F5.",
                         &[error],
                     ))),

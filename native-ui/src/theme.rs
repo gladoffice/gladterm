@@ -2,7 +2,7 @@
 //! selection, adapters, paste checks and every other controller of this PTY.
 use crate::i18n::{Language, msg, tr};
 use anyhow::{Context, Result, ensure};
-use gpui::{App, SharedString};
+use gpui::{App, SharedString, WindowAppearance};
 use serde::{Deserialize, Serialize};
 use std::{fs, io::Write, path::PathBuf};
 use tempfile::NamedTempFile;
@@ -43,8 +43,12 @@ impl Color {
         (299 * (rgb >> 16) + 587 * ((rgb >> 8) & 255) + 114 * (rgb & 255)) / 1000
     }
 
+    pub fn is_light(self) -> bool {
+        self.luma() >= 128
+    }
+
     pub fn ink(self, light: u32) -> u32 {
-        if self.luma() >= 128 { 0x082439 } else { light }
+        if self.is_light() { 0x082439 } else { light }
     }
 }
 
@@ -89,6 +93,8 @@ impl Default for Theme {
 /// Shared interface colors. ANSI entries remain reserved for terminal content.
 #[derive(Clone, Copy)]
 pub struct UiColors {
+    pub warning: u32,
+    pub error: u32,
     pub panel: u32,
     pub field: u32,
     pub popup: u32,
@@ -105,6 +111,26 @@ pub struct UiColors {
 }
 
 impl Theme {
+    pub fn light() -> Self {
+        Self {
+            accent: Color(0x0369b1),
+            toolbar: Color(0xe3effb),
+            tab: Color(0xd6e5f5),
+            status: Color(0xeff5fb),
+            foreground: Color(0x193249),
+            background: Color(0xffffff),
+            chat: Color(0xf7fbff),
+            message: Color(0xdceeff),
+            composer: Color(0xebf3fc),
+            input: Color(0xffffff),
+            ansi: [
+                0x182b40, 0xb02c42, 0x126b43, 0x815600, 0x145cb5, 0x8e339e, 0x086877, 0x4b6079,
+                0x61758c, 0xcf3152, 0x067945, 0x995900, 0x1d63cf, 0x973bba, 0x087689, 0x52667c,
+            ]
+            .map(Color),
+        }
+    }
+
     pub fn ui(&self) -> UiColors {
         let base = self.status;
         let text = if self.foreground.luma().abs_diff(base.luma()) >= 110 {
@@ -120,6 +146,8 @@ impl Theme {
             accent.mix(text, 70)
         };
         UiColors {
+            warning: if base.is_light() { 0x8c4a03 } else { 0xffd69a },
+            error: if base.is_light() { 0xaa263a } else { 0xffb2b5 },
             panel: base.0,
             field: self.background.0,
             popup: self.toolbar.0,
@@ -143,7 +171,7 @@ impl Theme {
     }
 
     pub fn get(cx: &App) -> &Self {
-        &cx.global::<Preferences>().theme
+        cx.global::<Preferences>().colors()
     }
 
     pub fn resolve(&self, rgb: u32, slot: Option<u8>) -> u32 {
@@ -154,6 +182,15 @@ impl Theme {
             _ => rgb,
         }
     }
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Appearance {
+    System,
+    Light,
+    #[default]
+    Dark,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -172,7 +209,11 @@ pub struct Preferences {
     pub status_size: u8,
     pub full_width: bool,
     pub wheel_lines: u8,
-    pub theme: Theme,
+    pub appearance: Appearance,
+    theme: Theme,
+    light_theme: Theme,
+    #[serde(skip)]
+    system_light: bool,
 }
 impl gpui::Global for Preferences {}
 impl Default for Preferences {
@@ -191,7 +232,10 @@ impl Default for Preferences {
             status_size: 13,
             full_width: false,
             wheel_lines: 3,
+            appearance: Appearance::default(),
             theme: Theme::default(),
+            light_theme: Theme::light(),
+            system_light: false,
         }
     }
 }
@@ -202,6 +246,39 @@ pub fn ui_text(cx: &App, base: f32) -> gpui::Pixels {
 }
 
 impl Preferences {
+    pub fn is_light(&self) -> bool {
+        match self.appearance {
+            Appearance::System => self.system_light,
+            Appearance::Light => true,
+            Appearance::Dark => false,
+        }
+    }
+
+    pub fn colors(&self) -> &Theme {
+        if self.is_light() {
+            &self.light_theme
+        } else {
+            &self.theme
+        }
+    }
+
+    pub fn colors_mut(&mut self) -> &mut Theme {
+        if self.is_light() {
+            &mut self.light_theme
+        } else {
+            &mut self.theme
+        }
+    }
+
+    pub fn follow(&mut self, system: WindowAppearance) -> bool {
+        let was_light = self.is_light();
+        self.system_light = matches!(
+            system,
+            WindowAppearance::Light | WindowAppearance::VibrantLight
+        );
+        self.is_light() != was_light
+    }
+
     fn path() -> Result<PathBuf> {
         Ok(crate::plugin_paths::config_dir()?.join("ui.json"))
     }
@@ -266,6 +343,26 @@ impl Preferences {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn system_changes_switch_palettes_without_overwriting_custom_colors() {
+        let mut p = Preferences::default();
+        p.colors_mut().accent = Color(0xffcc00);
+        assert!(!p.follow(WindowAppearance::Light));
+        p.appearance = Appearance::System;
+        assert_eq!(*p.colors(), Theme::light());
+        p.colors_mut().accent = Color(0x123456);
+        assert!(p.follow(WindowAppearance::VibrantDark));
+        assert_eq!(p.colors().accent, Color(0xffcc00));
+        assert!(p.follow(WindowAppearance::VibrantLight));
+        let settings = serde_json::to_string(&p).unwrap();
+        assert!(!settings.contains("system_light"));
+        let mut restored: Preferences = serde_json::from_str(&settings).unwrap();
+        restored.follow(WindowAppearance::Light);
+        assert_eq!(restored.colors().accent, Color(0x123456));
+        restored.appearance = Appearance::Dark;
+        assert_eq!(restored.colors().accent, Color(0xffcc00));
+    }
+
     #[test]
     fn colors_are_selected_by_source_not_by_rgb() {
         let prefs: Preferences =

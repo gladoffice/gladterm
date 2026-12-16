@@ -14,6 +14,14 @@ use gpui::{
 };
 use pulldown_cmark::Alignment;
 
+fn accent_on_dark(accent: Color) -> u32 {
+    if accent.is_light() {
+        accent.0
+    } else {
+        accent.mix(Color(0xffffff), 60).0
+    }
+}
+
 pub(super) fn action(label: &'static str) -> gpui::Stateful<Div> {
     div()
         .id(label)
@@ -206,16 +214,20 @@ impl Reader {
     ) -> gpui::AnyElement {
         let prefs = cx.global::<Preferences>();
         let font = f32::from(prefs.chat_size) - 2.;
-        let theme = prefs.theme;
+        let theme = *prefs.colors();
+        let surface = if b.style == "table-head" {
+            theme.tab
+        } else {
+            theme.status
+        };
         let mut cells = div()
             .font_family(prefs.chat_family.clone())
             .flex()
             .w_full()
-            .bg(rgb(theme.status.0))
-            .text_color(rgb(theme.status.ink(0xdce3ee)))
+            .bg(rgb(surface.0))
+            .text_color(rgb(surface.ink(0xdce3ee)))
             .when(b.style == "table-head", |s| {
-                s.bg(rgb(theme.tab.0))
-                    .text_color(rgb(theme.tab.ink(0xe4efff)))
+                s.text_color(rgb(surface.ink(0xe4efff)))
                     .font_weight(FontWeight::SEMIBOLD)
             })
             .text_size(px(font))
@@ -230,7 +242,8 @@ impl Reader {
                 .selection
                 .as_ref()
                 .map_or(0..0, |s| s.within(row, range.clone()));
-            let shaped = super::paint::fragment(&b.text, range, marks, selected);
+            let shaped =
+                super::paint::fragment(&b.text, range, marks, selected, surface.is_light());
             spans.push((start, shaped.layout().clone()));
             cells = cells.child(
                 div()
@@ -264,7 +277,7 @@ impl Reader {
         cx: &App,
     ) -> Div {
         let prefs = cx.global::<Preferences>();
-        let theme = &prefs.theme;
+        let theme = prefs.colors();
         let body = f32::from(prefs.chat_size);
         let s = &self.layout.sections[section];
         let row = div()
@@ -505,7 +518,8 @@ impl Client {
                     action("Adapter")
                         .text_color(rgb(theme.chat.ink(0xb6c9df)))
                         .when(chat.details_open, |el| {
-                            el.bg(rgb(0x203850)).text_color(rgb(theme.accent.0))
+                            el.bg(rgb(0x203850))
+                                .text_color(rgb(accent_on_dark(theme.accent)))
                         })
                         .on_click(cx.listener(|client, _, _, cx| client.toggle_adapter(cx))),
                 )
@@ -587,7 +601,12 @@ impl Client {
                 for run in line {
                     let start = text.len();
                     text.push_str(&run.1);
-                    let fg = theme.resolve(run.2, run.6[0]);
+                    let fg = Color(theme.resolve(run.2, run.6[0]));
+                    let fg = if theme.status.is_light() && fg.is_light() {
+                        fg.mix(Color(0x082439), 65).0
+                    } else {
+                        fg.0
+                    };
                     if fg != 0xd9e2ef {
                         colors.push((
                             start..text.len(),
@@ -665,7 +684,7 @@ impl Client {
             .when(!included, |row| {
                 row.child(
                     action("Add to Chat")
-                        .text_color(rgb(crate::theme::Theme::get(cx).accent.0))
+                        .text_color(rgb(accent_on_dark(Theme::get(cx).accent)))
                         .bg(rgb(0x1b3951))
                         .on_click(cx.listener({
                             let original = original.clone();
@@ -858,7 +877,13 @@ impl Client {
                             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                             .when(can_send, |s| {
                                 s.cursor_pointer()
-                                    .hover(|s| s.bg(rgb(theme.accent.mix(Color(0xffffff), 12).0)))
+                                    .hover(|s| {
+                                        s.bg(rgb(if theme.accent.is_light() {
+                                            theme.accent.mix(Color(0xffffff), 12).0
+                                        } else {
+                                            theme.ui().accent_hover
+                                        }))
+                                    })
                                     .on_click(cx.listener(|client, _, window, cx| {
                                         client.send_message(window, cx)
                                     }))
@@ -872,6 +897,7 @@ impl Client {
         } else {
             div().px_5().pb_2().child(
                 action("Show composer")
+                    .text_color(rgb(Theme::get(cx).chat.ink(0x9caec6)))
                     .on_click(cx.listener(|c, _, w, cx| c.request(Handoff::EventDraft, w, cx))),
             )
         }

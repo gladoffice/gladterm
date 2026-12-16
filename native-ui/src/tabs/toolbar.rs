@@ -496,7 +496,7 @@ impl Tabs {
                 .child(
                     page.tab_mark(group)
                         .mr_2()
-                        .when(selected, |s| s.text_color(rgb(theme.accent.0))),
+                        .when(selected, |s| s.text_color(rgb(theme.ui().link))),
                 )
                 .child(div().flex_1().min_w_0().truncate().child(title))
                 .when(selected || !clipped, |s| {
@@ -561,6 +561,7 @@ impl Tabs {
 
 impl Client {
     fn controls(&self, bar: Div, window: &Window, cx: &Context<Self>) -> Div {
+        let theme = Theme::get(cx);
         if matches!(self.mode, Mode::Sending { .. }) {
             return bar.child(div().flex_1().child(tr("Pasting…")));
         }
@@ -569,7 +570,7 @@ impl Client {
                 .child(
                     div()
                         .flex_none()
-                        .text_color(rgb(Theme::get(cx).accent.0))
+                        .text_color(rgb(theme.ui().link))
                         .child(tr("Paste  →")),
                 )
                 .child(
@@ -612,7 +613,7 @@ impl Client {
         if matches!(self.mode, Mode::Disconnected) {
             return bar.child(
                 button(cx, "Reconnect", 106., false)
-                    .text_color(rgb(0xffacb3))
+                    .text_color(rgb(theme.toolbar.ink(0xffacb3)))
                     .on_click(cx.listener(|client, _, w, cx| {
                         client.request(Handoff::Tab(Action::Reconnect), w, cx)
                     })),
@@ -637,7 +638,7 @@ impl Client {
         .when(self.view.watching(), |bar| {
             bar.child(
                 button(cx, "Take control", 118., false)
-                    .text_color(rgb(0xffd69a))
+                    .text_color(rgb(theme.toolbar.ink(0xffd69a)))
                     .on_click(cx.listener(|this, _, w, cx| {
                         this.request(Handoff::Tab(Action::Access), w, cx)
                     })),
@@ -649,7 +650,7 @@ impl Client {
                 .flex()
                 .p(px(3.))
                 .rounded_lg()
-                .bg(rgb(Theme::get(cx).background.0))
+                .bg(rgb(theme.background.0))
                 .child(
                     button(cx, "Terminal", if compact { 78. } else { 100. }, !reading)
                         .tooltip(tip(tr("Original terminal    F6")))
@@ -873,7 +874,7 @@ impl Tabs {
                 )
                 .h(px(row_height))
                 .when(menu.cursor == Some(i), |s| {
-                    s.relative().child(cursor_marker(theme.accent))
+                    s.relative().child(cursor_marker(Color(theme.ui().link)))
                 })
                 .on_click(cx.listener(move |this, _, w, cx| {
                     this.dismiss_menu(w, cx);

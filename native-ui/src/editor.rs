@@ -555,6 +555,12 @@ impl EntityInputHandler for Draft {
 impl Render for Draft {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *crate::theme::Theme::get(cx);
+        let light = theme.input.is_light();
+        let marker = if light && theme.accent.is_light() {
+            theme.accent.mix(crate::theme::Color(0x082439), 65).0
+        } else {
+            theme.accent.0
+        };
         let buf = &self.buffer;
         let editor = self.composer.as_ref();
         let viewport = self.pane.unwrap_or_else(|| window.viewport_size());
@@ -582,7 +588,7 @@ impl Render for Draft {
             StyledText::new(text).with_highlights([(
                 mark.range.clone(),
                 HighlightStyle {
-                    color: Some(rgb(theme.accent.0).into()),
+                    color: Some(rgb(marker).into()),
                     underline: Some(gpui::UnderlineStyle {
                         thickness: px(1.),
                         ..Default::default()
@@ -591,7 +597,7 @@ impl Render for Draft {
                 },
             )])
         } else {
-            selected_text(text, buf.selection())
+            selected_text(text, buf.selection(), light)
         };
         let layout = styled.layout().clone();
         self.layout = Some(layout.clone());
@@ -623,7 +629,7 @@ impl Render for Draft {
                             window.request_animation_frame();
                         }
                     }
-                    window.paint_quad(fill(caret, rgb(theme.accent.0)));
+                    window.paint_quad(fill(caret, rgb(marker)));
                 } else {
                     last_caret.set(None);
                 }
@@ -648,9 +654,7 @@ impl Render for Draft {
                     s.h(height)
                 }
             })
-            .when(self.searching(), |s| {
-                s.h(px(48.)).border_color(rgb(theme.accent.0))
-            })
+            .when(self.searching(), |s| s.h(px(48.)).border_color(rgb(marker)))
             .when(chat, |s| s.font_family(prefs.composer_family.clone()))
             .when(!chat && editor.is_some_and(|c| c.monospace), |s| {
                 s.font_family(prefs.font_family.clone())
@@ -664,7 +668,7 @@ impl Render for Draft {
             .border_1()
             .when(!self.searching(), |s| {
                 s.border_color(if self.grow && self.focus.is_focused(window) {
-                    gpui::rgba((theme.accent.0 << 8) | 0x99)
+                    gpui::rgba((marker << 8) | 0x99)
                 } else {
                     rgb(0x334457)
                 })
@@ -724,7 +728,7 @@ impl Render for Draft {
                                     .left(px(4.))
                                     .right_0()
                                     .truncate()
-                                    .text_color(rgb(0x899cb5))
+                                    .text_color(rgb(if light { 0x536779 } else { 0x899cb5 }))
                                     .child(if self.searching() {
                                         tr("Search this tab’s saved drafts…").to_owned()
                                     } else {

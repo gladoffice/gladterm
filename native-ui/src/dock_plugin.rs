@@ -212,7 +212,7 @@ impl Render for PluginView {
                 content = content
                     .child(
                         div()
-                            .text_color(rgb(0xffbb95))
+                            .text_color(rgb(ui.error))
                             .child("Check your Lua file, then click Reload."),
                     )
                     .child(message.clone());

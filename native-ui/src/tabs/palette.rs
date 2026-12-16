@@ -593,7 +593,7 @@ impl Tabs {
                 Ok(cmd) => div()
                     .text_color(rgb(ui.link))
                     .child(msg("Saved  ·  {}", &[&tr(cmd.spec().title)])),
-                Err(message) => div().text_color(rgb(0xffbc74)).child(message.clone()),
+                Err(message) => div().text_color(rgb(ui.warning)).child(message.clone()),
             });
         } else if p.recording.is_some() {
             footer = footer.child(tr(

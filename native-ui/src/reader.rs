@@ -63,12 +63,17 @@ pub fn check_paste(text: &str, multiline: bool) -> Result<(), &'static str> {
     Ok(())
 }
 
-fn selected_text(text: String, selected: Range<usize>) -> StyledText {
-    let highlight = HighlightStyle {
+fn selection_highlight(light: bool) -> HighlightStyle {
+    HighlightStyle {
         background_color: Some(rgb(0x346490).into()),
+        color: light.then(|| rgb(0xffffff).into()),
         ..Default::default()
-    };
-    StyledText::new(text).with_highlights((!selected.is_empty()).then_some((selected, highlight)))
+    }
+}
+
+fn selected_text(text: String, selected: Range<usize>, light: bool) -> StyledText {
+    StyledText::new(text)
+        .with_highlights((!selected.is_empty()).then(|| (selected, selection_highlight(light))))
 }
 
 // Plugin offsets count Unicode scalar values. Convert monotonically, only
@@ -559,10 +564,19 @@ impl Reader {
         {
             return self.table_row(row, block, marks, columns, cx);
         }
+        let theme = crate::theme::Theme::get(cx);
+        // Reader sections and fenced code paint their own dark backgrounds.
+        let light = gutter.is_none()
+            && !matches!(style, "added" | "removed")
+            && if chat.is_some() {
+                theme.chat.is_light() && !self.layout.alternate(section.unwrap())
+            } else {
+                section.is_none() && style != "accent" && theme.background.is_light()
+            };
         let mut line = if chat.is_some() {
             self.message_line(index, section.unwrap(), style, gutter, cx)
         } else {
-            paragraph(style)
+            paragraph(style).when(light, |s| s.text_color(rgb(theme.background.ink(0xd0dbe9))))
         };
         let mut spans = Vec::new();
         let interactive = self.mode == EditorMode::Plugin;
@@ -571,14 +585,17 @@ impl Reader {
                 .selection
                 .as_ref()
                 .map_or(0..0, |s| s.within(row, range.clone()));
-            let styled = paint::fragment(&block.text, range.clone(), marks, selected);
+            let styled = paint::fragment(&block.text, range.clone(), marks, selected, light);
             spans.push((range.start, styled.layout().clone()));
             line = line.child(
                 div()
                     .flex_none()
                     .max_w_full()
                     .whitespace_normal()
-                    .when(link.is_some(), |s| s.text_color(rgb(0x82baff)).underline())
+                    .when(link.is_some(), |s| {
+                        s.text_color(rgb(if light { 0x07598c } else { 0x82baff }))
+                            .underline()
+                    })
                     .child(styled),
             );
             let Some(i) = link else { continue };
@@ -836,11 +853,11 @@ impl Reader {
                 client.request(crate::Handoff::Review, window, cx)
             }))
         };
-        let accent = crate::theme::Theme::get(cx).accent;
+        let ui = crate::theme::Theme::get(cx).ui();
         let primary = |s: gpui::Stateful<Div>| {
-            s.bg(rgb(accent.0))
-                .text_color(rgb(accent.ink(0xffffff)))
-                .hover(|s| s.bg(rgb(0x7dd3fc)))
+            s.bg(rgb(ui.accent))
+                .text_color(rgb(ui.on_accent))
+                .hover(|s| s.bg(rgb(ui.accent_hover)))
         };
         tools = tools.child(
             (if narrow {

@@ -977,7 +977,7 @@ impl Client {
 impl Render for Client {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let prefs = cx.global::<theme::Preferences>();
-        let theme = prefs.theme;
+        let theme = *prefs.colors();
         let root = div()
             .track_focus(&self.focus)
             .capture_key_down(cx.listener(Self::key))
@@ -1067,7 +1067,7 @@ impl Render for Client {
                             .items_center()
                             .gap_2()
                             .font_weight(gpui::FontWeight::MEDIUM)
-                            .when(self.active, |s| s.text_color(rgb(theme.accent.0)))
+                            .when(self.active, |s| s.text_color(rgb(theme.ui().link)))
                             .child(format!("PTY {}", self.view.id)),
                     )
                 })
@@ -1084,7 +1084,9 @@ impl Render for Client {
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .when(self.handoff.is_some(), |s| s.text_color(rgb(0xffd69a)))
+                        .when(self.handoff.is_some(), |s| {
+                            s.text_color(rgb(theme.ui().warning))
+                        })
                         .child(tr(notice).to_owned()),
                 )
                 .when(

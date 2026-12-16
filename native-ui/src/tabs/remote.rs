@@ -172,7 +172,7 @@ impl Hosts {
                     )
                     .child(
                         button("Forget")
-                            .text_color(rgb(0xffb2b5))
+                            .text_color(rgb(ui.error))
                             .on_click(cx.listener(move |tabs, _, _, cx| tabs.forget_host(i, cx))),
                     )
                     .child(
@@ -190,7 +190,7 @@ impl Hosts {
             .child(caption().child(tr("GladTerm socket on the host")))
             .child(self.socket.clone())
             .child(caption().child(tr("Use a trusted SSH alias with key-based login. Check the user ID in the path. Saving replaces the same alias.")))
-            .when_some(self.error.clone(), |s, text| s.child(div().text_color(rgb(0xffbc92)).child(text)));
+            .when_some(self.error.clone(), |s, text| s.child(div().text_color(rgb(ui.warning)).child(text)));
         card.child(
             div()
                 .flex_none()

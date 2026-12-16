@@ -174,7 +174,7 @@ impl Editor {
     }
 
     fn font_list(&self, menu: &Menu, cx: &Context<Tabs>) -> Div {
-        let ui = self.options.theme.ui();
+        let ui = self.options.colors().ui();
         let list = div()
             .occlude()
             .p_1()
@@ -256,7 +256,7 @@ impl Editor {
     }
 
     pub(super) fn font_dropdown(&self, cx: &Context<Tabs>) -> Div {
-        let ui = self.options.theme.ui();
+        let ui = self.options.colors().ui();
         let name = self.font.read(cx).text().trim();
         let control = div()
             .id("font-open")

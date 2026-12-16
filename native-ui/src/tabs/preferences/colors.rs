@@ -200,7 +200,7 @@ impl Editor {
     }
 
     pub(super) fn color_field(&self, cx: &Context<Tabs>) -> Div {
-        let ui = self.options.theme.ui();
+        let ui = self.options.colors().ui();
         let value = self.hex.read(cx).text().trim().to_owned();
         let swatch = Color::try_from(value).unwrap_or(Color(ui.control));
         let trigger = div()

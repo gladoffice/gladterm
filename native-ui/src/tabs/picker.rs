@@ -252,7 +252,7 @@ impl Picker {
                         .id("plugin-notice")
                         .max_h(px(36.))
                         .overflow_y_scroll()
-                        .text_color(rgb(0xffd69a))
+                        .text_color(rgb(ui.warning))
                         .child(note.to_owned()),
                 ),
         )

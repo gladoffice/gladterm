@@ -55,10 +55,11 @@ pub(super) fn fragment(
     range: Range<usize>,
     spans: &[(Range<usize>, Ink)],
     selected: Range<usize>,
+    light: bool,
 ) -> StyledText {
     let part = text[range.clone()].to_owned();
     if spans.is_empty() {
-        return super::selected_text(part, selected);
+        return super::selected_text(part, selected, light);
     }
     let start = spans.partition_point(|(span, _)| span.end <= range.start);
     let runs = spans[start..]
@@ -72,10 +73,7 @@ pub(super) fn fragment(
     if selected.is_empty() {
         StyledText::new(part).with_highlights(runs)
     } else {
-        let selection = HighlightStyle {
-            background_color: Some(rgb(0x346490).into()),
-            ..Default::default()
-        };
+        let selection = super::selection_highlight(light);
         StyledText::new(part).with_highlights(combine_highlights(runs, [(selected, selection)]))
     }
 }

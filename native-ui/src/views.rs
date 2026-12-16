@@ -4,11 +4,11 @@ mod data;
 use crate::{
     i18n::{msg, tr},
     tabs::tip,
-    theme::{Theme, UiColors},
+    theme::{Color, Theme, UiColors},
 };
 use data::{Document, Entry, Row, View};
 use gpui::{
-    AnyElement, ClipboardItem, Context, Div, EventEmitter, FontWeight, HighlightStyle,
+    AnyElement, ClipboardItem, Context, Div, EventEmitter, FontWeight, Hsla,
     ListHorizontalSizingBehavior, MouseButton, Stateful, StyledText, Task, UniformListScrollHandle,
     div, prelude::*, px, rgb, uniform_list,
 };
@@ -325,7 +325,7 @@ impl Views {
         let selected = self.file.as_ref() == Some(&entry.path);
         let (icon, accent) = match self.dirs.get(&entry.path) {
             Some(Load::Pending { .. }) => ("…", ui.muted),
-            Some(Load::Message(_)) => ("!", 0xffacb3),
+            Some(Load::Message(_)) => ("!", ui.error),
             Some(Load::Ready(_)) => ("▾", ui.link),
             None if entry.is_dir => ("▸", ui.link),
             None => ("", ui.muted),
@@ -473,8 +473,10 @@ impl Views {
             .cursor_pointer()
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default());
         if let Some(commit) = row.commit.clone() {
-            let metadata = StyledText::new(row.metadata.clone())
-                .with_highlights([(0..8, highlight(ui.link)), (10..20, highlight(ui.muted))]);
+            let metadata = StyledText::new(row.metadata.clone()).with_highlights([
+                (0..8, Hsla::from(rgb(ui.link)).into()),
+                (10..20, Hsla::from(rgb(ui.muted)).into()),
+            ]);
             return item
                 .tooltip(tip(row.text.clone()))
                 .h(px(52.))
@@ -503,6 +505,7 @@ impl Views {
                     cx.emit(Kind::Diff);
                 }));
         }
+        let light = Color(ui.field).is_light();
         let mut item = item
             .h(px(21.))
             .items_center()
@@ -522,14 +525,14 @@ impl Views {
             );
         } else if kind == Kind::Diff {
             if row.text.starts_with('+') && !row.text.starts_with("+++") {
-                item = item.bg(rgb(0x142d2c));
+                item = item.bg(rgb(if light { 0xe0f6ea } else { 0x142d2c }));
             } else if row.text.starts_with('-') && !row.text.starts_with("---") {
-                item = item.bg(rgb(0x35222c));
+                item = item.bg(rgb(if light { 0xffe6eb } else { 0x35222c }));
             }
         }
         item.hover(move |s| s.bg(rgb(ui.hover)))
             .when(page.copied == Some(index), |s| s.bg(rgb(ui.selected)))
-            .child(div().flex_none().child(styled(row)))
+            .child(div().flex_none().child(styled(row, light)))
             .on_click(cx.listener(move |views, _, _, cx| {
                 if let Some(Load::Ready(page)) = views.pages.get_mut(&kind)
                     && let Some(row) = page.doc.rows.get(index)
@@ -602,7 +605,7 @@ impl Views {
             .h(px(30.))
             .border_t_1()
             .text_size(px(11.))
-            .text_color(rgb(if doc.truncated { 0xffd69a } else { ui.muted }));
+            .text_color(rgb(if doc.truncated { ui.warning } else { ui.muted }));
         if kind == Kind::Diff
             && let Some(id) = &self.revision
         {
@@ -696,17 +699,13 @@ fn note(ui: UiColors, message: &str) -> Div {
         .child(message.to_owned())
 }
 
-fn highlight(color: u32) -> HighlightStyle {
-    HighlightStyle {
-        color: Some(rgb(color).into()),
-        ..Default::default()
-    }
-}
-
-fn styled(row: &Row) -> StyledText {
-    StyledText::new(row.text.clone()).with_highlights(
-        row.spans
-            .iter()
-            .map(|(r, color)| (r.clone(), highlight(*color))),
-    )
+fn styled(row: &Row, light: bool) -> StyledText {
+    StyledText::new(row.text.clone()).with_highlights(row.spans.iter().map(|(range, color)| {
+        let mut ink = Hsla::from(rgb(*color));
+        if light {
+            // Retain syntax, hex and diff hues when the preview background changes.
+            ink.l = 0.25;
+        }
+        (range.clone(), ink.into())
+    }))
 }

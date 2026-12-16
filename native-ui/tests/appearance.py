@@ -1,0 +1,83 @@
+"""Switch color modes without losing the running shell or either palette."""
+
+import json
+import os
+from pathlib import Path
+
+from crash import serve, shell, window
+from flow import ROOT, click, count, screen, wait, x
+from preferences import settings
+from tab_titles import paste
+from workspace import send, title
+
+from tests.test_daemon import visible
+
+
+def exercise(api):
+    config = Path.home() / ".config/gladterm/ui.json"
+    shell(api)
+
+    def contents():
+        return visible(api.call("poll", id=1, after=0, wait=0))
+
+    def preview(rgb):
+        wait("preview changed", lambda: count(rgb, (116, 345, 460, 420)) > 5000)
+
+    def grid(rgb):
+        wait("terminal repainted", lambda: count(rgb, (60, 200, 860, 620)) > 300000)
+
+    dark, light = (16, 21, 30), (255, 255, 255)
+    custom = (118, 47, 156)
+    with window(1) as wid:
+        title(wid, "Session 1")
+        send("export COLOR_TEST=preserved")
+        wait("shell ready", lambda: "COLOR_TEST=preserved" in contents())
+        original = contents()
+        settings(wid)
+        screen().save(ROOT / "native-ui/target/settings-dark.png")
+        x("key", "alt+4", "alt+4")
+        preview(light)
+        screen().save(ROOT / "native-ui/target/settings-light.png")
+        x("key", "Escape")
+        title(wid, "Session 1")
+        grid(dark)
+        assert not config.exists()
+        settings(wid)
+        click(720, 616)
+        preview(light)
+        x("key", "Tab")
+        paste("#762f9c")
+        wait("custom accent", lambda: count(custom, (765, 672, 830, 708)) > 800)
+        x("key", "ctrl+s")
+        title(wid, "Session 1")
+        grid(light)
+        saved = json.loads(config.read_bytes())
+        assert saved["appearance"] == "light"
+        assert saved["light_theme"]["accent"] == "#762f9c"
+        assert saved["theme"]["accent"] == "#38bdf8"
+        assert contents() == original
+    with window(1) as wid:
+        title(wid, "Session 1")
+        grid(light)
+        settings(wid, custom)
+        x("key", "alt+4")
+        preview(dark)
+        x("key", "ctrl+s")
+        grid(dark)
+        saved = json.loads(config.read_bytes())
+        assert saved["appearance"] == "dark"
+        assert saved["light_theme"]["accent"] == "#762f9c"
+        send("echo shell-$COLOR_TEST")
+        wait("shell variable retained", lambda: "shell-preserved" in contents())
+        settings(wid)
+        x("key", "alt+4", "ctrl+s")
+        title(wid, "Session 1")
+        assert json.loads(config.read_bytes())["appearance"] == "system"
+
+
+if __name__ == "__main__":
+    if os.getenv("GLADTERM_NATIVE_TEST") != "1":
+        raise RuntimeError("Run via native-ui/tests/run.sh")
+    with serve() as (_, api):
+        exercise(api)
+    print("Light, Dark and System, Cancel, independent palettes and reattach passed.")

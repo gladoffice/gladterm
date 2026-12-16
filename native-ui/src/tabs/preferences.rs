@@ -8,7 +8,7 @@ use crate::{
     grid::Metrics,
     i18n::{Language, msg, set_language, tr},
     reader::{Draft, TextEdit},
-    theme::{Color, Preferences, Theme, UiColors},
+    theme::{Appearance, Color, Preferences, Theme, UiColors},
 };
 use gpui::{
     App, Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, MouseButton, Stateful,
@@ -65,7 +65,7 @@ impl Menu {
         match self {
             Self::Scheme => SCHEMES
                 .iter()
-                .position(|name| preset(name) == p.options.theme),
+                .position(|name| preset(name, p.options.is_light()) == *p.options.colors()),
             Self::Color => Some(p.selected),
         }
     }
@@ -88,9 +88,32 @@ pub(super) struct Editor {
     error: Option<String>,
 }
 
-fn preset(name: &str) -> Theme {
-    match name {
-        "Orchid" => Theme {
+fn preset(name: &str, light: bool) -> Theme {
+    match (name, light) {
+        ("Orchid", true) => Theme {
+            accent: Color(0x7442b5),
+            toolbar: Color(0xeee7fb),
+            tab: Color(0xe2d7f6),
+            status: Color(0xf6f1fc),
+            foreground: Color(0x392655),
+            chat: Color(0xfbf9ff),
+            message: Color(0xece0ff),
+            composer: Color(0xf1edfa),
+            ..Theme::light()
+        },
+        ("Ember", true) => Theme {
+            accent: Color(0xa14115),
+            toolbar: Color(0xfbe9de),
+            tab: Color(0xf6ddce),
+            status: Color(0xfdf2eb),
+            foreground: Color(0x472b22),
+            chat: Color(0xfffaf7),
+            message: Color(0xffe6d7),
+            composer: Color(0xfaf0ea),
+            ..Theme::light()
+        },
+        (_, true) => Theme::light(),
+        ("Orchid", false) => Theme {
             accent: Color(0xc5a5ff),
             toolbar: Color(0x302a43),
             tab: Color(0x3c3454),
@@ -103,7 +126,7 @@ fn preset(name: &str) -> Theme {
             input: Color(0x171420),
             ..Theme::default()
         },
-        "Ember" => Theme {
+        ("Ember", false) => Theme {
             accent: Color(0xffaf7b),
             toolbar: Color(0x352821),
             tab: Color(0x49332b),
@@ -161,7 +184,7 @@ impl Editor {
     }
 
     fn color(&mut self) -> &mut Color {
-        let t = &mut self.options.theme;
+        let t = self.options.colors_mut();
         if self.selected < UI_COLORS {
             slots(t)[self.selected].1
         } else {
@@ -210,20 +233,44 @@ impl Editor {
         }
     }
 
-    fn choose(&mut self, slot: usize, w: &mut Window, cx: &mut Context<Tabs>) {
+    fn change_mode(&mut self, mode: Appearance, cx: &mut Context<Tabs>) {
+        self.options.appearance = mode;
+        self.refresh_hex(cx);
+    }
+
+    fn refresh_hex(&mut self, cx: &mut Context<Tabs>) {
         self.spectrum = None;
-        self.selected = slot;
-        self.scroll.scroll_to_item(0);
+        self.menu = None;
         let text = (*self.color()).into();
         self.hex.update(cx, |f, cx| f.set_text(text, cx));
+    }
+
+    fn choose(&mut self, slot: usize, w: &mut Window, cx: &mut Context<Tabs>) {
+        self.selected = slot;
+        self.scroll.scroll_to_item(0);
+        self.refresh_hex(cx);
         select_all(&self.hex, w, cx);
     }
 }
 
 impl Tabs {
+    pub(super) fn system_appearance(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let system = w.appearance();
+        let changed = cx.global_mut::<Preferences>().follow(system);
+        if let Some(Panel::Preferences(p)) = &mut self.panel
+            && p.options.follow(system)
+        {
+            p.refresh_hex(cx);
+            cx.notify();
+        }
+        if changed {
+            w.refresh();
+        }
+    }
+
     pub(super) fn window_theme(&self, cx: &App) -> Theme {
         match &self.panel {
-            Some(Panel::Preferences(p)) => p.options.theme,
+            Some(Panel::Preferences(p)) => *p.options.colors(),
             _ => *Theme::get(cx),
         }
     }
@@ -231,7 +278,7 @@ impl Tabs {
     pub(super) fn preferences(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         let options = cx.global::<Preferences>().clone();
         let font = field(options.font_family.to_string(), cx);
-        let hex = field(options.theme.accent.into(), cx);
+        let hex = field(options.colors().accent.into(), cx);
         let inputs = [&font, &hex].map(|field| {
             cx.observe(field, |tabs, _, cx| {
                 if let Some(Panel::Preferences(p)) = &mut tabs.panel {
@@ -394,6 +441,14 @@ impl Tabs {
                 self.edit_preferences(w, cx, |p, w, cx| {
                     p.select_face(Some(Face::ALL[index].0), w, cx)
                 });
+            } else if index == 3 {
+                let mode = match p.options.appearance {
+                    Appearance::System => Appearance::Light,
+                    Appearance::Light => Appearance::Dark,
+                    Appearance::Dark => Appearance::System,
+                };
+                p.change_mode(mode, cx);
+                cx.notify();
             } else if index == 2 {
                 self.open_spectrum(w, cx);
             } else if let Some(&menu) = [Menu::Scheme, Menu::Color].get(index) {
@@ -469,7 +524,7 @@ fn label(ui: UiColors, text: impl Into<gpui::SharedString>) -> Div {
 
 impl Editor {
     fn ansi_samples(&self, cx: &Context<Tabs>) -> Div {
-        let colors = self.options.theme.ansi;
+        let colors = self.options.colors().ansi;
         div()
             .flex()
             .gap(px(2.))
@@ -496,8 +551,8 @@ impl Editor {
     }
 
     fn preview(&self, cx: &Context<Tabs>) -> Div {
-        let ui = self.options.theme.ui();
-        let t = self.options.theme;
+        let ui = self.options.colors().ui();
+        let t = *self.options.colors();
         let tab = |text, bg: Color| {
             div()
                 .px_3()
@@ -629,7 +684,7 @@ impl Editor {
         set: fn(&mut Preferences, u8),
         cx: &Context<Tabs>,
     ) -> Div {
-        let ui = self.options.theme.ui();
+        let ui = self.options.colors().ui();
         let step = |delta: i8| {
             let next = value.saturating_add_signed(delta);
             div()
@@ -663,7 +718,7 @@ impl Editor {
     }
 
     fn language_choices(&self, cx: &Context<Tabs>) -> Div {
-        let ui = self.options.theme.ui();
+        let ui = self.options.colors().ui();
         row()
             .flex_wrap()
             .gap_1()
@@ -691,7 +746,7 @@ impl Editor {
         self.menu = None;
         match menu {
             Menu::Scheme => {
-                self.options.theme = preset(SCHEMES[index]);
+                *self.options.colors_mut() = preset(SCHEMES[index], self.options.is_light());
                 self.choose(self.selected, w, cx);
             }
             Menu::Color => self.choose(index, w, cx),
@@ -699,8 +754,8 @@ impl Editor {
     }
 
     fn dropdown(&self, menu: Menu, cx: &Context<Tabs>) -> Div {
-        let ui = self.options.theme.ui();
-        let mut t = self.options.theme;
+        let ui = self.options.colors().ui();
+        let mut t = *self.options.colors();
         let current = menu.current(self);
         let (label_text, shortcut) = match menu {
             Menu::Scheme => ("Color scheme", "Alt+1"),
@@ -719,7 +774,10 @@ impl Editor {
                 .child(div().flex_1().min_w_0().truncate().child(name))
         };
         let mut option = |i: usize| match menu {
-            Menu::Scheme => item(tr(SCHEMES[i]).to_owned(), preset(SCHEMES[i]).accent),
+            Menu::Scheme => item(
+                tr(SCHEMES[i]).to_owned(),
+                preset(SCHEMES[i], self.options.is_light()).accent,
+            ),
             Menu::Color if i < UI_COLORS => {
                 let (name, color) = &slots(&mut t)[i];
                 item(name.to_string(), **color)
@@ -728,7 +786,7 @@ impl Editor {
         };
         let selected = match current {
             Some(i) => option(i),
-            None => item(tr("Custom").to_owned(), self.options.theme.accent),
+            None => item(tr("Custom").to_owned(), self.options.colors().accent),
         };
         let mut field = div()
             .relative()
@@ -816,7 +874,7 @@ impl Editor {
     }
 
     fn appearance(&self, cx: &Context<Tabs>) -> Stateful<Div> {
-        let ui = self.options.theme.ui();
+        let ui = self.options.colors().ui();
         self.scroll_page()
             .child(
                 row()
@@ -844,10 +902,34 @@ impl Editor {
                         cx,
                     )),
             )
+            .child(
+                row()
+                    .mt_3()
+                    .child(
+                        div()
+                            .flex_1()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(tr("Color mode")),
+                    )
+                    .children(
+                        [
+                            (Appearance::System, "System"),
+                            (Appearance::Light, "Light"),
+                            (Appearance::Dark, "Dark"),
+                        ]
+                        .map(|(mode, name)| {
+                            choice(ui, tr(name), self.options.appearance == mode)
+                                .tooltip(tip("Alt+4"))
+                                .on_click(cx.listener(move |tabs, _, w, cx| {
+                                    tabs.edit_preferences(w, cx, |p, _, cx| p.change_mode(mode, cx))
+                                }))
+                        }),
+                    ),
+            )
     }
 
     fn fonts_page(&self, selected: Face, cx: &Context<Tabs>) -> Stateful<Div> {
-        let ui = self.options.theme.ui();
+        let ui = self.options.colors().ui();
         let p = &self.options;
         let mut choices = row().flex_wrap().gap_1();
         for (i, (face, name)) in Face::ALL.into_iter().enumerate() {
@@ -906,7 +988,7 @@ impl Editor {
     }
 
     pub(super) fn render(&self, card: Div, cx: &Context<Tabs>) -> Div {
-        let ui = self.options.theme.ui();
+        let ui = self.options.colors().ui();
         let body = match self.face {
             Some(face) => self.fonts_page(face, cx),
             None => self.appearance(cx),
@@ -943,6 +1025,7 @@ impl Editor {
                     .on_click(cx.listener(|tabs, _, w, cx| {
                         tabs.edit_preferences(w, cx, |p, w, cx| {
                             p.options = Preferences::default();
+                            p.options.follow(w.appearance());
                             p.select_face(None, w, cx);
                             p.choose(0, w, cx);
                         })
@@ -957,7 +1040,7 @@ impl Editor {
                 )
                 .flex_1()
                 .min_w_0()
-                .when(error.is_some(), |s| s.text_color(rgb(0xffbf93))),
+                .when(error.is_some(), |s| s.text_color(rgb(ui.error))),
             )
             .child(
                 button(ui, tr("Cancel"))

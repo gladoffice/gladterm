@@ -8,7 +8,7 @@ use super::{
 use crate::{
     i18n::{msg, tr},
     overview::{Overview, State, Summary},
-    theme::{Theme, UiColors},
+    theme::{Color, Theme, UiColors},
     wire,
 };
 use gpui::{Context, Div, FontWeight, Task, Window, div, prelude::*, px, rgb};
@@ -106,17 +106,19 @@ fn label(entry: &Summary) -> &str {
 
 fn status(state: State, ui: UiColors) -> (&'static str, u32) {
     use State::*;
+    let light = Color(ui.panel).is_light();
+    let warning = if light { ui.warning } else { 0xffbb65 };
     let (label, color) = match state {
-        Approval => ("Needs approval", 0xffbb65),
-        Failed => ("Failed", 0xff8998),
-        Working => ("Working", 0x6dd3ff),
-        Completed => ("Completed", 0x70deba),
-        Ready => ("Ready", 0x93d4ff),
+        Approval => ("Needs approval", warning),
+        Failed => ("Failed", ui.error),
+        Working => ("Working", if light { 0x005a78 } else { 0x6dd3ff }),
+        Completed => ("Completed", if light { 0x006147 } else { 0x70deba }),
+        Ready => ("Ready", if light { 0x154e84 } else { 0x93d4ff }),
         Unknown => ("Unknown", ui.muted),
         Running => ("Running", ui.muted),
         Exited => ("Exited", ui.muted),
-        Unavailable => ("Check adapter", 0xffbb65),
-        Interrupted => ("Interrupted", 0xffbb65),
+        Unavailable => ("Check adapter", warning),
+        Interrupted => ("Interrupted", warning),
     };
     (tr(label), color)
 }

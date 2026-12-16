@@ -135,6 +135,9 @@ impl Tabs {
             panel_focus: cx.focus_handle(),
         };
         let mut fullscreen = crate::platform::window::FullscreenRestore::default();
+        tabs.system_appearance(window, cx);
+        cx.observe_window_appearance(window, Self::system_appearance)
+            .detach();
         cx.observe_window_bounds(window, move |tabs: &mut Self, w, cx| {
             if !fullscreen.pending(w, cx) && tabs.panel.is_none() {
                 tabs.scroll.scroll_to_item(tabs.group);

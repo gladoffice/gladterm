@@ -160,7 +160,7 @@ impl Preview {
             .child(
                 div()
                     .text_size(px(14.))
-                    .text_color(rgb(0xffd69a))
+                    .text_color(rgb(ui.warning))
                     .child(tr(permission)),
             )
             .child(list)

@@ -1,14 +1,39 @@
 # Reading application events in the terminal
 
-Run the original program from your shell and press F6 to see the current screen and a local draft. For live events, launch Codex, Claude Code, or [your own Lua adapter](worker.md#write-a-launch-adapter) through GladTerm, or attach an event file manually. Both views share the current tab's draft. App detection alone never reads event files.
+## Open Chat from your shell
 
-For example, set `alias cc=claude` in Bash inside GladTerm, run `cc`, and press F6. By default, GladTerm recognizes Claude Code from the foreground process and shows **Local draft**. Press Enter to add a line break. You can also copy the draft. Wrapper scripts and tmux may expose only the outer process. For a shortcut to the full Chat view in the current directory, set `alias gclaude='gladterm claude'`. Running `gclaude` from any shell with that alias opens a new GladTerm window. The launch hooks apply only to the new Claude process.
+In an active local GladTerm shell, `cd` to your project and run **one** of these commands.
 
-**Using both Chat sessions in one window**
+```sh
+gladterm cli chat claude
+gladterm cli chat codex
+```
+
+GladTerm opens the original CLI in a new tab in the shell's current directory. The daemon supplies its environment and must be able to find the program on its `PATH`. Sign in and handle trust and permission prompts in the original CLI. Chat opens when GladTerm detects a ready prompt. **F6** switches between Chat and the original program. **Ctrl+PageUp** returns to the previous tab.
+
+### Optional shortcuts for Bash and Zsh
+
+To open Chat by typing just `claude` or `codex`, put the matching `gladterm` executable on your `PATH`. From the checkout root, load the [shell helper](../shell/gladterm-chat.sh) into the current shell.
+
+```sh
+source "$PWD/shell/gladterm-chat.sh"
+```
+
+For future shells, use the absolute path to the helper in `~/.bashrc` or `~/.zshrc` after your aliases and functions. Remove that line and start a fresh shell to turn it off.
+
+- Only bare commands in an interactive GladTerm terminal open Chat. An alias such as `alias cc=claude` works too. Existing aliases and functions named `claude` or `codex` take precedence.
+- Arguments, pipes, redirected streams and noninteractive scripts keep using the original executable. Use `command claude` or `command codex` to run it directly for one invocation.
+- The shortcut returns the pane ID when the tab opens. Use the original executable for commands that must wait for the agent to exit. If the launch reports an error, check the tab strip before trying again. The helper never retries or starts a second process on failure.
+
+An ordinary CLI that is already running keeps its original interface. **F6** can show the current screen and a **Local draft**. Detecting the foreground application cannot add live events to that process. For other programs, use [your own Lua adapter](worker.md#write-a-launch-adapter) or attach an event file manually.
+
+To check shell routing on Linux, run [`tests/chat-shell.sh`](../tests/chat-shell.sh) from the checkout. It runs Bash and Zsh in temporary terminals using `script` from util-linux. Local command recorders capture the arguments without starting an agent.
+
+### Launch from the desktop
 
 Run `gladterm open`. Click the icon in the upper left and choose **New Claude Code** (**Ctrl+Shift+A**) or **New Codex** (**Ctrl+Shift+D**). Press **Ctrl+PageUp** to return to the original tab. These shortcuts launch local sessions only. Specifying `--socket` hides them.
 
-Each launch opens a new PTY in the source tab's startup directory. Running `cd` later in the shell leaves that directory unchanged. Existing processes, chat history, and drafts stay in the original tab. GladTerm cannot add observation hooks to programs that are already running. Use `--cd` as shown below to specify an exact directory. A new window can reattach to an existing managed session. Upgrading the program files leaves the running daemon and its sessions unchanged.
+These desktop shortcuts use the source tab's startup directory. After changing directories in the shell, use `gladterm cli chat` above to launch in the new directory. Existing processes, chat history and drafts stay in the original tab. A new window can reattach to an existing managed session. Upgrading the program files leaves the running daemon and its sessions unchanged.
 
 | [Claude Code with two Lua scripts](images/native-chat-claude.png) | [A multi-turn Codex conversation](images/native-chat-codex.png) |
 | --- | --- |
@@ -16,7 +41,7 @@ Each launch opens a new PTY in the source tab's startup directory. Running `cd` 
 
 These screenshots show the original Claude Code 2.1.347 and Codex 0.177.4 with fixed streaming responses from a local server. If you add [hooks for sending and displaying messages](worker.md#add-lua-hooks-to-built-in-chat), you must confirm any rewritten input a second time.
 
-**Reading and writing**
+### Read and write in Chat
 
 Click a message or tool heading to fold or reopen its contents. Choose **Source** on a reply to inspect the Markdown after any display hooks, then **Preview** to return to the rendered text. The message's **Copy** and **Quote** actions use the entire message with Markdown intact. Selecting text and copying it uses the visible text in the current view. **Copy code** copies only the contents of a fenced block.
 
@@ -140,7 +165,7 @@ GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh native-ui/tests/cl
 
 Use this manual review process when you start the original program from a regular shell or attach an event file to Reader manually. The managed Chat sessions described above submit directly when the conditions for sending are met.
 
-Use the same GladTerm version for the daemon and the client. In Bash, run `codex`, wait for the original prompt, then press F6. You can also run `./gladterm open -- codex` directly. Make sure [Match foreground app](images/native-prompt-plugins.png) is selected in the plugin panel. Press F5 to run detection again.
+Use the same GladTerm version for the daemon and the client. In Bash, run `command codex`, wait for the original prompt, then press F6. You can also run `./gladterm open -- codex` directly. Make sure [Match foreground app](images/native-prompt-plugins.png) is selected in the plugin panel. Press F5 to run detection again.
 
 | Edit a separate draft | Review on the original screen | Keep editing in Codex |
 |---|---|---|

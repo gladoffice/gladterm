@@ -75,6 +75,7 @@ Use `gladterm cli [--window PID] COMMAND`. Directions are `left`, `right`, `up` 
 |---|---|
 | `list-windows [--json]` | Windows and their panes. JSON returns an array of window objects. |
 | `list [--json]` | One window. The table marks its active pane with `*`. Both list commands also accept `--format table` and `--format json`. |
+| `chat claude` or `chat codex` | [Open Chat](agents.md#open-chat-from-your-shell) in a new tab in the current directory and print the pane number. The calling shell must still control the active local pane. |
 | `spawn [--cwd DIR] [--json] [-- PROGRAM ARG ...]` | Open a tab and print its pane number. JSON returns the new pane object. |
 | `split-pane [SIDE] [--cwd DIR] [--json] [-- PROGRAM ARG ...]` | Split the active pane. Choose `--top`, `--bottom` (default), `--left` or `--right`. `--horizontal` also splits to the right. Same output as `spawn`. |
 | `activate-pane --pane-id N` | Focus the selected pane. |

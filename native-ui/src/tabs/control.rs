@@ -21,6 +21,15 @@ pub(super) struct Launch {
     pub reply: Option<async_channel::Sender<Reply>>,
 }
 
+fn split(direction: Direction) -> Placement {
+    match direction {
+        Direction::Left => Placement::Split(Axis::Across, true),
+        Direction::Right => Placement::Split(Axis::Across, false),
+        Direction::Up => Placement::Split(Axis::Down, true),
+        Direction::Down => Placement::Split(Axis::Down, false),
+    }
+}
+
 fn custom_title(title: &str) -> Result<Option<String>> {
     let name = title.trim();
     ensure!(
@@ -211,12 +220,12 @@ impl Tabs {
                 return Ok(Task::ready(Ok(json!(pane))));
             }
             Request::Perform { action } => {
-                let split = match action {
-                    Action::NewTab => None,
-                    Action::SplitLeft => Some(Direction::Left),
-                    Action::SplitRight => Some(Direction::Right),
-                    Action::SplitUp => Some(Direction::Up),
-                    Action::SplitDown => Some(Direction::Down),
+                let placement = match action {
+                    Action::NewTab => Placement::Tab,
+                    Action::SplitLeft => split(Direction::Left),
+                    Action::SplitRight => split(Direction::Right),
+                    Action::SplitUp => split(Direction::Up),
+                    Action::SplitDown => split(Direction::Down),
                     Action::Paste | Action::Primary | Action::Copy => {
                         bail!("Use the desktop for clipboard actions.")
                     }
@@ -235,14 +244,40 @@ impl Tabs {
                         return Ok(Task::ready(Ok(Value::Null)));
                     }
                 };
-                return self.control_launch(split, None, vec![], w, cx);
+                return self.control_launch(placement, None, vec![], w, cx);
             }
-            Request::Spawn { cwd, argv } => return self.control_launch(None, cwd, argv, w, cx),
+            Request::Chat {
+                action,
+                cwd,
+                source,
+            } => {
+                let harness = crate::chat::Harness::from_action(action)
+                    .ok_or_else(|| anyhow::anyhow!("Choose Claude Code or Codex."))?;
+                if let Some(source) = source {
+                    ensure!(
+                        !page.view.watching()
+                            && source == format!("{}:{}", page.view.instance, page.view.id),
+                        "Return to the shell that requested Chat and try again."
+                    );
+                }
+                return self.control_launch(
+                    Placement::Chat(harness.program().into()),
+                    Some(cwd),
+                    vec![],
+                    w,
+                    cx,
+                );
+            }
+            Request::Spawn { cwd, argv } => {
+                return self.control_launch(Placement::Tab, cwd, argv, w, cx);
+            }
             Request::SplitPane {
                 direction,
                 cwd,
                 argv,
-            } => return self.control_launch(Some(direction), cwd, argv, w, cx),
+            } => {
+                return self.control_launch(split(direction), cwd, argv, w, cx);
+            }
             Request::SendText { pane, text } => {
                 ensure!(
                     pane == id
@@ -275,7 +310,7 @@ impl Tabs {
 
     fn control_launch(
         &mut self,
-        split: Option<Direction>,
+        placement: Placement,
         cwd: Option<String>,
         argv: Vec<String>,
         w: &mut Window,
@@ -285,13 +320,7 @@ impl Tabs {
             !matches!(self.pages[self.current].1.read(cx).mode, Mode::Disconnected),
             "Reconnect to the local session first."
         );
-        let placement = if let Some(direction) = split {
-            let (axis, before) = match direction {
-                Direction::Left => (Axis::Across, true),
-                Direction::Right => (Axis::Across, false),
-                Direction::Up => (Axis::Down, true),
-                Direction::Down => (Axis::Down, false),
-            };
+        if let Placement::Split(axis, _) = placement {
             let index = self.index(self.groups[self.group].selected);
             ensure!(
                 self.pages[index].1.read(cx).route.host().is_none(),
@@ -301,10 +330,7 @@ impl Tabs {
                 self.can_split(axis, w),
                 "Enlarge the pane before splitting."
             );
-            Placement::Split(axis, before)
-        } else {
-            Placement::Tab
-        };
+        }
         let (tx, rx) = async_channel::bounded(1);
         self.connect_with(
             None,

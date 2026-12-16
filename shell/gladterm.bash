@@ -52,9 +52,10 @@ _gladterm() {
                 --layout) options=(--window); shift ;;
             esac ;;
         cli)
-            options+=(list spawn split-pane activate-pane activate-tab set-tab-title set-window-title
+            options+=(list chat spawn split-pane activate-pane activate-tab set-tab-title set-window-title
                       get-text send-text get-pane-direction activate-pane-direction zoom-pane
                       move-pane-to-new-tab adjust-pane-size perform --help) ;;
+        'cli chat') options=(claude codex) ;;
         'cli list'|'cli list-windows')
             if [[ ${1-} == --format ]]; then options=(json table); shift
             else options=(--json --format); fi ;;

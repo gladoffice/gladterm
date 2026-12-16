@@ -51,7 +51,7 @@ case $words[1] in
     ;;
   cli)
     local -a desktop=(
-      list spawn split-pane activate-pane activate-tab set-tab-title set-window-title
+      list chat spawn split-pane activate-pane activate-tab set-tab-title set-window-title
       get-text send-text get-pane-direction activate-pane-direction zoom-pane
       move-pane-to-new-tab adjust-pane-size perform
     )
@@ -60,6 +60,7 @@ case $words[1] in
       '1:window command:($desktop)' '*::argument:->desktop' && return
     [[ $state == desktop ]] || return 1
     case $words[1] in
+      chat) _arguments '1:program:(claude codex)' ;;
       list|list-windows) _arguments '(-)--json' '(-)--format:format:(json table)' ;;
       spawn|split-pane)
         local -a sides

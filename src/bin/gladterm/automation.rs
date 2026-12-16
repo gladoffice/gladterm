@@ -8,6 +8,7 @@ use std::path::{Path, absolute};
 const HELP: &str = "Usage: gladterm cli [--window PID] COMMAND
   list-windows [--json]               Discover all local desktop windows
   list [--json]                       Show this window's tabs, panes and sessions
+  chat claude|codex                   Open Chat in a new tab in the current directory
   spawn [--cwd DIR] [--json] [-- COMMAND ...]
   split-pane [--right|--bottom|--left|--top] [--cwd DIR] [--json] [-- COMMAND ...]
   activate-pane --pane-id N
@@ -23,7 +24,7 @@ const HELP: &str = "Usage: gladterm cli [--window PID] COMMAND
   adjust-pane-size wider|narrower|taller|shorter
   perform ACTION                      See gladterm actions
 
-Spawn and split print a pane number. Split defaults to below.
+Spawn, chat and split print a pane number. Split defaults to below.
 Use --window PID before the command to target a specific window.";
 const LUA_HELP: &str = "Usage: gladterm lua [--window PID] FILE [ARG ...]
 Run a trusted Lua 5.4 script against a local window. See examples/window.lua.
@@ -209,6 +210,18 @@ fn command(args: &[&str]) -> Result<Request> {
     let perform = |action| Request::Perform { action };
     Ok(match args {
         ["perform", id] => perform(action(id)?),
+        ["chat", program] => Request::Chat {
+            action: match *program {
+                "claude" => Action::Claude,
+                "codex" => Action::Codex,
+                _ => return Err("Use gladterm cli chat claude or gladterm cli chat codex.".into()),
+            },
+            cwd: std::env::current_dir()?
+                .into_os_string()
+                .into_string()
+                .map_err(|_| "Run Chat from a directory with a UTF-8 path.")?,
+            source: std::env::var("GLADTERM_SESSION").ok(),
+        },
         ["activate-pane", "--pane-id", id] => Request::ActivatePane { pane: pane_id(id)? },
         ["activate-tab", "--tab-index", n] => Request::ActivateTab {
             tab: n
@@ -402,6 +415,19 @@ mod tests {
         assert_eq!(argv, ["editor", "--cwd", "$HOME/a b"]);
         assert!(launch(true, &["--left", "--right"]).is_err());
         assert!(launch(false, &["--"]).is_err());
+    }
+
+    #[test]
+    fn chat_launch_uses_the_callers_directory_and_only_builtin_harnesses() {
+        for (name, expected) in [("claude", Action::Claude), ("codex", Action::Codex)] {
+            let Request::Chat { action, cwd, .. } = command(&["chat", name]).unwrap() else {
+                panic!("expected chat launch")
+            };
+            assert_eq!(action, expected);
+            assert_eq!(Path::new(&cwd), std::env::current_dir().unwrap());
+        }
+        assert!(command(&["chat", "bash"]).is_err());
+        assert!(command(&["chat", "claude", "--version"]).is_err());
     }
 
     #[test]

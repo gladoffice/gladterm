@@ -72,6 +72,11 @@ pub enum Request {
     Perform {
         action: Action,
     },
+    Chat {
+        action: Action,
+        cwd: String,
+        source: Option<String>,
+    },
     Spawn {
         cwd: Option<String>,
         argv: Vec<String>,

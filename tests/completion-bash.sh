@@ -46,6 +46,8 @@ check 'gladterm open --workspace Build --de' 'gladterm open --workspace Build --
 check 'gladterm open --events log.jsonl --de'
 check 'gladterm open bash --de'
 check 'gladterm attach 5 --wa' 'gladterm attach 5 --watch'
+check 'gladterm cli chat cl' 'gladterm cli chat claude'
+check 'gladterm cli chat co' 'gladterm cli chat codex'
 check 'gladterm run opencode --ac' 'gladterm run opencode --acp'
 check 'gladterm run opencode --acp --na'
 check 'gladterm plugin ins' 'gladterm plugin install'

@@ -1,0 +1,162 @@
+"""Start stock Claude Code or Codex from Bash, send locally, detach and reattach."""
+
+import os
+import shlex
+import subprocess as sp
+import sys
+import threading
+from contextlib import closing
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from time import sleep
+
+import claude_chat
+import codex_chat
+from automation import APP, BASH, HOME
+from crash import window
+from flow import ROOT, Connection, count, screen, wait, x
+from workspace import send, title
+
+from bench.daemon import memory
+from tests.test_daemon import visible
+
+
+def tree_pss(pid):
+    tasks = Path(f"/proc/{pid}/task")
+    children = {
+        int(child)
+        for task in tasks.glob("*/children")
+        for child in task.read_text().split()
+    }
+    return memory(pid)["Pss"] + sum(map(tree_pss, children))
+
+
+def exercise(api, daemon, wid, name, project, fixture):
+    def sessions():
+        return sorted(api.call("list", agents=True)["sessions"], key=lambda s: s["id"])
+
+    def shell_text():
+        return visible(api.call("poll", id=1, after=0, wait=0))
+
+    def footprint(label):
+        sleep(0.35)
+        gui = int(x("getwindowpid", wid))
+        print(
+            label,
+            "PSS KiB",
+            "desktop",
+            tree_pss(gui),
+            "service",
+            memory(daemon)["Pss"],
+            "program trees",
+            [tree_pss(s["pid"]) for s in sessions()],
+            flush=True,
+        )
+
+    title(wid, "Session 1")
+    wait(
+        "shell", lambda: "bracketed" in api.call("poll", id=1, after=0, wait=0)["modes"]
+    )
+    wait("toolbar", lambda: count((56, 189, 248), (500, 0, 940, 52)) > 500)
+    initial = sessions()
+    footprint("before")
+    send(f"source {shlex.quote(str(ROOT / 'shell/gladterm-chat.sh'))}")
+    send(f"cd {shlex.quote(str(project))} && echo $((7*9))")
+    wait("project", lambda: "\n63\n" in shell_text())
+    assert sessions() == initial
+    footprint("sourced")
+    send(name)
+    title(wid, "Session 2")
+    wait("automatic Chat", fixture.ready)
+    shell, agent = sessions()
+    assert shell == initial[0] and agent["agent"] == name
+    row = next(s for s in api.call("overview")["sessions"] if s["id"] == 2)
+    assert row["directory"] == str(project)
+    footprint("new Chat")
+    assert not fixture.inputs
+
+    # The stock CLI can repaint after first displaying its prompt. Wait for a
+    # stable frame before the one and only Enter; never retry a guarded send.
+    def settled():
+        seq = api.call("poll", id=2, after=0, wait=0)["seq"]
+        return (
+            api.call("poll", id=2, after=seq, wait=500)["seq"] == seq
+            and fixture.ready()
+        )
+
+    x("type", "Tell me about colors")
+    wait("settled prompt", settled)
+    x("key", "Return")
+    wait(
+        "message sent by stock CLI",
+        lambda: any("Tell me about colors" in p for p in fixture.inputs),
+    )
+    wait(
+        "completed",
+        lambda: (
+            next(s for s in api.call("overview")["sessions"] if s["id"] == 2)["state"]
+            == "completed"
+        ),
+    )
+    wait("Chat ready", fixture.ready)
+    # Codex may make additional requests for a title or a summary. Verify
+    # submission events, not the number of HTTP requests to the local model.
+    log = next(HOME.glob("gladterm-*/events-*/events.jsonl"))
+    marker = '"submitted"' if name == "claude" else '"turn/completed"'
+    assert log.read_text().count(marker) == 1
+    screen().save(ROOT / f"native-ui/target/shell-{name}.png")
+    x("key", "ctrl+shift+w")
+    title(wid, "Session 1")
+    wait("controller released", lambda: not sessions()[1]["controlled"])
+    assert sessions()[1]["agent"] == name
+    x("key", "ctrl+shift+o")
+    title(wid, "Sessions")
+    x("key", "End")
+    wait("two sessions", lambda: count((28, 62, 84), (210, 429, 730, 492)) > 12000)
+    screen().save(ROOT / f"native-ui/target/sessions-{name}.png")
+    x("key", "Return")
+    title(wid, "Session 2")
+    wait("reopened Chat", fixture.ready)
+    assert sessions() == [shell, agent]
+    assert log.read_text().count(marker) == 1
+
+
+def main(name, binary):
+    fixture, provider = {
+        "codex": (codex_chat, codex_chat.Responses),
+        "claude": (claude_chat, claude_chat.Provider),
+    }[name]
+    control = HOME / f"gladterm-{os.getuid()}/control"
+    with ThreadingHTTPServer(("127.0.0.1", 0), provider) as server:
+        env, project = fixture.environment(HOME, server.server_port, binary)
+        env.update(
+            PATH=f"{ROOT}:" + env["PATH"],
+            XDG_RUNTIME_DIR=str(HOME),
+            SHELL="/bin/bash",
+            PS1="$ ",
+        )
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        with sp.Popen([APP, "serve"], env=env, cwd=HOME) as daemon:
+            try:
+                wait("private service", control.is_socket)
+                with (
+                    closing(Connection(str(control))) as api,
+                    window(cli=[APP, "open", "--cd", HOME, "--", *BASH]) as wid,
+                ):
+                    try:
+                        exercise(api, daemon.pid, wid, name, project, fixture)
+                    except Exception:
+                        screen().save(
+                            ROOT / f"native-ui/target/failed-shell-{name}.png"
+                        )
+                        raise
+            finally:
+                daemon.terminate()
+                server.shutdown()
+    print(name, "launched in the shell's new directory, sent once and reattached.")
+
+
+if __name__ == "__main__":
+    if os.getenv("GLADTERM_NATIVE_TEST") != "1":
+        raise RuntimeError("Run via native-ui/tests/run.sh")
+    main(*sys.argv[1:])

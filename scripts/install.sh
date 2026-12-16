@@ -19,7 +19,8 @@ cli=$HOME/.local/bin/$profile
 desktop=$data/applications/$profile.desktop
 icon=$data/icons/hicolor/scalable/apps/$profile.svg
 bins=(gladterm gladtermd gladterm-adapter gladterm-acp gladterm-codex gladterm-claude)
-files=("${bins[@]}" gladterm-ui gladterm.desktop gladterm.svg ui/{app.py,document.py,grid.py,style.css,wire.py,worker.py})
+files=("${bins[@]}" gladterm-ui gladterm.desktop gladterm.svg gladterm-chat.sh
+       ui/{app.py,document.py,grid.py,style.css,wire.py,worker.py})
 
 check_link() {
     if [[ -e $1 || -L $1 ]]; then
@@ -50,7 +51,7 @@ for bin in "${bins[@]}"; do
     install -m755 "target/release/$bin" "$stage/$bin"
 done
 install -m755 native-ui/target/release/gladterm-ui "$stage/"
-install -m644 assets/gladterm.svg "$stage/"
+install -m644 assets/gladterm.svg shell/gladterm-chat.sh "$stage/"
 install -d "$stage/ui"
 install -m644 ui/{app.py,document.py,grid.py,style.css,wire.py,worker.py} "$stage/ui/"
 

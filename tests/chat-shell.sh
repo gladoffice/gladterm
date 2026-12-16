@@ -12,12 +12,13 @@ echo >> "$HOME/calls"
 if [ "${0##*/}" = gladterm ]; then exit "${CHAT_STATUS-0}"; fi
 SH
 chmod +x "$home/gladterm"
+ln -s gladterm "$home/gladterm-daily"
 ln -s gladterm "$home/claude"
 ln -s gladterm "$home/codex"
 
 run() {
     cat > "$home/check"
-    env -i HOME="$home" TERM=dumb PATH="$home:$PATH" GLADTERM_SESSION=test:1 \
+    env -i HOME="$home" TERM=dumb PATH="$home:$PATH" GLADTERM_SESSION=test:1 GLADTERM_PROFILE=gladterm \
         script -qec "exec $shell ${1-} \"\$HOME/check\"" /dev/null </dev/null
 }
 
@@ -42,6 +43,12 @@ command codex
 export CHAT_STATUS=37
 claude
 echo "status $?" >> "$HOME/calls"
+export GLADTERM_PROFILE=gladterm-daily
+claude
+codex
+codex --version
+export GLADTERM_PROFILE=unknown
+claude
 unset GLADTERM_SESSION
 codex
 SH
@@ -75,6 +82,10 @@ SH
 <codex>
 <gladterm><cli><chat><claude>
 status 37
+<gladterm-daily><cli><chat><claude>
+<gladterm-daily><cli><chat><codex>
+<codex><--version>
+<claude>
 <codex>
 <claude><--custom>
 <codex><--personal>

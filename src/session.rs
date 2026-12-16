@@ -51,6 +51,7 @@ fn open(
         .env("TERM", "xterm-256color")
         .env("COLORTERM", "truecolor")
         .env("GLADTERM_SESSION", token)
+        .env("GLADTERM_PROFILE", gladterm_control::app_id()?)
         .env_remove("GLADTERM_WINDOW")
         .env_remove("LINES")
         .env_remove("COLUMNS")

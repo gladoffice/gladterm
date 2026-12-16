@@ -13,13 +13,25 @@ GladTerm opens the original CLI in a new tab in the shell's current directory. T
 
 ### Optional shortcuts for Bash and Zsh
 
-To open Chat by typing just `claude` or `codex`, put the matching `gladterm` executable on your `PATH`. From the checkout root, load the [shell helper](../shell/gladterm-chat.sh) into the current shell.
+To open Chat by typing just `claude` or `codex`, put the matching executable on your `PATH`. In a new shell in an installed GladTerm window, load the [shell helper](../shell/gladterm-chat.sh) for the active profile.
+
+```sh
+source "$HOME/.local/lib/$GLADTERM_PROFILE/gladterm-chat.sh"
+```
+
+The daemon sets `GLADTERM_PROFILE` to `gladterm` or `gladterm-daily` for each new session. The helper calls the matching launcher, so Daily and development windows can stay open together. From a development checkout, load the helper directly instead.
 
 ```sh
 source "$PWD/shell/gladterm-chat.sh"
 ```
 
-For future shells, use the absolute path to the helper in `~/.bashrc` or `~/.zshrc` after your aliases and functions. Remove that line and start a fresh shell to turn it off.
+For future shells, add the following lines to `~/.bashrc` or `~/.zshrc` after your aliases and functions. Remove the lines and start a fresh shell to turn it off.
+
+```sh
+case ${GLADTERM_PROFILE-} in
+    gladterm|gladterm-daily) source "$HOME/.local/lib/$GLADTERM_PROFILE/gladterm-chat.sh" ;;
+esac
+```
 
 - Only bare commands in an interactive GladTerm terminal open Chat. An alias such as `alias cc=claude` works too. Existing aliases and functions named `claude` or `codex` take precedence.
 - Arguments, pipes, redirected streams and noninteractive scripts keep using the original executable. Use `command claude` or `command codex` to run it directly for one invocation.

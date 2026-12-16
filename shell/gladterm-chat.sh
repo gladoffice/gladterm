@@ -3,9 +3,10 @@
 
 _gladterm_chat() {
     if [[ $# == 1 && -n ${GLADTERM_SESSION-} && -t 0 && -t 1 && -t 2 &&
+          ( ${GLADTERM_PROFILE-} == gladterm || ${GLADTERM_PROFILE-} == gladterm-daily ) &&
           ${BASH_SUBSHELL:-${ZSH_SUBSHELL:-0}} == 0 ]]; then
         # A lost reply can still mean the tab opened. Never launch twice.
-        command gladterm cli chat "$1"
+        command "$GLADTERM_PROFILE" cli chat "$1"
     else
         command "$@"
     fi

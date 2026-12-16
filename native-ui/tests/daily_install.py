@@ -52,6 +52,15 @@ def exercise():
 
     run(install)
     run(install, "--daily")
+    # Keep both real launchers on PATH. The test program checks which daemon
+    # gave it the managed settings, without opening a personal account.
+    program = daily.parent / "claude"
+    program.write_text(
+        '#!/bin/sh\n[ "$1" = --settings ] && [ -f "$2" ] || exit 1\n'
+        'echo "Managed $GLADTERM_PROFILE session"\nread -r line\n'
+    )
+    program.chmod(0o700)
+    os.environ["PATH"] = f"{daily.parent}:{os.environ['PATH']}"
     run("desktop-file-validate", desktop)
     assert (
         "Name=GladTerm Daily" in desktop.read_text()
@@ -86,8 +95,15 @@ def exercise():
         assert overview(daily)["sessions"][0]["pid"] == session["pid"]
         for client, wid in [(daily, primary), (dev, other)]:
             # Only multi-tab layouts are persisted.
-            run(client, "cli", "spawn")
+            x("windowfocus", wid)
+            send('source ~/.local/lib/"$GLADTERM_PROFILE"/gladterm-chat.sh && claude')
             title(wid, "Session 3")
+            wait(
+                "Chat in the originating profile",
+                lambda client=client: (
+                    f"Managed {client.name} session" in run(client, "cli", "get-text")
+                ),
+            )
             close_window(wid)
             layout = state / client.name / "last-window.json"
             wait("saved window", layout.is_file)
@@ -96,6 +112,8 @@ def exercise():
             assert [tab["id"] for tab in saved["tabs"]] == [1, 3]
     run(install, "--daily", "--uninstall")
     assert not daily.is_symlink() and not desktop.is_symlink()
+    assert not (home / ".local/lib/gladterm-daily").exists()
+    assert (home / ".local/lib/gladterm/gladterm-chat.sh").is_file()
     assert (home / ".local/bin/gladterm").is_file()
     assert (config / "gladterm-daily/plugins/lens.lua").is_file()
     print(

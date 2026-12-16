@@ -36,6 +36,19 @@ development profile with `./gladterm`. In help examples, substitute
 To distinguish a Daily window in the desktop switcher, run
 `gladterm-daily cli set-window-title "Daily"` in its shell.
 
+To open Claude Code or Codex in a new Daily Chat tab by typing `claude` or
+`codex`, put `~/.local/bin` on your `PATH` and run the following command
+in a new Daily Bash or Zsh session.
+
+```sh
+source "$HOME/.local/lib/gladterm-daily/gladterm-chat.sh"
+```
+
+The [optional shortcuts](agents.md#optional-shortcuts-for-bash-and-zsh)
+use the profile set by the daemon. If `echo "$GLADTERM_PROFILE"` is empty,
+follow the [update steps](#update-or-remove) before trying the shortcuts.
+The installer leaves shell startup files untouched.
+
 ## What stays separate
 
 | Daily files | Default location |

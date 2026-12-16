@@ -27,8 +27,8 @@ def click(xpos, ypos):
     x("mousemove", xpos, ypos, "click", "1", "mousemove", 1200, 980)
 
 
-def wait(what, test):
-    deadline = monotonic() + 12
+def wait(what, test, *, timeout=12):
+    deadline = monotonic() + timeout
     while not (value := test()):
         if monotonic() >= deadline:
             raise TimeoutError(what)

@@ -105,6 +105,11 @@ def ready():
     return count((56, 189, 248), (700, 740, 920, 855)) > 440
 
 
+def wait_ready():
+    # Allow for cold initialization up to the ACP helper's 45-second deadline.
+    wait("OpenCode ACP Chat", ready, timeout=50)
+
+
 def action(color, top, bottom):
     image = screen()
     return next(
@@ -136,7 +141,7 @@ def copy_last_code(expected):
 
 
 def exercise(project, provider):
-    wait("OpenCode ACP Chat", ready)
+    wait_ready()
     x("type", "Stream")
     x("key", "shift+Return")
     x("type", "a sample")
@@ -195,7 +200,7 @@ end
         return action((250, 193, 138), 490, 750)
 
     with window(cli=[CLI[0], "run", "opencode", "--acp", "--cd", project]):
-        wait("Chat open", ready)
+        wait_ready()
         x("type", "review")
         x("key", "Return")
         x("sleep", "0.35", "key", "ctrl+a", "ctrl+c")
@@ -220,8 +225,8 @@ end
         assert (project / "approve.txt").read_text() == "authorized"
         copy_last_code("done")
         x("key", "F5")
-        x("sleep", "0.4")
-        assert ready() and not permit() and provider.prompts == ["approve"]
+        wait("Chat ready after reload", ready)
+        assert not permit() and provider.prompts == ["approve"]
         copy_last_code("done")
 
 

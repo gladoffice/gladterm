@@ -16,7 +16,7 @@ impl acp::Status {
         Some((used, size, used as f32 / size as f32))
     }
 
-    fn details(&self) -> Vec<(&'static str, String)> {
+    fn details(&self, live: bool) -> Vec<(&'static str, String)> {
         let mut rows = vec![];
         for (key, value) in [
             ("Model", &self.model),
@@ -45,6 +45,20 @@ impl acp::Status {
         if let Some(cost) = &self.cost {
             rows.push(("Session cost", cost.clone()));
         }
+        if let Some(count) = self.children {
+            rows.push(("Child sessions seen", count.to_string()));
+        }
+        if live {
+            if let Some(count) = self.running_children {
+                rows.push(("Running child sessions", count.to_string()));
+            }
+            if let Some([running, pending]) = self.tools {
+                rows.push((
+                    "Tool calls",
+                    msg("{} running   ·   {} pending", &[&running, &pending]),
+                ));
+            }
+        }
         if let Some([active, done, all]) = self.plan {
             rows.push((
                 "Plan",
@@ -64,7 +78,8 @@ impl Client {
         if !chat.harness.is_acp() {
             return None;
         }
-        let metrics = chat.live.as_ref()?.metrics.as_deref();
+        let live = chat.live.as_ref()?;
+        let metrics = live.metrics.as_deref();
         let folder = chat.directory.as_deref().map(|dir| {
             std::path::Path::new(dir)
                 .file_name()
@@ -130,10 +145,23 @@ impl Client {
                 .child(folder.unwrap_or_default().to_owned()),
         );
         if let Some(m) = metrics {
-            if width >= 760.
-                && let Some([active, _, _]) = m.plan
-            {
-                row = row.child(div().flex_none().child(msg("Plan · {} active", &[&active])));
+            if width >= 760. {
+                let active = self.frame.exit.is_none() && live.issue.is_none();
+                let progress = if active && let Some(count @ 1..) = m.running_children {
+                    Some(msg("Children · {} running", &[&count]))
+                } else if active && let Some([running, pending]) = m.tools {
+                    Some(if running > 0 {
+                        msg("Tools · {} running", &[&running])
+                    } else {
+                        msg("Tools · {} pending", &[&pending])
+                    })
+                } else {
+                    m.plan
+                        .map(|[count, _, _]| msg("Plan · {} active", &[&count]))
+                };
+                if let Some(text) = progress {
+                    row = row.child(div().flex_none().child(text));
+                }
             }
             if width >= 680.
                 && let Some(cost) = &m.cost
@@ -231,8 +259,10 @@ impl Client {
         let mut info = self.adapter_info(blocker);
         let chat = self.chat.as_ref().unwrap();
         // Keep local paths and agent-supplied values out of Copy details.
-        if let Some(metrics) = chat.live.as_ref().and_then(|s| s.metrics.as_deref()) {
-            info.extend(metrics.details());
+        if let Some(live) = &chat.live
+            && let Some(metrics) = &live.metrics
+        {
+            info.extend(metrics.details(self.frame.exit.is_none() && live.issue.is_none()));
         }
         if let Some(directory) = &chat.directory {
             info.push(("Working directory", directory.clone()));
@@ -396,13 +426,23 @@ mod tests {
             size: Some(0),
             ..Status::default()
         };
-        assert!(status.details().is_empty());
+        assert!(status.details(true).is_empty());
         status.size = Some(48);
         status.total = Some(100);
         assert_eq!(status.context(), Some((12, 48, 0.25)));
-        let rows = status.details();
+        let rows = status.details(true);
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0].1, "12 / 48   ·   25.0%");
         assert_eq!(rows[1].0, "Last turn");
+        status.children = Some(3);
+        status.running_children = Some(1);
+        status.tools = Some([2, 1]);
+        assert_eq!(
+            status.details(true)[3],
+            ("Running child sessions", "1".into())
+        );
+        let stopped = status.details(false);
+        assert_eq!(stopped.len(), 3);
+        assert_eq!(stopped[2], ("Child sessions seen", "3".into()));
     }
 }

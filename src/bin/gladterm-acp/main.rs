@@ -92,6 +92,8 @@ struct Agent {
     buf: Vec<u8>,
     session: String,
     status: Status,
+    activity: status::Activity,
+    child_updates: bool,
     turn: usize,
     phase: Phase,
     next_key: u64,
@@ -146,7 +148,8 @@ impl Agent {
                 1,
                 "initialize",
                 json!({
-                    "protocolVersion":1,"clientCapabilities":{},
+                    "protocolVersion":1,
+                    "clientCapabilities":{"_meta":{(status::CHILD_UPDATES):true}},
                     "clientInfo":{"name":"gladterm","version":env!("CARGO_PKG_VERSION")}
                 }),
             )
@@ -154,6 +157,7 @@ impl Agent {
         if init["protocolVersion"] != 1 {
             return Err("Choose an agent supporting ACP v1.".into());
         }
+        self.child_updates = init["agentCapabilities"]["_meta"][status::CHILD_UPDATES] == true;
         let session = self
             .setup(
                 2,
@@ -204,6 +208,9 @@ impl Agent {
                 .await?;
                 self.phase = Phase::Running;
                 self.log.append(Event::Submitted)?;
+                if let Some(status) = self.activity.begin(&self.status) {
+                    self.report(status)?;
+                }
             }
             Command::Cancel { turn } if turn == self.turn && self.phase == Phase::Running => {
                 self.write(json!({"jsonrpc":"2.0","method":"session/cancel","params":{"sessionId":self.session}})).await?;
@@ -251,20 +258,42 @@ impl Agent {
             || params["sessionId"] != self.session
             || self.pending.len() >= 16
         {
+            if params["sessionId"] == self.session && status::from_child(&params["toolCall"]) {
+                println!(
+                    "Child permission request canceled. Run the task in the foreground to review it."
+                );
+            }
             return self.write(permission::outcome(rpc, None)).await;
         }
         self.next_key += 1;
         let Some(p) = Pending::parse(self.next_key, rpc.clone(), params) else {
             return self.write(permission::outcome(rpc, None)).await;
         };
+        let child = status::projected_child(&params["toolCall"], &self.session);
+        self.observe(child, None)?;
         self.pending.push_back(p);
         self.log.append(Event::Permission(self.next_key))
     }
 
     fn report(&mut self, status: Status) -> Result<()> {
         if status != self.status {
+            if status.children.is_some()
+                && self.status.children.is_none()
+                && status.running_children.is_none()
+            {
+                println!(
+                    "Child sessions seen this turn. OpenCode does not report how many are still running."
+                );
+            }
             self.status = status;
             self.log.append(Event::Status(self.status.clone()))?;
+        }
+        Ok(())
+    }
+
+    fn observe(&mut self, child: Option<&str>, tool: Option<(&str, &str)>) -> Result<()> {
+        if let Some(status) = self.activity.updated(&self.status, child, tool) {
+            self.report(status)?;
         }
         Ok(())
     }
@@ -276,44 +305,65 @@ impl Agent {
         if self.phase == Phase::Idle {
             return Ok(());
         }
-        let event = match u["sessionUpdate"].as_str() {
-            Some("agent_message_chunk") if u["content"]["type"] == "text" => Event::Text {
-                id: u["messageId"].as_str().unwrap_or_default().into(),
-                text: u["content"]["text"]
-                    .as_str()
-                    .ok_or("Invalid ACP text chunk.")?
-                    .into(),
-            },
-            Some("tool_call" | "tool_call_update") => Event::Tool {
-                id: u["toolCallId"]
-                    .as_str()
-                    .filter(|s| !s.is_empty())
-                    .ok_or("Missing ACP tool ID.")?
-                    .into(),
-                // Some agents put complete command lines in title.
-                title: u["kind"]
-                    .as_str()
-                    .filter(|k| {
-                        matches!(
-                            *k,
-                            "read"
-                                | "edit"
-                                | "delete"
-                                | "move"
-                                | "search"
-                                | "execute"
-                                | "think"
-                                | "fetch"
-                                | "switch_mode"
-                                | "other"
-                        )
-                    })
-                    .map(str::to_owned),
-                status: u["status"].as_str().map(str::to_owned),
-            },
-            _ => return Ok(()),
-        };
-        self.log.append(event)
+        let child = status::projected_child(u, &self.session);
+        if status::from_child(u) && child.is_none() {
+            return Ok(());
+        }
+        match u["sessionUpdate"].as_str() {
+            Some(kind @ ("tool_call" | "tool_call_update")) => {
+                let id =
+                    status::tool_id(u).ok_or("Invalid ACP tool ID. Check the agent version.")?;
+                if let Some(child) = child
+                    && !id
+                        .strip_prefix(child)
+                        .is_some_and(|suffix| suffix.starts_with(':') && suffix.len() > 1)
+                {
+                    return Ok(());
+                }
+                // A tool call defaults to pending. A patch with no status
+                // leaves the current phase untouched.
+                let phase = u["status"].as_str().or_else(|| {
+                    (kind == "tool_call" && u["status"].is_null()).then_some("pending")
+                });
+                self.observe(child, phase.map(|value| (id, value)))?;
+                self.log.append(Event::Tool {
+                    id: id.into(),
+                    // Some agents put complete command lines in title.
+                    title: u["kind"]
+                        .as_str()
+                        .filter(|k| {
+                            matches!(
+                                *k,
+                                "read"
+                                    | "edit"
+                                    | "delete"
+                                    | "move"
+                                    | "search"
+                                    | "execute"
+                                    | "think"
+                                    | "fetch"
+                                    | "switch_mode"
+                                    | "other"
+                            )
+                        })
+                        .map(str::to_owned),
+                    status: phase.map(str::to_owned),
+                })
+            }
+            Some("agent_message_chunk" | "plan" | "usage_update") if child.is_some() => {
+                self.observe(child, None)
+            }
+            Some("agent_message_chunk") if u["content"]["type"] == "text" => {
+                self.log.append(Event::Text {
+                    id: u["messageId"].as_str().unwrap_or_default().into(),
+                    text: u["content"]["text"]
+                        .as_str()
+                        .ok_or("Invalid ACP text chunk.")?
+                        .into(),
+                })
+            }
+            _ => Ok(()),
+        }
     }
 
     async fn frame(&mut self, frame: Value) -> Result<()> {
@@ -334,8 +384,36 @@ impl Agent {
                 self.write(permission::outcome(&p.rpc, None)).await?;
                 self.log.append(Event::Resolved(p.review.key))?;
             }
-            if frame["method"] == "session/update" && frame["params"]["sessionId"] == self.session {
-                self.update(&frame["params"]["update"])?;
+            let params = &frame["params"];
+            if frame["method"] == "session/update" && params["sessionId"] == self.session {
+                self.update(&params["update"])?;
+            } else if self.child_updates
+                && frame["method"] == "opencode/session/child_update"
+                && params["rootSessionId"] == self.session
+            {
+                let update = &params["update"];
+                match params["type"].as_str() {
+                    Some("status") => {
+                        if let Some(status) =
+                            self.activity.lifecycle(&self.status, params, &self.session)
+                        {
+                            self.report(status)?;
+                        }
+                    }
+                    // The extension projects the same marked tool events as
+                    // session/update. Never fold child replies into parent text.
+                    Some("update")
+                        if matches!(
+                            update["sessionUpdate"].as_str(),
+                            Some("tool_call" | "tool_call_update")
+                        ) && status::from_child(update)
+                            && update["_meta"]["opencode/child-session"]["id"]
+                                == params["childSessionId"] =>
+                    {
+                        self.update(update)?;
+                    }
+                    _ => {}
+                }
             }
             return Ok(());
         }
@@ -361,6 +439,7 @@ impl Agent {
         } else {
             &Value::Null
         };
+        self.activity.finish();
         self.report(self.status.turn(usage))?;
         self.phase = Phase::Idle;
         self.log.append(Event::Finished(reason))
@@ -464,6 +543,8 @@ async fn run() -> Result<()> {
         buf: vec![],
         session: String::new(),
         status: Status::default(),
+        activity: status::Activity::default(),
+        child_updates: false,
         turn: 0,
         phase: Phase::Idle,
         next_key: 0,

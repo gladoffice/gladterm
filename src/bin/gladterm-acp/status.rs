@@ -2,6 +2,133 @@
 //! are enough; names, descriptions, plan text and extension metadata stay out.
 use crate::acp::Status;
 use serde_json::Value;
+use std::collections::HashSet;
+
+/// OpenCode's default projection marks child updates on the root session.
+/// Explicit activity requires the separate, negotiated lifecycle extension.
+pub const CHILD_UPDATES: &str = "opencode/child-session-updates";
+
+pub fn from_child(update: &Value) -> bool {
+    !update["_meta"]["opencode/child-session"].is_null()
+}
+
+fn child_id<'a>(root: &str, id: &'a Value, parent: &Value, depth: &Value) -> Option<&'a str> {
+    let (id, parent, depth) = (id.as_str()?, parent.as_str()?, depth.as_u64()?);
+    let linked = depth == 1 && parent == root || depth > 1 && parent != root;
+    // IDs stay in memory while a child outlives the turn. Never retain a
+    // whole arbitrary-length payload as an ID.
+    (linked && (1..=256).contains(&id.len()) && id != root && id != parent && !parent.is_empty())
+        .then_some(id)
+}
+
+pub fn projected_child<'a>(update: &'a Value, root: &str) -> Option<&'a str> {
+    let child = &update["_meta"]["opencode/child-session"];
+    child_id(root, &child["id"], &child["parentID"], &child["depth"])
+}
+
+pub fn tool_id(call: &Value) -> Option<&str> {
+    let id = call["toolCallId"].as_str()?;
+    ((1..=1024).contains(&id.len()) && !id.chars().any(char::is_control)).then_some(id)
+}
+
+#[derive(Default)]
+pub struct Activity {
+    children: HashSet<String>,
+    running_children: Option<HashSet<String>>,
+    running: HashSet<String>,
+    pending: HashSet<String>,
+}
+
+impl Activity {
+    /// A background child can outlive its parent prompt. Drop finished IDs
+    /// on the next prompt and keep only explicitly running sessions.
+    pub fn begin(&mut self, status: &Status) -> Option<Status> {
+        self.running_children = self.running_children.take().filter(|ids| !ids.is_empty());
+        self.children = self.running_children.clone().unwrap_or_default();
+        self.snapshot(status)
+    }
+
+    pub fn finish(&mut self) {
+        self.running = HashSet::new();
+        self.pending = HashSet::new();
+    }
+
+    pub fn lifecycle(&mut self, status: &Status, msg: &Value, root: &str) -> Option<Status> {
+        let id = child_id(
+            root,
+            &msg["childSessionId"],
+            &msg["parentSessionId"],
+            &msg["depth"],
+        )?;
+        match msg["status"].as_str()? {
+            "created" => {
+                self.running_children.get_or_insert_default();
+            }
+            "running" => {
+                self.running_children
+                    .get_or_insert_default()
+                    .insert(id.to_owned());
+            }
+            "completed" | "interrupted" | "failed" => {
+                self.running_children.get_or_insert_default().remove(id);
+                // Interrupted children can disappear without closing their tools.
+                let prefix = format!("{id}:");
+                self.running.retain(|key| !key.starts_with(&prefix));
+                self.pending.retain(|key| !key.starts_with(&prefix));
+            }
+            _ => return None,
+        }
+        self.children.insert(id.to_owned());
+        self.snapshot(status)
+    }
+
+    pub fn updated(
+        &mut self,
+        status: &Status,
+        child: Option<&str>,
+        tool: Option<(&str, &str)>,
+    ) -> Option<Status> {
+        if let Some(id) = child
+            && !self.children.contains(id)
+        {
+            self.children.insert(id.to_owned());
+        }
+        if let Some((id, phase)) = tool {
+            match phase {
+                "in_progress" => {
+                    self.pending.remove(id);
+                    self.running.insert(id.to_owned());
+                }
+                "pending" => {
+                    self.running.remove(id);
+                    self.pending.insert(id.to_owned());
+                }
+                "completed" | "failed" => {
+                    self.pending.remove(id);
+                    self.running.remove(id);
+                }
+                _ => {}
+            }
+        }
+        self.snapshot(status)
+    }
+
+    fn snapshot(&self, status: &Status) -> Option<Status> {
+        let children = (!self.children.is_empty()).then_some(self.children.len());
+        let running_children = self.running_children.as_ref().map(HashSet::len);
+        let counts = [self.running.len(), self.pending.len()];
+        let tools = (counts != [0, 0]).then_some(counts);
+        (children != status.children
+            || running_children != status.running_children
+            || tools != status.tools)
+            .then(|| Status {
+                children,
+                running_children,
+                tools,
+                ..status.clone()
+            })
+    }
+}
 
 fn label(value: &Value, model: bool) -> Option<String> {
     let s = value.as_str()?;
@@ -78,7 +205,7 @@ impl Status {
     pub fn updated(&self, update: &Value) -> Option<Self> {
         // OpenCode forwards child notifications on the parent's session ID.
         // A child's context or plan must never replace the parent's.
-        if !update["_meta"]["opencode/child-session"].is_null() {
+        if from_child(update) {
             return None;
         }
         match update["sessionUpdate"].as_str()? {
@@ -110,6 +237,7 @@ impl Status {
             input: usage["inputTokens"].as_u64(),
             output: usage["outputTokens"].as_u64(),
             total: usage["totalTokens"].as_u64(),
+            tools: None,
             ..self.clone()
         }
     }

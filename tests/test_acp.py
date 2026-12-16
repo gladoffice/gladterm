@@ -13,7 +13,7 @@ from ui.wire import Connection
 
 ROOT = Path(__file__).resolve().parents[1]
 
-RPC = """
+WIRE = """
 import json
 
 def send(**msg):
@@ -21,9 +21,14 @@ def send(**msg):
 
 def read():
     return json.loads(input())
+"""
 
+RPC = (
+    WIRE
+    + """
 send(id=read()["id"], result={"protocolVersion":1,"agentCapabilities":{}})
 """
+)
 
 # Reverse request IDs may collide with outbound request IDs. Withdraw one
 # without ending the turn, then reuse the ID on a different operation.
@@ -104,7 +109,94 @@ read()
 )
 
 
-class AcpTests(unittest.TestCase):
+ACTIVITY_AGENT = (
+    RPC
+    + """
+def update(kind, **fields):
+    send(method="session/update", params={"sessionId": "active",
+         "update": {"sessionUpdate": kind, **fields}})
+
+def child(id, parent, depth):
+    return {"opencode/child-session": {
+        "id": id, "parentID": parent, "depth": depth, "title": "private:title"
+    }}
+
+send(id=read()["id"], result={"sessionId": "active"})
+turn = read()
+first = child("child", "active", 1)
+second = child("nested", "child", 2)
+update("tool_call", toolCallId="a", title="private:command")
+update("tool_call_update", toolCallId="a", status="in_progress")
+update("tool_call_update", toolCallId="a", status="in_progress")
+update("tool_call_update", toolCallId="a", title="private:progress")
+update("tool_call", toolCallId="child:b", status="pending", _meta=first)
+update("tool_call_update", toolCallId="child:b", status="in_progress", _meta=first)
+update("plan", entries=[], _meta=first)
+update("usage_update", used=5, size=6, _meta=first)
+update("agent_message_chunk", content={"type":"text","text":"private:child"}, _meta=second)
+update("agent_message_chunk", content={"type":"text","text":"parent"})
+update("tool_call_update", toolCallId="child:b", status="failed", _meta=first)
+send(id=turn["id"], result={"stopReason":"cancelled"})
+send(id=read()["id"], result={"stopReason":"end_turn"})
+read()
+"""
+)
+
+
+LIFECYCLE_AGENT = (
+    WIRE
+    + """
+def child(id, status, root="root", parent="root", depth=1):
+    send(method="opencode/session/child_update", params={
+        "rootSessionId":root, "parentSessionId":parent, "depth":depth,
+        "childSessionId":id, "type":"status", "status":status, "title":"private:title"
+    })
+
+def tool(id, status, owner="child-b"):
+    send(method="opencode/session/child_update", params={
+        "rootSessionId":"root", "parentSessionId":"private:a", "depth":2,
+        "childSessionId":owner, "type":"update", "update":{
+            "sessionUpdate":"tool_call", "toolCallId":id, "status":status,
+            "_meta":{"opencode/child-session":{"id":"child-b","parentID":"private:a","depth":2}}
+        }
+    })
+
+init = read()
+extension = {"opencode/child-session-updates":True}
+assert init["params"]["clientCapabilities"] == {"_meta":extension}
+send(id=init["id"], result={"protocolVersion":1,"agentCapabilities":{"_meta":extension}})
+send(id=read()["id"], result={"sessionId":"root"})
+first = read()
+child("wrong", "running", root="other", parent="other")
+child("root", "running")
+child("private:a", "created")
+child("private:a", "running")
+child("private:a", "running")
+child("private:a", "created")
+child("child-b", "running", parent="private:a", depth=2)
+send(id=first["id"], result={"stopReason":"end_turn"})
+send(id=55, method="session/request_permission", params={
+    "sessionId":"root",
+    "toolCall":{"toolCallId":"late","rawInput":{"command":"private:late"},
+                "_meta":{"opencode/child-session":{"id":"private:a","parentID":"root","depth":1}}},
+    "options":[{"optionId":"yes","kind":"allow_once","name":"Allow once"}]
+})
+response = read()
+assert response["id"] == 55 and response["result"]["outcome"]["outcome"] == "cancelled"
+child("private:a", "completed")
+second = read()
+tool("private:bad-prefix", "in_progress")
+tool("child-b:private:wrong-session", "pending", owner="wrong")
+tool("child-b:read", "in_progress")
+tool("child-b:write", "pending")
+child("child-b", "interrupted", parent="private:a", depth=2)
+send(id=second["id"], result={"stopReason":"cancelled"})
+read()
+"""
+)
+
+
+class AgentSession(unittest.TestCase):
     def setUp(self):
         self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.env = {
@@ -123,16 +215,16 @@ class AcpTests(unittest.TestCase):
             text=True,
         ).strip()
 
-    def start_agent(self, script):
-        sid = int(self.cli("run", "python3", "--acp", "--detach", "--", "-c", script))
+    def launch(self, *args):
+        sid = int(self.cli("run", *args))
         self.addCleanup(self.cli, "stop")
         self.addCleanup(self.cli, "close", str(sid))
         self.directory = next(self.service.parent.glob("events-*"))
         self.log = self.directory / "events.jsonl"
         return sid
 
-    def wait(self, name, data=None):
-        deadline = time.monotonic() + 4
+    def wait(self, name, data=None, timeout=4):
+        deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             for line in self.log.read_text().splitlines(keepends=True):
                 if line.endswith("\n"):
@@ -149,6 +241,11 @@ class AcpTests(unittest.TestCase):
             sock.sendall(json.dumps(dict(op=op, **args)).encode() + b"\n")
             with sock.makefile() as stream:
                 return json.loads(stream.readline())
+
+
+class AcpTests(AgentSession):
+    def start_agent(self, script):
+        return self.launch("python3", "--acp", "--detach", "--", "-c", script)
 
     def test_only_current_request_can_be_approved_and_stop_releases_the_next_turn(self):
         sid = self.start_agent(AGENT)
@@ -221,3 +318,81 @@ print(json.dumps({"jsonrpc":"2.0","id":json.loads(input())["id"],"result":{"prot
 """
         )
         self.assertIn("ACP v1", self.wait("failed"))
+
+    def test_background_children_can_finish_between_or_during_later_turns(self):
+        self.start_agent(LIFECYCLE_AGENT)
+        self.wait("ready")
+        self.assertEqual(self.command("prompt", after=0, text="start"), "Accepted")
+        self.wait("finished", "end_turn")
+        first = self.wait("status")
+        self.wait("status", {**first, "children": 2, "running_children": 1})
+        self.assertEqual(self.command("prompt", after=1, text="next"), "Accepted")
+        self.wait("finished", "cancelled")
+        log = self.log.read_text()
+        self.assertNotIn("private:", log)
+        rows = [json.loads(line) for line in log.splitlines()]
+        self.assertNotIn("permission", [row["event"] for row in rows])
+        states = [row["data"] for row in rows if row["event"] == "status"]
+        self.assertEqual(
+            [(s["children"], s["running_children"], s["tools"]) for s in states],
+            [
+                (1, 0, None),
+                (1, 1, None),
+                (2, 2, None),
+                (2, 1, None),
+                (1, 1, None),
+                (1, 1, [1, 0]),
+                (1, 1, [1, 1]),
+                (1, 0, None),
+            ],
+        )
+
+    def test_oversized_tool_identifier_explains_the_protocol_error(self):
+        self.start_agent(
+            RPC
+            + """
+send(id=read()["id"], result={"sessionId":"active"})
+read()
+send(method="session/update", params={"sessionId":"active","update":{
+    "sessionUpdate":"tool_call", "toolCallId":"a"*1025, "status":"pending"
+}})
+read()
+"""
+        )
+        self.wait("ready")
+        self.assertEqual(self.command("prompt", after=0, text="start"), "Accepted")
+        self.assertIn("Invalid ACP tool ID", self.wait("failed"))
+        self.assertNotIn('"tools"', self.log.read_text())
+
+    def test_child_updates_do_not_change_parent_text_and_tool_counts_end_with_turn(
+        self,
+    ):
+        self.start_agent(ACTIVITY_AGENT)
+        self.wait("ready")
+        self.assertEqual(self.command("prompt", after=0, text="start"), "Accepted")
+        self.wait("finished", "cancelled")
+        self.assertEqual(self.command("prompt", after=1, text="next"), "Accepted")
+        self.wait("finished", "end_turn")
+        log = self.log.read_text()
+        self.assertNotIn("private:", log)
+        rows = [json.loads(line) for line in log.splitlines()]
+        messages = [row["data"]["text"] for row in rows if row["event"] == "text"]
+        self.assertEqual(messages, ["parent"])
+        snapshots = [
+            {key: value for key, value in row["data"].items() if value is not None}
+            for row in rows
+            if row["event"] == "status"
+        ]
+        self.assertEqual(
+            snapshots,
+            [
+                {"tools": [0, 1]},
+                {"tools": [1, 0]},
+                {"tools": [1, 1], "children": 1},
+                {"tools": [2, 0], "children": 1},
+                {"tools": [2, 0], "children": 2},
+                {"tools": [1, 0], "children": 2},
+                {"children": 2},
+                {},
+            ],
+        )

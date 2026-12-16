@@ -40,6 +40,12 @@ pub struct Status {
     pub cost: Option<String>,
     /// In progress, completed, total.
     pub plan: Option<[usize; 3]>,
+    /// Distinct child sessions seen this turn, including background activity.
+    pub children: Option<usize>,
+    /// Only known when the peer explicitly reports child lifecycles.
+    pub running_children: Option<usize>,
+    /// Running and pending tool calls, including any forwarded from children.
+    pub tools: Option<[usize; 2]>,
 }
 
 // The event file belongs to one session. Store neither permission arguments

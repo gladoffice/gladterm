@@ -346,10 +346,12 @@ The launcher searches absolute directories on the caller's PATH for the program.
 
 To add OpenCode to an existing Daily window, run `gladterm-daily run opencode --acp --cd "$PWD" --detach` in a local shell on the same host. Note the session number, press **Ctrl+Shift+O** in the window, select that session and press **Enter**. In the development build use `./gladterm` instead of `gladterm-daily` for both the window and the new session.
 
-Click the Chat status strip or **Adapter** for the full values, including the launch directory. This is the folder passed to the agent at startup. It does not follow directory changes inside a tool. Narrow windows can show fewer fields in the strip. **Copy details** omits the directory and live metrics.
+Click the [Chat status strip](images/native-acp-status.png) or **Adapter** for the full values, including the launch directory. This is the folder passed to the agent at startup. It does not follow directory changes inside a tool. Narrow windows can show fewer fields in the strip. **Copy details** omits the directory and live metrics.
 
 - [Session configuration](https://agentclientprotocol.com/protocol/v1/session-config-options) can identify the model, mode and reasoning effort. Agents can omit any of these.
 - [OpenCode usage updates](https://opencode.ai/docs/cli/acp/#usage) can supply context tokens used, window size and cost. The percentage is the fraction of context in use. Last-turn token totals can cover multiple model calls. Neither value measures a subscription balance.
+- **Tool calls** counts the running and pending calls the server has reported. **Child sessions seen** counts distinct child sessions observed during the current or last turn, including work carried into the turn. **Running child sessions** requires explicit lifecycle reports such as [OpenCode’s optional extension](https://github.com/anomalyco/opencode/blob/v2.0.32/packages/cli/src/acp/child.ts). A background child can outlive the parent turn. On a narrow strip, child activity takes priority over tool and plan counts. Open **Adapter** for the separate numbers.
+- Child reply text stays out of the parent answer. Review child requests during an active turn. A new permission request after the parent has stopped is canceled. Run the task in the foreground to review such requests.
 - The [agent plan](https://agentclientprotocol.com/protocol/v1/agent-plan) shows progress on reported checklist entries. A checklist cannot establish how many independent processes or agents are running.
 
 Reattaching restores the latest reported values. Missing data stays absent. These indicators have no effect on sending, stopping or approving.

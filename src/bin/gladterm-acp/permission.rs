@@ -29,9 +29,7 @@ impl Pending {
             return None;
         }
         let call = &params["toolCall"];
-        if call["toolCallId"].as_str()?.is_empty() {
-            return None;
-        }
+        super::status::tool_id(call)?;
         let once = |kind: &str| {
             let mut matching = options.iter().filter(|o| o.kind == kind);
             let first = matching.next()?;
@@ -42,6 +40,9 @@ impl Pending {
         // Preserve the full operation, agent's own option labels and scope.
         // Do not truncate a command, or mistake a title alone for details.
         let mut detail = String::new();
+        if super::status::from_child(call) {
+            detail.push_str("OpenCode child session. Review the child and operation below.\n");
+        }
         for (field, label) in [
             ("command", "Command"),
             ("cwd", "Directory"),

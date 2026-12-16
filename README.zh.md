@@ -26,6 +26,8 @@ cargo build --release --locked
 
 构建后运行`./scripts/install.sh`。从应用菜单点**GladTerm**新建Shell，或右键选**Sessions**打开会话列表。也可运行`~/.local/bin/gladterm`，若该目录已在`PATH`中，直接输入`gladterm`即可。安装使用当前用户权限，保留原有的`PATH`和Shell配置。
 
+要把日常工作和开发测试分开，可运行`./scripts/install.sh --daily`安装[GladTerm Daily](docs/daily.md)。从应用菜单启动**GladTerm Daily**或运行`~/.local/bin/gladterm-daily open`。它有独立的程序、设置、插件、窗口布局和会话。
+
 可选用[Bash或Zsh命令补全](docs/cli.md#shell-completion)，按**Tab**补全启动参数和窗口动作名称。
 
 ## 日常操作

@@ -22,7 +22,7 @@ fn script() -> io::Result<Option<PathBuf>> {
     else {
         return Ok(None);
     };
-    let path = base.join("gladterm/startup.lua");
+    let path = base.join(gladterm_control::app_id()?).join("startup.lua");
     match path.metadata() {
         Ok(meta) if meta.is_file() => Ok(Some(path)),
         Ok(_) => Err(io::Error::other(format!(

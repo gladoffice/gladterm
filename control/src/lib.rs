@@ -1,7 +1,8 @@
 //! Commands shared by desktop, keymaps and external clients. No GPUI dependency.
 mod client;
 pub use client::{
-    Client, Direction, MAX_REQUEST, PaneInfo, Request, WindowGuard, WindowInfo, bind_window,
+    Client, Direction, MAX_REQUEST, PaneInfo, Request, WindowGuard, WindowInfo, app_id,
+    bind_window, private_dir, runtime_dir,
 };
 
 use serde::{Deserialize, Serialize};

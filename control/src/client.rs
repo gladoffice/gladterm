@@ -112,7 +112,8 @@ enum Reply {
     Error(String),
 }
 
-fn private_dir(path: &Path) -> io::Result<()> {
+/// Open the private runtime directory for the daemon or a window listener.
+pub fn private_dir(path: &Path) -> io::Result<fs::File> {
     fs::DirBuilder::new()
         .mode(0o700)
         .recursive(true)
@@ -122,7 +123,8 @@ fn private_dir(path: &Path) -> io::Result<()> {
         OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
         Mode::empty(),
     )?;
-    let meta = fs::File::from(dir).metadata()?;
+    let dir = fs::File::from(dir);
+    let meta = dir.metadata()?;
     if meta.uid() != getuid().as_raw() || meta.mode() & 0o077 != 0 {
         return Err(io::Error::new(
             ErrorKind::PermissionDenied,
@@ -132,14 +134,35 @@ fn private_dir(path: &Path) -> io::Result<()> {
             ),
         ));
     }
-    Ok(())
+    Ok(dir)
+}
+
+/// The daily install selects its own profile by location. Shell children
+/// inherit normal XDG paths and can still launch the development binary.
+pub fn app_id() -> io::Result<&'static str> {
+    let exe = env::current_exe()?;
+    Ok(
+        if exe
+            .parent()
+            .is_some_and(|bin| bin.ends_with("gladterm-daily"))
+        {
+            "gladterm-daily"
+        } else {
+            "gladterm"
+        },
+    )
+}
+
+/// Keep the daemon and the window control sockets in the same profile.
+pub fn runtime_dir() -> io::Result<PathBuf> {
+    Ok(env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/tmp"))
+        .join(format!("{}-{}", app_id()?, getuid().as_raw())))
 }
 
 fn window_dir() -> io::Result<PathBuf> {
-    let runtime = env::var_os("XDG_RUNTIME_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("/tmp"))
-        .join(format!("gladterm-{}", getuid().as_raw()));
+    let runtime = runtime_dir()?;
     private_dir(&runtime)?;
     let windows = runtime.join("windows");
     private_dir(&windows)?;

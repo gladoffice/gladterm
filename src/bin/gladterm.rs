@@ -8,9 +8,10 @@ mod mobile;
 #[path = "../../shared/plugin_paths.rs"]
 mod plugin_paths;
 
+use gladterm_control::private_dir;
 use rustix_openpty::rustix::{
     fs::{Access, access},
-    process::{getuid, setsid},
+    process::setsid,
 };
 use serde_json::{Value, json};
 use socket2::{Domain, SockAddr, Socket, Type};
@@ -18,7 +19,7 @@ use std::{
     env, fs,
     io::{self, BufRead, BufReader, Write},
     os::unix::{
-        fs::{DirBuilderExt, FileTypeExt, MetadataExt, OpenOptionsExt},
+        fs::{FileTypeExt, MetadataExt},
         net::UnixStream,
         process::CommandExt,
     },
@@ -113,25 +114,6 @@ fn overview(socket: &Path) -> Result<Value> {
 fn session_id(s: &str) -> Result<u64> {
     Ok(s.parse()
         .map_err(|_| "Expected a numeric session ID. Use ./gladterm list.")?)
-}
-
-fn private_dir(path: &Path) -> io::Result<fs::File> {
-    fs::DirBuilder::new()
-        .mode(0o700)
-        .recursive(true)
-        .create(path)?;
-    let dir = fs::File::options()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_DIRECTORY)
-        .open(path)?;
-    let meta = dir.metadata()?;
-    if meta.uid() != getuid().as_raw() || meta.mode() & 0o077 != 0 {
-        return Err(io::Error::other(format!(
-            "Use a private runtime directory owned by you (mode 0700): {}",
-            path.display()
-        )));
-    }
-    Ok(dir)
 }
 
 fn lock_runtime(path: &Path) -> io::Result<fs::File> {
@@ -475,10 +457,7 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
 fn run(args: &[String]) -> Result<()> {
     let executable = env::current_exe()?;
     let bin = executable.parent().unwrap();
-    let runtime = env::var_os("XDG_RUNTIME_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("/tmp"))
-        .join(format!("gladterm-{}", getuid().as_raw()));
+    let runtime = gladterm_control::runtime_dir()?;
     let default = runtime.join("control");
     let (socket, args, local) = match args {
         [flag, path, rest @ ..] if flag == "--socket" => (absolute(path)?, rest, false),

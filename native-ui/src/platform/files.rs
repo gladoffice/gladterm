@@ -18,7 +18,7 @@ pub fn state_dir() -> io::Result<PathBuf> {
                 .map(|p| p.join(".local/state"))
         })
         .ok_or_else(|| io::Error::other("Set XDG_STATE_HOME to an absolute path."))?;
-    Ok(root.join("gladterm"))
+    Ok(root.join(gladterm_control::app_id()?))
 }
 
 pub fn private_dir(path: &Path) -> bool {

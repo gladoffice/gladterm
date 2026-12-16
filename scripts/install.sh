@@ -4,24 +4,31 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 die() { printf '%s\n' "$*" >&2; exit 1; }
-[[ $# == 0 || ( $# == 1 && $1 == --uninstall ) ]] || die 'Usage: scripts/install.sh [--uninstall]'
+profile=gladterm
+title=GladTerm
+if [[ ${1:-} == --daily ]]; then
+    profile=gladterm-daily
+    title='GladTerm Daily'
+    shift
+fi
+[[ $# == 0 || ( $# == 1 && $1 == --uninstall ) ]] || die 'Usage: scripts/install.sh [--daily] [--uninstall]'
 data=${XDG_DATA_HOME:-"$HOME/.local/share"}
 [[ $HOME == /* && $data == /* && $HOME != *$'\n'* ]] || die 'Use absolute HOME and XDG_DATA_HOME paths.'
-dir=$HOME/.local/lib/gladterm
-cli=$HOME/.local/bin/gladterm
-desktop=$data/applications/gladterm.desktop
-icon=$data/icons/hicolor/scalable/apps/gladterm.svg
+dir=$HOME/.local/lib/$profile
+cli=$HOME/.local/bin/$profile
+desktop=$data/applications/$profile.desktop
+icon=$data/icons/hicolor/scalable/apps/$profile.svg
 bins=(gladterm gladtermd gladterm-adapter gladterm-acp gladterm-codex gladterm-claude)
 files=("${bins[@]}" gladterm-ui gladterm.desktop gladterm.svg ui/{app.py,document.py,grid.py,style.css,wire.py,worker.py})
 
 check_link() {
     if [[ -e $1 || -L $1 ]]; then
-        [[ $(readlink -- "$1") == "$dir/${1##*/}" ]] || die "Move the existing $1 out of the way first."
+        [[ $(readlink -- "$1") == "$dir/$2" ]] || die "Move the existing $1 out of the way first."
     fi
 }
-check_link "$cli"
-check_link "$desktop"
-check_link "$icon"
+check_link "$cli" gladterm
+check_link "$desktop" gladterm.desktop
+check_link "$icon" gladterm.svg
 if [[ -e $dir || -L $dir ]]; then
     [[ -d $dir && ! -L $dir && ! -L $dir/ui && -L $cli ]] || die "Cannot replace unmanaged $dir."
 fi
@@ -32,7 +39,7 @@ if (( $# )); then
     if [[ -d $dir ]]; then
         rmdir -- "$dir/ui" "$dir" || die "Kept additional files under $dir."
     fi
-    echo 'Removed GladTerm. Running services, settings, plugins and window state were left untouched.'
+    echo "Removed $title. Running services, settings, plugins and window state were left untouched."
     exit 0
 fi
 
@@ -52,10 +59,10 @@ exe=$(printf '%s' "$cli" | sed 's/[\\"$`]/\\&/g; s/\\/\\\\/g; s/%/%%/g')
 cat > "$stage/gladterm.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
-Name=GladTerm
+Name=$title
 Comment=Open a new terminal session
 Exec="$exe" open
-Icon=gladterm
+Icon=$profile
 Terminal=false
 Categories=System;TerminalEmulator;
 Actions=Sessions;
@@ -77,4 +84,4 @@ fi
 ln -sfnT -- "$dir/gladterm" "$cli"
 ln -sfnT -- "$dir/gladterm.svg" "$icon"
 ln -sfnT -- "$dir/gladterm.desktop" "$desktop"
-printf 'Installed %s and %s\nExisting sessions keep their service until you close them and run gladterm stop.\n' "$cli" "$desktop"
+printf 'Installed %s and %s\nExisting sessions keep their service until you close them and run %s stop.\n' "$cli" "$desktop" "$profile"

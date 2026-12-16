@@ -1158,13 +1158,14 @@ fn main() -> Result<()> {
             ))
         })
         .transpose()?;
+    let app_id = gladterm_control::app_id()?;
     gpui_platform::application().run(move |cx: &mut App| {
         cx.set_global(preferences);
         let bounds = Bounds::centered(None, grid::initial_size(), cx);
         cx.on_window_closed(|cx, _| cx.quit()).detach();
         cx.open_window(
             WindowOptions {
-                app_id: Some("gladterm".into()),
+                app_id: Some(app_id.into()),
                 window_decorations: Some(gpui::WindowDecorations::Client),
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size(px(540.), px(360.))),

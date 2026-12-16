@@ -11,7 +11,7 @@ pub fn config_dir() -> io::Result<PathBuf> {
                 .map(|p| p.join(".config"))
         })
         .ok_or_else(|| io::Error::other("Set XDG_CONFIG_HOME to an absolute path."))?;
-    Ok(dir.join("gladterm"))
+    Ok(dir.join(gladterm_control::app_id()?))
 }
 
 pub fn directory() -> io::Result<PathBuf> {

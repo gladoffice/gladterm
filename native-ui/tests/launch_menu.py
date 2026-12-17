@@ -24,7 +24,9 @@ def hover_plus(button_x=224):
 
 def hover_panes():
     x("mousemove", 260, 26)
-    wait("Split left selected", lambda: count((56, 189, 248), (160, 101, 200, 145)) > 65)
+    wait(
+        "Split left selected", lambda: count((56, 189, 248), (160, 101, 200, 145)) > 65
+    )
 
 
 def exercise(api, wid):
@@ -51,6 +53,13 @@ def exercise(api, wid):
     hover_plus()
     wait("newly installed agents", lambda: icons(158, 202, 246, 290))
     screen().save("native-ui/target/launch-menu.png")
+    x("mousemove", 290, 73)
+    # The command follows the name and extends past the edge of the popup.
+    wait(
+        "OpenCode ACP command in the tooltip",
+        lambda: screen().crop((420, 82, 500, 101)).getextrema()[0][1] > 170,
+    )
+    x("mousemove", 224, 26)
     for name in ("codex", "opencode"):
         (HOME / name).unlink()
     # Crossing the bottom edge slowly must not run a close timer.

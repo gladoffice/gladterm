@@ -13,7 +13,7 @@ body:
       description: Include the launch command, keys or clicks, and any relevant settings. Mention whether the session was local or remote.
       placeholder: |
         1. Run ./gladterm open in a test directory.
-        2. Press Ctrl+Shift+Right to split the window.
+        2. Hover over +, select Split right, then click Terminal.
         3. Press Ctrl+Shift+Space to switch panes.
     validations:
       required: true

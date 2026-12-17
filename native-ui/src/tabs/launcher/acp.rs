@@ -10,6 +10,14 @@ pub(crate) struct Preset {
 }
 
 impl Preset {
+    pub(super) fn tooltip(&self) -> String {
+        let command = std::iter::once(self.program)
+            .chain(self.args.iter().copied())
+            .collect::<Vec<_>>()
+            .join(" ");
+        format!("{} · ACP    {command}", self.name)
+    }
+
     pub fn executable(&self, paths: &AgentPath) -> Option<PathBuf> {
         let path = paths.find(self.program)?;
         // VS Code ships a standalone installer shim even without Copilot CLI.
@@ -31,6 +39,8 @@ macro_rules! preset {
         }
     };
 }
+
+pub(crate) const OPENCODE: Preset = preset!("opencode", "OpenCode", ["acp"]);
 
 pub const AGENTS: &[Preset] = &[
     preset!("amp-acp", "Amp", []),
@@ -77,7 +87,7 @@ pub const AGENTS: &[Preset] = &[
     preset!("vibe-acp", "Mistral Vibe", []),
     preset!("muse", "Muse Code", ["acp"]),
     preset!("nova", "Nova", ["acp"]),
-    preset!("opencode", "OpenCode", ["acp"]),
+    OPENCODE,
     preset!("pi-acp", "pi ACP", []),
     preset!("pool-linux-amd64", "Poolside", ["acp"]),
     preset!("qodercli", "Qoder CLI", ["--acp"]),
@@ -98,14 +108,14 @@ pub(super) fn installed() -> Installed {
     let programs = [
         (Action::Claude, "claude"),
         (Action::Codex, "codex"),
-        (Action::OpenCode, "opencode"),
+        (Action::OpenCode, OPENCODE.program),
     ]
     .into_iter()
     .filter_map(|(action, name)| paths.find(name).map(|_| action))
     .collect();
     let agents = AGENTS
         .iter()
-        .filter(|a| a.program != "opencode" && a.executable(&paths).is_some())
+        .filter(|a| a.program != OPENCODE.program && a.executable(&paths).is_some())
         .collect();
     Installed { programs, agents }
 }
@@ -113,6 +123,13 @@ pub(super) fn installed() -> Installed {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn launcher_tooltips_show_the_exact_acp_command() {
+        assert_eq!(OPENCODE.tooltip(), "OpenCode · ACP    opencode acp");
+        let qoder = AGENTS.iter().find(|a| a.program == "qodercli").unwrap();
+        assert_eq!(qoder.tooltip(), "Qoder CLI · ACP    qodercli --acp");
+    }
+
     #[test]
     fn presets_match_chat_readers_and_have_icons() {
         let mut readers = std::collections::HashSet::new();

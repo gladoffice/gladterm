@@ -103,6 +103,9 @@ jobs:
           native-ui/tests/run.sh native-ui/tests/opacity.py
           native-ui/tests/run.sh native-ui/tests/session_order.py
           native-ui/tests/run.sh native-ui/tests/launcher.py
+          native-ui/tests/run.sh native-ui/tests/launch_menu.py
+          native-ui/tests/run.sh native-ui/tests/launch_acp.py
+          native-ui/tests/run.sh native-ui/tests/language.py
           native-ui/tests/run.sh native-ui/tests/builtin_views.py
           native-ui/tests/run.sh native-ui/tests/image_view.py
           native-ui/tests/run.sh native-ui/tests/file_previews.py

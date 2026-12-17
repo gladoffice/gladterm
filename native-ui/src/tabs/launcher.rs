@@ -150,10 +150,15 @@ impl Tabs {
             } else {
                 cmd.spec().title
             });
+            let hint = if cmd == Cmd::OpenCode {
+                acp::OPENCODE.tooltip().into()
+            } else {
+                gpui::SharedString::from(label)
+            };
             programs = programs.child(
                 tile(cmd.id().into())
                     .aria_label(label)
-                    .tooltip(tip(label))
+                    .tooltip(tip(hint))
                     .child(icons::program(cmd, ui.text))
                     .on_click(cx.listener(move |tabs, _, w, cx| {
                         tabs.choose_action(
@@ -181,11 +186,10 @@ impl Tabs {
             let mut line = row().gap(px(4.)).flex_none();
             for &agent in group {
                 let name = format!("{} · ACP", agent.name);
-                let label = format!("{name}    {} {}", agent.program, agent.args.join(" "));
                 line = line.child(
                     tile(agent.reader.into())
                         .aria_label(name)
-                        .tooltip(tip(label))
+                        .tooltip(tip(agent.tooltip()))
                         .child(crate::icons::agent_mark(agent.program, 22.).unwrap())
                         .when(cfg!(feature = "distribution"), |d| {
                             d.w_full().gap_2().child(agent.name)

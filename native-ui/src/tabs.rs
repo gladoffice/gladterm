@@ -79,7 +79,7 @@ impl Placement {
 
     fn reader(action: gladterm_control::Action) -> Option<&'static str> {
         if action == gladterm_control::Action::OpenCode {
-            return Some("acp:opencode");
+            return Some(launcher::acp::OPENCODE.reader);
         }
         Harness::from_action(action).map(Harness::program)
     }

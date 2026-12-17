@@ -1125,5 +1125,8 @@
   "{} · Output changed. Press F5 to refresh.": "{} · La sortida ha canviat. Prem F5 per actualitzar.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Comprova el sòcol de l’amfitrió i la redirecció StreamLocal.",
   "Pin pane to window": "Fixa el plafó a la finestra",
-  "Unpin pane": "Desfixa el plafó"
+  "Unpin pane": "Desfixa el plafó",
+  "Fixed left dock": "Tauler fix a l’esquerra",
+  "Fixed right dock": "Tauler fix a la dreta",
+  "Fixed bottom dock": "Tauler fix a baix"
 }

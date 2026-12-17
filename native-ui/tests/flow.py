@@ -41,6 +41,11 @@ def screen():
     return ImageGrab.grab(xdisplay=os.environ["DISPLAY"], bbox=(0, 0, 940, 866))
 
 
+def colored_mark(rect):
+    colors = screen().crop(rect).getcolors(2048)
+    return sum(n for n, rgb in colors if max(rgb) - min(rgb) > 60) >= 2
+
+
 def count(color, bounds):
     return sum(n for n, rgb in screen().crop(bounds).getcolors(100000) if rgb == color)
 

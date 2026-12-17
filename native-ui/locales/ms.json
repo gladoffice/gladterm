@@ -1125,5 +1125,8 @@
   "{} · Output changed. Press F5 to refresh.": "{} · Output berubah. Tekan F5 untuk menyegarkan.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Semak soket hos dan pemajuan StreamLocal.",
   "Pin pane to window": "Sematkan anak tetingkap pada tetingkap",
-  "Unpin pane": "Nyahsemat anak tetingkap"
+  "Unpin pane": "Nyahsemat anak tetingkap",
+  "Fixed left dock": "Dok tetap di kiri",
+  "Fixed right dock": "Dok tetap di kanan",
+  "Fixed bottom dock": "Dok tetap di bawah"
 }

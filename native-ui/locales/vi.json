@@ -1125,5 +1125,8 @@
   "{} · Output changed. Press F5 to refresh.": "{} · Đầu ra đã thay đổi. Nhấn F5 để làm mới.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Kiểm tra socket máy chủ và chế độ chuyển tiếp StreamLocal.",
   "Pin pane to window": "Ghim ngăn vào cửa sổ",
-  "Unpin pane": "Bỏ ghim ngăn"
+  "Unpin pane": "Bỏ ghim ngăn",
+  "Fixed left dock": "Bảng neo cố định bên trái",
+  "Fixed right dock": "Bảng neo cố định bên phải",
+  "Fixed bottom dock": "Bảng neo cố định bên dưới"
 }

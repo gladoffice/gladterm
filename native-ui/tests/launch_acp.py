@@ -7,7 +7,17 @@ from contextlib import closing
 
 from automation import APP, BASH, HOME
 from crash import window
-from flow import ROOT, Connection, click, count, screen, terminal_active, wait, x
+from flow import (
+    ROOT,
+    Connection,
+    click,
+    colored_mark,
+    count,
+    screen,
+    terminal_active,
+    wait,
+    x,
+)
 from workspace import send, title
 
 from tests.opencode_acp import ready
@@ -27,11 +37,10 @@ def exercise(api, wid):
     title(wid, "Session 1")
     wait("terminal", terminal_active)
     x("mousemove", 224, 26)
-    color = (245, 247, 250) if "codebuddy" not in commands else (0, 0, 0)
     for center in centers:
         wait(
             "installed ACP icon",
-            lambda x=center: count(color, (x - 11, 103, x + 11, 125)) > 5,
+            lambda x=center: colored_mark((x - 9, 106, x + 9, 124)),
         )
     screen().save(ROOT / "native-ui/target/launch-acp.png")
     assert not (HOME / "invoked").exists()

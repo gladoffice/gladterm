@@ -1125,5 +1125,8 @@
   "{} · Output changed. Press F5 to refresh.": "{} · خروجی تغییر کرد. برای تازه‌سازی F5 را بزنید.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} سوکت میزبان و هدایت StreamLocal را بررسی کنید.",
   "Pin pane to window": "سنجاق کردن قاب به پنجره",
-  "Unpin pane": "برداشتن سنجاق قاب"
+  "Unpin pane": "برداشتن سنجاق قاب",
+  "Fixed left dock": "پنل ثابت سمت چپ",
+  "Fixed right dock": "پنل ثابت سمت راست",
+  "Fixed bottom dock": "پنل ثابت پایین"
 }

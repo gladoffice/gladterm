@@ -1125,5 +1125,8 @@
   "{} · Output changed. Press F5 to refresh.": "{} · Çıktı değişti. Yenilemek için F5'e basın.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Ana makine soketini ve StreamLocal yönlendirmesini denetleyin.",
   "Pin pane to window": "Bölmeyi pencereye sabitle",
-  "Unpin pane": "Bölmenin sabitlemesini kaldır"
+  "Unpin pane": "Bölmenin sabitlemesini kaldır",
+  "Fixed left dock": "Sabit sol kenar paneli",
+  "Fixed right dock": "Sabit sağ kenar paneli",
+  "Fixed bottom dock": "Sabit alt kenar paneli"
 }

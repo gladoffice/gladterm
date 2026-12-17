@@ -1125,5 +1125,8 @@
   "{} · Output changed. Press F5 to refresh.": "{} · Väljund muutus. Värskenda F5-ga.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Kontrolli hosti soklit ja StreamLocal-edasisuunamist.",
   "Pin pane to window": "Kinnita paan aknale",
-  "Unpin pane": "Eemalda paani kinnitus"
+  "Unpin pane": "Eemalda paani kinnitus",
+  "Fixed left dock": "Fikseeritud vasak dokk",
+  "Fixed right dock": "Fikseeritud parem dokk",
+  "Fixed bottom dock": "Fikseeritud alumine dokk"
 }

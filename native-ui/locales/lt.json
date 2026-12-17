@@ -1125,5 +1125,8 @@
   "{} · Output changed. Press F5 to refresh.": "{} · Išvestis pasikeitė. Atnaujinkite paspaudę F5.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Patikrinkite serverio lizdą ir StreamLocal peradresavimą.",
   "Pin pane to window": "Prisegti sritį prie lango",
-  "Unpin pane": "Atsegti sritį"
+  "Unpin pane": "Atsegti sritį",
+  "Fixed left dock": "Fiksuotas kairysis dokas",
+  "Fixed right dock": "Fiksuotas dešinysis dokas",
+  "Fixed bottom dock": "Fiksuotas apatinis dokas"
 }

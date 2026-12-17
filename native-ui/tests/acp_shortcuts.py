@@ -6,7 +6,7 @@ from pathlib import Path
 
 from acp_fixture import desktop, typing
 from editor import clipboard
-from flow import click, count, wait, x
+from flow import click, colored_mark, count, wait, x
 from workspace import send, title
 
 from tests.opencode_acp import ready
@@ -33,7 +33,7 @@ def exercise(api, wid):
         assert session["agent"] == program
         for rect in [(56, 14, 96, 42), (10, 59, 49, 92)]:
             wait("agent icon", lambda r=rect: count((245, 247, 250), r) > 24)
-            assert count((0, 0, 0), rect) > 5
+            wait("brand color in tab and Chat", lambda r=rect: colored_mark(r))
         send("status please")
         wait(
             "reported usage", lambda: count((56, 189, 248), (776, 814, 940, 834)) >= 15

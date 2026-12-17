@@ -1125,5 +1125,8 @@
   "{} · Output changed. Press F5 to refresh.": "{} · تغيّر الإخراج. اضغط F5 للتحديث.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} تحقّق من مقبس المضيف وإعادة توجيه StreamLocal.",
   "Pin pane to window": "تثبيت الجزء في النافذة",
-  "Unpin pane": "إلغاء تثبيت الجزء"
+  "Unpin pane": "إلغاء تثبيت الجزء",
+  "Fixed left dock": "اللوحة اليسرى الثابتة",
+  "Fixed right dock": "اللوحة اليمنى الثابتة",
+  "Fixed bottom dock": "اللوحة السفلية الثابتة"
 }

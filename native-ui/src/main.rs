@@ -52,7 +52,6 @@ const FOOTER: f32 = 30.;
 // "sans-serif" falls back to one face and loses weight and italic variants.
 const UI_FONT: &str = "Inter";
 const MONO: &str = "JetBrains Mono";
-const HELP: &str = "Terminal";
 const COMPOSING: &str = "Finish composing or press Escape first.";
 
 enum Projection {
@@ -117,6 +116,7 @@ struct Client {
     view: View,
     frame: Rc<Frame>,
     viewport: Option<(usize, usize)>,
+    size_hint: Option<Task<()>>,
 
     feed: Option<feed::Source>,
     chat: Option<Box<chat::Chat>>,
@@ -199,10 +199,8 @@ impl Client {
             "Watching only   ·   Select to copy   ·   Take control to type"
         } else if self.chat.as_ref().is_some_and(|c| c.harness.is_acp()) {
             "ACP diagnostics   ·   Read only   ·   F6   Return to Chat"
-        } else if self.chat.is_some() {
-            "Chat mode"
         } else {
-            HELP
+            ""
         }
     }
 
@@ -670,7 +668,16 @@ impl Client {
             return;
         }
         match self.view.resize(dims.0, dims.1) {
-            Ok(()) => self.viewport = Some(dims),
+            Ok(()) => {
+                self.viewport = Some(dims);
+                self.size_hint = Some(cx.spawn(async |this, cx| {
+                    async_io::Timer::after(std::time::Duration::from_secs(1)).await;
+                    let _ = this.update(cx, |page, cx| {
+                        page.size_hint = None;
+                        cx.notify();
+                    });
+                }));
+            }
             Err(e) => self.status(e, cx),
         }
     }
@@ -717,22 +724,21 @@ impl Render for Client {
                 }
                 None if self.view.watching() => (tr("WATCHING").to_owned(), false),
                 None if f.offset > 0 => (format!("{} / {}", f.offset, f.history), true),
-                None if compact => (String::new(), false),
-                None => (tr("Live").to_owned(), false),
+                None if self.size_hint.is_some() => (format!("{} × {}", f.cols, f.rows), false),
+                None => (String::new(), false),
             };
-            div()
-                .flex()
-                .flex_none()
-                .items_center()
-                .gap_1()
-                .text_size(px(status_size - 1.))
-                .when(!compact || state.is_empty(), |s| {
-                    s.child(div().mr_1().child(format!("{} × {}", f.cols, f.rows)))
-                })
-                .when(scrolling, |s| {
-                    s.child(crate::icon!("arrow-up", status_size))
-                })
-                .child(state)
+            (!state.is_empty()).then(|| {
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .gap_1()
+                    .text_size(px(status_size - 1.))
+                    .when(scrolling, |s| {
+                        s.child(crate::icon!("arrow-up", status_size))
+                    })
+                    .child(state)
+            })
         };
         let notice = match self.handoff {
             _ if self.ime_check.is_some() => "Checking input method…",
@@ -744,10 +750,9 @@ impl Render for Client {
             Some(Handoff::Tab(_)) => {
                 "Finish or cancel IME. Esc confirms tab change · F6 stays here."
             }
-            None if self.notice == HELP && width < 360. => "",
-            None if self.notice == HELP && compact => "Terminal",
             None => &self.notice,
         };
+        let grip = self.footer_grip(cx);
         root.when_some(self.menu.as_deref(), |root, menu| {
             root.child(menu.render(cx))
         })
@@ -759,6 +764,7 @@ impl Render for Client {
                 .gap(px(if compact { 8. } else { 14. }))
                 .h(px(FOOTER))
                 .px(px(if compact { 12. } else { 20. }))
+                .when(grip.is_some(), |s| s.pl(px(3.)))
                 .border_t_1()
                 .border_color(rgb(0x273546))
                 .bg(rgb(theme.status.0))
@@ -772,7 +778,8 @@ impl Render for Client {
                             .flex()
                             .flex_none()
                             .items_center()
-                            .gap_2()
+                            .gap_1()
+                            .when_some(grip, |s, grip| s.child(grip))
                             .font_weight(gpui::FontWeight::MEDIUM)
                             .when(self.active, |s| s.text_color(rgb(theme.ui().link)))
                             .child(format!("PTY {}", self.view.id)),
@@ -801,7 +808,7 @@ impl Render for Client {
                 })
                 .when(
                     self.handoff.is_none() && width >= 225. * status_size / 13.,
-                    |s| s.child(meter),
+                    |s| s.children(meter),
                 ),
         )
     }

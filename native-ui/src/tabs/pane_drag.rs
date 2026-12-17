@@ -21,6 +21,13 @@ pub(super) enum Source {
     Pinned(Item),
 }
 
+pub(super) fn drag_hint(title: &str) -> String {
+    msg(
+        "{}    ·    Drag to an edge to split or to the center to group tabs",
+        &[&title],
+    )
+}
+
 struct Preview {
     title: SharedString,
     cursor: Point<Pixels>,
@@ -126,10 +133,7 @@ impl Tabs {
                 .aria_selected(id == key)
                 .aria_position_in_set(index)
                 .map(|s| target_tab(s, select(), w, cx))
-                .tooltip(tip(msg(
-                    "{}    ·    Drag to an edge to split or to the center to group tabs",
-                    &[&title],
-                )))
+                .tooltip(tip(drag_hint(&title)))
                 .flex()
                 .items_center()
                 .w(px(148.))

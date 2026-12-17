@@ -1125,5 +1125,8 @@
   "{} · Output changed. Press F5 to refresh.": "{} · הפלט השתנה. יש ללחוץ על F5 לרענון.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} יש לבדוק את שקע המארח ואת העברת StreamLocal.",
   "Pin pane to window": "הצמדת החלונית לחלון",
-  "Unpin pane": "ביטול הצמדת החלונית"
+  "Unpin pane": "ביטול הצמדת החלונית",
+  "Fixed left dock": "לוח שמאלי קבוע",
+  "Fixed right dock": "לוח ימני קבוע",
+  "Fixed bottom dock": "לוח תחתון קבוע"
 }

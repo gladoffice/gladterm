@@ -1211,6 +1211,6 @@ pub(super) fn resize_handles(window: &Window) -> Vec<Div> {
             .bottom_0()
             .right_0()
             .size(px(9.))
-            .cursor_nesw_resize(),
+            .cursor_nwse_resize(),
     ]
 }

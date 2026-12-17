@@ -1125,5 +1125,8 @@
   "{} · Output changed. Press F5 to refresh.": "{} · आउटपुट बदल गया। रीफ़्रेश करने के लिए F5 दबाएँ।",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} होस्ट का सॉकेट और StreamLocal फ़ॉरवर्डिंग जाँचें।",
   "Pin pane to window": "पैन को विंडो पर पिन करें",
-  "Unpin pane": "पैन को अनपिन करें"
+  "Unpin pane": "पैन को अनपिन करें",
+  "Fixed left dock": "बाईं ओर का स्थायी डॉक",
+  "Fixed right dock": "दाईं ओर का स्थायी डॉक",
+  "Fixed bottom dock": "नीचे का स्थायी डॉक"
 }

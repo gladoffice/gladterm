@@ -1125,5 +1125,8 @@
   "{} · Output changed. Press F5 to refresh.": "{} · Ispis se promijenio. Pritisnite F5 za osvježavanje.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Provjerite utičnicu računala domaćina i prosljeđivanje StreamLocal.",
   "Pin pane to window": "Prikvači okno na prozor",
-  "Unpin pane": "Otkvači okno"
+  "Unpin pane": "Otkvači okno",
+  "Fixed left dock": "Fiksna ploča lijevo",
+  "Fixed right dock": "Fiksna ploča desno",
+  "Fixed bottom dock": "Fiksna ploča dolje"
 }

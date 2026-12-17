@@ -1125,5 +1125,8 @@
   "{} · Output changed. Press F5 to refresh.": "{} · Výstup se změnil. Obnovte pomocí F5.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Zkontrolujte socket hostitele a přesměrování StreamLocal.",
   "Pin pane to window": "Připnout panel k oknu",
-  "Unpin pane": "Odepnout panel"
+  "Unpin pane": "Odepnout panel",
+  "Fixed left dock": "Pevný levý dok",
+  "Fixed right dock": "Pevný pravý dok",
+  "Fixed bottom dock": "Pevný dolní dok"
 }

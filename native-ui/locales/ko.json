@@ -1125,5 +1125,8 @@
   "{} · Output changed. Press F5 to refresh.": "{} · 출력이 변경되었습니다. F5로 새로 고치세요.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} 호스트 소켓과 StreamLocal 전달을 확인하세요.",
   "Pin pane to window": "창 영역을 창에 고정",
-  "Unpin pane": "창 영역 고정 해제"
+  "Unpin pane": "창 영역 고정 해제",
+  "Fixed left dock": "왼쪽 고정 도크",
+  "Fixed right dock": "오른쪽 고정 도크",
+  "Fixed bottom dock": "아래쪽 고정 도크"
 }

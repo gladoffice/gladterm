@@ -241,7 +241,7 @@ impl Tabs {
             }
             extras = extras.child(line);
         }
-        let mut tools = row().gap(px(8.));
+        let mut tools = row().justify_start().gap(px(4.));
         for item in [
             Item::Sessions,
             Item::Builtin(Kind::Files),
@@ -260,12 +260,12 @@ impl Tabs {
                     })),
             );
         }
-        let mut targets = row().gap(px(4.));
+        let mut targets = row().justify_start().gap(px(4.));
         let mut destinations = [
             (Some((Axis::Across, true)), "Split left"),
             (Some((Axis::Across, false)), "Split right"),
-            (Some((Axis::Down, true)), "Split above"),
             (Some((Axis::Down, false)), "Split below"),
+            (Some((Axis::Down, true)), "Split above"),
             (None, "New tab"),
         ];
         if !self.launcher.panes {
@@ -320,9 +320,13 @@ impl Tabs {
         let popup = popup.child(divider());
         popup
             .when(self.launcher.panes, |popup| {
-                let mut fixed = row().gap(px(4.));
+                let mut fixed = row().justify_start().gap(px(4.));
                 for side in EDGES {
-                    let name = side.label();
+                    let name = match side {
+                        Side::Left => "Fixed left dock",
+                        Side::Right => "Fixed right dock",
+                        Side::Bottom => "Fixed bottom dock",
+                    };
                     let active = selected == Destination::Fixed(side);
                     fixed = fixed.child(
                         tile(name.into())

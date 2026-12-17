@@ -25,6 +25,44 @@ pub(super) struct Geometry {
 }
 
 impl Client {
+    pub(crate) fn footer_grip(&self, cx: &Context<Self>) -> Option<gpui::Stateful<gpui::Div>> {
+        let owner = self.tabs.upgrade()?;
+        let tabs = owner.read(cx);
+        if tabs.geometry.panes.len() < 2 || self.handoff.is_some() {
+            return None;
+        }
+        let &(key, _) = tabs
+            .pages
+            .iter()
+            .find(|(_, p)| p.entity_id() == cx.entity_id())?;
+        if tabs.has_strip(key) {
+            return None;
+        }
+        let title = super::titles::Header::Terminal(self).default_title();
+        let hint = super::pane_drag::drag_hint(&title);
+        let ui = crate::theme::Theme::get(cx).ui();
+        let grip = div()
+            .id("terminal-grip")
+            .aria_label(hint.clone())
+            .tooltip(tip(hint))
+            .flex_none()
+            .size(px(24.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded_md()
+            .cursor_grab()
+            .text_color(rgb(ui.muted))
+            .hover(move |s| s.bg(rgb(ui.hover)).text_color(rgb(ui.text)))
+            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+            .child(crate::icon!("grip-vertical", 16.));
+        Some(super::draggable(
+            grip,
+            super::pane_drag::Source::View(key),
+            title,
+        ))
+    }
+
     pub(super) fn blur(&mut self, cx: &mut Context<Self>) {
         if self.active {
             self.report_focus(false, cx);

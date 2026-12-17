@@ -119,7 +119,11 @@ mod brands {
                         .flex_none()
                         .size(px(size))
                         .rounded(px(3.))
-                        .bg(rgb(0xf5f7fa))
+                        .bg(rgb(if name == "copilot" {
+                            0x18202d
+                        } else {
+                            0xf5f7fa
+                        }))
                         .p(px(1.))
                         .child(img(icon).object_fit(gpui::ObjectFit::Contain).size_full()),
                 )

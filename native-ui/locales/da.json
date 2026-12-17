@@ -1125,5 +1125,8 @@
   "{} · Output changed. Press F5 to refresh.": "{} · Output ændret. Tryk F5 for at opdatere.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Tjek værtens socket og StreamLocal-videresendelse.",
   "Pin pane to window": "Fastgør ruden til vinduet",
-  "Unpin pane": "Frigør ruden"
+  "Unpin pane": "Frigør ruden",
+  "Fixed left dock": "Fast venstre kantpanel",
+  "Fixed right dock": "Fast højre kantpanel",
+  "Fixed bottom dock": "Fast nederste kantpanel"
 }

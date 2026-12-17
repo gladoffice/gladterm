@@ -1125,5 +1125,8 @@
   "{} · Output changed. Press F5 to refresh.": "{} · Излаз се променио. Притисните F5 да освежите.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Проверите прикључницу домаћина и прослеђивање StreamLocal.",
   "Pin pane to window": "Закачи панел за прозор",
-  "Unpin pane": "Откачи панел"
+  "Unpin pane": "Откачи панел",
+  "Fixed left dock": "Фиксни панел лево",
+  "Fixed right dock": "Фиксни панел десно",
+  "Fixed bottom dock": "Фиксни панел доле"
 }

@@ -1125,5 +1125,8 @@
   "{} · Output changed. Press F5 to refresh.": "{} · Tuloste muuttui. Päivitä painamalla F5.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Tarkista palvelimen Unix-pistoke ja StreamLocal-edelleenohjaus.",
   "Pin pane to window": "Kiinnitä ruutu ikkunaan",
-  "Unpin pane": "Irrota ruutu"
+  "Unpin pane": "Irrota ruutu",
+  "Fixed left dock": "Kiinteä vasen telakka",
+  "Fixed right dock": "Kiinteä oikea telakka",
+  "Fixed bottom dock": "Kiinteä alatelakka"
 }

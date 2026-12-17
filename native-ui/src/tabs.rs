@@ -964,6 +964,7 @@ impl Client {
             notice: String::new(),
             view,
             viewport: Some((frame.cols, frame.rows)),
+            size_hint: None,
             frame: frame.into(),
             chat: None,
             acp_offer: None,

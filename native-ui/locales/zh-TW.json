@@ -1125,5 +1125,8 @@
   "{} · Output changed. Press F5 to refresh.": "{}·輸出已變化，請按F5重新整理。",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{}·{}（請檢查主機上的套接字和StreamLocal轉發設定）",
   "Pin pane to window": "將窗格固定到視窗",
-  "Unpin pane": "取消固定窗格"
+  "Unpin pane": "取消固定窗格",
+  "Fixed left dock": "左側固定停靠欄",
+  "Fixed right dock": "右側固定停靠欄",
+  "Fixed bottom dock": "底部固定停靠欄"
 }

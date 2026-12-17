@@ -1125,5 +1125,8 @@
   "{} · Output changed. Press F5 to refresh.": "{} · Dane wyjściowe się zmieniły. Naciśnij F5, aby odświeżyć.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Sprawdź gniazdo hosta i przekierowanie StreamLocal.",
   "Pin pane to window": "Przypnij panel do okna",
-  "Unpin pane": "Odepnij panel"
+  "Unpin pane": "Odepnij panel",
+  "Fixed left dock": "Stała lewa strefa dokowania",
+  "Fixed right dock": "Stała prawa strefa dokowania",
+  "Fixed bottom dock": "Stała dolna strefa dokowania"
 }

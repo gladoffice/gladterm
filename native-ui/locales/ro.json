@@ -1125,5 +1125,8 @@
   "{} · Output changed. Press F5 to refresh.": "{} · Ieșirea s-a schimbat. Apasă F5 pentru reîmprospătare.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Verifică socketul gazdei și redirecționarea StreamLocal.",
   "Pin pane to window": "Fixează panoul în fereastră",
-  "Unpin pane": "Anulează fixarea panoului"
+  "Unpin pane": "Anulează fixarea panoului",
+  "Fixed left dock": "Panou fix în stânga",
+  "Fixed right dock": "Panou fix în dreapta",
+  "Fixed bottom dock": "Panou fix jos"
 }

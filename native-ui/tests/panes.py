@@ -10,7 +10,7 @@ from time import sleep
 from builtin_views import file_row, src_folder
 from crash import serve, shell, window
 from editor import check_draft, keys
-from flow import CLI, SOCKET, Connection, capture, click, count, wait, x
+from flow import CLI, SOCKET, Connection, capture, click, count, screen, wait, x
 from launch_menu import hover_panes, hover_plus
 from selection import copied
 from sessions import close_window
@@ -110,7 +110,7 @@ class Panes(unittest.TestCase):
             wait("Files in left dock", src_folder)
             hover_panes()
             click(220, 164)  # Split right
-            click(194, 73)  # Sessions
+            click(180, 73)  # Sessions
             title(wid, "Sessions")
             drag(30, 68, 765, 455)
             wait("Files stacked beside Sessions", lambda: src_folder(473))
@@ -131,16 +131,61 @@ class Panes(unittest.TestCase):
             title(wid, "Session 1")
             hover_panes()
             capture("new-pane")
-            click(260, 122)
-            click(238, 73)
+            click(220, 122)
+            click(220, 73)
             wait("right dock", lambda: src_folder(580))
             hover_panes()
-            click(300, 122)
-            click(238, 73)
+            click(260, 122)
+            click(220, 73)
             wait("bottom dock", lambda: self.size(1)[0] == 100 and self.size(1)[1] < 30)
             hover_panes()
-            click(238, 73)
+            click(220, 73)
             wait("left dock by default", lambda: src_folder() and self.size(1)[1] == 40)
+
+    def test_terminal_footer_grip_stacks_the_same_shell_in_files(self):
+        with window(1) as wid:
+            title(wid, "Session 1")
+            send("n=14; echo $((n*3))")
+            wait("shell ready", lambda: "\n42\n" in self.output(1))
+            hover_panes()
+            click(180, 164)  # Split left
+            click(220, 73)  # Files
+            wait(
+                "Files beside full-height shell",
+                lambda: src_folder() and self.size(1) == (47, 40),
+            )
+            capture("terminal-grip")
+            drag(488, 851, 230, 440)
+            title(wid, "Session 1")
+            wait(
+                "terminal fills the stack",
+                lambda: self.size(1) == (100, 38) and not src_folder(),
+            )
+            send("echo $((n*4))")
+            wait("same running shell", lambda: "\n56\n" in self.output(1))
+            click(40, 68)
+            wait("Files still in the first tab", src_folder)
+            click(200, 68)
+            wait("shell in the second tab", lambda: not src_folder())
+            self.assertEqual(len(self.api.call("list")["sessions"]), 1)
+
+    def test_terminal_size_disappears_after_resize(self):
+        def footer_text(left, right):
+            return screen().crop((left, 842, right, 862)).getextrema()[1][1] > 110
+
+        with window(1) as wid:
+            title(wid, "Session 1")
+            wait(
+                "PTY number with no mode or Live caption",
+                lambda: footer_text(14, 67) and not footer_text(85, 924),
+            )
+            x("windowsize", wid, 790, 866)
+            wait(
+                "resized PTY and size hint",
+                lambda: self.size(1)[0] < 100 and footer_text(694, 781),
+            )
+            wait("size hint cleared", lambda: not footer_text(85, 781))
+            self.assertTrue(footer_text(14, 67))
 
     def test_sidebar_adds_only_missing_tools(self):
         with window(1) as wid:
@@ -189,7 +234,7 @@ class Panes(unittest.TestCase):
             x("mousemove", 555, 200, "click", "--repeat", 2, "--delay", 55, 1)
             wait("balanced", lambda: self.size(1) == self.size(2) == (47, 38))
             hover_plus()
-            x("mousemove", 304, 122, "click", 1)  # Split below
+            x("mousemove", 264, 122, "click", 1)  # Split below
             click(224, 73)
             title(wid, "Session 3")
             wait("nested split", lambda: self.size(2) == self.size(3) == (47, 16))
@@ -213,12 +258,12 @@ class Panes(unittest.TestCase):
             title(wid, "Session 1")
             hover_panes()
             click(220, 164)
-            click(238, 73)
+            click(220, 73)
             title(wid, "Files")
             wait("tree beside shell", lambda: src_folder(473))
             hover_panes()
-            click(300, 164)
-            click(282, 73)
+            click(260, 164)
+            click(260, 73)
             title(wid, "Editor")
             path = Path("README.md")
             click(525, file_row(1))
@@ -244,7 +289,7 @@ class Panes(unittest.TestCase):
             title(wid, "Session 1")
             hover_panes()
             click(340, 164)  # New tab
-            click(238, 73)
+            click(220, 73)
             title(wid, "Files")
             self.daemon.terminate()
             self.daemon.wait(timeout=5)
@@ -262,7 +307,7 @@ class Panes(unittest.TestCase):
             title(wid, "Session 1")
             hover_panes()
             click(340, 164)  # New tab
-            click(238, 73)
+            click(220, 73)
             title(wid, "Files")
             x("mousemove", 100, 26, "click", 2)
             wait(
@@ -340,7 +385,7 @@ class Panes(unittest.TestCase):
 
             hover_panes()
             click(340, 164)  # New tab
-            click(238, 73)
+            click(220, 73)
             title(wid, "Files")
             x("key", "ctrl+alt+1")
             title(wid, "Session 1")
@@ -363,7 +408,7 @@ class Panes(unittest.TestCase):
             wait("first shell ready", lambda: "\n42\n" in self.output(1))
             hover_panes()
             click(220, 164)  # Split right
-            click(238, 73)  # Files
+            click(220, 73)  # Files
             wait(
                 "Files to the right of Bash",
                 lambda: self.size(1)[0] == 47 and src_folder(473),

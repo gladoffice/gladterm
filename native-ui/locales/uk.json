@@ -1125,5 +1125,8 @@
   "{} · Output changed. Press F5 to refresh.": "{} · Вивід змінився. Натисніть F5 для оновлення.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Перевірте сокет вузла й переспрямування StreamLocal.",
   "Pin pane to window": "Закріпити панель у вікні",
-  "Unpin pane": "Відкріпити панель"
+  "Unpin pane": "Відкріпити панель",
+  "Fixed left dock": "Закріплена панель ліворуч",
+  "Fixed right dock": "Закріплена панель праворуч",
+  "Fixed bottom dock": "Закріплена панель унизу"
 }

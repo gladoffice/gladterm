@@ -84,7 +84,7 @@ To put the file tree beside your shell, hover over **New pane**, choose **Split 
 | Review [Git history and changes](../docs/guide/workspace.md#inspect-git-changes) | Ctrl+Shift+G |
 | Find a [local Lua view](../docs/worker.md#add-a-custom-docked-view) by name | Ctrl+Shift+P |
 
-Drag a pane header onto another pane’s center to [stack views](../docs/guide/workspace.md#arrange-existing-views) or onto an edge to split that pane. Click a header to switch views in a stack. Drag a tool from a dock by its header to move it into the layout. Moving a terminal keeps the same PTY.
+For a terminal without a header next to a split tool, use the six-dot grip to the left of the PTY number. Drag the grip or a pane header onto another pane’s center to [stack views](../docs/guide/workspace.md#arrange-existing-views) or onto an edge to split that pane. Click a header to switch views in a stack. Drag a tool from a dock by its header to move it into the layout. Moving a terminal keeps the same PTY.
 
 Drag a divider or double-click for equal halves. Focus a pane by clicking or use the keyboard to avoid a mouse event in an application. Check the highlighted top edge and the terminal’s footer ID. **Zoom** or **Ctrl+Shift+Z** temporarily expands a main pane while keeping docks visible. **Restore**, a second press or a focus change restores the split. Other programs continue to run. Detaching one pane fills the gap with the remaining panes.
 
@@ -205,6 +205,7 @@ native-ui/tests/run.sh native-ui/tests/window_title.py
 native-ui/tests/run.sh native-ui/tests/toolbar.py --actions  # Requires Weston
 # Install Git for the built-in views.
 native-ui/tests/run.sh native-ui/tests/panes.py
+native-ui/tests/run.sh native-ui/tests/resize_corners.py
 native-ui/tests/run.sh native-ui/tests/builtin_views.py
 native-ui/tests/run.sh native-ui/tests/file_edit.py
 native-ui/tests/run.sh native-ui/tests/file_gutter.py

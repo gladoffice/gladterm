@@ -1125,5 +1125,8 @@
   "{} · Output changed. Press F5 to refresh.": "{} · Η έξοδος άλλαξε. Πατήστε F5 για ανανέωση.",
   "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Ελέγξτε την υποδοχή του υπολογιστή και την προώθηση StreamLocal.",
   "Pin pane to window": "Καρφίτσωμα τμήματος στο παράθυρο",
-  "Unpin pane": "Ξεκαρφίτσωμα τμήματος"
+  "Unpin pane": "Ξεκαρφίτσωμα τμήματος",
+  "Fixed left dock": "Σταθερή βάση αριστερά",
+  "Fixed right dock": "Σταθερή βάση δεξιά",
+  "Fixed bottom dock": "Σταθερή βάση κάτω"
 }

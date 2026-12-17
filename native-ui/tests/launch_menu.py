@@ -24,7 +24,7 @@ def hover_plus(button_x=224):
 
 def hover_panes():
     x("mousemove", 260, 26)
-    wait("Left dock selected", lambda: count((56, 189, 248), (200, 101, 240, 145)) > 65)
+    wait("Left dock selected", lambda: count((56, 189, 248), (160, 101, 200, 145)) > 65)
 
 
 def exercise(api, wid):
@@ -68,7 +68,7 @@ def exercise(api, wid):
     assert len(api.call("list")["sessions"]) == 1
 
     hover_panes()
-    click(194, 73)  # The list icon opens Sessions without starting a shell.
+    click(180, 73)  # The list icon opens Sessions without starting a shell.
     title(wid, "Sessions")
     assert len(api.call("list")["sessions"]) == 1
     x("key", "Escape")

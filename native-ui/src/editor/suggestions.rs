@@ -129,6 +129,14 @@ fn preview(text: &str) -> String {
 }
 
 impl Draft {
+    pub(crate) fn can_complete_at_end(&self) -> bool {
+        self.suggestions.items.is_empty()
+            && !self.searching()
+            && !self.canceling_composition()
+            && self.buffer.selection().is_empty()
+            && self.buffer.head == self.buffer.text.len()
+    }
+
     pub(crate) fn toggle_history(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.searching() {
             self.suggestions.cancel(&mut self.buffer);

@@ -797,6 +797,18 @@ impl Client {
         );
     }
 
+    fn native_completion(&self, cx: &App) -> bool {
+        let draft = self.reader.editor.read(cx);
+        draft.can_complete_at_end()
+            && crate::chat::slash_token(draft.text())
+            && self.chat.as_ref().is_some_and(|chat| {
+                matches!(
+                    chat.harness.detector,
+                    crate::worker::profile::Detector::Native(_)
+                )
+            })
+    }
+
     fn chat_composer(
         &mut self,
         margin: gpui::Pixels,
@@ -848,6 +860,39 @@ impl Client {
             let separate_hint = matches!(blocker, Some(Blocker::Paused(_))) && pane.w < 760.;
             if let Some(Blocker::OriginalDraft(original)) = blocker {
                 compose = compose.child(self.draft_conflict(original, compact, cx));
+            }
+            if can_send {
+                // Bubble after the editor so its own Tab completions keep priority.
+                compose =
+                    compose.on_key_down(cx.listener(|client, e: &gpui::KeyDownEvent, w, cx| {
+                        if e.keystroke.key == "tab"
+                            && e.keystroke.modifiers == gpui::Modifiers::default()
+                            && !e.prefer_character_input
+                            && client.enter_submits(w, cx)
+                            && client.native_completion(cx)
+                        {
+                            cx.stop_propagation();
+                            if !e.is_held {
+                                client.send_slash_completion(w, cx);
+                            }
+                        }
+                    }));
+                if self.native_completion(cx) {
+                    let ui = theme.ui();
+                    compose = compose.child(
+                        button("Terminal suggestions")
+                            .mb_1()
+                            .justify_between()
+                            .gap_2()
+                            .bg(rgb(ui.selected))
+                            .text_color(rgb(ui.link))
+                            .child(div().min_w_0().truncate().child(tr("Terminal suggestions")))
+                            .child("Tab")
+                            .on_click(
+                                cx.listener(|client, _, w, cx| client.send_slash_completion(w, cx)),
+                            ),
+                    );
+                }
             }
             compose = compose.child(self.reader.editor.clone());
             if !self.reader.editor.read(cx).searching() {

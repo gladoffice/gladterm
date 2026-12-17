@@ -242,9 +242,24 @@ pub(crate) fn status_lines(f: &Frame, h: Harness) -> impl Iterator<Item = &[crat
         .filter(|row| row.iter().any(|r| !r.1.trim().is_empty()))
 }
 
+pub(crate) fn slash_token(text: &str) -> bool {
+    text.starts_with('/') && !text.contains(char::is_whitespace)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Intent {
+    Message,
+    Command,
+    Complete,
+}
+
 impl Profile {
     fn check_draft(&self, text: &str) -> Result<(), &'static str> {
+        let trimmed = text.trim_start();
         if self.is_acp() {
+            if trimmed.starts_with('!') || trimmed.split_whitespace().next() == Some("/model") {
+                return Err("ACP Chat cannot run ! or /model here. Use the original CLI.");
+            }
             return if text.trim().is_empty() || text.len() > 65536 {
                 Err("Enter a non-empty message up to 64 KiB.")
             } else {
@@ -252,6 +267,12 @@ impl Profile {
             };
         }
         let multiline = matches!(self.detector, Detector::Native(_));
+        if trimmed.starts_with(['!', '/']) {
+            if !multiline || !text.starts_with(['!', '/']) {
+                return Err("Use F6 to run commands in the original terminal.");
+            }
+            return reader::check_paste(text, false);
+        }
         if !multiline && text.contains('\n') {
             return Err("This adapter sends one line at a time. Use F6 for multiline input.");
         }
@@ -562,6 +583,14 @@ impl Client {
     }
 
     pub(crate) fn send_message(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.send_chat(false, window, cx);
+    }
+
+    pub(crate) fn send_slash_completion(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.send_chat(true, window, cx);
+    }
+
+    fn send_chat(&mut self, complete: bool, window: &mut Window, cx: &mut Context<Self>) {
         if !self.active || self.handoff.is_some() || !window.is_window_active() {
             return;
         }
@@ -573,14 +602,21 @@ impl Client {
         if let Some(reason) = self.send_blocker() {
             return self.status(reason.message(), cx);
         }
-        if !self.chat.as_ref().unwrap().harness.is_acp()
-            && text.trim_start().starts_with(['!', '/'])
-        {
-            return self.status("Use F6 to run commands in the original terminal.", cx);
-        }
-        if let Err(e) = self.chat.as_ref().unwrap().harness.check_draft(&text) {
+        let harness = &self.chat.as_ref().unwrap().harness;
+        if let Err(e) = harness.check_draft(&text) {
             return self.status(e, cx);
         }
+        let native = matches!(harness.detector, Detector::Native(_));
+        let intent = if complete {
+            if !native || !slash_token(&text) {
+                return;
+            }
+            Intent::Complete
+        } else if native && text.starts_with(['!', '/']) {
+            Intent::Command
+        } else {
+            Intent::Message
+        };
         if let Mode::Reader(Projection::Events {
             channel: Some(channel),
             checking,
@@ -625,6 +661,9 @@ impl Client {
                         }
                         Ok(Err(reason)) => this.status(msg("Not sent   ·   {}", &[&reason]), cx),
                         Ok(Ok(new)) if new != text => {
+                            if native && new.starts_with(['!', '/']) && new.as_bytes().first() != text.as_bytes().first() {
+                                return this.status("A hook changed the command prefix. Nothing sent. Type the command yourself.", cx);
+                            }
                             if let Err(e) = this.chat.as_ref().unwrap().harness.check_draft(&new) {
                                 return this
                                     .status(msg("Hook result not sent   ·   {}", &[&tr(e)]), cx);
@@ -636,13 +675,13 @@ impl Client {
                                 );
                             }
                         }
-                        Ok(Ok(_)) => this.write_message(text, w, cx),
+                        Ok(Ok(_)) => this.write_message(text, intent, w, cx),
                     }
                 });
             }));
             return self.status("Checking message…", cx);
         }
-        self.write_message(text, window, cx);
+        self.write_message(text, intent, window, cx);
     }
 
     pub(crate) fn acp_command(
@@ -714,7 +753,13 @@ impl Client {
         cx.notify();
     }
 
-    fn write_message(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
+    fn write_message(
+        &mut self,
+        text: String,
+        intent: Intent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Mode::Reader(Projection::Events {
             target: Some(target),
             review: Some(revision),
@@ -743,7 +788,10 @@ impl Client {
         }
         // One guarded write. Never enqueue a delayed Return which could land
         // in a later dialog, and never retry on a lost acknowledgement.
-        let data = format!("\x1b[200~{text}\x1b[201~\r").into_bytes();
+        let mut data = format!("\x1b[200~{text}\x1b[201~").into_bytes();
+        if intent != Intent::Complete {
+            data.push(b'\r');
+        }
         let request = if local.is_some() {
             self.view
                 .guarded(data, self.frame.seq, Some(target.clone()))
@@ -755,6 +803,27 @@ impl Client {
             Ok(rx) => rx,
             Err(e) => return self.status(e, cx),
         };
+        if intent != Intent::Message {
+            // Commands can open a picker without ever starting a model turn.
+            // Freeze the editor through the guarded write and let the CLI own
+            // subsequent input. Never associate this text with a future turn.
+            let reply = cx.spawn_in(window, async move |this, cx| {
+                let received = rx.recv().await.unwrap_or_else(|_| {
+                    Err("Delivery unknown. Check the terminal before continuing.".into())
+                });
+                let _ = this.update_in(cx, |this, w, cx| match received {
+                    Ok(_) => {
+                        this.reader.clear_sent_draft(&text, cx);
+                        this.switch(Mode::Terminal, w, cx);
+                        this.status(this.terminal_help(), cx);
+                        this.resize(w, cx);
+                    }
+                    Err(reason) => this.pause(&reason, w, cx),
+                });
+            });
+            self.switch(Mode::Sending { _reply: reply }, window, cx);
+            return;
+        }
         let chat = self.chat.as_mut().unwrap();
         let index = chat.state.prompts;
         chat.sending = true;
@@ -884,6 +953,30 @@ mod tests {
             ],
         }
     }
+    #[test]
+    fn commands_require_a_single_native_line_and_model_control_is_not_an_acp_prompt() {
+        for h in [Harness::Claude, Harness::Codex] {
+            let native = Profile::native(h);
+            for command in ["/model", "!echo hello", "/help 合集"] {
+                assert!(native.check_draft(command).is_ok());
+            }
+            for bad in [
+                " /model",
+                "  !echo hello",
+                "!echo ok\necho next",
+                "/model\n",
+                "/help\r",
+            ] {
+                assert!(native.check_draft(bad).is_err());
+            }
+            assert!(native.check_draft("message\n/normal text").is_ok());
+        }
+        let acp = Chat::new("acp:opencode", None).unwrap().harness;
+        assert!(acp.check_draft("/model fast").is_err());
+        assert!(acp.check_draft("!pwd").is_err());
+        assert!(acp.check_draft("Explain /model").is_ok());
+    }
+
     #[test]
     fn exact_prompt_checks_rows_below_cursor_and_rejects_multiline() {
         let h = Profile::custom("Test".into(), "bash".into(), Some("> ".into()));

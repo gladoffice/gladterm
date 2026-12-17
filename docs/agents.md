@@ -124,7 +124,7 @@ On Linux, [build the daemon and GPUI client](../native-ui/README.md#build-and-ru
 ./gladterm codex --cd ~/project   # Specify a project directory
 ```
 
-1. Sign in and confirm trust in the original Codex CLI. Chat opens automatically when GladTerm detects an empty prompt. Press **Enter** or click **Send** to submit a regular message. Use **Shift+Enter** for a line break and **Quote** to quote a reply. Press **F6** to return to the original screen for commands, approvals, or cancellation.
+1. Sign in and confirm trust in the original Codex CLI. Chat opens automatically when GladTerm detects an empty prompt. Press **Enter** or click **Send** to submit a regular message. Use **Shift+Enter** for a line break and **Quote** to quote a reply. Use [native commands](#native-commands-in-chat) for the model picker and shell mode. Press **F6** for approvals or cancellation.
 2. After closing the window, run `./gladterm` to reattach from the list, or use `./gladterm attach ID`. You can also append `--detach` to the launch command to print just the ID. When you reattach as the controller, F6 still shows replies from that session. Unsubmitted text in the original program stays there. Closing the window discards the local draft.
 3. To delete the session's event log, save your work in the program, find the ID with `./gladterm list`, and run `./gladterm close ID`. This ends the entire session. To leave only the reading view, press F6.
 
@@ -164,14 +164,22 @@ sid=$(./gladterm claude --cd ~/project --detach)
 ```
 
 1. Choose a theme, sign in, and confirm trust in the original CLI. The local controller window automatically opens Chat when it detects an empty prompt line. **F6** switches between Chat and the original screen of the same process. Running `command claude` directly skips these hooks.
-2. Click **Send** or press **Enter** to submit a regular message. Use **Shift+Enter** for a line break, **Quote** to quote a reply or selection, and **Copy code** to copy code. **Ctrl+Shift+E** collapses or expands the input box. Return to the original screen for approvals, cancellation, and commands starting with `/` or `!`.
+2. Click **Send** or press **Enter** to submit a regular message. Use **Shift+Enter** for a line break, **Quote** to quote a reply or selection, and **Copy code** to copy code. **Ctrl+Shift+E** collapses or expands the input box. Use [native commands](#native-commands-in-chat) for the model picker and shell mode. Return to the original screen for approvals and cancellation.
 3. After closing the window, reattach from the session list or with `./gladterm attach ID`. The local controller window automatically selects **Session events**. To end the session and remove its temporary settings and event file, confirm the ID with `./gladterm list` and run `./gladterm close ID`. A regular `./gladterm open -- claude` starts without GladTerm hooks.
+
+### Native commands in Chat
+
+In Claude Code and Codex, type a single line starting with `/` or `!` and press **Enter** or click **Send**. For example, `/model` opens the original CLI's model picker. A command like `!pwd` can execute immediately with your shell permissions. Check it before submitting. GladTerm shows the original terminal so you can select a model, cancel a dialog or inspect command output. Press **F6** to return to Chat.
+
+For native completion, type `/` or a prefix such as `/mo`, then press **Tab** or click **Terminal suggestions**. This passes the prefix to the CLI without Enter. The original CLI controls the suggestions, keyboard, permissions and available commands.
+
+Both actions use the same live prompt checks and hooks as messages. A rewritten draft requires another explicit action. Commands clear from the composer after the guarded terminal write succeeds. A write does not confirm that the CLI ran a command. These actions require a managed native Chat. In ACP Chat, GladTerm keeps `/model` and shell commands in the draft. Use the original interactive CLI to run them.
 
 **Display and sending limits**
 
 Claude Code and Codex share the same GPUI message list, editor, and status area. Each gets its messages from its own session events. Chat supports headings, bold text, lists, block quotes, inline code, syntax highlighting, and simple tables. It preserves unrecognized source text and never executes HTML. The status area uses each program's prompt pattern to extract up to five lines below the prompt. Long content gets truncated. Press F6 for the full original screen. Detection can vary with the version, theme, and prompt style.
 
-Direct sending to Claude requires idle hook status, the original program in the foreground, an empty prompt on the live screen, and bracketed paste enabled. Press F6 to check any text already on the original screen. Before sending, GladTerm checks the event file and the daemon rechecks the screen version and program. GladTerm sends one bracketed paste followed by Enter. It rejects drafts over 8 KiB and drafts with trailing newlines or control characters. It clears an unchanged draft only after receiving `UserPromptSubmit`. This confirms that the program received the submission. Model processing may still be pending. If Chat keeps waiting, press F6 to check before you risk sending a duplicate. A live permission request pauses input and displays the original screen. Click the screen to handle the request yourself. The interface can change between the terminal's write and the program's read.
+Direct sending to Claude requires idle hook status, the original program in the foreground, an empty prompt on the live screen, and bracketed paste enabled. Press F6 to check any text already on the original screen. Before sending, GladTerm checks the event file and the daemon rechecks the screen version and program. GladTerm sends one bracketed paste followed by Enter. It rejects drafts over 8 KiB and drafts with trailing newlines or control characters. For a regular message, it clears an unchanged draft only after receiving `UserPromptSubmit`. This confirms that the program received the submission. Model processing may still be pending. If Chat keeps waiting, press F6 to check before you risk sending a duplicate. A live permission request pauses input and displays the original screen. Click the screen to handle the request yourself. The interface can change between the terminal's write and the program's read.
 
 **Data and permissions**
 

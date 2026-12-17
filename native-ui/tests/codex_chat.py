@@ -242,6 +242,23 @@ def exercise(api):
             row = frame["cursor"][1]
             assert not frame["lines"][row - 1] and not frame["lines"][row + 1]
         log = next(control.parent.glob("events-*/events.jsonl"))
+        x("type", "/")
+        wait(
+            "Terminal suggestions offered",
+            lambda: count((28, 62, 84), (200, 540, 780, 815)) > 8_000,
+        )
+        assert "› /" not in raw(2)
+        x("type", "mo")
+        x("key", "Tab")
+        wait(
+            "Codex suggests /model for the unsubmitted token",
+            lambda: terminal_active() and "/model" in raw(2) and "› /mo" in raw(2),
+        )
+        assert not inputs
+        x("key", "ctrl+u")
+        wait("cleared command prefix", lambda: "› /mo" not in raw(2))
+        x("key", "F6")
+        wait("returned to the same Chat", settled)
         for n in [1, 2]:
             text = f"Describe {n} colors"
             x("type", text)
@@ -278,10 +295,29 @@ def exercise(api):
             lambda: count((147, 212, 255), (0, 237, 375, 283)) > 15,
         )
         screen().save(ROOT / "native-ui/target/board-codex.png")
-        x("key", "Escape")
+        click(364, 69)  # Close Sessions before exercising the full-width composer.
         wait("Chat restored", ready)
         if "--hooks" in sys.argv:
             exercise_hooks(log, raw)
+        # Codex journals a local shell command as its own turn.
+        before = log.read_text().count('"turn/completed"')
+        sp.run(
+            ["xclip", "-selection", "clipboard", "-i"],
+            input=b"!echo $((321*543))",
+            check=True,
+        )
+        x("key", "ctrl+v", "Return")
+        wait(
+            "Codex shell command result",
+            lambda: terminal_active() and "174303" in raw(2),
+        )
+        assert not any("321*543" in body for body in inputs)
+        x("key", "F6")
+        wait("Chat after running a shell command", ready)
+        wait(
+            "shell turn finished",
+            lambda: log.read_text().count('"turn/completed"') == before + 1,
+        )
         x("key", "F6")
         wait("original", lambda: not reader())
         conflict("codex", lambda: raw(2), ready)
@@ -305,9 +341,7 @@ def exercise(api):
         x("key", "Return")
         time.sleep(0.3)
         check_draft("draft only")
-        assert log.read_text().count('"turn/completed"') == (
-            3 if "--hooks" in sys.argv else 2
-        )
+        assert log.read_text().count('"turn/completed"') == before + 1
         x("key", "ctrl+Page_Up")
         wait("same Bash", lambda: x("getwindowname", wid).endswith("Session 1"))
         x("key", "Return")

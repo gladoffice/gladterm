@@ -335,6 +335,21 @@ if __name__ == "__main__":
                     wait("enabled Send button", ready)
                     time.sleep(0.25)
                     shot("initial")
+                    x("type", "/model")
+                    x("key", "Return")
+                    wait(
+                        "original model picker, no model prompt",
+                        lambda: not reader() and "Select model" in str(poll()["lines"]),
+                    )
+                    assert not inputs
+                    shot("claude-model")
+                    x("key", "Escape")
+                    wait(
+                        "model picker dismissed",
+                        lambda: "Select model" not in str(poll()["lines"]),
+                    )
+                    x("key", "F6")
+                    wait("composer after canceling the model picker", ready)
                     edit_long_draft(poll)
                     x("type", "Show me a Rust example.")
                     x("key", "shift+Return")

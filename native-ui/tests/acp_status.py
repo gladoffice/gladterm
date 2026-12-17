@@ -38,6 +38,14 @@ def exercise(project):
         ]
     ):
         wait("Chat open", ready)
+        for command in ("/model", "!pwd"):
+            send(command)
+            x("key", "ctrl+a", "ctrl+c")
+            wait(
+                "unsupported command kept in draft",
+                lambda text=command: clipboard() == text,
+            )
+            x("key", "BackSpace")
         before = screen().crop(bar)
         assert not usage()
         send("status please")

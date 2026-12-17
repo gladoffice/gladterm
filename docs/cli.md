@@ -17,7 +17,7 @@ Use `gladterm` after installing the application, or `./gladterm` from a [built c
 | Build a layout in Lua | `gladterm lua examples/window.lua "$PWD"` | Local window |
 | Give an MCP client limited access | [`gladterm mcp`](mcp.md) | All windows for metadata or one explicit PID for layout |
 
-A **session** holds a program and its terminal on a host. Closing a window can leave the session running. Session numbers can repeat on other services or after a restart. A **pane** displays one session. Its number belongs to one window and stays with the pane as you move it. A **tab number** is a one-based position and can change. Refresh the list after rearranging tabs. PIDs and pane numbers are temporary.
+A **session** holds a program and its terminal on a host. Closing a window can leave the session running. Session numbers can repeat on other services or after a restart. A **terminal pane** displays one session. Its number belongs to one window and stays with the pane as you move it. The CLI lists local terminals. [Tool panes](guide/workspace.md#docks-and-project-tools) have no session and do not appear in that list. A **tab number** is a one-based position in the title bar. It counts tabs containing only tools, so numbers in the terminal list can have gaps. Refresh the list after rearranging tabs. PIDs and pane numbers are temporary.
 
 ## Shell completion
 
@@ -75,7 +75,7 @@ Use `gladterm cli [--window PID] COMMAND`. Directions are `left`, `right`, `up` 
 | Command | Result |
 |---|---|
 | `list-windows [--json]` | Windows and their panes. JSON returns an array of window objects. |
-| `list [--json]` | One window. The table marks its active pane with `*`. Both list commands also accept `--format table` and `--format json`. |
+| `list [--json]` | One window. The table marks the active local terminal with `*` when one is selected. Both list commands also accept `--format table` and `--format json`. |
 | `chat claude`, `chat codex` or `chat opencode` | [Open Chat](agents.md#open-chat-from-your-shell) in a new tab in the current directory and print the pane number. The calling shell must still control the active local pane. |
 | `spawn [--cwd DIR] [--json] [-- PROGRAM ARG ...]` | Open a tab and print its pane number. JSON returns the new pane object. |
 | `split-pane [SIDE] [--cwd DIR] [--json] [-- PROGRAM ARG ...]` | Split the active pane. Choose `--top`, `--bottom` (default), `--left` or `--right`. `--horizontal` also splits to the right. Same output as `spawn`. |

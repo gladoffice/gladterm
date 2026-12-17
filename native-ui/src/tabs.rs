@@ -8,6 +8,8 @@ mod docks;
 mod launcher;
 pub(super) mod layout;
 mod palette;
+mod pane_drag;
+mod placement;
 mod preferences;
 mod surface;
 mod titles;
@@ -44,6 +46,7 @@ pub enum Action {
     MoveTab(usize, usize),
     Reconnect,
     Select(u64),
+    Pin(u64, docks::Side),
     Close(Close),
 }
 
@@ -104,7 +107,10 @@ pub struct Tabs {
     // Layout keys belong to this window. PTY numbers belong to a daemon.
     next_key: u64,
     pages: Vec<(u64, Entity<Client>)>,
-    current: usize,
+    tools: std::collections::HashMap<u64, docks::Item>,
+    // A tool can own focus even when other panes contain live terminals.
+    current: Option<usize>,
+    last_terminal: Option<u64>,
     groups: Vec<Group>,
     group: usize,
     last_tab: Option<u64>,
@@ -150,7 +156,9 @@ impl Tabs {
             events: None,
             next_key: 0,
             pages: vec![],
-            current: 0,
+            current: None,
+            last_terminal: None,
+            tools: Default::default(),
             groups: vec![],
             group: 0,
             last_tab: None,
@@ -239,7 +247,7 @@ impl Tabs {
             }
         }
         self.push(id, route, session, settings, window, cx);
-        self.current = self.pages.len() - 1;
+        self.current = Some(self.pages.len() - 1);
         let launch =
             matches!(placement, Placement::First(_)) && !matches!(self.panel, Some(Panel::Closing));
         self.finish_pending(None, window, cx);
@@ -290,7 +298,7 @@ impl Tabs {
             }
             if state != next {
                 state = next;
-                if tabs.pages.get(tabs.current).is_some_and(|p| p.0 == id) {
+                if tabs.active_page().is_some_and(|p| p.0 == id) {
                     cx.notify()
                 }
             }
@@ -301,8 +309,15 @@ impl Tabs {
 
     fn title(&mut self, window: &mut Window, cx: &App) {
         self.update_window_events(window, cx);
-        let Some((_, page)) = self.pages.get(self.current) else {
-            window.set_window_title(self.window_title.as_deref().unwrap_or("GladTerm"));
+        let Some((_, page)) = self.active_page() else {
+            let title = self.window_title.clone().unwrap_or_else(|| {
+                if self.groups.is_empty() {
+                    "GladTerm".into()
+                } else {
+                    format!("GladTerm · {}", self.tab_title(self.group, cx))
+                }
+            });
+            window.set_window_title(&title);
             return;
         };
         let page = page.read(cx);
@@ -342,12 +357,7 @@ impl Tabs {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.panel.is_some()
-            || self
-                .pages
-                .get(self.current)
-                .is_none_or(|(_, page)| page != source)
-        {
+        if self.panel.is_some() || self.active_page().is_none_or(|(_, page)| page != source) {
             return;
         }
         // A replacement service may now own the same socket path.
@@ -363,7 +373,11 @@ impl Tabs {
                 );
             });
         }
-        match *action {
+        self.perform_action(*action, window, cx);
+    }
+
+    fn perform_action(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
+        match action {
             Action::Run(cmd) => self.command(cmd, window, cx),
             Action::Launch(reader, split) => self.launch_at(reader, split, window, cx),
             Action::Visit(id) => self.visit(id, window, cx),
@@ -375,20 +389,26 @@ impl Tabs {
             Action::Access => self.change_access(window, cx),
             Action::Open => self.open(None, window, cx),
             Action::Plugins => self.pick_plugins(window, cx),
-            Action::Select(id) => self.select_pane(id, window, cx),
+            Action::Select(id) => self.select_view(id, window, cx),
+            Action::Pin(id, side) => self.pin_tool(id, side, window, cx),
             Action::Close(target) => self.request_close(target, window, cx),
         }
     }
 
-    fn select_pane(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
-        if id != self.pages[self.current].0 {
-            self.select(self.index(id), window, cx);
-        }
+    fn active_page(&self) -> Option<&(u64, Entity<Client>)> {
+        self.current.map(|i| &self.pages[i])
+    }
+
+    fn terminal(&self) -> &(u64, Entity<Client>) {
+        self.active_page().expect("terminal-only action")
     }
 
     fn toggle_zoom(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.zoomed = self.zoomed.is_none().then_some(self.pages[self.current].0);
-        self.reflow(window, cx);
+        self.zoomed = self
+            .zoomed
+            .is_none()
+            .then_some(self.groups[self.group].selected);
+        self.refresh_layout(window, cx);
     }
 
     fn open(&mut self, resume: Option<(u64, Access)>, window: &mut Window, cx: &mut Context<Self>) {
@@ -420,7 +440,7 @@ impl Tabs {
         } = launch.unwrap_or_default();
         // The picker can point at a different machine from the active tab.
         // Never inherit a directory or a launcher across that boundary.
-        let page = self.pages.get(self.current).map(|(_, p)| p.read(cx));
+        let page = self.active_page().map(|(_, p)| p.read(cx));
         let (route, instance, attach) = if let Placement::First(instance) = &placement {
             (self.primary.clone(), Some(instance.clone()), None)
         } else if matches!(placement, Placement::FromSessions) {
@@ -435,7 +455,13 @@ impl Tabs {
         } else if let Some(page) = page {
             (page.route.clone(), Some(page.view.instance.clone()), None)
         } else {
-            (self.primary.clone(), None, None)
+            // Tools have no session to inherit from. Bind new shells to the same
+            // service while this window still holds any of its session IDs.
+            let expected = self.pages.iter().find_map(|(_, page)| {
+                let page = page.read(cx);
+                (page.route == self.primary).then(|| page.view.instance.clone())
+            });
+            (self.primary.clone(), expected, None)
         };
         let parent = page
             .filter(|p| p.route == route)
@@ -542,8 +568,9 @@ impl Tabs {
                         cx,
                     );
                     if let Some(reply) = reply {
-                        let _ =
-                            reply.try_send(Ok(serde_json::json!(this.pane_info(this.current, cx))));
+                        let _ = reply.try_send(Ok(serde_json::json!(
+                            this.pane_info(this.pages.len() - 1, cx)
+                        )));
                     }
                 }
                 Err(e) => {
@@ -566,7 +593,7 @@ impl Tabs {
     // A disconnected tab retains only its local state. Re-open both sockets
     // against the original service and never replay pending input.
     fn reconnect(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let client = self.pages[self.current].1.read(cx);
+        let client = self.terminal().1.read(cx);
         let id = client.view.id;
         let access = client.view.access;
         let route = client.route.clone();
@@ -579,26 +606,24 @@ impl Tabs {
         cx.spawn_in(window, async move |this, cx| {
             let result = join.await;
             let _ = this.update_in(cx, |tabs, w, cx| {
-                tabs.pages[tabs.current]
-                    .1
-                    .update(cx, |client, cx| match result {
-                        Ok(session) => {
-                            let (view, frame, updates) = session.start(cx.background_executor());
-                            client.view = view;
-                            client.viewport = None;
-                            client.frame = frame.into();
-                            Client::listen(updates, w, cx);
-                            if client.view.watching() {
-                                client.terminal(w, cx);
-                            } else {
-                                client.pause("Reconnected. No keystrokes replayed.", w, cx);
-                            }
+                tabs.terminal().1.update(cx, |client, cx| match result {
+                    Ok(session) => {
+                        let (view, frame, updates) = session.start(cx.background_executor());
+                        client.view = view;
+                        client.viewport = None;
+                        client.frame = frame.into();
+                        Client::listen(updates, w, cx);
+                        if client.view.watching() {
+                            client.terminal(w, cx);
+                        } else {
+                            client.pause("Reconnected. No keystrokes replayed.", w, cx);
                         }
-                        Err(e) => client.status(
-                            crate::i18n::msg("Reconnect failed. {}   ·   F5 retries", &[&e]),
-                            cx,
-                        ),
-                    });
+                    }
+                    Err(e) => client.status(
+                        crate::i18n::msg("Reconnect failed. {}   ·   F5 retries", &[&e]),
+                        cx,
+                    ),
+                });
                 tabs.finish_pending(None, w, cx);
             });
         })
@@ -607,7 +632,7 @@ impl Tabs {
 
     // Keep input suspended until the service processes all preceding commands.
     fn change_access(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let view = &self.pages[self.current].1.read(cx).view;
+        let view = &self.terminal().1.read(cx).view;
         let next = if view.watching() {
             Access::Control
         } else {
@@ -628,7 +653,7 @@ impl Tabs {
                     Ok(answer) => answer,
                     Err(e) => return tabs.present(Panel::Error(e), window, cx),
                 };
-                let client = tabs.pages[tabs.current].1.clone();
+                let client = tabs.terminal().1.clone();
                 client.update(cx, |page, cx| {
                     page.view.access = next;
                     // A local watcher first learns about managed events on claim.
@@ -663,13 +688,14 @@ impl Tabs {
 
     fn show(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.panel = None;
-        if !self.pages.is_empty() {
-            return self.select(self.current, window, cx);
+        if let Some((id, _)) = self.active_page() {
+            return self.select_view(*id, window, cx);
+        }
+        if let Some(g) = self.groups.get(self.group) {
+            return self.select_view(g.selected, window, cx);
         }
         self.title(window, cx);
-        self.sync_sessions(cx);
-        self.visible_views(window, cx);
-        self.reflow(window, cx);
+        self.refresh_layout(window, cx);
         if self.sessions_visible() && self.sessions.is_some() {
             self.focus_sessions(window, cx);
         } else {

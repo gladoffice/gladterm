@@ -172,7 +172,7 @@ def exercise(api):
     title("Plugins")
     x("key", "Escape")
     selected(2)
-    activate("Sidebar")
+    x("key", "ctrl+shift+o")
     title("Sessions")
     x("key", "Escape")
     selected(2)

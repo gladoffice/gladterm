@@ -4,7 +4,7 @@
 
 **Linux preview · `0.1.0-alpha.1` in development** · [Release checklist](TODO.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE) · [Notices](NOTICE.md)
 
-GladTerm is a programmable Linux terminal built with Rust and GPUI. Split a window into independent terminals, close it while a build runs, then reconnect to the same shell. A background service keeps each program, its pseudoterminal (PTY) and its screen alive.
+GladTerm is a programmable Linux terminal built with Rust and GPUI. Arrange terminals, files and Git changes side by side, close the window while a build runs, then reconnect to the same shell. A background service keeps each program, its pseudoterminal (PTY) and its screen alive.
 
 Press **F6** to open Reader, where text reflows to fit the window. Quote a passage into a local draft and press **F6** again to return to the live terminal. The default launcher and Reader run in Rust. Python is optional.
 
@@ -21,14 +21,14 @@ cargo build --release --locked
 ```
 
 1. In the new shell, run `cat tests/guide.txt`. Press **F6** and click **Copy** beside a link. Select some text and click **Quote selection**. The buttons wrap with the text and stay out of the copy.
-2. Press **F6** again. Hover over **+**, choose **Split right**, then click **New tab**. Use **Ctrl+Shift+Space** to [switch panes](docs/images/native-panes.png). Use **Ctrl+Shift+X** to find `pane.balance` and press **Enter** to give the panes equal space.
+2. Press **F6** again. Hover over **+**, choose **Split right**, then click **Terminal**. Use **Ctrl+Shift+Space** to [switch panes](docs/images/native-panes.png). Use **Ctrl+Shift+X** to find `pane.balance` and press **Enter** to give the panes equal space.
 3. Close the whole window and discard the sample draft when prompted. Run `./gladterm list --details` in the original terminal to see both sessions. Run `./gladterm` to [reopen the split](docs/guide/workspace.md#restore-a-window) and continue in the same shells.
 
 ### Install for your Linux account
 
 Run `./scripts/install.sh` after building. Open **GladTerm** from the desktop menu or run `~/.local/bin/gladterm`. On first launch you get a shell with **Sessions** selected and **Files** next to it in the left dock. Later launches restore your last window when possible. For a fresh shell, right-click the launcher and choose **New terminal window** or run `gladterm open`. The installer leaves your `PATH` and shell settings alone.
 
-See the [Linux preview and rollback guide](docs/linux-release.md). To keep work separate from development, install [GladTerm Daily](docs/daily.md) with `./scripts/install.sh --daily`. Start **GladTerm Daily** from the app menu or run `~/.local/bin/gladterm-daily`. It keeps its own binaries, settings, plugins, layouts and sessions.
+See the [Linux preview and rollback guide](docs/linux-release.md). To keep work separate from development, install [GladTerm Daily](docs/daily.md) with `./scripts/install.sh --daily`. Start **GladTerm Daily** from the app menu or run `~/.local/bin/gladterm-daily`. It keeps its own binaries, settings, plugins, layouts and sessions. Try the [beginner’s guide to customizing Daily](docs/customize.md) to open three shells with one script or build a panel of favorite commands.
 
 Enable optional [Bash or Zsh completion](docs/cli.md#shell-completion) to finish launcher flags and window action names with **Tab**.
 
@@ -36,14 +36,14 @@ Enable optional [Bash or Zsh completion](docs/cli.md#shell-completion) to finish
 
 Click the logo for the app menu. Drag the empty title bar to move the window. The buttons on the right minimize, maximize or restore, and close. Use **Toggle fullscreen** in the command palette for full screen. Floating panels dim the panes behind them and take keyboard and mouse input.
 
-Click **+** for a new shell tab. Hover over **+** to [choose a destination and program](docs/guide/workspace.md#launch-a-tab-or-split). Choose a new tab or a split on any side, then pick the shell or an available local agent. **Esc** cancels.
+Click **+** for a new shell tab. Hover over **+** to [choose what opens where](docs/guide/workspace.md#launch-a-tab-or-split). The bottom row defaults to **New tab**. To split the current pane, choose left, right, above or below. Then click **Terminal** or a local agent at the top, or **Sessions**, **Files**, **Editor** or **Git** in the middle. **Esc** cancels.
 
 | Default shortcut | What you can do |
 |---|---|
 | Ctrl+Shift+X | Search the [command palette](docs/images/native-commands.png) by name, [action ID](docs/actions.md) or shortcut. |
 | Ctrl+Alt+K / Ctrl+Alt+H | Edit shortcuts or open Help. |
 | Ctrl+, | Open [Settings](docs/theme.md). Use **Ctrl+Tab** to switch between **Appearance** and [Fonts & layout](docs/images/native-fonts.png). |
-| Ctrl+Shift+T / Ctrl+Shift+W | Open a tab (**+**) or detach the focused pane. In a split, click **×** in a pane’s footer to detach just that pane. |
+| Ctrl+Shift+T / Ctrl+Shift+W | Open a shell tab or close the selected view. Closing a terminal detaches it and keeps its session running. |
 | Ctrl+Tab / Ctrl+PageUp / Ctrl+PageDown | Cycle tabs or switch to the previous or next tab. **Ctrl+Alt+1** through **Ctrl+Alt+9** jump by position. |
 | Ctrl+Shift+R / Ctrl+Shift+G | Rename the current tab or [search open tabs](docs/images/native-tab-search.png) in this window. |
 | Ctrl+Shift+Space | Focus the next pane. You can also find **Focus next pane** in the command palette. |
@@ -54,15 +54,15 @@ Click **+** for a new shell tab. Hover over **+** to [choose a destination and p
 | Ctrl+Shift+F | [Search in terminal](docs/images/native-find.png). Select with **↑** or **↓**, copy the line with **Ctrl+Shift+C** or jump with **Enter**. In [Chat](docs/agents.md#long-conversations-and-search), search recent replies and press **Enter** to copy a line. Press **Alt+Q** for [Quick Select](docs/guide/quick-select.md). |
 | Ctrl+Z / Ctrl+Shift+Z | [Undo or redo](docs/guide/editing.md) in a Reader or Chat draft. |
 
-Left-click the magnifying glass beside **+** to open **Search**. Press **Tab** or **Ctrl+Tab** to switch between **Search tabs** and **Search in terminal**. [Search terminal output](docs/guide/quick-select.md#choose-terminals) in the current pane (**Alt+1**), every pane in this window (**Alt+2**) or selected panes (**Alt+3**). Press **F5** to refresh.
+Left-click the magnifying glass beside **+** to open **Search**. Press **Tab** or **Ctrl+Tab** to switch between **Search tabs** and **Search in terminal**. [Search terminal output](docs/guide/quick-select.md#choose-terminals) in the current terminal (**Alt+1**), all terminals in this window (**Alt+2**) or selected terminals (**Alt+3**). Press **F5** to refresh.
 
-Drag a tab to reorder its panes as a group. Middle-click a tab or click its **×** to detach every pane in it. The sessions keep running. Closing the last tab opens **Sessions** beside the empty workspace. Select a row and press **Enter** to reconnect.
+Drag a tab to reorder its panes as a group. Middle-click a tab or click its **×** to close its tools and detach its terminals. The sessions keep running. Closing the last tab opens **Sessions** beside the empty workspace. Select a row and press **Enter** to reconnect.
 
-Right-click a tab to rename it or close other tabs. **Close tab and session** [ends the programs](docs/guide/workspace.md#close-panes-and-tabs) in that tab and removes their terminal history after confirmation. You need control of every pane. Press **Esc** to cancel.
+Right-click a tab to rename it or close other tabs. **Close tab and session** [ends the programs](docs/guide/workspace.md#close-panes-and-tabs) in that tab and removes their terminal history after confirmation. You need control of every terminal session in that tab. Press **Esc** to cancel.
 
 In Settings, follow the [system language](docs/languages.md) or choose English, French, Simplified Chinese or Traditional Chinese. OpenCC generates Traditional Chinese from Simplified Chinese using its Taiwan phrase dictionary.
 
-Click the **Sidebar** button to the right of Search to hide or show the selected dock. Hover over it to place **Sessions**, **Files**, **Editor** or **Git** on the left, right or bottom. Find [custom Lua views](docs/worker.md#add-a-custom-docked-view) by name in the command palette.
+Drag a pane header onto another pane’s edge to split it or onto its center to [stack the views](docs/guide/workspace.md#arrange-existing-views). You can drag a tool out of a pinned dock the same way. Each tool has one location per window. Choosing it from **+** moves it. Its shortcut focuses it where it is or opens it in a dock. Find [custom Lua views](docs/worker.md#add-a-custom-docked-view) by name in the command palette.
 
 Select a file in **Files** or press **Ctrl+L** in **Editor** to enter its path. GladTerm recognizes text, binary files and images, including animated GIFs. In **Text**, use the status bar to choose a language for highlighting or change the encoding. Press **Ctrl+G** to go to a line or **Ctrl+F** to find text. Use **Hex** to overwrite bytes. **Ctrl+S** saves your edits.
 
@@ -181,7 +181,7 @@ In [Sessions](docs/guide/workspace.md#find-and-organize-sessions), press **Ctrl+
 
 Local `gladterm`, `open`, `codex`, `claude` and `run` start the service on demand. Programs inherit the service's launch environment. Local `gladterm open` starts in your current directory. Use `gladterm open --cd ~/project` to pick another. New tabs inherit the launch directory even after a later `cd` in the shell.
 
-Close the whole window with your tabs open. While the same service is running, `./gladterm` [restores the last window](native-ui/README.md#restore-the-last-window), including a single tab, split positions, the focused pane and built-in docks. If all saved sessions have been removed, you get a new shell. If you closed an empty window, it reopens with its docks and no tabs. Use **Ctrl+Shift+O** to attach other sessions.
+Close the whole window with your tabs open. Run `./gladterm` to [restore your tabs](native-ui/README.md#restore-the-last-window), including splits, stacks, the focused pane and built-in docks. Tabs containing only built-in tools also reopen. Terminals reconnect to the same running service. If the saved sessions are gone and there are no tool panes to restore, you get a new shell. With the same service, a window you left empty reopens with its docks and no tabs. Use **Ctrl+Shift+O** to attach other sessions.
 
 Use `./gladterm list --json` in scripts. Each ID belongs to one service instance. Replace `1` below with the ID from your list.
 

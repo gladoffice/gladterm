@@ -357,8 +357,7 @@ impl Tabs {
             mode,
             chat_commands: mode == Cmd::Palette
                 && self
-                    .pages
-                    .get(self.current)
+                    .active_page()
                     .is_some_and(|(_, page)| page.read(cx).in_chat()),
             views,
             input,

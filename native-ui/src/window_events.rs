@@ -1,6 +1,6 @@
 //! Optional, window-local formatting. Lua runs off the desktop thread and
 //! receives only changes to the active local pane's presentation metadata.
-use super::Tabs;
+use super::{Tabs, titles::Header};
 use crate::worker::{caption, lua::script::Script};
 use async_channel::{Receiver, Sender, bounded};
 use gpui::{App, Context, Task, Window};
@@ -204,7 +204,7 @@ impl Tabs {
                     "Fix window-events.lua and save Settings to reload. {}",
                     &[&error],
                 );
-                if let Some((_, page)) = tabs.pages.get(tabs.current) {
+                if let Some((_, page)) = tabs.active_page() {
                     page.update(cx, |page, cx| page.status(message, cx));
                 } else {
                     eprintln!("{message}");
@@ -232,8 +232,8 @@ impl Tabs {
             return;
         }
         let Some((pane, page)) = self
-            .pages
-            .get(self.current)
+            .current
+            .map(|i| &self.pages[i])
             .filter(|(_, page)| page.read(cx).route.host().is_none())
         else {
             events.last = None;
@@ -252,7 +252,7 @@ impl Tabs {
             focused: w.is_window_active(),
             watching: page.view.watching(),
             title: self.window_title.clone(),
-            tab_title: page.tab_title(&self.groups[self.group]),
+            tab_title: Header::Terminal(page).tab_title(&self.groups[self.group]),
         };
         if events.last.as_deref() == Some(&state) {
             return;

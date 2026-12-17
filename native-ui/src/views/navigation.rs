@@ -178,6 +178,11 @@ impl Views {
         });
     }
 
+    pub(crate) fn editor_composing(&self, cx: &App) -> bool {
+        self.nav.file_address.read(cx).canceling_composition()
+            || matches!(self.pages.get(&Kind::Editor), Some(Load::Ready(super::Page::Editor(edit))) if edit.composing(cx))
+    }
+
     pub(super) fn file_address_key(
         &mut self,
         event: &KeyDownEvent,
@@ -186,9 +191,7 @@ impl Views {
     ) {
         let k = &event.keystroke;
         let field = self.nav.file_address.read(cx);
-        if field.canceling_composition()
-            || matches!(self.pages.get(&Kind::Editor), Some(Load::Ready(super::Page::Editor(edit))) if edit.composing(cx))
-        {
+        if self.editor_composing(cx) {
             return;
         }
         if k.modifiers == Modifiers::secondary_key(cx) && k.key == "l" {

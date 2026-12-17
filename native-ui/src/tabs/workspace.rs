@@ -1,6 +1,6 @@
 //! Only the last window layout lives here. Terminal state belongs to the
 //! running service. Never persist PTY text, drafts, arguments or plugin paths.
-use super::{Access, Mode, Panel, Placement, Settings, Tabs, docks, grid, wire};
+use super::{Access, Group, Mode, Panel, Placement, Settings, Tabs, docks, grid, wire};
 use crate::i18n::msg;
 use futures_util::{StreamExt, TryStreamExt, stream};
 use gpui::{App, AppContext, Context, Window};
@@ -28,8 +28,10 @@ struct Workspace {
     instance: String,
     active: Option<u64>,
     tabs: Vec<Tab>,
-    groups: Vec<super::Group>,
-    docks: Option<docks::Snapshot>,
+    #[serde(default)]
+    tools: Vec<(u64, docks::Item)>,
+    groups: Vec<Group>,
+    docks: docks::Snapshot,
 }
 
 fn location() -> io::Result<PathBuf> {
@@ -45,10 +47,13 @@ impl Workspace {
             Err(e) => return Err(e),
         };
         let mut layout: Self = serde_json::from_reader(io::BufReader::new(file))?;
-        if layout.instance != list.instance {
-            return Ok(None);
+        // Built-in tools are local. A replacement daemon may reuse PTY numbers.
+        let same_service = layout.instance == list.instance;
+        if !same_service {
+            layout.tabs.clear();
+            layout.instance.clone_from(&list.instance);
         }
-        let was_empty = layout.tabs.is_empty();
+        let was_empty = same_service && layout.tabs.is_empty();
         let mut seen = HashSet::new();
         layout.tabs.retain_mut(|tab| {
             let Ok(i) = list.entries.binary_search_by_key(&tab.id, |s| s.id) else {
@@ -60,22 +65,8 @@ impl Workspace {
             }
             seen.insert(tab.id)
         });
-        if !was_empty && layout.tabs.is_empty() {
+        if !was_empty && layout.tabs.is_empty() && layout.tools.is_empty() {
             return Ok(None);
-        }
-        let has_active = layout.active.is_some_and(|id| seen.contains(&id));
-        layout.groups = layout
-            .groups
-            .into_iter()
-            .filter_map(|g| g.retain(&mut seen))
-            .collect();
-        for t in &layout.tabs {
-            if seen.remove(&t.id) {
-                layout.groups.push(super::Group::new(t.id));
-            }
-        }
-        if !has_active {
-            layout.active = layout.groups.first().map(|g| g.selected);
         }
         Ok(Some(layout))
     }
@@ -107,21 +98,48 @@ impl Workspace {
     }
 }
 
-// Saved groups use daemon session numbers. Live groups use window pane keys.
-fn remap_group(group: &mut super::Group, ids: &HashMap<u64, u64>) {
-    use super::layout::Tile;
-    fn remap_tree(tree: &mut Tile, ids: &HashMap<u64, u64>) {
-        match tree {
-            Tile::Pane(key) => *key = ids[key],
-            Tile::Split { panes, .. } => {
-                for child in panes.iter_mut() {
-                    remap_tree(child, ids);
-                }
+// Save PTYs by daemon ID and allocate unused IDs for built-in views.
+fn saved_tools(
+    tools: &HashMap<u64, docks::Item>,
+    ids: &mut HashMap<u64, u64>,
+) -> Vec<(u64, docks::Item)> {
+    let sessions: HashSet<_> = ids.values().copied().collect();
+    tools
+        .iter()
+        .filter(|(_, item)| !matches!(item, docks::Item::Plugin(_)))
+        .zip((0..).filter(|id| !sessions.contains(id)))
+        .map(|((&key, item), id)| {
+            ids.insert(key, id);
+            (id, item.clone())
+        })
+        .collect()
+}
+
+// A stack or split can contain local terminals, other hosts and tools.
+// Keep the active group when only its focused view was removed.
+fn mapped_groups(
+    groups: impl IntoIterator<Item = Group>,
+    active: Option<u64>,
+    ids: &HashMap<u64, u64>,
+) -> (Vec<Group>, Option<u64>) {
+    let mut remaining = ids.keys().copied().collect();
+    let mut selected = None;
+    let mut mapped = Vec::new();
+    for group in groups {
+        let focused = Some(group.selected) == active;
+        if let Some(mut group) = group.retain(&mut remaining) {
+            group.remap(ids);
+            if focused {
+                selected = Some(group.selected);
             }
+            mapped.push(group);
         }
     }
-    group.selected = ids[&group.selected];
-    remap_tree(&mut group.tree, ids);
+    for id in remaining {
+        mapped.push(Group::new(ids[&id]));
+    }
+    let selected = selected.or_else(|| mapped.first().map(|g| g.selected));
+    (mapped, selected)
 }
 
 impl Tabs {
@@ -135,30 +153,25 @@ impl Tabs {
                 (page.route == self.primary).then_some((*key, page))
             })
             .collect();
-        let ids = local
+        let mut ids = local
             .iter()
             .map(|(key, page)| (*key, page.view.id))
             .collect::<HashMap<_, _>>();
-        // A split always inherits the selected pane's route.
-        let groups: Vec<_> = self
-            .groups
+        let tools = saved_tools(&self.tools, &mut ids);
+        let editor_local = tools
             .iter()
-            .filter(|g| ids.contains_key(&g.selected))
-            .cloned()
-            .map(|mut g| {
-                remap_group(&mut g, &ids);
-                g
-            })
-            .collect();
+            .any(|(_, item)| *item == docks::Item::Builtin(crate::views::Kind::Editor));
+        let (groups, active) = mapped_groups(
+            self.groups.iter().cloned(),
+            self.groups.get(self.group).map(|g| g.selected),
+            &ids,
+        );
         Some(Workspace {
             instance,
-            active: self
-                .pages
-                .get(self.current)
-                .and_then(|(key, _)| ids.get(key).copied())
-                .or_else(|| groups.first().map(|g| g.selected)),
+            active,
             groups,
-            docks: Some(self.docks.snapshot(cx)),
+            tools,
+            docks: self.docks.snapshot(cx, editor_local),
             tabs: local
                 .into_iter()
                 .map(|(_, page)| Tab {
@@ -181,7 +194,7 @@ impl Tabs {
             && let Err(e) = layout.save()
         {
             if self.panel.is_none()
-                && let Some((_, page)) = self.pages.get(self.current)
+                && let Some((_, page)) = self.active_page()
             {
                 page.update(cx, |page, cx| page.hide(window, cx));
             }
@@ -228,11 +241,8 @@ impl Tabs {
                     }
                 };
                 this.primary_instance = Some(layout.instance);
-                let mut keys = HashMap::with_capacity(sessions.len());
+                let mut keys = HashMap::with_capacity(sessions.len() + layout.tools.len());
                 for (tab, session) in layout.tabs.into_iter().zip(sessions) {
-                    if Some(tab.id) == layout.active {
-                        this.current = this.pages.len();
-                    }
                     this.next_key += 1;
                     keys.insert(tab.id, this.next_key);
                     this.push(
@@ -249,18 +259,70 @@ impl Tabs {
                         cx,
                     );
                 }
-                this.groups = layout.groups;
-                for group in &mut this.groups {
-                    remap_group(group, &keys);
+                this.restore_docks(layout.docks);
+                for (id, item) in layout.tools {
+                    if keys.contains_key(&id)
+                        || this.docks.edge(&item).is_some()
+                        || this.tools.values().any(|other| other == &item)
+                    {
+                        continue;
+                    }
+                    this.next_key += 1;
+                    keys.insert(id, this.next_key);
+                    this.tools.insert(this.next_key, item);
                 }
-                if let Some(docks) = layout.docks {
-                    this.restore_docks(docks);
+                let (groups, active) = mapped_groups(layout.groups, layout.active, &keys);
+                this.groups = groups;
+                if let Some(key) = active {
+                    this.panel = None;
+                    this.select_view(key, window, cx);
                 } else {
-                    this.default_sidebar();
+                    this.show(window, cx);
                 }
-                this.show(window, cx);
             });
         })
         .detach();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::views::Kind;
+
+    #[test]
+    fn reopening_after_the_last_shell_exits_keeps_the_focused_tool_group() {
+        let tools = HashMap::from([
+            (1, docks::Item::Inbox),
+            (2, docks::Item::Builtin(Kind::Editor)),
+            (3, docks::Item::Plugin("custom".into())),
+        ]);
+        let mut mixed = Group::new(2);
+        mixed.tree.stack(2, 3);
+        mixed.tree.stack(3, 4);
+        mixed.selected = 4;
+        let mut ids = HashMap::from([(4, 1)]);
+        let saved = saved_tools(&tools, &mut ids);
+        let (groups, active) = mapped_groups([Group::new(1), mixed], Some(4), &ids);
+        assert_eq!(saved.len(), 2);
+        assert_eq!(groups[1].tree.members(1), [ids[&2], 1]);
+        assert_eq!(active, Some(1));
+
+        let file = NamedTempFile::new().unwrap();
+        serde_json::to_writer(file.as_file(), &(groups, active)).unwrap();
+        let (groups, active): (Vec<Group>, Option<u64>) =
+            serde_json::from_reader(file.reopen().unwrap()).unwrap();
+        let keys = saved
+            .iter()
+            .enumerate()
+            .map(|(i, (id, _))| (*id, i as u64 + 1))
+            .collect();
+        let (groups, active) = mapped_groups(groups, active, &keys);
+        assert_eq!(groups.len(), 2);
+        assert_eq!(active, Some(groups[1].selected));
+        assert_eq!(
+            saved[active.unwrap() as usize - 1].1,
+            docks::Item::Builtin(Kind::Editor)
+        );
     }
 }

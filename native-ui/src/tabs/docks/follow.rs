@@ -12,20 +12,26 @@ pub(super) struct Subscription {
 }
 
 impl Tabs {
+    // A folder command may offer a preview only in a visible, previously focused shell.
+    fn file_terminal(&self) -> Option<&(u64, Entity<crate::Client>)> {
+        let id = self.last_terminal?;
+        let group = self.groups.get(self.group)?;
+        if !group.tree.visible(id) || self.zoomed.is_some_and(|zoom| zoom != id) {
+            return None;
+        }
+        self.pages.iter().find(|(key, _)| *key == id)
+    }
+
     pub(super) fn sync_follow(&mut self, views: &Entity<Views>, cx: &mut Context<Self>) {
         let mode = views.read(cx).follow;
-        let visible = self
-            .docks
-            .slots
-            .iter()
-            .any(|d| d.active() == Some(&Item::Builtin(Kind::Files)));
+        let visible = self.tool_visible(&Item::Builtin(Kind::Files));
         if !visible || mode == Follow::Fixed {
             self.docks.following = None;
             return;
         }
         let source = match mode {
             Follow::Fixed => None,
-            Follow::Active => self.pages.get(self.current),
+            Follow::Active => self.file_terminal(),
             Follow::Session(id) => self.pages.iter().find(|(key, _)| id == *key),
         }
         .filter(|(_, page)| self.launchers.is_some() && page.read(cx).route.host().is_none())
@@ -120,7 +126,12 @@ impl Tabs {
                 cx,
             );
         };
-        let Some((key, page)) = self.pages.get(self.current) else {
+        if self.current.is_none()
+            && let Some(&(id, _)) = self.file_terminal()
+        {
+            self.select_view(id, w, cx);
+        }
+        let Some((key, page)) = self.active_page() else {
             return self.present(Panel::ViewError(error.into()), w, cx);
         };
         let key = *key;
@@ -143,19 +154,14 @@ impl Tabs {
                 .and_then(Result::ok)
                 .and_then(|r| r.target);
             let _ = this.update_in(cx, |tabs, w, cx| {
-                if tabs.panel.is_some()
-                    || tabs
-                        .pages
-                        .get(tabs.current)
-                        .is_none_or(|(id, _)| *id != key)
-                {
+                if tabs.panel.is_some() || tabs.active_page().is_none_or(|(id, _)| *id != key) {
                     return;
                 }
                 let Some(shell) = target.filter(|t| matches!(t.program.as_str(), "bash" | "zsh"))
                 else {
                     return tabs.present(Panel::ViewError(error.into()), w, cx);
                 };
-                tabs.pages[tabs.current].1.update(cx, |page, cx| {
+                tabs.terminal().1.update(cx, |page, cx| {
                     if !page.accepts_input() || page.composing(cx) {
                         return page.status(error, cx);
                     }

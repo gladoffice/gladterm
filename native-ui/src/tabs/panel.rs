@@ -1,7 +1,7 @@
 //! The panel takes focus away from the entire PTY, including the text input handler.
 mod batch;
 mod sessions;
-use super::{Access, Route, Tabs, wire};
+use super::{Access, Close, Route, Tabs, docks::Item, wire};
 use crate::i18n::{msg, tr};
 use batch::{Batch, Confirm};
 use gpui::{Context, Div, FontWeight, KeyDownEvent, Window, div, prelude::*, px, rgb};
@@ -116,7 +116,7 @@ impl Tabs {
         if self.guard_editor(window, cx) {
             return false;
         }
-        if let Some((_, active)) = self.pages.get(self.current)
+        if let Some((_, active)) = self.active_page()
             && active.read(cx).composing(cx)
         {
             active.update(cx, |page, cx| page.status(crate::COMPOSING, cx));
@@ -155,12 +155,18 @@ impl Tabs {
         }
     }
 
+    fn session_route(&self, cx: &gpui::App) -> Route {
+        self.active_page()
+            .map(|(_, page)| page.read(cx).route.clone())
+            .or_else(|| self.inbox_route(cx))
+            .unwrap_or_else(|| self.primary.clone())
+    }
+
     pub(super) fn browse(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let route = self.pages.get(self.current).map_or_else(
-            || self.primary.clone(),
-            |(_, page)| page.read(cx).route.clone(),
-        );
-        self.browse_route(route, window, cx);
+        if self.tool_id(&Item::Sessions).is_some() && self.sessions.is_some() {
+            return self.open_tool(Item::Sessions, window, cx);
+        }
+        self.browse_route(self.session_route(cx), window, cx);
     }
 
     fn open_session(
@@ -173,13 +179,26 @@ impl Tabs {
     }
 
     fn close_sessions(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        self.remove_sessions_view();
-        self.show(w, cx);
+        if let Some(key) = self.tool_id(&Item::Sessions) {
+            self.request_close(Close::Pane(key), w, cx);
+        } else {
+            self.remove_sessions_view();
+            self.show(w, cx);
+        }
     }
 
     pub(super) fn focus_sessions(&self, w: &mut Window, cx: &mut Context<Self>) {
-        w.focus(&self.session_focus, cx);
-        w.set_window_title(tr("GladTerm · Sessions"));
+        if let Some(rename) = self
+            .sessions
+            .as_ref()
+            .and_then(|s| s.picker.rename.as_ref())
+        {
+            w.focus(&rename.name.read(cx).focus.clone(), cx);
+            w.set_window_title(tr("GladTerm · Rename session"));
+        } else {
+            w.focus(&self.session_focus, cx);
+            w.set_window_title(tr("GladTerm · Sessions"));
+        }
         cx.notify();
     }
 
@@ -187,21 +206,27 @@ impl Tabs {
         if matches!(self.panel, Some(Panel::Closing)) {
             return self.finish_pending(None, w, cx);
         }
-        self.display_sessions();
         self.sessions = Some(sessions);
-        self.show(w, cx);
-        self.focus_sessions(w, cx);
+        self.open_tool(Item::Sessions, w, cx);
     }
 
     pub(super) fn sync_sessions(&mut self, cx: &mut Context<Self>) {
-        // With no terminal to supply a daemon instance, Inbox follows the session list.
-        let inbox = self.pages.is_empty() && self.docks.edge(&super::docks::Item::Inbox).is_some();
+        // A selected tool has no PTY to supply the daemon instance for Inbox.
+        let inbox = self.active_page().is_none() && self.has_inbox();
         if !self.sessions_visible() && !inbox {
-            self.sessions = None;
-            self.session_load = None;
+            if self.tool_id(&Item::Sessions).is_none() {
+                self.sessions = None;
+                self.session_load = None;
+            }
         } else if self.sessions.is_none() {
             self.update_sessions(false, cx);
         }
+    }
+
+    pub(super) fn sessions_composing(&self, cx: &gpui::App) -> bool {
+        self.sessions
+            .as_ref()
+            .is_some_and(|s| s.picker.composing(cx))
     }
 
     fn session_refresh_allowed(&self, cx: &gpui::App) -> bool {
@@ -216,13 +241,10 @@ impl Tabs {
         if self.session_load.is_some() || !self.session_refresh_allowed(cx) {
             return;
         }
-        let route = if let Some(s) = &self.sessions {
-            s.route.clone()
-        } else if let Some((_, page)) = self.pages.get(self.current) {
-            page.read(cx).route.clone()
-        } else {
-            self.primary.clone()
-        };
+        let route = self
+            .sessions
+            .as_ref()
+            .map_or_else(|| self.session_route(cx), |s| s.route.clone());
         self.session_error = None;
         let target = route.clone();
         let job = cx.background_spawn(async move {
@@ -299,10 +321,10 @@ impl Tabs {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // Leave the workspace interactive while the dock reads its session list.
-        let in_dock = self.panel.is_none();
+        // Leave the workspace interactive while a view reads its session list.
+        let in_view = self.panel.is_none();
         self.session_load = None;
-        if !in_dock {
+        if !in_view {
             self.present(Panel::Busy, window, cx);
         }
         let target = route.clone();
@@ -313,7 +335,7 @@ impl Tabs {
         let load = cx.spawn_in(window, async move |this, cx| {
             let result = job.await;
             let _ = this.update_in(cx, |this, w, cx| {
-                if in_dock {
+                if in_view {
                     this.session_load = None;
                     if this.panel.is_some() {
                         return;
@@ -347,13 +369,17 @@ impl Tabs {
                 this.finish_pending(Some(panel), w, cx);
             });
         });
-        if in_dock {
+        if in_view {
             self.sessions = None;
             self.session_error = None;
             self.session_load = Some(load);
-            self.display_sessions();
-            self.show(window, cx);
-            window.focus(&self.session_focus, cx);
+            if self.tool_id(&Item::Sessions).is_some() {
+                self.open_tool(Item::Sessions, window, cx);
+            } else {
+                self.display_sessions();
+                self.show(window, cx);
+                window.focus(&self.session_focus, cx);
+            }
         } else {
             load.detach();
         }
@@ -375,8 +401,7 @@ impl Tabs {
             );
         }
         let current = self
-            .pages
-            .get(self.current)
+            .active_page()
             .map(|p| p.1.read(cx))
             .filter(|p| p.route == route);
         let active = current.and_then(|page| list.index_of(page.view.id));
@@ -423,8 +448,7 @@ impl Tabs {
         let entry = &list.entries[index];
         let id = entry.id;
         if let Some(i) = self.session_index(route, id, cx) {
-            self.current = i;
-            self.show(window, cx);
+            self.select_view(self.pages[i].0, window, cx);
         } else {
             let access = if watch || entry.controlled {
                 Access::Watch
@@ -627,16 +651,10 @@ impl Tabs {
                     .overflow_y_scroll()
                     .child(tr(e).to_owned()),
             ),
-            Panel::Find(find) => find.render(
-                card,
-                self.pages[self.current].1.read(cx).view.watching(),
-                cx,
-            ),
+            Panel::Find(find) => find.render(card, self.terminal().1.read(cx).view.watching(), cx),
             Panel::Preferences(editor) => editor.render(card, cx),
             Panel::Titles(t) => self.render_titles(t, card, cx),
-            Panel::Plugins(picker) => {
-                picker.render(card, self.pages[self.current].1.read(cx).view.id, cx)
-            }
+            Panel::Plugins(picker) => picker.render(card, self.terminal().1.read(cx).view.id, cx),
             Panel::Busy => card.w(gpui::auto()).child(tr("Connecting…")),
             Panel::Closing => card
                 .w(gpui::auto())
@@ -916,7 +934,7 @@ impl Tabs {
                                 .on_click(cx.listener(|this, _, w, cx| this.open_session(None, w, cx))),
                         ),
                 )
-                .when(route.host().is_none() && self.pages.get(self.current).is_some_and(|(_,p)| p.read(cx).route!=*route),|card|card.child(div().text_color(rgb(ui.link)).child(tr("This computer"))))
+                .when(route.host().is_none() && self.active_page().is_some_and(|(_,p)| p.read(cx).route!=*route),|card|card.child(div().text_color(rgb(ui.link)).child(tr("This computer"))))
                 .when_some(route.host(), |card, host| {
                     card.child(div().flex().flex_none().items_center().gap_3()
                         .child(div().flex_1().truncate().text_color(rgb(ui.link)).child(format!("SSH    {}", host.target)))

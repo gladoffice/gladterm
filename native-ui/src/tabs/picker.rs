@@ -306,7 +306,7 @@ impl Picker {
 impl Tabs {
     pub(super) fn pick_plugins(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.present(Panel::Busy, window, cx);
-        let page = self.pages[self.current].1.read(cx);
+        let page = self.terminal().1.read(cx);
         let choice = page.plugins.clone().unwrap_or_default();
         let event_label = page.feed.as_ref().map(|feed| {
             let note = if page.observe || page.view.watching() {
@@ -351,7 +351,7 @@ impl Tabs {
                 cx,
             );
         }
-        self.pages[self.current].1.update(cx, |page, cx| {
+        self.terminal().1.update(cx, |page, cx| {
             if matches!(page.mode, Mode::Disconnected) {
                 return;
             }

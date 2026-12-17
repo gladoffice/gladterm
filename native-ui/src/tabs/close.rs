@@ -1,7 +1,10 @@
 //! Ordinary close releases a view. Ending its sessions requires separate confirmation.
 mod end;
-use super::{Client, Close, Mode, Panel, Route, Tabs, wire};
-use crate::i18n::{msg, tr};
+use super::{Client, Close, Mode, Panel, Route, Tabs, docks::Item, wire};
+use crate::{
+    i18n::{msg, tr},
+    views::Kind,
+};
 use gpui::{Context, Div, Entity, FontWeight, Window, div, prelude::*, px, rgb};
 use std::collections::HashSet;
 
@@ -14,6 +17,15 @@ pub(super) struct Detach {
     keys: HashSet<u64>,
     heading: String,
     pub drafts: usize,
+}
+
+fn session_label(page: &Client) -> String {
+    let mut label = msg("Session {}", &[&page.view.id]);
+    if let Some(host) = page.route.host() {
+        label.push_str(" · ");
+        label.push_str(&host.target);
+    }
+    label
 }
 
 impl Tabs {
@@ -63,13 +75,19 @@ impl Tabs {
         }
     }
 
+    fn closing_sessions<'a>(
+        &'a self,
+        keys: &'a HashSet<u64>,
+    ) -> impl Iterator<Item = &'a (u64, Entity<Client>)> {
+        self.pages.iter().filter(move |(key, _)| keys.contains(key))
+    }
+
     // A group close can only offer Keep if every affected draft can be recovered.
     fn can_keep(&self, request: &Detach, cx: &Context<Self>) -> bool {
         request.drafts > 0
-            && self.pages.iter().all(|(key, client)| {
+            && self.closing_sessions(&request.keys).all(|(_, client)| {
                 let page = client.read(cx);
-                !request.keys.contains(key)
-                    || !page.reader.has_draft(cx)
+                !page.reader.has_draft(cx)
                     || (self.controlled_chat(page)
                         && !page.composing(cx)
                         && !self.kept_drafts.contains_key(&page.view.id))
@@ -115,16 +133,20 @@ impl Tabs {
                 keys.insert(id);
             });
         }
-        if keys.len() == self.pages.len() && self.guard_editor(w, cx) {
+        let closes_editor = keys
+            .iter()
+            .any(|key| matches!(self.tools.get(key), Some(Item::Builtin(Kind::Editor))));
+        if (closes_editor || keys.len() == self.pages.len() + self.tools.len())
+            && self.guard_editor(w, cx)
+        {
             return;
         }
         if matches!(target, Close::EndTab(_)) {
             return self.present(Panel::EndTab(keys), w, cx);
         }
         let drafts = self
-            .pages
-            .iter()
-            .filter(|(key, page)| keys.contains(key) && page.read(cx).reader.has_draft(cx))
+            .closing_sessions(&keys)
+            .filter(|(_, page)| page.read(cx).reader.has_draft(cx))
             .count();
         if drafts == 0 && tabs.len() < 2 {
             return self.detach_pages(&keys, w, cx);
@@ -132,12 +154,7 @@ impl Tabs {
         let heading = match target {
             Close::Pane(key) => {
                 let page = self.pages[self.index(key)].1.read(cx);
-                let mut title = msg("Session {}", &[&page.view.id]);
-                if let Some(host) = page.route.host() {
-                    title.push_str(" · ");
-                    title.push_str(&host.target);
-                }
-                msg("Close “{}”?", &[&title])
+                msg("Close “{}”?", &[&session_label(page)])
             }
             _ if tabs.len() == 1 => msg("Close “{}”?", &[&self.tab_title(tabs[0], cx)]),
             _ => msg("Close {} tabs?", &[&tabs.len()]),
@@ -155,11 +172,7 @@ impl Tabs {
 
     fn detach_pages(&mut self, keys: &HashSet<u64>, w: &mut Window, cx: &mut Context<Self>) {
         self.remove_pages(keys, w, cx);
-        self.after_close(w, cx);
-    }
-
-    fn after_close(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        if self.pages.is_empty() && !matches!(self.panel, Some(Panel::Closing)) {
+        if self.groups.is_empty() && !matches!(self.panel, Some(Panel::Closing)) {
             self.panel = None;
             self.browse(w, cx);
         } else {
@@ -175,7 +188,11 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let selected = self.groups[self.group].selected;
+        for key in keys {
+            if let Some(Item::Plugin(name)) = self.tools.remove(key) {
+                self.docks.plugins.remove(&name);
+            }
+        }
         self.pages.retain(|(key, page)| {
             if !keys.contains(key) {
                 return true;
@@ -188,25 +205,35 @@ impl Tabs {
         });
         self.last_tab = self.last_tab.filter(|id| !keys.contains(id));
         self.zoomed = self.zoomed.filter(|id| !keys.contains(id));
-        let mut keep = self.pages.iter().map(|p| p.0).collect();
+        let mut keep = self
+            .pages
+            .iter()
+            .map(|p| p.0)
+            .chain(self.tools.keys().copied())
+            .collect();
+        let mut active = self.group;
         self.groups = self
             .groups
             .drain(..)
-            .filter_map(|g| g.retain(&mut keep))
+            .enumerate()
+            .filter_map(|(i, group)| {
+                let remaining = group.retain(&mut keep);
+                if remaining.is_none() && i < self.group {
+                    active -= 1;
+                }
+                remaining
+            })
             .collect();
-        if self.pages.is_empty() {
-            self.current = 0;
+        if self.groups.is_empty() {
+            self.current = None;
             self.group = 0;
             self.geometry = Default::default();
             self.board = None;
             return;
         }
-        self.group = self
-            .groups
-            .iter()
-            .position(|g| g.selected == selected)
-            .unwrap_or_else(|| self.group.min(self.groups.len() - 1));
-        self.current = self.index(self.groups[self.group].selected);
+        self.group = active.min(self.groups.len() - 1);
+        let selected = self.groups[self.group].selected;
+        self.current = self.pages.iter().position(|p| p.0 == selected);
         if !self.can_zoom() {
             self.zoomed = None;
         }

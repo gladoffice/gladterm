@@ -9,7 +9,7 @@ GladTerm runs your shell or program in a terminal session on a Linux host. The d
 | Read Markdown or work with an agent | [Reader and Chat](terminal.md#reader-and-chat) |
 | Split the window or edit local files | [Tabs, panes and docks](workspace.md) · [Editor](workspace.md#edit-a-local-file) · [Git](workspace.md#inspect-git-changes) |
 | Track agents or find a running shell | [Sessions and Inbox](workspace.md#sessions-and-inbox) · [Reattach and restore](workspace.md#reattach-and-restore) |
-| Change colors, fonts, shortcuts or startup | [Preferences](configuration.md) · [Action reference](../actions.md) |
+| Change colors, fonts, shortcuts or startup | [Customize GladTerm Daily](../customize.md) · [Preferences](configuration.md) · [Action reference](../actions.md) |
 | Customize Reader, add an adapter or change new sessions | [Extension guide](../extensions/README.md) |
 | Control a desktop from the shell or an agent | [CLI and Lua](../cli.md) · [MCP](../mcp.md) · [Moving from WezTerm](../wezterm.md) |
 | Connect over SSH or check a task from a phone | [Desktop and mobile access](remote.md) |
@@ -22,7 +22,7 @@ After [installation](#build-and-install), choose **GladTerm** in the desktop lau
 For a quick tour, use a project with an ordinary shell and no custom startup scripts.
 
 1. Run `gladterm open --workspace Lab` in a project directory. Type `pwd` in the new shell.
-2. Hover over **+**, select **Split right**, then click **New tab** to open a second shell beside it. **Ctrl+Shift+Space** cycles between panes. Press **Ctrl+Shift+X** to find a command by name.
+2. Hover over **+**, select **Split right**, then click **Terminal** to open a second shell beside it. **Ctrl+Shift+Space** cycles between panes. Press **Ctrl+Shift+X** to find a command by name.
 3. Close the window with the top-right **×**. In the original terminal, run `gladterm list --details`. Both sessions should still be there.
 4. Run `gladterm`. The two shells should reopen side by side. To finish a shell, type `exit` in that shell. GladTerm retains the last screen until you remove the session.
 

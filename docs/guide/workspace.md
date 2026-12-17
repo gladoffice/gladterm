@@ -2,9 +2,9 @@
 
 [Guide](README.md) · [Action reference](../actions.md) · [Remote access](remote.md)
 
-A **session** is a program and its terminal on a host. A **pane** shows one session. A **tab** groups panes in a layout. A named **workspace** groups sessions even across windows and launch directories on the same host. The last saved window layout is separate from those groups.
+A **session** is a program and its terminal on a host. A **tab** holds one or more **panes**. Each pane can show a terminal session, a tool or a stack of views that share the same space. A tab can contain just tools. A named **workspace** groups sessions even across windows and launch directories on the same host. The last saved window layout is separate from those groups.
 
-## Arrange terminals
+## Arrange tabs and panes
 
 | Goal | Default control |
 |---|---|
@@ -14,11 +14,11 @@ A **session** is a program and its terminal on a host. A **pane** shows one sess
 | Reorder tabs | Drag a tab and release at the highlighted line. Hold near either edge of the strip to scroll. **Esc** cancels the drag. |
 | [Search tabs](../images/native-tab-search.png) by label, session number or SSH destination | **Ctrl+Shift+G** or the magnifying glass beside **+**, then **↑** or **↓** and **Enter** |
 | Rename a tab and its split group | **Ctrl+Shift+R** or right-click the tab and choose **Rename tab**. Clear the name to restore the default. |
-| Split the focused pane | Hover over **+**, [choose a direction](#launch-a-tab-or-split), then click a program |
+| Split the focused pane | Hover over **+**, [choose a direction](#launch-a-tab-or-split), then click a program or tool |
 | Move focus | **Ctrl+Alt+arrow** for direction or **Ctrl+Shift+Space** to cycle |
 | Expand a pane temporarily | **Ctrl+Shift+Z**. Repeat or switch to another pane or tab to restore proportions. |
-| Detach one pane | **Ctrl+Shift+W** for the focused pane, or click **×** in a split pane’s footer |
-| Detach every pane in a tab | Middle-click the tab or click **×** on the tab |
+| Close the selected view | **Ctrl+Shift+W** detaches a terminal or closes a tool. You can also click **×** on a pane tab. |
+| Close a whole tab | Middle-click the tab or click **×** on the tab |
 
 Drag the empty part of the title bar to move the window. Dragging a maximized window restores its normal size. Double-click empty space to toggle maximization.
 
@@ -26,27 +26,38 @@ Dragging a tab moves its name and all its panes together. You can move a backgro
 
 ### Launch a tab or split
 
-Left-click **+** for a shell in a new tab. To choose another destination or program, hover over **+** until the [launcher](../images/native-launch-menu.png) opens.
+Click **+** for a shell in a new tab. Hover over **+** to open the [launcher](../images/native-launch-menu.png). Hover over an icon to read its name.
 
-1. Choose a destination in the bottom row. **Main · New tab** is selected by default. Choose **Split left**, **Split right**, **Split above** or **Split below** to place a pane beside the focused terminal. If a direction is unavailable, enlarge the pane or close another view.
-2. Click a program above the destinations. **New tab** starts the default shell in the selected location. Local windows with agent launchers also offer **New Claude Code**, **New Codex** and **New OpenCode**. Other [ACP agents](../acp-agents.md) found on the desktop PATH appear below them. Hover over an icon for its name and launch arguments. Opening this menu does not start the agents.
+1. **Pick a destination in the bottom row.** The default, **New tab**, opens a separate tab on the title bar. **Split left**, **Split right**, **Split above** and **Split below** place the new view beside the focused pane. If a direction is unavailable, enlarge the pane or close another view.
+2. **Click a program or tool.** At the top, **Terminal** starts a shell. Local windows also offer **New Claude Code**, **New Codex**, **New OpenCode** and any additional [ACP agents](../acp-agents.md) found on the desktop PATH. In the middle, choose **Sessions**, **Files**, **Editor** or **Git**. If the tool is already open anywhere in this window, it moves to your chosen destination.
 
-Choosing a destination alone starts nothing. Press **Esc** to cancel. For example, to keep a build visible and start an agent beneath it, hover over **+**, choose **Split below**, then click **New Codex**.
+Choosing a destination alone starts nothing. Press **Esc** to cancel. To give **Editor** its own tab without starting a shell, leave **New tab** selected and click **Editor**.
 
-New tabs and splits inherit the host's recorded launch directory and workspace when available. Running `cd` later in the shell does not change those defaults. A new shell starts in Terminal with automatic plugin selection. Hidden tabs keep their sessions and drafts. Reader plugins can restart when you return.
+New terminals inherit the host's recorded launch directory and workspace when available. Running `cd` later in the shell does not change those defaults. A new shell starts in Terminal with automatic plugin selection. Hidden tabs keep their sessions and drafts. Reader plugins can restart when you return.
 
-Click a pane to focus it, or use the keyboard to avoid sending a click to a TUI. The focused pane has a colored outline. Check the session number in its footer. Drag a divider to resize adjacent panes or double-click it to halve that split. Try more commands in **Ctrl+Shift+X**.
+### Arrange existing views
+
+To keep a build visible while you switch between the file tree and Git changes, start in the terminal running the build.
+
+1. Hover over **+**, choose **Split right**, then click **Files**. The file tree moves beside your terminal, even if it started in a dock.
+2. With **Files** focused, hover over **+**, choose **Split below** and click **Git**. Both tools now share the right side.
+3. Drag the **Git** header onto the **center** of **Files**. The two tools now share one pane. Click their headers to switch between them. The build stays visible on the left.
+4. To see both tools at once again, drag the **Git** header to the bottom edge of that pane and release.
+
+See [a shell with Files and Editor on its right](../images/native-mixed-panes.png). The same drop targets work for terminal headers and for tools dragged from a pinned dock. Drop in the center to stack views or at any of the four edges to split the destination. Dragging a terminal keeps its session running. Drag the tab on the title bar to reorder the whole layout.
+
+Click a pane to focus it, or use the keyboard to avoid sending a click to a TUI. The focused pane has a colored outline. For a terminal, check the session number in its footer. Drag a divider to resize adjacent panes or double-click it to halve that split. Try more commands in **Ctrl+Shift+X**.
 
 - **Split left**, **Split right**, **Split above** and **Split below** each start a new shell in the chosen direction. **Focus next pane** and **Previous pane** cycle through the layout. Use **Ctrl+Alt+K** to bind these commands.
-- **Balance splits** halves every divider. **Rotate panes** moves terminals around the existing layout. **Move pane to new tab** takes the selected session out of a split without restarting it.
+- **Balance splits** halves every divider. **Rotate panes** moves whole panes, keeping each stack together. **Move pane to new tab** takes just the selected view into its own tab.
 - **Widen pane**, **Narrow pane**, **Increase pane height** and **Reduce pane height** move the nearest matching divider in five percentage point steps.
 - **Last active tab** switches back. **Move tab left** and **Move tab right** reorder the tab strip.
 
 ## Close panes and tabs
 
-Right-click a tab to act on it, even when another tab is active. **Close tab**, **Close other tabs** and **Close tabs to the right** detach the affected panes and leave the sessions running. Bind `tab.close`, `tab.close_others` or `tab.close_right` to act on the current tab. GladTerm asks before closing several tabs at once or discarding a draft. Press **Esc** to cancel. To return to a detached session, open [Sessions](#reattach-and-restore).
+Right-click a tab to act on it, even when another tab is active. **Close tab**, **Close other tabs** and **Close tabs to the right** close the affected tool views and detach the terminals. Their sessions keep running. Bind `tab.close`, `tab.close_others` or `tab.close_right` to act on the current tab. GladTerm asks before closing several tabs at once or discarding a draft. Press **Esc** to cancel. To return to a detached session, open [Sessions](#reattach-and-restore).
 
-**Close tab and session** stops the programs in the tab and deletes their terminal history for everyone. In a split tab this includes every pane. Reconnect any offline panes and take control of each session first. Save your work and copy any drafts. Review the listed sessions, then click **End session** or **End sessions**, or press **Y** to confirm. **Esc** cancels. If a connection fails, check **Sessions** to see which programs are still running.
+**Close tab and session** stops the programs in the tab and deletes their terminal history for everyone. This includes every terminal in the tab, even one hidden in a stack. Reconnect any offline panes and take control of each session first. Save your work and copy any drafts. Review the listed sessions, then click **End session** or **End sessions**, or press **Y** to confirm. **Esc** cancels. If a connection fails, check **Sessions** to see which programs are still running.
 
 When closing a local managed Chat tab with an unsent message, choose **Keep draft & detach** or press **K**. The window keeps just the text in memory. Reattach to the same running session **with control in this window** to continue editing. Another window or a read-only viewer cannot retrieve it. Reattaching sends nothing. This option applies only when every affected draft can be kept and no send is pending. Closing the window or ending the session discards the retained text.
 
@@ -54,7 +65,7 @@ Closing the last tab opens **Sessions** beside the empty workspace. Select a ses
 
 ## Docks and project tools
 
-Hover over **Sidebar** on the title bar. It sits to the right of Search, or beside **+** if Search is hidden. Choose **Left dock**, **Right dock** or **Bottom dock**, then select **Sessions**, **Files**, **Editor** or **Git**. A view can occupy only one edge at a time. Click the sidebar button to collapse or expand the selected dock. The initial target is the left dock. If the left dock is empty, the button opens **Sessions** followed by **Files**, unless you already moved a view elsewhere.
+Use the [**+** menu](#launch-a-tab-or-split) to place a tool in a specific tab or split. Use a shortcut or command to find a tool wherever you left it. If the tool is closed, the command opens it in a dock. A tool in a pane belongs to its tab. A pinned dock stays visible when you switch tabs.
 
 | View | Shortcut from Terminal |
 |---|---|
@@ -64,8 +75,9 @@ Hover over **Sidebar** on the title bar. It sits to the right of Search, or besi
 | [Git](#inspect-git-changes) | **Ctrl+Shift+J** |
 | [Inbox](#read-notifications) | **Ctrl+Shift+M** |
 
-Docks stay in place when you switch tabs. If a shortcut is in use by the editor or another view, click the terminal first.
+If a shortcut is in use by the editor or another view, click the terminal first.
 
+- To pin a tool across tabs again, select the tool, right-click the top-level tab and choose **Move view to left dock**, **Move view to right dock** or **Move view to bottom dock**.
 - Drag the inner edge to resize a dock. Double-click the grip to restore its default size.
 - Use the square icons to move the selected view to another edge. Hover over a control to see its action.
 - Click **Close view** to remove just the selected view. Middle-click a view tab to close it directly. Closing the last view removes the dock.
@@ -149,7 +161,7 @@ Use trusted projects. You need local Git and an initial commit. Git queries time
 
 ## Sessions and Inbox
 
-Press **Ctrl+Shift+O** to open or focus **Sessions** beside your terminal. It includes detached sessions on the displayed host. **Esc** in the list closes Sessions. **Ctrl+Shift+M** opens **Inbox** in its own dock view.
+Press **Ctrl+Shift+O** to open or focus **Sessions**. It includes detached sessions on the displayed host. **Esc** in the list closes Sessions. **Ctrl+Shift+M** opens **Inbox** in its own dock view.
 
 ### Filter and sort
 
@@ -227,10 +239,10 @@ The batch buttons change to **Attach selected** and **End selected** when you ma
 
 Close the entire window normally while your tabs are open. Run `gladterm` again on the same desktop to resume the last window automatically, even if it had only one pane. Use `gladterm open` for a new shell.
 
-- GladTerm restores tabs from the same running service, including their order, names, splits, focused pane, grid font sizes and Terminal or Reader views. Missing sessions are skipped. A watched session or one controlled elsewhere opens read-only. Reconnect additional SSH hosts separately.
-- Built-in docks keep their positions, sizes, tab order, selection and collapsed state. Files remembers its folder. If Editor was open, it reopens its file from disk. Open custom Lua views again from the command palette.
-- If you detach every pane before closing the window, the empty workspace and its docks reopen without starting a shell. Press **Ctrl+Shift+T** to start one.
-- On first launch, after a service restart or if every saved session was removed from the service, you get a new shell with **Sessions** selected and **Files** next to it in the left dock. The terminal has keyboard focus.
+- GladTerm restores tab order, names, splits, stacks and the focused pane. Built-in tool panes reopen even if a tab has no terminal or the service has restarted. Terminals reconnect only to the same running service and keep their grid font sizes and Terminal or Reader views. Missing sessions are skipped. A watched session or one controlled elsewhere opens read-only. Reconnect additional SSH hosts separately.
+- Built-in docks keep their positions, sizes, tab order and selection. Files remembers its folder. If Editor was open, it reopens its file from disk. Open custom Lua views again from the command palette.
+- If you close every tab before closing the window and the service is still running, the empty workspace and its docks reopen without starting a shell. Press **Ctrl+Shift+T** to start one.
+- On first launch, you get a new shell with **Sessions** selected and **Files** next to it in the left dock. The terminal has keyboard focus. You also get this layout if the saved sessions are gone and no built-in tool panes remain to restore.
 - If prompted about local drafts, choose **Keep editing** to copy them before closing. The layout file contains local paths and session references. It excludes drafts, terminal output, command arguments and plugin paths. Restoring a session never reruns its command.
 
 The desktop writes the last layout to `$XDG_STATE_HOME/gladterm/last-window.json`, normally `~/.local/state/gladterm/last-window.json`. A replacement service can reuse session numbers. GladTerm checks the service instance before reattaching.

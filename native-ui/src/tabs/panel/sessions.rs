@@ -49,7 +49,7 @@ pub(in crate::tabs) struct Picker {
 
 pub(super) struct Rename {
     index: usize,
-    name: Entity<Draft>,
+    pub(super) name: Entity<Draft>,
     _subscription: Subscription,
     error: Option<String>,
 }
@@ -418,14 +418,11 @@ impl Tabs {
         list: &wire::SessionList,
         cx: &'a App,
     ) -> Option<&'a crate::Client> {
-        self.pages
-            .get(self.current)
-            .map(|(_, c)| c.read(cx))
-            .filter(|p| {
-                p.route == *route
-                    && !matches!(p.mode, crate::Mode::Disconnected)
-                    && list.index_of(p.view.id).is_some()
-            })
+        self.active_page().map(|(_, c)| c.read(cx)).filter(|p| {
+            p.route == *route
+                && !matches!(p.mode, crate::Mode::Disconnected)
+                && list.index_of(p.view.id).is_some()
+        })
     }
 
     fn toggle_menu(&mut self, field: Field, w: &mut Window, cx: &mut Context<Self>) {
@@ -737,7 +734,7 @@ impl Tabs {
             details.push(&directory);
             let details = details.join("  ·  ");
             let action = match tab {
-                Some(t) if t == self.current => "Current",
+                Some(t) if Some(t) == self.current => "Current",
                 Some(_) => "Switch",
                 None if entry.controlled => "Watch",
                 None if entry.exit.is_some() => "View",
@@ -999,12 +996,6 @@ impl Tabs {
                     }
                 }
                 tabs.finish_sessions(panel, w, cx);
-                if let Some(Sessions { picker, .. }) = &tabs.sessions
-                    && let Some(rename) = &picker.rename
-                {
-                    w.set_window_title(tr("GladTerm · Rename session"));
-                    w.focus(&rename.name.read(cx).focus.clone(), cx);
-                }
             });
         })
         .detach();

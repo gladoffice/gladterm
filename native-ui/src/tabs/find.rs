@@ -534,7 +534,7 @@ impl Find {
                 )
                 .child(Tabs::panel_close(cx))
         } else {
-            Tabs::search_header(true, count, cx)
+            Tabs::search_header(Some(true), count, cx)
         };
         let card = card
             .max_w(px(840.))
@@ -606,7 +606,10 @@ impl Find {
 
 impl Tabs {
     pub(super) fn find(&mut self, quick_select: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let client = self.pages[self.current].1.read(cx);
+        let Some((_, client)) = self.active_page() else {
+            return;
+        };
+        let client = client.read(cx);
         let replies = match &client.mode {
             crate::Mode::Reader(crate::Projection::Events { channel, .. }) if client.in_chat() => {
                 Some(
@@ -621,23 +624,24 @@ impl Tabs {
         self.open_find(quick_select, replies, window, cx);
     }
 
-    fn find_sources(&self, cx: &Context<Self>) -> Vec<Source> {
+    fn find_sources(&self, current: u64, cx: &Context<Self>) -> Vec<Source> {
         // Walk tabs and splits in display order, independent of creation order.
         let pages: HashMap<_, _> = self
             .pages
             .iter()
             .map(|(key, page)| (*key, page.read(cx)))
             .collect();
-        let current = self.pages[self.current].0;
         let mut sources = Vec::with_capacity(pages.len());
         for group in &self.groups {
             group.tree.for_each_pane(&mut |key| {
-                sources.push(Source::new(
-                    key,
-                    pages[&key],
-                    key == current,
-                    group.name.as_deref(),
-                ));
+                if let Some(page) = pages.get(&key) {
+                    sources.push(Source::new(
+                        key,
+                        page,
+                        key == current,
+                        group.name.as_deref(),
+                    ));
+                }
             });
         }
         sources
@@ -656,12 +660,14 @@ impl Tabs {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let Some((key, page)) = self.active_page() else {
+            return;
+        };
         let chat = replies.is_some();
         let sources = if chat {
-            let (key, page) = &self.pages[self.current];
             vec![Source::new(*key, page.read(cx), true, None)]
         } else {
-            self.find_sources(cx)
+            self.find_sources(*key, cx)
         };
         let input = cx.new(|cx| {
             let mut draft = Draft::new(cx);
@@ -814,9 +820,10 @@ impl Tabs {
                                 find.notice = source.jump_error(&error);
                                 return tabs.present_find(find, w, cx);
                             }
-                        } else if let Some(idx) = tabs.pages.iter().position(|(k, _)| *k == key) {
-                            tabs.current = idx;
-                            tabs.pages[idx].1.update(cx, |page, cx| {
+                        } else if !matches!(tabs.panel, Some(Panel::Closing))
+                            && let Some((_, client)) = tabs.pages.iter().find(|(k, _)| *k == key)
+                        {
+                            client.update(cx, |page, cx| {
                                 if matches!(
                                     page.mode,
                                     crate::Mode::Sleeping | crate::Mode::Reader(_)
@@ -824,6 +831,8 @@ impl Tabs {
                                     page.terminal(w, cx);
                                 }
                             });
+                            tabs.panel = None;
+                            return tabs.select_view(key, w, cx);
                         }
                         tabs.finish_pending(None, w, cx);
                     });

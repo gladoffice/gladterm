@@ -86,7 +86,40 @@ def exercise(api, wid):
     click(875, 69)  # Move to the narrower left dock, keeping the Lua state.
     press(COPY, 220)
     wait("stateful button action", lambda: clipboard() == "cargo check --workspace")
-    click(189, 69)  # Move back.
+    # Drag the running view into a split. Switching parents must not reset Lua.
+    x(
+        "mousemove",
+        32,
+        69,
+        "mousedown",
+        1,
+        "sleep",
+        0.1,
+        "mousemove",
+        917,
+        460,
+        "sleep",
+        0.2,
+        "mouseup",
+        1,
+        "mousemove",
+        1200,
+        980,
+    )
+    wait("Lua split", lambda: api.call("poll", id=1, after=0, wait=0)["cols"] == 47)
+    sp.run(["xclip", "-selection", "clipboard", "-i"], input=b"changed", check=True)
+    press(COPY)
+    wait(
+        "same Lua view after the move", lambda: clipboard() == "cargo check --workspace"
+    )
+    assert workers() == 1
+    x("mousemove", 100, 26, "click", 3)
+    x("key", "Home", "Down", "Down", "Down", "Return")
+    title(wid, "Session 1")
+    wait(
+        "Lua pinned to right",
+        lambda: api.call("poll", id=1, after=0, wait=0)["cols"] > 47,
+    )
     assert "cargo check" not in raw() and "git status" not in raw()
 
     file.write_text("function view(event) while true do end end")

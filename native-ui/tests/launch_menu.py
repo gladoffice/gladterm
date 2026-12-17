@@ -29,9 +29,16 @@ def exercise(api, wid):
     title(wid, "Session 1")
     wait("shell", lambda: "bracketed" in frame(1)["modes"])
     hover_plus()
+    wait(
+        "program icons loaded",
+        lambda: all(
+            screen().crop((x, 59, x + 24, 84)).getextrema()[0][1] > 120
+            for x in (190, 234, 278)
+        ),
+    )
     screen().save("native-ui/target/launch-menu.png")
     # Crossing the bottom edge slowly must not run a close timer.
-    x("mousemove", 224, 43, "sleep", 0.32, "mousemove", 159, 72, "sleep", 0.35)
+    x("mousemove", 224, 43, "sleep", 0.32, "mousemove", 144, 173, "sleep", 0.35)
     assert launcher_visible(), "moving slowly from + to New tab dismissed the menu"
     x("key", "Escape")
     wait("launcher dismissed", lambda: not launcher_visible())
@@ -47,7 +54,7 @@ def exercise(api, wid):
 
     hover_plus()
     # Move directly onto a destination and stay past the close delay.
-    x("mousemove", 184, 123, "sleep", 0.3)
+    x("mousemove", 184, 173, "sleep", 0.3)
     assert launcher_visible(), "launcher closed while hovering over Split left"
     x("click", 1)
     click(202, 73)  # Claude Code

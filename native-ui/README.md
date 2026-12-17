@@ -62,8 +62,8 @@ Choose **Settings → Appearance → Color mode** for Dark or Light. Each palett
 See [Terminal and keyboard](../docs/guide/terminal.md) for grid controls, clipboard behavior, search and input methods. The [shortcut editor](../docs/guide/configuration.md#keyboard-shortcuts) uses **Ctrl+Alt+K**, the command palette **Ctrl+Shift+X** and Help **Ctrl+Alt+H**.
 
 - **Title bar.** Click the logo, then a command, or move the selection with **↑**, **↓**, **Home** or **End** and press **Enter**. **Esc** or an outside click dismisses the menu. The active tab has an accent line along its top edge. Hover over a tab for the full name. The prompt, book and speech bubble icons switch between Terminal, Reader and Chat as applicable. Left-click **+** and **Search** to activate them. The logo menu also works over ordinary panels. Complete a pending confirmation or edit before switching.
-- **Launch.** Click **+** for a shell tab. Hover over **+** to [choose a tab or split](../docs/guide/workspace.md#launch-a-tab-or-split) in the bottom row, then click the shell or an available local agent in the top row. **Esc** cancels.
-- **Panels.** Click the magnifying glass with any of the three mouse buttons. Use **Tab** or **Ctrl+Tab** to switch between **Search tabs** and **Search in terminal**. Panels dim the visible panes and receive typing and clicks. Close a panel with its upper-right **×**.
+- **Launch.** Click **+** for a shell tab. Hover over **+** to [choose a tab or split](../docs/guide/workspace.md#launch-a-tab-or-split) in the bottom row. **New tab** is the default. Click **Terminal** or a local agent at the top, or **Sessions**, **Files**, **Editor** or **Git** in the middle. **Esc** cancels.
+- **Panels.** Left-click the magnifying glass. Use **Tab** or **Ctrl+Tab** to switch between **Search tabs** and **Search in terminal**. Panels dim the visible panes and receive typing and clicks. Close a panel with its upper-right **×**.
 - **Selection.** Double-click splits words on whitespace and punctuation while preserving paths, URLs and combining marks. Triple-click includes visible soft wraps. Changes to content, style or wrapping invalidate affected selections. The grid exports the selection to Linux PRIMARY on mouse release. Programs can capture mouse input, including middle-click. Use **Shift+drag** or **Shift+right-click** to override them.
 - **Context menus.** Reader and Chat copy visible selected text and can quote it into an open draft. Editors offer cut, copy, paste and select all. Use the arrow keys, Home or End to select an enabled command. **Enter** with no command selected leaves the shell and draft untouched. Paste uses the same checks as the keyboard and adds no return.
 - **[Search in terminal](../docs/images/native-find.png).** In Terminal, press **Ctrl+Shift+F** to search the current screen and retained history. [Choose terminals](../docs/guide/quick-select.md#choose-terminals) to search across tabs and splits. The default Alacritty backend allows 1,000 history rows and 4 MiB of text. Hidden characters stay hidden. Focus reports from opening Search or switching tabs preserve the scroll position. A jump requires control and a current snapshot. Use **F5** to refresh. In Chat, **Ctrl+Shift+F** searches [recent replies](../docs/agents.md#long-conversations-and-search).
@@ -93,7 +93,7 @@ The [Reader](../docs/images/native-rich-reader.png) gives links, forms and cards
 
 ## Splits and docks
 
-Hover over **Sidebar** to the right of Search. Choose the left, right or bottom dock and select a view. Click **Sidebar** to collapse or expand the selected dock. See the [workspace guide](../docs/guide/workspace.md#docks-and-project-tools) for details.
+To put the file tree beside your shell, hover over **+**, choose **Split right**, then click **Files**. To give **Files** a tab of its own, leave **New tab** selected instead. Each tool has one location per window. Choosing it in **+** moves it. Its shortcut focuses it where it is or opens it in a [pinned dock](../docs/guide/workspace.md#docks-and-project-tools).
 
 | Action | Default shortcut |
 |---|---|
@@ -103,9 +103,11 @@ Hover over **Sidebar** to the right of Search. Choose the left, right or bottom 
 | Review [Git history and changes](../docs/guide/workspace.md#inspect-git-changes) | Ctrl+Shift+J |
 | Find a [local Lua view](../docs/worker.md#add-a-custom-docked-view) by name | Ctrl+Shift+X |
 
-Each [split](../docs/images/native-panes.png) creates a PTY using normal new-tab launch rules. Hover over **+**, choose a direction, then select a program. Drag a divider or double-click for equal halves. Focus a pane by clicking or use the keyboard to avoid a mouse event in an application. Check the highlighted top edge and footer ID. **Zoom** or **Ctrl+Shift+Z** temporarily expands a main pane while keeping docks visible. **Restore**, a second press or a focus change restores the split. Other programs continue to run. Detaching one pane fills the gap with the remaining panes.
+Drag a pane header onto another pane’s center to [stack views](../docs/guide/workspace.md#arrange-existing-views) or onto an edge to split that pane. Click a header to switch views in a stack. Drag a tool from a dock by its header to move it into the layout. Moving a terminal keeps the same PTY.
 
-A view has one location per window. Drag the inner edge to resize, use a square icon to move it and **Close view** to remove only the selected view. The window retains dock contents across tabs.
+Drag a divider or double-click for equal halves. Focus a pane by clicking or use the keyboard to avoid a mouse event in an application. Check the highlighted top edge and the terminal’s footer ID. **Zoom** or **Ctrl+Shift+Z** temporarily expands a main pane while keeping docks visible. **Restore**, a second press or a focus change restores the split. Other programs continue to run. Detaching one pane fills the gap with the remaining panes.
+
+Pinned docks stay in place across tabs. Drag the inner edge to resize a dock. Use a square icon to move a view to the left, right or bottom dock and **Close view** to remove just that view.
 
 - Files, Editor and Git use a [local folder](../docs/guide/workspace.md#browse-local-folders). Enter a path or follow an active or specific local terminal. Remote output cannot select a local project path.
 - Select a file in **Files** or enter a path in **Editor** with **Ctrl+L**. Text and Hex can edit complete files up to 256 KiB. Hex overwrites bytes without changing the file length. In Text, use the status bar for language and encoding, **Ctrl+F** to find and **Ctrl+G** to go to a line. **Ctrl+S** saves changes. Image previews support animated GIF and WebP files.
@@ -132,9 +134,9 @@ Switching away stops polling and destroys the hidden tab's Reader plugin. The se
 
 **Ctrl+Shift+O** opens or focuses the [Sessions pane](../docs/guide/workspace.md#sessions-and-inbox). Select with **↑**, **↓**, **Home** or **End**, then **Enter**, or click the row. **Switch** finds an open pane, **Attach** reconnects without rerunning startup, **View** opens a final screen and **Watch** joins read-only. Press **W** on an unopened row to watch deliberately. **F5** refreshes. The host checks ownership again when a client claims control. See [control handoff](../docs/remote.md#hand-off-control-between-machines).
 
-Press **Ctrl+Shift+W** to detach the focused pane, or click **×** in a split pane’s footer. Middle-clicking a tab or clicking its **×** detaches the entire group. The window’s **×** detaches all panes. When prompted to [discard drafts](../docs/images/native-close.png), **Esc** or **Keep editing** preserves them. A crash or forced close loses unsaved drafts. `./gladterm attach ID` opens a new window for a running service.
+Press **Ctrl+Shift+W** to close the selected view. Terminals detach and keep running. Middle-clicking a tab or clicking its **×** closes the entire group, including hidden views. The window’s **×** detaches all terminals and saves the layout. When prompted to [discard drafts](../docs/images/native-close.png), **Esc** or **Keep editing** preserves them. A crash or forced close loses unsaved drafts. `./gladterm attach ID` opens a new window for a running service.
 
-To end every session in one tab, right-click it and choose [Close tab and session](../docs/guide/workspace.md#close-panes-and-tabs). This requires control of all its panes and explicit confirmation. It stops the programs and removes their terminal history.
+To end every session in one tab, right-click it and choose [Close tab and session](../docs/guide/workspace.md#close-panes-and-tabs). This requires control of all its terminal sessions and explicit confirmation. It stops the programs and removes their terminal history.
 
 Closing the last tab opens **Sessions** beside the empty workspace. Press **Enter** on a session to reconnect or **Ctrl+Shift+T** to start a new shell.
 
@@ -156,9 +158,9 @@ After restoring the [connection](../docs/remote.md), use **F5** or **Reconnect**
 
 ## Restore the last window
 
-Close the whole window with your tabs open. Run `./gladterm` to [restore your tabs, splits and built-in docks](../docs/guide/workspace.md#restore-a-window) automatically. `./gladterm --socket PATH` can use a new tunnel path to the same instance. Additional SSH hosts and custom Lua views must be reopened separately. A window closed after detaching every pane reopens with its docks and no tabs.
+Close the whole window with your tabs open. Run `./gladterm` to [restore tabs, splits, stacks and built-in docks](../docs/guide/workspace.md#restore-a-window). Tabs with only built-in tools reopen even if the service has restarted. Terminal sessions require the same running service. `./gladterm --socket PATH` can use a new tunnel path to the same instance. Additional SSH hosts and custom Lua views must be reopened separately. With the same service, a window closed after removing every tab reopens with its docks and no tabs.
 
-Hidden tabs wait until selected to resize. Earlier read-only tabs retain that access. Sessions controlled elsewhere open read-only. Missing sessions are skipped. If the focused pane is gone, GladTerm selects the first remaining tab. If ownership changes during restore, the client releases the batch of connections. Choose **Retry list** to see current ownership.
+Hidden tabs wait until selected to resize. Earlier read-only tabs retain that access. Sessions controlled elsewhere open read-only. Missing sessions are skipped. If the focused view is gone, GladTerm keeps the same tab when possible. If ownership changes during restore, the client releases the batch of connections. Choose **Retry list** to see current ownership.
 
 The client atomically replaces `last-window.json` using a private temporary file. The layout can include local folder and file paths. It excludes terminal contents, drafts, arguments and plugin paths. A close during handoff waits for confirmation of access changes. If saving fails, press **Esc** to continue or **Close without saving**. If the file is damaged, attach individual sessions or repair the file and reopen GladTerm.
 

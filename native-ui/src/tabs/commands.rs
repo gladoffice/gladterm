@@ -2,7 +2,7 @@
 use super::{Action, Axis, Client, Close, Group, Mode, Placement, Tabs, docks::Item, layout::Tile};
 use crate::views::Kind;
 use gladterm_control::Action as Cmd;
-use gpui::{App, Context, KeyDownEvent, Window};
+use gpui::{App, Context, KeyDownEvent, Keystroke, Modifiers, Window};
 
 impl Client {
     pub fn shortcut(&self, ev: &KeyDownEvent, w: &Window, cx: &App) -> Option<Action> {
@@ -13,16 +13,13 @@ impl Client {
         }
         let owner = self.tabs.upgrade()?;
         let tabs = owner.read(cx);
-        if m == gpui::Modifiers::secondary_key(cx) | gpui::Modifiers::alt()
-            && let [digit @ b'1'..=b'9'] = k.key.as_bytes()
-        {
-            let i = usize::from(*digit - b'1');
-            return (i < tabs.groups.len()).then(|| tabs.group_action(i));
+        if let Some(i) = tabs.tab_shortcut(k, cx) {
+            return Some(tabs.group_action(i));
         }
         let cmd = tabs.keys.lookup(k)?;
         // The composer owns Redo even in a split.
         if k.key == "z"
-            && m == gpui::Modifiers::secondary_key(cx) | gpui::Modifiers::shift()
+            && m == Modifiers::secondary_key(cx) | Modifiers::shift()
             && self.reader.editor.read(cx).focus.is_focused(w)
         {
             return None;
@@ -35,6 +32,65 @@ impl Client {
 }
 
 impl Tabs {
+    fn tab_shortcut(&self, k: &Keystroke, cx: &App) -> Option<usize> {
+        if k.modifiers == Modifiers::secondary_key(cx) | Modifiers::alt()
+            && let [digit @ b'1'..=b'9'] = k.key.as_bytes()
+        {
+            let i = usize::from(*digit - b'1');
+            return (i < self.groups.len()).then_some(i);
+        }
+        None
+    }
+
+    pub(super) fn tool_key(
+        &mut self,
+        e: &KeyDownEvent,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let k = &e.keystroke;
+        if k.modifiers == Modifiers::default()
+            || self.panel.is_some()
+            || self.app_menu.is_some()
+            || self.groups.is_empty()
+            || self.active_page().is_some()
+            || !w.is_window_active()
+            || e.prefer_character_input
+            || self.tool_composing(cx)
+        {
+            return false;
+        }
+        if let Some(i) = self.tab_shortcut(k, cx) {
+            self.select_view(self.groups[i].selected, w, cx);
+            return true;
+        }
+        let Some(cmd) = self.keys.lookup(k) else {
+            return false;
+        };
+        // Sessions opens new shells on the host shown in its picker.
+        if matches!(cmd, Cmd::Sessions | Cmd::NewTab)
+            && self.sessions.is_some()
+            && self.session_focus.contains_focused(w, cx)
+        {
+            return false;
+        }
+        // Keep Redo in the editor even when the editor occupies a split.
+        if k.key == "z"
+            && k.modifiers == Modifiers::secondary_key(cx) | Modifiers::shift()
+            && self.tools.get(&self.groups[self.group].selected)
+                == Some(&Item::Builtin(Kind::Editor))
+        {
+            return false;
+        }
+        if self.command_unavailable(cmd, cx).is_some() {
+            return false;
+        }
+        if !e.is_held {
+            self.command(cmd, w, cx);
+        }
+        true
+    }
+
     pub(super) fn launch_at(
         &mut self,
         reader: Option<&str>,
@@ -63,7 +119,7 @@ impl Tabs {
     }
 
     pub(super) fn command_unavailable(&self, cmd: Cmd, cx: &App) -> Option<&'static str> {
-        self.unavailable(cmd, self.pages.get(self.current).map(|(_, p)| p.read(cx)))
+        self.unavailable(cmd, self.active_page().map(|(_, p)| p.read(cx)))
     }
 
     fn unavailable(&self, cmd: Cmd, page: Option<&Client>) -> Option<&'static str> {
@@ -79,15 +135,16 @@ impl Tabs {
             NewTab | Claude | Codex | OpenCode if page.is_none() => return None,
             _ => {}
         }
-        let Some(page) = page else {
+        if self.groups.is_empty() {
             return Some("Open a tab first");
-        };
-        let split = self.can_zoom();
+        }
+        let disconnected = page.is_some_and(|p| matches!(p.mode, Mode::Disconnected));
         match cmd {
-            CloseOthers if self.groups.len() < 2 => Some("Open another tab first"),
-            CloseRight if self.group + 1 == self.groups.len() => Some("No tabs to the right"),
-            Next | Previous | MoveLeft | MoveRight if self.groups.len() < 2 => {
-                Some("Open another tab first")
+            CloseRight if self.group + 1 == self.groups.len() => {
+                return Some("No tabs to the right");
+            }
+            CloseOthers | Next | Previous | MoveLeft | MoveRight if self.groups.len() < 2 => {
+                return Some("Open another tab first");
             }
             Last if self.last_tab.is_none_or(|key| {
                 !self
@@ -97,20 +154,29 @@ impl Tabs {
                     .any(|(i, g)| i != self.group && g.tree.contains(key))
             }) =>
             {
-                Some("Switch to another tab first")
+                return Some("Switch to another tab first");
             }
-            Search | Next | Previous | Last | Detach | CloseTab | CloseOthers | CloseRight => None,
-            Reconnect if !matches!(page.mode, Mode::Disconnected) => {
-                Some("Available after disconnection")
+            Search | Next | Previous | Last | Detach | CloseTab | CloseOthers | CloseRight => {
+                return None;
             }
-            Reconnect => None,
-            _ if matches!(page.mode, Mode::Disconnected) => Some("Reconnect this tab first"),
-            Zoom | Balance | Rotate | Promote | Wider | Narrower | Shorter | Taller | Left
-            | Right | Up | Down
-                if !split =>
+            Reconnect => return (!disconnected).then_some("Available after disconnection"),
+            _ if disconnected => return Some("Reconnect this tab first"),
+            Promote if matches!(self.groups[self.group].tree, Tile::Pane(_)) => {
+                return Some("Split a pane first");
+            }
+            Zoom | Balance | Rotate | Wider | Narrower | Shorter | Taller | Left | Right | Up
+            | Down
+                if !self.can_zoom() =>
             {
-                Some("Split a pane first")
+                return Some("Split a pane first");
             }
+            _ => {}
+        }
+        let Some(page) = page else {
+            return (cmd.is_grid() || matches!(cmd, Find | QuickSelect | Plugins))
+                .then_some("Return to Terminal first");
+        };
+        match cmd {
             ClearScrollback if page.view.watching() => {
                 Some("Watching only. Take control to type or scroll.")
             }
@@ -131,7 +197,7 @@ impl Tabs {
 
     pub(super) fn command(&mut self, cmd: Cmd, w: &mut Window, cx: &mut Context<Self>) {
         if let Err(reason) = self.run_command(cmd, w, cx) {
-            if let Some((_, page)) = self.pages.get(self.current) {
+            if let Some((_, page)) = self.active_page() {
                 page.update(cx, |p, cx| p.status(reason, cx));
             } else {
                 self.present(super::Panel::ViewError(reason.into()), w, cx);
@@ -155,9 +221,9 @@ impl Tabs {
             NewTab => self.open(None, w, cx),
             Search => self.open_titles(None, w, cx),
             Rename => self.open_titles(Some(i), w, cx),
-            Next => self.select_pane(self.groups[(i + 1) % n].selected, w, cx),
-            Previous => self.select_pane(self.groups[(i + n - 1) % n].selected, w, cx),
-            Last => self.select_pane(self.last_tab.unwrap(), w, cx),
+            Next => self.select_view(self.groups[(i + 1) % n].selected, w, cx),
+            Previous => self.select_view(self.groups[(i + n - 1) % n].selected, w, cx),
+            Last => self.select_view(self.last_tab.unwrap(), w, cx),
             MoveLeft | MoveRight => {
                 let to = if cmd == MoveLeft {
                     i.saturating_sub(1)
@@ -166,7 +232,7 @@ impl Tabs {
                 };
                 self.move_tab(i, to, w, cx);
             }
-            Detach => self.request_close(Close::Pane(self.pages[self.current].0), w, cx),
+            Detach => self.request_close(Close::Pane(self.groups[i].selected), w, cx),
             CloseTab => self.request_close(Close::Tab(i), w, cx),
             CloseOthers => self.request_close(Close::Others(i), w, cx),
             CloseRight => self.request_close(Close::Right(i), w, cx),
@@ -187,21 +253,17 @@ impl Tabs {
             Zoom => self.toggle_zoom(w, cx),
             Left | Right | Up | Down => {
                 let target = self.neighbour(cmd).ok_or("No pane in that direction.")?;
-                self.select_pane(target, w, cx);
+                self.select_view(target, w, cx);
             }
             Promote => {
-                let id = self.pages[self.current].0;
-                let old = self.groups.remove(i);
-                let mut keep = self
-                    .pages
-                    .iter()
-                    .map(|p| p.0)
-                    .filter(|k| *k != id)
-                    .collect();
-                self.groups.insert(i, old.retain(&mut keep).unwrap());
+                let old = &mut self.groups[i];
+                let id = old.selected;
+                let sibling = old.tree.members(id).iter().copied().find(|&key| key != id);
+                assert!(old.tree.remove(id));
+                old.selected = sibling.unwrap_or_else(|| old.tree.first());
                 self.groups.insert(i + 1, Group::new(id));
                 self.zoomed = None;
-                self.select(self.current, w, cx);
+                self.select_view(id, w, cx);
             }
             Balance | Rotate | Wider | Narrower | Taller | Shorter => {
                 let g = &mut self.groups[i];
@@ -235,7 +297,7 @@ impl Tabs {
                     return Err("No matching divider in this tab.");
                 }
                 self.zoomed = None;
-                self.reflow(w, cx);
+                self.refresh_layout(w, cx);
             }
             Inbox => self.toggle_inbox(w, cx),
             Sessions => self.browse(w, cx),
@@ -250,8 +312,7 @@ impl Tabs {
                     Editor => Kind::Editor,
                     _ => Kind::Git,
                 };
-                let side = self.docks.display(Item::Builtin(kind));
-                self.show_dock(side, w, cx);
+                self.open_tool(Item::Builtin(kind), w, cx);
             }
             Find | QuickSelect => self.find(cmd == QuickSelect, w, cx),
             Settings => self.preferences(w, cx),
@@ -262,7 +323,7 @@ impl Tabs {
             Palette | Keys | Help => self.open_palette(cmd, w, cx),
             Copy | Paste | Primary | ClearScrollback | LineUp | LineDown | PageUp | PageDown
             | Start | End | FontUp | FontDown | FontReset => {
-                self.pages[self.current]
+                self.terminal()
                     .1
                     .update(cx, |p, cx| p.terminal_command(cmd, w, cx));
             }
@@ -303,9 +364,9 @@ impl Tile {
         true
     }
     fn rotate(&mut self) {
-        fn shift(tile: &mut Tile, previous: &mut u64) {
+        fn shift(tile: &mut Tile, previous: &mut Tile) {
             match tile {
-                Tile::Pane(id) => std::mem::swap(previous, id),
+                Tile::Pane(_) | Tile::Stack { .. } => std::mem::swap(previous, tile),
                 Tile::Split { panes, .. } => {
                     for p in panes.iter_mut() {
                         shift(p, previous)
@@ -317,7 +378,30 @@ impl Tile {
         while let Tile::Split { panes, .. } = last {
             last = &panes[1]
         }
-        let mut previous = last.first();
+        let mut previous = last.clone();
         shift(self, &mut previous)
     }
+}
+
+#[test]
+fn rotate_moves_each_stack_with_its_active_tab_and_preserves_the_split() {
+    let mut tree = Tile::Pane(1);
+    tree.stack(1, 2);
+    tree.split(2, 3, Axis::Across, false);
+    tree.split(3, 4, Axis::Down, false);
+    tree.stack(4, 5);
+    tree.activate(4);
+    tree.rotate();
+
+    let Tile::Split { panes, .. } = &tree else {
+        panic!("lost horizontal split");
+    };
+    assert_eq!(panes[0].members(4), &[4, 5]);
+    assert_eq!(panes[0].first(), 4);
+    let Tile::Split { panes, .. } = &panes[1] else {
+        panic!("lost vertical split");
+    };
+    assert_eq!(panes[0].members(2), &[1, 2]);
+    assert_eq!(panes[0].first(), 2);
+    assert_eq!(panes[1].first(), 3);
 }

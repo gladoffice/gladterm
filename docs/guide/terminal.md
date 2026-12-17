@@ -8,7 +8,7 @@ The prompt icon selects **Terminal**, the book selects **Reader** and a speech b
 
 Click the GladTerm logo at top left for the application menu. Choose **Command palette**, **Connect to host** or **Settings**. Finish an active confirmation, rename or text composition first. Save or discard pending settings and host edits before switching. Use the arrow keys and **Enter**, or **Esc** to dismiss. Drag the empty part of the title bar to move the window. Double-click that area to toggle maximization. The buttons at the right minimize, maximize or restore, and close the window. Choose **Toggle fullscreen** from the command palette for full screen.
 
-Click **+** to start a shell or hover over it to [launch a tab or split](workspace.md#launch-a-tab-or-split). Click the magnifying glass for **Search**. Hover over the adjacent sidebar button to [choose a view and dock location](workspace.md#docks-and-project-tools). Panels float over the dimmed panes and handle keyboard and mouse input while the programs keep running. Click **×** in a panel’s upper-right corner to dismiss it.
+Click **+** to start a shell. Hover over it to [open a terminal, agent or tool in a tab or split](workspace.md#launch-a-tab-or-split). Click the magnifying glass for **Search**. Panels float over the dimmed panes and handle keyboard and mouse input while the programs keep running. Click **×** in a panel’s upper-right corner to dismiss it.
 
 - **Ctrl+Shift+X** opens the command palette. Search by title, action ID or displayed shortcut. Try `pane.balance` in a split tab, select the row and press **Enter**.
 - **Ctrl+Alt+K** opens the [shortcut editor](configuration.md#keyboard-shortcuts).
@@ -34,7 +34,7 @@ Bind `scroll.line_up` and `scroll.line_down` in Keyboard shortcuts to move one r
 
 Left-click the magnifying glass to open **Search**. Use **Tab** or **Ctrl+Tab** to switch between **Search tabs** and **Search in terminal**. **Ctrl+Shift+G** opens tab search directly.
 
-1. Press **Ctrl+Shift+F** in Terminal for **Search in terminal**. [Choose terminals](quick-select.md#choose-terminals) with **Alt+1** for the current pane, **Alt+2** for all panes in this window or **Alt+3** for selected panes.
+1. Press **Ctrl+Shift+F** in Terminal for **Search in terminal**. [Choose terminals](quick-select.md#choose-terminals) with **Alt+1** for the current terminal, **Alt+2** for all terminals in this window or **Alt+3** for selected terminals.
 2. Start with a literal, case-sensitive query. Toggle **Match case** with **Alt+C** and **Regex** with **Alt+R**. For example, try `error|warning` with Regex on and Match case off.
 3. Select a match with **↑** or **↓**. Each nonempty logical line appears once, with the first match highlighted. Soft-wrapped rows are joined.
 4. **Ctrl+Shift+C** copies the entire line. **Enter** jumps to the matching pane and line if you control that session. A watcher can search and copy. **Esc** closes Search.

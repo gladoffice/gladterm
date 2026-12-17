@@ -6,7 +6,7 @@ from contextlib import closing
 from pathlib import Path
 
 from board import ROWS
-from builtin_views import file_row, file_visible, sidebar, text_at
+from builtin_views import file_row, file_visible, text_at
 from crash import window
 from editor import check_draft
 from flow import CLI, Connection, click, count, screen, wait, x
@@ -183,10 +183,8 @@ argv = {"/bin/bash", "--noprofile", "--norc", "-i"}
                                 in visible(api.call("poll", id=3, after=0, wait=0))
                             ),
                         )
-                        sidebar("right", "Files")
+                        click(188, 68)  # Stack Files beside Editor in the right dock.
                         wait("tree beside Editor", right_tree)
-                        click(296, 26)
-                        wait("right dock collapsed", lambda: project_columns() == 100)
                         close_window(wid)
                         wait(
                             "released project", lambda: not sessions()[2]["controlled"]
@@ -202,9 +200,7 @@ argv = {"/bin/bash", "--noprofile", "--norc", "-i"}
                             "project shell controlled",
                             lambda: sessions()[2]["controlled"],
                         )
-                        assert project_columns() == 100
-                        click(296, 26)
-                        wait("right dock reopens on Files", right_tree)
+                        wait("right dock restored on Files", right_tree)
                         click(602, 68)  # Editor remains the first tab.
                         wait("source text", lambda: text_at((611, 137, 766, 165)))
                         click(670, 150)

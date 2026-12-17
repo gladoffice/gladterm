@@ -11,7 +11,7 @@ Jump to [scripts](#port-a-script), [keys](#move-your-key-bindings), [CLI](#contr
 
 ## Port a script
 
-Choose the owner of the change first. A **session** lives on a host. A **pane** displays one session in a particular window. A **tab** contains a layout of panes. Reopening a session can give it a different pane and tab. A host session number is only meaningful on the service instance that issued it. A pane number belongs to its window. A tab index refers to a position that can change.
+Choose the owner of the change first. A **session** lives on a host. A **pane** can show a terminal session or a tool. A **tab** holds a [layout of splits and stacks](guide/workspace.md#arrange-existing-views). Reopening a session can give it a different pane and tab. A host session number is only meaningful on the service instance that issued it. A pane number belongs to its window. A tab index refers to a position that can change.
 
 | WezTerm feature | Start here in GladTerm |
 |---|---|
@@ -58,7 +58,7 @@ The [WezTerm key assignment index](https://wezterm.org/config/lua/keyassignment/
 
 A few [WezTerm defaults](https://wezterm.org/config/default-keys.html) deserve special care.
 
-- Hover over **+**, choose a split direction, then select **New tab** to start a shell. Use **Ctrl+Alt+arrow** to move focus.
+- Hover over **+**, choose a split direction, then select **Terminal** to start a shell. Use **Ctrl+Alt+arrow** to move focus.
 - **Ctrl+Shift+K** opens or focuses the [Editor](guide/workspace.md#edit-a-local-file). Your scrollback remains intact. **Ctrl+Shift+R** opens Rename.
 - **Ctrl+Shift+Space** cycles panes. **Ctrl+Shift+X** opens the command palette.
 - **Ctrl+Alt+9** selects the ninth tab, even if more follow it. To find the last tab by name use Ctrl+Shift+G. `tab.last` refers to the tab you previously used.

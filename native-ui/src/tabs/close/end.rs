@@ -1,24 +1,14 @@
 //! Only the controllers attached to these window keys may end the sessions.
-use super::{HashSet, Panel, Tabs, msg, tr};
+use super::{HashSet, Panel, Tabs, session_label, tr};
 use crate::{Mode, theme::Theme};
 use gpui::{Context, Div, FontWeight, Window, div, prelude::*, px, rgb};
 
 impl Tabs {
     fn end_tab_allowed(&self, keys: &HashSet<u64>, cx: &Context<Self>) -> bool {
-        keys.iter().all(|&key| {
-            let page = self.pages[self.index(key)].1.read(cx);
+        self.closing_sessions(keys).all(|(_, page)| {
+            let page = page.read(cx);
             !page.view.watching() && !matches!(page.mode, Mode::Disconnected)
         })
-    }
-
-    fn session_label(&self, key: u64, cx: &Context<Self>) -> String {
-        let page = self.pages[self.index(key)].1.read(cx);
-        let mut label = msg("Session {}", &[&page.view.id]);
-        if let Some(host) = page.route.host() {
-            label.push_str(" · ");
-            label.push_str(&host.target);
-        }
-        label
     }
 
     pub(in crate::tabs) fn confirm_end_tab(&mut self, w: &mut Window, cx: &mut Context<Self>) {
@@ -29,13 +19,14 @@ impl Tabs {
             return;
         }
         // Keep the original channels. Never reacquire a session by its numeric ID.
-        let requests: Vec<_> = keys
-            .iter()
-            .map(|&key| {
-                let page = self.pages[self.index(key)].1.read(cx);
-                (key, self.session_label(key, cx), page.view.end())
+        let requests: Vec<_> = self
+            .closing_sessions(keys)
+            .map(|(key, page)| {
+                let page = page.read(cx);
+                (*key, session_label(page), page.view.end())
             })
             .collect();
+        let keys = keys.clone();
         self.present(Panel::Busy, w, cx);
         cx.spawn_in(w, async move |this, cx| {
             let mut ended = HashSet::new();
@@ -56,17 +47,17 @@ impl Tabs {
                 }
             }
             let _ = this.update_in(cx, |tabs, w, cx| {
-                if !ended.is_empty() {
-                    for &key in &ended {
-                        let page = tabs.pages[tabs.index(key)].1.read(cx);
-                        tabs.forget_draft(&page.view.instance, page.view.id);
-                    }
-                    tabs.remove_pages(&ended, w, cx);
+                for &key in &ended {
+                    let page = tabs.pages[tabs.index(key)].1.read(cx);
+                    tabs.forget_draft(&page.view.instance, page.view.id);
                 }
                 if !failed.is_empty() {
+                    if !ended.is_empty() {
+                        tabs.remove_pages(&ended, w, cx);
+                    }
                     tabs.present(Panel::ViewError(failed.join("\n")), w, cx);
                 } else {
-                    tabs.after_close(w, cx);
+                    tabs.detach_pages(&keys, w, cx);
                 }
             });
         })
@@ -80,18 +71,16 @@ impl Tabs {
         cx: &Context<Self>,
     ) -> Div {
         let ui = Theme::get(cx).ui();
-        let single = keys.len() == 1;
         let allowed = self.end_tab_allowed(keys, cx);
         let mut drafts = false;
         let mut labels = Vec::new();
-        for (key, page) in &self.pages {
-            if keys.contains(key) {
-                let page = page.read(cx);
-                drafts |=
-                    page.reader.has_draft(cx) || self.kept_draft(&page.view.instance, page.view.id);
-                labels.push(self.session_label(*key, cx));
-            }
+        for (_, page) in self.closing_sessions(keys) {
+            let page = page.read(cx);
+            drafts |=
+                page.reader.has_draft(cx) || self.kept_draft(&page.view.instance, page.view.id);
+            labels.push(session_label(page));
         }
+        let single = labels.len() == 1;
         let heading = if single {
             "Close tab and end session?"
         } else {

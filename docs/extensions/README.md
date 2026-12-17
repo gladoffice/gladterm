@@ -70,6 +70,8 @@ end
 
 `view` receives `kind = "open"` once and `kind = "click"` with `id` for a button. Each call returns the entire layout in order. `event.root` is the desktop's project path even for remote tabs. A copy operation stays inside the host. Lua has no screen, keyboard, clipboard read or command access here.
 
+Drag the view header to a pane edge to split, or to the center to stack it with the destination. Moving the view preserves Lua state. Reopening a saved window does not start custom views.
+
 Return 1–64 rows of the four kinds above. Use one nonempty printable line of at most 1,024 characters per `text`. Give each button a unique ID of 1–32 ASCII letters, digits, underscores or hyphens. Discovery lists regular files. Selecting a view starts its worker. **Reload** resets state and retries a corrected file. Close the view to release it, then delete the installed copy to uninstall. See the [host](../../native-ui/src/dock_plugin.rs) and [interaction test](../../native-ui/tests/dock_plugin.py).
 
 ## Lua environment and trust

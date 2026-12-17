@@ -1,6 +1,6 @@
 //! Window-level controls stay outside individual PTY views. Menu commands
 //! follow the same input-method and draft checks as their keyboard shortcuts.
-use super::{Action, Client, Close, Mode, Tabs};
+use super::{Action, Client, Close, Mode, Tabs, pane_drag::Source, titles::Header};
 use crate::{
     BAR, Handoff, MONO,
     i18n::{msg, tr},
@@ -13,7 +13,7 @@ use gpui::{
     prelude::*, px, rgb,
 };
 
-struct TabDrag(u64);
+pub(super) struct TabDrag(pub(super) u64);
 
 struct TabPreview {
     title: SharedString,
@@ -44,23 +44,7 @@ impl Render for TabPreview {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let pointer = w.mouse_position();
         let accent = Theme::get(cx).accent;
-        let preview = div().relative().child(
-            div()
-                .absolute()
-                .left(self.cursor.x + px(10.))
-                .top(self.cursor.y + px(14.))
-                .px_3()
-                .py_1()
-                .max_w(px(220.))
-                .truncate()
-                .rounded_md()
-                .shadow_md()
-                .font_family(cx.global::<crate::theme::Preferences>().ui_family.clone())
-                .text_size(ui_text(cx, 14.))
-                .bg(rgb(accent.0))
-                .text_color(rgb(accent.ink(0xffffff)))
-                .child(self.title.clone()),
-        );
+        let preview = super::pane_drag::drag_preview(self.title.clone(), self.cursor, cx);
         let Some((_, edge)) = insertion(&self.scroll, pointer) else {
             return preview;
         };
@@ -178,6 +162,28 @@ fn command_title(action: Cmd) -> &'static str {
     }
 }
 
+// GPUI normally clicks a node's center. A scrolled tab can have
+// its center over a different control outside the visible strip.
+pub(super) fn target_tab(
+    element: Stateful<Div>,
+    action: Action,
+    window: &Window,
+    cx: &Context<Tabs>,
+) -> Stateful<Div> {
+    element.when(window.is_a11y_active(), |s| {
+        let choose = cx.listener(|tabs, action: &Action, w, cx| {
+            if tabs.app_menu.is_some() {
+                tabs.dismiss_menu(w, cx);
+            } else {
+                tabs.choose_action(*action, w, cx);
+            }
+        });
+        s.on_a11y_action(AccessibleAction::Click, move |_, w, cx| {
+            choose(&action, w, cx)
+        })
+    })
+}
+
 impl Tabs {
     pub(super) fn toolbar(&self, window: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
         use crate::platform::window::TitleDrag;
@@ -264,7 +270,7 @@ impl Tabs {
                         .child("GladTerm"),
                 )
         } else {
-            let client = self.pages.get(self.current).map(|(_, client)| client);
+            let client = self.active_page().map(|(_, client)| client);
             let bar = if client.is_some_and(|c| {
                 matches!(c.read(cx).mode, Mode::Sending { .. } | Mode::Review { .. })
             }) {
@@ -410,22 +416,7 @@ impl Tabs {
 
     fn tab_strip(&self, window: &Window, cx: &Context<Self>) -> Div {
         let theme = Theme::get(cx);
-        // GPUI normally clicks a node's center. A scrolled tab can have
-        // its center over a different control outside the visible strip.
-        let target_tab = |element: Stateful<Div>, action: Action| {
-            element.when(window.is_a11y_active(), |s| {
-                let choose = cx.listener(|tabs, action: &Action, w, cx| {
-                    if tabs.app_menu.is_some() {
-                        tabs.dismiss_menu(w, cx);
-                    } else {
-                        tabs.choose_action(*action, w, cx);
-                    }
-                });
-                s.on_a11y_action(AccessibleAction::Click, move |_, w, cx| {
-                    choose(&action, w, cx)
-                })
-            })
-        };
+        let drop_bg = theme.toolbar.mix(theme.accent, 30);
         let mut row = div()
             .id("tabs")
             .role(Role::TabList)
@@ -450,7 +441,7 @@ impl Tabs {
             .gap(px(3.));
         for (index, group) in self.groups.iter().enumerate() {
             let id = group.selected;
-            let page = self.tab_page(group, cx);
+            let header = self.view_header(id, cx);
             let selected = index == self.group;
             let select = self.group_action(index);
             let title = if selected {
@@ -460,15 +451,16 @@ impl Tabs {
             } else {
                 None
             };
-            let title = SharedString::from(title.unwrap_or_else(|| page.tab_title(group)));
+            let title = SharedString::from(title.unwrap_or_else(|| header.tab_title(group)));
             let surface = if !selected {
                 theme.tab
-            } else if page.in_chat() {
+            } else if matches!(header, Header::Terminal(page) if page.in_chat()) {
                 theme.chat
             } else {
                 theme.background
             };
-            let wide = group.name.is_some() || page.chat.is_some() || page.route.host().is_some();
+            let wide = group.name.is_some()
+                || matches!(header, Header::Terminal(page) if page.chat.is_some() || page.route.host().is_some());
             // The sliver of a scrolled tab must remain a safe target for switching.
             let clipped = self
                 .scroll
@@ -480,7 +472,7 @@ impl Tabs {
                 .aria_label(title.clone())
                 .aria_selected(selected)
                 .aria_position_in_set(index)
-                .map(|s| target_tab(s, select))
+                .map(|s| target_tab(s, select, window, cx))
                 .when(self.app_menu.is_none(), |s| {
                     s.tooltip(tip(msg(
                         "{}    ·    Right-click for options    ·    Middle-click to close",
@@ -518,6 +510,10 @@ impl Tabs {
                 })
                 .cursor_pointer()
                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                .drag_over::<Source>(move |s, _, _, _| s.bg(rgb(drop_bg.0)))
+                .on_drop(cx.listener(move |tabs, source: &Source, w, cx| {
+                    tabs.place_view(source.clone(), Some(id), None, w, cx);
+                }))
                 .when(self.groups.len() > 1, |s| {
                     let scroll = self.scroll.clone();
                     let title = title.clone();
@@ -552,7 +548,8 @@ impl Tabs {
                     this.choose_action(action, w, cx);
                 }))
                 .child(
-                    page.tab_mark(group)
+                    header
+                        .tab_mark(group)
                         .mr_2()
                         .when(selected, |s| s.text_color(rgb(theme.ui().link))),
                 )
@@ -562,7 +559,7 @@ impl Tabs {
                         button_frame(cx, "Close tab", 22., false)
                             .child(crate::icon!("x", 14.))
                             .aria_description(title)
-                            .map(|s| target_tab(s, Action::Close(Close::Tab(index))))
+                            .map(|s| target_tab(s, Action::Close(Close::Tab(index)), window, cx))
                             .tooltip(tip(tr("Close tab")))
                             .h(px(22.))
                             .text_color(rgb(surface.ink(0xb4c6de)))
@@ -610,15 +607,19 @@ impl Tabs {
             .h_full()
             .items_center()
             .gap_1()
+            .on_drop(cx.listener(|tabs, source: &Source, w, cx| {
+                tabs.place_view(source.clone(), None, None, w, cx);
+            }))
             .child(row)
             .when(self.command_unavailable(Cmd::NewTab, cx).is_none(), |s| {
                 s.child(
                     tab_button(Cmd::NewTab, crate::icons::plus(), Action::Open)
+                        .drag_over::<Source>(move |s, _, _, _| s.bg(rgb(drop_bg.0)))
                         .on_hover(cx.listener(Self::hover_plus)),
                 )
             })
             .when(
-                !self.pages.is_empty() && window.viewport_size().width >= px(640.),
+                !self.groups.is_empty() && window.viewport_size().width >= px(640.),
                 |s| {
                     s.child(tab_button(
                         Cmd::Search,
@@ -627,31 +628,18 @@ impl Tabs {
                     ))
                 },
             )
-            .child(
-                button_frame(cx, "Sidebar", 32., false)
-                    .size(px(32.))
-                    .aria_expanded(
-                        self.docks.slots[self.docks.target as usize]
-                            .active()
-                            .is_some(),
-                    )
-                    .on_hover(cx.listener(Self::hover_sidebar))
-                    .on_click(cx.listener(|tabs, _, w, cx| tabs.toggle_sidebar(w, cx)))
-                    .child(self.docks.target.icon(18.)),
-            )
             .child(div().flex_none().w(px(12.)))
     }
 
     pub(super) fn choose_action(&mut self, action: Action, w: &mut Window, cx: &mut Context<Self>) {
-        self.launcher = Default::default();
-        if self.pages.is_empty() {
-            return match action {
-                Action::Open => self.open(None, w, cx),
-                Action::Launch(reader, split) => self.launch_at(reader, split, w, cx),
-                _ => {}
-            };
+        if self.tool_composing(cx) {
+            return;
         }
-        self.pages[self.current].1.update(cx, |page, cx| {
+        self.launcher = Default::default();
+        let Some((_, client)) = self.active_page() else {
+            return self.perform_action(action, w, cx);
+        };
+        client.update(cx, |page, cx| {
             page.request(Handoff::Tab(action), w, cx);
         });
     }
@@ -832,7 +820,7 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let current = self.groups[index].selected == self.pages[self.current].0;
+        let current = index == self.group;
         let mut items = vec![
             (
                 "Rename tab",
@@ -849,13 +837,29 @@ impl Tabs {
                 Handoff::Tab(Action::SearchTabs),
             ),
         ];
+        let selected = self.groups[index].selected;
+        if self.tools.contains_key(&selected) {
+            for side in super::docks::EDGES {
+                items.push((
+                    side.move_button().1,
+                    String::new(),
+                    Handoff::Tab(Action::Pin(selected, side)),
+                ));
+            }
+        }
         let close = |target| Handoff::Tab(Action::Close(target));
         items.push(("Close tab", String::new(), close(Close::Tab(index))));
-        items.push((
-            "Close tab and session",
-            String::new(),
-            close(Close::EndTab(index)),
-        ));
+        if self
+            .pages
+            .iter()
+            .any(|(key, _)| self.groups[index].tree.contains(*key))
+        {
+            items.push((
+                "Close tab and session",
+                String::new(),
+                close(Close::EndTab(index)),
+            ));
+        }
         if self.groups.len() > 1 {
             items.push((
                 "Close other tabs",
@@ -882,7 +886,7 @@ impl Tabs {
             )
         };
         let mut items = Vec::new();
-        if let Some((_, client)) = self.pages.get(self.current) {
+        if let Some((_, client)) = self.active_page() {
             match client.read(cx).mode {
                 Mode::Disconnected => {
                     items.push(("Reconnect", "F5".into(), Handoff::Tab(Action::Reconnect)))
@@ -905,7 +909,10 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some((_, client)) = self.pages.get(self.current)
+        if self.tool_composing(cx) {
+            return;
+        }
+        if let Some((_, client)) = self.active_page()
             && client.read(cx).composing(cx)
         {
             return client.update(cx, |page, cx| page.status(crate::COMPOSING, cx));
@@ -951,7 +958,7 @@ impl Tabs {
             return;
         }
         // Keep the PTY suspended when navigating between panels.
-        if self.panel.is_some() || self.pages.is_empty() {
+        if self.panel.is_some() {
             match target {
                 Handoff::Tab(Action::Run(Cmd::Hosts)) => return self.open_hosts(w, cx),
                 Handoff::Tab(Action::Run(Cmd::Settings)) => return self.preferences(w, cx),
@@ -961,13 +968,17 @@ impl Tabs {
                 _ => self.show(w, cx),
             }
         }
-        self.pages[self.current].1.update(cx, |page, cx| {
-            if keyboard {
-                page.keyboard_switch(target, w, cx)
-            } else {
-                page.request(target, w, cx)
-            }
-        });
+        if let Some((_, client)) = self.active_page() {
+            client.update(cx, |page, cx| {
+                if keyboard {
+                    page.keyboard_switch(target, w, cx)
+                } else {
+                    page.request(target, w, cx)
+                }
+            });
+        } else if let Handoff::Tab(action) = target {
+            self.perform_action(action, w, cx);
+        }
     }
 
     fn app_menu_key(&mut self, event: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {

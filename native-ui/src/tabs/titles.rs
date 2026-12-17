@@ -2,6 +2,7 @@
 //! within this window, never attaching or claiming another session.
 use super::{
     Client, Group, Panel, Tabs,
+    docks::Item,
     layout::{Axis, Tile},
     toolbar::cursor_marker,
 };
@@ -47,43 +48,77 @@ impl Titles {
     }
 }
 
-impl Client {
-    fn default_title(&self) -> String {
-        let name = self
-            .chat
-            .as_ref()
-            .map_or("PTY", |chat| chat.harness.title.as_str());
-        format!("{name} {}", self.view.id)
+pub(super) enum Header<'a> {
+    Terminal(&'a Client),
+    Tool(&'a Item),
+}
+
+impl Header<'_> {
+    fn base_title(&self) -> String {
+        match self {
+            Self::Tool(item) => item.title().to_owned(),
+            Self::Terminal(page) => {
+                let name = page
+                    .chat
+                    .as_ref()
+                    .map_or("PTY", |chat| chat.harness.title.as_str());
+                format!("{name} {}", page.view.id)
+            }
+        }
+    }
+
+    fn with_host(&self, title: String) -> String {
+        if let Self::Terminal(page) = self
+            && let Some(host) = page.route.host()
+        {
+            return format!("{title} · {}", host.target);
+        }
+        title
+    }
+
+    pub(super) fn default_title(&self) -> String {
+        self.with_host(self.base_title())
     }
 
     pub(super) fn tab_title(&self, group: &Group) -> String {
-        let title = group.name.clone().unwrap_or_else(|| self.default_title());
-        match self.route.host() {
-            Some(host) => format!("{title} · {}", host.target),
-            None => title,
+        self.with_host(group.name.clone().unwrap_or_else(|| self.base_title()))
+    }
+
+    pub(super) fn pane_mark(&self) -> Div {
+        let mark = div().flex_none();
+        match self {
+            Self::Tool(item) => mark.child(item.icon(18.)),
+            Self::Terminal(page) => match &page.chat {
+                Some(chat) => mark.child(chat.harness.mark(19.)),
+                None => mark.child(crate::icon!("terminal", 18.)),
+            },
         }
     }
 
     pub(super) fn tab_mark(&self, group: &Group) -> Div {
-        let mark = div().flex_none();
-        if let Some(chat) = &self.chat {
-            mark.child(chat.harness.mark(19.))
-        } else {
-            mark.child(match group.tree {
-                Tile::Pane(_) => crate::icon!("terminal", 18.),
-                Tile::Split {
-                    axis: Axis::Across, ..
-                } => crate::icon!("columns-2", 18.),
-                Tile::Split {
-                    axis: Axis::Down, ..
-                } => crate::icon!("rows-2", 18.),
-            })
+        if let Self::Terminal(page) = self
+            && page.chat.is_none()
+            && let Tile::Split { axis, .. } = group.tree
+        {
+            return div().flex_none().child(match axis {
+                Axis::Across => crate::icon!("columns-2", 18.),
+                Axis::Down => crate::icon!("rows-2", 18.),
+            });
         }
+        self.pane_mark()
     }
 }
 
 impl Tabs {
+    pub(super) fn view_header<'a>(&'a self, key: u64, cx: &'a App) -> Header<'a> {
+        match self.tools.get(&key) {
+            Some(item) => Header::Tool(item),
+            None => Header::Terminal(self.pages[self.index(key)].1.read(cx)),
+        }
+    }
+
     fn search_input(&self) -> Option<&Entity<Draft>> {
+        self.active_page()?;
         match self.panel.as_ref()? {
             Panel::Titles(t) if t.rename.is_none() => Some(&t.input),
             Panel::Find(f) if !f.chat => Some(&f.input),
@@ -137,7 +172,7 @@ impl Tabs {
         true
     }
 
-    pub(super) fn search_header(terminal: bool, count: String, cx: &Context<Self>) -> Div {
+    pub(super) fn search_header(terminal: Option<bool>, count: String, cx: &Context<Self>) -> Div {
         let ui = Theme::get(cx).ui();
         let tab = |label: &'static str, active: bool| {
             div()
@@ -166,8 +201,10 @@ impl Tabs {
             .items_center()
             .gap_2()
             .child(crate::icons::search().flex_none().text_color(rgb(ui.link)))
-            .child(tab("Search tabs", !terminal))
-            .child(tab("Search in terminal", terminal))
+            .child(tab("Search tabs", terminal != Some(true)))
+            .when_some(terminal, |s, active| {
+                s.child(tab("Search in terminal", active))
+            })
             .child(
                 div()
                     .flex_1()
@@ -181,13 +218,9 @@ impl Tabs {
             .child(Self::panel_close(cx))
     }
 
-    pub(super) fn tab_page<'a>(&self, group: &Group, cx: &'a App) -> &'a Client {
-        self.pages[self.index(group.selected)].1.read(cx)
-    }
-
     pub(super) fn tab_title(&self, index: usize, cx: &App) -> String {
         let group = &self.groups[index];
-        self.tab_page(group, cx).tab_title(group)
+        self.view_header(group.selected, cx).tab_title(group)
     }
 
     pub(super) fn open_titles(
@@ -202,7 +235,7 @@ impl Tabs {
                 label: tr("Tab").into(),
                 placeholder: rename.map_or_else(
                     || tr("Filter by name or session number").into(),
-                    |i| self.tab_page(&self.groups[i], cx).default_title(),
+                    |i| self.view_header(self.groups[i].selected, cx).base_title(),
                 ),
                 rows: 1,
                 monospace: false,
@@ -239,11 +272,11 @@ impl Tabs {
                 .groups
                 .iter()
                 .map(|group| {
-                    let page = self.tab_page(group, cx);
-                    let mut name = page.tab_title(group);
+                    let label = self.view_header(group.selected, cx);
+                    let mut name = label.tab_title(group);
                     if group.name.is_some() {
                         name.push(' ');
-                        name.push_str(&page.default_title());
+                        name.push_str(&label.base_title());
                     }
                     name.to_lowercase()
                 })
@@ -271,8 +304,8 @@ impl Tabs {
         if let Some(Panel::Titles(panel)) = &self.panel
             && !panel.input.read(cx).composing()
         {
-            self.current = self.index(self.groups[i].selected);
-            self.show(w, cx);
+            self.panel = None;
+            self.select_view(self.groups[i].selected, w, cx);
         }
     }
 
@@ -344,7 +377,10 @@ impl Tabs {
                 .child(
                     header
                         .child(title.child(tr("Rename tab")))
-                        .child(hint().child(self.tab_page(&self.groups[i], cx).default_title()))
+                        .child(
+                            hint()
+                                .child(self.view_header(self.groups[i].selected, cx).base_title()),
+                        )
                         .child(Self::panel_close(cx)),
                 )
                 .child(panel.input.clone())
@@ -390,7 +426,7 @@ impl Tabs {
             .flex_1();
         for (row, &i) in panel.matches.iter().enumerate() {
             let group = &self.groups[i];
-            let page = self.tab_page(group, cx);
+            let label = self.view_header(group.selected, cx);
             rows = rows.child(
                 div()
                     .id(("tab-result", i))
@@ -415,19 +451,19 @@ impl Tabs {
                             .w(px(23.))
                             .child((i + 1).to_string()),
                     )
-                    .child(page.tab_mark(group).w(px(20.)).text_color(rgb(ui.link)))
+                    .child(label.tab_mark(group).w(px(20.)).text_color(rgb(ui.link)))
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .child(page.tab_title(group)),
+                            .child(label.tab_title(group)),
                     )
                     .when(matches!(group.tree, Tile::Split { .. }), |s| {
                         s.child(hint().child(tr("Split")))
                     })
                     .when(group.name.is_some(), |s| {
-                        s.child(hint().child(page.default_title()))
+                        s.child(hint().child(label.base_title()))
                     })
                     .when(i == self.group, |s| {
                         s.child(
@@ -445,7 +481,7 @@ impl Tabs {
         card.max_w(px(840.))
             .h_full()
             .child(Self::search_header(
-                false,
+                self.active_page().map(|_| false),
                 format!("{} / {}", panel.matches.len(), self.groups.len()),
                 cx,
             ))

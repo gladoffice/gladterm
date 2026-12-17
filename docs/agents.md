@@ -59,7 +59,7 @@ The separate `native-ui/tests/run.sh native-ui/tests/acp_shortcuts.py` test uses
 
 ### Launch from the desktop
 
-Run `gladterm open`. Hover over **+** to [choose a tab or split](guide/workspace.md#launch-a-tab-or-split). Leave **Main · New tab** selected for a new tab, or pick a split direction in the bottom row. Click **New Claude Code**, **New Codex** or **New OpenCode** in the top row. Press **Esc** to cancel before launching.
+Run `gladterm open`. Hover over **+** to [choose a tab or split](guide/workspace.md#launch-a-tab-or-split). In the bottom row, leave **New tab** selected or pick a split direction. Click **New Claude Code**, **New Codex** or **New OpenCode** in the top row. Press **Esc** to cancel before launching.
 
 **Ctrl+Shift+A** opens Claude Code in a new tab and **Ctrl+Shift+D** opens Codex. Press **Ctrl+PageUp** to return to the original tab. These agent launchers require a local session and are unavailable with an explicit `--socket`.
 

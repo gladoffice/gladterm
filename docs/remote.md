@@ -57,7 +57,7 @@ When you close the window, GladTerm saves the tab layout only for the daemon it 
 
 **Saved hosts.** `$XDG_CONFIG_HOME/gladterm/hosts.json` (by default `~/.config/gladterm/hosts.json`) stores only SSH destinations and socket paths. Local OpenSSH settings manage ports, private keys, and host trust. **Forget** removes a saved host and leaves open tabs connected. Use **Edit** to change the selected host. GladTerm saves entries by SSH destination. Detach existing tabs for that destination before changing its socket. Hostnames must start with an ASCII letter or digit and may contain ASCII letters, digits, periods, underscores, and hyphens. Paths also allow slashes.
 
-**Local and remote tools.** The shell runs on the host. The Files and Git sidebars show projects on B. Chat launchers that depend on local events are available only in local tabs.
+**Local and remote tools.** The shell runs on the host. **Files** and **Git** show projects on B, whether in a pane or a dock. Chat launchers that depend on local events are available only in local tabs.
 
 ## Pick up a running Claude Code or Codex session
 

@@ -64,7 +64,7 @@ def exercise(api, wid):
     events = Path.home() / "focus"
     wait("focus left the first pane", lambda: events.read_bytes().endswith(b"\x1b[O"))
     before = events.read_bytes()
-    click(443, 850)  # Inactive split's footer ×
+    click(131, 68)  # Close the inactive pane from its header.
     attached(2)
     title(wid, "Session 2")
     wait("remaining pane fills the tab", lambda: frame(2)["cols"] == 100)

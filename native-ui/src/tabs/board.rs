@@ -158,6 +158,21 @@ fn list_changed(list: &wire::SessionList, overview: &Overview) -> bool {
 }
 
 impl Tabs {
+    pub(super) fn has_inbox(&self) -> bool {
+        self.tool_id(&Item::Inbox).is_some() || self.docks.edge(&Item::Inbox).is_some()
+    }
+
+    // Selecting Inbox clears the active PTY. Keep monitoring its host while
+    // a tab still owns the route, without extending the life of an SSH tunnel.
+    pub(super) fn inbox_route(&self, cx: &gpui::App) -> Option<Route> {
+        let board = self.board.as_ref()?;
+        self.pages.iter().find_map(|(_, page)| {
+            let page = page.read(cx);
+            (page.route.path() == board.path && page.view.instance == board.instance)
+                .then(|| page.route.clone())
+        })
+    }
+
     pub(super) fn toggle_inbox(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         if let Some(slot) = self
             .docks
@@ -166,10 +181,10 @@ impl Tabs {
             .find(|s| s.active() == Some(&Item::Inbox))
         {
             slot.remove(&Item::Inbox);
+            self.show(w, cx);
         } else {
-            self.docks.display(Item::Inbox);
+            self.open_tool(Item::Inbox, w, cx);
         }
-        self.show(w, cx);
     }
 
     // Browsing another host changes both the source of alerts and where
@@ -178,33 +193,32 @@ impl Tabs {
         if let Some(s) = &self.sessions {
             Some((&s.route, &s.list.instance, Placement::FromSessions))
         } else {
-            let page = self.pages.get(self.current)?.1.read(cx);
+            let page = self.active_page()?.1.read(cx);
             Some((&page.route, &page.view.instance, Placement::Tab))
         }
     }
 
     pub(super) fn sync_board(&mut self, cx: &mut Context<Self>) {
-        if self.docks.edge(&Item::Inbox).is_none() && !self.sessions_visible() {
+        if !self.has_inbox() && !self.sessions_visible() {
             self.board = None;
             return;
         }
         let Some((route, instance, _)) = self.board_target(cx) else {
-            self.board = None;
+            // A tool pane needs the session list before it can open alerts.
+            if self.session_load.is_none() {
+                self.board = None;
+            }
             return;
         };
         let path = route.path().to_owned();
         let instance = instance.to_owned();
+        let visible = self.tool_visible(&Item::Inbox);
         if let Some(b) = self
             .board
             .as_mut()
             .filter(|b| b.instance == instance && b.path == path)
         {
-            if self
-                .docks
-                .slots
-                .iter()
-                .any(|d| d.active() == Some(&Item::Inbox))
-            {
+            if visible {
                 for alert in &mut b.feed.alerts {
                     alert.read = true;
                 }
@@ -279,11 +293,11 @@ impl Tabs {
         else {
             return;
         };
-        if let Some(i) = self.pages.iter().position(|(_, p)| {
+        if let Some((key, _)) = self.pages.iter().find(|(_, p)| {
             let view = &p.read(cx).view;
             view.instance == board.instance && view.id == id
         }) {
-            self.select(i, w, cx);
+            self.select_view(*key, w, cx);
         } else {
             let access = if entry.controlled {
                 Access::Watch

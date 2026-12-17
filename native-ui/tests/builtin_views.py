@@ -12,15 +12,6 @@ from editor import check_draft, clipboard, keys
 from flow import ROOT, Desktop, capture, click, count, screen, wait, x
 
 
-def sidebar(side, view):
-    # The sidebar button follows Search when there is one unnamed shell tab.
-    x("mousemove", 296, 26)
-    wait("sidebar choices", lambda: count((27, 40, 57), (200, 57, 392, 242)) > 18000)
-    target = {"left": 252, "right": 296, "bottom": 340}[side]
-    x("mousemove", target, 231, "click", 1)
-    click(296, {"Sessions": 71, "Files": 111, "Editor": 151, "Git": 191}[view])
-
-
 def text_at(bounds):
     # Text has a light foreground. An unpainted or empty row is dark.
     return screen().crop(bounds).getextrema()[1][1] > 120
@@ -136,21 +127,23 @@ class ProjectDesktop(Desktop):
 
 
 class BuiltinViews(ProjectDesktop):
-    def test_sidebar_moves_views_and_toggles_the_last_dock(self):
+    def test_move_and_reopen_docked_files(self):
         with self.project_window() as wid:
-            sidebar("right", "Files")
+            click(188, 68)  # Move Files to the right dock.
             wait("tree moved right", lambda: src_folder(580) and not src_folder())
-            click(296, 26)
+            click(924, 68)  # Close Files.
             wait("full-width terminal", lambda: self.frame()["cols"] == 100)
-            click(296, 26)
-            wait("tree reopened on the right", lambda: src_folder(580))
-            sidebar("left", "Files")
-            wait("expanded tree moved left", lambda: src_folder() and file_visible(2))
+            x("key", "ctrl+shift+b")
+            wait(
+                "expanded tree reopened on the left",
+                lambda: src_folder() and file_visible(2),
+            )
             click(142, file_row(1))
             wait("opened source", lambda: text_at((611, 137, 766, 165)))
-            sidebar("left", "Sessions")
+            click(380, 380)
+            x("key", "ctrl+shift+o")
             title(wid, "Sessions")
-            sidebar("right", "Editor")
+            x("key", "Escape", "ctrl+shift+k")
             title(wid, f"Session {self.sid}")
             check_draft(self.source.read_text())
             click(450, 380)
@@ -241,7 +234,7 @@ class BuiltinViews(ProjectDesktop):
             click(142, file_row(1))
             wait("opened source", lambda: text_at((611, 137, 766, 165)))
             click(380, 380)
-            sidebar("bottom", "Git")
+            x("key", "ctrl+shift+j")
             third = (10, 783, 215, 822)
             second = (10, 730, 215, 775)
             wait("three project commits", lambda: text_at(third))

@@ -1,7 +1,7 @@
 use super::{
-    Action, Client, Close, Mode, Tabs,
+    Action, Client, Mode, Tabs,
     docks::Side,
-    layout::{Axis, Divider, GAP, Rect, Tile},
+    layout::{Axis, Divider, GAP, Rect, STRIP, Tile},
     tip,
 };
 use crate::i18n::tr;
@@ -25,41 +25,6 @@ pub(super) struct Geometry {
 }
 
 impl Client {
-    pub(crate) fn pane_close(&self, cx: &Context<Self>) -> Option<gpui::Stateful<gpui::Div>> {
-        let owner = self.tabs.upgrade()?;
-        let tabs = owner.read(cx);
-        if !matches!(tabs.groups[tabs.group].tree, Tile::Split { .. }) {
-            return None;
-        }
-        let &(key, _) = tabs
-            .pages
-            .iter()
-            .find(|(_, p)| p.entity_id() == cx.entity_id())?;
-        let ui = crate::theme::Theme::get(cx).ui();
-        Some(
-            div()
-                .id("close-pane")
-                .flex_none()
-                .flex()
-                .items_center()
-                .justify_center()
-                .size(px(23.))
-                .rounded_md()
-                .cursor_pointer()
-                .role(gpui::Role::Button)
-                .aria_label(tr("Close pane"))
-                .tooltip(tip(tr("Close pane")))
-                .hover(|s| s.bg(rgb(ui.hover)).text_color(rgb(ui.text)))
-                .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                .on_click(move |_, w, cx| {
-                    owner.update(cx, |tabs, cx| {
-                        tabs.choose_action(Action::Close(Close::Pane(key)), w, cx);
-                    });
-                })
-                .child(crate::icon!("x", 15.)),
-        )
-    }
-
     pub(super) fn blur(&mut self, cx: &mut Context<Self>) {
         if self.active {
             self.report_focus(false, cx);
@@ -113,26 +78,44 @@ impl Tabs {
         let Some(group) = self.groups.get(self.group) else {
             return false;
         };
-        let panes = self.unzoomed_panes(w);
-        let selected = group.selected;
-        let (_, area) = panes.iter().find(|p| p.0 == selected).unwrap();
-        area.length(axis) >= 2. * axis.minimum() + GAP
+        self.room_for_split(group.selected, axis, w)
+    }
+
+    pub(super) fn room_for_split(&self, key: u64, axis: Axis, w: &Window) -> bool {
+        let members = self.groups[self.group].tree.members(key);
+        self.unzoomed_panes(w).iter().any(|(id, rect)| {
+            members.contains(id) && rect.length(axis) >= 2. * axis.minimum() + GAP
+        })
+    }
+
+    fn has_strip(&self, key: u64) -> bool {
+        self.geometry.panes.len() > 1 || self.groups[self.group].tree.members(key).len() > 1
+    }
+
+    pub(super) fn content_area(&self, key: u64, mut rect: Rect) -> Rect {
+        if self.has_strip(key) {
+            rect.y += STRIP;
+            rect.h = (rect.h - STRIP).max(0.);
+        }
+        rect
     }
     pub(super) fn cycle(&mut self, reverse: bool, w: &mut Window, cx: &mut Context<Self>) {
         let panes = self.unzoomed_panes(w);
         let here = panes
             .iter()
-            .position(|p| p.0 == self.pages[self.current].0)
+            .position(|p| p.0 == self.groups[self.group].selected)
             .unwrap();
         let step = if reverse { panes.len() - 1 } else { 1 };
         let id = panes[(here + step) % panes.len()].0;
         self.zoomed = None;
         self.panel = None;
-        self.select(self.index(id), w, cx)
+        self.select_view(id, w, cx)
     }
-    pub(super) fn select(&mut self, i: usize, w: &mut Window, cx: &mut Context<Self>) {
-        self.current = i;
-        let (id, client) = self.pages[i].clone();
+    pub(super) fn select_view(&mut self, id: u64, w: &mut Window, cx: &mut Context<Self>) {
+        self.current = self.pages.iter().position(|p| p.0 == id);
+        if self.current.is_some() {
+            self.last_terminal = Some(id);
+        }
         if self.zoomed != Some(id) {
             self.zoomed = None;
         }
@@ -147,11 +130,14 @@ impl Tabs {
             .position(|g| g.tree.contains(id))
             .unwrap();
         self.groups[self.group].selected = id;
+        self.groups[self.group].tree.activate(id);
         self.title(w, cx);
         self.scroll.scroll_to_item(self.group);
-        self.sync_sessions(cx);
-        self.visible_views(w, cx);
-        self.reflow(w, cx);
+        self.refresh_layout(w, cx);
+        if let Some(item) = self.tools.get(&id) {
+            return self.focus_tool(item, w, cx);
+        }
+        let client = &self.terminal().1;
         client.update(cx, |page, cx| {
             let activate = !page.active;
             page.active = true;
@@ -270,13 +256,26 @@ impl Tabs {
         }
     }
 
+    // Refresh subscriptions on visibility changes, not on divider motion.
+    pub(super) fn refresh_layout(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.sync_sessions(cx);
+        self.visible_views(w, cx);
+        self.reflow(w, cx);
+    }
+
     pub(super) fn reflow(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         let resume = self.geometry.suspended;
         self.geometry = self.arrange(w, self.zoomed);
         for (i, (id, client)) in self.pages.iter().enumerate() {
-            let area = self.geometry.panes.iter().find(|p| p.0 == *id).map(|p| p.1);
+            let area = self
+                .geometry
+                .panes
+                .iter()
+                .find(|p| p.0 == *id)
+                .map(|p| self.content_area(*id, p.1));
             let page = client.read(cx);
-            if page.area == area && !(page.active && i != self.current || resume && area.is_some())
+            if page.area == area
+                && !(page.active && Some(i) != self.current || resume && area.is_some())
             {
                 continue;
             }
@@ -284,7 +283,7 @@ impl Tabs {
                 let Some(rect) = area else {
                     return p.hide(w, cx);
                 };
-                if i != self.current {
+                if Some(i) != self.current {
                     p.blur(cx);
                 }
                 if resume || p.area.is_none() {
@@ -314,14 +313,28 @@ impl Tabs {
         else {
             return;
         };
-        let source = &self.pages[self.current].1;
-        let current = *id == self.pages[self.current].0;
+        if e.position.y < px(self.content_area(*id, *rect).y) {
+            return;
+        }
+        let current = *id == self.groups[self.group].selected;
+        let Some((_, source)) = self.active_page() else {
+            if !current {
+                if self.tool_composing(cx) {
+                    w.prevent_default();
+                    cx.stop_propagation();
+                } else {
+                    self.select_view(*id, w, cx);
+                }
+            }
+            return;
+        };
         // A footer button targets its own pane without first focusing it.
-        let footer = e.position.y >= px(rect.y + rect.h - crate::FOOTER);
+        let footer =
+            !self.tools.contains_key(id) && e.position.y >= px(rect.y + rect.h - crate::FOOTER);
         if current && !footer {
             // A dock can own keyboard focus while this tab stays selected.
             if !source.read(cx).focus.contains_focused(w, cx) {
-                self.select(self.current, w, cx);
+                self.select_view(*id, w, cx);
             }
             return;
         }
@@ -345,7 +358,7 @@ impl Tabs {
                 p.request(crate::Handoff::Tab(Action::Select(*id)), w, cx)
             });
         } else {
-            self.select(self.index(*id), w, cx);
+            self.select_view(*id, w, cx);
         }
     }
 
@@ -428,7 +441,7 @@ impl Render for Tabs {
         }
         let toolbar = self.toolbar(window, cx);
         let mut root = root
-            .when(self.pages.is_empty(), |root| {
+            .when(self.active_page().is_none(), |root| {
                 root.track_focus(&self.panel_focus)
             })
             .font_family(cx.global::<crate::theme::Preferences>().ui_family.clone())
@@ -436,7 +449,7 @@ impl Render for Tabs {
             .line_height(px(22.))
             .text_color(rgb(theme.ui().text))
             .capture_key_down(cx.listener(|tabs, e: &gpui::KeyDownEvent, w, cx| {
-                if tabs.files_key(e, w, cx) {
+                if tabs.files_key(e, w, cx) || tabs.tool_key(e, w, cx) {
                     return cx.stop_propagation();
                 }
                 let open = tabs.launcher.anchor.is_some();
@@ -446,7 +459,7 @@ impl Render for Tabs {
                 }
                 if e.keystroke.key == "escape" && (open || cx.stop_active_drag(w)) {
                     cx.stop_propagation();
-                } else if tabs.pages.is_empty()
+                } else if tabs.groups.is_empty()
                     && (tabs.panel_focus.is_focused(w)
                         || (tabs.sessions.is_none() && tabs.session_focus.is_focused(w)))
                     && w.is_window_active()
@@ -464,22 +477,42 @@ impl Render for Tabs {
             root = root.child(self.render_dock(side, rect, cx));
         }
         for &(id, rect) in &self.geometry.panes {
-            let client = &self.pages[self.index(id)].1;
-            root = root.child(rect.element().id(("pane", id)).child(client.clone()).when(
-                self.geometry.panes.len() > 1 && id == self.pages[self.current].0,
-                |d| {
-                    d.child(
-                        div()
-                            .absolute()
-                            .top_0()
-                            .left_0()
-                            .size_full()
-                            .border_1()
-                            .border_t_2()
-                            .border_color(rgb(theme.accent.0)),
-                    )
-                },
-            ));
+            let mut pane = div().size_full().relative().flex().flex_col();
+            if self.has_strip(id) {
+                pane = pane.child(self.pane_strip(id, window, cx));
+            }
+            if let Some(item) = self.tools.get(&id) {
+                pane = pane
+                    .bg(rgb(theme.ui().field))
+                    .child(self.render_tool(item, cx));
+            } else {
+                let client = &self.pages[self.index(id)].1;
+                pane = pane.child(
+                    div()
+                        .relative()
+                        .flex_1()
+                        .min_h_0()
+                        .overflow_hidden()
+                        .child(client.clone()),
+                );
+            }
+            if self.geometry.panes.len() > 1 && id == self.groups[self.group].selected {
+                pane = pane.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .size_full()
+                        .border_1()
+                        .border_t_2()
+                        .border_color(rgb(theme.accent.0)),
+                );
+            }
+            root = root.child(
+                rect.element()
+                    .id(("pane", id))
+                    .child(self.drop_area(id, rect, pane, cx)),
+            );
         }
         for (i, &(rect, drag)) in self.geometry.handles.iter().enumerate() {
             let (axis, hint) = match drag {

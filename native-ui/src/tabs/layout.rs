@@ -1,8 +1,8 @@
-//! Window coordinates in logical pixels. A leaf is a session, never a vector
-//! index: detaching a different tab must not retarget a split or a drag.
+//! Window coordinates in logical pixels. Leaves store stable window keys for
+//! sessions and tools so removing a tab cannot retarget a split or a drag.
 use gpui::{Pixels, Point, Size, div, prelude::*, px};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 pub const GAP: f32 = 6.;
 pub const STRIP: f32 = 34.;
@@ -108,23 +108,56 @@ impl Group {
         }
     }
     pub fn retain(self, ids: &mut HashSet<u64>) -> Option<Self> {
-        let tree = self.tree.retain(ids)?;
+        // Keep focus in the same pane when its active tab disappears.
+        let sibling = self
+            .tree
+            .members(self.selected)
+            .iter()
+            .copied()
+            .find(|id| ids.contains(id));
+        let mut tree = self.tree.retain(ids)?;
         let selected = if tree.contains(self.selected) {
             self.selected
         } else {
-            tree.first()
+            sibling.unwrap_or_else(|| tree.first())
         };
+        tree.activate(selected);
         Some(Self {
             name: self.name,
             selected,
             tree,
         })
     }
+
+    pub fn remap(&mut self, ids: &HashMap<u64, u64>) {
+        fn remap_tree(tree: &mut Tile, ids: &HashMap<u64, u64>) {
+            match tree {
+                Tile::Pane(id) => *id = ids[id],
+                Tile::Stack { tabs, selected } => {
+                    for id in tabs {
+                        *id = ids[id];
+                    }
+                    *selected = ids[selected];
+                }
+                Tile::Split { panes, .. } => {
+                    for child in panes.iter_mut() {
+                        remap_tree(child, ids);
+                    }
+                }
+            }
+        }
+        self.selected = ids[&self.selected];
+        remap_tree(&mut self.tree, ids);
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Tile {
     Pane(u64),
+    Stack {
+        tabs: Vec<u64>,
+        selected: u64,
+    },
     Split {
         axis: Axis,
         fraction: f32,
@@ -144,6 +177,7 @@ impl Tile {
     pub fn for_each_pane(&self, visit: &mut impl FnMut(u64)) {
         match self {
             Self::Pane(id) => visit(*id),
+            Self::Stack { tabs, .. } => tabs.iter().copied().for_each(visit),
             Self::Split { panes, .. } => {
                 for child in panes.iter() {
                     child.for_each_pane(visit);
@@ -154,44 +188,104 @@ impl Tile {
 
     pub fn first(&self) -> u64 {
         match self {
-            Self::Pane(id) => *id,
+            Self::Pane(id) | Self::Stack { selected: id, .. } => *id,
             Self::Split { panes, .. } => panes[0].first(),
         }
     }
-    pub fn contains(&self, id: u64) -> bool {
+    pub fn visible(&self, id: u64) -> bool {
         match self {
-            Self::Pane(i) => *i == id,
-            Self::Split { panes, .. } => panes.iter().any(|t| t.contains(id)),
+            Self::Pane(key) | Self::Stack { selected: key, .. } => *key == id,
+            Self::Split { panes, .. } => panes.iter().any(|p| p.visible(id)),
         }
     }
-    pub fn split(&mut self, old: u64, new: u64, axis: Axis, before: bool) {
+    pub fn contains(&self, id: u64) -> bool {
+        !self.members(id).is_empty()
+    }
+    pub fn members(&self, id: u64) -> &[u64] {
         match self {
-            Self::Pane(id) if *id == old => {
-                *self = Self::Split {
-                    axis,
-                    fraction: 0.5,
-                    panes: Box::new(if before { [new, old] } else { [old, new] }.map(Self::Pane)),
+            Self::Pane(key) if *key == id => std::slice::from_ref(key),
+            Self::Stack { tabs, .. } if tabs.contains(&id) => tabs,
+            Self::Split { panes, .. } => panes
+                .iter()
+                .map(|p| p.members(id))
+                .find(|tabs| !tabs.is_empty())
+                .unwrap_or_default(),
+            _ => &[],
+        }
+    }
+    fn leaf_mut(&mut self, id: u64) -> Option<&mut Self> {
+        match self {
+            Self::Split { panes, .. } => panes.iter_mut().find_map(|p| p.leaf_mut(id)),
+            _ => self.contains(id).then_some(self),
+        }
+    }
+    pub fn activate(&mut self, id: u64) {
+        if let Some(Self::Stack { selected, .. }) = self.leaf_mut(id) {
+            *selected = id;
+        }
+    }
+    pub fn stack(&mut self, target: u64, new: u64) {
+        match self.leaf_mut(target) {
+            Some(leaf @ Self::Pane(_)) => {
+                *leaf = Self::Stack {
+                    tabs: vec![target, new],
+                    selected: new,
                 }
             }
-            Self::Split { panes, .. } => {
-                for pane in panes.iter_mut() {
-                    pane.split(old, new, axis, before)
-                }
+            Some(Self::Stack { tabs, selected }) => {
+                tabs.push(new);
+                *selected = new;
             }
             _ => {}
         }
     }
-    // A missing session collapses just its branch, including during restore.
+    pub fn split(&mut self, old: u64, new: u64, axis: Axis, before: bool) {
+        if let Some(leaf) = self.leaf_mut(old) {
+            let old = std::mem::replace(leaf, Self::Pane(new));
+            let new = Self::Pane(new);
+            *leaf = Self::Split {
+                axis,
+                fraction: 0.5,
+                panes: Box::new(if before { [new, old] } else { [old, new] }),
+            };
+        }
+    }
+    /// Returns false when removing the last tab. Discard the empty tree.
+    #[must_use]
+    pub fn remove(&mut self, id: u64) -> bool {
+        let tree = std::mem::replace(self, Self::Pane(id));
+        let Some(tree) = tree.prune(&mut |key| key != id) else {
+            return false;
+        };
+        *self = tree;
+        true
+    }
     pub fn retain(self, ids: &mut HashSet<u64>) -> Option<Self> {
+        self.prune(&mut |id| ids.remove(&id))
+    }
+    fn prune(self, keep: &mut impl FnMut(u64) -> bool) -> Option<Self> {
         match self {
-            Self::Pane(id) => ids.remove(&id).then_some(Self::Pane(id)),
+            Self::Pane(id) => keep(id).then_some(Self::Pane(id)),
+            Self::Stack { mut tabs, selected } => {
+                tabs.retain(|id| keep(*id));
+                let first = *tabs.first()?;
+                if tabs.len() == 1 {
+                    return Some(Self::Pane(first));
+                }
+                let selected = if tabs.contains(&selected) {
+                    selected
+                } else {
+                    first
+                };
+                Some(Self::Stack { tabs, selected })
+            }
             Self::Split {
                 axis,
                 fraction,
                 panes,
             } => {
                 let [a, b] = *panes;
-                match (a.retain(ids), b.retain(ids)) {
+                match (a.prune(keep), b.prune(keep)) {
                     (Some(a), Some(b)) => Some(Self::Split {
                         axis,
                         fraction: fraction.clamp(0.05, 0.95),
@@ -218,7 +312,7 @@ impl Tile {
     }
     pub fn arrange(&self, r: Rect, leaves: &mut Vec<(u64, Rect)>, bars: &mut Vec<Divider>) {
         match self {
-            Self::Pane(id) => leaves.push((*id, r)),
+            Self::Pane(id) | Self::Stack { selected: id, .. } => leaves.push((*id, r)),
             Self::Split {
                 axis,
                 fraction,
@@ -243,6 +337,86 @@ impl Tile {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn visible(tree: &Tile) -> Vec<u64> {
+        let mut leaves = Vec::new();
+        let area = Rect {
+            w: 800.,
+            h: 600.,
+            ..Rect::default()
+        };
+        tree.arrange(area, &mut leaves, &mut Vec::new());
+        leaves.into_iter().map(|(id, _)| id).collect()
+    }
+
+    #[test]
+    fn splitting_a_stack_keeps_hidden_tabs_in_their_pane() {
+        let mut tree = Tile::Pane(1);
+        tree.stack(1, 2);
+        tree.stack(2, 3);
+        tree.split(3, 4, Axis::Across, true);
+        assert_eq!(visible(&tree), [4, 3]);
+        assert!(tree.contains(2));
+        assert_eq!(tree.members(1), [1, 2, 3]);
+        assert_eq!(tree.members(4), [4]);
+        let mut all = Vec::new();
+        tree.for_each_pane(&mut |id| all.push(id));
+        assert_eq!(all, [4, 1, 2, 3]);
+        tree.activate(2);
+        assert_eq!(visible(&tree), [4, 2]);
+    }
+
+    #[test]
+    fn moving_tabs_between_panes_collapses_the_empty_split() {
+        let mut tree = Tile::Pane(1);
+        tree.stack(1, 2);
+        tree.split(2, 3, Axis::Down, false);
+        assert!(tree.remove(2));
+        tree.stack(3, 2);
+        assert_eq!(visible(&tree), [1, 2]);
+        assert!(tree.remove(1));
+        tree.stack(2, 1);
+        assert_eq!(visible(&tree), [1]);
+        assert_eq!(tree.members(1), [3, 2, 1]);
+        assert!(tree.remove(2));
+        assert!(tree.members(2).is_empty());
+        assert_eq!(visible(&tree), [1]);
+        assert!(tree.remove(1));
+        assert!(matches!(tree, Tile::Pane(3)));
+        assert!(!tree.remove(3));
+    }
+
+    #[test]
+    fn restoring_stacks_remaps_hidden_tabs_and_preserves_focus_after_close() {
+        let mut g = Group::new(1);
+        g.tree.stack(1, 2);
+        g.tree.split(2, 3, Axis::Across, false);
+        g.tree.stack(3, 4);
+        g.tree.stack(4, 5);
+        g.selected = 5;
+
+        let file = tempfile::NamedTempFile::new().unwrap();
+        serde_json::to_writer(file.as_file(), &g).unwrap();
+        let mut g: Group = serde_json::from_reader(file.reopen().unwrap()).unwrap();
+        g.remap(&HashMap::from([
+            (1, 11),
+            (2, 12),
+            (3, 13),
+            (4, 14),
+            (5, 15),
+        ]));
+        assert_eq!(g.selected, 15);
+        assert_eq!(visible(&g.tree), [12, 15]);
+        assert_eq!(g.tree.members(11), [11, 12]);
+        let g = g.retain(&mut HashSet::from([11, 12, 13, 14])).unwrap();
+        assert_eq!(g.selected, 13);
+        assert_eq!(visible(&g.tree), [12, 13]);
+        assert_eq!(g.tree.members(13), [13, 14]);
+        let g = g.retain(&mut HashSet::from([11])).unwrap();
+        assert_eq!(g.selected, 11);
+        assert!(matches!(g.tree, Tile::Pane(11)));
+    }
+
     #[test]
     fn nested_resize_and_lost_session_preserve_the_other_branch() {
         let mut g = Group::new(1);

@@ -169,7 +169,7 @@ impl Tabs {
                     );
                 }
                 if tabs.pages.len() > first {
-                    tabs.current = first;
+                    tabs.current = Some(first);
                 }
                 if failed.is_empty() || matches!(tabs.panel, Some(Panel::Closing)) {
                     tabs.finish_pending(None, w, cx);
@@ -189,8 +189,8 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // An edited file still needs a visible dock after this operation.
-        if !self.pages.is_empty()
+        if self.tools.is_empty()
+            && !self.pages.is_empty()
             && self.pages.iter().all(|(_, page)| {
                 let page = page.read(cx);
                 page.route == route && ids.contains(&page.view.id)

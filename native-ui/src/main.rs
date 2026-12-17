@@ -1138,8 +1138,7 @@ impl Render for Client {
                 .when(
                     self.handoff.is_none() && width >= 225. * status_size / 13.,
                     |s| s.child(meter),
-                )
-                .when_some(self.pane_close(cx), |s, close| s.child(close)),
+                ),
         )
     }
 }

@@ -120,7 +120,7 @@ impl Tabs {
                 &[&error],
             );
             let _ = this.update(cx, |tabs, cx| {
-                if let Some((_, page)) = tabs.pages.get(tabs.current) {
+                if let Some((_, page)) = tabs.active_page() {
                     page.update(cx, |p, cx| p.status(message, cx));
                 }
             });
@@ -142,7 +142,7 @@ impl Tabs {
             instance: page.view.instance.clone(),
             tab: group + 1,
             title: self.tab_title(group, cx),
-            active: index == self.current,
+            active: Some(index) == self.current,
             watching: page.view.watching(),
             rows: page.frame.rows,
             cols: page.frame.cols,
@@ -174,8 +174,12 @@ impl Tabs {
                 .filter(|&i| local(i))
                 .ok_or_else(|| anyhow::anyhow!("Unknown local pane. Use gladterm cli list."))
         };
+        let active = self.active_page();
         if let Request::GetText { pane } = req {
-            let i = find(pane.unwrap_or(self.pages.get(self.current).map_or(0, |p| p.0)))?;
+            let Some(key) = pane.or_else(|| active.map(|(key, _)| *key)) else {
+                bail!("Select a local terminal or specify its pane ID.");
+            };
+            let i = find(key)?;
             return Ok(Task::ready(Ok(Value::String(
                 self.pages[i].1.read(cx).frame.logical_lines().join("\n"),
             ))));
@@ -184,30 +188,45 @@ impl Tabs {
             self.panel.is_none() && self.app_menu.is_none() && self.drag.is_none(),
             "Finish the open dialog or drag first."
         );
-        let Some((id, client)) = self.pages.get(self.current).cloned() else {
-            bail!("Open a local tab in this window first.");
-        };
-        let page = client.read(cx);
-        ensure!(local(self.current), "Select a local session first.");
-        ensure!(
-            !page.composing(cx)
-                && page.handoff.is_none()
-                && page.menu.is_none()
-                && !matches!(
-                    page.mode,
-                    Mode::Sending { .. } | Mode::Review { .. } | Mode::Paused
-                ),
-            "Finish editing or reviewing the active pane first."
-        );
+        ensure!(!self.tool_composing(cx), "Finish IME input first.");
+        if let Some((_, client)) = active {
+            let page = client.read(cx);
+            ensure!(
+                local(self.current.unwrap()),
+                "Select a local session first."
+            );
+            ensure!(
+                !page.composing(cx)
+                    && page.handoff.is_none()
+                    && page.menu.is_none()
+                    && !matches!(
+                        page.mode,
+                        Mode::Sending { .. } | Mode::Review { .. } | Mode::Paused
+                    ),
+                "Finish editing or reviewing the active pane first."
+            );
+        } else {
+            ensure!(
+                !self.groups.is_empty() && self.primary.host().is_none(),
+                "Open a local tab in this window first."
+            );
+        }
         match req {
             Request::List | Request::GetText { .. } => unreachable!(),
-            Request::ActivatePane { pane } => self.select(find(pane)?, w, cx),
+            Request::ActivatePane { pane } => {
+                find(pane)?;
+                self.select_view(pane, w, cx);
+            }
             Request::ActivateTab { tab } => {
                 ensure!(
                     (1..=self.groups.len()).contains(&tab),
                     "Use a tab index from gladterm cli list."
                 );
-                self.select(find(self.groups[tab - 1].selected)?, w, cx);
+                let key = self.groups[tab - 1].selected;
+                if !self.tools.contains_key(&key) {
+                    find(key)?;
+                }
+                self.select_view(key, w, cx);
             }
             Request::SetTabTitle { title } => {
                 self.groups[self.group].name = custom_title(&title)?;
@@ -219,7 +238,9 @@ impl Tabs {
                 self.title(w, cx);
             }
             Request::GetPaneDirection { direction } => {
-                let pane = self.neighbour(direction.focus_action());
+                let pane = self
+                    .neighbour(direction.focus_action())
+                    .filter(|&key| find(key).is_ok());
                 return Ok(Task::ready(Ok(json!(pane))));
             }
             Request::Perform { action } => {
@@ -262,8 +283,11 @@ impl Tabs {
                     .ok_or_else(|| anyhow::anyhow!("Choose Claude Code, Codex or OpenCode."))?;
                 if let Some(source) = source {
                     ensure!(
-                        !page.view.watching()
-                            && source == format!("{}:{}", page.view.instance, page.view.id),
+                        active.is_some_and(|(_, client)| {
+                            let page = client.read(cx);
+                            !page.view.watching()
+                                && source == format!("{}:{}", page.view.instance, page.view.id)
+                        }),
                         "Return to the shell that requested Chat and try again."
                     );
                 }
@@ -280,8 +304,12 @@ impl Tabs {
                 return self.control_launch(split(direction), cwd, argv, w, cx);
             }
             Request::SendText { pane, text } => {
+                let Some((id, client)) = active else {
+                    bail!("Focus the local terminal that should receive the text.");
+                };
+                let page = client.read(cx);
                 ensure!(
-                    pane == id
+                    pane == *id
                         && page.accepts_input()
                         && !page.ime.review_paste()
                         && page.focus.is_focused(w)
@@ -318,7 +346,8 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> Result<Task<Reply>> {
         ensure!(
-            !matches!(self.pages[self.current].1.read(cx).mode, Mode::Disconnected),
+            self.active_page()
+                .is_none_or(|(_, page)| !matches!(page.read(cx).mode, Mode::Disconnected)),
             "Reconnect to the local session first."
         );
         if let Placement::Split(axis, _) = placement {

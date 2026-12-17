@@ -38,7 +38,7 @@ macro_rules! catalog {
 
 catalog! {
     "Tabs" => {
-        NewTab "tab.new" "New tab" "Start a shell in the launch directory of this session." ["ctrl-shift-t"];
+        NewTab "tab.new" "New tab" "Start a shell in a new tab. If a session is active, use its launch directory." ["ctrl-shift-t"];
         Search "tab.search" "Search tabs" "Filter open tabs by name or session number." ["ctrl-shift-g"];
         Rename "tab.rename" "Rename tab" "Set a label for this tab and all its panes." ["ctrl-shift-r"];
         Next "tab.next" "Next tab" "Select the next tab, wrapping at the end." ["ctrl-tab","ctrl-pagedown"];
@@ -46,10 +46,10 @@ catalog! {
         Last "tab.last" "Last active tab" "Return to the tab you were using before this one." [];
         MoveLeft "tab.move_left" "Move tab left" "Move this tab one position toward the start." [];
         MoveRight "tab.move_right" "Move tab right" "Move this tab one position toward the end." [];
-        CloseTab "tab.close" "Close tab" "Detach this tab and its panes. Sessions stay on the host." [];
-        CloseOthers "tab.close_others" "Close other tabs" "Keep this tab and detach all other tabs." [];
-        CloseRight "tab.close_right" "Close tabs to the right" "Detach all tabs after the current tab." [];
-        Detach "pane.detach" "Detach pane" "Remove this pane while keeping its session on the host." ["ctrl-shift-w"];
+        CloseTab "tab.close" "Close tab" "Close this tab and all its panes. Sessions stay on the host." [];
+        CloseOthers "tab.close_others" "Close other tabs" "Close all other tabs. Sessions stay on the host." [];
+        CloseRight "tab.close_right" "Close tabs to the right" "Close all tabs to the right. Sessions stay on the host." [];
+        Detach "pane.detach" "Detach pane" "Close the selected view. Terminal sessions stay on the host." ["ctrl-shift-w"];
     }
     "Panes" => {
         SplitRight "pane.split_right" "Split right" "Open a new shell to the right of this pane." [];
@@ -68,8 +68,8 @@ catalog! {
         Taller "pane.taller" "Increase pane height" "Grow this pane at the closest horizontal divider." [];
         Shorter "pane.shorter" "Reduce pane height" "Shrink this pane at the closest horizontal divider." [];
         Balance "pane.balance" "Balance splits" "Restore a half and half ratio at every divider in this tab." [];
-        Rotate "pane.rotate" "Rotate panes" "Move each terminal to the next position in this split layout." [];
-        Promote "pane.to_tab" "Move pane to new tab" "Keep the process, selection and local draft in their own tab." [];
+        Rotate "pane.rotate" "Rotate panes" "Move each pane and its tabs to the next position in the layout." [];
+        Promote "pane.to_tab" "Move pane to new tab" "Move the selected view to its own tab without closing it." [];
     }
     "Sessions" => {
         Inbox "session.inbox" "Inbox" "Show or hide notifications for this host." ["ctrl-shift-m"];

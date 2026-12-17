@@ -31,6 +31,17 @@ enum Change {
 }
 
 impl Side {
+    pub(super) fn move_button(self) -> (Div, &'static str) {
+        match self {
+            Side::Left => (crate::icon!("panel-left", 15.), "Move view to left dock"),
+            Side::Right => (crate::icon!("panel-right", 15.), "Move view to right dock"),
+            Side::Bottom => (
+                crate::icon!("panel-bottom", 15.),
+                "Move view to bottom dock",
+            ),
+        }
+    }
+
     pub fn axis(self) -> Axis {
         if self == Side::Bottom {
             Axis::Down
@@ -58,7 +69,7 @@ pub(super) enum Item {
     Plugin(String),
 }
 impl Item {
-    fn title(&self) -> &str {
+    pub(super) fn title(&self) -> &str {
         match self {
             Self::Builtin(Kind::Files) => tr("Files"),
             Self::Builtin(Kind::Editor) => tr("Editor"),
@@ -80,7 +91,6 @@ pub(super) struct Dock {
     pub size: f32,
     items: Vec<Item>,
     selected: usize,
-    collapsed: bool,
     scroll: gpui::ScrollHandle,
 }
 impl Dock {
@@ -89,12 +99,11 @@ impl Dock {
             size,
             items: vec![],
             selected: 0,
-            collapsed: false,
             scroll: Default::default(),
         }
     }
     pub fn active(&self) -> Option<&Item> {
-        self.items.get(self.selected).filter(|_| !self.collapsed)
+        self.items.get(self.selected)
     }
     pub(super) fn remove(&mut self, item: &Item) {
         if let Some(i) = self.items.iter().position(|v| v == item) {
@@ -108,7 +117,6 @@ impl Dock {
         }
     }
     pub(super) fn select(&mut self, item: Item) {
-        self.collapsed = false;
         self.selected = self
             .items
             .iter()
@@ -123,19 +131,17 @@ impl Dock {
 pub(super) struct Docks {
     pub project: PathBuf,
     pub slots: [Dock; 3],
-    pub target: Side,
     reopen: Option<PathBuf>,
     views: Option<Entity<Views>>,
     files_focus: gpui::FocusHandle,
     following: Option<follow::Subscription>,
-    plugins: HashMap<String, Entity<PluginView>>,
+    pub(super) plugins: HashMap<String, Entity<PluginView>>,
 }
 
 impl Docks {
     pub fn new(project: PathBuf, files_focus: gpui::FocusHandle) -> Self {
         Self {
             project,
-            target: Side::Left,
             reopen: None,
             slots: EDGES.map(|side| Dock::new(side.default_size(None))),
             views: None,
@@ -167,7 +173,6 @@ impl Docks {
 #[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct Snapshot {
     slots: [SavedDock; 3],
-    target: Side,
     root: PathBuf,
     file: Option<PathBuf>,
 }
@@ -177,36 +182,34 @@ struct SavedDock {
     size: f32,
     items: Vec<Item>,
     selected: Option<Item>,
-    collapsed: bool,
 }
 
 impl Docks {
-    pub(super) fn snapshot(&self, cx: &gpui::App) -> Snapshot {
+    pub(super) fn snapshot(&self, cx: &gpui::App, editor_local: bool) -> Snapshot {
         let views = self.views.as_ref().map(|v| v.read(cx));
         let local = |i: &&Item| !matches!(i, Item::Plugin(_));
         Snapshot {
-            target: self.target,
             slots: self.slots.each_ref().map(|dock| SavedDock {
                 size: dock.size,
                 items: dock.items.iter().filter(local).cloned().collect(),
                 selected: dock.items.get(dock.selected).filter(local).cloned(),
-                collapsed: dock.collapsed,
             }),
             root: views
                 .map_or(self.project.as_path(), |v| v.root())
                 .to_owned(),
-            file: self.edge(&Item::Builtin(Kind::Editor)).and_then(|_| {
-                views
-                    .and_then(|v| v.file().map(PathBuf::from))
-                    .or_else(|| self.reopen.clone())
-            }),
+            file: (editor_local || self.edge(&Item::Builtin(Kind::Editor)).is_some())
+                .then(|| {
+                    views
+                        .and_then(|v| v.file().map(PathBuf::from))
+                        .or_else(|| self.reopen.clone())
+                })
+                .flatten(),
         }
     }
 }
 
 impl Tabs {
     pub(super) fn restore_docks(&mut self, snapshot: Snapshot) {
-        self.docks.target = snapshot.target;
         self.docks.project = snapshot.root;
         self.docks.reopen = snapshot.file;
         for (side, saved) in EDGES.into_iter().zip(snapshot.slots) {
@@ -224,37 +227,63 @@ impl Tabs {
             if !slot.items.is_empty() {
                 slot.scroll.scroll_to_item(slot.selected);
             }
-            slot.collapsed = saved.collapsed;
             slot.size = saved.size;
         }
     }
 
-    pub(super) fn toggle_sidebar(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        self.launcher = Default::default();
-        let side = self.docks.target;
-        let slot = &mut self.docks.slots[side as usize];
-        if slot.items.is_empty() {
-            if let Some(source) = self.docks.edge(&Item::Sessions) {
-                self.docks.target = source;
-                self.display_sessions();
-                return self.show_dock(source, w, cx);
-            }
-            if side == Side::Left {
-                self.default_sidebar();
-            } else {
-                self.move_view(Item::Sessions, side);
-            }
+    pub(super) fn open_tool(&mut self, item: Item, w: &mut Window, cx: &mut Context<Self>) {
+        if let Some(key) = self.tool_id(&item) {
+            self.panel = None;
+            self.select_view(key, w, cx);
         } else {
-            slot.collapsed = !slot.collapsed;
+            let side = self.docks.display(item);
+            self.show_dock(side, w, cx);
         }
+    }
+
+    pub(super) fn pin_tool(
+        &mut self,
+        key: u64,
+        side: Side,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(view) = self.tools.remove(&key) else {
+            return;
+        };
+        self.remove_pages(&std::collections::HashSet::from([key]), w, cx);
+        self.move_view(view, side);
         self.show_dock(side, w, cx);
     }
 
-    pub(super) fn open_sidebar(&mut self, item: Item, w: &mut Window, cx: &mut Context<Self>) {
-        self.launcher = Default::default();
-        let side = self.docks.target;
-        self.move_view(item, side);
-        self.show_dock(side, w, cx);
+    pub(super) fn tool_id(&self, item: &Item) -> Option<u64> {
+        self.tools
+            .iter()
+            .find_map(|(&k, v)| (v == item).then_some(k))
+    }
+
+    pub(super) fn tool_visible(&self, item: &Item) -> bool {
+        self.docks
+            .slots
+            .iter()
+            .any(|slot| slot.active() == Some(item))
+            || self.local_visible().any(|v| v == item)
+    }
+
+    fn local_visible(&self) -> impl Iterator<Item = &Item> {
+        self.tools.iter().filter_map(|(&key, item)| {
+            self.groups
+                .get(self.group)
+                .filter(|g| g.tree.visible(key) && self.zoomed.is_none_or(|z| z == key))
+                .map(|_| item)
+        })
+    }
+
+    pub(super) fn tool_composing(&self, cx: &gpui::App) -> bool {
+        self.sessions_composing(cx)
+            || self.docks.views.as_ref().is_some_and(|v| {
+                v.read(cx).address_composing(cx) || v.read(cx).editor_composing(cx)
+            })
     }
 
     pub(super) fn default_sidebar(&mut self) {
@@ -270,10 +299,7 @@ impl Tabs {
     }
 
     pub(super) fn sessions_visible(&self) -> bool {
-        self.docks
-            .slots
-            .iter()
-            .any(|slot| slot.active() == Some(&Item::Sessions))
+        self.tool_visible(&Item::Sessions)
     }
 
     pub(super) fn remove_sessions_view(&mut self) {
@@ -293,8 +319,7 @@ impl Tabs {
             .plugins
             .entry(name.clone())
             .or_insert_with(|| cx.new(|cx| PluginView::new(path, self.docks.project.clone(), cx)));
-        let side = self.docks.display(Item::Plugin(name));
-        self.show_dock(side, w, cx);
+        self.open_tool(Item::Plugin(name), w, cx);
     }
     fn move_view(&mut self, item: Item, to: Side) {
         if let Some(from) = self.docks.edge(&item)
@@ -311,8 +336,7 @@ impl Tabs {
     fn change_dock(&mut self, change: Change, w: &mut Window, cx: &mut Context<Self>) {
         // Keep the dock tabs in place until the pending click is confirmed or canceled.
         if self
-            .pages
-            .get(self.current)
+            .active_page()
             .is_some_and(|(_, page)| page.read(cx).handoff.is_some())
         {
             return;
@@ -329,10 +353,13 @@ impl Tabs {
                 self.move_view(view, to);
                 to
             }
-            Change::Preview(kind) => self.docks.display(Item::Builtin(kind)),
+            Change::Preview(kind) => return self.open_tool(Item::Builtin(kind), w, cx),
             Change::Close(side, i) => {
+                let view = self.docks.slots[side as usize].items[i].clone();
+                if view == Item::Builtin(Kind::Editor) && self.guard_editor(w, cx) {
+                    return;
+                }
                 let dock = &mut self.docks.slots[side as usize];
-                let view = dock.items[i].clone();
                 if let Item::Plugin(name) = &view {
                     self.docks.plugins.remove(name);
                 }
@@ -348,8 +375,10 @@ impl Tabs {
             .docks
             .slots
             .iter()
-            .filter_map(|s| match s.active() {
-                Some(Item::Builtin(k)) => Some(*k),
+            .filter_map(Dock::active)
+            .chain(self.local_visible())
+            .filter_map(|s| match s {
+                Item::Builtin(k) => Some(*k),
                 _ => None,
             })
             .collect();
@@ -415,7 +444,7 @@ impl Tabs {
             .text_size(crate::theme::ui_text(cx, 13.));
         for (i, v) in dock.items.iter().enumerate() {
             let title = gpui::SharedString::from(v.title().to_owned());
-            tabs = tabs.child(
+            tabs = tabs.child(super::pane_drag::draggable(
                 div()
                     .id(("view", i))
                     .px_2()
@@ -445,7 +474,9 @@ impl Tabs {
                     .on_click(cx.listener(move |tabs, _, w, cx| {
                         tabs.change_dock(Change::Select(side, i), w, cx);
                     })),
-            );
+                super::pane_drag::Source::Pinned(v.clone()),
+                v.title().to_string(),
+            ));
         }
         let button = |icon: gpui::Div, label: &'static str| {
             div()
@@ -478,14 +509,7 @@ impl Tabs {
             .bg(rgb(ui.panel))
             .child(tabs);
         for to in EDGES.into_iter().filter(|&s| s != side) {
-            let (icon, label) = match to {
-                Side::Left => (crate::icon!("panel-left", 15.), "Move view to left dock"),
-                Side::Right => (crate::icon!("panel-right", 15.), "Move view to right dock"),
-                Side::Bottom => (
-                    crate::icon!("panel-bottom", 15.),
-                    "Move view to bottom dock",
-                ),
-            };
+            let (icon, label) = to.move_button();
             header = header.child(button(icon, label).on_click(
                 cx.listener(move |t, _, w, cx| t.change_dock(Change::Move(side, to), w, cx)),
             ));
@@ -505,6 +529,18 @@ impl Tabs {
             .line_height(px(22.))
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             .child(header);
+        root.child(self.render_tool(item, cx))
+    }
+
+    pub(super) fn render_tool(&self, item: &Item, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
+        let root = div()
+            .id("tool-body")
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .overflow_hidden();
         let body = div().flex_1().min_h_0().min_w_0().overflow_hidden();
         let body = match item {
             Item::Inbox => body.child(self.render_inbox(cx)),
@@ -529,10 +565,16 @@ impl Tabs {
 
     pub(super) fn show_dock(&mut self, side: Side, w: &mut Window, cx: &mut Context<Self>) {
         self.show(w, cx);
-        match self.docks.slots[side as usize].active() {
-            Some(Item::Sessions) => self.focus_sessions(w, cx),
-            Some(Item::Builtin(Kind::Files)) => w.focus(&self.docks.files_focus, cx),
-            Some(Item::Builtin(kind)) => {
+        if let Some(item) = self.docks.slots[side as usize].active() {
+            self.focus_tool(item, w, cx);
+        }
+    }
+
+    pub(super) fn focus_tool(&self, item: &Item, w: &mut Window, cx: &mut Context<Self>) {
+        match item {
+            Item::Sessions => self.focus_sessions(w, cx),
+            Item::Builtin(Kind::Files) => w.focus(&self.docks.files_focus, cx),
+            Item::Builtin(kind @ Kind::Editor) => {
                 if let Some(focus) = self
                     .docks
                     .views
@@ -542,6 +584,7 @@ impl Tabs {
                     w.focus(&focus, cx);
                 }
             }
+            _ if self.tool_id(item).is_some() => w.focus(&self.panel_focus, cx),
             _ => {}
         }
     }
@@ -555,8 +598,7 @@ impl Tabs {
         else {
             return false;
         };
-        let side = self.docks.display(Item::Builtin(kind));
-        self.show_dock(side, w, cx);
+        self.open_tool(Item::Builtin(kind), w, cx);
         true
     }
 }

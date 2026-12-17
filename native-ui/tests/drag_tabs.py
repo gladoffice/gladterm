@@ -71,7 +71,7 @@ def exercise(api, wid):
     # Build is the only split. Compare the strokes of its icon, which stay
     # visible under the floating preview shadow while the strip scrolls.
     def split_at_start():
-        icon = screen().crop((68, 27, 83, 35))
+        icon = screen().crop((68, 27, 84, 35))
         return sum(n for n, rgb in icon.getcolors() if min(rgb) > 85) > 44
 
     wait("Build at the start", split_at_start)

@@ -128,17 +128,27 @@ impl Views {
         ui: UiColors,
         cx: &Context<Self>,
     ) -> Stateful<Div> {
-        row.drag_over::<Entry>(move |s, _, _, _| s.bg(rgb(ui.selected)).text_color(rgb(ui.link)))
-            .on_drop(cx.listener(move |v, item: &Entry, _, cx| {
-                cx.stop_propagation();
-                if item.path.parent() != Some(&folder) && item.path != folder {
-                    v.change_entry(
-                        item.clone(),
-                        Change::Transfer(Transfer::Move, folder.clone()),
-                        cx,
-                    );
-                }
-            }))
+        let target = folder.clone();
+        row.drag_over::<Entry>(move |s, item, _, _| {
+            if item.path.parent() == Some(&target) || target.starts_with(&item.path) {
+                s
+            } else {
+                s.bg(rgb(ui.selected))
+                    .text_color(rgb(ui.link))
+                    .border_1()
+                    .border_color(rgb(ui.accent))
+            }
+        })
+        .on_drop(cx.listener(move |v, item: &Entry, _, cx| {
+            cx.stop_propagation();
+            if item.path.parent() != Some(&folder) && item.path != folder {
+                v.change_entry(
+                    item.clone(),
+                    Change::Transfer(Transfer::Move, folder.clone()),
+                    cx,
+                );
+            }
+        }))
     }
 
     pub(super) fn can_remove(&mut self, path: &Path, cx: &mut Context<Self>) -> bool {

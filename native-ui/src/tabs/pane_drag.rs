@@ -35,7 +35,7 @@ pub(super) fn drag_preview(title: SharedString, cursor: Point<Pixels>, cx: &App)
             .top(cursor.y + px(14.))
             .px_3()
             .py_1()
-            .max_w(px(220.))
+            .w(px(180.))
             .truncate()
             .rounded_md()
             .shadow_md()
@@ -223,12 +223,13 @@ impl Tabs {
                 None => s.bg(tint),
             }
         };
+        // Keep the drop targets in Files reachable. GPUI dispatches a drop
+        // only to handlers for the dragged type.
         let overlay = div()
             .absolute()
             .top_0()
             .left_0()
             .size_full()
-            .occlude()
             .drag_over::<Source>(move |s, source, w, cx| {
                 if destination(owner.read(cx), source, w).is_some() {
                     highlight(s, w)

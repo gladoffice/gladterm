@@ -4,10 +4,12 @@ import unittest
 from pathlib import Path
 
 from builtin_views import ProjectDesktop, file_row, file_visible, src_folder, text_at
+from crash import title, window
 from editor import check_draft, clipboard, keys
 from file_browser import choose, copy_path
 from file_edit import error_message, paste, toolbar
-from flow import click, count, screen, wait
+from flow import click, count, screen, terminal_active, wait, x
+from launch_menu import hover_panes
 from panes import drag
 
 
@@ -75,6 +77,54 @@ class FileMoves(ProjectDesktop):
             self.assertEqual((moved / "nested/notes.txt").read_text(), "keep me")
             copy_path(1, moved)
             click(370, 340)
+
+    def test_split_files_moves_entries_between_folders_and_back_to_root(self):
+        vault = Path("vault")
+        vault.mkdir()
+        original = self.source.read_bytes()
+        self.start("bash", "--noprofile", "--norc")
+        with window(self.sid) as wid:
+            wait("terminal", terminal_active)
+            hover_panes()
+            click(238, 73)
+            title(wid, "Files")
+            wait("Files on the left", src_folder)
+            click(100, file_row(0))
+            wait("vault", lambda: file_visible(3))
+            # Move far enough to start the drag, then cross a row into vault.
+            x(
+                "mousemove",
+                92,
+                file_row(1),
+                "mousedown",
+                1,
+                "mousemove",
+                93,
+                file_row(1) + 9,
+                "sleep",
+                0.25,
+                "mousemove",
+                92,
+                file_row(3),
+            )
+            try:
+                y = file_row(3)
+                wait(
+                    "vault highlighted",
+                    lambda: count((56, 189, 248), (5, y - 15, 450, y + 15)) > 400,
+                )
+            finally:
+                x("mouseup", 1)
+            wait("file moved", lambda: (vault / "main.rs").exists() and file_visible(3))
+            self.assertFalse(self.source.exists())
+            drag(92, file_row(2), 92, file_row(0))
+            nested = Path("src/vault/main.rs")
+            wait("folder moved", lambda: nested.exists() and not file_visible(3))
+            self.assertFalse(vault.exists())
+            drag(92, file_row(1), 141, 143)
+            wait("folder returned to root", lambda: (vault / "main.rs").exists())
+            self.assertEqual((vault / "main.rs").read_bytes(), original)
+            self.assertFalse(nested.exists())
 
     def test_drag_file_then_its_folder_onto_another_folder(self):
         original = self.source.read_bytes()

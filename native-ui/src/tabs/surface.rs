@@ -90,7 +90,13 @@ impl Tabs {
     }
 
     fn has_strip(&self, key: u64) -> bool {
-        self.geometry.panes.len() > 1 || self.groups[self.group].tree.members(key).len() > 1
+        self.tools.contains_key(&key)
+            || self.groups[self.group].tree.members(key).len() > 1
+            || self
+                .geometry
+                .panes
+                .iter()
+                .any(|(other, _)| *other != key && !self.tools.contains_key(other))
     }
 
     pub(super) fn content_area(&self, key: u64, mut rect: Rect) -> Rect {

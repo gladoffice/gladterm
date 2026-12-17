@@ -116,7 +116,9 @@ class FloatingPanels(Desktop):
             x("key", "Down", "Up")
             title("Sessions")
             self.assertFalse(received.exists())
-            click(316, 69)  # Move Sessions to the right dock.
+            x(
+                "mousemove", 316, 69, "click", 3, "key", "Home", "Return"
+            )  # Move Sessions to the right dock.
             title("Sessions")
             wait(
                 "terminal returns to the left without hiding Sessions",

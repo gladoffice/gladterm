@@ -36,7 +36,7 @@ Enable optional [Bash or Zsh completion](docs/cli.md#shell-completion) to finish
 
 Click the logo for the app menu. Drag the empty title bar to move the window. The buttons on the right minimize, maximize or restore, and close. Use **Toggle fullscreen** in the command palette for full screen. Floating panels dim the panes behind them and take keyboard and mouse input.
 
-Click **+** for a new shell tab. Hover over **+** to [choose what opens where](docs/guide/workspace.md#launch-a-tab-or-split). The bottom row defaults to **New tab**. To split the current pane, choose left, right, above or below. Then click **Terminal** or a local agent. Hover over **New pane** beside **+** for **Sessions**, **Files**, **Editor** or **Git**. This menu defaults to **Split left**. Click the button itself to add missing Sessions and Files tabs to the left dock. **Esc** cancels.
+Click **+** for a new shell tab. Hover over **+** to [choose what opens where](docs/guide/workspace.md#launch-a-tab-or-split). The bottom row defaults to **New tab**. To split the current pane, choose left, right, above or below. Then click **Terminal** or a local agent. Hover over **New pane** beside **+** for **Sessions**, **Files**, **Editor** or **Git**. The first row of destinations pins a tool to the left (default), right or bottom of the window. The next row offers four splits and **New tab**. Click the button itself to add missing Sessions and Files tabs to the left dock. **Esc** cancels.
 
 | Default shortcut | What you can do |
 |---|---|
@@ -66,7 +66,7 @@ In Settings, follow the system language or search [42 interface languages](docs/
 
 The desktop bundles Inter for the interface, JetBrains Mono for the terminal and text editor, and Source Han Sans for missing CJK glyphs. In **Settings → Fonts & layout → CJK**, preview regional variants of **门** and override the interface language’s default. Simplified Chinese uses mainland glyphs and Traditional Chinese uses Taiwan glyphs.
 
-Drag a pane header onto another pane’s edge to split it or onto its center to [stack the views](docs/guide/workspace.md#arrange-existing-views). You can drag a tool out of a pinned dock the same way. Each tool has one location per window. Choosing it from **New pane** moves it. Its shortcut focuses it where it is or opens it in a dock. Find [custom Lua views](docs/worker.md#add-a-custom-docked-view) by name in the command palette.
+Drag a pane header onto another pane’s edge to split it or onto its center to [stack the views](docs/guide/workspace.md#arrange-existing-views). You can drag a tool out of a pinned dock the same way. Use the pin in a tool pane’s header to share the whole stack across tabs or keep it in the current tab. Each tool has one location per window. Choosing it from **New pane** moves it. Its shortcut focuses it where it is or opens it in a dock. Find [custom Lua views](docs/worker.md#add-a-custom-docked-view) by name in the command palette.
 
 Drag the scrollbar at the right edge to move through long output. Hide it in **Settings → Appearance → Vertical scrollbars**.
 

@@ -1123,5 +1123,7 @@
   "{} unavailable · F5 to retry": "{}は利用できません · F5で再試行",
   "{} · Local draft": "{} · ローカルの下書き",
   "{} · Output changed. Press F5 to refresh.": "{} · 出力が変わりました。F5で更新してください。",
-  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} ホストのソケットとStreamLocal転送を確認してください。"
+  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} ホストのソケットとStreamLocal転送を確認してください。",
+  "Pin pane to window": "ペインをウィンドウに固定",
+  "Unpin pane": "ペインの固定を解除"
 }

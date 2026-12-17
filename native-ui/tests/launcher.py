@@ -183,7 +183,9 @@ argv = {"/bin/bash", "--noprofile", "--norc", "-i"}
                                 in visible(api.call("poll", id=3, after=0, wait=0))
                             ),
                         )
-                        click(188, 68)  # Stack Files beside Editor in the right dock.
+                        x(
+                            "mousemove", 188, 68, "click", 3, "key", "Home", "Return"
+                        )  # Stack Files beside Editor in the right dock.
                         wait("tree beside Editor", right_tree)
                         close_window(wid)
                         wait(

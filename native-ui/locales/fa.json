@@ -1123,5 +1123,7 @@
   "{} unavailable · F5 to retry": "{} در دسترس نیست · F5 برای تلاش دوباره",
   "{} · Local draft": "{} · پیش‌نویس محلی",
   "{} · Output changed. Press F5 to refresh.": "{} · خروجی تغییر کرد. برای تازه‌سازی F5 را بزنید.",
-  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} سوکت میزبان و هدایت StreamLocal را بررسی کنید."
+  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} سوکت میزبان و هدایت StreamLocal را بررسی کنید.",
+  "Pin pane to window": "سنجاق کردن قاب به پنجره",
+  "Unpin pane": "برداشتن سنجاق قاب"
 }

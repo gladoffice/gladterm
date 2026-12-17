@@ -22,3 +22,15 @@ pub(super) fn target(split: Option<(Axis, bool)>, ink: u32) -> gpui::Div {
     }
     .text_color(rgb(ink))
 }
+
+pub(super) fn fixed(side: super::Side, ink: u32) -> Div {
+    use super::Side;
+    let data: &[u8] = match side {
+        Side::Left => include_bytes!("../../../../assets/fixed-left.svg"),
+        Side::Right => include_bytes!("../../../../assets/fixed-right.svg"),
+        Side::Bottom => include_bytes!("../../../../assets/fixed-bottom.svg"),
+    };
+    div()
+        .size(px(22.))
+        .child(svg().data(data).size_full().text_color(rgb(ink)))
+}

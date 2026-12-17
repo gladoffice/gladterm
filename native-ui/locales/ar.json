@@ -1123,5 +1123,7 @@
   "{} unavailable · F5 to retry": "{} غير متاح · F5 لإعادة المحاولة",
   "{} · Local draft": "{} · مسودة محلية",
   "{} · Output changed. Press F5 to refresh.": "{} · تغيّر الإخراج. اضغط F5 للتحديث.",
-  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} تحقّق من مقبس المضيف وإعادة توجيه StreamLocal."
+  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} تحقّق من مقبس المضيف وإعادة توجيه StreamLocal.",
+  "Pin pane to window": "تثبيت الجزء في النافذة",
+  "Unpin pane": "إلغاء تثبيت الجزء"
 }

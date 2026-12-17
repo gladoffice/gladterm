@@ -132,7 +132,9 @@ class ProjectDesktop(Desktop):
 class BuiltinViews(ProjectDesktop):
     def test_move_and_reopen_docked_files(self):
         with self.project_window() as wid:
-            click(188, 68)  # Move Files to the right dock.
+            x(
+                "mousemove", 188, 68, "click", 3, "key", "Home", "Return"
+            )  # Move Files to the right dock.
             wait("tree moved right", lambda: src_folder(580) and not src_folder())
             click(924, 68)  # Close Files.
             wait("full-width terminal", lambda: self.frame()["cols"] == 100)

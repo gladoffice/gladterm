@@ -83,7 +83,9 @@ def exercise(api, wid):
         "Git command on clipboard", lambda: clipboard() == "git status --short --branch"
     )
     press(SWITCH)
-    click(875, 69)  # Move to the narrower left dock, keeping the Lua state.
+    x(
+        "mousemove", 875, 69, "click", 3, "key", "Home", "Return"
+    )  # Move to the narrower left dock, keeping the Lua state.
     press(COPY, 220)
     wait("stateful button action", lambda: clipboard() == "cargo check --workspace")
     # Drag the running view into a split. Switching parents must not reset Lua.

@@ -76,6 +76,72 @@ class Panes(unittest.TestCase):
     def output(self, i):
         return visible(self.frame(i))
 
+    def test_pin_and_unpin_preserve_stack_and_terminal_height(self):
+        with window(1) as wid:
+            title(wid, "Session 1")
+            click(260, 26)
+            title(wid, "Sessions")
+            click(99, 68)
+            wait("Files in pinned stack", src_folder)
+            click(340, 68)  # Unpin both tools.
+            title(wid, "Files")
+            wait("no redundant terminal strip", lambda: self.size(1)[1] == 40)
+            x("key", "ctrl+shift+t")
+            title(wid, "Session 2")
+            wait(
+                "full second tab",
+                lambda: self.size(2) == (100, 40) and not src_folder(),
+            )
+            x("key", "ctrl+alt+1")
+            wait("Files selected in local stack", src_folder)
+            click(340, 68)  # Pin the stack again.
+            title(wid, "Session 1")
+            x("key", "ctrl+alt+2")
+            title(wid, "Session 2")
+            wait("Files across tabs", lambda: self.size(2)[0] < 70 and src_folder())
+            click(30, 68)
+            title(wid, "Sessions")
+            wait("Sessions still beside Files", lambda: not src_folder())
+
+    def test_pin_manually_stacked_files_and_sessions_on_the_right(self):
+        with window(1) as wid:
+            title(wid, "Session 1")
+            x("key", "ctrl+shift+b")
+            wait("Files in left dock", src_folder)
+            hover_panes()
+            click(220, 164)  # Split right
+            click(194, 73)  # Sessions
+            title(wid, "Sessions")
+            drag(30, 68, 765, 455)
+            wait("Files stacked beside Sessions", lambda: src_folder(473))
+            click(500, 68)
+            title(wid, "Sessions")
+            wait("Files hidden behind Sessions", lambda: not src_folder(473))
+            click(571, 68)
+            wait("Files active again", lambda: src_folder(473))
+            click(900, 68)
+            title(wid, "Session 1")
+            wait("stack pinned to the right", lambda: src_folder(580))
+            click(609, 68)
+            title(wid, "Sessions")
+            wait("Sessions in the same dock", lambda: not src_folder(580))
+
+    def test_launcher_moves_files_between_window_edges(self):
+        with window(1) as wid:
+            title(wid, "Session 1")
+            hover_panes()
+            capture("new-pane")
+            click(260, 122)
+            click(238, 73)
+            wait("right dock", lambda: src_folder(580))
+            hover_panes()
+            click(300, 122)
+            click(238, 73)
+            wait("bottom dock", lambda: self.size(1)[0] == 100 and self.size(1)[1] < 30)
+            hover_panes()
+            click(238, 73)
+            wait("left dock by default", lambda: src_folder() and self.size(1)[1] == 40)
+
     def test_sidebar_adds_only_missing_tools(self):
         with window(1) as wid:
             title(wid, "Session 1")
@@ -146,12 +212,12 @@ class Panes(unittest.TestCase):
         with window(1) as wid:
             title(wid, "Session 1")
             hover_panes()
-            click(220, 122)
+            click(220, 164)
             click(238, 73)
             title(wid, "Files")
             wait("tree beside shell", lambda: src_folder(473))
             hover_panes()
-            click(300, 122)
+            click(300, 164)
             click(282, 73)
             title(wid, "Editor")
             path = Path("README.md")
@@ -166,7 +232,7 @@ class Panes(unittest.TestCase):
             wait("only the shell visible", lambda: self.size(1) == (100, 40))
             keys("ctrl+shift+z")
             wait("tools restored", lambda: src_folder(473))
-            click(606, 480)  # Closing the unsaved Editor returns focus to it.
+            click(924, 480)  # Closing the unsaved Editor returns focus to it.
             title(wid, "Editor")
             self.assertEqual(path.read_text(), "# GladTerm\n")
             keys("ctrl+s")
@@ -177,7 +243,7 @@ class Panes(unittest.TestCase):
         with window(1) as wid:
             title(wid, "Session 1")
             hover_panes()
-            click(340, 122)  # New tab
+            click(340, 164)  # New tab
             click(238, 73)
             title(wid, "Files")
             self.daemon.terminate()
@@ -195,7 +261,7 @@ class Panes(unittest.TestCase):
         with window(1) as wid:
             title(wid, "Session 1")
             hover_panes()
-            click(340, 122)  # New tab
+            click(340, 164)  # New tab
             click(238, 73)
             title(wid, "Files")
             x("mousemove", 100, 26, "click", 2)
@@ -273,7 +339,7 @@ class Panes(unittest.TestCase):
             title(wid, "Session 1")
 
             hover_panes()
-            click(340, 122)  # New tab
+            click(340, 164)  # New tab
             click(238, 73)
             title(wid, "Files")
             x("key", "ctrl+alt+1")
@@ -296,13 +362,13 @@ class Panes(unittest.TestCase):
             send("n=14; echo $((n*3))")
             wait("first shell ready", lambda: "\n42\n" in self.output(1))
             hover_panes()
-            click(220, 122)  # Split right
+            click(220, 164)  # Split right
             click(238, 73)  # Files
             wait(
                 "Files to the right of Bash",
                 lambda: self.size(1)[0] == 47 and src_folder(473),
             )
-            drag(535, 68, 232, 450)  # Drop Files in the middle of Bash.
+            drag(493, 68, 232, 450)  # Drop Files in the middle of Bash.
             wait("Files covers Bash", lambda: src_folder() and not src_folder(473))
             click(60, 68)
             wait(
@@ -326,7 +392,7 @@ class Panes(unittest.TestCase):
                 "Files split out of the stack",
                 lambda: self.size(1)[0] == 47 and src_folder(473),
             )
-            click(605, 68)  # Close Files.
+            click(924, 68)  # Close Files.
             wait("one full terminal", lambda: self.size(1) == (100, 40))
             send("echo $((n*5))")
             wait("same Bash after closing Files", lambda: "\n70\n" in self.output(1))

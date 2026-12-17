@@ -1123,5 +1123,7 @@
   "{} unavailable · F5 to retry": "{} tidak tersedia · F5 untuk mencoba lagi",
   "{} · Local draft": "{} · Draf lokal",
   "{} · Output changed. Press F5 to refresh.": "{} · Keluaran berubah. Tekan F5 untuk menyegarkan.",
-  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Periksa soket host dan penerusan StreamLocal."
+  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Periksa soket host dan penerusan StreamLocal.",
+  "Pin pane to window": "Sematkan panel ke jendela",
+  "Unpin pane": "Lepas sematan panel"
 }

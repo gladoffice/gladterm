@@ -1123,5 +1123,7 @@
   "{} unavailable · F5 to retry": "Недоступно: {} · F5: покушај поново",
   "{} · Local draft": "{} · Локални нацрт",
   "{} · Output changed. Press F5 to refresh.": "{} · Излаз се променио. Притисните F5 да освежите.",
-  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Проверите прикључницу домаћина и прослеђивање StreamLocal."
+  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Проверите прикључницу домаћина и прослеђивање StreamLocal.",
+  "Pin pane to window": "Закачи панел за прозор",
+  "Unpin pane": "Откачи панел"
 }

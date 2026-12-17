@@ -1123,5 +1123,7 @@
   "{} unavailable · F5 to retry": "{} utilgængelig · Prøv igen med F5",
   "{} · Local draft": "{} · Lokal kladde",
   "{} · Output changed. Press F5 to refresh.": "{} · Output ændret. Tryk F5 for at opdatere.",
-  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Tjek værtens socket og StreamLocal-videresendelse."
+  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Tjek værtens socket og StreamLocal-videresendelse.",
+  "Pin pane to window": "Fastgør ruden til vinduet",
+  "Unpin pane": "Frigør ruden"
 }

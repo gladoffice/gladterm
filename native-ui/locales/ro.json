@@ -1123,5 +1123,7 @@
   "{} unavailable · F5 to retry": "{} indisponibil · F5 pentru a reîncerca",
   "{} · Local draft": "{} · Ciornă locală",
   "{} · Output changed. Press F5 to refresh.": "{} · Ieșirea s-a schimbat. Apasă F5 pentru reîmprospătare.",
-  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Verifică socketul gazdei și redirecționarea StreamLocal."
+  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Verifică socketul gazdei și redirecționarea StreamLocal.",
+  "Pin pane to window": "Fixează panoul în fereastră",
+  "Unpin pane": "Anulează fixarea panoului"
 }

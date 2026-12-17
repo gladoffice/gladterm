@@ -1123,5 +1123,7 @@
   "{} unavailable · F5 to retry": "{} nem érhető el · F5: újra",
   "{} · Local draft": "{} · Helyi piszkozat",
   "{} · Output changed. Press F5 to refresh.": "{} · A kimenet megváltozott. Frissítés: F5.",
-  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Ellenőrizze a gazdagép foglalatát és a StreamLocal-továbbítást."
+  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Ellenőrizze a gazdagép foglalatát és a StreamLocal-továbbítást.",
+  "Pin pane to window": "Panel rögzítése az ablakhoz",
+  "Unpin pane": "Panel rögzítésének feloldása"
 }

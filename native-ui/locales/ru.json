@@ -1123,5 +1123,7 @@
   "{} unavailable · F5 to retry": "Недоступно: {} · F5: повторить",
   "{} · Local draft": "{} · Локальный черновик",
   "{} · Output changed. Press F5 to refresh.": "{} · Вывод изменился. Нажмите F5 для обновления.",
-  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Проверьте сокет узла и перенаправление StreamLocal."
+  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Проверьте сокет узла и перенаправление StreamLocal.",
+  "Pin pane to window": "Закрепить панель в окне",
+  "Unpin pane": "Открепить панель"
 }

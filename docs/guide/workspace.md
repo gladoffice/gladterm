@@ -28,9 +28,9 @@ Dragging a tab moves its name and all its panes together. You can move a backgro
 
 Click **+** for a shell in a new tab. Hover over **+** to open the [launcher](../images/native-launch-menu.png). Hover over an icon to read its name. Press **Ctrl+Shift+Page Up** or **Ctrl+Shift+Page Down** to move the active tab left or right.
 
-Click [**New pane**](../images/native-new-pane.png) next to **+** to add **Sessions** and **Files** as tabs in the left dock, with Sessions selected. If one is already open anywhere in this window, only the missing tool opens. If both are open, nothing changes. Hover over **New pane** to place a tool yourself. Its menu starts on **Split left** each time and lists **New tab** last.
+Click [**New pane**](../images/native-new-pane.png) next to **+** to add **Sessions** and **Files** as tabs in the left dock, with Sessions selected. If one is already open anywhere in this window, only the missing tool opens. If both are open, nothing changes. Hover over **New pane** to place a tool yourself. The three pin icons place a tool on the left, right or bottom of the window across all tabs. The left dock is selected each time you open the menu. The row below offers four splits in the current tab, followed by **New tab**.
 
-1. **Pick a destination in the bottom row.** In the **+** menu, the default **New tab** opens a separate tab on the title bar. **Split left**, **Split right**, **Split above** and **Split below** place the new view beside the focused pane. If a direction is unavailable, enlarge the pane or close another view.
+1. **Pick a destination.** In the **+** menu, the default **New tab** opens a separate tab on the title bar. **Split left**, **Split right**, **Split above** and **Split below** place the new view beside the focused pane. If a direction is unavailable, enlarge the pane or close another view.
 2. **Click a program or tool.** At the top, **Terminal** starts a shell. Local windows offer **New Claude Code**, **New Codex**, **New OpenCode** and additional [ACP agents](../acp-agents.md) only when their executables are available. In the **New pane** menu, choose **Sessions**, **Files**, **Editor** or **Git**. If the tool is already open anywhere in this window, it moves to your chosen destination.
 
 Choosing a destination alone starts nothing. Press **Esc** to cancel. To give **Editor** its own tab without starting a shell, select **New tab** in **New pane** and click **Editor**.
@@ -79,9 +79,11 @@ Use the [**New pane** menu](#launch-a-tab-or-split) to place a tool in a specifi
 
 If a shortcut is in use by the editor or another view, click the terminal first.
 
-- To pin a tool across tabs again, select the tool, right-click the top-level tab and choose **Move view to left dock**, **Move view to right dock** or **Move view to bottom dock**.
+- A single tool has a plain title. Stacked tools share one tab strip in both docks and splits. A lone terminal next to tools keeps its full height.
+- Click the pin in a tool pane’s header to pin the stack across tabs or unpin it into the current tab. The selected tool stays visible.
+- To choose a specific edge for the stack, select the tool, right-click the top-level tab and choose **Move view to left dock**, **Move view to right dock** or **Move view to bottom dock**.
 - Drag the inner edge to resize a dock. Double-click the grip to restore its default size.
-- Use the square icons to move the selected view to another edge. Hover over a control to see its action.
+- Right-click a dock header to move its active tool to another edge.
 - Click **Close view** to remove just the selected view. Middle-click a view tab to close it directly. Closing the last view removes the dock.
 - To open a [custom Lua view](../extensions/README.md#dock-views), press **Ctrl+Shift+P** and search for the view by name.
 

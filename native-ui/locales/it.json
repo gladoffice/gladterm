@@ -1123,5 +1123,7 @@
   "{} unavailable · F5 to retry": "{} non disponibile · F5 per riprovare",
   "{} · Local draft": "{} · Bozza locale",
   "{} · Output changed. Press F5 to refresh.": "{} · L’output è cambiato. Premi F5 per aggiornare.",
-  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Controlla il socket dell’host e l’inoltro StreamLocal."
+  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Controlla il socket dell’host e l’inoltro StreamLocal.",
+  "Pin pane to window": "Fissa il riquadro alla finestra",
+  "Unpin pane": "Sblocca il riquadro"
 }

@@ -86,6 +86,7 @@ class FileMoves(ProjectDesktop):
         with window(self.sid) as wid:
             wait("terminal", terminal_active)
             hover_panes()
+            click(180, 164)  # Split left
             click(238, 73)
             title(wid, "Files")
             wait("Files on the left", src_folder)

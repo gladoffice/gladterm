@@ -1123,5 +1123,7 @@
   "{} unavailable · F5 to retry": "{} niet beschikbaar · F5 om opnieuw te proberen",
   "{} · Local draft": "{} · Lokaal concept",
   "{} · Output changed. Press F5 to refresh.": "{} · De uitvoer is gewijzigd. Druk op F5 om te vernieuwen.",
-  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Controleer de socket van de host en de StreamLocal-doorsturing."
+  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Controleer de socket van de host en de StreamLocal-doorsturing.",
+  "Pin pane to window": "Paneel aan venster vastmaken",
+  "Unpin pane": "Paneel losmaken"
 }

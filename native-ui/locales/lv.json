@@ -1123,5 +1123,7 @@
   "{} unavailable · F5 to retry": "{} nav pieejams · F5 mēģina vēlreiz",
   "{} · Local draft": "{} · Vietējais melnraksts",
   "{} · Output changed. Press F5 to refresh.": "{} · Izvade mainījās. Lai atsvaidzinātu, nospiediet F5.",
-  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Pārbaudiet resursdatora ligzdu un StreamLocal pāradresāciju."
+  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Pārbaudiet resursdatora ligzdu un StreamLocal pāradresāciju.",
+  "Pin pane to window": "Piespraust rūti pie loga",
+  "Unpin pane": "Atspraust rūti"
 }

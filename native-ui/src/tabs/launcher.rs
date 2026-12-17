@@ -1,17 +1,42 @@
 //! Hover is a preview. Neither opening it nor choosing a target changes focus.
 pub(super) mod acp;
 mod icons;
-use super::{Action, Tabs, docks::Item, layout::Axis, tip};
+use super::{
+    Action, Tabs,
+    docks::{EDGES, Item, Side},
+    layout::Axis,
+    tip,
+};
 use crate::views::Kind;
 use crate::{context_menu, i18n::tr, theme::Theme};
 use gladterm_control::Action as Cmd;
 use gpui::{Context, Pixels, Task, Window, div, prelude::*, px, rgb};
 use std::time::Duration;
 
+#[derive(Clone, Copy, PartialEq)]
+enum Destination {
+    Local(Option<(Axis, bool)>),
+    Fixed(Side),
+}
+impl Destination {
+    fn initial(tools: bool) -> Self {
+        if tools {
+            Self::Fixed(Side::Left)
+        } else {
+            Self::Local(None)
+        }
+    }
+}
+impl Default for Destination {
+    fn default() -> Self {
+        Self::Local(None)
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Launcher {
     pub anchor: Option<Pixels>,
-    target: Option<(Axis, bool)>,
+    target: Destination,
     installed: acp::Installed,
     panes: bool,
     over_button: bool,
@@ -46,7 +71,7 @@ impl Tabs {
             }
             self.launcher = Launcher {
                 panes,
-                target: panes.then_some((Axis::Across, true)),
+                target: Destination::initial(panes),
                 ..Default::default()
             };
             cx.notify();
@@ -83,7 +108,7 @@ impl Tabs {
                     tabs.launcher.anchor = Some(w.mouse_position().x);
                 } else {
                     tabs.launcher.anchor = None;
-                    tabs.launcher.target = tabs.launcher.panes.then_some((Axis::Across, true));
+                    tabs.launcher.target = Destination::initial(tabs.launcher.panes);
                 }
                 cx.notify();
             });
@@ -136,7 +161,11 @@ impl Tabs {
                 w.prevent_default();
                 cx.stop_propagation();
             });
-        let target = self.launcher.target;
+        let selected = self.launcher.target;
+        let target = match selected {
+            Destination::Local(split) => split,
+            Destination::Fixed(_) => None,
+        };
         let row = || div().flex().items_center().justify_center().w_full();
         let mut programs = row().gap(px(8.));
         for cmd in
@@ -225,8 +254,9 @@ impl Tabs {
                     .aria_label(label.clone())
                     .tooltip(tip(label))
                     .child(item.icon(21.))
-                    .on_click(cx.listener(move |tabs, _, w, cx| {
-                        tabs.launch_tool(item.clone(), target, w, cx);
+                    .on_click(cx.listener(move |tabs, _, w, cx| match selected {
+                        Destination::Local(split) => tabs.launch_tool(item.clone(), split, w, cx),
+                        Destination::Fixed(side) => tabs.place_fixed(item.clone(), side, w, cx),
                     })),
             );
         }
@@ -253,21 +283,25 @@ impl Tabs {
             targets = targets.child(
                 tile(name.into())
                     .aria_label(tr(name))
-                    .aria_toggled((target == split).into())
+                    .aria_toggled((selected == Destination::Local(split)).into())
                     .tooltip(tip(hint))
-                    .when(target == split, |s| {
+                    .when(selected == Destination::Local(split), |s| {
                         s.bg(rgb(ui.selected)).border_1().border_color(rgb(ui.link))
                     })
                     .child(icons::target(
                         split,
-                        if target == split { ui.link } else { ui.text },
+                        if selected == Destination::Local(split) {
+                            ui.link
+                        } else {
+                            ui.text
+                        },
                     ))
                     .when(!enabled, |s| {
                         s.aria_description(hint).opacity(0.35).cursor_default()
                     })
                     .when(enabled, |s| {
                         s.on_click(cx.listener(move |tabs, _, _, cx| {
-                            tabs.launcher.target = split;
+                            tabs.launcher.target = Destination::Local(split);
                             cx.notify();
                         }))
                     }),
@@ -283,6 +317,30 @@ impl Tabs {
                 |s| s.child(crate::scrollbar::Panel(extras)),
             )
         };
-        popup.child(divider()).child(targets)
+        let popup = popup.child(divider());
+        popup
+            .when(self.launcher.panes, |popup| {
+                let mut fixed = row().gap(px(4.));
+                for side in EDGES {
+                    let name = side.label();
+                    let active = selected == Destination::Fixed(side);
+                    fixed = fixed.child(
+                        tile(name.into())
+                            .aria_label(tr(name))
+                            .aria_toggled(active.into())
+                            .tooltip(tip(tr(name)))
+                            .when(active, |s| {
+                                s.bg(rgb(ui.selected)).border_1().border_color(rgb(ui.link))
+                            })
+                            .child(icons::fixed(side, if active { ui.link } else { ui.text }))
+                            .on_click(cx.listener(move |tabs, _, _, cx| {
+                                tabs.launcher.target = Destination::Fixed(side);
+                                cx.notify();
+                            })),
+                    );
+                }
+                popup.child(fixed)
+            })
+            .child(targets)
     }
 }

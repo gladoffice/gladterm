@@ -1123,5 +1123,7 @@
   "{} unavailable · F5 to retry": "{} nepasiekiama · F5 kartoti",
   "{} · Local draft": "{} · Vietinis juodraštis",
   "{} · Output changed. Press F5 to refresh.": "{} · Išvestis pasikeitė. Atnaujinkite paspaudę F5.",
-  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Patikrinkite serverio lizdą ir StreamLocal peradresavimą."
+  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Patikrinkite serverio lizdą ir StreamLocal peradresavimą.",
+  "Pin pane to window": "Prisegti sritį prie lango",
+  "Unpin pane": "Atsegti sritį"
 }

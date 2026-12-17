@@ -1123,5 +1123,7 @@
   "{} unavailable · F5 to retry": "Не е достъпно: {} · F5: нов опит",
   "{} · Local draft": "{} · Локална чернова",
   "{} · Output changed. Press F5 to refresh.": "{} · Изходът е променен. Натиснете F5 за опресняване.",
-  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Проверете сокета на хоста и пренасочването на StreamLocal."
+  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Проверете сокета на хоста и пренасочването на StreamLocal.",
+  "Pin pane to window": "Закачане на панела към прозореца",
+  "Unpin pane": "Откачане на панела"
 }

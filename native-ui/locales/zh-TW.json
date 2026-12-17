@@ -1123,5 +1123,7 @@
   "{} unavailable · F5 to retry": "{}個終端不可用·按F5重試",
   "{} · Local draft": "{}·本地草稿",
   "{} · Output changed. Press F5 to refresh.": "{}·輸出已變化，請按F5重新整理。",
-  "{} · {} Check the host socket and StreamLocal forwarding.": "{}·{}（請檢查主機上的套接字和StreamLocal轉發設定）"
+  "{} · {} Check the host socket and StreamLocal forwarding.": "{}·{}（請檢查主機上的套接字和StreamLocal轉發設定）",
+  "Pin pane to window": "將窗格固定到視窗",
+  "Unpin pane": "取消固定窗格"
 }

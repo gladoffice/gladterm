@@ -3,8 +3,8 @@
 mod follow;
 
 use super::{
-    Panel, Tabs,
-    layout::{Axis, Rect, STRIP},
+    Action, Close, Panel, Tabs,
+    layout::{Axis, GAP, Group, Rect, STRIP, Tile},
     tip,
 };
 use crate::{
@@ -25,20 +25,15 @@ pub const EDGES: [Side; 3] = [Side::Left, Side::Right, Side::Bottom];
 
 enum Change {
     Select(Side, usize),
-    Move(Side, Side),
     Close(Side, usize),
-    Preview(Kind),
 }
 
 impl Side {
-    pub(super) fn move_button(self) -> (Div, &'static str) {
+    pub(super) fn label(self) -> &'static str {
         match self {
-            Side::Left => (crate::icon!("panel-left", 15.), "Move view to left dock"),
-            Side::Right => (crate::icon!("panel-right", 15.), "Move view to right dock"),
-            Side::Bottom => (
-                crate::icon!("panel-bottom", 15.),
-                "Move view to bottom dock",
-            ),
+            Self::Left => "Move view to left dock",
+            Self::Right => "Move view to right dock",
+            Self::Bottom => "Move view to bottom dock",
         }
     }
 
@@ -259,6 +254,27 @@ impl Tabs {
         }
     }
 
+    // The launcher moves one requested tool. A pin on a pane moves its
+    // entire tool stack, including the selected tab.
+    pub(super) fn place_fixed(
+        &mut self,
+        item: Item,
+        side: Side,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.launcher = Default::default();
+        if self.tool_composing(cx) {
+            return;
+        }
+        if let Some(key) = self.tool_id(&item) {
+            self.tools.remove(&key);
+            self.remove_pages(&std::collections::HashSet::from([key]), w, cx);
+        }
+        self.move_view(item, side);
+        self.show_dock(side, w, cx);
+    }
+
     pub(super) fn pin_tool(
         &mut self,
         key: u64,
@@ -266,12 +282,74 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(view) = self.tools.remove(&key) else {
+        let Some(group) = self.groups.iter().find(|g| g.tree.contains(key)) else {
             return;
         };
-        self.remove_pages(&std::collections::HashSet::from([key]), w, cx);
-        self.move_view(view, side);
+        let keys = group.tree.members(key);
+        if !keys.iter().all(|id| self.tools.contains_key(id)) {
+            if let Some(item) = self.tools.get(&key).cloned() {
+                self.place_fixed(item, side, w, cx);
+            }
+            return;
+        }
+        let Some(selected) = self.tools.get(&key).cloned() else {
+            return;
+        };
+        let remove = keys.iter().copied().collect();
+        let items: Vec<_> = keys.iter().filter_map(|k| self.tools.remove(k)).collect();
+        self.remove_pages(&remove, w, cx);
+        for item in items {
+            self.move_view(item, side);
+        }
+        self.docks.slots[side as usize].select(selected);
         self.show_dock(side, w, cx);
+    }
+
+    pub(super) fn unpin(&mut self, side: Side, w: &mut Window, cx: &mut Context<Self>) {
+        let slot = &mut self.docks.slots[side as usize];
+        if slot.items.is_empty() {
+            return;
+        }
+        let size = slot.size;
+        let mut keys = Vec::new();
+        for item in slot.items.drain(..) {
+            self.next_key += 1;
+            self.tools.insert(self.next_key, item);
+            keys.push(self.next_key);
+        }
+        let key = keys[slot.selected];
+        slot.selected = 0;
+        let pane = if keys.len() == 1 {
+            Tile::Pane(key)
+        } else {
+            Tile::Stack {
+                tabs: keys,
+                selected: key,
+            }
+        };
+        if let Some(group) = self.groups.get_mut(self.group) {
+            let axis = side.axis();
+            let span = (Rect::from_window(w.viewport_size()).length(axis) - GAP).max(1.);
+            let fraction = (size / span).clamp(0.1, 0.9);
+            let rest = std::mem::replace(&mut group.tree, Tile::Pane(key));
+            let (fraction, panes) = if side == Side::Left {
+                (fraction, [pane, rest])
+            } else {
+                (1. - fraction, [rest, pane])
+            };
+            group.tree = Tile::Split {
+                axis,
+                fraction,
+                panes: Box::new(panes),
+            };
+        } else {
+            self.groups.push(Group {
+                tree: pane,
+                ..Group::new(key)
+            });
+        }
+        self.zoomed = None;
+        self.select_view(key, w, cx);
     }
 
     pub(super) fn tool_id(&self, item: &Item) -> Option<u64> {
@@ -349,6 +427,18 @@ impl Tabs {
             .or_insert_with(|| cx.new(|cx| PluginView::new(path, self.docks.project.clone(), cx)));
         self.open_tool(Item::Plugin(name), w, cx);
     }
+    pub(super) fn move_dock(
+        &mut self,
+        from: Side,
+        to: Side,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(item) = self.docks.slots[from as usize].active().cloned() {
+            self.place_fixed(item, to, w, cx);
+        }
+    }
+
     fn move_view(&mut self, item: Item, to: Side) {
         if let Some(from) = self.docks.edge(&item)
             && from != to
@@ -376,12 +466,6 @@ impl Tabs {
                 dock.scroll.scroll_to_item(i);
                 side
             }
-            Change::Move(from, to) => {
-                let view = self.docks.slots[from as usize].active().unwrap().clone();
-                self.move_view(view, to);
-                to
-            }
-            Change::Preview(kind) => return self.open_tool(Item::Builtin(kind), w, cx),
             Change::Close(side, i) => {
                 let view = self.docks.slots[side as usize].items[i].clone();
                 if view == Item::Builtin(Kind::Editor) && self.guard_editor(w, cx) {
@@ -431,7 +515,7 @@ impl Tabs {
                 if tabs.panel.is_some() {
                     return;
                 }
-                tabs.change_dock(Change::Preview(*kind), w, cx);
+                tabs.open_tool(Item::Builtin(*kind), w, cx);
             })
             .detach();
             if let Some(file) = self.docks.reopen.take() {
@@ -464,15 +548,65 @@ impl Tabs {
         let dock = &self.docks.slots[side as usize];
         let item = dock.active().unwrap();
         let ui = crate::theme::Theme::get(cx).ui();
+        let header = self.tool_header(
+            Some(side),
+            dock.items.iter().collect(),
+            dock.selected,
+            &dock.scroll,
+            cx,
+        );
+        let root = rect
+            .element()
+            .id(("dock", side as usize))
+            .flex()
+            .flex_col()
+            .bg(rgb(ui.field))
+            .text_color(rgb(ui.text))
+            .text_size(px(14.))
+            .line_height(px(22.))
+            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+            .child(header);
+        root.child(self.render_tool(item, cx))
+    }
+
+    fn close_tool(
+        &mut self,
+        side: Option<Side>,
+        key: Option<u64>,
+        i: usize,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(side) = side {
+            self.change_dock(Change::Close(side, i), w, cx);
+        } else if let Some(id) = key {
+            self.choose_action(Action::Close(Close::Pane(id)), w, cx);
+        }
+    }
+
+    pub(super) fn tool_header(
+        &self,
+        side: Option<Side>,
+        items: Vec<&Item>,
+        selected: usize,
+        scroll: &gpui::ScrollHandle,
+        cx: &Context<Self>,
+    ) -> Div {
+        let ui = crate::theme::Theme::get(cx).ui();
         let mut tabs = div()
-            .id(("dock-tabs", side as usize))
+            .id(("dock-tabs", side.map_or(3, |s| s as usize)))
             .flex()
             .flex_1()
             .min_w_0()
             .overflow_x_scroll()
-            .track_scroll(&dock.scroll)
+            .track_scroll(scroll)
             .text_size(crate::theme::ui_text(cx, 13.));
-        for (i, v) in dock.items.iter().enumerate() {
+        for (i, v) in items.iter().copied().enumerate() {
+            let key = self.tool_id(v);
+            let source = key.map_or_else(
+                || super::pane_drag::Source::Pinned(v.clone()),
+                super::pane_drag::Source::View,
+            );
             let title = gpui::SharedString::from(v.title().to_owned());
             tabs = tabs.child(super::pane_drag::draggable(
                 div()
@@ -483,11 +617,11 @@ impl Tabs {
                     .flex()
                     .items_center()
                     .max_w(px(130.))
-                    .text_color(rgb(ui.muted))
+                    .text_color(rgb(if items.len() == 1 { ui.text } else { ui.muted }))
                     .cursor_pointer()
                     .tooltip(tip(title.clone()))
                     .child(div().min_w_0().truncate().child(title))
-                    .when(v == item, |s| {
+                    .when(items.len() > 1 && selected == i, |s| {
                         s.bg(rgb(ui.selected))
                             .border_b_2()
                             .border_color(rgb(ui.accent))
@@ -498,13 +632,17 @@ impl Tabs {
                         MouseButton::Middle,
                         cx.listener(move |tabs, _, w, cx| {
                             w.prevent_default();
-                            tabs.change_dock(Change::Close(side, i), w, cx)
+                            tabs.close_tool(side, key, i, w, cx)
                         }),
                     )
                     .on_click(cx.listener(move |tabs, _, w, cx| {
-                        tabs.change_dock(Change::Select(side, i), w, cx);
+                        if let Some(side) = side {
+                            tabs.change_dock(Change::Select(side, i), w, cx);
+                        } else if let Some(id) = key {
+                            tabs.choose_action(Action::Select(id), w, cx);
+                        }
                     })),
-                super::pane_drag::Source::Pinned(v.clone()),
+                source,
                 v.title().to_string(),
             ));
         }
@@ -530,36 +668,70 @@ impl Tabs {
                     }
                 })
         };
-        let mut header = div()
+        let header = div()
             .h(px(STRIP))
             .flex_none()
             .px_1()
             .flex()
             .items_center()
             .bg(rgb(ui.panel))
+            .when_some(side, |h, s| {
+                h.on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(move |t, ev: &gpui::MouseDownEvent, w, cx| {
+                        w.prevent_default();
+                        cx.stop_propagation();
+                        t.dock_menu(s, ev.position, w, cx);
+                    }),
+                )
+            })
             .child(tabs);
-        for to in EDGES.into_iter().filter(|&s| s != side) {
-            let (icon, label) = to.move_button();
-            header = header.child(button(icon, label).on_click(
-                cx.listener(move |t, _, w, cx| t.change_dock(Change::Move(side, to), w, cx)),
-            ));
-        }
-        let selected = dock.selected;
-        header = header.child(button(crate::icon!("x", 16.), "Close view").on_click(
-            cx.listener(move |t, _, w, cx| t.change_dock(Change::Close(side, selected), w, cx)),
-        ));
-        let root = rect
-            .element()
-            .id(("dock", side as usize))
-            .flex()
-            .flex_col()
-            .bg(rgb(ui.field))
-            .text_color(rgb(ui.text))
-            .text_size(px(14.))
-            .line_height(px(22.))
-            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-            .child(header);
-        root.child(self.render_tool(item, cx))
+        let item = items[selected];
+        let key = self.tool_id(item);
+        let pin = if side.is_some() {
+            "Unpin pane"
+        } else {
+            "Pin pane to window"
+        };
+        let action = if let Some(side) = side {
+            Action::Unpin(side)
+        } else {
+            let id = key.unwrap();
+            let side = match &self.groups[self.group].tree {
+                Tile::Split {
+                    axis: Axis::Across,
+                    panes,
+                    ..
+                } => {
+                    if panes[0].visible(id) {
+                        Side::Left
+                    } else {
+                        Side::Right
+                    }
+                }
+                Tile::Split {
+                    axis: Axis::Down,
+                    panes,
+                    ..
+                } if panes[1].visible(id) => Side::Bottom,
+                _ => item.edge(),
+            };
+            Action::Pin(id, side)
+        };
+        header
+            .child(
+                button(crate::icon!("pin", 15.), pin)
+                    .aria_toggled(side.is_some().into())
+                    .text_color(rgb(if side.is_some() { ui.link } else { ui.muted }))
+                    .on_click(cx.listener(move |t, _, w, cx| {
+                        t.choose_action(action.clone(), w, cx);
+                    })),
+            )
+            .child(
+                button(crate::icon!("x", 16.), "Close view").on_click(
+                    cx.listener(move |t, _, w, cx| t.close_tool(side, key, selected, w, cx)),
+                ),
+            )
     }
 
     pub(super) fn render_tool(&self, item: &Item, cx: &mut Context<Self>) -> gpui::Stateful<Div> {

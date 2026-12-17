@@ -1123,5 +1123,7 @@
   "{} unavailable · F5 to retry": "{} no disponible · F5 per tornar-ho a provar",
   "{} · Local draft": "{} · Esborrany local",
   "{} · Output changed. Press F5 to refresh.": "{} · La sortida ha canviat. Prem F5 per actualitzar.",
-  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Comprova el sòcol de l’amfitrió i la redirecció StreamLocal."
+  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Comprova el sòcol de l’amfitrió i la redirecció StreamLocal.",
+  "Pin pane to window": "Fixa el plafó a la finestra",
+  "Unpin pane": "Desfixa el plafó"
 }

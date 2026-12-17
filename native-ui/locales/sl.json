@@ -1123,5 +1123,7 @@
   "{} unavailable · F5 to retry": "{} ni na voljo · F5 za nov poskus",
   "{} · Local draft": "{} · Krajevni osnutek",
   "{} · Output changed. Press F5 to refresh.": "{} · Izpis se je spremenil. Za osvežitev pritisnite F5.",
-  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Preverite vtičnico gostitelja in posredovanje StreamLocal."
+  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Preverite vtičnico gostitelja in posredovanje StreamLocal.",
+  "Pin pane to window": "Pripni podokno na okno",
+  "Unpin pane": "Odpni podokno"
 }

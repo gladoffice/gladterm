@@ -1123,5 +1123,7 @@
   "{} unavailable · F5 to retry": "{} inte tillgänglig · F5 för nytt försök",
   "{} · Local draft": "{} · Lokalt utkast",
   "{} · Output changed. Press F5 to refresh.": "{} · Utdata har ändrats. Tryck på F5 för att uppdatera.",
-  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Kontrollera värdens socket och vidarebefordran med StreamLocal."
+  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Kontrollera värdens socket och vidarebefordran med StreamLocal.",
+  "Pin pane to window": "Fäst panelen i fönstret",
+  "Unpin pane": "Lossa panelen"
 }

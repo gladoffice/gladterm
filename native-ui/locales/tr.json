@@ -1123,5 +1123,7 @@
   "{} unavailable · F5 to retry": "{} kullanılamıyor · Yeniden dene: F5",
   "{} · Local draft": "{} · Yerel taslak",
   "{} · Output changed. Press F5 to refresh.": "{} · Çıktı değişti. Yenilemek için F5'e basın.",
-  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Ana makine soketini ve StreamLocal yönlendirmesini denetleyin."
+  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Ana makine soketini ve StreamLocal yönlendirmesini denetleyin.",
+  "Pin pane to window": "Bölmeyi pencereye sabitle",
+  "Unpin pane": "Bölmenin sabitlemesini kaldır"
 }

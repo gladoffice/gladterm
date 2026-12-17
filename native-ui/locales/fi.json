@@ -1123,5 +1123,7 @@
   "{} unavailable · F5 to retry": "{} ei saatavilla · F5 yrittää uudelleen",
   "{} · Local draft": "{} · Paikallinen luonnos",
   "{} · Output changed. Press F5 to refresh.": "{} · Tuloste muuttui. Päivitä painamalla F5.",
-  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Tarkista palvelimen Unix-pistoke ja StreamLocal-edelleenohjaus."
+  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Tarkista palvelimen Unix-pistoke ja StreamLocal-edelleenohjaus.",
+  "Pin pane to window": "Kiinnitä ruutu ikkunaan",
+  "Unpin pane": "Irrota ruutu"
 }

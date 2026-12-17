@@ -95,6 +95,13 @@ impl Tabs {
         if views.update(cx, |v, cx| v.trash_key(key, cx)) {
             return true;
         }
+        if !e.prefer_character_input
+            && !views.read(cx).address_composing(cx)
+            && let Some(i) = self.tab_shortcut(&e.keystroke, cx)
+        {
+            self.choose_action(self.group_action(i), w, cx);
+            return true;
+        }
         if e.keystroke.modifiers.shift
             && e.keystroke.modifiers.secondary(cx)
             && !views.read(cx).address_composing(cx)

@@ -1123,5 +1123,7 @@
   "{} unavailable · F5 to retry": "{} nedostupné · F5: zopakovať",
   "{} · Local draft": "{} · Miestny koncept",
   "{} · Output changed. Press F5 to refresh.": "{} · Výstup sa zmenil. Obnovte pomocou F5.",
-  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Skontrolujte socket hostiteľa a presmerovanie StreamLocal."
+  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Skontrolujte socket hostiteľa a presmerovanie StreamLocal.",
+  "Pin pane to window": "Pripnúť panel k oknu",
+  "Unpin pane": "Odopnúť panel"
 }

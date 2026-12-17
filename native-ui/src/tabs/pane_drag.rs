@@ -91,6 +91,14 @@ impl Tabs {
             scroll.scroll_to_item(members.iter().position(|&id| id == key).unwrap());
             scroll
         });
+        if let Some(items) = members
+            .iter()
+            .map(|id| self.tools.get(id))
+            .collect::<Option<Vec<_>>>()
+        {
+            let selected = members.iter().position(|&id| id == key).unwrap();
+            return self.tool_header(None, items, selected, scroll.read(cx), cx);
+        }
         let mut row = div()
             .id(("pane-tabs", key))
             .role(Role::TabList)

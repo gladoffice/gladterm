@@ -48,6 +48,8 @@ pub enum Action {
     Reconnect,
     Select(u64),
     Pin(u64, docks::Side),
+    Unpin(docks::Side),
+    MoveDock(docks::Side, docks::Side),
     Close(Close),
 }
 
@@ -410,6 +412,8 @@ impl Tabs {
             Action::Open => self.connect(None, Placement::Tab, window, cx),
 
             Action::Select(id) => self.select_view(id, window, cx),
+            Action::MoveDock(from, to) => self.move_dock(from, to, window, cx),
+            Action::Unpin(side) => self.unpin(side, window, cx),
             Action::Pin(id, side) => self.pin_tool(id, side, window, cx),
             Action::Close(target) => self.request_close(target, window, cx),
         }

@@ -860,6 +860,27 @@ pub(super) struct AppMenu {
 }
 
 impl Tabs {
+    pub(super) fn dock_menu(
+        &mut self,
+        side: super::docks::Side,
+        position: Point<Pixels>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let items = super::docks::EDGES
+            .into_iter()
+            .filter(|to| *to != side)
+            .map(|to| {
+                (
+                    to.label(),
+                    String::new(),
+                    Handoff::Tab(Action::MoveDock(side, to)),
+                )
+            })
+            .collect();
+        self.show_menu(items, MenuAnchor::Tab(position), w, cx);
+    }
+
     fn tab_menu(
         &mut self,
         index: usize,
@@ -888,7 +909,7 @@ impl Tabs {
         if self.tools.contains_key(&selected) {
             for side in super::docks::EDGES {
                 items.push((
-                    side.move_button().1,
+                    side.label(),
                     String::new(),
                     Handoff::Tab(Action::Pin(selected, side)),
                 ));

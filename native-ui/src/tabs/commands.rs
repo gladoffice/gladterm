@@ -73,7 +73,7 @@ impl Action {
 }
 
 impl Tabs {
-    fn tab_shortcut(&self, k: &Keystroke, cx: &App) -> Option<usize> {
+    pub(super) fn tab_shortcut(&self, k: &Keystroke, cx: &App) -> Option<usize> {
         if k.modifiers == Modifiers::secondary_key(cx) | Modifiers::alt()
             && let [digit @ b'1'..=b'9'] = k.key.as_bytes()
         {

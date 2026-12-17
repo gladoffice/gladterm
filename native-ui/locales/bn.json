@@ -1123,5 +1123,7 @@
   "{} unavailable · F5 to retry": "{} উপলভ্য নয় · আবার চেষ্টা করতে F5",
   "{} · Local draft": "{} · স্থানীয় খসড়া",
   "{} · Output changed. Press F5 to refresh.": "{} · আউটপুট বদলেছে। রিফ্রেশ করতে F5 টিপুন।",
-  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} হোস্টের সকেট ও StreamLocal ফরওয়ার্ডিং পরীক্ষা করুন।"
+  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} হোস্টের সকেট ও StreamLocal ফরওয়ার্ডিং পরীক্ষা করুন।",
+  "Pin pane to window": "প্যানটি উইন্ডোতে পিন করুন",
+  "Unpin pane": "প্যানটি আনপিন করুন"
 }

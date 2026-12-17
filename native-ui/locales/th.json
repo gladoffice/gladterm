@@ -1123,5 +1123,7 @@
   "{} unavailable · F5 to retry": "{} ไม่พร้อมใช้งาน · กด F5 เพื่อลองอีกครั้ง",
   "{} · Local draft": "{} · ฉบับร่างในเครื่อง",
   "{} · Output changed. Press F5 to refresh.": "{} · ผลลัพธ์เปลี่ยนไปแล้ว กด F5 เพื่อรีเฟรช",
-  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} ตรวจซ็อกเก็ตโฮสต์และการส่งต่อ StreamLocal"
+  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} ตรวจซ็อกเก็ตโฮสต์และการส่งต่อ StreamLocal",
+  "Pin pane to window": "ปักหมุดช่องในหน้าต่าง",
+  "Unpin pane": "เลิกปักหมุดช่อง"
 }

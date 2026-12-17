@@ -1123,5 +1123,7 @@
   "{} unavailable · F5 to retry": "{} 사용 불가 · F5 재시도",
   "{} · Local draft": "{} · 로컬 초안",
   "{} · Output changed. Press F5 to refresh.": "{} · 출력이 변경되었습니다. F5로 새로 고치세요.",
-  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} 호스트 소켓과 StreamLocal 전달을 확인하세요."
+  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} 호스트 소켓과 StreamLocal 전달을 확인하세요.",
+  "Pin pane to window": "창 영역을 창에 고정",
+  "Unpin pane": "창 영역 고정 해제"
 }

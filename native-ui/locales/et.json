@@ -1123,5 +1123,7 @@
   "{} unavailable · F5 to retry": "{} pole saadaval · F5 proovib uuesti",
   "{} · Local draft": "{} · Kohalik mustand",
   "{} · Output changed. Press F5 to refresh.": "{} · Väljund muutus. Värskenda F5-ga.",
-  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Kontrolli hosti soklit ja StreamLocal-edasisuunamist."
+  "{} · {} Check the host socket and StreamLocal forwarding.": "{} · {} Kontrolli hosti soklit ja StreamLocal-edasisuunamist.",
+  "Pin pane to window": "Kinnita paan aknale",
+  "Unpin pane": "Eemalda paani kinnitus"
 }

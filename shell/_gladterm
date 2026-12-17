@@ -4,7 +4,7 @@ local state line
 local -A opt_args
 local -a launcher view launch modes
 launcher=(serve mobile list open attach close run claude codex)
-launch=('--workspace:workspace name:' '(--events)--detach')
+launch=('--workspace:workspace name:' '--detach')
 modes=('(--acp)--native')
 if [[ $words[2] == --socket ]]; then
   launch+=('--cd:absolute host directory:')
@@ -21,8 +21,8 @@ _arguments -A '-*' \
 (( ${launcher[(Ie)$words[1]]} )) || return 1
 
 view=(
-  '--ui:desktop:(gpui gtk)' '--rich' '--plugin:plugin:_files'
-  '*--rules:rules:_files' '--observe' '(--detach)--events:event log:_files'
+  '--ui:desktop:(gpui gtk)'
+
 )
 case $words[1] in
   serve) _arguments '--engine:engine:(alacritty ghostty)' ;;
@@ -44,7 +44,7 @@ case $words[1] in
   plugin)
     _arguments '1:plugin command:(install list remove replay)' '*::argument:->plugin' && return
     case $words[1] in
-      install) _arguments '--native' '1:plugin:_files' ;;
+      install) _arguments '1:plugin:_files' ;;
       replay) _arguments '1:adapter name:' '2:event log:_files' ;;
       remove) _message 'installed plugin filename' ;;
     esac

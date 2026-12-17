@@ -5,9 +5,9 @@ use std::{
     collections::BTreeMap,
     env,
     ffi::{CStr, CString},
-    fs::{self, File, Metadata},
+    fs::{self, File},
     io,
-    os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt},
+    os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
     path::{Path, PathBuf},
     process::{Command, Stdio},
 };
@@ -40,19 +40,6 @@ pub fn create_private_dir(path: &Path) -> io::Result<()> {
         .create(path)
 }
 
-pub fn make_executable(file: &File) -> io::Result<()> {
-    file.set_permissions(fs::Permissions::from_mode(0o700))
-}
-
-pub fn executable_source(metadata: &Metadata) -> bool {
-    metadata.mode() & 0o111 != 0
-}
-
-pub fn owner_executable(metadata: &Metadata) -> bool {
-    metadata.mode() & 0o100 != 0
-}
-
-/// User-selected plugin sources and rule files may be symlinks.
 pub fn open_source(path: &str) -> io::Result<File> {
     File::options()
         .read(true)

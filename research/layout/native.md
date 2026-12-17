@@ -23,7 +23,7 @@ The list reduces the cost of offscreen controls. The plugin still processes the 
 
 The test ran on 2026-12-13 on Linux x86_64 with Rust 1.100.1, a GPUI 0.3.0 release build, Xvfb at 1600 × 1100, a 940 × 866 window, Mesa software Vulkan, and `LP_NUM_THREADS=3`. The server used Alacritty. The one-minute system load average was 14.65 at the start. Processes had no CPU affinity restrictions. Other processes on the shared host can affect timing and the share of memory pages attributed to each process.
 
-The [benchmark](../../bench/reader.py) used `cat` in a real PTY to display a reproducible file containing Chinese and English. On a 100-column, 200-row screen, Lens produced 200 paragraphs and 64 links with Copy buttons among long headings, body text, and added and deleted lines. Both builds shared the plugin, painting code, and selection logic. A used a scroll container that mounted all paragraphs at once. B used a `List` that mounted them on demand. The script opened separate windows in A, B, B, A order. Each measurement included 6 warm-up events followed by 60 timed events. The script waited for a visible change before sending each subsequent event.
+The benchmark used `cat` in a real PTY to display a reproducible file containing Chinese and English. On a 100-column, 200-row screen, Lens produced 200 paragraphs and 64 links with Copy buttons among long headings, body text, and added and deleted lines. Both builds shared the plugin, painting code, and selection logic. A used a scroll container that mounted all paragraphs at once. B used a `List` that mounted them on demand. The script opened separate windows in A, B, B, A order. Each measurement included 6 warm-up events followed by 60 timed events. The script waited for a visible change before sending each subsequent event.
 
 * **Updates.** The original benchmark sent a cursor-home sequence and one character through the control connection to `cat` in raw mode. The first line alternated between addition and deletion styles. Timing ran from sending the command to detecting the expected background color, including the service, PTY, plugin, and GUI. Since the introduction of exclusive control, the script feeds `cat` through a test-only FIFO. New timings start at the FIFO write and are not directly comparable with the historical results.
 * **Scrolling.** XTest injected wheel events in groups of five down and five up. The benchmark measured the time from sampling the original image until pixels in a small region changed. Both containers used a 20 px base wheel step.
@@ -49,27 +49,3 @@ Both builds also ran the [draft interaction test](../../native-ui/tests/editor.p
 The editor also requests candidate window updates when the actual caret coordinates change. An [isolated X11 screenshot with Fcitx5/Rime](../ime/native-rime.png) shows the candidate window aligned with the draft insertion point. We linked the corrected `List` build separately using the main source tree and existing release dependencies. It passed the editor interaction test again. The table reports timings from before these fixes. We did not repeat the timing measurements afterward.
 
 **Scope of the decision.** The `List` is a suitable default for this Reader with its 200-paragraph limit. Revisit the comparison with the eager container if on-demand layout repeatedly causes jumps, invalidates selections, or noticeably increases tail latency for interactions. Watch for these problems in short documents, on real hardware, and in projections whose heights change frequently. Separate GPU and long-session tests are needed to estimate resource savings on target machines.
-
-## Reproducing the experiment
-
-Follow the [native client guide](../../native-ui/README.md) to build the service and client. Install the X11 test dependencies listed there, plus `python3-numpy` and `patch`. These commands copy the same source into the build directory, apply the [eager layout patch](eager.patch), and reuse the main build’s compiled dependencies. The experiment leaves the main program unchanged.
-
-```bash
-export LIBRARY_PATH="$PWD/native-ui/target/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
-work=native-ui/target/eager-reader
-mkdir -p "$work/native-ui"
-cp -R native-ui/src "$work/native-ui/"
-for manifest in Cargo.toml Cargo.lock; do
-    sed 's/^name = "gladterm-ui"$/name = "gladterm-eager"/' "native-ui/$manifest" > "$work/native-ui/$manifest"
-done
-ln -sfn "$PWD/ui" "$work/ui"
-ln -sfn "$PWD/plugins" "$work/plugins"
-patch -d "$work" -p1 < research/layout/eager.patch
-cargo build --manifest-path "$work/native-ui/Cargo.toml" \
-    --target-dir "$PWD/native-ui/target" -j4 --release --locked
-a=native-ui/target/release/gladterm-eager
-b=native-ui/target/release/gladterm-ui
-native-ui/tests/run.sh native-ui/tests/editor.py "$a"
-native-ui/tests/run.sh native-ui/tests/editor.py "$b"
-native-ui/tests/run.sh bench/reader.py "$a" "$b" "$b" "$a"
-```

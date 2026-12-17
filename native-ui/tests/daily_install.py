@@ -75,10 +75,10 @@ def exercise():
         for client, wid in [(dev, other), (daily, primary)]:
             (entry,) = json.loads(run(client, "cli", "list-windows", "--json"))
             assert entry["window"] == int(x("getwindowpid", wid))
-        assert not (config / "gladterm/plugins/lens.lua").exists()
-        run(daily, "plugin", "install", ROOT / "plugins/lens.lua")
-        assert "lens.lua" in run(daily, "plugin", "list")
-        assert "lens.lua" not in run(dev, "plugin", "list")
+        assert not (config / "gladterm/plugins/length.chat.lua").exists()
+        run(daily, "plugin", "install", ROOT / "plugins/length.chat.lua")
+        assert "length.chat.lua" in run(daily, "plugin", "list")
+        assert "length.chat.lua" not in run(dev, "plugin", "list")
         # A regular shell sees the user's XDG environment. Running the
         # checkout's CLI from this shell must still target the development daemon.
         send('printf "%s|%s|%s\\n" "$HOME" "$XDG_CONFIG_HOME" "$XDG_STATE_HOME"')
@@ -120,7 +120,7 @@ def exercise():
     assert not (home / ".local/lib/gladterm-daily").exists()
     assert (home / ".local/lib/gladterm/gladterm-chat.sh").is_file()
     assert (home / ".local/bin/gladterm").is_file()
-    assert (config / "gladterm-daily/plugins/lens.lua").is_file()
+    assert (config / "gladterm-daily/plugins/length.chat.lua").is_file()
     print(
         "Two PTY 1s, launch scripts, CLI windows, plugins, layouts, daily update and removal stayed independent."
     )

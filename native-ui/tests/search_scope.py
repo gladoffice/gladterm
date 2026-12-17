@@ -4,8 +4,7 @@ import os
 
 from crash import serve, shell, window
 from daily import copied
-from flow import count, screen, wait, x
-from forms import paste
+from flow import count, paste, screen, wait, x
 from quick_select import highlighted
 from workspace import send, title
 

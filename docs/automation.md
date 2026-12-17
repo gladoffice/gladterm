@@ -56,7 +56,7 @@ gladterm list --json
 | Tab, pane, focus, title and size changes | [Window events](#format-a-running-window-with-lua) on a dedicated Lua worker | Format the active tab, window title and a short toolbar status. |
 | User input | [Keyboard shortcuts and palette](actions.md) | Assign a key or search for a command. Context checks still apply. |
 | Explicit local automation | [CLI and Lua](cli.md) or the Rust client | Focus a pane, run a program, read a grid snapshot or paste a single line. |
-| Reader, Chat and docks | [Plugin APIs](extensions/README.md) | Render a document, handle button clicks, transform a local draft or filter a supported Chat event. |
+| Chat and docks | [Plugin APIs](extensions/README.md) | Render a document, handle button clicks, transform a local draft or filter a supported Chat event. |
 | An MCP client | [Local standard I/O](mcp.md) | List limited window metadata. Opt in to a fixed set of layout actions for a single PID. |
 
 ## Format a running window with Lua
@@ -92,7 +92,7 @@ The callback receives a fresh table with the current values. Always derive label
 
 The local desktop checks this file on launch and when you save Settings. Saving recreates the Lua state. Remove the file and save Settings to stop it. Launches with `--socket` or `GLADTERM_NO_STARTUP=1` skip the script. Dialogs and SSH panes use their regular titles. Handlers receive no terminal output or keystrokes and cannot issue commands. Use [layout scripts](cli.md) for actions.
 
-Only use scripts you trust. When enabled, a worker sleeps between changes and runs the same [restricted Lua environment](../shared/lua_script.rs) as Reader, with a 256 KiB source limit, 8 MiB Lua memory limit and execution checks every 1,000 instructions. The hook cannot interrupt native functions. A script error stops the worker and restores normal labels. Fix the file and save Settings to try again.
+Only use scripts you trust. When enabled, a worker sleeps between changes and runs the same [restricted Lua environment](../shared/lua_script.rs) as Chat hooks, with a 256 KiB source limit, 8 MiB Lua memory limit and execution checks every 1,000 instructions. The hook cannot interrupt native functions. A script error stops the worker and restores normal labels. Fix the file and save Settings to try again.
 
 ## Rust API
 

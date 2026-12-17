@@ -96,14 +96,6 @@ def keyboard(name, press, grab, *, check=None):
     report(name, events=len(times), ms=[times[i] for i in [49, 94, 98, 99]])
 
 
-def worker(gui):
-    for task in Path(f"/proc/{gui}/task").iterdir():
-        for pid in (task / "children").read_text().split():
-            if b"worker.py" in Path(f"/proc/{pid}/cmdline").read_bytes():
-                return int(pid)
-    return None
-
-
 def hidden(name, hide, processes, send, serial):
     send("set 0")
     until(lambda: serial() == 0)
@@ -154,7 +146,7 @@ def exercise(name, sock, daemon, client):
     with (
         paint_control(Path.home()) as send,
         process(
-            *CLIENTS[name], sock, str(sid), "--plugin", "plugins/lens.py", cwd=ROOT
+            *CLIENTS[name], sock, str(sid), cwd=ROOT
         ) as gui,
         controls() as (window, press, unmap, obscure),
     ):
@@ -171,35 +163,12 @@ def exercise(name, sock, daemon, client):
             raise ValueError("Unexpected PTY geometry")
         sleep(0.6)
         processes = {"gladtermd": daemon, "cli": info["pid"], "gui": gui}
-        if worker(gui):
-            raise ValueError("Worker running before Reader")
         grid = calibrate(send)
         for rate in (0, 20, 120):
             measure(name + "/grid", rate, processes, send, grid, Path.home())
 
-        send("set 0")
-        until(lambda: grid() == 0)
-        raw = grab()
-        press(0xFFC3)  # F6
-        sleep(1)
-        reader = grab()
-        if reader == raw or not worker(gui):
-            raise ValueError("Reader did not replace grid")
-
-        switches = []
-        for _ in range(6):
-            to_grid = timed(press, 0xFFC3, grab, raw)
-            sleep(0.1)
-            to_reader = timed(press, 0xFFC3, grab, reader)
-            switches.append([to_grid, to_reader])
-            sleep(0.1)
-        report(name + "/F6", switch_ms=switches)
-        processes["worker"] = worker(gui)
-        rich = calibrate(send)
-        for rate in (0, 20, 120):
-            measure(name + "/reader", rate, processes, send, rich, Path.home())
-        hidden(name + "/obscured", obscure, processes, send, rich)
-        hidden(name + "/unmapped", unmap, processes, send, rich)
+        hidden(name + "/obscured", obscure, processes, send, grid)
+        hidden(name + "/unmapped", unmap, processes, send, grid)
     client.call(op="close", id=sid)
 
 

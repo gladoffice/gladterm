@@ -13,9 +13,6 @@ from flow import (
     Connection,
     capture,
     click,
-    discard_draft,
-    editable,
-    reader,
     screen,
     wait,
     x,
@@ -119,46 +116,20 @@ def exercise(api, app):
     x("type", "cat guide")
     x("key", "Return")
     wait("guide", lambda: "Terminal protocols" in raw(1))
-    x("key", "F6")
-    wait("first editor", editable)
-    x("type", "only in first tab")
-    assert copied() == b"only in first tab"
     x("key", "ctrl+shift+t")
     selected(2)
-    assert not reader()
     verify(2, 8)
-    x("key", "F6")
-    wait("second editor", editable)
-    x("type", "draft two")
-    assert copied() == b"draft two"
+    x("type", "echo $((5*17))")
+    x("key", "Return")
+    wait("separate shell", lambda: "\n85\n" in raw(2))
     x("key", "ctrl+Page_Up")
     selected(1)
-    wait("Reader restored", editable)
-    assert copied() == b"only in first tab"
+    assert "Terminal protocols" in raw(1) and "\n85\n" not in raw(1)
     x("key", "ctrl+Page_Down")
     selected(2)
-    wait("second draft restored", editable)
-    assert copied() == b"draft two"
-
-    def discarding():
-        return x("getwindowname", wid) == "GladTerm · Unsaved drafts"
-
-    click(339, 30)  # The × on a tab detaches its panes.
-    wait("draft confirmation", discarding)
-    x("key", "ctrl+shift+w", "Return")
-    assert discarding() and sessions()[2]["controlled"]
-    x("key", "Escape")
-    selected(2)
-    wait("canceled detach", editable)
-    assert copied() == b"draft two"
     x("key", "ctrl+shift+w")
-    wait("explicit detach", discarding)
-    discard_draft()
     selected(1)
     wait("release 2", lambda: not sessions()[2]["controlled"])
-    assert "draft two" not in raw(2)
-    x("key", "F6")
-    wait("first grid", lambda: not reader())
     # The + button follows the last tab.
     click(223, 26)
     selected(3)
@@ -172,12 +143,7 @@ def exercise(api, app):
     resources(4)
     click(86, 26)
     selected(1)
-    x("key", "F6")
-    wait("first editor after click", editable)
-    assert copied() == b"only in first tab"
     capture("tabs")
-    x("key", "F6")
-    wait("first terminal", lambda: not reader())
     x("key", "ctrl+Page_Up")
     selected(5)
     for remaining in (4, 3, 1):
@@ -191,7 +157,7 @@ def exercise(api, app):
     verify(1, 13)
     sleep(1.1)
     resources(1)
-    print("5 fresh PTYs, 5 startup calls, 2 isolated drafts, 4 tabs detached.")
+    print("5 fresh PTYs, 5 startup calls, 2 independent shells, 4 tabs detached.")
 
 
 def main():

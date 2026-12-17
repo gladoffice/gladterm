@@ -3,8 +3,7 @@
 import os
 
 from crash import serve, window
-from flow import screen, wait, x
-from forms import paste
+from flow import paste, screen, wait, x
 from workspace import send, title
 
 from bench.daemon import memory

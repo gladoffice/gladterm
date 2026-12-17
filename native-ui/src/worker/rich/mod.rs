@@ -59,10 +59,6 @@ pub struct Line {
     pub gutter: Option<Gutter>,
 }
 
-pub(super) fn fence(text: &str) -> Option<&str> {
-    text.strip_prefix("```").and_then(language)
-}
-
 fn language(lang: &str) -> Option<&str> {
     (lang.len() <= 32
         && lang
@@ -182,17 +178,7 @@ pub(super) struct Painter {
 }
 
 impl Painter {
-    pub fn render(&mut self, doc: &Screen, builtin: bool) -> Vec<Line> {
-        self.paint(doc, builtin, false)
-    }
-
     pub fn chat(&mut self, doc: &Screen) -> Vec<Line> {
-        self.paint(doc, true, true)
-    }
-
-    fn paint(&mut self, doc: &Screen, builtin: bool, chat: bool) -> Vec<Line> {
-        // Keep only the previous projection. A streaming tail must not cause
-        // earlier Markdown, code fences and tables to be parsed again.
         let mut previous = std::mem::take(&mut self.messages);
         let mut lines = Vec::new();
         // Keep the plain path allocation-free. Section ranges have already
@@ -201,7 +187,7 @@ impl Painter {
         for section in &doc.sections {
             let start = section.start;
             let end = start + section.count;
-            self.prose(doc, next..start, builtin, &mut lines);
+            self.prose(doc, next..start, &mut lines);
             lines.resize_with(end, Line::default);
             let blocks = &doc.blocks[start..end];
             match section.kind {
@@ -210,7 +196,7 @@ impl Painter {
                         .paint(&section.title, blocks, &mut lines[start..end])
                 }
                 SectionKind::Diff => diff::decorate(blocks, &mut lines[start..end]),
-                SectionKind::Card if chat && section.id.starts_with("message-") => {
+                SectionKind::Card if section.id.starts_with("message-") => {
                     let cached = previous
                         .remove(&section.id)
                         .filter(|(old, _)| old == blocks);
@@ -218,7 +204,7 @@ impl Painter {
                         lines[start..end].clone_from_slice(&projected);
                         (old, projected)
                     } else {
-                        self.prose(doc, start..end, builtin, &mut lines);
+                        self.prose(doc, start..end, &mut lines);
                         // A trimmed reply can start inside a fence. The agent
                         // styles those lines as code. Parse only what follows.
                         let carried = blocks.iter().take_while(|b| b.style == "code").count();
@@ -232,22 +218,22 @@ impl Painter {
                     self.messages.insert(section.id.clone(), entry);
                 }
                 SectionKind::Card | SectionKind::Activity { .. } => {
-                    self.prose(doc, start..end, builtin, &mut lines)
+                    self.prose(doc, start..end, &mut lines)
                 }
             }
             next = end;
         }
-        self.prose(doc, next..doc.blocks.len(), builtin, &mut lines);
+        self.prose(doc, next..doc.blocks.len(), &mut lines);
         self.syntax.finish_frame();
         lines
     }
 
-    fn prose(&mut self, doc: &Screen, range: Range<usize>, builtin: bool, lines: &mut Vec<Line>) {
+    fn prose(&mut self, doc: &Screen, range: Range<usize>, lines: &mut Vec<Line>) {
         let mut i = range.start;
         while i < range.end {
             let block = &doc.blocks[i];
             if block.style == "markdown"
-                || (builtin && matches!(block.style.as_str(), "body" | "title" | "label"))
+                || matches!(block.style.as_str(), "body" | "title" | "label")
             {
                 if let Some(fence) = Fence::open(&block.text) {
                     // Event cards retain their original fences for whole-card

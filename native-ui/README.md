@@ -52,7 +52,7 @@ To try the raw terminal, launch Bash from a checkout. Run `cat tests/guide.txt` 
 ./gladterm attach --ui gpui 1
 ```
 
-For integration tests, the direct invocation is `native-ui/target/release/gladterm-ui SOCKET [ID [--watch] [--plugin PATH] [--rich] [--observe] [--events FILE] [--rules FILE]...]`. `--watch` opens a read-only session. `--observe` restricts the Reader only. The original terminal can still accept input with `--observe`.
+For integration tests, the direct invocation is `native-ui/target/release/gladterm-ui SOCKET [ID [--watch]]`. `--watch` opens a read-only session. `--observe` restricts the Reader only. The original terminal can still accept input with `--observe`.
 
 ## Everyday controls
 
@@ -60,35 +60,17 @@ Choose **Settings → Appearance → Color mode** for Dark or Light. Each palett
 
 See [Terminal and keyboard](../docs/guide/terminal.md) for grid controls, clipboard behavior, search and input methods. The [shortcut editor](../docs/guide/configuration.md#keyboard-shortcuts) uses **Ctrl+Alt+K**, the command palette **Ctrl+Shift+P** and Help **Ctrl+Alt+H**.
 
-- **Title bar.** Click the logo, then a command, or move the selection with **↑**, **↓**, **Home** or **End** and press **Enter**. **Esc** or an outside click dismisses the menu. The active tab has an accent line along its top edge. Hover over a tab for the full name. The prompt, book and speech bubble icons switch between Terminal, Reader and Chat as applicable. Left-click **+** and **Search** to activate them. The logo menu also works over ordinary panels. Complete a pending confirmation or edit before switching.
+- **Title bar.** Click the logo, then a command, or move the selection with **↑**, **↓**, **Home** or **End** and press **Enter**. **Esc** or an outside click dismisses the menu. The active tab has an accent line along its top edge. Hover over a tab for the full name. Use the prompt and speech bubble icons for Terminal and Chat. Left-click **+** and **Search** to activate them. The logo menu also works over ordinary panels. Complete a pending confirmation or edit before switching.
 - **Launch.** Click **+** for a shell tab. Hover over **+** to [choose a tab or split](../docs/guide/workspace.md#launch-a-tab-or-split) in the bottom row. **New tab** is the default. Click **Terminal** or a local agent. Hover over **New pane** beside **+** for **Sessions**, **Files**, **Editor** or **Git**. This menu defaults to **Split left**. Click the button itself to add missing Sessions and Files tabs to the left dock. **Esc** cancels.
 - **Panels.** Left-click the magnifying glass. Use **Tab** or **Ctrl+Tab** to switch between **Search tabs** and **Search in terminal**. Panels dim the visible panes and receive typing and clicks. Close a panel with its upper-right **×**.
 - **Selection.** Double-click splits words on whitespace and punctuation while preserving paths, URLs and combining marks. Triple-click includes visible soft wraps. Changes to content, style or wrapping invalidate affected selections. The grid exports the selection to Linux PRIMARY on mouse release. Programs can capture mouse input, including middle-click. Use **Shift+drag** or **Shift+right-click** to override them.
-- **Context menus.** Reader and Chat copy visible selected text and can quote it into an open draft. Editors offer cut, copy, paste and select all. Use the arrow keys, Home or End to select an enabled command. **Enter** with no command selected leaves the shell and draft untouched. Paste uses the same checks as the keyboard and adds no return.
+- **Context menus.** Chat copies visible selected text and can quote it into an open draft. Editors offer cut, copy, paste and select all. Use the arrow keys, Home or End to select an enabled command. **Enter** with no command selected leaves the shell and draft untouched. Paste uses the same checks as the keyboard and adds no return.
 - **[Search in terminal](../docs/images/native-find.png).** In Terminal, press **Ctrl+Shift+F** to search the current screen and retained history. [Choose terminals](../docs/guide/quick-select.md#choose-terminals) to search across tabs and splits. The default Alacritty backend allows 1,000 history rows and 4 MiB of text. Hidden characters stay hidden. Focus reports from opening Search or switching tabs preserve the scroll position. A jump requires control and a current snapshot. Use **F5** to refresh. In Chat, **Ctrl+Shift+F** searches [recent replies](../docs/agents.md#long-conversations-and-search).
 - **[Settings](../docs/theme.md).** Press **Ctrl+,** and use **Ctrl+Tab** to switch between **Appearance** and [Fonts & layout](../docs/images/native-fonts.png). Set colors, terminal background opacity and blur, language and scroll speed on the first page. Set font families, sizes and Chat width on the second. New windows load [ui.json](../docs/theme.md#edit-the-file-by-hand). Launch from a shell to diagnose invalid settings.
 
-### Reader plugins and agent sessions
+### Agent sessions
 
-The [Reader](../docs/images/native-rich-reader.png) gives links, forms and cards their own layout. Resizing or collapsing cards sends no PTY mouse input. Returning to the grid updates the PTY size for the actual window. **F5** reloads a Reader and **Shift+F6** sends F6 from the grid. A plugin failure can pause terminal input. Follow the footer before resuming.
-
-- **Select a plugin.** Open **Ctrl+Shift+X**. Use **Install / update…** to select a trusted local Lua or JSON file, or copy its absolute path and choose **Paste path**. Confirm and **Apply**. Stack JSON rules or choose **Disable** to return F6 to the application. The [plugin reference](../docs/worker.md) also covers trusted compiled programs. Only an explicit `.py` choice runs Python. Installed builds look for `ui/worker.py` in the application directory, checkout builds under the compile-time source path.
-- **Match a foreground process.** Default [automatic matching](../docs/worker.md#select-an-adapter-by-foreground-program) needs a compatible host and client. After starting `command codex` directly, press F6 for a [local draft](../docs/agents.md#handing-a-draft-to-the-original-app). Press F5 after changing programs to match again. Select **Rust Lens** to pin the generic Reader. A screen match alone cannot tell you whether it is safe to paste. Check the real prompt first.
-- **Launch with events.** In a new local default Bash or Zsh tab, [type the bare command](../docs/agents.md#bash-and-zsh-shortcuts) after changing into the project directory. Use **Ctrl+Shift+A** for [Claude Code](../docs/agents.md#launching-claude-code-in-one-step) or **Ctrl+Shift+D** for [Codex](../docs/agents.md#launching-codex-in-one-step) in a local tab. Equivalently, use `./gladterm claude` or `./gladterm codex` with optional `--cd`. The [managed adapters](../docs/extensions/chat.md#managed-claude-code-and-codex) can enter Chat on a recognized empty prompt. The composer grows as you type, then scrolls within the space available in the pane. **Enter** sends when enabled, **Shift+Enter** inserts a newline. See [Lua hooks](../docs/worker.md#add-lua-hooks-to-built-in-chat). Replies can remain in plaintext until session removal. Direct send requires matching service and launcher versions and a supported prompt.
-- **ACP.** `./gladterm run opencode --acp` opens [bidirectional ACP Chat](../docs/agents.md#two-way-acp). F6 shows diagnostics. The **Adapter** panel identifies the event source, input method and conditions for sending.
-- **Launch adapters.** Install a trusted example with `./gladterm plugin install plugins/status.adapter.lua` and run `./gladterm run status`. F6 shows Bash prompts and exit status. **Ctrl+Shift+E** opens a three-line draft. [Alt+1 through Alt+3](../docs/images/native-actions.png) insert local templates. An empty Bash prompt can offer reviewed paste on the grid. After reattachment, F6 uses the installed adapter of the same name. See the [launch adapter](../docs/worker.md#write-a-launch-adapter) and [input declarations](../docs/worker.md#input-templates-and-review-on-the-original-screen).
-- **[History and completion](../docs/worker.md#draft-history-and-completion).** In an editable Reader, save with **Ctrl+S** and search with **Ctrl+R**. **Esc** cancels. **Copy draft** and successful reviewed paste also add entries. Keep up to 32 drafts per tab until detach or close. After three characters a prefix match can appear. **Tab** accepts a suggestion. Ordinary Reader **Enter** still adds a line. Launch adapters can declare slash commands.
-- **Local events.** Add `--events FILE` to `open` or `attach`, then press F6. Add `--rich` to show the stream immediately. Switch between **Session events** (locally appended JSONL) and **Rust Lens** (grid) in Plugins. Sharing records with a third-party Reader requires explicit `--events FILE --plugin FILE` pairing. Some Codex prompts allow reviewed paste. Other read-only event sources allow copying. Submit and handle approvals on the original screen for these sources. See [event files](../docs/worker.md#read-your-own-event-file-with-lua).
-
-### Reader interactions
-
-| Feature | Behavior |
-|---|---|
-| [Inline controls](../docs/worker.md#add-actions-next-to-text) | Place interactive buttons beside matching text. A button can open a form. Dragging over it copies the underlying text. |
-| [Card layout](../docs/worker.md#lay-out-the-output-and-composer) | Group paragraphs, line-numbered code or patches. Markdown supports Source and Preview. Rust, Python, JavaScript and JSON have highlighting. Diffs show old and new numbers and changes within single-line replacements. Toggle **Changes only** and **Show context**. Plugins choose draft rows, font and position, including side-by-side layouts. |
-| [Fields and actions](../docs/worker.md#arrange-information-fields-and-buttons) | `facts` and `actions` provide wrapping summaries, full-width fields and grouped buttons. Click a field to copy. [Each button](../docs/worker.md#add-an-action-to-a-card) can define [a form](../docs/worker.md#add-a-form-to-a-card-action). Choose a button ending in an ellipsis, press Enter for more lines, then **Add to draft** or **Esc**. Switching tabs, leaving Reader or reloading discards unfinished form fields. |
-| [Task cards](../docs/agents.md#tool-call-cards) | Two or more [cards](../docs/worker.md#task-cards) show a summary bar. **Collapse finished** and **Expand finished** act on completed tasks. Progress updates preserve selection. A body or status change reopens the affected card. |
-| [Local follow-up](../docs/worker.md#custom-follow-up-questions) | Open **Draft** or press **Ctrl+Shift+E**, then **Quote** for the current text or [**Follow up…**](../docs/agents.md#asking-a-follow-up-about-a-tool-call) on a task. Choose a question, optionally quote details, add notes and choose **Add to draft**. Event plugins do not receive the question or notes, and incoming cards leave the draft intact. |
+Type `claude` or `codex` in a new default Linux Bash or Zsh shell. Switch the managed session to Chat with **F6**. For a recognized local ACP program, **Chat** opens a new conversation in a separate tab. See [agents](../docs/agents.md) and [extensions](../docs/extensions/README.md).
 
 ## Splits and docks
 
@@ -125,11 +107,11 @@ Use `./gladterm list --details` interactively or `./gladterm list --json` for sc
 
 ## Tabs and sessions
 
-Follow [tab navigation and reattachment](../docs/guide/workspace.md#reattach-and-restore) for normal use. New shell tabs run the default shell on the same host and apply [global startup](../docs/startup.md) once. A sibling shell starts in automatic mode without inheriting `--plugin`, `--events`, `--observe` or rules.
+Follow [tab navigation and reattachment](../docs/guide/workspace.md#reattach-and-restore) for normal use. New shell tabs run the default shell on the same host and apply [global startup](../docs/startup.md) once.
 
 Double-click a tab title, choose **Rename tab** in the tab's right-click menu or press **Ctrl+Shift+R** to name a split group. Clear its name to revert to the automatic title. Press **Ctrl+Alt+P** to search by name, session number or remote host. **Current** marks the active tab. The accent bar follows the keyboard selection. Press **Enter** to switch to the selected tab or **Esc** to stay where you are.
 
-Switching away stops polling and destroys the hidden tab's Reader plugin. The service keeps parsing. The tab keeps control, its last frame and local draft. On return the previous frame may briefly appear while the plugin reinitializes. If an application requests focus reporting, Reader tabs also report focus changes. Draft edits stay local and watchers send no such reports.
+Switching away stops polling. The service keeps parsing. The tab keeps control, its last frame and local draft. On return the previous frame may briefly appear while the plugin reinitializes. If an application requests focus reporting, Chat tabs also report focus changes. Draft edits stay local and watchers send no such reports.
 
 **Ctrl+Shift+O** opens or focuses the [Sessions pane](../docs/guide/workspace.md#sessions-and-inbox). Select with **↑**, **↓**, **Home** or **End**, then **Enter**, or click the row. **Switch** finds an open pane, **Attach** reconnects without rerunning startup, **View** opens a final screen and **Watch** joins read-only. Press **W** on an unopened row to watch deliberately. **F5** refreshes. The host checks ownership again when a client claims control. See [control handoff](../docs/remote.md#hand-off-control-between-machines).
 
@@ -195,41 +177,21 @@ X11 interaction tests require Xvfb, xauth, xdotool, xclip, python3-gi, gir1.2-gt
 export LIBRARY_PATH="$PWD/native-ui/target/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
 cargo test --release --locked -j4 --manifest-path native-ui/Cargo.toml --workspace
 cargo clippy --release --locked -j4 --manifest-path native-ui/Cargo.toml --workspace --all-targets --no-deps -- -D warnings
+native-ui/tests/run.sh native-ui/tests/acp_tui.py
+native-ui/tests/run.sh native-ui/tests/launch_acp.py --dsh
 native-ui/tests/run.sh native-ui/tests/daily.py
 native-ui/tests/run.sh native-ui/tests/board.py
 native-ui/tests/run.sh native-ui/tests/grid.py
 native-ui/tests/run.sh native-ui/tests/primary.py
 native-ui/tests/run.sh native-ui/tests/selection.py
 native-ui/tests/run.sh native-ui/tests/pressure.py
-native-ui/tests/run.sh native-ui/tests/editor.py
-native-ui/tests/run.sh native-ui/tests/history.py
-native-ui/tests/run.sh native-ui/tests/undo.py
 native-ui/tests/run.sh native-ui/tests/quick_select.py
-./native-ui/build.sh --example rust_lens
-native-ui/tests/run.sh native-ui/tests/flow.py
-native-ui/tests/run.sh native-ui/tests/events.py
 # Each requires the corresponding original CLI. Model replies come from a local fixture.
 native-ui/tests/run.sh native-ui/tests/codex_chat.py "$(readlink -f "$(command -v codex)")" --hooks
 native-ui/tests/run.sh native-ui/tests/codex_chat.py "$(readlink -f "$(command -v codex)")" --no-color
 GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh native-ui/tests/claude_chat.py
-native-ui/tests/run.sh native-ui/tests/activities.py
-native-ui/tests/run.sh native-ui/tests/adapters.py
 native-ui/tests/run.sh native-ui/tests/harness.py
 native-ui/tests/run.sh tests/opencode_live.py  # Requires OpenCode 2
-native-ui/tests/run.sh native-ui/tests/automatic.py
-native-ui/tests/run.sh native-ui/tests/plugins.py
-native-ui/tests/run.sh native-ui/tests/plugins.py --paths
-native-ui/tests/run.sh native-ui/tests/plugin_install.py
-native-ui/tests/run.sh native-ui/tests/actions.py
-native-ui/tests/run.sh native-ui/tests/actions.py --readonly
-native-ui/tests/run.sh native-ui/tests/actions.py --faults
-native-ui/tests/run.sh native-ui/tests/actions.py --cards
-native-ui/tests/run.sh native-ui/tests/forms.py
-native-ui/tests/run.sh native-ui/tests/inline.py
-native-ui/tests/run.sh native-ui/tests/rich.py
-native-ui/tests/run.sh native-ui/tests/layout.py --builtin
-native-ui/tests/run.sh native-ui/tests/layout.py --redraw
-native-ui/tests/run.sh native-ui/tests/layout.py
 # These IME checks also require Fcitx5 and Rime.
 research/ime/native.sh pane
 research/ime/native.sh --on-the-spot split
@@ -273,7 +235,6 @@ for test in acp_status appearance automation chat_recovery clear_scrollback colo
     end_all end_tab floating font_selection ime_paste inline_reconnect kept_drafts language \
     launch_acp launch_menu long_chat palette panel_close project_recipe search_scope \
     session_picker session_scale sessions_replaced symlink_project window_events; do
-    native-ui/tests/run.sh "native-ui/tests/$test.py" || echo "Failed: $test"
 done
 # These need stock CLIs or the packages and fixtures noted at the end of the line.
 GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh native-ui/tests/inline_chat.py
@@ -297,7 +258,7 @@ The observations below describe earlier runs on the stated systems. They provide
 - [Launcher](tests/launcher.py) opened a window in a temporary HOME before starting the service. **Retry list** allowed a new shell from the empty list. Reopening kept the same PID and ran startup only once. Creating a second tab ran it again. [Service replacement](tests/crash.py) restarted the test service while Sessions was open. The old list could not claim a new session reusing the same number.
 - [Sessions and drafts](tests/sessions.py) detached Bash through a window manager close request, reattached to the same PID and calculated 56 from a retained variable. When a competing connection took control, the UI reported a conflict and kept error-panel keys out of the PTY. Canceling a close preserved a background draft. Explicit discard released both claims and kept four processes alive. This ran once with each backend. On Alacritty, a fifth exited session allowed double-click copy of `archived` from the final screen. A 50-tab Ghostty run also navigated from the bottom of the list to the first row with Home, clicked that row and switched tabs again.
 - [Tabs](tests/tabs.py) used Xvfb, Mesa software rendering and Alacritty, starting five Bash processes with five startup invocations. Mouse and keyboard navigation preserved two distinct drafts. Detached shells stayed alive. Two slow starts exposed a missing Enter after the first Bash expression. Tracing showed the text on the control connection without the first return. The old path accepted only plain text until the first frame was processed. The client now receives that frame before accepting keyboard input, either before window creation or in the background task opening a tab. [IME tests](../research/ime/native.md) separately check candidate ownership across switches.
-- [Workspace restoration](tests/workspace.py) checks tab order, font sizes, access modes, Reader and the original Bash process over a fresh SSH tunnel. The service replacement case checks that a new service reusing the same session numbers starts a fresh shell. The scale case reopens 100 PTYs, checks control claims and sends an expression to the selected PTY.
+- [Workspace restoration](tests/workspace.py) checks tab order, font sizes, access modes and the original Bash process over a fresh SSH tunnel. The service replacement case checks that a new service reusing the same session numbers starts a fresh shell. The scale case reopens 100 PTYs, checks control claims and sends an expression to the selected PTY.
 - `workspace.py --failures` covers write failures, corrupted state and recovery after repairing the file. With `--handoff` the controller resized the PTY to 72 columns and 20 rows while the watcher had its list open. After takeover, `stty size` returned the new window's 40 rows and 100 columns. The test paused its own service, clicked Release and immediately closed the window. After the service resumed and closing finished, restoring kept the tab read-only.
 
 ### Many tabs

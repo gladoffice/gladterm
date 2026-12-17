@@ -1,8 +1,8 @@
 //! One invitation opens one restricted viewer. The host owns the terminal grid.
 use super::Helper;
 use crate::{
+    chat_view::Draft,
     i18n::{msg, tr},
-    reader::Draft,
     theme::Theme,
 };
 use async_io::{Async, Timer};

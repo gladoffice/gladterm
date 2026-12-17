@@ -15,7 +15,7 @@ import codex_chat
 from codex_chat import copy_last, ready
 from crash import shell, window
 from editor import clipboard
-from flow import CLI, Connection, click, count, reader, screen, wait, x
+from flow import CLI, Connection, chat_active, click, count, screen, wait, x
 from hosts import local_service
 from sessions import close_window
 
@@ -127,7 +127,7 @@ end
     with desktop(accept) as wid:
         title(wid, "Watching 1 · workstation")
         x("key", "F6")
-        wait("read-only Chat", reader)
+        wait("read-only Chat", chat_active)
         sleep(0.3)
         assert not ready()
         copy_last(watching=True)

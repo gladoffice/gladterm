@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 die() { printf '%s\n' "$*" >&2; exit 1; }
 bins=(gladterm gladtermd gladterm-adapter gladterm-acp gladterm-codex gladterm-claude)
 shell_files=(gladterm-chat.sh gladterm-bashrc gladterm-zsh/.zshenv)
-gtk_files=(ui/{app.py,document.py,grid.py,style.css,wire.py,worker.py} plugins/lens.py)
+gtk_files=(ui/{app.py,grid.py,style.css,wire.py})
 if [[ $# == 1 && $1 == --payload ]]; then
     printf 'target/release/%s\n' "${bins[@]}"
     printf 'shell/%s\n' "${shell_files[@]}"

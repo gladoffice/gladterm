@@ -21,7 +21,7 @@ Original app ⇄ One kernel PTY ⇄ Session · ordered write queue and read task
                                        │
           ┌────────────────────────────┴────────────────────┐
           ▼                                                 ▼
-Raw grid · keyboard, mouse, IME             Reader · coalesce consecutive snapshots
+Raw grid · keyboard, mouse, IME             Chat · coalesce consecutive snapshots
           │                                                 ⇅
           │                                    Trusted worker · return paragraphs
           │                                                 │
@@ -77,7 +77,7 @@ The WezTerm fork used less memory, but 50 objects added 50 threads in the experi
 
 ### The grid and free-form layout
 
-**Implemented.** Each grid run carries a starting column, display text, foreground and background colors, style and column span. Wide characters and characters with combining marks get separate runs. Each new run starts at its assigned grid column. Buttons appear only in Reader. Lens joins visible text across soft wraps and returns paragraphs with ranges the user can copy. GTK's [TextChildAnchor](https://docs.gtk.org/gtk3/method.TextView.add_child_at_anchor.html) participates in line breaking and hit testing. Reading the selected text leaves button labels out of the result. Reader never sends mouse coordinates from reflowed text back to the PTY. The grid takes priority when the application switches to the alternate screen or captures the mouse.
+**Implemented.** The grid owns cursor positions, selection and mouse reporting. Chat lays out structured events independently.
 
 **Measured.** In the [layout study](../research/layout/README.md), inserting a 64 px object shifted the following text and caused a line break. Inserting 1500 real buttons paragraph by paragraph took about 44.94 seconds of CPU time. Building the buffer offscreen first and attaching buttons to just 30 items took about 135 ms, still too slow to rebuild every frame. The main window now builds the buffer first and updates only changed paragraphs without anchors. After 1000 URL replacements, clearing the view brought the live button count down to zero. Other memory leaks remain possible.
 
@@ -89,7 +89,7 @@ The prototype supports copying and quoting displayed text. Plugins have no write
 
 ### Input and real CLI harnesses
 
-**Implemented.** Grid handles the keyboard, mouse, IME and raw paste. The client owns the Reader draft. A plugin receives it only when the user clicks **Transform**, and the result remains a draft. Review shuts down the plugin and shows the grid alongside the full scrollable draft, with focus on the cancel button. A second explicit click sends a single line of text according to the protocol without appending Enter. A viewport change cancels review. The service checks the version and synchronization state again before accepting the input.
+**Implemented.** Terminal sends keyboard, mouse and IME input to the original PTY. Chat checks session ownership and adapter state before submitting a draft.
 
 Once bytes reach the PTY, the client cannot retract them. An application can treat even a single character as confirmation. This path is unsuitable for login, authorization or automation.
 
@@ -105,58 +105,11 @@ The generic layer can support local editing, selecting text to quote, searching 
 
 ### Chat inside an existing Linux shell
 
-[Inline launch](agents.md#bash-and-zsh-shortcuts) leaves the shell as the session leader. A foreground launcher registers a temporary event source on the shell's daemon socket. The daemon checks the session instance, the peer's session ID and its foreground process group. Only one event source can belong to a terminal at a time. No agent process, event directory or polling task is created for an unused shortcut.
+A [shell helper](../shell/gladterm-chat.sh) routes bare Claude Code and Codex commands through the managed launcher. Each starts in its original interface. Input to the child goes through a dedicated PTY so it cannot become a shell command when the program exits. The desktop can also recognize local foreground programs and launch an independent ACP conversation without disturbing a running TUI.
 
-The daemon watches a Linux process descriptor across `exec`. For Claude Code it follows the original process. For Codex and ACP it follows the supervising helper. A full or delta frame describes the active event source so a window can reattach in the middle of a conversation. Each launch has its own private event directory. On exit, the daemon removes it and wakes observers. The terminal and scrollback survive. A suspended job still owns its event source until it exits. Resume it with `fg` before starting another managed agent in that pane.
+## 4. Extension interfaces
 
-The desktop drops the old event subscription and pending actions when the source changes. Native sends still require the expected foreground target, screen and journal revision. ACP sends use the helper's private connection, with diagnostics on the shell PTY. Exiting that helper restores the terminal input settings. Losing the connection during submission never triggers an automatic resend.
-
-## 4. A minimal extension interface
-
-**Implemented.** The [Worker interface](worker.md) has two events. One returns a complete, disposable description of the display. The other performs a draft transformation on explicit request. For display updates, the client keeps at most one request in flight and the latest pending screen. The resulting view can briefly lag behind. Copy acts on the text the user sees. Actions involving the PTY require a check against the current screen. Closing the worker destroys the instance and its event sources.
-
-With plugins disabled, the client starts no Worker, builds no logical lines and runs no matching rules. It still loads GTK and the Reader code. The grid and IPC also have fixed costs.
-
-**Measured.** For a 15,360 B prefix scan, the [runtime comparison](../research/runtime/README.md) found a large difference between 128 calls, one per line, and a single call per frame. Times are medians for a full pass in µs.
-
-| Mechanism | Per line | Per frame | Assessment |
-|---|---:|---:|---|
-| Native Rust | 4.54 | 1.30 | Suits fixed actions, precompiled rules and shared indexes. |
-| Lua 5.4 | 100.30 | 5.58 | Promising for trusted configuration. A hook whose errors `pcall` can catch provides no isolation. |
-| Wasmi | 188.05 | 162.56 | Resource limits can be measured. Compare the bytecode algorithm with its native counterpart. |
-| Rust subprocess, binary protocol | 1518 | 21.52 | Process boundaries can be inexpensive when calls cover enough work. |
-| Node subprocess, binary protocol | 1873 | 23.29 | Viable for a long-lived process. Account for cold starts and memory separately. |
-| Node subprocess, JSON | 2387 | 210.45 | Limit message size and frequency first. |
-| Current GLib + Python Worker | 24611 | 669.36 | Useful for quickly testing process isolation. Avoid calls per line or character. |
-
-The implementations use different scanning primitives, so the results compare specific code paths and cannot rank languages. For the actual Lens with 40 lines and 5 URLs, the median process round trip including transformation was about 1.36–1.51 ms before rendering. Combined PSS for 8 idle Python processes was about 52 MiB. With 64 Lua subscriptions and only 1 match, a shared prefix filter reduced time from 213.27 µs to 5.45 µs. When all matched, it increased time from 228.24 µs to 324.98 µs. Use this filter only for stateless rules that explicitly declare their conditions.
-
-**Recommendation.** Publish a language-independent data protocol and specify when processing runs. Apply the same UI constraints to built-in Lens and external scripts. Start with workers launched on demand for trusted developers and a small set of declarative matching rules. Avoid embedding separate JS, Lua and Wasm environments in every session.
-
-If distribution of untrusted modules becomes necessary, evaluate Wasm with no default imports for files, networking, clocks, processes or terminal writes. Limit memory and computation and keep the host isolated from the service. If measurements show that writing configuration accounts for most development effort, consider adding trusted Lua to an existing process. Keep plugin languages, Rust dynamic linking ABIs and GPUI versions out of the long-term contract.
-
-### Which hooks to expose
-
-These are proposed boundaries. Implementation so far covers only the current API and isolated experiments.
-
-| When | Allow | Defer or reject |
-|---|---|---|
-| Before launch and after exit | User-specified session settings and controlled process events | Letting output select a local executable path or trigger loading scripts from a repository |
-| After IME processing and before encoding | Trusted synchronous local shortcuts, paste checks and explicit draft transformations | Waiting for a remote plugin on every key or forwarding the Enter that selected an IME candidate |
-| On raw byte arrival and during parsing | Explicitly authorized diagnostic sampling and parser extensions registered for specific protocols | Inserting asynchronous callbacks into the parser or promising lossless reversal of arbitrary byte filtering |
-| After a state update | Read-only snapshots of dirty row ranges, semantic adapters and decorations with source information | Inferring user intent or actual authorization from screen text |
-| During layout and interaction | Submitting blocks, styles and controls that support hit testing. The host performs named actions such as copy and quote. | Direct access to rendering objects, arbitrary system calls or using coordinates from reflowed content as grid coordinates |
-| After an action and between plugins | Permission-based subscriptions to typed live events, with a clear distinction between current state and past events | Triggering automation from old history, the first frame after reconnecting or repeated appearances of the same screen |
-
-If an application genuinely needs byte rewriting, use an explicit filter mode that changes session semantics and starts when the application launches. Transparent recovery cannot be guaranteed in that mode. For live automation events that require processing every occurrence, stop the subscription under backpressure and tell the user. Display snapshots can be coalesced and need a separate drop policy.
-
-The prototype does not yet compose multiple plugins. Resolve the first real conflict with one input owner, one document layout owner and multiple decorators that can coexist. Defer building a cross-process middleware dependency graph.
-
-### Reliability and security
-
-Local scripts are trusted code. To contain accidental failures, the prototype isolates standard streams, limits messages to 1 MiB and subprocess virtual address space to 256 MiB, and uses timeouts of 1 s for cold starts and 350 ms for warm calls. On failure it kills the process group and reaps processes asynchronously. A blocked main thread can delay timers.
-
-Scripts still have access to the environment, files accessible to the same UID, the network and sockets. Descendants that leave the process group may survive. A plugin's view can also deceive the user. The host or the original application must draw trusted permission prompts. The ordinary terminal disables OSC 52 to prevent applications from reading or writing the system clipboard directly. The screen may still contain secrets. Raw byte recording is off by default. Before release, isolate extension working directories and inherited environments. Test permission revocation, process trees, logs, IPC and resource exhaustion.
+Use [Chat adapters](chat-adapters.md) for structured conversations, [dock views](extensions/README.md#dock-views) for local panels and [startup scripts](startup.md) for new PTYs. Only install trusted launchers. The terminal runs independently of these features.
 
 ## 5. The cost of running many sessions
 
@@ -173,7 +126,6 @@ Scripts still have access to the environment, files accessible to the same UID, 
 | [10 rounds of 50 sessions each](../bench/daemon.md) | Closing the sessions emptied the list and brought the file descriptor count from 111 back to 11. In round 10, PSS was 54,118 KiB with glibc and 21,921 KiB with jemalloc. | Descriptor cleanup and memory retained by the allocator are separate issues. A short test cannot rule out long-term leaks. |
 | [Visible snapshot of 39×96 cells](../bench/daemon.md) | ASCII took 5,253 B, Chinese took 65,585 B and changing color at every cell took 123,424 B. | JSON is easy to inspect. Splitting each wide character into its own run adds overhead. |
 | [Real keystroke to pixel](../bench/gui.md) | With 1 shell, 50 shells and 40 shells plus 10 background redraws, p95 was 18.28, 18.65 and 18.10 ms respectively. | Frame pacing was evident. This sample showed no clear additional stalls. |
-| [120 Hz output for 4 seconds](../bench/gui.md) | Grid samples captured 238/480 frame numbers and Reader captured 127/480. The p95 age of visible frames at first observation was 33.79 and 132.68 ms respectively. | Rebuilding a whole rich document for every TUI redraw is impractical. Missed frame samples do not imply missed PTY bytes during parsing. |
 
 **Estimate.** At the measured worst case of 123,424 B per frame, 10 visible viewports and 60 snapshots per second would require about 70.6 MiB/s of encoding before accounting for object allocation and decoding. This calculation illustrates a risk. Actual throughput remains unmeasured.
 
@@ -210,8 +162,7 @@ The two frameworks invoke callbacks at different points and reuse UI elements di
 | [session.rs](../src/session.rs) | **Keep.** Linux PTYs, controlling terminals, lifecycle, asynchronous flow control, device replies and synchronization timeouts. | One task retains exclusive ownership of the PTY. On macOS, validate `ioctl`, exit, process groups and input first. On Windows, implement ConPTY pipes, asynchronous shutdown and input encoding separately. Wait for a second implementation before abstracting the platform. |
 | [screen.rs](../src/screen.rs) | **Keep frame semantics and tests.** This module concentrates engine-specific code, exports the grid by column and excludes hidden text from the screen. | Switching engines also requires moving the `Scroll` and query handling out of `session.rs`. Preserve the meanings of size, cursor, column spans and wrapping. Replace color and full-frame encoding incrementally. |
 | [main.rs](../src/main.rs) and [wire.py](../ui/wire.py) | **Keep the local control path.** Separate commands from screen reads so slow readers leave the PTY loop free. | The line-oriented JSON protocol is for local experiments only. Start by replacing full-screen polling, reusing rows on the client and adding read-only observers with independent viewports. There is no network service. |
-| [Grid](../ui/grid.py), [Reader](../ui/document.py) and [Window](../ui/app.py) | **Keep using these on Linux and as a behavioral baseline elsewhere.** Real selections, anchors, IME composition, focus loss, cancellation and fallback paths are testable. | Prioritize partial redraws and virtualization while keeping raw mode available. A Rust migration should preserve acceptance behavior without reproducing every GTK widget and signal. |
-| [Worker](../ui/worker.py) and [Lens](../plugins/lens.py) | **Prototype for trusted developers.** Reuse the process boundary, single in-flight snapshot, explicit draft transformations and disposable proposals. | The interface lacks an independent third-party sandbox, plugin composition and an installation marketplace. The first-run picker matching rules are examples only and cannot establish identity. |
+| [Grid](../ui/grid.py) | GTK reference client |
 | [tests](../tests) and [bench](../bench) | **High priority to retain.** Anchor changes to the same programs, files and visible results. | When replacing the client, update widget locators and keep the real PTYs, original applications and pixel and byte comparisons. |
 | [research](../research) | **Independent experiments.** Candidate engines, runtimes, GUIs and temporary patches all build separately. | Keep these out of default dependencies and releases. Use the conclusions, regression samples and testing methods to guide the final implementation. |
 

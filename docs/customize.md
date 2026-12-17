@@ -69,55 +69,13 @@ Open that file in your editor and replace
 the panel. The Git list opens again with `pwd` first. To remove the view,
 close it and delete that copy. [More view examples](worker.md#add-a-custom-docked-view)
 
-## Try a Reader plugin on terminal output
+## Launch a Chat adapter
 
-The [inline plugin](../plugins/inline.lua) adds buttons beside issue numbers.
-Try it directly from the source file without installing it.
-
-```sh
-gladterm-daily open --plugin "$PWD/plugins/inline.lua" -- bash --noprofile --norc -i
-```
-
-In the **new window**, run `printf 'See #42 for details.\n'`. Press **F6**
-to open Reader. Click **Copy** beside `#42` to copy just the issue number.
-Click **Ask**, keep **Next steps** and choose **Add to draft**. The draft
-reads `What is next for #42?`. Nothing is sent. Press **F6** to return to
-Bash. The original shell is waiting for this window to close.
-
-To [reuse the plugin](worker.md#manage-plugins-for-the-current-tab), run
-`gladterm-daily plugin install plugins/inline.lua`. Press **Ctrl+Shift+X**
-in the tab you want to change, select **inline.lua** and click **Apply**.
-Choose **Disable** in the same panel to turn it off for that tab.
-
-## Show command results with a launch adapter
-
-An adapter starts a program and reads events from it. Read
-[status.adapter.lua](../plugins/status.adapter.lua) before running it.
-Adapters can launch commands with your permissions. This one starts a fresh
-Bash and records prompt numbers and exit codes.
+Inspect [the example](../plugins/length.chat.lua) before installing it.
 
 ```sh
-gladterm-daily plugin install plugins/status.adapter.lua && gladterm-daily run status
+gladterm-daily plugin install plugins/length.chat.lua
+gladterm-daily run length
 ```
 
-If installation reports an existing file, use `gladterm-daily plugin list`
-to find the installed copy. Read it before running `gladterm-daily run status`.
-
-At the **new** `status$` prompt, type `true` and press **Enter**, then type
-`false` and press **Enter**. They print nothing. Press **F6** to see two
-cards, most recent first. Exit status 1 belongs to `false` and 0 to `true`.
-Press **Ctrl+Shift+E**, then **Alt+1**. The draft now contains `pwd`.
-Press **F6** to see that Bash is still waiting at an empty prompt.
-
-To change the draft templates, find the installed copy with
-`gladterm-daily plugin list`. Edit `input.templates` and press **F5** in
-Reader. Changes to `launch` take effect the next time you run the adapter.
-See [launch adapters](worker.md#write-a-launch-adapter) for details.
-
-## Clean up
-
-Closing a window can leave shells running. To remove a test tab and its
-sessions, right-click **that test tab**, choose **Close tab and session** and
-review the confirmation. This ends its programs and deletes their history.
-To uninstall a plugin you added, run `gladterm-daily plugin remove inline.lua`
-or `gladterm-daily plugin remove status.adapter.lua`.
+Send a message and check the returned length. Remove the installed copy with `gladterm-daily plugin remove length.chat.lua`. See [Chat adapters](chat-adapters.md) for the interface.

@@ -11,7 +11,7 @@ from time import sleep
 from codex_chat import copy_last, ready
 from crash import serve, window
 from editor import check_draft, clipboard
-from flow import CLI, ROOT, count, screen, wait, x
+from flow import CLI, ROOT, count, screen, terminal_active, wait, x
 from quick_select import highlighted
 from sessions import close_window
 from workspace import title
@@ -36,8 +36,10 @@ with open("received", "wb", buffering=0) as received:
 
 @contextmanager
 def chat_window():
-    with window(cli=[*CLI, "attach", "--rich", "1"]) as wid:
+    with window(cli=[*CLI, "attach", "1"]) as wid:
         try:
+            wait("Terminal", terminal_active)
+            x("key", "F6")
             yield wid
         except Exception:
             screen().save("native-ui/target/failed-long-chat.png")
@@ -119,7 +121,9 @@ end
         # The same frame must show matching activity dots on the row and Chat.
         image = screen()
         return all(
-            any(n > 10 and rgb == color for n, rgb in image.crop(rect).getcolors(100000))
+            any(
+                n > 10 and rgb == color for n, rgb in image.crop(rect).getcolors(100000)
+            )
             for rect in [(0, 237, 375, 285), (390, 52, 870, 100)]
         )
 

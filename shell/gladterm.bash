@@ -39,7 +39,6 @@ _gladterm() {
             else options=(--engine); fi ;;
         plugin) options=(list install remove replay) ;;
         'plugin install')
-            if [[ ${1-} == --native ]]; then shift; else options=(--native); fi
             if (( ! $# )); then compopt -o default; fi ;;
         'plugin replay')
             if (( $# == 1 )); then compopt -o default; fi ;;
@@ -89,7 +88,7 @@ _gladterm() {
             local modes=()
             options=(--help)
             if [[ $cmd != attach ]]; then options+=(--cd --workspace --detach); fi
-            if [[ $cmd == open || $cmd == attach ]]; then options+=(--ui --rich --plugin --observe --rules --events); fi
+            if [[ $cmd == open || $cmd == attach ]]; then options+=(--ui); fi
             case $cmd in
                 attach) options+=(--watch) ;;
                 open) options+=(--) ;;
@@ -107,16 +106,13 @@ _gladterm() {
             while (( $# )); do
                 case $1 in
                     --) return 0 ;;
-                    --detach) conflict=--events ;;
                     --native|--acp) modes=() ;;
-                    --cd|--plugin|--rules|--events|--workspace|--ui)
-                        if [[ $1 == --events ]]; then conflict=--detach; fi
+                    --cd|--workspace|--ui)
                         if (( $# == 1 )); then
                             options=()
                             modes=()
                             case $1 in
                                 --cd) if (( ! remote )); then compopt -o dirnames; fi ;;
-                                --plugin|--rules|--events) compopt -o default ;;
                                 --ui) options=(gpui gtk) ;;
                             esac
                         else shift; fi ;;

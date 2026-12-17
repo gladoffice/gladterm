@@ -5,8 +5,7 @@ from pathlib import Path
 
 from daily import copied, title
 from editor import clipboard
-from flow import Desktop, capture, count, wait, x
-from forms import paste
+from flow import Desktop, capture, count, paste, wait, x
 
 
 def highlighted():

@@ -140,7 +140,7 @@ mod brands {
         }
         Some(match program {
             "amp-acp" => icon!("amp-acp"),
-            "antigravity" => icon!("antigravity-acp"),
+            "agy" | "antigravity" => icon!("antigravity-acp"),
             "auggie" => icon!("auggie"),
             "autohand" => icon!("autohand"),
             "bob" => icon!("bob"),
@@ -150,6 +150,7 @@ mod brands {
             "corust-agent-acp" => icon!("corust-agent"),
             "crow-cli" => icon!("crow-cli"),
             "cursor-agent" => icon!("cursor"),
+            "dsh" => icon!("deepseek"),
             "deepagents-acp" => icon!("deepagents"),
             "devin" => icon!("devin"),
             "dimcode" => icon!("dimcode"),

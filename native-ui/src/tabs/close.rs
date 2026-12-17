@@ -58,11 +58,9 @@ impl Tabs {
     fn controlled_chat(&self, page: &Client) -> bool {
         page.route == self.primary
             && !page.view.watching()
-            && !page.observe
             && !matches!(page.mode, Mode::Disconnected)
             && page.frame.exit.is_none()
             && page.chat.as_ref().is_some_and(|chat| !chat.sending)
-            && page.plugins.as_ref().is_some_and(|s| s.plugin == "events")
     }
 
     pub(super) fn restore_draft(&mut self, client: &Entity<Client>, cx: &mut Context<Self>) {
@@ -71,7 +69,7 @@ impl Tabs {
         let id = page.view.id;
         if page.route != self.primary
             || !self.kept_draft(&page.view.instance, id)
-            || page.reader.has_draft(cx)
+            || page.conversation.has_draft(cx)
         {
             return;
         }
@@ -99,7 +97,7 @@ impl Tabs {
             self.kept_drafts.remove(&id);
             return;
         }
-        if page.reader.has_draft(cx) {
+        if page.conversation.has_draft(cx) {
             // The user started another message. Inserting the old one after they
             // send it could send both. Keep it for the next time this tab opens.
             self.kept_drafts.get_mut(&id).unwrap().waiting = None;
@@ -122,7 +120,7 @@ impl Tabs {
         if !same && !opened {
             return;
         }
-        let editor = page.reader.editor.clone();
+        let editor = page.conversation.editor.clone();
         let draft = self.kept_drafts.remove(&id).unwrap();
         editor.update(cx, |editor, cx| editor.set_text(draft.text, cx));
         if !same {
@@ -146,7 +144,7 @@ impl Tabs {
         request.drafts > 0
             && self.closing_sessions(&request.keys).all(|(_, client)| {
                 let page = client.read(cx);
-                !page.reader.has_draft(cx)
+                !page.conversation.has_draft(cx)
                     || (self.controlled_chat(page)
                         && !page.composing(cx)
                         && !self.kept_drafts.contains_key(&page.view.id))
@@ -163,14 +161,14 @@ impl Tabs {
         for (key, client) in &self.pages {
             let page = client.read(cx);
             if request.keys.contains(key)
-                && page.reader.has_draft(cx)
+                && page.conversation.has_draft(cx)
                 && let (Some(feed), Some(chat)) = (&page.feed, &page.chat)
             {
                 self.kept_drafts.insert(
                     page.view.id,
                     KeptDraft {
                         instance: page.view.instance.clone(),
-                        text: page.reader.editor.read(cx).text().to_owned(),
+                        text: page.conversation.editor.read(cx).text().to_owned(),
                         reader: feed.plugin.clone(),
                         agent: chat.harness.title.clone(),
                         waiting: None,
@@ -211,7 +209,7 @@ impl Tabs {
         }
         let drafts = self
             .closing_sessions(&keys)
-            .filter(|(_, page)| page.read(cx).reader.has_draft(cx))
+            .filter(|(_, page)| page.read(cx).conversation.has_draft(cx))
             .count();
         if drafts == 0 && tabs.len() < 2 {
             return self.detach_pages(&keys, w, cx);

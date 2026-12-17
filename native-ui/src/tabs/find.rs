@@ -2,8 +2,8 @@
 mod scope;
 use super::{Client, Panel, Tabs, wire::Transcript};
 use crate::{
+    chat_view::Draft,
     i18n::{msg, tr},
-    reader::Draft,
 };
 use futures_util::{StreamExt, stream};
 use gpui::{
@@ -620,7 +620,7 @@ impl Tabs {
         };
         let client = client.read(cx);
         let replies = match &client.mode {
-            crate::Mode::Reader(crate::Projection::Events { channel, .. }) if client.in_chat() => {
+            crate::Mode::Chat(crate::Projection::Events { channel, .. }) if client.in_chat() => {
                 Some(
                     channel
                         .as_ref()
@@ -825,10 +825,8 @@ impl Tabs {
                             && let Some((_, client)) = tabs.pages.iter().find(|(k, _)| *k == key)
                         {
                             client.update(cx, |page, cx| {
-                                if matches!(
-                                    page.mode,
-                                    crate::Mode::Sleeping | crate::Mode::Reader(_)
-                                ) {
+                                if matches!(page.mode, crate::Mode::Sleeping | crate::Mode::Chat(_))
+                                {
                                     page.terminal(w, cx);
                                 }
                             });

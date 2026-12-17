@@ -1,6 +1,6 @@
 //! Read-only projections of selected, user-provided event streams.
 //! Never classify text as a command, permission request or lifecycle event.
-use super::{MAX_BLOCKS, Screen, lens::paragraph};
+use super::{MAX_BLOCKS, Screen, paragraph};
 use crate::i18n::{msg, tr};
 use gladterm_plugin::harness::{Event, Record};
 use gladterm_plugin::{ActivityState, Section, SectionKind};
@@ -77,9 +77,8 @@ pub struct Live {
 }
 
 #[derive(Default)]
-pub(super) struct Reader {
+pub(super) struct EventLog {
     pub(super) live: Option<Live>,
-    pub(super) chat: bool,
     pub(super) hooks: Option<super::hooks::Chain>,
     pub(super) initial: bool,
     pub(super) conversation: Conversation,
@@ -102,7 +101,7 @@ pub(super) struct Reader {
     mapped_bytes: usize,
 }
 
-impl Reader {
+impl EventLog {
     pub fn update(&mut self, records: Vec<Value>) -> Result<Screen, String> {
         self.consume(records)?;
         self.render()
@@ -149,7 +148,6 @@ impl Reader {
             live,
             closed,
             hooks: self.hooks.take(),
-            chat: true,
             expected: self.expected,
             conversation: Conversation {
                 prompts,
@@ -184,7 +182,7 @@ impl Reader {
 
     pub(super) fn mapped(&mut self, record: Record, bytes: usize) -> Result<(), String> {
         // A tiny source record can expand to a large Lua result. As with the
-        // source log, bound a replay and release all state on Reader close.
+        // source log, bound a replay and release all state on EventLog close.
         self.mapped_bytes += bytes;
         if self.mapped_bytes > 4 * super::LIMIT {
             return Err(
@@ -198,11 +196,6 @@ impl Reader {
 
     fn trim(&mut self) -> Result<(), String> {
         while self.entries.len() > MAX_BLOCKS - 2 {
-            if !self.chat {
-                return Err(
-                    tr("Too many events. Continue in Terminal or attach a shorter log.").into(),
-                );
-            }
             self.discard(1);
         }
         Ok(())
@@ -266,7 +259,7 @@ impl Reader {
             Interrupted => self.status = "Interrupted",
             Failed => self.status = "Failed",
             Submitted { text } => {
-                if self.chat {
+                {
                     self.trim_history();
                     self.entries
                         .push(Entry::User(self.conversation.prompts, text));
@@ -411,11 +404,7 @@ impl Reader {
     // A stream can split CRLF between frames. Keep the original chunks for
     // reassembly. Search and copy must use the same text as the visible reply.
     fn reply_line(&self, line: &str) -> String {
-        if self.chat {
-            line.replace(['\0', '\r', '\u{2029}'], "�")
-        } else {
-            line.into()
-        }
+        line.replace(['\0', '\r', '\u{2029}'], "�")
     }
 
     // Build this only on explicit search. Never substitute unfiltered text
@@ -447,45 +436,17 @@ impl Reader {
     }
 
     fn screen(&self) -> Result<Screen, String> {
-        let title = match self.source {
-            None => "Session events",
-            Some(Source::Claude) => "Claude Code",
-            Some(Source::Codex) => "Codex",
-            Some(Source::Acp) => "ACP",
-            Some(Source::Adapter) => "Chat",
-        };
-        let status = if self.conversation.permission {
-            "Check permissions in Terminal"
-        } else if self.status.is_empty() {
-            "Waiting for events"
-        } else {
-            self.status
-        };
-        let style = match status {
-            "Completed" | "Session started" | "Message received" => "accent",
-            "Failed" | "Interrupted" | "Check permissions in Terminal" => "removed",
-            _ => "code",
-        };
         let mut screen = Screen {
-            readonly: !((self.chat || self.source == Some(Source::Codex))
-                && self.conversation.idle
-                && !self.conversation.permission),
-            blocks: vec![
-                paragraph(tr(title).into(), "title"),
-                paragraph(tr(status).into(), style),
-            ],
+            readonly: !self.conversation.idle || self.conversation.permission,
             ..Screen::default()
         };
-        if self.chat {
-            screen.blocks.clear();
-        }
         // Keep the most recent complete messages in the virtual list. Never
         // discard the active assistant's last lines when an answer is long.
         let mut start_entry = 0;
         let mut room = None;
         let mut rows = 0;
         let mut bytes = 0;
-        if self.chat {
+        {
             for (i, entry) in self.entries.iter().enumerate().rev() {
                 let (n, len) = match entry {
                     Entry::Message { body, display, .. } => {
@@ -522,7 +483,6 @@ impl Reader {
                         start: screen.blocks.len(),
                         count: 1,
                         facts: vec![],
-                        actions: vec![],
                     });
                     screen.blocks.push(paragraph(
                         text.as_deref()
@@ -575,7 +535,6 @@ impl Reader {
                         start,
                         count: screen.blocks.len() - start,
                         facts: vec![],
-                        actions: vec![],
                     });
                 }
                 Entry::Tool { name, phase, .. } => {
@@ -590,7 +549,6 @@ impl Reader {
                         start: screen.blocks.len(),
                         count: 1,
                         facts: vec![],
-                        actions: vec![],
                     });
                     screen
                         .blocks
@@ -624,8 +582,7 @@ mod tests {
 
     #[test]
     fn large_turns_release_old_text_and_keep_latest_links_and_approval_state() {
-        let mut reader = Reader {
-            chat: true,
+        let mut reader = EventLog {
             ..Default::default()
         };
         reader.apply(Event::Permission { id: "1".into() }).unwrap();
@@ -658,13 +615,12 @@ mod tests {
         assert_eq!(screen.blocks.len(), 122);
         assert!(screen.readonly && reader.conversation.permission);
         assert!(!screen.blocks.last().unwrap().links.is_empty());
-        super::super::validate(true, &super::super::Reply::Screen(screen)).unwrap();
+        super::super::validate(&screen).unwrap();
     }
 
     #[test]
     fn cancelled_acp_turn_is_interrupted_and_accepts_a_new_draft() {
-        let mut reader = Reader {
-            chat: true,
+        let mut reader = EventLog {
             live: Some(Live::default()),
             ..Default::default()
         };
@@ -684,8 +640,7 @@ mod tests {
 
     #[test]
     fn acp_checkpoint_rebuilds_status_and_preserves_absolute_turn_number() {
-        let mut reader = Reader {
-            chat: true,
+        let mut reader = EventLog {
             live: Some(Live::default()),
             ..Default::default()
         };
@@ -711,8 +666,7 @@ mod tests {
 
     #[test]
     fn acp_reassembly_survives_split_lines_and_replaying_a_resolved_request() {
-        let mut reader = Reader {
-            chat: true,
+        let mut reader = EventLog {
             live: Some(Live::default()),
             ..Default::default()
         };
@@ -760,8 +714,7 @@ mod tests {
 
     #[test]
     fn late_codex_attachment_accepts_a_completed_first_turn() {
-        let mut reader = Reader {
-            chat: true,
+        let mut reader = EventLog {
             ..Default::default()
         };
         reader.expect(Source::Codex);
@@ -775,88 +728,13 @@ mod tests {
         assert_eq!(reader.conversation.prompts, 1);
     }
 
-    #[test]
-    fn codex_tracks_parallel_calls_by_id_and_resets_cards_between_turns() {
-        let mut reader = Reader::default();
-        let tool = |turn: &str, item: &str, event: &str| {
-            json!({
-                "event":event, "turnId":turn,"threadId":"s","itemId":item,"item":"commandExecution",
-                "command":"private", "aggregatedOutput":"private"
-            })
-        };
-        let screen = reader
-            .update(vec![
-                tool("a", "1", "item/started"),
-                tool("a", "2", "item/started"),
-                tool("a", "2", "item/completed"),
-            ])
-            .unwrap();
-        assert_eq!(screen.sections.len(), 2);
-        assert_eq!(screen.sections[0].kind, activity(ActivityState::Started));
-        assert_eq!(screen.sections[1].kind, activity(ActivityState::Finished));
-        assert_eq!(screen.blocks[3].text, "commandExecution   ·   Finished");
-        assert!(screen.readonly);
-        assert!(!serde_json::to_string(&screen).unwrap().contains("private"));
-        let done = reader
-            .update(vec![tool("a", "1", "item/completed")])
-            .unwrap();
-        assert_eq!(done.sections[0].id, screen.sections[0].id);
-        assert_eq!(done.sections[0].kind, activity(ActivityState::Finished));
-        let later = reader
-            .update(vec![
-                json!({"event":"turn/started","threadId":"s","turnId":"b"}),
-                tool("b", "1", "item/completed"),
-            ])
-            .unwrap();
-        assert_eq!(later.sections.len(), 1);
-        assert_ne!(later.sections[0].id, done.sections[0].id);
-    }
-
-    #[test]
-    fn claude_same_name_events_stay_separate_and_permission_is_never_an_action() {
-        let events = ["PreToolUse","PreToolUse","PostToolUseFailure","PermissionRequest"].map(|phase|
-            json!({"event":"tool","phase":phase,"name":"Read","session_id":"one","input":"private"}));
-        let screen = Reader::default().update(events.into()).unwrap();
-        assert_eq!(screen.sections.len(), 4);
-        assert!(screen.readonly && screen.sections.iter().all(|s| s.actions.is_empty()));
-        assert_eq!(screen.sections[2].kind, activity(ActivityState::Failed));
-        assert_eq!(screen.sections[3].kind, activity(ActivityState::Attention));
-        assert_eq!(screen.blocks[1].text, "Check permissions in Terminal");
-    }
-
     fn batch(i: u64, text: &str, done: bool) -> Value {
         json!({"event":"message","session_id":"one","message_id":"m","index":i,"delta":text,"final":done})
     }
 
     #[test]
-    fn only_a_completed_codex_turn_without_pending_decisions_allows_review() {
-        let mut reader = Reader::default();
-        let mut locked = |event: &str, status: &str| {
-            reader
-                .update(vec![json!({
-                    "event": event, "status": status, "threadId": "t",
-                    "turnId": "turn", "requestId": 1
-                })])
-                .unwrap()
-                .readonly
-        };
-        assert!(locked("observer/ready", "idle"));
-        assert!(locked("turn/completed", "failed"));
-        assert!(locked("turn/completed", "interrupted"));
-        assert!(!locked("turn/completed", "completed"));
-        assert!(!locked("thread/status/changed", "idle"));
-        assert!(locked("item/permissions/requestApproval", ""));
-        assert!(locked("turn/completed", "completed"));
-        assert!(locked("serverRequest/resolved", ""));
-        assert!(!locked("turn/completed", "completed"));
-        assert!(locked("thread/status/changed", "active"));
-        assert!(locked("thread/status/changed", "idle"));
-    }
-
-    #[test]
     fn chat_reassembles_concurrent_hook_writes_and_blocks_approval() {
-        let mut reader = Reader {
-            chat: true,
+        let mut reader = EventLog {
             ..Default::default()
         };
         let doc = reader
@@ -883,8 +761,7 @@ mod tests {
     }
     #[test]
     fn late_claude_batch_completes_after_history_cleanup() {
-        let mut reader = Reader {
-            chat: true,
+        let mut reader = EventLog {
             ..Default::default()
         };
         let submit = json!({"event":"submitted","session_id":"one"});
@@ -921,8 +798,7 @@ mod tests {
             vec![batch(0, "start", false), batch(2, "end", true), stop()],
             vec![batch(0, "start", false), claude("interrupt", json!({}))],
         ] {
-            let mut reader = Reader {
-                chat: true,
+            let mut reader = EventLog {
                 ..Default::default()
             };
             reader.consume(vec![submit()]).unwrap();
@@ -952,8 +828,7 @@ mod tests {
 
     #[test]
     fn a_missing_claude_batch_allows_sending_and_is_shown_when_it_arrives() {
-        let mut reader = Reader {
-            chat: true,
+        let mut reader = EventLog {
             ..Default::default()
         };
         let doc = reader
@@ -990,8 +865,7 @@ mod tests {
             ],
             vec![(codex(1), true), (codex(1), false), (codex(2), true)],
         ] {
-            let mut reader = Reader {
-                chat: true,
+            let mut reader = EventLog {
                 ..Default::default()
             };
             for (event, asked) in steps {
@@ -1007,8 +881,7 @@ mod tests {
 
     #[test]
     fn one_long_turn_can_outgrow_an_incomplete_claude_message() {
-        let mut reader = Reader {
-            chat: true,
+        let mut reader = EventLog {
             ..Default::default()
         };
         let tool = claude("tool", json!({"phase":"PostToolUse","name":"Read"}));
@@ -1032,7 +905,7 @@ mod tests {
 
     #[test]
     fn a_checkpoint_keeps_old_claude_messages_closed() {
-        let mut reader = Reader::default();
+        let mut reader = EventLog::default();
         reader
             .resume(&json!({"event":"checkpoint","prompts":9,"closed":["m"]}))
             .unwrap();
@@ -1104,8 +977,7 @@ mod tests {
             ),
             (vec![request(), ended("child")], true, false, 1),
         ] {
-            let mut reader = Reader {
-                chat: true,
+            let mut reader = EventLog {
                 ..Default::default()
             };
             let label = json!(events).to_string();
@@ -1122,8 +994,7 @@ mod tests {
         let lines = (0..300).map(|n| format!("line {n}\n")).collect::<String>();
         let wide = "界".repeat(40_000);
         for (text, rows, end) in [(&lines, MAX_BLOCKS - 1, "line 299"), (&wide, 1, "界")] {
-            let mut reader = Reader {
-                chat: true,
+            let mut reader = EventLog {
                 ..Default::default()
             };
             reader.consume(vec![batch(0, text, true)]).unwrap();
@@ -1138,11 +1009,10 @@ mod tests {
             assert_eq!(doc.sections[0].count, rows);
             assert!(doc.blocks[rows - 1].text.ends_with(end));
             assert_eq!(doc.blocks[rows].text, "Read   ·   PreToolUse");
-            super::super::validate(true, &super::super::Reply::Screen(doc)).unwrap();
+            super::super::validate(&doc).unwrap();
         }
         // No space is left above a reply that fills the document.
-        let mut reader = Reader {
-            chat: true,
+        let mut reader = EventLog {
             ..Default::default()
         };
         let full = "x\n".repeat(MAX_BLOCKS);
@@ -1155,8 +1025,7 @@ mod tests {
 
     #[test]
     fn a_reply_trimmed_while_streaming_keeps_track_of_its_open_fence() {
-        let mut reader = Reader {
-            chat: true,
+        let mut reader = EventLog {
             ..Default::default()
         };
         let mut body = format!("intro\n```py\n{}", "__a__\n".repeat(MAX_BLOCKS));
@@ -1200,8 +1069,7 @@ mod tests {
         let codex = json!({"event":"item/completed","item":"agentMessage","itemId":"i",
             "threadId":"t","turnId":"x","text":text});
         for record in [batch(0, text, true), codex] {
-            let mut reader = Reader {
-                chat: true,
+            let mut reader = EventLog {
                 ..Default::default()
             };
             let doc = reader.update(vec![record]).unwrap();
@@ -1209,14 +1077,13 @@ mod tests {
             assert_eq!(doc.blocks[n - 2].text, "a�b�c�d");
             assert_eq!(doc.blocks[n - 1].text, "next");
             assert_eq!(reader.recent_replies(), ["a�b�c�d", "next"]);
-            super::super::validate(true, &super::super::Reply::Screen(doc)).unwrap();
+            super::super::validate(&doc).unwrap();
         }
     }
 
     #[test]
     fn chat_keeps_completed_codex_turns_and_separate_approval_state() {
-        let mut r = Reader {
-            chat: true,
+        let mut r = EventLog {
             ..Default::default()
         };
         for turn in ["a", "b"] {
@@ -1246,30 +1113,6 @@ mod tests {
     }
 
     #[test]
-    fn claude_requires_order_and_accepts_empty_final() {
-        let mut reader = Reader::default();
-        let screen = reader
-            .update(vec![
-                batch(0, "中文\n", false),
-                batch(1, "next", false),
-                batch(2, "", true),
-            ])
-            .unwrap();
-        assert_eq!(screen.sections[0].count, 2);
-        assert_eq!(screen.blocks[2].text, "中文");
-        assert_eq!(screen.blocks[3].text, "next");
-        assert!(reader.update(vec![batch(3, "late", true)]).is_err());
-        for i in [0, 2] {
-            assert!(
-                Reader::default()
-                    .update(vec![batch(0, "a", false), batch(i, "b", true)])
-                    .is_err()
-            );
-        }
-        assert!(Reader::default().update(vec![batch(1, "b", true)]).is_err());
-    }
-
-    #[test]
     fn mixed_or_missing_session_stops_projection() {
         for unexpected in [
             json!({"event":"ready","session_id":"two"}),
@@ -1279,30 +1122,11 @@ mod tests {
             json!({"event":"unrecognized"}),
         ] {
             assert!(
-                Reader::default()
+                EventLog::default()
                     .update(vec![batch(0, "first", true), unexpected])
                     .is_err()
             );
         }
-    }
-
-    #[test]
-    fn interleaved_codex_items_use_complete_text_and_isolate_turns() {
-        let mut reader = Reader::default();
-        let delta = |id: &str, text: &str| json!({"event":"item/agentMessage/delta","threadId":"t","turnId":"x","itemId":id,"item":"agentMessage","text":text});
-        let screen=reader.update(vec![
-            delta("a","tail"),delta("b","next"),delta("b"," item"),
-            json!({"event":"item/completed","threadId":"t","turnId":"x","itemId":"a","item":"agentMessage","text":"full answer"}),
-        ]).unwrap();
-        assert_eq!(screen.blocks[2].text, "full answer");
-        assert_eq!(screen.blocks[3].text, "next item");
-        let later = reader
-            .update(vec![
-                json!({"event":"turn/started","threadId":"t","turnId":"y"}),
-            ])
-            .unwrap();
-        assert!(later.sections.is_empty());
-        assert!(reader.update(vec![delta("a", "late")]).is_err());
     }
 
     #[test]
@@ -1313,7 +1137,7 @@ mod tests {
                 json!({"sessionUpdate":"agent_message_chunk","messageId":id,"content":{"type":"text","text":text}}),
             )
         };
-        let doc=Reader::default().update(vec![
+        let doc=EventLog::default().update(vec![
             chunk("a","1"),chunk("a","2"),chunk("b","3"),
             event(json!({"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":"private"}})),
             event(json!({"sessionUpdate":"tool_call","title":"Read","status":"pending","toolCallId":"a","rawInput":"file"})),
@@ -1327,28 +1151,10 @@ mod tests {
                 .iter()
                 .map(|b| b.text.as_str())
                 .collect::<Vec<_>>(),
-            [
-                "ACP",
-                "Session updates",
-                "12",
-                "3",
-                "Read   ·   completed",
-                "4",
-                "5"
-            ]
+            ["12", "3", "Read   ·   completed", "4", "5"]
         );
         assert_eq!(doc.sections.len(), 5);
         assert_eq!(doc.sections[2].kind, activity(ActivityState::Finished));
         assert!(doc.readonly);
-    }
-
-    #[test]
-    fn line_limit_applies_before_building_cards() {
-        let body = "\n".repeat(MAX_BLOCKS);
-        assert!(
-            Reader::default()
-                .update(vec![batch(0, &body, true)])
-                .is_err()
-        );
     }
 }

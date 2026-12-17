@@ -54,7 +54,7 @@ impl Tabs {
             if !self.can_end(tab, entry, &list.instance, cx) {
                 continue;
             }
-            if tab.is_some_and(|t| self.pages[t].1.read(cx).reader.has_draft(cx)) {
+            if tab.is_some_and(|t| self.pages[t].1.read(cx).conversation.has_draft(cx)) {
                 continue;
             }
             if !self.kept_draft(&list.instance, entry.id) {

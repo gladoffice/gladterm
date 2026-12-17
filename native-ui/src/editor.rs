@@ -130,10 +130,6 @@ impl Buffer {
         }
     }
 
-    fn template(&mut self, text: &str) {
-        self.expand(self.selection(), text);
-    }
-
     fn expand(&mut self, range: Range<usize>, text: &str) {
         let Some((before, after)) = text.split_once("${selection}") else {
             self.replace(Some(range), text);
@@ -330,11 +326,6 @@ impl Draft {
 
     pub fn insert(&mut self, text: &str, cx: &mut Context<Self>) {
         self.buffer.replace(None, text);
-        self.changed(cx);
-    }
-
-    pub fn template(&mut self, text: &str, cx: &mut Context<Self>) {
-        self.buffer.template(text);
         self.changed(cx);
     }
 
@@ -951,22 +942,6 @@ mod tests {
         assert_eq!(b.text, "/upper ");
         assert!(b.undo());
         assert_eq!(b.text, "original");
-    }
-
-    #[test]
-    fn templates_wrap_reversed_selection_or_place_the_caret_in_the_slot() {
-        let mut b = Buffer::default();
-        b.replace(None, "A🙂中Z");
-        b.head = 1;
-        b.anchor = "A🙂中".len();
-        b.template("【${selection}】");
-        b.template("(${selection})");
-        b.replace(None, "字");
-        assert_eq!(b.text, "A【🙂中】(字)Z");
-        b.set_selection(1..b.text.len() - 1);
-        b.template("test");
-        assert_eq!(b.text, "AtestZ");
-        assert_eq!(b.selection(), 5..5);
     }
 
     #[test]

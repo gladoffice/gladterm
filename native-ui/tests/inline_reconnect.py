@@ -5,7 +5,7 @@ import signal
 
 from acp_fixture import chat, desktop, frame, kill, typing
 from editor import check_draft
-from flow import click, reader, wait, x
+from flow import chat_active, click, wait, x
 from workspace import send, title
 
 from tests.test_daemon import visible
@@ -18,7 +18,7 @@ def exercise(daemon, api, wid):
 
     wait("interactive shell", lambda: typing(api))
     pid = session()["pid"]
-    send("kimi")
+    send('"$GLADTERM_TEST_CLI" inline kimi --acp -- acp')
     wait("first ACP Chat", chat)
     x("type", "offline draft")
     check_draft("offline draft")
@@ -28,7 +28,7 @@ def exercise(daemon, api, wid):
     daemon.send_signal(signal.SIGSTOP)
     try:
         os.waitid(os.P_PID, daemon.pid, os.WSTOPPED)
-        wait("offline", lambda: not reader())
+        wait("offline", lambda: not chat_active())
         kill(group)
     finally:
         daemon.send_signal(signal.SIGCONT)
@@ -42,7 +42,7 @@ def exercise(daemon, api, wid):
     x("type", "never-sent")
     x("key", "Return")
     x("sleep", 0.3)
-    assert not reader()
+    assert not chat_active()
     assert "never-sent" not in visible(frame(api))
     click(400, 500)
     wait("click resumed the shell", lambda: typing(api))
@@ -50,7 +50,7 @@ def exercise(daemon, api, wid):
     wait("same shell accepts typing", lambda: "\n441\n" in visible(frame(api)))
     assert session()["pid"] == pid and not session().get("agent")
 
-    send("kimi")
+    send('"$GLADTERM_TEST_CLI" inline kimi --acp -- acp')
     wait("second ACP Chat", chat)
     assert session()["agent"] == "kimi" and session()["pid"] == pid
     check_draft("offline draft")

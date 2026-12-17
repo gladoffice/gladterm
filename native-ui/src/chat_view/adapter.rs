@@ -197,7 +197,7 @@ impl Client {
     fn adapter_info(&self, blocker: Option<&Blocker>) -> Vec<(&'static str, String)> {
         let c = self.chat.as_ref().unwrap();
         let h = &c.harness;
-        let Mode::Reader(Projection::Events {
+        let Mode::Chat(Projection::Events {
             target,
             channel,
             review,

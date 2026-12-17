@@ -6,9 +6,9 @@ mod language;
 
 use super::{Panel, Tabs, toolbar::tip};
 use crate::{
+    chat_view::{Draft, TextEdit},
     grid::Metrics,
     i18n::{Language, msg, set_language, tr},
-    reader::{Draft, TextEdit},
     theme::{Appearance, Color, Preferences, Theme, UiColors},
 };
 use gpui::{
@@ -615,9 +615,9 @@ impl Tabs {
                         page.grid.metrics = metrics;
                     }
                     if reflow {
-                        page.reader.remeasure();
+                        page.conversation.remeasure();
                     }
-                    page.reader.editor.update(cx, |_, cx| cx.notify());
+                    page.conversation.editor.update(cx, |_, cx| cx.notify());
                     cx.notify();
                 });
             }

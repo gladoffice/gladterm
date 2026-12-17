@@ -2,7 +2,7 @@
 
 [Guide](README.md) · [Action reference](../actions.md) · [Extension guide](../extensions/README.md)
 
-Configuration lives in `~/.config/gladterm/`. An absolute `XDG_CONFIG_HOME` changes this to `$XDG_CONFIG_HOME/gladterm/`. Appearance, keyboard shortcuts, host profiles and Reader plugins belong to the desktop computer. The startup script belongs to the machine running the terminal service.
+Configuration lives in `~/.config/gladterm/`. An absolute `XDG_CONFIG_HOME` changes this to `$XDG_CONFIG_HOME/gladterm/`. Appearance, keyboard shortcuts, host profiles and Chat adapters belong to the desktop computer. The startup script belongs to the machine running the terminal service.
 
 ## Language
 

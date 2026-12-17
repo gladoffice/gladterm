@@ -73,13 +73,13 @@ def exercise():
                     lambda: count((34, 49, 70), (220, 430, 720, 535)) > 44000,
                 )
                 assert all(s["controlled"] for s in api.call("list")["sessions"])
-                # Closing the share invalidates an already connected reader.
+                # Closing the share invalidates an already connected viewer.
                 x("windowraise", host, "windowfocus", host, "key", "Escape")
                 title(host, "Session 1")
                 x("windowraise", viewer, "windowfocus", viewer)
                 sleep(0.3)
                 wait(
-                    "disconnected reader",
+                    "disconnected viewer",
                     lambda: count((34, 49, 70), (220, 430, 720, 535)) < 10000,
                 )
                 print(

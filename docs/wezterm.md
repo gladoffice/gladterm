@@ -5,7 +5,7 @@ Start with [one local Linux window](guide/README.md#first-launch). Keep your she
 - **Find a command** with Ctrl+Shift+P. Search by label, action ID or shortcut. Ctrl+Shift+X opens Plugins.
 - **Change keys** with Ctrl+Alt+K. Ctrl+Alt+H opens help. Use `gladterm actions` for the action IDs installed with your build.
 - **Keep a program running** with Ctrl+Shift+W. This detaches the pane. Ctrl+Shift+O lists sessions on the active host so you can attach again.
-- **Return to the original screen** with F6 from Reader or a Chat backed by a TUI. A [live ACP session](extensions/chat.md#live-acp) opens diagnostics instead. In Terminal, Shift+F6 sends F6 to the application when Reader uses that key.
+- **Return to the original screen** with F6 in a managed TUI session. A [live ACP session](extensions/chat.md#live-acp) opens diagnostics instead. If you started a separate Chat from a running TUI, return to its original tab.
 
 Jump to [scripts](#port-a-script), [keys](#move-your-key-bindings), [CLI](#control-a-window-from-the-shell), [events](#replace-window-event-handlers), [remote sessions](#move-between-machines) or [terminal behavior](#check-terminal-behavior).
 
@@ -21,7 +21,7 @@ Choose the owner of the change first. A **session** lives on a host. A **pane** 
 | [Pane](https://wezterm.org/config/lua/pane/index.html) to inspect a program | List panes and read terminal text explicitly. For host process information try `gladterm list --details`. There is no complete semantic zone, escape-preserving selection or output injection API. |
 | [GUI startup](https://wezterm.org/config/lua/gui-events/gui-startup.html) to arrange tabs | Run [a window script](cli.md#trusted-lua-scripts) manually with `gladterm lua FILE`. See the [startup rules](cli.md#on-startup) before automating this. Each new PTY it creates has its own startup hook. |
 | Setting up the environment for child processes | [Host startup](extensions/startup.md#global-startup) runs once per **new PTY**, including splits. It can change `argv`, `cwd` and `env`. Reattaching skips this script. Avoid starting new terminals from it. |
-| Content-dependent actions | A [Reader plugin](extensions/reader.md) can transform visible text and add buttons. [Chat adapters](extensions/chat.md#write-an-adapter) can consume explicit harness events. Neither grants a general handle to other windows. |
+| Content-dependent actions | [Chat adapters](extensions/chat.md#write-an-adapter) consume explicit harness events. |
 
 ### Open a tab and split it
 
@@ -108,8 +108,8 @@ A few [WezTerm defaults](https://wezterm.org/config/default-keys.html) deserve s
 | [`DisableDefaultAssignment`](https://wezterm.org/config/lua/keyassignment/DisableDefaultAssignment.html), [`Nop`](https://wezterm.org/config/lua/keyassignment/Nop.html) | Remove a shortcut in `keys.open` to free it. The application may receive the key. This does not create a key-swallowing action. |
 | [`ActivateKeyTable`](https://wezterm.org/config/lua/keyassignment/ActivateKeyTable.html), [`PopKeyTable`](https://wezterm.org/config/lua/keyassignment/PopKeyTable.html), [`ClearKeyTableStack`](https://wezterm.org/config/lua/keyassignment/ClearKeyTableStack.html) | Bind individual actions. No user-defined modal stack, leader sequence or timeout. |
 | [`Multiple`](https://wezterm.org/config/lua/keyassignment/Multiple.html), [`EmitEvent`](https://wezterm.org/config/lua/keyassignment/EmitEvent.html) | Call several actions in an explicit Lua script. Calls are separate operations. No general user event bus or multi-action shortcut. |
-| [`PromptInputLine`](https://wezterm.org/config/lua/keyassignment/PromptInputLine.html), [`InputSelector`](https://wezterm.org/config/lua/keyassignment/InputSelector.html), [`Confirmation`](https://wezterm.org/config/lua/keyassignment/Confirmation.html) | Built-in rename, search and review prompts handle specific tasks. [Reader forms](extensions/reader.md#actions-and-forms) accept plugin input. No general key-bound dialog callbacks. |
-| [`ReloadConfiguration`](https://wezterm.org/config/lua/keyassignment/ReloadConfiguration.html) | Edit settings and bindings in the UI. F5 in Reader reloads its plugin. Host startup files apply to future PTYs. There is no single global Lua reload. |
+| [`PromptInputLine`](https://wezterm.org/config/lua/keyassignment/PromptInputLine.html), [`InputSelector`](https://wezterm.org/config/lua/keyassignment/InputSelector.html), [`Confirmation`](https://wezterm.org/config/lua/keyassignment/Confirmation.html) | Built-in rename, search and review prompts handle specific tasks. No general key-bound dialog callbacks. |
+| [`ReloadConfiguration`](https://wezterm.org/config/lua/keyassignment/ReloadConfiguration.html) | Edit settings and bindings in the UI. F5 reloads Chat hooks. Host startup files apply to future PTYs. There is no single global Lua reload. |
 | [`ShowDebugOverlay`](https://wezterm.org/config/lua/keyassignment/ShowDebugOverlay.html) | Start GladTerm from a shell to see diagnostics. No interactive in-window Lua console. |
 
 ### Desktop windows and fonts
@@ -160,9 +160,9 @@ The [12 WezTerm window events](https://wezterm.org/config/lua/window-events/inde
 | [`format-window-title`](https://wezterm.org/config/lua/window-events/format-window-title.html) | Return `title`. Use `e.title` to include a static name from `gladterm.set_window_title`. Watching and SSH indicators remain under desktop control. |
 | [`new-tab-button-click`](https://wezterm.org/config/lua/window-events/new-tab-button-click.html) | Bind `tab.new` or use a launch script. No click interception. |
 | [`update-status`](https://wezterm.org/config/lua/window-events/update-status.html), [`update-right-status`](https://wezterm.org/config/lua/window-events/update-right-status.html) | Return `status` for a short label on wide windows. Updates follow events without a periodic timer. |
-| [`open-uri`](https://wezterm.org/config/lua/window-events/open-uri.html) | Use URL copy or a Reader action. There is no global URI opener override. |
+| [`open-uri`](https://wezterm.org/config/lua/window-events/open-uri.html) | Ctrl-click an HTTP or HTTPS hyperlink. There is no global URI opener override. |
 | [`bell`](https://wezterm.org/config/lua/window-events/bell.html) | No user callback for the terminal bell. The activity inbox is a separate source of notifications. |
-| [`user-var-changed`](https://wezterm.org/config/lua/window-events/user-var-changed.html) | Use an [event file](extensions/reader.md#event-files) in Reader or [semantic events](extensions/chat.md#semantic-events) in Chat for cooperating programs. No pane variable change subscription. |
+| [`user-var-changed`](https://wezterm.org/config/lua/window-events/user-var-changed.html) | Use [semantic events](extensions/chat.md#semantic-events) in Chat for cooperating programs. No pane variable change subscription. |
 | [`window-config-reloaded`](https://wezterm.org/config/lua/window-events/window-config-reloaded.html) | Save Settings to reload the Lua file. The new state receives `window-config-reloaded`. |
 | [`window-focus-changed`](https://wezterm.org/config/lua/window-events/window-focus-changed.html) | Check `e.focused` on `window-focus-changed` or any other update. |
 | [`window-resized`](https://wezterm.org/config/lua/window-events/window-resized.html) | Use `e.width` and `e.height` for logical pixels. Read PTY cell dimensions with `cli list --json`. |
@@ -180,7 +180,7 @@ A client can leave and return while the host service remains alive. To [save a l
 
 ## Check terminal behavior
 
-**Rendering.** GladTerm uses GPUI on Linux, with separate Terminal and Reader layouts. The active application sees rows and columns. Reader buttons and Chat cards can wrap without moving the application cursor. Use [Settings](guide/configuration.md) to choose an installed monospaced family, text size, wheel behavior and colors. Translate your preferred palette manually. WezTerm's [font configuration](https://wezterm.org/config/lua/config/font.html) and [renderer option](https://wezterm.org/config/lua/config/front_end.html) are specific to its engine.
+**Rendering.** GladTerm uses GPUI on Linux, with separate Terminal and Chat layouts. The active application sees rows and columns. Chat cards can wrap without moving the application cursor. Use [Settings](guide/configuration.md) to choose an installed monospaced family, text size, wheel behavior and colors. Translate your preferred palette manually. WezTerm's [font configuration](https://wezterm.org/config/lua/config/font.html) and [renderer option](https://wezterm.org/config/lua/config/front_end.html) are specific to its engine.
 
 **Protocols.** The default [Alacritty-based grid](../src/screen.rs) reports `TERM=xterm-256color` via the [session launcher](../src/session.rs). Try application cursor keys, SGR mouse reporting, focus and bracketed paste with the actual programs you use. OSC 52 clipboard access is disabled. GPUI supports direct static Kitty graphics, iTerm2 inline PNG, Kitty keyboard negotiation and xterm modifyOtherKeys. A matching `TERM` value alone cannot establish compatibility.
 

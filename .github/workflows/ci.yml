@@ -85,7 +85,7 @@ jobs:
           cargo test --release --locked --workspace
           cargo clippy --release --locked --workspace --all-targets --no-deps -- -D warnings
 
-      - name: Exercise the terminal, Reader and accessibility in Xvfb
+      - name: Exercise the terminal, Chat and accessibility in Xvfb
         run: |
           tests/run.sh tests.test_launcher
           native-ui/tests/run.sh native-ui/tests/grid.py
@@ -105,6 +105,9 @@ jobs:
           native-ui/tests/run.sh native-ui/tests/launcher.py
           native-ui/tests/run.sh native-ui/tests/launch_menu.py
           native-ui/tests/run.sh native-ui/tests/launch_acp.py
+          native-ui/tests/run.sh native-ui/tests/launch_acp.py --agy
+          native-ui/tests/run.sh native-ui/tests/launch_acp.py --dsh
+          native-ui/tests/run.sh native-ui/tests/launch_acp.py --kimi
           native-ui/tests/run.sh native-ui/tests/language.py
           native-ui/tests/run.sh native-ui/tests/builtin_views.py
           native-ui/tests/run.sh native-ui/tests/image_view.py
@@ -116,7 +119,7 @@ jobs:
           native-ui/tests/run.sh native-ui/tests/file_moves.py
           native-ui/tests/run.sh native-ui/tests/symlink_project.py
           native-ui/tests/run.sh native-ui/tests/protocols.py
-          native-ui/tests/run.sh native-ui/tests/flow.py Flow.test_lua_reader_and_local_draft
+          native-ui/tests/run.sh native-ui/tests/acp_tui.py
           native-ui/tests/run.sh native-ui/tests/accessibility.py
           native-ui/tests/run.sh native-ui/tests/accessibility.py --large-dark
           native-ui/tests/run.sh native-ui/tests/chat_shortcuts.py

@@ -1,61 +1,23 @@
-# Reading application events in the terminal
+# Chat and agents
 
 ## Open Chat from your shell
 
-In a new default Linux shell, type `claude`, `codex` or `opencode` for [Chat in this pane](#bash-and-zsh-shortcuts). To keep the current shell available and start a **new tab**, run one of these commands in the project directory.
+In a fresh local Linux shell, run the program normally. The original interface appears first. Finish sign-in and project trust prompts there.
 
-```sh
-gladterm cli chat claude
-gladterm cli chat codex
-gladterm cli chat opencode
-```
+- Type `claude` or `codex` in a default Bash or Zsh shell. Click **Chat** or press **F6** to use the same managed conversation. Switch back for approvals and commands. Exiting returns control to the shell.
+- Run `opencode`, `codebuddy`, `qodercli`, `agy`, `dsh` or another recognized [ACP program](acp-agents.md). Click **Chat** to start a new ACP conversation in a separate tab using the foreground program's working directory. History, input and approvals stay in the original TUI. Return to the original tab to resume it.
+- For a direct ACP session in the current shell, run `gladterm inline opencode`. Use `gladterm inline NAME --acp -- ARG ...` for custom arguments. Exit ACP when idle to return to the shell.
 
-For Claude Code and Codex, GladTerm opens the original CLI in a new tab in the shell's current directory. The desktop resolves the executable before the daemon starts the program in its own environment. Sign in and handle trust and permission prompts in the original CLI. Chat opens when GladTerm detects a ready prompt. **F6** switches between Chat and the original program. **Ctrl+PageUp** returns to the previous tab.
-
-OpenCode runs as `opencode acp`. GladTerm checks the [agent search paths](acp-agents.md) and then the installer location `~/.opencode/bin/opencode`. The **New OpenCode** action is available from the **+** launcher, command palette, custom key bindings and `gladterm.perform("chat.opencode")` in a window script. Press **F6** in ACP for diagnostics.
-
-To start another agent in a named workspace, switch to a local tab in that workspace and use the [title bar launcher](guide/workspace.md#launch-a-tab-or-split). Each agent has its own draft, history, connection, permissions and tools. Use separate Git worktrees to isolate simultaneous edits.
+The desktop looks at the local foreground process and known interpreter scripts. Arbitrary wrappers and remote process names may be unavailable. A program launched without event integration cannot supply its existing conversation from screen text. Use **+** to launch a separate supported session.
 
 ### Bash and Zsh shortcuts
 
-In a new default local Bash or Zsh pane on Linux, `cd` into the project and run a bare command. Keep **Match foreground app** selected. The shell waits in the same pane. Claude Code and Codex each run on a private PTY for the duration of the command. When the agent exits, GladTerm discards unread input before returning control to the shell. ACP messages use a separate protocol connection. Exiting returns to the same shell, including unexported variables. No additional tab or PTY is created.
+The [helper](../shell/gladterm-chat.sh) loads after shell settings and defines functions for Claude Code and Codex. Bash reads your .bashrc. Zsh installs the helper at the first prompt. GladTerm leaves your dotfiles and PATH unchanged.
 
-| Command | What opens | How to return to the shell |
-|---|---|---|
-| `claude` | Original Claude Code with launch hooks | Press **F6** in Chat, then use `/exit` in Claude Code |
-| `codex` | Original Codex with the managed event connection | Press **F6** in Chat, then use `/exit` in Codex |
-| `opencode` | OpenCode in ACP mode | Use **Exit ACP** while idle with an empty draft. **F6** shows diagnostics where **Ctrl+C** interrupts the helper |
-
-For native programs, finish sign-in or trust prompts in Terminal. Chat opens when the prompt is ready. A missing event source cannot be reconstructed by inspecting the screen. In ACP mode, sign in before starting. Check pending work before interrupting an agent. The original OpenCode TUI is available separately via `command opencode`.
-
-When an executable is on PATH at shell startup, GladTerm also sets up these ACP shortcuts. Existing aliases and functions take priority. A shortcut only selects the launch arguments. It cannot determine whether the installed version implements ACP, has signed in, or supports a particular feature.
-
-| Bare command | Arguments passed to the executable |
-|---|---|
-| `kimi`, `kiro-cli`, `kilo`, `cursor-agent` | `acp` |
-| `qwen` | `--acp --experimental-skills` |
-| `gemini`, `qodercli`, `codebuddy`, `cline`, `auggie`, `autohand` | `--acp` |
-
-For other [ACP servers](acp-agents.md), run `gladterm inline NAME --acp -- ARG ...`. Omit the separator when there are no arguments. This opens a fresh ACP conversation in this pane. A short alias such as `alias chatgoose='gladterm inline goose --acp -- acp'` works for programs that take a subcommand. Use the matching launcher name for Daily. For GitHub Copilot, check that `copilot` is the CLI and supports `--acp` before using `gladterm inline copilot --acp -- --acp`. Some systems install an editor shim under the same name.
-
-The [helper](../shell/gladterm-chat.sh) loads after your shell settings, without changing your dotfiles or PATH. Bash loads the user's .bashrc. Zsh installs the helper at the first prompt. A custom Zsh setup that replaces all prompt hooks may skip it.
-
-- Simple aliases like `alias cc=claude` and `alias cx=codex` use the shortcuts. An existing alias or function named `claude`, `codex` or `opencode` wins. A wrapper that calls the bare name may itself call the shortcut.
-- Arguments, pipelines, redirection and noninteractive scripts retain their original behavior. Use `command claude`, `command codex` or `command opencode` for direct execution. If startup fails, check the error in Terminal before trying again.
+- Simple aliases like `alias cc=claude` and `alias cx=codex` use the shortcuts. An existing alias or function named `claude` or `codex` wins. A wrapper that calls the bare name may itself call the shortcut.
+- Arguments, pipelines, redirection and noninteractive scripts retain their original behavior. Use `command claude` or `command codex` for direct execution. If startup fails, check the error in Terminal before trying again.
 - Set `GLADTERM_CHAT_SHORTCUTS=0` before opening the desktop to opt out. Explicit commands, remote launches, detached launches and custom PTY startup programs skip automatic setup. After handing a local shell to another host, use `command` to bypass a shortcut in that existing shell.
 - Use a matching Linux daemon and shell. A shell created before the daemon upgrade lacks the socket environment variable. Start a fresh shell on the updated service. Keep existing work open until you are ready to end those sessions.
-
-If an ordinary CLI is **already running**, the automatic Reader can recognize the foreground executable on Linux, including one started with an alias. **F6** shows a screen view and a **Local draft**. With an eligible local controller, **New Claude Code Chat** or **New Codex Chat** opens a fresh conversation in another tab using the recorded launch folder. History, custom arguments and drafts are not transferred. A wrapper that remains the foreground executable, such as a script interpreter, can prevent matching. Use the **+** launcher in that case. For other programs see [Lua adapters](worker.md#write-a-launch-adapter).
-
-To check shell routing on Linux, run [`tests/chat-shell.sh`](../tests/chat-shell.sh) from the checkout. It runs Bash and Zsh in temporary terminals using `script` from util-linux. Local command recorders capture the arguments without starting an agent. Run the following separately from the repository root with the original programs installed. These tests use private shells and local model fixtures. They verify the original Bash process, shell variables and return from Chat.
-
-```sh
-GLADTERM_CLAUDE=$(command -v claude) native-ui/tests/run.sh native-ui/tests/inline_chat.py
-native-ui/tests/run.sh native-ui/tests/inline_codex.py "$(readlink -f "$(command -v codex)")"
-native-ui/tests/run.sh tests/opencode_acp.py --inline
-```
-
-The separate `native-ui/tests/run.sh native-ui/tests/acp_shortcuts.py` test uses local ACP fixtures under two executable names. It checks argument selection and logo rendering without contacting those vendors.
 
 ### Launch from the desktop
 
@@ -63,7 +25,7 @@ Run `gladterm open`. Hover over **+** to [choose a tab or split](guide/workspace
 
 **Ctrl+Shift+A** opens Claude Code in a new tab and **Ctrl+Shift+D** opens Codex. Press **Ctrl+PageUp** to return to the original tab. These agent launchers require a local session and are unavailable with an explicit `--socket`.
 
-These desktop shortcuts use the source tab's startup directory. After changing directories in the shell, use `gladterm cli chat` above to launch in the new directory. Existing processes, chat history and drafts stay in the original tab. A new window can reattach to an existing managed session. Upgrading the program files leaves the running daemon and its sessions unchanged.
+These desktop shortcuts use the source tab's startup directory. After changing directories in the shell, use `gladterm cli chat` to launch in the new directory. Existing processes, chat history and drafts stay in the original tab. A new window can reattach to an existing managed session. Upgrading the program files leaves the running daemon and its sessions unchanged.
 
 | [Claude Code with two Lua scripts](images/native-chat-claude.png) | [A multi-turn Codex conversation](images/native-chat-codex.png) |
 | --- | --- |
@@ -130,7 +92,7 @@ On Linux, [build the daemon and GPUI client](../native-ui/README.md#build-and-ru
 
 **What gets saved**
 
-Each PTY launched this way gets its own local app-server. A private directory (0700) next to the control socket holds `app.sock` and a plaintext `events.jsonl` (0600). The log contains assistant text, statuses, types, and related IDs. It omits prompt text, command output, and approval details, although replies can repeat sensitive information. Logging continues when you close Reader, disable plugins, or detach the window. GladTerm keeps [recent turns](#long-conversations-and-search) in a rolling log. You can still use the original screen. Closing the session or stopping the daemon normally removes the directory. Killing the daemon may leave files behind. Codex manages its own history and settings.
+Each PTY launched this way gets its own local app-server. A private directory (0700) next to the control socket holds `app.sock` and a plaintext `events.jsonl` (0600). The log contains assistant text, statuses, types, and related IDs. It omits prompt text, command output, and approval details, although replies can repeat sensitive information. Logging continues when you close Chat or detach the window. GladTerm keeps [recent turns](#long-conversations-and-search) in a rolling log. You can still use the original screen. Closing the session or stopping the daemon normally removes the directory. Killing the daemon may leave files behind. Codex manages its own history and settings.
 
 **When you can send**
 
@@ -187,7 +149,7 @@ The [Rust launcher](../src/bin/gladterm-claude.rs) uses [`--settings`](https://c
 
 **What gets saved**
 
-A private directory (0700) next to the control socket holds `settings.json` and a plaintext `events.jsonl` (0600). An empty `agent-*` file marks each subagent that asked for approval. The upstream hooks keep running when you close the window or reading view, or disable plugins. GladTerm keeps [recent turns](#long-conversations-and-search) and stops following events on a malformed or oversized record. The original screen stays usable. Shutting down the daemon normally also removes these files. Killing the daemon may leave files behind. A managed SSH tab reads complete records through the host daemon. If the session ID changes in the same window, Reader refuses to mix records. Start another `./gladterm claude` session.
+A private directory (0700) next to the control socket holds `settings.json` and a plaintext `events.jsonl` (0600). An empty `agent-*` file marks each subagent that asked for approval. The upstream hooks keep running when you close the window or reading view, or disable plugins. GladTerm keeps [recent turns](#long-conversations-and-search) and stops following events on a malformed or oversized record. The original screen stays usable. Shutting down the daemon normally also removes these files. Killing the daemon may leave files behind. A managed SSH tab reads complete records through the host daemon. If the session ID changes in the same window, Chat refuses to mix records. Start another `./gladterm claude` session.
 
 **Test coverage**
 
@@ -198,27 +160,6 @@ Run the window test from the repository root. It requires Xvfb, xdotool, xclip, 
 ```bash
 GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh native-ui/tests/claude_chat.py
 ```
-
-## Handing a draft to the original app
-
-Use this manual review process when you start the original program from a regular shell or attach an event file to Reader manually. The managed Chat sessions described above submit directly when the conditions for sending are met.
-
-Use the same GladTerm version for the daemon and the client. In Bash, run `command codex`, wait for the original prompt, then press F6. You can also run `./gladterm open -- codex` directly. Make sure [Match foreground app](images/native-prompt-plugins.png) is selected in the plugin panel. Press F5 to run detection again.
-
-| Edit a separate draft | Review on the original screen | Keep editing in Codex |
-|---|---|---|
-| [![Local draft in English and Chinese](images/native-prompt-codex.png)](images/native-prompt-codex.png) | [![Review on the original screen](images/native-prompt-review.png)](images/native-prompt-review.png) | [![Adding text manually after pasting](images/native-prompt-grid.png)](images/native-prompt-grid.png) |
-
-1. Type, quote, or paste into the local draft. Enter adds a line break. On the Codex welcome screen, Reader collapses recognized ASCII art and keeps the directory, prompt line, and warnings visible. The draft is independent of the original input box. Switching tabs, returning to the original screen, and reloading plugins all preserve the local text.
-2. **Review paste** appears only when GladTerm recognizes the tested empty Codex prompt. The alternate screen and bracketed paste must be active, the view must show the latest screen, and the cursor must be in column 3 on a line that reads `› Ask Codex to do anything`. You can review up to 8 KiB of text, including line breaks. GladTerm rejects trailing newlines, control characters, and invisible separators. The generic Reader still has a single-line limit.
-3. Check the original program, its input box, and the entire text to paste. You can scroll the preview at the top. **Paste once** sends a single bracketed paste without pressing Enter or submitting. A screen change cancels review. Press F6 to return to Reader and check again. In one test, the startup animation invalidated the review. When accepting a paste, the daemon rechecks the screen version, foreground process group, and executable name. In the [process replacement test](../tests/test_daemon.py), Python used `exec` to become `cat` without a redraw or a PID change. The daemon rejected the old target.
-4. Only **Copy draft** is available if the input box contains text, the language or version differs, or the prompt is unfamiliar. This also applies to local drafts for Claude Code started from a regular shell. Press F6 to return to the original screen and decide whether to paste. Explicitly read-only screens such as Claude's theme picker hide the draft. The original program handles approvals, cancellation, and sending.
-
-**Limits**
-
-GladTerm uses the app name and visible prompt only to choose the interface. The terminal cannot verify hidden drafts or permission dialogs. It may miss obscured content, identical-looking text, a replacement process with the same name, or a state change between the daemon accepting a paste and the program reading it. Always check the original input box before pasting. GladTerm uses the [Linux foreground matching rules](worker.md#select-an-adapter-by-foreground-program) to get the current process group name. With an SSH shell, tmux, or a wrapper, it may recognize only the outer process.
-
-The [offline window test](../research/codex-live/draft.py) launched the original Codex CLI 0.177.4 from Bash in isolation. It verified that two lines of English and Chinese text reached the original input box, that the user could continue typing, and that only copying was available for a second draft. The test made no model requests. It did not cover editing conversations in a signed-in Claude Code session. GladTerm has no general two-way draft synchronization for arbitrary TUIs.
 
 ## Long conversations and search
 
@@ -232,140 +173,9 @@ A record can be at most 1 MiB including its newline. The journal has a 16 MiB ce
 
 The [journal writer](../shared/journal.rs) and [reader](../shared/event_log.rs) share this format only for managed sessions. Files attached with `--events` and event logs for custom Lua adapters must stay append-only and fit in 1 MiB.
 
-## Attaching a read-only event file
-
-On the Linux controller, run `./gladterm attach 1 --events /absolute/path/session.jsonl`, replacing 1 with the session ID. You can also specify the file with `open`. Press F6 to see live cards, use **Copy** to copy the text, press F5 to reread the file, and press F6 again to resume typing in the same PTY. Ctrl+Shift+X switches between **Session events**, **Rust Lens**, and other plugins. For a quick demo, try the [Lua example that runs without a model](worker.md#read-your-own-event-file-with-lua).
-
-**Choosing an event source**
-
-When you pass `--events` explicitly, Reader reads only the file you specify. It never scans local history, takes over a running application, or starts a model. Use one file per source and session. IDs can reveal mixed sessions, but cannot prove that a file is trustworthy or belongs to the current PTY. Even when connected to a remote daemon, the local window reads the file. A path on the remote host alone will not work.
-
-| Source | File to use | Test coverage |
-|---|---|---|
-| Codex | `gladterm codex` attaches the file automatically. For manual attachment, use JSONL from the [experimental observer](../research/codex-live/observe.js) with message text enabled. | The original TUI and observer shared an app-server. Tests covered a real exchange with a local model, copying, reloading, quoting, and review on the original screen. |
-| Claude Code | `gladterm claude` attaches the file automatically. You can also specify the [experimental listener's file](../research/claude-live/listen.py). | The original CLI produced an offline [SessionStart](images/native-events-claude.png). Test data covered incremental replies, an empty final batch, and permission prompts. |
-| ACP | One JSON-RPC `session/update` notification per line | A separate experimental client completed a real exchange with a local model. GPUI [replayed text notifications](images/native-events-acp.png). The experiment left existing CLI sessions alone. |
-| Custom | `gladterm run NAME` attaches the file automatically. Alternatively, write one JSON object per line and pass `--events FILE --plugin FILE`. | [Lua task cards](../plugins/tasks.lua) updated live. Switching tabs kept event streams separate. For the Rust process interface, see [Request::Events](../native-ui/plugin-api/src/lib.rs). |
-
-| Original Codex CLI 0.177.4 | GPUI Reader for the same PTY |
-|---|---|
-| [![Original Codex screen](images/native-events-codex-grid.png)](images/native-events-codex-grid.png) | [![Codex reply](images/native-events-codex.png)](images/native-events-codex.png) |
-
-**Test environment**
-
-Tests ran on Ubuntu x86-64 with the Alacritty engine, GPUI, a separate Xvfb instance, and Mesa software rendering. Codex and ACP used a local Qwen3 0.6B model for a fixed exchange with no sensitive content. Tests used no subscriptions, cloud inference, personal projects, or real tool approvals. See the [isolation setup](../research/codex-live/README.md) for the model metadata and sandbox warnings on the original screen.
-
 ## Tool call cards
 
-Press F6 in the event view to return to the original screen at any time. Click a card title to collapse its details. When there are at least two task cards, the top bar shows counts. **Collapse finished** collapses only cards marked **Finished**. **Expand finished** restores their details. **Failed** and **Check** both count toward the total needing review. Counts reflect only the records received. An old record cannot tell you whether a permission request is still pending.
-
-| Source | How cards update | How to read them |
-|---|---|---|
-| Codex | Within a turn, `itemId` identifies updates to commands, file changes, MCP calls, and searches. If you attach late, you may see a completion record first. Each new turn gets new cards. | **Started** and **Finished** reflect start and end events forwarded by the project's observer. The observer supplies no command exit code. **Finished** means only that an end event arrived. |
-| Claude Code | Each hook event appears separately. `PreToolUse` shows **Pending**, `PostToolUse` shows **Finished**, and `PostToolUseFailure` shows **Failed**. | The hooks keep only the tool name and phase, so records with the same name stay separate. Both `PermissionRequest` and `PermissionDenied` show **Check**, with the original phase in the details. |
-| ACP | `toolCallId` identifies title and status updates. Updates without a title keep the previous one. | Cards show only the title and phase. An unfamiliar status appears as **Unknown**, with the original value in the details. |
-
-On an expanded card, **Copy** copies the visible tool name and phase. Open the local draft and click **Quote** to quote the details as they appear at that moment. Cards have no approval or execution controls. **Make permission decisions in the original terminal.** Adding cards left the fields collected upstream unchanged.
-
-The [window test](../native-ui/tests/activities.py) ran under Xvfb with locally constructed Codex and ACP events and samples filtered through the actual `gladterm-claude --hook` executable. It checked the order of concurrent events, permission prompts, copying in read-only mode, and expanding cards across turns. It made no cloud tool calls with a signed-in account.
-
-### Asking a follow-up about a tool call
-
-1. In an event view with tool calls, click **Draft** or press **Ctrl+Shift+E**. Expand the card and click **Follow up…**. This option is unavailable on cards marked **Check** and in read-only windows. Always handle permission requests on the original screen.
-2. Choose **Explain**, **Check risks**, or **Next steps**. The full question appears above. Turn off **Quote details** to quote only the title. You can also enter multiline notes below. [Launch adapters can define their own questions](worker.md#custom-follow-up-questions).
-3. Click **Add to draft**. GladTerm appends the quote, question, and notes to your existing draft in that order. Event plugins never receive this text. To leave your draft unchanged, click **×** in the form’s upper right, click **Cancel**, or press **Esc**. Collapsing **Draft**, leaving Reader, switching tabs, or reloading also discards fields you have yet to add.
-4. Check the quote before deciding whether to share it. Quotes use the card's source text and may include Markdown syntax hidden in the rendered view. Built-in tool cards contain only the name and phase. They omit raw arguments and return values. With Claude Code and ACP, you can copy the draft. With Codex, you can also confirm a paste on the original screen when the [review conditions](#drafting-a-reply-while-reading-events) are met.
-
-Progress updates continue while you fill out the form. If the card disappears or its title, status, or body changes, the old form stays open so you can copy your notes, but you can no longer add it to the draft. After Codex starts a new turn, reopen the form even if a tool appears with the same name and status.
-
-The [offline window test](../research/codex-live/draft.py) used locally constructed tool records and the original Codex CLI. After two explicit user actions, a follow-up with Chinese notes appeared in the original input box and remained editable. The test sent no question and triggered no real tool call.
-
-## Drafting a reply while reading events
-
-These instructions apply to Reader with a manually attached event file. For Chat sessions started through the launcher, see [Claude Code](#launching-claude-code-in-one-step) and [Codex](#launching-codex-in-one-step) above.
-
-1. Press F6 to enter the event view, then click **Draft** or press **Ctrl+Shift+E**. The input box starts at the bottom and moves to the right when the pane reaches 1040 pixels wide. Editing is unavailable with `--observe` and `--watch`.
-2. Click **Quote** on a card, or drag to select text and click **Quote selection**. The quote preserves the text as it was when you clicked. Later card updates leave the quote and draft cursor untouched. Enter adds a line break. Toggle **Draft** again to collapse it. Reloading with F5 and switching tabs both preserve the draft.
-3. **Copy draft** copies the text to your local clipboard. Claude Code, ACP, and manually attached custom event plugins all use this method. Event plugins receive only event records. Adapters started with `gladterm run NAME` can declare [local input templates and conditions for single-line review](worker.md#input-templates-and-review-on-the-original-screen). Regular screen plugins have separate [draft actions that you trigger yourself](worker.md#add-draft-actions).
-4. **Review paste** appears only after the built-in Codex adapter receives a successful turn completion, with no pending approvals, `codex` in the foreground, and an [empty prompt on the original screen](#handing-a-draft-to-the-original-app). New activity hides the review option. If the program started after you opened Reader, press F5 to detect it again. If your draft contains only a quote, delete the trailing newline or add a follow-up question.
-5. Starting review leaves the event view and stops following the file. **Check the original screen and the paste preview.** When you click **Paste once**, GladTerm checks the local log that produced the card. If the file has grown, been replaced, or become unreadable, GladTerm cancels the paste and keeps the draft. Press F6 to read the latest events, handle approvals on the original screen, then review again. After a successful paste, you still decide whether to submit.
-
-**Why GladTerm might cancel a paste when the screen looks unchanged**
-
-An approval event can arrive before the original program redraws. The [offline window test](../research/codex-live/draft.py) kept the original Codex prompt empty and appended a sample approval to the test log after review opened. In earlier versions, confirming would fill the original input box with the draft. GladTerm now refuses the paste, and you can still copy the local draft when you return to Reader. The test made no model requests and handled no real approvals.
-
-The check compares only the file's identity, length, and change time against the values seen when Reader last read a complete record. The file may contain old records or belong to the wrong session. The terminal can miss a change if an event is still unwritten, if it arrives after confirmation, or if the file system delays metadata updates. Use only trusted local event files.
-
-| Quote and edit | Review on the original screen | Keep typing after pasting |
-|---|---|---|
-| [![Quoting a reply in the same window](images/native-events-draft.png)](images/native-events-draft.png) | [![Checking the draft against the original program](images/native-events-review.png)](images/native-events-review.png) | [![More text added without submitting](images/native-events-unsent.png)](images/native-events-unsent.png) |
-
-## The original Codex CLI
-
-For everyday use, see [Launching Codex in one step](#launching-codex-in-one-step). This manual experiment uses a standalone Node observer to compare explicit and automatic attachment.
-
-First [build GPUI and the daemon](../native-ui/README.md), then start [research/inference/serve.sh](../research/inference/README.md) in another terminal. Follow the [isolation instructions](../research/codex-live/README.md) to prepare Node, Codex, socat, and bubblewrap. This example starts a separate daemon and runs the server and viewer on the same Linux machine. During the run, it writes assistant replies in plaintext to a private temporary file. Use only short examples without sensitive content.
-
-```bash
-(
-  set -e
-  port=38111  # Use the actual port from the local model's startup log
-  d=$(mktemp -d)
-  /usr/bin/python3 -I -B research/codex-live/run.py \
-    --codex "$(command -v codex)" --node "$(command -v node)" \
-    --port "$port" --key-file "$PWD/target/inference/api-key" \
-    --service-dir "$d/service" --events "$d/events" --include-text &
-  service=$!
-  cleanup() {
-    kill "$service" 2>/dev/null || true
-    wait "$service" || true
-    rm -r "${d:?}"
-  }
-  trap cleanup EXIT
-  socket="$d/service/control"
-  for i in {1..120}; do test -S "$socket" && break; sleep .1; done
-  test -S "$socket"
-  ./gladterm --socket "$socket" open --events "$d/events" -- \
-    /opt/codex --remote ws://127.0.0.1:8888
-)
-```
-
-On the original screen, type `Name three colors in one short sentence. /no_think`, check the text, and press Enter. Press F6 to see events while Codex works. Once the reply is complete, try **Draft** and **Quote**. Closing the window ends the entire isolated example and removes the temporary files. Stop the local inference service separately. Sessions on a regular GladTerm daemon survive window closure.
-
-The [window test](../research/codex-live/gui.py) uses a separate Xvfb instance, HOME, and daemon. It compares messages, text copied from cards, and text after reloading against the original TUI, then checks that a pasted follow-up remains editable. The [offline window test](../research/codex-live/draft.py) uses the original Codex CLI and synthetic events to check that an approval request hides the review option and that a nonempty original input box allows copying only. Neither test attempted to paste during a real approval.
-
-A separate tmux probe pressed Esc after batch 8 of the second turn. Both the original screen and the event stream showed an interruption about 251 ms later. The probe measured only the time to interruption. It could not establish the GUI's rendering latency per batch or whether the GUI drew every batch.
-
-## Claude Code integration
-
-For everyday use, see [Launching Claude Code in one step](#launching-claude-code-in-one-step). This section compares earlier experiments with a Mod and a standalone listener. Install observation hooks only once per launch.
-
-- The [actual theme picker](client.md) uses a projection of the terminal grid. It needs no account, extra plugin, or model. Detection covers only this screen in the tested language and version. During the test, a first launch with networking disabled exited at a connection check before showing the theme picker. A separate run with a temporary HOME and normal network access completed theme selection. The startup hook test can still run entirely offline.
-- The [Mod and settings hooks](../research/claude-live/README.md) each connected to the original process in an isolated launch. The official prompt interface returned empty text and a cursor position of zero to the Mod. The subsequent insertion returned `no_composer`. A successful read alone cannot establish that editing works. The Mod supports only reading and explicit insertion. It exposes no send action, and the viewer never retries insertion automatically.
-- The [built-in adapter](../native-ui/src/agent.rs) reads events such as [MessageDisplay](https://code.claude.com/docs/en/hooks#messagedisplay) via settings hooks. It checks each batch sequence number within a message and accepts an empty final batch. The app can deliver multiple lines per batch. A noninteractive invocation may deliver only the complete final message. Since events for tools with the same name lack reliable pairing information, the adapter lists each name and phase as received. Tests used **locally constructed events** with the actual hook command, socket, and plugin to cover Chinese text, an empty final batch, and errors. Conversations, reading and writing the same draft, message ordering, cancellation, and permissions still need testing in a signed-in window of the original app.
-
-**Running the experiment manually with your account**
-
-If you choose to use an account, review the scripts first. Run the following commands in the repository with a separate empty project directory and a dedicated daemon. Passing the empty directory explicitly to `open` keeps the session out of the caller's repository. The dedicated daemon sets `GLADTERM_NO_STARTUP=1` to prevent global startup scripts from switching directories. The read-only relay accepts neither drafts nor input commands. Tool names, replies, and any information repeated in replies reside briefly on local tmpfs and may reach swap.
-
-```bash
-d=$(mktemp -d /dev/shm/gladterm.XXXXXXXX)
-project=$(mktemp -d)
-GLADTERM_NO_STARTUP=1 ./gladterm --socket "${d:?}/control" serve &
-server=$!
-python3 -I -B research/claude-live/settings.py > "$d/settings.json"
-python3 -I -B research/claude-live/listen.py "$d" &
-listener=$!
-for i in {1..50}; do test -S "$d/control" && test -S "$d/viewer.sock" && break; sleep .05; done
-sid=
-test -S "$d/viewer.sock" && sid=$(./gladterm --socket "$d/control" open --cd "${project:?}" --detach -- /usr/bin/env \
-    GLADTERM_CLAUDE_SOCKET="$d/viewer.sock" "$(command -v claude)" --settings "$d/settings.json")
-./gladterm --socket "$d/control" attach "${sid:?}" --events "$d/events"
-```
-
-Handle the original trust, sign-in, and permission prompts yourself. Try a prompt without private information that asks for a multiline reply. Compare the original screen with the F6 view. Switch back during generation and press Esc. If the helper process or settings are disabled, return to the original screen. GladTerm makes no attempt to grant permissions for you.
-
-After the test, exit the CLI, close the window, and run `./gladterm --socket "$d/control" close "$sid"`, `kill "$listener" "$server"`, `wait "$server"`, and `rm -r "${d:?}"`. Inspect the files in the temporary project directory and remove them only once you know you no longer need them. For automated offline tests, run `/usr/bin/python3 -I -B research/claude-live/probe.py` and `/usr/bin/python3 -m unittest discover -s research/claude-live`. These tests run without the manual setup above.
+Expand a tool call in Chat to review its reported arguments and result. Return to the original CLI for native prompts. An ACP permission request requires a choice in the running Chat. Reopening an event log cannot approve a request or send input.
 
 ## Two-way ACP
 
@@ -433,20 +243,6 @@ The [OpenCode tests](../tests/opencode_acp.py) cover real multiline input, copyi
 
 ## ACP and the original program
 
-Input for an [ACP prompt turn](https://agentclientprotocol.com/protocol/v1/prompt-turn) requires an explicit session. To view an existing session, give Reader the notifications filtered by the existing client. Append records in the format below. Storing full text has privacy implications. Keep requests, credentials, and full communication logs out of plugins.
+An [ACP prompt turn](https://agentclientprotocol.com/protocol/v1/prompt-turn) belongs to an explicit session. Starting ACP from the Chat button creates a new session. It does not import history or pending requests from the original TUI. Return to that tab for any prompts already in progress.
 
-```json
-{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"example","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Hello"}}}}
-```
-
-The [built-in implementation](../native-ui/src/agent.rs) displays only text and [tool titles and statuses](https://agentclientprotocol.com/protocol/v1/tool-calls). It omits reasoning, user input, tool arguments, and results. Tool updates use `toolCallId`. Reader separates adjacent text by [messageId](https://agentclientprotocol.com/protocol/v1/schema) and keeps consecutive chunks together when IDs are absent. A user message or another tool block starts a new segment. If the input file lacks message boundaries, Reader may be unable to reconstruct individual replies.
-
-A [single-turn experiment](../research/codex-live/README.md#test-acp-separately) started a separate session with codex-acp 0.16.0. The first text chunk was an adapter warning. The next 14 chunks formed the reply. None had message IDs or separating newlines. The window shows the original sequence as **Agent stream** without guessing from the text which part came from the model. A manually specified notification file supports reading only. To submit, cancel, or approve, use [two-way ACP](#two-way-acp).
-
-## Constraints and counterexamples
-
-1. **The host enforces read-only mode.** In GPUI, `--observe` affects only Reader. Even when a plugin requests editing, Reader provides no way to send a draft on either the normal or alternate screen. The original view still accepts input. Tests covered this with real Bash and Vim sessions. A manually selected generic plugin still pauses on the alternate screen or when the application takes over the mouse. An automatically matched adapter can offer a separate draft. A read-only view cannot restrict the system privileges of a trusted Python script.
-2. **Never grant permission based on screen text.** A local model once produced XML resembling a permission request. The protocol contained only `agentMessage`, and the original TUI showed no approval prompt. An active helper thread also reported `idle`. Determine status from the thread and turn, and treat model output as ordinary text. Even when an approval event arrives, the event viewer only directs you to the original screen to confirm. A missing event cannot establish failure or justify resending.
-3. **Screen updates and events can arrive at different times.** In the Codex experiment, the TUI and observer share a separate app-server from startup and support just one thread. Subscription may occur after the first message. GladTerm assembles the current turn by `turnId` and `itemId`, replacing incremental updates with complete items. Reader with a manually attached file keeps only the current turn. Chat keeps the most recent turns. Only unit tests covered interleaved items. Real concurrent tasks, approvals after reconnection, and thread switching still need testing. The reviewed bridge must keep control of the connection. Never hand it to a regular UI plugin.
-4. **Replay has no side effects.** When Reader opens, the [event reader](../native-ui/src/feed.rs) starts watching the file before reading it and delivers complete newline-terminated records independently of PTY redraws. Pressing F5, reopening Reader, or switching back to the tab starts a new instance and rereads the history. Closing the view releases the watcher and plugin while upstream collection continues. The built-in display never triggers commands. Manually attached files are limited to 1 MiB. Each document can contain up to 200 blocks, 65,536 code points, and 64 inline copy buttons. Custom event writers must only append. Detected truncation, replacement, or a parse failure pauses input. An in-place overwrite followed by rapid growth may go undetected. Earlier Python experiments with [Codex](../plugins/turns.py) and [Claude Code](../plugins/claude.py) relied on screen refreshes and remain available for comparison.
-5. **When to expand editing permissions.** Consider one-time draft insertion only after testing how the target version's collaboration API handles rejection during editing, cursor movement, multiline paste, dialogs, disconnection, and interruption. Use only interfaces the target app explicitly supports for file and image attachments. If the API exposes only a visible string with no way to conditionally replace it atomically, keep separate drafts and let the user review the handoff.
+For an executable outside the built-in list, put its directory on PATH and pass the server arguments after `--`. For example, `gladterm run my-agent --acp -- serve --stdio` launches `my-agent serve --stdio`. The process must speak ACP over standard input and output.

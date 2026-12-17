@@ -45,6 +45,11 @@ pub(crate) const OPENCODE: Preset = preset!("opencode", "OpenCode", ["acp"]);
 pub const AGENTS: &[Preset] = &[
     preset!("amp-acp", "Amp", []),
     preset!(
+        "agy",
+        "Google Antigravity",
+        ["acp", "--process-per-session"]
+    ),
+    preset!(
         "antigravity",
         "Google Antigravity",
         ["acp", "--process-per-session"]
@@ -61,6 +66,7 @@ pub const AGENTS: &[Preset] = &[
     preset!("crow-cli", "crow-cli", ["acp"]),
     preset!("cursor-agent", "Cursor", ["acp"]),
     preset!("deepagents-acp", "DeepAgents", []),
+    preset!("dsh", "DeepSeek Harness", ["--profile", "acp"]),
     preset!("devin", "Devin", ["acp"]),
     preset!("dimcode", "DimCode", ["acp"]),
     preset!("dirac", "Dirac", ["--acp"]),
@@ -104,7 +110,9 @@ pub(super) struct Installed {
 }
 
 pub(super) fn installed() -> Installed {
-    let paths = AgentPath::detect();
+    discover(&AgentPath::detect())
+}
+fn discover(paths: &AgentPath) -> Installed {
     let programs = [
         (Action::Claude, "claude"),
         (Action::Codex, "codex"),
@@ -113,9 +121,14 @@ pub(super) fn installed() -> Installed {
     .into_iter()
     .filter_map(|(action, name)| paths.find(name).map(|_| action))
     .collect();
+    let agy = paths.find("agy").is_some();
     let agents = AGENTS
         .iter()
-        .filter(|a| a.program != OPENCODE.program && a.executable(&paths).is_some())
+        .filter(|a| {
+            a.program != OPENCODE.program
+                && !(agy && a.program == "antigravity")
+                && a.executable(paths).is_some()
+        })
         .collect();
     Installed { programs, agents }
 }
@@ -126,6 +139,13 @@ mod tests {
     #[test]
     fn launcher_tooltips_show_the_exact_acp_command() {
         assert_eq!(OPENCODE.tooltip(), "OpenCode · ACP    opencode acp");
+        let dsh = AGENTS.iter().find(|a| a.program == "dsh").unwrap();
+        assert_eq!(dsh.tooltip(), "DeepSeek Harness · ACP    dsh --profile acp");
+        let agy = AGENTS.iter().find(|a| a.program == "agy").unwrap();
+        assert_eq!(
+            agy.tooltip(),
+            "Google Antigravity · ACP    agy acp --process-per-session"
+        );
         let qoder = AGENTS.iter().find(|a| a.program == "qodercli").unwrap();
         assert_eq!(qoder.tooltip(), "Qoder CLI · ACP    qodercli --acp");
     }

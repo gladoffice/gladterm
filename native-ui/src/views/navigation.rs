@@ -5,7 +5,7 @@ use super::{
     Entry, Follow, Kind, Load, ReturnFocus, UiColors, Views, browser::tool, data, msg, strip, tip,
     tr,
 };
-use crate::reader::{Draft, TextEdit};
+use crate::chat_view::{Draft, TextEdit};
 use gpui::{
     App, Context, Div, Entity, KeyDownEvent, Modifiers, MouseButton, Subscription, Task, Window,
     div, prelude::*, px, rgb,

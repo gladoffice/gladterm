@@ -559,7 +559,7 @@ impl Session {
         Ok(Some(frame))
     }
 
-    // Resolve only on a Reader request or a reviewed handoff. Do not query
+    // Resolve only on a foreground query or a reviewed handoff. Do not query
     // procfs on every PTY read, render or keystroke. Never return argv or paths.
     #[cfg(target_os = "linux")]
     pub fn foreground(&self) -> Option<Foreground> {
@@ -612,7 +612,7 @@ impl Session {
         }
         if target.is_some() && self.foreground() != target {
             return Err(io::Error::other(
-                "Foreground application changed. Reopen Reader and check the prompt.",
+                "Foreground application changed. Reopen Chat and check the prompt.",
             ));
         }
         // Linux N_TTY discards characters past 4095 bytes even if

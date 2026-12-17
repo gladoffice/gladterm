@@ -1,5 +1,5 @@
 use super::*;
-use crate::worker::lens::paragraph;
+use crate::worker::paragraph;
 use gladterm_plugin::{Link, Section};
 
 #[test]
@@ -37,21 +37,6 @@ fn markdown_keeps_copy_ranges_after_unicode_and_nested_emphasis() {
                 && matches!(ink, Ink::Inline(Emphasis { code: true, .. })))
     );
     assert_eq!(block.text, source);
-}
-
-#[test]
-fn markdown_moves_an_inline_action_only_with_its_entire_literal() {
-    let mut block = paragraph("**中文** and #13".into(), "markdown");
-    block.links =
-        serde_json::from_str(r#"[{"start":11,"stop":14,"id":"issue","label":"Ask","copy":true}]"#)
-            .unwrap();
-    let shown = markdown::project(&block).unwrap().display.unwrap();
-    let link = &shown.links[0];
-    assert_eq!(link.bounds(), (7, 10));
-    assert!(link.copies());
-    assert_eq!(link.action(), block.links[0].action());
-    block.text = "**中文** and *a*".into();
-    assert!(markdown::project(&block).is_none());
 }
 
 #[test]
@@ -138,7 +123,6 @@ fn fenced_card_syntax_crosses_lines_but_never_message_boundaries() {
         start,
         count,
         facts: vec![],
-        actions: vec![],
     };
     let mut doc = Screen {
         blocks: ["```rust", "/* start", "中 **literal** */", "```"]
@@ -148,10 +132,10 @@ fn fenced_card_syntax_crosses_lines_but_never_message_boundaries() {
         ..Default::default()
     };
     let mut painter = Painter::default();
-    let lines = painter.render(&doc, true);
+    let lines = painter.chat(&doc);
     assert!(lines.iter().all(|l| l.gutter.is_none()));
     doc.sections = vec![card("a", 0, 4)];
-    let lines = painter.render(&doc, true);
+    let lines = painter.chat(&doc);
     assert_eq!(lines[2].gutter, Some(Gutter::Code(2)));
     assert!(lines[2].display.is_none());
     assert_eq!(
@@ -211,17 +195,6 @@ fn only_complete_hunks_get_numbers_and_grapheme_differences() {
 fn plain_and_unknown_language_paths_do_not_start_a_parser() {
     let mut painter = Painter::default();
     let block = paragraph("**keep this literal**".into(), "body");
-    assert!(
-        painter
-            .render(
-                &Screen {
-                    blocks: vec![block.clone()],
-                    ..Default::default()
-                },
-                false
-            )
-            .is_empty()
-    );
     let mut lines = [Line::default()];
     painter.syntax.paint("unknown", &[block], &mut lines);
     painter
@@ -244,22 +217,17 @@ fn same_card_repaints_when_grammar_or_a_preceding_line_changes() {
             start: 0,
             count: 3,
             facts: vec![],
-            actions: vec![],
         }],
         ..Default::default()
     };
     let mut painter = Painter::default();
-    let first = painter.render(&doc, true);
-    assert_eq!(painter.render(&doc, true)[1].spans, first[1].spans);
+    let first = painter.chat(&doc);
+    assert_eq!(painter.chat(&doc)[1].spans, first[1].spans);
     doc.blocks[0].text.clear();
-    let next = painter.render(&doc, true);
+    let next = painter.chat(&doc);
     assert!(next[1].spans.contains(&(0..2, Ink::Keyword)));
     doc.sections[0].title = "json".into();
-    assert!(
-        !painter.render(&doc, true)[1]
-            .spans
-            .contains(&(0..2, Ink::Keyword))
-    );
+    assert!(!painter.chat(&doc)[1].spans.contains(&(0..2, Ink::Keyword)));
 }
 
 #[test]
@@ -682,14 +650,13 @@ fn transcript(n: usize) -> Screen {
             start,
             count: doc.blocks.len() - start,
             facts: vec![],
-            actions: vec![],
         });
     }
     doc
 }
 
 fn uncached(painter: &mut Painter, doc: &Screen) -> Vec<Line> {
-    let mut lines = painter.render(doc, true);
+    let mut lines = painter.chat(doc);
     for section in &doc.sections {
         let range = section.start..section.start + section.count;
         markdown::tables(&doc.blocks[range.clone()], &mut lines[range]);

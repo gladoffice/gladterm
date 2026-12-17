@@ -140,7 +140,7 @@ impl Syntax {
 }
 
 // A file editor already has one contiguous UTF-8 buffer. Keep its exact offsets
-// and skip the Reader's reconstruction and frame cache.
+// and skip the ChatView's reconstruction and frame cache.
 pub fn file(lang: &str, text: &str, emit: impl FnMut(Range<usize>, Ink)) -> bool {
     let Some(config) = grammar(lang) else {
         return false;

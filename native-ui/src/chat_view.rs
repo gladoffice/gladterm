@@ -4,18 +4,17 @@ mod adapter;
 mod chat;
 #[path = "editor.rs"]
 mod editor;
-mod form;
 mod layout;
 mod paint;
 mod sections;
-use gladterm_plugin::{Composer, Screen, Section};
+use gladterm_plugin::{Composer, Section};
 use layout::{Layout, Row};
 
 use crate::i18n::tr;
 use crate::{
     Client,
     worker::{
-        AdapterInput, Block, DraftAction, Template,
+        Block,
         rich::{Gutter, Ink, Line, Marker},
     },
 };
@@ -218,66 +217,31 @@ impl Selection {
 enum EditorMode {
     Hidden,
     Local,
-    Plugin,
 }
 
-#[derive(Clone, PartialEq)]
-enum Edit {
-    Transform(DraftAction),
-    Insert(Template),
-}
-
-pub struct Reader {
+pub struct ChatView {
     blocks: Vec<Block>,
     layout: Rc<Layout>,
-    actions: Vec<Edit>,
     rows: ListState,
     mode: EditorMode,
     selection: Option<Selection>,
     focus: FocusHandle,
     pub(crate) editor: Entity<Draft>,
-    form: Option<Box<form::Form>>,
 }
 
-impl Reader {
+impl ChatView {
     pub fn new(cx: &mut App) -> Self {
         Self {
             blocks: vec![],
             layout: Rc::default(),
-            actions: vec![],
             rows: ListState::new(0, ListAlignment::Top, px(100.)),
             mode: EditorMode::Hidden,
             selection: None,
             focus: cx.focus_handle(),
             editor: cx.new(|cx| Draft::new(cx)),
-            form: None,
         }
     }
 
-    pub fn project(
-        &mut self,
-        screen: Screen,
-        lines: Vec<Line>,
-        readonly: bool,
-        window: Option<&mut Window>,
-        cx: &mut Context<Client>,
-    ) {
-        self.document(screen.blocks, screen.sections, lines);
-        self.actions = if readonly {
-            Vec::new()
-        } else {
-            screen.actions.into_iter().map(Edit::Transform).collect()
-        };
-        let mode = if readonly {
-            EditorMode::Hidden
-        } else {
-            EditorMode::Plugin
-        };
-        self.configure(mode, screen.composer, window, cx);
-    }
-
-    // Events update the document only. The host owns the local editor and
-    // never imports actions or shortcuts from the event response.
     pub fn document(&mut self, blocks: Vec<Block>, sections: Vec<Section>, lines: Vec<Line>) {
         if blocks == self.blocks {
             if sections == self.layout.sections {
@@ -307,18 +271,10 @@ impl Reader {
         &mut self,
         open: bool,
         layout: Option<Composer>,
-        input: Option<&AdapterInput>,
         window: Option<&mut Window>,
         cx: &mut Context<Client>,
     ) {
-        self.actions.clear();
         let mode = if open {
-            if let Some(input) = input {
-                self.actions
-                    .extend(input.templates.iter().cloned().map(Edit::Insert));
-                self.editor
-                    .update(cx, |draft, _| draft.set_commands(&input.commands));
-            }
             EditorMode::Local
         } else {
             EditorMode::Hidden
@@ -347,12 +303,6 @@ impl Reader {
                 .update(cx, |draft, cx| draft.configure(composer, cx));
         }
         if self.mode != mode {
-            // Inline actions affect wrapping even when the text is unchanged.
-            if self.mode == EditorMode::Plugin || mode == EditorMode::Plugin {
-                self.rows
-                    .remeasure_items(0..self.layout.len(self.blocks.len()));
-            }
-            self.form = None;
             if mode == EditorMode::Hidden {
                 self.editor.update(cx, Draft::reset);
             }
@@ -379,14 +329,12 @@ impl Reader {
     }
 
     pub fn reset(&mut self, cx: &mut Context<Client>) {
-        self.form = None;
         self.blocks = Vec::new();
         self.layout = Rc::default();
         if self.editor.read(cx).composer.is_some() {
             self.editor
                 .update(cx, |draft, cx| draft.configure(None, cx));
         }
-        self.actions.clear();
         self.rows.set_follow_mode(gpui::FollowMode::Normal);
         self.rows.reset(0);
         self.selection = None;
@@ -401,26 +349,41 @@ impl Reader {
         self.editor.update(cx, |draft, _| draft.remember())
     }
 
+    pub fn transformed(&mut self, before: &str, text: String, cx: &mut App) -> bool {
+        self.editor.update(cx, |draft, cx| {
+            if draft.composing() || draft.searching() || draft.text() != before {
+                return false;
+            }
+            draft.transform(&text, cx);
+            true
+        })
+    }
+
+    pub fn add_to_draft(&mut self, text: &str, window: &mut Window, cx: &mut App) {
+        self.editor.update(cx, |draft, cx| {
+            draft.append(text, cx);
+            window.focus(&draft.focus, cx);
+            window.notify_text_input_changed(&draft.focus);
+        });
+    }
+
+    pub(crate) fn focus_input(&self, window: &mut Window, cx: &mut App) {
+        let target = if self.visible() {
+            &self.editor.read(cx).focus
+        } else {
+            &self.focus
+        };
+        window.focus(&target.clone(), cx);
+    }
+    pub(crate) fn text_focused(&self, window: &Window, cx: &App) -> bool {
+        self.editor.read(cx).focus.is_focused(window)
+    }
     pub fn visible(&self) -> bool {
         self.mode != EditorMode::Hidden
     }
 
     pub fn composing(&self, cx: &App) -> bool {
-        self.editor.read(cx).composing() || self.form.as_ref().is_some_and(|f| f.composing(cx))
-    }
-
-    pub fn shortcut(&self, event: &KeyDownEvent) -> Option<usize> {
-        let stroke = &event.keystroke;
-        if event.prefer_character_input || stroke.modifiers != gpui::Modifiers::alt() {
-            return None;
-        }
-        let index = match stroke.key.as_str() {
-            "1" => 0,
-            "2" => 1,
-            "3" => 2,
-            _ => return None,
-        };
-        (index < self.actions.len()).then_some(index)
+        self.editor.read(cx).composing()
     }
 
     pub fn has_draft(&self, cx: &App) -> bool {
@@ -456,25 +419,6 @@ impl Reader {
         }
     }
 
-    pub fn transformed(&mut self, before: &str, text: String, cx: &mut App) -> bool {
-        self.editor.update(cx, |draft, cx| {
-            if draft.composing() || draft.searching() || draft.text() != before {
-                return false;
-            }
-            draft.transform(&text, cx);
-            true
-        })
-    }
-
-    pub fn add_to_draft(&mut self, text: &str, window: &mut Window, cx: &mut App) {
-        self.form = None;
-        self.editor.update(cx, |draft, cx| {
-            draft.append(text, cx);
-            window.focus(&draft.focus, cx);
-            window.notify_text_input_changed(&draft.focus);
-        });
-    }
-
     pub(crate) fn selection_text(&self) -> String {
         self.selection
             .as_ref()
@@ -488,7 +432,7 @@ impl Reader {
         }
         let text = self.selection_text();
         if text.is_empty() {
-            return Err("Select text in Reader first.");
+            return Err("Write a prompt or quote text above. Enter adds a line.");
         }
         self.insert_quote(&text, window, cx)
     }
@@ -520,7 +464,7 @@ impl Reader {
         // A projection may be replaced between painting and event dispatch.
         let source = self.layout.clone();
         let spans = Rc::new(spans);
-        let hit = move |reader: &Reader, p: Point<Pixels>| {
+        let hit = move |reader: &ChatView, p: Point<Pixels>| {
             if !Rc::ptr_eq(&source, &reader.layout) {
                 return None;
             }
@@ -540,7 +484,7 @@ impl Reader {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |client, event: &MouseDownEvent, window, cx| {
-                    let reader = &mut client.reader;
+                    let reader = &mut client.conversation;
                     if !reader.composing(cx)
                         && let Some(pos) = hit(reader, event.position)
                     {
@@ -558,7 +502,7 @@ impl Reader {
             )
             .on_mouse_move(
                 cx.listener(move |client, event: &MouseMoveEvent, window, cx| {
-                    let reader = &mut client.reader;
+                    let reader = &mut client.conversation;
                     if event.dragging()
                         && reader.focus.is_focused(window)
                         && let Some(pos) = drag(reader, event.position)
@@ -578,12 +522,7 @@ impl Reader {
         cx: &Context<Client>,
     ) -> gpui::AnyElement {
         let (index, section) = match self.layout.row(row) {
-            Row::Header(i) => {
-                return match chat {
-                    Some(h) => self.message_header(i, h, cx),
-                    None => self.section_header(i, cx),
-                };
-            }
+            Row::Header(i) => return self.message_header(i, chat.unwrap(), cx),
             Row::Text { block, section } => (block, section),
         };
         let block = self.layout.visible(&self.blocks, row).unwrap();
@@ -600,7 +539,7 @@ impl Reader {
             return self.table_row(row, block, marks, columns, cx);
         }
         let theme = crate::theme::Theme::get(cx);
-        // Reader sections and fenced code paint their own dark backgrounds.
+        // ChatView sections and fenced code paint their own dark backgrounds.
         let light = gutter.is_none()
             && !matches!(style, "added" | "removed")
             && if chat.is_some() {
@@ -614,7 +553,7 @@ impl Reader {
             paragraph(style).when(light, |s| s.text_color(rgb(theme.background.ink(0xd0dbe9))))
         };
         let mut spans = Vec::new();
-        let interactive = self.mode == EditorMode::Plugin;
+        let interactive = false;
         for (range, part) in fragments(block, interactive, marks) {
             let selected = self
                 .selection
@@ -680,10 +619,12 @@ impl Reader {
                     .hover(|s| s.bg(rgb(0x2d4d70)))
                     .child(tr("Copy"))
                     .on_click(cx.listener(move |client, _, _, cx| {
-                        if Rc::ptr_eq(&source, &client.reader.layout) {
+                        if Rc::ptr_eq(&source, &client.conversation.layout) {
                             cx.write_to_clipboard(ClipboardItem::new_string(
-                                source.visible(&client.reader.blocks, row).unwrap().text
-                                    [range.clone()]
+                                source
+                                    .visible(&client.conversation.blocks, row)
+                                    .unwrap()
+                                    .text[range.clone()]
                                 .to_owned(),
                             ));
                             client.status("Copied visible text to clipboard.", cx);
@@ -691,42 +632,11 @@ impl Reader {
                     }));
                 line = line.child(copy);
             }
-            if interactive && let Some(action) = link.action() {
-                let source = self.layout.clone();
-                let mut label = action.button.label.clone();
-                if !action.fields.is_empty() {
-                    label.push('…');
-                }
-                line = line.child(
-                    button("inline")
-                        .text_color(rgb(0xd6c6ff))
-                        .bg(rgb(0x302b49))
-                        .hover(|s| s.bg(rgb(0x443765)))
-                        .child(label)
-                        .on_click(cx.listener(move |client, _, window, cx| {
-                            if Rc::ptr_eq(&source, &client.reader.layout) {
-                                let shown = source.visible(&client.reader.blocks, row).unwrap();
-                                let action = shown.links[i].action().unwrap().clone();
-                                client.inline_action(
-                                    action,
-                                    shown.text[range.clone()].to_owned(),
-                                    window,
-                                    cx,
-                                );
-                            }
-                        })),
-                );
-            }
         }
         if chat.is_some() && style == "label" && self.layout.code_below(index) > 0 {
             line = self.code_header(index, line, cx);
         }
         let line = self.selectable(row, line, spans, cx);
-        let line = if chat.is_some() {
-            line
-        } else {
-            self.section_line(line, section, index, gutter)
-        };
         line.id(("row", row)).into_any()
     }
 
@@ -747,7 +657,7 @@ impl Reader {
                 list(
                     self.rows.clone(),
                     cx.processor(|client, row, _, cx| {
-                        client.reader.render_row(
+                        client.conversation.render_row(
                             row,
                             client
                                 .in_chat()
@@ -763,7 +673,7 @@ impl Reader {
             .on_key_down(cx.listener(|client, event: &KeyDownEvent, _, cx| {
                 let k = &event.keystroke;
                 if k.key == "c" && k.modifiers.secondary(cx) {
-                    let text = client.reader.selection_text();
+                    let text = client.conversation.selection_text();
                     if !text.is_empty() {
                         cx.write_to_clipboard(ClipboardItem::new_string(text));
                         client.status("Copied selected text.", cx);
@@ -772,348 +682,17 @@ impl Reader {
                 }
             }))
     }
-
-    pub fn render(
-        &mut self,
-        copy_only: bool,
-        pane: gpui::Size<Pixels>,
-        cx: &mut Context<Client>,
-    ) -> impl IntoElement + use<> {
-        let side = if self.form.is_some() {
-            pane.width >= px(1040.)
-        } else {
-            self.mode != EditorMode::Hidden
-                && self
-                    .editor
-                    .update(cx, |draft, _| draft.set_pane(pane, false))
-        };
-        let document = self.scroller(px(24.), cx);
-        let document = if self.layout.activities.total >= 2 {
-            div()
-                .flex()
-                .flex_col()
-                .flex_1()
-                .min_w_0()
-                .min_h_0()
-                .child(self.activity_bar(cx))
-                .child(document)
-                .into_any()
-        } else {
-            document.into_any()
-        };
-        let reader = div()
-            .flex()
-            .when(!side, |s| s.flex_col())
-            .flex_1()
-            .min_h_0()
-            .w_full()
-            .child(document);
-        if let Some(form) = &self.form {
-            return reader.child(form.panel(side, pane.height, cx));
-        }
-        if self.mode == EditorMode::Hidden {
-            return reader;
-        }
-        let narrow = !side && pane.width < px(550.);
-        let button = |label: &'static str, width| {
-            div()
-                .id(label)
-                .w(px(width))
-                .flex()
-                .justify_center()
-                .items_center()
-                .h(px(30.))
-                .rounded_md()
-                .text_size(px(14.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(rgb(0xe4efff))
-                .bg(rgb(0x26374a))
-                .cursor_pointer()
-                .hover(|s| s.bg(rgb(0x344c65)))
-                .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
-                .child(tr(label))
-        };
-        let label = div()
-            .min_w_0()
-            .truncate()
-            .text_size(px(14.))
-            .text_color(rgb(0xb8c9dd))
-            .child(
-                self.editor
-                    .read(cx)
-                    .composer
-                    .as_ref()
-                    .map(|c| c.label.clone())
-                    .unwrap_or_else(|| tr("Local draft     ·     Review before pasting").into()),
-            );
-        let mut tools = div().flex().gap(px(8.)).items_center();
-        let mut panel = div()
-            .on_mouse_down(MouseButton::Right, cx.listener(Client::draft_menu))
-            .flex()
-            .flex_col()
-            .flex_none()
-            .gap(px(8.))
-            .px(px(24.))
-            .py(px(12.))
-            .border_color(rgb(0x273546))
-            .bg(rgb(0x151f2c));
-        if self.editor.read(cx).searching() {
-            return reader.child(
-                panel
-                    .when(side, |p| p.w(px(480.)).h_full().border_l_1())
-                    .when(!side, |p| p.border_t_1())
-                    .child(self.editor.clone()),
-            );
-        }
-        let compact = !side && pane.width < px(660.);
-        let history = if compact {
-            button("History", 76.)
-        } else {
-            button("History   Ctrl R", 130.)
-        }
-        .on_click(cx.listener(|client, _, window, cx| client.toggle_history(window, cx)));
-        let heading = div()
-            .flex()
-            .flex_1()
-            .min_w_0()
-            .items_center()
-            .gap_2()
-            .when(!compact, |s| s.child(label.flex_1()))
-            .child(history);
-        if side {
-            panel = panel
-                .w(px(480.))
-                .h_full()
-                .border_l_1()
-                .child(heading.flex_none().mb_2());
-            tools = tools.justify_between();
-        } else {
-            panel = panel.border_t_1();
-            tools = tools.child(heading);
-        }
-        let copy = || {
-            (if narrow {
-                button("Copy", 54.)
-            } else {
-                button("Copy draft", 124.)
-            })
-            .on_click(cx.listener(|client, _, _, cx| client.copy_draft(cx)))
-        };
-        let review = || {
-            (if narrow {
-                button("Review", 68.)
-            } else {
-                button("Review paste", 124.)
-            })
-            .on_click(cx.listener(|client, _, window, cx| {
-                client.request(crate::Handoff::Review, window, cx)
-            }))
-        };
-        let ui = crate::theme::Theme::get(cx).ui();
-        let primary = |s: gpui::Stateful<Div>| {
-            s.bg(rgb(ui.accent))
-                .text_color(rgb(ui.on_accent))
-                .hover(|s| s.bg(rgb(ui.accent_hover)))
-        };
-        tools = tools.child(
-            (if narrow {
-                button("Quote", 60.)
-            } else {
-                button("Quote selection", 138.)
-            })
-            .on_click(cx.listener(|client, _, window, cx| {
-                match client.reader.quote(window, cx) {
-                    Ok(()) => client.status("Inserted quoted text into the local draft.", cx),
-                    Err(message) => client.status(message, cx),
-                }
-            })),
-        );
-        // Keep Quote and Copy still while Review appears between them.
-        if self.mode == EditorMode::Local {
-            tools = if copy_only {
-                tools
-                    .when(!side && !narrow, |s| s.child(div().w(px(124.))))
-                    .child(primary(copy()))
-            } else {
-                tools.child(primary(review())).child(copy())
-            };
-        } else {
-            tools = tools
-                .child(button("Transform", 106.).on_click(
-                    cx.listener(|client, _, window, cx| client.transform(None, window, cx)),
-                ))
-                .child(primary(if copy_only { copy() } else { review() }));
-        }
-        reader.child(
-            panel
-                .when(!self.actions.is_empty(), |s| s.child(self.action_bar(cx)))
-                .child(
-                    div()
-                        .id("draft-tools")
-                        .overflow_x_scroll()
-                        .child(tools.min_w(px(if narrow { 330. } else { 420. }))),
-                )
-                .child(self.editor.clone()),
-        )
-    }
-
-    fn action_bar(&self, cx: &Context<Client>) -> Div {
-        let mut row = div()
-            .flex()
-            .items_center()
-            .gap_2()
-            .text_size(px(13.))
-            .child(
-                div()
-                    .flex_none()
-                    .mr_2()
-                    .text_color(rgb(0xa6b8cf))
-                    .child(tr("Draft actions")),
-            );
-        for (i, action) in self.actions.iter().cloned().enumerate() {
-            let label = match &action {
-                Edit::Transform(action) => &action.label,
-                Edit::Insert(template) => &template.label,
-            };
-            row = row.child(
-                div()
-                    .id(("draft-action", i))
-                    .px_3()
-                    .py_1()
-                    .min_w_0()
-                    .truncate()
-                    .rounded_md()
-                    .bg(rgb(0x302b49))
-                    .text_color(rgb(0xd6c6ff))
-                    .hover(|s| s.bg(rgb(0x443765)))
-                    .cursor_pointer()
-                    .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                    .child(format!("Alt {}   {}", i + 1, label))
-                    .on_click(cx.listener(move |client, _, w, cx| {
-                        if client.reader.actions.get(i) == Some(&action) {
-                            client.draft_action(i, w, cx);
-                        }
-                    })),
-            );
-        }
-        row
-    }
 }
-
 impl Client {
-    pub(super) fn reader_chat_offer(&self, cx: &Context<Self>) -> Option<Div> {
-        use crate::chat::Harness;
-        use gladterm_control::Action as Cmd;
-
-        // Only automatic screen Readers have a foreground target. A shell
-        // alias resolves to the same program without inspecting terminal text.
-        let crate::Mode::Reader(crate::Projection::Screen(screen)) = &self.mode else {
-            return None;
-        };
-        let agent = Harness::lookup(&screen.target.as_ref()?.program)?;
-        if self.chat.is_some()
-            || self.observe
-            || self.view.watching()
-            || self.frame.exit.is_some()
-            || self.route.host().is_some()
-            || std::env::var_os("GLADTERM_LAUNCHERS").is_none()
-        {
-            return None;
-        }
-
-        let (cmd, label) = match agent {
-            Harness::Claude => (Cmd::Claude, tr("New Claude Code Chat")),
-            Harness::Codex => (Cmd::Codex, tr("New Codex Chat")),
-        };
-        let hint = tr(
-            "Chat starts a new conversation in a new tab. Your current session and draft stay here.",
-        );
-        let ui = crate::theme::Theme::get(cx).ui();
-        let pane = self.area?;
-        let narrow = pane.w < 540.;
-        let launch = div()
-            .id(cmd.id())
-            .flex_none()
-            .max_w_full()
-            .px_3()
-            .py_1()
-            .rounded_md()
-            .bg(rgb(ui.accent))
-            .text_color(rgb(ui.on_accent))
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_center()
-            .cursor_pointer()
-            .hover(|s| s.bg(rgb(ui.accent_hover)))
-            .tooltip(crate::tabs::tip(hint))
-            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-            .on_click(cx.listener(move |client, _, w, cx| {
-                client.request(crate::Handoff::Tab(crate::tabs::Action::Run(cmd)), w, cx)
-            }))
-            .child(label);
-        Some(
-            div()
-                .flex()
-                .flex_none()
-                .items_center()
-                .gap_2()
-                .px(px(if narrow { 10. } else { 24. }))
-                .py_2()
-                .bg(rgb(ui.panel))
-                .border_b_1()
-                .border_color(rgb(ui.border))
-                .text_color(rgb(ui.text))
-                .text_size(crate::theme::ui_text(cx, 13.))
-                .line_height(crate::theme::ui_text(cx, 20.))
-                .when(narrow, |s| s.flex_col())
-                .when(!narrow, |s| s.child(agent.mark(22.)))
-                .when(pane.h >= 340., |s| {
-                    s.child(
-                        div()
-                            .min_w_0()
-                            .when(narrow, |s| s.w_full().text_center())
-                            .when(!narrow, |s| s.flex_1())
-                            .whitespace_normal()
-                            .child(hint),
-                    )
-                })
-                .child(launch),
-        )
-    }
-
     pub(super) fn toggle_history(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.composing(cx) {
             return self.status(crate::COMPOSING, cx);
         }
         if self.handoff.is_none() {
-            self.reader
+            self.conversation
                 .editor
                 .update(cx, |draft, cx| draft.toggle_history(window, cx));
             cx.notify();
-        }
-    }
-
-    pub(super) fn draft_action(
-        &mut self,
-        index: usize,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.handoff.is_some() {
-            return;
-        }
-        match &self.reader.actions[index] {
-            Edit::Transform(action) => self.transform(Some(action.id.clone()), window, cx),
-            Edit::Insert(template) => {
-                if let Err(message) = self.reader.editable_text(cx) {
-                    return self.status(message, cx);
-                }
-                self.reader.editor.update(cx, |draft, cx| {
-                    draft.template(&template.text, cx);
-                    window.focus(&draft.focus, cx);
-                    window.notify_text_input_changed(&draft.focus);
-                });
-                self.status("Inserted into the local draft. Review before pasting.", cx);
-            }
         }
     }
 }

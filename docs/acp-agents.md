@@ -1,12 +1,12 @@
 # Launching other ACP agents
 
-For the [current terminal pane](agents.md#bash-and-zsh-shortcuts), use `gladterm inline` in place of `gladterm run` in these examples. The bare command shortcuts are listed in that guide.
+For the [current terminal pane](agents.md#bash-and-zsh-shortcuts), use `gladterm inline` in place of `gladterm run` in these examples. Running an original ACP CLI in the terminal leaves its TUI open. Click **Chat** to start a separate conversation in a new tab.
 
 In a local desktop window, hover over **+**. Each time the launcher opens, it checks for installed programs, including Claude Code, Codex and OpenCode. Only executable files appear. Select a destination, then click the agent to start Chat. Hover over the agent to check its command. The menu checks executable paths without running agents or signing you in. It skips the VS Code Copilot installer shim. An executable name alone cannot establish compatibility.
 
-GladTerm checks absolute directories on the desktop PATH, then `~/.local/bin`, then the default NVM Node.js installation under `$NVM_DIR` or `~/.nvm`. Numeric defaults such as `24`, `24.21` and `v24.21.0` select the newest matching installation. The aliases `node` and `stable` select the newest installed version. For other aliases, start GladTerm from a shell with the desired version on PATH. OpenCode also checks `~/.opencode/bin`. A menu launch passes the program's absolute path to the service, so an npm launcher such as `codebuddy --acp` can use its own Node.js installation.
+GladTerm checks absolute directories on the desktop PATH, then `~/.local/bin`, then the default NVM Node.js installation under `$NVM_DIR` or `~/.nvm`. Numeric defaults such as `24`, `24.21` and `v24.21.0` select the newest matching installation. The aliases `node` and `stable` select the newest installed version. For other aliases, start GladTerm from a shell with the desired version on PATH. The search continues in `~/.cargo/bin`, `~/.bun/bin`, `~/.local/share/pnpm` and `~/.npm-global/bin`. OpenCode, Kimi Code and Grok also check their own `~/.opencode/bin`, `~/.kimi-code/bin` and `~/.grok/bin` directories, respectively. A menu launch passes the program's absolute path to the service, so an npm launcher such as `codebuddy --acp` can use its own Node.js installation.
 
-The [desktop presets](../native-ui/src/tabs/launcher/acp.rs) cover 44 distinct commands, combining duplicate registry entries for Kimi and OpenCode. OpenCode appears in the first row and uses ACP. Hover over it to see `OpenCode · ACP    opencode acp`. Claude Agent and Codex ACP shortcuts require their separate adapters. The regular Claude Code and Codex shortcuts still run the native TUIs. If you install a program into a directory already on PATH, reopen the launcher. If you change PATH, restart the desktop from that environment. Shell aliases and functions are local to the shell. Use the command line for a custom executable or different arguments.
+The [desktop presets](../native-ui/src/tabs/launcher/acp.rs) cover 46 distinct executable names, combining duplicate registry entries for Kimi and OpenCode. If both Antigravity names are installed, only `agy` appears. OpenCode appears in the first row and uses ACP. Hover over it to see `OpenCode · ACP    opencode acp`. Claude Agent and Codex ACP shortcuts require their separate adapters. The regular Claude Code and Codex shortcuts still run the native TUIs. If you install a program into a directory already on PATH, reopen the launcher. If you change PATH, restart the desktop from that environment. Shell aliases and functions are local to the shell. Use the command line for a custom executable or different arguments.
 
 First install and sign in to a trusted agent using its own instructions. In a project directory, start a new conversation with the installed executable. Put its ACP arguments after the second `--` separator.
 
@@ -28,7 +28,8 @@ Agent names link directly to the registry SVGs for identification. The table sho
 | Agent | Registry ID | Executable or package | Arguments |
 |---|---|---|---|
 | [Amp](https://cdn.agentclientprotocol.com/registry/v1/latest/amp-acp.svg) | `amp-acp` | `amp-acp` | — |
-| [Google Antigravity](https://cdn.agentclientprotocol.com/registry/v1/latest/antigravity-acp.svg) | `antigravity-acp` | `antigravity` | `acp --process-per-session` |
+| [Google Antigravity](https://cdn.agentclientprotocol.com/registry/v1/latest/antigravity-acp.svg) | `antigravity-acp` | `agy` or `antigravity` | `acp --process-per-session` |
+| [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/cli-help.md) | local preset | `dsh` | `--profile acp` |
 | [Auggie CLI](https://cdn.agentclientprotocol.com/registry/v1/latest/auggie.svg) | `auggie` | `@augmentcode/auggie` (package) | `--acp` |
 | [Autohand Code](https://cdn.agentclientprotocol.com/registry/v1/latest/autohand.svg) | `autohand` | `autohand` | `--acp` |
 | [Bob](https://cdn.agentclientprotocol.com/registry/v1/latest/bob.svg) | `bob` | `@ibm/bob` (package) | `acp` |

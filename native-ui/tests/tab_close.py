@@ -5,7 +5,7 @@ import subprocess as sp
 from pathlib import Path
 
 from crash import serve, window
-from flow import click, discard_draft, editable, screen, wait, x
+from flow import click, screen, wait, x
 from sessions import close_window
 from workspace import palette, send, title
 
@@ -80,22 +80,13 @@ def exercise(api, wid):
 
     send("exec /bin/bash --noprofile --norc -i")
     wait("Bash bracketed paste", lambda: "bracketed" in frame(4)["modes"])
-    x("key", "F6")
-    wait("local editor", editable)
-    x("type", "private draft")
     palette(wid, "pane.split_right", "Session 5")
     open_session(6)
-    click(184, 28)  # Background tab × must find the draft in its other pane.
-    title(wid, "Unsaved drafts")
-    x("key", "Escape")
     title(wid, "Session 6")
     attached(4, 5, 6)
     tab_menu(112)
     click(180, 122)  # Close tab at the pointer
-    title(wid, "Unsaved drafts")
-    discard_draft()
     attached(6)
-    assert "private draft" not in visible(frame(4))
 
     palette(wid, "pane.split_right", "Session 7")
     open_session(8)
@@ -158,20 +149,9 @@ def exercise(api, wid):
     send("echo $((n*3))")
     wait("reattached original Bash", lambda: "\n39\n" in visible(frame(12)))
 
-    x("key", "F6")
-    wait("last pane editor", editable)
-    x("type", "only draft")
     x("key", "ctrl+shift+w")
-    title(wid, "Unsaved drafts")
-    x("key", "Escape")
-    title(wid, "Session 12")
-    attached(12)
-    x("key", "ctrl+shift+w")
-    title(wid, "Unsaved drafts")
-    discard_draft()
     title(wid, "Sessions")
     dismiss_sessions()
-    assert "only draft" not in visible(frame(12))
 
     pid = x("getwindowpid", wid)
     close_window(wid)
@@ -217,5 +197,5 @@ if __name__ == "__main__":
                 raise
         print(
             "Pane, tab and batch closes preserved 12 sessions. Last-pane detach, "
-            "reattach, draft protection and window close passed."
+            "reattach, pane detach and window close passed."
         )

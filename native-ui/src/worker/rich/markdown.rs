@@ -37,15 +37,7 @@ fn remap(block: &Block, text: &str, pieces: &[(Range<usize>, usize)]) -> Option<
                 .find(|(r, _)| r.start <= range.start && range.end <= r.end)?;
             let start = base + (range.start - piece.start);
             let (start, stop) = (scalar(start)?, scalar(start + range.len())?);
-            Some(match link {
-                Link::Copy(..) => Link::Copy(start, stop),
-                Link::Action { copy, action, .. } => Link::Action {
-                    start,
-                    stop,
-                    copy: *copy,
-                    action: action.clone(),
-                },
-            })
+            Some(Link::Copy(start, stop))
         })
         .collect()
 }
@@ -76,7 +68,7 @@ impl Inline {
     }
 }
 
-// Keep plain-text equivalents for selection and quoting. Reader replaces
+// Keep plain-text equivalents for selection and quoting. ChatView replaces
 // these ranges with vector elements, without touching lookalike user text.
 impl Marker {
     fn insert(self, text: &mut String, spans: &mut Vec<(Range<usize>, Ink)>) {

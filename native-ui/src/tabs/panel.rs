@@ -133,7 +133,7 @@ impl Tabs {
         let count = self
             .pages
             .iter()
-            .filter(|(_, c)| c.read(cx).reader.has_draft(cx))
+            .filter(|(_, c)| c.read(cx).conversation.has_draft(cx))
             .count()
             + self.kept_drafts.len();
         if count == 0 {
@@ -704,7 +704,9 @@ impl Tabs {
                         let draft = self.kept_draft(&list.instance, entry.id)
                             || self
                                 .session_index(route, &list.instance, entry.id, cx)
-                                .is_some_and(|t| self.pages[t].1.read(cx).reader.has_draft(cx));
+                                .is_some_and(|t| {
+                                    self.pages[t].1.read(cx).conversation.has_draft(cx)
+                                });
                         let (prompt, detail, message, action) = if entry.exit.is_some() {
                             (
                                 "Remove finished session?",

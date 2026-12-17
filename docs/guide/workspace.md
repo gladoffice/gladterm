@@ -35,7 +35,7 @@ Click [**New pane**](../images/native-new-pane.png) next to **+** to add **Sessi
 
 Choosing a destination alone starts nothing. Press **Esc** to cancel. To give **Editor** its own tab without starting a shell, select **New tab** in **New pane** and click **Editor**.
 
-New terminals inherit the host's recorded launch directory and workspace when available. Running `cd` later in the shell does not change those defaults. A new shell starts in Terminal with automatic plugin selection. Hidden tabs keep their sessions and drafts. Reader plugins can restart when you return.
+New terminals inherit the host's recorded launch directory and workspace when available. Running `cd` later in the shell does not change those defaults. A new shell starts in Terminal. Hidden tabs keep their sessions and drafts. Chat adapters can restart when you return.
 
 ### Arrange existing views
 
@@ -257,7 +257,7 @@ The batch buttons change to **Attach selected** and **End selected** when you ma
 
 Close the entire window normally while your tabs are open. Run `gladterm` again on the same desktop to resume the last window automatically, even if it had only one pane. Use `gladterm open` for a new shell.
 
-- GladTerm restores tab order, names, splits, stacks and the focused pane. Built-in tool panes reopen even if a tab has no terminal or the service has restarted. Terminals reconnect only to the same running service and keep their grid font sizes and Terminal or Reader views. Missing sessions are skipped. A watched session or one controlled elsewhere opens read-only. Reconnect additional SSH hosts separately.
+- GladTerm restores tab order, names, splits, stacks and the focused pane. Save drafts before closing a window.
 - Built-in docks keep their positions, sizes, tab order and selection. Files remembers its folder. If Editor was open, it reopens its file from disk. Open custom Lua views again from the command palette.
 - If you close every tab before closing the window and the service is still running, the empty workspace and its docks reopen without starting a shell. Press **Ctrl+Shift+T** to start one.
 - On first launch, you get a new shell with **Sessions** selected and **Files** next to it in the left dock. The terminal has keyboard focus. You also get this layout if the saved sessions are gone and no built-in tool panes remain to restore.

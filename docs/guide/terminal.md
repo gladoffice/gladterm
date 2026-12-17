@@ -2,7 +2,7 @@
 
 [Guide](README.md) · [All desktop actions](../actions.md) · [Tabs and panes](workspace.md)
 
-The prompt icon selects **Terminal**, the book selects **Reader** and a speech bubble identifies **Chat** when available. Press **F6** to switch modes. The **Terminal** view is the original character grid. Use it for shells, full-screen programs and prompts that require confirmation. **Reader** and **Chat** reflow content independently. Folding a card or clicking an inline button leaves the running program's grid alone.
+Select **Terminal** to work directly with the program. Supported agents also have a **Chat** action.
 
 ## Find a command
 
@@ -52,19 +52,8 @@ Finish choosing a candidate or cancel composition before changing panes, switchi
 
 On X11, Fcitx5 can report when the input method is inactive. Hidden candidates or unavailable status may require an extra confirmation. On Wayland, a slow input method can also delay switching. If paste opens a review, inspect the target and text before clicking **Paste once**. Resume typing as indicated in the footer.
 
-## Reader and Chat
+## Chat
 
-Use [draft editing](editing.md) to undo with **Ctrl+Z** and redo with **Ctrl+Shift+Z**. On the terminal grid the program keeps its own bindings.
+Run `claude` or `codex` in a fresh default Bash or Zsh tab, then press **F6** to switch to Chat. For a recognized ACP program such as OpenCode, **Chat** opens a separate conversation in a new tab. Your original terminal stays open.
 
-In a checkout, run `cat tests/guide.txt` or `git diff`. Press **F6** to open [Reader](../images/native-rich-reader.png). Try a link's copy button, fold a card, switch **Source** and **Preview** on Markdown, or toggle **Changes only** on a diff. **F6** returns to the same grid. Use **Shift+F6** in Terminal to send F6 to your program when Reader is enabled.
-
-- Drag and right-click to copy visible text or quote it into an open draft. A card's **Copy** and **Quote** use the whole block. Right-click in an editor to cut, copy, paste or select all.
-- In the event view, click **Draft** or press **Ctrl+Shift+E**. **Follow up…** adds a question about a task. In editable Reader drafts, **Ctrl+S** saves to local history, **Ctrl+R** searches it and **Tab** accepts a suggestion. The last 32 entries stay in that tab until detach or close. **Alt+1** through **Alt+3** run actions when the plugin defines them.
-- In a regular Reader draft, **Enter** inserts a newline. **Copy draft** puts text on the clipboard. Where offered, **Review paste** returns to the program for inspection. Check the prompt and choose **Paste once**, then decide whether to submit in the program.
-- On a local tab, **Ctrl+Shift+A** starts Claude Code and **Ctrl+Shift+D** starts Codex in a new tab. Install and sign in to the original CLI first. A supported empty prompt can open [Chat](../images/native-chat-claude.png) automatically. In a send-enabled Chat, **Enter** sends and **Shift+Enter** inserts a newline. Opening the CLI yourself in a shell may offer fewer events or only reviewed paste.
-- The Chat composer grows as lines wrap, then scrolls within the pane so the conversation stays visible. To change the input font or give long messages more room, open [Fonts & layout](../theme.md#fonts--layout).
-- Check **Adapter** for the source and send conditions. If sending pauses, save a copy of the draft, switch to Terminal with **F6** and inspect the actual prompt and any pending approval. Check whether a previous send arrived before retrying. In ACP sessions, F6 opens diagnostics.
-
-**Ctrl+Shift+X** opens [Plugins](../images/native-plugins.png). Choose **Match foreground app** for automatic matching or **Rust Lens** for generic reading. Use **Install / update…** for trusted local Lua or JSON files. Review changes, then select and **Apply**. **F5** reloads an active Reader. **Disable** hands F6 back to the program. Managed local agent replies can remain in plaintext until the session is removed.
-
-See the [extension guide](../extensions/README.md) for [Reader plugins](../extensions/reader.md) and [agent adapters](../extensions/chat.md).
+In Chat, **Enter** sends when enabled and **Shift+Enter** adds a line. See [agent setup](../agents.md) and [extensions](../extensions/README.md).

@@ -1,6 +1,6 @@
 # Global PTY startup
 
-Use a Lua script or a compiled Rust program to customize how the service starts a program in a new PTY. The service runs at most one of them per PTY. With no startup configuration, it launches the requested program directly. To customize only the display and drafts on the client, see [Reader plugins](worker.md).
+Use Lua or a compiled program to customize how the service starts a PTY. See [Chat adapters](chat-adapters.md) to start an agent.
 
 For a new local desktop shell, GladTerm can load [Bash and Zsh shortcuts](agents.md#bash-and-zsh-shortcuts) without modifying your startup files. A global startup program or script receives the actual shell as its argument and takes precedence over that helper. Explicit commands and detached launches also skip automatic shortcuts.
 
@@ -32,7 +32,7 @@ GLADTERM_STARTUP_EXEC="$PWD/target/release/examples/startup" ./gladterm serve
 
 In another terminal, run `./gladterm open -- /bin/bash --noprofile --norc -i`. The `ready>` prompt confirms that the launcher ran. Edit the example's `Command` to change the environment with `.env()`, the working directory with `.current_dir()` or the arguments with `.args()`. Add `--features ghostty` to the build command to include both engines.
 
-**The prompt can differ in a new tab.** GladTerm sets the environment before the shell reads its own startup files. In a local test, the first tab used the Rust Reader plugin. Pressing **Ctrl+Shift+T** opened a second tab with ordinary Bash and a different prompt. The process's initial environment contained the expected `PS1` value, but `/etc/bash.bashrc` reset it. To use the same prompt in ordinary Bash, set it in your Bash configuration. GladTerm respects your shell startup files.
+New shells run their own startup scripts. Set the working directory in the startup configuration when a project requires one.
 
 The service runs the executable at the absolute path you supply. Its first argument is the target program name, followed by that program's arguments. The example uses `args_os()` to preserve argument boundaries and Unix `exec` to replace the launcher with the target program. This keeps the PID the daemon tracks. Avoid joining arguments into a string for a shell to parse again. Compile the executable yourself. The service neither loads Rust shared libraries nor compiles user input.
 
@@ -46,7 +46,7 @@ Changes to these environment variables take effect only for services started wit
 
 ## How startup runs
 
-- Startup runs once for every new PTY, including tabs that create sessions and `open --detach`. Reconnecting, switching tabs or views, and reloading Reader plugins leave the running program alone. With SSH forwarding, the script path, environment, files and programs all belong to the service host. You can leave the script off the client.
+- Startup runs once for every new PTY, including tabs that create sessions and `open --detach`. Reconnecting, switching tabs or views, and reloading Chat adapters leave the running program alone. With SSH forwarding, the script path, environment, files and programs all belong to the service host. You can leave the script off the client.
 - [Launch adapters](worker.md#write-a-launch-adapter) also go through global startup. In this case, `argv[1]` names the launcher, which starts the actual program later. The program inherits environment changes. The adapter switches to the caller's directory or the one specified with `--cd`.
 - `argv` holds the entire command, starting with the executable. If you omit the command, the daemon uses its own `SHELL`, falling back to `/bin/sh` when it is missing or empty. Use `table.insert(argv, "--login")` to append an argument when the target supports it, or replace the array with `argv = {"/bin/bash", "--noprofile", "--norc", "-i"}`. The array must start at 1, contain at least one entry and have no gaps. GladTerm passes arguments directly, preserving spaces and dollar signs literally.
 - `env` starts as an empty table of overrides for the child process. Read an inherited value with `os.getenv("NAME")` and set a value for the target with `env.NAME = "value"`.

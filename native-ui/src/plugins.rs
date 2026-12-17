@@ -1,4 +1,4 @@
-//! Local Reader files. Discovery never loads code, starts a process or reads the PTY.
+//! Local Chat adapters. Discovery never loads code, starts a process or reads the PTY.
 use crate::{
     i18n::{msg, tr},
     platform::files,
@@ -11,90 +11,25 @@ use std::{
 };
 use tempfile::NamedTempFile;
 
-#[derive(Clone)]
-pub struct Selection {
-    pub plugin: String,
-    pub rules: Vec<String>,
-}
-
-impl Default for Selection {
-    fn default() -> Self {
-        Self {
-            plugin: "auto".into(),
-            rules: vec![],
-        }
-    }
-}
-
 pub(crate) use crate::plugin_paths as paths;
 pub use paths::adapter;
 use paths::directory;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
-    Auto,
-    Builtin,
-    Events,
-    Lua,
-    Program,
     Adapter,
-    Rules,
 }
 impl Kind {
     pub fn label(self) -> &'static str {
-        match self {
-            Self::Auto => "Auto",
-            Self::Builtin => "Built-in",
-            Self::Events => "Events",
-            Self::Lua => "Lua",
-            Self::Program => "Process",
-            Self::Adapter => "Adapter",
-            Self::Rules => "Rules",
-        }
+        "Adapter"
     }
 }
 
-// One file per install. Never interpret an unknown script suffix as a program.
 fn kind(name: &str) -> Option<Kind> {
-    if !paths::valid_name(name) {
-        return None;
-    }
-    if name.ends_with(".adapter.lua") || name.ends_with(".chat.lua") {
-        return Some(Kind::Adapter);
-    }
-    match Path::new(name).extension() {
-        Some(s) if s == "lua" => Some(Kind::Lua),
-        Some(s) if s == "json" => Some(Kind::Rules),
-        None => Some(Kind::Program),
-        _ => None,
-    }
+    name.strip_suffix(".chat.lua")
+        .filter(|id| paths::valid_name(id))
+        .map(|_| Kind::Adapter)
 }
-
-// A remote PTY can influence the program name. Only an explicitly named,
-// installed Lua adapter is eligible. Never derive an executable path from it.
-pub fn automatic(program: &str) -> Result<Option<String>> {
-    let name = format!("{program}.auto.lua");
-    if kind(&name) != Some(Kind::Lua) {
-        return Ok(None);
-    }
-    let file = directory()?.join(name);
-    match file.symlink_metadata() {
-        Ok(meta) => {
-            ensure!(
-                meta.is_file(),
-                msg("Use a regular file for {}", &[&file.display()])
-            );
-            Ok(Some(file.into_os_string().into_string().map_err(|_| {
-                anyhow::anyhow!(tr("Choose a UTF-8 configuration directory."))
-            })?))
-        }
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {
-            Ok(crate::chat::Harness::lookup(program).map(|h| h.program().to_owned()))
-        }
-        Err(e) => Err(e).context(msg("Cannot inspect {}", &[&file.display()])),
-    }
-}
-
 pub fn installed() -> Result<Vec<(Kind, String)>> {
     let dir = directory()?;
     let entries = match fs::read_dir(&dir) {
@@ -108,9 +43,7 @@ pub fn installed() -> Result<Vec<(Kind, String)>> {
         let Some(k) = entry.file_name().to_str().and_then(kind) else {
             continue;
         };
-        if !entry.file_type()?.is_file()
-            || k == Kind::Program && !files::owner_executable(&entry.metadata()?)
-        {
+        if !entry.file_type()?.is_file() {
             continue;
         }
         files.push((
@@ -126,7 +59,7 @@ pub fn installed() -> Result<Vec<(Kind, String)>> {
     Ok(files)
 }
 
-fn source(path: &str, native: bool) -> Result<(&str, Kind, fs::File)> {
+fn source(path: &str) -> Result<(&str, Kind, fs::File)> {
     let name = Path::new(path)
         .file_name()
         .and_then(|n| n.to_str())
@@ -140,31 +73,18 @@ fn source(path: &str, native: bool) -> Result<(&str, Kind, fs::File)> {
             )
         );
     }
-    let k = kind(name).context(tr("Use a .lua script, .json rules or an extensionless executable. Start the name with a letter or digit and use ASCII letters, numbers, dots, - or _."))?;
-    ensure!(
-        (k == Kind::Program) == native,
-        tr(
-            "Use --native only for trusted extensionless executables. They run with your full user permissions."
-        )
-    );
+    let k = kind(name).context(tr("Choose an installed Chat adapter."))?;
     let src = files::open_source(path).with_context(|| msg("Cannot open {}", &[&path]))?;
     let meta = src.metadata()?;
     ensure!(meta.is_file(), tr("Choose a regular file."));
-    ensure!(
-        !native || files::executable_source(&meta),
-        tr("Choose an executable program.")
-    );
     Ok((name, k, src))
 }
 
-fn save(dest: &Path, mut src: impl Read, native: bool, previous: Option<&str>) -> Result<()> {
+fn save(dest: &Path, mut src: impl Read, previous: Option<&str>) -> Result<()> {
     let dir = dest.parent().unwrap();
     files::create_private_dir(dir)?;
     let mut tmp = NamedTempFile::new_in(dir)?;
     io::copy(&mut src, &mut tmp)?;
-    if native {
-        files::make_executable(tmp.as_file())?;
-    }
     if let Some(previous) = previous {
         // Serialize the compare-and-replace across local installer windows.
         let guard = fs::File::open(dir)?;
@@ -191,29 +111,11 @@ fn save(dest: &Path, mut src: impl Read, native: bool, previous: Option<&str>) -
     Ok(())
 }
 
-fn install(path: &str, native: bool) -> Result<()> {
-    let (name, _, src) = source(path, native)?;
+fn install(path: &str) -> Result<()> {
+    let (name, _, src) = source(path)?;
     let dest = directory()?.join(name);
-    save(&dest, src, native, None)?;
-    if let Some(adapter) = name
-        .strip_suffix(".adapter.lua")
-        .or_else(|| name.strip_suffix(".chat.lua"))
-    {
-        println!(
-            "Installed {}. Run ./gladterm run {adapter} only if you trust its launch command.",
-            dest.display()
-        );
-    } else if let Some(program) = name.strip_suffix(".auto.lua") {
-        println!(
-            "Installed {}. Auto will use it for {program} when you open Reader.",
-            dest.display()
-        );
-    } else {
-        println!(
-            "Installed {}. Select it with Ctrl+Shift+X in a tab.",
-            dest.display()
-        );
-    }
+    save(&dest, src, None)?;
+    println!("Installed {}", dest.display());
     Ok(())
 }
 
@@ -251,18 +153,12 @@ impl Review {
     pub fn open(path: String) -> Result<Self> {
         ensure!(
             Path::new(&path).is_absolute() && !path.chars().any(char::is_control),
-            tr("Copy one absolute path to a Lua or JSON file, then choose Paste path.")
+            tr("Choose a local file.")
         );
-        let (name, kind, file) = source(&path, false)?;
+        let (name, kind, file) = source(&path)?;
         let dest = directory()?.join(name);
         let next = read_text(file)?;
-        if kind == Kind::Rules {
-            ensure!(
-                next.len() <= 65536,
-                tr("Shorten this rules file to 64 KiB.")
-            );
-            crate::rules::parse(&next).context(tr("Fix the JSON rules before installing."))?;
-        } else {
+        {
             // Compile for syntax only. Loading a Script would execute its top level.
             mlua::Lua::new()
                 .load(&next)
@@ -287,28 +183,22 @@ impl Review {
     }
 
     pub fn save(&self) -> Result<()> {
-        save(
-            &self.dest,
-            self.next.as_bytes(),
-            false,
-            self.previous.as_deref(),
-        )
+        save(&self.dest, self.next.as_bytes(), self.previous.as_deref())
     }
 }
 
 pub fn command(args: &[String]) -> Result<()> {
     match args {
-        [op, path] if op == "install" => install(path, false),
-        [op, flag, path] if op == "install" && flag == "--native" => install(path, true),
+        [op, path] if op == "install" => install(path),
+
         [op, name, file] if op == "replay" => {
-            let path = adapter(name, true)?;
+            let path = adapter(name)?;
             crate::feed::replay(
                 path.to_str().context("Use a UTF-8 install directory")?,
                 Path::new(file),
             )
         }
         [op] if op == "list" => {
-            println!("Built-in\tRust Lens");
             for (kind, path) in installed()? {
                 println!("{}\t{path}", kind.label());
             }
@@ -327,12 +217,12 @@ pub fn command(args: &[String]) -> Result<()> {
             fs::remove_file(path)
                 .with_context(|| format!("Cannot remove {name}. Check ./gladterm plugin list."))?;
             println!(
-                "Removed {name}. Open tabs keep running until you switch or close their Reader."
+                "Removed {name}. Open tabs keep running until you switch or close their Chat."
             );
             Ok(())
         }
         _ => bail!(
-            "Usage: ./gladterm plugin install [--native] FILE | list | remove NAME | replay NAME EVENTS.jsonl"
+            "Usage: ./gladterm plugin install FILE | list | remove NAME | replay NAME EVENTS.jsonl"
         ),
     }
 }

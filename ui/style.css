@@ -8,14 +8,4 @@ button { background: #253247; color: #d8e6fa; border: 1px solid #364662; border-
   min-height: 22px; box-shadow: none; text-shadow: none; padding: 5px 13px; font-weight: bold; }
 button:hover { background:#344967; }
 button:disabled { background:#1b2737; color:#7f90a6; }
-button#selected,button#paste { background: #74dfbe; color: #112920; border-color: #74dfbe; }
-button#inline { background: #203854; color: #a6cfff; margin: 0 6px; padding: 1px 9px;
-  border-color: #365377; font-size: 10pt; min-height: 19px; }
-button#inline:hover { background:#305172; }
-#document, #document text { background: #10151e; color: #d7e1ef; font: 13pt "Lato", sans-serif; }
-#composer { background:#171f2d; padding: 14px 22px; border-top: 1px solid #2a384e; }
-#draft, #draft text { background: #202b3d; color: #ecf4ff; caret-color:#7fe4c3; font: 12pt monospace; }
-#draft { border-radius: 7px; }
-#draft text selection, #document text selection { background: #376098; color:white; }
-#caption {font-weight:bold; color:#c1d3eb;}
-#hint {color:#97acc8; font-size:10pt;}
+button#selected { background: #74dfbe; color: #112920; border-color: #74dfbe; }

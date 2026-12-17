@@ -16,8 +16,6 @@ from flow import (
     Connection,
     capture,
     count,
-    discard_draft,
-    editable,
     terminal_active,
     wait,
     x,
@@ -72,17 +70,7 @@ def exercise(api, saved):
         title(wid, "Session 2")
         wait("Sessions beside shell", lambda: frame(2)["cols"] < 90)
         columns = frame(2)["cols"]
-        x("key", "F6")
-        wait("draft box", editable)
-        x("type", "private draft")
         close_window(wid)
-        title(wid, "Unsaved drafts")
-        x("key", "Escape")
-        title(wid, "Session 2")
-        assert not saved.exists()
-        close_window(wid)
-        title(wid, "Unsaved drafts")
-        discard_draft()
         wait("saved and detached", lambda: saved.exists() and not owners())
 
     data = json.loads(saved.read_bytes())
@@ -96,8 +84,6 @@ def exercise(api, saved):
         path = Path.home() / "via-ssh"
         with tunnel(SOCKET, path), window(cli=[CLI[0], "--socket", str(path)]) as wid:
             title(wid, "Session 2")
-            wait("Reader restored without the discarded draft", editable)
-            x("key", "F6")
             wait("original terminal", terminal_active)
             wait("restored owners", lambda: owners() == {1, 2})
             send("echo $((n*4))")
@@ -126,7 +112,7 @@ def exercise(api, saved):
         x("key", "ctrl+Page_Down")
         title(wid, "Watching 3")
     print(
-        "Restored order, zoom, roles and same Bash over SSH. Closed PTY skipped, Reader and Sessions restored."
+        "Restored order, zoom, roles and same Bash over SSH. Closed PTY skipped, Terminal and Sessions restored."
     )
 
 
@@ -332,7 +318,9 @@ def main():
         shell(api)
         with window() as wid:
             title(wid, "Session 3")
-            assert [s["id"] for s in api.call("list")["sessions"] if s["controlled"]] == [3]
+            assert [
+                s["id"] for s in api.call("list")["sessions"] if s["controlled"]
+            ] == [3]
             send("echo $((8*9))")
             wait(
                 "new instance usable",

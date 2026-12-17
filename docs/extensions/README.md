@@ -5,40 +5,23 @@ Start with the data your program exposes. An ordinary PTY gives GladTerm termina
 | Goal | Entry point | Where it runs |
 |---|---|---|
 | Set the environment, command or working directory for every new PTY | [Global startup](startup.md#global-startup), `startup.lua` or an executable | Service host, once per new PTY |
-| Highlight text, add Copy or restrict editing | [JSON rules](reader.md#json-rules) | Desktop, after the Reader projects content |
-| Change layout or transform drafts on demand | [Reader](reader.md), `.lua` or a [standalone executable](reader.md#rust-and-other-processes) | Desktop, while reading |
-| Pick a screen Reader by program | [`PROGRAM.auto.lua`](reader.md#foreground-matching) | Desktop, on matching a Linux foreground program |
 | Keep a checklist or snippets beside the terminal | [Dock view](#dock-views), `views/NAME.lua` | Desktop, while the view is open |
-| Launch an app and show its event stream as cards with draft templates | [`NAME.adapter.lua`](startup.md#launch-adapters) | Launch in a fresh PTY, render on the desktop |
 | Render structured messages, tools and status with a separate editor | [Managed Chat or `NAME.chat.lua`](chat.md) | Local launcher and desktop |
 | Review outgoing prompts or transform assistant Markdown | [Chat hooks](chat.md#chat-hooks), `chat-hooks/*.lua` | Desktop, per open Chat |
 | Connect a protocol agent directly | [Live ACP](chat.md#live-acp) | Local ACP host and agent process |
 
 Repository commands assume a [built daemon and native client](../../native-ui/README.md), run from the repository root. Start the matching service with `./gladterm serve` if needed. Avoid restarting a daemon with live sessions. [Isolate an experiment](startup.md#try-global-startup-in-isolation) on its own socket.
 
-## Try a Reader in an ordinary shell
-
-```sh
-./gladterm open --plugin "$PWD/plugins/inline.lua" -- bash --noprofile --norc -i
-```
-
-In the new shell enter `printf 'See #42 for details.\n'`. Press **F6**. In the reflowed line use **Copy** beside `#42` or choose **Ask**, select **Risks** and **Add to draft**. Open the editor with **Ctrl+Shift+E** if hidden. Inspect the question, then press **F6** again. The original grid and shell input remain separate. [The example](../../plugins/inline.lua) computes character offsets and constructs the question in Lua. No install or account is required.
-
 ## Installation and recovery
 
 **Config root** means `$XDG_CONFIG_HOME/gladterm` when `XDG_CONFIG_HOME` is absolute, otherwise `$HOME/.config/gladterm`. Desktop and service processes can have different environments and home directories. The desktop uses `plugins/` under its config root. Name files with ASCII letters, digits, dots, underscores or hyphens, starting with a letter or digit. Keep the directory private and install only regular files from sources you trust.
 
 ```sh
-./gladterm plugin install plugins/lens.lua
-./gladterm plugin install plugins/guide.json
+./gladterm plugin install plugins/length.chat.lua
 ./gladterm plugin list
 ```
 
-- **Choose per tab.** Press **Ctrl+Shift+X** or open **Plugins** from the app menu. Use arrows and Space to select one Reader and toggle rules in the desired order. **Apply** or Enter opens it. Esc cancels the selection. The panel takes keyboard focus while the current view remains visible behind it. New and reattached tabs normally use foreground matching or their own bound event source.
-- **Update.** CLI install copies without overwriting. In the local Plugins panel use **Install / update…**, pick a script or rules file, or **Paste path** with an absolute path. Review the destination, permissions and diff. **Install** or **Update** saves the previewed copy. Preview checks syntax or rules without executing the script. It does not fetch dependencies. Reapply the selection. Canceling after updating an active file can leave the Reader paused. Use **F6** to reopen or **F5** in another active Reader to reload its installed file.
-- **Switch.** In an enabled tab **F6** toggles the projection and original grid. **F5** while reading rebuilds plugin state. Startup changes require a new PTY. Reader state in plugin memory can disappear on a tab switch. Drafts belong to the tab.
-- **Recover.** If the view fails or input pauses, check the error, return to the grid, or choose **Rust Lens** or **Disable** (Delete) in Plugins. Disable clears this tab's selection and returns F6 to the application. Re-enable through Plugins.
-- **Uninstall.** Disable or replace the active choice, then run e.g. `./gladterm plugin remove lens.lua`. Use the filename from `plugin list`. Removing a copy leaves running programs and already loaded instances alone. Dock views, Chat hooks and global startup use their own paths outside `plugins/`.
+Run `./gladterm run length` to start the installed Chat adapter. To uninstall it, run `./gladterm plugin remove length.chat.lua`. Hooks, dock views and startup scripts have their own directories.
 
 ## Dock views
 
@@ -76,8 +59,8 @@ Return 1–64 rows of the four kinds above. Use one nonempty printable line of a
 
 ## Lua environment and trust
 
-The [restricted script host](../../shared/lua_script.rs) runs Reader, dock, hook and adapter Lua. It accepts UTF-8 Lua 5.4 source up to 256 KiB. Each state has an 8 MiB Lua heap. Loading and each call get roughly two million VM instructions or 100 ms, checked every 1,000 instructions. Keep callbacks short. A hook cannot interrupt a running C function. Host allocations live outside the Lua heap. In-process faults can affect the desktop.
+The [restricted script host](../../shared/lua_script.rs) runs dock, hook and adapter Lua. It accepts UTF-8 Lua 5.4 source up to 256 KiB. Each state has an 8 MiB Lua heap. Loading and each call get roughly two million VM instructions or 100 ms, checked every 1,000 instructions. Keep callbacks short. A hook cannot interrupt a running C function. Host allocations live outside the Lua heap. In-process faults can affect the desktop.
 
 Available globals are `assert`, `error`, `ipairs`, `next`, `pairs`, `select`, `tonumber`, `tostring`, `type`, `math`, `utf8` and trimmed `string` and `table`. `string.find` searches literal bytes. There is no `string.match`, `gmatch`, `gsub`, `dump`, `table.move`, `pcall`, `xpcall`, coroutine, module loading, user metatable setup, file, process or network API.
 
-**Review every launcher.** A restricted `launch` function still chooses an arbitrary program that runs with the user's permissions. Global startup Lua has a different environment with system access. External Readers also inherit user authority. Treat terminal text, remote input and event files as untrusted data. A display filter cannot erase secrets from the PTY, original logs or clipboard. Keep credentials, private paths and prompt contents out of test fixtures and logs.
+**Review every launcher.** A restricted `launch` function still chooses an arbitrary program that runs with the user's permissions. Global startup Lua has a different environment with system access. Treat terminal text, remote input and event files as untrusted data. A display filter cannot erase secrets from the PTY, original logs or clipboard. Keep credentials, private paths and prompt contents out of test fixtures and logs.

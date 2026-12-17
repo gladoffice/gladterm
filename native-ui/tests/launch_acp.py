@@ -13,26 +13,40 @@ from workspace import send, title
 from tests.opencode_acp import ready
 from tests.test_acp import STATUS_AGENT
 
+if "--kimi" in sys.argv:
+    commands = {"kimi": ["acp"]}
+elif "--agy" in sys.argv or "--dsh" in sys.argv:
+    commands = {"agy": ["acp", "--process-per-session"], "dsh": ["--profile", "acp"]}
+else:
+    commands = {"codebuddy": ["--acp"], "qwen": ["--acp", "--experimental-skills"]}
+
+centers = (224,) if len(commands) == 1 else (204, 244)
+
 
 def exercise(api, wid):
     title(wid, "Session 1")
     wait("terminal", terminal_active)
     x("mousemove", 224, 26)
-    # Wait for the SVGs themselves, not just their light backgrounds.
-    for center in (204, 244):
+    color = (245, 247, 250) if "codebuddy" not in commands else (0, 0, 0)
+    for center in centers:
         wait(
             "installed ACP icon",
-            lambda x=center: count((0, 0, 0), (x - 11, 103, x + 11, 125)) > 5,
+            lambda x=center: count(color, (x - 11, 103, x + 11, 125)) > 5,
         )
     screen().save(ROOT / "native-ui/target/launch-acp.png")
     assert not (HOME / "invoked").exists()
-    name = "qwen" if "--qwen" in sys.argv else "codebuddy"
-    click(244 if name == "qwen" else 204, 115)
+    name = next(
+        (name for name in commands if "--" + name in sys.argv), next(iter(commands))
+    )
+    click(centers[list(commands).index(name)], 115)
     wait(f"{name} ACP session", ready)
     session = next(s for s in api.call("list", agents=True)["sessions"] if s["id"] == 2)
     assert session["agent"] == name, session
     send("status please")
-    wait("agent reported usage", lambda: count((56, 189, 248), (776, 814, 940, 834)) >= 15)
+    wait(
+        "agent reported usage",
+        lambda: count((56, 189, 248), (776, 814, 940, 834)) >= 15,
+    )
 
 
 if __name__ == "__main__":
@@ -45,17 +59,24 @@ if __name__ == "__main__":
     (nvm / "alias").mkdir()
     (nvm / "alias/default").write_text("24\n")
     (node / "node").symlink_to("/usr/bin/python3")
-    for name in ("codebuddy", "qwen"):
-        program = (node if name == "codebuddy" else HOME) / name
-        interpreter = "/usr/bin/env node" if name == "codebuddy" else "/usr/bin/python3"
-        flags = ["--acp"] if name == "codebuddy" else ["--acp", "--experimental-skills"]
+    local = HOME / ".local/bin"
+    local.mkdir(parents=True, exist_ok=True)
+    for name, flags in commands.items():
+        npm = name in ("codebuddy", "dsh")
+        directory = {"kimi": HOME / ".kimi-code/bin", "agy": local, "qwen": HOME}.get(
+            name, node
+        )
+        directory.mkdir(parents=True, exist_ok=True)
+        program = directory / name
+        interpreter = "/usr/bin/env node" if npm else "/usr/bin/python3"
         program.write_text(
             f"#!{interpreter}\nimport sys, pathlib\n"
             "pathlib.Path.home().joinpath('invoked').touch()\n"
-            f"assert sys.argv[1:] == {flags!r}\n"
-            + STATUS_AGENT
+            f"assert sys.argv[1:] == {flags!r}\n" + STATUS_AGENT
         )
         program.chmod(0o700)
+    if "agy" in commands:
+        (local / "antigravity").symlink_to(local / "agy")
     os.environ["PATH"] = f"{HOME}:{ROOT}/target/x11/usr/bin:/usr/bin:/bin"
     control = HOME / f"gladterm-{os.getuid()}/control"
     with sp.Popen([APP, "serve"], cwd=HOME) as daemon:

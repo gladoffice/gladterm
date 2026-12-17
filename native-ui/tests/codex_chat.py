@@ -13,7 +13,7 @@ from pathlib import Path
 from conflict import conflict
 from crash import window
 from editor import check_draft, clipboard
-from flow import CLI, ROOT, click, count, reader, screen, terminal_active, wait, x
+from flow import CLI, ROOT, chat_active, click, count, screen, terminal_active, wait, x
 from launch_menu import hover_plus
 
 from ui.wire import Connection
@@ -119,7 +119,7 @@ class Responses(BaseHTTPRequestHandler):
 
 
 def ready():
-    return reader() and count((56, 189, 248), (700, 580, 930, 840)) > 440
+    return chat_active() and count((56, 189, 248), (700, 580, 930, 840)) > 440
 
 
 def copy_last(*, watching=False, bottom=629):
@@ -319,10 +319,10 @@ def exercise(api):
             lambda: log.read_text().count('"turn/completed"') == before + 1,
         )
         x("key", "F6")
-        wait("original", lambda: not reader())
+        wait("original", lambda: not chat_active())
         conflict("codex", lambda: raw(2), ready)
         x("key", "F6")
-        wait("back to Codex", lambda: not reader())
+        wait("back to Codex", lambda: not chat_active())
         # User-entered text identical to the empty placeholder, cursor at Home.
         sp.run(
             ["xclip", "-selection", "clipboard", "-i"],
@@ -334,7 +334,7 @@ def exercise(api):
         x("key", "ctrl+a")
         time.sleep(0.3)
         x("key", "F6")
-        wait("reopened Chat", reader)
+        wait("reopened Chat", chat_active)
         time.sleep(0.35)
         assert not ready()
         x("type", "draft only")

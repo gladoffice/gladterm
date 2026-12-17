@@ -13,9 +13,6 @@ from flow import (
     SOCKET,
     Connection,
     capture,
-    click,
-    editable,
-    reader,
     terminal_active,
     wait,
     x,
@@ -161,12 +158,9 @@ def exercise():
             attach_second(tab)
             x("key", "ctrl+Tab")
             title(tab, "Session 1")
-            x("key", "F6")
-            wait("editable Reader", editable)
-            x("type", "draft survives disconnect")
             daemon.kill()
             daemon.wait(timeout=4)
-            wait("disconnected view", lambda: not reader())
+            wait("disconnected view", lambda: not terminal_active())
             x("key", "ctrl+Tab")
             title(tab, "Session 2")
             x("key", "ctrl+shift+Tab")
@@ -202,15 +196,10 @@ def exercise():
                 x("key", "ctrl+shift+t", "F6")
                 x("type", "ignored")
                 sleep(0.25)
-                assert not reader() and "ignored" not in visible()
+                assert not terminal_active() and "ignored" not in visible()
                 assert not replacement.call("list")["sessions"][0]["controlled"]
                 assert len(replacement.call("list")["sessions"]) == 1
                 capture("disconnected")
-                click(650, 25)
-                text = sp.check_output(
-                    ["xclip", "-selection", "clipboard", "-o"], timeout=3
-                )
-                assert text == b"draft survives disconnect", text
                 # The old list still contains ID 1, now reused by a different service.
                 x("windowfocus", picker, "key", "Home", "Return")
                 wait(

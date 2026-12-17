@@ -5,8 +5,7 @@ from contextlib import closing
 from pathlib import Path
 
 from crash import detached_window, serve, shell, window
-from editor import check_draft
-from flow import SOCKET, Connection, click, count, editable, screen, wait, x
+from flow import SOCKET, Connection, click, count, screen, wait, x
 from workspace import send, title
 
 from tests.test_daemon import visible
@@ -52,9 +51,6 @@ def exercise(api):
     with closing(Connection(SOCKET)) as other, window(1) as wid:
         other.call("claim", id=7)
         title(wid, "Session 1")
-        x("key", "F6")
-        wait("draft", editable)
-        x("type", "keep this draft")
         x("key", "ctrl+shift+o")
         title(wid, "Sessions")
         batch(attach=True)
@@ -94,20 +90,15 @@ def exercise(api):
             new = shell(api)
             confirm((67, 39, 51))
             title(wid, "Sessions")
-            assert set(sessions()) == {1, 7, 9, 11}
+            assert set(sessions()) == {7, 9, 11}
             assert sessions()[11]["pid"] == new["pid"]
-            assert owners() == {1, 7, 9}
-            x("key", "Escape")
-            title(wid, "Session 1")
-            wait("draft still open", editable)
-            check_draft("keep this draft")
-            assert "keep this draft" not in raw(1)
+            assert owners() == {7, 9}
 
     wait("released on exit", lambda: not owners())
-    with detached_window(1) as wid:
+    with detached_window(7) as wid:
         x("key", "alt+a")
-        title(wid, "Session 1")  # Four new tabs need no warning.
-        assert owners() == {1, 7, 9, 11}
+        title(wid, "Session 7")
+        assert owners() == {7, 9, 11}
         x("key", "ctrl+shift+o")
         title(wid, "Sessions")
         batch()
@@ -147,6 +138,4 @@ if __name__ == "__main__":
     except Exception:
         screen().save("native-ui/target/failed-end-all.png")
         raise
-    print(
-        "Attach warning, draft protection, controller race and service replacement passed."
-    )
+    print("Attach warning, controller race and service replacement passed.")

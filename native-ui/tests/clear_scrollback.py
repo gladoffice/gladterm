@@ -5,8 +5,7 @@ from contextlib import closing
 from pathlib import Path
 
 from daily import copied, title
-from flow import SOCKET, Connection, Desktop, wait, x
-from forms import paste
+from flow import SOCKET, Connection, Desktop, paste, wait, x
 from quick_select import highlighted
 from workspace import send
 

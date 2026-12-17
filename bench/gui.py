@@ -205,20 +205,11 @@ def exercise(mode, directory, daemon, client, send):
     )
     sid = info["id"]
     client.see(sid, ">>> Frame")
-    extra = ["--plugin", "plugins/lens.py", "--rich"] if mode != "grid" else []
     with process(
-        sys.executable, "-m", "ui.app", directory / "sock", str(sid), *extra, cwd=ROOT
+        sys.executable, "-m", "ui.app", directory / "sock", str(sid), cwd=ROOT
     ) as gui:
         sleep(2)
         processes = {"gladtermd": daemon, "cli": info["pid"], "gui": gui}
-        if extra:
-            children = Path(f"/proc/{gui}/task/{gui}/children").read_text().split()
-            (processes["worker"],) = [
-                int(p)
-                for p in children
-                if b"worker.py" in Path(f"/proc/{p}/cmdline").read_bytes()
-            ]
-
         serial = calibrate(send)
         if mode == "controls":
             for variant in ("rich", "churn", "text", "text", "churn", "rich"):
@@ -231,16 +222,16 @@ def exercise(mode, directory, daemon, client, send):
 
 def run(directory):
     report("env", load=os.getloadavg(), std_frame_bytes=len(picture(1, 1)))
-    for mode in ["controls"] if "--controls" in sys.argv else ["grid", "rich"]:
-        sock = directory / "sock"
-        with process(ROOT / "target/release/gladtermd", sock, cwd=directory) as daemon:
-            deadline = now() + 4
-            while not sock.exists():
-                if now() > deadline:
-                    raise TimeoutError("gladtermd startup")
-                sleep(0.02)
-            with closing(Client(sock)) as client, paint_control(directory) as send:
-                exercise(mode, directory, daemon, client, send)
+    mode = "controls" if "--controls" in sys.argv else "grid"
+    sock = directory / "sock"
+    with process(ROOT / "target/release/gladtermd", sock, cwd=directory) as daemon:
+        deadline = now() + 4
+        while not sock.exists():
+            if now() > deadline:
+                raise TimeoutError("gladtermd startup")
+            sleep(0.02)
+        with closing(Client(sock)) as client, paint_control(directory) as send:
+            exercise(mode, directory, daemon, client, send)
 
 
 if __name__ == "__main__":

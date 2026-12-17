@@ -8,7 +8,7 @@ from time import monotonic, sleep
 
 import numpy as np
 from crash import serve, shell
-from flow import CLI, READER_X, TERMINAL_X, click, reader, terminal_active, wait, x
+from flow import CLI, click, wait, x
 from PIL import ImageGrab
 
 
@@ -112,19 +112,6 @@ def exercise(api, bounds):
     x("type", "ignored")
     x("key", "Escape")
     wait("closed without typing", lambda: not menu_visible())
-    choose(27)
-    wait("reopened menu", menu_visible)
-    click(left + 86, top + 69)
-    wait("Plugins panel", lambda: not terminal_active(left, top) and not menu_visible())
-    x("key", "Escape")
-    wait("return from Plugins", lambda: terminal_active(left, top))
-    choose(READER_X)
-    wait("Reader by click", lambda: reader(left, top))
-    book = selected_icon(READER_X)
-    choose(TERMINAL_X)
-    wait("Terminal by click", lambda: terminal_active(left, top))
-    prompt = selected_icon(TERMINAL_X)
-    assert book.sum() > 15 and prompt.sum() > 15 and (book ^ prompt).sum() > 15
     x("type", "echo $((7*9))")
     x("key", "Return")
 
@@ -176,7 +163,7 @@ def exercise(api, bounds):
     choose(width - 95)
     wait("minimized", lambda: not origin())
     assert api.call("list")["sessions"][0]["controlled"]
-    print("Menu, Plugins, Reader, Bash, move, full screen, resize and minimize OK")
+    print("Menu, Bash, move, full screen, resize and minimize OK")
 
 
 def window_of_width(width):

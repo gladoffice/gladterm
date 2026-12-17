@@ -10,10 +10,9 @@ Start by checking the host, session number and whether you control it. Before re
 |---|---|
 | Sessions | Refresh the host's session list |
 | Search in terminal | Refresh the selected terminals and repeat the query |
-| Reader | Reload the Reader or rematch the foreground program |
 | [Disconnected](../images/native-disconnected.png) | Reconnect to the original service instance and session |
 
-**F6** switches between the original terminal and the enhanced view when enabled. To get F6 through to an application on the grid, press **Shift+F6** or disable Reader in Plugins.
+Use **F6** to switch views in a managed Chat session.
 
 ## Sessions and startup
 

@@ -5,7 +5,6 @@ On Linux, install a `NAME.chat.lua` file to use the built-in conversation list, 
 | What you have or need | Where to start |
 |---|---|
 | Only the text on screen | Use [`PROGRAM.auto.lua`](worker.md#select-an-adapter-by-foreground-program) to build a view from the screen. |
-| Custom cards, draft templates or a review step before pasting | Write a [`NAME.adapter.lua`](worker.md#write-a-launch-adapter) file. |
 | A separate event source for each session and a ready-made conversation view | Use `NAME.chat.lua` as described below. |
 | Changes to prompts or replies in an existing Chat | Use [send and display hooks](worker.md#add-lua-hooks-to-built-in-chat). |
 
@@ -46,7 +45,7 @@ function handle(row)
 end
 ```
 
-- `NAME` is the filename without `.chat.lua`. Start with an ASCII letter or digit. You can also use periods, underscores and hyphens after the first character. GladTerm reserves `claude` and `codex` for built-in hook IDs. Choose a name distinct from any installed `NAME.adapter.lua`.
+- `NAME` is the filename without `.chat.lua`. Use a unique name starting with an ASCII letter or digit.
 - `launch(ctx)` runs once in a new PTY. It can read `ctx.cwd`, `ctx.args`, `ctx.events` and `ctx.plugin_dir`. Return a nonempty argument array `argv` and, optionally, a table `env` of environment variable names and string values. The launcher runs the program directly from the argument array. **It can run commands with your permissions. Install only code you trust.**
 - `handle(row)` runs on a separate worker thread. Return one event or `{type="skip"}` for each source record. Skip only records you know are irrelevant. Never infer approvals or idle status from display text. If your adapter controls sending and encounters an unknown state, return a `busy` event or call `error("…")`.
 - **F5** reloads the installed copy, creates a fresh Lua state and replays the file from the first line. Use the same deterministic mapping for history and live updates. Switching to Terminal releases the worker thread. Start a new session after changing the launch command or the program's event observer.

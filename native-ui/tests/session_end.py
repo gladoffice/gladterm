@@ -5,7 +5,7 @@ from contextlib import closing
 from pathlib import Path
 
 from crash import serve, shell, window
-from flow import SOCKET, Connection, click, reader, screen, wait, x
+from flow import SOCKET, Connection, click, screen, terminal_active, wait, x
 
 from tests.test_daemon import visible
 
@@ -105,10 +105,8 @@ def exercise(api):
 
         # Another client removes the active session. The picker can still
         # create a shell without inheriting the missing session's directory.
-        x("key", "F6")
-        wait("Reader open", reader)
         api.call("close", id=4)
-        wait("offline pane", lambda: not reader())
+        wait("offline pane", lambda: not terminal_active())
         occupied = shell(api)
         api.call("claim", id=occupied["id"])
         x("key", "ctrl+shift+o")

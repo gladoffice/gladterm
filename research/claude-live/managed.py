@@ -11,9 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path("native-ui/tests").resolve()))
 import flow
 from crash import window
-from editor import clipboard
-
-from plugins import copy_draft
+from editor import check_draft, clipboard
 
 HOME = Path.home()
 SERVICE = HOME / "private '会话' $logs"
@@ -84,16 +82,16 @@ class Managed(flow.Desktop):
             self.assertEqual(set(ready), {"event", "session_id"})
             self.assertEqual(config.stat().st_mode & 0o777, 0o600)
             flow.x("key", "F6")
-            flow.wait("Claude chat with original process exited", flow.reader)
+            flow.wait("Claude chat with original process exited", flow.chat_active)
             flow.x("key", "F6")
-            flow.wait("original PTY", lambda: not flow.reader())
+            flow.wait("original PTY", lambda: not flow.chat_active())
 
         flow.wait(
             "detached", lambda: not self.api.call("list")["sessions"][0]["controlled"]
         )
         with self.window():
             flow.x("key", "F6")
-            flow.wait("restored event binding", flow.reader)
+            flow.wait("restored event binding", flow.chat_active)
             before = self.frame()
             # No real model connection. Run the generated hook command with
             # sample message batches to exercise the remainder of the pipeline.
@@ -125,7 +123,7 @@ class Managed(flow.Desktop):
             self.assertEqual(clipboard(), "first line\n第二行😀")
             flow.click(826, 147)
             flow.x("type", "Explain")
-            self.assertEqual(copy_draft(), "> first line\n> 第二行😀\nExplain")
+            check_draft("> first line\n> 第二行😀\nExplain")
             self.assertLess(flow.count((56, 189, 248), (700, 650, 920, 840)), 440)
             self.assertEqual(before, self.frame())
         self.doCleanups()
@@ -185,12 +183,12 @@ class Managed(flow.Desktop):
                 ),
             )
             flow.x("key", "F6")
-            flow.wait("events", flow.reader)
+            flow.wait("events", flow.chat_active)
             flow.x("type", "local only")
-            self.assertEqual(copy_draft(), "local only")
+            check_draft("local only")
             self.assertLess(flow.count((56, 189, 248), (700, 650, 920, 840)), 440)
             flow.x("key", "F6")
-            flow.wait("original theme picker", lambda: not flow.reader())
+            flow.wait("original theme picker", lambda: not flow.chat_active())
             self.assertNotIn("local only", self.raw())
             flow.x("key", "Up")
             flow.wait(

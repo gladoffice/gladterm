@@ -29,6 +29,7 @@ impl Client {
         if self.active {
             self.report_focus(false, cx);
             self.active = false;
+            self.new_chat = None;
             self.grid.cancel_gesture();
             self.ime_check = None;
             self.menu = None;
@@ -44,8 +45,8 @@ impl Client {
         (
             std::mem::discriminant(&self.mode),
             self.event_draft(),
-            self.reader.hidden_draft(cx).is_some(),
-            self.plugins.is_some(),
+            self.conversation.hidden_draft(cx).is_some(),
+            self.feed.is_some() || self.new_chat.is_some(),
             self.view.watching(),
         )
     }
@@ -142,8 +143,8 @@ impl Tabs {
             let activate = !page.active;
             page.active = true;
             if !page.focus.contains_focused(w, cx) {
-                if page.reader.visible() {
-                    page.reader.focus_input(w, cx);
+                if page.conversation.visible() {
+                    page.conversation.focus_input(w, cx);
                 } else {
                     w.focus(&page.focus, cx);
                 }

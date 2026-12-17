@@ -6,7 +6,7 @@
 
 GladTerm is a programmable Linux terminal built with Rust and GPUI. Arrange terminals, files and Git changes side by side, close the window while a build runs, then reconnect to the same shell. A background service keeps each program, its pseudoterminal (PTY) and its screen alive.
 
-Press **F6** to open Reader, where text reflows to fit the window. Quote a passage into a local draft and press **F6** again to return to the live terminal. The default launcher and Reader run in Rust. Building the desktop needs Python 3. Running it does not.
+Start in Terminal. For a supported agent, click **Chat** to read messages, inspect tool calls and compose a reply.
 
 [![Four GPUI tabs with inline links in Bash output and a separate local draft](docs/images/native-tabs.png)](docs/images/native-tabs.png)
 
@@ -20,9 +20,9 @@ cargo build --release --locked
 ./gladterm open
 ```
 
-1. In the new shell, run `cat tests/guide.txt`. Press **F6** and click **Copy** beside a link. Select some text and click **Quote selection**. The buttons wrap with the text and stay out of the copy.
-2. Press **F6** again. Hover over **+**, choose **Split right**, then click **Terminal**. Use **Ctrl+Shift+Space** to [switch panes](docs/images/native-panes.png). Use **Ctrl+Shift+P** to find `pane.balance` and press **Enter** to give the panes equal space.
-3. Close the whole window and discard the sample draft when prompted. Run `./gladterm list --details` in the original terminal to see both sessions. Run `./gladterm` to [reopen the split](docs/guide/workspace.md#restore-a-window) and continue in the same shells.
+1. Run `cat tests/guide.txt`. Select a line and press **Ctrl+Shift+C** to copy it.
+2. Hover over **+**, choose **Split right**, then click **Terminal**. Use **Ctrl+Shift+Space** to [switch panes](docs/images/native-panes.png).
+3. Close the window and run `./gladterm list --details` in the original terminal to see both sessions. Run `./gladterm` to restore the workspace.
 
 ### Install for your Linux account
 
@@ -54,7 +54,7 @@ Click **+** for a new shell tab. Hover over **+** to [choose what opens where](d
 | Ctrl+Shift+M | Open [Inbox](docs/guide/workspace.md#read-notifications) to review notifications and jump to a session. |
 | Ctrl+Shift+O / Ctrl+Shift+H | Open [Sessions](docs/guide/workspace.md#sessions-and-inbox) to find agents or terminals by workspace or launch directory. Use [Hosts](docs/remote.md) for pairing and SSH. |
 | Ctrl+Shift+F | [Search in terminal](docs/images/native-find.png). Select with **↑** or **↓**, copy the line with **Ctrl+Shift+C** or jump with **Enter**. In [Chat](docs/agents.md#long-conversations-and-search), search recent replies and press **Enter** to copy a line. In either panel, press **Alt+Q** for [Quick Select](docs/guide/quick-select.md). |
-| Ctrl+Z / Ctrl+Shift+Z | [Undo or redo](docs/guide/editing.md) in a Reader or Chat draft. |
+| Ctrl+Z / Ctrl+Shift+Z | [Undo or redo](docs/guide/editing.md) in a Chat draft. |
 
 Left-click the magnifying glass beside **New pane** to open **Search**. Press **Tab** or **Ctrl+Tab** to switch between **Search tabs** and **Search in terminal**. [Search terminal output](docs/guide/quick-select.md#choose-terminals) in the current terminal (**Alt+1**), all terminals in this window (**Alt+2**) or selected terminals (**Alt+3**). Press **F5** to refresh.
 
@@ -90,25 +90,9 @@ Run `./gladterm actions` for available commands and `./gladterm cli perform pane
 
 The [MCP server](docs/mcp.md) exposes window metadata by default. An explicit `--window PID --layout` also allows focus and layout changes in that window. See [automation](docs/automation.md) for scope and permissions.
 
-## Reader and local drafts
-
-Print Markdown with fenced code or run `git diff`, then press **F6** for [highlighted code and diff line numbers](docs/images/native-rich-reader.png). Click a heading to fold a card or **Changes only** to hide context. Drag and press **Ctrl+C** for visible text. The card's **Copy** and **Quote** use the full block.
-
-1. Try `/upper hello` in **Local draft** and click **Transform**. The result stays in your draft. Click **Review paste** to inspect the original screen.
-2. **Choose Paste once only when the foreground program is editing text.** GladTerm adds no Enter, but even a single character can trigger a command. In Bash, press **Ctrl+C** to discard the test input.
-3. **F5** reloads Reader. **F6** returns to the terminal, where **Shift+F6** sends F6 to the application. Programs using the alternate screen or capturing the mouse can require the grid. If a plugin fails, follow the footer to resume typing.
-
-| Quote selected Bash output from the sample file | Review the terminal after transforming a draft |
-|---|---|
-| [![Quote](docs/images/reader.png)](docs/images/reader.png) | [![Review](docs/images/review.png)](docs/images/review.png) |
-
-In an editable Reader, press **Ctrl+S** to save a draft and **Ctrl+R** to [search this tab’s draft history](docs/images/native-draft-history.png). Type at least three characters and press **Tab** to accept a matching prefix. The Bash example also supports [slash commands](docs/images/native-slash-commands.png). Type `/br` on an empty line and press **Tab** to insert `git branch --show-current` into the draft. See [history and completion](docs/worker.md#draft-history-and-completion).
-
-Run `command codex` in a shell to bypass the Chat shortcut and wait for the original input box. Press **F6** to compose a [multiline draft](docs/images/native-prompt-codex.png). Review the target before pasting, then decide whether to submit in Codex. If the prompt contains text or GladTerm cannot confirm an empty prompt, use **Copy draft**. See [matching limits](docs/agents.md#handing-a-draft-to-the-original-app) and [custom Lua adapters](docs/worker.md#select-an-adapter-by-foreground-program).
-
 ## Chat and agent tools
 
-Install and sign in to the original CLI first. In a new default Linux Bash or Zsh pane, type `claude`, `codex` or `opencode` to use Chat in the same terminal. **F6** shows the original Claude Code or Codex TUI, or ACP diagnostics for OpenCode. Exit the program to return to your shell. If the agent exits while Chat is open, GladTerm pauses typing and keeps your draft in the tab. Click the terminal to continue in the shell. See [shell shortcuts](docs/agents.md#bash-and-zsh-shortcuts) for aliases, other ACP servers and opt-out.
+Sign in with the original CLI first. In a new default Linux Bash or Zsh pane, type `claude` or `codex`. The original TUI opens first. Click **Chat** or press **F6** to switch views in that session. For `opencode`, `agy`, `dsh` and other recognized ACP programs, **Chat** starts a separate conversation in a new tab in the foreground program’s directory. Return to the original tab to continue the TUI. [Shell details](docs/agents.md#bash-and-zsh-shortcuts).
 
 When you start Claude Code or Codex from the shell in this pane, GladTerm gives the agent a separate PTY. Unread messages stay off the shell input queue when the agent exits. Upgrade the service and launcher together.
 
@@ -126,49 +110,28 @@ In managed Claude Code or Codex Chat, type `/mo` and press **Tab** to see [nativ
 
 To find an existing agent, open **Sessions** with **Ctrl+Shift+O**, press **T** and choose **Agents**. Select a session and press **Enter**.
 
-The Claude Code and Codex launchers connect to local session events. Claude Code uses per-session hooks. Chat opens when GladTerm recognizes an empty prompt. **Enter** sends when enabled, **Shift+Enter** adds a line and **F6** returns to the original CLI for commands, approvals and full status. Reattaching to a managed Codex session reconnects its event stream. **Replies can remain on disk in plaintext until session removal.** Both adapters accept [Lua hooks before sending and displaying messages](docs/worker.md#add-lua-hooks-to-built-in-chat).
+The Claude Code and Codex launchers connect to local session events. Claude Code uses per-session hooks. When launched from **+**, Chat opens when GladTerm recognizes an empty prompt. **Enter** sends when enabled, **Shift+Enter** adds a line and **F6** returns to the original CLI for commands, approvals and full status. Reattaching to a managed Codex session reconnects its event stream. **Replies can remain on disk in plaintext until session removal.** Both adapters accept [Lua hooks before sending and displaying messages](docs/worker.md#add-lua-hooks-to-built-in-chat).
 
 - The Chat composer grows as you type and scrolls inside the pane for longer drafts. In **Fonts & layout**, set message and input sizes independently or choose **Full width**.
 - **Sending paused?** The [Adapter panel](docs/images/native-chat-adapter.png) shows the event source, foreground app, send method, hook status and reason. **Copy details** copies just the panel information. If the connection drops during a send, look for **Delivery unknown…** after you reconnect and check the terminal before sending again.
 - [Task lists and tables](docs/images/native-chat-markdown.png) show checkboxes, alignment, emphasis and inline code. Copy a table selection as tab-separated text for a spreadsheet. Choose **Copy** for the full Markdown or **Copy code** for just the code. Tables wider than eight columns or containing links, images or HTML keep their text layout.
-- Codex, Claude Code and ACP events can produce [tool cards](docs/agents.md#tool-call-cards). Press **Ctrl+Shift+E** and choose [Follow up…](docs/agents.md#asking-a-follow-up-about-a-tool-call) to add a question to the draft. Lua and Rust plugins share these [task cards](docs/worker.md#task-cards). The [Bash adapter](docs/worker.md#write-a-launch-adapter) shows how to customize questions.
+- Expand a [tool card](docs/agents.md#tool-call-cards) in Codex, Claude Code or ACP Chat to inspect arguments and results.
 - For [two-way ACP](docs/agents.md#two-way-acp), run `./gladterm run opencode --acp` to ask questions, inspect tool requests and approve once or deny. **Stop** interrupts generation. **F6** shows diagnostics. Claude and Codex bridges are optional. Start with `--native` if you need to switch back to the original TUI.
-- To choose a local event file, run `./gladterm attach 1 --events /absolute/path/session.jsonl` on the controlling computer. GladTerm reads only the file you specify and skips automatic history searches. Use [Codex, Claude Code bridge or ACP notifications](docs/agents.md), or [map a custom format with Lua](docs/worker.md#read-your-own-event-file-with-lua).
 
 For the original CLI without managed observers, use `./gladterm open -- codex` or `./gladterm open -- claude`. You can start other installed programs the same way, such as `./gladterm open -- vim`. Applications keep their own sign-in and permission flows.
-
-| Claude Code 2.1.346 theme picker | Read-only Reader for the same running process |
-|---|---|
-| [![Grid](docs/images/claude-grid.png)](docs/images/claude-grid.png) | [![Reader](docs/images/claude-reader.png)](docs/images/claude-reader.png) |
-
-Pressing **↓** focused **Dark mode** while **Auto** stayed selected. The code is Claude's own color sample. This capture involved no login, model request or approval. The projection recognizes the tested English first-run screen. Use an isolated test to reproduce it and keep your own settings intact.
 
 [Codex with a local model](docs/agents.md) has been tested with live questions, streaming replies, reading, interruption and F6 switching on the same PTY. [Claude Code tests](research/claude-live/README.md) covered two turns with fixed local replies. Cloud conversations remain unverified.
 
 ## Extend GladTerm
 
-Start with the [extension guide](docs/extensions/README.md) and [extension points and permissions](docs/worker.md#extension-points). Press **Ctrl+Shift+X** for [Plugins](docs/images/native-plugins.png). Choose **Install / update…**, select a trusted Lua or JSON file and review changes before confirming an update. Select the script and click **Apply**. Stack JSON rules or choose **Disable** to give F6 back to the program. See [plugin management](docs/worker.md#manage-plugins-for-the-current-tab).
-
-| Example | Try it |
-|---|---|
-| [commands.lua](plugins/commands.lua) | Group output by command and move the draft to the right in [wide windows](docs/images/native-split.png). **Review diff** appends the question and patch to the draft. [Layout API](docs/worker.md#lay-out-the-output-and-composer) |
-| [inline.lua](plugins/inline.lua) | Add [Copy and Ask…](docs/images/native-inline.png) beside ticket numbers. Choose **Ask…** and add a note to draft a question. [Inline actions](docs/worker.md#add-actions-next-to-text) |
-| [review.lua](plugins/review.lua) | Click a [summary field](docs/images/native-card-layout.png) to copy a line range. **Test plan** drafts a question. [Review…](docs/images/native-form.png) and **Explain…** open different forms. [Fields and buttons](docs/worker.md#arrange-information-fields-and-buttons) · [Lua and Rust forms](docs/worker.md#add-a-form-to-a-card-action) |
-| [Draft actions](docs/images/native-actions.png) | With [review.lua](plugins/review.lua) active, enter text and press **Alt+1** to add a review request or **Alt+3** to remove the prefix. [Rust API](native-ui/plugin-api/src/lib.rs) · [Add actions](docs/worker.md#add-draft-actions) |
-| [JSON rules](docs/extensions.md) | Add `--rules plugins/guide.json` after `open` to style paragraphs and add copy buttons for Chinese and Greek text. |
-
-### Connect a program
-
-Read the [Bash example](plugins/status.adapter.lua) first. Launch adapters can execute local commands.
+Review a [Chat adapter](docs/chat-adapters.md) before installing it. A launcher can run programs as you.
 
 ```sh
-./gladterm plugin install plugins/status.adapter.lua
-./gladterm run status
+./gladterm plugin install plugins/length.chat.lua
+./gladterm run length
 ```
 
-Run `true` and `false` in the new window. **F6** shows two exit-status cards. Open the [draft with templates](docs/images/native-adapter-input.png) with **Ctrl+Shift+E**. **Alt+1** inserts `pwd`. Press **Ctrl+A**, then **Alt+2**, to get `help pwd`. Review the original terminal before choosing **Paste once**. Press Enter yourself when ready. See [launch adapters](docs/worker.md#write-a-launch-adapter).
-
-Write a [NAME.chat.lua adapter](docs/chat-adapters.md) to reuse messages, Markdown, tool cards, a separate composer and Lua hooks. In the local Plugins panel select an installed adapter and click **Open Chat tab**. Try the [single-line direct send sample](plugins/length.chat.lua) or [OpenCode 2](plugins/opencode/README.md). The [OpenCode example](docs/images/native-chat-opencode.png) sends from the original screen. Use ACP for direct Chat input.
+See [extension points](docs/extensions/README.md) for Chat hooks, dock views and startup scripts.
 
 ### Run a script for each new terminal
 
@@ -196,7 +159,6 @@ Use `./gladterm list --json` in scripts. Each ID belongs to one service instance
 ./gladterm open --detach -- bash --noprofile --norc -i
 ./gladterm list
 ./gladterm attach 1
-./gladterm attach 1 --rich --plugin "$PWD/plugins/lens.lua"
 ```
 
 Run `./gladterm attach 1 --watch` in another terminal for a read-only view. In the original window, press **Ctrl+Shift+O** and choose **Release**. In the watcher, choose **Take control**. Only one connection can type, resize or scroll. Closing the controlling window releases control. The list shows `controlled` or `detached`. [Local and SSH handoff](docs/remote.md#hand-off-control-between-machines) use the same service. See also [mobile access](mobile/README.md).
@@ -229,12 +191,11 @@ Leave the service running and use `./gladterm` in another terminal. The GPUI gri
 
 - Anyone with access to the Unix socket can launch programs as you. Keep it private and off the network. For a separate instance, use `./gladterm --socket /absolute/path/control serve` in a directory you own with mode `0700`. Use the same socket for clients. [SSH access and recovery](docs/remote.md) were tested over isolated loopback connections.
 - Pressing **Ctrl+C** in a foreground service ends all its sessions. A crash, logout or reboot can also end them. A restart can clear a stale default socket that refuses connections. It cannot recover lost sessions.
-- Load only trusted [plugins](docs/worker.md), including those written in Lua or Rust. They can see the viewport and may run with your account's permissions. Plain terminal mode starts no plugin interpreter. Handle credentials, login and sensitive confirmations on the original screen.
-- A draft can contain multiple lines and quotes. Reviewed paste from a regular Reader accepts a single line of printable text. A recognized empty Codex prompt also accepts multiple lines. Both require bracketed paste and allow up to 8 KiB. Switching views keeps the draft. **Copy draft** remains available with a hidden editor, after program exit or after a plugin error. Closing the window loses local drafts. So does detaching, unless you choose **Keep draft & detach** for a local Chat.
+- Install only trusted [plugins](docs/worker.md). Keep sign-in and sensitive confirmations in Terminal. Check the draft before sending. Switching views keeps the draft in the tab.
 
 ## Development and research
 
-Read the [architecture decisions and MVP scope](docs/conclusions.md) first. The [original architecture study](docs/architecture.md) records early assumptions. Later work covers the [terminal engine](docs/vt.md), [desktop client](docs/client.md), [agent integrations](docs/agents.md) and [plugin composition](docs/extensions.md). The core builds independently of the research projects. Each lists its own dependencies. Run their builds one at a time to limit memory use and thermal throttling.
+Read the [architecture decisions and MVP scope](docs/conclusions.md) first. The [original architecture study](docs/architecture.md) records early assumptions. Later work covers the [terminal engine](docs/vt.md), [desktop client](docs/client.md), [agent integrations](docs/agents.md) and [extension points](docs/extensions/README.md). The core builds independently of the research projects. Each lists its own dependencies. Run their builds one at a time to limit memory use and thermal throttling.
 
 <details>
 <summary>Reproduce the automated tests</summary>

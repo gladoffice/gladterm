@@ -4,8 +4,7 @@ import os
 
 from board import ROWS
 from crash import serve, window
-from flow import capture, count, screen, wait, x
-from forms import paste
+from flow import capture, count, paste, screen, wait, x
 from workspace import send, title
 
 from tests.test_daemon import visible

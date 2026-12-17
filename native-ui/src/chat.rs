@@ -1,7 +1,7 @@
 //! A managed tab owns the composer and its local sent text. The adapter owns
 //! the event stream and the original program still owns every dialog.
 use crate::i18n::{msg, tr};
-use crate::{Client, Frame, Mode, Projection, reader, worker::Conversation};
+use crate::{Client, Frame, Mode, Projection, chat_view, worker::Conversation};
 use gladterm_plugin::{Composer, Screen};
 use gpui::{App, Context, Task, Window};
 use std::collections::VecDeque;
@@ -198,7 +198,7 @@ fn original_draft(f: &Frame, h: Harness) -> Option<String> {
         || body.trim().is_empty()
         || body.starts_with("[Pasted ")
         || body.starts_with("[Image ")
-        || reader::check_paste(body, false).is_err()
+        || chat_view::check_paste(body, false).is_err()
     {
         return None;
     }
@@ -271,12 +271,12 @@ impl Profile {
             if !multiline || !text.starts_with(['!', '/']) {
                 return Err("Use F6 to run commands in the original terminal.");
             }
-            return reader::check_paste(text, false);
+            return chat_view::check_paste(text, false);
         }
         if !multiline && text.contains('\n') {
             return Err("This adapter sends one line at a time. Use F6 for multiline input.");
         }
-        reader::check_paste(text, multiline)
+        chat_view::check_paste(text, multiline)
     }
 
     pub(crate) fn is_acp(&self) -> bool {
@@ -348,6 +348,8 @@ impl Chat {
                 "codex" => "Codex",
                 "claude" => "Claude Agent",
                 "opencode" => "OpenCode",
+                "dsh" => "DeepSeek Harness",
+                "agy" | "antigravity" => "Google Antigravity",
                 other => other,
             };
             Profile {
@@ -358,7 +360,7 @@ impl Chat {
         } else if let Some(h) = Harness::lookup(name) {
             Profile::native(h)
         } else {
-            // Metadata is loaded off the UI thread, once per Reader activation.
+            // Metadata is loaded off the UI thread, once per ChatView activation.
             let name = std::path::Path::new(name)
                 .file_name()?
                 .to_str()?
@@ -455,13 +457,11 @@ impl Client {
                     }
             })
             && !self.composing(cx)
-            && !self.observe
             && !self.view.watching()
-            && self.plugins.as_ref().is_some_and(|s| s.plugin == "events")
     }
 
     pub(crate) fn in_chat(&self) -> bool {
-        self.chat.is_some() && matches!(self.mode, Mode::Reader(Projection::Events { .. }))
+        self.chat.is_some() && matches!(self.mode, Mode::Chat(Projection::Events { .. }))
     }
 
     pub(crate) fn live_activity(&self) -> Option<crate::overview::State> {
@@ -521,7 +521,7 @@ impl Client {
             && chat.state.prompts > *n
         {
             chat.sending = false;
-            self.reader.clear_sent_draft(text, cx);
+            self.conversation.clear_sent_draft(text, cx);
             let notice = if chat.harness.is_acp() {
                 "Sent to ACP   ·   F6   Diagnostics"
             } else {
@@ -536,14 +536,14 @@ impl Client {
             && self.chat.as_ref().is_some_and(|c| !c.harness.draft_only())
             && self.handoff.is_none()
             && self.ime_check.is_none()
-            && self.reader.editing(window, cx)
+            && self.conversation.editing(window, cx)
             && !self.composing(cx)
     }
 
     pub(crate) fn send_blocker(&self) -> Option<Blocker> {
         let (
             Some(chat),
-            Mode::Reader(Projection::Events {
+            Mode::Chat(Projection::Events {
                 target,
                 review,
                 checking,
@@ -557,8 +557,6 @@ impl Client {
             "Session ended. Open a new tab."
         } else if self.view.watching() {
             "Read-only. Reattach with control to send messages."
-        } else if self.observe {
-            "Read-only. Reattach without --observe to send."
         } else if chat.harness.is_acp() && chat.state.permission {
             "Review the tool request above."
         } else if chat.state.permission {
@@ -605,7 +603,7 @@ impl Client {
         if !self.active || self.handoff.is_some() || !window.is_window_active() {
             return;
         }
-        let text = match self.reader.editable_text(cx) {
+        let text = match self.conversation.editable_text(cx) {
             Ok(s) if s.trim().is_empty() => return self.status("Write a message first.", cx),
             Ok(s) => s.to_owned(),
             Err(e) => return self.status(e, cx),
@@ -628,7 +626,7 @@ impl Client {
         } else {
             Intent::Message
         };
-        if let Mode::Reader(Projection::Events {
+        if let Mode::Chat(Projection::Events {
             channel: Some(channel),
             checking,
             review: Some(revision),
@@ -645,7 +643,7 @@ impl Client {
             *checking = Some(cx.spawn_in(window, async move |this, cx| {
                 let result = rx.recv().await;
                 let _ = this.update_in(cx, |this, w, cx| {
-                    let Mode::Reader(Projection::Events {
+                    let Mode::Chat(Projection::Events {
                         checking, review, ..
                     }) = &mut this.mode
                     else {
@@ -659,7 +657,7 @@ impl Client {
                         || !this.active
                         || !w.is_window_active()
                         || this.handoff.is_some()
-                        || this.reader.editable_text(cx) != Ok(&text)
+                        || this.conversation.editable_text(cx) != Ok(&text)
                     {
                         return this.status(
                             "Draft or session changed. Check the message and send again.",
@@ -679,7 +677,7 @@ impl Client {
                                 return this
                                     .status(msg("Hook result not sent   ·   {}", &[&tr(e)]), cx);
                             }
-                            if this.reader.transformed(&text, new, cx) {
+                            if this.conversation.transformed(&text, new, cx) {
                                 this.status(
                                     "Hook edited your draft. Review it and press Send again.",
                                     cx,
@@ -701,7 +699,7 @@ impl Client {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Mode::Reader(Projection::Events {
+        let Mode::Chat(Projection::Events {
             target: Some(target),
             ..
         }) = &self.mode
@@ -713,7 +711,6 @@ impl Client {
         };
         if !self.active
             || !window.is_window_active()
-            || self.observe
             || self.view.watching()
             || !chat.harness.is_acp()
             || !target.acp_helper()
@@ -773,7 +770,7 @@ impl Client {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Mode::Reader(Projection::Events {
+        let Mode::Chat(Projection::Events {
             target: Some(target),
             review: Some(revision),
             ..
@@ -824,7 +821,7 @@ impl Client {
                 let received = rx.recv().await;
                 let _ = this.update_in(cx, |this, w, cx| match received {
                     Ok(Ok(_)) => {
-                        this.reader.clear_sent_draft(&text, cx);
+                        this.conversation.clear_sent_draft(&text, cx);
                         this.switch(Mode::Terminal, w, cx);
                         this.status(this.terminal_help(), cx);
                         this.resize(w, cx);

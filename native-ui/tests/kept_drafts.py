@@ -6,8 +6,18 @@ import subprocess as sp
 from acp_fixture import at_prompt, chat, desktop, frame, kill, typing
 from crash import serve, window
 from editor import check_draft, keys
-from flow import CLI, ROOT, capture, click, reader, screen, wait, x
-from forms import paste
+from flow import (
+    CLI,
+    ROOT,
+    capture,
+    chat_active,
+    click,
+    paste,
+    screen,
+    terminal_active,
+    wait,
+    x,
+)
 from harness import plugin, ready
 from sessions import close_window
 from workspace import send, title
@@ -93,10 +103,12 @@ def exercise(api, wid):
     detach()
     keys("w")
     title(wid, "Watching 1")
-    keys("F6")
-    wait("read-only Reader", reader)
+    wait("watching terminal", terminal_active)
     assert not ready()
     change_access()
+    title(wid, "Session 1")
+    if terminal_active():
+        keys("F6")
     resumed()
     check_draft(text + "xy")
 
@@ -104,7 +116,7 @@ def exercise(api, wid):
     keys("Right", "z")
     change_access()
     title(wid, "Watching 1")
-    wait("Chat is read-only", lambda: reader() and not ready() and detached())
+    wait("Chat is read-only", lambda: chat_active() and not ready() and detached())
     x("type", "ignored")
     keys("Return")
     change_access()
@@ -159,7 +171,7 @@ def other_agent(api, wid):
         assert text not in visible(frame(api))
 
     wait("interactive shell", lambda: typing(api))
-    send("kimi")
+    send('"$GLADTERM_TEST_CLI" inline kimi --acp -- acp')
     wait("first Chat", chat)
     x("type", text)
     check_draft(text)
@@ -167,7 +179,7 @@ def other_agent(api, wid):
 
     # The draft waits for the agent it was written for.
     reattach()
-    send("stty sane; kimi")
+    send('stty sane; "$GLADTERM_TEST_CLI" inline kimi --acp -- acp')
     wait("the same agent", chat)
     check_draft(text)
     x("sleep", 0.5)
@@ -176,7 +188,9 @@ def other_agent(api, wid):
 
     # Another agent gets the text too, with a notice that names its origin.
     reattach()
-    send("stty sane; qwen")
+    send(
+        'stty sane; "$GLADTERM_TEST_CLI" inline qwen --acp -- --acp --experimental-skills'
+    )
     wait("a different agent", chat)
     x("sleep", 0.5)
     assert footer() != hint, "The draft moved to another agent without a notice"

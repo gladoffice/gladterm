@@ -13,7 +13,7 @@ use super::{
     menu::Menu,
     strip,
 };
-use crate::{i18n::tr, reader::Draft, theme::UiColors};
+use crate::{chat_view::Draft, i18n::tr, theme::UiColors};
 use gpui::{
     App, Context, Div, Entity, FocusHandle, KeyDownEvent, MouseButton, Subscription, Task, Window,
     div, prelude::*, px, rgb,

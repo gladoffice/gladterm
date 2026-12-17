@@ -1,7 +1,7 @@
 use super::{Buffer, Draft, Edit, UiColors, Views};
 use crate::{
+    chat_view::TextEdit,
     i18n::{msg, tr},
-    reader::TextEdit,
     views::{browser::tool, strip},
 };
 use gpui::{

@@ -740,13 +740,13 @@ impl Client {
                         .on_click(cx.listener(|this, _, w, cx| this.confirm(w, cx))),
                 );
         }
-        let reading = matches!(self.mode, Mode::Reader(_));
-        let bar = bar.when(self.reader.hidden_draft(cx).is_some(), |bar| {
+        let reading = matches!(self.mode, Mode::Chat(_));
+        let bar = bar.when(self.conversation.hidden_draft(cx).is_some(), |bar| {
             bar.child(button(cx, "Copy draft", 94., false).on_click(cx.listener(
                 |this, _, _, cx| {
-                    if let Some(text) = this.reader.hidden_draft(cx) {
+                    if let Some(text) = this.conversation.hidden_draft(cx) {
                         cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.to_owned()));
-                        let _ = this.reader.remember(cx);
+                        let _ = this.conversation.remember(cx);
                         if !matches!(this.mode, Mode::Paused | Mode::Disconnected) {
                             this.status("Copied local draft. Terminal input unchanged.", cx);
                         }
@@ -774,7 +774,7 @@ impl Client {
                 .id(name)
                 .role(Role::Button)
                 .aria_label(label)
-                .when(selected || self.plugins.is_some(), |s| {
+                .when(selected || self.feed.is_some(), |s| {
                     s.aria_toggled(selected.into())
                 })
                 .size(px(32.))
@@ -791,32 +791,19 @@ impl Client {
                 })
                 .child(gpui::svg().data(icon).size(px(20.)).text_color(rgb(ink)))
         };
-        let (name, icon): (_, &[u8]) =
-            if self.chat.is_some() && self.plugins.as_ref().is_some_and(|p| p.plugin == "events") {
-                ("Chat mode", include_bytes!("../../../assets/chat.svg"))
-            } else {
-                (
-                    if self.plugins.is_some() {
-                        "Reader mode"
-                    } else {
-                        "Enable Reader in Plugins"
-                    },
-                    include_bytes!("../../../assets/reader.svg"),
-                )
-            };
-        bar.when_some(
-            self.event_draft().filter(|_| !self.in_chat()),
-            |bar, open| {
-                bar.child(
-                    button(cx, "Draft", 78., open)
-                        .aria_toggled(open.into())
-                        .on_click(
-                            cx.listener(|this, _, w, cx| this.request(Handoff::EventDraft, w, cx)),
-                        ),
-                )
-            },
-        )
-        .when(self.view.watching(), |bar| {
+        let offer = self
+            .new_chat
+            .as_ref()
+            .filter(|_| self.feed.is_none() && self.frame.exit.is_none() && !self.view.watching());
+        let (name, icon): (_, &[u8]) = if offer.is_some() {
+            (
+                "Chat starts a new conversation in a new tab. Your current session and draft stay here.",
+                include_bytes!("../../../assets/chat.svg"),
+            )
+        } else {
+            ("Chat mode", include_bytes!("../../../assets/chat.svg"))
+        };
+        bar.when(self.view.watching(), |bar| {
             bar.child(
                 button(cx, "Take control", 118., false)
                     .text_color(rgb(theme.toolbar.ink(0xffd69a)))
@@ -840,16 +827,21 @@ impl Client {
                     )
                     .on_click(cx.listener(|page, _, w, cx| page.show_grid(w, cx))),
                 )
-                .child(
-                    mode(name, icon, reading).on_click(cx.listener(|this, _, w, cx| {
-                        let target = if this.plugins.is_some() {
-                            Handoff::Reader
-                        } else {
-                            Handoff::Tab(Action::Plugins)
-                        };
-                        this.request(target, w, cx)
-                    })),
-                ),
+                .when(self.feed.is_some() || offer.is_some(), |bar| {
+                    bar.child(mode(name, icon, reading).on_click(cx.listener(
+                        move |this, _, w, cx| {
+                            let target = if this.new_chat.is_some() {
+                                Handoff::Tab(Action::ForegroundChat)
+                            } else {
+                                Handoff::Chat
+                            };
+                            this.request(target, w, cx)
+                        },
+                    )))
+                })
+                .when(self.feed.is_none() && offer.is_none(), |bar| {
+                    bar.mr(px(32.))
+                }),
         )
     }
 }
@@ -946,9 +938,9 @@ impl Tabs {
                 Mode::Disconnected => {
                     items.push(("Reconnect", "F5".into(), Handoff::Tab(Action::Reconnect)))
                 }
-                Mode::Reader(_) => {
+                Mode::Chat(_) => {
                     items.push(item(Cmd::Plugins));
-                    items.push(("Reload", "F5".into(), Handoff::Reader));
+                    items.push(("Reload", "F5".into(), Handoff::Chat));
                 }
                 _ => items.push(item(Cmd::Plugins)),
             }

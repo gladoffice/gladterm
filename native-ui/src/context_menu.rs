@@ -2,8 +2,8 @@
 //! Keep the selected text at right click, since output can stream under the menu.
 use crate::{
     Client, Mode,
+    chat_view::TextEdit,
     i18n::tr,
-    reader::TextEdit,
     theme::{Color, Theme},
 };
 use gpui::{
@@ -123,7 +123,7 @@ impl Client {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let draft = self.reader.editor.read(cx);
+        let draft = self.conversation.editor.read(cx);
         let selected = draft.has_selection();
         let items = vec![
             (
@@ -152,10 +152,10 @@ impl Client {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let text = self.reader.selection_text();
+        let text = self.conversation.selection_text();
         if !text.is_empty() {
             let mut items = vec![("Copy", "Ctrl+C", Some(Command::Copy))];
-            if self.reader.editable_text(cx).is_ok() {
+            if self.conversation.editable_text(cx).is_ok() {
                 items.push(("Quote", "", Some(Command::Quote)));
             }
             self.open_menu(text, items, e, w, cx);
@@ -187,7 +187,7 @@ impl Client {
                 self.status("Copied selected text.", cx);
             }
             Some(Command::Quote) => {
-                if let Err(e) = self.reader.insert_quote(&menu.selection, window, cx) {
+                if let Err(e) = self.conversation.insert_quote(&menu.selection, window, cx) {
                     self.status(e, cx);
                 }
             }
@@ -197,7 +197,7 @@ impl Client {
                 }
             }
             Some(Command::Edit(action)) if !self.composing(cx) => {
-                self.reader.editor.update(cx, |draft, cx| {
+                self.conversation.editor.update(cx, |draft, cx| {
                     window.focus(&draft.focus, cx);
                     draft.edit(action, window, cx);
                     window.notify_text_input_changed(&draft.focus);

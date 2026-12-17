@@ -1,8 +1,8 @@
 # Editing a draft
 
-[Guide](README.md) · [Reader and Chat](terminal.md#reader-and-chat)
+[Guide](README.md) · [Chat](terminal.md#chat)
 
-In a Reader or Chat draft, press **Ctrl+Z** to undo and **Ctrl+Shift+Z** or **Ctrl+Y** to redo. These shortcuts edit the focused field. On the original terminal grid the running program still receives its usual keys.
+In a Chat draft, press **Ctrl+Z** to undo and **Ctrl+Shift+Z** or **Ctrl+Y** to redo. These shortcuts edit the focused field. On the original terminal grid the running program still receives its usual keys.
 
 - A burst of typing counts as one edit. Moving the caret or pausing for a second starts another. A paste, a cut, a template or a committed input method suggestion takes one step to undo.
 - Undo restores the previous selection. Type over it to replace that text. Making a new edit discards the redo steps.

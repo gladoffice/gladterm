@@ -28,7 +28,7 @@ mod remote;
 #[path = "window_events.rs"]
 mod window_events;
 mod workspace;
-use super::{Access, Client, Grid, Mode, Reader, grid, plugins, wire};
+use super::{Access, ChatView, Client, Grid, Mode, grid, plugins, wire};
 use gpui::{App, Context, Entity, EventEmitter, ScrollHandle, Window, prelude::*};
 use panel::Panel;
 pub(super) use remote::Route;
@@ -36,12 +36,12 @@ pub(super) use remote::Route;
 #[derive(Clone, Copy)]
 pub enum Action {
     Run(gladterm_control::Action),
+    ForegroundChat,
     Launch(Option<&'static str>, Option<(Axis, bool)>),
     Visit(u64),
     ZoomPane,
     Open,
     Access,
-    Plugins,
     SearchTabs,
     RenameTab(usize),
     MoveTab(usize, usize),
@@ -87,9 +87,6 @@ impl Placement {
 
 #[derive(Default)]
 pub struct Settings {
-    pub plugins: plugins::Selection,
-    pub observe: bool,
-    pub feed: Option<super::feed::Source>,
     pub rich: bool,
     pub metrics: grid::Metrics,
 }
@@ -364,7 +361,11 @@ impl Tabs {
         // A replacement service may now own the same socket path.
         if matches!(
             action,
-            Action::Open | Action::Launch(..) | Action::Visit(_) | Action::Access | Action::Plugins
+            Action::Open
+                | Action::ForegroundChat
+                | Action::Launch(..)
+                | Action::Visit(_)
+                | Action::Access
         ) && matches!(source.read(cx).mode, Mode::Disconnected)
         {
             return source.update(cx, |page, cx| {
@@ -380,6 +381,24 @@ impl Tabs {
     fn perform_action(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
         match action {
             Action::Run(cmd) => self.command(cmd, window, cx),
+            Action::ForegroundChat => {
+                let Some((adapter, cwd)) = self
+                    .active_page()
+                    .and_then(|(_, p)| p.read(cx).new_chat.clone())
+                else {
+                    return;
+                };
+                self.connect_with(
+                    None,
+                    Placement::Chat(adapter.into()),
+                    Some(control::Launch {
+                        cwd,
+                        ..Default::default()
+                    }),
+                    window,
+                    cx,
+                );
+            }
             Action::Launch(reader, split) => self.launch_at(reader, split, window, cx),
             Action::Visit(id) => self.visit(id, window, cx),
             Action::ZoomPane => self.toggle_zoom(window, cx),
@@ -389,7 +408,7 @@ impl Tabs {
             Action::Reconnect => self.reconnect(window, cx),
             Action::Access => self.change_access(window, cx),
             Action::Open => self.connect(None, Placement::Tab, window, cx),
-            Action::Plugins => self.pick_plugins(window, cx),
+
             Action::Select(id) => self.select_view(id, window, cx),
             Action::Pin(id, side) => self.pin_tool(id, side, window, cx),
             Action::Close(target) => self.request_close(target, window, cx),
@@ -679,8 +698,8 @@ impl Tabs {
                             answer.directory,
                         );
                     }
-                    // Reader chooses its editor and foreground target by access.
-                    if matches!(page.mode, Mode::Reader(_)) {
+                    // ChatView chooses its editor and foreground target by access.
+                    if matches!(page.mode, Mode::Chat(_)) {
                         page.switch(Mode::Sleeping, window, cx);
                     }
                     // Another controller may have resized behind the picker
@@ -742,6 +761,101 @@ impl Client {
             inline.reader.clone(),
             Some(inline.directory.clone()),
         );
+        if native && let Some(chat) = self.chat.as_mut() {
+            chat.open_when_ready = false;
+        }
+    }
+
+    // A foreground job can exit without writing anything. Query only the active
+    // local terminal, independently of PTY output and the Sessions pane.
+    fn watch_program(cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            loop {
+                async_io::Timer::after(std::time::Duration::from_millis(500)).await;
+                let Ok(query) = this.read_with(cx, |page, _| {
+                    if !page.active
+                        || page.area.is_none()
+                        || page.view.watching()
+                        || page.frame.exit.is_some()
+                    {
+                        return None;
+                    }
+                    // An early Chat click can observe the launcher before it
+                    // hands the new PTY to Claude or Codex. Bind only once.
+                    let pending = match &page.mode {
+                        Mode::Terminal if page.feed.is_none() => None,
+                        Mode::Chat(crate::Projection::Events { target, .. }) => {
+                            let name =
+                                Harness::lookup(&page.frame.inline.as_ref()?.reader)?.program();
+                            if target.as_ref().is_some_and(|job| job.program == name) {
+                                return None;
+                            }
+                            Some(name)
+                        }
+                        _ => return None,
+                    };
+                    Some((page.view.foreground().ok(), pending))
+                }) else {
+                    break;
+                };
+                let Some((query, pending)) = query else {
+                    continue;
+                };
+                let target = match query {
+                    Some(rx) => rx
+                        .recv()
+                        .await
+                        .ok()
+                        .and_then(Result::ok)
+                        .and_then(|r| r.target),
+                    None => None,
+                };
+                if let Some(name) = pending {
+                    if let Some(job) = target.filter(|job| job.program == name) {
+                        let _ = this.update(cx, |page, cx| {
+                            if page.frame.inline.as_ref().is_some_and(|i| i.reader == name)
+                                && let Mode::Chat(crate::Projection::Events { target, .. }) =
+                                    &mut page.mode
+                            {
+                                *target = Some(job);
+                                cx.notify();
+                            }
+                        });
+                    }
+                    continue;
+                }
+                let offer = cx
+                    .background_spawn(async move {
+                        let job = target?;
+                        let program =
+                            crate::platform::process::launcher_name(job.group, job.program);
+                        let adapter =
+                            Harness::lookup(&program).map(|h| h.program()).or_else(|| {
+                                launcher::acp::AGENTS
+                                    .iter()
+                                    .find(|a| a.program == program)
+                                    .map(|a| a.reader)
+                            })?;
+                        let cwd = crate::platform::process::working_directory(job.group)
+                            .ok()
+                            .and_then(|path| path.into_os_string().into_string().ok());
+                        Some((adapter, cwd))
+                    })
+                    .await;
+                if this
+                    .update(cx, |page, cx| {
+                        if page.active && page.feed.is_none() && page.new_chat != offer {
+                            page.new_chat = offer;
+                            cx.notify();
+                        }
+                    })
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        })
+        .detach();
     }
 
     fn bind_events(
@@ -750,10 +864,7 @@ impl Client {
         plugin: String,
         directory: Option<String>,
     ) {
-        let Some(selection) = self.plugins.as_mut().filter(|s| s.plugin == "auto") else {
-            return;
-        };
-        selection.plugin = "events".into();
+        self.new_chat = None;
         self.chat = crate::chat::Chat::new(&plugin, directory).map(Box::new);
         if matches!(self.mode, Mode::Terminal)
             && crate::worker::profile::acp_name(&plugin).is_some()
@@ -762,7 +873,6 @@ impl Client {
         }
         self.feed = Some(super::feed::Source {
             location,
-            installed_adapter: plugin.ends_with(".adapter.lua"),
             draft: self.chat.is_some(),
             plugin,
         });
@@ -802,6 +912,7 @@ impl Client {
             }
         })
         .detach();
+        let restore_chat = settings.rich && (binding.is_some() || frame.inline.is_some());
         let mut client = Client {
             tabs,
             _window_observers: [
@@ -818,12 +929,11 @@ impl Client {
             view,
             viewport: Some((frame.cols, frame.rows)),
             frame: frame.into(),
-            plugins: Some(settings.plugins),
-            observe: settings.observe,
             chat: None,
+            new_chat: None,
             menu: None,
-            feed: settings.feed,
-            mode: if settings.rich {
+            feed: None,
+            mode: if restore_chat {
                 Mode::Sleeping
             } else {
                 Mode::Terminal
@@ -832,12 +942,15 @@ impl Client {
             ime_check: None,
             unconfirmed: false,
             grid: Grid::new(settings.metrics),
-            reader: Reader::new(cx),
+            conversation: ChatView::new(cx),
         };
         if let Some(inline) = client.frame.clone().inline.as_deref() {
             client.bind_inline(inline);
         } else if let Some((location, plugin)) = binding {
             client.bind_events(location, plugin, directory);
+        }
+        if client.route.host().is_none() && std::env::var_os("GLADTERM_LAUNCHERS").is_some() {
+            Self::watch_program(cx);
         }
         client.notice = client.terminal_help().into();
 
@@ -895,7 +1008,7 @@ impl Client {
         self.blur(cx);
         self.area = None;
         self.view.set_pacing(false, None);
-        if matches!(self.mode, Mode::Reader(_)) {
+        if matches!(self.mode, Mode::Chat(_)) {
             self.switch(Mode::Sleeping, window, cx);
         }
     }

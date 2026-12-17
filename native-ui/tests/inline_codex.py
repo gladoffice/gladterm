@@ -5,7 +5,7 @@ import sys
 
 from automation import APP, panes
 from crash import window
-from flow import ROOT, screen, terminal_active, wait, x
+from flow import ROOT, click, screen, terminal_active, wait, x
 from managed_shell import local_agent, round_trip_draft
 from workspace import send
 
@@ -33,6 +33,15 @@ def exercise(api, wid, fixture):
     send("PS1=original-shell; original=$$; echo $((7*9))")
     wait("shell variable set", lambda: "\n63\n" in visible(frame()))
     send("codex")
+    wait(
+        "codex terminal",
+        lambda: frame().get("inline") and terminal_active(),
+        timeout=45,
+    )
+    x("sleep", 0.6)
+    assert terminal_active()
+    click(795, 26)
+    x("mousemove", 500, 300)
     wait("Codex Chat", fixture.ready, timeout=45)
     assert session()["agent"] == "codex" and len(panes(gui)) == 1
     prompt = "Tell me about colors"

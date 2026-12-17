@@ -39,7 +39,6 @@ pub(super) fn same_view(before: &Section, after: &Section) -> bool {
     same_kind
         && before.title == after.title
         && before.facts == after.facts
-        && before.actions == after.actions
         && before.count == after.count
 }
 
@@ -173,11 +172,6 @@ impl Layout {
         self.views[index].alternate
     }
 
-    pub fn section_lines(&self, index: usize) -> &[Line] {
-        let s = &self.sections[index];
-        &self.lines[s.start..s.start + s.count]
-    }
-
     pub fn line(&self, block: usize, section: Option<usize>) -> Option<&Line> {
         if section.is_some_and(|s| {
             matches!(
@@ -216,21 +210,6 @@ impl Layout {
         self.build(len);
     }
 
-    pub fn toggle_finished(&mut self, len: usize) {
-        for (section, view) in self.sections.iter().zip(&mut self.views) {
-            if matches!(
-                section.kind,
-                SectionKind::Activity {
-                    state: ActivityState::Finished,
-                    ..
-                }
-            ) {
-                view.folded = self.activities.any_finished_open;
-            }
-        }
-        self.build(len);
-    }
-
     pub fn switch_view(&mut self, index: usize, len: usize) {
         self.views[index].alternate ^= true;
         self.build(len);
@@ -256,7 +235,6 @@ mod tests {
             start: 0,
             count: 4,
             facts: vec![],
-            actions: vec![],
         };
         let mut lines: [Line; 4] = Default::default();
         crate::worker::rich::diff::decorate(&blocks, &mut lines);
@@ -287,7 +265,7 @@ mod tests {
             title: "Build".into(),
             kind: SectionKind::Card,
             facts: vec![],
-            actions: vec![],
+
             start,
             count: 1,
         };

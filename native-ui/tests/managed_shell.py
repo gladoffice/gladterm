@@ -18,9 +18,9 @@ from editor import check_draft
 from flow import (
     ROOT,
     Connection,
+    chat_active,
     click,
     count,
-    reader,
     screen,
     terminal_active,
     wait,
@@ -43,7 +43,7 @@ def round_trip_draft(api, prompt, ready):
     wait("original terminal with draft held locally", terminal_active)
     assert prompt not in visible(api.call("poll", id=1, after=0, wait=0))
     x("key", "F6")
-    wait("return to the same Chat", lambda: reader() and ready())
+    wait("return to the same Chat", lambda: chat_active() and ready())
     assert foreground() == before
     check_draft(prompt)
     x("key", "End")
@@ -204,7 +204,7 @@ def main(name, binary, mode=None):
             if approval:
                 wait("shell", terminal_active)
                 send(name)
-                wait("ready", lambda: reader() and fixture.ready(), timeout=60)
+                wait("ready", lambda: chat_active() and fixture.ready(), timeout=60)
                 x("type", "Request fixture write")
 
                 def settled():

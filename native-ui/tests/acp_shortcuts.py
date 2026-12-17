@@ -19,7 +19,15 @@ def exercise(api, wid):
 
     wait("interactive shell", shell)
     for program in ("kimi", "qwen"):
-        send(program)
+        send(
+            '"$GLADTERM_TEST_CLI" inline '
+            + program
+            + (
+                " --acp -- acp"
+                if program == "kimi"
+                else " --acp -- --acp --experimental-skills"
+            )
+        )
         wait(f"{program} ACP fixture ready", ready)
         (session,) = api.call("list", agents=True)["sessions"]
         assert session["agent"] == program
@@ -41,7 +49,7 @@ def exercise(api, wid):
     # The agent dies while someone is typing. The rest of the line, Return
     # included, must not run in Bash. A click resumes typing.
     leaked = Path.home() / "leaked"
-    send("kimi")
+    send('"$GLADTERM_TEST_CLI" inline kimi --acp -- acp')
     wait("ACP Chat before a crash", ready)
     target = api.call("foreground", id=1)["target"]
     x("type", "keep this draft")
@@ -69,13 +77,17 @@ def exercise(api, wid):
     send("still-here")
     wait(
         "foreground program kept running",
-        lambda: "\nstill-here\nstill-here\n"
-        in visible(api.call("poll", id=1, after=0, wait=0)),
+        lambda: (
+            "\nstill-here\nstill-here\n"
+            in visible(api.call("poll", id=1, after=0, wait=0))
+        ),
     )
     x("key", "ctrl+c")
     wait("shell after cat", shell)
     # A delayed launch must not redirect keystrokes from Sessions to Chat.
-    send('until test -f "$HOME/start"; do sleep 0.05; done; kimi')
+    send(
+        'until test -f "$HOME/start"; do sleep 0.05; done; "$GLADTERM_TEST_CLI" inline kimi --acp -- acp'
+    )
     x("key", "ctrl+shift+o")
     title(wid, "Sessions")
     x("key", "ctrl+f")

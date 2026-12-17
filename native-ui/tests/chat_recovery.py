@@ -11,7 +11,7 @@ from time import sleep
 from codex_chat import ready
 from crash import serve
 from editor import check_draft
-from flow import ROOT, reader, screen, wait, x
+from flow import ROOT, chat_active, screen, wait, x
 from long_chat import PTY, chat_window
 from workspace import title
 
@@ -66,7 +66,7 @@ def exercise(daemon, api):
         check_draft(DRAFT)
         x("key", "End", "Return")
         sleep(0.4)
-        assert reader() and not ready()
+        assert chat_active() and not ready()
         check_draft(DRAFT)
         assert received.read_bytes() == b""
 
@@ -74,9 +74,9 @@ def exercise(daemon, api):
     ask()
     with chat_window() as wid:
         title(wid, "Session 1")
-        wait("Chat with an earlier request", reader)
+        wait("Chat with an earlier request", chat_active)
         sleep(1)
-        assert reader(), "Replaying a request left Chat"
+        assert chat_active(), "Replaying a request left Chat"
         x("type", DRAFT)
         blocked()
         finish()
@@ -84,21 +84,21 @@ def exercise(daemon, api):
 
         # The same request now arrives live. Only this one leaves Chat.
         ask()
-        wait("paused for the live request", lambda: not reader())
+        wait("paused for the live request", lambda: not chat_active())
         x("type", "y")
         x("key", "Return")
         sleep(0.3)
         assert received.read_bytes() == b""
         x("key", "F6")
-        wait("Chat reopened", reader)
+        wait("Chat reopened", chat_active)
         sleep(1)
         blocked()
 
         # Another request leaves Chat even while the first one is still open.
         hook("PermissionRequest", tool_name="Bash")
-        wait("paused for the second request", lambda: not reader())
+        wait("paused for the second request", lambda: not chat_active())
         x("key", "F6")
-        wait("Chat reopened again", reader)
+        wait("Chat reopened again", chat_active)
         sleep(1)
         hook("PostToolUse", tool_name="Bash")
         blocked()
@@ -112,7 +112,7 @@ def exercise(daemon, api):
                 os.waitid(os.P_PID, daemon.pid, os.WSTOPPED)
                 if send:
                     x("key", "End", "Return")
-                wait("offline", lambda: not reader())
+                wait("offline", lambda: not chat_active())
             finally:
                 daemon.send_signal(signal.SIGCONT)
             wait("controller released", lambda: not controlled())
@@ -120,7 +120,7 @@ def exercise(daemon, api):
             wait("controller restored", controlled)
             title(wid, "Session 1")
             sleep(0.3)
-            assert not reader()
+            assert not chat_active()
             notice = footer()
             x("key", "F6")
             wait("Chat after reconnecting", ready)

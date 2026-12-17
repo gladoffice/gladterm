@@ -1,7 +1,7 @@
 //! Commands, shortcut recording and contextual help use the same search field.
 use super::{Panel, Tabs};
+use crate::chat_view::Draft;
 use crate::i18n::{msg, tr};
-use crate::reader::Draft;
 use anyhow::{Context as _, Result, ensure};
 use gladterm_control::{Action as Cmd, Spec};
 use gpui::{
@@ -218,12 +218,12 @@ impl Bindings {
 
 const GUIDE: &[(&str, &str, &str)] = &[
     (
-        "Switch to Reader or Chat",
+        "Chat mode",
         "F6",
         "Return to the same live terminal with F6. Shift+F6 sends F6 directly.",
     ),
     (
-        "Reload a Reader",
+        "Reload",
         "F5",
         "Refresh the active adapter. On a disconnected tab F5 reconnects.",
     ),
@@ -251,11 +251,6 @@ const GUIDE: &[(&str, &str, &str)] = &[
         "Draft history",
         "Ctrl+R / Ctrl+S",
         "Search or save drafts in this tab. Detaching removes the local history.",
-    ),
-    (
-        "Use a template",
-        "Alt+1…3",
-        "Run a draft action offered by your Reader. Tab accepts a suggestion.",
     ),
     (
         "Switch hosts",

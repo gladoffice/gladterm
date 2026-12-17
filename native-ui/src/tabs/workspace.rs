@@ -18,9 +18,8 @@ struct Tab {
     id: u64,
     access: Access,
     font: u8,
-    observe: bool,
     #[serde(default)]
-    rich: bool,
+    chat: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -178,8 +177,7 @@ impl Tabs {
                     id: page.view.id,
                     access: page.view.access,
                     font: page.grid.metrics.font as u8,
-                    observe: page.observe,
-                    rich: matches!(page.mode, Mode::Reader(_) | Mode::Sleeping),
+                    chat: matches!(page.mode, Mode::Chat(_) | Mode::Sleeping),
                 })
                 .collect(),
         })
@@ -250,10 +248,8 @@ impl Tabs {
                         this.primary.clone(),
                         session,
                         Settings {
-                            observe: tab.observe,
-                            rich: tab.rich,
+                            rich: tab.chat,
                             metrics: grid::Metrics::configured(cx, Some(tab.font.into())),
-                            ..Settings::default()
                         },
                         window,
                         cx,

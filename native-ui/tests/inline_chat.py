@@ -7,7 +7,7 @@ from automation import APP, panes
 from claude_chat import RESPONSE, inputs, ready
 from crash import window
 from editor import clipboard
-from flow import click, reader, screen, terminal_active, wait, x
+from flow import ROOT, chat_active, click, screen, terminal_active, wait, x
 from managed_shell import local_agent, round_trip_draft
 from workspace import send
 
@@ -41,7 +41,16 @@ def exercise(api, wid):
 
     def conversation(attempt):
         send("claude")
-        wait("Chat opened in place", lambda: reader() and ready(), timeout=55)
+        wait(
+            "claude terminal",
+            lambda: frame().get("inline") and terminal_active(),
+            timeout=45,
+        )
+        x("sleep", 0.6)
+        assert terminal_active()
+        click(795, 26)
+        x("mousemove", 500, 300)
+        wait("Chat opened in place", lambda: chat_active() and ready(), timeout=55)
         assert len(panes(gui)) == 1
         assert session()["pid"] == pid and session()["agent"] == "claude"
         assert not code_header(), "Previous reply carried over to a fresh launch"
@@ -85,5 +94,9 @@ if __name__ == "__main__":
         local_agent("claude", os.environ["GLADTERM_CLAUDE"]) as (api, _, project, _),
         window(cli=[APP, "open", "--cd", project]) as wid,
     ):
-        exercise(api, wid)
+        try:
+            exercise(api, wid)
+        except Exception:
+            screen().save(ROOT / "native-ui/target/failed-inline-chat.png")
+            raise
     print("Two Claude conversations, one Bash process and one pane.")

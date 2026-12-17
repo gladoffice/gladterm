@@ -20,7 +20,7 @@ impl Client {
         // The composer owns Redo even in a split.
         if k.key == "z"
             && m == Modifiers::secondary_key(cx) | Modifiers::shift()
-            && self.reader.text_focused(w, cx)
+            && self.conversation.text_focused(w, cx)
         {
             return None;
         }

@@ -19,6 +19,8 @@ Use `gladterm` after installing the application, or `./gladterm` from a [built c
 
 A **session** holds a program and its terminal on a host. Closing a window can leave the session running. Session numbers can repeat on other services or after a restart. A **terminal pane** displays one session. Its number belongs to one window and stays with the pane as you move it. The CLI lists local terminals. [Tool panes](guide/workspace.md#docks-and-project-tools) have no session and do not appear in that list. A **tab number** is a one-based position in the title bar. It counts tabs containing only tools, so numbers in the terminal list can have gaps. Refresh the list after rearranging tabs. PIDs and pane numbers are temporary.
 
+Session IDs start at 1 and increase within a running service. Closing a tab only detaches the session. Even after `gladterm close ID` removes the session, the service keeps its counter in memory. An old request for that ID cannot reach a new PTY on the same service. Once `gladterm list` shows no sessions, `gladterm stop` shuts down the idle service. The next launch starts a new service with a new instance identifier and fresh numbering.
+
 ## Shell completion
 
 Use **Tab** to finish GladTerm commands in Bash or Zsh. This works in any terminal. From a built checkout, run the following line in the current shell if the launcher is not already on your `PATH`.
@@ -204,7 +206,7 @@ gladterm list --details
 gladterm attach "$id"
 ```
 
-View options for `open` and `attach` include `--ui gpui` (default), `--ui gtk` (requires the GTK client), `--rich` (start in Reader) and `--plugin FILE` (select a trusted plugin). GPUI also accepts repeated `--rules FILE`, `--observe` for read-only Reader and `--events FILE` for a local JSONL feed. Bind event files when opening a view. `--detach` cannot be combined with `--events`.
+Use `--ui gpui` for the desktop or `--ui gtk` for the reference grid. Use `--watch` to observe a session without taking control.
 
 ### Agents and plugins
 
@@ -213,12 +215,12 @@ View options for `open` and `attach` include `--ui gpui` (default), `--ui gtk` (
 | `gladterm claude`, `gladterm codex` | Start a built-in Linux integration with private local events. |
 | `gladterm inline claude`, `gladterm inline codex` or `gladterm inline opencode` | Open [Chat in the current Linux shell](agents.md#bash-and-zsh-shortcuts). The shell waits until the program exits. |
 | `gladterm inline NAME --acp [-- ARG ...]` | Start a local ACP server in the current pane. Use **Exit ACP** to return to the shell. |
-| `gladterm run NAME [-- ARG ...]` | Run an installed `NAME.adapter.lua` or `NAME.chat.lua`. Install one kind per name. |
+| `gladterm run NAME [-- ARG ...]` | Run an installed `NAME.chat.lua`. |
 | `gladterm run NAME --native [-- ARG ...]` | Choose the built-in Claude Code or Codex integration for `claude` or `codex`. Other names use installed Lua adapters. Built-ins take no extra arguments. |
 | `gladterm run NAME --acp [-- ARG ...]` | Run local `opencode acp`, `claude-agent-acp`, `codex-acp` or another named stdio agent found in an absolute directory on PATH. |
 | `gladterm plugin list` | Show installed plugins. |
 | `gladterm plugin install [--native] FILE` | Install a trusted file. Use `--native` for a native executable. Review existing copies before updating. |
-| `gladterm plugin remove FILE` | Remove the installed filename including its extension, for example `lens.lua`. Running instances may continue until disabled. |
+| `gladterm plugin remove FILE` | Remove the installed filename including its extension, such as `length.chat.lua`. |
 | `gladterm plugin replay NAME EVENTS.jsonl` | Preview an installed Chat adapter with local records offline. |
 
 Agent launches accept the new-session flags above. Use `gladterm open -- claude` or `gladterm open -- codex` for a plain process launch. See [agent integration](agents.md) for event handling and the [extension guide](extensions/README.md) for adapters, scripts and plugin development.

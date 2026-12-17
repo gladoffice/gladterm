@@ -25,12 +25,12 @@ pub fn valid_name(name: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
 }
 
-pub fn adapter(name: &str, chat: bool) -> io::Result<PathBuf> {
+pub fn adapter(name: &str) -> io::Result<PathBuf> {
     if !valid_name(name) {
         return Err(io::Error::other(
             "Use an installed adapter name without a path. See gladterm plugin list.",
         ));
     }
-    let suffix = if chat { "chat.lua" } else { "adapter.lua" };
-    Ok(directory()?.join(format!("{name}.{suffix}")))
+
+    Ok(directory()?.join(format!("{name}.chat.lua")))
 }

@@ -4,7 +4,7 @@ import subprocess as sp
 from time import sleep
 
 from editor import check_draft
-from flow import ROOT, click, reader, screen, terminal_active, wait, x
+from flow import ROOT, chat_active, click, screen, terminal_active, wait, x
 
 
 def conflict(app, raw, ready):
@@ -33,7 +33,7 @@ def conflict(app, raw, ready):
         lambda: terminal_active() and screen().crop(status).tobytes() != before,
     )
     x("key", "F6")
-    wait("open Chat", reader)
+    wait("open Chat", chat_active)
     try:
         wait("import offered", add)
         assert not ready()
@@ -52,7 +52,7 @@ def conflict(app, raw, ready):
         assert text in raw()
         shot("after")
         click(*wait("edit original", lambda: button((52, 68, 91))))
-        wait("same terminal", lambda: not reader())
+        wait("same terminal", lambda: not chat_active())
         assert text in raw()
         x("key", "ctrl+u")
         wait("cleared by the user", lambda: text not in raw())

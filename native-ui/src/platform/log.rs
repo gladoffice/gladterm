@@ -26,11 +26,8 @@ pub struct LogFile<'a> {
 impl<'a> LogFile<'a> {
     pub fn open(path: &'a Path) -> Result<Self> {
         let file = super::files::open_no_follow(path)
-            .context("Check the local --events file and reopen Reader")?;
-        ensure!(
-            file.metadata()?.is_file(),
-            "Use a regular JSONL file with --events."
-        );
+            .context("Check the local event file and reopen Chat")?;
+        ensure!(file.metadata()?.is_file(), "Use a regular JSONL file.");
         let watch = Inotify::init()?;
         // Bind to the opened inode before the initial read, even if a
         // writer is already appending. The path must keep naming it.

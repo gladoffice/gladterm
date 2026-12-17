@@ -333,16 +333,14 @@ fn local_events(socket: &str, name: &str) -> Option<PathBuf> {
 // Only an installed Lua adapter can be selected by name. Never pass a
 // program or a path from the service directly to Worker::start.
 fn local_reader(name: &str) -> Option<String> {
-    if name == "builtin"
-        || crate::chat::Harness::lookup(name).is_some()
+    if crate::chat::Harness::lookup(name).is_some()
         || (std::env::var_os("GLADTERM_LAUNCHERS").is_some()
             && crate::worker::profile::acp_name(name).is_some())
     {
         return Some(name.to_owned());
     }
-    let chat = name.ends_with(".chat.lua");
-    let adapter = name.strip_suffix(if chat { ".chat.lua" } else { ".adapter.lua" })?;
-    crate::plugins::adapter(adapter, chat)
+    let adapter = name.strip_suffix(".chat.lua")?;
+    crate::plugins::adapter(adapter)
         .ok()?
         .into_os_string()
         .into_string()
@@ -1057,17 +1055,17 @@ mod tests {
             "/tmp/tool",
             "tool",
             "tasks.lua",
-            "../a.adapter.lua",
-            "/tmp/tool.adapter.lua",
-            ".adapter.lua",
+            "../a.chat.lua",
+            "/tmp/tool.chat.lua",
+            ".chat.lua",
         ] {
             assert!(local_reader(value).is_none());
         }
-        assert_eq!(local_reader("builtin").as_deref(), Some("builtin"));
+        assert!(local_reader("builtin").is_none());
         assert!(
-            local_reader("build.adapter.lua")
+            local_reader("build.chat.lua")
                 .unwrap()
-                .ends_with("/gladterm/plugins/build.adapter.lua")
+                .ends_with("/gladterm/plugins/build.chat.lua")
         );
     }
     #[test]

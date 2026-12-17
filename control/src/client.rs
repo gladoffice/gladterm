@@ -25,7 +25,7 @@ use std::{
 /// startup files or search relative to the project selected for the session.
 pub struct AgentPath {
     dirs: Vec<PathBuf>,
-    opencode: Option<PathBuf>,
+    home: Option<PathBuf>,
 }
 
 impl AgentPath {
@@ -51,17 +51,37 @@ impl AgentPath {
         if let Some(bin) = nvm.filter(|dir| dir.is_absolute()).and_then(nvm_bin) {
             dirs.push(bin);
         }
+        if let Some(home) = home {
+            for path in [
+                ".cargo/bin",
+                ".bun/bin",
+                ".local/share/pnpm",
+                ".npm-global/bin",
+            ] {
+                let bin = home.join(path);
+                if bin.is_dir() && !dirs.contains(&bin) {
+                    dirs.push(bin);
+                }
+            }
+        }
         Self {
             dirs,
-            opencode: home.map(|dir| dir.join(".opencode/bin")),
+            home: home.map(Path::to_owned),
         }
     }
 
     pub fn find(&self, program: &str) -> Option<PathBuf> {
+        let private_bin = match program {
+            "opencode" => Some(".opencode/bin"),
+            "kimi" => Some(".kimi-code/bin"),
+            "grok" => Some(".grok/bin"),
+            _ => None,
+        };
+        let fallback = || Some(self.home.as_ref()?.join(private_bin?).join(program));
         self.dirs
             .iter()
-            .chain(self.opencode.iter().filter(|_| program == "opencode"))
             .map(|dir| dir.join(program))
+            .chain(std::iter::once_with(fallback).flatten())
             .find(|file| file.is_file() && access(file, Access::EXEC_OK).is_ok())
     }
 }
@@ -646,6 +666,19 @@ fn desktop_finds_opencode_without_interactive_shell_setup() {
         AgentPath::new(OsStr::new(""), Some(home.path()), None).find("opencode"),
         Some(exe)
     );
+}
+
+#[test]
+fn desktop_finds_kimi_without_searching_its_directory_for_unrelated_commands() {
+    let home = tempfile::tempdir().unwrap();
+    let bin = home.path().join(".kimi-code/bin");
+    fs::create_dir_all(&bin).unwrap();
+    for program in ["kimi", "codex"] {
+        std::os::unix::fs::symlink("/bin/sh", bin.join(program)).unwrap();
+    }
+    let paths = AgentPath::new(OsStr::new(""), Some(home.path()), None);
+    assert_eq!(paths.find("kimi"), Some(bin.join("kimi")));
+    assert_eq!(paths.find("codex"), None);
 }
 
 #[test]

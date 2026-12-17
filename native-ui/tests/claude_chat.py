@@ -14,7 +14,18 @@ from pathlib import Path
 from conflict import conflict
 from crash import window
 from editor import clipboard
-from flow import CLI, ROOT, SOCKET, TERMINAL_X, click, count, reader, screen, wait, x
+from flow import (
+    CLI,
+    ROOT,
+    SOCKET,
+    TERMINAL_X,
+    chat_active,
+    click,
+    count,
+    screen,
+    wait,
+    x,
+)
 
 from ui.wire import Connection
 
@@ -199,7 +210,9 @@ def measure_input(poll):
             keyboard("claude/" + view, press, grab)
             print(view, "GUI KiB", memory(pid), flush=True)
             x("key", "F6")
-            wait("switch view", lambda current=view: reader() != (current == "chat"))
+            wait(
+                "switch view", lambda current=view: chat_active() != (current == "chat")
+            )
             time.sleep(0.5)
         wait("empty prompt after benchmark", ready)
 
@@ -339,7 +352,9 @@ if __name__ == "__main__":
                     x("key", "Return")
                     wait(
                         "original model picker, no model prompt",
-                        lambda: not reader() and "Select model" in str(poll()["lines"]),
+                        lambda: (
+                            not chat_active() and "Select model" in str(poll()["lines"])
+                        ),
                     )
                     assert not inputs
                     shot("claude-model")
@@ -384,7 +399,7 @@ if __name__ == "__main__":
                     markdown_source(top)
                     selection_actions(top - 138)
                     click(TERMINAL_X, 25)
-                    wait("original terminal", lambda: not reader())
+                    wait("original terminal", lambda: not chat_active())
                     conflict(
                         "claude",
                         lambda: "\n".join(
@@ -490,7 +505,7 @@ if __name__ == "__main__":
                             ),
                             file=out,
                         )
-                    wait("permission opens paused grid", lambda: not reader())
+                    wait("permission opens paused grid", lambda: not chat_active())
                     x("key", "Return")
                     time.sleep(0.2)
                     assert log.read_text().count('"submitted"') == 2

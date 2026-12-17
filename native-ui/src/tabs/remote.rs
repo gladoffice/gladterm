@@ -5,8 +5,8 @@ mod share;
 mod tunnel;
 use super::{Panel, Tabs};
 use crate::{
+    chat_view::{Draft, TextEdit},
     i18n::{msg, tr},
-    reader::{Draft, TextEdit},
     theme::Theme,
 };
 use gpui::{

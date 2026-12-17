@@ -2,8 +2,8 @@
 //! batch never reaches hidden rows, even when all marked rows are hidden.
 use super::{Batch, Panel, Route, Sessions, Tabs, wire};
 use crate::{
+    chat_view::{Draft, TextEdit},
     i18n::{msg, tr},
-    reader::{Draft, TextEdit},
     tabs::tip,
     theme::Theme,
 };
@@ -711,7 +711,7 @@ impl Tabs {
             let entry = &list.entries[i];
             let tab = self.session_index(route, &list.instance, entry.id, cx);
             let draft = self.kept_draft(&list.instance, entry.id)
-                || tab.is_some_and(|t| self.pages[t].1.read(cx).reader.has_draft(cx));
+                || tab.is_some_and(|t| self.pages[t].1.read(cx).conversation.has_draft(cx));
             let harness = entry
                 .agent
                 .as_deref()

@@ -76,8 +76,8 @@ impl Tabs {
         let mut labels = Vec::new();
         for (_, page) in self.closing_sessions(keys) {
             let page = page.read(cx);
-            drafts |=
-                page.reader.has_draft(cx) || self.kept_draft(&page.view.instance, page.view.id);
+            drafts |= page.conversation.has_draft(cx)
+                || self.kept_draft(&page.view.instance, page.view.id);
             labels.push(session_label(page));
         }
         let single = labels.len() == 1;

@@ -1,4 +1,4 @@
-//! One explicit launch in a new PTY. Reader reloads cannot call this entry point.
+//! One explicit launch in a new PTY. Chat reloads cannot call this entry point.
 #[path = "../lua_command.rs"]
 mod lua_command;
 #[path = "../../shared/lua_script.rs"]

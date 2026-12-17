@@ -1,4 +1,4 @@
-//! Same text-only Lua environment and budgets in the launcher and Reader.
+//! Same text-only Lua environment and budgets in the launcher and Chat.
 //! Each invocation context owns its state. Hooks cannot interrupt C functions.
 use mlua::{
     Error, Function, HookTriggers, Lua, Result, StdLib, Table, Value, VmState, chunk::ChunkMode,
@@ -29,7 +29,7 @@ fn budget() -> (u32, Instant) {
 impl Script {
     pub fn load(path: &str, entry: &str, stopped: Arc<AtomicBool>) -> Result<(Self, Table)> {
         let mut flags = libc::O_NONBLOCK;
-        if path.ends_with(".adapter.lua") || path.ends_with(".chat.lua") {
+        if path.ends_with(".chat.lua") {
             flags |= libc::O_NOFOLLOW;
         }
         let file = File::options()
@@ -77,7 +77,7 @@ impl Script {
             move |_, _| {
                 let (n, deadline) = checks.get();
                 if stopped.load(Ordering::Relaxed) {
-                    return Err(Error::runtime("Reader closed"));
+                    return Err(Error::runtime("Chat closed"));
                 }
                 if n <= 1 || Instant::now() >= deadline {
                     return Err(Error::runtime(

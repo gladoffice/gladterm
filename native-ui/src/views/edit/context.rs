@@ -1,5 +1,5 @@
 use super::{Buffer, Draft, Edit, Menu, Views, navigate::Mode};
-use crate::{i18n::msg, reader::TextEdit, theme::Preferences};
+use crate::{chat_view::TextEdit, i18n::msg, theme::Preferences};
 use gpui::{
     Context, Div, Entity, KeyDownEvent, MouseButton, MouseDownEvent, Window, div, prelude::*,
 };

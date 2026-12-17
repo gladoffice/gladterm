@@ -8,8 +8,8 @@ use super::{
 };
 use crate::{
     MONO,
+    chat_view::{Draft, TextEdit},
     i18n::tr,
-    reader::{Draft, TextEdit},
     theme::{Color, Theme, ui_text},
 };
 use gpui::{

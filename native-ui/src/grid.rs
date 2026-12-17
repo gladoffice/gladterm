@@ -626,11 +626,11 @@ impl Client {
     }
 
     pub fn report_focus(&mut self, active: bool, cx: &mut Context<Self>) {
-        // Focus belongs to the tab, including its local Reader. Only the
+        // Focus belongs to the tab, including its local ChatView. Only the
         // terminal grid may forward the user's keystrokes.
         if self.active
             && !self.view.watching()
-            && matches!(self.mode, Mode::Terminal | Mode::Reader(_))
+            && matches!(self.mode, Mode::Terminal | Mode::Chat(_))
             && self.frame.mode("focus")
             && self.frame.exit.is_none()
             && let Err(e) = self.view.focus(active)

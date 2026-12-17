@@ -1,4 +1,4 @@
-//! Per-Chat Lua filters share the Reader thread. Host state, lifecycle events
+//! Per-Chat Lua filters share the ChatView thread. Host state, lifecycle events
 //! and PTY input never come from script return values.
 use super::lua::script::Script;
 use crate::plugin_paths as paths;

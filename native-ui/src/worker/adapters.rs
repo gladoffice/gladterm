@@ -16,7 +16,7 @@ fn id<'a>(v: &'a Value, key: &str) -> Result<&'a str, String> {
     Ok(value)
 }
 
-impl Reader {
+impl EventLog {
     pub(super) fn native_record(&mut self, r: Value) -> Result<(), String> {
         let name = r["event"].as_str().unwrap_or("");
         if name == "observer/listening"
@@ -25,9 +25,7 @@ impl Reader {
         {
             self.source = Some(Source::Codex);
             self.status = "Ready";
-            if self.chat {
-                self.apply(Event::Idle)?;
-            }
+            self.apply(Event::Idle)?;
             return Ok(());
         }
         let (source, session) = match name {
@@ -58,7 +56,7 @@ impl Reader {
             _ if r["method"] == "session/update" => (Source::Acp, id(&r["params"], "sessionId")?),
             _ => {
                 return Err(tr(
-                    "Unknown record. Select a matching --plugin or check the event log.",
+                    "Invalid host event stream. Use F6 for Terminal.",
                 )
                 .into());
             }
@@ -80,10 +78,6 @@ impl Reader {
             // The TUI starts the first turn before a new persistent thread
             // can be observed. Its first item may be our first turn event.
             if self.turn.is_none() || name == "turn/started" && self.turn.as_deref() != Some(id) {
-                if !self.chat {
-                    self.first_entry += self.entries.len();
-                    self.entries.clear();
-                }
                 self.apply(Event::Submitted { text: None })?;
                 self.turn = Some(id.into());
             }
@@ -191,11 +185,7 @@ impl Reader {
                     .ok_or_else(|| tr("Check the Claude final flag."))?;
                 let key = id(r, "message_id")?;
                 let delta = field(r, "delta")?;
-                if !self.chat {
-                    self.message(key, delta, Some(i), done)?;
-                } else {
-                    self.claude_batch(key, i, delta, done)?;
-                }
+                self.claude_batch(key, i, delta, done)?;
                 if !self.conversation.idle || self.conversation.prompts == 0 {
                     self.status = if self.waiting.is_empty() && done {
                         "Message received"

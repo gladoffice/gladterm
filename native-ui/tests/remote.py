@@ -6,8 +6,7 @@ from contextlib import ExitStack
 from pathlib import Path
 
 from crash import serve, shell, title, window
-from editor import check_draft, clipboard
-from flow import CLI, SOCKET, click, editable, reader, terminal_active, wait, x
+from flow import CLI, SOCKET, click, terminal_active, wait, x
 
 from tests.ssh_tunnel import tunnel
 from tests.test_daemon import visible
@@ -61,25 +60,6 @@ def exercise():
                 x("type", "seq 1000 1199; n=6; echo $((n*7))")
                 x("key", "Return")
                 wait("remote result", lambda: "\n42\n" in screen())
-                x("key", "F6")
-                wait("draft", editable)
-
-                def check_draft(stage, copy):
-                    sp.run(
-                        ["xclip", "-selection", "clipboard", "-i"],
-                        input=b"old",
-                        check=True,
-                    )
-                    copy()
-                    wait(stage, lambda: clipboard() == "controller only")
-
-                x("type", "controller only")
-                check_draft(
-                    "editing before outage", lambda: x("key", "ctrl+a", "ctrl+c")
-                )
-                x("key", "Right")
-                x("key", "F6")
-                wait("back to Bash", terminal_active)
                 x("key", "shift+Page_Up")
                 wait("scrolled Bash", lambda: frame()["offset"] > 0)
                 before = screen()
@@ -89,7 +69,6 @@ def exercise():
                 wait("frozen", lambda: not terminal_active())
                 x("type", "do not replay")
                 x("key", "Return")
-                check_draft("copy from disconnected tab", lambda: click(650, 25))
                 # A second controller moves the shared viewport while offline.
                 host.call("claim", id=sid)
                 assert screen() == before
@@ -121,11 +100,6 @@ def exercise():
                         "still paused" not in screen()
                         and "do not replay" not in screen()
                     )
-                    x("key", "F6")
-                    wait("resumed Reader", editable)
-                    check_draft(
-                        "local draft retained", lambda: x("key", "ctrl+a", "ctrl+c")
-                    )
                 wait("released again", lambda: not session()["controlled"])
         with tunnel(SOCKET, local), window(sid, remote_cli):
             wait("control regained", lambda: session()["controlled"])
@@ -137,7 +111,7 @@ def exercise():
         wait("released on detach", lambda: not session()["controlled"])
 
         print(
-            "SSH handoff retained the Bash PID, variable, local draft and shared scroll position without replay."
+            "SSH handoff retained the Bash PID, variable, and shared scroll position without replay."
         )
 
 
@@ -150,27 +124,15 @@ def restart():
         original.enter_context(tunnel(SOCKET, local))
         with window(sid, remote_cli) as old:
             wait("first controller", terminal_active)
-            x("key", "F6")
-            wait("first draft", editable)
-            x("type", "belongs to the old shell")
-            check_draft("belongs to the old shell")
             original.close()
-            wait("old window disconnected", lambda: not reader())
+            wait("old window disconnected", lambda: not terminal_active())
 
             with serve() as (_, new), tunnel(SOCKET, local):
                 assert shell(new)["id"] == sid
                 x("key", "F5")
                 title(old, f"Session {sid}")
-                sp.run(
-                    ["xclip", "-selection", "clipboard", "-i"], input=b"old", check=True
-                )
                 x("type", "wrong session")
                 x("key", "Return")
-                click(650, 25)
-                wait(
-                    "recover old draft",
-                    lambda: clipboard() == "belongs to the old shell",
-                )
                 assert not new.call("list")["sessions"][0]["controlled"]
 
                 def output():
@@ -183,7 +145,7 @@ def restart():
                     wait("fresh Bash", lambda: "\n56\n" in output())
                     assert "wrong session" not in output()
                     assert "belongs to the old shell" not in output()
-    print("A reused SSH session ID required a fresh window and retained the old draft.")
+    print("A reused SSH session ID required a fresh window.")
 
 
 if __name__ == "__main__":

@@ -36,7 +36,7 @@ Unlike LAN mode, the helper binds only to IPv4 loopback on port 7676. Traffic on
 
 ## Full desktop tabs over SSH
 
-**For SSH, use two Linux machines you control, both connecting to the same trusted account.** Use the same version on both machines. Host A runs `gladtermd`, the PTYs, the terminal engine, the shell, and your applications. It needs no graphical desktop. Client B runs the GUI, input method, clipboard, and Reader plugins, and stores your drafts locally. When you close the window on B, sessions keep running as long as the daemon on A stays up.
+**For SSH, use two Linux machines you control, both connecting to the same trusted account.** Use the same version on both machines. Host A runs `gladtermd`, the PTYs, the terminal engine, the shell, and your applications. It needs no graphical desktop. Client B runs the GUI, input method, clipboard, and Chat adapters, and stores your drafts locally. When you close the window on B, sessions keep running as long as the daemon on A stays up.
 
 ## Connect from the desktop
 
@@ -139,7 +139,7 @@ Control a session in GPUI on A, then run this command on B. You can also click *
 2. On A, press **Ctrl+Shift+O** and choose **Release** for Session 1. A keeps watching. Only this tab gives up control. Input already submitted may still take effect.
 3. On B, review the screen and click **Take control**. If someone still has control, press **Esc** to keep watching. GladTerm doesn't queue requests or force a takeover. When the new controller enters the grid, it may resize the PTY and trigger a TUI redraw. To hand control back to A, repeat the steps with the roles reversed.
 
-`--watch` applies only to this tab. Opening a new shell creates a separate writable session. `--observe` restricts only Reader. You can still type after switching back to the raw terminal. Neither flag is suitable for giving an untrusted user restricted account access.
+`--watch` applies only to this tab. Opening a new shell creates a separate writable session. Neither flag is suitable for giving an untrusted user restricted account access.
 
 ## What clients share
 
@@ -148,7 +148,6 @@ Control a session in GPUI on A, then run this command on B. You can also click *
 - **Daemon identity.** At startup the daemon generates a random instance ID. The `list`, `spawn`, `claim`, and `watch` responses include `instance`. When creating a session or taking control, the native client checks the instance against the one already associated with the window. The first frame on the display connection must match too. The daemon rejects `spawn`, `claim`, and `poll` requests with a stale `instance`. The ID detects daemon restarts. It provides no authentication.
 - **Permissions.** Anyone with socket access can start arbitrary commands, close sessions, and read the screen. The administrative command `close` works even when another connection controls input. Keep the socket directories on both machines private to your user. SSH forwarding provides no per-user authorization. Avoid public listeners, shared paths, agent forwarding, and access by untrusted plugins.
 - **Applications.** Frames carry the visible text. Applications run in A's environment. By default, `open` uses the daemon's working directory on A. Use `open --cd /absolute/path/on/host` to choose another directory on A. B's working directory has no effect. The desktop can read managed Claude Code and Codex records through the host picker. B's plugin files, drafts and local attachments stay on B.
-- **Foreground matching.** [Automatic matching](worker.md#select-an-adapter-by-foreground-program) sends `foreground` over the control connection on demand. The Linux host returns the foreground process group ID and program name. The client chooses a locally installed Lua file. The host cannot specify a code path. In automatic mode, observers use Rust Lens directly. When you send a draft to a matched application, the host checks `target` and `expected` in the `input` request. This verifies the destination of a paste you've reviewed. It provides no authentication.
 - **Recovery.** When a program exits, its final screen remains available until `close`. Recovery isn't guaranteed if the daemon crashes, the system stops it at logout, the daemon restarts, or another service replaces it at the same address. Before general release, protocol versions, network backpressure, and user feedback at different latencies still need testing. Run `list` and explicitly take control of the session you want. Avoid reconnecting automatically by a remembered ID.
 
 ## Test coverage
@@ -187,7 +186,7 @@ native-ui/tests/run.sh native-ui/tests/workspace.py
 
 The [Hosts panel test](../native-ui/tests/hosts.py) connects one window to two daemons, each with a PTY 1. It saves a host, attaches read-only, takes control, and starts a remote shell through the UI. After killing SSH, it presses **F5** to return to the same Bash process and checks the remote and local variables separately. Detaching the last remote tab removes the forwarding directory. The test reconnects through the saved host and verifies that forgetting it leaves an open remote tab usable. Reopening the window restores only the local layout.
 
-In the tunnel test, GPUI took control of a new Bash session before the first keystroke. Local GPUI and GTK clients couldn't take it over. With `n=6` in the remote shell, the first calculation returned 42. After typing a draft and killing SSH, the test could still copy the draft from the disconnected window. Rebuilding the tunnel at the same path and pressing **F5** restored the session in the same window. The next calculation returned 54, and Reader still had the draft. After another window took control, the calculation returned 48. All three used the same Bash PID. GladTerm never replayed input typed while disconnected or paused. This test didn't cover two physical machines, packet loss on the public internet, prolonged network partitions, credential rotation, or mobile clients.
+The tunnel test checks that the original Bash process, shell variables and scroll position survive reconnection without replaying local keystrokes.
 
 The [two-window handoff test](../native-ui/tests/sharing.py) transferred control twice between local and SSH clients. Calculations with the same Bash variable returned 42, 56, and 70 in turn. The observer could select and copy the other client's results with the mouse. Resizing, scrolling, pasting, and typing in the observer window left the PTY unchanged. An early takeover attempt failed. After the controller released the session, neither side could type until one explicitly took control.
 

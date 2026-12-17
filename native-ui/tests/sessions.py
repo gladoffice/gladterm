@@ -1,19 +1,15 @@
-"""Reopen a real shell, contend for control, and close a window with local drafts."""
+"""Reopen a real shell, contend for control and copy finished output."""
 
 import ctypes as c
 import os
 import subprocess as sp
 from contextlib import closing
-from time import sleep
 
 from crash import serve, shell, window
 from flow import (
     SOCKET,
     Connection,
     capture,
-    click,
-    discard_draft,
-    editable,
     screen,
     terminal_active,
     wait,
@@ -62,10 +58,7 @@ def exercise(api):
     shell(api)
     with window(2) as wid, closing(Connection(SOCKET)) as other:
         wait("terminal painted", terminal_active)
-        click(28, 26)
-        wait("Sessions menu", lambda: screen().getpixel((160, 112)) == (27, 40, 57))
-        click(98, 70)  # Sessions is the first item on both local and remote hosts.
-        title("Sessions")
+        browse()
         x("key", "Up", "Return")
         title("Session 1")
         x("type", "echo $((n*7))")
@@ -92,9 +85,6 @@ def exercise(api):
         other.close()
         wait("release race winner", lambda: not sessions()[1]["controlled"])
         api.call("claim", id=4)
-        x("key", "F6")
-        wait("local editor", editable)
-        x("type", "keep draft")
         browse()
         x("key", "Down", "Return")
         title("Session 3")
@@ -129,36 +119,19 @@ def exercise(api):
         wait("released finished PTY", lambda: not sessions()[5]["controlled"])
         api.call("close", id=5)
 
-        click(921, 26)  # Window × must protect drafts in inactive tabs too.
-        title("Unsaved drafts")
-        capture("close")
-        close_window(wid)
-        x("key", "Return", "Escape")
-        title("Session 3")
         browse()
         x("key", "Up", "Return")
         title("Session 2")
-        wait("editor restored", editable)
-        x("key", "ctrl+a", "ctrl+c")
-        sleep(0.1)
-        assert (
-            sp.check_output(["xclip", "-selection", "clipboard", "-o"], timeout=4)
-            == b"keep draft"
-        )
         assert raw(2) == before and len(sessions()) == 4
 
         close_window(wid)
-        title("Unsaved drafts")
-
-        discard_draft()
         wait(
             "window releases both sessions",
             lambda: not any(sessions()[i]["controlled"] for i in (2, 3)),
         )
         assert all(s["exit"] is None for s in sessions().values())
-        assert "keep draft" not in raw(2)
     print(
-        "Bash PID and state retained, 4 live PTYs, finished output copied, stale claim rejected, hidden draft recovered and explicitly discarded."
+        "Bash PID and state retained, 4 live PTYs, finished output copied, stale claim rejected."
     )
 
 

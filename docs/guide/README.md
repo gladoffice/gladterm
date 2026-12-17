@@ -6,11 +6,11 @@ GladTerm runs your shell or program in a terminal session on a Linux host. The d
 |---|---|
 | Open a shell, try a build, upgrade | [First launch](#first-launch) · [Install](#build-and-install) · [Update](#update-or-uninstall) · [Isolate a development build](#isolate-a-development-build) |
 | Copy, paste, search, use an input method | [Terminal and keyboard](terminal.md) |
-| Read Markdown or work with an agent | [Reader and Chat](terminal.md#reader-and-chat) |
+| Read Markdown or work with an agent | [Chat](terminal.md#chat) |
 | Split the window or edit local files | [Tabs, panes and docks](workspace.md) · [Editor](workspace.md#edit-a-local-file) · [Git](workspace.md#inspect-git-changes) |
 | Track agents or find a running shell | [Sessions and Inbox](workspace.md#sessions-and-inbox) · [Reattach and restore](workspace.md#reattach-and-restore) |
 | Change colors, fonts, shortcuts or startup | [Customize GladTerm Daily](../customize.md) · [Preferences](configuration.md) · [Action reference](../actions.md) |
-| Customize Reader, add an adapter or change new sessions | [Extension guide](../extensions/README.md) |
+| Add an adapter or change new sessions | [Extension guide](../extensions/README.md) |
 | Control a desktop from the shell or an agent | [CLI and Lua](../cli.md) · [MCP](../mcp.md) · [Moving from WezTerm](../wezterm.md) |
 | Connect over SSH or check a task from a phone | [Desktop and mobile access](remote.md) |
 | Resolve an error | [Troubleshooting](troubleshooting.md) |

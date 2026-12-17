@@ -42,24 +42,19 @@ def relay(mode):
 
 
 def run(conn, mode):
-    from plugins.lens import handle
-
     sid = conn.call(
         op="spawn", cols=60, rows=8, argv=[sys.executable, str(HERE), mode]
     )["id"]
     prompt = conn.see(sid, "Word>")
     assert "bracketed" in prompt["modes"]
-    draft = handle({"kind": "draft", "text": "/upper alpha"})["text"]
-    assert draft == "ALPHA"
-    paste = b"\x1b[200~" + draft.encode() + b"\x1b[201~"
+    paste = b"\x1b[200~ALPHA\x1b[201~"
     conn.call(op="input", id=sid, data=list(paste))
     conn.see(sid, "Word> ALPHA")
     conn.send(sid, "")  # Separate Return after observing the text in Readline.
     before = conn.see(sid, "ALPHA saw 1;")
     first, report = ["".join(r[1] for r in row) for row in before["lines"][:2]]
     if mode == "projection":
-        block = handle({"kind": "screen", "lines": [first]})["blocks"][0]
-        assert block["links"] == [[0, 9]]
+        assert first.startswith(URL.decode())
         assert conn.poll(sid)["lines"] == before["lines"]
     conn.call(op="input", id=sid, data=[32])
     after = "".join(r[1] for r in conn.see(sid, "done")["lines"][0])

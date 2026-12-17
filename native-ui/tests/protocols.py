@@ -5,8 +5,8 @@ import io
 import unittest
 from pathlib import Path
 
-from PIL import Image
 from flow import Desktop, count, wait, x
+from PIL import Image
 
 
 class Protocols(Desktop):

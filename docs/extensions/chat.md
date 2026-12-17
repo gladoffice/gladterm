@@ -1,12 +1,12 @@
 # Chat adapters and hooks
 
-[Extension guide](README.md) · [Reader](reader.md) · [Launch adapters](startup.md)
+[Extension guide](README.md) · [Startup](startup.md)
 
 Chat combines messages from a structured source, a local editor, and status supplied by the adapter. The original CLI keeps its authentication, tools and conversation state. **Adapter** shows the event source, foreground program, send method, loaded hooks and reasons that input is paused. **Copy details** omits the draft and message bodies.
 
 | Starting point | What GladTerm can do |
 |---|---|
-| A CLI started inside an existing shell, including an alias | Match the foreground [screen Reader](reader.md#foreground-matching), edit a local draft and use a reviewed paste where supported |
+| A CLI started inside an existing shell | [Shell shortcuts and foreground programs](../agents.md#bash-and-zsh-shortcuts) |
 | A fresh managed Claude Code or Codex session | Observe the original TUI's documented events and gate Chat submission using app-specific screen checks |
 | A program with its own JSONL or event observer | Map records in [Lua](#write-an-adapter), optionally declare a fixed line prompt |
 | A saved ACP notification log | Display updates and copy a draft |
@@ -40,7 +40,7 @@ End the final line with a newline. Test deltas followed by a final snapshot, int
 
 ## Write an adapter
 
-Name the file `NAME.chat.lua` using the [plugin naming rules](README.md#installation-and-recovery). Reserve `claude` and `codex` for their built-in identities. Avoid a collision with `NAME.adapter.lua`. Specify a nonblank single-line `chat.title` up to 48 characters and `chat.program`, the executable basename up to 128 bytes, following the same naming rules.
+Name the file `NAME.chat.lua` using the [plugin naming rules](README.md#installation-and-recovery). Reserve `claude` and `codex` for their built-in identities. Specify a nonblank single-line `chat.title` up to 48 characters and `chat.program`, the executable basename up to 128 bytes, following the same naming rules.
 
 The following example assumes **your own** program already implements `--events PATH` and emits the illustrated source fields. Change the executable and mapping to its actual API. The [length example](../../plugins/length.chat.lua) is self-contained.
 
@@ -106,7 +106,7 @@ Use `./gladterm claude` or `./gladterm codex`. In a local tab, hover over **+** 
 - **Codex** uses a private app-server per session and an observer. The original executable needs Unix socket support for `app-server --listen` and `--remote`. The [adapter](../../native-ui/src/worker/adapters.rs) tracks one main conversation. Changing conversations, disconnection or unexpected ordering can interrupt projection. Start a fresh managed session if the conversation changes. Distinguishing placeholder text from a real draft can require dim style information from the default Alacritty backend. An older daemon or a different engine may lack it.
 - **Submission** requires source readiness, foreground identity and app-specific checks of the live grid, cursor, styles and bracketed paste. Press **Enter** or **Send** for a normal prompt, **Shift+Enter** for a line break. Use at most 8 KiB, with no trailing newline or unsupported control characters. The host checks for conflicts again before writing. Leave approval decisions to the original TUI. A version, theme or mode change can pause sending.
 - **Draft conflict.** If the host can read a single visible line with the cursor at its end, **Draft in Terminal** offers **Add to Chat**. This appends visible text locally and leaves the original intact. Use **Edit in Terminal** to compare and clear the original yourself before sending. Multiline or folded text, attachments and hidden values may be impossible to reconstruct. [Conflict example](../images/chat-conflict.png)
-- **Lifecycle.** Use `--detach` for an ID, then `./gladterm attach ID` as local controller. Reattaching can reopen session events. Keep needed drafts before closing. In-memory prompt copies can become placeholders after reattach. A disconnected GUI, disabled Reader or F6 leaves observers logging. The private session directory can contain plaintext assistant output, identifiers and status. The [managed log](../agents.md#long-conversations-and-search) reclaims older turns. If Chat stops following events, check the original TUI. Save work before `./gladterm close ID`, which ends the session and cleans up its temporary directory. Abrupt termination can leave files. Native program histories remain under their own control.
+- **Lifecycle.** Use `--detach` for an ID, then `./gladterm attach ID` to connect.
 
 [Claude GUI test](../../native-ui/tests/claude_chat.py) · [Codex GUI test](../../native-ui/tests/codex_chat.py) · [Screen checks](../../native-ui/src/chat.rs)
 

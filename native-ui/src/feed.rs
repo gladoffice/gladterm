@@ -1,8 +1,8 @@
 //! A feed is bound to a local file or a managed host session. The reader task
 //! owns the watcher and the worker. Neither depends on PTY repaint cadence.
 use crate::{
-    Client, Foreground, Frame, Mode, Projection, Worker,
-    worker::{Prompt, Reply, Request, Update, acp},
+    Client, Foreground, Frame, Mode, Projection,
+    worker::{Request, Update, Worker, acp},
 };
 use anyhow::{Context as _, Result};
 use gpui::{AppContext, Context, Window};
@@ -22,7 +22,7 @@ pub enum Location {
 pub struct Source {
     pub location: Location,
     pub plugin: String,
-    pub installed_adapter: bool,
+
     pub draft: bool,
 }
 
@@ -34,14 +34,6 @@ type Document = (
     Option<crate::worker::ChatChannel>,
     Option<acp::Review>,
 );
-
-impl Prompt {
-    // The grid may trim trailing blanks. Check their physical width via
-    // the cursor, and never match a fragment of a soft-wrapped input line.
-    pub fn matches(&self, target: &Foreground, frame: &Frame) -> bool {
-        self.program == target.program && exact_prompt(&self.prompt, frame)
-    }
-}
 
 pub(super) fn exact_prompt(prompt: &str, frame: &Frame) -> bool {
     let Some((x, row)) = frame.cursor else {
@@ -72,10 +64,7 @@ pub(super) fn exact_prompt(prompt: &str, frame: &Frame) -> bool {
 
 impl Client {
     pub(super) fn event_draft(&self) -> Option<bool> {
-        if self.observe
-            || self.view.watching()
-            || !matches!(self.mode, Mode::Reader(Projection::Events { .. }))
-        {
+        if self.view.watching() || !matches!(self.mode, Mode::Chat(Projection::Events { .. })) {
             return None;
         }
         Some(self.feed.as_ref()?.draft)
@@ -90,14 +79,10 @@ impl Client {
     }
 
     fn configure_draft(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if let Mode::Reader(Projection::Events {
-            composer, input, ..
-        }) = &self.mode
-        {
-            self.reader.local_draft(
+        if let Mode::Chat(Projection::Events { composer, .. }) = &self.mode {
+            self.conversation.local_draft(
                 open,
                 composer.clone(),
-                input.as_deref(),
                 self.can_focus_input(window, cx).then_some(window),
                 cx,
             );
@@ -116,16 +101,7 @@ impl Client {
                 "F6   Original terminal   ·   Ctrl Shift E   Composer   ·   Ctrl R   History",
                 cx,
             );
-            return;
         }
-        let hint = match self.event_draft() {
-            Some(true) => {
-                "Local draft   ·   Ctrl Shift E to hide   ·   F6 for terminal input and permissions"
-            }
-            Some(false) => "Local event log   ·   Ctrl Shift E to draft   ·   F6 for permissions",
-            None => "Local event log   ·   Read only   ·   F6 for Terminal",
-        };
-        self.status(hint, cx);
     }
 
     pub(super) fn follow_events(
@@ -135,15 +111,8 @@ impl Client {
         cx: &mut Context<Self>,
     ) {
         let Some(source) = self.feed.clone() else {
-            return self.pause(
-                "Attach with --events FILE to read a local event log.",
-                window,
-                cx,
-            );
+            return;
         };
-        let adapter = source.plugin.ends_with(".adapter.lua");
-        let installed = source.installed_adapter;
-        let rules = self.plugins.as_ref().unwrap().rules.clone();
         let (sender, receiver) = async_channel::bounded(1);
         let helper = target
             .as_ref()
@@ -153,7 +122,7 @@ impl Client {
             chat.harness.is_acp() || crate::chat::Harness::lookup(&source.plugin).is_some()
         });
         let work = cx.background_spawn(async move {
-            if let Err(e) = source.follow(rules, helper, managed, &sender).await {
+            if let Err(e) = source.follow(helper, managed, &sender).await {
                 let _ = sender.send(Err(format!("{e:#}"))).await;
             }
         });
@@ -163,15 +132,13 @@ impl Client {
             while let Ok(update) = receiver.recv().await {
                 let result = this.update_in(cx, |this, window, cx| match update {
                     Ok((update, revision, chat_channel, approval)) => {
-                        let Update { reply, lines, input: bindings, conversation, profile, live, .. } = update;
-                        let Reply::Screen(mut doc) = reply else {
-                            return this.pause("Return a screen for an events request.", window, cx);
-                        };
-                        let Mode::Reader(Projection::Events {
+                        let Update { reply, lines,  conversation, profile, live, .. } = update;
+                        let mut doc=reply;
+                        let Mode::Chat(Projection::Events {
                             review,
                             channel,
                             composer,
-                            input,
+
                             ..
                         }) = &mut this.mode
                         else {
@@ -184,16 +151,6 @@ impl Client {
                         if let Some(profile) = profile && let Some(chat) = &mut this.chat {
                             chat.harness = profile;
                             *composer = Some(chat.open());
-                        }
-                        if initial && adapter {
-                            *composer = doc.composer.take();
-                            if installed {
-                                *input = bindings;
-                            }
-                        }
-                        // Event data can describe a task, never an editor action.
-                        for section in &mut doc.sections {
-                            section.actions.clear();
                         }
                         if let Some(state) = conversation && this.in_chat() {
                             // An approved tool stays pending until it finishes. Only a
@@ -213,13 +170,13 @@ impl Client {
                                 return;
                             }
                         }
-                        this.reader.document(doc.blocks, doc.sections, lines);
+                        this.conversation.document(doc.blocks, doc.sections, lines);
                         if initial && this.in_chat() {
-                            this.reader.follow_chat();
+                            this.conversation.follow_chat();
                         }
                         if initial {
                             // Never move the editor under the user's caret on a live update.
-                            if (adapter || this.in_chat()) && this.event_draft() == Some(true) {
+                            if this.in_chat() && this.event_draft() == Some(true) {
                                 this.configure_draft(true, window, cx);
                             }
                             this.event_hint(cx);
@@ -236,14 +193,13 @@ impl Client {
         });
         let composer = self.chat.as_mut().map(|c| c.open());
         self.switch(
-            Mode::Reader(Projection::Events {
+            Mode::Chat(Projection::Events {
                 _task: task,
                 target,
                 review: None,
                 channel: None,
                 checking: None,
                 composer,
-                input: None,
             }),
             window,
             cx,
@@ -272,7 +228,7 @@ impl Source {
 
     async fn follow(
         self,
-        rules: Vec<String>,
+
         helper: Option<u32>,
         managed: bool,
         sender: &async_channel::Sender<Result<Document, String>>,
@@ -294,7 +250,7 @@ impl Source {
             } => Stream::Remote(crate::wire::RemoteLog::open(socket, instance, *id).await?),
         };
         let mut line = 0;
-        let (worker, replies) = Worker::start(&self.plugin, rules)?;
+        let (worker, replies) = Worker::start(&self.plugin)?;
         let mut initial = true;
         let mut approval: Option<acp::Review> = None;
         let mut after = 0;
@@ -338,7 +294,7 @@ impl Source {
             };
             if initial || buffered || !records.is_empty() {
                 worker
-                    .enqueue(Request::Events {
+                    .enqueue(Request {
                         initial: replay,
                         records,
                     })
@@ -454,18 +410,16 @@ pub(crate) fn replay(adapter: &str, path: &Path) -> Result<()> {
         revision.is_some(),
         "End the last JSONL record with a newline."
     );
-    let (worker, rx) = Worker::start(adapter, vec![])?;
+    let (worker, rx) = Worker::start(adapter)?;
     worker
-        .enqueue(Request::Events {
+        .enqueue(Request {
             initial: true,
             records,
         })
         .map_err(anyhow::Error::msg)?;
     let update = rx.recv_blocking()?.map_err(anyhow::Error::msg)?;
     let state = update.conversation.context("Select a Chat adapter")?;
-    let Reply::Screen(doc) = update.reply else {
-        anyhow::bail!("Expected a Chat document.");
-    };
+    let doc = update.reply;
     println!(
         "{}",
         serde_json::to_string_pretty(&serde_json::json!({
@@ -478,20 +432,12 @@ pub(crate) fn replay(adapter: &str, path: &Path) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Foreground, Frame, Prompt, log::Tail};
+    use super::{Frame, log::Tail};
     use crate::wire::Run;
     use std::{fs, io::Write, os::unix::fs::symlink};
 
     #[test]
     fn review_requires_the_whole_unwrapped_prompt_and_its_cursor() {
-        let rule = Prompt {
-            program: "bash".into(),
-            prompt: "status$ ".into(),
-        };
-        let bash = Foreground {
-            group: 7,
-            program: "bash".into(),
-        };
         let mut frame = Frame {
             terminal: Default::default(),
             pictures: Vec::new(),
@@ -514,26 +460,19 @@ mod tests {
                 .into(),
             ],
         };
-        assert!(rule.matches(&bash, &frame));
-        assert!(!rule.matches(
-            &Foreground {
-                group: 8,
-                program: "sh".into()
-            },
-            &frame
-        ));
+        assert!(super::exact_prompt("status$ ", &frame));
         for col in [7, 9] {
             frame.cursor = Some((col, 1));
-            assert!(!rule.matches(&bash, &frame));
+            assert!(!super::exact_prompt("status$ ", &frame));
         }
         frame.cursor = Some((8, 1));
         for row in [0, 1] {
             frame.wraps = vec![row];
-            assert!(!rule.matches(&bash, &frame));
+            assert!(!super::exact_prompt("status$ ", &frame));
         }
         frame.wraps.clear();
         frame.lines[1] = vec![Run(0, "status$ yes".into(), 0, 0, 0, 11, [None; 2])].into();
-        assert!(!rule.matches(&bash, &frame));
+        assert!(!super::exact_prompt("status$ ", &frame));
     }
 
     #[test]

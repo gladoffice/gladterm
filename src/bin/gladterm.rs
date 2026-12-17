@@ -43,13 +43,13 @@ const HELP: &str = "Usage: gladterm [--socket PATH] [COMMAND]
   codex [--cd DIR] [--detach]   Start Codex with private local events (Linux)
   claude [--cd DIR] [--detach]  Start Claude Code with private local events (Linux)
   run NAME [--native|--acp] [--cd DIR] [--detach] [-- ARG ...]
-      Default: a trusted NAME.adapter.lua or NAME.chat.lua
+      Default: a trusted NAME.chat.lua
       --native: built-in claude/codex or an installed Lua adapter
       --acp: local opencode acp, claude-agent-acp, codex-acp or a stdio agent on PATH
   inline claude|codex|opencode   Open Chat in this GladTerm shell (Linux)
   inline NAME --acp [-- ARG ...] Use an installed ACP agent in this shell
   attach ID [--watch] [OPTIONS]
-  plugin install [--native] FILE | plugin list | plugin remove NAME
+  plugin install FILE | plugin list | plugin remove NAME
   plugin replay NAME EVENTS.jsonl       Preview an installed Chat adapter offline
 
 Local desktop commands (omit --socket):
@@ -59,9 +59,7 @@ Local desktop commands (omit --socket):
   mcp [--window PID] [--layout]         Start a stdio MCP server, read-only by default
 
 Options for new sessions: --workspace NAME  Group sessions across launch directories
-Options: --ui gpui|gtk (default gpui), --rich, --plugin FILE
-GPUI only: --watch (read-only tab), --rules FILE (repeatable), --observe (read-only Reader)
-           --events FILE (follow local JSONL with an optional local draft)";
+Options: --ui gpui|gtk (default gpui), --watch (read-only GPUI tab)";
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -255,8 +253,11 @@ fn acp_program(name: &str) -> Result<PathBuf> {
 
 fn acp_arguments(name: &str) -> Result<Vec<PathBuf>> {
     let mut args = vec![acp_program(name)?];
-    if name == "opencode" {
-        args.push("acp".into());
+    match name {
+        "opencode" => args.push("acp".into()),
+        "dsh" => args.extend(["--profile".into(), "acp".into()]),
+        "agy" | "antigravity" => args.extend(["acp".into(), "--process-per-session".into()]),
+        _ => {}
     }
     Ok(args)
 }
@@ -334,14 +335,11 @@ fn inline(bin: &Path, args: &[String]) -> Result<()> {
 }
 
 fn lua_adapter(name: &str) -> Result<PathBuf> {
-    let reader = plugin_paths::adapter(name, false)?;
-    let chat = plugin_paths::adapter(name, true)?;
-    let regular = |p: &Path| p.symlink_metadata().is_ok_and(|m| m.is_file());
-    match (regular(&reader), regular(&chat)) {
-        (false, true) => Ok(chat),
-        (true, false) => Ok(reader),
-        (true, true) => Err(format!("Both {name}.adapter.lua and {name}.chat.lua are installed. Rename one or remove it with gladterm plugin remove FILE.").into()),
-        _ => Err(format!("Install a regular {name}.adapter.lua or {name}.chat.lua with gladterm plugin install FILE.").into()),
+    let chat = plugin_paths::adapter(name)?;
+    if chat.symlink_metadata().is_ok_and(|m| m.is_file()) {
+        Ok(chat)
+    } else {
+        Err(format!("Install a regular {name}.chat.lua with gladterm plugin install FILE.").into())
     }
 }
 
@@ -366,11 +364,8 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
     let mut workspace = None;
     let mut id = None;
     let mut ui = "gpui";
-    let mut plugin = None;
-    let mut rich = false;
     let mut detach = false;
     let mut native = Vec::new();
-    let mut events = None;
     while let Some((flag, rest)) = args.split_first() {
         // Preserve all child arguments verbatim from the program name onward.
         if action == "open" && !flag.starts_with('-') {
@@ -412,20 +407,13 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
                 return Err(format!("Use gladterm {action} [--cd DIR] [--detach]").into());
             }
             "--" if open => break,
-            "--rich" => rich = true,
-            "--observe" => native.push(flag.as_str()),
             "--watch" if !open => native.push(flag.as_str()),
-            "--ui" | "--plugin" | "--rules" | "--events" => {
+            "--ui" => {
                 let Some((value, rest)) = args.split_first() else {
                     return Err(format!("{flag} needs a value").into());
                 };
                 args = rest;
-                match flag.as_str() {
-                    "--ui" => ui = value,
-                    "--plugin" => plugin = Some(value),
-                    "--events" => events = Some(value),
-                    _ => native.extend([flag.as_str(), value.as_str()]),
-                }
+                ui = value;
             }
             _ if flag.starts_with('-') => {
                 return Err(format!("Unknown option {flag}\n{HELP}").into());
@@ -434,15 +422,9 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
             _ => return Err("Attach accepts one session ID.".into()),
         }
     }
-    if let Some(file) = events {
-        if detach {
-            return Err("Use --events FILE on attach to bind a local event log.".into());
-        }
-        native.extend(["--events", file.as_str()]);
-    }
     match ui {
         "gtk" if !native.is_empty() => {
-            return Err("--watch, --observe, --events and --rules require GPUI".into());
+            return Err("--watch requires GPUI".into());
         }
         "gtk" | "gpui" => {}
         _ => return Err("Choose --ui gpui or --ui gtk".into()),
@@ -545,12 +527,6 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
     }
     if let Some(instance) = instance {
         cmd.arg("--instance").arg(instance);
-    }
-    if rich {
-        cmd.arg("--rich");
-    }
-    if let Some(plugin) = plugin {
-        cmd.arg("--plugin").arg(absolute(plugin)?);
     }
     let err = cmd.exec();
     Err(format!(

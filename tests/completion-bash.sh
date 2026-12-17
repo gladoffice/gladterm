@@ -43,7 +43,7 @@ check 'gladterm --socket other list --de' 'gladterm --socket other list --detail
 check 'gladterm --socket other open --cd native-u'
 check 'gladterm open --cd native-u' 'gladterm open --cd native-ui/'
 check 'gladterm open --workspace Build --de' 'gladterm open --workspace Build --detach'
-check 'gladterm open --events log.jsonl --de'
+check 'gladterm open --ev'
 check 'gladterm open bash --de'
 check 'gladterm attach 5 --wa' 'gladterm attach 5 --watch'
 check 'gladterm cli chat cl' 'gladterm cli chat claude'

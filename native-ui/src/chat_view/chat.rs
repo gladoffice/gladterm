@@ -1,6 +1,6 @@
-//! Shared chat surface. Transcript rows keep the Reader's selection and copy
+//! Shared chat surface. Transcript rows keep the ChatView's selection and copy
 //! coordinates; neither the composer nor the live footer is part of that list.
-use super::{Client, Gutter, Rc, Reader};
+use super::{ChatView, Client, Gutter, Rc};
 use crate::i18n::{msg, tr};
 use crate::theme::{Color, Preferences, Theme};
 use crate::{
@@ -51,7 +51,7 @@ pub(super) fn close_button() -> gpui::Stateful<Div> {
         .child(crate::icon!("x", 15.))
 }
 
-impl Reader {
+impl ChatView {
     pub(crate) fn editing(&self, window: &Window, cx: &App) -> bool {
         let d = self.editor.read(cx);
         self.visible() && d.focus.is_focused(window) && !d.searching()
@@ -136,7 +136,7 @@ impl Reader {
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             .on_click(cx.listener(move |client, _, _, cx| {
                 client
-                    .reader
+                    .conversation
                     .change_view(&source, cx, |layout, len| layout.toggle(index, len));
             }));
         bar = bar.child(heading);
@@ -149,7 +149,7 @@ impl Reader {
                     control(if raw { "Preview" } else { "Source" })
                         .when(raw, |s| s.bg(rgb(0x184362)).text_color(rgb(0xabe4ff)))
                         .on_click(cx.listener(move |client, _, _, cx| {
-                            client.reader.change_view(&source, cx, |layout, len| {
+                            client.conversation.change_view(&source, cx, |layout, len| {
                                 layout.switch_view(index, len)
                             });
                         })),
@@ -164,11 +164,11 @@ impl Reader {
                 let source = self.layout.clone();
                 bar = bar.child(control(label).on_click(cx.listener(
                     move |client, _, window, cx| {
-                        if !Rc::ptr_eq(&source, &client.reader.layout) {
+                        if !Rc::ptr_eq(&source, &client.conversation.layout) {
                             return;
                         }
                         let s = &source.sections[index];
-                        let text = client.reader.blocks[s.start..s.start + s.count]
+                        let text = client.conversation.blocks[s.start..s.start + s.count]
                             .iter()
                             .map(|b| b.text.as_str())
                             .collect::<Vec<_>>()
@@ -176,7 +176,7 @@ impl Reader {
                         if label == "Copy" {
                             cx.write_to_clipboard(ClipboardItem::new_string(text));
                             client.status("Message copied.", cx);
-                        } else if let Err(e) = client.reader.insert_quote(&text, window, cx) {
+                        } else if let Err(e) = client.conversation.insert_quote(&text, window, cx) {
                             client.status(e, cx);
                         }
                     },
@@ -191,10 +191,10 @@ impl Reader {
             action("Copy code")
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_click(cx.listener(move |client, _, _, cx| {
-                    if !Rc::ptr_eq(&source, &client.reader.layout) {
+                    if !Rc::ptr_eq(&source, &client.conversation.layout) {
                         return;
                     }
-                    let text = client.reader.blocks[index + 1..]
+                    let text = client.conversation.blocks[index + 1..]
                         .iter()
                         .take(source.code_below(index))
                         .map(|b| b.text.as_str())
@@ -379,7 +379,7 @@ impl Client {
         };
         let blocker = self.send_blocker();
         let conflict = matches!(blocker, Some(Blocker::OriginalDraft(_)));
-        let watching = self.view.watching() || self.observe;
+        let watching = self.view.watching();
         let activity = self.live_activity().unwrap();
         let (status, color) = crate::tabs::activity_badge(activity, theme.ui());
         let detail = if self.frame.exit.is_some() {
@@ -394,7 +394,7 @@ impl Client {
             }
         } else if matches!(
             self.mode,
-            crate::Mode::Reader(crate::Projection::Events {
+            crate::Mode::Chat(crate::Projection::Events {
                 checking: Some(_),
                 ..
             })
@@ -497,7 +497,7 @@ impl Client {
             })
             .child(div().flex_1())
             .when(
-                !self.reader.blocks.is_empty() && !self.reader.rows.is_following_tail(),
+                !self.conversation.blocks.is_empty() && !self.conversation.rows.is_following_tail(),
                 |row| {
                     row.child(
                         button("Latest")
@@ -509,7 +509,7 @@ impl Client {
                             .bg(rgb(0x203850))
                             .text_color(rgb(0x9bdcff))
                             .on_click(cx.listener(|client, _, _, cx| {
-                                client.reader.follow_chat();
+                                client.conversation.follow_chat();
                                 cx.notify();
                             })),
                     )
@@ -532,7 +532,7 @@ impl Client {
                         action("Exit ACP")
                             .text_color(rgb(theme.chat.ink(0xb6c9df)))
                             .on_click(cx.listener(move |client, _, w, cx| {
-                                if client.reader.has_draft(cx) || client.composing(cx) {
+                                if client.conversation.has_draft(cx) || client.composing(cx) {
                                     return client.status(
                                         "Save or clear your draft before leaving Chat.",
                                         cx,
@@ -609,7 +609,7 @@ impl Client {
             );
         }
         let messages = div().px(pad).flex().flex_1().min_h_0().overflow_hidden();
-        root = root.child(if self.reader.blocks.is_empty() {
+        root = root.child(if self.conversation.blocks.is_empty() {
             messages
                 .flex_col()
                 .justify_center()
@@ -627,8 +627,6 @@ impl Client {
                 .child(div().px_4().text_center().text_color(rgb(theme.chat.ink(0x9bafc8))).text_size(px(14.)).child(
                     tr(if self.view.watching() {
                         "Watching only   ·   Select to copy   ·   Take control to type"
-                    } else if self.observe {
-                        "Read-only. Reattach without --observe to send."
                     } else if h.is_acp() {
                         "Send a prompt here. F6 shows connection diagnostics."
                     } else if h.draft_only() {
@@ -640,7 +638,7 @@ impl Client {
                     }),
                 ))
         } else {
-            messages.child(self.reader.scroller(side, cx))
+            messages.child(self.conversation.scroller(side, cx))
         });
         let info: Vec<_> = h
             .footer(&self.frame)
@@ -709,7 +707,7 @@ impl Client {
 
     fn draft_conflict(&self, original: String, compact: bool, cx: &Context<Self>) -> Div {
         let included = self
-            .reader
+            .conversation
             .editor
             .read(cx)
             .text()
@@ -796,12 +794,12 @@ impl Client {
         {
             return self.status("Terminal changed. Check the original draft again.", cx);
         }
-        let draft = match self.reader.editable_text(cx) {
+        let draft = match self.conversation.editable_text(cx) {
             Ok(text) => text,
             Err(reason) => return self.status(reason, cx),
         };
         if !draft.lines().any(|line| line == original) {
-            self.reader.add_to_draft(original, window, cx);
+            self.conversation.add_to_draft(original, window, cx);
         }
         self.status(
             "Copied to Chat. Original kept. Edit it in Terminal with F6.",
@@ -810,7 +808,7 @@ impl Client {
     }
 
     fn native_completion(&self, cx: &App) -> bool {
-        let draft = self.reader.editor.read(cx);
+        let draft = self.conversation.editor.read(cx);
         draft.can_complete_at_end()
             && crate::chat::slash_token(draft.text())
             && self.chat.as_ref().is_some_and(|chat| {
@@ -828,7 +826,7 @@ impl Client {
         cx: &mut Context<Self>,
     ) -> Div {
         let blocker = blocker.or_else(|| {
-            self.reader
+            self.conversation
                 .composing(cx)
                 .then_some(Blocker::Paused(crate::COMPOSING))
         });
@@ -842,10 +840,10 @@ impl Client {
         });
         let pane = self.area.unwrap();
         let compact = pane.w < 560.;
-        if self.reader.visible() {
+        if self.conversation.visible() {
             let theme = *Theme::get(cx);
             let width = px(pane.w) - margin * 2.;
-            self.reader.editor.update(cx, |editor, _| {
+            self.conversation.editor.update(cx, |editor, _| {
                 if editor.text().is_empty()
                     && let Some(field) = &mut editor.composer
                 {
@@ -906,8 +904,8 @@ impl Client {
                     );
                 }
             }
-            compose = compose.child(self.reader.editor.clone());
-            if !self.reader.editor.read(cx).searching() {
+            compose = compose.child(self.conversation.editor.clone());
+            if !self.conversation.editor.read(cx).searching() {
                 // Narrow panes must still explain why Enter won't send.
                 if separate_hint {
                     compose = compose.child(
@@ -932,7 +930,7 @@ impl Client {
                     .gap_1()
                     .mt_2()
                     .child(control("Quote").on_click(cx.listener(|c, _, w, cx| {
-                        if let Err(e) = c.reader.quote(w, cx) {
+                        if let Err(e) = c.conversation.quote(w, cx) {
                             c.status(e, cx)
                         }
                     })))
@@ -979,7 +977,12 @@ impl Client {
                                 |client, e: &gpui::MouseDownEvent, w, cx| {
                                     if e.button == MouseButton::Left {
                                         w.prevent_default();
-                                        if client.reader.editor.read(cx).canceling_composition() {
+                                        if client
+                                            .conversation
+                                            .editor
+                                            .read(cx)
+                                            .canceling_composition()
+                                        {
                                             cx.stop_propagation();
                                         }
                                     }

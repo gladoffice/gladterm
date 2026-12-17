@@ -9,7 +9,8 @@ mod feed;
 mod grid;
 mod i18n;
 mod icons;
-use i18n::{msg, tr};
+use i18n::tr;
+mod chat_view;
 #[path = "../../shared/event_log.rs"]
 mod event_log;
 #[path = "../../shared/overview.rs"]
@@ -19,8 +20,8 @@ mod platform;
 #[path = "../../shared/plugin_paths.rs"]
 mod plugin_paths;
 mod plugins;
-mod reader;
 mod rules;
+
 mod tabs;
 #[path = "../../shared/terminal.rs"]
 mod terminal;
@@ -30,17 +31,16 @@ mod wire;
 mod worker;
 
 use anyhow::{Context as _, Result, bail};
+use chat_view::ChatView;
 use gpui::{
     App, Bounds, Context, FocusHandle, KeyDownEvent, Task, Window, WindowBounds, WindowOptions,
     div, prelude::*, px, rgb, size,
 };
 use grid::Grid;
 use platform::input::{InputMethod, Switch};
-use reader::Reader;
 use std::rc::Rc;
 use tabs::{Action, Settings, Tabs};
 use wire::{Access, Foreground, Frame, View};
-use worker::{Reply, Worker};
 
 const SKY: u32 = 0x38bdf8;
 const BAR: f32 = 52.;
@@ -49,26 +49,14 @@ const FOOTER: f32 = 30.;
 // "sans-serif" falls back to one face and loses weight and italic variants.
 const UI_FONT: &str = "Noto Sans";
 const MONO: &str = "DejaVu Sans Mono";
-const HELP: &str = "F6  Reader      Ctrl+Shift+F  Find      Ctrl+Shift+P  Commands";
+const HELP: &str = "Terminal";
 const COMPOSING: &str = "Finish composing or press Escape first.";
-
-// Frame updates coalesce while the plugin is busy. Draft results must still
-// match the local text, and a paste requires the exact reviewed daemon frame.
-enum Pending {
-    Screen(u64),
-    Draft(String),
-    Action {
-        seq: u64,
-        before: String,
-        fields: gladterm_plugin::FormValues,
-    },
-}
 
 enum Projection {
     Resolving {
         _task: Task<()>,
     },
-    Screen(Extension),
+
     Events {
         _task: Task<()>,
         target: Option<Foreground>,
@@ -76,26 +64,17 @@ enum Projection {
         channel: Option<worker::ChatChannel>,
         checking: Option<Task<()>>,
         composer: Option<gladterm_plugin::Composer>,
-        input: Option<Box<worker::AdapterInput>>,
     },
-}
-
-struct Extension {
-    target: Option<Foreground>,
-    worker: Worker,
-    _replies: Task<()>,
-    pending: Option<Pending>,
-    rendered: Option<u64>,
 }
 
 // XIM may keep a candidate private. While a switch is pending the draft
 // can accept that candidate and PTY input stays suspended.
 #[derive(Clone, Copy)]
 enum Handoff {
-    Reader,
+    Chat,
     EventDraft,
     Terminal,
-    Review,
+
     Tab(Action),
 }
 
@@ -106,11 +85,9 @@ enum Mode {
     Paused,
     // A replacement daemon may reuse both the socket path and session ID.
     Disconnected,
-    Reader(Projection),
+    Chat(Projection),
     Review {
         target: Option<Foreground>,
-        log_revision: Option<feed::Revision>,
-        draft: bool,
         seq: u64,
         preview: String,
         data: Vec<u8>,
@@ -137,14 +114,14 @@ struct Client {
     view: View,
     frame: Rc<Frame>,
     viewport: Option<(usize, usize)>,
-    plugins: Option<plugins::Selection>,
-    observe: bool,
+
     feed: Option<feed::Source>,
     chat: Option<Box<chat::Chat>>,
+    new_chat: Option<(&'static str, Option<String>)>,
     menu: Option<Box<context_menu::Menu>>,
     mode: Mode,
     grid: Grid,
-    reader: Reader,
+    conversation: ChatView,
     notice: String,
 }
 
@@ -159,30 +136,6 @@ fn observe_preedit(text: &str, cx: &mut App) {
     }
 }
 
-impl Foreground {
-    fn can_paste(&self, frame: &Frame) -> bool {
-        if !frame.mode("bracketed") || frame.offset != 0 || frame.exit.is_some() {
-            return false;
-        }
-        match self.program.as_str() {
-            "claude" => false,
-            "codex" => {
-                // A narrow hint for the tested English idle screen. It can
-                // only offer a review, never authorize a paste or an Enter.
-                let Some((2, row)) = frame.cursor else {
-                    return false;
-                };
-                frame.mode("alt")
-                    && frame.lines.get(row).is_some_and(|line| {
-                        let text: String = line.iter().map(|run| run.1.as_str()).collect();
-                        text.trim_end() == "› Ask Codex to do anything"
-                    })
-            }
-            _ => !frame.mode("alt") && !frame.reports_mouse(),
-        }
-    }
-}
-
 impl Client {
     fn status(&mut self, message: impl Into<String>, cx: &mut Context<Self>) {
         self.notice = message.into();
@@ -190,7 +143,7 @@ impl Client {
     }
 
     fn composing(&self, cx: &App) -> bool {
-        !self.grid.mark.is_empty() || self.reader.composing(cx)
+        !self.grid.mark.is_empty() || self.conversation.composing(cx)
     }
 
     fn can_focus_input(&self, window: &Window, cx: &App) -> bool {
@@ -215,7 +168,7 @@ impl Client {
             self.unconfirmed = false;
         }
         self.mode = mode;
-        self.reader.reset(cx);
+        self.conversation.reset(cx);
         self.grid.reset();
         if self.can_focus_input(window, cx) {
             window.focus(&self.focus, cx);
@@ -241,14 +194,10 @@ impl Client {
     fn terminal_help(&self) -> &'static str {
         if self.view.watching() {
             "Watching only   ·   Select to copy   ·   Take control to type"
-        } else if self.chat.as_ref().is_some_and(|c| c.harness.is_acp())
-            && self.plugins.as_ref().is_some_and(|p| p.plugin == "events")
-        {
+        } else if self.chat.as_ref().is_some_and(|c| c.harness.is_acp()) {
             "ACP diagnostics   ·   Read only   ·   F6   Return to Chat"
-        } else if self.plugins.is_none() {
-            "Plugins off   ·   F6 goes to the application   ·   Ctrl Shift X   Plugins"
-        } else if self.plugins.as_ref().is_some_and(|p| p.plugin == "events") {
-            "F6   Local events and drafts   ·   Ctrl Shift X   Plugins   ·   Ctrl Shift T   New tab"
+        } else if self.chat.is_some() {
+            "Chat mode"
         } else {
             HELP
         }
@@ -319,17 +268,16 @@ impl Client {
     fn complete(&mut self, next: Handoff, window: &mut Window, cx: &mut Context<Self>) {
         self.handoff = None;
         match next {
-            Handoff::Reader => self.enable(window, cx),
+            Handoff::Chat => self.enable(window, cx),
             Handoff::EventDraft => self.toggle_event_draft(window, cx),
             Handoff::Terminal => self.terminal(window, cx),
-            Handoff::Review => self.review(window, cx),
             Handoff::Tab(action) => cx.emit(action),
         }
         cx.notify();
     }
 
     fn show_grid(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if matches!(self.mode, Mode::Reader(_)) {
+        if matches!(self.mode, Mode::Chat(_)) {
             self.request(Handoff::Terminal, window, cx);
         } else if self.ime.needs_resume_key() && !matches!(self.mode, Mode::Terminal) {
             self.pause("Terminal input paused.", window, cx);
@@ -345,119 +293,30 @@ impl Client {
         if self.composing(cx) {
             return self.status(COMPOSING, cx);
         }
-        let Some(selection) = &self.plugins else {
-            return self.request(Handoff::Tab(Action::Plugins), window, cx);
-        };
-        let events = selection.plugin == "events";
-        let chat = self.chat.is_some();
-        let installed = self.feed.as_ref().is_some_and(|s| s.installed_adapter);
-        let live = !self.view.watching() && !self.observe && self.frame.exit.is_none();
-        if events {
-            if !live
-                || self
-                    .feed
-                    .as_ref()
-                    .is_none_or(|s| s.plugin != "builtin" && !s.installed_adapter && !chat)
-            {
-                return self.follow_events(None, window, cx);
-            }
-        } else if selection.plugin != "auto" {
-            return self.open_reader(selection.plugin.clone(), None, window, cx);
-        } else if !live {
-            return self.open_reader("builtin".into(), None, window, cx);
+        if self.feed.is_none() {
+            return;
+        }
+        if self.view.watching() || self.frame.exit.is_some() {
+            return self.follow_events(None, window, cx);
         }
         let rx = match self.view.foreground() {
             Ok(rx) => rx,
             Err(e) => return self.pause(&e, window, cx),
         };
-        // A tab switch, F5 or F6 drops the pending job with this projection.
-        let resolve = cx.background_spawn(async move {
-            let target = rx
-                .recv()
-                .await
-                .map_err(|_| "Disconnected. Reopen this session.")??
-                .target;
-            if events {
-                // Only the built-in reader can use the Codex completion
-                // signal and its multiline paste policy.
-                let target = target.filter(|f| {
-                    if chat {
-                        // The immutable profile checks its program in send_blocker.
-                        true
-                    } else if installed {
-                        chat::Harness::lookup(&f.program).is_none()
-                    } else {
-                        f.program == "codex"
-                    }
-                });
-                return Ok(("events".into(), target));
-            }
-            if let Some(target) = target
-                && let Some(plugin) =
-                    plugins::automatic(&target.program).map_err(|e| format!("{e:#}"))?
-            {
-                return Ok((plugin, Some(target)));
-            }
-            Ok::<_, String>(("builtin".into(), None))
-        });
         let task = cx.spawn_in(window, async move |this, cx| {
-            let result = resolve.await;
+            let result = rx.recv().await;
             let _ = this.update_in(cx, |this, window, cx| match result {
-                Ok((plugin, target)) if plugin == "events" => {
-                    this.follow_events(target, window, cx)
-                }
-                Ok((plugin, target)) => this.open_reader(plugin, target, window, cx),
-                Err(e) => this.pause(&e, window, cx),
+                Ok(Ok(reply)) => this.follow_events(reply.target, window, cx),
+                Ok(Err(e)) => this.pause(&e, window, cx),
+                Err(_) => this.pause("Disconnected. Reopen this session.", window, cx),
             });
         });
         self.switch(
-            Mode::Reader(Projection::Resolving { _task: task }),
+            Mode::Chat(Projection::Resolving { _task: task }),
             window,
             cx,
         );
         self.status("Checking the foreground application…", cx);
-    }
-
-    fn open_reader(
-        &mut self,
-        plugin: String,
-        target: Option<Foreground>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let rules = self.plugins.as_ref().unwrap().rules.clone();
-        let (worker, rx) = match Worker::start(&plugin, rules) {
-            Ok(worker) => worker,
-            Err(e) => return self.pause(&msg("Cannot start plugin: {}", &[&e]), window, cx),
-        };
-        let replies = cx.spawn_in(window, async move |this, cx| {
-            while let Ok(reply) = rx.recv().await {
-                let update = this.update_in(cx, |this, window, cx| {
-                    let result = reply.and_then(|r| this.reply(r, window, cx));
-                    if let Err(e) = result {
-                        this.pause(&e, window, cx);
-                    }
-                });
-                if update.is_err() {
-                    break;
-                }
-            }
-        });
-        self.switch(
-            Mode::Reader(Projection::Screen(Extension {
-                target,
-                worker,
-                _replies: replies,
-                pending: None,
-                rendered: None,
-            })),
-            window,
-            cx,
-        );
-        self.status("Loading Reader…", cx);
-        if let Err(e) = self.project() {
-            self.pause(&e, window, cx);
-        }
     }
 
     /// A shell can run several agents in sequence. Never carry the previous
@@ -481,10 +340,10 @@ impl Client {
                 && !self.view.watching()
                 && matches!(
                     self.mode,
-                    Mode::Paused | Mode::Review { .. } | Mode::Sending { .. } | Mode::Reader(_)
+                    Mode::Paused | Mode::Review { .. } | Mode::Sending { .. } | Mode::Chat(_)
                 );
             if hold {
-                let notice = if self.reader.has_draft(cx) {
+                let notice = if self.conversation.has_draft(cx) {
                     "Agent exited. Draft kept in this tab."
                 } else {
                     "Agent exited. Click the terminal to continue."
@@ -495,11 +354,6 @@ impl Client {
             }
             self.chat = None;
             self.feed = None;
-            if let Some(selection) = &mut self.plugins
-                && selection.plugin == "events"
-            {
-                selection.plugin = "auto".into();
-            }
             if !hold {
                 self.status(self.terminal_help(), cx);
             }
@@ -531,7 +385,7 @@ impl Client {
             return self.enable(window, cx);
         }
         // Preserve the latest paste guard even when no paint is necessary.
-        // Review must still invalidate and Reader must still see revisions.
+        // Review must still invalidate.
         // Events only depend on the PTY meter and prompt eligibility.
         if self.auto_chat(&frame, cx) && self.focus.contains_focused(window, cx) {
             self.chat.as_mut().unwrap().open_when_ready = false;
@@ -540,17 +394,17 @@ impl Client {
         }
         let previous = &self.frame;
         if matches!(self.mode, Mode::Terminal) && previous.same_grid(&frame)
-            || matches!(self.mode, Mode::Reader(Projection::Events { .. }))
+            || matches!(self.mode, Mode::Chat(Projection::Events { .. }))
                 && previous.terminal == frame.terminal
                 && previous.exit == frame.exit
                 && previous.cols == frame.cols
                 && previous.rows == frame.rows
                 && previous.offset == frame.offset
                 && (frame.offset == 0 || previous.history == frame.history)
-                && self.chat.as_ref().map_or_else(
-                    || self.can_review(previous) == self.can_review(&frame),
-                    |c| c.harness.same_surface(previous, &frame),
-                )
+                && self
+                    .chat
+                    .as_ref()
+                    .is_some_and(|c| c.harness.same_surface(previous, &frame))
         {
             self.frame = Rc::new(frame);
             return;
@@ -567,233 +421,21 @@ impl Client {
         self.frame = Rc::new(frame);
         if matches!(self.mode, Mode::Review { .. }) {
             self.pause("Screen changed. Review the new prompt.", window, cx);
-        } else if let Err(e) = self.project() {
-            self.pause(&e, window, cx);
         }
         cx.notify();
     }
 
-    fn project(&mut self) -> Result<(), String> {
-        let Mode::Reader(Projection::Screen(ext)) = &mut self.mode else {
-            return Ok(());
-        };
-        let frame = &self.frame;
-        if ext.target.is_none()
-            && !self.view.watching()
-            && !self.observe
-            && (frame.mode("alt") || frame.reports_mouse())
-        {
-            return Err("Interactive screen. Use Terminal.".to_owned());
-        }
-        if ext.pending.is_none() && ext.rendered != Some(frame.seq) {
-            ext.worker.screen(frame.logical_lines())?;
-            ext.pending = Some(Pending::Screen(frame.seq));
-        }
-        Ok(())
-    }
-
-    fn reply(
-        &mut self,
-        update: worker::Update,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Result<(), String> {
-        let Mode::Reader(Projection::Screen(ext)) = &mut self.mode else {
-            return Ok(());
-        };
-        match (ext.pending.take(), update.reply) {
-            (Some(Pending::Screen(seq)), Reply::Screen(doc)) => {
-                let frame = &self.frame;
-                let locked = self.view.watching()
-                    || self.observe
-                    || doc.readonly
-                    || frame.exit.is_some()
-                    || frame.offset != 0
-                    || (ext.target.is_none() && !frame.mode("bracketed"));
-                ext.rendered = Some(seq);
-                self.reader
-                    .project(doc, update.lines, locked, self.active.then_some(window), cx);
-                if let Some(target) = &ext.target
-                    && !locked
-                {
-                    let hint = if target.can_paste(frame) {
-                        "Review on the original screen   ·   No Enter added"
-                    } else {
-                        "Copy draft   ·   F6 to check the original prompt"
-                    };
-                    let status = msg("Auto   ·   {}   ·   {}", &[&target.program, &tr(hint)]);
-                    self.status(status, cx);
-                    return self.project();
-                }
-                let hint = if self.view.watching() {
-                    "Watching   ·   F6 returns to the shared screen"
-                } else if locked {
-                    "Read only   ·   F6 to interact in Terminal"
-                } else {
-                    "F6   Terminal     ·     F5   Reload     ·     Draft stays local until pasted"
-                };
-                self.status(hint, cx);
-            }
-            (Some(Pending::Draft(before)), Reply::Draft { text }) => {
-                if self.reader.transformed(&before, text, cx) {
-                    self.status("Transformed locally. Review before pasting.", cx);
-                } else {
-                    self.status("Draft changed. Transform again to apply.", cx);
-                }
-            }
-            (
-                Some(Pending::Action {
-                    seq,
-                    before,
-                    fields,
-                }),
-                Reply::Draft { text },
-            ) => {
-                if !self.active
-                    || self.frame.seq != seq
-                    || self.handoff.is_some()
-                    || self.reader.editable_text(cx) != Ok(before.as_str())
-                    || !self.reader.matches_form(&fields, cx)
-                {
-                    self.status(
-                        "Screen, form or draft changed. Review the source and try again.",
-                        cx,
-                    );
-                } else if text.is_empty() {
-                    self.status(
-                        "The plugin returned no text. Check the source or plugin.",
-                        cx,
-                    );
-                } else {
-                    self.reader.add_to_draft(&text, window, cx);
-                    self.status("Added to the local draft. Review before pasting.", cx);
-                }
-            }
-            _ => return Err("Unexpected plugin response. Check the plugin.".to_owned()),
-        }
-        self.project()
-    }
-
-    fn editor<'a>(&mut self, cx: &'a App) -> Result<(&mut Extension, u64, &'a str), &'static str> {
-        if let Mode::Reader(Projection::Screen(ext)) = &mut self.mode
-            && ext.pending.is_none()
-            && ext.rendered == Some(self.frame.seq)
-        {
-            Ok((ext, self.frame.seq, self.reader.editable_text(cx)?))
-        } else {
-            Err("Wait for a stable screen and review it.")
-        }
-    }
-
-    fn send_action(
-        &mut self,
-        id: String,
-        body: String,
-        fields: gladterm_plugin::FormValues,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.handoff.is_some() {
-            return self.status("Finish switching views before using an action.", cx);
-        }
-        match self.editor(cx) {
-            Ok((ext, seq, before)) => match ext.worker.enqueue(worker::Request::Draft {
-                text: body,
-                action: Some(id),
-                fields: fields.clone(),
-            }) {
-                Ok(()) => {
-                    ext.pending = Some(Pending::Action {
-                        seq,
-                        before: before.into(),
-                        fields,
-                    })
-                }
-                Err(e) => self.pause(&e, window, cx),
-            },
-            Err(e) => self.status(e, cx),
-        }
-    }
-
-    fn transform(&mut self, action: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
-        match self.editor(cx) {
-            Ok((_, _, "")) => self.status("Type a draft first.", cx),
-            Ok((ext, _, text)) => match ext.worker.draft(text.to_owned(), action) {
-                Ok(()) => ext.pending = Some(Pending::Draft(text.to_owned())),
-                Err(e) => self.pause(&e, window, cx),
-            },
-            Err(e) => self.status(e, cx),
-        }
-    }
-
-    fn target(&self) -> Option<&Foreground> {
-        match &self.mode {
-            Mode::Reader(Projection::Screen(ext)) => ext.target.as_ref(),
-            Mode::Reader(Projection::Events { target, .. }) => target.as_ref(),
-            _ => None,
-        }
-    }
-
-    fn can_review(&self, frame: &Frame) -> bool {
-        match &self.mode {
-            Mode::Reader(Projection::Screen(ext)) => {
-                ext.target.as_ref().is_none_or(|t| t.can_paste(frame))
-            }
-            Mode::Reader(Projection::Events {
-                target: Some(target),
-                review: Some(_),
-                input,
-                ..
-            }) => {
-                !self.in_chat()
-                    && self.event_draft() == Some(true)
-                    && target.can_paste(frame)
-                    && (target.program == "codex"
-                        || input
-                            .as_ref()
-                            .and_then(|i| i.review.as_ref())
-                            .is_some_and(|rule| rule.matches(target, frame)))
-            }
-            _ => false,
-        }
-    }
-
     fn copy_draft(&mut self, cx: &mut Context<Self>) {
-        match self.reader.editable_text(cx) {
+        match self.conversation.editable_text(cx) {
             Ok("") => self.status("Type a draft first.", cx),
             Ok(text) => {
                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.to_owned()));
-                let message = if self.reader.remember(cx).is_ok() {
+                let message = if self.conversation.remember(cx).is_ok() {
                     "Copied and saved in this tab’s history. Check the prompt with F6 before pasting."
                 } else {
                     "Copied. History keeps nonblank drafts up to 8 KiB."
                 };
                 self.status(message, cx);
-            }
-            Err(e) => self.status(e, cx),
-        }
-    }
-
-    fn review(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.can_review(&self.frame) {
-            return self.status("Prompt changed. Check Terminal or copy the draft.", cx);
-        }
-        let codex = self
-            .target()
-            .is_some_and(|target| target.program == "codex");
-        let draft = if matches!(self.mode, Mode::Reader(Projection::Events { .. })) {
-            self.reader.editable_text(cx)
-        } else {
-            self.editor(cx).map(|(_, _, text)| text)
-        };
-        match draft {
-            Ok("") => self.status("Type a draft first.", cx),
-            Ok(draft) => {
-                if let Err(e) = reader::check_paste(draft, codex) {
-                    return self.status(e, cx);
-                }
-                let data = format!("\x1b[200~{draft}\x1b[201~").into_bytes();
-                self.preview(self.frame.seq, draft.to_owned(), data, window, cx);
             }
             Err(e) => self.status(e, cx),
         }
@@ -807,20 +449,12 @@ impl Client {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let target = self.target().cloned();
-        let draft = matches!(self.mode, Mode::Reader(_));
-        let log_revision = match &self.mode {
-            Mode::Reader(Projection::Events { review, .. }) => *review,
-            _ => None,
-        };
         self.switch(
             Mode::Review {
-                draft,
-                log_revision,
+                target: None,
                 seq,
                 preview,
                 data,
-                target,
             },
             window,
             cx,
@@ -833,28 +467,9 @@ impl Client {
     }
 
     fn confirm(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Mode::Review {
-            seq,
-            data,
-            log_revision,
-            ..
-        } = &mut self.mode
-        else {
+        let Mode::Review { seq, data, .. } = &mut self.mode else {
             return;
         };
-        if let Some(revision) = log_revision
-            && self
-                .feed
-                .as_ref()
-                .and_then(feed::Source::local_path)
-                .is_none_or(|path| !revision.matches(path))
-        {
-            return self.pause(
-                "Events changed. Press F6 to review your draft again.",
-                window,
-                cx,
-            );
-        }
         let (seq, data) = (*seq, std::mem::take(data));
         self.guarded_paste(data, seq, None, window, cx);
     }
@@ -867,9 +482,9 @@ impl Client {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let (target, draft) = match &self.mode {
-            Mode::Review { target, draft, .. } => (target.clone(), *draft),
-            _ => (None, false),
+        let target = match &self.mode {
+            Mode::Review { target, .. } => target.clone(),
+            _ => None,
         };
         let rx = match self.view.guarded(data, seq, target) {
             Ok(rx) => rx,
@@ -890,12 +505,8 @@ impl Client {
             }
             let _ = this.update_in(cx, |this, window, cx| {
                 this.unconfirmed |= lost;
-                if draft && result.is_ok() {
-                    // The draft is frozen throughout Review and Sending.
-                    let _ = this.reader.remember(cx);
-                }
                 match result {
-                    Ok(_) if this.ime.review_paste() || (draft && this.ime.needs_resume_key()) => {
+                    Ok(_) if this.ime.review_paste() => {
                         this.pause("Check terminal input before pressing Enter.", window, cx)
                     }
                     Ok(_) => {
@@ -961,14 +572,8 @@ impl Client {
             cx.stop_propagation();
             return;
         }
-        if self.handoff.is_none() && self.reader.form_open() && escape {
-            self.cancel_form(window, cx);
-            cx.stop_propagation();
-            return;
-        }
         if self.handoff.is_none()
-            && !self.reader.form_open()
-            && self.reader.visible()
+            && self.conversation.visible()
             && !e.prefer_character_input
             && k.modifiers == gpui::Modifiers::secondary_key(cx)
             && matches!(k.key.as_str(), "r" | "s")
@@ -977,23 +582,12 @@ impl Client {
                 if k.key == "r" {
                     self.toggle_history(window, cx);
                 } else {
-                    let message = match self.reader.remember(cx) {
+                    let message = match self.conversation.remember(cx) {
                         Ok(()) => "Saved in this tab’s history. Press Ctrl R to search.",
                         Err(error) => error,
                     };
                     self.status(message, cx);
                 }
-            }
-            cx.stop_propagation();
-            return;
-        }
-        if self.handoff.is_none()
-            && matches!(self.mode, Mode::Reader(_))
-            && !self.reader.form_open()
-            && let Some(action) = self.reader.shortcut(e)
-        {
-            if !e.is_held {
-                self.draft_action(action, window, cx);
             }
             cx.stop_propagation();
             return;
@@ -1018,18 +612,25 @@ impl Client {
             _ if escape && self.ime.needs_resume_key() && matches!(self.mode, Mode::Paused) => {
                 self.terminal(window, cx)
             }
-            "f6" if matches!(self.mode, Mode::Reader(_)) => {
+            "f6" if matches!(self.mode, Mode::Chat(_)) => {
                 self.keyboard_switch(Handoff::Terminal, window, cx)
             }
             "f6" if matches!(self.mode, Mode::Review { .. }) => self.show_grid(window, cx),
-            "f6" if self.plugins.is_none() && matches!(self.mode, Mode::Terminal) => {
+            "f6" if self.new_chat.is_some()
+                && self.chat.is_none()
+                && !e.is_held
+                && !k.modifiers.shift =>
+            {
+                self.keyboard_switch(Handoff::Tab(Action::ForegroundChat), window, cx)
+            }
+            "f6" if self.feed.is_none() && matches!(self.mode, Mode::Terminal) => {
                 return self.terminal_key(e, window, cx);
             }
             "f6" if k.modifiers.shift && matches!(self.mode, Mode::Terminal) => {
                 self.raw(b"\x1b[17~".to_vec(), window, cx)
             }
-            "f6" => self.keyboard_switch(Handoff::Reader, window, cx),
-            "f5" if matches!(self.mode, Mode::Reader(_)) => self.enable(window, cx),
+            "f6" => self.keyboard_switch(Handoff::Chat, window, cx),
+            "f5" if matches!(self.mode, Mode::Chat(_)) => self.enable(window, cx),
             "escape" if matches!(self.mode, Mode::Review { .. }) => self.show_grid(window, cx),
             _ if self.handoff.is_some() && matches!(self.mode, Mode::Terminal) => {}
             _ if matches!(self.mode, Mode::Terminal) && self.grid.mark.is_empty() => {
@@ -1091,14 +692,8 @@ impl Render for Client {
         let root = if self.in_chat() {
             root.when_some(self.attachments(cx), |root, items| root.child(items))
                 .child(self.render_chat(cx))
-        } else if matches!(self.mode, Mode::Reader(_)) {
-            let copy_only = !self.can_review(&self.frame);
-            let pane = self.area.unwrap();
-            root.when_some(self.reader_chat_offer(cx), |root, offer| root.child(offer))
-                .child(
-                    self.reader
-                        .render(copy_only, size(px(pane.w), px(pane.h + BAR)), cx),
-                )
+        } else if matches!(self.mode, Mode::Chat(_)) {
+            root
         } else {
             root.child(self.grid(cx))
         };
@@ -1134,19 +729,16 @@ impl Render for Client {
         };
         let notice = match self.handoff {
             _ if self.ime_check.is_some() => "Checking input method…",
-            Some(Handoff::Reader) => {
-                "Typing paused. Cancel IME first. Esc opens Reader · F6 stays here."
-            }
+            Some(Handoff::Chat) => "Finish composing or press Escape first.",
             Some(Handoff::Terminal) => "Finish or cancel IME. Esc opens Terminal · F6 stays here.",
             Some(Handoff::EventDraft) => {
                 "Finish or cancel IME. Esc toggles the draft · F6 stays here."
             }
-            Some(Handoff::Review) => "Finish or cancel IME. Esc reviews the draft · F6 stays here.",
             Some(Handoff::Tab(_)) => {
                 "Finish or cancel IME. Esc confirms tab change · F6 stays here."
             }
             None if self.notice == HELP && width < 360. => "",
-            None if self.notice == HELP && compact => "F6  Reader",
+            None if self.notice == HELP && compact => "Terminal",
             None => &self.notice,
         };
         root.when_some(self.menu.as_deref(), |root, menu| {
@@ -1209,7 +801,7 @@ impl Render for Client {
 }
 
 fn main() -> Result<()> {
-    let usage = "Usage: gladterm-ui SOCKET [ID [--watch] [--instance ID] [--plugin FILE] [--rich] [--observe] [--events FILE] [--rules FILE]...]";
+    let usage = "Usage: gladterm-ui SOCKET [ID [--watch] [--instance ID]]";
     let mut args = std::env::args().skip(1);
     let path = args.next().context(usage)?;
     if path == "--plugins" {
@@ -1221,13 +813,8 @@ fn main() -> Result<()> {
         .transpose()
         .context(usage)?;
     let mut project = std::env::current_dir()?;
-    let mut plugin = None;
-    let mut rich = false;
-    let mut observe = false;
-    let mut events = None;
     let mut access = Access::Control;
     let mut instance = None;
-    let mut rules = Vec::new();
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--project" => {
@@ -1235,29 +822,11 @@ fn main() -> Result<()> {
                 let path = std::path::absolute(args.next().context(usage)?)?;
                 project = path.canonicalize().unwrap_or(path);
             }
-            "--plugin" => plugin = Some(args.next().context(usage)?),
-            "--rich" => rich = true,
-            "--observe" => observe = true,
-            "--events" => events = Some(std::path::absolute(args.next().context(usage)?)?),
             "--watch" => access = Access::Watch,
             "--instance" => instance = Some(args.next().context(usage)?),
-            "--rules" => rules.push(args.next().context(usage)?),
             _ => bail!("{usage}"),
         }
     }
-    let (plugin, feed) = if let Some(path) = events {
-        (
-            "events".into(),
-            Some(feed::Source {
-                location: feed::Location::Local(path),
-                plugin: plugin.unwrap_or_else(|| "builtin".into()),
-                installed_adapter: false,
-                draft: false,
-            }),
-        )
-    } else {
-        (plugin.unwrap_or_else(|| "auto".into()), None)
-    };
     let preferences = theme::Preferences::load()?;
     i18n::set_language(preferences.language);
     let session = id
@@ -1294,10 +863,7 @@ fn main() -> Result<()> {
                         project,
                         session,
                         Settings {
-                            plugins: plugins::Selection { plugin, rules },
-                            rich,
-                            observe,
-                            feed,
+                            rich: false,
                             metrics: grid::Metrics::configured(cx, None),
                         },
                         window,

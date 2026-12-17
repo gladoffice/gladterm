@@ -87,16 +87,16 @@ source shell/gladterm-chat.sh
 codex
 SH
     diff -u - "$home/calls" <<'EXPECTED'
-<gladterm><inline><kimi><--acp><--><acp>
-<gladterm><inline><qwen><--acp><--><--acp><--experimental-skills>
-<gladterm><inline><gemini><--acp><--><--acp>
+<kimi>
+<qwen>
+<gemini>
 <gemini><--version>
 <kimi>
 <cline><--personal>
 <qodercli><--custom>
 <gladterm><inline><claude>
 <gladterm><inline><codex>
-<gladterm><inline><opencode>
+<opencode>
 <opencode><acp>
 <claude><--model><two words><><*>
 <codex><exec><a;b>

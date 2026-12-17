@@ -10,7 +10,7 @@ from contextlib import closing
 from pathlib import Path
 
 from crash import window
-from flow import ROOT, Connection, wait, x
+from flow import ROOT, Connection, terminal_active, wait, x
 from sessions import close_window
 
 from tests.test_daemon import visible
@@ -115,20 +115,12 @@ def exercise():
                 x("key", "Return")
                 wait("original shell state", lambda: "\n48\n" in frame())
             run(client, "close", "1")
-            gtk = [client, "open", "--ui", "gtk", "--rich"]
-            with window(cli=[*gtk, "--", "/bin/echo", "# Installed Lens"]):
-
-                def copied_heading():
-                    x("mousemove", 120, 110, "click", 1, "key", "ctrl+a", "ctrl+c")
-                    copied = sp.run(
-                        ["xclip", "-selection", "clipboard", "-o"],
-                        capture_output=True,
-                        timeout=4,
-                        check=False,
-                    )
-                    return copied.stdout.strip() == b"Installed Lens"
-
-                wait("copy the rendered heading in GTK Reader", copied_heading)
+            gtk = [client, "open", "--ui", "gtk"]
+            with window(cli=[*gtk, "--", "/bin/echo", "Installed GTK"]):
+                wait(
+                    "GTK session",
+                    lambda: api.call("list")["sessions"][0]["exit"] is not None,
+                )
             original = api.call("list")
             (session,) = original["sessions"]
             gtk_id = str(session["id"])
@@ -137,7 +129,7 @@ def exercise():
             project.mkdir()
             (project / "example").write_text("only in project\n")
             sid = int(run(client, "open", "--cd", project.name, "--detach"))
-            with window(sid, [client]):
+            with window(sid, [client]) as wid:
 
                 def output(tab):
                     return visible(api.call("poll", id=tab, after=0, wait=0))
@@ -149,6 +141,13 @@ def exercise():
                 x("key", "ctrl+shift+t")
                 wait("new tab", lambda: len(api.call("list")["sessions"]) == 2)
                 wait("new prompt", lambda: "ready>" in output(sid + 1))
+                wait(
+                    "new tab focused",
+                    lambda: (
+                        x("getwindowname", wid) == f"GladTerm · Session {sid + 1}"
+                        and terminal_active()
+                    ),
+                )
                 x("type", "cat example")
                 x("key", "Return")
                 wait(

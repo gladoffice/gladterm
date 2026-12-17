@@ -185,7 +185,7 @@ async fn follow(mut ws: Socket, log: &mut Log) -> Result<()> {
 
 pub async fn observe(ws: Option<Socket>, log: &mut Log) {
     // An adapter fault must not tear down the original TUI. End the feed
-    // explicitly so the Reader cannot keep showing a stale ready state.
+    // explicitly so Chat cannot keep showing a stale ready state.
     if let Some(ws) = ws {
         match follow(ws, log).await {
             Ok(()) => return,

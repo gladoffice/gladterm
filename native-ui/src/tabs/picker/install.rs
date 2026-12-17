@@ -1,5 +1,5 @@
-//! Review one local file. Inspecting it never starts a Reader or a launcher.
-use super::{Kind, Mode, Panel, Picker, Tabs, button, plugins};
+//! Review one local file. Inspecting it never starts a ChatView or a launcher.
+use super::{Panel, Picker, Tabs, button, plugins};
 use crate::i18n::{msg, tr};
 use gpui::{
     Context, Div, FontWeight, ListHorizontalSizingBehavior, PathPromptOptions, Window, div,
@@ -66,16 +66,7 @@ impl Preview {
         let ui = crate::theme::Theme::get(cx).ui();
         let plan = &self.plan;
         let update = plan.previous.is_some();
-        let permission = match plan.kind {
-            Kind::Rules => "Rules can style matching text, offer copy actions and pause sending.",
-            Kind::Adapter => {
-                "This adapter can launch programs with your full user permissions. Only install it if you trust its source."
-            }
-            _ if plan.source.ends_with(".auto.lua") => {
-                "Auto can load this Lua plugin when you open Reader. It can read screen text and transform drafts."
-            }
-            _ => "This Lua plugin can read the screen and transform drafts you submit to it.",
-        };
+        let permission = "This adapter can launch programs with your full user permissions. Only install it if you trust its source.";
         let row = |label: &'static str, text: String| {
             div()
                 .flex()
@@ -285,8 +276,6 @@ impl Tabs {
             let (plan, result, files) = work.await;
             let _ = tabs.update_in(cx, |tabs, w, cx| {
                 let mut picker = Picker::new(
-                    current.choice,
-                    current.event_label,
                     files,
                     tabs.launchers.is_some() && tabs.terminal().1.read(cx).route.host().is_none(),
                 );
@@ -299,15 +288,10 @@ impl Tabs {
                         picker.cursor = i;
                         picker.scroll.scroll_to_item(i);
                     }
-                    let hint = if plan.kind == Kind::Adapter {
-                        let id = name
-                            .strip_suffix(".chat.lua")
-                            .or_else(|| name.strip_suffix(".adapter.lua"))
-                            .unwrap();
-                        msg("F5 reloads views. Launch with gladterm run {}.", &[&id])
-                    } else {
-                        tr("Select and Apply here, or press F5 in Reader to reload.").to_owned()
-                    };
+                    let hint = msg(
+                        "F5 reloads views. Launch with gladterm run {}.",
+                        &[&name.strip_suffix(".chat.lua").unwrap()],
+                    );
                     picker.notice.get_or_insert_with(|| {
                         if plan.previous.is_some() {
                             msg("Updated {}. {}", &[&name, &hint])
@@ -315,24 +299,6 @@ impl Tabs {
                             msg("Installed {}. {}", &[&name, &hint])
                         }
                     });
-
-                    // Visible Readers stay behind the dialog. Never resume
-                    // a newly installed script just because the user hit Esc.
-                    for (_, page) in &tabs.pages {
-                        page.update(cx, |page, cx| {
-                            if matches!(page.mode, Mode::Sleeping | Mode::Reader(_))
-                                && page.plugins.as_ref().is_some_and(|s| {
-                                    s.plugin == file
-                                        || s.rules.iter().any(|r| r == &file)
-                                        || s.plugin == "auto" && name.ends_with(".auto.lua")
-                                        || s.plugin == "events"
-                                            && page.feed.as_ref().is_some_and(|f| f.plugin == file)
-                                })
-                            {
-                                page.pause(tr("Plugin changed. Press F6 to load it."), w, cx);
-                            }
-                        });
-                    }
                 }
                 tabs.finish_pending(Some(Panel::Plugins(picker)), w, cx);
             });

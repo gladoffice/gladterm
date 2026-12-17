@@ -9,11 +9,8 @@ use std::time::{Duration, Instant};
 use std::{
     cell::RefCell,
     io,
-    os::{
-        fd::{AsRawFd, OwnedFd},
-        unix::{net::UnixStream, process::CommandExt},
-    },
-    process::{self, Child, Command, Stdio},
+    os::unix::process::CommandExt,
+    process::{self, Child, Command},
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -36,74 +33,6 @@ pub(super) fn kill_with_parent(cmd: &mut Command) {
             Ok(())
         });
     }
-}
-
-pub type PluginChannel = UnixStream;
-
-pub fn spawn_plugin(path: &str, peer: PluginChannel) -> io::Result<ChildGroup> {
-    if path.ends_with(".py") {
-        python(path, peer)
-    } else {
-        executable(path, peer)
-    }
-}
-
-pub struct ChildGroup(Child);
-impl Drop for ChildGroup {
-    fn drop(&mut self) {
-        // SAFETY: process_group(0) below creates a private group. The leader
-        // has not been reaped, so its PID cannot have been reused.
-        unsafe {
-            libc::kill(-(self.0.id() as i32), libc::SIGKILL);
-        }
-        let _ = self.0.wait();
-    }
-}
-
-fn python(plugin: &str, peer: UnixStream) -> io::Result<ChildGroup> {
-    let fd = peer.as_raw_fd();
-    let script = std::env::current_exe()?
-        .with_file_name("ui")
-        .join("worker.py");
-    #[cfg(not(feature = "distribution"))]
-    let script = if script.is_file() {
-        script
-    } else {
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui/worker.py")
-    };
-    let mut cmd = Command::new("/usr/bin/python3");
-    cmd.args(["-I", "-B"])
-        .arg(script)
-        .arg(plugin)
-        .arg(fd.to_string())
-        .arg(process::id().to_string())
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .process_group(0);
-    // SAFETY: fcntl is async-signal-safe. Inherit just the worker socket,
-    // in this child only, without exposing it to concurrent spawns.
-    unsafe {
-        cmd.pre_exec(move || {
-            if libc::fcntl(fd, libc::F_SETFD, 0) == -1 {
-                return Err(io::Error::last_os_error());
-            }
-            Ok(())
-        });
-    }
-    Ok(ChildGroup(cmd.spawn()?))
-}
-
-// A trusted standalone program reads requests from stdin and writes replies
-// to stdout. Use the same cancellation, validation and timeout as Python.
-fn executable(path: &str, peer: UnixStream) -> io::Result<ChildGroup> {
-    let mut cmd = Command::new(path);
-    cmd.stdin(OwnedFd::from(peer.try_clone()?))
-        .stdout(OwnedFd::from(peer))
-        .stderr(Stdio::null())
-        .process_group(0);
-    kill_with_parent(&mut cmd);
-    Ok(ChildGroup(cmd.spawn()?))
 }
 
 pub const NULL_DEVICE: &str = "/dev/null";
@@ -214,4 +143,34 @@ pub fn gladterm_shell(group: u32) -> bool {
         env.split(|b| *b == 0)
             .any(|entry| entry == b"GLADTERM_FOLDER_WIDGET=1")
     })
+}
+
+// npm, Python and shell launchers can keep the interpreter as the group
+// leader. Take only the script basename. Never forward arguments to the UI.
+pub fn launcher_name(group: u32, program: String) -> String {
+    use std::io::{BufRead, Read};
+    let interpreted = matches!(
+        program.as_str(),
+        "node" | "nodejs" | "bun" | "deno" | "sh" | "dash" | "bash" | "zsh" | "ruby" | "env"
+    ) || program.starts_with("python");
+    if !interpreted && !program.contains('-') {
+        return program;
+    }
+    let launcher = || {
+        let file = std::fs::File::open(format!("/proc/{group}/cmdline")).ok()?;
+        let mut args = std::io::BufReader::new(file.take(8192)).split(0);
+        let arg = args.nth(usize::from(interpreted))?.ok()?;
+        let path = std::path::Path::new(std::str::from_utf8(&arg).ok()?);
+        let name = path.file_name()?.to_str()?;
+        if interpreted {
+            return path.is_absolute().then(|| name.to_owned());
+        }
+        // Qoder and Grok install symlinks to versioned native executables.
+        // Match argv[0] only when the executable confirms the same name.
+        let version = program.strip_prefix(name)?.strip_prefix('-')?;
+        version
+            .starts_with(|c: char| c.is_ascii_digit())
+            .then(|| name.to_owned())
+    };
+    launcher().unwrap_or(program)
 }

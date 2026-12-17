@@ -73,7 +73,7 @@ Prefilter only stateless handlers that explicitly declare they can skip events w
 
 ### Cost of the bundled plugin
 
-[lens_cost.py](lens_cost.py) processes the same synthetic `screen` event three ways in sequence. It checks the returned objects, original text, and every link slice on each iteration. Each event contains 40 lines of 100 Unicode code points, including Chinese characters and emoji. A line can occupy more than 100 screen columns. The JSON request is 4,470 B at all three link densities. Response sizes vary.
+The retired Lens benchmark processed the same synthetic `screen` event three ways in sequence. It checks the returned objects, original text, and every link slice on each iteration. Each event contains 40 lines of 100 Unicode code points, including Chinese characters and emoji. A line can occupy more than 100 screen columns. The JSON request is 4,470 B at all three link densities. Response sizes vary.
 
 The direct call runs only `handle` in [lens.py](../../plugins/lens.py). The second call adds in-process JSON encoding and decoding at both ends for the request and response. The third uses the actual `Worker` and its asynchronous callback. Each cell gives the range across three independent processes run in sequence, with 128 warmup iterations and 256 timed samples per case. Timings exclude validation and GTK layout.
 

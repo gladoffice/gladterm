@@ -7,7 +7,7 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 
 from crash import window
-from flow import CLI, Connection, count, reader, screen, terminal_active, wait
+from flow import CLI, Connection, chat_active, count, screen, terminal_active, wait
 
 from tests.test_acp import STATUS_AGENT
 
@@ -26,7 +26,12 @@ def desktop(name):
             + STATUS_AGENT
         )
         path.chmod(0o700)
-    env = dict(os.environ, PATH=f"{home}:/usr/bin:/bin", SHELL="/bin/bash")
+    env = dict(
+        os.environ,
+        GLADTERM_TEST_CLI=str(CLI[0]),
+        PATH=f"{home}:/usr/bin:/bin",
+        SHELL="/bin/bash",
+    )
     with sp.Popen([CLI[0], "serve"], cwd=home, env=env) as daemon:
         try:
             wait("service", control.is_socket)
@@ -45,7 +50,7 @@ def desktop(name):
 
 def chat():
     # The composer keeps its place when Sessions narrows the pane.
-    return reader() and count((56, 189, 248), (700, 700, 930, 855)) > 440
+    return chat_active() and count((56, 189, 248), (700, 700, 930, 855)) > 440
 
 
 def frame(api):

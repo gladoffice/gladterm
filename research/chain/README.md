@@ -10,7 +10,7 @@ Run from the repository root on Linux with the system Python and `python3-gi`. T
 nice -n 10 /usr/bin/python3 -B -m research.chain.probe
 ```
 
-The [probe](probe.py) calls [Worker](../../ui/worker.py) directly, exchanging JSON over a socket pair through the default GLib main loop. Both configurations run the [same plugin code](decorate.py) and scan each frame the same number of times.
+The retired experiment called the original worker directly, exchanging JSON over a socket pair through the default GLib main loop. Both configurations run the [same plugin code](decorate.py) and scan each frame the same number of times.
 
 - **Split** runs one decorator per process. The host passes the full list of paragraphs returned by each stage to the next.
 - **Batch** runs all decorators in the same order in one process, with one request and one response per frame.

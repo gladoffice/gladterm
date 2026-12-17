@@ -10,7 +10,7 @@ from time import sleep
 from builtin_views import file_row, src_folder
 from crash import serve, shell, window
 from editor import check_draft, keys
-from flow import CLI, SOCKET, Connection, capture, click, count, reader, wait, x
+from flow import CLI, SOCKET, Connection, capture, click, count, wait, x
 from launch_menu import hover_panes, hover_plus
 from selection import copied
 from sessions import close_window
@@ -365,30 +365,12 @@ class Panes(unittest.TestCase):
             send("echo $((n*4))")
             wait("targeted input", lambda: "\n56\n" in self.output(2))
             capture("panes")
-            x("key", "F6")
-            wait(
-                "narrow reader",
-                lambda: reader() and count((56, 189, 248), (560, 210, 939, 369)) > 350,
-            )
-            x("type", "local ")
             x("key", "ctrl+shift+space")
             title(wid, "Session 3")
             x("key", "ctrl+shift+space")
             title(wid, "Session 1")
             x("key", "ctrl+shift+space")
             title(wid, "Session 2")
-            x("type", "draft")
-            x("key", "ctrl+a", "ctrl+c")
-            wait(
-                "local draft",
-                lambda: (
-                    sp.check_output(["xclip", "-selection", "clipboard", "-o"])
-                    == b"local draft"
-                ),
-            )
-            self.assertNotIn("local draft", self.output(2))
-            x("key", "BackSpace", "F6")
-            wait("back to PTY", lambda: not reader())
             x("key", "ctrl+shift+t")
             title(wid, "Session 4")
             wait("new tab", lambda: self.size(4) == (100, 40))

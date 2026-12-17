@@ -7,7 +7,7 @@ from contextlib import closing
 
 from automation import APP, HOME, panes
 from crash import window
-from flow import Connection, click, count, reader, screen, terminal_active, wait, x
+from flow import Connection, chat_active, click, screen, terminal_active, wait, x
 from workspace import send, title
 
 from tests.test_daemon import visible
@@ -39,7 +39,7 @@ def exercise(api, wid, project):
     # The fixture has no Claude prompt. Open Chat by hand and return to its PTY.
     wait("Claude terminal", terminal_active)
     x("key", "F6")
-    wait("Chat view", reader)
+    wait("Chat view", chat_active)
     x("key", "F6")
     wait("original Claude terminal", terminal_active)
     x("type", "agent-only")
@@ -57,21 +57,18 @@ def exercise(api, wid, project):
     shell("claude --model 'two words'", "Direct: 2 <--model> <two words>")
     assert len(api.call("list")["sessions"]) == 1
 
-    # A custom executable and flags bypass the shortcut. Reader can offer
+    # A custom executable and flags bypass the shortcut. The toolbar offers
     # a new Chat without replacing the foreground program in the shell.
     send("plaincc")
     wait("foreground app", lambda: "Ready!" in visible(frame(1)))
     send("line-one")
     wait("numbered output", lambda: "1 line-one" in visible(frame(1)))
-    x("key", "F6")
-    wait("new Chat offer", lambda: count((56, 189, 248), (700, 55, 922, 140)) > 1300)
-    click(808, 78)
+    x("sleep", 1)
+    click(795, 26)
     title(wid, "Session 2")
     wait("fresh managed Chat", lambda: "Managed: launch directory" in visible(frame(2)))
     x("key", "ctrl+alt+1")
     title(wid, "Session 1")
-    wait("original Reader", reader)
-    x("key", "F6")
     wait("original program", terminal_active)
     send("line-two")
     wait("same process", lambda: "2 line-two" in visible(frame(1)))

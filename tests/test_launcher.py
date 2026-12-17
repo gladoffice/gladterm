@@ -295,14 +295,6 @@ class LauncherTests(unittest.TestCase):
         self.assertIn("newline", error.stderr)
         self.assertEqual(self.cli("list").stdout, "")
 
-    def test_conflicting_adapter_names_do_not_start_the_wrong_application(self):
-        self.cli("plugin", "install", ROOT / "plugins/length.chat.lua")
-        duplicate = self.home / "length.adapter.lua"
-        duplicate.write_text('function launch(ctx) return {argv={"true"}} end')
-        self.cli("plugin", "install", duplicate)
-        result = self.cli("run", "length", "--detach", check=False)
-        self.assertIn("Rename one", result.stderr)
-        self.assertEqual(self.cli("list").stdout, "")
 
     def test_native_mode_selects_builtin_or_installed_adapter(self):
         self.cli("plugin", "install", ROOT / "plugins/length.chat.lua")
@@ -362,7 +354,7 @@ class LauncherTests(unittest.TestCase):
     def test_adapter_receives_literal_args_project_and_private_log(self):
         project = self.home / "sample 项目"
         project.mkdir()
-        source = self.home / "probe.adapter.lua"
+        source = self.home / "probe.chat.lua"
         source.write_text(
             """function launch(ctx)
                 return {
@@ -390,13 +382,13 @@ class LauncherTests(unittest.TestCase):
         self.cli("close", sid)
 
     def test_launch_requires_an_installed_regular_file_and_stops_a_busy_script(self):
-        source = self.home / "busy.adapter.lua"
+        source = self.home / "busy.chat.lua"
         source.write_text("function launch(ctx) while true do end end")
         for name in ("busy", "./busy", "../busy", str(source)):
             self.assertNotEqual(self.cli("run", name, "--detach", check=False).returncode, 0)
         self.cli("plugin", "install", source)
         installed = self.home / ".config/gladterm/plugins" / source.name
-        installed.with_name("link.adapter.lua").symlink_to(installed)
+        installed.with_name("link.chat.lua").symlink_to(installed)
         self.assertNotEqual(self.cli("run", "link", "--detach", check=False).returncode, 0)
         self.assertEqual(self.cli("list").stdout, "")
         sid = self.cli("run", "busy", "--detach").stdout.strip()
@@ -417,7 +409,7 @@ class LauncherTests(unittest.TestCase):
             check=False,
         )
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("require GPUI", result.stderr)
+        self.assertIn("Unknown option --rules", result.stderr)
         self.assertEqual("", self.cli("list").stdout)
         self.assertFalse((self.home / "ran").exists())
 

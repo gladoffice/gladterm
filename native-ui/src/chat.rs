@@ -461,6 +461,14 @@ impl Client {
         self.chat.is_some() && matches!(self.mode, Mode::Reader(Projection::Events { .. }))
     }
 
+    pub(crate) fn live_activity(&self) -> Option<crate::overview::State> {
+        if self.frame.exit.is_some() {
+            return Some(crate::overview::State::Exited);
+        }
+        self.in_chat()
+            .then(|| self.chat.as_ref().unwrap().state.activity())
+    }
+
     pub(crate) fn receive_chat(
         &mut self,
         state: Conversation,

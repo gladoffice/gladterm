@@ -373,7 +373,9 @@ impl Client {
         let blocker = self.send_blocker();
         let conflict = matches!(blocker, Some(Blocker::OriginalDraft(_)));
         let watching = self.view.watching() || self.observe;
-        let status = if self.frame.exit.is_some() {
+        let activity = self.live_activity().unwrap();
+        let (status, color) = crate::tabs::activity_badge(activity, theme.ui());
+        let detail = if self.frame.exit.is_some() {
             "Exited"
         } else if watching {
             "Watching"
@@ -401,7 +403,7 @@ impl Client {
             "Draft in Terminal"
         } else if s.idle && blocker.is_some() && !h.draft_only() {
             "Input paused"
-        } else if s.activity() == crate::overview::State::Ready {
+        } else if activity == crate::overview::State::Ready {
             "Ready"
         } else {
             s.status
@@ -413,15 +415,8 @@ impl Client {
         let turn = s.prompts;
         let paused = blocker.is_some() && s.idle && !h.draft_only();
         let alert = !watching && (s.permission || conflict || paused);
-        let signal = if self.frame.exit.is_some() {
-            Color(0x8997a9)
-        } else if alert {
-            Color(0xffbc74)
-        } else if s.idle {
-            theme.accent
-        } else {
-            Color(0x92b7ff)
-        };
+        let signal = Color(color);
+        let detail = tr(detail);
         let chip = theme.chat.mix(signal, 13);
         let header = div()
             .flex()
@@ -477,12 +472,22 @@ impl Client {
                     .bg(rgb(chip.0))
                     .hover(|s| s.bg(rgb(chip.mix(signal, 12).0)))
                     .text_size(px(13.))
-                    .text_color(rgb(chip.ink(if alert { 0xffce98 } else { 0xc3daf4 })))
+                    .text_color(rgb(chip.ink(0xc3daf4)))
                     .child(crate::icon!("circle-fill", 8.).text_color(rgb(signal.0)))
-                    .child(div().min_w_0().truncate().child(tr(status)))
+                    .child(div().min_w_0().truncate().child(status))
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                     .on_click(cx.listener(|client, _, _, cx| client.toggle_adapter(cx))),
             )
+            .when(!detail.is_empty() && detail != status, |row| {
+                row.child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(13.))
+                        .text_color(rgb(theme.chat.ink(if alert { 0xffce98 } else { 0xc3daf4 })))
+                        .child(detail),
+                )
+            })
             .child(div().flex_1())
             .when(
                 !self.reader.blocks.is_empty() && !self.reader.rows.is_following_tail(),

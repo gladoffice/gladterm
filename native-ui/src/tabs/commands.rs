@@ -1,7 +1,5 @@
 //! Window commands shared by shortcuts, menus, the palette and local control.
-use super::{
-    Action, Axis, Client, Close, Group, Mode, Placement, Side, Tabs, docks::Item, layout::Tile,
-};
+use super::{Action, Axis, Client, Close, Group, Mode, Placement, Tabs, docks::Item, layout::Tile};
 use crate::views::Kind;
 use gladterm_control::Action as Cmd;
 use gpui::{App, Context, KeyDownEvent, Window};
@@ -39,30 +37,27 @@ impl Client {
 impl Tabs {
     pub(super) fn launch_at(
         &mut self,
-        cmd: Cmd,
+        reader: Option<&str>,
         split: Option<(Axis, bool)>,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some((axis, before)) = split else {
-            return self.command(cmd, w, cx);
-        };
-        let target = self.pages[self.current].1.read(cx);
-        if let Some(reason) = self.unavailable(cmd, target) {
-            return self.present(super::Panel::ViewError(reason.into()), w, cx);
-        }
-        if !self.can_split(axis, w) {
+        if let Some((axis, _)) = split
+            && !self.can_split(axis, w)
+        {
             return self.present(
                 super::Panel::ViewError(
-                    "Enlarge this pane or hide a dock before splitting it again.".into(),
+                    "Enlarge this pane or close another view before splitting it again.".into(),
                 ),
                 w,
                 cx,
             );
         }
-        let placement = match Placement::chat(cmd) {
-            Some(Placement::Chat(plugin)) => Placement::ChatSplit(plugin, axis, before),
-            _ => Placement::Split(axis, before),
+        let placement = match (reader, split) {
+            (None, None) => Placement::Tab,
+            (None, Some((axis, before))) => Placement::Split(axis, before),
+            (Some(id), None) => Placement::Chat(id.into()),
+            (Some(id), Some((axis, before))) => Placement::ChatSplit(id.into(), axis, before),
         };
         self.connect(None, placement, w, cx);
     }
@@ -170,7 +165,7 @@ impl Tabs {
                     Axis::Down
                 };
                 self.launch_at(
-                    NewTab,
+                    None,
                     Some((axis, matches!(cmd, SplitLeft | SplitUp))),
                     w,
                     cx,
@@ -237,9 +232,6 @@ impl Tabs {
             }
             Reconnect => self.reconnect(w, cx),
             Layout => self.layout_menu(w, cx),
-            DockLeft => self.toggle(Side::Left, w, cx),
-            DockRight => self.toggle(Side::Right, w, cx),
-            DockBottom => self.toggle(Side::Bottom, w, cx),
             Files | Text | Hex | History | Diff => {
                 let kind = match cmd {
                     Files => Kind::Files,

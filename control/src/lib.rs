@@ -82,14 +82,11 @@ catalog! {
     }
     "Workspace" => {
         Layout "layout.menu" "Layout" "Choose a split, dock or installed view." ["ctrl-shift-l"];
-        DockLeft "dock.left" "Toggle left dock" "Show or hide the left dock. Opens Files on first use." ["ctrl-shift-b"];
-        DockRight "dock.right" "Toggle right dock" "Show or hide the right dock. Opens Code on first use." ["ctrl-shift-k"];
-        DockBottom "dock.bottom" "Toggle bottom dock" "Show or hide the bottom dock. Opens Diff on first use." ["ctrl-shift-j"];
-        Files "view.files" "Explorer" "Browse files in the local window project." [];
-        Text "view.text" "Code editor" "Edit the selected file with syntax highlighting." [];
+        Files "view.files" "Explorer" "Browse files in the local window project." ["ctrl-shift-b"];
+        Text "view.text" "Code editor" "Edit the selected file with syntax highlighting." ["ctrl-shift-k"];
         Hex "view.hex" "Hex editor" "Edit individual bytes of the selected file." [];
         History "view.history" "Git history" "List commits for the local project or selected file." [];
-        Diff "view.diff" "Git diff" "Review a local change or the selected commit." [];
+        Diff "view.diff" "Git diff" "Review a local change or the selected commit." ["ctrl-shift-j"];
     }
     "Terminal" => {
         Find "terminal.find" "Search in terminal" "Search scrollback and jump to a matching line." ["ctrl-shift-f"];

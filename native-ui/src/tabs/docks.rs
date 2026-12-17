@@ -24,7 +24,6 @@ pub enum Side {
 pub const EDGES: [Side; 3] = [Side::Left, Side::Right, Side::Bottom];
 
 enum Change {
-    Hide(Side),
     Select(Side, usize),
     Move(Side, Side),
     Close(Side, usize),
@@ -78,7 +77,6 @@ impl Item {
 }
 pub(super) struct Dock {
     pub size: f32,
-    pub visible: bool,
     items: Vec<Item>,
     selected: usize,
     scroll: gpui::ScrollHandle,
@@ -87,28 +85,21 @@ impl Dock {
     fn new(size: f32) -> Self {
         Self {
             size,
-            visible: false,
             items: vec![],
             selected: 0,
             scroll: Default::default(),
         }
     }
     pub fn active(&self) -> Option<&Item> {
-        if self.visible {
-            self.items.get(self.selected)
-        } else {
-            None
-        }
+        self.items.get(self.selected)
     }
-    fn remove(&mut self, item: &Item) {
+    pub(super) fn remove(&mut self, item: &Item) {
         if let Some(i) = self.items.iter().position(|v| v == item) {
             self.items.remove(i);
             if i < self.selected || self.selected == self.items.len() {
                 self.selected = self.selected.saturating_sub(1);
             }
-            if self.items.is_empty() {
-                self.visible = false;
-            } else {
+            if !self.items.is_empty() {
                 self.scroll.scroll_to_item(self.selected);
             }
         }
@@ -123,7 +114,6 @@ impl Dock {
                 self.items.len() - 1
             });
         self.scroll.scroll_to_item(self.selected);
-        self.visible = true;
     }
 }
 pub(super) struct Docks {
@@ -260,14 +250,9 @@ impl Tabs {
             .any(|slot| slot.active() == Some(&Item::Sessions))
     }
 
-    pub(super) fn conceal_sessions(&mut self) {
-        if let Some(slot) = self
-            .docks
-            .slots
-            .iter_mut()
-            .find(|s| s.active() == Some(&Item::Sessions))
-        {
-            slot.visible = false;
+    pub(super) fn remove_sessions_view(&mut self) {
+        if let Some(side) = self.docks.edge(&Item::Sessions) {
+            self.docks.slots[side as usize].remove(&Item::Sessions);
         }
     }
 
@@ -312,20 +297,6 @@ impl Tabs {
         let side = self.docks.display(item);
         self.show_dock(side, w, cx);
     }
-    pub(super) fn toggle(&mut self, side: Side, w: &mut Window, cx: &mut Context<Self>) {
-        let slot = &mut self.docks.slots[side as usize];
-        if slot.items.is_empty() {
-            let item = Item::Builtin(match side {
-                Side::Left => Kind::Files,
-                Side::Right => Kind::Text,
-                Side::Bottom => Kind::Diff,
-            });
-            self.move_view(item, side);
-        } else {
-            slot.visible = !slot.visible;
-        }
-        self.show_dock(side, w, cx);
-    }
     fn move_view(&mut self, item: Item, to: Side) {
         if let Some(from) = self.docks.edge(&item) {
             self.docks.slots[from as usize].remove(&item);
@@ -342,10 +313,6 @@ impl Tabs {
             return;
         }
         let side = match change {
-            Change::Hide(side) => {
-                self.docks.slots[side as usize].visible = false;
-                side
-            }
             Change::Select(side, i) => {
                 let dock = &mut self.docks.slots[side as usize];
                 dock.selected = i;
@@ -515,10 +482,6 @@ impl Tabs {
                 cx.listener(move |t, _, w, cx| t.change_dock(Change::Move(side, to), w, cx)),
             ));
         }
-        header = header
-            .child(button(crate::icon!("minus", 16.), "Hide dock").on_click(
-                cx.listener(move |t, _, w, cx| t.change_dock(Change::Hide(side), w, cx)),
-            ));
         let selected = dock.selected;
         header = header.child(button(crate::icon!("x", 16.), "Close view").on_click(
             cx.listener(move |t, _, w, cx| t.change_dock(Change::Close(side, selected), w, cx)),

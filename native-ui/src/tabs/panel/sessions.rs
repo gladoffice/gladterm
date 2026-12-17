@@ -616,7 +616,7 @@ impl Tabs {
                 Some(Cmd::Settings) => self.preferences(w, cx),
                 Some(Cmd::Hosts) => self.open_hosts(w, cx),
                 Some(Cmd::NewTab) => self.open_session(None, w, cx),
-                Some(Cmd::Sessions) => self.hide_sessions(w, cx),
+                Some(Cmd::Sessions) => self.close_sessions(w, cx),
                 _ if plain => match key {
                     "a" if !e.is_held
                         && self
@@ -629,7 +629,7 @@ impl Tabs {
                     }
                     "r" => self.restore(w, cx),
                     "f5" => self.update_sessions(true, cx),
-                    "escape" => self.hide_sessions(w, cx),
+                    "escape" => self.close_sessions(w, cx),
                     _ => {}
                 },
                 _ => {}
@@ -880,16 +880,7 @@ impl Tabs {
                             })),
                     )
                 });
-            rows = rows.child(if row == picker.cursor {
-                div()
-                    .child(cell)
-                    .child(self.project_launcher(&list.instance, id, ui, cx))
-                    .when_some(self.project_choices(&list.instance, id, ui, cx), |d, c| {
-                        d.child(c)
-                    })
-            } else {
-                div().child(cell)
-            });
+            rows = rows.child(cell);
         }
         rows
     }

@@ -88,7 +88,7 @@ impl Tabs {
             .tooltip(super::toolbar::tip(tr("Close")))
             .on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default())
             .on_click(cx.listener(|tabs, _, w, cx| match &tabs.panel {
-                Some(Panel::Empty) => tabs.hide_sessions(w, cx),
+                Some(Panel::Empty) => tabs.close_sessions(w, cx),
                 Some(Panel::Hosts(_)) => tabs.close_hosts(w, cx),
                 Some(Panel::Preferences(_)) => tabs.finish_preferences(false, w, cx),
                 Some(Panel::ConfirmSessions(..)) => tabs.cancel_confirmation(w, cx),
@@ -201,8 +201,8 @@ impl Tabs {
         self.connect(resume, super::Placement::FromSessions, w, cx);
     }
 
-    fn hide_sessions(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        self.conceal_sessions();
+    fn close_sessions(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.remove_sessions_view();
         self.show(w, cx);
     }
 
@@ -917,7 +917,7 @@ impl Tabs {
                 if t.sessions.is_some() {
                     t.session_key(key, w, cx);
                 } else if key.keystroke.key == "escape" {
-                    t.hide_sessions(w, cx);
+                    t.close_sessions(w, cx);
                     cx.stop_propagation();
                 }
             }))

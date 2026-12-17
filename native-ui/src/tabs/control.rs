@@ -17,8 +17,6 @@ type Reply = Result<Value, String>;
 #[derive(Default)]
 pub(super) struct Launch {
     pub cwd: Option<String>,
-    pub parent: Option<u64>,
-    pub draft: Option<String>,
     pub argv: Vec<String>,
     pub reply: Option<async_channel::Sender<Reply>>,
 }
@@ -338,7 +336,6 @@ impl Tabs {
                 cwd,
                 argv,
                 reply: Some(tx),
-                ..Default::default()
             }),
             w,
             cx,

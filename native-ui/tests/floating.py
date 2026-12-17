@@ -59,13 +59,13 @@ class FloatingPanels(Desktop):
             title("Layout")
             menu("Home", "Down", "Down")
             title("Plugins")
-            menu("End", "Up", "Up")
-            title("Hosts")
             menu("End", "Up")
+            title("Hosts")
+            menu("End")
             title("Settings")
             menu("Home")
             title("Sessions")
-            menu("End", "Up")
+            menu("End")
             title("Settings")
             x("key", "alt+4")
             menu("Home")
@@ -116,14 +116,12 @@ class FloatingPanels(Desktop):
             x("key", "Down", "Up")
             title("Sessions")
             self.assertFalse(received.exists())
-            click(292, 69)  # Move Sessions to the right dock.
-            title(f"Session {self.sid}")
+            click(316, 69)  # Move Sessions to the right dock.
+            title("Sessions")
             wait(
                 "terminal returns to the left without hiding Sessions",
                 lambda: self.frame()["cols"] < 100 and stripe() == (240, 54, 74),
             )
-            x("key", "ctrl+shift+o")
-            title("Sessions")
             self.assertFalse(received.exists())
             x("key", "Escape")
             title(f"Session {self.sid}")

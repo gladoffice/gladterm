@@ -4,7 +4,7 @@ use gpui::{Div, div, prelude::*, px, rgb, svg};
 
 pub(super) fn program(cmd: Action, ink: u32) -> Div {
     let image: &[u8] = match cmd {
-        Action::NewTab => include_bytes!("../../../../assets/launcher/new-tab.svg"),
+        Action::NewTab => include_bytes!("../../../../assets/terminal.svg"),
         _ => return crate::icons::action_mark(cmd, 22.).unwrap(),
     };
     div()

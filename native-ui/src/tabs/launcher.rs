@@ -1,4 +1,5 @@
 //! Hover is a preview. Neither opening it nor choosing a target changes focus.
+pub(super) mod acp;
 mod icons;
 use super::{Action, Tabs, layout::Axis, tip};
 use crate::{context_menu, i18n::tr, theme::Theme};
@@ -10,6 +11,7 @@ use std::time::Duration;
 pub(super) struct Launcher {
     pub anchor: Option<Pixels>,
     pub target: Option<(Axis, bool)>,
+    agents: Vec<&'static acp::Preset>,
     over_button: bool,
     over_popup: bool,
     transition: Option<Task<()>>,
@@ -28,10 +30,21 @@ impl Tabs {
         if over == self.launcher.anchor.is_some() {
             return;
         }
+        let discover = over
+            && self
+                .pages
+                .get(self.current)
+                .is_some_and(|(_, p)| self.unavailable(Cmd::OpenCode, p.read(cx)).is_none());
         // Allow a diagonal move from the button into the menu.
         self.launcher.transition = Some(cx.spawn_in(w, async move |this, cx| {
             async_io::Timer::after(Duration::from_millis(if over { 180 } else { 150 })).await;
+            let agents = if discover {
+                cx.background_spawn(async { acp::installed() }).await
+            } else {
+                Vec::new()
+            };
             let _ = this.update_in(cx, |tabs, w, cx| {
+                tabs.launcher.agents = agents;
                 if over && tabs.panel.is_none() && tabs.app_menu.is_none() && tabs.drag.is_none() {
                     tabs.launcher.anchor = Some(w.mouse_position().x);
                 } else {
@@ -71,12 +84,50 @@ impl Tabs {
             }
             programs = programs.child(
                 tile(cmd.id())
+                    .role(gpui::Role::Button)
+                    .aria_label(tr(cmd.spec().title))
                     .tooltip(tip(tr(cmd.spec().title)))
                     .child(icons::program(cmd, ui.text))
                     .on_click(cx.listener(move |tabs, _, w, cx| {
-                        tabs.choose_action(Action::Launch(cmd, target), w, cx);
+                        tabs.choose_action(
+                            Action::Launch(super::Placement::reader(cmd), target),
+                            w,
+                            cx,
+                        );
                     })),
             );
+        }
+        let mut extras = div()
+            .id("installed-agents")
+            .flex()
+            .flex_col()
+            .gap_1()
+            .max_h((w.viewport_size().height - px(170.)).clamp(px(36.), px(156.)))
+            .overflow_y_scroll();
+        for group in self
+            .launcher
+            .agents
+            .chunks(if cfg!(feature = "distribution") { 1 } else { 5 })
+        {
+            let mut line = row().gap(px(4.)).flex_none();
+            for &agent in group {
+                let name = format!("{} · ACP", agent.name);
+                let label = format!("{name}    {} {}", agent.program, agent.args.join(" "));
+                line = line.child(
+                    tile(agent.reader)
+                        .role(gpui::Role::Button)
+                        .aria_label(name)
+                        .tooltip(tip(label))
+                        .child(crate::icons::agent_mark(agent.program, 22.).unwrap())
+                        .when(cfg!(feature = "distribution"), |d| {
+                            d.w_full().gap_2().child(agent.name)
+                        })
+                        .on_click(cx.listener(move |tabs, _, w, cx| {
+                            tabs.choose_action(Action::Launch(Some(agent.reader), target), w, cx);
+                        })),
+                );
+            }
+            extras = extras.child(line);
         }
         let mut targets = row().gap(px(4.));
         for (split, name) in [
@@ -92,7 +143,7 @@ impl Tabs {
                     .tooltip(tip(tr(if enabled {
                         name
                     } else {
-                        "Enlarge this pane or hide a dock before splitting it again."
+                        "Enlarge this pane or close another view before splitting it again."
                     })))
                     .when(target == split, |s| {
                         s.bg(rgb(ui.selected)).border_1().border_color(rgb(ui.link))
@@ -136,6 +187,10 @@ impl Tabs {
                 cx.stop_propagation();
             })
             .child(programs)
+            .when(
+                !self.launcher.agents.is_empty() && self.unavailable(Cmd::OpenCode, page).is_none(),
+                |s| s.child(extras),
+            )
             .child(div().w_full().h(px(1.)).bg(rgb(ui.border)))
             .child(targets)
     }

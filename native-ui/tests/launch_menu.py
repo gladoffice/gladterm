@@ -13,7 +13,7 @@ from tests.test_daemon import visible
 
 
 def launcher_visible():
-    return count((56, 189, 248), (116, 105, 332, 142)) > 80
+    return count((56, 189, 248), (116, 105, 332, 310)) > 80
 
 
 def hover_plus(button_x=224):
@@ -70,7 +70,9 @@ def main():
         'echo "Managed Claude Code"\nread -r line\n'
     )
     program.chmod(0o700)
-    env = dict(os.environ, PATH=f"{HOME}:/usr/bin:/bin", SHELL="/bin/bash")
+    # Keep both the desktop's installed-agent scan and the server on this fixture PATH.
+    os.environ["PATH"] = f"{HOME}:{APP.parent}/target/x11/usr/bin:/usr/bin:/bin"
+    env = dict(os.environ, SHELL="/bin/bash")
     socket = HOME / f"gladterm-{os.getuid()}/control"
     with sp.Popen([APP, "serve"], cwd=HOME, env=env) as daemon:
         try:

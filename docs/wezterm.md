@@ -59,7 +59,7 @@ The [WezTerm key assignment index](https://wezterm.org/config/lua/keyassignment/
 A few [WezTerm defaults](https://wezterm.org/config/default-keys.html) deserve special care.
 
 - Hover over **+**, choose a split direction, then select **New tab** to start a shell. Use **Ctrl+Alt+arrow** to move focus.
-- **Ctrl+Shift+K** toggles the right dock. Your scrollback remains intact. **Ctrl+Shift+R** opens Rename and **Ctrl+Shift+L** opens Layout.
+- **Ctrl+Shift+K** opens or focuses the Code editor. Your scrollback remains intact. **Ctrl+Shift+R** opens Rename and **Ctrl+Shift+L** opens Layout.
 - **Ctrl+Shift+Space** cycles panes. **Ctrl+Shift+X** opens the command palette.
 - **Ctrl+Alt+9** selects the ninth tab, even if more follow it. To find the last tab by name use Ctrl+Shift+G. `tab.last` refers to the tab you previously used.
 

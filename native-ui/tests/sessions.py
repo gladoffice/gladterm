@@ -111,7 +111,7 @@ def exercise(api):
         browse()
         x("key", "End", "Return")
         title("Session 5")
-        # Hide Sessions so the terminal fills the window for mouse selection.
+        # Close Sessions so the terminal fills the window for mouse selection.
         browse()
         x("key", "Escape")
         title("Session 5")

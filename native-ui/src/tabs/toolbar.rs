@@ -234,7 +234,7 @@ impl Tabs {
                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                 .on_click(cx.listener(|this, _, w, cx| this.open_menu(w, cx)))
                 .relative()
-                .child(gpui::img(self.logo.clone()).size(px(25.)))
+                .child(gpui::img(self.logo.clone()).size(px(24.)))
                 .when(self.board.as_ref().is_some_and(|b| b.unread() > 0), |b| {
                     b.child(
                         div()
@@ -255,7 +255,7 @@ impl Tabs {
             let menu = self.panel_menu_available(cx);
             bar.when(menu, |s| s.child(logo()))
                 .when(!menu, |s| {
-                    s.child(gpui::img(self.logo.clone()).ml(px(5.)).size(px(25.)))
+                    s.child(gpui::img(self.logo.clone()).ml(px(6.)).size(px(24.)))
                 })
                 .child(
                     div()
@@ -876,7 +876,7 @@ impl Tabs {
                 items.push(("Reload", "F5".into(), Handoff::Reader));
             }
         }
-        items.extend([Cmd::Palette, Cmd::Hosts, Cmd::Settings, Cmd::Detach].map(item));
+        items.extend([Cmd::Palette, Cmd::Hosts, Cmd::Settings].map(item));
         self.show_menu(items, MenuAnchor::Logo, w, cx);
     }
 
@@ -1004,9 +1004,7 @@ impl Tabs {
             if i > 0
                 && matches!(
                     target,
-                    Handoff::Tab(
-                        Action::Run(Cmd::Sessions | Cmd::Detach) | Action::Close(Close::Tab(_))
-                    )
+                    Handoff::Tab(Action::Run(Cmd::Sessions) | Action::Close(Close::Tab(_)))
                 )
             {
                 popup = popup.child(

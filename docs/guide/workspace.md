@@ -28,8 +28,8 @@ Dragging a tab moves its name and all its panes together. You can move a backgro
 
 Left-click **+** for a shell in a new tab. To choose another destination or program, hover over **+** until the [launcher](../images/native-launch-menu.png) opens.
 
-1. Choose a destination in the bottom row. **Main · New tab** is selected by default. Choose **Split left**, **Split right**, **Split above** or **Split below** to place a pane beside the focused terminal. If a direction is unavailable, enlarge the pane or hide a dock.
-2. Click a program in the top row. **New tab** starts the default shell in the selected location. Local windows with agent launchers also offer **New Claude Code**, **New Codex** and **New OpenCode**. Hover over an icon to read its name.
+1. Choose a destination in the bottom row. **Main · New tab** is selected by default. Choose **Split left**, **Split right**, **Split above** or **Split below** to place a pane beside the focused terminal. If a direction is unavailable, enlarge the pane or close another view.
+2. Click a program above the destinations. **New tab** starts the default shell in the selected location. Local windows with agent launchers also offer **New Claude Code**, **New Codex** and **New OpenCode**. Other [ACP agents](../acp-agents.md) found on the desktop PATH appear below them. Hover over an icon for its name and launch arguments. Opening this menu does not start the agents.
 
 Choosing a destination alone starts nothing. Press **Esc** to cancel. For example, to keep a build visible and start an agent beneath it, hover over **+**, choose **Split below**, then click **New Codex**.
 
@@ -63,11 +63,11 @@ Press **Ctrl+Shift+L** for **Layout**, then press one letter. **Esc** dismisses 
 | H / D | [Git History and Diff](../images/native-builtin-diff.png) |
 | 1 through 9 | Open a local Lua view by its number in the menu |
 
-**Ctrl+Shift+B**, **Ctrl+Shift+K** and **Ctrl+Shift+J** toggle left, right and bottom docks. On first use they open Files, Code and Diff respectively. Docks persist across tabs in a window.
+**Ctrl+Shift+B**, **Ctrl+Shift+K** and **Ctrl+Shift+J** open or focus Files, Code and Diff respectively. Docks persist across tabs in a window.
 
 - Drag the inner edge to resize a dock. Double-click the grip to restore its default size.
 - Use the square icons to move the selected view to another edge. Hover over a control to see its action.
-- Click **−** to hide the whole dock or **×** to close the selected view. Middle-click a view tab to close it directly.
+- Click **Close view** to remove just the selected view. Middle-click a view tab to close it directly. Closing the last view removes the dock.
 - You can also add [custom dock views](../extensions/README.md#dock-views).
 
 ### Browse local folders
@@ -113,7 +113,7 @@ On Linux, follow mode checks the foreground process group's working directory on
 
 ## Sessions and Inbox
 
-Press **Ctrl+Shift+O** to open or focus **Sessions** beside your terminal. It includes detached sessions on the displayed host. **Esc** in the list hides the pane. **Ctrl+Shift+M** opens **Inbox** in its own dock view.
+Press **Ctrl+Shift+O** to open or focus **Sessions** beside your terminal. It includes detached sessions on the displayed host. **Esc** in the list closes Sessions. **Ctrl+Shift+M** opens **Inbox** in its own dock view.
 
 ### Filter and sort
 
@@ -140,21 +140,19 @@ Press **G** and choose a field. Click a group heading to collapse or expand it. 
 - **Category** separates recognized agents from other terminal sessions.
 - **Status** groups by reported activity, such as **Working** or **Needs approval**. A session can move to another group as its state changes.
 
-With a connected tab on the same host, highlight a session with **↑** or **↓** and choose **+** on that row to start a shell in the same workspace and launch directory. Hover over **+** to check the destination.
-
 ### Start or find an agent
 
-Press **T** in the list and choose **Agents**. Linux checks the foreground executable. A wrapper may show its interpreter. A recognized CLI started in a regular shell can have **Unknown** status. Managed event sources supply turn status. After a successful turn, **Ready** is the current state in Sessions and Chat. **Completed** in Inbox refers to the previous turn. Check the result in the program. Chat can additionally show local conditions such as a paused input or a pending draft. A status never grants permission to send.
+Press **T** in the list and choose **Agents**. Linux checks the foreground executable. A wrapper may show its interpreter. A recognized CLI started in a regular shell can have **Unknown** status. Managed event sources supply turn status.
 
-With a local tab active, highlight a session and choose **Chat** on that row. Check the directory and select **Claude**, **Codex** or **OpenCode**. Claude Code and Codex use their original interactive programs. OpenCode uses [ACP](../agents.md#two-way-acp).
+Sessions and the open Chat share an activity badge. Status filters and groups follow changes in Chat as events arrive. A completed turn leaves both badges **Ready** and can generate a **Completed** alert in Inbox. Chat shows input conditions such as **Input paused** separately. **Ready** describes the agent and never grants permission to send. For a hidden tab, a detached session or a return to Terminal with **F6**, Sessions uses the host's periodic activity reports.
 
-Click for an empty Chat. **Shift-click** to copy the active Chat draft into a new tab. Edit each draft independently and send only after checking the project and destination. Opening a tab does not submit a message or approve an action. Tabs in the same folder can change the same files. Use separate worktrees to isolate parallel changes.
+To start a new shell or Chat in the same workspace and launch directory, open the desired session first, then use the [title bar launcher](#launch-a-tab-or-split). Agent launches require a local tab.
 
 ### Read notifications
 
 Open **Inbox** to mark alerts read. Click an alert to inspect the session or choose **Clear** to empty the list. A yellow dot indicates new activity. Check each request against the live session before acting.
 
-Monitoring starts when Sessions is visible or Inbox is open. The first snapshot establishes a starting point. Only later changes trigger alerts. Updates pause about two seconds between polls. Quick changes can collapse into one alert per session. A window retains up to 64 alerts. Keep Inbox open or minimized to monitor in the background. Switching hosts rebuilds the list. Notifications stop when the application closes.
+Monitoring starts when Sessions is visible or Inbox is open. The first snapshot establishes a starting point. Only later changes trigger alerts. Updates pause about two seconds between polls. Quick changes can collapse into one alert per session. A window retains up to 64 alerts. Keep Inbox open to monitor in the background. Switching hosts rebuilds the list. Notifications stop when the application closes.
 
 ## Reattach and restore
 

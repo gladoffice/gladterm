@@ -2,6 +2,10 @@
 
 For the [current terminal pane](agents.md#bash-and-zsh-shortcuts), use `gladterm inline` in place of `gladterm run` in these examples. The bare command shortcuts are listed in that guide.
 
+In a local desktop window, hover over **+**. OpenCode has a permanent shortcut. Other recognized executables on the desktop PATH appear when the launcher opens. Select a destination, then click the agent to start Chat. Hover over the agent to check its command. The menu checks executable paths without running agents or signing you in. It skips the VS Code Copilot installer shim. An executable name alone cannot establish compatibility.
+
+The [desktop presets](../native-ui/src/tabs/launcher/acp.rs) cover 44 distinct commands, combining duplicate registry entries for Kimi and OpenCode. Claude Agent and Codex ACP shortcuts require their separate adapters. The regular Claude Code and Codex shortcuts still run the native TUIs. If you install a program into a directory already on PATH, reopen the launcher. If you change PATH, restart the desktop from that environment. Shell aliases and functions are local to the shell. Use the command line for a custom executable or different arguments.
+
 First install and sign in to a trusted agent using its own instructions. In a project directory, start a new conversation with the installed executable. Put its ACP arguments after the second `--` separator.
 
 ```sh

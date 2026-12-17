@@ -1,6 +1,6 @@
 //! A host-wide view, independent of the visible tabs. Observation never
 //! attaches a PTY. Opening one goes through the normal handoff checks.
-use super::{Access, Action, Placement, Route, Tabs, docks::Item, toolbar::tip};
+use super::{Access, Action, Placement, Route, Tabs, docks::Item};
 use crate::{
     i18n::{msg, tr},
     overview::{Overview, State, Summary},
@@ -69,7 +69,6 @@ pub(super) struct Board {
     path: String,
     feed: Activity,
     error: Option<String>,
-    launch: Option<u64>,
     _job: Task<()>,
 }
 impl Board {
@@ -104,7 +103,7 @@ pub(super) fn status_label(state: State) -> &'static str {
     })
 }
 
-pub(super) fn status(state: State, ui: UiColors) -> (&'static str, u32) {
+pub(crate) fn status(state: State, ui: UiColors) -> (&'static str, u32) {
     use State::*;
     let light = Color(ui.panel).is_light();
     let color = match state {
@@ -166,7 +165,7 @@ impl Tabs {
             .iter_mut()
             .find(|s| s.active() == Some(&Item::Inbox))
         {
-            slot.visible = false;
+            slot.remove(&Item::Inbox);
         } else {
             self.docks.display(Item::Inbox);
         }
@@ -233,14 +232,8 @@ impl Tabs {
                                 .as_ref()
                                 .is_some_and(|s| list_changed(&s.list, &data));
                             let recovered = b.error.take().is_some();
-                            let mut changed = b.feed.accept(data) || recovered;
-                            if let Some(mut sessions) = tabs.sessions.take() {
-                                if tabs.resolve_states(&mut sessions.list, cx) {
-                                    sessions.picker.rebuild(&sessions.list);
-                                    changed = true;
-                                }
-                                tabs.sessions = Some(sessions);
-                            }
+                            let changed = b.feed.accept(data) || recovered;
+                            let changed = tabs.sync_activity(cx) || changed;
                             if refresh {
                                 tabs.update_sessions(false, cx);
                             }
@@ -272,7 +265,6 @@ impl Tabs {
             path,
             feed: Activity::default(),
             error: None,
-            launch: None,
             _job: job,
         });
     }
@@ -358,7 +350,7 @@ impl Tabs {
         let mut rows = div().id("alerts").flex_1().min_h_0().overflow_y_scroll();
         if board.feed.alerts.is_empty() {
             rows = rows.child(notice(
-                tr("No new alerts. Keep Inbox open or minimized to follow this host.").into(),
+                tr("No new alerts. Keep Inbox open to follow this host.").into(),
             ));
         }
         for (i, a) in board.feed.alerts.iter().enumerate() {
@@ -420,11 +412,35 @@ impl Tabs {
         Some(&data.sessions[index])
     }
 
+    pub(super) fn sync_activity(&mut self, cx: &gpui::App) -> bool {
+        let Some(mut sessions) = self.sessions.take() else {
+            return false;
+        };
+        let changed = self.resolve_states(&mut sessions.list, cx);
+        if changed {
+            sessions.picker.rebuild(&sessions.list);
+        }
+        self.sessions = Some(sessions);
+        changed
+    }
+
     pub(super) fn resolve_states(&self, list: &mut wire::SessionList, cx: &gpui::App) -> bool {
         let mut changed = false;
         for entry in &mut list.entries {
+            // A live Chat receives events between host polls. Once it sleeps
+            // or switches to Terminal, its retained transcript can be stale.
+            let live = self.pages.iter().find_map(|(_, page)| {
+                let client = page.read(cx);
+                if client.view.id == entry.id && client.view.instance == list.instance {
+                    client.live_activity()
+                } else {
+                    None
+                }
+            });
             let state = if entry.exit.is_some() {
                 State::Exited
+            } else if let Some(state) = live {
+                state
             } else if let Some(s) = self.summary(&list.instance, entry.id) {
                 s.state
             } else if entry.agent.is_none() && entry.program.is_some() {
@@ -432,9 +448,8 @@ impl Tabs {
             } else {
                 State::Unknown
             };
-            let resolved = self.session_state(&list.instance, entry.id, state, cx);
-            changed |= resolved != entry.state;
-            entry.state = resolved;
+            changed |= state != entry.state;
+            entry.state = state;
         }
         changed
     }
@@ -450,160 +465,6 @@ impl Tabs {
             .text_color(rgb(color))
             .child(crate::icon!("circle-fill", 7.))
             .child(text)
-    }
-
-    pub(super) fn project_launcher(
-        &self,
-        instance: &str,
-        first: u64,
-        ui: UiColors,
-        cx: &Context<Self>,
-    ) -> Div {
-        let root = div().flex().items_center().gap_1();
-        let Some((_, current)) = self.pages.get(self.current) else {
-            return root;
-        };
-        let page = current.read(cx);
-        let Some(source) = self.summary(instance, first) else {
-            return root;
-        };
-        if page.view.instance != instance || matches!(page.mode, crate::Mode::Disconnected) {
-            return root;
-        }
-        let directory = source
-            .directory
-            .as_deref()
-            .unwrap_or_else(|| tr("the default directory"));
-        let local = self.launchers.is_some() && page.route.host().is_none();
-        let expanded = self.board.as_ref().is_some_and(|b| b.launch == Some(first));
-        root.when(local, |row| {
-            row.child(
-                div()
-                    .id(("start-chat", first))
-                    .px_1()
-                    .text_size(px(12.))
-                    .text_color(rgb(ui.link))
-                    .cursor_pointer()
-                    .rounded_md()
-                    .when(expanded, |d| d.bg(rgb(ui.selected)))
-                    .hover(move |d| d.bg(rgb(ui.hover)))
-                    .child(tr("Chat"))
-                    .tooltip(tip(msg("Start Chat in {}", &[&directory])))
-                    .on_click(cx.listener(move |tabs, _, _, cx| {
-                        cx.stop_propagation();
-                        let launch = &mut tabs.board.as_mut().unwrap().launch;
-                        *launch = (*launch != Some(first)).then_some(first);
-                        cx.notify();
-                    })),
-            )
-        })
-        .child(
-            div()
-                .id(("plus", first))
-                .w(px(25.))
-                .h(px(22.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .cursor_pointer()
-                .child(crate::icon!("plus", 16.))
-                .rounded_md()
-                .hover(move |s| s.bg(rgb(ui.hover)))
-                .tooltip(tip(msg("New shell in {}", &[&directory])))
-                .on_click(cx.listener(move |t, _, w, cx| {
-                    cx.stop_propagation();
-                    t.choose_action(Action::NewIn(first), w, cx)
-                })),
-        )
-    }
-
-    pub(super) fn project_choices(
-        &self,
-        instance: &str,
-        id: u64,
-        ui: UiColors,
-        cx: &Context<Self>,
-    ) -> Option<Div> {
-        if self.board.as_ref()?.launch != Some(id) || self.pages.is_empty() {
-            return None;
-        }
-        let source = self.summary(instance, id)?;
-        use gladterm_control::Action as Cmd;
-        let parent = source.id;
-        let target = source
-            .directory
-            .as_deref()
-            .unwrap_or_else(|| tr("the default directory"));
-        let header = msg("Start Chat in {}", &[&target]);
-        let mut row = div().flex().flex_wrap().gap_1();
-        for (cmd, name) in [
-            (Cmd::Claude, "Claude"),
-            (Cmd::Codex, "Codex"),
-            (Cmd::OpenCode, "OpenCode"),
-        ] {
-            let hint = msg(
-                "{} · Shift-click to copy the current Chat draft without sending.",
-                &[&tr(cmd.spec().title)],
-            );
-            row = row.child(
-                div()
-                    .id((name, parent))
-                    .flex()
-                    .items_center()
-                    .gap_1()
-                    .rounded_md()
-                    .py_1()
-                    .px_2()
-                    .text_size(px(12.))
-                    .text_color(rgb(ui.link))
-                    .bg(rgb(ui.control))
-                    .hover(|d| d.bg(rgb(ui.selected)))
-                    .cursor_pointer()
-                    .children(crate::icons::action_mark(cmd, 14.))
-                    .child(name)
-                    .tooltip(tip(hint))
-                    .on_click(cx.listener(move |tabs, e: &gpui::ClickEvent, w, cx| {
-                        cx.stop_propagation();
-                        let page = tabs.pages[tabs.current].1.read(cx);
-                        if tabs.panel.is_some() || tabs.unavailable(cmd, page).is_some() || page.composing(cx) {
-                            return;
-                        }
-                        let mut launch = super::control::Launch {
-                            parent: Some(parent),
-                            ..Default::default()
-                        };
-                        if e.modifiers().shift {
-                            let text = page.reader.editable_text(cx).ok().filter(|s| !s.is_empty() && page.chat.is_some());
-                            let Some(text) = text else {
-                                tabs.pages[tabs.current].1.update(cx, |page,cx| page.status(
-                                    "Write a Chat draft first or click without Shift to open an empty Chat.", cx));
-                                return;
-                            };
-                            launch.draft = Some(text.to_owned());
-                        }
-                        tabs.board.as_mut().unwrap().launch = None;
-                        tabs.connect_with(None, Placement::chat(cmd).unwrap(), Some(launch), w, cx);
-                    })),
-            );
-        }
-        Some(
-            div()
-                .mt_2()
-                .p_2()
-                .rounded_md()
-                .bg(rgb(ui.panel))
-                .child(
-                    div()
-                        .id(("project-target", parent))
-                        .truncate()
-                        .text_size(px(12.))
-                        .text_color(rgb(ui.muted))
-                        .mb_1()
-                        .tooltip(tip(header.clone()))
-                        .child(header),
-                )
-                .child(row),
-        )
     }
 }
 #[cfg(test)]

@@ -27,7 +27,6 @@ def exercise(api):
     shell(api)
     work = Path.home() / "frontend"
     work.mkdir()
-    (work / "launch-ok").write_text("Project directory inherited\n")
     sp.check_call(
         [
             *CLI,
@@ -81,26 +80,17 @@ def exercise(api):
             wait("expanded Agents", lambda: count(READY, ROWS) > 15)
             x("key", "t", "Up", "Return")
             wait("Terminals excludes Claude", lambda: count(READY, ROWS) == 0)
-            x("key", "End", "Return")
+            # Selecting the first row keeps the next session immediately below it.
+            x("key", "Home")
+            click(60, FIRST_ROW + 32 + 48 + 10)
             title(wid, "Watching 2")
             send("echo blocked")
             api.call("input", id=2, data=list(b"echo $((9*6))\r"))
             wait("original owner can still type", lambda: "\n54\n" in text(2))
             assert "blocked" not in text(2)
-            x("key", "ctrl+shift+o")
-            title(wid, "Sessions")
-            x("key", "Home", "Down")
-            click(20, FIRST_ROW + 96 + 10)
-            title(wid, "Session 4")
-            send("cat launch-ok")
-            wait(
-                "new tab opened in Web",
-                lambda: "Project directory inherited" in text(4),
-            )
-            assert sessions()[-1]["workspace"] == "Web"
             x("key", "ctrl+alt+1")
             title(wid, "Session 1")
-            assert len(sessions()) == 4
+            assert len(sessions()) == 3
 
             # Keep Inbox monitoring the host after switching back to Sessions.
             x("key", "ctrl+shift+m")
@@ -119,12 +109,12 @@ def exercise(api):
             x("key", "Escape")
             title(wid, "Session 1")
             event(event="hook", name="Stop")
-            wait("completion while hidden", lambda: sessions()[2]["state"] == "ready")
+            wait("completed after closing Sessions", lambda: sessions()[2]["state"] == "ready")
             wait(
-                "alert badge while minimized",
+                "alert badge after completion",
                 lambda: count(APPROVAL, (0, 0, 55, 52)) > 30,
             )
-            x("key", "ctrl+shift+m")
+            # Closing the Sessions view reveals the Inbox tab in the same dock.
             alerts = (0, 116, 375, 300)
             wait("completed in Inbox", lambda: count(COMPLETED, alerts) > 8)
             assert count(APPROVAL, alerts) > 8
@@ -132,12 +122,12 @@ def exercise(api):
             click(92, 150)
             title(wid, "Session 3")
             assert sessions()[2]["controlled"]
-            assert len(sessions()) == 4
+            assert len(sessions()) == 3
             click(347, 100)
             wait("Inbox cleared", lambda: count(COMPLETED, alerts) == 0)
             assert "submitted" not in text(3)
             print(
-                "Session groups, type filters, Watch, inherited shell, alerts and Inbox attach passed"
+                "Session groups, type filters, Watch, alerts and Inbox attach passed"
             )
         except Exception:
             screen().save("native-ui/target/board-error.png")

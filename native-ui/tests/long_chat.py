@@ -115,6 +115,14 @@ end
         wait(label, lambda: clipboard() == label)
         assert received.read_bytes() == expected
 
+    def both_badges(color):
+        # The same frame must show matching activity dots on the row and Chat.
+        image = screen()
+        return all(
+            any(n > 10 and rgb == color for n, rgb in image.crop(rect).getcolors(100000))
+            for rect in [(0, 237, 375, 285), (390, 52, 870, 100)]
+        )
+
     def submit(text, number, *, collapse=False):
         nonlocal expected
         x("key", "End", "Return")
@@ -128,16 +136,19 @@ end
                 "composer collapsed before confirmation",
                 lambda: count((24, 35, 51), (160, 700, 780, 840)) < 500,
             )
+            x("key", "ctrl+shift+o")
+            title(wid, "Sessions")
+            wait("both ready before submission", lambda: both_badges((147, 212, 255)))
         hook("UserPromptSubmit")
         if collapse:
-            # Wait for the blue working indicator before reopening the editor.
-            wait(
-                "submission confirmed while collapsed",
-                lambda: count((146, 183, 255), (100, 52, 420, 100)) > 10,
-            )
-            x("key", "ctrl+shift+e")
+            wait("both working during submission", lambda: both_badges((109, 211, 255)))
         message(f"new-{number}", f"Answer {number}")
         hook("Stop")
+        if collapse:
+            wait("both ready after completion", lambda: both_badges((147, 212, 255)))
+            x("key", "Escape")
+            title(wid, "Session 1")
+            x("key", "ctrl+shift+e")
         answer(f"Live Answer {number}")
 
     with chat_window() as wid:

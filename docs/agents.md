@@ -14,7 +14,7 @@ For Claude Code and Codex, GladTerm opens the original CLI in a new tab in the s
 
 OpenCode runs as `opencode acp`. GladTerm searches absolute PATH entries first, then the installer location `~/.opencode/bin/opencode` for desktop sessions that have not loaded your shell configuration. The **New OpenCode** action is available from the **+** launcher, command palette, custom key bindings and `gladterm.perform("chat.opencode")` in a window script. Press **F6** in ACP for diagnostics.
 
-To open another agent in a named workspace, use [Sessions](guide/workspace.md#sessions-and-inbox). Starting a second agent in a project shares its files. Use separate Git worktrees for simultaneous edits. Only the draft you explicitly copy with Shift-click is shared. Each agent keeps its own history, connection, permissions and tools.
+To start another agent in a named workspace, switch to a local tab in that workspace and use the [title bar launcher](guide/workspace.md#launch-a-tab-or-split). Each agent has its own draft, history, connection, permissions and tools. Use separate Git worktrees to isolate simultaneous edits.
 
 ### Bash and Zsh shortcuts
 

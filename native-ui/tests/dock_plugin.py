@@ -76,10 +76,10 @@ def exercise(api, wid):
         "Git command on clipboard", lambda: clipboard() == "git status --short --branch"
     )
     press(SWITCH)
-    click(851, 69)  # Move to the narrower left dock, keeping the Lua state.
+    click(875, 69)  # Move to the narrower left dock, keeping the Lua state.
     press(COPY, 220)
     wait("stateful button action", lambda: clipboard() == "cargo check --workspace")
-    click(165, 69)  # Move back.
+    click(189, 69)  # Move back.
     assert "cargo check" not in raw() and "git status" not in raw()
 
     file.write_text("function view(event) while true do end end")

@@ -891,6 +891,13 @@ mod tests {
         assert_eq!(doc.blocks[3].text, "b");
         assert_eq!(r.conversation.prompts, 2);
         assert!(r.conversation.idle);
+        assert_eq!(r.conversation.activity(), crate::overview::State::Ready);
+        r.update(vec![
+            json!({"event":"thread/status/changed","threadId":"t","status":"active"}),
+        ])
+        .unwrap();
+        assert_eq!(r.conversation.activity(), crate::overview::State::Working);
+        assert!(!r.conversation.idle);
         r.update(vec![
             json!({"event":"item/permissions/requestApproval","threadId":"t","requestId":"req"}),
         ])

@@ -253,7 +253,7 @@ impl Tabs {
                 for group in &mut this.groups {
                     remap_group(group, &keys);
                 }
-                this.conceal_sessions();
+                this.remove_sessions_view();
                 this.show(window, cx);
             });
         });

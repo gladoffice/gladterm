@@ -106,6 +106,7 @@ impl Reader {
                     "Observer connected"
                 }
             }
+            "thread/status/changed" if r["status"] == "active" => self.status = "Working",
             "turn/started" => self.status = "Working",
             "item/agentMessage/delta" | "item/completed" if r["item"] == "agentMessage" => {
                 let done = name == "item/completed";

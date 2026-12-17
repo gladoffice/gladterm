@@ -1,0 +1,115 @@
+//! Local stdio launch presets from docs/acp-agents.md. Discovery never runs an agent.
+use std::path::PathBuf;
+
+pub(crate) struct Preset {
+    pub program: &'static str,
+    pub name: &'static str,
+    pub reader: &'static str,
+    pub args: &'static [&'static str],
+}
+
+impl Preset {
+    pub fn executable(&self) -> Option<PathBuf> {
+        let path = gladterm_control::executable(self.program)?;
+        // VS Code ships a standalone installer shim even without Copilot CLI.
+        if self.program == "copilot" && path.canonicalize().ok()?.ends_with("copilot-shim/copilot")
+        {
+            return None;
+        }
+        Some(path)
+    }
+}
+
+macro_rules! preset {
+    ($cmd:literal, $name:literal, $args:expr) => {
+        Preset {
+            program: $cmd,
+            name: $name,
+            reader: concat!("acp:", $cmd),
+            args: &$args,
+        }
+    };
+}
+
+pub const AGENTS: &[Preset] = &[
+    preset!("amp-acp", "Amp", []),
+    preset!(
+        "antigravity",
+        "Google Antigravity",
+        ["acp", "--process-per-session"]
+    ),
+    preset!("auggie", "Auggie CLI", ["--acp"]),
+    preset!("autohand", "Autohand Code", ["--acp"]),
+    preset!("bob", "Bob", ["acp"]),
+    preset!("claude-agent-acp", "Claude Agent", []),
+    preset!("cline", "Cline", ["--acp"]),
+    preset!("codebuddy", "Codebuddy Code", ["--acp"]),
+    preset!("codex-acp", "Codex", []),
+    preset!("cortex", "Cortex Code", ["acp", "serve"]),
+    preset!("corust-agent-acp", "Corust Agent", []),
+    preset!("crow-cli", "crow-cli", ["acp"]),
+    preset!("cursor-agent", "Cursor", ["acp"]),
+    preset!("deepagents-acp", "DeepAgents", []),
+    preset!("devin", "Devin", ["acp"]),
+    preset!("dimcode", "DimCode", ["acp"]),
+    preset!("dirac", "Dirac", ["--acp"]),
+    preset!(
+        "droid",
+        "Factory Droid",
+        ["exec", "--output-format", "acp-daemon"]
+    ),
+    preset!("fast-agent-acp", "fast-agent", ["-x"]),
+    preset!("gemini", "Gemini CLI", ["--acp"]),
+    preset!("copilot", "GitHub Copilot", ["--acp"]),
+    preset!("duo-linux-x64", "GitLab Duo", ["acp"]),
+    preset!("glm-acp-agent", "GLM Agent", []),
+    preset!("goose", "goose", ["acp"]),
+    preset!("grok", "Grok Build", ["agent", "stdio"]),
+    preset!("harn", "Harn", ["serve", "acp"]),
+    preset!("junie", "Junie", ["--acp=true"]),
+    preset!("kilo", "Kilo", ["acp"]),
+    preset!("kimchi", "Kimchi", ["--mode", "acp"]),
+    preset!("kimi", "Kimi Code", ["acp"]),
+    preset!("kiro-cli", "Kiro CLI", ["acp"]),
+    preset!("code-acp", "MiniMax Code", ["acp"]),
+    preset!("minion-code", "Minion Code", ["acp"]),
+    preset!("vibe-acp", "Mistral Vibe", []),
+    preset!("muse", "Muse Code", ["acp"]),
+    preset!("nova", "Nova", ["acp"]),
+    preset!("opencode", "OpenCode", ["acp"]),
+    preset!("pi-acp", "pi ACP", []),
+    preset!("pool-linux-amd64", "Poolside", ["acp"]),
+    preset!("qodercli", "Qoder CLI", ["--acp"]),
+    preset!("qwen", "Qwen Code", ["--acp", "--experimental-skills"]),
+    preset!("sigit-linux-amd64", "siGit Code", []),
+    preset!("stakpak", "Stakpak", ["acp"]),
+    preset!("vtcode", "VT Code", ["acp"]),
+];
+
+pub fn installed() -> Vec<&'static Preset> {
+    AGENTS
+        .iter()
+        .filter(|a| a.program != "opencode" && a.executable().is_some())
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn presets_match_chat_readers_and_have_icons() {
+        let mut readers = std::collections::HashSet::new();
+        for agent in AGENTS {
+            assert!(readers.insert(agent.reader));
+            assert_eq!(
+                crate::worker::profile::acp_name(agent.reader),
+                Some(agent.program)
+            );
+            assert!(
+                crate::icons::agent_mark(agent.program, 20.).is_some(),
+                "{}",
+                agent.name
+            );
+        }
+    }
+}

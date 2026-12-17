@@ -63,7 +63,7 @@ def exercise(daemon, api):
         browse()
         x("key", "ctrl+a")
         search("项目08")
-        # With every mark hidden, Escape must hide Sessions in one step.
+        # With every mark hidden, Escape must close Sessions in one step.
         x("key", "alt+a", "alt+Delete", "Escape")
         title(wid, "Session 1")
         check({1})

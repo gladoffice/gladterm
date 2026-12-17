@@ -104,13 +104,17 @@ cargo build --release --locked
 
 在本地标签页中，将鼠标悬停在＋上选择程序，或用快捷键打开Chat。新会话沿用当前标签的启动目录，原程序和草稿留在原窗格。
 
+启动菜单还会列出桌面环境的PATH中能识别的[ACP程序](docs/acp-agents.md)。悬停在图标上可以查看启动参数。检测时不会运行这些程序。
+
+在已适配的Claude Code或Codex的Chat中，输入`/mo`后按**Tab**查看[原生命令候选](docs/agents.md#native-commands-in-chat)，发送`/model`打开原程序的模型选择器。以`!`开头的单行命令可能立即在Shell中执行。按**F6**回到Chat。
+
 | 程序 | 新建标签 | 新建窗口 |
 |---|---|---|
 | [Codex](docs/images/native-chat-codex.png) | Ctrl+Shift+D | [`./gladterm codex`](docs/agents.md#launching-codex-in-one-step)或`./gladterm codex --cd ~/project` |
 | [Claude Code](docs/images/native-chat-claude.png) | Ctrl+Shift+A | [`./gladterm claude`](docs/agents.md#launching-claude-code-in-one-step)或`./gladterm claude --cd ~/project` |
 | [OpenCode](docs/agents.md#two-way-acp) | 悬停在＋上→**新建OpenCode** | `./gladterm run opencode --acp` |
 
-按**Ctrl+Shift+O**打开会话面板。按**↑**或**↓**选中会话，点击该行的对话按钮，选择要启动的智能体。按住Shift点击可复制当前草稿，不会自动发送。OpenCode使用ACP，按**F6**查看诊断信息。
+按**Ctrl+Shift+O**打开会话面板，按**T**并选择“智能体”以查找已有的智能体会话。选中会话后按**Enter**打开。
 
 Claude Code和Codex的启动器都会接入本机会话事件，Claude Code使用会话专属的观察钩子。识别到空提示框后自动进入Chat。可发送时按**Enter**发送，**Shift+Enter**换行，**F6**回原版CLI操作命令、审批或查看完整状态。重新接回这类Codex会话时，GladTerm会自动绑定事件流。**回复可能以明文暂存在本机磁盘上，直到会话被移除**。两个适配器都支持[发送前和显示前的Lua钩子](docs/worker.md#add-lua-hooks-to-built-in-chat)。
 

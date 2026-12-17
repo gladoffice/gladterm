@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100" role="img" aria-label="GladTerm">
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 16 16" role="img" aria-label="GladTerm">
   <title>GladTerm</title>
-  <path fill="#0EA5E9" d="M16 2H84Q98 2 98 16V84Q98 98 84 98H16Q2 98 2 84V16Q2 2 16 2Z
-    M18 14Q14 14 14 18V82Q14 86 18 86H82Q86 86 86 82V18Q86 14 82 14Z"/>
-  <path d="M34 53 50 69 66 53" fill="none" stroke="#FF5A5F" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <path fill="#0EA5E9" d="M2.5 0H13.5Q16 0 16 2.5V13.5Q16 16 13.5 16H2.5Q0 16 0 13.5V2.5Q0 0 2.5 0Z
+    M2.5 2Q2 2 2 2.5V13.5Q2 14 2.5 14H13.5Q14 14 14 13.5V2.5Q14 2 13.5 2Z"/>
+  <path d="M5.5 8.5L8 11L10.5 8.5" fill="none" stroke="#FF5A5F" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

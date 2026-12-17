@@ -1,5 +1,6 @@
 //! One keyboard target, independent visible PTYs, and window-wide docks.
 mod board;
+pub(crate) use board::status as activity_badge;
 mod close;
 mod commands;
 mod control;
@@ -12,7 +13,7 @@ mod surface;
 mod titles;
 mod toolbar;
 use super::chat::Harness;
-use docks::{Docks, Side};
+use docks::Docks;
 use layout::{Axis, Group};
 use std::path::PathBuf;
 use surface::{Drag, Geometry};
@@ -32,9 +33,8 @@ pub(super) use remote::Route;
 #[derive(Clone, Copy)]
 pub enum Action {
     Run(gladterm_control::Action),
-    Launch(gladterm_control::Action, Option<(Axis, bool)>),
+    Launch(Option<&'static str>, Option<(Axis, bool)>),
     Visit(u64),
-    NewIn(u64),
     ZoomPane,
     Open,
     Access,
@@ -60,7 +60,6 @@ impl EventEmitter<Action> for Client {}
 
 #[derive(Clone)]
 enum Placement {
-    Sibling(u64),
     FromSessions,
     Tab,
     Chat(String),
@@ -70,10 +69,14 @@ enum Placement {
 
 impl Placement {
     fn chat(action: gladterm_control::Action) -> Option<Self> {
+        Self::reader(action).map(|id| Self::Chat(id.into()))
+    }
+
+    fn reader(action: gladterm_control::Action) -> Option<&'static str> {
         if action == gladterm_control::Action::OpenCode {
-            return Some(Self::Chat("acp:opencode".into()));
+            return Some("acp:opencode");
         }
-        Harness::from_action(action).map(|h| Self::Chat(h.program().into()))
+        Harness::from_action(action).map(Harness::program)
     }
 }
 
@@ -122,34 +125,6 @@ pub struct Tabs {
 }
 
 impl Tabs {
-    pub(super) fn session_state(
-        &self,
-        instance: &str,
-        id: u64,
-        state: crate::overview::State,
-        cx: &gpui::App,
-    ) -> crate::overview::State {
-        use crate::overview::State::*;
-        if matches!(
-            state,
-            Exited | Approval | Unavailable | Failed | Interrupted | Working
-        ) {
-            return state;
-        }
-        let current = self.pages.iter().find_map(|(_, page)| {
-            let client = page.read(cx);
-            if client.view.instance != instance || client.view.id != id {
-                return None;
-            }
-            client.chat.as_ref().map(|chat| chat.state.activity())
-        });
-        match current {
-            Some(Approval) => Approval,
-            Some(activity) if state == Unknown && activity != Unknown => activity,
-            _ => state,
-        }
-    }
-
     pub fn new(
         path: String,
         project: PathBuf,
@@ -253,10 +228,9 @@ impl Tabs {
         self.next_key += 1;
         let id = self.next_key;
         match placement {
-            Placement::Tab
-            | Placement::FromSessions
-            | Placement::Sibling(_)
-            | Placement::Chat(_) => self.groups.push(Group::new(id)),
+            Placement::Tab | Placement::FromSessions | Placement::Chat(_) => {
+                self.groups.push(Group::new(id))
+            }
             Placement::Split(axis, before) | Placement::ChatSplit(_, axis, before) => {
                 let group = &mut self.groups[self.group];
                 group.tree.split(group.selected, id, axis, before);
@@ -284,8 +258,17 @@ impl Tabs {
         cx.subscribe_in(&client, window, Self::action).detach();
         // The global toolbar depends on mode changes, not on terminal frames.
         let mut state = client.read(cx).toolbar_state(cx);
+        let mut activity = client.read(cx).live_activity();
         cx.observe(&client, move |tabs, child, cx| {
-            let next = child.read(cx).toolbar_state(cx);
+            let child = child.read(cx);
+            let next = child.toolbar_state(cx);
+            let next_activity = child.live_activity();
+            if activity != next_activity {
+                activity = next_activity;
+                if tabs.sync_activity(cx) {
+                    cx.notify();
+                }
+            }
             if state != next {
                 state = next;
                 if tabs.pages.get(tabs.current).is_some_and(|p| p.0 == id) {
@@ -342,12 +325,7 @@ impl Tabs {
         // A replacement service may now own the same socket path.
         if matches!(
             action,
-            Action::Open
-                | Action::Launch(..)
-                | Action::NewIn(_)
-                | Action::Visit(_)
-                | Action::Access
-                | Action::Plugins
+            Action::Open | Action::Launch(..) | Action::Visit(_) | Action::Access | Action::Plugins
         ) && matches!(source.read(cx).mode, Mode::Disconnected)
         {
             return source.update(cx, |page, cx| {
@@ -359,9 +337,8 @@ impl Tabs {
         }
         match *action {
             Action::Run(cmd) => self.command(cmd, window, cx),
-            Action::Launch(cmd, split) => self.launch_at(cmd, split, window, cx),
+            Action::Launch(reader, split) => self.launch_at(reader, split, window, cx),
             Action::Visit(id) => self.visit(id, window, cx),
-            Action::NewIn(id) => self.connect(None, Placement::Sibling(id), window, cx),
             Action::ZoomPane => self.toggle_zoom(window, cx),
             Action::SearchTabs => self.open_titles(None, window, cx),
             Action::RenameTab(i) => self.open_titles(Some(i), window, cx),
@@ -411,8 +388,6 @@ impl Tabs {
         let control::Launch {
             cwd,
             argv: mut args,
-            parent,
-            draft,
             reply,
         } = launch.unwrap_or_default();
         // The picker can point at a different machine from the active tab.
@@ -432,18 +407,14 @@ impl Tabs {
         } else {
             (self.primary.clone(), None, None)
         };
-        let parent = match placement {
-            Placement::Sibling(id) => Some(id),
-            _ => parent.or_else(|| {
-                page.filter(|p| p.route == route)
-                    .map(|p| p.view.id)
-                    .filter(|&id| {
-                        attach
-                            .as_ref()
-                            .is_none_or(|list| list.index_of(id).is_some())
-                    })
-            }),
-        };
+        let parent = page
+            .filter(|p| p.route == route)
+            .map(|p| p.view.id)
+            .filter(|&id| {
+                attach
+                    .as_ref()
+                    .is_none_or(|list| list.index_of(id).is_some())
+            });
         let launchers = self.launchers.clone().filter(|_| route.host().is_none());
         let path = route.path().to_owned();
         self.present(Panel::Busy, window, cx);
@@ -459,11 +430,12 @@ impl Tabs {
                 (_, None) => {
                     let helper;
                     let program;
+                    let mut acp_argv;
                     let (argv, events): (&[&str], _) = match &launch {
                         Placement::Chat(plugin) | Placement::ChatSplit(plugin, ..) => {
                             let builtin = Harness::lookup(plugin);
-                            let opencode = plugin == "acp:opencode";
-                            let name = if opencode { "acp" } else { builtin.map_or("adapter", Harness::program) };
+                            let acp = launcher::acp::AGENTS.iter().find(|a| a.reader == plugin);
+                            let name = if acp.is_some() { "acp" } else { builtin.map_or("adapter", Harness::program) };
                             helper = launchers
                                 .ok_or_else(|| {
                                     std::io::Error::other("Open a local tab to launch Chat.")
@@ -478,11 +450,15 @@ impl Tabs {
                             let exe = helper.to_str().ok_or_else(|| {
                                 std::io::Error::other("Use a UTF-8 install directory.")
                             })?;
-                            if opencode {
-                                program = gladterm_control::executable("opencode")
+                            if let Some(agent) = acp {
+                                program = agent.executable()
                                     .and_then(|path| path.into_os_string().into_string().ok())
-                                    .ok_or_else(|| std::io::Error::other(crate::i18n::tr("Install OpenCode and add its directory to PATH, then reopen GladTerm.")))?;
-                                (&[exe, ".", &program, "acp"], Some(plugin.as_str()))
+                                    .ok_or_else(|| std::io::Error::other(crate::i18n::msg(
+                                        "Install {} and add its directory to PATH, then reopen GladTerm.", &[&agent.name]
+                                    )))?;
+                                acp_argv = vec![exe, ".", program.as_str()];
+                                acp_argv.extend_from_slice(agent.args);
+                                (&acp_argv, Some(plugin.as_str()))
                             } else if let Some(h) = builtin {
                                 (&[exe, "."], Some(h.program()))
                             } else {
@@ -530,10 +506,6 @@ impl Tabs {
                         window,
                         cx,
                     );
-                    if let Some(text) = draft {
-                        let editor = this.pages[this.current].1.read(cx).reader.editor.clone();
-                        editor.update(cx, |draft, cx| draft.set_text(text, cx));
-                    }
                     if let Some(reply) = reply {
                         let _ =
                             reply.try_send(Ok(serde_json::json!(this.pane_info(this.current, cx))));

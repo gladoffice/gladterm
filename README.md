@@ -54,7 +54,7 @@ Click **+** for a new shell tab. Hover over **+** to [choose a destination and p
 
 Left-click the magnifying glass beside **+** to open **Search**. Press **Tab** or **Ctrl+Tab** to switch between **Search tabs** and **Search in terminal**. [Search terminal output](docs/guide/quick-select.md#choose-terminals) in the current pane (**Alt+1**), every pane in this window (**Alt+2**) or selected panes (**Alt+3**). Press **F5** to refresh.
 
-Drag a tab to reorder its panes as a group. Middle-click a tab or click its **×** to detach every pane in it. The sessions keep running. Closing the last tab opens **Sessions**. Hide the pane to leave the window open with **New tab** and **Sessions**.
+Drag a tab to reorder its panes as a group. Middle-click a tab or click its **×** to detach every pane in it. The sessions keep running. Closing the last tab opens **Sessions**. Close the pane to leave the window open with **New tab** and **Sessions**.
 
 Right-click a tab to rename it or close other tabs. **Close tab and session** [ends the programs](docs/guide/workspace.md#close-panes-and-tabs) in that tab and removes their terminal history after confirmation. You need control of every pane. Press **Esc** to cancel.
 
@@ -104,13 +104,17 @@ Install and sign in to the original CLI first. In a new default Linux Bash or Zs
 
 In a local tab, hover over **+** or use a shortcut to open Chat in the current tab's launch directory. Your existing program and draft stay in their pane.
 
+The launcher also lists [ACP agents](docs/acp-agents.md) it recognizes on the desktop PATH. Hover over an icon to inspect its launch arguments. Detection does not run the program.
+
+In managed Claude Code or Codex Chat, type `/mo` and press **Tab** to see [native command suggestions](docs/agents.md#native-commands-in-chat). Submit `/model` to open the CLI's picker. A single line starting with `!` can run a shell command immediately. Press **F6** to return to Chat.
+
 | Program | New tab | New window |
 |---|---|---|
 | [Codex](docs/images/native-chat-codex.png) | Ctrl+Shift+D | [`./gladterm codex`](docs/agents.md#launching-codex-in-one-step) or `./gladterm codex --cd ~/project` |
 | [Claude Code](docs/images/native-chat-claude.png) | Ctrl+Shift+A | [`./gladterm claude`](docs/agents.md#launching-claude-code-in-one-step) or `./gladterm claude --cd ~/project` |
 | [OpenCode](docs/agents.md#two-way-acp) | Hover over **+** → **New OpenCode** | `./gladterm run opencode --acp` |
 
-Open **Sessions** with **Ctrl+Shift+O**. Highlight a session with **↑** or **↓** and choose **Chat** on that row, then pick an agent. Shift-click to copy a draft without sending it. OpenCode uses ACP and **F6** shows diagnostics.
+To find an existing agent, open **Sessions** with **Ctrl+Shift+O**, press **T** and choose **Agents**. Select a session and press **Enter**.
 
 The Claude Code and Codex launchers connect to local session events. Claude Code uses per-session hooks. Chat opens when GladTerm recognizes an empty prompt. **Enter** sends when enabled, **Shift+Enter** adds a line and **F6** returns to the original CLI for commands, approvals and full status. Reattaching to a managed Codex session reconnects its event stream. **Replies can remain on disk in plaintext until session removal.** Both adapters accept [Lua hooks before sending and displaying messages](docs/worker.md#add-lua-hooks-to-built-in-chat).
 

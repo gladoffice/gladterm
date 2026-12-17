@@ -105,10 +105,10 @@ See the [layout controls](../docs/guide/workspace.md) for all shortcuts, resizin
 
 Each [split](../docs/images/native-panes.png) creates a PTY using normal new-tab launch rules. Hover over **+**, choose a direction, then select a program. Drag a divider or double-click for equal halves. Focus a pane by clicking or use the keyboard to avoid a mouse event in an application. Check the highlighted top edge and footer ID. **Zoom** or **Ctrl+Shift+Z** temporarily expands a main pane while keeping docks visible. **Restore**, a second press or a focus change restores the split. Other programs continue to run. Detaching one pane fills the gap with the remaining panes.
 
-A view has one location per window. Drag the inner edge to resize, use a square icon to move it, **−** to hide an edge and **×** to close the selected view. The window retains dock contents across tabs.
+A view has one location per window. Drag the inner edge to resize, use a square icon to move it and **Close view** to remove only the selected view. The window retains dock contents across tabs.
 
 - Files, editors and Git use a [local folder](../docs/guide/workspace.md#browse-local-folders). Enter a path or follow an active or specific local terminal. Remote output cannot select a local project path.
-- Select a file in **Files**, then click **Edit** in the editor. **Code** accepts UTF-8 files up to 256 KiB and highlights supported languages. **Hex** lets you overwrite bytes in files up to 32 KiB without changing their length. Choose **Save** or press **Ctrl+S** to write the changes, or choose **Discard** to abandon them. GladTerm never saves edits automatically.
+- Select a file in **Files** to start editing it. **Code** accepts UTF-8 files up to 256 KiB and highlights supported languages. **Hex** lets you overwrite bytes in files up to 32 KiB without changing their length. Choose **Save** or press **Ctrl+S** to write the changes, or choose **Discard** to abandon them. GladTerm never saves edits automatically.
 - Git shows project or file history and first-parent patches. **Worktree** compares tracked content with HEAD, including staged and unstaged changes.
 - Use trusted local projects. Git disables external diffs and textconv and refuses working comparisons with clean or process filters. Concurrent changes to parent directories or Git configuration remain a risk. Use trusted Lua views too.
 

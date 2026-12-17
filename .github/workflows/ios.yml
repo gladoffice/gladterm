@@ -11,6 +11,7 @@ on:
       - 'assets/gladterm.svg'
       - 'mobile/core/**'
       - 'mobile/ios/**'
+      - 'rust-toolchain.toml'
       - '.github/workflows/ios.yml'
 
 permissions:

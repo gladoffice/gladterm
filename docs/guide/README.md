@@ -32,7 +32,7 @@ To run a specific program, put its command after `--`, for example `gladterm ope
 
 ## Build and install
 
-Use a Linux desktop with X11 or Wayland, a working Vulkan or OpenGL driver, rustup with a recent stable Rust toolchain, a C compiler, pkg-config and Python 3. The desktop build uses Python to refresh translations. On Ubuntu, common build and font packages include the following.
+Use a Linux desktop with X11 or Wayland, a working Vulkan or OpenGL driver, [rustup](https://rustup.rs), a C compiler, pkg-config and Python 3. The desktop build uses Python to refresh translations. On Ubuntu, common build and font packages include the following.
 
 ```bash
 sudo apt install build-essential pkg-config python3 libxkbcommon-dev libxkbcommon-x11-dev \
@@ -40,12 +40,11 @@ sudo apt install build-essential pkg-config python3 libxkbcommon-dev libxkbcommo
   fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji
 ```
 
-Choose a graphics driver for your system, for example `mesa-vulkan-drivers` on hardware supported by Mesa. Build both projects from the repository root. The desktop uses Rust 1.100.1 for its pinned GPUI dependency. Skip the rustup command if that toolchain is already installed. An explicit `RUSTUP_HOME` takes precedence over the repository toolchain in the desktop build script.
+Choose a graphics driver for your system, for example `mesa-vulkan-drivers` on hardware supported by Mesa. Build both projects from the repository root. `rust-toolchain.toml` selects Rust 1.100.1 for the whole repository, and the first command installs it if needed.
 
 ```bash
+rustup toolchain install
 cargo build --release --locked
-RUSTUP_HOME="$PWD/target/toolchain" rustup toolchain install 1.100.1 \
-  --profile minimal --component rustfmt,clippy --no-self-update
 ./native-ui/build.sh
 ./gladterm open
 ```

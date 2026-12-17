@@ -24,14 +24,13 @@ Only Linux has a desktop implementation. A port needs to check shortcuts and the
 Run commands from the repository root. See the [installation guide](../docs/guide/README.md#build-and-install) for Ubuntu packages, updates and independent development builds. You need rustup, a C compiler, pkg-config, Python 3, fonts and a working Vulkan or OpenGL device. Build the host and desktop separately.
 
 ```bash
+rustup toolchain install
 cargo build --release --locked
-RUSTUP_HOME="$PWD/target/toolchain" rustup toolchain install 1.100.1 \
-    --profile minimal --component rustfmt,clippy --no-self-update
 ./native-ui/build.sh
 ./gladterm
 ```
 
-Skip the toolchain installation if you already have Rust 1.100.1. The script prefers an explicit `RUSTUP_HOME`, then `target/toolchain` in the checkout, then the normal rustup location. Earlier builds of pinned GPUI 0.3.0 with Rust 1.99 ran into unstable APIs.
+The first command installs the Rust version named in `rust-toolchain.toml` if needed. The desktop build script prefers an explicit `RUSTUP_HOME`, then `target/toolchain` in the checkout, then the normal rustup location. Earlier builds of pinned GPUI 0.3.0 with Rust 1.99 ran into unstable APIs.
 
 Install `libxkbcommon-x11-dev` for the X11 linker name. The original Ubuntu x86_64 test machine had only `libxkbcommon-x11.so.0`. If that exact file exists, you can create a checkout-local linker name for this build. The build script adds the directory to `LIBRARY_PATH` when it finds the link.
 
@@ -187,16 +186,15 @@ The title bar exposes controls, selected tabs and menu focus through GPUI's Acce
 
 ### Build and test commands
 
-The following commands assume the checkout-local Rust toolchain. X11 interaction tests require Xvfb, xauth, xdotool, xclip, python3-gi, gir1.2-gtk-3.0 and python3-pil. [run.sh](tests/run.sh) uses a private display and temporary HOME. The runner detects generic and architecture-specific Lavapipe manifests. Set `VK_DRIVER_FILES` before invoking it to select another path.
+X11 interaction tests require Xvfb, xauth, xdotool, xclip, python3-gi, gir1.2-gtk-3.0 and python3-pil. [run.sh](tests/run.sh) uses a private display and temporary HOME. The runner detects generic and architecture-specific Lavapipe manifests. Set `VK_DRIVER_FILES` before invoking it to select another path.
 
 - `native-ui/tests/run.sh native-ui/tests/toolbar.py` runs an isolated Weston desktop inside Xvfb. It checks menus, panels, view changes, Bash echo, title-bar dragging, full screen and restore, maximization and minimization. Install Weston 14 and NumPy as well.
 - `GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh native-ui/tests/claude_chat.py --measure` measures the Chat composer and original prompt of the same CLI after two turns with fixed local replies. See the [key-to-pixel method](../bench/desktop.md). It requires PyGObject and GDK 3.
 
 ```bash
-export RUSTUP_HOME="$PWD/target/toolchain"
 export LIBRARY_PATH="$PWD/native-ui/target/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
-rustup run 1.100.1 cargo test --release --locked -j4 --manifest-path native-ui/Cargo.toml --workspace
-rustup run 1.100.1 cargo clippy --release --locked -j4 --manifest-path native-ui/Cargo.toml --workspace --all-targets --no-deps -- -D warnings
+cargo test --release --locked -j4 --manifest-path native-ui/Cargo.toml --workspace
+cargo clippy --release --locked -j4 --manifest-path native-ui/Cargo.toml --workspace --all-targets --no-deps -- -D warnings
 native-ui/tests/run.sh native-ui/tests/daily.py
 native-ui/tests/run.sh native-ui/tests/board.py
 native-ui/tests/run.sh native-ui/tests/grid.py

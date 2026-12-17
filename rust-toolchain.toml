@@ -1,0 +1,5 @@
+# Keep this version in step with .github/workflows and native-ui/build.sh.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["clippy", "rustfmt"]

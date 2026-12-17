@@ -6,6 +6,7 @@ out="$PWD/Build"
 mkdir -p "$out"/{Bindings,iphoneos,iphonesimulator}
 cd ../core
 export CARGO_TARGET_DIR="$PWD/target" IPHONEOS_DEPLOYMENT_TARGET=15.0
+rustup toolchain install
 rustup target add aarch64-apple-ios aarch64-apple-ios-sim
 cargo build --locked --features bindings --lib --bin bindgen
 target/debug/bindgen generate \

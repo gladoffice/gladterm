@@ -54,6 +54,7 @@ The [localization guide](../docs/languages.md) describes the source catalogs. Up
 Building for Android requires x86_64 Linux, Rust, JDK 21, Android SDK 36, and NDK 27.0.12077973. The build looks in `$HOME/Android/Sdk` by default. Set `ANDROID_HOME` and `ANDROID_NDK_HOME` to use other tool directories. Run these commands from the repository root.
 
 ```bash
+rustup toolchain install
 rustup target add aarch64-linux-android x86_64-linux-android
 ./mobile/android-build.sh
 ```

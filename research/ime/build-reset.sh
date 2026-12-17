@@ -2,7 +2,6 @@
 # Linux Xvfb experiment only. Never change the installed package or gladterm-ui.
 set -eu
 cd "$(dirname "$0")/../.."
-export RUSTUP_HOME="${RUSTUP_HOME:-$PWD/target/toolchain}"
 export LIBRARY_PATH="$PWD/native-ui/target/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
 work=$PWD/native-ui/target/xim-reset
 mkdir -p "$work/probe"

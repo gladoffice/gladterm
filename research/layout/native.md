@@ -52,10 +52,9 @@ The editor also requests candidate window updates when the actual caret coordina
 
 ## Reproducing the experiment
 
-Follow the [native client guide](../../native-ui/README.md) to build the service and client. Install the X11 test dependencies listed there, plus `python3-numpy` and `patch`. These commands use the temporary toolchain in the repository. They copy the same source into the build directory, apply the [eager layout patch](eager.patch), and reuse the main build’s compiled dependencies. The experiment leaves the main program unchanged.
+Follow the [native client guide](../../native-ui/README.md) to build the service and client. Install the X11 test dependencies listed there, plus `python3-numpy` and `patch`. These commands copy the same source into the build directory, apply the [eager layout patch](eager.patch), and reuse the main build’s compiled dependencies. The experiment leaves the main program unchanged.
 
 ```bash
-export RUSTUP_HOME="$PWD/target/toolchain"
 export LIBRARY_PATH="$PWD/native-ui/target/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
 work=native-ui/target/eager-reader
 mkdir -p "$work/native-ui"
@@ -66,7 +65,7 @@ done
 ln -sfn "$PWD/ui" "$work/ui"
 ln -sfn "$PWD/plugins" "$work/plugins"
 patch -d "$work" -p1 < research/layout/eager.patch
-rustup run 1.100.1 cargo build --manifest-path "$work/native-ui/Cargo.toml" \
+cargo build --manifest-path "$work/native-ui/Cargo.toml" \
     --target-dir "$PWD/native-ui/target" -j4 --release --locked
 a=native-ui/target/release/gladterm-eager
 b=native-ui/target/release/gladterm-ui

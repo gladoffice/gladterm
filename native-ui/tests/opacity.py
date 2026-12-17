@@ -15,6 +15,10 @@ def exercise(api, backdrop):
     orange = (236, 114, 54)
     blue = (66, 212, 240)
 
+    def blur_enabled():
+        # The pointer can still hover On. Read the unhovered Off button.
+        return screen().getpixel((468, 565)) == (34, 49, 70)
+
     def check(background, opacity):
         expected = [
             round(a * opacity + b * (1 - opacity)) for a, b in zip(default, background)
@@ -38,6 +42,10 @@ def exercise(api, backdrop):
         send(r"printf '\e[41m     \e[48;2;16;21;30m     \e[0m\n'")
         check(orange, 1)
         settings(wid)
+        assert not blur_enabled()
+        click(541, 565)  # On
+        x("mousemove", 346, 565)
+        wait("blur selected", blur_enabled)
         for _ in range(6):
             value = screen().crop((622, 552, 676, 576))
             click(597, 564)
@@ -53,6 +61,9 @@ def exercise(api, backdrop):
         check(blue, 0.7)
         x("windowfocus", "--sync", wid)
         settings(wid)
+        wait("blur saved on a desktop without blur support", blur_enabled)
+        x("key", "alt+5")
+        wait("keyboard disables blur", lambda: not blur_enabled())
         click(701, 564)
         x("key", "Escape")
         title(wid, "Session 1")
@@ -62,7 +73,9 @@ def exercise(api, backdrop):
         check(blue, 0.7)
         x("windowfocus", "--sync", wid)
         settings(wid)
+        wait("Cancel preserved blur on reattach", blur_enabled)
         click(146, 690)  # Reset
+        wait("Reset disables blur", lambda: not blur_enabled())
         x("key", "ctrl+s")
         title(wid, "Session 1")
         check(blue, 1)
@@ -81,5 +94,5 @@ if __name__ == "__main__":
         finally:
             compositor.terminate()
     print(
-        "Background blending, explicit colors, Save, Cancel, reattach and Reset passed."
+        "Background blending, explicit colors, blur fallback, Cancel, reattach and Reset passed."
     )

@@ -218,6 +218,7 @@ pub struct Preferences {
     pub editor_wrap: bool,
     pub wheel_lines: u8,
     pub background_opacity: u8,
+    pub background_blur: bool,
     pub appearance: Appearance,
     theme: Theme,
     #[serde(deserialize_with = "Theme::deserialize_light")]
@@ -242,6 +243,7 @@ impl Default for Preferences {
             editor_wrap: true,
             wheel_lines: 3,
             background_opacity: 100,
+            background_blur: false,
             appearance: Appearance::default(),
             theme: Theme::default(),
             light_theme: Theme::light(),
@@ -260,6 +262,8 @@ impl Preferences {
     pub fn window_background(&self) -> gpui::WindowBackgroundAppearance {
         if self.background_opacity == 100 {
             gpui::WindowBackgroundAppearance::Opaque
+        } else if self.background_blur {
+            gpui::WindowBackgroundAppearance::Blurred
         } else {
             gpui::WindowBackgroundAppearance::Transparent
         }
@@ -362,6 +366,20 @@ mod tests {
             p.background_opacity = value;
             assert_eq!(p.validate().is_ok(), (50..=100).contains(&value));
         }
+    }
+
+    #[test]
+    fn blur_only_requests_a_compositor_effect_below_full_opacity() {
+        use gpui::WindowBackgroundAppearance::{Blurred, Opaque, Transparent};
+
+        let mut p: Preferences = serde_json::from_str(r#"{"background_opacity":90}"#).unwrap();
+        assert_eq!(p.window_background(), Transparent);
+        p.background_blur = true;
+        assert_eq!(p.window_background(), Blurred);
+        p.background_opacity = 100;
+        assert_eq!(p.window_background(), Opaque);
+        p.background_opacity = 95;
+        assert_eq!(p.window_background(), Blurred);
     }
 
     #[test]

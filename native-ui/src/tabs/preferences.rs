@@ -507,6 +507,9 @@ impl Tabs {
                 self.edit_preferences(w, cx, |p, w, cx| {
                     p.select_face(Some(Face::ALL[index].0), w, cx)
                 });
+            } else if index == 4 {
+                p.options.background_blur = !p.options.background_blur;
+                cx.notify();
             } else if index == 3 {
                 let mode = match p.options.appearance {
                     Appearance::Light => Appearance::Dark,
@@ -979,12 +982,37 @@ impl Editor {
             .child(self.language_choices(cx))
             .child(
                 row()
+                    .flex_wrap()
                     .mt_3()
                     .child(
                         div()
                             .flex_1()
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(tr("Terminal")),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .child(label(ui, tr("Background blur")))
+                            .child(row().my_2().children([(false, "Off"), (true, "On")].map(
+                                |(enabled, name)| {
+                                    let selected = self.options.background_blur == enabled;
+                                    choice(ui, tr(name), selected)
+                                        .role(gpui::Role::Button)
+                                        .aria_label(format!(
+                                            "{} · {}",
+                                            tr("Background blur"),
+                                            tr(name)
+                                        ))
+                                        .aria_selected(selected)
+                                        .tooltip(tip("Alt+5"))
+                                        .on_click(cx.listener(move |tabs, _, w, cx| {
+                                            tabs.edit_preferences(w, cx, |p, _, _| {
+                                                p.options.background_blur = enabled;
+                                            })
+                                        }))
+                                },
+                            ))),
                     )
                     .child(self.stepper(
                         "Background opacity",
@@ -1144,7 +1172,16 @@ impl Editor {
                 label(
                     ui,
                     error.cloned().unwrap_or_else(|| {
-                        tr("Applies to this window and new windows.").to_owned()
+                        if self.face.is_none() && self.options.background_blur {
+                            if self.options.background_opacity == 100 {
+                                tr("Lower background opacity below 100% to see blur.")
+                            } else {
+                                tr("Desktops without blur support show transparency only.")
+                            }
+                        } else {
+                            tr("Applies to this window and new windows.")
+                        }
+                        .to_owned()
                     }),
                 )
                 .flex_1()

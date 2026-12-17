@@ -165,7 +165,7 @@ Save needs a writable project directory and a writable file you own, with matchi
 
 ### Inspect Git changes
 
-Press **Ctrl+Shift+G** to open **Git**. For a selected file, the **Git** button in Files opens its history directly.
+Press **Ctrl+Shift+G** to open **Git**. To inspect a single file, open it in **Files** and choose **File** in the Git pane.
 
 1. In **History**, choose **Project** for the folder shown in Files or **File** for the selected file. The list shows up to 200 recent commits.
 2. Click a commit to read its patch in the same panel. Switch between **Project** and **File** to keep the same revision and change the scope. Merge commits compare against the first parent. Click a patch line to copy it. Choose **History** to return to the list.

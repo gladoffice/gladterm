@@ -19,13 +19,6 @@ impl Mode {
 }
 
 impl Views {
-    pub(super) fn open_file_git(&mut self, cx: &mut Context<Self>) {
-        self.file_scope = true;
-        self.git = Mode::History;
-        self.refresh(Kind::Git, cx);
-        cx.emit(Kind::Git);
-    }
-
     pub(super) fn reset_git(&mut self) {
         if matches!(self.git, Mode::Commit(_)) {
             self.git = Mode::History;

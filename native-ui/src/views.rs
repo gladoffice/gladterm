@@ -488,21 +488,6 @@ impl Views {
                 &msg("Showing up to {} items per folder.", &[&data::MAX_ENTRIES]),
             ));
         }
-        if self.file.is_some() {
-            pane = pane.child(
-                strip(ui, cx)
-                    .h(px(34.))
-                    .border_t_1()
-                    .child(
-                        button(ui, "Editor", false)
-                            .on_click(cx.listener(|_, _, _, cx| cx.emit(Kind::Editor))),
-                    )
-                    .child(
-                        button(ui, "Git", false)
-                            .on_click(cx.listener(|v, _, _, cx| v.open_file_git(cx))),
-                    ),
-            );
-        }
         if let Some(path) = &self.selection
             && let Some(parent) = path.parent()
             && let Some(Load::Ready(entries)) = self.dirs.get(parent)

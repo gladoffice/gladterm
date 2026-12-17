@@ -48,6 +48,8 @@ def address(path):
 class FileBrowser(ProjectDesktop):
     def test_file_details_follow_selection(self):
         self.source.chmod(0o640)
+        for i in range(22):
+            self.source.with_name(f"sample-{i:02}.txt").touch()
         with self.project_window():
             permission = (5, 837, 116, 862)
             size = (190, 837, 248, 862)
@@ -56,6 +58,9 @@ class FileBrowser(ProjectDesktop):
             click(58, file_row(1))
             wait("file size", lambda: text_at(size))
             self.assertTrue(text_at(permission))
+            # The last row stays usable above the details strip after opening a file.
+            click(68, file_row(24))
+            wait("z.bin opens from the bottom row", hex_address)
             copy_path(0, self.source.parent.resolve())
             wait("no recursive folder size", lambda: not text_at(size))
             self.assertTrue(text_at(permission))

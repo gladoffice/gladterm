@@ -795,7 +795,7 @@ impl Client {
                 .child(gpui::svg().data(icon).size(px(20.)).text_color(rgb(ink)))
         };
         let offer = self
-            .new_chat
+            .acp_offer
             .as_ref()
             .filter(|_| self.feed.is_none() && self.frame.exit.is_none() && !self.view.watching());
         let (name, icon): (_, &[u8]) = if offer.is_some() {
@@ -822,19 +822,11 @@ impl Client {
                 .p(px(3.))
                 .rounded_lg()
                 .bg(rgb(theme.background.0))
-                .child(
-                    mode(
-                        "Terminal mode",
-                        include_bytes!("../../../assets/terminal.svg"),
-                        !reading,
-                    )
-                    .on_click(cx.listener(|page, _, w, cx| page.show_grid(w, cx))),
-                )
                 .when(self.feed.is_some() || offer.is_some(), |bar| {
                     bar.child(mode(name, icon, reading).on_click(cx.listener(
                         move |this, _, w, cx| {
-                            let target = if this.new_chat.is_some() {
-                                Handoff::Tab(Action::ForegroundChat)
+                            let target = if this.acp_offer.is_some() {
+                                Handoff::Tab(Action::ForegroundAcp)
                             } else {
                                 Handoff::Chat
                             };
@@ -842,9 +834,14 @@ impl Client {
                         },
                     )))
                 })
-                .when(self.feed.is_none() && offer.is_none(), |bar| {
-                    bar.mr(px(32.))
-                }),
+                .child(
+                    mode(
+                        "Terminal mode",
+                        include_bytes!("../../../assets/terminal.svg"),
+                        !reading,
+                    )
+                    .on_click(cx.listener(|page, _, w, cx| page.show_grid(w, cx))),
+                ),
         )
     }
 }

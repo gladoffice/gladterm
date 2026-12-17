@@ -7,7 +7,7 @@ from automation import APP, panes
 from claude_chat import RESPONSE, inputs, ready
 from crash import window
 from editor import clipboard
-from flow import ROOT, chat_active, click, screen, terminal_active, wait, x
+from flow import CHAT_X, ROOT, chat_active, click, screen, terminal_active, wait, x
 from managed_shell import local_agent, round_trip_draft
 from workspace import send
 
@@ -48,7 +48,7 @@ def exercise(api, wid):
         )
         x("sleep", 0.6)
         assert terminal_active()
-        click(795, 26)
+        click(CHAT_X, 26)
         x("mousemove", 500, 300)
         wait("Chat opened in place", lambda: chat_active() and ready(), timeout=55)
         assert len(panes(gui)) == 1

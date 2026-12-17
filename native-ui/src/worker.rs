@@ -196,7 +196,13 @@ fn validate(document: &Screen) -> Result<(), String> {
     Ok(())
 }
 
+pub enum Direct {
+    Transcript(Vec<gladterm_plugin::harness::Event>),
+    Viewport(String),
+}
+
 enum Job {
+    Direct(Direct, bool),
     Project(Request),
     History {
         records: Vec<serde_json::Value>,
@@ -292,7 +298,12 @@ impl Worker {
                         if cancelled.load(Ordering::Relaxed) {
                             break;
                         }
+                        let mut direct = None;
                         let request = match job {
+                            Job::Direct(batch,initial) => {
+                                direct=Some(batch);
+                                Request {initial,records:Vec::new()}
+                            }
                             Job::History { mut records, checkpoint, done } => {
                                 // Do not render or inspect an intermediate permission.
                                 let result = if checkpoint {
@@ -333,7 +344,9 @@ impl Worker {
                                 .map_err(|e| format!("{e:#}"))?;
                         }
                         agent.initial=request.initial;
-                        let reply = if let Some(adapter) = &mut adapter {
+                        let reply = if let Some(batch) = direct {
+                            agent.direct(batch)?
+                        } else if let Some(adapter) = &mut adapter {
                             adapter.project(request, &mut agent)?
                         } else {
                             agent.update(request.records)?
@@ -383,6 +396,12 @@ impl Worker {
             hooked,
         }
     }
+    pub fn direct(&self, batch: Direct, initial: bool) -> Result<(), String> {
+        self.send
+            .try_send(Job::Direct(batch, initial))
+            .map_err(|_| "Plugin busy or stopped. Reload with F5.".into())
+    }
+
     pub fn enqueue(&self, request: Request) -> Result<(), String> {
         self.send
             .try_send(Job::Project(request))

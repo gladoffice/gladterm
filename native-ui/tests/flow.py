@@ -16,8 +16,8 @@ ROOT = Path.cwd()
 SOCKET = str(Path.home() / "control")
 
 CLI = [ROOT / "gladterm", "--socket", SOCKET]
-TERMINAL_X = 763
-CHAT_X = 795
+CHAT_X = 763
+TERMINAL_X = 795
 
 
 def x(*args):
@@ -48,11 +48,11 @@ def count(color, bounds):
 def _mode_active(button, other, left, top):
     image = ImageGrab.grab(
         xdisplay=os.environ["DISPLAY"],
-        bbox=(left + TERMINAL_X - 16, top + 10, left + CHAT_X + 16, top + 42),
+        bbox=(left + CHAT_X - 16, top + 10, left + TERMINAL_X + 16, top + 42),
     )
 
     def selected(center):
-        x0 = center - TERMINAL_X
+        x0 = center - CHAT_X
         tile = image.crop((x0, 0, x0 + 32, 32))
         return sum(n for n, rgb in tile.getcolors(1024) if rgb == (56, 189, 248)) > 500
 

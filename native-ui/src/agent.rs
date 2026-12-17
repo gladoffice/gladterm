@@ -102,6 +102,29 @@ pub(super) struct EventLog {
 }
 
 impl EventLog {
+    pub(super) fn direct(&mut self, batch: super::Direct) -> Result<Screen, String> {
+        match batch {
+            super::Direct::Transcript(events) => {
+                for event in events {
+                    self.apply(event)?;
+                    self.trim()?;
+                }
+            }
+            super::Direct::Viewport(text) => {
+                // This is a view of the current TUI only. No lifecycle,
+                // permission or delivery decisions come from its text.
+                self.entries.clear();
+                self.apply(Event::Message {
+                    id: "viewport".into(),
+                    text,
+                })?;
+                self.conversation.idle = true;
+                self.status = "Check Terminal";
+            }
+        }
+        self.render()
+    }
+
     pub fn update(&mut self, records: Vec<Value>) -> Result<Screen, String> {
         self.consume(records)?;
         self.render()

@@ -1,5 +1,6 @@
 //! A managed tab owns the composer and its local sent text. The adapter owns
 //! the event stream and the original program still owns every dialog.
+use crate::feed::Review;
 use crate::i18n::{msg, tr};
 use crate::{Client, Frame, Mode, Projection, chat_view, worker::Conversation};
 use gladterm_plugin::{Composer, Screen};
@@ -78,6 +79,24 @@ fn prompt_row(f: &Frame, h: Harness) -> Option<usize> {
             && divider(y + 1)
             && f.wraps.binary_search(&y).is_err()
     })
+}
+
+// A shared app-server can own many Codex threads. Without a verified
+// thread ID show only this PTY's visible output, never a neighbor's log.
+pub(super) fn viewport(f: &Frame, h: Harness) -> String {
+    let end = prompt_row(f, h).map_or(f.lines.len(), |i| i.saturating_sub(1));
+    let mut text = String::new();
+    for row in &f.lines[..end] {
+        let mut col = 0;
+        for r in row.iter() {
+            text.extend(std::iter::repeat_n(' ', r.0.saturating_sub(col)));
+            text.push_str(&r.1);
+            col = r.0 + r.5;
+        }
+        text.truncate(text.trim_end_matches(' ').len());
+        text.push('\n');
+    }
+    text.trim().to_owned()
 }
 
 fn merged_hint(f: &Frame) -> bool {
@@ -643,7 +662,7 @@ impl Client {
                 Err(e) => return self.status(e, cx),
             };
             let seq = self.frame.seq;
-            let expected = *revision;
+            let expected = revision.clone();
             *checking = Some(cx.spawn_in(window, async move |this, cx| {
                 let result = rx.recv().await;
                 let _ = this.update_in(cx, |this, w, cx| {
@@ -783,7 +802,12 @@ impl Client {
             return;
         };
         let local = self.feed.as_ref().unwrap().local_path();
-        if local.is_some_and(|path| !revision.matches(path)) {
+        let changed = match revision {
+            Review::Log(r) => local.is_some_and(|path| !r.matches(path)),
+            Review::Transcript(t) => !t.current(),
+            Review::Viewport(seq) => *seq != self.frame.seq,
+        };
+        if changed {
             return self.status(
                 "Conversation changed. Check the latest message before sending.",
                 cx,
@@ -806,12 +830,15 @@ impl Client {
         if intent != Intent::Complete {
             data.push(b'\r');
         }
-        let request = if local.is_some() {
+        let viewport = matches!(revision, Review::Viewport(_));
+        let request = if let Review::Log(r) = revision
+            && local.is_none()
+        {
             self.view
-                .guarded(data, self.frame.seq, Some(target.clone()))
+                .chat_input(data, self.frame.seq, target.clone(), *r)
         } else {
             self.view
-                .chat_input(data, self.frame.seq, target.clone(), *revision)
+                .guarded(data, self.frame.seq, Some(target.clone()))
         };
         let rx = match request {
             Ok(rx) => rx,
@@ -852,6 +879,15 @@ impl Client {
             let _ = this.update_in(cx, |this, _, cx| {
                 this.unconfirmed |= received.is_err();
                 let chat = this.chat.as_mut().unwrap();
+                if viewport && matches!(received,Ok(Ok(_))) {
+                    // With no event channel we can confirm only the guarded
+                    // write, never that the CLI has accepted a model turn.
+                    chat.pending=None;
+                    chat.sending=false;
+                    this.conversation.clear_sent_draft(&text,cx);
+                    this.status("F6   Original terminal   ·   Ctrl Shift E   Composer   ·   Ctrl R   History",cx);
+                    return;
+                }
                 match chat.record_pty_write(received, index, text) {
                     Ok(()) => this.finish_send(cx),
                     Err(reason) => this.status(reason, cx),

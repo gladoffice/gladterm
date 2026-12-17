@@ -7,7 +7,16 @@ from contextlib import closing
 
 from automation import APP, HOME, panes
 from crash import window
-from flow import Connection, chat_active, click, screen, terminal_active, wait, x
+from flow import (
+    CHAT_X,
+    Connection,
+    chat_active,
+    click,
+    screen,
+    terminal_active,
+    wait,
+    x,
+)
 from workspace import send, title
 
 from tests.test_daemon import visible
@@ -57,18 +66,17 @@ def exercise(api, wid, project):
     shell("claude --model 'two words'", "Direct: 2 <--model> <two words>")
     assert len(api.call("list")["sessions"]) == 1
 
-    # A custom executable and flags bypass the shortcut. The toolbar offers
-    # a new Chat without replacing the foreground program in the shell.
+    # A custom executable bypasses the shortcut. Never turn its Chat button
+    # into a launcher for a second program.
     send("plaincc")
     wait("foreground app", lambda: "Ready!" in visible(frame(1)))
     send("line-one")
     wait("numbered output", lambda: "1 line-one" in visible(frame(1)))
     x("sleep", 1)
-    click(795, 26)
-    title(wid, "Session 2")
-    wait("fresh managed Chat", lambda: "Managed: launch directory" in visible(frame(2)))
-    x("key", "ctrl+alt+1")
-    title(wid, "Session 1")
+    click(CHAT_X, 26)
+    wait("existing PTY Chat", chat_active)
+    assert len(api.call("list")["sessions"]) == 1
+    x("key", "F6")
     wait("original program", terminal_active)
     send("line-two")
     wait("same process", lambda: "2 line-two" in visible(frame(1)))

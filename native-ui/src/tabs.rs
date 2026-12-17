@@ -36,7 +36,7 @@ pub(super) use remote::Route;
 #[derive(Clone)]
 pub enum Action {
     Run(gladterm_control::Action),
-    ForegroundChat,
+    ForegroundAcp,
     Launch(Option<String>, Option<(Axis, bool)>),
     Visit(u64),
     ZoomPane,
@@ -362,7 +362,7 @@ impl Tabs {
         if matches!(
             action,
             Action::Open
-                | Action::ForegroundChat
+                | Action::ForegroundAcp
                 | Action::Launch(..)
                 | Action::Visit(_)
                 | Action::Access
@@ -381,10 +381,10 @@ impl Tabs {
     fn perform_action(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
         match action {
             Action::Run(cmd) => self.command(cmd, window, cx),
-            Action::ForegroundChat => {
+            Action::ForegroundAcp => {
                 let Some((adapter, cwd)) = self
                     .active_page()
-                    .and_then(|(_, p)| p.read(cx).new_chat.clone())
+                    .and_then(|(_, p)| p.read(cx).acp_offer.clone())
                 else {
                     return;
                 };
@@ -769,8 +769,8 @@ impl Client {
 
     // A foreground job can exit without writing anything. Query only the active
     // local terminal, independently of PTY output and the Sessions pane.
-    fn watch_program(cx: &mut Context<Self>) {
-        cx.spawn(async move |this, cx| {
+    fn watch_program(window: &mut Window, cx: &mut Context<Self>) {
+        cx.spawn_in(window, async move |this, cx| {
             loop {
                 async_io::Timer::after(std::time::Duration::from_millis(500)).await;
                 let Ok(query) = this.read_with(cx, |page, _| {
@@ -784,6 +784,7 @@ impl Client {
                     // An early Chat click can observe the launcher before it
                     // hands the new PTY to Claude or Codex. Bind only once.
                     let pending = match &page.mode {
+                        _ if page.direct_group().is_some() => None,
                         Mode::Terminal if page.feed.is_none() => None,
                         Mode::Chat(crate::Projection::Events { target, .. }) => {
                             let name =
@@ -830,23 +831,53 @@ impl Client {
                         let job = target?;
                         let program =
                             crate::platform::process::launcher_name(job.group, job.program);
-                        let adapter = if let Some(h) = Harness::lookup(&program) {
-                            h.program().to_owned()
-                        } else if launcher::acp::known(&program) {
-                            format!("acp:{program}")
-                        } else {
+                        let native = Harness::lookup(&program);
+                        if native.is_none() && !launcher::acp::known(&program) {
                             return None;
-                        };
+                        }
                         let cwd = crate::platform::process::working_directory(job.group)
                             .ok()
                             .and_then(|path| path.into_os_string().into_string().ok());
-                        Some((adapter, cwd))
+                        Some((job.group, native, program, cwd))
                     })
                     .await;
                 if this
-                    .update(cx, |page, cx| {
-                        if page.active && page.feed.is_none() && page.new_chat != offer {
-                            page.new_chat = offer;
+                    .update_in(cx, |page, window, cx| {
+                        if !page.active || page.frame.inline.is_some() {
+                            return;
+                        }
+                        if let Some(group) = page.direct_group() {
+                            if offer
+                                .as_ref()
+                                .is_some_and(|(pid, h, _, _)| *pid == group && h.is_some())
+                            {
+                                return;
+                            }
+                            page.leave_agent(window, cx);
+                        }
+                        if page.feed.is_some() {
+                            return;
+                        }
+                        let acp = match offer {
+                            Some((pid, Some(h), _, cwd)) => {
+                                // A native TUI already owns this PTY. Never launch another
+                                // process when its shell did not install the event hooks.
+                                page.bind_events(
+                                    crate::feed::Location::Direct(pid),
+                                    h.program().to_owned(),
+                                    cwd,
+                                );
+                                if let Some(chat) = &mut page.chat {
+                                    chat.open_when_ready = false;
+                                }
+                                cx.notify();
+                                return;
+                            }
+                            Some((_, None, program, cwd)) => Some((format!("acp:{program}"), cwd)),
+                            None => None,
+                        };
+                        if page.acp_offer != acp {
+                            page.acp_offer = acp;
                             cx.notify();
                         }
                     })
@@ -865,7 +896,7 @@ impl Client {
         plugin: String,
         directory: Option<String>,
     ) {
-        self.new_chat = None;
+        self.acp_offer = None;
         self.chat = crate::chat::Chat::new(&plugin, directory).map(Box::new);
         if matches!(self.mode, Mode::Terminal)
             && crate::worker::profile::acp_name(&plugin).is_some()
@@ -931,7 +962,7 @@ impl Client {
             viewport: Some((frame.cols, frame.rows)),
             frame: frame.into(),
             chat: None,
-            new_chat: None,
+            acp_offer: None,
             menu: None,
             feed: None,
             mode: if restore_chat {
@@ -951,7 +982,7 @@ impl Client {
             client.bind_events(location, plugin, directory);
         }
         if client.route.host().is_none() && std::env::var_os("GLADTERM_LAUNCHERS").is_some() {
-            Self::watch_program(cx);
+            Self::watch_program(window, cx);
         }
         client.notice = client.terminal_help().into();
 

@@ -7,7 +7,17 @@ from contextlib import closing
 
 from automation import APP, HOME
 from crash import window
-from flow import ROOT, Connection, click, count, screen, terminal_active, wait, x
+from flow import (
+    CHAT_X,
+    ROOT,
+    Connection,
+    click,
+    count,
+    screen,
+    terminal_active,
+    wait,
+    x,
+)
 from workspace import send, title
 
 from tests.opencode_acp import ready
@@ -35,9 +45,12 @@ def exercise(api, wid):
         wait("original TUI", lambda name=name: f"original {name}" in output())
         send("first")
         wait("original input", lambda name=name: f"{name} 1 FIRST" in output())
-        wait("new Chat action", lambda: count((217, 226, 239), (780, 10, 810, 42)) > 8)
+        wait(
+            "new Chat action",
+            lambda: count((217, 226, 239), (CHAT_X - 15, 10, CHAT_X + 15, 42)) > 8,
+        )
         assert terminal_active() and len(api.call("list")["sessions"]) == sid - 1
-        click(795, 26)
+        click(CHAT_X, 26)
         title(wid, f"Session {sid}")
         wait(f"{name} ACP Chat", ready)
         row = next(
@@ -61,7 +74,8 @@ def exercise(api, wid):
             lambda: "bracketed" in api.call("poll", id=1, after=0, wait=0)["modes"],
         )
         wait(
-            "Chat action gone", lambda: count((217, 226, 239), (780, 10, 810, 42)) <= 8
+            "Chat action gone",
+            lambda: count((217, 226, 239), (CHAT_X - 15, 10, CHAT_X + 15, 42)) <= 8,
         )
 
     # Native installers symlink the command to a versioned ELF file.
@@ -71,12 +85,12 @@ def exercise(api, wid):
     send("grok")
     wait(
         "versioned native launcher",
-        lambda: count((217, 226, 239), (780, 10, 810, 42)) > 8,
+        lambda: count((217, 226, 239), (CHAT_X - 15, 10, CHAT_X + 15, 42)) > 8,
     )
     x("key", "ctrl+d")
     wait(
         "versioned launcher exited",
-        lambda: count((217, 226, 239), (780, 10, 810, 42)) <= 8,
+        lambda: count((217, 226, 239), (CHAT_X - 15, 10, CHAT_X + 15, 42)) <= 8,
     )
 
 

@@ -8,7 +8,9 @@ In a fresh local Linux shell, run the program normally. The original interface a
 - Run `opencode`, `codebuddy`, `qodercli`, `agy`, `dsh` or another recognized [ACP program](acp-agents.md). Click **Chat** to start a new ACP conversation in a separate tab using the foreground program's working directory. History, input and approvals stay in the original TUI. Return to the original tab to resume it.
 - For a direct ACP session in the current shell, run `gladterm inline opencode`. Use `gladterm inline NAME --acp -- ARG ...` for custom arguments. Exit ACP when idle to return to the shell.
 
-The desktop looks at the local foreground process and known interpreter scripts. Arbitrary wrappers and remote process names may be unavailable. A program launched without event integration cannot supply its existing conversation from screen text. Use **+** to launch a separate supported session.
+The desktop looks at the local foreground process and known interpreter scripts. Arbitrary wrappers and remote process names may be unavailable. For a recognized native Claude Code or Codex process, switching views never starts another program. **Chat** is on the left and **Terminal** is on the right.
+
+If the shell bypassed startup integration, opening Chat checks the local foreground job again. For Claude Code, GladTerm matches the PID and process start time against the CLI's session metadata and reads recent user and assistant messages from that session's JSONL transcript. It reads up to the last 4 MiB on attachment. A shared Codex server can hold unrelated threads. Without a verified event source, Chat shows only the current terminal viewport and cannot reconstruct off-screen history or display structured tool events. Use **F6** for decisions and to check delivery. Sending still requires a matching foreground program and an empty native prompt. The terminal service checks the foreground process group and screen revision before writing.
 
 ### Bash and Zsh shortcuts
 

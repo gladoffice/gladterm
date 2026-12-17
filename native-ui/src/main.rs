@@ -63,7 +63,7 @@ enum Projection {
     Events {
         _task: Task<()>,
         target: Option<Foreground>,
-        review: Option<feed::Revision>,
+        review: Option<feed::Review>,
         channel: Option<worker::ChatChannel>,
         checking: Option<Task<()>>,
         composer: Option<gladterm_plugin::Composer>,
@@ -120,7 +120,7 @@ struct Client {
 
     feed: Option<feed::Source>,
     chat: Option<Box<chat::Chat>>,
-    new_chat: Option<(String, Option<String>)>,
+    acp_offer: Option<(String, Option<String>)>,
     menu: Option<Box<context_menu::Menu>>,
     mode: Mode,
     grid: Grid,
@@ -322,21 +322,8 @@ impl Client {
         self.status("Checking the foreground application…", cx);
     }
 
-    /// A shell can run several agents in sequence. Never carry the previous
-    /// feed, approval, or pending send into the next foreground job. Call this
-    /// before replacing the frame. Returns whether the new frame has an agent.
-    fn change_inline(
-        &mut self,
-        frame: &Frame,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> bool {
-        if self.frame.inline == frame.inline {
-            return false;
-        }
-        if self.frame.inline.is_some()
-            && let Some(chat) = &self.chat
-        {
+    fn leave_agent(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(chat) = &self.chat {
             // The user may still be typing when the agent dies. Only Terminal
             // and an accepted exit hand the keyboard straight to the shell.
             let hold = !chat.exiting
@@ -361,6 +348,23 @@ impl Client {
                 self.status(self.terminal_help(), cx);
             }
             self.resize(window, cx);
+        }
+    }
+
+    /// A shell can run several agents in sequence. Never carry the previous
+    /// feed, approval, or pending send into the next foreground job. Call this
+    /// before replacing the frame. Returns whether the new frame has an agent.
+    fn change_inline(
+        &mut self,
+        frame: &Frame,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.frame.inline == frame.inline {
+            return false;
+        }
+        if self.frame.inline.is_some() || self.direct_group().is_some() {
+            self.leave_agent(window, cx);
         }
         let Some(inline) = frame.inline.as_deref() else {
             return false;
@@ -619,12 +623,12 @@ impl Client {
                 self.keyboard_switch(Handoff::Terminal, window, cx)
             }
             "f6" if matches!(self.mode, Mode::Review { .. }) => self.show_grid(window, cx),
-            "f6" if self.new_chat.is_some()
+            "f6" if self.acp_offer.is_some()
                 && self.chat.is_none()
                 && !e.is_held
                 && !k.modifiers.shift =>
             {
-                self.keyboard_switch(Handoff::Tab(Action::ForegroundChat), window, cx)
+                self.keyboard_switch(Handoff::Tab(Action::ForegroundAcp), window, cx)
             }
             "f6" if self.feed.is_none() && matches!(self.mode, Mode::Terminal) => {
                 return self.terminal_key(e, window, cx);

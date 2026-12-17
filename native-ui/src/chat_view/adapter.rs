@@ -207,7 +207,13 @@ impl Client {
             unreachable!()
         };
         let name = &self.feed.as_ref().unwrap().plugin;
-        let source = if h.is_acp() {
+        let source = if self.direct_group().is_some() {
+            if matches!(review, Some(crate::feed::Review::Transcript(_))) {
+                "Claude Code · JSONL".into()
+            } else {
+                tr("Terminal").into()
+            }
+        } else if h.is_acp() {
             "ACP v1  ·  stdio JSON-RPC".into()
         } else if name == "claude" {
             tr("Claude Code hooks").into()

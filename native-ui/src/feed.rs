@@ -1,15 +1,27 @@
 //! A feed is bound to a local file or a managed host session. The reader task
 //! owns the watcher and the worker. Neither depends on PTY repaint cadence.
+use crate::platform::transcript::Claude;
 use crate::{
     Client, Foreground, Frame, Mode, Projection,
     worker::{Request, Update, Worker, acp},
 };
 use anyhow::{Context as _, Result};
 use gpui::{AppContext, Context, Window};
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Review {
+    Log(Revision),
+    Transcript(Arc<Claude>),
+    Viewport(u64),
+}
 
 #[derive(Clone)]
 pub enum Location {
+    Direct(u32),
     Local(PathBuf),
     Remote {
         socket: String,
@@ -30,7 +42,7 @@ pub(super) use crate::platform::log::Revision;
 
 type Document = (
     Update,
-    Option<Revision>,
+    Option<Review>,
     Option<crate::worker::ChatChannel>,
     Option<acp::Review>,
 );
@@ -63,6 +75,93 @@ pub(super) fn exact_prompt(prompt: &str, frame: &Frame) -> bool {
 }
 
 impl Client {
+    pub(super) fn direct_group(&self) -> Option<u32> {
+        match self.feed.as_ref()?.location {
+            Location::Direct(group) => Some(group),
+            _ => None,
+        }
+    }
+
+    fn direct_events(
+        &self,
+        group: u32,
+        source: Source,
+        sender: async_channel::Sender<Result<Document, String>>,
+        cx: &mut Context<Self>,
+    ) -> gpui::Task<()> {
+        cx.spawn(async move |this, cx| {
+            let follow = async {
+                let (worker, replies) = Worker::start(&source.plugin)?;
+                let claude = source.plugin == "claude";
+                let mut last: Option<Review> = None;
+                let mut offset = 0;
+                loop {
+                    let snapshot = if claude {
+                        cx.background_spawn(async move { Claude::locate(group).map(Arc::new) })
+                            .await
+                    } else {
+                        None
+                    };
+                    let review = match (snapshot, &last) {
+                        (Some(t), Some(Review::Transcript(old))) if !old.same_session(&t) => {
+                            anyhow::bail!(
+                                "Conversation changed. Check the latest message before sending."
+                            )
+                        }
+                        (Some(t), _) => Review::Transcript(t),
+                        (None, Some(Review::Transcript(_))) => {
+                            anyhow::bail!("F6: check the foreground app, then reload with F5.")
+                        }
+                        (None, _) => {
+                            Review::Viewport(this.read_with(cx, |page, _| page.frame.seq)?)
+                        }
+                    };
+                    if last.as_ref() != Some(&review) {
+                        let batch = match &review {
+                            Review::Transcript(t) => {
+                                let t = t.clone();
+                                let (events, end) = cx
+                                    .background_spawn(async move {
+                                        t.events(&mut offset).map(|events| (events, offset))
+                                    })
+                                    .await?;
+                                offset = end;
+                                crate::worker::Direct::Transcript(events)
+                            }
+                            Review::Viewport(_) => {
+                                crate::worker::Direct::Viewport(this.read_with(cx, |page, _| {
+                                    crate::chat::viewport(
+                                        &page.frame,
+                                        crate::chat::Harness::lookup(&source.plugin).unwrap(),
+                                    )
+                                })?)
+                            }
+                            Review::Log(_) => unreachable!(),
+                        };
+                        worker
+                            .direct(batch, last.is_none())
+                            .map_err(anyhow::Error::msg)?;
+                        let update = replies.recv().await?.map_err(anyhow::Error::msg)?;
+                        let channel = last.is_none().then(|| worker.chat_channel(update.hooked));
+                        last = Some(review);
+                        if sender
+                            .send(Ok((update, last.clone(), channel, None)))
+                            .await
+                            .is_err()
+                        {
+                            break;
+                        }
+                    }
+                    async_io::Timer::after(std::time::Duration::from_millis(300)).await;
+                }
+                Ok::<_, anyhow::Error>(())
+            };
+            if let Err(e) = follow.await {
+                let _ = sender.send(Err(format!("{e:#}"))).await;
+            }
+        })
+    }
+
     pub(super) fn event_draft(&self) -> Option<bool> {
         if self.view.watching() || !matches!(self.mode, Mode::Chat(Projection::Events { .. })) {
             return None;
@@ -121,11 +220,25 @@ impl Client {
         let managed = self.chat.as_ref().is_some_and(|chat| {
             chat.harness.is_acp() || crate::chat::Harness::lookup(&source.plugin).is_some()
         });
-        let work = cx.background_spawn(async move {
-            if let Err(e) = source.follow(helper, managed, &sender).await {
-                let _ = sender.send(Err(format!("{e:#}"))).await;
+        let work = if let Location::Direct(group) = source.location {
+            if target
+                .as_ref()
+                .is_none_or(|t| t.group != group || t.program != source.plugin)
+            {
+                return self.pause(
+                    "F6: check the foreground app, then reload with F5.",
+                    window,
+                    cx,
+                );
             }
-        });
+            self.direct_events(group, source, sender, cx)
+        } else {
+            cx.background_spawn(async move {
+                if let Err(e) = source.follow(helper, managed, &sender).await {
+                    let _ = sender.send(Err(format!("{e:#}"))).await;
+                }
+            })
+        };
         let task = cx.spawn_in(window, async move |this, cx| {
             let _work = work;
             let mut initial = true;
@@ -222,7 +335,7 @@ impl Source {
     pub fn local_path(&self) -> Option<&Path> {
         match &self.location {
             Location::Local(path) => Some(path),
-            Location::Remote { .. } => None,
+            Location::Direct(_) | Location::Remote { .. } => None,
         }
     }
 
@@ -239,6 +352,7 @@ impl Source {
             Remote(crate::wire::RemoteLog<'a>),
         }
         let mut stream = match &self.location {
+            Location::Direct(_) => unreachable!(),
             Location::Local(path) if managed => {
                 Stream::Managed(crate::platform::log::LogFile::open(path)?)
             }
@@ -327,7 +441,12 @@ impl Source {
                 let channel = (initial && update.conversation.is_some())
                     .then(|| worker.chat_channel(update.hooked));
                 if sender
-                    .send(Ok((update, revision, channel, approval.clone())))
+                    .send(Ok((
+                        update,
+                        revision.map(Review::Log),
+                        channel,
+                        approval.clone(),
+                    )))
                     .await
                     .is_err()
                 {

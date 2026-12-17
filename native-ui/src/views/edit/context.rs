@@ -1,4 +1,4 @@
-use super::{Buffer, Draft, Edit, Kind, Load, Menu, Page, Views, navigate::Mode};
+use super::{Buffer, Draft, Edit, Menu, Views, navigate::Mode};
 use crate::{i18n::msg, reader::TextEdit, theme::Preferences};
 use gpui::{
     Context, Div, Entity, KeyDownEvent, MouseButton, MouseDownEvent, Window, div, prelude::*,
@@ -32,7 +32,9 @@ impl Views {
     fn open_edit_menu(&mut self, e: &MouseDownEvent, w: &mut Window, cx: &mut Context<Self>) {
         cx.stop_propagation();
         w.prevent_default();
-        let edit = self.editor_mut(Kind::Editor);
+        let Some(edit) = self.editor_mut() else {
+            return;
+        };
         let Buffer::Code(code) = &edit.buffer else {
             return;
         };
@@ -80,10 +82,7 @@ impl Views {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let Some(Load::Ready(Page::Editor(edit))) = self.pages.get_mut(&Kind::Editor) else {
-            return false;
-        };
-        let Some(menu) = &mut edit.menu else {
+        let Some(menu) = self.editor_mut().and_then(|edit| edit.menu.as_mut()) else {
             return false;
         };
         cx.stop_propagation();
@@ -102,7 +101,9 @@ impl Views {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let edit = self.editor_mut(Kind::Editor);
+        let Some(edit) = self.editor_mut() else {
+            return;
+        };
         edit.menu = None;
         cx.notify();
         if edit.composing(cx) {
@@ -118,11 +119,16 @@ impl Views {
                 }
             }
             Some(Command::Prompt(mode)) => edit.open_prompt(mode, w, cx),
-            Some(Command::Save) => self.save(Kind::Editor, cx),
+            Some(Command::Save) => self.save(cx),
             Some(Command::Wrap) => {
                 let mut prefs = cx.global::<Preferences>().clone();
                 prefs.editor_wrap = !prefs.editor_wrap;
-                match prefs.save() {
+                // Another window may have saved different settings since startup.
+                let saved = Preferences::load().and_then(|mut disk| {
+                    disk.editor_wrap = prefs.editor_wrap;
+                    disk.save()
+                });
+                match saved {
                     Ok(()) => cx.set_global(prefs),
                     Err(e) => {
                         edit.error = Some(msg("Check write access to gladterm/ui.json. {}", &[&e]));

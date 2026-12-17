@@ -279,6 +279,13 @@ fn decode(bytes: &[u8]) -> Result<(Arc<RenderImage>, String), Failure> {
         let (frame, label) = svg(bytes)?;
         (vec![frame], label)
     };
+    // The layout divides by the height, and an empty image has nothing to show.
+    if frames
+        .iter()
+        .any(|frame| matches!(frame.buffer().dimensions(), (0, _) | (_, 0)))
+    {
+        return Err(Failure::Invalid);
+    }
     if frames.len() > 1 {
         label.push_str("  ·  ");
         label.push_str(&msg("{} frames", &[&frames.len()]));
@@ -464,10 +471,15 @@ mod tests {
     }
 
     #[test]
-    fn corrupt_or_oversized_images_remain_available_as_bytes() {
+    fn corrupt_empty_or_oversized_images_remain_available_as_bytes() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("sample.gif");
-        for header in [b"GIF89a".as_slice(), b"GIF89a\xff\xff\xff\xff\0\0\0"] {
+        for header in [
+            b"GIF89a".as_slice(),
+            b"GIF89a\xff\xff\xff\xff\0\0\0",
+            // A complete GIF with one 0 × 0 frame.
+            b"GIF89a\0\0\0\0\x80\0\0\0\0\0\xff\xff\xff\x2c\0\0\0\0\0\0\0\0\0\x02\x02\x4c\x01\0\x3b",
+        ] {
             fs::write(&path, header).unwrap();
             let doc = load_view(dir.path(), Some(&path), View::Code).unwrap();
             assert!(matches!(

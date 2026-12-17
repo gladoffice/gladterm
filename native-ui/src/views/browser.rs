@@ -118,7 +118,7 @@ impl Views {
             ("Copy path", Action::Copy(path.clone())),
             (
                 "Copy relative path",
-                Action::Copy(path.strip_prefix(&self.root).unwrap().to_owned()),
+                Action::Copy(path.strip_prefix(&self.root).unwrap_or(&path).to_owned()),
             ),
             ("Copy name", Action::Copy(path.file_name().unwrap().into())),
             (

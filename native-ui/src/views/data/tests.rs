@@ -31,6 +31,16 @@ fn tree_opens_multilingual_source_and_binary_files_without_following_links() {
 }
 
 #[test]
+fn listing_a_mount_point_records_the_inode_used_by_transfers() {
+    let entries = load_dir(Path::new("/")).unwrap();
+    let proc = entries
+        .iter()
+        .find(|e| e.path == Path::new("/proc"))
+        .unwrap();
+    assert_eq!(proc.inode, fs::symlink_metadata("/proc").unwrap().ino());
+}
+
+#[test]
 fn large_previews_keep_utf8_boundaries_and_limit_rows() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("large");
@@ -53,11 +63,16 @@ fn large_previews_keep_utf8_boundaries_and_limit_rows() {
 }
 
 fn run_git(root: &Path, args: &[&str]) {
+    run_git_at(root, "@1700000000 +0000", args);
+}
+
+fn run_git_at(root: &Path, date: &str, args: &[&str]) {
     let output = Command::new("git")
         .current_dir(root)
         .env_clear()
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_COMMITTER_DATE", date)
         .args([
             "-c",
             "user.name=作者",
@@ -116,6 +131,19 @@ fn history_opens_exact_commit_and_diff_uses_literal_paths_without_external_tools
             .contains("clean filter")
     );
     assert!(load_view(root, None, View::Diff(Some("--help".into()))).is_err());
+}
+
+#[test]
+fn history_lists_commits_dated_after_the_year_9999() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    run_git(root, &["init", "-q"]);
+    run_git(root, &["commit", "-qm", "first", "--allow-empty"]);
+    let commit = ["commit", "-qm", "far future", "--allow-empty"];
+    run_git_at(root, "@253402300800 +0000", &commit);
+    let history = load_view(root, None, View::History).unwrap();
+    assert_eq!(history.rows.len(), 2);
+    assert!(history.rows[0].metadata.contains("10000-01-01"));
 }
 
 #[test]
@@ -216,6 +244,7 @@ fn code_and_hex_edits_preserve_exact_bytes_and_file_mode() {
     .unwrap();
     assert_eq!(fs::read(&path).unwrap(), after.as_bytes());
     assert_eq!(path.metadata().unwrap().mode() & 0o777, 0o750);
+    assert_eq!(updated.inode(), load_dir(root).unwrap()[0].inode);
     save(root, &path, &updated, &[0, 0xff, 0x7f]).unwrap();
     let hex = read(View::Code);
     assert_eq!(hex.bytes, [0, 0xff, 0x7f]);
@@ -322,6 +351,11 @@ fn conflict_or_oversize_save_keeps_external_edits_and_cleans_up() {
         .unwrap();
     assert!(save(root, &path, &source, &vec![b'a'; BYTES + 1]).is_err());
     assert_eq!(fs::read(&path).unwrap(), b"old");
+    let writer = fs::File::open(&path).unwrap();
+    writer.lock().unwrap();
+    assert!(save(root, &path, &source, b"edited").is_err());
+    assert_eq!(fs::read(&path).unwrap(), b"old");
+    drop(writer);
     fs::write(&path, "new").unwrap();
     assert!(save(root, &path, &source, b"edited").is_err());
     assert_eq!(fs::read(&path).unwrap(), b"new");
@@ -330,6 +364,9 @@ fn conflict_or_oversize_save_keeps_external_edits_and_cleans_up() {
     assert!(save(root, &path, &source, b"edited").is_err());
     assert_eq!(fs::read(&path).unwrap(), b"old");
     assert_eq!(fs::read_dir(root).unwrap().count(), 2);
+    fs::remove_file(&path).unwrap();
+    assert_eq!(save(root, &path, &source, b"edited").unwrap_err(), gone());
+    assert_eq!(fs::read_dir(root).unwrap().count(), 1);
 }
 
 #[test]

@@ -15,6 +15,7 @@ mod transfer;
 
 use crate::{
     i18n::{msg, tr},
+    platform::process,
     tabs::tip,
     theme::{Color, Theme, UiColors},
 };
@@ -80,7 +81,7 @@ impl EventEmitter<ReturnFocus> for Views {}
 pub(crate) struct Views {
     nav: navigation::Navigation,
     clipboard: Option<transfer::Clip>,
-    changing: Option<Task<()>>,
+    changing: Option<transfer::Running>,
     pub(crate) follow: Follow,
     pub(crate) terminals: Vec<(u64, u64)>,
     menu: Option<browser::Menu>,
@@ -197,6 +198,27 @@ impl Views {
         append(&self.dirs, &self.root, 0, &mut self.tree);
     }
 
+    // Saving replaces the file. Keep its tree row and clipboard entry usable.
+    fn update_inode(&mut self, path: &Path, inode: u64, cx: &mut Context<Self>) {
+        if let Some(clip) = &mut self.clipboard
+            && clip.entry.path == path
+        {
+            clip.entry.inode = inode;
+        }
+        let Some(parent) = path.parent() else { return };
+        match self.dirs.get_mut(parent) {
+            Some(Load::Ready(entries)) => {
+                if let Some(entry) = entries.iter_mut().find(|e| e.path == path) {
+                    entry.inode = inode;
+                    self.rebuild_tree();
+                }
+            }
+            // This listing may have read the folder before the replacement.
+            Some(Load::Pending { .. }) => self.expand(parent.to_owned(), cx),
+            _ => {}
+        }
+    }
+
     fn choose(&mut self, item: Entry, cx: &mut Context<Self>) {
         if item.is_dir {
             if matches!(self.dirs.get(&item.path), None | Some(Load::Message(_))) {
@@ -257,12 +279,18 @@ impl Views {
             None
         };
         let root = self.root.clone();
+        let cancel = process::CancelOnDrop::default();
+        let canceled = cancel.flag();
         let job = cx.background_spawn(async move {
-            let doc = data::load_view(&root, file.as_deref(), view)?;
-            let widest = widest_row(&doc.rows);
-            Ok::<_, String>((doc, widest))
+            process::cancelable(canceled, || {
+                let doc = data::load_view(&root, file.as_deref(), view)?;
+                let widest = widest_row(&doc.rows);
+                Ok::<_, String>((doc, widest))
+            })
         });
         let task = cx.spawn(async move |this, cx| {
+            // Dropping a superseded load also stops its helper process.
+            let _cancel = cancel;
             let result = job.await;
             let _ = this.update(cx, |views, cx| {
                 let state = match result {
@@ -397,9 +425,7 @@ impl Views {
         if let Some(text) = &self.notice {
             pane = pane.child(note(ui, text));
         }
-        if self.changing.is_some() {
-            pane = pane.child(note(ui, tr("Updating files…")));
-        }
+        pane = pane.children(self.transfer_status(ui, cx));
         if self.tree.is_empty() {
             let text = match self.dirs.get(&self.root) {
                 Some(Load::Message(e)) => e.as_str(),
@@ -554,7 +580,7 @@ impl Views {
                     .when_some(self.editor_focus(kind), |p, focus| p.track_focus(&focus))
                     .child(note(ui, message));
             }
-            Some(Load::Ready(Page::Editor(edit))) => return edit.body(kind, pane, ui, cx),
+            Some(Load::Ready(Page::Editor(edit))) => return edit.body(pane, ui, cx),
             Some(Load::Ready(Page::Preview(page))) => page,
         };
         let pane = pane.when_some(self.editor_focus(kind), |p, focus| p.track_focus(&focus));

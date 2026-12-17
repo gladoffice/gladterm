@@ -15,8 +15,8 @@ use super::{
 };
 use crate::{i18n::tr, reader::Draft, theme::UiColors};
 use gpui::{
-    App, Context, Div, Entity, FocusHandle, KeyDownEvent, MouseButton, Subscription, Task, div,
-    prelude::*, px, rgb,
+    App, Context, Div, Entity, FocusHandle, KeyDownEvent, MouseButton, Subscription, Task, Window,
+    div, prelude::*, px, rgb,
 };
 
 enum Buffer {
@@ -37,10 +37,22 @@ pub(super) struct Edit {
     _updates: Subscription,
     saving: Option<Task<()>>,
     confirm: bool,
-    error: Option<String>,
+    pub(super) error: Option<String>,
 }
 
 impl Edit {
+    /// A popup or button from the last paint can outlive its page.
+    fn listener<E: ?Sized>(
+        cx: &Context<Views>,
+        f: impl Fn(&mut Self, &E, &mut Window, &mut Context<Views>) + 'static,
+    ) -> impl Fn(&E, &mut Window, &mut App) + 'static {
+        cx.listener(move |v, e, w, cx| {
+            if let Some(edit) = v.editor_mut() {
+                f(edit, e, w, cx);
+            }
+        })
+    }
+
     pub(super) fn composing(&self, cx: &App) -> bool {
         matches!(&self.buffer, Buffer::Code(e) if e.read(cx).canceling_composition())
     }
@@ -70,47 +82,46 @@ impl Edit {
                     button(ui, "Discard edits", false)
                         .on_click(cx.listener(move |v, _, _, cx| v.refresh(kind, cx))),
                 )
-                .child(
-                    button(ui, "Cancel", false).on_click(cx.listener(move |v, _, _, cx| {
-                        v.editor_mut(kind).confirm = false;
+                .child(button(ui, "Cancel", false).on_click(Self::listener(
+                    cx,
+                    |edit, _, _, cx| {
+                        edit.confirm = false;
                         cx.notify();
-                    })),
-                );
+                    },
+                )));
         }
-        bar.child(
-            button(ui, "Save", true).on_click(cx.listener(move |v, _, _, cx| v.save(kind, cx))),
-        )
-        .child(
-            button(ui, "Discard", false).on_click(cx.listener(move |v, _, _, cx| {
-                v.editor_mut(kind).confirm = true;
-                cx.notify();
-            })),
-        )
+        bar.child(button(ui, "Save", true).on_click(cx.listener(|v, _, _, cx| v.save(cx))))
+            .child(
+                button(ui, "Discard", false).on_click(Self::listener(cx, |edit, _, _, cx| {
+                    edit.confirm = true;
+                    cx.notify();
+                })),
+            )
     }
 
-    pub(super) fn body(&self, kind: Kind, pane: Div, ui: UiColors, cx: &Context<Views>) -> Div {
-        let pane = pane.overflow_hidden().capture_key_down(cx.listener(
-            move |v, e: &KeyDownEvent, w, cx| {
-                if e.keystroke.key == "escape" {
-                    let edit = v.editor_mut(kind);
-                    if (edit.language_filter.is_some() || edit.encoding_open)
-                        && !edit
-                            .language_filter
-                            .as_ref()
-                            .is_some_and(|f| f.draft.read(cx).canceling_composition())
-                    {
-                        edit.language_filter = None;
-                        edit.encoding_open = false;
-                        w.focus(&v.editor_focus, cx);
+    pub(super) fn body(&self, pane: Div, ui: UiColors, cx: &Context<Views>) -> Div {
+        let pane =
+            pane.overflow_hidden()
+                .capture_key_down(cx.listener(|v, e: &KeyDownEvent, w, cx| {
+                    if e.keystroke.key == "escape" {
+                        let Some(edit) = v.editor_mut() else { return };
+                        if (edit.language_filter.is_some() || edit.encoding_open)
+                            && !edit
+                                .language_filter
+                                .as_ref()
+                                .is_some_and(|f| f.draft.read(cx).canceling_composition())
+                        {
+                            edit.language_filter = None;
+                            edit.encoding_open = false;
+                            w.focus(&v.editor_focus, cx);
+                            cx.stop_propagation();
+                            cx.notify();
+                        }
+                    } else if e.keystroke.modifiers.secondary(cx) && e.keystroke.key == "s" {
                         cx.stop_propagation();
-                        cx.notify();
+                        v.save(cx);
                     }
-                } else if e.keystroke.modifiers.secondary(cx) && e.keystroke.key == "s" {
-                    cx.stop_propagation();
-                    v.save(kind, cx);
-                }
-            },
-        ));
+                }));
         let pane = match &self.buffer {
             Buffer::Code(e) => {
                 let status = strip(ui, cx).h(px(28.)).border_t_1();
@@ -230,11 +241,12 @@ impl Views {
         )
     }
 
-    fn editor_mut(&mut self, kind: Kind) -> &mut Edit {
-        let Load::Ready(Page::Editor(edit)) = self.pages.get_mut(&kind).unwrap() else {
-            unreachable!()
-        };
-        edit
+    // Navigation and file changes can clear the page at any time.
+    pub(super) fn editor_mut(&mut self) -> Option<&mut Edit> {
+        match self.pages.get_mut(&Kind::Editor) {
+            Some(Load::Ready(Page::Editor(edit))) => Some(edit),
+            _ => None,
+        }
     }
 
     pub(crate) fn guard_edit(&mut self, cx: &mut Context<Self>) -> Option<Kind> {
@@ -243,7 +255,7 @@ impl Views {
             return None;
         }
         self.restore_file_address(cx);
-        let edit = self.editor_mut(kind);
+        let edit = self.editor_mut()?;
         if edit.error.is_none() && edit.saving.is_none() {
             edit.error = Some(tr("Save or discard your edits first.").into());
         }
@@ -284,16 +296,27 @@ impl Views {
         }
     }
 
-    fn save(&mut self, kind: Kind, cx: &mut Context<Self>) {
+    fn save(&mut self, cx: &mut Context<Self>) {
         let root = self.root.clone();
-        let path = self.file.clone().unwrap();
-        let edit = self.editor_mut(kind);
+        let Some(path) = self.file.clone() else {
+            return;
+        };
+        let moving = self.moving();
+        let Some(edit) = self.editor_mut() else {
+            return;
+        };
         if edit.saving.is_some() || edit.composing(cx) || !edit.dirty(cx) {
+            return;
+        }
+        if moving {
+            edit.error = Some(tr(data::WAIT).into());
+            cx.notify();
             return;
         }
         edit.confirm = false;
         edit.error = None;
         let original = edit.original.clone();
+        let saved_path = path.clone();
         let saved = |source| {
             let inspection = data::inspection(&source);
             (source, inspection)
@@ -316,12 +339,16 @@ impl Views {
         edit.saving = Some(cx.spawn(async move |this, cx| {
             let result = job.await;
             let _ = this.update(cx, |views, cx| {
-                let edit = views.editor_mut(kind);
+                let Some(edit) = views.editor_mut() else {
+                    return;
+                };
                 edit.saving = None;
                 match result {
                     Ok((source, inspection)) => {
+                        let inode = source.inode();
                         edit.original = source;
                         edit.inspection = inspection;
+                        views.update_inode(&saved_path, inode, cx);
                         views.pages.remove(&Kind::Git);
                         views.load_visible(cx);
                     }

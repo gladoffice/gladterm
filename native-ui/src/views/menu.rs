@@ -93,7 +93,10 @@ impl Views {
         let Some(Load::Ready(Page::Preview(page))) = self.pages.get_mut(&Kind::Editor) else {
             return;
         };
-        page.menu = None;
+        // A menu from the last paint can outlive its page.
+        if page.menu.take().is_none() {
+            return;
+        }
         cx.notify();
         let text = match action {
             None => return,

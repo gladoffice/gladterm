@@ -2,17 +2,22 @@
 use async_io::{Async, Timer};
 use futures_lite::{
     future,
-    io::{AsyncRead, AsyncReadExt},
+    io::{AsyncRead, AsyncReadExt, copy, sink},
 };
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use std::{
+    cell::RefCell,
     io,
     os::{
         fd::{AsRawFd, OwnedFd},
         unix::{net::UnixStream, process::CommandExt},
     },
     process::{self, Child, Command, Stdio},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 /// Stop the child if its spawning thread exits.
@@ -110,18 +115,64 @@ async fn read(pipe: impl AsyncRead + Unpin, out: &mut Vec<u8>, limit: usize) -> 
     Ok(())
 }
 
+// A helper's first error lines explain a failure. Drain the rest, since a
+// chatty but successful helper must neither block nor fail.
+async fn read_errors(mut pipe: impl AsyncRead + Unpin, out: &mut Vec<u8>) -> io::Result<()> {
+    (&mut pipe).take(4096).read_to_end(out).await?;
+    copy(pipe, sink()).await?;
+    Ok(())
+}
+
+// A background load blocks a single thread, so a thread-local flag reaches its
+// helpers without passing through every decoder.
+thread_local! {
+    static CANCELED: RefCell<Option<Arc<AtomicBool>>> = const { RefCell::new(None) };
+}
+
+#[derive(Default)]
+pub struct CancelOnDrop(Arc<AtomicBool>);
+
+impl CancelOnDrop {
+    pub fn flag(&self) -> Arc<AtomicBool> {
+        self.0.clone()
+    }
+
+    pub fn cancel(&self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+
+    pub fn canceled(&self) -> bool {
+        self.0.load(Ordering::Relaxed)
+    }
+}
+
+impl Drop for CancelOnDrop {
+    fn drop(&mut self) {
+        self.cancel();
+    }
+}
+
+/// Run a blocking job whose helper processes stop once the flag is set.
+pub fn cancelable<T>(canceled: Arc<AtomicBool>, job: impl FnOnce() -> T) -> T {
+    CANCELED.set(Some(canceled));
+    let result = job();
+    CANCELED.set(None);
+    result
+}
+
 pub fn output(
     child: &mut Child,
     out: &mut Vec<u8>,
     err: &mut Vec<u8>,
     limit: usize,
 ) -> io::Result<process::ExitStatus> {
-    // Drain both pipes concurrently. On either limit stop and reap the child.
+    let canceled = CANCELED.with_borrow(Clone::clone);
+    // Drain both pipes concurrently. On the output limit stop and reap the child.
     let result = async_io::block_on(future::or(
         async {
             future::try_zip(
                 read(Async::new(child.stdout.take().unwrap())?, out, limit),
-                read(Async::new(child.stderr.take().unwrap())?, err, 4096),
+                read_errors(Async::new(child.stderr.take().unwrap())?, err),
             )
             .await?;
             loop {
@@ -132,7 +183,16 @@ pub fn output(
             }
         },
         async {
-            Timer::after(Duration::from_secs(5)).await;
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while Instant::now() < deadline {
+                if canceled
+                    .as_ref()
+                    .is_some_and(|flag| flag.load(Ordering::Relaxed))
+                {
+                    return Err(io::Error::from(io::ErrorKind::Interrupted));
+                }
+                Timer::after(Duration::from_millis(50)).await;
+            }
             Err(io::Error::from(io::ErrorKind::TimedOut))
         },
     ));

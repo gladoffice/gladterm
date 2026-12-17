@@ -1,4 +1,4 @@
-use super::{Buffer, Draft, Edit, Kind, UiColors, Views};
+use super::{Buffer, Draft, Edit, UiColors, Views};
 use crate::{
     i18n::{msg, tr},
     reader::TextEdit,
@@ -38,18 +38,23 @@ impl Edit {
                 .size(px(15.))
                 .text_color(rgb(ui.text)),
         );
-        bar.child(tool("Go to line", position, ui).w_auto().px_1().on_click(
-            cx.listener(|v, _, w, cx| v.editor_mut(Kind::Editor).open_prompt(Mode::Line, w, cx)),
-        ))
-        .child(tool("Find", search, ui).on_click(
-            cx.listener(|v, _, w, cx| v.editor_mut(Kind::Editor).open_prompt(Mode::Find, w, cx)),
-        ))
+        bar.child(
+            tool("Go to line", position, ui)
+                .w_auto()
+                .px_1()
+                .on_click(Self::listener(cx, |edit, _, w, cx| {
+                    edit.open_prompt(Mode::Line, w, cx)
+                })),
+        )
+        .child(
+            tool("Find", search, ui).on_click(Self::listener(cx, |edit, _, w, cx| {
+                edit.open_prompt(Mode::Find, w, cx)
+            })),
+        )
     }
 
     pub(super) fn navigation_body(&self, pane: Div, ui: UiColors, cx: &Context<Views>) -> Div {
-        let pane = pane.capture_key_down(
-            cx.listener(|v, e, w, cx| v.editor_mut(Kind::Editor).navigation_key(e, w, cx)),
-        );
+        let pane = pane.capture_key_down(Self::listener(cx, Self::navigation_key));
         let Some(prompt) = &self.navigation.prompt else {
             return pane;
         };
@@ -65,8 +70,8 @@ impl Edit {
         let submit = |label, icon, previous| {
             tool(label, icon, ui)
                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                .on_click(cx.listener(move |v, _, w, cx| {
-                    v.editor_mut(Kind::Editor).submit_prompt(previous, w, cx)
+                .on_click(Self::listener(cx, move |edit, _, w, cx| {
+                    edit.submit_prompt(previous, w, cx)
                 }))
         };
         bar = match prompt.mode {
@@ -79,11 +84,14 @@ impl Edit {
                 .child(submit("Find previous", crate::icon!("arrow-up", 15.), true))
                 .child(submit("Find next", crate::icon!("arrow-down", 15.), false)),
         };
-        pane.child(bar.child(
-            tool("Close", crate::icon!("x", 15.), ui).on_click(
-                cx.listener(|v, _, w, cx| v.editor_mut(Kind::Editor).close_prompt(w, cx)),
+        pane.child(
+            bar.child(
+                tool("Close", crate::icon!("x", 15.), ui)
+                    .on_click(Self::listener(cx, |edit, _, w, cx| {
+                        edit.close_prompt(w, cx)
+                    })),
             ),
-        ))
+        )
         .when_some(prompt.error.as_ref(), |p, error| {
             p.child(div().px_2().text_color(rgb(ui.error)).child(error.clone()))
         })

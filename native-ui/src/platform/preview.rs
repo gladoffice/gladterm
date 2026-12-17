@@ -74,4 +74,27 @@ mod tests {
             io::ErrorKind::InvalidData
         );
     }
+
+    #[test]
+    fn helper_warnings_beyond_the_limit_do_not_discard_its_output() {
+        let file = tempfile::tempfile().unwrap();
+        let script = "head -c 200000 /dev/zero >&2; printf ready";
+        assert_eq!(run(&file, "sh", &["-c", script], 1024).unwrap(), b"ready");
+    }
+
+    #[test]
+    fn replacing_a_preview_stops_its_helper() {
+        let file = tempfile::tempfile().unwrap();
+        let cancel = process::CancelOnDrop::default();
+        let canceled = cancel.flag();
+        let load = std::thread::spawn(move || {
+            process::cancelable(canceled, || run(&file, "sleep", &["4"], 1024))
+        });
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        drop(cancel);
+        assert_eq!(
+            load.join().unwrap().unwrap_err().kind(),
+            io::ErrorKind::Interrupted
+        );
+    }
 }

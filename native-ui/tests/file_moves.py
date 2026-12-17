@@ -6,7 +6,7 @@ from pathlib import Path
 from builtin_views import ProjectDesktop, file_row, file_visible, src_folder, text_at
 from editor import check_draft, clipboard, keys
 from file_browser import choose, copy_path
-from file_edit import error_message, paste
+from file_edit import error_message, paste, toolbar
 from flow import click, count, screen, wait
 from panes import drag
 
@@ -138,6 +138,26 @@ class FileMoves(ProjectDesktop):
             copy_path(2, moved)
             click(370, 340)
 
+    def test_canceled_copy_removes_its_partial_folder(self):
+        vault = Path.cwd() / "vault"
+        vault.mkdir()
+        for i in range(60_000):  # Enough files to cancel halfway.
+            (vault / str(i)).touch()
+
+        def staged():
+            return list(Path("src").glob(".gladterm-copy-*"))
+
+        with self.project_window():
+            wait("vault below the source files", lambda: file_visible(3))
+            choose(3, 10)  # Copy vault.
+            choose(0, 12)  # Paste into src.
+            wait("copy in progress", lambda: staged() and not src_folder())
+            click(218, 189)  # Cancel
+            wait("partial copy removed", lambda: not staged() and src_folder())
+            self.assertFalse(Path("src/vault").exists())
+            self.assertEqual(len(list(vault.iterdir())), 60_000)
+            click(370, 340)
+
     def test_trash_requires_confirmation_and_preserves_file_and_folder_contents(self):
         trash = Path.home() / ".local/share/Trash/files"
         original = self.source.read_bytes()
@@ -163,6 +183,42 @@ class FileMoves(ProjectDesktop):
             )
             self.assertFalse(Path("src").exists())
             self.assertEqual((trash / "src/z.bin").read_bytes(), binary)
+            click(370, 340)
+
+    def test_saved_file_can_be_cut_pasted_and_trashed_without_refresh(self):
+        def save(path, text):
+            clean = toolbar()
+            click(670, 149)
+            paste(text)
+            keys("ctrl+s")
+            wait("saved edit", lambda: path.read_text() == text)
+            wait("editor finished saving", lambda: toolbar() == clean)
+
+        moved = Path.cwd() / "main.rs"
+        trashed = Path.home() / ".local/share/Trash/files/main.rs"
+        with self.project_window():
+            choose(1, 10)  # Cut before editing.
+            click(92, file_row(1))
+            wait("open Rust source", lambda: text_at((611, 137, 766, 165)))
+            save(self.source, "fn first() {}")
+            click(176, 103)  # Root actions.
+            keys("Up", "Return")  # Paste.
+            wait("pasted file in root", moved.exists)
+            self.assertEqual(moved.read_text(), "fn first() {}")
+            y = file_row(2)
+            wait(
+                "Rust file in root",
+                lambda: count((255, 112, 67), (25, y - 9, 43, y + 9)) > 20,
+            )
+            self.assertFalse(self.source.exists())
+
+            save(moved, "fn second() {}")
+            review_trash(2, 12)
+            click(194, 142)  # Move to Trash
+            wait("saved file in Trash", lambda: trashed.exists() and not moved.exists())
+            self.assertEqual(trashed.read_text(), "fn second() {}")
+            trashed.unlink()  # The next test trashes a file of the same name.
+            (trashed.parents[1] / "info/main.rs.trashinfo").unlink()
             click(370, 340)
 
     def test_unsaved_edit_blocks_trashing_parent_and_can_still_be_saved(self):

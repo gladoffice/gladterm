@@ -1,11 +1,12 @@
 //! One local file operation path for the menu, clipboard and drag targets.
-use super::{Entry, Kind, UiColors, Views, msg, tr};
-use crate::platform::files;
-use gpui::{Context, Div, Stateful, prelude::*, rgb};
+use super::{Entry, Kind, UiColors, Views, button, data, msg, note, tr};
+use crate::platform::{files, process::CancelOnDrop};
+use gpui::{Context, Div, Stateful, Task, div, prelude::*, rgb};
 use std::{
     io,
     os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
+    sync::atomic::AtomicBool,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -31,8 +32,23 @@ pub(super) enum Change {
     Trash,
 }
 
+/// Moves finish in one step. Only a copy can be canceled.
+pub(super) struct Running {
+    _task: Task<()>,
+    copy: Option<CancelOnDrop>,
+}
+
+impl Running {
+    fn canceled(&self) -> bool {
+        self.copy.as_ref().is_some_and(CancelOnDrop::canceled)
+    }
+}
+
+/// Where the item went, and a warning about a copied file.
+type Outcome = (Option<PathBuf>, Option<String>);
+
 impl Change {
-    fn run(&self, item: &Entry) -> Result<Option<PathBuf>, String> {
+    fn run(&self, item: &Entry, canceled: &AtomicBool) -> Result<Outcome, String> {
         let path = &item.path;
         let error = |e: io::Error| match e.kind() {
             io::ErrorKind::AlreadyExists => {
@@ -45,6 +61,8 @@ impl Change {
                 "Cannot move {} to Trash. Check GIO and folder permissions. {}",
                 &[&path.display(), &e],
             ),
+            // These messages already say what to do.
+            io::ErrorKind::Other => e.to_string(),
             _ => msg(
                 "Cannot transfer {}. Check the destination and permissions. {}",
                 &[&path.display(), &e],
@@ -67,7 +85,7 @@ impl Change {
         // Clipboard entries survive navigating to a different root. Open both
         // parent paths without following symlinks, including after a refresh.
         let root = Path::new("/");
-        files::with_project_file(root, path.strip_prefix(root).unwrap(), |source| {
+        let written = files::with_project_file(root, path.strip_prefix(root).unwrap(), |source| {
             let meta = source.symlink_metadata()?;
             if meta.ino() != item.inode
                 || !(if item.is_dir {
@@ -83,17 +101,23 @@ impl Change {
             if let Some(target) = &dest {
                 files::with_project_file(root, target.strip_prefix(root).unwrap(), |new| {
                     if matches!(self, Self::Transfer(Transfer::Copy, _)) {
-                        files::copy_into(source, new)
+                        files::copy_into(source, new, canceled)
                     } else {
-                        files::rename_new(source, new)
+                        files::rename_new(source, new).map(|()| None)
                     }
                 })
             } else {
-                files::trash(source)
+                files::trash(source).map(|()| None)
             }
         })
         .map_err(error)?;
-        Ok(dest)
+        let warning = written.map(|name| {
+            msg(
+                "{} changed during the copy. Check the copy, or copy again when no program is writing to it.",
+                &[&Path::new(&name).display()],
+            )
+        });
+        Ok((dest, warning))
     }
 }
 
@@ -134,18 +158,29 @@ impl Views {
         }
         self.notice = None;
         self.cancel_navigation();
+        let copy = (!remove).then(CancelOnDrop::default);
+        let canceled = copy.as_ref().map(CancelOnDrop::flag).unwrap_or_default();
         let job = cx.background_spawn(async move {
-            let result = change.run(&item);
+            let result = change.run(&item, &canceled);
             (item, result)
         });
-        self.changing = Some(cx.spawn(async move |this, cx| {
+        let task = cx.spawn(async move |this, cx| {
             let (item, result) = job.await;
             let _ = this.update(cx, |v, cx| {
-                v.changing = None;
+                let canceled = v.changing.take().is_some_and(|r| r.canceled());
+                let waiting = tr(data::WAIT);
+                if let Some(edit) = v.editor_mut()
+                    && edit.error.as_deref() == Some(waiting)
+                {
+                    edit.error = None;
+                }
                 let dest = match result {
-                    Ok(dest) => dest,
+                    Ok((dest, warning)) => {
+                        v.notice = warning;
+                        dest
+                    }
                     Err(error) => {
-                        v.notice = Some(error);
+                        v.notice = (!canceled).then_some(error);
                         cx.notify();
                         return;
                     }
@@ -181,6 +216,8 @@ impl Views {
                                 v.pages.remove(&Kind::Editor);
                                 v.file_scope = false;
                             }
+                        } else if let Some(edit) = v.editor_mut() {
+                            edit.error = Some(data::gone().into());
                         }
                     }
                 }
@@ -192,8 +229,47 @@ impl Views {
                 v.reset_git();
                 v.load_visible(cx);
             });
-        }));
+        });
+        self.changing = Some(Running { _task: task, copy });
         cx.notify();
+    }
+
+    /// A move or trash could take a file away while its replacement is staged.
+    pub(super) fn moving(&self) -> bool {
+        self.changing.as_ref().is_some_and(|r| r.copy.is_none())
+    }
+
+    /// A file operation is still running, or a canceled copy is cleaning up.
+    pub(crate) fn busy(&self) -> bool {
+        self.changing.is_some()
+    }
+
+    pub(crate) fn cancel_transfer(&mut self, cx: &mut Context<Self>) {
+        if let Some(copy) = self.changing.as_ref().and_then(|r| r.copy.as_ref()) {
+            copy.cancel();
+            cx.notify();
+        }
+    }
+
+    pub(super) fn transfer_status(&self, ui: UiColors, cx: &Context<Self>) -> Option<Div> {
+        let running = self.changing.as_ref()?;
+        let canceled = running.canceled();
+        let label = if canceled {
+            tr("Canceling…")
+        } else {
+            tr("Updating files…")
+        };
+        let row = div().flex_none().flex().items_center().pr_2();
+        Some(row.child(note(ui, label).flex_1().min_w_0()).when(
+            running.copy.is_some() && !canceled,
+            |row| {
+                row.child(
+                    button(ui, "Cancel", false)
+                        .flex_none()
+                        .on_click(cx.listener(|v, _, _, cx| v.cancel_transfer(cx))),
+                )
+            },
+        ))
     }
 }
 
@@ -217,12 +293,13 @@ mod tests {
         let link = folder.join("source");
         symlink("missing", &link).unwrap();
         let action = Change::Transfer(Transfer::Move, folder);
-        assert!(action.run(&item).is_err());
+        let canceled = AtomicBool::new(false);
+        assert!(action.run(&item, &canceled).is_err());
         assert_eq!(fs::read_link(&link).unwrap(), Path::new("missing"));
         fs::remove_file(&link).unwrap();
         fs::rename(&path, dir.path().join("original")).unwrap();
         fs::write(&path, "replacement").unwrap();
-        assert!(action.run(&item).is_err());
+        assert!(action.run(&item, &canceled).is_err());
         assert_eq!(fs::read_to_string(path).unwrap(), "replacement");
     }
 }

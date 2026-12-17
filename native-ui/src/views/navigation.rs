@@ -115,15 +115,8 @@ impl Navigation {
     pub(super) fn new(root: &Path, cx: &mut Context<Views>) -> Self {
         let mut field = |placeholder, text| {
             cx.new(|cx| {
-                let mut field = Draft::new(cx);
+                let mut field = Draft::field("", tr(placeholder), cx);
                 field.single_line = true;
-                field.composer = Some(gladterm_plugin::Composer {
-                    rows: 1,
-                    monospace: false,
-                    side: false,
-                    label: String::new(),
-                    placeholder: tr(placeholder).into(),
-                });
                 field.set_text(text, cx);
                 field
             })
@@ -341,7 +334,7 @@ impl Views {
         true
     }
 
-    fn submit_form(&mut self, cx: &mut Context<Self>) {
+    fn submit_form(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         let field = self.nav.address.read(cx);
         if field.canceling_composition() || self.nav.pending.is_some() {
             return;
@@ -376,9 +369,9 @@ impl Views {
         let root = self.root.clone();
         let job =
             cx.background_spawn(async move { create_entry(&root, &path, is_dir).map(|_| path) });
-        self.nav.pending = Some(cx.spawn(async move |this, cx| {
+        self.nav.pending = Some(cx.spawn_in(w, async move |this, cx| {
             let result = job.await;
-            let _ = this.update(cx, |v, cx| {
+            let _ = this.update_in(cx, |v, w, cx| {
                 v.cancel_navigation();
                 match result {
                     Ok(path) => {
@@ -386,7 +379,10 @@ impl Views {
                         v.expand(path.parent().unwrap().to_owned(), cx);
                         v.restore_address(cx);
                         if is_dir {
-                            cx.emit(ReturnFocus);
+                            // The user may have moved on while the folder was created.
+                            if v.address_focused(w, cx) {
+                                cx.emit(ReturnFocus);
+                            }
                         } else {
                             v.open_file(path, cx);
                         }
@@ -476,7 +472,7 @@ impl Views {
                 tool(action, crate::icon!("check", 16.), ui).on_click(cx.listener(
                     |v, _, w, cx| {
                         w.focus(&v.nav.address.read(cx).focus.clone(), cx);
-                        v.submit_form(cx)
+                        v.submit_form(w, cx)
                     },
                 )),
             )
@@ -623,7 +619,7 @@ impl Views {
             cx.emit(ReturnFocus);
         } else if k.modifiers == Modifiers::default() && key == "enter" {
             if self.nav.form.is_some() && !e.is_held {
-                self.submit_form(cx);
+                self.submit_form(w, cx);
             } else if !e.is_held {
                 match resolve(&self.root, Path::new(field.text())) {
                     Ok(path) => self.navigate(path, cx),

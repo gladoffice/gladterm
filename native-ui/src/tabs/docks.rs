@@ -210,8 +210,18 @@ impl Docks {
 
 impl Tabs {
     pub(super) fn restore_docks(&mut self, snapshot: Snapshot) {
-        self.docks.project = snapshot.root;
-        self.docks.reopen = snapshot.file;
+        // Previews and transfers refuse paths through symlinks.
+        let root = snapshot
+            .root
+            .canonicalize()
+            .unwrap_or_else(|_| snapshot.root.clone());
+        self.docks.reopen = snapshot
+            .file
+            .map(|file| match file.strip_prefix(&snapshot.root) {
+                Ok(rest) => root.join(rest),
+                Err(_) => file,
+            });
+        self.docks.project = root;
         for (side, saved) in EDGES.into_iter().zip(snapshot.slots) {
             for item in saved.items {
                 if self.docks.edge(&item).is_none() {
@@ -390,7 +400,9 @@ impl Tabs {
             })
             .detach();
             cx.subscribe_in(&views, w, |tabs, _, _: &ReturnFocus, w, cx| {
-                tabs.show(w, cx)
+                if tabs.panel.is_none() {
+                    tabs.show(w, cx);
+                }
             })
             .detach();
             cx.subscribe_in(&views, w, |tabs, _, cd: &Cd, w, cx| {
@@ -599,6 +611,30 @@ impl Tabs {
             return false;
         };
         self.open_tool(Item::Builtin(kind), w, cx);
+        true
+    }
+
+    /// Give a canceled copy time to remove its partial files. A hung network
+    /// filesystem must not keep the window open.
+    pub(super) fn stop_transfer(&mut self, w: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(views) = self.docks.views.clone().filter(|v| v.read(cx).busy()) else {
+            return false;
+        };
+        views.update(cx, |v, cx| v.cancel_transfer(cx));
+        self.present(Panel::Closing, w, cx);
+        cx.spawn_in(w, async move |this, cx| {
+            for _ in 0..60 {
+                if !this
+                    .update(cx, |_, cx| views.read(cx).busy())
+                    .unwrap_or(false)
+                {
+                    break;
+                }
+                async_io::Timer::after(std::time::Duration::from_millis(50)).await;
+            }
+            let _ = this.update_in(cx, |_, w, _| w.remove_window());
+        })
+        .detach();
         true
     }
 }

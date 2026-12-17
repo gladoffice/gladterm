@@ -1,5 +1,5 @@
 //! An override belongs to the current editor. Changing it never edits the buffer.
-use super::{Buffer, Draft, Edit, Kind, UiColors, Views};
+use super::{Buffer, Draft, Edit, UiColors, Views};
 use crate::{
     i18n::tr,
     views::{browser::tool, data::syntax},
@@ -56,22 +56,15 @@ impl Edit {
             return;
         }
         let draft = cx.new(|cx| {
-            let mut field = Draft::new(cx);
+            let mut field = Draft::field("", tr("Language"), cx);
             field.single_line = true;
-            field.composer = Some(gladterm_plugin::Composer {
-                rows: 1,
-                monospace: false,
-                side: false,
-                label: String::new(),
-                placeholder: tr("Language").into(),
-            });
             field
         });
         w.focus(&draft.read(cx).focus.clone(), cx);
         self.encoding_open = false;
         self.language_filter = Some(Filter {
             _observe: cx.observe(&draft, |v, input, cx| {
-                if let Some(filter) = &mut v.editor_mut(Kind::Editor).language_filter {
+                if let Some(filter) = v.editor_mut().and_then(|e| e.language_filter.as_mut()) {
                     filter.matches = choices(input.read(cx).text()).into();
                     filter.cursor = 0;
                     filter.scroll.scroll_to_item(0, ScrollStrategy::Top);
@@ -116,9 +109,9 @@ impl Edit {
                 .px_1()
                 .when(open, |button| button.bg(rgb(ui.selected)))
                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                .on_click(cx.listener(move |v, _, w, cx| {
+                .on_click(Self::listener(cx, move |edit, _, w, cx| {
                     if !open {
-                        v.editor_mut(Kind::Editor).open_language(w, cx);
+                        edit.open_language(w, cx);
                     }
                 })),
         )
@@ -128,13 +121,13 @@ impl Edit {
         let Buffer::Code(code) = &self.buffer else {
             return pane;
         };
-        let pane = pane.capture_key_down(cx.listener(|v, e: &KeyDownEvent, w, cx| {
+        let pane = pane.capture_key_down(Self::listener(cx, |edit, e: &KeyDownEvent, w, cx| {
             let keys = &e.keystroke;
             if keys.key == "y"
                 && keys.modifiers == (gpui::Modifiers::secondary_key(cx) | gpui::Modifiers::shift())
             {
                 cx.stop_propagation();
-                v.editor_mut(Kind::Editor).open_language(w, cx);
+                edit.open_language(w, cx);
             }
         }));
         let Some(filter) = &self.language_filter else {
@@ -153,12 +146,12 @@ impl Edit {
             .max_h(relative(0.75))
             .occlude()
             .on_mouse_down_out(cx.listener(|v, _, w, cx| {
-                v.editor_mut(Kind::Editor).language_filter = None;
+                let Some(edit) = v.editor_mut() else { return };
+                edit.language_filter = None;
                 w.focus(&v.editor_focus, cx);
                 cx.notify();
             }))
-            .capture_key_down(cx.listener(move |v, e: &KeyDownEvent, w, cx| {
-                let edit = v.editor_mut(Kind::Editor);
+            .capture_key_down(Self::listener(cx, |edit, e: &KeyDownEvent, w, cx| {
                 let Some(filter) = &mut edit.language_filter else {
                     return;
                 };
@@ -208,8 +201,8 @@ impl Edit {
                             .child(div().flex_1().truncate().child(label(language)))
                             .when(language == manual, |r| r.child(crate::icon!("check", 15.)))
                             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                            .on_click(cx.listener(move |v, _, w, cx| {
-                                v.editor_mut(Kind::Editor).choose_language(language, w, cx);
+                            .on_click(Self::listener(cx, move |edit, _, w, cx| {
+                                edit.choose_language(language, w, cx);
                             }))
                     })
                     .collect()

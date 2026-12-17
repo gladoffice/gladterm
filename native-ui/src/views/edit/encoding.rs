@@ -18,8 +18,7 @@ impl Edit {
                 .px_1()
                 .when(self.encoding_open, |button| button.bg(rgb(ui.selected)))
                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                .on_click(cx.listener(move |v, _, _, cx| {
-                    let edit = v.editor_mut(Kind::Editor);
+                .on_click(Self::listener(cx, move |edit, _, _, cx| {
                     if edit.composing(cx) {
                         return;
                     }
@@ -46,8 +45,8 @@ impl Edit {
                     .flex_1()
                     .when(reopen == action, |tab| tab.bg(rgb(ui.selected)))
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                    .on_click(cx.listener(move |v, _, _, cx| {
-                        v.editor_mut(Kind::Editor).reopen_encoding = action;
+                    .on_click(Self::listener(cx, move |edit, _, _, cx| {
+                        edit.reopen_encoding = action;
                         cx.notify();
                     })),
             );
@@ -69,7 +68,7 @@ impl Edit {
                     .when(active, |row| row.child(crate::icon!("check", 15.)))
                     .on_click(cx.listener(move |v, _, w, cx| {
                         w.focus(&v.editor_focus, cx);
-                        let edit = v.editor_mut(Kind::Editor);
+                        let Some(edit) = v.editor_mut() else { return };
                         edit.encoding_open = false;
                         if reopen {
                             if v.guard_edit(cx).is_none() {
@@ -97,8 +96,8 @@ impl Edit {
                 .max_h(relative(0.75))
                 .w(px(224.))
                 .max_w_full()
-                .on_mouse_down_out(cx.listener(|v, _, _, cx| {
-                    v.editor_mut(Kind::Editor).encoding_open = false;
+                .on_mouse_down_out(Self::listener(cx, |edit, _, _, cx| {
+                    edit.encoding_open = false;
                     cx.notify();
                 }))
                 .child(tabs)

@@ -115,7 +115,13 @@ fn row(size: u64, name: &str) -> String {
 fn tar_row(line: &str) -> Option<String> {
     // Mode, numeric owner/group, size, date, time, then the entire name including spaces.
     let mut fields = line.split_ascii_whitespace();
-    let size = fields.nth(2)?.parse().ok()?;
+    let size = fields.nth(2)?;
+    // Device entries have no data and list "major,minor" in the size column.
+    let size = if line.starts_with(['b', 'c']) {
+        0
+    } else {
+        size.parse().ok()?
+    };
     let time = fields.nth(1)?;
     let (_, name) = line.split_once(time)?;
     Some(row(size, name.strip_prefix(' ')?))
@@ -142,6 +148,23 @@ fn seven_zip_row(record: &str) -> Option<String> {
 mod tests {
     use super::*;
     use std::{fs, process::Command};
+
+    #[test]
+    fn tar_listing_accepts_device_entries() {
+        for (line, expected) in [
+            (
+                "crw-r--r-- 0/0            8,13 2023-11-14 23:13 dev/null",
+                "           0 B  dev/null",
+            ),
+            (
+                "-rw-r--r-- 0/0              13 2023-11-14 23:13 a b",
+                "          13 B  a b",
+            ),
+        ] {
+            assert_eq!(tar_row(line).as_deref(), Some(expected));
+        }
+        assert!(tar_row("-rw-r--r-- 0/0 8,13 2023-11-14 23:13 name").is_none());
+    }
 
     #[test]
     fn opening_renamed_archives_lists_names_and_sizes_without_unpacking() {

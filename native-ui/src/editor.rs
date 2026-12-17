@@ -195,6 +195,19 @@ pub(crate) enum TextEdit {
 }
 
 impl Draft {
+    /// A one-row field in the interface font.
+    pub fn field(label: impl Into<String>, placeholder: impl Into<String>, cx: &App) -> Self {
+        let mut field = Self::new(cx);
+        field.composer = Some(gladterm_plugin::Composer {
+            label: label.into(),
+            placeholder: placeholder.into(),
+            rows: 1,
+            monospace: false,
+            side: false,
+        });
+        field
+    }
+
     pub fn new(cx: &App) -> Self {
         Self {
             focus: cx.focus_handle(),
@@ -728,6 +741,21 @@ impl Render for Draft {
 
         let input = div()
             .id("draft")
+            .role(if single {
+                gpui::Role::TextInput
+            } else {
+                gpui::Role::MultilineTextInput
+            })
+            .aria_label(editor.map_or_else(
+                || crate::i18n::tr("Editor").to_owned(),
+                |c| {
+                    if c.label.is_empty() {
+                        c.placeholder.clone()
+                    } else {
+                        c.label.clone()
+                    }
+                },
+            ))
             .track_focus(&self.focus)
             .track_scroll(&self.scroll)
             .when(side && !self.searching(), |s| s.flex_1().min_h_0())

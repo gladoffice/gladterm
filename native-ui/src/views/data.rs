@@ -84,6 +84,12 @@ pub struct Row {
     tabbed: Option<Box<str>>,
 }
 
+impl Source {
+    pub(super) fn inode(&self) -> u64 {
+        self.metadata.ino()
+    }
+}
+
 impl Row {
     pub(super) fn copy_text(&self) -> String {
         self.tabbed.as_deref().unwrap_or(&self.text).to_owned()
@@ -102,7 +108,11 @@ pub fn load_dir(path: &Path) -> Result<Vec<Entry>, String> {
         // Never expand symlink cycles or try to preview a pipe or device.
         if ty.is_file() || ty.is_dir() {
             entries.push(Entry {
-                inode: entry.ino(),
+                // Transfers compare the inode of the opened entry. At a mount
+                // point the directory records a different one.
+                inode: entry
+                    .metadata()
+                    .map_or_else(|_| entry.ino(), |meta| meta.ino()),
                 path: entry.path(),
                 is_dir: ty.is_dir(),
             });
@@ -339,6 +349,13 @@ pub fn save_text(
     Ok(saved)
 }
 
+pub(super) const WAIT: &str = "Wait for Files to finish updating, then save again.";
+
+/// Saving cannot recreate a file that a move or Trash took away.
+pub(super) fn gone() -> &'static str {
+    tr("This file was moved or deleted. Copy your edits before discarding them.")
+}
+
 pub fn save(root: &Path, path: &Path, original: &Source, bytes: &[u8]) -> Result<Source, String> {
     let relative = relative_file(root, path)?;
     if bytes.len() > BYTES {
@@ -373,7 +390,18 @@ pub fn save(root: &Path, path: &Path, original: &Source, bytes: &[u8]) -> Result
         let replacement = temp.as_file().metadata()?;
 
         // Compare again after staging. An uncooperative writer may still race rename.
-        current.try_lock().map_err(io::Error::from)?;
+        // The lock keeps two GladTerm windows from saving at the same time. NFS
+        // refuses an exclusive one on a file opened for reading.
+        match current.try_lock() {
+            Err(fs::TryLockError::Error(error)) if error.raw_os_error() == Some(libc::EBADF) => {
+                current.try_lock_shared()
+            }
+            result => result,
+        }
+        .map_err(|error| match error {
+            fs::TryLockError::WouldBlock => changed(),
+            fs::TryLockError::Error(error) => error,
+        })?;
         let mut disk = Vec::new();
         (&mut current)
             .take(original.bytes.len() as u64 + 1)
@@ -387,9 +415,7 @@ pub fn save(root: &Path, path: &Path, original: &Source, bytes: &[u8]) -> Result
         {
             return Err(changed());
         }
-        if files::has_extended_attributes(&current)?
-            || files::has_extended_attributes(temp.as_file())?
-        {
+        if !files::same_extended_attributes(&current, temp.as_file())? {
             return Err(io::Error::other(tr(
                 "This file has extended attributes. Use an editor that preserves them.",
             )));
@@ -402,7 +428,12 @@ pub fn save(root: &Path, path: &Path, original: &Source, bytes: &[u8]) -> Result
             metadata: replacement,
         })
     })
-    .map_err(|error| msg("Cannot save {}. {}", &[&path.display(), &error]))
+    .map_err(|error| {
+        if error.kind() == io::ErrorKind::NotFound {
+            return gone().into();
+        }
+        msg("Cannot save {}. {}", &[&path.display(), &error])
+    })
 }
 
 fn lines(text: &str, truncated: bool) -> Document {

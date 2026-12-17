@@ -106,7 +106,8 @@ pub(super) fn history(root: &Path, file: Option<&Path>) -> Result<Document, Stri
         else {
             return Err(tr("Cannot read the Git commit fields.").into());
         };
-        if !full_id(id) || date.len() != 10 || !date.is_ascii() {
+        // Years past 9999 are valid, and Git leaves a malformed date empty.
+        if !full_id(id) || !date.bytes().all(|b| b.is_ascii_digit() || b == b'-') {
             return Err(tr("Invalid commit ID or date returned by Git.").into());
         }
         doc.rows.push(Row {

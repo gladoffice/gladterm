@@ -16,7 +16,7 @@ Click **+** to start a shell or hover over it to [launch a tab or split](workspa
 
 ## Select, copy and paste
 
-Drag to select, double-click a word or triple-click a visible logical line, including soft wraps. Click once to clear. Scrolling, resizing or changes to the selected rows can clear the selection. Hold **Shift** to select or right-click when a terminal application has captured the mouse.
+Drag from one edge of a character to the other to select just that character. Selection snaps to the nearest cell boundary and keeps wide characters intact. Double-click a word or triple-click a visible logical line, including soft wraps. Click once to clear. Scrolling, resizing or changes to the selected rows can clear the selection. Hold **Shift** to select or right-click when a terminal application has captured the mouse.
 
 | In the terminal grid | Action |
 |---|---|

@@ -77,7 +77,7 @@ def exercise(conn, sid, gui, daemon):
         "mousedown",
         "1",
         "mousemove",
-        "60",
+        "64",
         "70",
         "mouseup",
         "1",

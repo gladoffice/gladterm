@@ -65,6 +65,14 @@ impl Metrics {
         (row.min(frame.rows - 1), col.min(frame.cols - 1))
     }
 
+    // Mouse protocols report cells. Text selection instead starts and ends
+    // at the nearest edge, including the edge after the last column.
+    fn edge(self, frame: &Frame, pos: Point<Pixels>) -> Cell {
+        let row = self.cell(frame, pos).0;
+        let col = ((f32::from(pos.x) - X) / self.cw).round() as usize;
+        (row, col.min(frame.cols))
+    }
+
     fn offset(self, x: usize, y: usize) -> Point<Pixels> {
         point(px(x as f32 * self.cw), px(y as f32 * self.ch))
     }
@@ -82,11 +90,43 @@ pub fn initial_size() -> Size<Pixels> {
 type Cell = (usize, usize);
 type Span = (Cell, Cell);
 
+#[derive(Clone, Copy)]
+enum Drag {
+    Text(Cell),
+    Expand(Span, usize),
+}
+
+impl Drag {
+    fn anchor(self) -> Span {
+        match self {
+            Self::Text(edge) => (edge, edge),
+            Self::Expand(span, _) => span,
+        }
+    }
+
+    fn selection(self, frame: &Frame, metrics: Metrics, pos: Point<Pixels>) -> Option<Span> {
+        match self {
+            Self::Text(anchor) => {
+                let index = |(row, col): Cell| row * frame.cols + col;
+                let cell = |i: usize| (i / frame.cols, i % frame.cols);
+                let a = index(anchor);
+                let b = index(metrics.edge(frame, pos));
+                // Grid ranges use inclusive cell endpoints.
+                (a != b).then(|| (cell(a.min(b)), cell(a.max(b) - 1)))
+            }
+            Self::Expand((start, end), clicks) => {
+                let (left, right) = frame.span(metrics.cell(frame, pos), clicks);
+                Some((start.min(left), end.max(right)))
+            }
+        }
+    }
+}
+
 #[derive(Default, Clone)]
 pub struct Grid {
     pub metrics: Metrics,
     selection: Option<Span>,
-    drag: Option<(Span, usize)>,
+    drag: Option<Drag>,
     button: Option<u8>,
     last_motion: Option<(Cell, Modifiers)>,
     wheel: f32,
@@ -120,7 +160,7 @@ impl Frame {
     }
 
     fn span(&self, at: Cell, clicks: usize) -> Span {
-        if clicks == 1 || (clicks == 2 && self.separator(at)) {
+        if clicks == 2 && self.separator(at) {
             return (at, at);
         }
         let (mut first, mut last) = (at.0, at.0);
@@ -280,7 +320,7 @@ impl Grid {
     }
 
     pub fn invalidate(&mut self, f: &Frame, new: &Frame) {
-        if let Some((a, b)) = self.selection.or_else(|| self.drag.map(|(span, _)| span))
+        if let Some((a, b)) = self.selection.or_else(|| self.drag.map(Drag::anchor))
             && (f.offset != new.offset
                 || f.cols != new.cols
                 || f.rows != new.rows
@@ -472,11 +512,15 @@ impl Grid {
 }
 
 impl Client {
-    fn cell(&self, position: Point<Pixels>) -> Cell {
+    fn local_position(&self, position: Point<Pixels>) -> Point<Pixels> {
         let area = self.area.expect("mouse event on a visible grid");
+        position - point(px(area.x), px(area.y))
+    }
+
+    fn cell(&self, position: Point<Pixels>) -> Cell {
         self.grid
             .metrics
-            .cell(&self.frame, position - point(px(area.x), px(area.y)))
+            .cell(&self.frame, self.local_position(position))
     }
 
     pub fn grid(&self, cx: &mut Context<Self>) -> Div {
@@ -711,9 +755,17 @@ impl Client {
                 self.paste(item, window, cx);
             }
         } else if e.button == MouseButton::Left {
-            let anchor = frame.span(point, e.click_count);
-            self.grid.drag = Some((anchor, e.click_count));
-            self.grid.selection = (e.click_count >= 2).then_some(anchor);
+            self.grid.drag = Some(if e.click_count < 2 {
+                Drag::Text(
+                    self.grid
+                        .metrics
+                        .edge(frame, self.local_position(e.position)),
+                )
+            } else {
+                let anchor = frame.span(point, e.click_count);
+                self.grid.selection = Some(anchor);
+                Drag::Expand(anchor, e.click_count)
+            });
         }
         cx.notify();
     }
@@ -728,10 +780,24 @@ impl Client {
                 cx,
             );
         } else if e.button == MouseButton::Left
-            && self.grid.drag.take().is_some()
-            && let Some(text) = self.grid.selected(&self.frame)
+            && let Some(drag) = self.grid.drag.take()
         {
-            cx.write_to_primary(ClipboardItem::new_string(text));
+            self.select_to(drag, e.position, cx);
+            if let Some(text) = self.grid.selected(&self.frame) {
+                cx.write_to_primary(ClipboardItem::new_string(text));
+            }
+        }
+    }
+
+    fn select_to(&mut self, drag: Drag, position: Point<Pixels>, cx: &mut Context<Self>) {
+        let selection = drag.selection(
+            &self.frame,
+            self.grid.metrics,
+            self.local_position(position),
+        );
+        if selection != self.grid.selection {
+            self.grid.selection = selection;
+            cx.notify();
         }
     }
 
@@ -741,16 +807,10 @@ impl Client {
         }
         let frame = &self.frame;
         let point = self.cell(e.position);
-        if let Some(((start, end), clicks)) = self.grid.drag
+        if let Some(drag) = self.grid.drag
             && e.dragging()
         {
-            let (left, right) = frame.span(point, clicks);
-            let selection =
-                (clicks > 1 || point != start).then_some((start.min(left), end.max(right)));
-            if selection != self.grid.selection {
-                self.grid.selection = selection;
-                cx.notify();
-            }
+            self.select_to(drag, e.position, cx);
         } else if self.mouse_to_program(e.modifiers)
             && (frame.mode("mouse_motion")
                 || frame.mode("mouse_drag") && self.grid.button.is_some())
@@ -1040,6 +1100,21 @@ mod tests {
             paste("hi\r\nworld", true).unwrap(),
             b"\x1b[200~hi\nworld\x1b[201~"
         );
+    }
+
+    #[test]
+    fn drag_selects_between_edges_in_either_direction() {
+        let f = frame();
+        let m = Metrics::default();
+        let at = |col: f32, row: usize| point(px(X + m.cw * col), px(Y + row as f32 * m.ch));
+        let drag = |a, b| Drag::Text(m.edge(&f, a)).selection(&f, m, b);
+        let one = Some(((0, 0), (0, 0)));
+        assert_eq!(drag(at(0.1, 0), at(0.9, 0)), one);
+        assert_eq!(drag(at(1.2, 0), at(0., 0)), one);
+        assert_eq!(drag(at(0.7, 0), at(1.2, 0)), None);
+        let cols = f.cols as f32;
+        assert_eq!(drag(at(cols, 0), at(1., 1)), Some(((1, 0), (1, 0))));
+        assert_eq!(drag(at(cols, 0), at(0., 1)), None);
     }
 
     #[test]

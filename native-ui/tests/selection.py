@@ -72,6 +72,18 @@ def exercise(api, sid):
         "grid painted",
         lambda: screen().crop((20, 64, 220, 82)).getextrema()[0][1] > 160,
     )
+    def drag(start, end):
+        sleep(0.45)
+        x("mousemove", start, 72, "mousedown", 1, "mousemove", end, 72, "mouseup", 1)
+
+    drag(21, 28)  # Opposite halves of the same 9 px cell.
+    copied("r")
+    drag(38, 29)
+    copied("e")
+    drag(65, 82)
+    copied("中")
+    drag(83, 91)
+    copied("e\u0301")
     click(6, 0, 2)
     copied("中e\u0301文")
     # A missing last cell before a wide glyph joins the word in both directions.

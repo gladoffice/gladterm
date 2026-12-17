@@ -9,6 +9,7 @@ mod launcher;
 pub(super) mod layout;
 mod palette;
 mod pane_drag;
+pub(crate) use pane_drag::draggable;
 mod placement;
 mod preferences;
 mod surface;

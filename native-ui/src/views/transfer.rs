@@ -1,0 +1,228 @@
+//! One local file operation path for the menu, clipboard and drag targets.
+use super::{Entry, Kind, UiColors, Views, msg, tr};
+use crate::platform::files;
+use gpui::{Context, Div, Stateful, prelude::*, rgb};
+use std::{
+    io,
+    os::unix::fs::MetadataExt,
+    path::{Path, PathBuf},
+};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Transfer {
+    Copy,
+    Move,
+}
+
+#[derive(Clone)]
+pub(super) struct Clip {
+    pub entry: Entry,
+    pub transfer: Transfer,
+}
+
+impl Clip {
+    pub fn is_cut(&self, item: &Entry) -> bool {
+        self.transfer == Transfer::Move && self.entry == *item
+    }
+}
+
+pub(super) enum Change {
+    Transfer(Transfer, PathBuf),
+    Trash,
+}
+
+impl Change {
+    fn run(&self, item: &Entry) -> Result<Option<PathBuf>, String> {
+        let path = &item.path;
+        let error = |e: io::Error| match e.kind() {
+            io::ErrorKind::AlreadyExists => {
+                tr("That name is taken. Choose a different folder.").to_owned()
+            }
+            io::ErrorKind::CrossesDevices => {
+                tr("Move works on one drive. Copy the item to the other drive first.").to_owned()
+            }
+            _ if matches!(self, Self::Trash) => msg(
+                "Cannot move {} to Trash. Check GIO and folder permissions. {}",
+                &[&path.display(), &e],
+            ),
+            _ => msg(
+                "Cannot transfer {}. Check the destination and permissions. {}",
+                &[&path.display(), &e],
+            ),
+        };
+        let dest = match self {
+            Self::Trash => None,
+            Self::Transfer(_, folder) => {
+                let folder = folder.canonicalize().map_err(error)?;
+                if item.is_dir && folder.starts_with(path) {
+                    return Err(tr("Choose a destination outside this folder.").into());
+                }
+                let target = folder.join(path.file_name().unwrap());
+                if *path == target {
+                    return Err(tr("Choose a different destination folder.").into());
+                }
+                Some(target)
+            }
+        };
+        // Clipboard entries survive navigating to a different root. Open both
+        // parent paths without following symlinks, including after a refresh.
+        let root = Path::new("/");
+        files::with_project_file(root, path.strip_prefix(root).unwrap(), |source| {
+            let meta = source.symlink_metadata()?;
+            if meta.ino() != item.inode
+                || !(if item.is_dir {
+                    meta.is_dir()
+                } else {
+                    meta.is_file()
+                })
+            {
+                return Err(io::Error::other(tr(
+                    "This item changed. Refresh Files and select it again.",
+                )));
+            }
+            if let Some(target) = &dest {
+                files::with_project_file(root, target.strip_prefix(root).unwrap(), |new| {
+                    if matches!(self, Self::Transfer(Transfer::Copy, _)) {
+                        files::copy_into(source, new)
+                    } else {
+                        files::rename_new(source, new)
+                    }
+                })
+            } else {
+                files::trash(source)
+            }
+        })
+        .map_err(error)?;
+        Ok(dest)
+    }
+}
+
+impl Views {
+    pub(super) fn drop_folder(
+        row: Stateful<Div>,
+        folder: PathBuf,
+        ui: UiColors,
+        cx: &Context<Self>,
+    ) -> Stateful<Div> {
+        row.drag_over::<Entry>(move |s, _, _, _| s.bg(rgb(ui.selected)).text_color(rgb(ui.link)))
+            .on_drop(cx.listener(move |v, item: &Entry, _, cx| {
+                cx.stop_propagation();
+                if item.path.parent() != Some(&folder) && item.path != folder {
+                    v.change_entry(
+                        item.clone(),
+                        Change::Transfer(Transfer::Move, folder.clone()),
+                        cx,
+                    );
+                }
+            }))
+    }
+
+    pub(super) fn can_remove(&mut self, path: &Path, cx: &mut Context<Self>) -> bool {
+        if self.file.as_ref().is_some_and(|p| p.starts_with(path))
+            && let Some(kind) = self.guard_edit(cx)
+        {
+            cx.emit(kind);
+            return false;
+        }
+        true
+    }
+
+    pub(super) fn change_entry(&mut self, item: Entry, change: Change, cx: &mut Context<Self>) {
+        let remove = !matches!(change, Change::Transfer(Transfer::Copy, _));
+        if self.changing.is_some() || remove && !self.can_remove(&item.path, cx) {
+            return;
+        }
+        self.notice = None;
+        self.cancel_navigation();
+        let job = cx.background_spawn(async move {
+            let result = change.run(&item);
+            (item, result)
+        });
+        self.changing = Some(cx.spawn(async move |this, cx| {
+            let (item, result) = job.await;
+            let _ = this.update(cx, |v, cx| {
+                v.changing = None;
+                let dest = match result {
+                    Ok(dest) => dest,
+                    Err(error) => {
+                        v.notice = Some(error);
+                        cx.notify();
+                        return;
+                    }
+                };
+                if remove {
+                    v.finish_move(&item, cx);
+                    if v.clipboard
+                        .as_ref()
+                        .is_some_and(|clip| clip.entry.path.starts_with(&item.path))
+                    {
+                        v.clipboard = None;
+                    }
+                    v.dirs.retain(|d, _| !d.starts_with(&item.path));
+                    if let Some(parent) = item.path.parent()
+                        && v.dirs.contains_key(parent)
+                    {
+                        v.expand(parent.to_owned(), cx);
+                    }
+                    if let Some(file) = v.file.as_ref()
+                        && let Ok(suffix) = file.strip_prefix(&item.path)
+                    {
+                        let new = dest.as_ref().filter(|d| d.starts_with(&v.root)).map(|d| {
+                            if item.is_dir {
+                                d.join(suffix)
+                            } else {
+                                d.clone()
+                            }
+                        });
+                        if new.is_some() || v.guard_edit(cx).is_none() {
+                            v.file = new;
+                            v.restore_file_address(cx);
+                            if v.file.is_none() {
+                                v.pages.remove(&Kind::Editor);
+                                v.file_scope = false;
+                            }
+                        }
+                    }
+                }
+                if let Some(parent) = dest.as_deref().and_then(Path::parent)
+                    && parent.starts_with(&v.root)
+                {
+                    v.expand(parent.to_owned(), cx);
+                }
+                v.reset_git();
+                v.load_visible(cx);
+            });
+        }));
+        cx.notify();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{fs, os::unix::fs::symlink};
+
+    #[test]
+    fn move_rejects_replaced_sources_and_destination_links() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("source");
+        fs::write(&path, "original").unwrap();
+        let item = Entry {
+            inode: path.metadata().unwrap().ino(),
+            path: path.clone(),
+            is_dir: false,
+        };
+        let folder = dir.path().join("to");
+        fs::create_dir(&folder).unwrap();
+        let link = folder.join("source");
+        symlink("missing", &link).unwrap();
+        let action = Change::Transfer(Transfer::Move, folder);
+        assert!(action.run(&item).is_err());
+        assert_eq!(fs::read_link(&link).unwrap(), Path::new("missing"));
+        fs::remove_file(&link).unwrap();
+        fs::rename(&path, dir.path().join("original")).unwrap();
+        fs::write(&path, "replacement").unwrap();
+        assert!(action.run(&item).is_err());
+        assert_eq!(fs::read_to_string(path).unwrap(), "replacement");
+    }
+}

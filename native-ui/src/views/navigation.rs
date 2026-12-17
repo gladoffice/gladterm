@@ -1,5 +1,6 @@
 //! Change folders only after a successful read. Failed requests leave the tree,
 //! editor and history untouched so the user can correct the address.
+use super::transfer::{Change, Transfer};
 use super::{
     Entry, Follow, Kind, Load, ReturnFocus, UiColors, Views, browser::tool, data, msg, strip, tip,
     tr,
@@ -93,8 +94,14 @@ fn create_entry(root: &Path, path: &Path, is_dir: bool) -> Result<(), String> {
     })
 }
 
+enum Form {
+    Create(Creation),
+    Move(Entry),
+    Trash(Entry),
+}
+
 pub(super) struct Navigation {
-    creating: Option<Creation>,
+    form: Option<Form>,
     address: Entity<Draft>,
     file_address: Entity<Draft>,
     pub(super) file_focus: gpui::FocusHandle,
@@ -134,7 +141,7 @@ impl Navigation {
             }
         });
         Self {
-            creating: None,
+            form: None,
             address,
             file_focus: file_address.read(cx).focus.clone(),
             file_address,
@@ -297,16 +304,66 @@ impl Views {
             field.composer.as_mut().unwrap().placeholder = creation.label().into();
             field.set_text(String::new(), cx)
         });
-        self.nav.creating = Some(creation);
+        self.nav.form = Some(Form::Create(creation));
         self.focus_address(w, cx);
     }
 
-    fn submit_create(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn start_move(&mut self, item: Entry, w: &mut Window, cx: &mut Context<Self>) {
+        if !self.can_remove(&item.path, cx) {
+            return;
+        }
+        self.cancel_navigation();
+        self.pin_directory(cx);
+        self.nav.address.update(cx, |field, cx| {
+            field.composer.as_mut().unwrap().placeholder = tr("Destination folder").into();
+            field.set_text(item.path.parent().unwrap().display().to_string(), cx);
+        });
+        self.nav.form = Some(Form::Move(item));
+        self.focus_address(w, cx);
+    }
+
+    pub(super) fn start_trash(&mut self, item: Entry, cx: &mut Context<Self>) {
+        if !self.can_remove(&item.path, cx) {
+            return;
+        }
+        self.cancel_navigation();
+        self.pin_directory(cx);
+        self.nav.form = Some(Form::Trash(item));
+    }
+
+    pub(crate) fn trash_key(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
+        if !matches!(self.nav.form, Some(Form::Trash(_))) {
+            return false;
+        }
+        if key == "escape" {
+            self.cancel_address(cx);
+        }
+        true
+    }
+
+    fn submit_form(&mut self, cx: &mut Context<Self>) {
         let field = self.nav.address.read(cx);
         if field.canceling_composition() || self.nav.pending.is_some() {
             return;
         }
-        let creation = self.nav.creating.as_ref().unwrap();
+        let creation = match self.nav.form.as_ref() {
+            Some(Form::Create(c)) => c,
+            Some(Form::Move(item)) => {
+                match resolve(&self.root, Path::new(field.text())) {
+                    Ok(folder) => self.change_entry(
+                        item.clone(),
+                        Change::Transfer(Transfer::Move, folder),
+                        cx,
+                    ),
+                    Err(message) => {
+                        self.notice = Some(message);
+                        cx.notify();
+                    }
+                }
+                return;
+            }
+            _ => return,
+        };
         let path = match creation.path(field.text()) {
             Ok(path) => path,
             Err(error) => {
@@ -341,12 +398,60 @@ impl Views {
         }));
     }
 
-    pub(super) fn create_bar(&self, ui: UiColors, cx: &Context<Self>) -> Option<Div> {
-        let creation = self.nav.creating.as_ref()?;
-        let location = super::display_path(&creation.parent);
+    pub(super) fn operation_bar(&self, ui: UiColors, cx: &Context<Self>) -> Option<Div> {
+        let (label, path, action) = match self.nav.form.as_ref()? {
+            Form::Create(c) => (c.label(), &c.parent, "Create"),
+            Form::Move(item) => (tr("Move to…"), &item.path, "Move"),
+            Form::Trash(item) => {
+                let path = super::display_path(&item.path);
+                let header = strip(ui, cx)
+                    .h(px(32.))
+                    .gap_2()
+                    .child(crate::icon!("trash", 16.).text_color(rgb(ui.error)))
+                    .child(
+                        div()
+                            .id("trash-path")
+                            .min_w_0()
+                            .flex_1()
+                            .truncate()
+                            .tooltip(tip(path))
+                            .child(super::filename(&item.path)),
+                    );
+                let buttons = strip(ui, cx)
+                    .h(px(50.))
+                    .justify_end()
+                    .border_b_1()
+                    .child(
+                        super::button(ui, "Cancel", false)
+                            .on_click(cx.listener(|v, _, _, cx| v.cancel_address(cx))),
+                    )
+                    .child(
+                        super::button(ui, "Move to Trash", false)
+                            .text_color(rgb(ui.error))
+                            .on_click(cx.listener(|v, _, _, cx| {
+                                if let Some(Form::Trash(item)) = v.nav.form.take() {
+                                    v.change_entry(item, Change::Trash, cx);
+                                }
+                            })),
+                    );
+                return Some(
+                    div().flex_none().child(
+                        div()
+                            .id("trash-entry")
+                            .flex_none()
+                            .flex()
+                            .flex_col()
+                            .on_mouse_down_out(cx.listener(|v, _, _, cx| v.cancel_address(cx)))
+                            .child(header)
+                            .child(buttons),
+                    ),
+                );
+            }
+        };
+        let location = super::display_path(path);
         let header = strip(ui, cx)
             .h(px(32.))
-            .child(div().flex_none().child(creation.label()))
+            .child(div().flex_none().child(label))
             .child(
                 div()
                     .id("new-entry-parent")
@@ -354,7 +459,7 @@ impl Views {
                     .min_w_0()
                     .truncate()
                     .text_color(rgb(ui.muted))
-                    .child(super::filename(&creation.parent))
+                    .child(super::filename(path))
                     .tooltip(tip(location)),
             );
         let row = strip(ui, cx)
@@ -368,10 +473,10 @@ impl Views {
                     .child(self.nav.address.clone()),
             )
             .child(
-                tool("Create", crate::icon!("check", 16.), ui).on_click(cx.listener(
+                tool(action, crate::icon!("check", 16.), ui).on_click(cx.listener(
                     |v, _, w, cx| {
                         w.focus(&v.nav.address.read(cx).focus.clone(), cx);
-                        v.submit_create(cx)
+                        v.submit_form(cx)
                     },
                 )),
             )
@@ -401,8 +506,14 @@ impl Views {
         cx.notify();
     }
 
+    pub(super) fn finish_move(&mut self, item: &Entry, cx: &mut Context<Self>) {
+        if matches!(&self.nav.form, Some(Form::Move(source)) if source == item) {
+            self.restore_address(cx);
+        }
+    }
+
     pub(super) fn restore_address(&mut self, cx: &mut Context<Self>) {
-        self.nav.creating = None;
+        self.nav.form = None;
         self.nav.address.update(cx, |field, cx| {
             field.composer.as_mut().unwrap().placeholder = tr("Folder path").into();
             field.set_text(self.root.display().to_string(), cx)
@@ -502,7 +613,7 @@ impl Views {
         let key = k.key.as_str();
         if k.modifiers == Modifiers::secondary_key(cx) && key == "l" {
             self.focus_address(w, cx);
-        } else if self.nav.creating.is_none()
+        } else if self.nav.form.is_none()
             && k.modifiers == Modifiers::alt()
             && matches!(key, "left" | "right" | "up")
         {
@@ -511,8 +622,8 @@ impl Views {
             self.cancel_address(cx);
             cx.emit(ReturnFocus);
         } else if k.modifiers == Modifiers::default() && key == "enter" {
-            if self.nav.creating.is_some() && !e.is_held {
-                self.submit_create(cx);
+            if self.nav.form.is_some() && !e.is_held {
+                self.submit_form(cx);
             } else if !e.is_held {
                 match resolve(&self.root, Path::new(field.text())) {
                     Ok(path) => self.navigate(path, cx),
@@ -596,6 +707,7 @@ impl Views {
         row.child(
             div()
                 .id("files-address")
+                .map(|r| Self::drop_folder(r, self.root.clone(), ui, cx))
                 .min_w_0()
                 .flex_1()
                 .tooltip(tip(self.root.display().to_string()))

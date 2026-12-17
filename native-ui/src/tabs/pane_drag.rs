@@ -53,7 +53,7 @@ impl Render for Preview {
     }
 }
 
-pub(super) fn draggable(el: Stateful<Div>, source: Source, title: String) -> Stateful<Div> {
+pub(crate) fn draggable<T: 'static>(el: Stateful<Div>, source: T, title: String) -> Stateful<Div> {
     let title = SharedString::from(title);
     el.on_drag(source, move |_, cursor, _, cx| {
         cx.new(|_| Preview {

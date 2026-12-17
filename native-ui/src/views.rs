@@ -11,6 +11,7 @@ mod inspection;
 mod media;
 mod menu;
 mod navigation;
+mod transfer;
 
 use crate::{
     i18n::{msg, tr},
@@ -78,6 +79,8 @@ impl EventEmitter<ReturnFocus> for Views {}
 
 pub(crate) struct Views {
     nav: navigation::Navigation,
+    clipboard: Option<transfer::Clip>,
+    changing: Option<Task<()>>,
     pub(crate) follow: Follow,
     pub(crate) terminals: Vec<(u64, u64)>,
     menu: Option<browser::Menu>,
@@ -102,6 +105,8 @@ impl Views {
     pub(crate) fn new(root: PathBuf, cx: &mut Context<Self>) -> Self {
         Self {
             nav: navigation::Navigation::new(&root, cx),
+            clipboard: None,
+            changing: None,
             follow: Follow::Fixed,
             terminals: vec![],
             menu: None,
@@ -330,6 +335,16 @@ impl Views {
         let item = entry.clone();
         div()
             .id(("entry", index))
+            .map(|r| crate::tabs::draggable(r, entry.clone(), filename(&entry.path)))
+            .when(entry.is_dir, |r| {
+                Self::drop_folder(r, entry.path.clone(), ui, cx)
+            })
+            .when(
+                self.clipboard
+                    .as_ref()
+                    .is_some_and(|clip| clip.is_cut(entry)),
+                |r| r.opacity(0.55),
+            )
             .when(label.width() + depth * 2 > 18, |row| {
                 row.tooltip(tip(display_path(relative)))
             })
@@ -381,6 +396,9 @@ impl Views {
         let mut pane = div().flex_1().min_h_0().flex().flex_col();
         if let Some(text) = &self.notice {
             pane = pane.child(note(ui, text));
+        }
+        if self.changing.is_some() {
+            pane = pane.child(note(ui, tr("Updating files…")));
         }
         if self.tree.is_empty() {
             let text = match self.dirs.get(&self.root) {

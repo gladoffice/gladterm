@@ -1,0 +1,185 @@
+"""Copy, move and trash real Files entries in the private test HOME."""
+
+import unittest
+from pathlib import Path
+
+from builtin_views import ProjectDesktop, file_row, file_visible, src_folder, text_at
+from editor import check_draft, clipboard, keys
+from file_browser import choose, copy_path
+from file_edit import error_message, paste
+from flow import click, count, screen, wait
+from panes import drag
+
+
+def navigation_buttons():
+    return screen().crop((4, 126, 87, 161))
+
+
+def review_trash(row, action):
+    before = navigation_buttons()
+    choose(row, action)
+    wait("Trash confirmation", lambda: navigation_buttons() != before)
+    return before
+
+
+class FileMoves(ProjectDesktop):
+    def test_move_file_keeps_both_versions_on_collision_and_accepts_correction(self):
+        original = self.source.read_bytes()
+        existing = Path.cwd() / "main.rs"
+        existing.write_text("already here")
+        folder = Path.cwd() / "项目 archive"
+        folder.mkdir()
+        moved = folder / "main.rs"
+        with self.project_window():
+            choose(1, 8)  # Move to…
+            keys("ctrl+c")
+            wait(
+                "current parent selected",
+                lambda: clipboard() == str(Path.cwd() / "src"),
+            )
+            paste(str(Path.cwd()))
+            keys("Return")
+            wait("collision warning above the tree", lambda: not src_folder())
+            self.assertEqual(self.source.read_bytes(), original)
+            self.assertEqual(existing.read_text(), "already here")
+
+            paste(folder.name)
+            keys("Return")
+            wait("move after correction", lambda: moved.exists() and src_folder())
+            self.assertFalse(self.source.exists())
+            self.assertEqual(moved.read_bytes(), original)
+            copy_path(3, moved)
+            click(370, 340)
+
+    def test_move_folder_rejects_descendant_and_preserves_nested_files(self):
+        nested = Path("src/nested")
+        nested.mkdir()
+        (nested / "notes.txt").write_text("keep me")
+        target = Path.cwd() / "workspace"
+        target.mkdir()
+        with self.project_window():
+            before = navigation_buttons()
+            choose(0, 9)  # Move the src folder.
+            paste(str(nested))
+            keys("Return")
+            wait("invalid destination above the tree", lambda: not src_folder())
+            self.assertTrue(self.source.exists())
+            paste(str(target))
+            keys("Return")
+            moved = target / "src"
+            wait(
+                "nested project moved",
+                lambda: navigation_buttons() == before and file_visible(1),
+            )
+            self.assertFalse(Path("src").exists())
+            self.assertEqual((moved / "nested/notes.txt").read_text(), "keep me")
+            copy_path(1, moved)
+            click(370, 340)
+
+    def test_drag_file_then_its_folder_onto_another_folder(self):
+        original = self.source.read_bytes()
+        folder = Path.cwd() / "vault"
+        folder.mkdir()
+        with self.project_window():
+            wait("vault below the source files", lambda: file_visible(3))
+            drag(92, file_row(1), 92, file_row(3))
+            moved = folder / "main.rs"
+            # A rename finishes before both branches of the tree repaint.
+            y = file_row(3)
+            wait(
+                "Rust file under vault",
+                lambda: count((255, 112, 67), (39, y - 9, 57, y + 9)) > 20,
+            )
+            self.assertFalse(self.source.exists())
+            copy_path(3, moved)
+
+            drag(92, file_row(2), 92, file_row(0))
+            nested = Path.cwd() / "src/vault"
+            wait(
+                "vault dropped into src",
+                lambda: nested.exists() and src_folder() and not file_visible(3),
+            )
+            self.assertFalse(folder.exists())
+            self.assertEqual((nested / "main.rs").read_bytes(), original)
+            copy_path(1, nested)
+            click(370, 340)
+
+    def test_copy_folder_then_cut_file_and_paste_in_root(self):
+        original = self.source.read_bytes()
+        vault = Path.cwd() / "vault"
+        vault.mkdir()
+        with self.project_window():
+            wait("vault below the source files", lambda: file_visible(3))
+            choose(0, 10)  # Copy src.
+            choose(3, 12)  # Paste into vault.
+            copied = vault / "src"
+            wait(
+                "copied folder in vault",
+                lambda: copied.exists() and src_folder() and file_visible(4),
+            )
+            copy_path(4, copied)
+            self.assertEqual(self.source.read_bytes(), original)
+            self.assertEqual((copied / "main.rs").read_bytes(), original)
+            self.assertEqual(
+                (copied / "z.bin").read_bytes(), Path("src/z.bin").read_bytes()
+            )
+
+            choose(1, 10)  # Cut src/main.rs.
+            self.assertEqual(self.source.read_bytes(), original)
+            click(176, 103)  # Root actions.
+            keys("Up", "Return")  # Paste.
+            moved = Path.cwd() / "main.rs"
+            wait("pasted file in root", moved.exists)
+            self.assertFalse(self.source.exists())
+            self.assertEqual(moved.read_bytes(), original)
+            self.assertEqual((copied / "main.rs").read_bytes(), original)
+            click(204, 104)  # Collapse all folders.
+            wait("only root entries", lambda: not file_visible(3))
+            copy_path(2, moved)
+            click(370, 340)
+
+    def test_trash_requires_confirmation_and_preserves_file_and_folder_contents(self):
+        trash = Path.home() / ".local/share/Trash/files"
+        original = self.source.read_bytes()
+        binary = Path("src/z.bin").read_bytes()
+        with self.project_window():
+            before = review_trash(1, 12)
+            keys("Escape")
+            wait("confirmation canceled", lambda: navigation_buttons() == before)
+            self.assertEqual(self.source.read_bytes(), original)
+
+            review_trash(1, 12)
+            click(194, 142)  # Move to Trash
+            wait("file removed from tree", lambda: src_folder() and not file_visible(2))
+            self.assertFalse(self.source.exists())
+            self.assertEqual((trash / "main.rs").read_bytes(), original)
+            copy_path(1, Path.cwd() / "src/z.bin")
+
+            review_trash(0, 13)
+            click(194, 142)
+            wait(
+                "folder removed from tree",
+                lambda: not Path("src").exists() and not src_folder(),
+            )
+            self.assertFalse(Path("src").exists())
+            self.assertEqual((trash / "src/z.bin").read_bytes(), binary)
+            click(370, 340)
+
+    def test_unsaved_edit_blocks_trashing_parent_and_can_still_be_saved(self):
+        with self.project_window():
+            click(92, file_row(1))
+            wait("open Rust source", lambda: text_at((611, 137, 766, 165)))
+            paste("fn kept() {}")
+            choose(0, 13)
+            wait("save or discard warning", error_message)
+            check_draft("fn kept() {}")
+            keys("ctrl+s")
+            wait(
+                "saved in original folder",
+                lambda: self.source.read_text() == "fn kept() {}",
+            )
+            click(370, 340)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

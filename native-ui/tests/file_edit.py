@@ -33,7 +33,7 @@ def paste(text):
     keys("ctrl+a", "ctrl+v")
 
 
-def code_menu(choice):
+def code_menu(choice, *navigation):
     # Open below the last line to test both retaining a selection and placing a caret.
     def opened():
         return screen().getpixel((668, 358)) == (27, 40, 57)
@@ -43,7 +43,7 @@ def code_menu(choice):
     if isinstance(choice, int):
         click(715, 371 + 32 * choice)
     else:
-        keys(choice, "Return")
+        keys(choice, *navigation, "Return")
     wait("closed code menu", lambda: not opened())
 
 
@@ -121,7 +121,7 @@ class FileEdit(ProjectDesktop):
             wait("redo removes the selection again", lambda: toolbar() != self.clean)
             code_menu(4)  # Paste at the clicked position
             self.assertEqual(self.source.read_text(), original)
-            code_menu("End")  # Save
+            code_menu("End", "Up")  # Save
             expected = "fn demo() {}\n abc\n你好"
             wait("moved text saved", lambda: self.source.read_text() == expected)
             self.done()

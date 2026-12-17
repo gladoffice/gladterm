@@ -244,15 +244,19 @@ def exercise(api):
                 ("Lagoon", (8, 23, 28)),
                 ("Honey Gold", (25, 20, 8)),
             ],
-            start=3,
+            start=4,
         ):
             x("key", "alt+1", "Home", *(["Down"] * index), "Return")
             wait(name, lambda rgb=rgb: count(rgb, (116, 345, 460, 420)) > 5000)
-        x("key", "alt+1", "End", "Return")
-        wait("pure black preview", lambda: count((0, 0, 0), (116, 345, 460, 420)) > 5000)
+        x("key", "alt+1", "Home", "Down", "Down", "Down", "Return")
+        wait(
+            "pure black preview", lambda: count((0, 0, 0), (116, 345, 460, 420)) > 5000
+        )
         x("key", "ctrl+s")
         title(wid, "Session 1")
-        wait("pure black shell", lambda: count((0, 0, 0), (110, 300, 740, 670)) > 200000)
+        wait(
+            "pure black shell", lambda: count((0, 0, 0), (110, 300, 740, 670)) > 200000
+        )
         colors = json.loads(config.read_bytes())["theme"]
         assert colors["background"] == colors["chat"] == colors["input"] == "#000000"
         send("echo $((11*13))")

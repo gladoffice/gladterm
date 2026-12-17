@@ -50,15 +50,20 @@ enum Menu {
     Color,
 }
 
+enum Scale {
+    Units(std::ops::RangeInclusive<u8>),
+    Opacity,
+}
+
 const SCHEMES: [&str; 8] = [
     "Sky",
     "Orchid",
     "Ember",
+    "Classic",
     "Forest Green",
     "Ruby Red",
     "Lagoon",
     "Honey Gold",
-    "Classic",
 ];
 const UI_COLORS: usize = 10;
 
@@ -412,6 +417,9 @@ impl Tabs {
                 || old.chat_size != p.options.chat_size
                 || old.full_width != p.options.full_width
                 || old.font_family != p.options.font_family;
+            if old.window_background() != p.options.window_background() {
+                w.set_background_appearance(p.options.window_background());
+            }
             set_language(p.options.language);
             cx.set_global(p.options.clone());
             self.load_window_events("window-config-reloaded", w, cx);
@@ -741,13 +749,23 @@ impl Editor {
         &self,
         name: &'static str,
         value: u8,
-        range: std::ops::RangeInclusive<u8>,
+        scale: Scale,
         set: fn(&mut Preferences, u8),
         cx: &Context<Tabs>,
     ) -> Div {
         let ui = self.options.colors().ui();
+        let (range, increment, display) = match scale {
+            Scale::Units(range) => (range, 1, div().w(px(21.)).child(value.to_string())),
+            Scale::Opacity => (
+                Preferences::BACKGROUND_OPACITY,
+                5,
+                div().w(px(60.)).child(format!("{value}%")),
+            ),
+        };
         let step = |delta: i8| {
-            let next = value.saturating_add_signed(delta);
+            let next = value
+                .saturating_add_signed(delta)
+                .clamp(*range.start(), *range.end());
             div()
                 .id((name, usize::from(delta > 0)))
                 .size(px(28.))
@@ -762,7 +780,7 @@ impl Editor {
                     crate::icon!("minus", 16.)
                 })
                 .map(|s| {
-                    if range.contains(&next) {
+                    if next != value {
                         s.cursor_pointer()
                             .hover(|s| s.bg(rgb(ui.hover)))
                             .on_click(cx.listener(move |tabs, _, w, cx| {
@@ -776,9 +794,9 @@ impl Editor {
         div().flex_none().ml_2().child(label(ui, tr(name))).child(
             row()
                 .my_2()
-                .child(step(-1))
-                .child(div().w(px(21.)).text_center().child(value.to_string()))
-                .child(step(1)),
+                .child(step(-increment))
+                .child(display.text_center())
+                .child(step(increment)),
         )
     }
 
@@ -966,12 +984,19 @@ impl Editor {
                         div()
                             .flex_1()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(tr("Scrolling")),
+                            .child(tr("Terminal")),
                     )
+                    .child(self.stepper(
+                        "Background opacity",
+                        self.options.background_opacity,
+                        Scale::Opacity,
+                        |p, n| p.background_opacity = n,
+                        cx,
+                    ))
                     .child(self.stepper(
                         "Wheel lines",
                         self.options.wheel_lines,
-                        1..=20,
+                        Scale::Units(1..=20),
                         |p, n| p.wheel_lines = n,
                         cx,
                     )),
@@ -1021,23 +1046,35 @@ impl Editor {
             .child(self.stepper(
                 "Terminal px",
                 p.font_size,
-                10..=32,
+                Scale::Units(10..=32),
                 |p, n| p.font_size = n,
                 cx,
             ))
-            .child(self.stepper("Interface px", p.ui_size, 13..=17, |p, n| p.ui_size = n, cx))
-            .child(self.stepper("Chat px", p.chat_size, 12..=24, |p, n| p.chat_size = n, cx))
+            .child(self.stepper(
+                "Interface px",
+                p.ui_size,
+                Scale::Units(13..=17),
+                |p, n| p.ui_size = n,
+                cx,
+            ))
+            .child(self.stepper(
+                "Chat px",
+                p.chat_size,
+                Scale::Units(12..=24),
+                |p, n| p.chat_size = n,
+                cx,
+            ))
             .child(self.stepper(
                 "Input px",
                 p.composer_size,
-                12..=24,
+                Scale::Units(12..=24),
                 |p, n| p.composer_size = n,
                 cx,
             ))
             .child(self.stepper(
                 "Status px",
                 p.status_size,
-                10..=20,
+                Scale::Units(10..=20),
                 |p, n| p.status_size = n,
                 cx,
             ));

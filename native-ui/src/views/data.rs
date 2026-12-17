@@ -18,7 +18,7 @@ use std::{
     fs,
     io::{self, Read, Seek, Write as _},
     ops::Range,
-    os::unix::fs::MetadataExt,
+    os::unix::fs::{DirEntryExt, MetadataExt},
     path::{Component, Path, PathBuf},
 };
 use unicode_segmentation::UnicodeSegmentation;
@@ -30,8 +30,9 @@ const ROWS: usize = 4096;
 const WIDTH: usize = 4096;
 pub(super) const HEX_WIDTH: usize = 8;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
+    pub inode: u64,
     pub path: PathBuf,
     pub is_dir: bool,
 }
@@ -101,6 +102,7 @@ pub fn load_dir(path: &Path) -> Result<Vec<Entry>, String> {
         // Never expand symlink cycles or try to preview a pipe or device.
         if ty.is_file() || ty.is_dir() {
             entries.push(Entry {
+                inode: entry.ino(),
                 path: entry.path(),
                 is_dir: ty.is_dir(),
             });

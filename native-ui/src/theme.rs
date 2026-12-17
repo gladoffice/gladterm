@@ -215,7 +215,9 @@ pub struct Preferences {
     pub status_family: SharedString,
     pub status_size: u8,
     pub full_width: bool,
+    pub editor_wrap: bool,
     pub wheel_lines: u8,
+    pub background_opacity: u8,
     pub appearance: Appearance,
     theme: Theme,
     #[serde(deserialize_with = "Theme::deserialize_light")]
@@ -237,7 +239,9 @@ impl Default for Preferences {
             status_family: crate::UI_FONT.into(),
             status_size: 13,
             full_width: true,
+            editor_wrap: true,
             wheel_lines: 3,
+            background_opacity: 100,
             appearance: Appearance::default(),
             theme: Theme::default(),
             light_theme: Theme::light(),
@@ -251,6 +255,16 @@ pub fn ui_text(cx: &App, base: f32) -> gpui::Pixels {
 }
 
 impl Preferences {
+    pub const BACKGROUND_OPACITY: std::ops::RangeInclusive<u8> = 50..=100;
+
+    pub fn window_background(&self) -> gpui::WindowBackgroundAppearance {
+        if self.background_opacity == 100 {
+            gpui::WindowBackgroundAppearance::Opaque
+        } else {
+            gpui::WindowBackgroundAppearance::Transparent
+        }
+    }
+
     pub fn is_light(&self) -> bool {
         self.appearance == Appearance::Light
     }
@@ -301,6 +315,10 @@ impl Preferences {
             (10..=32).contains(&self.font_size) && (1..=20).contains(&self.wheel_lines),
             tr("Choose font_size from 10 to 32 and wheel_lines from 1 to 20.")
         );
+        ensure!(
+            Self::BACKGROUND_OPACITY.contains(&self.background_opacity),
+            tr("Choose background_opacity from 50 to 100.")
+        );
         Ok(())
     }
 
@@ -335,6 +353,17 @@ impl Preferences {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn terminal_background_defaults_to_opaque_and_accepts_50_to_100_percent() {
+        let mut p: Preferences = serde_json::from_str("{}").unwrap();
+        assert_eq!(p.background_opacity, 100);
+        for value in [49, 50, 93, 100, 101] {
+            p.background_opacity = value;
+            assert_eq!(p.validate().is_ok(), (50..=100).contains(&value));
+        }
+    }
+
     #[test]
     fn switching_modes_preserves_custom_colors() {
         let mut p = Preferences::default();

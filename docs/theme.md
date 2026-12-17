@@ -10,10 +10,13 @@ Light and Dark remember independent color palettes. To prepare both, customize o
 
 ![Light mode with a terminal and Chat preview](images/native-settings-light.png)
 
-1. Open **Color scheme** with **Alt+1** and choose **Sky** (the default), **Orchid**, **Ember**, **Forest Green**, **Ruby Red**, **Lagoon**, **Honey Gold** or **Classic Black** (**Classic White** in light mode). Choosing a preset replaces all colors in the selected palette, including the 16 ANSI colors.
+1. Open **Color scheme** with **Alt+1** and choose **Sky** (the default), **Orchid**, **Ember**, **Classic Black** (**Classic White** in light mode), **Forest Green**, **Ruby Red**, **Lagoon** or **Honey Gold**. Choosing a preset replaces all colors in the selected palette, including the 16 ANSI colors.
 2. Open **Color target** with **Alt+2** and select an element or **ANSI 0** through **ANSI 15**. In either menu, use **↑** and **↓** to move, **Enter** to choose or **Esc** to dismiss. To edit an ANSI color directly, click its swatch in the Terminal preview. Hover to see the index and hex value.
 3. Click the **Color** swatch beside the **Hex** field or press **Alt+3**. Drag along the hue strip, then pick a shade in the square. Use the arrow keys to change saturation and brightness, **Alt+←/→** to change hue and **Shift** for smaller steps. **Done** or **Enter** keeps the preview. **Restore** or **Esc** returns to the color you started with. To specify an exact color, press **Tab** on the Appearance page and type a hex value such as `#38bdf8`.
 4. Choose a [language](languages.md) or follow your system locale. **Wheel lines** sets the number of lines per wheel step in terminal history (1–20, default 3).
+5. Lower **Background opacity** to see behind the terminal after you save. Try 90% first. The buttons adjust opacity by five percentage points from 50% to 100%. The default is 100% (opaque). The effect requires a compositor that supports transparent windows. GladTerm requests no blur. Desktop compositing can take extra GPU time, especially when windows behind the terminal are moving.
+
+Only the terminal’s default background blends with the desktop. Text, the toolbar, Chat and explicit ANSI or RGB backgrounds keep their colors. A full-screen program that paints every cell can cover the transparent area.
 
 ![Appearance settings with a terminal and Chat preview](images/native-settings.png)
 
@@ -65,6 +68,8 @@ Edit `~/.config/gladterm/ui.json`. If `XDG_CONFIG_HOME` is an absolute path, use
   "status_size": 13,
   "full_width": true,
   "wheel_lines": 3,
+  "background_opacity": 100,
+  "editor_wrap": true,
   "theme": {
     "accent": "#38bdf8",
     "toolbar": "#1b2839",
@@ -98,4 +103,4 @@ Older services and the experimental Ghostty backend may lack information about w
 
 From the repository root, run `native-ui/tests/run.sh native-ui/tests/preferences.py` to test the settings with a real Bash shell and a sample Chat adapter on an isolated X11 display with a temporary home directory.
 
-Use the same test runner with [appearance.py](../native-ui/tests/appearance.py) for switching and saving both palettes, [colors.py](../native-ui/tests/colors.py) for the picker and [font_selection.py](../native-ui/tests/font_selection.py) for the installed font list.
+Use the same test runner with [opacity.py](../native-ui/tests/opacity.py) for X11 blending over a changing background, [appearance.py](../native-ui/tests/appearance.py) for switching and saving both palettes, [colors.py](../native-ui/tests/colors.py) for the picker and [font_selection.py](../native-ui/tests/font_selection.py) for the installed font list.

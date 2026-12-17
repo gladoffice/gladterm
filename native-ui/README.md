@@ -67,7 +67,7 @@ See [Terminal and keyboard](../docs/guide/terminal.md) for grid controls, clipbo
 - **Selection.** Double-click splits words on whitespace and punctuation while preserving paths, URLs and combining marks. Triple-click includes visible soft wraps. Changes to content, style or wrapping invalidate affected selections. The grid exports the selection to Linux PRIMARY on mouse release. Programs can capture mouse input, including middle-click. Use **Shift+drag** or **Shift+right-click** to override them.
 - **Context menus.** Reader and Chat copy visible selected text and can quote it into an open draft. Editors offer cut, copy, paste and select all. Use the arrow keys, Home or End to select an enabled command. **Enter** with no command selected leaves the shell and draft untouched. Paste uses the same checks as the keyboard and adds no return.
 - **[Search in terminal](../docs/images/native-find.png).** In Terminal, press **Ctrl+Shift+F** to search the current screen and retained history. [Choose terminals](../docs/guide/quick-select.md#choose-terminals) to search across tabs and splits. The default Alacritty backend allows 1,000 history rows and 4 MiB of text. Hidden characters stay hidden. Focus reports from opening Search or switching tabs preserve the scroll position. A jump requires control and a current snapshot. Use **F5** to refresh. In Chat, **Ctrl+Shift+F** searches [recent replies](../docs/agents.md#long-conversations-and-search).
-- **[Settings](../docs/theme.md).** Press **Ctrl+,** and use **Ctrl+Tab** to switch between **Appearance** and [Fonts & layout](../docs/images/native-fonts.png). Set colors, language and scroll speed on the first page. Set font families, sizes and Chat width on the second. New windows load [ui.json](../docs/theme.md#edit-the-file-by-hand). Launch from a shell to diagnose invalid settings.
+- **[Settings](../docs/theme.md).** Press **Ctrl+,** and use **Ctrl+Tab** to switch between **Appearance** and [Fonts & layout](../docs/images/native-fonts.png). Set colors, terminal background opacity, language and scroll speed on the first page. Set font families, sizes and Chat width on the second. New windows load [ui.json](../docs/theme.md#edit-the-file-by-hand). Launch from a shell to diagnose invalid settings.
 
 ### Reader plugins and agent sessions
 
@@ -110,7 +110,7 @@ Drag a divider or double-click for equal halves. Focus a pane by clicking or use
 Pinned docks stay in place across tabs. Drag the inner edge to resize a dock. Use a square icon to move a view to the left, right or bottom dock and **Close view** to remove just that view.
 
 - Files, Editor and Git use a [local folder](../docs/guide/workspace.md#browse-local-folders). Enter a path or follow an active or specific local terminal. Remote output cannot select a local project path.
-- Select a file in **Files** or enter a path in **Editor** with **Ctrl+L**. Text and Hex can edit complete files up to 256 KiB. Hex overwrites bytes without changing the file length. In Text, use the status bar for language and encoding, **Ctrl+F** to find and **Ctrl+G** to go to a line. **Ctrl+S** saves changes. Image previews support animated GIF and WebP files.
+- Select a file in **Files** or enter a path in **Editor** with **Ctrl+L**. Text and Hex can edit complete files up to 256 KiB. Hex overwrites bytes without changing the file length. In Text, use the status bar for line wrapping, language and encoding, **Ctrl+F** to find and **Ctrl+G** to go to a line. **Ctrl+S** saves changes. Image previews support animated GIF and WebP files.
 - In Git, click a commit for its patch and **History** to return to the list. Switch between **File** and **Project** for the same revision. **Worktree** compares tracked content with HEAD, including staged and unstaged changes.
 - Use trusted local projects. Git disables external diffs and textconv and refuses working comparisons with clean or process filters. Concurrent changes to parent directories or Git configuration remain a risk. Use trusted Lua views too.
 
@@ -249,6 +249,7 @@ native-ui/tests/run.sh native-ui/tests/builtin_views.py
 native-ui/tests/run.sh native-ui/tests/file_edit.py
 native-ui/tests/run.sh native-ui/tests/file_gutter.py
 native-ui/tests/run.sh native-ui/tests/file_browser.py
+native-ui/tests/run.sh native-ui/tests/file_moves.py
 native-ui/tests/run.sh native-ui/tests/dock_plugin.py
 native-ui/tests/run.sh native-ui/tests/sessions.py
 native-ui/tests/run.sh native-ui/tests/session_end.py
@@ -256,6 +257,7 @@ native-ui/tests/run.sh native-ui/tests/launcher.py
 native-ui/tests/run.sh native-ui/tests/install.py
 native-ui/tests/run.sh native-ui/tests/daily_install.py
 native-ui/tests/run.sh native-ui/tests/preferences.py
+native-ui/tests/run.sh native-ui/tests/opacity.py  # Also needs xcompmgr and python3-tk
 native-ui/tests/run.sh native-ui/tests/tab_titles.py
 native-ui/tests/run.sh native-ui/tests/workspace.py --failures
 native-ui/tests/run.sh native-ui/tests/workspace.py --handoff

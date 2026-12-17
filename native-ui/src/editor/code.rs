@@ -14,6 +14,7 @@ pub(super) struct Code {
     source: Arc<str>,
     spans: Vec<(Range<usize>, u32)>,
     task: Option<Task<()>>,
+    _preferences: gpui::Subscription,
 }
 
 pub(super) fn gutter_width(
@@ -34,13 +35,18 @@ pub(super) fn gutter_width(
 pub(super) fn paint_gutter(
     layout: &TextLayout,
     view: Bounds<Pixels>,
+    left: Pixels,
     caret_y: Pixels,
     window: &mut Window,
     cx: &mut App,
 ) -> anyhow::Result<()> {
     let style = window.text_style();
     let height = layout.line_height();
-    let left = layout.bounds().left();
+    // Cover horizontally scrolled text under the fixed line numbers.
+    if left > layout.bounds().left() {
+        let gutter = Bounds::new(view.origin, size(left - view.left(), view.size.height));
+        window.paint_quad(fill(gutter, rgb(crate::theme::Theme::get(cx).input.0)));
+    }
     let divider = Bounds::new(
         point(left - px(8.), view.top()),
         size(px(1.), view.size.height),
@@ -88,6 +94,10 @@ impl Draft {
             source: Arc::default(),
             spans: Vec::new(),
             task: None,
+            _preferences: cx.observe_global::<crate::theme::Preferences>(|draft, cx| {
+                draft.reveal = true;
+                cx.notify();
+            }),
         }));
         draft.changed(cx);
         draft

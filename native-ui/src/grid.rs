@@ -450,9 +450,8 @@ impl Grid {
         for (row, runs) in frame.lines.iter().enumerate() {
             for Run(x, text, fg, bg, flags, width, slots) in runs.iter() {
                 let area = rect(*x, row, *width);
-                let bg = theme.resolve(*bg, slots[1]);
-                if bg != theme.background.0 {
-                    window.paint_quad(fill(area, rgb(bg)));
+                if slots[1] != Some(17) {
+                    window.paint_quad(fill(area, rgb(theme.resolve(*bg, slots[1]))));
                 }
                 let mut fg = rgb(theme.resolve(*fg, slots[0]));
                 if flags & 16 != 0 {

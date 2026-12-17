@@ -1,0 +1,85 @@
+"""Composite a real terminal over a changing X11 window in the private desktop."""
+
+import os
+import subprocess as sp
+import tkinter as tk
+
+from crash import serve, shell, window
+from flow import click, screen, wait, x
+from preferences import settings
+from workspace import send, title
+
+
+def exercise(api, backdrop):
+    default = (16, 21, 30)
+    orange = (236, 114, 54)
+    blue = (66, 212, 240)
+
+    def check(background, opacity):
+        expected = [
+            round(a * opacity + b * (1 - opacity)) for a, b in zip(default, background)
+        ]
+
+        def painted():
+            image = screen()
+            actual = image.getpixel((400, 420))
+            if all(
+                abs(a - b) <= 2 for a, b in zip(actual, expected)
+            ) and image.getpixel((40, 90)) == (247, 125, 135):
+                return image
+
+        image = wait(f"terminal background near {expected}", painted)
+        assert image.getpixel((5, 25)) == (27, 40, 57)  # Toolbar
+        assert image.getpixel((80, 90)) == default  # Explicit RGB matching the theme
+
+    shell(api)
+    with window(1) as wid:
+        title(wid, "Session 1")
+        send(r"printf '\e[41m     \e[48;2;16;21;30m     \e[0m\n'")
+        check(orange, 1)
+        settings(wid)
+        for _ in range(6):
+            value = screen().crop((622, 552, 676, 576))
+            click(597, 564)
+            wait(
+                "opacity changed",
+                lambda value=value: screen().crop((622, 552, 676, 576)) != value,
+            )
+        x("key", "ctrl+s")
+        title(wid, "Session 1")
+        check(orange, 0.7)
+        backdrop.configure(background="#42d4f0")
+        backdrop.update()
+        check(blue, 0.7)
+        x("windowfocus", "--sync", wid)
+        settings(wid)
+        click(701, 564)
+        x("key", "Escape")
+        title(wid, "Session 1")
+
+    with window(1) as wid:
+        title(wid, "Session 1")
+        check(blue, 0.7)
+        x("windowfocus", "--sync", wid)
+        settings(wid)
+        click(146, 690)  # Reset
+        x("key", "ctrl+s")
+        title(wid, "Session 1")
+        check(blue, 1)
+
+
+if __name__ == "__main__":
+    if os.getenv("GLADTERM_NATIVE_TEST") != "1":
+        raise RuntimeError("Run via native-ui/tests/run.sh")
+    with sp.Popen(["xcompmgr", "-n"]) as compositor, serve() as (_, api):
+        try:
+            backdrop = tk.Tk()
+            backdrop.geometry("1200x960+0+0")
+            backdrop.configure(background="#ec7236")
+            backdrop.update()
+            exercise(api, backdrop)
+        finally:
+            compositor.terminate()
+    print(
+        "Background blending, explicit colors, Save, Cancel, reattach and Reset passed."
+    )

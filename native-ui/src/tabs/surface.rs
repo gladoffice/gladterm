@@ -407,11 +407,15 @@ impl Tabs {
 impl Render for Tabs {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = self.window_theme(cx);
+        // Paint the default background once, behind all terminal panes.
+        let mut background = rgb(theme.background.0);
+        background.a =
+            f32::from(cx.global::<crate::theme::Preferences>().background_opacity) / 100.;
         let root = div()
             .size_full()
             .relative()
             .overflow_hidden()
-            .bg(rgb(theme.background.0))
+            .bg(background)
             .capture_any_mouse_down(cx.listener(|s, _, _, _| s.title_drag = Default::default()))
             .on_mouse_move(cx.listener(Self::drag_move))
             .capture_any_mouse_up(cx.listener(Self::end_drag))

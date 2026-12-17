@@ -1022,7 +1022,10 @@ impl Render for Client {
             .flex_col()
             .size_full()
             .overflow_hidden()
-            .bg(rgb(theme.background.0))
+            .when(
+                self.in_chat() || !matches!(self.mode, Mode::Terminal),
+                |el| el.bg(rgb(theme.background.0)),
+            )
             .text_color(rgb(0xd9e2ef))
             .font_family(prefs.ui_family.clone())
             .text_size(px(f32::from(prefs.ui_size)))
@@ -1208,6 +1211,7 @@ fn main() -> Result<()> {
         cx.on_window_closed(|cx, _| cx.quit()).detach();
         cx.open_window(
             WindowOptions {
+                window_background: cx.global::<theme::Preferences>().window_background(),
                 app_id: Some(app_id.into()),
                 window_decorations: Some(gpui::WindowDecorations::Client),
                 window_bounds: Some(WindowBounds::Windowed(bounds)),

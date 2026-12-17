@@ -1,5 +1,5 @@
 use super::{Buffer, Draft, Edit, Kind, Load, Menu, Page, Views, navigate::Mode};
-use crate::reader::TextEdit;
+use crate::{i18n::msg, reader::TextEdit, theme::Preferences};
 use gpui::{
     Context, Div, Entity, KeyDownEvent, MouseButton, MouseDownEvent, Window, div, prelude::*,
 };
@@ -9,6 +9,7 @@ pub(super) enum Command {
     Edit(TextEdit),
     Prompt(Mode),
     Save,
+    Wrap,
 }
 
 impl Edit {
@@ -40,6 +41,7 @@ impl Views {
             return;
         }
         let selected = draft.has_selection();
+        let wrapping = cx.global::<Preferences>().editor_wrap;
         let can_save = edit.saving.is_none() && edit.dirty(cx);
         let action = |enabled: bool, cmd| enabled.then_some(Command::Edit(cmd));
         edit.menu = Some(Menu::new(
@@ -62,6 +64,11 @@ impl Views {
                 ("Find", "Ctrl+F", Some(Command::Prompt(Mode::Find))),
                 ("Go to line", "Ctrl+G", Some(Command::Prompt(Mode::Line))),
                 ("Save", "Ctrl+S", can_save.then_some(Command::Save)),
+                (
+                    "Wrap lines",
+                    if wrapping { "On" } else { "Off" },
+                    Some(Command::Wrap),
+                ),
             ],
         ));
         cx.notify();
@@ -89,7 +96,12 @@ impl Views {
         true
     }
 
-    fn edit_command(&mut self, command: Option<Command>, w: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn edit_command(
+        &mut self,
+        command: Option<Command>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let edit = self.editor_mut(Kind::Editor);
         edit.menu = None;
         cx.notify();
@@ -107,6 +119,16 @@ impl Views {
             }
             Some(Command::Prompt(mode)) => edit.open_prompt(mode, w, cx),
             Some(Command::Save) => self.save(Kind::Editor, cx),
+            Some(Command::Wrap) => {
+                let mut prefs = cx.global::<Preferences>().clone();
+                prefs.editor_wrap = !prefs.editor_wrap;
+                match prefs.save() {
+                    Ok(()) => cx.set_global(prefs),
+                    Err(e) => {
+                        edit.error = Some(msg("Check write access to gladterm/ui.json. {}", &[&e]));
+                    }
+                }
+            }
             None => {}
         }
     }

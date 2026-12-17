@@ -629,6 +629,7 @@ impl Render for Draft {
             px(16. + 32. * choices as f32)
         };
         let prefs = cx.global::<crate::theme::Preferences>();
+        let nowrap = single || (code && !prefs.editor_wrap);
         let chat = self.grow && !self.searching();
         let font = if single {
             13.
@@ -680,9 +681,18 @@ impl Render for Draft {
                     && let Some(origin) = layout.position_for_index(index)
                 {
                     let caret = Bounds::new(origin, size(px(2.), layout.line_height()));
+                    let view = scroll.bounds();
+                    let left = if code {
+                        layout.bounds().left() - scroll.offset().x
+                    } else {
+                        view.left() + px(6.)
+                    };
+                    if active {
+                        window.paint_quad(fill(caret, rgb(marker)));
+                    }
                     if code
                         && let Err(e) =
-                            code::paint_gutter(&layout, scroll.bounds(), origin.y, window, cx)
+                            code::paint_gutter(&layout, view, left, origin.y, window, cx)
                     {
                         eprintln!("Cannot draw line numbers: {e}");
                     }
@@ -690,11 +700,10 @@ impl Render for Draft {
                         window.invalidate_character_coordinates();
                     }
                     if reveal {
-                        let view = scroll.bounds();
                         let delta = (view.top() - caret.top()).max(px(0.))
                             + (view.bottom() - caret.bottom()).min(px(0.));
-                        let dx = if single {
-                            (view.left() + px(6.) - caret.left()).max(px(0.))
+                        let dx = if nowrap {
+                            (left - caret.left()).max(px(0.))
                                 + (view.right() - px(6.) - caret.right()).min(px(0.))
                         } else {
                             px(0.)
@@ -706,9 +715,6 @@ impl Render for Draft {
                             scroll.set_offset(offset);
                             window.request_animation_frame();
                         }
-                    }
-                    if active {
-                        window.paint_quad(fill(caret, rgb(marker)));
                     }
                 } else {
                     last_caret.set(None);
@@ -759,8 +765,12 @@ impl Render for Draft {
             .py_2()
             .cursor_text()
             .whitespace_normal()
-            .when(single, |s| {
-                s.flex().flex_row().whitespace_nowrap().overflow_x_scroll()
+            .when(nowrap, |s| {
+                s.flex()
+                    .flex_row()
+                    .when(code, |s| s.items_start())
+                    .whitespace_nowrap()
+                    .overflow_x_scroll()
             })
             .on_key_down(cx.listener(Self::key))
             .on_mouse_down(
@@ -800,7 +810,7 @@ impl Render for Draft {
             .child(
                 div()
                     .relative()
-                    .map(|s| if single { s.flex_none() } else { s.w_full() })
+                    .map(|s| if nowrap { s.flex_none() } else { s.w_full() })
                     .when_some(gutter, |s, width| s.pl(width))
                     .child(styled)
                     .when(

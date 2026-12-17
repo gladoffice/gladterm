@@ -16,7 +16,7 @@ from builtin_views import (
 from crash import title, window
 from editor import check_draft, clipboard, keys
 from file_edit import paste
-from flow import CLI, click, confirm_paste, review, terminal_active, wait, x
+from flow import CLI, click, confirm_paste, review, screen, terminal_active, wait, x
 from hosts import local_service
 
 from tests.test_daemon import visible
@@ -24,8 +24,14 @@ from tests.test_daemon import visible
 
 def choose(row, action):
     y = file_row(row)
-    x("mousemove", 152, y, "sleep", 0.1, "click", 3)
+
+    def opened():
+        return screen().getpixel((160, y + 8)) == (27, 40, 57)
+
+    x("mousemove", 152, y, "click", 3, "mousemove", 450, y)
+    wait("file menu", opened)
     click(181, y + 19 + 30 * action)
+    wait("file menu closed", lambda: not opened())
 
 
 def copy_path(row, path):

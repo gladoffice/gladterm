@@ -92,6 +92,9 @@ impl Tabs {
             views.update(cx, |v, cx| v.files_menu_key(key, w, cx));
             return true;
         }
+        if views.update(cx, |v, cx| v.trash_key(key, cx)) {
+            return true;
+        }
         if e.keystroke.modifiers.shift
             && e.keystroke.modifiers.secondary(cx)
             && !views.read(cx).address_composing(cx)

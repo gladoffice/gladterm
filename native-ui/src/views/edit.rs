@@ -15,8 +15,8 @@ use super::{
 };
 use crate::{i18n::tr, reader::Draft, theme::UiColors};
 use gpui::{
-    App, Context, Div, Entity, FocusHandle, KeyDownEvent, Subscription, Task, div, prelude::*, px,
-    rgb,
+    App, Context, Div, Entity, FocusHandle, KeyDownEvent, MouseButton, Subscription, Task, div,
+    prelude::*, px, rgb,
 };
 
 enum Buffer {
@@ -114,8 +114,20 @@ impl Edit {
         let pane = match &self.buffer {
             Buffer::Code(e) => {
                 let status = strip(ui, cx).h(px(28.)).border_t_1();
+                let wrapping = cx.global::<crate::theme::Preferences>().editor_wrap;
                 let status = self
                     .navigation_buttons(status, ui, cx)
+                    .child(
+                        tool("Wrap lines", crate::icon!("text-wrap", 16.), ui)
+                            .aria_selected(wrapping)
+                            .when(wrapping, |s| {
+                                s.bg(rgb(ui.selected)).text_color(rgb(ui.link))
+                            })
+                            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                            .on_click(cx.listener(|v, _, w, cx| {
+                                v.edit_command(Some(context::Command::Wrap), w, cx)
+                            })),
+                    )
                     .child(div().flex_1());
                 let status = self.encoding_button(status, ui, cx);
                 let status = self.language_button(status, ui, cx);

@@ -241,9 +241,37 @@ class FileBrowser(ProjectDesktop):
             wait("switch to current folder", lambda: not file_visible(1))
             copy_path(0, Path.cwd() / "src")
 
+    def test_change_folder_rebuilds_an_empty_wrapped_prompt(self):
+        target = Path.cwd() / "plugins-and-extensions-for-this-project" / "hooks"
+        target.mkdir(parents=True)
+        rc = Path.home() / ".bashrc"
+        rc.write_text("PS1='dev@workstation:\\w$ '\n")
+        self.addCleanup(rc.unlink)
+        with (
+            patch.dict(os.environ, SHELL="/bin/bash"),
+            local_service() as api,
+            window(cli=[CLI[0], "open"]) as wid,
+        ):
+            title(wid, "Session 1")
+            keys("ctrl+shift+b")
+            wait("project tree", lambda: file_visible(1))
+            click(100, file_row(0))
+            wait("nested folder", lambda: file_visible(2))
+            choose(1, 1)
+            prompt = f"dev@workstation:~/{target.relative_to(Path.home())}$"
+
+            def refreshed():
+                frame = api.call("poll", id=1, after=0, wait=0)
+                return visible(frame).replace("\n", "").rstrip().endswith(prompt)
+
+            wait("new directory at the live prompt", refreshed)
+
     def test_change_folder_without_submitting_pending_input(self):
         target = Path.cwd() / "src ' $(touch injected) ~"
         Path("src").rename(target)
+        rc = Path.home() / ".bashrc"
+        rc.write_text("PS1='dev@host:\\w$ '\n")
+        self.addCleanup(rc.unlink)
         with (
             patch.dict(os.environ, SHELL="/bin/bash"),
             local_service() as api,
@@ -255,16 +283,21 @@ class FileBrowser(ProjectDesktop):
 
             title(wid, "Session 1")
             x("type", "pwd > pending")
+            keys("Left")
             wait("pending command", lambda: "pwd > pending" in output())
             keys("ctrl+shift+b")
             wait("project tree", lambda: file_visible(0))
             choose(0, 1)
-            wait("Bash reports the selected folder", lambda: str(target) in output())
+            prompt = f"dev@host:~/{target.relative_to(Path.home())}$ pwd > pending"
+            wait(
+                "new Bash prompt with pending input",
+                lambda: prompt in output().replace("\n", ""),
+            )
             self.assertFalse(Path("injected").exists())
             self.assertFalse(Path("pending").exists())
-            pending = target / "pending"
-            self.assertFalse(pending.exists())
-            keys("Return")
+            pending = target / "pendinXg"
+            self.assertFalse((target / "pending").exists())
+            keys("shift+x", "Return")
             wait(
                 "pending command runs in the new directory on Enter",
                 lambda: pending.exists() and pending.read_text().strip() == str(target),

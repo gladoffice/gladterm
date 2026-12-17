@@ -1,19 +1,35 @@
 # Bash already ran the system rc. Give the user's aliases and functions priority.
+# shellcheck disable=SC2034 # GLADTERM_CHAT_CLI is read by gladterm-chat.sh.
 typeset +x GLADTERM_CHAT_CLI GLADTERM_FOLDER_WIDGET
 if [[ -r $HOME/.bashrc ]]; then
     builtin source "$HOME/.bashrc"
 fi
 builtin source "${BASH_SOURCE[0]%/*}/gladterm-chat.sh"
 
-# Files sends hex-escaped data after a private key, never accept-line.
-# Readline redraws its cached prompt, so print the new directory now.
+# Files sends hex-escaped data after a private key. Readline caches PS1
+# during bind -x. Finish an empty line to let Bash rebuild the prompt, then
+# put the user's input and cursor back without sending any of it to Bash.
 if [[ ${GLADTERM_FOLDER_WIDGET-} == 1 ]]; then
     unset GLADTERM_FOLDER_WIDGET
     function _gladterm_cd {
         local encoded folder
+        _gladterm_line=$READLINE_LINE
+        _gladterm_point=$READLINE_POINT
+        _gladterm_mark=$READLINE_MARK
+        READLINE_LINE=
         IFS= builtin read -r -t 2 -d '~' encoded </dev/tty || return
         builtin printf -v folder '%b' "$encoded"
-        [[ $folder == /* ]] && builtin cd -- "$folder" && builtin pwd
+        [[ $folder == /* ]] && builtin cd -- "$folder"
     }
-    bind -x '"\e[998~":_gladterm_cd'
+    function _gladterm_restore_line {
+        [[ -v _gladterm_line ]] || return
+        READLINE_LINE=$_gladterm_line
+        READLINE_POINT=$_gladterm_point
+        READLINE_MARK=$_gladterm_mark
+        unset _gladterm_line _gladterm_point _gladterm_mark
+    }
+    bind -x '"\e[997~":_gladterm_cd'
+    bind '"\e[996~":accept-line'
+    bind -x '"\e[995~":_gladterm_restore_line'
+    bind '"\e[998~":"\e[997~\e[996~\e[995~"'
 fi

@@ -6,7 +6,9 @@ struct JoinShare: View {
     let cancel: () -> Void
     @State private var code = ""
     @State private var scanning = false
-    @State private var error: LocalizedStringKey?
+    @State private var error: String?
+    @State private var denied = false
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         NavigationView {
@@ -17,19 +19,25 @@ struct JoinShare: View {
                         QRScanner { value in
                             scanning = false
                             if let value { accept(value) }
-                            else { error = "pair.camera" }
+                            else { error = String(localized: "pair.noCamera") }
                         }
                         .frame(height: 250).clipShape(RoundedRectangle(cornerRadius: 16))
                     } else {
                         Button {
                             error = nil
                             Task {
-                                if await AVCaptureDevice.requestAccess(for: .video) { scanning = true }
-                                else { error = "pair.camera" }
+                                denied = !(await AVCaptureDevice.requestAccess(for: .video))
+                                scanning = !denied
                             }
                         } label: {
                             Label("pair.scan", image: "scan-qr-code")
                         }.buttonStyle(PrimaryAction())
+                    }
+                    if denied {
+                        Text("pair.camera").foregroundColor(.orange)
+                        Button("pair.settings") {
+                            if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                        }.buttonStyle(.bordered).accessibilityIdentifier("openSettings")
                     }
                     Text("pair.paste").font(.subheadline)
                     SecureField("pair.code", text: $code)
@@ -47,13 +55,15 @@ struct JoinShare: View {
             .navigationTitle("pair.title").navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("cancel", action: cancel) }
         }.navigationViewStyle(.stack)
+            .announces(error)
+            .announces(denied ? String(localized: "pair.camera") : nil)
     }
 
     private func accept(_ input: String) {
         let invitation = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard invitation.hasPrefix("gladterm://pair/") else {
             code = ""
-            error = "pair.invalid"
+            error = String(localized: "pair.invalid")
             return
         }
         join(invitation)

@@ -37,6 +37,49 @@ final class PairingTests: XCTestCase {
         XCTAssertEqual(openKey(), first)
     }
 
+    func testReplacingDeviceKeyNeedsConfirmation() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)"]
+        app.launch()
+        app.buttons["deviceKey"].tap()
+        let line = app.staticTexts["authorization"]
+        XCTAssertTrue(line.waitForExistence(timeout: 10))
+        let first = line.label
+        let created = app.staticTexts["New key created. Add its authorization line to each host."]
+
+        app.buttons["newKey"].tap()
+        app.alerts.buttons["Cancel"].tap()
+        XCTAssertFalse(created.waitForExistence(timeout: 2))
+        XCTAssertEqual(line.label, first)
+
+        app.segmentedControls.buttons.element(boundBy: 1).tap()
+        app.buttons["newKey"].tap()
+        app.alerts.buttons["Replace key"].tap()
+        XCTAssertTrue(created.waitForExistence(timeout: 10))
+        let second = line.label
+        XCTAssertNotEqual(second, first)
+        XCTAssertFalse(second.contains("--control"))
+
+        app.terminate()
+        app.launch()
+        app.buttons["deviceKey"].tap()
+        XCTAssertTrue(line.waitForExistence(timeout: 10))
+        XCTAssertEqual(line.label, second)
+    }
+
+    func testDeniedCameraOffersSettings() {
+        let app = XCUIApplication()
+        app.resetAuthorizationStatus(for: .camera)
+        app.launchArguments = ["-AppleLanguages", "(en)"]
+        app.launch()
+        app.buttons["joinShare"].tap()
+        app.buttons["Scan QR code"].tap()
+        let prompt = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        XCTAssertTrue(prompt.waitForExistence(timeout: 10))
+        prompt.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons["openSettings"].waitForExistence(timeout: 5))
+    }
+
     func testHostFormShowsValidationInFrench() {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(fr)"]

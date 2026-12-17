@@ -44,6 +44,12 @@
     <string name="authorization_steps">Add the entire line below to ~/.ssh/authorized_keys for the login account on the host. To change access, replace the previous line.</string>
     <string name="copy_authorization">Copy authorization line</string>
     <string name="copied">Copied. Add the line on the host before connecting.</string>
+    <string name="key_unreadable">Couldn’t read the device key. Close and reopen GladTerm. If this continues, create a new key.</string>
+    <string name="new_key">Create new key</string>
+    <string name="replace_key">Replace device key?</string>
+    <string name="replace_details">Hosts that accept the current key will refuse this device until you add the new authorization line. Remove the old line from each host. You can’t undo this.</string>
+    <string name="confirm_replace">Replace key</string>
+    <string name="key_replaced">New key created. Add its authorization line to each host.</string>
 
     <string name="host_fingerprint">Ed25519 host fingerprint</string>
     <string name="fingerprint_steps">Run this command in a trusted terminal on the host. Confirm only if the entire SHA256 fingerprint matches.</string>
@@ -94,4 +100,36 @@
     <string name="key_enter">Enter</string>
     <string name="key_interrupt">Ctrl+C</string>
     <string name="key_escape">Esc</string>
+
+    <!-- Sent by the host in English. Match src/bin/gladterm/mobile.rs. -->
+    <string name="host_session_gone">This session is no longer available. Go back and refresh the session list.</string>
+    <string name="host_not_live">Return to the live screen and check the latest output before sending.</string>
+    <string name="host_not_sent">The screen changed or the terminal cannot accept input. Check it and try again.</string>
+    <string name="host_select_session">Select a terminal from the session list first.</string>
+    <string name="host_read_only">This device has read-only access. Change its authorization on the host, then reconnect.</string>
+    <string name="host_claim_failed">Could not take control. Release control in the original window, then try again.</string>
+    <string name="host_claim_first">Take control of the session first.</string>
+    <string name="host_screen_changed">The screen changed. Refresh and try again.</string>
+    <string name="host_invalid_input">Enter one line of up to 4095 bytes. Press Enter separately.</string>
+    <string name="host_unknown_key">Unknown key. Check the GladTerm versions on the phone and the host.</string>
+    <string name="host_unknown_request">Unknown request. Update both GladTerm devices.</string>
+
+    <!-- Sent by the shared client in English. Match mobile/core/src/lib.rs. -->
+    <string name="core_device_key_failed">Could not create a device key.</string>
+    <string name="core_invalid_device_key">Invalid device key. Create a new one under Device public key.</string>
+    <string name="core_start_failed">Could not start the connection. Try again.</string>
+    <string name="core_no_response">The host did not respond. Check the address, port and network.</string>
+    <string name="core_ssh_failed">SSH connection failed. Check the address, port and Ed25519 host key.</string>
+    <string name="core_no_fingerprint">No host fingerprint received.</string>
+    <string name="core_fingerprint_mismatch">Host fingerprint mismatch. Connection blocked. Verify the key on the host.</string>
+    <string name="core_login_failed">Authentication failed. Check the username and install this device’s authorization line on the host.</string>
+    <string name="core_session_refused">Could not open an SSH session. Check the SSH settings and this device’s authorization line on the host.</string>
+    <string name="core_invalid_code">Invalid pairing code. Scan a new code from GladTerm.</string>
+    <string name="core_pair_failed">Could not connect. Check the network and scan a new code from GladTerm.</string>
+    <string name="core_pair_refused">Pairing was not accepted. Scan a new code from GladTerm.</string>
+    <string name="core_timed_out">Connection timed out. Reconnect and check the screen. Sent input may have taken effect.</string>
+    <string name="core_connection_lost">Connection lost. Reconnect and check the screen. Sent input may have taken effect.</string>
+    <string name="core_host_closed">Host connection closed. Check that the host runs an updated GladTerm service.</string>
+    <string name="core_reply_unreadable">Could not read the host’s reply. Update GladTerm on the phone and the host.</string>
+    <string name="core_reconnect">Reconnect to continue.</string>
 </resources>

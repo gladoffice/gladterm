@@ -9,6 +9,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     borrow::Cow,
+    fmt::Display,
     io::{self, BufRead, Read, Write},
     sync::{Arc, Mutex, OnceLock},
     time::Duration,
@@ -30,10 +31,50 @@ pub enum MobileError {
 }
 type Result<T> = std::result::Result<T, MobileError>;
 
-fn disconnected(reason: impl ToString) -> MobileError {
+// Both apps translate these fixed sentences. See mobile/tests/messages.py.
+fn disconnected(sentence: &'static str) -> MobileError {
     MobileError::Disconnected {
-        reason: reason.to_string(),
+        reason: sentence.into(),
     }
+}
+
+// The apps translate the first line and show the detail as received.
+fn failed(sentence: &'static str, detail: impl Display) -> MobileError {
+    MobileError::Disconnected {
+        reason: format!("{sentence}\n{detail}"),
+    }
+}
+
+fn key_failed(error: impl Display) -> MobileError {
+    failed("Could not create a device key.", error)
+}
+
+fn session_refused(error: impl Display) -> MobileError {
+    failed(
+        "Could not open an SSH session. Check the SSH settings and this device’s authorization line on the host.",
+        error,
+    )
+}
+
+fn pairing_failed(error: impl Display) -> MobileError {
+    failed(
+        "Could not connect. Check the network and scan a new code from GladTerm.",
+        error,
+    )
+}
+
+fn lost(error: impl Display) -> MobileError {
+    failed(
+        "Connection lost. Reconnect and check the screen. Sent input may have taken effect.",
+        error,
+    )
+}
+
+fn unreadable(error: impl Display) -> MobileError {
+    failed(
+        "Could not read the host’s reply. Update GladTerm on the phone and the host.",
+        error,
+    )
 }
 
 #[derive(uniffi::Record)]
@@ -79,12 +120,12 @@ pub struct Snapshot {
 
 #[uniffi::export]
 pub fn generate_identity() -> Result<Identity> {
-    let key = PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).map_err(disconnected)?;
+    let key = PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).map_err(key_failed)?;
     Ok(Identity {
-        public_key: key.public_key().to_openssh().map_err(disconnected)?,
+        public_key: key.public_key().to_openssh().map_err(key_failed)?,
         secret: key
             .to_openssh(ssh_key::LineEnding::LF)
-            .map_err(disconnected)?
+            .map_err(key_failed)?
             .to_string(),
     })
 }
@@ -117,7 +158,7 @@ fn runtime() -> Result<Runtime> {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
-        .map_err(disconnected)
+        .map_err(|e| failed("Could not start the connection. Try again.", e))
 }
 
 async fn connect(host: &str, port: u16, key: ServerKey) -> Result<client::Handle<ServerKey>> {
@@ -136,27 +177,31 @@ async fn connect(host: &str, port: u16, key: ServerKey) -> Result<client::Handle
                     "Host fingerprint mismatch. Connection blocked. Verify the key on the host.",
                 )
             } else {
-                disconnected(format!(
-                    "SSH connection failed. Check the address, port and Ed25519 host key. {e}"
-                ))
+                failed(
+                    "SSH connection failed. Check the address, port and Ed25519 host key.",
+                    e,
+                )
             }
         })
 }
 
-async fn timed<T>(task: impl Future<Output = Result<T>>) -> Result<T> {
+async fn timed<T>(expired: MobileError, task: impl Future<Output = Result<T>>) -> Result<T> {
     timeout(Duration::from_secs(10), task)
         .await
-        .map_err(|_| disconnected("Connection timed out. Reconnect and check the screen. Sent input may have taken effect."))?
+        .map_err(|_| expired)?
+}
+
+fn unreachable_host() -> MobileError {
+    disconnected("The host did not respond. Check the address, port and network.")
 }
 
 #[uniffi::export]
 pub fn host_fingerprint(host: String, port: u16) -> Result<String> {
     let observed = Arc::new(OnceLock::new());
-    runtime()?.block_on(timed(connect(
-        &host,
-        port,
-        ServerKey::Inspect(observed.clone()),
-    )))?;
+    runtime()?.block_on(timed(
+        unreachable_host(),
+        connect(&host, port, ServerKey::Inspect(observed.clone())),
+    ))?;
     observed
         .get()
         .cloned()
@@ -176,26 +221,27 @@ impl Link {
         fingerprint: String,
         secret: &str,
     ) -> Result<Self> {
-        let key = PrivateKey::from_openssh(secret)
-            .map_err(|_| disconnected("Invalid device key. Pair this device again."))?;
+        let key = PrivateKey::from_openssh(secret).map_err(|_| {
+            disconnected("Invalid device key. Create a new one under Device public key.")
+        })?;
         let mut ssh = connect(host, port, ServerKey::Pinned(fingerprint)).await?;
         let key = PrivateKeyWithHashAlg::new(Arc::new(key), None);
         if !ssh
             .authenticate_publickey(user, key)
             .await
-            .map_err(disconnected)?
+            .map_err(session_refused)?
             .success()
         {
             return Err(disconnected(
                 "Authentication failed. Check the username and install this device’s authorization line on the host.",
             ));
         }
-        let channel = ssh.channel_open_session().await.map_err(disconnected)?;
+        let channel = ssh.channel_open_session().await.map_err(session_refused)?;
         // A restricted key replaces this with the exact command chosen on the host.
         channel
             .exec(true, "~/.local/bin/gladterm mobile")
             .await
-            .map_err(disconnected)?;
+            .map_err(session_refused)?;
         Ok(Self {
             _ssh: ssh,
             stream: BufReader::new(channel.into_stream()),
@@ -203,17 +249,13 @@ impl Link {
     }
 
     async fn exchange(&mut self, bytes: &mut Vec<u8>) -> Result<()> {
-        self.stream
-            .get_mut()
-            .write_all(bytes)
-            .await
-            .map_err(disconnected)?;
+        self.stream.get_mut().write_all(bytes).await.map_err(lost)?;
         bytes.clear();
         (&mut self.stream)
             .take(MAX_REPLY)
             .read_until(b'\n', bytes)
             .await
-            .map_err(disconnected)?;
+            .map_err(lost)?;
         Ok(())
     }
 }
@@ -241,21 +283,25 @@ enum Transport {
 
 impl Transport {
     fn request(&mut self, request: Value) -> Result<Value> {
-        let mut bytes = serde_json::to_vec(&request).map_err(disconnected)?;
+        let mut bytes = request.to_string().into_bytes();
         bytes.push(b'\n');
         match self {
             Self::Ssh(ssh) => {
                 let link = ssh.link.as_mut().expect("link lives until drop");
-                ssh.runtime.block_on(timed(link.exchange(&mut bytes)))?;
+                let expired = disconnected(
+                    "Connection timed out. Reconnect and check the screen. Sent input may have taken effect.",
+                );
+                ssh.runtime
+                    .block_on(timed(expired, link.exchange(&mut bytes)))?;
             }
             Self::Paired(stream) => {
-                stream.get_mut().write_all(&bytes).map_err(disconnected)?;
+                stream.get_mut().write_all(&bytes).map_err(lost)?;
                 bytes.clear();
                 stream
                     .by_ref()
                     .take(MAX_REPLY)
                     .read_until(b'\n', &mut bytes)
-                    .map_err(disconnected)?;
+                    .map_err(lost)?;
             }
         }
         if !bytes.ends_with(b"\n") {
@@ -263,7 +309,7 @@ impl Transport {
                 "Host connection closed. Check that the host runs an updated GladTerm service.",
             ));
         }
-        let mut value: Value = serde_json::from_slice(&bytes).map_err(disconnected)?;
+        let mut value: Value = serde_json::from_slice(&bytes).map_err(unreadable)?;
         if let Some(reason) = value.get("error").and_then(Value::as_str) {
             return Err(MobileError::Rejected {
                 reason: reason.to_string(),
@@ -287,10 +333,10 @@ pub fn connect_pair(invitation: String) -> Result<Arc<Mobile>> {
     })?;
     stream
         .set_timeout(Duration::from_secs(10))
-        .map_err(disconnected)?;
-    stream.write_all(b"mobile\n").map_err(disconnected)?;
+        .map_err(pairing_failed)?;
+    stream.write_all(b"mobile\n").map_err(pairing_failed)?;
     let mut reply = [0; 3];
-    stream.read_exact(&mut reply).map_err(disconnected)?;
+    stream.read_exact(&mut reply).map_err(pairing_failed)?;
     if &reply != b"ok\n" {
         return Err(disconnected(
             "Pairing was not accepted. Scan a new code from GladTerm.",
@@ -318,7 +364,7 @@ impl Mobile {
             .ok_or_else(|| disconnected("Reconnect to continue."))?;
         let response = link
             .request(request)
-            .and_then(|v| serde_json::from_value(v).map_err(disconnected));
+            .and_then(|v| serde_json::from_value(v).map_err(unreadable));
         // A partial read or write makes the stream unusable. Never retry input.
         if matches!(response, Err(MobileError::Disconnected { .. })) {
             *guard = None;
@@ -338,7 +384,10 @@ impl Mobile {
         secret: String,
     ) -> Result<Arc<Self>> {
         let runtime = runtime()?;
-        let link = runtime.block_on(timed(Link::open(&host, port, user, fingerprint, &secret)))?;
+        let link = runtime.block_on(timed(
+            unreachable_host(),
+            Link::open(&host, port, user, fingerprint, &secret),
+        ))?;
         Ok(Self::with_transport(Transport::Ssh(Box::new(Ssh {
             link: Some(link),
             runtime,
@@ -383,6 +432,20 @@ mod tests {
         };
         assert!(error.to_string().contains("Scan a new code"));
         assert!(!error.to_string().contains("secret"));
+    }
+
+    #[test]
+    fn refused_connection_keeps_its_detail_below_the_fixed_sentence() {
+        let closed = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = closed.local_addr().unwrap().port();
+        drop(closed);
+        let Err(MobileError::Disconnected { reason }) = host_fingerprint("127.0.0.1".into(), port)
+        else {
+            panic!("connected to a closed port");
+        };
+        let (sentence, detail) = reason.split_once('\n').unwrap();
+        assert!(sentence.starts_with("SSH connection failed."));
+        assert!(!detail.is_empty());
     }
 
     #[test]

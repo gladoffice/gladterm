@@ -87,6 +87,50 @@ def loopback(host_port):
         adb("reverse", "--remove", f"tcp:{port}")
 
 
+def secure():
+    """Report whether the system hides the app window from screenshots."""
+    windows = adb("shell", "dumpsys", "window", "windows").split("Window #")
+    window = next(w for w in windows if f"{APP}/{APP}.MainActivity" in w[:200])
+    flags = re.search(r"\bfl=([A-Z_ ]+)", window)
+    return "SECURE" in flags[1].split()
+
+
+def protects_terminal():
+    """Before Android 13 only a secure window hides the recent apps preview."""
+    return int(adb("shell", "getprop", "ro.build.version.sdk")) < 33
+
+
+def replace_key():
+    first = find("restrict,command=")["text"]
+    click("Create new key")
+    click("Cancel")
+    time.sleep(1)
+    assert not any("New key created" in n["text"] for n in screen())
+    assert find("restrict,command=")["text"] == first
+    click("Create new key")
+    click("Replace key")
+    find("New key created")
+    second = find("restrict,command=")["text"]
+    assert second != first and "--control" not in second
+
+
+def landscape():
+    """Keep the draft and some terminal lines while typing in landscape."""
+    device().set_orientation("left")
+    try:
+        device()(className="android.widget.EditText").click()
+        wait(lambda: "mInputShown=true" in adb("shell", "dumpsys", "input_method"))
+        time.sleep(1)  # Let the keyboard finish opening.
+        find("echo gladterm42")
+        node = find("$")
+        top, bottom = (int(n) for n in re.findall(r",(\d+)\]", node["bounds"]))
+        density = int(re.findall(r"\d+", adb("shell", "wm", "density"))[-1]) / 160
+        assert (bottom - top) / density >= 54, node["bounds"]
+    finally:
+        device().set_orientation("natural")
+    find("echo gladterm42")
+
+
 def pair_once():
     with (
         daemon() as (path, client),
@@ -142,6 +186,7 @@ def exercise():
     pair_once()
     click("Device public key")
     assert "--control" not in find("restrict,command=")["text"]
+    replace_key()
     click("Allow control")
     authorization = find("--control")["text"]
     assert authorization.startswith(
@@ -173,10 +218,13 @@ def exercise():
         find("PTY 2 · fixture-agent")
         find("Needs approval")
         capture("sessions")
+        assert not secure()
         click("PTY 2")
         find("Awaiting choice")
         find("Read only")
         click("Back")
+        find("Control allowed")
+        wait(lambda: not secure())
         click("PTY 1")
         find("Read only")
         assert not controlled()
@@ -185,9 +233,13 @@ def exercise():
         find("In control")
         fill(0, "echo gladterm42")
         find("Send or clear your draft")
-        capture("draft")
+        assert secure() is protects_terminal()
+        # A secure window is black in screenshots.
+        if not protects_terminal():
+            capture("draft")
+        landscape()
         click("Send")
-        find("echo gladterm42")
+        find("$ echo gladterm42")
 
         def text():
             frame = client.call("poll", id=1, after=0, wait=0)
@@ -201,7 +253,8 @@ def exercise():
         history = find("\n$ echo gladterm42")["text"]
         assert history.count("echo gladterm42") == 2
         assert history.count("\ngladterm42\n") == 1
-        capture("terminal")
+        if not protects_terminal():
+            capture("terminal")
         click("Down arrow")
         find("\ngladterm42\n$\n")
         click("Release")
@@ -227,7 +280,7 @@ def exercise():
     click("Confirm removal")
     find("Connect to your first host")
     print(
-        "Android pairing, explicit Enter, history, handoff, reconnect, background release and host removal OK"
+        "Android pairing, key replacement, landscape, explicit Enter, history, handoff, reconnect, background release and host removal OK"
     )
 
 

@@ -124,33 +124,64 @@ fun ColumnScope.Hosts(model: Controller) {
 }
 
 @Composable
-fun DeviceKey(page: Page.Key) {
+fun DeviceKey(page: Page.Key, model: Controller) {
+    var replacing by remember { mutableStateOf(false) }
+    Sections {
+        if (page.replaced) Hint(stringResource(R.string.key_replaced), Modifier.announced())
+        if (page.publicKey == null) {
+            Text(stringResource(R.string.key_unreadable), Modifier.announced(),
+                color = MaterialTheme.colorScheme.error)
+        } else {
+            // Return to read-only access when the key changes.
+            key(page.publicKey) { Authorization(page.publicKey) }
+        }
+        TextButton(onClick = { replacing = true }, enabled = !model.busy) {
+            Text(stringResource(R.string.new_key))
+        }
+    }
+    if (replacing) {
+        AlertDialog(
+            onDismissRequest = { replacing = false },
+            title = { Text(stringResource(R.string.replace_key)) },
+            text = { Text(stringResource(R.string.replace_details)) },
+            confirmButton = {
+                TextButton(onClick = { replacing = false; model.replaceKey() }) {
+                    Text(stringResource(R.string.confirm_replace))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { replacing = false }) { Text(stringResource(R.string.cancel)) }
+            }
+        )
+    }
+}
+
+@Composable
+private fun Authorization(publicKey: String) {
     val context = LocalContext.current
     var control by remember { mutableStateOf(false) }
     var copied by remember(control) { mutableStateOf(false) }
     val command = "~/.local/bin/gladterm mobile" + if (control) " --control" else ""
-    val row = "restrict,command=\"$command\" ${page.publicKey}"
-    Sections {
-        Text(stringResource(R.string.choose_access))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FilterChip(selected = !control, onClick = { control = false }, label = { Text(stringResource(R.string.read_only)) })
-            FilterChip(selected = control, onClick = { control = true }, label = { Text(stringResource(R.string.allow_control)) })
-        }
-        if (control) {
-            Text(stringResource(R.string.control_warning),
-                color = MaterialTheme.colorScheme.error)
-        } else {
-            Hint(stringResource(R.string.read_only_details))
-        }
-        Hint(stringResource(R.string.authorization_steps))
-        Code(row)
-        Primary(R.string.copy_authorization) {
-            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(
-                ClipData.newPlainText("GladTerm", row))
-            copied = true
-        }
-        if (copied) Hint(stringResource(R.string.copied))
+    val row = "restrict,command=\"$command\" $publicKey"
+    Text(stringResource(R.string.choose_access))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        FilterChip(selected = !control, onClick = { control = false }, label = { Text(stringResource(R.string.read_only)) })
+        FilterChip(selected = control, onClick = { control = true }, label = { Text(stringResource(R.string.allow_control)) })
     }
+    if (control) {
+        Text(stringResource(R.string.control_warning),
+            color = MaterialTheme.colorScheme.error)
+    } else {
+        Hint(stringResource(R.string.read_only_details))
+    }
+    Hint(stringResource(R.string.authorization_steps))
+    Code(row)
+    Primary(R.string.copy_authorization) {
+        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(
+            ClipData.newPlainText("GladTerm", row))
+        copied = true
+    }
+    if (copied) Hint(stringResource(R.string.copied), Modifier.announced())
 }
 
 @Composable
@@ -165,6 +196,10 @@ private fun Code(value: String) {
 
 @Composable
 fun AddHost(model: Controller, pending: Host?) {
+    // Keep the entries when returning from the fingerprint to edit the address.
+    var address by remember { mutableStateOf("") }
+    var user by remember { mutableStateOf("") }
+    var port by remember { mutableStateOf("22") }
     if (pending != null) {
         Sections {
             Heading(pending.endpoint, stringResource(R.string.host_fingerprint))
@@ -176,9 +211,6 @@ fun AddHost(model: Controller, pending: Host?) {
         }
         return
     }
-    var address by remember { mutableStateOf("") }
-    var user by remember { mutableStateOf("") }
-    var port by remember { mutableStateOf("22") }
     val focus = LocalFocusManager.current
     val valid = address.isNotBlank() && user.isNotBlank() &&
         (address.trim() + user.trim()).none { it.isWhitespace() || it.isISOControl() } &&

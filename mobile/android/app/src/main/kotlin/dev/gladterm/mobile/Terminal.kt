@@ -22,10 +22,34 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import uniffi.gladterm_mobile.Snapshot
 import uniffi.gladterm_mobile.TerminalKey
 
 @Composable
 fun ColumnScope.Terminal(page: Page.Terminal, model: Controller) {
+    val frame = page.screen
+    val typing = frame.controlled && frame.exit == null && frame.offset == 0u
+    // A draft survives rotation, but never disconnect, release, or activity recreation.
+    val draft = remember(typing) { mutableStateOf("") }
+    if (shortScreen()) {
+        // With the keyboard open, stacked controls would leave no room for the terminal.
+        Row(Modifier.weight(1f).fillMaxWidth().padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Screen(frame, Modifier.weight(1f).fillMaxHeight())
+            Column(Modifier.width(300.dp).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                Footer(page, model, draft)
+                Status(page)
+            }
+        }
+    } else {
+        Status(page)
+        Screen(frame, Modifier.weight(1f).fillMaxWidth())
+        Footer(page, model, draft)
+    }
+}
+
+@Composable
+private fun Status(page: Page.Terminal) {
     val frame = page.screen
     Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(page.host.connectionTitle(), Modifier.weight(1f), fontSize = 14.sp,
@@ -36,8 +60,11 @@ fun ColumnScope.Terminal(page: Page.Terminal, model: Controller) {
             else -> R.string.read_only
         }, frame.controlled)
     }
+}
 
-    Surface(Modifier.weight(1f).fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+@Composable
+private fun Screen(frame: Snapshot, modifier: Modifier) {
+    Surface(modifier, shape = RoundedCornerShape(14.dp),
         color = Color(0xFF070E18), contentColor = Color(0xFFD8E6FA)) {
         Box(Modifier.padding(12.dp).verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState())) {
             SelectionContainer {
@@ -46,7 +73,11 @@ fun ColumnScope.Terminal(page: Page.Terminal, model: Controller) {
             }
         }
     }
+}
 
+@Composable
+private fun Footer(page: Page.Terminal, model: Controller, draft: MutableState<String>) {
+    val frame = page.screen
     if (frame.offset > 0u) {
         val lines = frame.offset.toInt()
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -56,7 +87,7 @@ fun ColumnScope.Terminal(page: Page.Terminal, model: Controller) {
             }
         }
     } else if (frame.controlled && frame.exit == null) {
-        Controls(page, model)
+        Controls(page, model, draft)
     } else {
         Hint(stringResource(if (frame.exit != null) R.string.last_screen else R.string.selection_hint),
             Modifier.padding(vertical = 14.dp))
@@ -64,9 +95,8 @@ fun ColumnScope.Terminal(page: Page.Terminal, model: Controller) {
 }
 
 @Composable
-private fun Controls(page: Page.Terminal, model: Controller) {
-    // A draft never survives disconnect, release, or activity recreation.
-    var input by remember { mutableStateOf("") }
+private fun Controls(page: Page.Terminal, model: Controller, draft: MutableState<String>) {
+    var input by draft
     val valid = input.none(Char::isISOControl) && input.encodeToByteArray().size <= 4095
     val focus = LocalFocusManager.current
     Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically,
@@ -85,7 +115,7 @@ private fun Controls(page: Page.Terminal, model: Controller) {
         )
         Button(onClick = { model.send(page, input) { input = "" } },
             enabled = input.isNotEmpty() && valid && !model.busy, shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.height(52.dp)) { Text(stringResource(R.string.send)) }
+            modifier = Modifier.heightIn(min = 52.dp)) { Text(stringResource(R.string.send)) }
     }
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for ((key, icon, name) in listOf(

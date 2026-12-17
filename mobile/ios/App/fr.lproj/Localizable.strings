@@ -1,6 +1,6 @@
 "cancel" = "Annuler";
 "done" = "Terminé";
-"remove" = "Supprimer";
+"remove" = "Retirer";
 
 "hosts.title" = "Mes hôtes";
 "hosts.back" = "Retour aux hôtes";
@@ -8,8 +8,8 @@
 "hosts.empty.instructions" = "Ajoutez la ligne d’autorisation de cet appareil sur l’hôte, puis connectez-vous en SSH. Chaque session s’ouvre en lecture seule.";
 "hosts.readError %@" = "Impossible de charger les hôtes enregistrés. %@";
 "host.add" = "Ajouter un hôte";
-"host.remove" = "Supprimer l’hôte";
-"host.remove.title" = "Supprimer cet hôte ?";
+"host.remove" = "Retirer l’hôte";
+"host.remove.title" = "Retirer cet hôte ?";
 "host.remove.message %@" = "L’empreinte de %@ sera supprimée de cet appareil. Pour révoquer l’accès, supprimez aussi la ligne d’autorisation sur l’hôte.";
 
 "key.short" = "Clé publique";
@@ -19,11 +19,16 @@
 "key.instructions" = "Copiez la ligne entière et ajoutez-la à la fin du fichier ~/.ssh/authorized_keys de votre compte sur l’hôte. La clé privée reste dans le trousseau de cet appareil.";
 "key.access" = "Niveau d’accès";
 "access.readOnly" = "Lecture seule";
-"access.control" = "Contrôle autorisé";
+"access.control" = "Autoriser le contrôle";
 "key.control.instructions" = "Une fois le contrôle pris, vous pouvez saisir des commandes. Réservez cet accès aux appareils de confiance. Pour modifier les droits, remplacez l’ancienne ligne.";
 "key.readOnly.instructions" = "Vous pouvez voir le terminal de chaque session. Si vous aviez autorisé le contrôle, remplacez l’ancienne ligne d’autorisation.";
 "key.copy" = "Copier la ligne d’autorisation";
 "key.copied" = "Ligne d’autorisation copiée";
+"key.new" = "Créer une nouvelle clé";
+"key.replace.title" = "Remplacer la clé de l’appareil ?";
+"key.replace.message" = "Les hôtes qui acceptent la clé actuelle refuseront cet appareil jusqu’à l’ajout de la nouvelle ligne d’autorisation. Retirez l’ancienne ligne de chaque hôte. Cette action est irréversible.";
+"key.replace.confirm" = "Remplacer la clé";
+"key.replaced" = "Nouvelle clé créée. Ajoutez sa ligne d’autorisation sur chaque hôte.";
 "keychain.error %@" = "Impossible d’accéder au trousseau. Déverrouillez votre iPhone et réessayez (%@).";
 
 "host.connection" = "Connexion SSH";
@@ -37,7 +42,7 @@
 "fingerprint.hint" = "GladTerm enregistre l’empreinte après votre confirmation. Autorisez l’accès au réseau local à la première demande.";
 "fingerprint.instructions" = "Exécutez cette commande sur l’hôte. Vérifiez que l’empreinte Ed25519 correspond en intégralité avant de vous connecter.";
 "fingerprint.confirm" = "Confirmer et se connecter";
-"fingerprint.changed" = "L’empreinte de l’hôte a changé. Vérifiez pourquoi sur l’hôte. Si tout est en ordre, supprimez l’hôte enregistré et ajoutez-le à nouveau.";
+"fingerprint.changed" = "L’empreinte de l’hôte a changé. Vérifiez pourquoi sur l’hôte. Si tout est en ordre, retirez l’hôte enregistré et ajoutez-le à nouveau.";
 
 "sessions.title" = "Sessions";
 "sessions.refresh" = "Actualiser les sessions";
@@ -51,7 +56,7 @@
 "session.ended" = "Terminée";
 "session.busy" = "Occupée";
 "session.idle" = "Disponible";
-"session.inControl" = "En contrôle";
+"session.inControl" = "Vous avez le contrôle";
 "session.release" = "Libérer";
 "session.takeControl" = "Prendre le contrôle";
 "session.history" = "Historique";
@@ -63,7 +68,7 @@
 "input.escape" = "Échap";
 "input.interrupt" = "Ctrl+C";
 "input.enter" = "Entrée";
-"agent.approval" = "Approbation requise";
+"agent.approval" = "À approuver";
 "agent.working" = "En cours";
 "agent.completed" = "Terminé";
 "agent.ready" = "Prêt";
@@ -79,10 +84,42 @@
 "pair.title" = "Connexion par code";
 "pair.instructions" = "Ouvrez le partage dans GladTerm sur votre ordinateur. Scannez uniquement votre propre code QR confidentiel. Après déconnexion ou sortie de l’app, il faudra un nouveau code.";
 "pair.scan" = "Scanner le code QR";
-"pair.paste" = "Ou collez l’invitation complète depuis votre ordinateur.";
-"pair.code" = "Invitation à usage unique";
+"pair.paste" = "Ou collez le code complet copié sur votre ordinateur.";
+"pair.code" = "Code à usage unique";
 "pair.connect" = "Se connecter";
-"pair.camera" = "Autorisez l’accès à l’appareil photo dans Réglages ou collez l’invitation ci-dessous.";
+"pair.camera" = "Autorisez l’accès à l’appareil photo dans Réglages ou collez le code ci-dessous.";
+"pair.noCamera" = "Appareil photo indisponible. Collez le code ci-dessous.";
+"pair.settings" = "Ouvrir les réglages";
 "pair.invalid" = "Utilisez un code de partage GladTerm de votre ordinateur.";
 "pair.once" = "Connexion à usage unique";
 "pair.retry" = "Ouvrez le partage sur votre ordinateur et scannez un nouveau code pour vous reconnecter.";
+
+"This session is no longer available. Go back and refresh the session list." = "Cette session n’est plus disponible. Revenez en arrière et actualisez la liste des sessions.";
+"Return to the live screen and check the latest output before sending." = "Revenez à l’écran en direct et vérifiez les dernières lignes avant d’envoyer.";
+"The screen changed or the terminal cannot accept input. Check it and try again." = "L’écran a changé ou le terminal n’accepte pas la saisie. Vérifiez-le et réessayez.";
+"Select a terminal from the session list first." = "Sélectionnez d’abord un terminal dans la liste des sessions.";
+"This device has read-only access. Change its authorization on the host, then reconnect." = "Cet appareil est en lecture seule. Modifiez son autorisation sur l’hôte, puis reconnectez-vous.";
+"Could not take control. Release control in the original window, then try again." = "Impossible de prendre le contrôle. Libérez-le dans la fenêtre d’origine, puis réessayez.";
+"Take control of the session first." = "Prenez d’abord le contrôle de la session.";
+"The screen changed. Refresh and try again." = "L’écran a changé. Actualisez et réessayez.";
+"Enter one line of up to 4095 bytes. Press Enter separately." = "Saisissez une seule ligne de 4095 octets maximum. Appuyez sur Entrée séparément.";
+"Unknown key. Check the GladTerm versions on the phone and the host." = "Touche inconnue. Vérifiez les versions de GladTerm sur le téléphone et sur l’hôte.";
+"Unknown request. Update both GladTerm devices." = "Requête inconnue. Mettez à jour GladTerm sur les deux appareils.";
+
+"Could not create a device key." = "Impossible de créer une clé pour cet appareil.";
+"Invalid device key. Create a new one under Device public key." = "Clé de l’appareil non valide. Créez-en une nouvelle dans « Clé publique de l’appareil ».";
+"Could not start the connection. Try again." = "Impossible de démarrer la connexion. Réessayez.";
+"The host did not respond. Check the address, port and network." = "L’hôte n’a pas répondu. Vérifiez l’adresse, le port et le réseau.";
+"SSH connection failed. Check the address, port and Ed25519 host key." = "Échec de la connexion SSH. Vérifiez l’adresse, le port et la clé d’hôte Ed25519.";
+"No host fingerprint received." = "Aucune empreinte d’hôte reçue.";
+"Host fingerprint mismatch. Connection blocked. Verify the key on the host." = "L’empreinte de l’hôte ne correspond pas. Connexion bloquée. Vérifiez la clé sur l’hôte.";
+"Authentication failed. Check the username and install this device’s authorization line on the host." = "Échec de l’authentification. Vérifiez le nom d’utilisateur et ajoutez la ligne d’autorisation de cet appareil sur l’hôte.";
+"Could not open an SSH session. Check the SSH settings and this device’s authorization line on the host." = "Impossible d’ouvrir une session SSH. Vérifiez les paramètres SSH et la ligne d’autorisation de cet appareil sur l’hôte.";
+"Invalid pairing code. Scan a new code from GladTerm." = "Code non valide. Scannez un nouveau code dans GladTerm.";
+"Could not connect. Check the network and scan a new code from GladTerm." = "Connexion impossible. Vérifiez le réseau et scannez un nouveau code dans GladTerm.";
+"Pairing was not accepted. Scan a new code from GladTerm." = "Jumelage refusé. Scannez un nouveau code dans GladTerm.";
+"Connection timed out. Reconnect and check the screen. Sent input may have taken effect." = "Délai de connexion dépassé. Reconnectez-vous et vérifiez l’écran. La saisie déjà envoyée a pu être prise en compte.";
+"Connection lost. Reconnect and check the screen. Sent input may have taken effect." = "Connexion perdue. Reconnectez-vous et vérifiez l’écran. La saisie déjà envoyée a pu être prise en compte.";
+"Host connection closed. Check that the host runs an updated GladTerm service." = "L’hôte a fermé la connexion. Vérifiez qu’il exécute une version à jour du service GladTerm.";
+"Could not read the host’s reply. Update GladTerm on the phone and the host." = "Impossible de lire la réponse de l’hôte. Mettez à jour GladTerm sur le téléphone et sur l’hôte.";
+"Reconnect to continue." = "Reconnectez-vous pour continuer.";

@@ -5,6 +5,9 @@ struct PairingView: View {
     @State private var key = ""
     @State private var control = false
     @State private var copied = false
+    @State private var confirming = false
+    @State private var replacing = false
+    @State private var replaced = false
     @State private var error: String?
 
     private var line: String { Host.authorization(publicKey: key, control: control) }
@@ -34,9 +37,13 @@ struct PairingView: View {
                             UIPasteboard.general.string = line
                             copied = true
                         }.buttonStyle(PrimaryAction()).accessibilityIdentifier("copyAuthorization")
-                    } else if let error {
-                        Text(error).foregroundColor(.orange)
-                    } else { ProgressView() }
+                    } else if error == nil { ProgressView() }
+                    if let error { Text(error).foregroundColor(.orange) }
+                    if replaced { Text("key.replaced").foregroundColor(.secondary) }
+                    if !key.isEmpty || error != nil {
+                        Button("key.new") { confirming = true }
+                            .disabled(replacing).accessibilityIdentifier("newKey")
+                    }
                 }.padding(20)
             }
             .background(Color.canvas.ignoresSafeArea())
@@ -44,9 +51,32 @@ struct PairingView: View {
             .toolbar { Button("done") { dismiss() } }
         }
         .navigationViewStyle(.stack)
+        .announces(error)
+        .announces(replaced ? String(localized: "key.replaced") : nil)
+        .alert("key.replace.title", isPresented: $confirming) {
+            Button("key.replace.confirm", role: .destructive, action: replace)
+            Button("cancel", role: .cancel) {}
+        } message: {
+            Text("key.replace.message")
+        }
         .task {
             do {
                 key = try await Task.detached { try DeviceKey.load().publicKey }.value
+            } catch { self.error = message(error) }
+        }
+    }
+
+    private func replace() {
+        replacing = true
+        error = nil
+        replaced = false
+        Task {
+            defer { replacing = false }
+            do {
+                key = try await Task.detached { try DeviceKey.replace().publicKey }.value
+                control = false
+                copied = false
+                replaced = true
             } catch { self.error = message(error) }
         }
     }
@@ -100,6 +130,7 @@ struct AddHost: View {
             .navigationTitle("host.add").navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("cancel") { dismiss() } }
         }.navigationViewStyle(.stack)
+            .announces(error)
     }
 
     private func inspect() {

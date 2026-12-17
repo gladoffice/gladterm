@@ -2,6 +2,7 @@ package dev.gladterm.mobile
 
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -18,13 +19,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -53,7 +59,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
         model = Controller(lifecycleScope, this)
-        setContent { MaterialTheme(colorScheme = colors) { Manager(model) } }
+        setContent {
+            if (Build.VERSION.SDK_INT < 33) ProtectPreview(model.page is Page.Terminal)
+            MaterialTheme(colorScheme = colors) { Manager(model) }
+        }
     }
 
     override fun onStop() {
@@ -62,13 +71,27 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+// Before Android 13, only a secure window hides its content in the recent apps
+// preview. It also blocks screenshots, so limit it to an open terminal.
+@Composable
+private fun ComponentActivity.ProtectPreview(active: Boolean) {
+    DisposableEffect(active) {
+        if (active) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose { if (active) window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+    }
+}
+
+// The size ignores the keyboard, so opening it never changes the layout.
+@Composable
+fun shortScreen() = LocalConfiguration.current.run { screenHeightDp < 480 && screenWidthDp >= 600 }
+
 @Composable
 private fun Manager(model: Controller) {
     val page = model.page
     BackHandler(enabled = page != Page.Home) { model.back() }
     Surface(color = colors.background, contentColor = colors.onBackground) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 18.dp)) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = if (shortScreen()) 48.dp else 64.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (page == Page.Home) {
                     Image(painterResource(R.drawable.gladterm), null, Modifier.size(32.dp))
                     Spacer(Modifier.width(10.dp))
@@ -104,17 +127,17 @@ private fun Manager(model: Controller) {
                 if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             }
             if (model.notice.isNotEmpty()) {
-                Text(model.notice, Modifier.padding(vertical = 8.dp), color = colors.error)
+                Text(model.notice, Modifier.padding(vertical = 8.dp).announced(), color = colors.error)
             }
             Spacer(Modifier.height(8.dp))
             when (page) {
                 Page.Home -> Hosts(model)
-                is Page.Key -> DeviceKey(page)
+                is Page.Key -> DeviceKey(page, model)
                 is Page.Add -> AddHost(model, page.pending)
                 is Page.Connecting -> Hint(page.host.connectionTitle())
                 is Page.Offline -> Sections {
                     Text(page.host.connectionTitle(), color = colors.primary)
-                    Text(page.reason)
+                    Text(page.reason, Modifier.announced())
                     if (page.host == null) {
                         Hint(stringResource(R.string.pair_again))
                         Primary(R.string.pair_new, onClick = model::back)
@@ -129,6 +152,9 @@ private fun Manager(model: Controller) {
         }
     }
 }
+
+// Screen readers speak this text when it appears or changes.
+fun Modifier.announced() = semantics { liveRegion = LiveRegionMode.Polite }
 
 @Composable
 fun Sections(content: @Composable ColumnScope.() -> Unit) {

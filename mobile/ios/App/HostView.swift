@@ -4,6 +4,7 @@ import SwiftUI
 struct HostView: View {
     @Environment(\.scenePhase) private var phase
     @StateObject private var session = Session()
+    @State private var field: UITextField?
     let destination: Destination
     let close: () -> Void
 
@@ -15,6 +16,7 @@ struct HostView: View {
                 } label: {
                     Image("chevron-left").frame(width: 40, height: 44)
                 }.accessibilityLabel(session.terminal == nil ? Text("hosts.back") : Text("session.leave"))
+                    .disabled(session.busy && session.terminal != nil)
                 VStack(alignment: .leading, spacing: 3) {
                     (session.terminal.map { Text(verbatim: "PTY \($0.id)") } ?? Text("sessions.title"))
                         .font(.headline)
@@ -41,7 +43,7 @@ struct HostView: View {
                 monitor(frame)
                     .task(id: id) { await session.monitor(id) }
             } else if let catalog = session.catalog {
-                sessions(catalog)
+                sessions(catalog).disabled(session.busy)
             } else {
                 Spacer()
                 if session.busy { Text("session.connecting") }
@@ -57,13 +59,13 @@ struct HostView: View {
             }
         }
         .padding(.horizontal, 12).padding(.bottom, 8)
-        .disabled(session.busy)
         .background(Color.canvas.ignoresSafeArea())
         .onAppear { session.connect(destination) }
         .onDisappear { session.disconnect() }
         .onChange(of: phase) { phase in
             if phase == .background { session.disconnect() }
         }
+        .announces(session.notice)
     }
 
     private func sessions(_ catalog: Catalog) -> some View {
@@ -84,7 +86,7 @@ struct HostView: View {
                         : item.controlled ? "session.busy" : "session.idle"
                     Button { session.watch(item.id) } label: {
                         HStack(spacing: 12) {
-                            Image("terminal").foregroundColor(.sky)
+                            Image(decorative: "terminal").foregroundColor(.sky)
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(verbatim: "PTY \(item.id)" + (item.program.map { " · \($0)" } ?? ""))
                                     .font(.headline).foregroundColor(.white).lineLimit(1)
@@ -98,7 +100,7 @@ struct HostView: View {
                             }
                             Spacer()
                             Text(status).font(.caption).foregroundColor(.secondary)
-                            Image("chevron-right").resizable().frame(width: 16, height: 16)
+                            Image(decorative: "chevron-right").resizable().frame(width: 16, height: 16)
                         }.padding().background(Color.panel, in: RoundedRectangle(cornerRadius: 16))
                     }
                 }
@@ -132,10 +134,10 @@ struct HostView: View {
                 } else if session.catalog?.writable == true, frame.exit == nil {
                     Button("session.takeControl") { session.update { try $0.claim() } }
                 }
-            }.font(.subheadline).buttonStyle(.bordered)
+            }.font(.subheadline).buttonStyle(.bordered).disabled(session.busy)
             ScrollView([.horizontal, .vertical]) {
                 Text(verbatim: frame.text)
-                    .font(.system(size: 13, design: .monospaced))
+                    .font(.system(.footnote, design: .monospaced))
                     .textSelection(.enabled).fixedSize().padding(10)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -145,6 +147,7 @@ struct HostView: View {
                     Text("session.history").font(.footnote).foregroundColor(.secondary)
                     if frame.controlled {
                         Button("session.live") { session.update { try $0.live() } }
+                            .disabled(session.busy)
                     }
                 }
             } else if frame.controlled, frame.exit == nil {
@@ -162,13 +165,21 @@ struct HostView: View {
                     .font(.footnote).foregroundColor(.orange)
             }
             HStack {
+                // Disabling a focused field closes the keyboard. Disable the buttons instead.
                 TextField("input.placeholder", text: $session.draft)
                     .textInputAutocapitalization(.never).disableAutocorrection(true)
                     .submitLabel(.done).padding(10)
                     .background(Color.panel, in: RoundedRectangle(cornerRadius: 10))
-                Button("input.send") { session.sendDraft(revision: revision) }
+                    .onReceive(NotificationCenter.default.publisher(
+                        for: UITextField.textDidBeginEditingNotification)) {
+                        field = $0.object as? UITextField
+                    }
+                Button("input.send") {
+                    // Ignore the tap while an input method still composes the text.
+                    if field?.markedTextRange == nil { session.sendDraft(revision: revision) }
+                }
                     .buttonStyle(.borderedProminent).foregroundColor(.canvas)
-                    .disabled(invalid || session.draft.isEmpty)
+                    .disabled(session.busy || invalid || session.draft.isEmpty)
             }
             HStack {
                 arrow(.left, "arrow-left", "input.left", revision)
@@ -176,7 +187,7 @@ struct HostView: View {
                 arrow(.down, "arrow-down", "input.down", revision)
                 arrow(.right, "arrow-right", "input.right", revision)
                 Button("input.tab") { session.press(.tab, revision: revision) }
-            }.buttonStyle(.bordered)
+            }.buttonStyle(.bordered).disabled(session.busy)
             HStack {
                 Button("input.escape") { session.press(.escape, revision: revision) }
                 Button("input.interrupt") { session.press(.interrupt, revision: revision) }
@@ -184,7 +195,7 @@ struct HostView: View {
                 Button { session.press(.enter, revision: revision) } label: {
                     Label("input.enter", image: "corner-down-left")
                 }.disabled(!session.draft.isEmpty)
-            }.buttonStyle(.bordered)
+            }.buttonStyle(.bordered).disabled(session.busy)
         }
     }
 

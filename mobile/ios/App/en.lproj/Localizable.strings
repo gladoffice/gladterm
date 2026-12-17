@@ -24,6 +24,11 @@
 "key.readOnly.instructions" = "You can view every session’s terminal screen. If you previously allowed control, replace the old authorization line.";
 "key.copy" = "Copy authorization line";
 "key.copied" = "Authorization line copied";
+"key.new" = "Create new key";
+"key.replace.title" = "Replace device key?";
+"key.replace.message" = "Hosts that accept the current key will refuse this device until you add the new authorization line. Remove the old line from each host. You can’t undo this.";
+"key.replace.confirm" = "Replace key";
+"key.replaced" = "New key created. Add its authorization line to each host.";
 "keychain.error %@" = "Can’t access Keychain. Unlock your iPhone and try again (%@).";
 
 "host.connection" = "SSH connection";
@@ -83,6 +88,38 @@
 "pair.code" = "One-time invitation";
 "pair.connect" = "Connect";
 "pair.camera" = "Allow camera access in Settings or paste the invitation below.";
+"pair.noCamera" = "Camera unavailable. Paste the invitation below.";
+"pair.settings" = "Open Settings";
 "pair.invalid" = "Use a GladTerm sharing code from your computer.";
 "pair.once" = "One-time connection";
 "pair.retry" = "Open sharing on your computer and scan a new code to reconnect.";
+
+"This session is no longer available. Go back and refresh the session list." = "This session is no longer available. Go back and refresh the session list.";
+"Return to the live screen and check the latest output before sending." = "Return to the live screen and check the latest output before sending.";
+"The screen changed or the terminal cannot accept input. Check it and try again." = "The screen changed or the terminal cannot accept input. Check it and try again.";
+"Select a terminal from the session list first." = "Select a terminal from the session list first.";
+"This device has read-only access. Change its authorization on the host, then reconnect." = "This device has read-only access. Change its authorization on the host, then reconnect.";
+"Could not take control. Release control in the original window, then try again." = "Could not take control. Release control in the original window, then try again.";
+"Take control of the session first." = "Take control of the session first.";
+"The screen changed. Refresh and try again." = "The screen changed. Refresh and try again.";
+"Enter one line of up to 4095 bytes. Press Enter separately." = "Enter one line of up to 4095 bytes. Press Enter separately.";
+"Unknown key. Check the GladTerm versions on the phone and the host." = "Unknown key. Check the GladTerm versions on the phone and the host.";
+"Unknown request. Update both GladTerm devices." = "Unknown request. Update both GladTerm devices.";
+
+"Could not create a device key." = "Could not create a device key.";
+"Invalid device key. Create a new one under Device public key." = "Invalid device key. Create a new one under Device public key.";
+"Could not start the connection. Try again." = "Could not start the connection. Try again.";
+"The host did not respond. Check the address, port and network." = "The host did not respond. Check the address, port and network.";
+"SSH connection failed. Check the address, port and Ed25519 host key." = "SSH connection failed. Check the address, port and Ed25519 host key.";
+"No host fingerprint received." = "No host fingerprint received.";
+"Host fingerprint mismatch. Connection blocked. Verify the key on the host." = "Host fingerprint mismatch. Connection blocked. Verify the key on the host.";
+"Authentication failed. Check the username and install this device’s authorization line on the host." = "Authentication failed. Check the username and install this device’s authorization line on the host.";
+"Could not open an SSH session. Check the SSH settings and this device’s authorization line on the host." = "Could not open an SSH session. Check the SSH settings and this device’s authorization line on the host.";
+"Invalid pairing code. Scan a new code from GladTerm." = "Invalid pairing code. Scan a new code from GladTerm.";
+"Could not connect. Check the network and scan a new code from GladTerm." = "Could not connect. Check the network and scan a new code from GladTerm.";
+"Pairing was not accepted. Scan a new code from GladTerm." = "Pairing was not accepted. Scan a new code from GladTerm.";
+"Connection timed out. Reconnect and check the screen. Sent input may have taken effect." = "Connection timed out. Reconnect and check the screen. Sent input may have taken effect.";
+"Connection lost. Reconnect and check the screen. Sent input may have taken effect." = "Connection lost. Reconnect and check the screen. Sent input may have taken effect.";
+"Host connection closed. Check that the host runs an updated GladTerm service." = "Host connection closed. Check that the host runs an updated GladTerm service.";
+"Could not read the host’s reply. Update GladTerm on the phone and the host." = "Could not read the host’s reply. Update GladTerm on the phone and the host.";
+"Reconnect to continue." = "Reconnect to continue.";

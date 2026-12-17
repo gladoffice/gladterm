@@ -22,6 +22,15 @@ extension Color {
     static let sky = Color(red: 0.22, green: 0.75, blue: 0.98)
 }
 
+extension View {
+    // VoiceOver speaks the text when it appears or changes.
+    func announces(_ text: String?) -> some View {
+        onChange(of: text) { text in
+            if let text { UIAccessibility.post(notification: .announcement, argument: text) }
+        }
+    }
+}
+
 struct PrimaryAction: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
 
@@ -71,7 +80,7 @@ private struct Home: View {
                     Text("hosts.title").font(.headline)
                     if hosts.isEmpty {
                         VStack(spacing: 16) {
-                            Image("monitor").resizable().frame(width: 42, height: 42).foregroundColor(.sky)
+                            Image(decorative: "monitor").resizable().frame(width: 42, height: 42).foregroundColor(.sky)
                             Text("hosts.empty.title").font(.title3.bold())
                             Text("hosts.empty.instructions")
                                 .font(.subheadline).foregroundColor(.secondary)

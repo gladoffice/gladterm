@@ -4,11 +4,11 @@ GladTerm uses SwiftUI and the shared Rust connection library. The minimum deploy
 
 ## Use GladTerm on your iPhone
 
-The app follows the language you choose in iOS. It supports English, French, Simplified Chinese and Traditional Chinese. Terminal output, host messages and SSH commands stay in their original form.
+The app follows the language you choose in iOS. It supports English, French, Simplified Chinese and Traditional Chinese. Known connection errors and host messages follow the same language. Terminal output, system error details and SSH commands stay in their original form.
 
 ### One-time connection
 
-Start sharing in GladTerm on the computer. For local sharing, connect your iPhone to the same network and grant local network access when prompted. On your iPhone, choose **Join with a code → Scan QR code** and point the camera at the computer. If the camera is unavailable, paste the full invitation into the secure field and tap **Connect**. Anyone with the invitation can use it, so keep it private. The app does not add it to your saved hosts. Open a session to view it. Leaving the app disconnects the session and requires a fresh invitation.
+Start sharing in GladTerm on the computer. For local sharing, connect your iPhone to the same network and grant local network access when prompted. On your iPhone, choose **Join with a code → Scan QR code** and point the camera at the computer. If you denied camera access, tap **Open Settings** to allow it. You can also paste the full invitation into the secure field and tap **Connect**. Anyone with the invitation can use it, so keep it private. The app does not add it to your saved hosts. Open a session to view it. Leaving the app disconnects the session and requires a fresh invitation.
 
 ### Saved SSH hosts
 
@@ -18,7 +18,7 @@ Start sharing in GladTerm on the computer. For local sharing, connect your iPhon
 4. Open a PTY from the session list. You can scroll through a plain-text snapshot of the current terminal screen and select text to copy. To type, release control on the other device first, then tap **Take control** on your phone. **Send** writes a single line of text. Tap **Enter** separately to run a shell command. A TUI may respond immediately to a single key.
 5. Returning to the list releases control. When the app moves to the background, it disconnects and clears local input. Reconnect manually when you return. The app never resends input automatically. To revoke access, delete the authorization line on the host and close any SSH connections that use that key. Removing the host on your phone only deletes the local address and fingerprint.
 
-The private key stays in [Keychain](https://developer.apple.com/documentation/security/ksecattraccessiblewhenunlockedthisdeviceonly) and is accessible only on this device while it's unlocked. The app has no option to export the private key.
+The private key stays in [Keychain](https://developer.apple.com/documentation/security/ksecattraccessiblewhenunlockedthisdeviceonly) and is accessible only on this device while it's unlocked. The app has no option to export the private key. If the key is invalid or unreadable, tap **Public key → Create new key** and confirm. Then replace the old authorization line on every host.
 
 ## Build with GitHub Actions
 
@@ -26,6 +26,8 @@ Add the [workflow](../../.github/workflows/ios.yml) to the repository's default 
 
 - `testInvalidInvitationShowsRecoveryInEnglish` submits an invalid invitation and checks that the app clears it and explains how to continue.
 - `testRestrictedAuthorizationAndDeviceKeySurviveRelaunch` switches access modes in Simplified Chinese, copies the authorization line and verifies that the same device key opens in read-only mode after relaunch.
+- `testReplacingDeviceKeyNeedsConfirmation` cancels and then confirms a key replacement. It checks that only the confirmed key changes and survives a relaunch.
+- `testDeniedCameraOffersSettings` denies camera access and checks that the Settings button appears.
 - `testHostFormShowsValidationInFrench` opens the host form in French and checks the guidance shown after submitting it with missing fields.
 
 After a successful run, download the `GladTerm-iOS` artifact. Use `GladTerm-simulator.zip` with the iOS Simulator on Apple silicon and `GladTerm-unsigned.zip` to inspect the device build. Neither archive installs directly on an iPhone.

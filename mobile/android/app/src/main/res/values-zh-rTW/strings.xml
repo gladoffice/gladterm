@@ -3,9 +3,9 @@
     <string name="pair_hint">掃描電腦上GladTerm顯示的二維碼。請僅使用來自可信電腦的二維碼。</string>
     <string name="scan_code">掃描二維碼</string>
     <string name="pair_prompt">將GladTerm二維碼置於取景框中央</string>
-    <string name="paste_invite">貼上邀請連結</string>
-    <string name="pair_link">邀請連結</string>
-    <string name="pair_again">請在電腦上重新生成二維碼。每個邀請僅能使用一次。</string>
+    <string name="paste_invite">貼上配對碼</string>
+    <string name="pair_link">配對碼</string>
+    <string name="pair_again">請在電腦上重新生成配對碼。每個配對碼僅能使用一次。</string>
     <string name="pair_new">返回配對</string>
 
     <string name="back">返回</string>
@@ -32,18 +32,24 @@
     <string name="connect">連線</string>
     <string name="remove">移除</string>
     <string name="remove_host">移除主機？</string>
-    <string name="remove_details">將從手機刪除%1$s和指紋。要撤銷訪問，還需在主機上刪除裝置授權行。</string>
+    <string name="remove_details">將從手機刪除%1$s及其指紋。要撤銷訪問，還需在主機上刪除裝置授權行。</string>
     <string name="confirm_removal">確認移除</string>
     <string name="cancel">取消</string>
 
-    <string name="choose_access">選擇主機授予這臺手機的許可權</string>
+    <string name="choose_access">選擇主機授予這臺手機的許可權。</string>
     <string name="read_only">只讀</string>
-    <string name="allow_control">可控制</string>
+    <string name="allow_control">允許控制</string>
     <string name="control_warning">允許向已接管的終端輸入命令。僅在你信任的裝置上授予此許可權。</string>
     <string name="read_only_details">可檢視所有會話和當前螢幕，無法傳送輸入。</string>
     <string name="authorization_steps">將下方完整的一行新增到主機登入使用者的~/.ssh/authorized_keys。切換許可權時，替換原來的授權行。</string>
     <string name="copy_authorization">複製授權行</string>
     <string name="copied">已複製。請在主機上完成授權後再連線。</string>
+    <string name="key_unreadable">無法讀取裝置金鑰。請關閉並重新開啟GladTerm。如果問題仍然存在，請建立新金鑰。</string>
+    <string name="new_key">建立新金鑰</string>
+    <string name="replace_key">替換裝置金鑰？</string>
+    <string name="replace_details">新增新的授權行之前，已授權當前金鑰的主機將拒絕這臺裝置連線。請從每臺主機上刪除舊授權行。此操作無法撤銷。</string>
+    <string name="confirm_replace">替換金鑰</string>
+    <string name="key_replaced">已建立新金鑰。請將新的授權行新增到每臺主機。</string>
 
     <string name="host_fingerprint">Ed25519主機指紋</string>
     <string name="fingerprint_steps">請在可信的主機終端執行下方命令。僅當SHA256指紋完全一致時才確認。</string>
@@ -59,7 +65,7 @@
     <plurals name="session_count">
         <item quantity="other">%1$d個會話</item>
     </plurals>
-    <string name="control_allowed">允許接管</string>
+    <string name="control_allowed">允許控制</string>
     <string name="read_only_access">只讀授權</string>
     <string name="no_sessions">主機上還沒有會話。啟動一個GladTerm終端後點重新整理。</string>
     <string name="ended">已結束</string>
@@ -75,9 +81,9 @@
     <string name="single_line">單行輸入</string>
     <string name="send">傳送</string>
     <string name="invalid_input">請使用不含控制字元的單行文字，最多4095位元組。</string>
-    <string name="draft_hint">先發送或清空草稿，再按Enter。</string>
-    <string name="send_hint">傳送只輸入文本。核對終端後，按Enter回車。</string>
-    <string name="agent_approval">等待確認</string>
+    <string name="draft_hint">先發送或清空草稿，再按回車。</string>
+    <string name="send_hint">傳送只輸入文本。核對終端後，再按回車。</string>
+    <string name="agent_approval">待審批</string>
     <string name="agent_working">處理中</string>
     <string name="agent_completed">已完成</string>
     <string name="agent_ready">就緒</string>
@@ -92,4 +98,34 @@
     <string name="key_enter">回車</string>
     <string name="key_interrupt">Ctrl+C</string>
     <string name="key_escape">Esc</string>
+
+    <string name="host_session_gone">會話已不可用，請返回並重新整理會話列表。</string>
+    <string name="host_not_live">請回到即時畫面，核對最新內容後再發送。</string>
+    <string name="host_not_sent">畫面已變化或終端暫不可寫，請核對後重試。</string>
+    <string name="host_select_session">請先在會話列表選擇一個終端。</string>
+    <string name="host_read_only">這臺裝置只能檢視終端。請在主機上修改授權後重新連線。</string>
+    <string name="host_claim_failed">無法接管。請先在原視窗釋放控制，再重試。</string>
+    <string name="host_claim_first">請先接管會話。</string>
+    <string name="host_screen_changed">畫面已變化，請重新整理後重試。</string>
+    <string name="host_invalid_input">請輸入不超過4095位元組的單行文字，回車請單獨按。</string>
+    <string name="host_unknown_key">無法識別按鍵，請檢查手機與主機版本。</string>
+    <string name="host_unknown_request">未知請求。請更新兩臺裝置上的GladTerm。</string>
+
+    <string name="core_device_key_failed">無法建立裝置金鑰。</string>
+    <string name="core_invalid_device_key">裝置金鑰無效。請在“裝置公鑰”中建立新金鑰。</string>
+    <string name="core_start_failed">無法啟動連線。請重試。</string>
+    <string name="core_no_response">主機沒有響應。請檢查地址、埠和網路。</string>
+    <string name="core_ssh_failed">SSH連線失敗。請檢查地址、埠和Ed25519主機金鑰。</string>
+    <string name="core_no_fingerprint">未收到主機指紋。</string>
+    <string name="core_fingerprint_mismatch">主機指紋不匹配，已阻止連線。請在主機上核實金鑰。</string>
+    <string name="core_login_failed">身份驗證失敗。請檢查使用者名稱，並在主機上新增這臺裝置的授權行。</string>
+    <string name="core_session_refused">無法開啟SSH會話。請檢查主機上的SSH設定和這臺裝置的授權行。</string>
+    <string name="core_invalid_code">配對碼無效。請掃描GladTerm中的新配對碼。</string>
+    <string name="core_pair_failed">無法連線。請檢查網路並掃描GladTerm中的新配對碼。</string>
+    <string name="core_pair_refused">配對未被接受。請掃描GladTerm中的新配對碼。</string>
+    <string name="core_timed_out">連線超時。請重新連線並核對畫面。已傳送的輸入可能已經生效。</string>
+    <string name="core_connection_lost">連線中斷。請重新連線並核對畫面。已傳送的輸入可能已經生效。</string>
+    <string name="core_host_closed">主機連線已關閉。請檢查主機上的GladTerm服務是否為新版本。</string>
+    <string name="core_reply_unreadable">無法讀取主機的回覆。請更新手機和主機上的GladTerm。</string>
+    <string name="core_reconnect">請重新連線以繼續。</string>
 </resources>

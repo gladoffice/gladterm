@@ -1,6 +1,9 @@
 //! Change folders only after a successful read. Failed requests leave the tree,
 //! editor and history untouched so the user can correct the address.
-use super::{Entry, Follow, Kind, Load, ReturnFocus, UiColors, Views, data, msg, strip, tip, tr};
+use super::{
+    Entry, Follow, Kind, Load, ReturnFocus, UiColors, Views, browser::tool, data, msg, strip, tip,
+    tr,
+};
 use crate::reader::{Draft, TextEdit};
 use gpui::{
     App, Context, Div, Entity, KeyDownEvent, Modifiers, MouseButton, Subscription, Task, Window,
@@ -45,7 +48,53 @@ impl History {
     }
 }
 
+struct Creation {
+    parent: PathBuf,
+    is_dir: bool,
+}
+
+impl Creation {
+    fn label(&self) -> &'static str {
+        if self.is_dir {
+            tr("New folder")
+        } else {
+            tr("New file")
+        }
+    }
+
+    fn path(&self, name: &str) -> Result<PathBuf, String> {
+        if name.trim().is_empty()
+            || matches!(name, "." | "..")
+            || name.contains('/')
+            || name.contains(char::is_control)
+        {
+            return Err(tr("Enter a single name without slashes.").into());
+        }
+        Ok(self.parent.join(name))
+    }
+}
+
+fn create_entry(root: &Path, path: &Path, is_dir: bool) -> Result<(), String> {
+    let relative = path
+        .strip_prefix(root)
+        .map_err(|_| tr("Choose a file inside this folder."))?;
+    crate::platform::files::with_project_file(root, relative, |target| {
+        if is_dir {
+            std::fs::create_dir(target)
+        } else {
+            std::fs::File::create_new(target).map(drop)
+        }
+    })
+    .map_err(|error| {
+        msg(
+            "Cannot create {}. Check the name and permissions. {}",
+            &[&relative.display(), &error],
+        )
+    })
+}
+
 pub(super) struct Navigation {
+    creating: Option<Creation>,
     address: Entity<Draft>,
     file_address: Entity<Draft>,
     pub(super) file_focus: gpui::FocusHandle,
@@ -85,6 +134,7 @@ impl Navigation {
             }
         });
         Self {
+            creating: None,
             address,
             file_focus: file_address.read(cx).focus.clone(),
             file_address,
@@ -189,6 +239,9 @@ impl Views {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.viewer_menu_key(event, w, cx) || self.edit_menu_key(event, w, cx) {
+            return;
+        }
         let k = &event.keystroke;
         let field = self.nav.file_address.read(cx);
         if self.editor_composing(cx) {
@@ -230,8 +283,128 @@ impl Views {
         cx.stop_propagation();
     }
 
-    pub(super) fn restore_address(&self, cx: &mut Context<Self>) {
+    pub(super) fn start_create(
+        &mut self,
+        parent: PathBuf,
+        is_dir: bool,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.cancel_navigation();
+        self.pin_directory(cx);
+        let creation = Creation { parent, is_dir };
         self.nav.address.update(cx, |field, cx| {
+            field.composer.as_mut().unwrap().placeholder = creation.label().into();
+            field.set_text(String::new(), cx)
+        });
+        self.nav.creating = Some(creation);
+        self.focus_address(w, cx);
+    }
+
+    fn submit_create(&mut self, cx: &mut Context<Self>) {
+        let field = self.nav.address.read(cx);
+        if field.canceling_composition() || self.nav.pending.is_some() {
+            return;
+        }
+        let creation = self.nav.creating.as_ref().unwrap();
+        let path = match creation.path(field.text()) {
+            Ok(path) => path,
+            Err(error) => {
+                self.notice = Some(error);
+                cx.notify();
+                return;
+            }
+        };
+        let is_dir = creation.is_dir;
+        let root = self.root.clone();
+        let job =
+            cx.background_spawn(async move { create_entry(&root, &path, is_dir).map(|_| path) });
+        self.nav.pending = Some(cx.spawn(async move |this, cx| {
+            let result = job.await;
+            let _ = this.update(cx, |v, cx| {
+                v.cancel_navigation();
+                match result {
+                    Ok(path) => {
+                        v.notice = None;
+                        v.expand(path.parent().unwrap().to_owned(), cx);
+                        v.restore_address(cx);
+                        if is_dir {
+                            cx.emit(ReturnFocus);
+                        } else {
+                            v.open_file(path, cx);
+                        }
+                    }
+                    Err(error) => v.notice = Some(error),
+                }
+                cx.notify();
+            });
+        }));
+    }
+
+    pub(super) fn create_bar(&self, ui: UiColors, cx: &Context<Self>) -> Option<Div> {
+        let creation = self.nav.creating.as_ref()?;
+        let location = super::display_path(&creation.parent);
+        let header = strip(ui, cx)
+            .h(px(32.))
+            .child(div().flex_none().child(creation.label()))
+            .child(
+                div()
+                    .id("new-entry-parent")
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_color(rgb(ui.muted))
+                    .child(super::filename(&creation.parent))
+                    .tooltip(tip(location)),
+            );
+        let row = strip(ui, cx)
+            .h(px(50.))
+            .border_b_1()
+            .child(
+                div()
+                    .min_w_0()
+                    .flex_1()
+                    .capture_key_down(cx.listener(Self::address_key))
+                    .child(self.nav.address.clone()),
+            )
+            .child(
+                tool("Create", crate::icon!("check", 16.), ui).on_click(cx.listener(
+                    |v, _, w, cx| {
+                        w.focus(&v.nav.address.read(cx).focus.clone(), cx);
+                        v.submit_create(cx)
+                    },
+                )),
+            )
+            .child(
+                tool("Cancel", crate::icon!("x", 16.), ui).on_click(cx.listener(|v, _, _, cx| {
+                    v.cancel_address(cx);
+                    cx.emit(ReturnFocus);
+                })),
+            );
+        Some(
+            div().flex_none().child(
+                div()
+                    .id("new-entry")
+                    .flex()
+                    .flex_col()
+                    .on_mouse_down_out(cx.listener(|v, _, _, cx| v.cancel_address(cx)))
+                    .child(header)
+                    .child(row),
+            ),
+        )
+    }
+
+    fn cancel_address(&mut self, cx: &mut Context<Self>) {
+        self.cancel_navigation();
+        self.notice = None;
+        self.restore_address(cx);
+        cx.notify();
+    }
+
+    pub(super) fn restore_address(&mut self, cx: &mut Context<Self>) {
+        self.nav.creating = None;
+        self.nav.address.update(cx, |field, cx| {
+            field.composer.as_mut().unwrap().placeholder = tr("Folder path").into();
             field.set_text(self.root.display().to_string(), cx)
         });
     }
@@ -329,16 +502,18 @@ impl Views {
         let key = k.key.as_str();
         if k.modifiers == Modifiers::secondary_key(cx) && key == "l" {
             self.focus_address(w, cx);
-        } else if k.modifiers == Modifiers::alt() && matches!(key, "left" | "right" | "up") {
+        } else if self.nav.creating.is_none()
+            && k.modifiers == Modifiers::alt()
+            && matches!(key, "left" | "right" | "up")
+        {
             self.step(key, cx);
         } else if k.modifiers == Modifiers::default() && key == "escape" {
-            self.cancel_navigation();
-            self.notice = None;
-            self.restore_address(cx);
+            self.cancel_address(cx);
             cx.emit(ReturnFocus);
-            cx.notify();
         } else if k.modifiers == Modifiers::default() && key == "enter" {
-            if !e.is_held {
+            if self.nav.creating.is_some() && !e.is_held {
+                self.submit_create(cx);
+            } else if !e.is_held {
                 match resolve(&self.root, Path::new(field.text())) {
                     Ok(path) => self.navigate(path, cx),
                     Err(error) => {
@@ -433,6 +608,21 @@ impl Views {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn creating_an_entry_rejects_replaced_folders_and_existing_links() {
+        let project = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let root = project.path();
+        let parent = root.join("src");
+        std::os::unix::fs::symlink(outside.path(), &parent).unwrap();
+        for is_dir in [true, false] {
+            assert!(create_entry(root, &parent.join("new"), is_dir).is_err());
+            assert!(create_entry(root, &parent, is_dir).is_err());
+        }
+        assert!(parent.is_symlink());
+        assert!(!outside.path().join("new").exists());
+    }
 
     #[test]
     fn address_accepts_home_relative_and_absolute_paths() {

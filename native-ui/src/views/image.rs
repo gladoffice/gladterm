@@ -1,7 +1,11 @@
 //! Decode selected project images on the file loader's background task.
 //! Keep pixels with the page so closing it also releases every animation frame.
+use super::{Kind, UiColors, View, Views, browser::tool};
 use crate::i18n::{msg, tr};
-use gpui::{AnyElement, ObjectFit, RenderImage, div, img, prelude::*, px};
+use gpui::{
+    AnyElement, Context, ObjectFit, RenderImage, ScrollEvent, ScrollHandle, div, img, prelude::*,
+    px,
+};
 use image::{
     AnimationDecoder, DynamicImage, Frame, ImageDecoder, ImageError, ImageFormat, ImageReader,
     Limits, Rgba, RgbaImage,
@@ -35,8 +39,52 @@ impl From<ImageError> for Failure {
     }
 }
 
+// Step zero fits the entire picture. Other steps are multiples of pane width.
+const WIDTHS: [f32; 7] = [0., 1., 1.25, 1.5, 2., 3., 4.];
+
+pub(super) struct Viewport {
+    pub(super) scroll: ScrollHandle,
+    step: usize,
+}
+
+impl Default for Viewport {
+    fn default() -> Self {
+        Self {
+            scroll: ScrollHandle::new(),
+            step: 1,
+        }
+    }
+}
+
+impl Viewport {
+    fn zoom(&mut self, step: usize) {
+        if step == self.step {
+            return;
+        }
+        if self.step == 0 || step == 0 {
+            self.scroll.set_offset(Default::default());
+        } else {
+            let size = self.scroll.bounds().size;
+            let offset = self.scroll.offset();
+            let scale = WIDTHS[step] / WIDTHS[self.step];
+            self.scroll.set_offset(gpui::point(
+                offset.x * scale + size.width * ((1. - scale) * 0.5),
+                offset.y * scale + size.height * ((1. - scale) * 0.5),
+            ));
+        }
+        self.step = step;
+    }
+}
+
 impl Picture {
-    pub(super) fn render(&self) -> AnyElement {
+    pub(super) fn render(
+        &self,
+        viewport: &Viewport,
+        page: usize,
+        total: usize,
+        ui: UiColors,
+        cx: &Context<Views>,
+    ) -> AnyElement {
         let (image, label) = match &self.0 {
             Ok(data) => data,
             Err(error) => {
@@ -55,25 +103,107 @@ impl Picture {
                     .into_any_element();
             }
         };
-        // GPUI uses the element ID to retain playback time between layouts.
-        let preview = img(image.clone())
-            .id(("editor-image", image.id.0))
-            .object_fit(ObjectFit::Contain)
-            .size_full();
+        let size = image.size(0);
+        let step = viewport.step;
+        let smaller = step.saturating_sub(1);
+        let larger = (step + 1).min(WIDTHS.len() - 1);
+        let picture = div()
+            .relative()
+            .flex_none()
+            .w_full()
+            .when(step == 0, |d| d.h_full())
+            .when(step != 0, |d| {
+                d.aspect_ratio(size.width.0 as f32 / size.height.0 as f32)
+            })
+            .child(
+                img(image.clone())
+                    .id(("editor-image", image.id.0))
+                    .absolute()
+                    .object_fit(ObjectFit::Contain)
+                    .size_full(),
+            );
+        let content = div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .justify_center()
+            .w(gpui::relative(WIDTHS[step].max(1.)))
+            .min_h_full()
+            .when(step == 0, |d| d.h_full())
+            .child(picture)
+            .on_scroll(
+                cx.listener(move |views: &mut Views, e: &ScrollEvent, w, cx| {
+                    let delta = e.delta.pixel_delta(w.line_height());
+                    let scroll = &views.viewport.scroll;
+                    let offset = scroll.offset();
+                    if e.modifiers.control && delta.y != px(0.) {
+                        views
+                            .viewport
+                            .zoom(if delta.y > px(0.) { larger } else { smaller });
+                    } else if e.modifiers.shift && delta.x == px(0.) {
+                        scroll.set_offset(gpui::point(offset.x + delta.y, offset.y));
+                    } else if !e.modifiers.shift && delta.y.abs() > delta.x.abs() && total > 1 {
+                        if delta.y < px(0.) && offset.y <= -scroll.max_offset().y && page < total {
+                            views.load_page(Kind::Editor, View::Pdf(page + 1), cx);
+                        } else if delta.y > px(0.) && offset.y >= px(0.) && page > 1 {
+                            views.load_page(Kind::Editor, View::Pdf(page - 1), cx);
+                            views.viewport.scroll.scroll_to_bottom();
+                        } else {
+                            return;
+                        }
+                    } else {
+                        return;
+                    }
+                    cx.stop_propagation();
+                    cx.notify();
+                }),
+            );
+        let zoom = |label, icon, target| {
+            tool(label, icon, ui)
+                .when(step == target, |b| b.opacity(0.45).cursor_default())
+                .on_click(cx.listener(move |views: &mut Views, _, _, cx| {
+                    views.viewport.zoom(target);
+                    cx.notify();
+                }))
+        };
         div()
             .flex()
             .flex_col()
             .flex_1()
             .min_h_0()
+            .min_w_0()
             .p_3()
             .gap_2()
-            .child(div().flex_1().min_h_0().overflow_hidden().child(preview))
             .child(
                 div()
-                    .text_size(px(11.))
-                    .text_center()
-                    .truncate()
-                    .child(label.clone()),
+                    .id("picture-scroll")
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h_0()
+                    .min_w_0()
+                    .overflow_scroll()
+                    .track_scroll(&viewport.scroll)
+                    .child(content),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .gap_1()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .text_size(px(11.))
+                            .truncate()
+                            .child(label.clone()),
+                    )
+                    .child(zoom("Zoom out", crate::icon!("minus", 16.), smaller))
+                    .child(zoom("Zoom in", crate::icon!("plus", 16.), larger))
+                    .child(zoom("Fit width", crate::icon!("move-horizontal", 16.), 1))
+                    .child(zoom("Fit to pane", crate::icon!("maximize", 16.), 0)),
             )
             .into_any_element()
     }

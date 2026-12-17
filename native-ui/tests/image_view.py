@@ -4,11 +4,32 @@ import unittest
 
 from builtin_views import ProjectDesktop, check_hex, file_row, hex_address
 from editor import check_draft
-from flow import click, count, wait
+from flow import click, count, wait, x
 from PIL import Image
 
 
 class ImageView(ProjectDesktop):
+    def test_scroll_tall_image_and_fit_it_back_in_the_pane(self):
+        image = Image.new("RGB", (240, 1600), "red")
+        image.paste("blue", (0, 800, 240, 1600))
+        image.save(self.source.with_name("a.png"))
+        area = (675, 345, 825, 530)
+        with self.project_window():
+            click(58, file_row(1))
+            wait("top of image", lambda: count((255, 0, 0), area) > 25000)
+            x("mousemove", 760, 440, "click", "--repeat", 35, "--delay", 40, 5)
+            wait("bottom of image", lambda: count((0, 0, 255), area) > 25000)
+            x("keydown", "ctrl", "click", 5, "keyup", "ctrl")
+            wait(
+                "fit whole image",
+                lambda: (
+                    count((255, 0, 0), area) > 1000 and count((0, 0, 255), area) > 1000
+                ),
+            )
+            x("keydown", "ctrl", "click", 4, "keyup", "ctrl")
+            wait("fit width again", lambda: count((255, 0, 0), area) > 25000)
+            click(380, 380)
+
     def test_opening_gif_plays_frames_and_selecting_svg_replaces_it(self):
         clip = self.source.with_name("a.gif")
         vector = self.source.with_name("b.svg")

@@ -1,7 +1,9 @@
 """Navigate a real project with the GPUI Files dock in an isolated HOME."""
 
+import os
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from builtin_views import (
     ProjectDesktop,
@@ -96,7 +98,66 @@ class FileBrowser(ProjectDesktop):
             check_draft(self.source.read_text())
             click(370, 340)
 
-    def test_default_app_receives_the_selected_file(self):
+    def test_create_folder_and_file_without_replacing_existing_content(self):
+        original = self.source.read_bytes()
+        folder = Path.cwd() / "src/新 folder"
+        created = folder / "test.rs"
+        with self.project_window():
+            choose(1, 6)  # New file next to main.rs.
+            paste("main.rs")
+            keys("Return")
+            wait(
+                "name collision keeps the form open",
+                lambda: text_at((12, 267, 225, 370)),
+            )
+            self.assertEqual(self.source.read_bytes(), original)
+            keys("Escape")
+            wait("tree restored after cancel", lambda: not text_at((12, 267, 225, 370)))
+            choose(1, 7)  # New folder next to main.rs.
+            paste(folder.name)
+            keys("Return")
+            wait(
+                "new folder shown before files",
+                lambda: folder.is_dir() and file_visible(3),
+            )
+            copy_path(1, folder)
+            choose(1, 7)  # New file inside the collapsed folder.
+            paste(created.name)
+            keys("Return")
+            wait(
+                "new file appears in expanded folder",
+                lambda: created.exists() and file_visible(4),
+            )
+            paste("fn test() {}")
+            keys("ctrl+s")
+            wait(
+                "editor saved the new file",
+                lambda: created.read_text() == "fn test() {}",
+            )
+            copy_path(2, created)
+            click(370, 340)
+
+    def test_create_in_empty_root_and_reject_parent_paths(self):
+        empty = Path.cwd().parent / "empty"
+        empty.mkdir()
+        with self.project_window():
+            address(str(empty))
+            wait("empty folder", lambda: not file_visible(1))
+            click(201, 103)  # Create
+            keys("Up", "Return")  # New folder
+            paste("../outside")
+            keys("Return")
+            wait(
+                "invalid name above empty message", lambda: text_at((12, 223, 225, 300))
+            )
+            self.assertFalse((empty.parent / "outside").exists())
+            paste("child")
+            keys("Return")
+            wait("new child", lambda: (empty / "child").is_dir() and file_visible(0))
+            copy_path(0, empty / "child")
+            click(370, 340)
+
+    def test_default_app_receives_the_selected_file_and_containing_folder(self):
         # Register a local desktop handler in the test HOME. Let real GIO
         # resolve and launch it without opening a personal editor.
         entry = Path.home() / ".local/share/applications/read-file.desktop"
@@ -106,13 +167,19 @@ class FileBrowser(ProjectDesktop):
             "[Desktop Entry]\nType=Application\nName=Read file\n"
             f"Exec=/usr/bin/cp %f {copied}\nMimeType=text/rust;text/plain;\n"
         )
+        folder_entry = entry.with_name("show-folder.desktop")
+        opened = Path.home() / "opened-folder"
+        folder_entry.write_text(
+            "[Desktop Entry]\nType=Application\nName=Show folder\n"
+            f"Exec=/usr/bin/ln -s %f {opened}\nMimeType=inode/directory;\n"
+        )
         apps = Path.home() / ".config/mimeapps.list"
         apps.parent.mkdir(exist_ok=True)
         apps.write_text(
             "[Default Applications]\ntext/rust=read-file.desktop;\n"
-            "text/plain=read-file.desktop;\n"
+            "text/plain=read-file.desktop;\ninode/directory=show-folder.desktop;\n"
         )
-        for path in (entry, copied, apps):
+        for path in (entry, copied, apps, folder_entry, opened):
             self.addCleanup(path.unlink, missing_ok=True)
         with self.project_window():
             choose(1, 1)
@@ -120,6 +187,14 @@ class FileBrowser(ProjectDesktop):
                 "desktop application received the Rust source",
                 lambda: (
                     copied.exists() and copied.read_bytes() == self.source.read_bytes()
+                ),
+            )
+            choose(1, 5)
+            wait(
+                "file manager received the containing folder",
+                lambda: (
+                    opened.is_symlink()
+                    and opened.resolve() == self.source.resolve().parent
                 ),
             )
             click(370, 340)
@@ -159,6 +234,35 @@ class FileBrowser(ProjectDesktop):
             click(62, 152)  # Active terminal
             wait("switch to current folder", lambda: not file_visible(1))
             copy_path(0, Path.cwd() / "src")
+
+    def test_change_folder_without_submitting_pending_input(self):
+        target = Path.cwd() / "src ' $(touch injected) ~"
+        Path("src").rename(target)
+        with (
+            patch.dict(os.environ, SHELL="/bin/bash"),
+            local_service() as api,
+            window(cli=[CLI[0], "open"]) as wid,
+        ):
+
+            def output():
+                return visible(api.call("poll", id=1, after=0, wait=0))
+
+            title(wid, "Session 1")
+            x("type", "pwd > pending")
+            wait("pending command", lambda: "pwd > pending" in output())
+            keys("ctrl+shift+b")
+            wait("project tree", lambda: file_visible(0))
+            choose(0, 1)
+            wait("Bash reports the selected folder", lambda: str(target) in output())
+            self.assertFalse(Path("injected").exists())
+            self.assertFalse(Path("pending").exists())
+            pending = target / "pending"
+            self.assertFalse(pending.exists())
+            keys("Return")
+            wait(
+                "pending command runs in the new directory on Enter",
+                lambda: pending.exists() and pending.read_text().strip() == str(target),
+            )
 
     def test_review_cd_then_follow_the_shell(self):
         cli = [CLI[0], "open", "--", "/bin/bash", "--noprofile", "--norc", "-i"]

@@ -247,6 +247,7 @@ native-ui/tests/run.sh native-ui/tests/toolbar.py --actions  # Requires Weston
 native-ui/tests/run.sh native-ui/tests/panes.py
 native-ui/tests/run.sh native-ui/tests/builtin_views.py
 native-ui/tests/run.sh native-ui/tests/file_edit.py
+native-ui/tests/run.sh native-ui/tests/file_gutter.py
 native-ui/tests/run.sh native-ui/tests/file_browser.py
 native-ui/tests/run.sh native-ui/tests/dock_plugin.py
 native-ui/tests/run.sh native-ui/tests/sessions.py

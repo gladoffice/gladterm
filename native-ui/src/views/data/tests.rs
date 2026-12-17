@@ -36,8 +36,11 @@ fn large_previews_keep_utf8_boundaries_and_limit_rows() {
     let path = dir.path().join("large");
     fs::write(&path, "x".repeat(BYTES - 1) + "中").unwrap();
     let code = load_view(dir.path(), Some(&path), View::Code).unwrap();
-    assert!(code.truncated && !code.binary && code.source.is_none());
-    assert!(code.rows[0].text.ends_with('…'));
+    assert!(!code.truncated && !code.binary && code.source.is_none());
+    let part = code.text_part.unwrap();
+    assert_eq!((part.index, part.count), (0, 9));
+    let last = load_view(dir.path(), Some(&path), View::TextPart(8, part)).unwrap();
+    assert_eq!(last.rows[0].copy_text(), "中");
     fs::write(&path, vec![0; BYTES + 1]).unwrap();
     let hex = load_view(dir.path(), Some(&path), View::Code).unwrap();
     assert!(hex.truncated && hex.source.is_none());
@@ -365,7 +368,7 @@ fn preview_highlights_multiline_comments_and_copies_original_indentation() {
     let text = "/* first\r\n\tsecond */ const n = 1;\r\n".to_owned() + &" ".repeat(BYTES);
     fs::write(&path, text).unwrap();
     let doc = load_view(dir.path(), Some(&path), View::Code).unwrap();
-    assert!(doc.truncated && doc.source.is_none());
+    assert!(doc.text_part.is_some() && doc.source.is_none());
     let row = &doc.rows[1];
     assert_eq!(row.copy_text(), "\tsecond */ const n = 1;");
     assert_eq!(&row.text[row.spans[0].0.clone()], "    second */");
@@ -410,4 +413,48 @@ fn language_families_highlight_edited_source_beyond_the_reader_budget() {
         );
     }
     assert!(syntax::spans("notes.txt", "const value = 'ok';").is_empty());
+}
+
+#[test]
+fn paged_single_line_text_round_trips_utf8_and_tabs_across_boundaries() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("notes.txt");
+    let text = "a中🦀\t".repeat(40_000);
+    fs::write(&path, &text).unwrap();
+    let first = load_view(dir.path(), Some(&path), View::Code).unwrap();
+    let mut part = first.text_part.unwrap();
+    let count = part.count;
+    let mut copied = String::new();
+    for index in 0..count {
+        let doc = load_view(dir.path(), Some(&path), View::TextPart(index, part)).unwrap();
+        part = doc.text_part.unwrap();
+        for row in doc.rows {
+            copied.push_str(&row.copy_text());
+        }
+    }
+    assert_eq!(copied.len(), text.len());
+    assert_eq!(copied, text);
+    fs::write(&path, "short").unwrap();
+    assert!(load_view(dir.path(), Some(&path), View::TextPart(count - 1, part)).is_err());
+}
+
+#[test]
+fn text_page_jumps_keep_source_line_numbers_in_both_directions() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("notes.txt");
+    let line = "e\u{301}".repeat(130) + "\n";
+    let text = line.repeat(1000);
+    fs::write(&path, &text).unwrap();
+    let doc = load_view(dir.path(), Some(&path), View::Code).unwrap();
+    assert_eq!(doc.rows[0].copy_text(), "e\u{301}".repeat(112));
+    assert_eq!(
+        (doc.rows[0].line, doc.rows[1].line, doc.rows[2].line),
+        (1, 1, 2)
+    );
+    let mut from = doc.text_part.unwrap();
+    for index in [from.count - 1, from.count - 2, 1, 0] {
+        let doc = load_view(dir.path(), Some(&path), View::TextPart(index, from)).unwrap();
+        assert_eq!(doc.rows[0].line, 1 + index * PART / line.len() as u64);
+        from = doc.text_part.unwrap();
+    }
 }

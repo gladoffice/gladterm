@@ -394,7 +394,7 @@ impl Tabs {
             })
             .detach();
             cx.subscribe_in(&views, w, |tabs, _, cd: &Cd, w, cx| {
-                tabs.preview_cd(&cd.0, w, cx)
+                tabs.change_terminal_directory(&cd.0, w, cx)
             })
             .detach();
             cx.subscribe_in(&views, w, |tabs, _, kind: &Kind, w, cx| {

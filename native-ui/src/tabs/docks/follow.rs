@@ -1,9 +1,9 @@
 //! Follow the foreground process of one local pane. A page key survives tab
 //! reordering and cannot accidentally select a new session with a reused ID.
 use super::{Item, Kind, Panel, Tabs, Views, tr};
-use crate::{Mode, grid, platform, views::Follow};
+use crate::{Client, Foreground, Mode, grid, platform, views::Follow};
 use gpui::{Context, Entity, KeyDownEvent, Task, Window, prelude::*};
-use std::{path::Path, time::Duration};
+use std::{io::Write, path::Path, time::Duration};
 
 pub(super) struct Subscription {
     mode: Follow,
@@ -12,7 +12,7 @@ pub(super) struct Subscription {
 }
 
 impl Tabs {
-    // A folder command may offer a preview only in a visible, previously focused shell.
+    // A folder command can only target a visible, previously focused shell.
     fn file_terminal(&self) -> Option<&(u64, Entity<crate::Client>)> {
         let id = self.last_terminal?;
         let group = self.groups.get(self.group)?;
@@ -89,7 +89,7 @@ impl Tabs {
         }
         let key = &e.keystroke.key;
         if views.read(cx).files_menu_open() {
-            views.update(cx, |v, cx| v.files_menu_key(key, cx));
+            views.update(cx, |v, cx| v.files_menu_key(key, w, cx));
             return true;
         }
         if e.keystroke.modifiers.shift
@@ -117,7 +117,12 @@ impl Tabs {
         false
     }
 
-    pub(super) fn preview_cd(&mut self, path: &Path, w: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn change_terminal_directory(
+        &mut self,
+        path: &Path,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let error = tr("Switch to a local Bash or Zsh prompt to change folders.");
         let Some(command) = cd_command(path) else {
             return self.present(
@@ -143,6 +148,8 @@ impl Tabs {
         {
             return self.present(Panel::ViewError(error.into()), w, cx);
         }
+        let seq = client.frame.seq;
+        let path = path.to_owned();
         let Ok(request) = client.view.foreground() else {
             return self.present(Panel::ViewError(error.into()), w, cx);
         };
@@ -165,6 +172,15 @@ impl Tabs {
                     if !page.accepts_input() || page.composing(cx) {
                         return page.status(error, cx);
                     }
+                    if page.frame.seq != seq {
+                        return page.status("Screen changed. Review the new prompt.", cx);
+                    }
+                    if platform::process::gladterm_shell(shell.group) {
+                        if !page.frame.mode("bracketed") {
+                            return page.status(error, cx);
+                        }
+                        return page.change_folder(&path, shell, w, cx);
+                    }
                     match grid::paste(&command, page.frame.mode("bracketed")) {
                         Ok(data) => {
                             page.preview(page.frame.seq, command, data, w, cx);
@@ -179,6 +195,51 @@ impl Tabs {
         })
         .detach();
     }
+}
+
+impl Client {
+    fn change_folder(
+        &mut self,
+        path: &Path,
+        shell: Foreground,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let request = match self
+            .view
+            .guarded(folder_key(path), self.frame.seq, Some(shell))
+        {
+            Ok(rx) => rx,
+            Err(error) => return self.pause(&error, w, cx),
+        };
+        let reply = cx.spawn_in(w, async move |this, cx| {
+            let result = request.recv().await;
+            let _ = this.update_in(cx, |page, w, cx| match result {
+                Ok(Ok(_)) => {
+                    page.switch(Mode::Terminal, w, cx);
+                    page.status(page.terminal_help(), cx);
+                }
+                Ok(Err(error)) => page.pause(&error, w, cx),
+                Err(_) => page.pause(
+                    "Switch to a local Bash or Zsh prompt to change folders.",
+                    w,
+                    cx,
+                ),
+            });
+        });
+        self.switch(Mode::Sending { _reply: reply }, w, cx);
+    }
+}
+
+// _gladterm_cd reads the data directly from the tty. No literal path bytes
+// can act as a key, a delimiter or shell syntax.
+fn folder_key(path: &Path) -> Vec<u8> {
+    let mut key = b"\x1b[998~".to_vec();
+    for byte in path.as_os_str().as_encoded_bytes() {
+        write!(&mut key, "\\x{byte:02x}").unwrap();
+    }
+    key.push(b'~');
+    key
 }
 
 fn cd_command(path: &Path) -> Option<String> {

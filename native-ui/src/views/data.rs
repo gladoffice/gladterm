@@ -21,9 +21,11 @@ use std::{
     os::unix::fs::MetadataExt,
     path::{Component, Path, PathBuf},
 };
+use unicode_segmentation::UnicodeSegmentation;
 
 pub(super) const MAX_ENTRIES: usize = 2048;
 pub(crate) const BYTES: usize = 256 * 1024;
+const PART: u64 = 32 * 1024;
 const ROWS: usize = 4096;
 const WIDTH: usize = 4096;
 pub(super) const HEX_WIDTH: usize = 8;
@@ -39,6 +41,7 @@ pub enum View {
     Code,
     Encoded(Encoding),
     Pdf(usize),
+    TextPart(u64, TextPart),
     History,
     Diff(Option<String>),
 }
@@ -57,11 +60,22 @@ pub struct Document {
     pub inspection: Option<Inspection>,
     pub rows: Vec<Row>,
     pub truncated: bool,
+    pub text_part: Option<TextPart>,
+    pub page_text: Option<String>,
     pub binary: bool,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct TextPart {
+    pub index: u64,
+    pub count: u64,
+    line: u64,
+    version: (u64, u64, i64, i64),
 }
 
 #[derive(Debug, Default)]
 pub struct Row {
+    pub line: u64,
     pub text: String,
     pub spans: Vec<(Range<usize>, u32)>,
     pub commit: Option<String>,
@@ -111,7 +125,7 @@ fn relative_file<'a>(root: &Path, path: &'a Path) -> Result<&'a Path, &'static s
 pub fn load_view(root: &Path, file: Option<&Path>, kind: View) -> Result<Document, String> {
     let relative = file.map(|path| relative_file(root, path)).transpose()?;
     match kind {
-        View::Code | View::Encoded(_) | View::Pdf(_) => {
+        View::Code | View::Encoded(_) | View::Pdf(_) | View::TextPart(..) => {
             let path = relative.ok_or_else(|| tr("Choose a file to preview."))?;
             files::with_project_file(root, path, |p| preview(p, kind))
                 .map_err(|e| msg("Cannot preview {}. {}", &[&path.display(), &e]))
@@ -126,6 +140,10 @@ fn preview(path: &Path, kind: View) -> io::Result<Document> {
     let metadata = f.metadata()?;
     if !metadata.is_file() {
         return Err(io::Error::other(tr("Choose a regular file.")));
+    }
+    let filename = path.file_name().unwrap().to_string_lossy();
+    if let View::TextPart(index, from) = kind {
+        return text_part(f, &filename, index, &metadata, Some(from));
     }
     let mut bytes = Vec::new();
     (&mut f).take(BYTES as u64 + 1).read_to_end(&mut bytes)?;
@@ -170,9 +188,12 @@ fn preview(path: &Path, kind: View) -> io::Result<Document> {
             ..Default::default()
         });
     }
-    let mut doc = if let Some((_, text)) = &decoded {
+    let mut doc = if let Some((encoding, text)) = &decoded {
+        if encoding.without_bom() == Encoding::UTF8 && !image::is_svg(text) {
+            return text_part(f, &filename, 0, &metadata, None);
+        }
         let mut doc = lines(text, true);
-        syntax::preview(&path.file_name().unwrap().to_string_lossy(), &mut doc.rows);
+        syntax::preview(&filename, &mut doc.rows);
         doc
     } else {
         hex_dump(&bytes)
@@ -184,6 +205,108 @@ fn preview(path: &Path, kind: View) -> io::Result<Document> {
         doc.inspection = Some(Inspection::binary(&f, mime, page));
     }
     Ok(doc)
+}
+
+// Read one page and only enough overlap to assign a split UTF-8 scalar to
+// the following page. Long lines become copyable rows, never ellipses.
+fn text_part(
+    mut f: fs::File,
+    filename: &str,
+    index: u64,
+    meta: &fs::Metadata,
+    from: Option<TextPart>,
+) -> io::Result<Document> {
+    let len = meta.len();
+    let version = (meta.ino(), len, meta.mtime(), meta.mtime_nsec());
+    let count = len.div_ceil(PART);
+    let changed = || io::Error::other(tr("The file changed. Refresh to reopen it."));
+    if index >= count || from.is_some_and(|p| p.version != version) {
+        return Err(changed());
+    }
+    let start = index * PART;
+    // Number source lines, not wrapped rows. Only count the distance from
+    // the nearest known line, so ordinary scrolling never rereads the prefix.
+    let mut line = 1;
+    if index > 0
+        && let Some(previous) = from
+    {
+        let origin = previous.index * PART;
+        let (base, known) = if start.abs_diff(origin) < start {
+            (origin, previous.line)
+        } else {
+            (0, 1)
+        };
+        f.seek(io::SeekFrom::Start(start.min(base)))?;
+        let mut range = (&mut f).take(start.abs_diff(base));
+        let mut buf = [0; 65536];
+        let mut breaks = 0;
+        loop {
+            let n = range.read(&mut buf)?;
+            if n == 0 {
+                break;
+            }
+            breaks += buf[..n].iter().filter(|&&b| b == b'\n').count() as u64;
+        }
+        line = if base <= start {
+            known + breaks
+        } else {
+            known.checked_sub(breaks).ok_or_else(changed)?
+        };
+    }
+    let offset = start.saturating_sub(3);
+    f.seek(io::SeekFrom::Start(offset))?;
+    let mut bytes = vec![0; ((start - offset) + PART.min(len - start)) as usize];
+    f.read_exact(&mut bytes)?;
+    let mut first = (start - offset) as usize;
+    while first > 0 && (0x80..=0xbf).contains(&bytes[first]) {
+        first -= 1;
+    }
+    let data = &bytes[first..];
+    let encoding = if index == 0 {
+        Encoding::signature(data)
+    } else {
+        None
+    }
+    .unwrap_or(Encoding::UTF8);
+    let text = encoding.decode(data, index + 1 < count).ok_or_else(|| {
+        io::Error::other(msg(
+            "Cannot decode as {}. Refresh to restore automatic detection.",
+            &[&"UTF-8"],
+        ))
+    })?;
+    let mut rows = Vec::new();
+    for (number, mut piece_line) in text.lines().enumerate() {
+        loop {
+            let end = piece_line
+                .grapheme_indices(true)
+                .nth(112)
+                .map_or(piece_line.len(), |(i, _)| i);
+            let (piece, rest) = piece_line.split_at(end);
+            let tabbed = piece.contains('\t').then(|| piece.into());
+            rows.push(Row {
+                line: line + number as u64,
+                text: piece.replace('\t', "    ").replace(char::is_control, "�"),
+                tabbed,
+                ..Default::default()
+            });
+            if rest.is_empty() {
+                break;
+            }
+            piece_line = rest;
+        }
+    }
+    syntax::preview(filename, &mut rows);
+    Ok(Document {
+        rows,
+        text_part: Some(TextPart {
+            index,
+            count,
+            line,
+            version,
+        }),
+        page_text: Some(text),
+        ..Default::default()
+    })
 }
 
 pub fn inspection(source: &Source) -> Option<Inspection> {

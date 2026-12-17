@@ -45,7 +45,7 @@ def exercise(api, wid):
     assert len(api.call("list")["sessions"]) == 1
 
     hover_plus()
-    click(158, 122)  # The PTY badge opens Sessions without starting a shell.
+    click(158, 122)  # The list icon opens Sessions without starting a shell.
     title(wid, "Sessions")
     assert len(api.call("list")["sessions"]) == 1
     x("key", "Escape")

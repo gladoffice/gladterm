@@ -89,8 +89,9 @@ Open **Files** with **Ctrl+Shift+B**. Files, Editor and Git use the desktop comp
 
 - Click the address or press **Ctrl+L** inside Files. Type an absolute path, a path relative to the displayed folder, `~` or `~/src`. Press **Enter** to open it. A file path opens its parent in Files and the file in Editor. **Esc** restores the current address. While the terminal has focus, **Ctrl+L** stays with the running program.
 - Use the arrows for **Back**, **Forward** and **Parent folder**. Click the circular arrow above the address to refresh the tree. The address field also accepts **Alt+Left**, **Alt+Right** and **Alt+Up**. History holds the last 128 locations for this window. A failed navigation leaves the current tree intact.
-- Right-click an entry to copy its path, relative path or name, or open it with your desktop's default app through GIO. Choose **Open in Editor** for a file. Click a folder to expand it or choose **Open folder** to make it the root.
-- To move a local Bash or Zsh shell to a folder, start with an empty prompt. Right-click the folder and choose **Change terminal directory**. Check the command and destination in the paste review. Confirm the paste and press **Enter** in the shell to run it.
+- Right-click [a file or folder](../images/native-files-actions.png) to copy its path, relative path or name. Choose **Open containing folder** to see its parent in the desktop file manager, or **Open with default app** to open the entry itself through GIO. Choose **Open in Editor** for a file. Click a folder to expand it or choose **Open folder** to make it the root.
+- Choose **New file** or **New folder** from the context menu. A folder creates the entry inside it. A file creates a sibling. Use the **Create** button above the address for the root folder, even if it is empty. Type a single name and press **Enter** to create it or **Esc** to cancel. An existing name is never overwritten.
+- At a local shell prompt, right-click a folder and choose **Change terminal directory**. New default Bash and Zsh tabs on Linux change directories immediately through a shell key binding. Text at the prompt stays unsubmitted. Bash prints the new path and updates the prompt on the next command. Zsh refreshes the prompt immediately. If you see paste review in an older or custom shell, start with an empty prompt, check the destination, confirm the paste and press **Enter**. Alternatively, open a new default tab for one-click changes.
 
 The menu above the address controls the relationship to the terminal.
 
@@ -110,6 +111,8 @@ Editor opens text in **Text**, binary data in **Hex** and supported pictures in 
 
 #### Work with text
 
+The gutter numbers source lines and highlights the current line. A wrapped line has one number. Right-click [text in the editor](../images/native-code-actions.png) to undo, redo, cut, copy, paste, select all, find, go to a line or save. A right-click preserves the current selection. Use the arrow keys to navigate the menu, **Enter** to apply and **Esc** to dismiss.
+
 **Tab** indents and **Enter** carries the current indentation to the next line. The status bar below the text offers these controls.
 
 | Control | How to use it |
@@ -124,7 +127,7 @@ The encoding menu offers UTF-8, UTF-16LE and UTF-16BE with or without a byte ord
 #### Inspect bytes and images
 
 - **Hex** preserves the file length. Click a byte or move with the arrow keys. Type two hex digits to overwrite it and advance. For example, type `41` for ASCII `A`. **Shift+arrow** extends the selection and **Ctrl+C** copies hex. **Ctrl+Z** undoes an edit and **Ctrl+Shift+Z** redoes it.
-- **Image** fits PNG, JPEG, GIF, WebP, BMP, ICO, TIFF and SVG to the pane. Animated GIF and WebP files play in the active window when reduced motion is off. Choose **Text** for SVG source or **Hex** for raster image bytes. Save or discard edits before switching back to the preview.
+- **Image** fits PNG, JPEG, GIF, WebP, BMP, ICO, TIFF and SVG to the pane width. Scroll through a tall picture. Use **Ctrl+wheel** or the zoom buttons to change scale and **Shift+wheel** to pan horizontally. **Fit to pane** shows the entire picture. **Fit width** restores the default. Animated GIF and WebP files play in the active window when reduced motion is off. Choose **Text** for SVG source or **Hex** for raster image bytes. Save or discard edits before switching back to the preview.
 - Raster previews accept up to 32 MiB on disk, 8,192 pixels per side, 2,048 frames and 128 MiB of decoded frames in total. SVG previews accept up to 4 MiB and skip embedded and linked images.
 
 #### Preview other formats
@@ -133,7 +136,7 @@ GladTerm checks the file contents in Rust without requiring a system `file` comm
 
 | Format | Local tool | What you can do |
 |---|---|---|
-| PDF | Poppler (`pdfinfo` and `pdftoppm`) | Use the arrows above the page to turn pages. Only the requested page is rendered. |
+| PDF | Poppler (`pdfinfo` and `pdftoppm`) | Scroll within a page and keep scrolling at the edge to turn pages. The arrows above the page also turn pages. Zoom works as in Image. Only the requested page is rendered. |
 | Video | FFmpeg with seekable `fd` input | Check the first frame of a supported movie. |
 | Fonts | ImageMagick 7 (`magick`) | Inspect a Latin sample in the selected font. |
 | ZIP, 7z, RAR | 7-Zip (`7z` or `7zz`) | Read sizes and names. Click a row to copy it. |
@@ -145,7 +148,9 @@ These previews are read-only. Choose **Hex** to inspect the underlying data. Pre
 
 If another program changes the file, copy your edits somewhere safe before discarding them. Compare the reloaded version and reapply the changes you want. Save checks the original file and content before replacing the file. Avoid simultaneous writers. Another program can still write between the check and replacement.
 
-Text and Hex can edit complete files up to 256 KiB. Larger files have a limited preview. Text previews and patches show at most 4,096 lines and 4,096 bytes per line. Files skips `.git`, symlinks and special files and lists up to 2,048 entries per directory.
+Text and Hex can edit complete files up to 256 KiB. Larger UTF-8 text files open read-only in 32 KiB pages. Scroll past the top or bottom to move between pages, or use the footer to jump to the first, previous, next or last page. A jump counts intervening line breaks in the background and can take longer on large files. The viewer splits long lines into short rows with the same source line number. Highlighting starts over on each page. Right-click for **Copy row**, **Copy line number**, **Copy page**, path commands and **Refresh**. Copying a page preserves tabs and line breaks. Refresh if the file changed on disk.
+
+Large non-UTF-8 text previews, SVG source previews and patches show at most 4,096 lines and 4,096 bytes per line. Large binary files show a partial hex preview. Files skips `.git`, symlinks and special files and lists up to 2,048 entries per directory.
 
 Save needs a writable project directory and a writable file you own, with matching group ownership, no hard links and no special permission bits. Replacement preserves ordinary permissions. GladTerm refuses to replace files with extended attributes or custom access control lists. Use an editor that preserves that metadata.
 
@@ -161,7 +166,7 @@ Use trusted projects. You need local Git and an initial commit. Git queries time
 
 ## Sessions and Inbox
 
-Press **Ctrl+Shift+O** to open or focus **Sessions**, or hover over **+** and click the square **PTY** icon to place the list in a tab or split. Opening the list does not start a shell. Each running session uses a pseudoterminal (PTY). The list also includes detached sessions and can retain the output of programs that have exited. **Esc** in the list closes Sessions. **Ctrl+Shift+M** opens **Inbox** in its own dock view.
+Press **Ctrl+Shift+O** to open or focus **Sessions**, or hover over **+** and click the **Sessions** list icon to place the list in a tab or split. Opening the list does not start a shell. Each running session uses a pseudoterminal (PTY). The list also includes detached sessions and can retain the output of programs that have exited. **Esc** in the list closes Sessions. **Ctrl+Shift+M** opens **Inbox** in its own dock view.
 
 ### Filter and sort
 

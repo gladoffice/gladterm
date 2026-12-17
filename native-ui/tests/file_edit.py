@@ -15,7 +15,7 @@ from builtin_views import (
 )
 from crash import title
 from editor import check_draft, clipboard, keys
-from flow import click, count, screen, wait
+from flow import click, count, screen, wait, x
 
 
 def toolbar():
@@ -31,6 +31,20 @@ def error_message():
 def paste(text):
     sp.run(["xclip", "-selection", "clipboard", "-i"], input=text.encode(), check=True)
     keys("ctrl+a", "ctrl+v")
+
+
+def code_menu(choice):
+    # Open below the last line to test both retaining a selection and placing a caret.
+    def opened():
+        return screen().getpixel((668, 358)) == (27, 40, 57)
+
+    x("mousemove", 660, 350, "click", 3)
+    wait("code menu", opened)
+    if isinstance(choice, int):
+        click(715, 371 + 32 * choice)
+    else:
+        keys(choice, "Return")
+    wait("closed code menu", lambda: not opened())
 
 
 class FileEdit(ProjectDesktop):
@@ -90,6 +104,26 @@ class FileEdit(ProjectDesktop):
             click(604, 68)  # Editor dock tab
             keys("ctrl+a", "k", "ctrl+s")
             wait("editor receives input", lambda: self.source.read_text() == "k")
+            self.done()
+
+    def test_code_menu_moves_selected_text_and_saves_after_undo_redo(self):
+        original = "fn demo() {}\n你好 abc\n"
+        self.source.write_text(original)
+        with self.project_window():
+            self.edit_code()
+            code_menu(7)  # Go to line
+            keys("2", "Return", "shift+Right", "shift+Right")
+            code_menu("Home")  # Cut, skipping disabled Undo and Redo
+            wait("cut selected characters", lambda: clipboard() == "你好")
+            code_menu(0)  # Undo
+            wait("undo restores the saved version", lambda: toolbar() == self.clean)
+            code_menu(1)  # Redo
+            wait("redo removes the selection again", lambda: toolbar() != self.clean)
+            code_menu(4)  # Paste at the clicked position
+            self.assertEqual(self.source.read_text(), original)
+            code_menu("End")  # Save
+            expected = "fn demo() {}\n abc\n你好"
+            wait("moved text saved", lambda: self.source.read_text() == expected)
             self.done()
 
     def test_hex_overwrite_undo_save(self):

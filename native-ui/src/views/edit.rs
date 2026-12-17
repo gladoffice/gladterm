@@ -1,3 +1,4 @@
+mod context;
 mod encoding;
 mod language;
 mod navigate;
@@ -9,6 +10,7 @@ use super::{
     data::{self, Source},
     hex::HexEditor,
     inspection::Inspection,
+    menu::Menu,
     strip,
 };
 use crate::{i18n::tr, reader::Draft, theme::UiColors};
@@ -31,6 +33,7 @@ pub(super) struct Edit {
     reopen_encoding: bool,
     language_filter: Option<language::Filter>,
     navigation: navigate::Navigation,
+    menu: Option<Menu<context::Command>>,
     _updates: Subscription,
     saving: Option<Task<()>>,
     confirm: bool,
@@ -118,7 +121,7 @@ impl Edit {
                 let status = self.language_button(status, ui, cx);
                 let pane = self
                     .navigation_body(pane, ui, cx)
-                    .child(e.clone())
+                    .child(self.code_area(e, cx))
                     .child(status);
                 let pane = self.language_picker(pane, ui, cx);
                 self.encoding_picker(pane, ui, cx)
@@ -261,6 +264,7 @@ impl Views {
             reopen_encoding: false,
             language_filter: None,
             navigation: Default::default(),
+            menu: None,
             _updates: updates,
             saving: None,
             error: None,

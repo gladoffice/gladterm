@@ -1,6 +1,19 @@
 # Bash already ran the system rc. Give the user's aliases and functions priority.
-typeset +x GLADTERM_CHAT_CLI
+typeset +x GLADTERM_CHAT_CLI GLADTERM_FOLDER_WIDGET
 if [[ -r $HOME/.bashrc ]]; then
     builtin source "$HOME/.bashrc"
 fi
 builtin source "${BASH_SOURCE[0]%/*}/gladterm-chat.sh"
+
+# Files sends hex-escaped data after a private key, never accept-line.
+# Readline redraws its cached prompt, so print the new directory now.
+if [[ ${GLADTERM_FOLDER_WIDGET-} == 1 ]]; then
+    unset GLADTERM_FOLDER_WIDGET
+    function _gladterm_cd {
+        local encoded folder
+        IFS= builtin read -r -t 2 -d '~' encoded </dev/tty || return
+        builtin printf -v folder '%b' "$encoded"
+        [[ $folder == /* ]] && builtin cd -- "$folder" && builtin pwd
+    }
+    bind -x '"\e[998~":_gladterm_cd'
+fi

@@ -9,7 +9,7 @@ use gpui::{
 };
 
 #[derive(Clone, Copy, PartialEq)]
-enum Mode {
+pub(super) enum Mode {
     Find,
     Line,
 }
@@ -115,7 +115,7 @@ impl Edit {
         cx.stop_propagation();
     }
 
-    fn open_prompt(&mut self, mode: Mode, w: &mut Window, cx: &mut Context<Views>) {
+    pub(super) fn open_prompt(&mut self, mode: Mode, w: &mut Window, cx: &mut Context<Views>) {
         let Buffer::Code(code) = &self.buffer else {
             return;
         };

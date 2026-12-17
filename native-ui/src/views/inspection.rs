@@ -50,9 +50,14 @@ impl Inspection {
         }
     }
 
-    pub(super) fn render(&self, ui: UiColors, cx: &Context<Views>) -> AnyElement {
+    pub(super) fn render(
+        &self,
+        viewport: &image::Viewport,
+        ui: UiColors,
+        cx: &Context<Views>,
+    ) -> AnyElement {
         match self {
-            Self::Image(picture) => picture.render(),
+            Self::Image(picture) => picture.render(viewport, 1, 1, ui, cx),
             Self::Description(s) => note(ui, s).into_any_element(),
             Self::Archive(entries) => uniform_list(
                 "archive-entries",
@@ -127,7 +132,7 @@ impl Inspection {
                     .flex_col()
                     .size_full()
                     .child(header)
-                    .child(image.render())
+                    .child(image.render(viewport, page, total, ui, cx))
                     .into_any_element()
             }
         }

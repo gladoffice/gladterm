@@ -9,6 +9,7 @@ mod icons;
 mod image;
 mod inspection;
 mod media;
+mod menu;
 mod navigation;
 
 use crate::{
@@ -59,6 +60,7 @@ struct Preview {
     widest: Option<usize>,
     scroll: UniformListScrollHandle,
     copied: Option<usize>,
+    menu: Option<menu::Menu<menu::ViewerAction>>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -84,6 +86,7 @@ pub(crate) struct Views {
     file: Option<PathBuf>,
     editor_focus: FocusHandle,
     show_preview: bool,
+    viewport: image::Viewport,
     dirs: HashMap<PathBuf, Load<Vec<Entry>>>,
     tree: Vec<(usize, Entry)>,
     tree_scroll: UniformListScrollHandle,
@@ -107,6 +110,7 @@ impl Views {
             file: None,
             editor_focus: cx.focus_handle(),
             show_preview: false,
+            viewport: Default::default(),
             dirs: HashMap::new(),
             tree: vec![],
             tree_scroll: UniformListScrollHandle::default(),
@@ -230,6 +234,14 @@ impl Views {
     }
 
     fn load_page(&mut self, kind: Kind, view: View, cx: &mut Context<Self>) {
+        if kind == Kind::Editor {
+            if matches!(view, View::Pdf(_)) {
+                self.viewport.scroll = Default::default();
+            } else {
+                self.viewport = Default::default();
+            }
+        }
+        let backwards = matches!(view,View::TextPart(next,from) if next + 1 == from.index);
         let auto = !matches!(view, View::Encoded(_));
         let file = if kind == Kind::Editor || self.file_scope {
             let Some(path) = self.file.clone() else {
@@ -257,11 +269,16 @@ impl Views {
                             let edit = views.new_editor(source, doc.inspection, cx);
                             Load::Ready(Page::Editor(Box::new(edit)))
                         } else {
+                            let scroll = UniformListScrollHandle::new();
+                            if backwards {
+                                scroll.scroll_to_bottom();
+                            }
                             Load::Ready(Page::Preview(Box::new(Preview {
                                 doc,
                                 widest,
-                                scroll: Default::default(),
+                                scroll,
                                 copied: None,
+                                menu: None,
                             })))
                         }
                     }
@@ -444,15 +461,25 @@ impl Views {
             .text_size(px(12.))
             .whitespace_nowrap();
         if kind == Kind::Editor && !page.doc.binary {
-            item = item.child(
-                div()
-                    .flex_none()
-                    .w(px(43.))
-                    .pr_2()
-                    .text_right()
-                    .text_color(rgb(ui.muted))
-                    .child((index + 1).to_string()),
-            );
+            let number = page.line_number(index);
+            let continuation = index > 0 && page.line_number(index - 1) == number;
+            let digits = page.line_number(page.doc.rows.len() - 1).ilog10() + 1;
+            item = item
+                .on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(move |v, e: &gpui::MouseDownEvent, w, cx| {
+                        v.open_viewer_menu(index, e, w, cx)
+                    }),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .w(px(43_f32.max((digits as f32 + 1.) * 8.)))
+                        .pr_2()
+                        .text_right()
+                        .text_color(rgb(ui.muted))
+                        .when(!continuation, |d| d.child(number.to_string())),
+                );
         } else if kind == Kind::Git {
             if row.text.starts_with('+') && !row.text.starts_with("+++") {
                 item = item.bg(rgb(if light { 0xe0f6ea } else { 0x142d2c }));
@@ -482,9 +509,11 @@ impl Views {
             && let Some(Load::Ready(page)) = state
             && let Some(preview) = page.inspection()
         {
-            return pane
-                .track_focus(&self.editor_focus)
-                .child(preview.render(ui, cx));
+            return pane.track_focus(&self.editor_focus).child(preview.render(
+                &self.viewport,
+                ui,
+                cx,
+            ));
         }
         let page = match state {
             None => {
@@ -511,6 +540,9 @@ impl Views {
             Some(Load::Ready(Page::Preview(page))) => page,
         };
         let pane = pane.when_some(self.editor_focus(kind), |p, focus| p.track_focus(&focus));
+        let pane = pane.when_some(page.menu.as_ref(), |p, m| {
+            p.child(m.render(cx, Self::viewer_command))
+        });
         let doc = &page.doc;
         let history = kind == Kind::Git && self.git == git::Mode::History;
         if doc.rows.is_empty() {
@@ -542,6 +574,71 @@ impl Views {
             s.with_width_from_item(page.widest)
                 .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
         });
+        let footer = strip(ui, cx)
+            .h(px(30.))
+            .border_t_1()
+            .text_size(px(11.))
+            .text_color(rgb(if doc.truncated { ui.warning } else { ui.muted }));
+        if let Some(from) = page.doc.text_part {
+            let (part, count) = (from.index, from.count);
+            let scroll = page.scroll.0.borrow().base_handle.clone();
+            let list =
+                list.on_scroll(cx.listener(move |views, event: &gpui::ScrollEvent, w, cx| {
+                    let delta = event.delta.pixel_delta(w.line_height());
+                    if event.modifiers.shift || delta.y.abs() <= delta.x.abs() {
+                        return;
+                    }
+                    let y = scroll.offset().y;
+                    let next =
+                        if delta.y < px(0.) && y <= -scroll.max_offset().y && part + 1 < count {
+                            part + 1
+                        } else if delta.y > px(0.) && y >= px(0.) && part > 0 {
+                            part - 1
+                        } else {
+                            return;
+                        };
+                    views.load_page(Kind::Editor, View::TextPart(next, from), cx);
+                    cx.stop_propagation();
+                    cx.notify();
+                }));
+
+            let button = |label, icon, target| {
+                browser::tool(label, icon, ui)
+                    .when(target == part, |b| b.opacity(0.35).cursor_default())
+                    .when(target != part, |b| {
+                        b.on_click(cx.listener(move |views, _, _, cx| {
+                            views.load_page(Kind::Editor, View::TextPart(target, from), cx)
+                        }))
+                    })
+            };
+            let position = msg("Page {} of {}", &[&(part + 1), &count]);
+            return pane.child(list).child(
+                footer
+                    .child(button("First page", crate::icon!("chevrons-left", 16.), 0))
+                    .child(button(
+                        "Previous page",
+                        crate::icon!("chevron-left", 16.),
+                        part.saturating_sub(1),
+                    ))
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_center()
+                            .truncate()
+                            .child(format!("{position}  ·  {}", tr("Read only"))),
+                    )
+                    .child(button(
+                        "Next page",
+                        crate::icon!("chevron-right", 16.),
+                        (part + 1).min(count - 1),
+                    ))
+                    .child(button(
+                        "Last page",
+                        crate::icon!("chevrons-right", 16.),
+                        count - 1,
+                    )),
+            );
+        }
         let mut status = if let Some(i) = page.copied {
             msg("Copied line {}", &[&(i + 1)])
         } else if history {
@@ -552,11 +649,6 @@ impl Views {
         if doc.truncated {
             status.insert_str(0, tr("Partial preview  ·  "));
         }
-        let footer = strip(ui, cx)
-            .h(px(30.))
-            .border_t_1()
-            .text_size(px(11.))
-            .text_color(rgb(if doc.truncated { ui.warning } else { ui.muted }));
         pane.child(list)
             .child(footer.child(div().truncate().child(status)))
     }

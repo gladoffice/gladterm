@@ -1,0 +1,113 @@
+use super::{Buffer, Draft, Edit, Kind, Load, Menu, Page, Views, navigate::Mode};
+use crate::reader::TextEdit;
+use gpui::{
+    Context, Div, Entity, KeyDownEvent, MouseButton, MouseDownEvent, Window, div, prelude::*,
+};
+
+#[derive(Clone, Copy)]
+pub(super) enum Command {
+    Edit(TextEdit),
+    Prompt(Mode),
+    Save,
+}
+
+impl Edit {
+    pub(super) fn code_area(&self, code: &Entity<Draft>, cx: &Context<Views>) -> Div {
+        // Draft handles the click first, keeping a selection or placing the caret.
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .on_mouse_down(MouseButton::Right, cx.listener(Views::open_edit_menu))
+            .child(code.clone())
+            .when_some(self.menu.as_ref(), |area, menu| {
+                area.child(menu.render(cx, Views::edit_command))
+            })
+    }
+}
+
+impl Views {
+    fn open_edit_menu(&mut self, e: &MouseDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        cx.stop_propagation();
+        w.prevent_default();
+        let edit = self.editor_mut(Kind::Editor);
+        let Buffer::Code(code) = &edit.buffer else {
+            return;
+        };
+        let draft = code.read(cx);
+        if draft.canceling_composition() {
+            return;
+        }
+        let selected = draft.has_selection();
+        let can_save = edit.saving.is_none() && edit.dirty(cx);
+        let action = |enabled: bool, cmd| enabled.then_some(Command::Edit(cmd));
+        edit.menu = Some(Menu::new(
+            e.position,
+            vec![
+                ("Undo", "Ctrl+Z", action(draft.can_undo(), TextEdit::Undo)),
+                (
+                    "Redo",
+                    "Ctrl+Shift+Z",
+                    action(draft.can_redo(), TextEdit::Redo),
+                ),
+                ("Cut", "Ctrl+X", action(selected, TextEdit::Cut)),
+                ("Copy", "Ctrl+C", action(selected, TextEdit::Copy)),
+                ("Paste", "Ctrl+V", Some(Command::Edit(TextEdit::Paste))),
+                (
+                    "Select all",
+                    "Ctrl+A",
+                    action(!draft.text().is_empty(), TextEdit::SelectAll),
+                ),
+                ("Find", "Ctrl+F", Some(Command::Prompt(Mode::Find))),
+                ("Go to line", "Ctrl+G", Some(Command::Prompt(Mode::Line))),
+                ("Save", "Ctrl+S", can_save.then_some(Command::Save)),
+            ],
+        ));
+        cx.notify();
+    }
+
+    pub(in crate::views) fn edit_menu_key(
+        &mut self,
+        event: &KeyDownEvent,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(Load::Ready(Page::Editor(edit))) = self.pages.get_mut(&Kind::Editor) else {
+            return false;
+        };
+        let Some(menu) = &mut edit.menu else {
+            return false;
+        };
+        cx.stop_propagation();
+        w.prevent_default();
+        if let Some(command) = menu.key(event, cx) {
+            self.edit_command(command, w, cx);
+        } else {
+            cx.notify();
+        }
+        true
+    }
+
+    fn edit_command(&mut self, command: Option<Command>, w: &mut Window, cx: &mut Context<Self>) {
+        let edit = self.editor_mut(Kind::Editor);
+        edit.menu = None;
+        cx.notify();
+        if edit.composing(cx) {
+            return;
+        }
+        match command {
+            Some(Command::Edit(action)) => {
+                if let Buffer::Code(code) = &edit.buffer {
+                    code.update(cx, |draft, cx| {
+                        draft.edit(action, w, cx);
+                        w.notify_text_input_changed(&draft.focus);
+                    });
+                }
+            }
+            Some(Command::Prompt(mode)) => edit.open_prompt(mode, w, cx),
+            Some(Command::Save) => self.save(Kind::Editor, cx),
+            None => {}
+        }
+    }
+}

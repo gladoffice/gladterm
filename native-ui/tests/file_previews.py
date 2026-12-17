@@ -1,14 +1,15 @@
 """Inspect real documents in the native editor with optional Linux tools."""
 
+import json
 import shutil
 import subprocess
 import unittest
 from pathlib import Path
 from zipfile import ZipFile
 
-from builtin_views import ProjectDesktop, file_row, text_at
+from builtin_views import ProjectDesktop, copy_row, file_row, text_at
 from editor import clipboard
-from flow import click, count, screen, wait
+from flow import click, count, screen, wait, x
 from PIL import Image
 
 
@@ -18,6 +19,44 @@ def dominant(channel):
 
 
 class FilePreviews(ProjectDesktop):
+    def test_large_single_line_json_can_reach_end_and_return(self):
+        path = self.source.with_name("a.json")
+        text = json.dumps({"data": "x" * (4 * 1024 * 1024), "end": True})
+        path.write_text(text)
+        with self.project_window():
+            click(58, file_row(1))
+            wait("first text page", lambda: text_at((608, 136, 764, 158)))
+            copy_row(653, 144, text[:112])
+            click(909, 850)
+            wait(
+                "short final page",
+                lambda: (
+                    not text_at((608, 180, 764, 208)) and text_at((608, 136, 764, 158))
+                ),
+            )
+            copy_row(653, 144, text[4 * 1024 * 1024 :])
+            x("mousemove", 660, 144, "click", 3)
+            wait("preview menu", lambda: screen().getpixel((668, 152)) == (27, 40, 57))
+            x("key", "Down", "Down", "Return")
+            wait("last segment still belongs to line 1", lambda: clipboard() == "1")
+            x("mousemove", 704, 430, "click", 4)
+            wait(
+                "scroll back from a short last page",
+                lambda: text_at((608, 180, 764, 208)),
+            )
+            x("click", 5)
+            wait(
+                "return to final page",
+                lambda: (
+                    not text_at((608, 180, 764, 208)) and text_at((608, 136, 764, 158))
+                ),
+            )
+            click(600, 850)
+            wait("first page again", lambda: text_at((608, 180, 764, 208)))
+            copy_row(653, 144, text[:112])
+            click(380, 380)
+        self.assertEqual(path.read_text(), text)
+
     @unittest.skipUnless(
         shutil.which("pdftoppm") and shutil.which("pdfinfo"), "Poppler"
     )
@@ -33,6 +72,10 @@ class FilePreviews(ProjectDesktop):
             wait("second page", lambda: dominant(2))
             click(697, 160)
             wait("back on first page", lambda: dominant(0))
+            x("mousemove", 760, 440, "click", "--repeat", 5, "--delay", 90, 5)
+            wait("wheel to second page", lambda: dominant(2))
+            x("click", "--repeat", 5, "--delay", 90, 4)
+            wait("wheel back to first page", lambda: dominant(0))
             click(380, 380)
 
     @unittest.skipUnless(shutil.which("7z") or shutil.which("7zz"), "7-Zip")

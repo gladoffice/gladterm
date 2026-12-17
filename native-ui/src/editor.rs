@@ -186,6 +186,8 @@ pub(crate) struct Draft {
 
 #[derive(Clone, Copy)]
 pub(crate) enum TextEdit {
+    Undo,
+    Redo,
     Cut,
     Copy,
     Paste,
@@ -362,6 +364,16 @@ impl Draft {
 
     pub(crate) fn edit(&mut self, command: TextEdit, window: &mut Window, cx: &mut Context<Self>) {
         match command {
+            TextEdit::Undo => {
+                if self.buffer.undo() {
+                    self.changed(cx);
+                }
+            }
+            TextEdit::Redo => {
+                if self.buffer.redo() {
+                    self.changed(cx);
+                }
+            }
             TextEdit::SelectAll => {
                 self.buffer.anchor = 0;
                 self.move_to(self.buffer.text.len(), true, window, cx);
@@ -399,18 +411,12 @@ impl Draft {
         let extend = k.modifiers.shift;
         let shortcut = gpui::Modifiers::secondary_key(cx);
         match (k.modifiers.secondary(cx), key) {
-            (true, "z") if k.modifiers == shortcut => {
-                if self.buffer.undo() {
-                    self.changed(cx);
-                }
-            }
+            (true, "z") if k.modifiers == shortcut => self.edit(TextEdit::Undo, window, cx),
             (true, _)
                 if (key == "z" && k.modifiers == (shortcut | gpui::Modifiers::shift()))
                     || (key == "y" && k.modifiers == gpui::Modifiers::control()) =>
             {
-                if self.buffer.redo() {
-                    self.changed(cx);
-                }
+                self.edit(TextEdit::Redo, window, cx)
             }
             (true, "a") => self.edit(TextEdit::SelectAll, window, cx),
             (true, "v") => self.edit(TextEdit::Paste, window, cx),
@@ -634,6 +640,8 @@ impl Render for Draft {
             16.
         };
         let line = font + 6.;
+        let gutter = code
+            .then(|| code::gutter_width(&buf.text, prefs.font_family.clone(), px(font), window));
         let space = (viewport.height - px(270.) - menu_height).max(px(24. + line));
         let height = px(24. + line * f32::from(rows)).min(space);
         // A trailing space reserves one caret box on the last (possibly empty) line.
@@ -672,6 +680,12 @@ impl Render for Draft {
                     && let Some(origin) = layout.position_for_index(index)
                 {
                     let caret = Bounds::new(origin, size(px(2.), layout.line_height()));
+                    if code
+                        && let Err(e) =
+                            code::paint_gutter(&layout, scroll.bounds(), origin.y, window, cx)
+                    {
+                        eprintln!("Cannot draw line numbers: {e}");
+                    }
                     if last_caret.replace(Some(caret)) != Some(caret) {
                         window.invalidate_character_coordinates();
                     }
@@ -753,7 +767,7 @@ impl Render for Draft {
                 MouseButton::Right,
                 cx.listener(|this, event: &MouseDownEvent, w, cx| {
                     w.prevent_default();
-                    if !this.composing() {
+                    if !this.canceling_composition() {
                         w.focus(&this.focus, cx);
                         if !this.has_selection()
                             && let Some(i) = this.hit(event.position)
@@ -787,6 +801,7 @@ impl Render for Draft {
                 div()
                     .relative()
                     .map(|s| if single { s.flex_none() } else { s.w_full() })
+                    .when_some(gutter, |s, width| s.pl(width))
                     .child(styled)
                     .when(
                         buf.text.is_empty() && (self.searching() || editor.is_some()),

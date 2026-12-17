@@ -146,3 +146,12 @@ pub fn output(
 pub fn working_directory(group: u32) -> io::Result<std::path::PathBuf> {
     std::fs::read_link(format!("/proc/{group}/cwd"))
 }
+
+// interactive_shell sets this only when it installs GladTerm's startup
+// scripts. They unset it so a nested shell doesn't inherit the marker.
+pub fn gladterm_shell(group: u32) -> bool {
+    std::fs::read(format!("/proc/{group}/environ")).is_ok_and(|env| {
+        env.split(|b| *b == 0)
+            .any(|entry| entry == b"GLADTERM_FOLDER_WIDGET=1")
+    })
+}

@@ -1,5 +1,5 @@
 //! Keep only the text touched by an edit. A search query gets its own Buffer.
-use super::Buffer;
+use super::{Buffer, Draft};
 use std::{
     collections::VecDeque,
     ops::Range,
@@ -76,6 +76,16 @@ impl History {
         while self.past.len() > MAX_EDITS || self.bytes > MAX_BYTES {
             self.bytes -= self.past.pop_front().unwrap().bytes();
         }
+    }
+}
+
+impl Draft {
+    pub(crate) fn can_undo(&self) -> bool {
+        !self.buffer.history.past.is_empty()
+    }
+
+    pub(crate) fn can_redo(&self) -> bool {
+        !self.buffer.history.future.is_empty()
     }
 }
 

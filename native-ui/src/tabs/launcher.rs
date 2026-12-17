@@ -21,11 +21,7 @@ pub(super) struct Launcher {
 impl Item {
     pub(super) fn icon(&self, size: f32) -> gpui::Div {
         match self {
-            Self::Sessions => crate::icons::symbol(
-                "sessions",
-                include_bytes!("../../../assets/sessions.svg"),
-                size,
-            ),
+            Self::Sessions => crate::icon!("list-collapse", size),
             Self::Builtin(Kind::Files) => crate::icon!("folder-open", size),
             Self::Builtin(Kind::Editor) => crate::icon!("code-xml", size),
             Self::Builtin(Kind::Git) => crate::icon!("git-branch", size),

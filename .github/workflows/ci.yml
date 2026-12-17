@@ -93,6 +93,7 @@ jobs:
           native-ui/tests/run.sh native-ui/tests/file_previews.py
           native-ui/tests/run.sh native-ui/tests/code_syntax.py
           native-ui/tests/run.sh native-ui/tests/file_edit.py
+          native-ui/tests/run.sh native-ui/tests/file_gutter.py
           native-ui/tests/run.sh native-ui/tests/file_browser.py
           native-ui/tests/run.sh native-ui/tests/flow.py Flow.test_lua_reader_and_local_draft
           native-ui/tests/run.sh native-ui/tests/accessibility.py

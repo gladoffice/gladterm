@@ -184,6 +184,7 @@ fn interactive_shell(executable: &Path, bin: &Path) -> Result<()> {
     match Path::new(&shell).file_name().and_then(|s| s.to_str()) {
         Some("bash") if bashrc.is_file() => {
             cmd.env("GLADTERM_CHAT_CLI", executable)
+                .env("GLADTERM_FOLDER_WIDGET", "1")
                 .arg("--rcfile")
                 .arg(bashrc)
                 .arg("-i");
@@ -194,6 +195,7 @@ fn interactive_shell(executable: &Path, bin: &Path) -> Result<()> {
                 cmd.env("GLADTERM_ORIGINAL_ZDOTDIR", dir);
             }
             cmd.env("GLADTERM_CHAT_CLI", executable)
+                .env("GLADTERM_FOLDER_WIDGET", "1")
                 .env("ZDOTDIR", zsh)
                 .arg("-i");
         }

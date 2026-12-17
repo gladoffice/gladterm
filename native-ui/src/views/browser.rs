@@ -1,6 +1,6 @@
 //! Commands act on the captured entry, even if a directory refresh reorders the tree.
 use super::*;
-use gpui::{Pixels, Point, anchored, deferred};
+use gpui::{Pixels, Point, Window, anchored, deferred};
 
 #[derive(Clone)]
 enum Action {
@@ -8,7 +8,8 @@ enum Action {
     Folder,
     Cd,
     Editor,
-    External,
+    External(PathBuf),
+    Create(PathBuf, bool),
     Copy(PathBuf),
 }
 
@@ -68,6 +69,26 @@ impl Views {
         cx.notify();
     }
 
+    fn new_items(parent: &Path) -> [(&'static str, Action); 2] {
+        [
+            ("New file", Action::Create(parent.into(), false)),
+            ("New folder", Action::Create(parent.into(), true)),
+        ]
+    }
+
+    fn root_menu(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
+        self.menu = Some(Menu {
+            position,
+            path: self.root.clone(),
+            items: Self::new_items(&self.root)
+                .into_iter()
+                .map(|(s, a)| (tr(s).into(), a))
+                .collect(),
+            cursor: None,
+        });
+        cx.notify();
+    }
+
     pub(super) fn entry_menu(
         &mut self,
         entry: Entry,
@@ -84,14 +105,23 @@ impl Views {
             vec![("Open in Editor", Action::Editor)]
         };
         items.extend([
-            ("Open with default app", Action::External),
+            ("Open with default app", Action::External(path.clone())),
             ("Copy path", Action::Copy(path.clone())),
             (
                 "Copy relative path",
                 Action::Copy(path.strip_prefix(&self.root).unwrap().to_owned()),
             ),
             ("Copy name", Action::Copy(path.file_name().unwrap().into())),
+            (
+                "Open containing folder",
+                Action::External(path.parent().unwrap().into()),
+            ),
         ]);
+        items.extend(Self::new_items(if entry.is_dir {
+            &path
+        } else {
+            path.parent().unwrap()
+        }));
         self.menu = Some(Menu {
             position,
             path,
@@ -105,7 +135,7 @@ impl Views {
         self.menu.is_some()
     }
 
-    pub(crate) fn files_menu_key(&mut self, key: &str, cx: &mut Context<Self>) {
+    pub(crate) fn files_menu_key(&mut self, key: &str, w: &mut Window, cx: &mut Context<Self>) {
         let Some(menu) = &mut self.menu else { return };
         let n = menu.items.len();
         match key {
@@ -114,7 +144,7 @@ impl Views {
             "down" => menu.cursor = Some(menu.cursor.map_or(0, |i| (i + 1) % n)),
             "enter" => {
                 if let Some(i) = menu.cursor {
-                    return self.apply(i, cx);
+                    return self.apply(i, w, cx);
                 }
             }
             _ => return,
@@ -122,7 +152,7 @@ impl Views {
         cx.notify();
     }
 
-    fn apply(&mut self, i: usize, cx: &mut Context<Self>) {
+    fn apply(&mut self, i: usize, w: &mut Window, cx: &mut Context<Self>) {
         let Some(mut menu) = self.menu.take() else {
             return;
         };
@@ -141,11 +171,10 @@ impl Views {
             Action::Cd => cx.emit(Cd(menu.path)),
             Action::Editor => self.open_file(menu.path, cx),
             Action::Folder => self.navigate(menu.path, cx),
-            Action::External => {
+            Action::Create(parent, is_dir) => self.start_create(parent, is_dir, w, cx),
+            Action::External(path) => {
                 let job =
-                    cx.background_spawn(
-                        async move { crate::platform::files::open_default(&menu.path) },
-                    );
+                    cx.background_spawn(async move { crate::platform::files::open_default(&path) });
                 cx.spawn(async move |this, cx| {
                     if let Err(e) = job.await {
                         let _ = this.update(cx, |v, cx| {
@@ -187,7 +216,7 @@ impl Views {
                     .child(div().flex_1().truncate().child(label.clone()))
                     .when(checked, |r| r.child(crate::icon!("check", 16.)))
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                    .on_click(cx.listener(move |v, _, _, cx| v.apply(i, cx))),
+                    .on_click(cx.listener(move |v, _, w, cx| v.apply(i, w, cx))),
             );
         }
         deferred(
@@ -200,6 +229,9 @@ impl Views {
     }
 
     pub(super) fn browser_bar(&self, ui: UiColors, cx: &Context<Self>) -> Div {
+        if let Some(form) = self.create_bar(ui, cx) {
+            return form;
+        }
         let bar = strip(ui, cx)
             .h(px(32.))
             .child(
@@ -232,6 +264,14 @@ impl Views {
                         }),
                     ),
             )
+            .child(tool("Create", crate::icon!("plus", 16.), ui).on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|v, e: &gpui::MouseDownEvent, w, cx| {
+                    w.prevent_default();
+                    cx.stop_propagation();
+                    v.root_menu(e.position, cx);
+                }),
+            ))
             .when(self.dirs.len() > 1, |b| {
                 b.child(
                     tool(

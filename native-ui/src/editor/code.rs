@@ -1,7 +1,10 @@
 //! File editing shares the draft's selection, IME and undo behavior.
 use super::{Buffer, Draft};
 use crate::views::data::{BYTES, syntax};
-use gpui::{AppContext, Context, HighlightStyle, Hsla, StyledText, Task, combine_highlights, rgb};
+use gpui::{
+    App, AppContext, Bounds, Context, HighlightStyle, Hsla, Pixels, SharedString, StyledText, Task,
+    TextAlign, TextLayout, Window, combine_highlights, fill, font, point, px, rgb, size,
+};
 use std::{ops::Range, sync::Arc, time::Duration};
 
 pub(super) struct Code {
@@ -11,6 +14,61 @@ pub(super) struct Code {
     source: Arc<str>,
     spans: Vec<(Range<usize>, u32)>,
     task: Option<Task<()>>,
+}
+
+pub(super) fn gutter_width(
+    text: &str,
+    family: SharedString,
+    font_size: Pixels,
+    window: &Window,
+) -> Pixels {
+    let lines = text.matches('\n').count() + 1;
+    let digits = (lines.ilog10() + 1).max(2);
+    let system = window.text_system();
+    let digit = system
+        .advance(system.resolve_font(&font(family)), font_size, '0')
+        .map_or(font_size, |advance| advance.width);
+    (digit * digits as f32).ceil() + px(16.)
+}
+
+pub(super) fn paint_gutter(
+    layout: &TextLayout,
+    view: Bounds<Pixels>,
+    caret_y: Pixels,
+    window: &mut Window,
+    cx: &mut App,
+) -> anyhow::Result<()> {
+    let style = window.text_style();
+    let height = layout.line_height();
+    let left = layout.bounds().left();
+    let divider = Bounds::new(
+        point(left - px(8.), view.top()),
+        size(px(1.), view.size.height),
+    );
+    window.paint_quad(fill(divider, style.color.opacity(0.16)));
+    let mut y = layout.bounds().top();
+    // GPUI lays out one block per logical line, including empty lines.
+    for (i, line) in layout.line_layouts().iter().enumerate() {
+        if y >= view.bottom() {
+            break;
+        }
+        let next = y + line.size(height).height;
+        if y + height > view.top() {
+            let label = (i + 1).to_string();
+            let mut run = style.to_run(label.len());
+            if !(y..next).contains(&caret_y) {
+                run.color = run.color.opacity(0.62);
+            }
+            let number =
+                window
+                    .text_system()
+                    .shape_line(label.into(), line.font_size(), &[run], None);
+            let origin = point(left - px(16.) - number.width(), y);
+            number.paint(origin, height, TextAlign::Left, None, window, cx)?;
+        }
+        y = next;
+    }
+    Ok(())
 }
 
 impl Draft {

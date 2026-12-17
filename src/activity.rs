@@ -217,8 +217,11 @@ pub fn summary(id: u64, session: &Session) -> Report {
         .as_ref()
         .filter(|_| managed.is_some() && !exited)
         .map(|e| e.activity.clone());
+    let (reported, notice) = session.reported_activity();
     let state = if exited {
         State::Exited
+    } else if let Some(state) = reported {
+        state
     } else if agent.is_some() || program.is_none() {
         State::Unknown
     } else {
@@ -242,7 +245,7 @@ pub fn summary(id: u64, session: &Session) -> Report {
             program,
             agent,
             state,
-            notice: None,
+            notice: if exited { None } else { notice },
         },
         tracker,
     )

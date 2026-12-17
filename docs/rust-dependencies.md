@@ -16,7 +16,7 @@ For a default Linux release, run `python3 scripts/license_texts.py THIRD-PARTY-L
 | [accesskit_windows](https://crates.io/crates/accesskit_windows/0.34.0) | 0.34.0 | `MIT OR Apache-2.0` | `native-ui`, `research/gui` |
 | [addr2line](https://crates.io/crates/addr2line/0.27.1) | 0.27.1 | `Apache-2.0 OR MIT` | `native-ui`, `research/gui` |
 | [adler](https://crates.io/crates/adler/1.0.2) | 1.0.2 | `0BSD OR MIT OR Apache-2.0` | `research/engines` |
-| [adler2](https://crates.io/crates/adler2/2.0.1) | 2.0.1 | `0BSD OR MIT OR Apache-2.0` | `native-ui`, `research/engines`, `research/gui` |
+| [adler2](https://crates.io/crates/adler2/2.0.1) | 2.0.1 | `0BSD OR MIT OR Apache-2.0` | `.`, `native-ui`, `research/engines`, `research/gui` |
 | [aead](https://crates.io/crates/aead/0.6.1) | 0.6.1 | `MIT OR Apache-2.0` | `.`, `mobile/core`, `pair` |
 | [aes](https://crates.io/crates/aes/0.9.4) | 0.9.4 | `MIT OR Apache-2.0` | `mobile/core`, `native-ui`, `research/gui` |
 | [aes-gcm](https://crates.io/crates/aes-gcm/0.11.1) | 0.11.1 | `Apache-2.0 OR MIT` | `mobile/core` |
@@ -137,7 +137,7 @@ For a default Linux release, run `python3 scripts/license_texts.py THIRD-PARTY-L
 | [cpubits](https://crates.io/crates/cpubits/0.1.1) | 0.1.1 | `MIT OR Apache-2.0` | `.`, `mobile/core`, `native-ui`, `pair`, `research/gui` |
 | [cpufeatures](https://crates.io/crates/cpufeatures/0.2.17) | 0.2.17 | `MIT OR Apache-2.0` | `.`, `mobile/core`, `pair`, `research/engines` |
 | [cpufeatures](https://crates.io/crates/cpufeatures/0.3.2) | 0.3.2 | `MIT OR Apache-2.0` | `.`, `mobile/core`, `native-ui`, `pair`, `research/gui` |
-| [crc32fast](https://crates.io/crates/crc32fast/1.5.6) | 1.5.6 | `MIT OR Apache-2.0` | `native-ui`, `research/engines`, `research/gui` |
+| [crc32fast](https://crates.io/crates/crc32fast/1.5.6) | 1.5.6 | `MIT OR Apache-2.0` | `.`, `native-ui`, `research/engines`, `research/gui` |
 | [crossbeam-deque](https://crates.io/crates/crossbeam-deque/0.8.8) | 0.8.8 | `MIT OR Apache-2.0` | `native-ui`, `research/engines`, `research/gui` |
 | [crossbeam-epoch](https://crates.io/crates/crossbeam-epoch/0.9.21) | 0.9.21 | `MIT OR Apache-2.0` | `native-ui`, `research/engines`, `research/gui` |
 | [crossbeam-utils](https://crates.io/crates/crossbeam-utils/0.8.23) | 0.8.23 | `MIT OR Apache-2.0` | `.`, `native-ui`, `research/engines`, `research/gui` |
@@ -206,7 +206,7 @@ For a default Linux release, run `python3 scripts/license_texts.py THIRD-PARTY-L
 | [filetime](https://crates.io/crates/filetime/0.2.30) | 0.2.30 | `MIT/Apache-2.0` | `research/engines` |
 | [find-msvc-tools](https://crates.io/crates/find-msvc-tools/0.1.18) | 0.1.18 | `MIT OR Apache-2.0` | `.`, `mobile/core`, `native-ui`, `pair`, `research/engines`, `research/gui`, `research/runtime` |
 | [fixedbitset](https://crates.io/crates/fixedbitset/0.4.2) | 0.4.2 | `MIT/Apache-2.0` | `research/engines` |
-| [flate2](https://crates.io/crates/flate2/1.1.11) | 1.1.11 | `MIT OR Apache-2.0` | `native-ui`, `research/engines`, `research/gui` |
+| [flate2](https://crates.io/crates/flate2/1.1.11) | 1.1.11 | `MIT OR Apache-2.0` | `.`, `native-ui`, `research/engines`, `research/gui` |
 | [float-cmp](https://crates.io/crates/float-cmp/0.9.0) | 0.9.0 | `MIT` | `native-ui`, `research/gui` |
 | [float-ord](https://crates.io/crates/float-ord/0.3.2) | 0.3.2 | `MIT / Apache-2.0` | `native-ui`, `research/gui` |
 | [flume](https://crates.io/crates/flume/0.12.0) | 0.12.0 | `Apache-2.0/MIT` | `native-ui`, `research/gui` |
@@ -374,7 +374,7 @@ For a default Linux release, run `python3 scripts/license_texts.py THIRD-PARTY-L
 | [minimal-lexical](https://crates.io/crates/minimal-lexical/0.2.1) | 0.2.1 | `MIT/Apache-2.0` | `mobile/core`, `research/engines` |
 | [miniz_oxide](https://crates.io/crates/miniz_oxide/0.7.4) | 0.7.4 | `MIT OR Zlib OR Apache-2.0` | `research/engines` |
 | [miniz_oxide](https://crates.io/crates/miniz_oxide/0.8.9) | 0.8.9 | `MIT OR Zlib OR Apache-2.0` | `native-ui`, `research/engines`, `research/gui` |
-| [miniz_oxide](https://crates.io/crates/miniz_oxide/0.9.1) | 0.9.1 | `MIT OR Zlib OR Apache-2.0` | `native-ui`, `research/engines`, `research/gui` |
+| [miniz_oxide](https://crates.io/crates/miniz_oxide/0.9.1) | 0.9.1 | `MIT OR Zlib OR Apache-2.0` | `.`, `native-ui`, `research/engines`, `research/gui` |
 | [mio](https://crates.io/crates/mio/1.2.6) | 1.2.6 | `MIT` | `.`, `mobile/core`, `native-ui`, `research/gui` |
 | [miow](https://crates.io/crates/miow/0.6.1) | 0.6.1 | `MIT OR Apache-2.0` | `.`, `research/engines` |
 | [ml-dsa](https://crates.io/crates/ml-dsa/0.1.3) | 0.1.3 | `Apache-2.0 OR MIT` | `mobile/core` |
@@ -459,7 +459,7 @@ For a default Linux release, run `python3 scripts/license_texts.py THIRD-PARTY-L
 | [pathfinder_simd](https://crates.io/crates/pathfinder_simd/0.5.7) | 0.5.7 | `MIT OR Apache-2.0` | `native-ui`, `research/gui` |
 | [pbkdf2](https://crates.io/crates/pbkdf2/0.13.0) | 0.13.0 | `MIT OR Apache-2.0` | `native-ui`, `research/gui` |
 | [pem-rfc7468](https://crates.io/crates/pem-rfc7468/1.0.0) | 1.0.0 | `Apache-2.0 OR MIT` | `mobile/core`, `research/engines` |
-| [percent-encoding](https://crates.io/crates/percent-encoding/2.3.2) | 2.3.2 | `MIT OR Apache-2.0` | `mobile/core`, `native-ui`, `research/engines`, `research/gui` |
+| [percent-encoding](https://crates.io/crates/percent-encoding/2.3.2) | 2.3.2 | `MIT OR Apache-2.0` | `.`, `mobile/core`, `native-ui`, `research/engines`, `research/gui` |
 | [pest](https://crates.io/crates/pest/2.9.7) | 2.9.7 | `MIT OR Apache-2.0` | `research/engines` |
 | [pest_derive](https://crates.io/crates/pest_derive/2.9.7) | 2.9.7 | `MIT OR Apache-2.0` | `research/engines` |
 | [pest_generator](https://crates.io/crates/pest_generator/2.9.7) | 2.9.7 | `MIT OR Apache-2.0` | `research/engines` |
@@ -591,7 +591,7 @@ For a default Linux release, run `python3 scripts/license_texts.py THIRD-PARTY-L
 | [signal-hook](https://crates.io/crates/signal-hook/0.4.6) | 0.4.6 | `MIT OR Apache-2.0` | `.`, `research/engines` |
 | [signal-hook-registry](https://crates.io/crates/signal-hook-registry/1.4.9) | 1.4.9 | `MIT OR Apache-2.0` | `.`, `native-ui`, `research/engines`, `research/gui` |
 | [signature](https://crates.io/crates/signature/3.0.0) | 3.0.0 | `Apache-2.0 OR MIT` | `.`, `mobile/core`, `pair` |
-| [simd-adler32](https://crates.io/crates/simd-adler32/0.3.10) | 0.3.10 | `MIT` | `native-ui`, `research/engines`, `research/gui` |
+| [simd-adler32](https://crates.io/crates/simd-adler32/0.3.10) | 0.3.10 | `MIT` | `.`, `native-ui`, `research/engines`, `research/gui` |
 | [simd_helpers](https://crates.io/crates/simd_helpers/0.1.1) | 0.1.1 | `MIT` | `native-ui`, `research/engines`, `research/gui` |
 | [simdutf8](https://crates.io/crates/simdutf8/0.1.5) | 0.1.5 | `MIT OR Apache-2.0` | `native-ui`, `research/gui` |
 | [simplecss](https://crates.io/crates/simplecss/0.2.2) | 0.2.2 | `Apache-2.0 OR MIT` | `native-ui`, `research/gui` |
@@ -879,7 +879,7 @@ For a default Linux release, run `python3 scripts/license_texts.py THIRD-PARTY-L
 | [zgvariant](https://crates.io/crates/zgvariant/2.0.0) | 2.0.0 | `MIT` | `native-ui`, `research/gui` |
 | [zgvariant_derive](https://crates.io/crates/zgvariant_derive/2.0.0) | 2.0.0 | `MIT` | `native-ui`, `research/gui` |
 | [zip](https://crates.io/crates/zip/9.9.0) | 9.9.0 | `MIT` | `research/engines` |
-| [zlib-rs](https://crates.io/crates/zlib-rs/0.6.9) | 0.6.9 | `Zlib` | `native-ui`, `research/engines`, `research/gui` |
+| [zlib-rs](https://crates.io/crates/zlib-rs/0.6.9) | 0.6.9 | `Zlib` | `.`, `native-ui`, `research/engines`, `research/gui` |
 | [zmij](https://crates.io/crates/zmij/1.0.23) | 1.0.23 | `MIT` | `.`, `control`, `mobile/core`, `native-ui`, `research/gui`, `research/rules`, `research/runtime` |
 | [zocket](https://crates.io/crates/zocket/0.2.1) | 0.2.1 | `MIT` | `native-ui`, `research/gui` |
 | [zruntime](https://crates.io/crates/zruntime/0.2.5) | 0.2.5 | `MIT` | `native-ui`, `research/gui` |

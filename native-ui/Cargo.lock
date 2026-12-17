@@ -1748,6 +1748,7 @@ dependencies = [
  "anyhow",
  "async-channel",
  "async-io",
+ "base64",
  "chardetng",
  "encoding_rs",
  "futures-lite",
@@ -1780,6 +1781,7 @@ dependencies = [
  "unicode-general-category",
  "unicode-segmentation",
  "unicode-width",
+ "url",
  "zbus 5.19.0",
 ]
 

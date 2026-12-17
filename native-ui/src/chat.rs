@@ -955,6 +955,8 @@ mod tests {
             )
         };
         Frame {
+            terminal: Default::default(),
+            pictures: Vec::new(),
             inline: None,
             seq: 5,
             cols: 10,

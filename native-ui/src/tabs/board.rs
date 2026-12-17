@@ -91,6 +91,7 @@ pub(super) fn status_label(state: State) -> &'static str {
     use State::*;
     tr(match state {
         Approval => "Needs approval",
+        Blocked => "Prompt",
         Failed => "Failed",
         Working => "Working",
         Completed => "Completed",
@@ -107,7 +108,7 @@ pub(crate) fn status(state: State, ui: UiColors) -> (&'static str, u32) {
     use State::*;
     let light = Color(ui.panel).is_light();
     let color = match state {
-        Approval | Unavailable | Interrupted => {
+        Approval | Blocked | Unavailable | Interrupted => {
             if light {
                 ui.warning
             } else {
@@ -370,7 +371,9 @@ impl Tabs {
         }
         for (i, a) in board.feed.alerts.iter().enumerate() {
             let (text, color) = status(a.state, ui);
-            let text = if a.state == State::Approval {
+            let text = if a.state == State::Unknown {
+                tr("Message")
+            } else if a.state == State::Approval {
                 tr("Approval requested")
             } else {
                 text
@@ -415,7 +418,7 @@ impl Tabs {
         root.child(rows)
     }
 
-    fn summary(&self, instance: &str, id: u64) -> Option<&Summary> {
+    pub(super) fn summary(&self, instance: &str, id: u64) -> Option<&Summary> {
         let data = self
             .board
             .as_ref()?

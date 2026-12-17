@@ -493,6 +493,8 @@ mod tests {
             program: "bash".into(),
         };
         let mut frame = Frame {
+            terminal: Default::default(),
+            pictures: Vec::new(),
             inline: None,
             seq: 1,
             cols: 20,

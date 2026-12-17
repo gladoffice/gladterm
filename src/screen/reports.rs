@@ -1,0 +1,198 @@
+//! Shell and program reports are display hints, never authorization or input.
+use crate::{
+    overview::State,
+    terminal::{Report, Terminal},
+};
+use base64::prelude::*;
+use std::collections::VecDeque;
+
+#[derive(Default)]
+pub(super) struct Reports {
+    records: VecDeque<(String, Report, Option<String>)>,
+    serial: u64,
+    pub notice: Option<(u64, State)>,
+}
+
+pub(super) fn clean(s: &str) -> bool {
+    !s.chars().any(|c| c.is_control() || matches!(c,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}'|'\u{200b}'..='\u{200f}'|'\u{061c}'))
+}
+
+fn decode(value: &str, limit: usize) -> Option<String> {
+    if value.len() > limit.div_ceil(3) * 4 {
+        return None;
+    }
+    let bytes = BASE64_STANDARD
+        .decode(value)
+        .or_else(|_| BASE64_STANDARD_NO_PAD.decode(value))
+        .ok()?;
+    if bytes.len() > limit {
+        return None;
+    }
+    String::from_utf8(bytes).ok().filter(|s| clean(s))
+}
+
+fn segment(s: &str) -> bool {
+    (1..=32).contains(&s.len())
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"_.+-".contains(&b))
+}
+
+fn beneath(key: &str, parent: &str) -> bool {
+    parent.is_empty()
+        || key == parent
+        || key.strip_prefix(parent).is_some_and(|s| s.starts_with('/'))
+}
+
+fn priority(state: State) -> u8 {
+    match state {
+        State::Approval | State::Blocked => 4,
+        State::Failed => 3,
+        State::Working => 2,
+        State::Completed => 1,
+        _ => 0,
+    }
+}
+
+impl Reports {
+    pub fn notify(&mut self, state: State) {
+        self.serial += 1;
+        self.notice = Some((self.serial, state));
+    }
+    pub fn prompt(&mut self, terminal: &mut Terminal) {
+        self.records.retain(|(_, r, _)| {
+            !matches!(r.state, State::Working | State::Approval | State::Blocked)
+        });
+        self.refresh(terminal);
+        terminal.progress = None;
+    }
+    fn refresh(&mut self, t: &mut Terminal) {
+        t.report = self
+            .records
+            .iter()
+            .max_by_key(|(_, r, _)| priority(r.state))
+            .map(|(id, r, _)| {
+                let mut r = r.clone();
+                if r.label.is_empty() {
+                    r.label = self
+                        .records
+                        .iter()
+                        .filter(|(k, _, app)| app.is_some() && beneath(id, k))
+                        .max_by_key(|(k, _, _)| k.len())
+                        .and_then(|(_, _, a)| a.clone())
+                        .unwrap_or_default();
+                }
+                r
+            });
+        if self.notice.is_some_and(|(_, s)| {
+            matches!(s, State::Approval | State::Blocked)
+                && !self.records.iter().any(|(_, r, _)| r.state == s)
+        }) {
+            self.notice = None;
+        }
+    }
+    pub fn update(&mut self, s: &str, t: &mut Terminal) -> Option<()> {
+        if s.len() + 9 > 4096 {
+            return None;
+        }
+        let mut fields = std::collections::HashMap::new();
+        for pair in s.split(':') {
+            let Some((key, value)) = pair.split_once('=') else {
+                continue;
+            };
+            if key.len() > 16 {
+                return None;
+            }
+            if value
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"_.,+/=-".contains(&b))
+            {
+                fields.insert(key, value);
+            }
+        }
+        let get = |key| fields.get(key).copied();
+        let id = get("id").unwrap_or("");
+        if id.len() > 128
+            || (!id.is_empty() && (id.split('/').count() > 8 || !id.split('/').all(segment)))
+        {
+            return None;
+        }
+        let title = decode(get("title").unwrap_or(""), 192)?;
+        let msg = decode(get("msg").unwrap_or(""), 2048)?;
+        let state = match get("state")? {
+            "clear" => {
+                self.records.retain(|(key, _, _)| !beneath(key, id));
+                self.refresh(t);
+                return Some(());
+            }
+            "idle" => State::Ready,
+            "working" => State::Working,
+            "done" => State::Completed,
+            "blocked" if get("kind") == Some("permission") => State::Approval,
+            "blocked" => State::Blocked,
+            "error" => State::Failed,
+            _ => return None,
+        };
+        let progress = get("progress")
+            .and_then(|v| v.parse::<u8>().ok())
+            .filter(|v| {
+                *v <= 100 && matches!(state, State::Working | State::Blocked | State::Approval)
+            });
+        let label = if title.is_empty() {
+            msg
+        } else if msg.is_empty() {
+            title
+        } else {
+            format!("{title} · {msg}")
+        };
+        let app = get("app").filter(|v| segment(v)).map(str::to_owned);
+        let report = Report {
+            state,
+            progress,
+            label,
+        };
+        if let Some(i) = self.records.iter().position(|(key, _, _)| key == id) {
+            if self.records[i].1 == report && self.records[i].2 == app {
+                return Some(());
+            }
+            self.records.remove(i);
+        }
+        if self.records.len() == 64 {
+            self.records.pop_front();
+        }
+        self.records.push_back((id.to_owned(), report, app));
+        self.refresh(t);
+        if matches!(
+            state,
+            State::Approval | State::Blocked | State::Failed | State::Completed
+        ) {
+            self.notify(state)
+        }
+        Some(())
+    }
+}
+
+pub(super) fn cwd(uri: &str) -> Option<String> {
+    let location = uri.strip_prefix("file://")?;
+    let slash = location.find('/')?;
+    static HOST: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    let host = &location[..slash];
+    if !host.is_empty()
+        && host != "localhost"
+        && !HOST
+            .get_or_init(|| {
+                std::fs::read_to_string("/proc/sys/kernel/hostname").unwrap_or_default()
+            })
+            .trim()
+            .eq_ignore_ascii_case(host)
+    {
+        return None;
+    }
+    let path = &location[slash..];
+    if path.len() > 12288 || path.contains(['?', '#']) {
+        return None;
+    }
+    let path = percent_encoding::percent_decode_str(path)
+        .decode_utf8()
+        .ok()?;
+    (path.len() <= 4096 && clean(&path)).then(|| path.into_owned())
+}

@@ -796,6 +796,12 @@ impl Client {
         let directory = session.directory.take();
         let (view, frame, updates) = session.start(cx.background_executor());
         let focus = cx.focus_handle();
+        cx.on_release(|this, cx| {
+            for (_, img) in &this.frame.pictures {
+                cx.drop_image(img.clone(), None)
+            }
+        })
+        .detach();
         let mut client = Client {
             tabs,
             _window_observers: [

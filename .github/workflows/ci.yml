@@ -115,6 +115,7 @@ jobs:
           native-ui/tests/run.sh native-ui/tests/file_browser.py
           native-ui/tests/run.sh native-ui/tests/file_moves.py
           native-ui/tests/run.sh native-ui/tests/symlink_project.py
+          native-ui/tests/run.sh native-ui/tests/protocols.py
           native-ui/tests/run.sh native-ui/tests/flow.py Flow.test_lua_reader_and_local_draft
           native-ui/tests/run.sh native-ui/tests/accessibility.py
           native-ui/tests/run.sh native-ui/tests/accessibility.py --large-dark

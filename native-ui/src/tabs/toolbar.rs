@@ -466,6 +466,22 @@ impl Tabs {
                 .scroll
                 .bounds_for_item(index)
                 .is_some_and(|b| b.left() + self.scroll.offset().x < self.scroll.bounds().left());
+            let alert = if let Header::Terminal(client) = &header {
+                self.summary(&client.view.instance, client.view.id)
+                    .map(|s| s.state)
+                    .filter(|s| {
+                        matches!(
+                            s,
+                            crate::overview::State::Blocked
+                                | crate::overview::State::Approval
+                                | crate::overview::State::Working
+                                | crate::overview::State::Failed
+                                | crate::overview::State::Completed
+                        )
+                    })
+            } else {
+                None
+            };
             let tab = div()
                 .id(("session", id))
                 .role(Role::Tab)
@@ -554,6 +570,17 @@ impl Tabs {
                         .when(selected, |s| s.text_color(rgb(theme.ui().link))),
                 )
                 .child(div().flex_1().min_w_0().truncate().child(title.clone()))
+                .when_some(alert, |s, state| {
+                    let (label, color) = super::activity_badge(state, theme.ui());
+                    s.child(
+                        div()
+                            .id(("program-state", id))
+                            .flex_none()
+                            .tooltip(tip(label))
+                            .text_color(rgb(color))
+                            .child(crate::icon!("circle-fill", 8.)),
+                    )
+                })
                 .when(selected || !clipped, |s| {
                     s.child(
                         button_frame(cx, "Close tab", 22., false)

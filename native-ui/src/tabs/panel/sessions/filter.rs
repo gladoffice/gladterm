@@ -91,7 +91,7 @@ enum Status {
 }
 
 impl Status {
-    const OPTIONS: [Self; 11] = [
+    const OPTIONS: [Self; 13] = [
         Self::Available,
         Self::Live,
         Self::Activity(State::Exited),
@@ -103,6 +103,8 @@ impl Status {
         Self::Activity(State::Unavailable),
         Self::Activity(State::Unknown),
         Self::Activity(State::Running),
+        Self::Activity(State::Blocked),
+        Self::Activity(State::Completed),
     ];
     fn label(self) -> &'static str {
         match self {

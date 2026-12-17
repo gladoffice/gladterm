@@ -1,3 +1,10 @@
+mod graphics;
+mod protocol;
+mod reports;
+use crate::{
+    overview::State,
+    terminal::{Link, Terminal},
+};
 use alacritty_terminal::{
     Term,
     event::{Event, EventListener, WindowSize},
@@ -114,6 +121,12 @@ impl Engine {
 // One engine per PTY. Dispatch per read or viewport, never per cell.
 pub trait Screen {
     fn advance(&mut self, data: &[u8]);
+    fn activity(&self) -> (Option<State>, Option<(u64, State)>) {
+        (None, None)
+    }
+    fn reported_directory(&self) -> Option<&str> {
+        None
+    }
     fn compact_if_idle(&mut self, _seq: u64) -> bool {
         false
     }
@@ -188,6 +201,11 @@ struct Alacritty {
     vt: Term<Replies>,
     parser: Processor,
     osc: OscLimit,
+    scanner: protocol::Scanner,
+    info: Terminal,
+    replies: Replies,
+    reports: reports::Reports,
+    graphics: graphics::Graphics,
     sampled_seq: u64,
     compacted_lines: usize,
 }
@@ -197,10 +215,16 @@ impl Alacritty {
         let config = Config {
             scrolling_history: HISTORY_LIMIT,
             osc52: Osc52::Disabled,
+            kitty_keyboard: true,
             ..Default::default()
         };
         Self {
-            vt: Term::new(config, &size, replies),
+            vt: Term::new(config, &size, replies.clone()),
+            replies,
+            scanner: Default::default(),
+            info: Default::default(),
+            reports: Default::default(),
+            graphics: Default::default(),
             parser: Processor::new(),
             osc: OscLimit::default(),
             sampled_seq: 0,
@@ -338,7 +362,10 @@ impl Screen for Alacritty {
     }
 
     fn resize(&mut self, size: Size) -> io::Result<()> {
+        let old = self.vt.grid().history_size();
         self.vt.resize(size);
+        let new = self.vt.grid().history_size();
+        self.shift(new as i32 - old as i32, new);
         Ok(())
     }
     fn scroll(&mut self, delta: i32) {
@@ -351,6 +378,8 @@ impl Screen for Alacritty {
     fn clear_scrollback(&mut self) -> io::Result<()> {
         if self.vt.grid().history_size() > 0 {
             self.vt.clear_screen(ClearMode::Saved);
+            self.info.prompts.retain(|y| *y >= 0);
+            self.graphics.clear(false, true);
             // The grid can be back at its original size but still own spare rows.
             self.compacted_lines = 0;
         }
@@ -360,7 +389,22 @@ impl Screen for Alacritty {
         self.vt.grid().display_offset()
     }
     fn advance(&mut self, data: &[u8]) {
-        self.parser.advance(&mut self.vt, self.osc.apply(data));
+        self.parse(data);
+    }
+    fn activity(&self) -> (Option<State>, Option<(u64, State)>) {
+        let state = self.info.report.as_ref().map(|r| r.state).or_else(|| {
+            if self.info.phase == Some('C') {
+                Some(State::Working)
+            } else if self.info.phase.is_some() {
+                Some(State::Ready)
+            } else {
+                None
+            }
+        });
+        (state, self.reports.notice)
+    }
+    fn reported_directory(&self) -> Option<&str> {
+        self.info.directory.as_deref()
     }
 
     fn sync_deadline(&self) -> Option<std::time::Instant> {
@@ -395,6 +439,20 @@ impl Screen for Alacritty {
         let cursor = (m.contains(M::SHOW_CURSOR) && offset == 0).then_some((p.column.0, p.line.0));
         let mut wraps = vec![];
         let mut lines = Vec::with_capacity(rows);
+        let mut terminal = self.info.clone();
+        terminal.keyboard = self.keyboard();
+        if m.contains(M::ALT_SCREEN) {
+            terminal.prompts.clear();
+        }
+        for y in &mut terminal.prompts {
+            *y += offset as i32
+        }
+        let pictures = self.graphics.visible(
+            m.contains(M::ALT_SCREEN),
+            offset,
+            rows,
+            &mut terminal.images,
+        );
         for y in 0..rows {
             let row = &grid[Line(y as i32 - offset as i32)];
             if row[Column(cols - 1)].flags.contains(F::WRAPLINE) {
@@ -408,6 +466,29 @@ impl Screen for Alacritty {
                 let Some((ch, marks, width)) = glyph(row, x, cols) else {
                     continue;
                 };
+                if !f.contains(F::HIDDEN)
+                    && let Some(h) = c.hyperlink()
+                {
+                    let uri = h.uri();
+                    if let Some(last) = terminal.links.last_mut()
+                        && last.row == y
+                        && last.end == x
+                        && last.uri == uri
+                    {
+                        last.end += width;
+                    } else if terminal.links.len() < 256
+                        && uri.len() <= 4096
+                        && reports::clean(uri)
+                        && (uri.starts_with("https://") || uri.starts_with("http://"))
+                    {
+                        terminal.links.push(Link {
+                            row: y,
+                            start: x,
+                            end: x + width,
+                            uri: uri.to_owned(),
+                        });
+                    }
+                }
                 let (fg, bg) = if f.contains(F::INVERSE) {
                     (c.bg, c.fg)
                 } else {
@@ -435,6 +516,8 @@ impl Screen for Alacritty {
             lines.push(line);
         }
         Ok(Frame {
+            terminal,
+            pictures,
             seq,
             cols,
             rows,
@@ -486,6 +569,9 @@ impl Serialize for FrameColor {
 pub type Run = (usize, String, FrameColor, FrameColor, u8, usize);
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Frame {
+    pub terminal: Terminal,
+    #[serde(skip)]
+    pub pictures: Vec<(u64, Rc<String>)>,
     pub seq: u64,
     pub cols: usize,
     pub rows: usize,
@@ -525,6 +611,7 @@ impl Frame {
         &self,
         base: Option<&Self>,
         palette: bool,
+        graphics: bool,
         inline: Option<Inline<'_>>,
     ) -> serde_json::Result<Vec<u8>> {
         struct WireRow<'a>(&'a [Run], bool);
@@ -546,6 +633,8 @@ impl Frame {
             #[serde(skip_serializing_if = "Option::is_none")]
             inline: Option<Inline<'a>>,
             lines: Vec<Option<WireRow<'a>>>,
+            #[serde(skip_serializing_if = "Vec::is_empty")]
+            pictures: Vec<(u64, &'a str)>,
         }
         let base = base.filter(|f| f.cols == self.cols && f.rows == self.rows);
         let lines = self
@@ -562,6 +651,19 @@ impl Frame {
             .collect();
         serde_json::to_vec(&Snapshot {
             frame: self,
+            pictures: self
+                .pictures
+                .iter()
+                .filter(|(key, image)| {
+                    graphics
+                        && !base.is_some_and(|prev| {
+                            prev.pictures
+                                .iter()
+                                .any(|(k, data)| k == key && Rc::ptr_eq(data, image))
+                        })
+                })
+                .map(|(key, v)| (*key, v.as_str()))
+                .collect(),
             lines,
             inline,
         })
@@ -761,8 +863,10 @@ mod tests {
         screen.advance(b"X\x1b[31mA\x1b[38;2;247;125;135mB\x1b[0;7mC\x1b[0;48;2;16;21;30m  ");
         let f = screen.frame(1, None).unwrap();
         let encode = |palette| {
-            serde_json::from_slice::<serde_json::Value>(&f.encode(None, palette, None).unwrap())
-                .unwrap()
+            serde_json::from_slice::<serde_json::Value>(
+                &f.encode(None, palette, false, None).unwrap(),
+            )
+            .unwrap()
         };
         let plain = encode(false);
         assert_eq!(plain["lines"][0][0].as_array().unwrap().len(), 6);

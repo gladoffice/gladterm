@@ -22,6 +22,8 @@ mod plugins;
 mod reader;
 mod rules;
 mod tabs;
+#[path = "../../shared/terminal.rs"]
+mod terminal;
 mod theme;
 mod views;
 mod wire;
@@ -512,6 +514,15 @@ impl Client {
     }
 
     fn update(&mut self, frame: Frame, window: &mut Window, cx: &mut Context<Self>) {
+        for (_, img) in &self.frame.pictures {
+            if !frame
+                .pictures
+                .iter()
+                .any(|(_, p)| std::sync::Arc::ptr_eq(img, p))
+            {
+                cx.drop_image(img.clone(), Some(window))
+            }
+        }
         if self.change_inline(&frame, window, cx)
             && matches!(self.mode, Mode::Sleeping)
             && self.area.is_some()
@@ -530,6 +541,7 @@ impl Client {
         let previous = &self.frame;
         if matches!(self.mode, Mode::Terminal) && previous.same_grid(&frame)
             || matches!(self.mode, Mode::Reader(Projection::Events { .. }))
+                && previous.terminal == frame.terminal
                 && previous.exit == frame.exit
                 && previous.cols == frame.cols
                 && previous.rows == frame.rows
@@ -1011,7 +1023,7 @@ impl Client {
             }
             "f6" if matches!(self.mode, Mode::Review { .. }) => self.show_grid(window, cx),
             "f6" if self.plugins.is_none() && matches!(self.mode, Mode::Terminal) => {
-                return self.terminal_key(k, window, cx);
+                return self.terminal_key(e, window, cx);
             }
             "f6" if k.modifiers.shift && matches!(self.mode, Mode::Terminal) => {
                 self.raw(b"\x1b[17~".to_vec(), window, cx)
@@ -1021,7 +1033,7 @@ impl Client {
             "escape" if matches!(self.mode, Mode::Review { .. }) => self.show_grid(window, cx),
             _ if self.handoff.is_some() && matches!(self.mode, Mode::Terminal) => {}
             _ if matches!(self.mode, Mode::Terminal) && self.grid.mark.is_empty() => {
-                return self.terminal_key(k, window, cx);
+                return self.terminal_key(e, window, cx);
             }
             _ => return,
         }
@@ -1063,6 +1075,7 @@ impl Render for Client {
         let root = div()
             .track_focus(&self.focus)
             .capture_key_down(cx.listener(Self::key))
+            .capture_key_up(cx.listener(Self::release))
             .flex()
             .flex_col()
             .size_full()
@@ -1076,7 +1089,8 @@ impl Render for Client {
             .text_size(px(f32::from(prefs.ui_size)))
             .line_height(px(22.));
         let root = if self.in_chat() {
-            root.child(self.render_chat(cx))
+            root.when_some(self.attachments(cx), |root, items| root.child(items))
+                .child(self.render_chat(cx))
         } else if matches!(self.mode, Mode::Reader(_)) {
             let copy_only = !self.can_review(&self.frame);
             let pane = self.area.unwrap();
@@ -1183,6 +1197,9 @@ impl Render for Client {
                         })
                         .child(tr(notice).to_owned()),
                 )
+                .when_some(self.report_hint(width, cx), |footer, hint| {
+                    footer.child(hint)
+                })
                 .when(
                     self.handoff.is_none() && width >= 225. * status_size / 13.,
                     |s| s.child(meter),

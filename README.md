@@ -72,6 +72,8 @@ In **Files**, drag an entry onto a highlighted folder to move it. Right-click a 
 - Hold **Shift** with **PageUp** or **PageDown** to scroll, **Home** or **End** to jump to the oldest or latest output. Use `Ctrl+=`, `Ctrl+-` and `Ctrl+0` to enlarge, shrink and reset the grid font.
 - On X11, shortcuts work directly when Fcitx5 reports it is inactive. If a yellow prompt appears, finish choosing a candidate and follow the footer to confirm with **Esc**. External input methods can also require **Paste once** on the grid. See [input method tests and limitations](research/ime/native.md).
 
+The default grid renders static direct Kitty RGB, RGBA and PNG images and iTerm2 inline PNGs. Ctrl-click an OSC 8 web link to open it. Ctrl+Shift+Up and Ctrl+Shift+Down move between OSC 133 prompts. Applications can request Kitty enhanced keys or xterm modifyOtherKeys. OSC 7, 9, 777 and 7501 supply directory, progress, notification and activity hints. Chat shows live terminal attachments separately from agent messages.
+
 ## Control a local window
 
 With one local window open, run these commands from another terminal in the checkout. The [example script](examples/window.lua) opens a **Development** tab with three shells. The final command lists the new layout.

@@ -406,6 +406,26 @@ impl Session {
             .ok_or_else(|| io::Error::other("process ended"))
     }
 
+    pub fn reported_activity(
+        &self,
+    ) -> (
+        Option<crate::overview::State>,
+        Option<(u64, crate::overview::State)>,
+    ) {
+        self.screen.borrow().activity()
+    }
+    pub fn inherited_directory(&self) -> Option<PathBuf> {
+        let screen = self.screen.borrow();
+        #[cfg(target_os = "linux")]
+        if self.exit.borrow().is_none()
+            && screen.reported_directory().is_some()
+            && let Ok(dir) = std::fs::read_link(format!("/proc/{}/cwd", self.pid))
+            && dir.to_str() == screen.reported_directory()
+        {
+            return Some(dir);
+        }
+        self.cwd.clone()
+    }
     pub fn controlled(&self) -> bool {
         self.controller.borrow().strong_count() != 0
     }

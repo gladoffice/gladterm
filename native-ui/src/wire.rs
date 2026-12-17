@@ -56,7 +56,11 @@ impl Inline {
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
-pub struct Frame<R = Row> {
+pub struct Frame<R = Row, I = Arc<gpui::RenderImage>> {
+    #[serde(default)]
+    pub terminal: crate::terminal::Terminal,
+    #[serde(default)]
+    pub pictures: Vec<(u64, I)>,
     pub inline: Option<Box<Inline>>,
     pub seq: u64,
     pub cols: usize,
@@ -78,7 +82,9 @@ impl Frame {
     // A redraw or an input-only revision can advance seq without changing
     // what the terminal shows. Delta frames share unchanged rows by Arc.
     pub fn same_grid(&self, next: &Self) -> bool {
-        self.cursor == next.cursor
+        self.terminal == next.terminal
+            && self.pictures == next.pictures
+            && self.cursor == next.cursor
             && self.cols == next.cols
             && self.rows == next.rows
             && self.offset == next.offset
@@ -107,10 +113,10 @@ impl Frame {
     }
 }
 
-type WireFrame = Frame<Option<Vec<Run>>>;
+type WireFrame = Frame<Option<Vec<Run>>, String>;
 
 impl WireFrame {
-    fn apply(self, base: &[Row]) -> io::Result<Frame> {
+    fn apply(self, base: &[Row], pictures: &crate::grid::pictures::Pictures) -> io::Result<Frame> {
         let mut lines: Vec<Row> = Vec::with_capacity(self.lines.len());
         for (i, row) in self.lines.into_iter().enumerate() {
             let line = match row {
@@ -131,6 +137,12 @@ impl WireFrame {
             return Err(io::Error::other("Invalid terminal frame"));
         }
         Ok(Frame {
+            pictures: crate::grid::pictures::resolve(
+                &self.terminal.images,
+                &self.pictures,
+                pictures,
+            ),
+            terminal: self.terminal,
             lines,
             inline: self.inline,
             seq: self.seq,
@@ -622,7 +634,7 @@ impl Session {
         // A new connection has no delta base. Get the first complete screen
         // before the window can deliver even a single keystroke.
         let bytes = frames
-            .call(&json!({"op":"poll","instance":instance,"id":id,"after":0,"delta":true,"palette":true,"wait":0}))
+            .call(&json!({"op":"poll","instance":instance,"id":id,"after":0,"delta":true,"palette":true,"graphics":true,"wait":0}))
             .await?;
         let frame: WireFrame = decode_reply(&bytes)?;
         Ok(Self {
@@ -635,7 +647,7 @@ impl Session {
                 .as_deref()
                 .and_then(crate::chat::Harness::lookup),
             instance: instance.to_owned(),
-            frame: frame.apply(&[])?,
+            frame: frame.apply(&[], &Vec::new())?,
             control,
             frames,
         })
@@ -657,7 +669,7 @@ impl Session {
         let (pacing, intervals) = async_channel::bounded(1);
         let (events, updates) = async_channel::bounded(1);
         let seq = frame.seq;
-        let base = frame.lines.clone();
+        let base = (frame.lines.clone(), frame.pictures.clone());
         let task = executor.spawn(async move {
             // Control goes first when both streams are ready. If either fails,
             // cancel its sibling and release the claim, even on a hidden tab.
@@ -936,7 +948,7 @@ async fn poll(
     mut conn: Connection,
     id: u64,
     mut seq: u64,
-    mut base: Vec<Row>,
+    mut base: (Vec<Row>, crate::grid::pictures::Pictures),
     intervals: Receiver<Duration>,
     output: &Sender<Event>,
 ) -> io::Result<()> {
@@ -954,10 +966,10 @@ async fn poll(
         }
         let start = Instant::now();
         let bytes = conn
-            .call(&json!({"op":"poll","id":id,"after":seq,"delta":true,"palette":true,"wait":1000}))
+            .call(&json!({"op":"poll","id":id,"after":seq,"delta":true,"palette":true,"graphics":true,"wait":1000}))
             .await?;
         let frame = match serde_json::from_slice::<WireFrame>(&bytes) {
-            Ok(delta) => delta.apply(&base)?,
+            Ok(delta) => delta.apply(&base.0, &base.1)?,
             Err(e) => {
                 let status = serde_json::from_slice::<Value>(&bytes)?;
                 if status == json!({"seq":seq}) {
@@ -972,7 +984,8 @@ async fn poll(
             }
         };
         seq = frame.seq;
-        base.clone_from(&frame.lines);
+        base.0.clone_from(&frame.lines);
+        base.1.clone_from(&frame.pictures);
         if output.send(Ok(frame)).await.is_err() {
             break;
         }
@@ -1114,7 +1127,7 @@ mod tests {
         }"##;
         let frame = serde_json::from_slice::<WireFrame>(packet.as_bytes())
             .unwrap()
-            .apply(&[])
+            .apply(&[], &Vec::new())
             .unwrap();
         assert!(Arc::ptr_eq(&frame.lines[0], &frame.lines[1]));
         assert_eq!(frame.logical_lines(), ["中中", "文", "文", "文"]);
@@ -1133,7 +1146,10 @@ mod tests {
         let row: Row = vec![Run(0, "ok".into(), 0xffffff, 0x10151e, 0, 2, [None; 2])].into();
         let frame = serde_json::from_slice::<WireFrame>(packet.as_bytes())
             .unwrap()
-            .apply(&[row.clone(), Arc::default(), row.clone(), row.clone()])
+            .apply(
+                &[row.clone(), Arc::default(), row.clone(), row.clone()],
+                &Vec::new(),
+            )
             .unwrap();
         assert!(Arc::ptr_eq(&row, &frame.lines[1]));
         assert!(Arc::ptr_eq(&frame.lines[2], &frame.lines[3]));
@@ -1146,7 +1162,7 @@ mod tests {
         let row: Row = vec![Run(0, "中文".into(), 0xffffff, 0x10151e, 0, 4, [None; 2])].into();
         let frame = serde_json::from_slice::<WireFrame>(packet.as_bytes())
             .unwrap()
-            .apply(&[row.clone(), row.clone(), row.clone()])
+            .apply(&[row.clone(), row.clone(), row.clone()], &Vec::new())
             .unwrap();
         assert!(Arc::ptr_eq(&row, &frame.lines[0]));
         assert_eq!(

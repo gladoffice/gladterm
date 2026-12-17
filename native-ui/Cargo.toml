@@ -12,6 +12,8 @@ license = "Apache-2.0"
 distribution = []
 
 [dependencies]
+base64 = "0.23"
+url = "2"
 gladterm-control = { path = "../control" }
 gladterm-plugin = { path = "plugin-api" }
 anyhow = "1"

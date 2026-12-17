@@ -241,6 +241,8 @@ impl Screen for Ghostty {
             modes.push("alt");
         }
         Ok(Frame {
+            terminal: Default::default(),
+            pictures: Vec::new(),
             seq,
             cols: meta.cols.into(),
             rows: meta.rows.into(),

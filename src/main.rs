@@ -11,6 +11,8 @@ mod overview;
 mod screen;
 mod session;
 mod startup;
+#[path = "../shared/terminal.rs"]
+mod terminal;
 
 use screen::{Engine, Frame, Size};
 use serde::Deserialize;
@@ -121,6 +123,8 @@ enum Request {
         delta: bool,
         #[serde(default)]
         palette: bool,
+        #[serde(default)]
+        graphics: bool,
     },
     Close {
         id: u64,
@@ -294,13 +298,12 @@ impl Server {
                 if self.stopping.get() {
                     return Err(io::Error::other("GladTerm is stopping. Try opening again."));
                 }
-                // New tabs inherit the launch directory on this host. Never
-                // take a path from terminal output or inspect a foreground PID.
+                // Validate shell hints against the session leader on the host.
                 let (cwd, workspace) = match (cwd, cwd_from) {
                     (None, Some(id)) => {
                         let parent = self.session(id)?;
                         (
-                            parent.cwd.clone(),
+                            parent.inherited_directory(),
                             workspace.or_else(|| parent.workspace.clone()),
                         )
                     }
@@ -393,6 +396,7 @@ impl Server {
                 wait,
                 delta,
                 palette,
+                graphics,
             } => {
                 self.check_instance(instance)?;
                 if !delta
@@ -414,8 +418,12 @@ impl Server {
                         events: e.dir.path().file_name().unwrap().to_str().unwrap(),
                     })
                 });
-                let bytes =
-                    frame.encode(base.as_ref().map(|(_, _, f)| f.as_ref()), palette, inline)?;
+                let bytes = frame.encode(
+                    base.as_ref().map(|(_, _, f)| f.as_ref()),
+                    palette,
+                    graphics,
+                    inline,
+                )?;
                 *base = (delta && frame.cacheable()).then_some((id, palette, frame));
                 return Ok(bytes);
             }

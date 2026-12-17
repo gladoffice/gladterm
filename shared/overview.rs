@@ -29,6 +29,7 @@ pub enum State {
     Ready,
     Working,
     Approval,
+    Blocked,
     Completed,
     Interrupted,
     Failed,

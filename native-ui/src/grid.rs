@@ -1,4 +1,7 @@
 //! Terminal cells own their geometry. Only ASCII runs can be subdivided.
+mod hints;
+mod keyboard;
+pub(crate) mod pictures;
 use super::{
     BAR, Client, FOOTER, Mode,
     wire::{Frame, Run},
@@ -125,6 +128,8 @@ impl Drag {
 #[derive(Default, Clone)]
 pub struct Grid {
     pub metrics: Metrics,
+    releases: std::collections::HashMap<String, Vec<u8>>,
+    pub(super) hovered_link: Option<String>,
     selection: Option<Span>,
     drag: Option<Drag>,
     button: Option<u8>,
@@ -306,6 +311,7 @@ impl Grid {
     }
 
     pub fn cancel_gesture(&mut self) {
+        self.releases.clear();
         self.drag = None;
         self.button = None;
         self.last_motion = None;
@@ -320,6 +326,12 @@ impl Grid {
     }
 
     pub fn invalidate(&mut self, f: &Frame, new: &Frame) {
+        if f.terminal.keyboard != new.terminal.keyboard {
+            self.releases.clear();
+        }
+        if f.terminal.links != new.terminal.links {
+            self.hovered_link = None;
+        }
         if let Some((a, b)) = self.selection.or_else(|| self.drag.map(Drag::anchor))
             && (f.offset != new.offset
                 || f.cols != new.cols
@@ -447,6 +459,7 @@ impl Grid {
                 size(px(width as f32 * m.cw), px(m.ch)),
             )
         };
+        self.paint_pictures(frame, bounds, true, window)?;
         for (row, runs) in frame.lines.iter().enumerate() {
             for Run(x, text, fg, bg, flags, width, slots) in runs.iter() {
                 let area = rect(*x, row, *width);
@@ -484,6 +497,20 @@ impl Grid {
             if !range.is_empty() {
                 window.paint_quad(fill(rect(range.start, row, range.len()), rgba(0x609eff66)));
             }
+        }
+        self.paint_pictures(frame, bounds, false, window)?;
+        for link in &frame.terminal.links {
+            if link.row >= frame.rows || link.end > frame.cols || link.end <= link.start {
+                continue;
+            }
+            let area = rect(link.start, link.row, link.end - link.start);
+            window.paint_quad(fill(
+                Bounds::new(
+                    area.origin + point(px(0.), px(m.ch - 2.)),
+                    size(area.size.width, px(1.)),
+                ),
+                rgb(theme.ui().link),
+            ));
         }
         if let Some((x, y)) = frame.cursor {
             let area = rect(x, y, 1);
@@ -621,6 +648,7 @@ impl Client {
             self.ime_check = None;
             self.handoff = None;
             self.grid.last_motion = None;
+            self.grid.releases.clear();
         }
         self.report_focus(window.is_window_active(), cx);
         if window.is_window_active() && self.auto_chat(&self.frame, cx) {
@@ -628,18 +656,6 @@ impl Client {
             return self.enable(window, cx);
         }
         cx.notify();
-    }
-
-    pub fn terminal_key(
-        &mut self,
-        stroke: &Keystroke,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if let Some(data) = self.frame.key(stroke) {
-            self.raw(data, window, cx);
-            cx.stop_propagation();
-        }
     }
 
     pub(super) fn terminal_command(
@@ -732,6 +748,13 @@ impl Client {
             return;
         }
         let frame = &self.frame;
+        if e.button == MouseButton::Left
+            && e.modifiers.control
+            && let Some(uri) = frame.uri(self.cell(e.position))
+        {
+            hints::browse(uri, cx);
+            return;
+        }
         let report = self.mouse_to_program(e.modifiers) && frame.reports_mouse();
         if e.button == MouseButton::Right && !report {
             return self.grid_menu(self.grid.selected(frame), e, window, cx);
@@ -806,6 +829,11 @@ impl Client {
         }
         let frame = &self.frame;
         let point = self.cell(e.position);
+        let uri = frame.uri(point);
+        if self.grid.hovered_link.as_deref() != uri {
+            self.grid.hovered_link = uri.map(str::to_owned);
+            cx.notify();
+        }
         if let Some(drag) = self.grid.drag
             && e.dragging()
         {
@@ -1022,6 +1050,8 @@ mod tests {
         let run =
             |col, text: &str, width| Run(col, text.into(), 0xffffff, 0x10151e, 0, width, [None; 2]);
         Frame {
+            terminal: Default::default(),
+            pictures: Vec::new(),
             inline: None,
             seq: 1,
             cols: 6,

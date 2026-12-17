@@ -1,6 +1,6 @@
 # Phase 3 · Choosing a client and routing input
 
-> This page records the Phase 3 implementation and benchmarks. The GPUI client has since switched to built-in Rust plugins and added tabs and XIM focus handoff. See the [native client guide](../native-ui/README.md) for current instructions.
+> This page records the Phase 3 implementation and benchmarks. The GPUI client has since retired Reader, switched to built-in Rust plugins and added tabs and XIM focus handoff. See the [native client guide](../native-ui/README.md) for current instructions.
 
 **Recommendation.** Continue developing the Linux MVP primarily in Rust and GPUI. Keep GTK as a baseline and leave the final framework choice open. GPUI already supports a live terminal grid, multiline selection, lists, inline controls, and a local editor in one window. We have to implement input method support, hit testing, and much of the editing behavior ourselves. Software rendering also costs considerably more than in GTK. Prefer GTK on machines that rely mainly on software rendering. We still need to establish whether GPUI meets everyday requirements for latency, Chinese input, and screen reader support.
 
@@ -81,7 +81,7 @@ native-ui/tests/run.sh native-ui/tests/crash.py
 native-ui/tests/run.sh native-ui/tests/remote.py
 ```
 
-The [isolated window test](../native-ui/tests/crash.py) starts a dedicated daemon for two Bash sessions, writes an unsent draft in Reader, and kills the daemon. Both shells exit and the test process reaps them. The Unix socket file remains. After confirming that the private daemon has exited, the test removes its own socket path, starts a new daemon at the same address, and gives a new Bash session the same ID. The old window's F5 reconnect request is rejected. Neither F6 nor typing reaches the new session, and **Copy draft** still retrieves the original text. An arithmetic expression entered in a newly connected window returns 56.
+The [isolated window test](../native-ui/tests/crash.py) starts a dedicated daemon for two Bash sessions and kills the daemon. Both shells exit and the test process reaps them. The Unix socket file remains. After confirming that the private daemon has exited, the test removes its own socket path, starts a new daemon at the same address, and gives a new Bash session the same ID. The old window's F5 reconnect request is rejected. Neither F6 nor typing reaches the new session. An arithmetic expression entered in a newly connected window returns 56.
 
 When only the connection drops, GPUI enters **Disconnected**, keeps the last frame and local draft, and suspends terminal input. Restore the original connection path, then press F5 or click **Reconnect**. Both the service instance and the session must match. Input already sent may have taken effect, so the client never resends it automatically. If the daemon itself crashes, the old PTY is lost. Open a fresh session list.
 

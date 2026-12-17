@@ -1021,6 +1021,7 @@
   "Use one line of up to 80 characters.": "En fazla 80 karakterlik tek satır kullanın.",
   "Use one printable line. Remove newlines, controls and invisible separators.": "Tek bir yazdırılabilir satır kullanın. Satır sonlarını, denetim karakterlerini ve görünmez ayırıcıları kaldırın.",
   "Use the configured terminal size.": "Yapılandırılmış terminal boyutunu kullan.",
+  "Vertical scrollbars": "Dikey kaydırma çubukları",
   "View": "Görünüm",
   "View unavailable": "Görünüm kullanılamıyor",
   "Wait for Files to finish updating, then save again.": "Dosyalar güncellenene kadar bekleyip yeniden kaydedin.",

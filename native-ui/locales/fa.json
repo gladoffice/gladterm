@@ -1021,6 +1021,7 @@
   "Use one line of up to 80 characters.": "یک سطر حداکثر 80 نویسه‌ای وارد کنید.",
   "Use one printable line. Remove newlines, controls and invisible separators.": "یک سطر قابل چاپ وارد کنید. سطرهای جدید، نویسه‌های کنترلی و جداکننده‌های نامرئی را بردارید.",
   "Use the configured terminal size.": "از اندازهٔ پیکربندی‌شدهٔ پایانه استفاده کنید.",
+  "Vertical scrollbars": "نوارهای پیمایش عمودی",
   "View": "نمایش",
   "View unavailable": "نما در دسترس نیست",
   "Wait for Files to finish updating, then save again.": "منتظر بمانید تا به‌روزرسانی پرونده‌ها تمام شود، سپس دوباره ذخیره کنید.",

@@ -775,6 +775,7 @@ impl Tabs {
             .child(bar.child(Self::panel_close(cx)))
             .child(p.input.clone())
             .child(rows)
+            .children(crate::scrollbar::vertical(&p.scroll, cx))
             .child(footer)
     }
 }

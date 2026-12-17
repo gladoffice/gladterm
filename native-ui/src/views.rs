@@ -472,6 +472,7 @@ impl Views {
             .flex_1()
             .min_h_0(),
         );
+        pane = pane.children(crate::scrollbar::vertical(&self.tree_scroll, cx));
         if let Some(error) = self.dirs.values().find_map(|dir| match dir {
             Load::Message(message) => Some(message.as_str()),
             _ => None,
@@ -707,32 +708,35 @@ impl Views {
                     })
             };
             let position = msg("Page {} of {}", &[&(part + 1), &count]);
-            return pane.child(list).child(
-                footer
-                    .child(button("First page", crate::icon!("chevrons-left", 16.), 0))
-                    .child(button(
-                        "Previous page",
-                        crate::icon!("chevron-left", 16.),
-                        part.saturating_sub(1),
-                    ))
-                    .child(
-                        div()
-                            .flex_1()
-                            .text_center()
-                            .truncate()
-                            .child(format!("{position}  ·  {}", tr("Read only"))),
-                    )
-                    .child(button(
-                        "Next page",
-                        crate::icon!("chevron-right", 16.),
-                        (part + 1).min(count - 1),
-                    ))
-                    .child(button(
-                        "Last page",
-                        crate::icon!("chevrons-right", 16.),
-                        count - 1,
-                    )),
-            );
+            return pane
+                .child(list)
+                .children(crate::scrollbar::vertical(&page.scroll, cx))
+                .child(
+                    footer
+                        .child(button("First page", crate::icon!("chevrons-left", 16.), 0))
+                        .child(button(
+                            "Previous page",
+                            crate::icon!("chevron-left", 16.),
+                            part.saturating_sub(1),
+                        ))
+                        .child(
+                            div()
+                                .flex_1()
+                                .text_center()
+                                .truncate()
+                                .child(format!("{position}  ·  {}", tr("Read only"))),
+                        )
+                        .child(button(
+                            "Next page",
+                            crate::icon!("chevron-right", 16.),
+                            (part + 1).min(count - 1),
+                        ))
+                        .child(button(
+                            "Last page",
+                            crate::icon!("chevrons-right", 16.),
+                            count - 1,
+                        )),
+                );
         }
         let mut status = if let Some(i) = page.copied {
             msg("Copied line {}", &[&(i + 1)])
@@ -745,6 +749,7 @@ impl Views {
             status.insert_str(0, tr("Partial preview  ·  "));
         }
         pane.child(list)
+            .children(crate::scrollbar::vertical(&page.scroll, cx))
             .child(footer.child(div().truncate().child(status)))
     }
 

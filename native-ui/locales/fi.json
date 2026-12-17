@@ -1021,6 +1021,7 @@
   "Use one line of up to 80 characters.": "Käytä enintään 80 merkkiä yhdellä rivillä.",
   "Use one printable line. Remove newlines, controls and invisible separators.": "Käytä yhtä riviä tulostettavia merkkejä. Poista rivinvaihdot, ohjausmerkit ja näkymättömät erottimet.",
   "Use the configured terminal size.": "Käytä määritettyä päätteen kokoa.",
+  "Vertical scrollbars": "Pystyvierityspalkit",
   "View": "Näytä",
   "View unavailable": "Näkymä ei ole käytettävissä",
   "Wait for Files to finish updating, then save again.": "Odota Tiedostot-näkymän päivityksen valmistumista ja tallenna sitten uudelleen.",

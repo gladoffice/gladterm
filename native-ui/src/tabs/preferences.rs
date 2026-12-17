@@ -67,6 +67,7 @@ enum Control {
     Opacity,
     WheelLines,
     Mode,
+    Scrollbars,
     Face,
     Font,
     FontList,
@@ -94,6 +95,7 @@ const APPEARANCE: &[(Control, usize)] = &[
     (Control::Opacity, 4),
     (Control::WheelLines, 4),
     (Control::Mode, 5),
+    (Control::Scrollbars, 5),
     (Control::Reset, 5),
     (Control::Cancel, 5),
     (Control::Save, 5),
@@ -125,6 +127,7 @@ impl Control {
             Self::Opacity => "Background opacity",
             Self::WheelLines => "Wheel lines",
             Self::Mode => "Color mode",
+            Self::Scrollbars => "Vertical scrollbars",
             Self::Face => "Fonts & layout",
             Self::TerminalSize => "Terminal px",
             Self::InterfaceSize => "Interface px",
@@ -443,6 +446,7 @@ impl Editor {
                 Language::ALL.len(),
             ),
             Control::Blur => (p.background_blur.into(), 2),
+            Control::Scrollbars => (p.vertical_scrollbars.into(), 2),
             Control::Mode => ((!p.is_light()).into(), 2),
             Control::Face => (
                 Face::ALL
@@ -465,6 +469,7 @@ impl Editor {
             }
             Control::Language => self.options.language = Language::ALL[i],
             Control::Blur => self.options.background_blur = i == 1,
+            Control::Scrollbars => self.options.vertical_scrollbars = i == 1,
             Control::Mode => {
                 self.change_mode([Appearance::Light, Appearance::Dark][i], cx);
             }
@@ -1327,7 +1332,8 @@ impl Editor {
                     gpui::deferred(
                         gpui::anchored()
                             .snap_to_window_with_margin(px(6.))
-                            .child(list),
+                            .child(list)
+                            .children(crate::scrollbar::vertical(&self.menu_scroll, cx)),
                     )
                     .priority(2),
                 ),
@@ -1384,9 +1390,9 @@ impl Editor {
             .child(
                 row()
                     .mt_3()
+                    .flex_wrap()
                     .child(
                         div()
-                            .flex_1()
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(tr("Color mode")),
                     )
@@ -1394,7 +1400,14 @@ impl Editor {
                         self.choices(Control::Mode, ["Light", "Dark"].map(tr), cx)
                             .into_iter()
                             .map(|s| s.tooltip(tip("Alt+4"))),
-                    ),
+                    )
+                    .child(div().flex_1())
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(tr("Vertical scrollbars")),
+                    )
+                    .children(self.choices(Control::Scrollbars, ["Off", "On"].map(tr), cx)),
             )
     }
 
@@ -1522,6 +1535,7 @@ impl Editor {
             }))
             .child(header)
             .child(body.flex_1())
+            .children(crate::scrollbar::vertical(&self.scroll, cx))
             .child(actions)
     }
 }

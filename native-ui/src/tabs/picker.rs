@@ -124,6 +124,7 @@ impl Picker {
                 ),
         )
         .child(rows)
+        .children(crate::scrollbar::vertical(&self.scroll, cx))
         .child(
             div()
                 .text_size(px(14.))

@@ -1021,6 +1021,7 @@
   "Use one line of up to 80 characters.": "Χρησιμοποιήστε μία γραμμή έως 80 χαρακτήρες.",
   "Use one printable line. Remove newlines, controls and invisible separators.": "Χρησιμοποιήστε μία εκτυπώσιμη γραμμή. Αφαιρέστε αλλαγές γραμμής, χαρακτήρες ελέγχου και αόρατα διαχωριστικά.",
   "Use the configured terminal size.": "Χρήση του ρυθμισμένου μεγέθους τερματικού.",
+  "Vertical scrollbars": "Κατακόρυφες γραμμές κύλισης",
   "View": "Προβολή",
   "View unavailable": "Η προβολή δεν είναι διαθέσιμη",
   "Wait for Files to finish updating, then save again.": "Περιμένετε να ολοκληρωθεί η ενημέρωση των Αρχείων και αποθηκεύστε ξανά.",

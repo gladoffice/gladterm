@@ -1021,6 +1021,7 @@
   "Use one line of up to 80 characters.": "Gebruik één regel van maximaal 80 tekens.",
   "Use one printable line. Remove newlines, controls and invisible separators.": "Gebruik één regel met afdrukbare tekens. Verwijder regeleinden, stuurtekens en onzichtbare scheidingstekens.",
   "Use the configured terminal size.": "Gebruik de ingestelde terminalgrootte.",
+  "Vertical scrollbars": "Verticale schuifbalken",
   "View": "Beeld",
   "View unavailable": "Weergave niet beschikbaar",
   "Wait for Files to finish updating, then save again.": "Wacht tot Bestanden is bijgewerkt en sla opnieuw op.",

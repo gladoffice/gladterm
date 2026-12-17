@@ -262,6 +262,7 @@ impl Render for HexEditor {
                 .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
                 .size_full(),
             )
+            .children(crate::scrollbar::vertical(&self.scroll, cx))
     }
 }
 

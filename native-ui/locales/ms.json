@@ -1021,6 +1021,7 @@
   "Use one line of up to 80 characters.": "Gunakan satu baris sehingga 80 aksara.",
   "Use one printable line. Remove newlines, controls and invisible separators.": "Gunakan satu baris yang boleh dicetak. Buang baris baharu, aksara kawalan dan pemisah yang tidak kelihatan.",
   "Use the configured terminal size.": "Gunakan saiz terminal yang ditetapkan.",
+  "Vertical scrollbars": "Bar skrol menegak",
   "View": "Lihat",
   "View unavailable": "Paparan tidak tersedia",
   "Wait for Files to finish updating, then save again.": "Tunggu sehingga Fail selesai dikemas kini, kemudian simpan semula.",

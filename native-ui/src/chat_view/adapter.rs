@@ -347,7 +347,7 @@ impl Client {
                     ),
             );
         }
-        panel.child(details)
+        panel.child(crate::scrollbar::Panel(details))
     }
 
     pub(super) fn permission_panel(&self, p: &acp::Review, cx: &Context<Self>) -> Div {
@@ -400,7 +400,7 @@ impl Client {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(tr("Tool permission requested")),
             )
-            .child(details)
+            .child(crate::scrollbar::Panel(details))
             .child(
                 div()
                     .id(("decide", key))

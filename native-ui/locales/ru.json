@@ -1021,6 +1021,7 @@
   "Use one line of up to 80 characters.": "Введите одну строку длиной до 80 символов.",
   "Use one printable line. Remove newlines, controls and invisible separators.": "Введите одну строку печатных символов. Удалите переводы строк, управляющие символы и невидимые разделители.",
   "Use the configured terminal size.": "Использовать заданный размер терминала.",
+  "Vertical scrollbars": "Вертикальные полосы прокрутки",
   "View": "Просмотреть",
   "View unavailable": "Вид недоступен",
   "Wait for Files to finish updating, then save again.": "Дождитесь обновления раздела «Файлы» и снова сохраните.",

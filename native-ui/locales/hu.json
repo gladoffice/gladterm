@@ -1021,6 +1021,7 @@
   "Use one line of up to 80 characters.": "Egyetlen, legfeljebb 80 karakteres sort írjon.",
   "Use one printable line. Remove newlines, controls and invisible separators.": "Egy nyomtatható sort írjon. Távolítsa el a sortöréseket, vezérlőkaraktereket és láthatatlan elválasztókat.",
   "Use the configured terminal size.": "A beállított terminálméret használata.",
+  "Vertical scrollbars": "Függőleges görgetősávok",
   "View": "Nézet",
   "View unavailable": "A nézet nem érhető el",
   "Wait for Files to finish updating, then save again.": "Várja meg a Fájlok frissítésének végét, majd mentsen újra.",

@@ -1021,6 +1021,7 @@
   "Use one line of up to 80 characters.": "Använd en rad på högst 80 tecken.",
   "Use one printable line. Remove newlines, controls and invisible separators.": "Använd en enda rad med utskrivbara tecken. Ta bort radbrytningar, styrtecken och osynliga avgränsare.",
   "Use the configured terminal size.": "Använd den konfigurerade terminalstorleken.",
+  "Vertical scrollbars": "Lodräta rullningslister",
   "View": "Visa",
   "View unavailable": "Vyn är inte tillgänglig",
   "Wait for Files to finish updating, then save again.": "Vänta tills Filer har uppdaterats och spara sedan igen.",

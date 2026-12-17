@@ -211,7 +211,11 @@ impl Edit {
         .track_scroll(&filter.scroll)
         .min_h_0()
         .h(height);
-        pane.child(popup.child(list))
+        pane.child(
+            popup
+                .child(list)
+                .children(crate::scrollbar::vertical(&filter.scroll, cx)),
+        )
     }
 }
 

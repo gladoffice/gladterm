@@ -66,6 +66,8 @@ cargo build --release --locked
 
 将窗格标题拖到另一窗格的边缘可分屏，拖到中央可[叠放视图](docs/guide/workspace.md#arrange-existing-views)。也可以这样把工具从固定的停靠栏拖到窗格里。每种工具在一个窗口内只占一个位置。从新建窗格菜单选择已打开的工具，会把它移到所选位置。快捷键则切换到工具所在的位置，未打开时在停靠栏中打开。要打开[自定义Lua视图](docs/worker.md#add-a-custom-docked-view)，在命令面板中搜索视图名称。
 
+拖动右侧滚动条即可浏览长输出。在**设置→外观→垂直滚动条**中可以将其隐藏。
+
 在**文件**中选择文件或文件夹即可查看权限，选择文件还会显示大小。在PDF预览中，点击页码即可跳页。将文件或文件夹拖到高亮的文件夹上即可移动。右键单击文件夹，选择**在终端中切换到此目录**，即可在Shell提示符处切换目录。在**文件**列表中选择文件，或在**编辑器**中按**Ctrl+L**输入路径。GladTerm会自动识别文本、二进制文件和图片，支持播放GIF动画。在**文本**模式下，双击可选中整个词，也可在状态栏选择语法高亮语言或更改编码。按**Ctrl+G**跳转到指定行，按**Ctrl+F**查找文本。在**十六进制**模式下可覆盖字节。按**Ctrl+S**保存修改。
 
 - **选择和复制**　双击选词，三击选行。按**Ctrl+Shift+C**复制，**Ctrl+Shift+V**粘贴。右键点击选区可复制，在编辑区中可剪切、复制、粘贴或全选。程序接管鼠标时按住**Shift**再操作。
@@ -164,6 +166,8 @@ print("Starting " .. argv[1])
 ```
 
 **交接控制权**　在另一个终端运行`./gladterm attach 1 --watch`只读观察。在原窗口按**Ctrl+Shift+O**，点**释放**，再到旁观窗口点**接管**。只有一条连接可以输入、调整尺寸或滚动。关闭控制窗口会释放控制权，列表显示`controlled`或`detached`。[本地和SSH交接](docs/remote.md#hand-off-control-between-machines)使用同一个服务。另见[手机访问](mobile/README.md)。
+
+如果只需在另一台电脑或手机上[临时查看终端文字](docs/remote.md#pair-without-ssh)，按**Ctrl+Shift+H**，选择**共享这台电脑**。同一网络选**局域网**，跨网络选[Cloudflare Tunnel](docs/remote.md#use-your-own-cloudflare-tunnel)。没有域名也可以试用，在主机上运行`cloudflared tunnel --url http://127.0.0.1:7676`，填入临时的`trycloudflare.com`域名即可。建议先选只读，私下发送一次性邀请，用完停止共享并关闭隧道。
 
 要[通过SSH使用对话](docs/remote.md#pick-up-a-running-claude-code-or-codex-session)，在主机上运行`gladterm claude --detach`或`gladterm codex --detach`。在桌面按**Ctrl+Shift+H**，连接主机并选择会话。按**F6**可在对话与原版程序之间切换。
 

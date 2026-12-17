@@ -1021,6 +1021,7 @@
   "Use one line of up to 80 characters.": "Použite jeden riadok s najviac 80 znakmi.",
   "Use one printable line. Remove newlines, controls and invisible separators.": "Použite jeden riadok tlačiteľných znakov. Odstráňte zalomenia, riadiace znaky a neviditeľné oddeľovače.",
   "Use the configured terminal size.": "Použiť nastavenú veľkosť terminálu.",
+  "Vertical scrollbars": "Zvislé posúvače",
   "View": "Zobraziť",
   "View unavailable": "Zobrazenie nedostupné",
   "Wait for Files to finish updating, then save again.": "Počkajte, kým sa aktualizujú Súbory, a potom údaje znova uložte.",

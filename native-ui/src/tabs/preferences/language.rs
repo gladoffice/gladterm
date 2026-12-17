@@ -176,6 +176,7 @@ impl Editor {
                 .border_color(rgb(ui.border))
                 .child(menu.input.clone())
                 .child(list)
+                .children(crate::scrollbar::vertical(&menu.scroll, cx))
                 .on_mouse_down_out(cx.listener(|tabs, _, w, cx| tabs.close_languages(None, w, cx)));
             field = field.child(
                 div().absolute().left_0().top_full().child(

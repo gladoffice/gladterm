@@ -1021,6 +1021,7 @@
   "Use one line of up to 80 characters.": "Kasuta üht kuni 80 tähemärgi pikkust rida.",
   "Use one printable line. Remove newlines, controls and invisible separators.": "Kasuta üht prinditavate märkidega rida. Eemalda reavahetused, juhtmärgid ja nähtamatud eraldajad.",
   "Use the configured terminal size.": "Kasuta seadistatud terminalisuurust.",
+  "Vertical scrollbars": "Vertikaalsed kerimisribad",
   "View": "Vaade",
   "View unavailable": "Vaade pole saadaval",
   "Wait for Files to finish updating, then save again.": "Oota failivaate uuendamise lõppu ja salvesta siis uuesti.",

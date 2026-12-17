@@ -1021,6 +1021,7 @@
   "Use one line of up to 80 characters.": "Използвайте един ред до 80 знака.",
   "Use one printable line. Remove newlines, controls and invisible separators.": "Използвайте един ред с печатаеми знаци. Премахнете новите редове, управляващите знаци и невидимите разделители.",
   "Use the configured terminal size.": "Използване на зададения размер на терминала.",
+  "Vertical scrollbars": "Вертикални ленти за превъртане",
   "View": "Изглед",
   "View unavailable": "Изгледът не е достъпен",
   "Wait for Files to finish updating, then save again.": "Изчакайте да завърши обновяването в „Файлове“ и опитайте да запишете отново.",

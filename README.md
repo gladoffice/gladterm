@@ -66,6 +66,8 @@ In Settings, follow the system language or search [42 interface languages](docs/
 
 Drag a pane header onto another pane’s edge to split it or onto its center to [stack the views](docs/guide/workspace.md#arrange-existing-views). You can drag a tool out of a pinned dock the same way. Each tool has one location per window. Choosing it from **New pane** moves it. Its shortcut focuses it where it is or opens it in a dock. Find [custom Lua views](docs/worker.md#add-a-custom-docked-view) by name in the command palette.
 
+Drag the scrollbar at the right edge to move through long output. Hide it in **Settings → Appearance → Vertical scrollbars**.
+
 Select an entry in **Files** to see its permissions and, for files, its size. In PDF previews, click the page number to jump to a page. In **Files**, drag an entry onto a highlighted folder to move it. Right-click a folder and choose **Change terminal directory** to switch directories at the shell prompt. Select a file in **Files** or press **Ctrl+L** in **Editor** to enter its path. GladTerm recognizes text, binary files and images, including animated GIFs. In **Text**, double-click a word to select it. Use the status bar to choose a language for highlighting or change the encoding. Press **Ctrl+G** to go to a line or **Ctrl+F** to find text. Use **Hex** to overwrite bytes. **Ctrl+S** saves your edits.
 
 - Double-click a word or triple-click a line. Use **Ctrl+Shift+C** and **Ctrl+Shift+V** to copy and paste. Right-click a selection to copy, or an editor to cut, copy, paste or select all. Hold **Shift** to override mouse capture.
@@ -164,6 +166,8 @@ Use `./gladterm list --json` in scripts. Each ID belongs to one service instance
 ```
 
 Run `./gladterm attach 1 --watch` in another terminal for a read-only view. In the original window, press **Ctrl+Shift+O** and choose **Release**. In the watcher, choose **Take control**. Only one connection can type, resize or scroll. Closing the controlling window releases control. The list shows `controlled` or `detached`. [Local and SSH handoff](docs/remote.md#hand-off-control-between-machines) use the same service. See also [mobile access](mobile/README.md).
+
+For [short-lived text access](docs/remote.md#pair-without-ssh) from another desktop or a phone, press **Ctrl+Shift+H** and choose **Share this computer**. Select **Wi-Fi / LAN** on the same network or [Cloudflare Tunnel](docs/remote.md#use-your-own-cloudflare-tunnel) across networks. For a test without a domain, run `cloudflared tunnel --url http://127.0.0.1:7676` on the host and enter the temporary `trycloudflare.com` hostname. Start read-only. Keep the one-time invitation private, then stop sharing and close the tunnel when done.
 
 For [Chat over SSH](docs/remote.md#pick-up-a-running-claude-code-or-codex-session), start `gladterm claude --detach` or `gladterm codex --detach` on the host. On the desktop, press **Ctrl+Shift+H**, connect to that host and select the session. Use **F6** to switch between Chat and the original program.
 

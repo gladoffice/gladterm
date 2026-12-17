@@ -1021,6 +1021,7 @@
   "Use one line of up to 80 characters.": "Dùng một dòng tối đa 80 ký tự.",
   "Use one printable line. Remove newlines, controls and invisible separators.": "Dùng một dòng gồm các ký tự hiển thị được. Bỏ ký tự xuống dòng, ký tự điều khiển và dấu phân cách vô hình.",
   "Use the configured terminal size.": "Dùng kích thước terminal đã cấu hình.",
+  "Vertical scrollbars": "Thanh cuộn dọc",
   "View": "Xem",
   "View unavailable": "Không thể hiển thị",
   "Wait for Files to finish updating, then save again.": "Chờ mục Tệp cập nhật xong rồi lưu lại.",

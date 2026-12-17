@@ -1021,6 +1021,7 @@
   "Use one line of up to 80 characters.": "ใช้ข้อความหนึ่งบรรทัดไม่เกิน 80 อักขระ",
   "Use one printable line. Remove newlines, controls and invisible separators.": "ใช้เฉพาะอักขระที่แสดงผลได้ในบรรทัดเดียว ลบอักขระขึ้นบรรทัดใหม่ อักขระควบคุม และตัวคั่นที่มองไม่เห็น",
   "Use the configured terminal size.": "ใช้ขนาดเทอร์มินัลที่ตั้งไว้",
+  "Vertical scrollbars": "แถบเลื่อนแนวตั้ง",
   "View": "ดู",
   "View unavailable": "ไม่มีมุมมองให้ใช้งาน",
   "Wait for Files to finish updating, then save again.": "รอให้มุมมองไฟล์อัปเดตเสร็จแล้วลองบันทึกอีกครั้ง",

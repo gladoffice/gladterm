@@ -1021,6 +1021,7 @@
   "Use one line of up to 80 characters.": "Upotrijebite jedan redak do 80 znakova.",
   "Use one printable line. Remove newlines, controls and invisible separators.": "Upotrijebite jedan redak ispisivih znakova. Uklonite prijelome redaka, kontrolne znakove i nevidljive razdjelnike.",
   "Use the configured terminal size.": "Upotrijebi postavljenu veličinu terminala.",
+  "Vertical scrollbars": "Okomiti klizači",
   "View": "Prikaz",
   "View unavailable": "Prikaz nije dostupan",
   "Wait for Files to finish updating, then save again.": "Pričekajte da se Datoteke ažuriraju pa pokušajte ponovno spremiti.",

@@ -1021,6 +1021,7 @@
   "Use one line of up to 80 characters.": "Унесите један ред до 80 знакова.",
   "Use one printable line. Remove newlines, controls and invisible separators.": "Унесите један ред знакова који се могу приказати. Уклоните преломе реда, контролне знакове и невидљиве раздвајаче.",
   "Use the configured terminal size.": "Користите подешену величину терминала.",
+  "Vertical scrollbars": "Вертикалне траке за померање",
   "View": "Приказ",
   "View unavailable": "Приказ није доступан",
   "Wait for Files to finish updating, then save again.": "Сачекајте да се Датотеке ажурирају, па поново сачувајте.",

@@ -484,6 +484,7 @@ impl Tabs {
                 s.child(tr("No matching tabs. Try a shorter name."))
             })
             .child(rows)
+            .children(crate::scrollbar::vertical(&panel.scroll, cx))
             .child(hint().child(tr("Up/Down   Select     Enter   Switch     Esc   Back")))
     }
 }

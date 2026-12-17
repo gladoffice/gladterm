@@ -322,7 +322,8 @@ impl ChatView {
     fn reflow(&self, count: usize) {
         let follow = self.rows.is_following_tail();
         let top = self.rows.logical_scroll_top();
-        self.rows.reset(count);
+        self.rows
+            .reset_with_uniform_height(count, crate::scrollbar::CHAT_ROW_HEIGHT);
         if !follow {
             self.rows.scroll_to(top);
         }
@@ -670,6 +671,7 @@ impl ChatView {
                 .px(margin)
                 .py_4(),
             )
+            .children(crate::scrollbar::vertical(&self.rows, cx))
             .on_key_down(cx.listener(|client, event: &KeyDownEvent, _, cx| {
                 let k = &event.keystroke;
                 if k.key == "c" && k.modifiers.secondary(cx) {

@@ -6,6 +6,8 @@ Every setting works from the keyboard. **Tab** starts at the **Hex** field or th
 
 ## Appearance
 
+**Vertical scrollbars** defaults to **On**. When content overflows, drag the thumb at the right edge to scroll or click the track to jump. The thumb widens on hover. Turning this setting off hides the overlay and keeps wheel input and keyboard shortcuts working. In Terminal, **Shift+Home** and **Shift+End** move to the oldest and newest output. Arrow keys still go to the running program.
+
 Under **Color mode**, choose **Dark** (default) or **Light**. Press **Alt+4** to switch between them.
 
 Light and Dark remember independent color palettes. To prepare both, customize one, switch modes, customize the other and save. Fonts, language, scrolling and layout are shared. Cancel discards changes to both palettes.
@@ -71,6 +73,7 @@ Edit `~/.config/gladterm/ui.json`. If `XDG_CONFIG_HOME` is an absolute path, use
   "status_size": 13,
   "full_width": true,
   "wheel_lines": 3,
+  "vertical_scrollbars": true,
   "background_opacity": 100,
   "background_blur": false,
   "editor_wrap": true,

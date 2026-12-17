@@ -609,6 +609,7 @@ impl Find {
             .track_scroll(&self.scroll)
             .flex_1(),
         )
+        .children(crate::scrollbar::vertical(&self.scroll, cx))
         .child(footer)
     }
 }

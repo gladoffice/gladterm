@@ -593,6 +593,17 @@ impl Client {
             .on_mouse_move(cx.listener(Self::motion))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::up))
             .on_scroll(cx.listener(Self::wheel));
+        if !self.view.watching() && self.frame.history > 0 && !self.frame.mode("alt") {
+            body = body.children(crate::scrollbar::vertical(
+                crate::scrollbar::Area::History {
+                    client: cx.weak_entity(),
+                    history: self.frame.history,
+                    rows: self.frame.rows,
+                    offset: self.frame.offset,
+                },
+                cx,
+            ));
+        }
         if self.frame.reports_mouse() {
             for button in [MouseButton::Middle, MouseButton::Right] {
                 body = body.on_mouse_up_out(button, cx.listener(Self::up));

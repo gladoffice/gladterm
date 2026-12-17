@@ -1021,6 +1021,7 @@
   "Use one line of up to 80 characters.": "अधिकतम 80 वर्ण की एक पंक्ति इस्तेमाल करें।",
   "Use one printable line. Remove newlines, controls and invisible separators.": "प्रिंट किए जा सकने वाले वर्णों की एक पंक्ति रखें। नई पंक्तियाँ, नियंत्रण वर्ण और अदृश्य विभाजक हटाएँ।",
   "Use the configured terminal size.": "निर्धारित टर्मिनल आकार इस्तेमाल करें।",
+  "Vertical scrollbars": "लंबवत स्क्रॉलबार",
   "View": "दृश्य",
   "View unavailable": "दृश्य उपलब्ध नहीं",
   "Wait for Files to finish updating, then save again.": "«फ़ाइलें» दृश्य का अपडेट पूरा होने दें, फिर दोबारा सहेजें।",

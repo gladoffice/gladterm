@@ -244,6 +244,7 @@ impl Find {
             .min_h_0()
             .gap_3()
             .child(rows)
+            .children(crate::scrollbar::vertical(&picker.scroll, cx))
             .child(
                 div()
                     .flex()

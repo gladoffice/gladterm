@@ -302,9 +302,10 @@ impl Form {
                             .h_full()
                             .gap_2()
                             .child(label(ui, tr("Agents")))
-                            .child(list),
+                            .child(list)
+                            .children(crate::scrollbar::vertical(&self.scroll, cx)),
                     )
-                    .child(details),
+                    .child(crate::scrollbar::Panel(details)),
             )
             .child(
                 label(ui, self.notice.clone())

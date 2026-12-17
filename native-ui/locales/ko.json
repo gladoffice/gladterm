@@ -1021,6 +1021,7 @@
   "Use one line of up to 80 characters.": "80자 이내로 한 줄을 입력하세요.",
   "Use one printable line. Remove newlines, controls and invisible separators.": "인쇄 가능한 문자로 한 줄만 사용하세요. 줄 바꿈, 제어 문자, 보이지 않는 구분자를 제거하세요.",
   "Use the configured terminal size.": "설정한 터미널 크기를 사용합니다.",
+  "Vertical scrollbars": "세로 스크롤 막대",
   "View": "보기",
   "View unavailable": "보기를 사용할 수 없음",
   "Wait for Files to finish updating, then save again.": "파일 목록 업데이트가 끝날 때까지 기다린 후 다시 저장하세요.",

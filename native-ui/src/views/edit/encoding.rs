@@ -101,7 +101,7 @@ impl Edit {
                     cx.notify();
                 }))
                 .child(tabs)
-                .child(list),
+                .child(crate::scrollbar::Panel(list)),
         )
     }
 }

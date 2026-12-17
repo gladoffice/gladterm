@@ -415,7 +415,7 @@ impl Tabs {
             );
         }
 
-        root.child(rows)
+        root.child(crate::scrollbar::Panel(rows))
     }
 
     pub(super) fn summary(&self, instance: &str, id: u64) -> Option<&Summary> {

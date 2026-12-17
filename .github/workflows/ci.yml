@@ -97,6 +97,7 @@ jobs:
           native-ui/tests/run.sh native-ui/tests/kept_drafts.py
           native-ui/tests/run.sh native-ui/tests/inline_reconnect.py
           native-ui/tests/run.sh native-ui/tests/chat_recovery.py
+          native-ui/tests/run.sh native-ui/tests/long_chat.py
           native-ui/tests/run.sh native-ui/tests/sessions_replaced.py
           native-ui/tests/run.sh native-ui/tests/workspace.py --failures
           native-ui/tests/run.sh native-ui/tests/workspace.py --handoff
@@ -112,6 +113,7 @@ jobs:
           native-ui/tests/run.sh native-ui/tests/builtin_views.py
           native-ui/tests/run.sh native-ui/tests/image_view.py
           native-ui/tests/run.sh native-ui/tests/file_previews.py
+          native-ui/tests/run.sh native-ui/tests/scrollbars.py
           native-ui/tests/run.sh native-ui/tests/code_syntax.py
           native-ui/tests/run.sh native-ui/tests/file_edit.py
           native-ui/tests/run.sh native-ui/tests/file_gutter.py

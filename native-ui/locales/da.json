@@ -1021,6 +1021,7 @@
   "Use one line of up to 80 characters.": "Brug én linje på op til 80 tegn.",
   "Use one printable line. Remove newlines, controls and invisible separators.": "Brug én linje med synlige tegn. Fjern linjeskift, kontroltegn og usynlige skilletegn.",
   "Use the configured terminal size.": "Brug den konfigurerede terminalstørrelse.",
+  "Vertical scrollbars": "Lodrette rullepaneler",
   "View": "Vis",
   "View unavailable": "Visning ikke tilgængelig",
   "Wait for Files to finish updating, then save again.": "Vent, til Filer er færdig med at opdatere, og gem igen.",

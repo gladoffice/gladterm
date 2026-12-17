@@ -1021,6 +1021,7 @@
   "Use one line of up to 80 characters.": "80文字までの1行を使ってください。",
   "Use one printable line. Remove newlines, controls and invisible separators.": "表示可能な文字だけで1行にしてください。改行、制御文字、不可視の区切り文字は取り除いてください。",
   "Use the configured terminal size.": "設定済みの端末サイズを使います。",
+  "Vertical scrollbars": "垂直スクロールバー",
   "View": "表示",
   "View unavailable": "ビューを利用できません",
   "Wait for Files to finish updating, then save again.": "ファイル一覧の更新が完了してから、もう一度保存してください。",

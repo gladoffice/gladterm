@@ -1021,6 +1021,7 @@
   "Use one line of up to 80 characters.": "استخدم سطرًا واحدًا لا يتجاوز 80 محرفًا.",
   "Use one printable line. Remove newlines, controls and invisible separators.": "استخدم سطرًا واحدًا قابلًا للطباعة. أزل محارف السطر الجديد والتحكم والفواصل غير المرئية.",
   "Use the configured terminal size.": "استخدام حجم الطرفية المضبوط.",
+  "Vertical scrollbars": "أشرطة التمرير العمودية",
   "View": "عرض",
   "View unavailable": "العرض غير متاح",
   "Wait for Files to finish updating, then save again.": "انتظر حتى يكتمل تحديث الملفات، ثم احفظ مجددًا.",

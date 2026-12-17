@@ -1021,6 +1021,7 @@
   "Use one line of up to 80 characters.": "Folosește o linie de cel mult 80 de caractere.",
   "Use one printable line. Remove newlines, controls and invisible separators.": "Folosește o singură linie cu caractere imprimabile. Elimină liniile noi, caracterele de control și separatorii invizibili.",
   "Use the configured terminal size.": "Folosește dimensiunea configurată a terminalului.",
+  "Vertical scrollbars": "Bare de derulare verticale",
   "View": "Afișează",
   "View unavailable": "Vizualizare indisponibilă",
   "Wait for Files to finish updating, then save again.": "Așteaptă terminarea actualizării în Fișiere, apoi salvează din nou.",

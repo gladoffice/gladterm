@@ -52,7 +52,7 @@ To try the raw terminal, launch Bash from a checkout. Run `cat tests/guide.txt` 
 ./gladterm attach --ui gpui 1
 ```
 
-For integration tests, the direct invocation is `native-ui/target/release/gladterm-ui SOCKET [ID [--watch]]`. `--watch` opens a read-only session. `--observe` restricts the Reader only. The original terminal can still accept input with `--observe`.
+For integration tests, the direct invocation is `native-ui/target/release/gladterm-ui SOCKET [ID [--watch]]`. `--watch` opens a read-only session.
 
 ## Everyday controls
 
@@ -269,7 +269,7 @@ In the [100 Bash session measurement](../bench/desktop.md#the-cost-of-multiple-t
 
 [Connection stall tests](tests/crash.py) set different variables in two Bash sessions, paused a private host, typed a command and either detached immediately or waited for timeout. Both paths allowed calculations in the other tab and reattachment to the original process. A timeout displayed **Disconnected**. Use `./gladterm list` to check control before reattaching from a new window. Unsent input goes away with the connection. Input already written to the socket may have taken effect. Check the screen before retyping.
 
-[Grid tests](tests/grid.py) compare pixels, clipboard contents and bytes received by real PTY programs. Pausing only the test's own daemon verifies that keys following a pending or rejected paste cannot reach the PTY. The [Reader layout comparison](../research/layout/native.md) measures on-demand layout against a full container and gives procedures for long selections, scrolling and resizing. The [interaction suite](tests/flow.py) also includes optional theme selection in the original Claude Code when `GLADTERM_CLAUDE` points to its executable.
+[Grid tests](tests/grid.py) compare pixels, clipboard contents and bytes received by real PTY programs. Pausing only the test's own daemon verifies that keys following a pending or rejected paste cannot reach the PTY. The historical [Reader layout comparison](../research/layout/native.md) measures on-demand layout against a full container and gives procedures for long selections, scrolling and resizing. The [interaction suite](tests/flow.py) also includes optional theme selection in the original Claude Code when `GLADTERM_CLAUDE` points to its executable.
 
 ### Why the grid caches row data
 

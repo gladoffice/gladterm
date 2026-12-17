@@ -1021,6 +1021,7 @@
   "Use one line of up to 80 characters.": "Введіть один рядок завдовжки до 80 символів.",
   "Use one printable line. Remove newlines, controls and invisible separators.": "Введіть один рядок друкованих символів. Вилучіть розриви рядків, керівні символи й невидимі роздільники.",
   "Use the configured terminal size.": "Використовувати заданий розмір термінала.",
+  "Vertical scrollbars": "Вертикальні смуги прокручування",
   "View": "Переглянути",
   "View unavailable": "Подання недоступне",
   "Wait for Files to finish updating, then save again.": "Дочекайтеся оновлення розділу «Файли» й збережіть знову.",

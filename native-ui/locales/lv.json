@@ -1021,6 +1021,7 @@
   "Use one line of up to 80 characters.": "Izmantojiet vienu rindu līdz 80 rakstzīmēm.",
   "Use one printable line. Remove newlines, controls and invisible separators.": "Izmantojiet vienu rindu ar drukājamām rakstzīmēm. Noņemiet rindu pārtraukumus, vadības rakstzīmes un neredzamos atdalītājus.",
   "Use the configured terminal size.": "Izmantojiet iestatīto termināļa izmēru.",
+  "Vertical scrollbars": "Vertikālās ritjoslas",
   "View": "Skats",
   "View unavailable": "Skats nav pieejams",
   "Wait for Files to finish updating, then save again.": "Sagaidiet datņu skata atjaunināšanas beigas un saglabājiet vēlreiz.",

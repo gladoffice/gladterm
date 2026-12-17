@@ -903,6 +903,7 @@ impl Render for Draft {
             .when(side && !self.searching(), |s| s.flex_1())
             .when_some(self.suggestion_panel(choices, cx), |s, menu| s.child(menu))
             .child(input)
+            .children(crate::scrollbar::vertical(&self.scroll, cx))
     }
 }
 

@@ -325,7 +325,8 @@ impl Editor {
                             .on_mouse_down_out(cx.listener(|tabs, _, w, cx| {
                                 tabs.edit_preferences(w, cx, |p, _, _| p.picker.close())
                             }))
-                            .child(self.font_list(menu, cx)),
+                            .child(self.font_list(menu, cx))
+                            .children(crate::scrollbar::vertical(&menu.scroll, cx)),
                     )
                     .priority(2),
                 ),

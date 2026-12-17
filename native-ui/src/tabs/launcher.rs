@@ -280,7 +280,7 @@ impl Tabs {
             popup.child(programs).when(
                 !self.launcher.installed.agents.is_empty()
                     && self.command_unavailable(Cmd::OpenCode, cx).is_none(),
-                |s| s.child(extras),
+                |s| s.child(crate::scrollbar::Panel(extras)),
             )
         };
         popup.child(divider()).child(targets)

@@ -1021,6 +1021,7 @@
   "Use one line of up to 80 characters.": "Use uma linha de até 80 caracteres.",
   "Use one printable line. Remove newlines, controls and invisible separators.": "Use uma linha de caracteres imprimíveis. Remova quebras de linha, caracteres de controle e separadores invisíveis.",
   "Use the configured terminal size.": "Use o tamanho configurado para o terminal.",
+  "Vertical scrollbars": "Barras de rolagem verticais",
   "View": "Exibir",
   "View unavailable": "Visualização indisponível",
   "Wait for Files to finish updating, then save again.": "Espere a atualização de Arquivos terminar e salve novamente.",

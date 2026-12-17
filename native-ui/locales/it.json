@@ -1021,6 +1021,7 @@
   "Use one line of up to 80 characters.": "Usa una sola riga di massimo 80 caratteri.",
   "Use one printable line. Remove newlines, controls and invisible separators.": "Usa una sola riga di caratteri stampabili. Rimuovi ritorni a capo, caratteri di controllo e separatori invisibili.",
   "Use the configured terminal size.": "Usa le dimensioni configurate per il terminale.",
+  "Vertical scrollbars": "Barre di scorrimento verticali",
   "View": "Visualizza",
   "View unavailable": "Vista non disponibile",
   "Wait for Files to finish updating, then save again.": "Attendi che File finisca di aggiornarsi, poi salva di nuovo.",

@@ -281,7 +281,7 @@ impl Views {
             anchored()
                 .position(menu.position)
                 .snap_to_window_with_margin(px(6.))
-                .child(panel),
+                .child(crate::scrollbar::Panel(panel)),
         )
         .priority(2)
     }

@@ -348,7 +348,7 @@ impl Render for PluginView {
                             .child("Reload"),
                     ),
             )
-            .child(content)
+            .child(crate::scrollbar::Panel(content))
     }
 }
 

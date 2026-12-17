@@ -60,39 +60,47 @@ impl Inspection {
         match self {
             Self::Image(picture) => picture.render(viewport, ui, cx),
             Self::Description(s) => note(ui, s).into_any_element(),
-            Self::Archive(entries) => uniform_list(
-                "archive-entries",
-                entries.len(),
-                cx.processor(move |views, range: std::ops::Range<usize>, _, _| {
-                    let Some(Load::Ready(page)) = views.pages.get(&Kind::Editor) else {
-                        return Vec::new();
-                    };
-                    let Some(Self::Archive(entries)) = page.inspection() else {
-                        return Vec::new();
-                    };
-                    range
-                        .map(|i| {
-                            let row = entries[i].clone();
-                            div()
-                                .id(("entry", i))
-                                .px_2()
-                                .py_1()
-                                .truncate()
-                                .cursor_pointer()
-                                .font_family(crate::MONO)
-                                .tooltip(tip(row.clone()))
-                                .hover(move |s| s.bg(rgb(ui.hover)))
-                                .child(row.clone())
-                                .on_click(move |_, _, cx| {
-                                    cx.write_to_clipboard(ClipboardItem::new_string(row.clone()))
+            Self::Archive(entries) => div()
+                .flex_1()
+                .min_h_0()
+                .child(
+                    uniform_list(
+                        "archive-entries",
+                        entries.len(),
+                        cx.processor(move |views, range: std::ops::Range<usize>, _, _| {
+                            let Some(Load::Ready(page)) = views.pages.get(&Kind::Editor) else {
+                                return Vec::new();
+                            };
+                            let Some(Self::Archive(entries)) = page.inspection() else {
+                                return Vec::new();
+                            };
+                            range
+                                .map(|i| {
+                                    let row = entries[i].clone();
+                                    div()
+                                        .id(("entry", i))
+                                        .px_2()
+                                        .py_1()
+                                        .truncate()
+                                        .cursor_pointer()
+                                        .font_family(crate::MONO)
+                                        .tooltip(tip(row.clone()))
+                                        .hover(move |s| s.bg(rgb(ui.hover)))
+                                        .child(row.clone())
+                                        .on_click(move |_, _, cx| {
+                                            cx.write_to_clipboard(ClipboardItem::new_string(
+                                                row.clone(),
+                                            ))
+                                        })
                                 })
-                        })
-                        .collect()
-                }),
-            )
-            .flex_1()
-            .min_h_0()
-            .into_any_element(),
+                                .collect()
+                        }),
+                    )
+                    .track_scroll(&viewport.archive)
+                    .size_full(),
+                )
+                .children(crate::scrollbar::vertical(&viewport.archive, cx))
+                .into_any_element(),
             Self::Media {
                 image,
                 page,

@@ -11,8 +11,9 @@ from time import sleep
 from codex_chat import copy_last, ready
 from crash import serve, window
 from editor import check_draft, clipboard
-from flow import CLI, ROOT, count, screen, terminal_active, wait, x
+from flow import CLI, ROOT, chat_active, count, screen, wait, x
 from quick_select import highlighted
+from scrollbars import drag
 from sessions import close_window
 from workspace import title
 
@@ -38,8 +39,7 @@ with open("received", "wb", buffering=0) as received:
 def chat_window():
     with window(cli=[*CLI, "attach", "1"]) as wid:
         try:
-            wait("Terminal", terminal_active)
-            x("key", "F6")
+            wait("managed Chat on attach", chat_active)
             yield wid
         except Exception:
             screen().save("native-ui/target/failed-long-chat.png")
@@ -156,6 +156,11 @@ end
         answer(f"Live Answer {number}")
 
     with chat_window() as wid:
+        answer("Replay Answer 0")
+        drag(936, 686, 94)
+        wait("oldest chat rows", lambda: screen().getpixel((936, 111))[1] > 55)
+        drag(936, 111, 698)
+        wait("back to last reply", lambda: screen().getpixel((936, 686))[1] > 55)
         answer("Replay Answer 0")
         x("type", "Compact now")
         submit("Compact now", 1, collapse=True)

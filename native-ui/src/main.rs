@@ -23,6 +23,7 @@ mod plugin_paths;
 mod plugins;
 mod rules;
 
+mod scrollbar;
 mod tabs;
 #[path = "../../shared/terminal.rs"]
 mod terminal;

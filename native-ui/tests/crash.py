@@ -216,7 +216,7 @@ def exercise():
                     x("key", "Return")
                     wait("working new shell", lambda: "\n56\n" in visible())
                 print(
-                    "2 original shells reaped, draft recovered, only fresh window controls replacement"
+                    "2 original shells reaped, only fresh window controls replacement"
                 )
 
 

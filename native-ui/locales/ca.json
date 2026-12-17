@@ -1021,6 +1021,7 @@
   "Use one line of up to 80 characters.": "Fes servir una sola línia de fins a 80 caràcters.",
   "Use one printable line. Remove newlines, controls and invisible separators.": "Fes servir una línia de caràcters imprimibles. Elimina salts de línia, caràcters de control i separadors invisibles.",
   "Use the configured terminal size.": "Fes servir la mida configurada per al terminal.",
+  "Vertical scrollbars": "Barres de desplaçament verticals",
   "View": "Mostra",
   "View unavailable": "Vista no disponible",
   "Wait for Files to finish updating, then save again.": "Espera que acabi l’actualització de Fitxers i torna a desar.",

@@ -186,13 +186,13 @@ impl Hosts {
                         )
                         .child(Tabs::panel_close(cx)),
                 )
-                .child(
+                .child(crate::scrollbar::Panel(
                     div()
                         .id("pair-scroll")
                         .min_h_0()
                         .overflow_y_scroll()
                         .child(body),
-                );
+                ));
         }
         let mut content = div()
             .id("ssh-scroll")
@@ -290,7 +290,7 @@ impl Hosts {
         .when(local, |el| {
             el.child(div().flex().flex_wrap().gap_2().child(share).child(join))
         })
-        .child(content.child(editor))
+        .child(crate::scrollbar::Panel(content.child(editor)))
         .child(
             div()
                 .flex_none()

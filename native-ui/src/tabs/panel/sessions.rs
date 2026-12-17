@@ -416,7 +416,7 @@ impl Picker {
                             })),
                     );
                 }
-                d.child(options)
+                d.child(options.children(crate::scrollbar::vertical(&menu.scroll, cx)))
             })
     }
 }
@@ -914,7 +914,7 @@ impl Tabs {
                 });
             rows = rows.child(cell);
         }
-        rows
+        rows.children(crate::scrollbar::vertical(&picker.scroll, cx))
     }
 }
 

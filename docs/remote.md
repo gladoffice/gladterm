@@ -24,7 +24,15 @@ This is a restricted text viewer. It does not create sessions, manage files, rep
 
 ### Use your own Cloudflare Tunnel
 
-For access off your LAN, you need an existing Cloudflare account, a domain on Cloudflare and a running connector on the host. GladTerm does not provision a tunnel or ask for Cloudflare credentials.
+For a temporary development test, [Cloudflare Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) can issue a random public hostname without an account or domain. On the host, run the following command and keep it open.
+
+```bash
+cloudflared tunnel --url http://127.0.0.1:7676
+```
+
+Use the printed `*.trycloudflare.com` hostname in step 2 below. Try a disposable, read-only session first. Stop sharing and quit the connector when done. A [workers.dev](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/) address routes to a deployed Worker. It cannot provide this tunnel by itself.
+
+For a stable hostname, you need an existing Cloudflare account, a domain on Cloudflare and a running connector on the host. GladTerm does not provision a tunnel or ask for Cloudflare credentials.
 
 1. Follow [Cloudflare's setup guide](https://developers.cloudflare.com/tunnel/get-started/) to create a tunnel. Use a dedicated hostname, such as `term.example.com`. Set the service to HTTP at `127.0.0.1:7676` on the same machine as the GladTerm desktop. The client needs WebSocket upgrades and a publicly trusted certificate. Browser sign-in pages and interactive Cloudflare Access challenges are unsupported.
 2. In **Share this computer**, choose **Cloudflare Tunnel**. Enter just the public hostname, such as `term.example.com`, without a scheme or path. Keep **Read only** for the first test. Create a code and pair as above. The QR code alone does not verify the public route.

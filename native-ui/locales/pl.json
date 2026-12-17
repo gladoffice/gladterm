@@ -1021,6 +1021,7 @@
   "Use one line of up to 80 characters.": "Użyj jednego wiersza o długości do 80 znaków.",
   "Use one printable line. Remove newlines, controls and invisible separators.": "Użyj jednego wiersza zawierającego wyłącznie znaki drukowalne. Usuń znaki końca wiersza, znaki sterujące i niewidoczne separatory.",
   "Use the configured terminal size.": "Użyj skonfigurowanego rozmiaru terminala.",
+  "Vertical scrollbars": "Pionowe paski przewijania",
   "View": "Widok",
   "View unavailable": "Widok niedostępny",
   "Wait for Files to finish updating, then save again.": "Poczekaj, aż zakończy się aktualizacja Plików, i zapisz ponownie.",

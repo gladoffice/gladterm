@@ -1021,6 +1021,7 @@
   "Use one line of up to 80 characters.": "יש להשתמש בשורה אחת באורך של עד 80 תווים.",
   "Use one printable line. Remove newlines, controls and invisible separators.": "יש להשתמש בשורה אחת של תווים הניתנים להדפסה. יש להסיר מעברי שורה, תווי בקרה ומפרידים בלתי נראים.",
   "Use the configured terminal size.": "שימוש בגודל המסוף שהוגדר.",
+  "Vertical scrollbars": "פסי גלילה אנכיים",
   "View": "תצוגה",
   "View unavailable": "התצוגה אינה זמינה",
   "Wait for Files to finish updating, then save again.": "יש להמתין לסיום עדכון הקבצים ואז לשמור שוב.",

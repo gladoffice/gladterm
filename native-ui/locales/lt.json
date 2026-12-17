@@ -1021,6 +1021,7 @@
   "Use one line of up to 80 characters.": "Įveskite vieną iki 80 ženklų eilutę.",
   "Use one printable line. Remove newlines, controls and invisible separators.": "Įveskite vieną spausdinamų ženklų eilutę. Pašalinkite eilučių lūžius, valdymo ženklus ir nematomus skyriklius.",
   "Use the configured terminal size.": "Naudoti nustatytą terminalo dydį.",
+  "Vertical scrollbars": "Vertikalios slinkties juostos",
   "View": "Rodinys",
   "View unavailable": "Rodinys nepasiekiamas",
   "Wait for Files to finish updating, then save again.": "Palaukite, kol baigsis failų atnaujinimas, tada įrašykite dar kartą.",

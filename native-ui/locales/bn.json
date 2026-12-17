@@ -1021,6 +1021,7 @@
   "Use one line of up to 80 characters.": "সর্বোচ্চ 80 অক্ষরের এক লাইন ব্যবহার করুন।",
   "Use one printable line. Remove newlines, controls and invisible separators.": "মুদ্রণযোগ্য অক্ষরের একটি লাইন ব্যবহার করুন। নতুন লাইন, নিয়ন্ত্রণ অক্ষর ও অদৃশ্য বিভাজক সরান।",
   "Use the configured terminal size.": "নির্ধারিত টার্মিনালের আকার ব্যবহার করুন।",
+  "Vertical scrollbars": "উল্লম্ব স্ক্রলবার",
   "View": "দৃশ্য",
   "View unavailable": "দৃশ্য উপলভ্য নয়",
   "Wait for Files to finish updating, then save again.": "«ফাইল» দৃশ্যের আপডেট শেষ হওয়া পর্যন্ত অপেক্ষা করে আবার সংরক্ষণ করুন।",

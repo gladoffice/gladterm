@@ -1021,6 +1021,7 @@
   "Use one line of up to 80 characters.": "Gunakan satu baris dengan maksimal 80 karakter.",
   "Use one printable line. Remove newlines, controls and invisible separators.": "Gunakan satu baris yang dapat dicetak. Hapus baris baru, karakter kontrol, dan pemisah tak terlihat.",
   "Use the configured terminal size.": "Gunakan ukuran terminal yang dikonfigurasi.",
+  "Vertical scrollbars": "Bilah gulir vertikal",
   "View": "Lihat",
   "View unavailable": "Tampilan tidak tersedia",
   "Wait for Files to finish updating, then save again.": "Tunggu hingga Berkas selesai diperbarui, lalu simpan lagi.",

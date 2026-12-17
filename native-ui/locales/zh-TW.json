@@ -1021,6 +1021,7 @@
   "Use one line of up to 80 characters.": "請只輸入一行，最多80個字元。",
   "Use one printable line. Remove newlines, controls and invisible separators.": "請只輸入一行可列印字元，刪除換行符、控制字元和不可見分隔符。",
   "Use the configured terminal size.": "恢復設定中的終端字號。",
+  "Vertical scrollbars": "垂直捲軸",
   "View": "檢視",
   "View unavailable": "檢視不可用",
   "Wait for Files to finish updating, then save again.": "請等待“檔案”更新完成後再儲存。",

@@ -44,6 +44,7 @@ const WIDTHS: [f32; 7] = [0., 1., 1.25, 1.5, 2., 3., 4.];
 
 pub(super) struct Viewport {
     pub(super) scroll: ScrollHandle,
+    pub(super) archive: gpui::UniformListScrollHandle,
     pub(super) page_field: Option<gpui::Entity<crate::chat_view::Draft>>,
     step: usize,
 }
@@ -53,6 +54,7 @@ impl Default for Viewport {
         Self {
             scroll: ScrollHandle::new(),
             step: 1,
+            archive: Default::default(),
             page_field: None,
         }
     }
@@ -177,6 +179,7 @@ impl Picture {
                     .track_scroll(&viewport.scroll)
                     .child(content),
             )
+            .children(crate::scrollbar::vertical(&viewport.scroll, cx))
             .child(
                 div()
                     .flex()

@@ -91,13 +91,15 @@ On Linux, follow mode checks the foreground process group's working directory on
 
 ### Edit a local file
 
-1. Open **Files** with **Ctrl+Shift+L**, then **F**. Choose a file. Hover over the preview title for the full path. **Collapse all folders** collapses the tree without closing the file.
-2. UTF-8 files open in **Code**. A NUL byte or invalid UTF-8 opens **Hex** instead. Click a preview line to copy it. Use **Hex** to inspect the bytes of a text file.
-3. Choose **Edit**. In Code, **Tab** indents and **Enter** carries the current indentation to the next line. Tree-sitter highlights Rust, Python, JavaScript and JSON by extension within the first 32 KiB. Other text stays editable without syntax colors.
+1. Open **Files** with **Ctrl+Shift+L**, then **F**. Choose a file. Hover over the file name for the full path. **Collapse all folders** collapses the tree without closing the file.
+2. UTF-8 files open in **Code**. A NUL byte or invalid UTF-8 opens **Hex** instead. Start typing in the editor immediately. Use **Hex** to inspect the bytes of a text file.
+3. In Code, **Tab** indents and **Enter** carries the current indentation to the next line.
 4. In Hex, click a byte or move with the arrow keys. Type two hex digits to overwrite it and advance. For example, type `41` for ASCII `A`. **Shift+arrow** extends the selection and **Ctrl+C** copies hex. **Ctrl+Z** undoes an edit and **Ctrl+Shift+Z** redoes it. Hex preserves the file length.
-5. Press **Ctrl+S** or click **Save**, then **Done** to return to the preview. To abandon changes, choose **Discard** and confirm. Only one file can be edited per window. Nothing is saved automatically.
+5. Press **Ctrl+S** or click **Save** and continue editing. To abandon changes, choose **Discard** and confirm. Only one file can be edited per window. Nothing is saved automatically.
 
-**If the file changed on disk**, copy your edits somewhere safe before discarding them. Refresh the preview, compare the new version and reapply the changes you want. Save checks the original file and content before replacing the file. Avoid simultaneous writers. Another program can still write between the check and replacement.
+**Syntax colors** update as you type throughout the editable file. Code uses Tree-sitter for Rust, Python, JavaScript and JSON. Lightweight token rules cover TypeScript and TSX, C and C++, Go, Java, Kotlin, C#, Swift, PHP, shells, Makefiles, Dockerfiles, Ruby, Lua, SQL, HTML, XML, CSS, YAML, TOML, Markdown and related formats. The token rules can miss language-specific syntax and embedded code. For scripts, a recognized interpreter in the first line can supply the language. Unrecognized files stay plain text.
+
+**If the file changed on disk**, copy your edits somewhere safe before discarding them. Discard reloads the file from disk. Compare the new version and reapply the changes you want. Save checks the original file and content before replacing the file. Avoid simultaneous writers. Another program can still write between the check and replacement.
 
 [Code screenshot](../images/native-edit-code.png) · [Hex screenshot](../images/native-edit-hex.png)
 

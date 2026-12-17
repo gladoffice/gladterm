@@ -5,9 +5,9 @@ use crate::{
     theme::{Theme, UiColors},
 };
 use gpui::{
-    App, ClipboardItem, Context, Div, FocusHandle, Focusable, KeyDownEvent,
-    ListHorizontalSizingBehavior, MouseButton, MouseDownEvent, ScrollStrategy,
-    UniformListScrollHandle, Window, div, prelude::*, px, rgb, uniform_list,
+    ClipboardItem, Context, Div, FocusHandle, KeyDownEvent, ListHorizontalSizingBehavior,
+    MouseButton, MouseDownEvent, ScrollStrategy, UniformListScrollHandle, Window, div, prelude::*,
+    px, rgb, uniform_list,
 };
 use std::{collections::VecDeque, fmt::Write, ops::RangeInclusive};
 
@@ -89,20 +89,14 @@ pub(super) struct HexEditor {
     scroll: UniformListScrollHandle,
 }
 
-impl Focusable for HexEditor {
-    fn focus_handle(&self, _: &App) -> FocusHandle {
-        self.focus.clone()
-    }
-}
-
 impl HexEditor {
-    pub(super) fn new(bytes: Vec<u8>, cx: &mut Context<Self>) -> Self {
+    pub(super) fn new(bytes: Vec<u8>, focus: FocusHandle) -> Self {
         Self {
             buffer: Buffer {
                 bytes,
                 ..Default::default()
             },
-            focus: cx.focus_handle(),
+            focus,
             scroll: UniformListScrollHandle::default(),
         }
     }

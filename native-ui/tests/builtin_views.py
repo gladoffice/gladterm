@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from crash import window
-from editor import clipboard
+from editor import check_draft, clipboard, keys
 from flow import ROOT, Desktop, capture, click, count, screen, wait, x
 
 
@@ -33,8 +33,13 @@ def file_visible(index):
 
 
 def hex_address():
-    # Hex draws at the left margin, before the text preview's line numbers.
-    return text_at((589, 124, 604, 142))
+    # The first byte is selected in a newly opened Hex editor.
+    return count((56, 189, 248), (640, 122, 675, 149)) > 150
+
+
+def check_hex(expected):
+    keys("ctrl+Home", "shift+End", "ctrl+c")
+    wait("selected first row of bytes", lambda: clipboard() == expected)
 
 
 def copy_row(xpos, ypos, text):
@@ -132,6 +137,7 @@ class BuiltinViews(ProjectDesktop):
         theme = {
             "accent": "#c5a5ff",
             "background": "#171420",
+            "input": "#171420",
             "toolbar": "#fffaf0",
             "status": "#251f36",
         }
@@ -140,8 +146,8 @@ class BuiltinViews(ProjectDesktop):
         self.addCleanup(config.unlink)
         with self.project_window():
             click(142, file_row(1))
-            wait("opened source", lambda: text_at((638, 124, 766, 142)))
-            copy_row(670, 132, "fn greeting(name: &str) -> String {")
+            wait("opened source", lambda: text_at((611, 126, 766, 152)))
+            check_draft(self.source.read_text())
             self.assertGreater(count((23, 20, 32), (590, 370, 920, 600)), 70000)
             x("mousemove", 360, 330, "click", 3)
             wait(
@@ -167,27 +173,31 @@ class BuiltinViews(ProjectDesktop):
             capture_view("builtin-code")
             click(204, 104)
             wait("collapsed src folder", lambda: not file_visible(2))
-            # The loaded file and its preview survive collapsing the tree.
-            copy_row(670, 132, "fn greeting(name: &str) -> String {")
+            # The editor survives collapsing the tree.
+            click(670, 140)
+            check_draft(self.source.read_text())
             click(142, file_row(0))
             wait("reopened src folder", lambda: file_visible(2))
             self.source.write_text("fn changed() {}\n\t// 中文\n")
             click(903, 104)
-            wait("new line after refresh", lambda: text_at((638, 145, 737, 163)))
-            copy_row(665, 154, "\t// 中文")
+            wait("new line after refresh", lambda: text_at((638, 148, 737, 170)))
+            click(670, 140)
+            check_draft(self.source.read_text())
+            click(380, 380)
             menu("x")
             wait("hex address", hex_address)
-            copy_row(667, 132, "00000000  66 6e 20 63 68 61 6e 67  fn chang")
+            check_hex("66 6E 20 63 68 61 6E 67")
             x("mousemove", 646, 68, "click", 2)  # Middle-click the Hex tab.
             wait(
                 "text view restored",
                 lambda: not hex_address() and text_at((638, 145, 737, 163)),
             )
-            copy_row(669, 132, "fn changed() {}")
+            check_draft(self.source.read_text())
             click(142, file_row(2))
             wait("automatic binary view", hex_address)
             capture_view("builtin-hex")
-            copy_row(667, 132, "00000000  00 ff 47 6c 61 64 21 21  ..Glad!!")
+            check_hex("00 FF 47 6C 61 64 21 21")
+            click(380, 380)
 
     def test_file_history_commit_diff_and_working_changes(self):
         def git(*args):
@@ -215,7 +225,8 @@ class BuiltinViews(ProjectDesktop):
         self.source.write_text("fn working() {}\n")
         with self.project_window():
             click(142, file_row(1))
-            wait("opened source", lambda: text_at((638, 124, 766, 142)))
+            wait("opened source", lambda: text_at((611, 126, 766, 152)))
+            click(380, 380)
             menu("h")
             third = (10, 230, 215, 270)
             wait("three project commits", lambda: text_at(third))

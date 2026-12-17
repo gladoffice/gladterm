@@ -2,7 +2,7 @@
 //! language is displayed. The parser and all source bytes stay in the worker.
 use super::{Ink, Line};
 use gladterm_plugin::Block;
-use std::sync::OnceLock;
+use std::{ops::Range, sync::OnceLock};
 use tree_sitter_highlight::{HighlightConfiguration, HighlightEvent, Highlighter};
 
 const TOKENS: &[(&str, Ink)] = &[
@@ -30,12 +30,12 @@ fn grammar(label: &str) -> Option<&'static HighlightConfiguration> {
             tree_sitter_rust::LANGUAGE,
             tree_sitter_rust::HIGHLIGHTS_QUERY,
         ),
-        "python" | "py" => (
+        "python" | "py" | "pyi" | "pyw" => (
             1,
             tree_sitter_python::LANGUAGE,
             tree_sitter_python::HIGHLIGHTS_QUERY,
         ),
-        "javascript" | "js" | "jsx" | "mjs" => (
+        "javascript" | "js" | "jsx" | "mjs" | "cjs" => (
             2,
             tree_sitter_javascript::LANGUAGE,
             tree_sitter_javascript::HIGHLIGHT_QUERY,
@@ -105,7 +105,27 @@ impl Syntax {
             return;
         }
         let parser = self.parser.get_or_insert_with(Highlighter::new);
-        highlight(parser, config, &text, blocks, lines);
+        let (mut row, mut base) = (0, 0);
+        let ok = highlight(parser, config, &text, |span, ink| {
+            while base < span.end {
+                let stop = base + blocks[row].text.len();
+                let range = span.start.max(base) - base..span.end.min(stop) - base;
+                if !range.is_empty() {
+                    lines[row].spans.push((range, ink));
+                }
+                if span.end <= stop {
+                    break;
+                }
+                base = stop + 1;
+                row += 1;
+            }
+        });
+        if !ok {
+            for line in lines.iter_mut() {
+                line.spans.clear();
+            }
+            return;
+        }
         let code = Code {
             grammar: config,
             source: text,
@@ -119,18 +139,25 @@ impl Syntax {
     }
 }
 
+// A file editor already has one contiguous UTF-8 buffer. Keep its exact offsets
+// and skip the Reader's reconstruction and frame cache.
+pub fn file(lang: &str, text: &str, emit: impl FnMut(Range<usize>, Ink)) -> bool {
+    let Some(config) = grammar(lang) else {
+        return false;
+    };
+    highlight(&mut Highlighter::new(), config, text, emit)
+}
+
 fn highlight(
     parser: &mut Highlighter,
     config: &HighlightConfiguration,
     text: &str,
-    blocks: &[Block],
-    lines: &mut [Line],
-) {
+    mut emit: impl FnMut(Range<usize>, Ink),
+) -> bool {
     let Ok(events) = parser.highlight(config, text.as_bytes(), None, |_| None) else {
-        return;
+        return false;
     };
     let mut stack = Vec::new();
-    let (mut row, mut base) = (0, 0);
     for event in events {
         match event {
             Ok(HighlightEvent::HighlightStart(token)) => stack.push(TOKENS[token.0].1),
@@ -138,27 +165,12 @@ fn highlight(
                 stack.pop();
             }
             Ok(HighlightEvent::Source { start, end }) => {
-                while base < end {
-                    let stop = base + blocks[row].text.len();
-                    let range = start.max(base) - base..end.min(stop) - base;
-                    if !range.is_empty()
-                        && let Some(&ink) = stack.last()
-                    {
-                        lines[row].spans.push((range, ink));
-                    }
-                    if end <= stop {
-                        break;
-                    }
-                    base = stop + 1;
-                    row += 1;
+                if let Some(&ink) = stack.last() {
+                    emit(start..end, ink);
                 }
             }
-            Err(_) => {
-                for line in lines {
-                    line.spans.clear();
-                }
-                break;
-            }
+            Err(_) => return false,
         }
     }
+    true
 }

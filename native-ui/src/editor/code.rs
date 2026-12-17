@@ -1,6 +1,6 @@
 //! File editing shares the draft's selection, IME and undo behavior.
 use super::{Buffer, Draft};
-use crate::views::data::{Row, highlight};
+use crate::views::data::{BYTES, syntax::spans as syntax_spans};
 use gpui::{AppContext, Context, HighlightStyle, Hsla, StyledText, Task, combine_highlights, rgb};
 use std::{ops::Range, sync::Arc, time::Duration};
 
@@ -12,8 +12,14 @@ pub(super) struct Code {
 }
 
 impl Draft {
-    pub fn code(text: String, filename: String, cx: &mut Context<Self>) -> Self {
+    pub fn code(
+        text: String,
+        filename: String,
+        focus: gpui::FocusHandle,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let mut draft = Self::new(cx);
+        draft.focus = focus;
         draft.buffer.text = text;
         draft.code = Some(Box::new(Code {
             filename,
@@ -42,7 +48,7 @@ impl Buffer {
 
 impl Code {
     pub(super) fn refresh(&mut self, text: &str, cx: &mut Context<Draft>) {
-        let prefix = &text[..text.floor_char_boundary(32768)];
+        let prefix = &text[..text.floor_char_boundary(BYTES)];
         if prefix == self.source.as_ref() {
             return;
         }
@@ -79,21 +85,6 @@ impl Code {
             StyledText::new(text).with_highlights(combine_highlights(runs, [(selected, selection)]))
         }
     }
-}
-
-fn syntax_spans(filename: &str, text: &str) -> Vec<(Range<usize>, u32)> {
-    // Keep tabs and CR bytes intact so highlights refer to editable byte offsets.
-    let mut rows: Vec<_> = text.split('\n').map(|s| Row::plain(s.to_owned())).collect();
-    highlight(filename, &mut rows);
-    let mut spans = Vec::new();
-    let mut offset = 0;
-    for row in rows {
-        for (r, color) in row.spans {
-            spans.push((offset + r.start..offset + r.end, color));
-        }
-        offset += row.text.len() + 1;
-    }
-    spans
 }
 
 #[test]

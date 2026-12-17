@@ -197,7 +197,6 @@ impl Views {
         self.nav.history.record(&folder.root, visit);
         if self.root != folder.root {
             self.root = folder.root;
-            self.edit = None;
             self.file = None;
             self.file_scope = false;
             self.revision = None;

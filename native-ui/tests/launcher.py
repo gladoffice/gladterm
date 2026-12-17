@@ -5,8 +5,9 @@ import subprocess as sp
 from contextlib import closing
 from pathlib import Path
 
-from builtin_views import copy_row, file_row, file_visible, text_at
+from builtin_views import file_row, file_visible, text_at
 from crash import window
+from editor import check_draft
 from flow import CLI, Connection, click, screen, wait, x
 from sessions import close_window
 
@@ -129,8 +130,9 @@ argv = {"/bin/bash", "--noprofile", "--norc", "-i"}
                         x("key", "ctrl+shift+b")
                         wait("project tree", lambda: file_visible(0))
                         click(142, file_row(0))
-                        wait("project preview", lambda: text_at((638, 124, 780, 146)))
-                        copy_row(669, 132, "fn from_project() {}")
+                        wait("project file", lambda: text_at((611, 126, 780, 152)))
+                        check_draft("fn from_project() {}\n")
+                        click(380, 380)
                         x("type", "pwd")
                         x("key", "Return")
                         wait(
@@ -146,7 +148,7 @@ argv = {"/bin/bash", "--noprofile", "--norc", "-i"}
             finally:
                 server.terminate()
     print(
-        "No-command launch, retry, empty list, Bash resume, new shell and --cd preview passed."
+        "No-command launch, retry, empty list, Bash resume, new shell and --cd file passed."
     )
 
 

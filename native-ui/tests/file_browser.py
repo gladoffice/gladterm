@@ -5,7 +5,7 @@ from pathlib import Path
 
 from builtin_views import (
     ProjectDesktop,
-    copy_row,
+    check_hex,
     file_row,
     file_visible,
     hex_address,
@@ -13,7 +13,7 @@ from builtin_views import (
     text_at,
 )
 from crash import title, window
-from editor import clipboard, keys
+from editor import check_draft, clipboard, keys
 from file_edit import paste
 from flow import CLI, click, confirm_paste, review, terminal_active, wait, x
 from hosts import local_service
@@ -88,13 +88,13 @@ class FileBrowser(ProjectDesktop):
             wait("relative file path", lambda: clipboard() == "src/main.rs")
             choose(1, 1)
             wait("open Rust as bytes", hex_address)
-            copy_row(667, 132, "00000000  66 6e 20 67 72 65 65 74  fn greet")
+            check_hex("66 6E 20 67 72 65 65 74")
             choose(1, 0)
             wait(
                 "open Rust as code",
-                lambda: text_at((638, 124, 766, 142)) and not hex_address(),
+                lambda: text_at((611, 126, 766, 152)) and not hex_address(),
             )
-            copy_row(670, 132, "fn greeting(name: &str) -> String {")
+            check_draft(self.source.read_text())
             click(370, 340)
 
     def test_default_app_receives_the_selected_file(self):

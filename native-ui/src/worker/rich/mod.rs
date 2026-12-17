@@ -2,7 +2,7 @@
 //! worker reply, never during a mouse drag or while painting a GPUI row.
 pub(crate) mod diff;
 pub(super) mod markdown;
-pub(crate) mod syntax;
+pub mod syntax;
 
 use gladterm_plugin::{Block, Screen, SectionKind};
 use std::ops::Range;

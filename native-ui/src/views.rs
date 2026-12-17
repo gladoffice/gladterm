@@ -13,7 +13,7 @@ use crate::{
 };
 use data::{Document, Entry, Row, View};
 use gpui::{
-    AnyElement, ClipboardItem, Context, Div, EventEmitter, FontWeight, Hsla,
+    AnyElement, ClipboardItem, Context, Div, EventEmitter, FocusHandle, FontWeight, Hsla,
     ListHorizontalSizingBehavior, MouseButton, Stateful, StyledText, Task, UniformListScrollHandle,
     div, prelude::*, px, rgb, uniform_list,
 };
@@ -40,7 +40,18 @@ enum Load<T> {
     Message(String),
 }
 
-struct Page {
+enum Page {
+    Editor(edit::Edit),
+    Preview(Preview),
+}
+
+impl Load<Page> {
+    fn protected(&self, cx: &gpui::App) -> bool {
+        matches!(self, Self::Ready(Page::Editor(editor)) if editor.protected(cx))
+    }
+}
+
+struct Preview {
     doc: Document,
     widest: Option<usize>,
     scroll: UniformListScrollHandle,
@@ -68,7 +79,8 @@ pub(crate) struct Views {
     pub(crate) notice: Option<String>,
     root: PathBuf,
     file: Option<PathBuf>,
-    edit: Option<edit::Edit>,
+    code_focus: FocusHandle,
+    hex_focus: FocusHandle,
     dirs: HashMap<PathBuf, Load<Vec<Entry>>>,
     tree: Vec<(usize, Entry)>,
     tree_scroll: UniformListScrollHandle,
@@ -90,7 +102,8 @@ impl Views {
             notice: None,
             root,
             file: None,
-            edit: None,
+            code_focus: cx.focus_handle(),
+            hex_focus: cx.focus_handle(),
             dirs: HashMap::new(),
             tree: vec![],
             tree_scroll: UniformListScrollHandle::default(),
@@ -106,7 +119,8 @@ impl Views {
             self.menu = None;
         }
         self.visible = visible.to_vec();
-        self.pages.retain(|kind, _| visible.contains(kind));
+        self.pages
+            .retain(|kind, page| visible.contains(kind) || page.protected(cx));
         self.load_visible(cx);
     }
 
@@ -188,7 +202,6 @@ impl Views {
         if let Some(active) = self.guard_edit(cx) {
             return cx.emit(active);
         }
-        self.edit = None;
         self.file = Some(path);
         self.pages.remove(&Kind::Hex);
         self.pages.remove(&Kind::Text);
@@ -234,7 +247,7 @@ impl Views {
             let _ = this.update(cx, |views, cx| {
                 let mut target = kind;
                 let state = match result {
-                    Ok((doc, widest)) => {
+                    Ok((mut doc, widest)) => {
                         if kind == Kind::Text && doc.binary {
                             // The loader already formatted these bytes as hex.
                             views.pages.insert(
@@ -252,12 +265,16 @@ impl Views {
                             target = Kind::Hex;
                             cx.emit(target);
                         }
-                        Load::Ready(Page {
-                            doc,
-                            widest,
-                            scroll: Default::default(),
-                            copied: None,
-                        })
+                        if let Some(source) = doc.source.take() {
+                            Load::Ready(Page::Editor(views.new_editor(target, source, cx)))
+                        } else {
+                            Load::Ready(Page::Preview(Preview {
+                                doc,
+                                widest,
+                                scroll: Default::default(),
+                                copied: None,
+                            }))
+                        }
                     }
                     Err(error) => Load::Message(error),
                 };
@@ -329,14 +346,10 @@ impl Views {
                     ),
             );
             if self.file.is_some() {
-                if let Some(edit) = self.edit.as_ref().filter(|e| e.kind() == kind) {
-                    return edit.toolbar(bar, ui, cx);
-                }
-                if matches!(self.pages.get(&kind), Some(Load::Ready(p)) if p.doc.source.is_some()) {
-                    bar = bar.child(
-                        button(ui, "Edit", true)
-                            .on_click(cx.listener(move |v, _, w, cx| v.begin_edit(kind, w, cx))),
-                    );
+                if let Some(Load::Ready(Page::Editor(edit))) = self.pages.get(&kind)
+                    && edit.protected(cx)
+                {
+                    return edit.toolbar(kind, bar, ui, cx);
                 }
                 let (label, target) = if kind == Kind::Text {
                     ("Hex", Kind::Hex)
@@ -484,7 +497,7 @@ impl Views {
         &self,
         kind: Kind,
         index: usize,
-        page: &Page,
+        page: &Preview,
         ui: UiColors,
         cx: &Context<Self>,
     ) -> Stateful<Div> {
@@ -556,7 +569,7 @@ impl Views {
             .when(page.copied == Some(index), |s| s.bg(rgb(ui.selected)))
             .child(div().flex_none().child(styled(row, light)))
             .on_click(cx.listener(move |views, _, _, cx| {
-                if let Some(Load::Ready(page)) = views.pages.get_mut(&kind)
+                if let Some(Load::Ready(Page::Preview(page))) = views.pages.get_mut(&kind)
                     && let Some(row) = page.doc.rows.get(index)
                 {
                     cx.write_to_clipboard(ClipboardItem::new_string(row.copy_text()));
@@ -568,9 +581,6 @@ impl Views {
 
     fn document(&self, kind: Kind, ui: UiColors, cx: &Context<Self>) -> Div {
         let pane = div().flex_1().min_h_0().flex().flex_col();
-        if let Some(edit) = self.edit.as_ref().filter(|e| e.kind() == kind) {
-            return edit.body(pane, ui, cx);
-        }
         let page = match self.pages.get(&kind) {
             None => {
                 return pane
@@ -582,9 +592,14 @@ impl Views {
                         ),
                     );
             }
-            Some(Load::Pending { .. }) => return pane.child(note(ui, tr("Loading…"))),
+            Some(Load::Pending { .. }) => {
+                return pane
+                    .when_some(self.editor_focus(kind), |p, focus| p.track_focus(&focus))
+                    .child(note(ui, tr("Loading…")));
+            }
             Some(Load::Message(message)) => return pane.child(note(ui, message)),
-            Some(Load::Ready(page)) => page,
+            Some(Load::Ready(Page::Editor(edit))) => return edit.body(kind, pane, ui, cx),
+            Some(Load::Ready(Page::Preview(page))) => page,
         };
         let doc = &page.doc;
         if doc.rows.is_empty() {
@@ -601,7 +616,7 @@ impl Views {
             "content",
             doc.rows.len(),
             cx.processor(move |views, range: std::ops::Range<usize>, _, cx| {
-                let Some(Load::Ready(page)) = views.pages.get(&kind) else {
+                let Some(Load::Ready(Page::Preview(page))) = views.pages.get(&kind) else {
                     return Vec::new();
                 };
                 range
@@ -747,7 +762,7 @@ fn preview_scroll_uses_the_widest_display_row_in_a_multilingual_file() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("notes.txt");
     let lines = ["e\u{301}".repeat(80), "x".repeat(100), "中".repeat(70)];
-    std::fs::write(&path, lines.join("\n")).unwrap();
+    std::fs::write(&path, lines.join("\n") + &"\n".repeat(256 * 1024)).unwrap();
     let doc = data::load_view(dir.path(), Some(&path), View::Code).unwrap();
     assert_eq!(widest_row(&doc.rows[..2]), Some(1));
     assert_eq!(widest_row(&doc.rows), Some(2));

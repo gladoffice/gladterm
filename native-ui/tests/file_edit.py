@@ -8,9 +8,10 @@ from pathlib import Path
 from builtin_views import (
     ProjectDesktop,
     capture_view,
-    copy_row,
+    check_hex,
     file_row,
     hex_address,
+    menu,
     text_at,
 )
 from crash import title
@@ -20,11 +21,6 @@ from flow import click, count, screen, wait
 
 def toolbar():
     return screen().crop((887, 91, 934, 115))
-
-
-def preview():
-    # Edit has the selected button background only when a file is loaded.
-    return count((28, 62, 84), (790, 91, 820, 116)) > 250
 
 
 def error_message():
@@ -39,9 +35,7 @@ def paste(text):
 class FileEdit(ProjectDesktop):
     def edit(self, row, ready):
         click(58, file_row(row))
-        wait("file preview", ready)
-        click(810, 104)  # Edit
-        wait("editor toolbar", lambda: not preview())
+        wait("file editor", ready)
         self.clean = toolbar()
 
     def edit_code(self):
@@ -49,15 +43,20 @@ class FileEdit(ProjectDesktop):
 
     def done(self):
         wait("editor finished saving", lambda: toolbar() == self.clean)
-        click(907, 104)
-        wait("preview reloaded", preview)
+        click(380, 380)
 
     def discard(self):
         dirty = toolbar()
         click(907, 104)  # Discard
         wait("discard confirmation", lambda: toolbar() != dirty)
         click(830, 104)  # Discard edits
-        wait("preview reloaded", preview)
+        wait(
+            "discarded changes",
+            lambda: text_at((611, 126, 807, 152)) and not error_message(),
+        )
+        click(670, 140)
+        check_draft(self.source.read_text())
+        click(380, 380)
 
     def test_code_paste_undo_save(self):
         original = self.source.read_text()
@@ -76,8 +75,13 @@ class FileEdit(ProjectDesktop):
             self.assertEqual(self.source.read_text(), original)
             keys("ctrl+s")
             wait("saved Unicode code", lambda: self.source.read_text() == updated)
+            check_draft(updated)
+            keys("ctrl+End", "a", "ctrl+s")
+            wait(
+                "editing continues after save",
+                lambda: self.source.read_text() == updated + "a",
+            )
             self.done()
-            copy_row(670, 154, updated.splitlines()[1])
 
     def test_reselecting_code_tab_keeps_input_in_the_editor(self):
         with self.project_window():
@@ -92,11 +96,7 @@ class FileEdit(ProjectDesktop):
         original = path.read_bytes()
         with self.project_window():
             self.edit(2, hex_address)
-            wait(
-                "selected first byte",
-                lambda: count((56, 189, 248), (640, 122, 675, 149)) > 150,
-            )
-            click(679, 133)
+            keys("Right")
             keys("4", "1", "ctrl+z", "ctrl+c")
             wait("undo restores the entire byte", lambda: clipboard() == "FF")
             keys("ctrl+y", "shift+Right", "ctrl+c")
@@ -108,15 +108,15 @@ class FileEdit(ProjectDesktop):
                 "one overwritten byte",
                 lambda: path.read_bytes() == b"\x00A" + original[2:],
             )
+            check_hex("00 41 47 6C 61 64 21 21")
             self.done()
-            copy_row(667, 132, "00000000  00 41 47 6c 61 64 21 21  .AGlad!!")
 
     def save_guarded_file(self):
         wait("unsaved edit warning", error_message)
         keys("ctrl+s")  # The editor must regain keyboard focus.
         wait("protected edits saved", lambda: self.source.read_text() == "fn kept() {}")
+        check_draft("fn kept() {}")
         self.done()
-        copy_row(670, 132, "fn kept() {}")
 
     def test_dirty_file_survives_file_change_and_last_tab_close(self):
         with self.project_window():
@@ -152,6 +152,28 @@ class FileEdit(ProjectDesktop):
             check_draft("ab")
             self.discard()
 
+    def test_switching_to_hex_retains_dirty_code_and_detects_conflicting_save(self):
+        original = self.source.read_bytes()
+        with self.project_window():
+            self.edit_code()
+            paste("fn local() {}")
+            click(380, 380)
+            menu("x")
+            wait("Hex opens the saved bytes", hex_address)
+            keys("4", "1", "ctrl+s")
+            updated = b"A" + original[1:]
+            wait("saved Hex", lambda: self.source.read_bytes() == updated)
+            click(604, 68)
+            wait(
+                "Code restored",
+                lambda: text_at((611, 126, 766, 152)) and not hex_address(),
+            )
+            check_draft("fn local() {}")
+            keys("ctrl+s")
+            wait("Code detects changed file", error_message)
+            self.assertEqual(self.source.read_bytes(), updated)
+            self.discard()
+
     def test_external_change_preserves_both_versions_until_discard(self):
         with self.project_window():
             self.edit_code()
@@ -163,7 +185,6 @@ class FileEdit(ProjectDesktop):
             check_draft("fn local() {}\n")
             self.assertEqual(self.source.read_text(), "fn external() {}\n")
             self.discard()
-            copy_row(670, 132, "fn external() {}")
 
 
 if __name__ == "__main__":

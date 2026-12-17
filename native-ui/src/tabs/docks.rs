@@ -566,7 +566,7 @@ impl Tabs {
                     .docks
                     .views
                     .as_ref()
-                    .and_then(|v| v.read(cx).editor_focus(*kind, cx))
+                    .and_then(|v| v.read(cx).editor_focus(*kind))
                 {
                     w.focus(&focus, cx);
                 }

@@ -20,15 +20,14 @@ fn tree_opens_multilingual_source_and_binary_files_without_following_links() {
     assert!(entries[0].is_dir);
     let entry = &load_dir(&entries[0].path).unwrap()[0];
     let code = load_view(root, Some(&entry.path), View::Code).unwrap();
-    assert_eq!(code.rows[0].text, "fn 示例() -> u8 { 42 }");
-    assert_eq!(code.rows[1].text, "    // 保留缩进");
-    assert_eq!(code.rows[1].copy_text(), "\t// 保留缩进");
-    let row = &code.rows[0];
-    assert!(row.spans.iter().any(|(r, _)| &row.text[r.clone()] == "42"));
+    let bytes = code.source.unwrap().bytes;
+    let text = std::str::from_utf8(&bytes).unwrap();
+    assert_eq!(text, "fn 示例() -> u8 { 42 }\r\n\t// 保留缩进\r\n");
+    let spans = syntax::spans("示例.rs", text);
+    assert!(spans.iter().any(|(r, _)| &text[r.clone()] == "42"));
     let hex = load_view(root, Some(&entries[1].path), View::Code).unwrap();
     assert!(hex.binary);
-    assert!(hex.rows[0].text.contains("00 41 42 43 ff 31 32 33"));
-    assert!(hex.rows[1].text.starts_with("00000008  34"));
+    assert_eq!(hex.source.unwrap().bytes, b"\0ABC\xff1234");
 }
 
 #[test]
@@ -44,8 +43,8 @@ fn large_previews_keep_utf8_boundaries_and_limit_rows() {
     assert_eq!(hex.rows.len(), ROWS);
     fs::write(&path, "中\n".repeat(ROWS + 1)).unwrap();
     let code = load_view(dir.path(), Some(&path), View::Code).unwrap();
-    assert!(code.truncated);
-    assert_eq!(code.rows.len(), ROWS);
+    assert!(!code.truncated);
+    assert!(code.rows.is_empty());
     assert_eq!(code.source.unwrap().bytes, fs::read(path).unwrap());
 }
 
@@ -227,4 +226,58 @@ fn read_only_files_hard_links_and_redirected_parents_are_never_replaced() {
     assert!(edit().is_err());
     assert!(save(&root, &outside.join("file"), &source, b"modified").is_err());
     assert_eq!(fs::read(path).unwrap(), b"original");
+}
+
+#[test]
+fn preview_highlights_multiline_comments_and_copies_original_indentation() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("notes.ts");
+    let text = "/* first\r\n\tsecond */ const n = 1;\r\n".to_owned() + &" ".repeat(BYTES);
+    fs::write(&path, text).unwrap();
+    let doc = load_view(dir.path(), Some(&path), View::Code).unwrap();
+    assert!(doc.truncated && doc.source.is_none());
+    let row = &doc.rows[1];
+    assert_eq!(row.copy_text(), "\tsecond */ const n = 1;");
+    assert_eq!(&row.text[row.spans[0].0.clone()], "    second */");
+    assert_eq!(&row.text[row.spans[1].0.clone()], "const");
+}
+
+#[test]
+fn language_families_highlight_edited_source_beyond_the_reader_budget() {
+    for (name, text, key) in [
+        ("main.rs", "fn demo() {}", "fn"),
+        ("setup", "#!/usr/bin/env python3\ndef greet(): pass", "def"),
+        ("page.tsx", "export const message = '你好';", "const"),
+        ("app.go", "func main() {}", "func"),
+        ("core.CPP", "int main() {}", "int"),
+        ("Makefile", "check:\n\techo ready", "check:"),
+        ("Dockerfile.dev", "FROM ubuntu", "FROM"),
+        ("build.sh", r#"echo "$LANG""#, "echo"),
+        (".env.local", "KEY=abc", "KEY="),
+        ("config.yaml", "项目: true", "项目:"),
+        ("Cargo.toml", "[package]\nname = 'ok'", "[package]"),
+        ("page.html", "<a id='你好'>", "<a"),
+        ("page.css", ".main { color: red }", "color:"),
+        ("query.sql", "SELECT 42", "SELECT"),
+        ("init.lua", "local n = 1", "local"),
+        ("README.md", "# 文档", "# 文档"),
+        ("fix.diff", "+new", "+new"),
+    ] {
+        let spans = syntax::spans(name, text);
+        assert!(
+            spans.iter().any(|(range, _)| &text[range.clone()] == key),
+            "{name}: {spans:?}"
+        );
+        assert!(spans.windows(2).all(|a| a[0].0.end <= a[1].0.start));
+    }
+    for name in ["main.rs", "main.ts"] {
+        let source = "// 遍历\n".repeat(4096) + "const VALUE = 92;";
+        let spans = syntax::spans(name, &source);
+        assert!(
+            spans
+                .iter()
+                .any(|(r, _)| r.start > 32768 && &source[r.clone()] == "92")
+        );
+    }
+    assert!(syntax::spans("notes.txt", "const value = 'ok';").is_empty());
 }

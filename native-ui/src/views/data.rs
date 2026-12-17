@@ -1,12 +1,11 @@
 //! Local project files. The caller runs these operations off the UI thread.
 mod git;
+pub(crate) mod syntax;
 
 use crate::{
     i18n::{msg, tr},
     platform::files,
-    worker::rich::{Ink, Line, syntax::Syntax},
 };
-use gladterm_plugin::Block;
 use std::{
     fmt::Write,
     fs,
@@ -17,7 +16,7 @@ use std::{
 };
 
 pub(super) const MAX_ENTRIES: usize = 2048;
-const BYTES: usize = 256 * 1024;
+pub(crate) const BYTES: usize = 256 * 1024;
 const ROWS: usize = 4096;
 const WIDTH: usize = 4096;
 pub(super) const HEX_WIDTH: usize = 8;
@@ -60,13 +59,6 @@ pub struct Row {
 }
 
 impl Row {
-    pub(crate) fn plain(text: String) -> Self {
-        Self {
-            text,
-            ..Self::default()
-        }
-    }
-
     pub(super) fn copy_text(&self) -> String {
         self.tabbed.as_deref().unwrap_or(&self.text).to_owned()
     }
@@ -129,11 +121,31 @@ fn preview(path: &Path, hex: bool) -> io::Result<Document> {
     f.take(limit as u64 + 1).read_to_end(&mut bytes)?;
     let truncated = bytes.len() > limit;
     bytes.truncate(limit);
-    let mut doc = render(path, &bytes, hex, truncated);
-    // The preview may clip long lines. Only original, complete bytes can be edited.
-    if !truncated && (!doc.binary || bytes.len() <= HEX_WIDTH * ROWS) {
-        doc.source = Some(Source { bytes, metadata });
+    let text = if hex || bytes.contains(&0) {
+        None
+    } else {
+        match std::str::from_utf8(&bytes) {
+            Ok(text) => Some(text),
+            // A preview cut inside the last character is still text.
+            Err(err) if truncated && err.error_len().is_none() => {
+                std::str::from_utf8(&bytes[..err.valid_up_to()]).ok()
+            }
+            Err(_) => None,
+        }
+    };
+    if !truncated && (text.is_some() || bytes.len() <= HEX_WIDTH * ROWS) {
+        // Editable files render directly from the original bytes.
+        return Ok(Document {
+            binary: text.is_none(),
+            source: Some(Source { bytes, metadata }),
+            ..Default::default()
+        });
     }
+    let Some(text) = text else {
+        return Ok(hex_dump(&bytes, truncated));
+    };
+    let mut doc = lines(text, truncated);
+    syntax::preview(&path.file_name().unwrap().to_string_lossy(), &mut doc.rows);
     Ok(doc)
 }
 
@@ -201,25 +213,6 @@ pub fn save(root: &Path, path: &Path, original: &Source, bytes: &[u8]) -> Result
     .map_err(|error| msg("Cannot save {}. {}", &[&path.display(), &error]))
 }
 
-fn render(path: &Path, bytes: &[u8], hex: bool, truncated: bool) -> Document {
-    if hex || bytes.contains(&0) {
-        return hex_dump(bytes, truncated);
-    }
-    let text = match std::str::from_utf8(bytes) {
-        Ok(text) => text,
-        // A byte limit inside the final character doesn't make a file binary.
-        Err(err) if truncated && err.error_len().is_none() => {
-            std::str::from_utf8(&bytes[..err.valid_up_to()]).unwrap()
-        }
-        Err(_) => return hex_dump(bytes, truncated),
-    };
-    let mut document = lines(text, truncated);
-    if let Some(ext) = path.extension().and_then(|s| s.to_str()) {
-        highlight(ext, &mut document.rows);
-    }
-    document
-}
-
 fn lines(text: &str, truncated: bool) -> Document {
     let mut doc = Document {
         truncated,
@@ -254,41 +247,6 @@ fn display(line: &str, truncated: &mut bool) -> String {
         text.push('…');
     }
     text
-}
-
-pub(crate) fn highlight(ext: &str, rows: &mut [Row]) {
-    // Match the Reader's parse budget. Leave the rest of the preview plain.
-    let mut bytes = 0;
-    let blocks: Vec<_> = rows
-        .iter()
-        .take_while(|row| {
-            bytes += row.text.len() + 1;
-            bytes <= 32768
-        })
-        .map(|row| Block {
-            text: row.text.clone(),
-            style: String::new(),
-            links: vec![],
-        })
-        .collect();
-    let mut painted = Vec::new();
-    painted.resize_with(blocks.len(), Line::default);
-    Syntax::default().paint(ext, &blocks, &mut painted);
-    for (row, line) in rows.iter_mut().zip(painted) {
-        for (span, ink) in line.spans {
-            let color = match ink {
-                Ink::Keyword => 0xd4adff,
-                Ink::Function => 0x88c8ff,
-                Ink::Type => 0x72e0ce,
-                Ink::String => 0xb9df91,
-                Ink::Number => 0xffc18c,
-                Ink::Comment => 0x91a3ba,
-                Ink::Property => 0xffdd9d,
-                _ => continue,
-            };
-            row.spans.push((span, color));
-        }
-    }
 }
 
 fn hex_dump(bytes: &[u8], truncated: bool) -> Document {

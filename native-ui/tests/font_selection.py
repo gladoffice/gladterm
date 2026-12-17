@@ -12,7 +12,7 @@ from workspace import title
 
 
 def highlighted():
-    return count((28, 62, 84), (122, 308, 816, 333)) > 1600
+    return count((28, 62, 84), (234, 269, 792, 294)) > 1600
 
 
 def exercise(wid):
@@ -38,13 +38,13 @@ def exercise(wid):
     paste("DEJAVU")
     wait("interface results", highlighted)
     screen().save(ROOT / "native-ui/target/font-results.png")
-    click(650, 320)  # Click past the name to exercise the full row.
+    click(650, 282)  # Click past the name to exercise the full row.
     x("key", "ctrl+c")
     wait("mouse choice", lambda: clipboard() == "DejaVu Sans")
 
-    click(790, 274)
+    click(875, 240)
     wait("browse all families", highlighted)
-    area = (128, 307, 673, 489)
+    area = (236, 268, 801, 450)
     first = screen().crop(area)
     x("key", "End")
     wait("last installed family visible", lambda: screen().crop(area) != first)
@@ -52,7 +52,7 @@ def exercise(wid):
     wait("first families visible again", lambda: screen().crop(area) == first)
     x("mousemove", 460, 372, "click", "--repeat", 4, "5")
     wait("scroll through samples", lambda: screen().crop(area) != first)
-    click(295, 182)  # Outside the dropdown.
+    click(407, 190)  # Outside the dropdown.
     wait("dismissed", lambda: not highlighted())
     x("key", "Down")
     wait("keyboard opens the picker", highlighted)
@@ -60,14 +60,15 @@ def exercise(wid):
     wait("Escape dismisses only the list", lambda: not highlighted())
     title(wid, "Settings")
 
-    x("windowsize", wid, 540, 360)
+    child = x("getwindowfocus")
+    x("windowmove", child, 0, 0, "windowsize", child, 680, 410)
     x("key", "alt+3")
     paste("DejaVu Ser")
     wait(
         "compact search results",
-        lambda: count((28, 62, 84), (42, 213, 492, 257)) > 1600,
+        lambda: count((28, 62, 84), (185, 160, 543, 198)) > 1600,
     )
-    screen().crop((0, 0, 540, 360)).save(ROOT / "native-ui/target/font-compact.png")
+    screen().crop((0, 0, 680, 410)).save(ROOT / "native-ui/target/font-compact.png")
     x("key", "Return", "ctrl+c")
     wait("compact choice", lambda: clipboard() == "DejaVu Serif")
     x("key", "ctrl+s")

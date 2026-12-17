@@ -1,0 +1,122 @@
+{
+  "sidebar": { "width": 202, "compact_width": 164, "compact_below": 800 },
+  "pages": [
+    {
+      "id": "appearance", "title": "Appearance", "icon": "palette",
+      "rows": [
+        { "items": ["scheme"] },
+        { "preview": true, "top": 16 },
+        { "divider": true, "top": 20 },
+        { "items": ["language"] },
+        { "heading": "Terminal", "items": ["blur", "opacity", "wheel_lines"], "wrap": true, "top": 12 },
+        { "items": ["mode", "scrollbars"], "spread": true, "wrap": true, "top": 12 }
+      ]
+    },
+    {
+      "id": "fonts", "title": "Fonts & layout", "icon": "type",
+      "rows": [
+        { "items": ["font"] },
+        { "divider": true, "top": 12 },
+        { "items": ["terminal_size", "interface_size", "chat_size", "input_size", "status_size"], "spread": true, "wrap": true },
+        { "items": ["width", "wrap"], "spread": true, "wrap": true, "top": 12 },
+        { "items": ["cjk"], "wrap": true, "top": 8 },
+        { "preview": true, "top": 12 }
+      ]
+    },
+    { "id": "acp", "title": "ACP", "icon": "bot", "rows": [{ "items": ["agents"] }] },
+    { "id": "hosts", "title": "Hosts", "icon": "server", "rows": [{ "items": ["connections"] }] },
+    { "id": "plugins", "title": "Plugins", "icon": "blocks", "rows": [{ "items": ["adapters"] }] },
+    { "id": "keys", "title": "Keyboard shortcuts", "icon": "keyboard", "rows": [{ "items": ["bindings"] }] }
+  ],
+  "fields": {
+    "mode": {
+      "title": "Color mode", "description": "Choose light or dark colors.",
+      "type": "choice", "value": "appearance", "options": ["Light", "Dark"], "keywords": "day night 日间 夜间"
+    },
+    "scheme": {
+      "title": "Color scheme", "description": "Apply a palette or edit individual colors.",
+      "type": "colors", "value": "theme light_theme", "keywords": "theme palette colors ansi picker rgb hsv hexadecimal # 主题 配色 颜色 拾色",
+      "options": ["Sky", "Orchid", "Ember", "Classic", "Forest Green", "Ruby Red", "Lagoon", "Honey Gold"],
+      "parts": ["Color target", "Color", "Hex", "Accent", "Toolbar", "Tab", "Status", "Text", "Terminal", "Chat", "Prompt", "Composer", "Input", "Live preview"]
+    },
+    "language": {
+      "title": "Language", "description": "Choose the interface language.",
+      "type": "language", "value": "language", "keywords": "locale translation translations i18n 界面语言 翻译"
+    },
+    "blur": {
+      "title": "Background blur", "description": "Blur the desktop behind a translucent terminal.",
+      "type": "toggle", "value": "background_blur", "keywords": "frosted 毛玻璃"
+    },
+    "opacity": {
+      "title": "Background opacity", "description": "Adjust terminal background transparency.",
+      "type": "stepper", "value": "background_opacity", "range": [50, 100], "step": 5, "keywords": "transparent transparency alpha 透明"
+    },
+    "wheel_lines": {
+      "title": "Wheel lines", "description": "Lines to scroll per wheel step.",
+      "type": "stepper", "value": "wheel_lines", "range": [1, 20], "step": 1, "keywords": "speed mouse scroll 滚动速度 鼠标滚轮"
+    },
+    "scrollbars": {
+      "title": "Vertical scrollbars", "description": "Show scrollbars when content overflows.",
+      "type": "toggle", "value": "vertical_scrollbars", "keywords": "scrollbar scroll bar hide 滚动条"
+    },
+    "font": {
+      "title": "Font name", "description": "Choose a font for each part of the window.",
+      "type": "font", "value": "font_family ui_family chat_family composer_family status_family",
+      "options": ["Terminal", "Interface", "Messages", "Composer", "Status line"],
+      "parts": ["Installed", "Live preview"], "keywords": "typeface family monospace 等宽 字体 思源黑体"
+    },
+    "terminal_size": {
+      "title": "Terminal px", "description": "Size of terminal text in pixels.",
+      "type": "stepper", "value": "font_size", "range": [10, 32], "step": 1, "keywords": "terminal font size 终端字号"
+    },
+    "interface_size": {
+      "title": "Interface px", "description": "Size of interface text in pixels.",
+      "type": "stepper", "value": "ui_size", "range": [13, 17], "step": 1, "keywords": "ui font size interface 界面字号"
+    },
+    "chat_size": {
+      "title": "Chat px", "description": "Size of chat messages in pixels.",
+      "type": "stepper", "value": "chat_size", "range": [12, 24], "step": 1, "keywords": "chat font size message 消息字号 对话字号"
+    },
+    "input_size": {
+      "title": "Input px", "description": "Size of composer text in pixels.",
+      "type": "stepper", "value": "composer_size", "range": [12, 24], "step": 1, "keywords": "composer font size input 输入字号"
+    },
+    "status_size": {
+      "title": "Status px", "description": "Size of status text in pixels.",
+      "type": "stepper", "value": "status_size", "range": [10, 20], "step": 1, "keywords": "status font size 状态栏字号"
+    },
+    "width": {
+      "title": "Chat width", "description": "Limit the width of long replies.",
+      "type": "choice", "value": "full_width", "options": ["Reading width", "Full width"], "keywords": "reading 阅读宽度"
+    },
+    "cjk": {
+      "title": "CJK", "description": "Choose regional CJK glyphs.",
+      "type": "glyphs", "value": "cjk", "keywords": "glyph fallback chinese japanese korean han 思源黑体 字形 门 大陆 臺灣 香港 日本 한국"
+    },
+    "wrap": {
+      "title": "Wrap lines", "description": "Wrap long lines in the text editor.",
+      "type": "toggle", "value": "editor_wrap", "keywords": "editor word wrap soft wrap 编辑器 自动换行"
+    },
+    "agents": {
+      "title": "Agents", "description": "Set up an ACP command and its logo.",
+      "type": "acp", "value": "acp.json", "keywords": "harness agents assistant cli 智能体",
+      "parts": ["ID", "Name", "File path", "argv", "SVG", "Live preview", "Create", "Check adapter", "Save", "Remove", "Reset"],
+      "form": [["id", "name"], ["program"], ["args"], ["svg", "preview"]]
+    },
+    "connections": {
+      "title": "Hosts", "description": "Manage SSH connections and device pairing.",
+      "type": "hosts", "value": "hosts.json", "keywords": "ssh remote connection pairing tunnel lan 远程 连接 配对 局域网",
+      "parts": ["Share this computer", "Join with code", "Sessions", "Add or update an SSH host", "SSH alias or user@host", "GladTerm socket on the host", "Save & connect", "Forget", "Edit", "Connect", "Cloudflare Tunnel", "Wi-Fi / LAN", "Create pairing code", "Read only", "Allow control"]
+    },
+    "adapters": {
+      "title": "Plugins", "description": "Install or launch a Chat adapter.",
+      "type": "plugins", "value": "plugins", "keywords": "extensions adapters 插件 扩展",
+      "parts": ["Install / update…", "Paste path", "Open Chat tab", "Install plugin", "Update plugin"]
+    },
+    "bindings": {
+      "title": "Keyboard shortcuts", "description": "Find a command and change its shortcut.",
+      "type": "shortcuts", "value": "keys.json", "keywords": "keymap keymapping keybindings hotkeys shortcuts 键位 快捷键映射",
+      "parts": ["Search", "Clear", "Reset"]
+    }
+  }
+}

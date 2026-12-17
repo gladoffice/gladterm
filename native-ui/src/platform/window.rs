@@ -29,6 +29,24 @@ impl TitleDrag {
         }
     }
 
+    // The compositor must see the restored surface commit before the move.
+    pub fn resume<T: 'static>(
+        &self,
+        w: &mut Window,
+        cx: &mut gpui::Context<T>,
+        drag: fn(&mut T) -> &mut Self,
+    ) {
+        if matches!(self, Self::Restoring) && !w.is_maximized() {
+            cx.on_next_frame(w, move |root, w, _| {
+                let state = drag(root);
+                if matches!(state, Self::Restoring) && !w.is_fullscreen() {
+                    *state = Self::Idle;
+                    w.start_window_move();
+                }
+            });
+        }
+    }
+
     pub fn motion(&mut self, event: &MouseMoveEvent, w: &mut Window) {
         let Self::Pressed(origin) = *self else { return };
         if !event.dragging() || !w.is_maximized() || w.is_fullscreen() {

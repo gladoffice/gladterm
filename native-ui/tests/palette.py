@@ -16,7 +16,7 @@ def selected_row(color=(28, 62, 84)):
 
 
 def conflict_warning():
-    footer = screen().crop((160, 600, 780, 730))
+    footer = screen().crop((220, 616, 912, 746))
     return sum(n for n, (r, _, b) in footer.getcolors(100000) if r - b > 80) > 40
 
 

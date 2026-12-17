@@ -14,6 +14,7 @@ from flow import (
     Connection,
     capture,
     terminal_active,
+    title,
     wait,
     x,
 )
@@ -67,10 +68,6 @@ def window(sid=None, cli=CLI):
             yield win
         finally:
             app.terminate()
-
-
-def title(wid, label):
-    wait(label, lambda: x("getwindowname", wid) == f"GladTerm · {label}")
 
 
 @contextmanager

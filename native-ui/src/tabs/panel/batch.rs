@@ -174,7 +174,13 @@ impl Tabs {
                 if failed.is_empty() || matches!(tabs.panel, Some(Panel::Closing)) {
                     tabs.finish_pending(None, w, cx);
                 } else {
-                    tabs.refresh_sessions(route, Some(failures(&failed)), w, cx);
+                    tabs.refresh_sessions(
+                        route,
+                        Some(failures(&failed)),
+                        tabs.panel.is_none(),
+                        w,
+                        cx,
+                    );
                 }
             });
         })
@@ -263,7 +269,7 @@ impl Tabs {
                 if failed.len() > 1 {
                     error = Some(failures(&failed));
                 }
-                tabs.refresh_sessions(route, error, w, cx);
+                tabs.refresh_sessions(route, error, tabs.panel.is_none(), w, cx);
             });
         }).detach();
     }

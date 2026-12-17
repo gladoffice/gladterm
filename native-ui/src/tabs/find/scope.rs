@@ -2,7 +2,7 @@
 use super::*;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Scope {
+pub(in crate::tabs) enum Scope {
     Current,
     All,
     Selected,

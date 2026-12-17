@@ -6,7 +6,7 @@ Select **Terminal** to work directly with the program. Supported agents also hav
 
 ## Find a command
 
-Click the GladTerm logo at top left for the application menu. Choose **Command palette**, **Connect to host** or **Settings**. Finish an active confirmation, rename or text composition first. Save or discard pending settings and host edits before switching. Use the arrow keys and **Enter**, or **Esc** to dismiss. Drag the empty part of the title bar to move the window. Double-click that area to toggle maximization. The buttons at the right minimize, maximize or restore, and close the window. Choose **Toggle fullscreen** from the command palette for full screen.
+Click the GladTerm logo at the top left to open **Settings**. Select **Hosts** to connect to another computer. The button just to the right of **Search** opens the command palette in the workspace. Drag the empty part of the title bar to move the window. Double-click that area to toggle maximization. The buttons at the right minimize, maximize or restore, and close the window. Choose **Toggle fullscreen** from the command palette for full screen.
 
 Click **+** to start a shell. Hover over **+** for programs or **New pane** for tools to [choose a tab or split](workspace.md#launch-a-tab-or-split). Click the magnifying glass for **Search**. Panels float over the dimmed panes and handle keyboard and mouse input while the programs keep running. Click **×** in a panel’s upper-right corner to dismiss it.
 
@@ -32,7 +32,7 @@ Releasing a drag also writes the selection to Linux PRIMARY. Other applications 
 
 Bind `scroll.line_up` and `scroll.line_down` in Keyboard shortcuts to move one row at a time. On the normal screen, use the wheel, **Shift+PageUp** or **Shift+PageDown**. **Shift+Home** jumps to the oldest retained row and **Shift+End** returns to live output. Typing also returns to live output. Full-screen alternate-screen programs receive the scrolling keys themselves.
 
-Left-click the magnifying glass to open **Search**. Use **Tab** or **Ctrl+Tab** to switch between **Search tabs** and **Search in terminal**. **Ctrl+Alt+P** opens tab search directly.
+Left-click the magnifying glass to open **Search**. Use **Tab** or **Ctrl+Tab** to switch between **Search tabs** and **Search in terminal**. **Ctrl+Alt+P** opens tab search directly. Search for a tab title or PTY number. Click **Search all terminals** or press **Alt+2** to carry the query into a search of the visible screen and retained history of each terminal in the window. Output that has scrolled out of history is unavailable.
 
 1. Press **Ctrl+Shift+F** in Terminal for **Search in terminal**. [Choose terminals](quick-select.md#choose-terminals) with **Alt+1** for the current terminal, **Alt+2** for all terminals in this window or **Alt+3** for selected terminals.
 2. Start with a literal, case-sensitive query. Toggle **Match case** with **Alt+C** and **Regex** with **Alt+R**. For example, try `error|warning` with Regex on and Match case off.

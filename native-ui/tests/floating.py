@@ -4,14 +4,18 @@ import unittest
 from pathlib import Path
 
 from daily import title
-from flow import Desktop, click, count, screen, wait, x
+from flow import (
+    Desktop,
+    click,
+    count,
+    return_to_main,
+    screen,
+    settings_window,
+    visible_windows,
+    wait,
+    x,
+)
 from workspace import palette, send
-
-
-def menu(*keys):
-    click(28, 26)
-    wait("logo menu", lambda: screen().getpixel((160, 112)) == (27, 40, 57))
-    x("key", *keys, "Return")
 
 
 class FloatingPanels(Desktop):
@@ -25,7 +29,7 @@ class FloatingPanels(Desktop):
             title("End session")
             x("key", "y")
             title("Sessions")
-            menu("Home", "Down")
+            x("key", "ctrl+shift+p")
             title("Command palette")
 
         self.shell()
@@ -50,35 +54,43 @@ class FloatingPanels(Desktop):
             x("key", "Return")
             wait("left pane receives input", lambda: "\n56\n" in self.raw())
 
-    def test_logo_switches_panels_and_protects_unsaved_settings(self):
+    def test_logo_opens_one_independent_window_and_keeps_drafts(self):
         self.shell()
         with self.window():
-            x("key", "ctrl+shift+f")
-            title("Find")
-            menu("Home", "Down")
+            parent = x("getwindowfocus")
+            original = x("getwindowgeometry", parent)
+            click(332, 26)
             title("Command palette")
-            menu("Home")
-            title("Plugins")
-            menu("End", "Up")
-            title("Hosts")
-            menu("End")
-            title("Settings")
-            menu("Home", "Down")
-            title("Command palette")
-            menu("End")
-            title("Settings")
-            x("key", "alt+4")
-            menu("Home")
-            title("Settings")
-            x("key", "ctrl+s")
+            x("key", "Escape")
             title(f"Session {self.sid}")
+            click(28, 26)
+            child = settings_window(parent, "GladTerm · Settings")
+            self.assertNotEqual(child, parent)
+            x("windowmove", child, 180, 120, "windowsize", child, 1140, 898)
+            wait("larger settings", lambda: "1140x898" in x("getwindowgeometry", child))
+            x("key", "alt+4", "ctrl+3")
+            x("type", "draft-acp")
+            x("key", "ctrl+5")
+            title("Plugins")
+            x("windowraise", parent, "windowfocus", parent)
+            send("echo $((7*9))")
+            wait("independent terminal input", lambda: "\n63\n" in self.raw())
+            self.assertEqual(original, x("getwindowgeometry", parent))
+            x("key", "ctrl+shift+h")
+            self.assertEqual(settings_window(parent, "GladTerm · Hosts"), child)
+            self.assertCountEqual(visible_windows(parent), [parent, child])
+            x("key", "ctrl+3", "ctrl+a", "ctrl+c")
+            from editor import clipboard
+
+            wait("preserved ACP draft", lambda: clipboard() == "draft-acp")
+            x("key", "ctrl+1", "ctrl+s")
+            return_to_main(parent)
             wait(
                 "light palette was saved",
                 lambda: count((255, 255, 255), (422, 95, 887, 750)) > 150000,
             )
-            x("type", "echo $((7*9))")
-            x("key", "Return")
-            wait("same terminal", lambda: "\n63\n" in self.raw())
+            send("echo $((3*14))")
+            wait("same terminal", lambda: "\n42\n" in self.raw())
         (Path.home() / ".config/gladterm/ui.json").unlink()
 
     def test_sessions_preserves_visible_terminal_and_blocks_pty_input(self):

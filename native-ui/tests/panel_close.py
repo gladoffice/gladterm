@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 
 from crash import serve, shell, window
-from flow import click, count, screen, terminal_active, wait, x
+from flow import SETTINGS_TITLES, click, count, screen, terminal_active, wait, x
 from workspace import send, title
 
 from tests.test_daemon import visible
@@ -26,7 +26,9 @@ def corner():
 def exercise(api, wid):
     def close(name, destination="Session 1"):
         title(wid, name)
-        x_pos, y_pos = wait(name + " panel", corner)
+        x_pos, y_pos = (
+            (918, 132) if name in SETTINGS_TITLES else wait(name + " panel", corner)
+        )
         click(x_pos, y_pos)
         title(wid, destination)
 
@@ -45,7 +47,7 @@ def exercise(api, wid):
     ]:
         x("key", action)
         if name == "Settings":
-            wait("preview loaded", corner)
+            title(wid, name)
             x("key", "Tab")
             x("type", "#eeaabb")
         if name == "Sessions":

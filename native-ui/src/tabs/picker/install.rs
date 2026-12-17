@@ -1,5 +1,5 @@
 //! Review one local file. Inspecting it never starts a ChatView or a launcher.
-use super::{Panel, Picker, Tabs, button, plugins};
+use super::{Picker, SettingsWindow, button, plugins};
 use crate::i18n::{msg, tr};
 use gpui::{
     Context, Div, FontWeight, ListHorizontalSizingBehavior, PathPromptOptions, Window, div,
@@ -62,7 +62,7 @@ impl Preview {
         }
     }
 
-    pub(super) fn render(&self, card: Div, cx: &Context<Tabs>) -> Div {
+    pub(super) fn render(&self, card: Div, cx: &Context<SettingsWindow>) -> Div {
         let ui = crate::theme::Theme::get(cx).ui();
         let plan = &self.plan;
         let update = plan.previous.is_some();
@@ -87,7 +87,7 @@ impl Preview {
             "source-changes",
             self.lines.len(),
             cx.processor(|tabs, range: std::ops::Range<usize>, _, _| {
-                let Some(Panel::Plugins(p)) = &tabs.panel else {
+                let Some(p) = &tabs.plugins else {
                     return vec![];
                 };
                 let Some(preview) = &p.preview else {
@@ -118,91 +118,86 @@ impl Preview {
         .bg(rgb(ui.field))
         .font_family(crate::MONO)
         .text_size(px(13.));
-        card.max_w(px(792.))
-            .h(px(230. + 22. * self.lines.len().clamp(4, 22) as f32))
-            .gap_2()
-            .p_4()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        div()
-                            .text_size(px(21.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(if update {
-                                tr("Update plugin")
-                            } else {
-                                tr("Install plugin")
-                            }),
-                    )
-                    .child(div().text_size(px(13.)).text_color(rgb(ui.link)).child(msg(
-                        "{}   ·   {} bytes",
-                        &[&tr(plan.kind.label()), &plan.next.len()],
-                    )))
-                    .child(Tabs::panel_close(cx)),
-            )
-            .child(
-                div()
-                    .child(row("From", plan.source.clone()))
-                    .child(row("To", plan.dest.display().to_string())),
-            )
-            .child(
-                div()
-                    .text_size(px(14.))
-                    .text_color(rgb(ui.warning))
-                    .child(tr(permission)),
-            )
-            .child(list)
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_3()
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_size(px(13.))
-                            .text_color(rgb(ui.muted))
-                            .child(if update {
-                                tr("Replaces this copy for all tabs.    Y   Confirm")
-                            } else {
-                                tr("Available to all tabs.    Y   Confirm")
-                            }),
-                    )
-                    .child(
-                        super::control(ui, "back")
-                            .aria_label(tr("Back"))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .h(px(30.))
-                            .child(crate::icon!("arrow-left", 16.))
-                            .tooltip(super::super::toolbar::tip(tr("Back")))
-                            .on_click(cx.listener(|tabs, _, _, cx| {
-                                if let Some(Panel::Plugins(p)) = &mut tabs.panel {
-                                    p.preview = None;
-                                    cx.notify();
-                                }
-                            })),
-                    )
-                    .child(
-                        button(ui, if update { "Update" } else { "Install" })
-                            .bg(rgb(ui.accent))
-                            .text_color(rgb(ui.on_accent))
-                            .hover(|s| s.bg(rgb(ui.accent_hover)))
-                            .on_click(cx.listener(|tabs, _, w, cx| tabs.confirm_install(w, cx))),
-                    ),
-            )
+        card.child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .child(
+                    div()
+                        .text_size(px(21.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(if update {
+                            tr("Update plugin")
+                        } else {
+                            tr("Install plugin")
+                        }),
+                )
+                .child(div().text_size(px(13.)).text_color(rgb(ui.link)).child(msg(
+                    "{}   ·   {} bytes",
+                    &[&tr(plan.kind.label()), &plan.next.len()],
+                ))),
+        )
+        .child(
+            div()
+                .child(row("From", plan.source.clone()))
+                .child(row("To", plan.dest.display().to_string())),
+        )
+        .child(
+            div()
+                .text_size(px(14.))
+                .text_color(rgb(ui.warning))
+                .child(tr(permission)),
+        )
+        .child(list)
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap_3()
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(13.))
+                        .text_color(rgb(ui.muted))
+                        .child(if update {
+                            tr("Replaces this copy for all tabs.    Y   Confirm")
+                        } else {
+                            tr("Available to all tabs.    Y   Confirm")
+                        }),
+                )
+                .child(
+                    super::control(ui, "back")
+                        .aria_label(tr("Back"))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .h(px(30.))
+                        .child(crate::icon!("arrow-left", 16.))
+                        .tooltip(super::super::toolbar::tip(tr("Back")))
+                        .on_click(cx.listener(|tabs, _, _, cx| {
+                            if let Some(p) = &mut tabs.plugins {
+                                p.preview = None;
+                                cx.notify();
+                            }
+                        })),
+                )
+                .child(
+                    button(ui, if update { "Update" } else { "Install" })
+                        .bg(rgb(ui.accent))
+                        .text_color(rgb(ui.on_accent))
+                        .hover(|s| s.bg(rgb(ui.accent_hover)))
+                        .on_click(cx.listener(|tabs, _, w, cx| tabs.confirm_install(w, cx))),
+                ),
+        )
     }
 }
 
-impl Tabs {
+impl SettingsWindow {
     pub(super) fn choose_plugin(&mut self, paste: bool, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(Panel::Plugins(p)) = &mut self.panel else {
+        let Some(p) = &mut self.plugins else {
             return;
         };
         let path = paste.then(|| {
@@ -249,7 +244,7 @@ impl Tabs {
                 ))),
             };
             let _ = tabs.update_in(cx, |tabs, _, cx| {
-                if let Some(Panel::Plugins(p)) = &mut tabs.panel {
+                if let Some(p) = &mut tabs.plugins {
                     p.inspect = None;
                     match result {
                         Ok(plan) => p.preview = plan.map(Box::new),
@@ -263,22 +258,19 @@ impl Tabs {
     }
 
     pub(super) fn confirm_install(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(Panel::Plugins(mut current)) = self.panel.take() else {
+        let Some(mut current) = self.plugins.take() else {
             return;
         };
         let plan = current.preview.take().unwrap().plan;
-        self.present(Panel::Busy, w, cx);
+        cx.notify();
         let work = cx.background_spawn(async move {
             let result = plan.save();
             (plan, result, plugins::installed())
         });
         cx.spawn_in(w, async move |tabs, cx| {
             let (plan, result, files) = work.await;
-            let _ = tabs.update_in(cx, |tabs, w, cx| {
-                let mut picker = Picker::new(
-                    files,
-                    tabs.launchers.is_some() && tabs.terminal().1.read(cx).route.host().is_none(),
-                );
+            let _ = tabs.update_in(cx, |tabs, _, cx| {
+                let mut picker = Picker::new(files, tabs.local(cx));
                 if let Err(e) = result {
                     picker.notice = Some(format!("{e:#}"));
                 } else {
@@ -300,7 +292,8 @@ impl Tabs {
                         }
                     });
                 }
-                tabs.finish_pending(Some(Panel::Plugins(picker)), w, cx);
+                tabs.plugins = Some(picker);
+                cx.notify();
             });
         })
         .detach();

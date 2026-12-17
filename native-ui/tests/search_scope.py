@@ -42,7 +42,10 @@ def exercise(api):
         copied("buildscope 1")
         # Compare identical highlighted words, independent of the installed font.
         single = highlights()
+        x("key", "Tab")
+        title(wid, "Search tabs")
         x("key", "alt+2")
+        title(wid, "Find")
         wait("all four sessions", lambda: highlights() > 3.5 * single)
         copied("buildscope 1")
         x("key", "Down")

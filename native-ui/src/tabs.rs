@@ -12,6 +12,7 @@ mod pane_drag;
 pub(crate) use pane_drag::draggable;
 mod placement;
 mod preferences;
+mod settings_window;
 mod surface;
 mod titles;
 mod toolbar;
@@ -124,7 +125,7 @@ pub struct Tabs {
     title_drag: crate::platform::window::TitleDrag,
     scroll: ScrollHandle,
     launcher: launcher::Launcher,
-    app_menu: Option<toolbar::AppMenu>,
+    view_menu: Option<toolbar::ViewMenu>,
     sessions: Option<panel::Sessions>,
     session_focus: gpui::FocusHandle,
     session_load: Option<gpui::Task<()>>,
@@ -171,7 +172,7 @@ impl Tabs {
             title_drag: Default::default(),
             scroll: ScrollHandle::new(),
             launcher: Default::default(),
-            app_menu: None,
+            view_menu: None,
             sessions: None,
             session_focus: cx.focus_handle(),
             session_load: None,
@@ -605,7 +606,7 @@ impl Tabs {
                         return this.finish_pending(None, window, cx);
                     }
                     let panel = if let Some(host) = route.host() {
-                        Panel::Hosts(remote::Hosts::failed(host, e, cx))
+                        return this.host_failed(host, e, window, cx);
                     } else {
                         Panel::Error(e.to_string())
                     };

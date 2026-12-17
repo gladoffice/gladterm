@@ -15,7 +15,7 @@ import codex_chat
 from codex_chat import copy_last, ready
 from crash import shell, window
 from editor import clipboard
-from flow import CLI, Connection, chat_active, click, count, screen, wait, x
+from flow import CLI, Connection, chat_active, click, count, screen, title, wait, x
 from hosts import local_service
 from sessions import close_window
 
@@ -50,10 +50,6 @@ def managed(harness, binary, socket):
                 server.shutdown()
 
 
-def title(wid, label):
-    wait(label, lambda: x("getwindowname", wid) == f"GladTerm · {label}")
-
-
 @contextmanager
 def desktop(accept, new_host=None):
     with window(1, cli=[CLI[0]]) as wid:
@@ -61,7 +57,7 @@ def desktop(accept, new_host=None):
         x("key", "ctrl+shift+h")
         title(wid, "Hosts")
         if new_host is None:
-            click(680, 358)  # Connect to the saved host
+            click(873, 337)  # Connect to the saved host
         else:
             x("type", "workstation")
             x("key", "Tab")
@@ -108,7 +104,7 @@ end
         title(wid, "Session 1 · workstation")
         wait("automatic remote Chat", ready)
         # Sessions stays docked after attach. Check the SSH badge in the Chat pane.
-        wait("Chat host badge", lambda: count((24, 67, 98), (390, 52, 700, 100)) > 500)
+        wait("Chat host badge", lambda: count((24, 67, 98), (390, 52, 700, 165)) > 500)
         assert session()["controlled"]
         x("type", "Explain rain")
         x("key", "Return")

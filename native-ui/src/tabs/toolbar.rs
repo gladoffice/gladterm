@@ -173,7 +173,7 @@ pub(super) fn target_tab(
 ) -> Stateful<Div> {
     element.when(window.is_a11y_active(), |s| {
         let choose = cx.listener(|tabs, action: &Action, w, cx| {
-            if tabs.app_menu.is_some() {
+            if tabs.view_menu.is_some() {
                 tabs.dismiss_menu(w, cx);
             } else {
                 tabs.choose_action(action.clone(), w, cx);
@@ -187,17 +187,8 @@ pub(super) fn target_tab(
 
 impl Tabs {
     pub(super) fn toolbar(&self, window: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
-        use crate::platform::window::TitleDrag;
-        // The compositor must see the restored surface commit before the move.
-        if matches!(self.title_drag, TitleDrag::Restoring) && !window.is_maximized() {
-            cx.on_next_frame(window, |tabs, w, _| {
-                if matches!(tabs.title_drag, TitleDrag::Restoring) && !w.is_fullscreen() {
-                    tabs.title_drag = TitleDrag::Idle;
-                    w.start_window_move();
-                }
-            });
-        }
-        let theme = self.window_theme(cx);
+        self.title_drag.resume(window, cx, |s| &mut s.title_drag);
+        let theme = Theme::get(cx);
         let strip = theme.toolbar;
         let hover = strip.mix(theme.accent, 17);
         let bar = div()
@@ -219,16 +210,11 @@ impl Tabs {
                 cx.listener(|tabs, event, w, cx| tabs.title_drag.press(event, w, cx)),
             );
         let logo = || {
-            let label = tr("GladTerm menu");
+            let label = tr("Settings");
             div()
-                .id("app-menu")
+                .id("settings")
                 .role(Role::Button)
                 .aria_label(label)
-                .aria_expanded(
-                    self.app_menu
-                        .as_ref()
-                        .is_some_and(|m| matches!(m.anchor, MenuAnchor::Logo)),
-                )
                 .tooltip(tip(label))
                 .flex_none()
                 .flex()
@@ -239,7 +225,7 @@ impl Tabs {
                 .rounded_lg()
                 .hover(|s| s.bg(rgb(hover.0)))
                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                .on_click(cx.listener(|this, _, w, cx| this.open_menu(w, cx)))
+                .on_click(cx.listener(|this, _, w, cx| this.open_settings(Cmd::Settings, w, cx)))
                 .relative()
                 .child(gpui::img(self.logo.clone()).size(px(24.)))
                 .when(self.board.as_ref().is_some_and(|b| b.unread() > 0), |b| {
@@ -259,17 +245,12 @@ impl Tabs {
                 })
         };
         let bar = if self.panel.is_some() {
-            let menu = self.panel_menu_available(cx);
-            bar.when(menu, |s| s.child(logo()))
-                .when(!menu, |s| {
-                    s.child(gpui::img(self.logo.clone()).ml(px(6.)).size(px(24.)))
-                })
-                .child(
-                    div()
-                        .flex_1()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child("GladTerm"),
-                )
+            bar.child(logo()).child(
+                div()
+                    .flex_1()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child("GladTerm"),
+            )
         } else {
             let client = self.active_page().map(|(_, client)| client);
             let bar = if client.is_some_and(|c| {
@@ -326,71 +307,17 @@ impl Tabs {
                 None => bar,
             }
         };
-        let control = |name: &'static str, icon: gpui::Div, label: &'static str| {
-            let over = if name == "close" {
-                Color(0xc43e52)
-            } else {
-                hover
-            };
-            div()
-                .id(name)
-                .role(Role::Button)
-                .aria_label(label)
-                .tooltip(tip(label))
-                .cursor_pointer()
-                .w(px(38.))
-                .h_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_color(rgb(strip.ink(0xc9d9ed)))
-                .hover(|s| s.bg(rgb(over.0)).text_color(rgb(over.ink(0xffffff))))
-                .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                .child(icon)
-        };
-        bar.child(
-            div()
-                .flex_none()
-                .flex()
-                .items_center()
-                .h_full()
-                .child(div().w(px(1.)).h(px(20.)).bg(rgb(hover.0)))
-                .child(
-                    control("minimize", crate::icon!("minus", 17.), tr("Minimize"))
-                        .on_click(|_, w, _| w.minimize_window()),
-                )
-                .child(
-                    control(
-                        "maximize",
-                        if window.is_maximized() {
-                            crate::icon!("copy", 15.)
-                        } else {
-                            crate::icon!("square", 15.)
-                        },
-                        if window.is_maximized() {
-                            tr("Restore down")
-                        } else {
-                            tr("Maximize")
-                        },
-                    )
-                    .aria_toggled(window.is_maximized().into())
-                    .on_click(|_, w, _| w.zoom_window()),
-                )
-                .child(
-                    control("close", crate::icon!("x", 18.), tr("Close")).on_click(cx.listener(
-                        |this, _, w, cx| {
-                            if this.should_close(w, cx) {
-                                w.remove_window();
-                            }
-                        },
-                    )),
-                ),
+        window_buttons(
+            bar,
+            window,
+            cx,
+            cx.listener(|this, _, w, cx| {
+                if this.should_close(w, cx) {
+                    w.remove_window();
+                }
+            }),
         )
-        .id("titlebar")
-        .role(Role::TitleBar)
-        .aria_label("GladTerm")
     }
-
     fn command_hint(&self, action: Cmd) -> String {
         let title = command_title(action);
         let key = self.keys.label(action);
@@ -490,7 +417,7 @@ impl Tabs {
                 .aria_selected(selected)
                 .aria_position_in_set(index)
                 .map(|s| target_tab(s, select.clone(), window, cx))
-                .when(self.app_menu.is_none(), |s| {
+                .when(self.view_menu.is_none(), |s| {
                     s.tooltip(tip(msg(
                         "{}    ·    Right-click for options    ·    Middle-click to close",
                         &[&title],
@@ -619,7 +546,7 @@ impl Tabs {
                 .justify_center()
                 .rounded_md()
                 .cursor_pointer()
-                .when(cmd == Cmd::Search, |s| {
+                .when(matches!(cmd, Cmd::Search | Cmd::Palette), |s| {
                     s.tooltip(tip(self.command_hint(cmd)))
                 })
                 .hover(|s| s.bg(rgb(theme.toolbar.mix(theme.accent, 17).0)))
@@ -683,6 +610,13 @@ impl Tabs {
                         Cmd::Search,
                         crate::icons::search(),
                         Action::SearchTabs,
+                    ))
+                    .child(tab_button(
+                        Cmd::Palette,
+                        gpui::svg()
+                            .data(include_bytes!("../../../assets/command-palette.svg"))
+                            .size(px(20.)),
+                        Action::Run(Cmd::Palette),
                     ))
                 },
             )
@@ -846,14 +780,9 @@ impl Client {
     }
 }
 
-enum MenuAnchor {
-    Logo,
-    Tab(Point<Pixels>),
-}
-
-pub(super) struct AppMenu {
+pub(super) struct ViewMenu {
     items: Vec<(&'static str, String, Handoff)>,
-    anchor: MenuAnchor,
+    position: Point<Pixels>,
     cursor: Option<usize>,
     previous_focus: FocusHandle,
     focus: FocusHandle,
@@ -878,7 +807,7 @@ impl Tabs {
                 )
             })
             .collect();
-        self.show_menu(items, MenuAnchor::Tab(position), w, cx);
+        self.show_menu(items, position, w, cx);
     }
 
     fn tab_menu(
@@ -942,38 +871,13 @@ impl Tabs {
                 close(Close::Right(index)),
             ));
         }
-        self.show_menu(items, MenuAnchor::Tab(position), w, cx);
-    }
-
-    fn open_menu(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        let item = |cmd: Cmd| {
-            (
-                cmd.spec().title,
-                self.keys.label(cmd),
-                Handoff::Tab(Action::Run(cmd)),
-            )
-        };
-        let mut items = Vec::new();
-        if let Some((_, client)) = self.active_page() {
-            match client.read(cx).mode {
-                Mode::Disconnected => {
-                    items.push(("Reconnect", "F5".into(), Handoff::Tab(Action::Reconnect)))
-                }
-                Mode::Chat(_) => {
-                    items.push(item(Cmd::Plugins));
-                    items.push(("Reload", "F5".into(), Handoff::Chat));
-                }
-                _ => items.push(item(Cmd::Plugins)),
-            }
-        }
-        items.extend([Cmd::Palette, Cmd::Hosts, Cmd::Settings].map(item));
-        self.show_menu(items, MenuAnchor::Logo, w, cx);
+        self.show_menu(items, position, w, cx);
     }
 
     fn show_menu(
         &mut self,
         items: Vec<(&'static str, String, Handoff)>,
-        anchor: MenuAnchor,
+        position: Point<Pixels>,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -989,9 +893,9 @@ impl Tabs {
         let previous_focus = w.focused(cx).unwrap_or_else(|| self.panel_focus.clone());
         let focus = cx.focus_handle();
         w.focus(&focus, cx);
-        self.app_menu = Some(AppMenu {
+        self.view_menu = Some(ViewMenu {
             items,
-            anchor,
+            position,
             cursor: None,
             previous_focus,
             focus,
@@ -1000,7 +904,7 @@ impl Tabs {
     }
 
     pub(super) fn dismiss_menu(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        if let Some(menu) = self.app_menu.take() {
+        if let Some(menu) = self.view_menu.take() {
             if menu.focus.is_focused(w) {
                 w.focus(&menu.previous_focus, cx);
             }
@@ -1016,26 +920,6 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) {
         self.dismiss_menu(w, cx);
-        let can_leave = match &mut self.panel {
-            Some(super::Panel::Preferences(p)) => p.can_leave(cx),
-            Some(super::Panel::Hosts(h)) => h.can_leave(cx),
-            _ => true,
-        };
-        if !can_leave {
-            cx.notify();
-            return;
-        }
-        // Keep the PTY suspended when navigating between panels.
-        if self.panel.is_some() {
-            match target {
-                Handoff::Tab(Action::Run(Cmd::Hosts)) => return self.open_hosts(w, cx),
-                Handoff::Tab(Action::Run(Cmd::Settings)) => return self.preferences(w, cx),
-                Handoff::Tab(Action::Run(cmd @ (Cmd::Plugins | Cmd::Palette))) => {
-                    return self.command(cmd, w, cx);
-                }
-                _ => self.show(w, cx),
-            }
-        }
         if let Some((_, client)) = self.active_page() {
             client.update(cx, |page, cx| {
                 if keyboard {
@@ -1049,10 +933,10 @@ impl Tabs {
         }
     }
 
-    fn app_menu_key(&mut self, event: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+    fn view_menu_key(&mut self, event: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
         w.prevent_default();
         cx.stop_propagation();
-        let Some(menu) = &mut self.app_menu else {
+        let Some(menu) = &mut self.view_menu else {
             return;
         };
         let n = menu.items.len();
@@ -1074,15 +958,13 @@ impl Tabs {
         cx.notify();
     }
 
-    pub(super) fn render_app_menu(&self, menu: &AppMenu, w: &Window, cx: &Context<Self>) -> Div {
+    pub(super) fn render_view_menu(&self, menu: &ViewMenu, w: &Window, cx: &Context<Self>) -> Div {
         // Keep the last command accessible even at the 360px minimum height.
         let row_height =
             ((f32::from(w.viewport_size().height) - BAR - 34.) / menu.items.len() as f32).min(32.);
         let theme = Theme::get(cx);
-        let (position, label) = match menu.anchor {
-            MenuAnchor::Logo => (point(px(10.), px(BAR - 4.)), tr("GladTerm menu")),
-            MenuAnchor::Tab(position) => (position, tr("Tab")),
-        };
+        let position = menu.position;
+        let label = tr("Tab");
         let mut popup = crate::context_menu::popup(cx)
             .id("titlebar-menu")
             .role(Role::Menu)
@@ -1144,7 +1026,7 @@ impl Tabs {
             .absolute()
             .inset_0()
             .occlude()
-            .capture_key_down(cx.listener(Self::app_menu_key))
+            .capture_key_down(cx.listener(Self::view_menu_key))
             .on_any_mouse_down(cx.listener(|this, _, w, cx| {
                 w.prevent_default();
                 cx.stop_propagation();
@@ -1213,4 +1095,70 @@ pub(super) fn resize_handles(window: &Window) -> Vec<Div> {
             .size(px(9.))
             .cursor_nwse_resize(),
     ]
+}
+
+pub(super) fn window_buttons(
+    bar: Div,
+    window: &Window,
+    cx: &gpui::App,
+    close: impl Fn(&gpui::ClickEvent, &mut Window, &mut gpui::App) + 'static,
+) -> Stateful<Div> {
+    let theme = Theme::get(cx);
+    let strip = theme.toolbar;
+    let hover = strip.mix(theme.accent, 17);
+    let control = |name: &'static str, icon: gpui::Div, label: &'static str| {
+        let over = if name == "close" {
+            Color(0xc43e52)
+        } else {
+            hover
+        };
+        div()
+            .id(name)
+            .role(Role::Button)
+            .aria_label(label)
+            .tooltip(tip(label))
+            .cursor_pointer()
+            .w(px(38.))
+            .h_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_color(rgb(strip.ink(0xc9d9ed)))
+            .hover(|s| s.bg(rgb(over.0)).text_color(rgb(over.ink(0xffffff))))
+            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+            .child(icon)
+    };
+    bar.child(
+        div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .h_full()
+            .child(div().w(px(1.)).h(px(20.)).bg(rgb(hover.0)))
+            .child(
+                control("minimize", crate::icon!("minus", 17.), tr("Minimize"))
+                    .on_click(|_, w, _| w.minimize_window()),
+            )
+            .child(
+                control(
+                    "maximize",
+                    if window.is_maximized() {
+                        crate::icon!("copy", 15.)
+                    } else {
+                        crate::icon!("square", 15.)
+                    },
+                    if window.is_maximized() {
+                        tr("Restore down")
+                    } else {
+                        tr("Maximize")
+                    },
+                )
+                .aria_toggled(window.is_maximized().into())
+                .on_click(|_, w, _| w.zoom_window()),
+            )
+            .child(control("close", crate::icon!("x", 18.), tr("Close")).on_click(close)),
+    )
+    .id("titlebar")
+    .role(Role::TitleBar)
+    .aria_label("GladTerm")
 }

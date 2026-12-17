@@ -1,5 +1,5 @@
 //! The picker edits the same value as Hex. Keep hue while dragging through gray.
-use super::{Color, Control, Editor, Panel, Tabs, button, label, row, tip, tr};
+use super::{Color, Control, Editor, SettingsWindow, button, label, row, tip, tr};
 use gpui::{
     Anchor, Context, Div, HitboxBehavior, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
     Pixels, Point, Role, Window, anchored, canvas, deferred, div, hsla, linear_color_stop,
@@ -46,7 +46,7 @@ impl Spectrum {
         Color(byte(rgb.r) << 16 | byte(rgb.g) << 8 | byte(rgb.b))
     }
 
-    fn track(self, track: Track, cx: &Context<Tabs>) -> Div {
+    fn track(self, track: Track, cx: &Context<SettingsWindow>) -> Div {
         let (x, y) = match track {
             Track::Shade => (self.saturation, 1. - self.value),
             Track::Hue => (self.hue, 0.5),
@@ -144,9 +144,9 @@ impl Spectrum {
     }
 }
 
-impl Tabs {
+impl SettingsWindow {
     pub(super) fn open_spectrum(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        w.focus(&self.panel_focus, cx);
+        w.focus(&self.focus, cx);
         self.edit_preferences(w, cx, |p, _, _| {
             p.menu = None;
             p.cursor = Some(Control::Spectrum);
@@ -156,7 +156,7 @@ impl Tabs {
 }
 
 impl Editor {
-    fn paint(&mut self, cx: &mut Context<Tabs>) {
+    fn paint(&mut self, cx: &mut Context<SettingsWindow>) {
         let value = self.spectrum.unwrap().color();
         *self.color() = value;
         self.hex.update(cx, |f, cx| f.set_text(value.into(), cx));
@@ -166,7 +166,7 @@ impl Editor {
         &mut self,
         key: &str,
         mods: Modifiers,
-        cx: &mut Context<Tabs>,
+        cx: &mut Context<SettingsWindow>,
     ) -> bool {
         let Some(s) = &mut self.spectrum else {
             return false;
@@ -200,7 +200,7 @@ impl Editor {
         true
     }
 
-    pub(super) fn color_field(&self, cx: &Context<Tabs>) -> Div {
+    pub(super) fn color_field(&self, cx: &Context<SettingsWindow>) -> Div {
         let ui = self.options.colors().ui();
         let value = self.hex.read(cx).text().trim().to_owned();
         let swatch = Color::try_from(value).unwrap_or(Color(ui.control));
@@ -299,9 +299,14 @@ impl Editor {
     }
 }
 
-fn stop_drag(tabs: &mut Tabs, _: &gpui::MouseUpEvent, _: &mut Window, cx: &mut Context<Tabs>) {
-    if let Some(Panel::Preferences(p)) = &mut tabs.panel
-        && let Some(s) = &mut p.spectrum
+fn stop_drag(
+    tabs: &mut SettingsWindow,
+    _: &gpui::MouseUpEvent,
+    _: &mut Window,
+    cx: &mut Context<SettingsWindow>,
+) {
+    let p = &mut tabs.editor;
+    if let Some(s) = &mut p.spectrum
         && s.drag.take().is_some()
     {
         cx.notify();

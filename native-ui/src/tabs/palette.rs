@@ -1,5 +1,5 @@
 //! Commands, shortcut recording and contextual help use the same search field.
-use super::{Panel, Tabs};
+use super::{Panel, Tabs, settings_window::SettingsWindow};
 use crate::chat_view::Draft;
 use crate::i18n::{msg, tr};
 use anyhow::{Context as _, Result, ensure};
@@ -437,30 +437,12 @@ impl Tabs {
             }
             Row::Command(cmd) => cmd,
         };
-        if p.mode == Cmd::Keys {
-            p.recording = Some(cmd);
-            return;
-        }
         if let Some(reason) = p.disabled.get(&cmd) {
             p.feedback = Some(Err(tr(reason).to_owned()));
             return;
         }
         self.show(w, cx);
         self.command(cmd, w, cx)
-    }
-    fn bind(&mut self, value: Option<String>, cx: &mut Context<Self>) {
-        let Some(Panel::Commands(p)) = &mut self.panel else {
-            return;
-        };
-        let Some(cmd) = p.recording else { return };
-        p.feedback = Some(match self.keys.save(cmd, value) {
-            Ok(()) => {
-                p.recording = None;
-                Ok(cmd)
-            }
-            Err(e) => Err(e.to_string()),
-        });
-        cx.notify();
     }
     pub(super) fn palette_key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
         let Some(Panel::Commands(p)) = &mut self.panel else {
@@ -470,32 +452,12 @@ impl Tabs {
             return;
         }
         let k = &e.keystroke;
-        if p.recording.is_some() {
-            cx.stop_propagation();
-            if e.is_held {
-                return;
-            }
-            match k.key.as_str() {
-                "escape" => {
-                    p.recording = None;
-                    p.feedback = None;
-                    cx.notify();
-                }
-                "delete" if k.modifiers == Modifiers::default() => {
-                    self.bind(Some(String::new()), cx)
-                }
-                "backspace" if k.modifiers == Modifiers::default() => self.bind(None, cx),
-                _ => self.bind(Some(k.unparse(self.keys.os)), cx),
-            }
-            return;
-        }
         if e.prefer_character_input {
             return;
         }
         if k.modifiers == Modifiers::control() && k.key == "tab" {
             let mode = match p.mode {
-                Cmd::Palette => Cmd::Keys,
-                Cmd::Keys => Cmd::Help,
+                Cmd::Palette => Cmd::Help,
                 _ => Cmd::Palette,
             };
             cx.stop_propagation();
@@ -507,10 +469,7 @@ impl Tabs {
         match k.key.as_str() {
             "escape" => self.show(w, cx),
             "up" | "down" if !p.rows.is_empty() => {
-                let n = p.rows.len();
-                p.selected = (p.selected + if k.key == "up" { n - 1 } else { 1 }) % n;
-                p.scroll.scroll_to_item(p.selected);
-                p.feedback = None;
+                p.step(&k.key);
                 cx.notify();
             }
             "enter" => {
@@ -536,11 +495,7 @@ impl Tabs {
             .bg(rgb(ui.field))
             .p_1()
             .rounded_lg();
-        for (mode, label) in [
-            (Cmd::Palette, "Commands"),
-            (Cmd::Keys, "Shortcuts"),
-            (Cmd::Help, "Help"),
-        ] {
+        for (mode, label) in [(Cmd::Palette, "Commands"), (Cmd::Help, "Help")] {
             bar = bar.child(
                 div()
                     .id(label)
@@ -565,6 +520,32 @@ impl Tabs {
                     .on_click(cx.listener(move |t, _, w, cx| t.open_palette(mode, w, cx))),
             );
         }
+        let card = card
+            .max_w(px(646.))
+            .h(px(566.))
+            .gap_3()
+            .child(bar.child(Self::panel_close(cx)));
+        p.results(card, &self.keys, cx, Self::pick_command, None)
+    }
+}
+
+impl Palette {
+    fn step(&mut self, key: &str) {
+        let n = self.rows.len();
+        self.selected = (self.selected + if key == "up" { n - 1 } else { 1 }) % n;
+        self.scroll.scroll_to_item(self.selected);
+        self.feedback = None;
+    }
+    fn results<T: 'static>(
+        &self,
+        card: Div,
+        keys: &Bindings,
+        cx: &Context<T>,
+        pick: fn(&mut T, usize, &mut Window, &mut Context<T>),
+        recording: Option<Div>,
+    ) -> Div {
+        let p = self;
+        let ui = crate::theme::Theme::get(cx).ui();
         let mut rows = div()
             .id("command-rows")
             .role(Role::ListBox)
@@ -600,7 +581,7 @@ impl Tabs {
                     (
                         title.into(),
                         group,
-                        self.keys.label(cmd),
+                        keys.label(cmd),
                         None,
                         p.disabled
                             .get(&cmd)
@@ -672,7 +653,7 @@ impl Tabs {
                     .child(info)
                     .when(!key.is_empty(), |d| d.child(keycap(ui, key)))
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                    .on_click(cx.listener(move |t, _, w, cx| t.pick_command(i, w, cx))),
+                    .on_click(cx.listener(move |t, _, w, cx| pick(t, i, w, cx))),
             );
         }
         let mut footer = div()
@@ -685,40 +666,7 @@ impl Tabs {
             .border_color(rgb(ui.border))
             .text_size(px(13.))
             .text_color(rgb(ui.muted));
-        if let Some(cmd) = p.recording {
-            let button = |s: &'static str| {
-                div()
-                    .id(s)
-                    .role(Role::Button)
-                    .aria_label(tr(s))
-                    .rounded_md()
-                    .px_2()
-                    .cursor_pointer()
-                    .bg(rgb(ui.control))
-                    .hover(|d| d.bg(rgb(ui.hover)))
-                    .child(tr(s))
-                    .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-            };
-            footer = footer.child(
-                div()
-                    .flex()
-                    .gap_2()
-                    .items_center()
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_color(rgb(ui.link))
-                            .child(msg("Press keys for {}", &[&tr(cmd.spec().title)])),
-                    )
-                    .child(
-                        button("Clear")
-                            .on_click(cx.listener(|t, _, _, cx| t.bind(Some(String::new()), cx))),
-                    )
-                    .child(button("Reset").on_click(cx.listener(|t, _, _, cx| t.bind(None, cx)))),
-            );
-        }
+        footer = footer.children(recording);
         if let Some(result) = &p.feedback {
             let feedback = div()
                 .id("command-feedback")
@@ -769,14 +717,179 @@ impl Tabs {
         } else {
             footer = footer.child(tr("Esc   Close"));
         }
-        card.max_w(px(646.))
-            .h(px(566.))
-            .gap_3()
-            .child(bar.child(Self::panel_close(cx)))
-            .child(p.input.clone())
+        card.child(p.input.clone())
             .child(rows)
             .children(crate::scrollbar::vertical(&p.scroll, cx))
             .child(footer)
+    }
+}
+
+impl SettingsWindow {
+    pub(super) fn shortcuts(main: gpui::WindowHandle<Tabs>, cx: &mut Context<Self>) -> Palette {
+        let input = cx.new(|cx| {
+            Draft::field(
+                tr("Search"),
+                tr("Type a command, shortcut or action ID"),
+                cx,
+            )
+        });
+        let sub = cx.observe(&input, |s, _, cx| {
+            s.shortcuts.update(&s.main.read(cx).unwrap().keys, cx);
+            s.shortcuts.feedback = None;
+            cx.notify();
+        });
+        let keys = &main.read(cx).unwrap().keys;
+        let mut p = Palette {
+            mode: Cmd::Keys,
+            chat_commands: false,
+            input,
+            _subscription: sub,
+            views: Vec::new(),
+            rows: Vec::new(),
+            selected: 0,
+            scroll: ScrollHandle::new(),
+            recording: None,
+            feedback: keys.error.clone().map(Err),
+            disabled: HashMap::new(),
+        };
+        p.update(keys, cx);
+        p
+    }
+    pub(super) fn search_shortcut(&self, cmd: Cmd, cx: &mut Context<Self>) {
+        self.shortcuts
+            .input
+            .update(cx, |field, cx| field.set_text(cmd.id().to_owned(), cx));
+    }
+    pub(super) fn focus_shortcuts(&self, w: &mut Window, cx: &mut Context<Self>) {
+        w.focus(&self.shortcuts.input.read(cx).focus.clone(), cx);
+    }
+    fn record(&mut self, i: usize, _: &mut Window, cx: &mut Context<Self>) {
+        let p = &mut self.shortcuts;
+        if p.can_navigate(cx)
+            && let Some(Row::Command(cmd)) = p.rows.get(i)
+        {
+            p.selected = i;
+            p.recording = Some(*cmd);
+            p.feedback = None;
+            cx.notify();
+        }
+    }
+    fn bind(&mut self, value: Option<String>, cx: &mut Context<Self>) {
+        let p = &mut self.shortcuts;
+        let Some(cmd) = p.recording else { return };
+        let saved = self
+            .main
+            .update(cx, |tabs, _, cx| {
+                tabs.keys.save(cmd, value)?;
+                cx.notify();
+                Ok(())
+            })
+            .and_then(|result| result);
+        p.feedback = Some(match saved {
+            Ok(()) => {
+                p.recording = None;
+                Ok(cmd)
+            }
+            Err(e) => Err(e.to_string()),
+        });
+        cx.notify();
+    }
+    pub(super) fn shortcut_key(
+        &mut self,
+        e: &KeyDownEvent,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let p = &mut self.shortcuts;
+        if p.input.read(cx).composing() {
+            return;
+        }
+        let k = &e.keystroke;
+        if p.recording.is_some() {
+            cx.stop_propagation();
+            if e.is_held {
+                return;
+            }
+            match k.key.as_str() {
+                "escape" => {
+                    p.recording = None;
+                    p.feedback = None;
+                    cx.notify();
+                }
+                "delete" if k.modifiers == Modifiers::default() => {
+                    self.bind(Some(String::new()), cx)
+                }
+                "backspace" if k.modifiers == Modifiers::default() => self.bind(None, cx),
+                _ => self.bind(Some(k.unparse(self.main.read(cx).unwrap().keys.os)), cx),
+            }
+            return;
+        }
+
+        if e.prefer_character_input || k.modifiers != Modifiers::default() {
+            return;
+        }
+        match k.key.as_str() {
+            "escape" => self.close(w, cx),
+            "up" | "down" if !p.rows.is_empty() => {
+                p.step(&k.key);
+                cx.notify();
+            }
+            "enter" if !e.is_held => {
+                let i = p.selected;
+                self.record(i, w, cx);
+            }
+            _ => return,
+        }
+        cx.stop_propagation();
+    }
+    pub(super) fn render_shortcuts(&self, card: Div, cx: &Context<Self>) -> Div {
+        let ui = crate::theme::Theme::get(cx).ui();
+        let p = &self.shortcuts;
+        let recording = p.recording.map(|cmd| {
+            let button = |s: &'static str| {
+                div()
+                    .id(s)
+                    .role(Role::Button)
+                    .aria_label(tr(s))
+                    .rounded_md()
+                    .px_2()
+                    .cursor_pointer()
+                    .bg(rgb(ui.control))
+                    .hover(|d| d.bg(rgb(ui.hover)))
+                    .child(tr(s))
+                    .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+            };
+            div()
+                .flex()
+                .gap_2()
+                .items_center()
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_color(rgb(ui.link))
+                        .child(msg("Press keys for {}", &[&tr(cmd.spec().title)])),
+                )
+                .child(
+                    button("Clear")
+                        .on_click(cx.listener(|t, _, _, cx| t.bind(Some(String::new()), cx))),
+                )
+                .child(button("Reset").on_click(cx.listener(|t, _, _, cx| t.bind(None, cx))))
+        });
+        let card = card.child(
+            div()
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_size(px(21.))
+                .child(tr("Keyboard shortcuts")),
+        );
+        p.results(
+            card,
+            &self.main.read(cx).unwrap().keys,
+            cx,
+            Self::record,
+            recording,
+        )
     }
 }
 

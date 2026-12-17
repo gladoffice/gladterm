@@ -17,7 +17,7 @@ def exercise(api, backdrop):
 
     def blur_enabled():
         # The pointer can still hover On. Read the unhovered Off button.
-        return screen().getpixel((468, 565)) == (34, 49, 70)
+        return screen().getpixel((567, 530)) == (34, 49, 70)
 
     def check(background, opacity):
         expected = [
@@ -43,15 +43,15 @@ def exercise(api, backdrop):
         check(orange, 1)
         settings(wid)
         assert not blur_enabled()
-        click(541, 565)  # On
+        click(630, 530)  # On
         x("mousemove", 346, 565)
         wait("blur selected", blur_enabled)
         for _ in range(6):
-            value = screen().crop((622, 552, 676, 576))
-            click(597, 564)
+            value = screen().crop((716, 515, 774, 544))
+            click(692, 530)
             wait(
                 "opacity changed",
-                lambda value=value: screen().crop((622, 552, 676, 576)) != value,
+                lambda value=value: screen().crop((716, 515, 774, 544)) != value,
             )
         x("key", "ctrl+s")
         title(wid, "Session 1")
@@ -64,7 +64,7 @@ def exercise(api, backdrop):
         wait("blur saved on a desktop without blur support", blur_enabled)
         x("key", "alt+5")
         wait("keyboard disables blur", lambda: not blur_enabled())
-        click(701, 564)
+        click(797, 530)
         x("key", "Escape")
         title(wid, "Session 1")
 
@@ -74,7 +74,7 @@ def exercise(api, backdrop):
         x("windowfocus", "--sync", wid)
         settings(wid)
         wait("Cancel preserved blur on reattach", blur_enabled)
-        click(146, 690)  # Reset
+        click(256, 724)  # Reset
         wait("Reset disables blur", lambda: not blur_enabled())
         x("key", "ctrl+s")
         title(wid, "Session 1")

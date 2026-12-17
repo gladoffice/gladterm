@@ -17,11 +17,12 @@ pub(super) struct Form {
     error: bool,
     removing: bool,
     check: Option<Task<()>>,
+    highlighted: Option<usize>,
     scroll: gpui::ScrollHandle,
 }
 
 impl Form {
-    fn new(selected: Option<String>, cx: &mut Context<Tabs>) -> Self {
+    fn new(selected: Option<String>, cx: &mut Context<SettingsWindow>) -> Self {
         let item = selected
             .as_deref()
             .and_then(acp::resolve)
@@ -92,6 +93,7 @@ impl Form {
             removing: false,
             error: false,
             check: None,
+            highlighted: None,
             scroll: Default::default(),
         }
     }
@@ -139,18 +141,13 @@ impl Form {
         self.notice = result.unwrap_or_else(|e| e.to_string());
     }
 
-    pub(super) fn render(&self, card: Div, ui: UiColors, cx: &Context<Tabs>) -> Div {
+    pub(super) fn render(&self, card: Div, ui: UiColors, cx: &Context<SettingsWindow>) -> Div {
         let header = row()
-            .child(
-                button(ui, tr("Back"))
-                    .tooltip(tip("Esc"))
-                    .on_click(cx.listener(|t, _, w, cx| t.acp_back(w, cx))),
-            )
             .child(
                 div()
                     .text_size(px(20.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(format!("{}  /  ACP", tr("Settings"))),
+                    .child("ACP"),
             )
             .child(div().flex_1())
             .child(
@@ -168,7 +165,7 @@ impl Form {
             .min_h_0()
             .overflow_y_scroll()
             .track_scroll(&self.scroll);
-        for agent in acp::entries() {
+        for (i, agent) in acp::entries().into_iter().enumerate() {
             let id = agent.id.clone();
             let selected = self.selected.as_deref() == Some(&id);
             let custom = agents::get(&id).is_some();
@@ -181,6 +178,9 @@ impl Form {
                     .px_2()
                     .rounded_md()
                     .cursor_pointer()
+                    .when(self.highlighted == Some(i), |s| {
+                        s.bg(rgb(ui.hover)).text_color(rgb(ui.link))
+                    })
                     .when(selected, |s| {
                         s.bg(rgb(ui.selected)).text_color(rgb(ui.link))
                     })
@@ -227,32 +227,37 @@ impl Form {
                     .unwrap_or_else(|| crate::icon!("bot", 40.)),
             )
         };
+        use catalog::AgentPart::*;
+        let spec = Control::Agents.spec();
+        let mut preview = Some(mark);
+        let mut fields = div().flex().flex_col().gap_2();
+        for parts in &spec.form {
+            let mut line = row();
+            for part in parts {
+                let field = match part {
+                    Preview => div()
+                        .flex()
+                        .flex_col()
+                        .gap_2()
+                        .items_center()
+                        .child(label(ui, tr("Live preview")))
+                        .child(preview.take().unwrap()),
+                    _ => {
+                        let i = *part as usize;
+                        block(i, tr(&spec.parts[i]))
+                    }
+                };
+                line = line.child(field);
+            }
+            fields = fields.child(line);
+        }
         let details = div()
             .id("agent-fields")
             .flex_1()
             .min_w_0()
             .h_full()
             .overflow_y_scroll()
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_2()
-                    .child(row().child(block(0, "ID")).child(block(1, tr("Name"))))
-                    .child(block(2, tr("File path")))
-                    .child(block(3, "argv"))
-                    .child(
-                        row().child(block(4, "SVG")).child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .gap_2()
-                                .items_center()
-                                .child(label(ui, tr("Live preview")))
-                                .child(mark),
-                        ),
-                    ),
-            );
+            .child(fields);
         let reset = self
             .selected
             .as_deref()
@@ -286,9 +291,7 @@ impl Form {
                     .hover(|s| s.bg(rgb(ui.accent_hover)))
                     .on_click(cx.listener(|t, _, w, cx| t.save_acp(w, cx))),
             );
-        card.max_w(px(750.))
-            .h(px(586.))
-            .child(header)
+        card.child(header)
             .child(
                 row()
                     .flex_1()
@@ -320,11 +323,28 @@ impl Form {
     }
 }
 
-impl Tabs {
+impl Editor {
+    pub(in crate::tabs) fn reveal_agent(&mut self, i: usize) {
+        if let Some(form) = self.acp.as_mut() {
+            form.highlighted = Some(i);
+            form.scroll.scroll_to_item(i);
+        }
+    }
+}
+
+impl SettingsWindow {
+    pub(in crate::tabs) fn focus_agent_field(
+        &self,
+        i: usize,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(form) = &self.editor.acp {
+            w.focus(&form.fields[i].read(cx).focus.clone(), cx);
+        }
+    }
     fn current_acp(&mut self) -> Option<&mut Form> {
-        let Some(Panel::Preferences(p)) = &mut self.panel else {
-            return None;
-        };
+        let p = &mut self.editor;
         p.acp.as_mut()
     }
 
@@ -349,14 +369,6 @@ impl Tabs {
             p.cursor = None;
             p.acp = Some(f);
         });
-    }
-
-    fn acp_back(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        if let Some(Panel::Preferences(p)) = &mut self.panel {
-            p.acp = None;
-        }
-        w.focus(&self.panel_focus, cx);
-        cx.notify();
     }
 
     fn save_acp(&mut self, w: &mut Window, cx: &mut Context<Self>) {
@@ -470,7 +482,7 @@ impl Tabs {
                 f.removing = false;
                 cx.notify();
             }
-            "escape" => self.acp_back(w, cx),
+            "escape" => self.close(w, cx),
             "y" if f.removing => self.remove_acp(w, cx),
             "s" if mods.control => self.save_acp(w, cx),
             "enter" if mods.control => self.check_acp(cx),

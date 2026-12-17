@@ -1,6 +1,6 @@
 //! Keep font discovery off the render path. Only visible rows ask GPUI to
 //! shape a sample, even on systems with thousands of installed families.
-use super::{Control, Editor, Face, Panel, Tabs, tip};
+use super::{Control, Editor, Face, SettingsWindow, tip};
 use crate::i18n::tr;
 use gpui::{
     App, Context, Div, Modifiers, MouseButton, Role, ScrollStrategy, UniformListScrollHandle,
@@ -11,7 +11,7 @@ use std::collections::HashSet;
 struct Monospace(HashSet<String>);
 impl gpui::Global for Monospace {}
 
-pub(super) fn load(cx: &mut Context<Tabs>) {
+pub(super) fn load(cx: &mut Context<SettingsWindow>) {
     if cx.has_global::<Monospace>() {
         return;
     }
@@ -21,8 +21,8 @@ pub(super) fn load(cx: &mut Context<Tabs>) {
         let fonts = fonts.await;
         cx.update(|cx| cx.set_global(Monospace(fonts)));
         let _ = this.update(cx, |tabs, cx| {
-            if let Some(Panel::Preferences(p)) = &mut tabs.panel
-                && let Some(face) = p.face
+            let p = &mut tabs.editor;
+            if let Some(face) = p.face
                 && let Some(menu) = &mut p.picker.menu
             {
                 menu.rank(&p.families, face, cx);
@@ -128,13 +128,13 @@ impl Editor {
         }
     }
 
-    fn set_family(&mut self, name: String, w: &mut Window, cx: &mut Context<Tabs>) {
+    fn set_family(&mut self, name: String, w: &mut Window, cx: &mut Context<SettingsWindow>) {
         self.picker.close();
         self.font.update(cx, |f, cx| f.set_text(name, cx));
         self.focus_field(Control::Font, w, cx);
     }
 
-    pub(super) fn toggle_fonts(&mut self, w: &mut Window, cx: &mut Context<Tabs>) {
+    pub(super) fn toggle_fonts(&mut self, w: &mut Window, cx: &mut Context<SettingsWindow>) {
         if self.picker.menu.is_some() {
             self.picker.close();
         } else if let Some(face) = self.face {
@@ -152,7 +152,7 @@ impl Editor {
         key: &str,
         mods: Modifiers,
         w: &mut Window,
-        cx: &mut Context<Tabs>,
+        cx: &mut Context<SettingsWindow>,
     ) -> bool {
         let Some(face) = self.face else { return false };
         if mods != Modifiers::default() {
@@ -193,7 +193,7 @@ impl Editor {
         true
     }
 
-    fn font_list(&self, menu: &Menu, cx: &Context<Tabs>) -> Div {
+    fn font_list(&self, menu: &Menu, cx: &Context<SettingsWindow>) -> Div {
         let ui = self.options.colors().ui();
         let list = div()
             .occlude()
@@ -218,9 +218,7 @@ impl Editor {
                 "font-matches",
                 menu.hits.len(),
                 cx.processor(move |tabs, range: std::ops::Range<usize>, _, cx| {
-                    let Some(Panel::Preferences(p)) = &tabs.panel else {
-                        return vec![];
-                    };
+                    let p = &tabs.editor;
                     let Some(menu) = &p.picker.menu else {
                         return vec![];
                     };
@@ -278,7 +276,7 @@ impl Editor {
         )
     }
 
-    pub(super) fn font_dropdown(&self, cx: &Context<Tabs>) -> Div {
+    pub(super) fn font_dropdown(&self, cx: &Context<SettingsWindow>) -> Div {
         let ui = self.options.colors().ui();
         let name = self.font.read(cx).text().trim();
         let control = div()

@@ -92,7 +92,7 @@ impl Tabs {
         let k = &e.keystroke;
         if k.modifiers == Modifiers::default()
             || self.panel.is_some()
-            || self.app_menu.is_some()
+            || self.view_menu.is_some()
             || self.groups.is_empty()
             || self.active_page().is_some()
             || !w.is_window_active()
@@ -166,8 +166,8 @@ impl Tabs {
     fn unavailable(&self, cmd: Cmd, page: Option<&Client>) -> Option<&'static str> {
         use Cmd::*;
         match cmd {
-            Sessions | Hosts | Inbox | Files | Editor | Git | Palette | Keys | Help | Settings
-            | Minimize | Maximize | Fullscreen => return None,
+            Sessions | Hosts | Plugins | Inbox | Files | Editor | Git | Palette | Keys | Help
+            | Settings | Minimize | Maximize | Fullscreen => return None,
             Claude | Codex | OpenCode
                 if self.launchers.is_none() || page.is_some_and(|p| p.route.host().is_some()) =>
             {
@@ -214,7 +214,7 @@ impl Tabs {
             _ => {}
         }
         let Some(page) = page else {
-            return (cmd.is_grid() || matches!(cmd, Find | QuickSelect | Plugins))
+            return (cmd.is_grid() || matches!(cmd, Find | QuickSelect))
                 .then_some("Return to Terminal first");
         };
         match cmd {
@@ -342,7 +342,7 @@ impl Tabs {
             }
             Inbox => self.toggle_inbox(w, cx),
             Sessions => self.browse(w, cx),
-            Hosts => self.open_hosts(w, cx),
+
             Claude | Codex | OpenCode => {
                 self.connect(None, Placement::chat(cmd).unwrap(), w, cx);
             }
@@ -356,12 +356,12 @@ impl Tabs {
                 self.open_tool(Item::Builtin(kind), w, cx);
             }
             Find | QuickSelect => self.find(cmd == QuickSelect, w, cx),
-            Settings => self.preferences(w, cx),
-            Plugins => self.pick_plugins(w, cx),
+
             Minimize => w.minimize_window(),
             Maximize => w.zoom_window(),
             Fullscreen => w.toggle_fullscreen(),
-            Palette | Keys | Help => self.open_palette(cmd, w, cx),
+            Settings | Keys | Hosts | Plugins => self.open_settings(cmd, w, cx),
+            Palette | Help => self.open_palette(cmd, w, cx),
             Copy | Paste | Primary | ClearScrollback | LineUp | LineDown | PageUp | PageDown
             | Start | End | FontUp | FontDown | FontReset => {
                 self.terminal()

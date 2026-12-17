@@ -1,0 +1,108 @@
+"""Edit filtered settings and JSON in one independent Settings window."""
+
+import json
+import os
+from pathlib import Path
+
+from crash import serve, shell, window
+from editor import clipboard
+from flow import click, count, return_to_main, screen, settings_window, wait, x
+from tab_titles import paste
+from workspace import title
+
+
+def exercise(api):
+    shell(api)
+    config = Path.home() / ".config/gladterm/ui.json"
+    with window(1) as wid:
+        title(wid, "Session 1")
+        click(28, 26)
+        title(wid, "Settings")
+
+        def filter_by(text):
+            x("key", "ctrl+f", "ctrl+a")
+            paste(text)
+
+        def preview():
+            return count((16, 21, 30), (232, 311, 567, 348)) > 5100
+
+        wait("unfiltered live preview", preview)
+        filter_by("wheel")
+        wait("filtered out preview", lambda: not preview())
+        wait(
+            "only wheel stepper",
+            lambda: count((34, 49, 70), (231, 263, 340, 313)) > 850,
+        )
+        screen().save("native-ui/target/settings-wheel.png")
+        click(312, 289)
+        x("key", "ctrl+s")
+        return_to_main(wid)
+        assert json.loads(config.read_text())["wheel_lines"] == 4
+        original = config.read_bytes()
+        x("key", "ctrl+comma")
+        title(wid, "Settings")
+        wait("fresh form", preview)
+        x("key", "alt+4")
+        click(804, 131)
+
+        def copy_source():
+            x("key", "ctrl+a", "ctrl+c")
+            return clipboard()
+
+        wait("form changes in JSON", lambda: '"appearance": "light"' in copy_source())
+        for invalid in ['{"font_size":99}', '{"wheel_lines":}']:
+            x("key", "ctrl+a")
+            paste(invalid)
+            x("key", "ctrl+s")
+            wait(
+                "actionable JSON error",
+                lambda: (
+                    sum(
+                        n
+                        for n, (r, g, b) in screen()
+                        .crop((210, 596, 916, 710))
+                        .getcolors(100000)
+                        if r - g > 70 and r - b > 40
+                    )
+                    > 30
+                ),
+            )
+            assert config.read_bytes() == original
+            assert copy_source().strip() == invalid
+        x("key", "ctrl+a")
+        paste('{"language":"zh-CN","wheel_lines":7}')
+        click(804, 131)
+        wait("return to form", preview)
+        x("key", "ctrl+s")
+        return_to_main(wid)
+        saved = json.loads(config.read_text())
+        assert (saved["language"], saved["wheel_lines"]) == ("zh-CN", 7)
+        x("key", "ctrl+comma")
+        settings_window(wid)
+        wait("translated form", preview)
+        filter_by("Wheel lines")
+        wait("English search in Chinese UI", lambda: not preview())
+        x("key", "Return", "Right")
+        wait("jumped to wheel control", preview)
+        filter_by("界面字号")
+        wait(
+            "matching localized stepper",
+            lambda: count((34, 49, 70), (229, 252, 340, 310)) > 850,
+        )
+        click(183, 195)
+        x("key", "Right", "ctrl+s")
+        return_to_main(wid)
+        saved = json.loads(config.read_text())
+        assert (saved["wheel_lines"], saved["ui_size"]) == (8, 16), saved
+        assert [s["id"] for s in api.call("list")["sessions"]] == [1]
+
+
+if __name__ == "__main__":
+    assert os.getenv("GLADTERM_NATIVE_TEST") == "1"
+    with serve() as (_, api):
+        try:
+            exercise(api)
+        except Exception:
+            screen().save("native-ui/target/failed-settings-search.png")
+            raise
+    print("Instant filtering, bilingual search, jump, form and JSON edits passed.")

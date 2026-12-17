@@ -15,7 +15,7 @@ from builtin_views import (
 )
 from crash import title
 from editor import check_draft, clipboard, keys
-from flow import click, count, screen, wait, x
+from flow import click, count, return_to_main, screen, wait, x
 
 
 def toolbar():
@@ -95,7 +95,8 @@ class FileEdit(ProjectDesktop):
         def change_region(*steps):
             x("key", "ctrl+comma")
             title(wid, "Settings")
-            x("key", "ctrl+Tab", *(["Tab"] * 8), *steps, "ctrl+s")
+            x("key", "ctrl+Tab", *(["Tab"] * 9), *steps, "ctrl+s")
+            return_to_main(wid)
 
         with self.project_window() as wid:
             self.edit(1, lambda: text_at((626, 137, 693, 164)))

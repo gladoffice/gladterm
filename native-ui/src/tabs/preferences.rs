@@ -1,11 +1,17 @@
 //! Editing is local to this panel. Saving applies one complete snapshot to
 //! the window. Preview never resizes a PTY or mutates a live adapter frame.
 mod acp;
+pub(super) mod catalog;
+use catalog::Widget;
 mod colors;
 mod fonts;
 mod language;
+mod source;
 
-use super::{Panel, Tabs, toolbar::tip};
+use super::{
+    settings_window::{Page, SettingsWindow},
+    toolbar::tip,
+};
 use crate::{
     chat_view::{Draft, TextEdit},
     fonts::Cjk,
@@ -29,12 +35,12 @@ enum Face {
 }
 
 impl Face {
-    const ALL: [(Self, &'static str); 5] = [
-        (Self::Terminal, "Terminal"),
-        (Self::Interface, "Interface"),
-        (Self::Messages, "Messages"),
-        (Self::Composer, "Composer"),
-        (Self::Status, "Status line"),
+    const ALL: [Self; 5] = [
+        Self::Terminal,
+        Self::Interface,
+        Self::Messages,
+        Self::Composer,
+        Self::Status,
     ];
 
     fn family(self, p: &mut Preferences) -> &mut gpui::SharedString {
@@ -55,10 +61,9 @@ enum Menu {
 }
 
 // Every stop on the Tab path. A group of choices or a stepper is one stop.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Control {
-    Page,
-    Close,
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum Control {
     Scheme,
     Target,
     Spectrum,
@@ -69,6 +74,11 @@ enum Control {
     WheelLines,
     Mode,
     Scrollbars,
+    Wrap,
+    Agents,
+    Connections,
+    Adapters,
+    Bindings,
     Face,
     Font,
     FontList,
@@ -84,93 +94,34 @@ enum Control {
     Save,
 }
 
-// Follow the visual order. The number is the child of the scrolling page to reveal.
-const APPEARANCE: &[(Control, usize)] = &[
-    (Control::Page, 0),
-    (Control::Close, 0),
-    (Control::Scheme, 0),
-    (Control::Target, 0),
-    (Control::Spectrum, 0),
-    (Control::Hex, 0),
-    (Control::Language, 3),
-    (Control::Blur, 4),
-    (Control::Opacity, 4),
-    (Control::WheelLines, 4),
-    (Control::Mode, 5),
-    (Control::Scrollbars, 5),
-    (Control::Reset, 5),
-    (Control::Cancel, 5),
-    (Control::Save, 5),
-];
-const FONTS: &[(Control, usize)] = &[
-    (Control::Page, 0),
-    (Control::Close, 0),
-    (Control::Face, 0),
-    (Control::Font, 1),
-    (Control::FontList, 1),
-    (Control::TerminalSize, 3),
-    (Control::InterfaceSize, 3),
-    (Control::ChatSize, 3),
-    (Control::InputSize, 3),
-    (Control::StatusSize, 3),
-    (Control::Width, 4),
-    (Control::Cjk, 5),
-    (Control::Reset, 4),
-    (Control::Cancel, 4),
-    (Control::Save, 4),
-];
-
 impl Control {
-    // Group and stepper names. Buttons and fields label themselves.
     fn name(self) -> &'static str {
         match self {
-            Self::Page => "Settings",
-            Self::Language => "Language",
-            Self::Blur => "Background blur",
-            Self::Opacity => "Background opacity",
-            Self::WheelLines => "Wheel lines",
-            Self::Mode => "Color mode",
-            Self::Scrollbars => "Vertical scrollbars",
             Self::Face => "Fonts & layout",
-            Self::TerminalSize => "Terminal px",
-            Self::InterfaceSize => "Interface px",
-            Self::ChatSize => "Chat px",
-            Self::InputSize => "Input px",
-            Self::StatusSize => "Status px",
-            Self::Width => "Chat width",
-            Self::Cjk => "CJK",
-            _ => "",
+            _ => &self.spec().title,
         }
     }
 
     fn level(self, p: &mut Preferences) -> Option<(&mut u8, RangeInclusive<u8>, u8)> {
-        Some(match self {
-            Self::Opacity => (
-                &mut p.background_opacity,
-                Preferences::BACKGROUND_OPACITY,
-                5,
-            ),
-            Self::WheelLines => (&mut p.wheel_lines, 1..=20, 1),
-            Self::TerminalSize => (&mut p.font_size, 10..=32, 1),
-            Self::InterfaceSize => (&mut p.ui_size, 13..=17, 1),
-            Self::ChatSize => (&mut p.chat_size, 12..=24, 1),
-            Self::InputSize => (&mut p.composer_size, 12..=24, 1),
-            Self::StatusSize => (&mut p.status_size, 10..=20, 1),
+        let value = match self {
+            Self::Opacity => &mut p.background_opacity,
+            Self::WheelLines => &mut p.wheel_lines,
+            Self::TerminalSize => &mut p.font_size,
+            Self::InterfaceSize => &mut p.ui_size,
+            Self::ChatSize => &mut p.chat_size,
+            Self::InputSize => &mut p.composer_size,
+            Self::StatusSize => &mut p.status_size,
             _ => return None,
-        })
+        };
+        let spec = self.spec();
+        let [min, max] = spec.range.unwrap();
+        Some((value, min..=max, spec.step.unwrap()))
     }
 }
 
-const SCHEMES: [&str; 8] = [
-    "Sky",
-    "Orchid",
-    "Ember",
-    "Classic",
-    "Forest Green",
-    "Ruby Red",
-    "Lagoon",
-    "Honey Gold",
-];
+fn schemes() -> &'static [String] {
+    &Control::Scheme.spec().options
+}
 const UI_COLORS: usize = 10;
 
 impl Menu {
@@ -183,14 +134,14 @@ impl Menu {
 
     fn len(self) -> usize {
         match self {
-            Self::Scheme => SCHEMES.len(),
+            Self::Scheme => schemes().len(),
             Self::Color => UI_COLORS + 16,
         }
     }
 
     fn current(self, p: &Editor) -> Option<usize> {
         match self {
-            Self::Scheme => SCHEMES
+            Self::Scheme => schemes()
                 .iter()
                 .position(|name| preset(name, p.options.is_light()) == *p.options.colors()),
             Self::Color => Some(p.selected),
@@ -207,8 +158,10 @@ pub(super) struct Editor {
     picker: fonts::Picker,
     languages: Option<language::Picker>,
     acp: Option<acp::Form>,
+    pub(super) source: Option<Entity<Draft>>,
+    wrap_at_open: bool,
     menu_scroll: gpui::ScrollHandle,
-    // The main page edits the terminal. The Fonts page reuses the same picker.
+    // Each role edits one family through the same picker.
     face: Option<Face>,
     options: Preferences,
     font: Entity<Draft>,
@@ -348,7 +301,7 @@ fn slots(t: &mut Theme) -> [(&'static str, &mut Color); UI_COLORS] {
     ]
 }
 
-fn field(label: &str, text: String, cx: &mut Context<Tabs>) -> Entity<Draft> {
+fn field(label: &str, text: String, cx: &mut Context<SettingsWindow>) -> Entity<Draft> {
     cx.new(|cx| {
         let mut f = Draft::field(label, "", cx);
         f.set_text(text, cx);
@@ -357,18 +310,18 @@ fn field(label: &str, text: String, cx: &mut Context<Tabs>) -> Entity<Draft> {
 }
 
 impl Editor {
-    pub(super) fn can_leave(&mut self, cx: &App) -> bool {
-        if self.sync(cx).is_ok() && self.options == *cx.global::<Preferences>() {
-            return true;
-        }
-        self.error = Some(tr("Save or cancel your changes before switching panels.").into());
-        false
+    pub(super) fn font_match(&self, q: &str) -> bool {
+        self.families
+            .iter()
+            .any(|name| name.to_lowercase().contains(q))
     }
 
     pub(super) fn composing(&self, cx: &App) -> bool {
-        self.acp
-            .as_ref()
-            .is_some_and(|a| a.fields.iter().any(|f| f.read(cx).composing()))
+        self.source.as_ref().is_some_and(|s| s.read(cx).composing())
+            || self
+                .acp
+                .as_ref()
+                .is_some_and(|a| a.fields.iter().any(|f| f.read(cx).composing()))
             || self.font.read(cx).composing()
             || self.hex.read(cx).composing()
             || self
@@ -419,7 +372,7 @@ impl Editor {
         }
     }
 
-    fn focus_field(&mut self, control: Control, w: &mut Window, cx: &mut Context<Tabs>) {
+    fn focus_field(&mut self, control: Control, w: &mut Window, cx: &mut Context<SettingsWindow>) {
         self.cursor = Some(control);
         let field = self.field(control);
         w.focus(&field.read(cx).focus.clone(), cx);
@@ -428,11 +381,12 @@ impl Editor {
 
     // Enter the page at its text field, then continue in visual order.
     fn next_control(&self, back: bool) -> (Control, usize) {
-        let (order, field) = if self.face.is_some() {
-            (FONTS, Control::Font)
+        let (page, field) = if self.face.is_some() {
+            (Page::Fonts, Control::Font)
         } else {
-            (APPEARANCE, Control::Hex)
+            (Page::Appearance, Control::Hex)
         };
+        let order = page.section().tab_order();
         let at = |control: Control| order.iter().position(|&(c, _)| c == control);
         let n = order.len();
         order[match self.cursor.and_then(at) {
@@ -444,7 +398,6 @@ impl Editor {
     fn choice(&self, control: Control) -> Option<(usize, usize)> {
         let p = &self.options;
         Some(match control {
-            Control::Page => (self.face.is_some().into(), 2),
             Control::Language => (
                 Language::ALL.iter().position(|&l| l == p.language).unwrap(),
                 Language::ALL.len(),
@@ -453,33 +406,33 @@ impl Editor {
             Control::Scrollbars => (p.vertical_scrollbars.into(), 2),
             Control::Mode => ((!p.is_light()).into(), 2),
             Control::Face => (
-                Face::ALL
-                    .iter()
-                    .position(|&(face, _)| Some(face) == self.face)?,
+                Face::ALL.iter().position(|&face| Some(face) == self.face)?,
                 Face::ALL.len(),
             ),
             Control::Width => (p.full_width.into(), 2),
+            Control::Wrap => (p.editor_wrap.into(), 2),
             Control::Cjk => (p.cjk as usize, Cjk::ALL.len()),
             _ => return None,
         })
     }
 
-    fn pick(&mut self, control: Control, i: usize, w: &mut Window, cx: &mut Context<Tabs>) {
+    fn pick(
+        &mut self,
+        control: Control,
+        i: usize,
+        w: &mut Window,
+        cx: &mut Context<SettingsWindow>,
+    ) {
         match control {
-            Control::Page if self.choice(control).is_some_and(|(at, _)| at != i) => {
-                match self.sync(cx) {
-                    Ok(()) => self.select_face((i == 1).then_some(Face::Terminal), w, cx),
-                    Err(e) => self.error = Some(e.to_string()),
-                }
-            }
             Control::Language => self.options.language = Language::ALL[i],
             Control::Blur => self.options.background_blur = i == 1,
             Control::Scrollbars => self.options.vertical_scrollbars = i == 1,
             Control::Mode => {
                 self.change_mode([Appearance::Light, Appearance::Dark][i], cx);
             }
-            Control::Face => self.select_face(Some(Face::ALL[i].0), w, cx),
+            Control::Face => self.select_face(Some(Face::ALL[i]), w, cx),
             Control::Width => self.options.full_width = i == 1,
+            Control::Wrap => self.options.editor_wrap = i == 1,
             Control::Cjk => self.options.cjk = Cjk::ALL[i],
             _ => {}
         }
@@ -495,7 +448,12 @@ impl Editor {
         }
     }
 
-    fn select_face(&mut self, face: Option<Face>, w: &mut Window, cx: &mut Context<Tabs>) {
+    fn select_face(
+        &mut self,
+        face: Option<Face>,
+        w: &mut Window,
+        cx: &mut Context<SettingsWindow>,
+    ) {
         self.picker.close();
         self.spectrum = None;
         self.face = face;
@@ -512,19 +470,19 @@ impl Editor {
         }
     }
 
-    fn change_mode(&mut self, mode: Appearance, cx: &mut Context<Tabs>) {
+    fn change_mode(&mut self, mode: Appearance, cx: &mut Context<SettingsWindow>) {
         self.options.appearance = mode;
         self.refresh_hex(cx);
     }
 
-    fn refresh_hex(&mut self, cx: &mut Context<Tabs>) {
+    fn refresh_hex(&mut self, cx: &mut Context<SettingsWindow>) {
         self.spectrum = None;
         self.menu = None;
         let text = (*self.color()).into();
         self.hex.update(cx, |f, cx| f.set_text(text, cx));
     }
 
-    fn choose(&mut self, slot: usize, w: &mut Window, cx: &mut Context<Tabs>) {
+    fn choose(&mut self, slot: usize, w: &mut Window, cx: &mut Context<SettingsWindow>) {
         self.selected = slot;
         self.scroll.scroll_to_item(0);
         self.refresh_hex(cx);
@@ -532,25 +490,23 @@ impl Editor {
     }
 }
 
-impl Tabs {
-    pub(super) fn window_theme(&self, cx: &App) -> Theme {
-        match &self.panel {
-            Some(Panel::Preferences(p)) => *p.options.colors(),
-            _ => *Theme::get(cx),
-        }
-    }
-
-    pub(super) fn preferences(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        let options = cx.global::<Preferences>().clone();
+impl SettingsWindow {
+    pub(super) fn preferences(cx: &mut Context<Self>) -> Editor {
+        let (options, error) = match Preferences::load() {
+            Ok(options) => (options, None),
+            Err(error) => (
+                cx.global::<Preferences>().clone(),
+                Some(format!("{error:#}")),
+            ),
+        };
         let font = field(tr("Font name"), options.font_family.to_string(), cx);
         let hex = field(tr("Hex"), options.colors().accent.into(), cx);
         let inputs = [&font, &hex].map(|field| {
             cx.observe(field, |tabs, _, cx| {
-                if let Some(Panel::Preferences(p)) = &mut tabs.panel {
-                    p.font_edited(cx);
-                    p.error = p.sync(cx).err().map(|e| e.to_string());
-                    cx.notify();
-                }
+                let p = &mut tabs.editor;
+                p.font_edited(cx);
+                p.error = p.sync(cx).err().map(|e| e.to_string());
+                cx.notify();
             })
         });
         let panel = Editor {
@@ -560,6 +516,8 @@ impl Tabs {
             picker: fonts::Picker::default(),
             languages: None,
             acp: None,
+            source: None,
+            wrap_at_open: options.editor_wrap,
             menu: None,
             menu_scroll: gpui::ScrollHandle::new(),
             options,
@@ -569,10 +527,46 @@ impl Tabs {
             families: cx.text_system().all_font_names(),
             scroll: gpui::ScrollHandle::new(),
             _inputs: inputs,
-            error: None,
+            error,
         };
-        self.present(Panel::Preferences(Box::new(panel)), w, cx);
         fonts::load(cx);
+        panel
+    }
+
+    pub(super) fn prepare_editor(
+        &mut self,
+        page: Page,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let p = &mut self.editor;
+        if matches!(page, Page::Appearance | Page::Fonts)
+            && p.face.is_some() != (page == Page::Fonts)
+        {
+            if let Err(e) = p.sync(cx) {
+                p.error = Some(e.to_string());
+                cx.notify();
+                return false;
+            }
+            p.select_face((page == Page::Fonts).then_some(Face::Terminal), w, cx);
+        }
+        p.menu = None;
+        p.spectrum = None;
+        p.languages = None;
+        p.picker.close();
+        p.cursor = None;
+        match page {
+            Page::Fonts => p.focus_field(Control::Font, w, cx),
+            Page::Acp => {
+                if let Some(form) = &p.acp {
+                    w.focus(&form.fields[0].read(cx).focus.clone(), cx);
+                } else {
+                    self.acp_form(None, w, cx);
+                }
+            }
+            _ => {}
+        }
+        true
     }
 
     fn edit_preferences(
@@ -581,9 +575,8 @@ impl Tabs {
         cx: &mut Context<Self>,
         f: impl FnOnce(&mut Editor, &mut Window, &mut Context<Self>),
     ) {
-        if let Some(Panel::Preferences(p)) = &mut self.panel
-            && !p.composing(cx)
-        {
+        let p = &mut self.editor;
+        if !p.composing(cx) {
             f(p, w, cx);
             cx.notify();
         }
@@ -595,15 +588,19 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(Panel::Preferences(p)) = &mut self.panel else {
-            return;
-        };
+        let p = &mut self.editor;
         if p.composing(cx) {
             return;
         }
         if save {
             p.picker.close();
-            if let Err(e) = p.sync(cx).and_then(|_| {
+            if p.source.is_none()
+                && p.wrap_at_open == p.options.editor_wrap
+                && p.wrap_at_open != cx.global::<Preferences>().editor_wrap
+            {
+                p.options.editor_wrap = cx.global::<Preferences>().editor_wrap;
+            }
+            if let Err(e) = p.read_edits(cx).and_then(|_| {
                 p.options.save().map_err(|e| {
                     anyhow::anyhow!(msg("Check write access to gladterm/ui.json. {}", &[&e]))
                 })
@@ -612,36 +609,44 @@ impl Tabs {
                 cx.notify();
                 return;
             }
-            let old = cx.global::<Preferences>();
-            let resize =
-                old.font_size != p.options.font_size || old.font_family != p.options.font_family;
-            let reflow = old.cjk != p.options.cjk
-                || old.language != p.options.language
-                || old.chat_family != p.options.chat_family
-                || old.chat_size != p.options.chat_size
-                || old.full_width != p.options.full_width
-                || old.font_family != p.options.font_family;
-            if old.window_background() != p.options.window_background() {
-                w.set_background_appearance(p.options.window_background());
-            }
-            set_language(p.options.language);
-            cx.set_global(p.options.clone());
-            self.load_window_events("window-config-reloaded", w, cx);
-            let metrics = Metrics::configured(cx, None);
-            for (_, client) in &self.pages {
-                client.update(cx, |page, cx| {
-                    if resize {
-                        page.grid.metrics = metrics;
-                    }
-                    if reflow {
-                        page.conversation.remeasure();
-                    }
-                    page.conversation.editor.update(cx, |_, cx| cx.notify());
-                    cx.notify();
-                });
-            }
+            let _ = self.main.update(cx, |tabs, w, cx| {
+                let old = cx.global::<Preferences>();
+                let resize = old.font_size != p.options.font_size
+                    || old.font_family != p.options.font_family;
+                let reflow = old.cjk != p.options.cjk
+                    || old.language != p.options.language
+                    || old.chat_family != p.options.chat_family
+                    || old.chat_size != p.options.chat_size
+                    || old.full_width != p.options.full_width
+                    || old.font_family != p.options.font_family;
+                if old.window_background() != p.options.window_background() {
+                    w.set_background_appearance(p.options.window_background());
+                }
+                set_language(p.options.language);
+                cx.set_global(p.options.clone());
+                tabs.load_window_events("window-config-reloaded", w, cx);
+                let metrics = Metrics::configured(cx, None);
+                for (_, client) in &tabs.pages {
+                    client.update(cx, |page, cx| {
+                        if resize {
+                            page.grid.metrics = metrics;
+                            page.resize(w, cx);
+                        }
+                        if reflow {
+                            page.conversation.remeasure();
+                        }
+                        page.conversation.editor.update(cx, |_, cx| cx.notify());
+                        cx.notify();
+                    });
+                }
+                tabs.refresh_layout(w, cx);
+                if tabs.panel.is_none() {
+                    tabs.title(w, cx);
+                }
+                cx.notify();
+            });
         }
-        self.show(w, cx);
+        self.close(w, cx);
     }
 
     fn pick_preference(
@@ -651,39 +656,30 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if control == Control::Page
-            && let Some(Panel::Preferences(p)) = &mut self.panel
-        {
-            // Leave the field before its page goes away.
-            p.cursor = None;
-            w.focus(&self.panel_focus, cx);
-        }
         self.edit_preferences(w, cx, |p, w, cx| p.pick(control, i, w, cx));
     }
 
-    fn focus_preference(
+    pub(super) fn focus_preference(
         &mut self,
         (control, section): (Control, usize),
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(Panel::Preferences(p)) = &mut self.panel else {
-            return;
-        };
+        let p = &mut self.editor;
         p.picker.close();
         p.scroll.scroll_to_item(section);
         if matches!(control, Control::Hex | Control::Font) {
             p.focus_field(control, w, cx);
         } else {
             p.cursor = Some(control);
-            w.focus(&self.panel_focus, cx);
+            w.focus(&self.focus, cx);
         }
         cx.notify();
     }
 
     fn activate_preference(&mut self, control: Control, w: &mut Window, cx: &mut Context<Self>) {
         match control {
-            Control::Close | Control::Cancel => self.finish_preferences(false, w, cx),
+            Control::Cancel => self.finish_preferences(false, w, cx),
             Control::Save => self.finish_preferences(true, w, cx),
             Control::Language => self.open_languages(w, cx),
             Control::Scheme => self.open_color_menu(Menu::Scheme, w, cx),
@@ -692,8 +688,12 @@ impl Tabs {
             Control::FontList => self.edit_preferences(w, cx, Editor::toggle_fonts),
             Control::Reset => self.edit_preferences(w, cx, |p, w, cx| {
                 p.options = Preferences::default();
-                p.select_face(None, w, cx);
-                p.choose(0, w, cx);
+                p.selected = 0;
+                p.refresh_hex(cx);
+                p.select_face(p.face, w, cx);
+                if p.face.is_none() {
+                    p.focus_field(Control::Hex, w, cx);
+                }
             }),
             _ => {}
         }
@@ -707,9 +707,7 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let Some(Panel::Preferences(p)) = &mut self.panel else {
-            return false;
-        };
+        let p = &mut self.editor;
         let press = matches!(key, "enter" | "space");
         let arrow = matches!(key, "left" | "right" | "up" | "down");
         if control == Control::Language && (press || matches!(key, "up" | "down")) {
@@ -724,7 +722,7 @@ impl Tabs {
             p.pick(control, next, w, cx);
             // A choice can move focus to a field. Stay in the group.
             p.cursor = Some(control);
-            w.focus(&self.panel_focus, cx);
+            w.focus(&self.focus, cx);
         } else if control.level(&mut p.options).is_some() {
             if !arrow {
                 return false;
@@ -740,7 +738,7 @@ impl Tabs {
     }
 
     fn open_color_menu(&mut self, menu: Menu, w: &mut Window, cx: &mut Context<Self>) {
-        w.focus(&self.panel_focus, cx);
+        w.focus(&self.focus, cx);
         self.edit_preferences(w, cx, |p, _, _| {
             p.spectrum = None;
             p.cursor = Some(menu.control());
@@ -758,23 +756,17 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(Panel::Preferences(p)) = &mut self.panel else {
-            return;
-        };
+        let acp = self.page == Page::Acp && !self.filtering(cx);
+        let p = &mut self.editor;
         if !w.is_window_active() || e.prefer_character_input || p.composing(cx) {
             return;
         }
         let key = e.keystroke.key.as_str();
         let mods = e.keystroke.modifiers;
-        if p.acp.is_some() {
+        if acp {
             if self.acp_key(key, mods, w, cx) {
                 cx.stop_propagation();
             }
-            return;
-        }
-        if mods.control && key == "3" {
-            self.acp_form(None, w, cx);
-            cx.stop_propagation();
             return;
         }
         // A press can move focus to a field or open a menu. Its repeats must not
@@ -805,9 +797,7 @@ impl Tabs {
             cx.stop_propagation();
             return;
         }
-        let Some(Panel::Preferences(p)) = &mut self.panel else {
-            return;
-        };
+        let p = &mut self.editor;
         if let Some((menu, at)) = p.menu {
             let last = menu.len() - 1;
             self.edit_preferences(w, cx, |p, w, cx| {
@@ -832,7 +822,7 @@ impl Tabs {
             let index = usize::from(n - b'1');
             if p.face.is_some() {
                 self.edit_preferences(w, cx, |p, w, cx| {
-                    p.select_face(Some(Face::ALL[index].0), w, cx)
+                    p.select_face(Some(Face::ALL[index]), w, cx)
                 });
             } else if index == 4 {
                 p.options.background_blur = !p.options.background_blur;
@@ -851,9 +841,6 @@ impl Tabs {
             }
         } else if key == "s" && mods == Modifiers::secondary_key(cx) {
             self.finish_preferences(true, w, cx);
-        } else if key == "tab" && mods == Modifiers::control() {
-            let page = usize::from(p.face.is_none());
-            self.pick_preference(Control::Page, page, w, cx);
         } else if key == "tab" && (mods == Modifiers::default() || mods == Modifiers::shift()) {
             let next = p.next_control(mods.shift);
             self.focus_preference(next, w, cx);
@@ -945,16 +932,15 @@ impl Editor {
         })
     }
 
-    fn text_field(&self, control: Control, cx: &Context<Tabs>) -> Div {
+    fn text_field(&self, control: Control, cx: &Context<SettingsWindow>) -> Div {
         div()
             .relative()
             .flex_1()
             .min_w_0()
             .on_any_mouse_down(cx.listener(move |tabs, _, _, cx| {
-                if let Some(Panel::Preferences(p)) = &mut tabs.panel {
-                    p.cursor = Some(control);
-                    cx.notify();
-                }
+                let p = &mut tabs.editor;
+                p.cursor = Some(control);
+                cx.notify();
             }))
             .child(self.field(control).clone())
             .when(self.cursor == Some(control), |s| {
@@ -962,9 +948,15 @@ impl Editor {
             })
     }
 
-    fn command(&self, control: Control, el: Stateful<Div>, cx: &Context<Tabs>) -> Stateful<Div> {
-        let activate =
-            cx.listener(move |tabs: &mut Tabs, _, w, cx| tabs.activate_preference(control, w, cx));
+    fn command(
+        &self,
+        control: Control,
+        el: Stateful<Div>,
+        cx: &Context<SettingsWindow>,
+    ) -> Stateful<Div> {
+        let activate = cx.listener(move |tabs: &mut SettingsWindow, _, w, cx| {
+            tabs.activate_preference(control, w, cx)
+        });
         self.mark(control, el.on_click(activate))
     }
 
@@ -972,7 +964,7 @@ impl Editor {
         &self,
         control: Control,
         names: impl IntoIterator<Item = &'static str>,
-        cx: &Context<Tabs>,
+        cx: &Context<SettingsWindow>,
     ) -> Vec<Stateful<Div>> {
         let ui = self.options.colors().ui();
         let current = self.choice(control).map(|(at, _)| at);
@@ -984,18 +976,15 @@ impl Editor {
                 let el = choice(ui, name, on).on_click(
                     cx.listener(move |tabs, _, w, cx| tabs.pick_preference(control, i, w, cx)),
                 );
-                let el = if control == Control::Page {
-                    el.role(Role::Tab).aria_selected(on)
-                } else {
-                    el.aria_label(format!("{} · {name}", tr(control.name())))
-                        .aria_toggled(on.into())
-                };
+                let el = el
+                    .aria_label(format!("{} · {name}", tr(control.name())))
+                    .aria_toggled(on.into());
                 if on { self.mark(control, el) } else { el }
             })
             .collect()
     }
 
-    fn ansi_samples(&self, cx: &Context<Tabs>) -> Div {
+    fn ansi_samples(&self, cx: &Context<SettingsWindow>) -> Div {
         let colors = self.options.colors().ansi;
         div()
             .flex()
@@ -1025,7 +1014,7 @@ impl Editor {
             }))
     }
 
-    fn preview(&self, cx: &Context<Tabs>) -> Div {
+    fn preview(&self, cx: &Context<SettingsWindow>) -> Div {
         let ui = self.options.colors().ui();
         let t = *self.options.colors();
         let tab = |text, bg: Color| {
@@ -1155,7 +1144,7 @@ impl Editor {
             )
     }
 
-    fn stepper(&self, control: Control, cx: &Context<Tabs>) -> Div {
+    fn stepper(&self, control: Control, cx: &Context<SettingsWindow>) -> Div {
         let ui = self.options.colors().ui();
         let name = tr(control.name());
         let mut options = self.options.clone();
@@ -1213,18 +1202,24 @@ impl Editor {
             .child(self.mark(control, group))
     }
 
-    fn apply_item(&mut self, menu: Menu, index: usize, w: &mut Window, cx: &mut Context<Tabs>) {
+    fn apply_item(
+        &mut self,
+        menu: Menu,
+        index: usize,
+        w: &mut Window,
+        cx: &mut Context<SettingsWindow>,
+    ) {
         self.menu = None;
         match menu {
             Menu::Scheme => {
-                *self.options.colors_mut() = preset(SCHEMES[index], self.options.is_light());
+                *self.options.colors_mut() = preset(&schemes()[index], self.options.is_light());
                 self.choose(self.selected, w, cx);
             }
             Menu::Color => self.choose(index, w, cx),
         }
     }
 
-    fn dropdown(&self, menu: Menu, cx: &Context<Tabs>) -> Div {
+    fn dropdown(&self, menu: Menu, cx: &Context<SettingsWindow>) -> Div {
         let ui = self.options.colors().ui();
         let mut t = *self.options.colors();
         let current = menu.current(self);
@@ -1247,8 +1242,8 @@ impl Editor {
         let mut option = |i: usize| -> (String, Color) {
             match menu {
                 Menu::Scheme => {
-                    let t = preset(SCHEMES[i], self.options.is_light());
-                    match (SCHEMES[i], self.options.is_light()) {
+                    let t = preset(schemes()[i].as_str(), self.options.is_light());
+                    match (schemes()[i].as_str(), self.options.is_light()) {
                         ("Classic", true) => (tr("Classic White").to_owned(), t.background),
                         ("Classic", false) => (tr("Classic Black").to_owned(), t.background),
                         (name, _) => (tr(name).to_owned(), t.accent),
@@ -1350,7 +1345,13 @@ impl Editor {
         field
     }
 
-    fn scroll_page(&self) -> Stateful<Div> {
+    pub(super) fn scroll_top(&self) {
+        self.scroll.set_offset(Default::default());
+    }
+    pub(super) fn scroll_handle(&self) -> &gpui::ScrollHandle {
+        &self.scroll
+    }
+    pub(super) fn scroll_page(&self) -> Stateful<Div> {
         div()
             .id("settings-scroll")
             .track_scroll(&self.scroll)
@@ -1358,162 +1359,126 @@ impl Editor {
             .overflow_y_scroll()
     }
 
-    fn appearance(&self, cx: &Context<Tabs>) -> Stateful<Div> {
+    pub(super) fn widget(&self, c: Control, cx: &Context<SettingsWindow>) -> Div {
+        let spec = c.spec();
         let ui = self.options.colors().ui();
-        self.scroll_page()
-            .child(
-                row()
-                    .child(self.dropdown(Menu::Scheme, cx))
-                    .child(self.dropdown(Menu::Color, cx))
-                    .child(self.color_field(cx)),
-            )
-            .child(div().mt_4().child(self.preview(cx)))
-            .child(divider(ui).my_4())
-            .child(self.language_choices(cx))
-            .child(
+        let name = tr(&spec.title);
+        match spec.widget {
+            Widget::Colors => row()
+                .flex_1()
+                .min_w_0()
+                .child(self.dropdown(Menu::Scheme, cx))
+                .child(self.dropdown(Menu::Color, cx))
+                .child(self.color_field(cx)),
+            Widget::Language => self.language_choices(cx).flex_1(),
+            Widget::Stepper => self.stepper(c, cx),
+            Widget::Toggle if c == Control::Blur => div().flex_none().child(label(ui, name)).child(
+                row().my_2().children(
+                    self.choices(c, ["Off", "On"].map(tr), cx)
+                        .into_iter()
+                        .map(|s| s.tooltip(tip("Alt+5"))),
+                ),
+            ),
+            Widget::Toggle | Widget::Choice => {
+                let names = if spec.widget == Widget::Toggle {
+                    vec![tr("Off"), tr("On")]
+                } else {
+                    spec.options.iter().map(|s| tr(s)).collect()
+                };
                 row()
                     .flex_wrap()
-                    .mt_3()
-                    .child(
-                        div()
-                            .flex_1()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(tr("Terminal")),
-                    )
-                    .child(
-                        div()
-                            .flex_none()
-                            .child(label(ui, tr("Background blur")))
-                            .child(
-                                row().my_2().children(
-                                    self.choices(Control::Blur, ["Off", "On"].map(tr), cx)
-                                        .into_iter()
-                                        .map(|s| s.tooltip(tip("Alt+5"))),
-                                ),
-                            ),
-                    )
-                    .child(self.stepper(Control::Opacity, cx))
-                    .child(self.stepper(Control::WheelLines, cx)),
-            )
-            .child(
-                row()
-                    .mt_3()
-                    .flex_wrap()
-                    .child(
-                        div()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(tr("Color mode")),
-                    )
+                    .child(div().font_weight(FontWeight::SEMIBOLD).child(name))
                     .children(
-                        self.choices(Control::Mode, ["Light", "Dark"].map(tr), cx)
+                        self.choices(c, names, cx)
                             .into_iter()
-                            .map(|s| s.tooltip(tip("Alt+4"))),
+                            .map(|s| s.when(c == Control::Mode, |s| s.tooltip(tip("Alt+4")))),
                     )
-                    .child(div().flex_1())
-                    .child(
-                        div()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(tr("Vertical scrollbars")),
-                    )
-                    .children(self.choices(Control::Scrollbars, ["Off", "On"].map(tr), cx)),
-            )
-    }
-
-    fn fonts_page(&self, cx: &Context<Tabs>) -> Stateful<Div> {
-        let ui = self.options.colors().ui();
-        let roles = self
-            .choices(Control::Face, Face::ALL.map(|(_, name)| tr(name)), cx)
-            .into_iter()
-            .enumerate()
-            .map(|(i, s)| s.px_2().tooltip(tip(format!("Alt+{}", i + 1))));
-        let sizes = [
-            Control::TerminalSize,
-            Control::InterfaceSize,
-            Control::ChatSize,
-            Control::InputSize,
-            Control::StatusSize,
-        ]
-        .map(|control| self.stepper(control, cx));
-        let widths = ["Reading width", "Full width"].map(tr);
-        self.scroll_page()
-            .child(row().flex_wrap().gap_1().children(roles))
-            .child(self.font_dropdown(cx))
-            .child(divider(ui).my_3())
-            .child(row().flex_wrap().justify_between().children(sizes))
-            .child(
-                row()
-                    .mt_3()
-                    .child(div().flex_1().child(tr("Chat width")))
-                    .children(self.choices(Control::Width, widths, cx)),
-            )
-            .child(
-                row()
-                    .mt_2()
-                    .flex_wrap()
-                    .gap_1()
-                    .child(div().flex_1().child("CJK"))
-                    .children(self.choices(Control::Cjk, Cjk::ALL.map(Cjk::label), cx))
-                    .child(
-                        div()
-                            .ml_2()
-                            .font(self.options.face(crate::UI_FONT.into()))
-                            .text_size(px(18.))
-                            .child("门骨直令海漢"),
-                    ),
-            )
-            .child(
-                div()
-                    .mt_3()
-                    .font(self.options.face(self.options.ui_family.clone()))
-                    .child(self.preview(cx)),
-            )
-    }
-
-    pub(super) fn render(&self, card: Div, cx: &Context<Tabs>) -> Div {
-        let ui = self.options.colors().ui();
-        if let Some(form) = &self.acp {
-            return form.render(card, ui, cx);
-        }
-        let body = if self.face.is_some() {
-            self.fonts_page(cx)
-        } else {
-            self.appearance(cx)
-        };
-        let header = row()
-            .child(
+            }
+            Widget::Glyphs => row()
+                .flex_1()
+                .flex_wrap()
+                .gap_1()
+                .child(div().flex_1().child(name))
+                .children(self.choices(c, Cjk::ALL.map(Cjk::label), cx))
+                .child(
+                    div()
+                        .ml_2()
+                        .flex_none()
+                        .font(self.options.face(crate::UI_FONT.into()))
+                        .text_size(px(18.))
+                        .child("门骨直令海漢"),
+                ),
+            Widget::Font => {
+                let roles = self
+                    .choices(Control::Face, spec.options.iter().map(|name| tr(name)), cx)
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, s)| s.px_2().tooltip(tip(format!("Alt+{}", i + 1))));
                 div()
                     .flex_1()
                     .min_w_0()
-                    .truncate()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_size(px(21.))
-                    .child(tr("Settings")),
-            )
-            .child(
-                row()
-                    .id("settings-pages")
-                    .role(Role::TabList)
-                    .aria_label(tr("Settings"))
-                    .p_1()
-                    .gap_1()
-                    .rounded_lg()
-                    .bg(rgb(ui.field))
-                    .children(
-                        self.choices(Control::Page, ["Appearance", "Fonts & layout"].map(tr), cx)
-                            .into_iter()
-                            .enumerate()
-                            .map(|(i, s)| {
-                                s.tooltip(tip("Ctrl+Tab"))
-                                    .when(self.face.is_some() != (i == 1), |s| s.bg(rgb(ui.field)))
-                            }),
-                    ),
-            )
-            .child(
-                button(ui, "ACP")
-                    .tooltip(tip("ACP    Ctrl+3"))
-                    .on_click(cx.listener(|t, _, w, cx| t.acp_form(None, w, cx))),
-            )
-            .child(self.mark(Control::Close, Tabs::panel_close(cx)));
+                    .child(row().flex_wrap().gap_1().children(roles))
+                    .child(self.font_dropdown(cx))
+            }
+            _ => unreachable!("dedicated settings editor"),
+        }
+    }
+
+    pub(super) fn render(
+        &self,
+        card: Div,
+        page: Page,
+        help: bool,
+        cx: &Context<SettingsWindow>,
+    ) -> Div {
+        let ui = self.options.colors().ui();
+        if page == Page::Acp {
+            return self.acp.as_ref().unwrap().render(card, ui, cx);
+        }
+        let mut body = self.scroll_page();
+        for group in &page.section().rows {
+            let content = if group.preview {
+                div()
+                    .font(self.options.face(self.options.ui_family.clone()))
+                    .child(self.preview(cx))
+            } else if group.divider {
+                divider(ui).my_3()
+            } else {
+                let line = row()
+                    .when(group.wrap, |r| r.flex_wrap())
+                    .when(group.spread, |r| r.justify_between())
+                    .when(!group.heading.is_empty(), |r| {
+                        r.child(
+                            div()
+                                .flex_1()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(tr(&group.heading)),
+                        )
+                    })
+                    .children(group.items.iter().map(|&id| self.widget(id, cx)));
+                div().child(line).when(help, |d| {
+                    d.children(group.items.iter().map(|&id| {
+                        let spec = id.spec();
+                        label(
+                            ui,
+                            format!("{} · {}", tr(&spec.title), tr(&spec.description)),
+                        )
+                        .mt_1()
+                    }))
+                })
+            };
+            body = body.child(content.mt(px(group.top)));
+        }
+        self.frame(card, body, cx)
+    }
+
+    pub(super) fn frame(
+        &self,
+        card: Div,
+        body: Stateful<Div>,
+        cx: &Context<SettingsWindow>,
+    ) -> Div {
+        let ui = self.options.colors().ui();
         let error = self.error.as_ref().filter(|_| !self.picker.suggesting());
         let status = error.cloned().unwrap_or_else(|| {
             if self.face.is_none() && self.options.background_blur {
@@ -1552,16 +1517,14 @@ impl Editor {
                 cx,
             ))
             .child(self.command(Control::Save, save, cx));
-        card.max_w(px(750.))
-            .h(px(586.))
+        card.bg(rgb(ui.panel))
+            .text_color(rgb(ui.text))
             .capture_any_mouse_down(cx.listener(|tabs, _, _, cx| {
-                if let Some(Panel::Preferences(p)) = &mut tabs.panel
-                    && p.cursor.take().is_some()
-                {
+                let p = &mut tabs.editor;
+                if p.cursor.take().is_some() {
                     cx.notify();
                 }
             }))
-            .child(header)
             .child(body.flex_1())
             .children(crate::scrollbar::vertical(&self.scroll, cx))
             .child(actions)
@@ -1574,7 +1537,7 @@ mod tests {
 
     #[test]
     fn steppers_accept_exactly_the_saved_ranges() {
-        for &(control, _) in APPEARANCE.iter().chain(FONTS) {
+        for &control in catalog::CATALOG.fields.keys() {
             let mut p = Preferences::default();
             let Some((_, range, _)) = control.level(&mut p) else {
                 continue;

@@ -9,8 +9,7 @@ from time import sleep
 
 import gi
 from crash import serve, shell, window
-from flow import CLI, ROOT, wait, x
-from PIL import ImageChops, ImageGrab
+from flow import CLI, ROOT, return_to_main, settings_window, wait, x
 
 from tests.test_daemon import visible
 
@@ -57,48 +56,18 @@ def descendants(node):
         yield from descendants(child)
 
 
-def contrast(a, b):
-    def luminance(rgb):
-        def linear(byte):
-            c = byte / 255
-            return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
-
-        return sum(linear(c) * w for c, w in zip(rgb, (0.2126, 0.7152, 0.0722)))
-
-    low, high = sorted((luminance(a), luminance(b)))
-    return (high + 0.05) / (low + 0.05)
-
-
-def focused_row(mode):
-    # The window has a variable position inside nested Weston. The leftmost
-    # accent pixels are the vertical focus marker, to the left of the tab.
-    image = ImageGrab.grab(xdisplay=os.environ["DISPLAY"])
-    accent = (3, 105, 177) if mode == "light" else (56, 189, 248)
-    r, g, b = [
-        ch.point([255 if i == c else 0 for i in range(256)])
-        for ch, c in zip(image.split(), accent)
-    ]
-    mask = ImageChops.darker(ImageChops.darker(r, g), b)
-    box = mask.getbbox()
-    if not box:
-        return
-    x = box[0]
-    _, y, _, bottom = mask.crop((x, 0, x + 2, image.height)).getbbox()
-    if bottom - y < 16:
-        return
-    # Measure rendered colors. Ignore sparse antialiasing fringes on the label.
-    label = image.crop((x + 8, y - 2, x + 122, bottom + 2))
-    colors = label.getcolors(label.width * label.height)
-    background = max(colors)[1]
-    text = max(contrast(color, background) for count, color in colors if count >= 4)
-    marker = contrast(accent, background)
-    assert marker >= 3 and text >= 4.5, (mode, marker, text)
-    print(f"{mode} menu contrast: marker {marker:.2f}, label {text:.2f}")
-    return y
-
-
 def exercise(api):
     desktop = Atspi.get_desktop(0)
+    main = x("getwindowfocus")
+
+    def focus_settings(name):
+        wait(name, lambda: find(Atspi.Role.FRAME, name))
+        if "--wayland" not in sys.argv:
+            settings_window(main, name)
+
+    def focus_main():
+        if "--wayland" not in sys.argv:
+            return_to_main(main)
 
     def find(role, name, state=None, under=None):
         # Process AT-SPI events before reading the cached tree after an action.
@@ -122,7 +91,7 @@ def exercise(api):
     def choose_language(language, before, after):
         x("key", "ctrl+comma")
         window = before["GladTerm · Settings"]
-        wait(window, lambda: find(Atspi.Role.FRAME, window))
+        focus_settings(window)
         current = "System" if language == "Français" else "Français"
         activate(f"{before['Language']} · {current}")
         option = "Français · French" if language == "Français" else language
@@ -130,6 +99,7 @@ def exercise(api):
         name = f"{before['Language']} · {language}"
         wait(name, lambda: find(Atspi.Role.BUTTON, name))
         activate(before["Save"])
+        focus_main()
         window = after["GladTerm · {} {}"].format(after["Session"], 1)
         wait(window, lambda: find(Atspi.Role.FRAME, window))
 
@@ -163,32 +133,20 @@ def exercise(api):
     x("key", "2", "Return")
     selected(2)
 
-    activate("GladTerm menu")
-    wait("expanded menu", lambda: find(Atspi.Role.MENU, "GladTerm menu"))
-    x("key", "Home")
-    item = wait(
-        "keyboard focus on Plugins",
-        lambda: find(Atspi.Role.MENU_ITEM, "Plugins", Atspi.StateType.FOCUSED),
-    )
-    if mode:
-        assert api.call("poll", id=1, after=0, wait=0)["cols"] < 55
-        first = wait("visible Plugins focus", lambda: focused_row(mode))
-        x("key", "Down")
-        wait(
-            "Command palette focused",
-            lambda: find(
-                Atspi.Role.MENU_ITEM, "Command palette", Atspi.StateType.FOCUSED
-            ),
-        )
-        wait("visible focus follows Down", lambda: (focused_row(mode) or 0) > first)
-        x("key", "Up")
-        item = wait(
-            "Plugins refocused",
-            lambda: find(Atspi.Role.MENU_ITEM, "Plugins", Atspi.StateType.FOCUSED),
-        )
-    assert item.do_action(0), "Plugins"
-    title("Plugins")
+    activate("Command palette")
+    title("Command palette")
     x("key", "Escape")
+    selected(2)
+    activate("Settings")
+    focus_settings("GladTerm · Settings")
+    activate("Plugins", Atspi.Role.PAGE_TAB)
+    title("Plugins")
+    wait(
+        "selected Plugins",
+        lambda: find(Atspi.Role.PAGE_TAB, "Plugins", Atspi.StateType.SELECTED),
+    )
+    x("key", "Escape")
+    focus_main()
     selected(2)
     x("key", "ctrl+shift+o")
     title("Sessions")
@@ -197,8 +155,9 @@ def exercise(api):
     x("key", "ctrl+Tab")
     selected(1)
     x("key", "ctrl+comma")
-    title("Settings")
+    focus_settings("GladTerm · Settings")
     x("key", "Escape")
+    focus_main()
     selected(1)
 
     french = json.loads((ROOT / "native-ui/locales/fr.json").read_text())
@@ -228,7 +187,7 @@ def exercise(api):
     # End names its session in the description. Reach it through the list item.
     x("key", "ctrl+shift+o")
     title("Sessions")
-    row = wait("Session 2", lambda: find(Atspi.Role.LIST_ITEM, "Session 2"))
+    row = wait("Session 2", lambda: find(Atspi.Role.LIST_ITEM, "Session (PTY) 2"))
     activate("End session", under=row)
     title("End session")
     assert {s["id"] for s in api.call("list")["sessions"]} == {1, 2}
@@ -303,4 +262,4 @@ if __name__ == "__main__":
     finally:
         Atspi.exit()
         bus.down()
-    print("AT-SPI tabs, search, menu focus, Settings and ending a session passed.")
+    print("AT-SPI tabs, search, palette, Settings and ending a session passed.")

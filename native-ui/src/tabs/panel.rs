@@ -11,12 +11,9 @@ use sessions::Picker;
 
 pub(super) enum Panel {
     Commands(Box<super::palette::Palette>),
-    Hosts(super::remote::Hosts),
     ViewError(String),
     Find(Box<super::find::Find>),
     Titles(super::titles::Titles),
-    Preferences(Box<super::preferences::Editor>),
-    Plugins(super::picker::Picker),
     Busy,
     Closing,
     SaveFailed(String),
@@ -31,13 +28,10 @@ impl Panel {
     fn title(&self) -> &'static str {
         match self {
             Self::Commands(p) => p.title(),
-            Self::Hosts(_) => "GladTerm · Hosts",
             Self::ViewError(_) => "GladTerm · View",
             Self::Find(_) => "GladTerm · Find",
-            Self::Preferences(_) => "GladTerm · Settings",
             Self::Titles(t) if t.rename.is_some() => "GladTerm · Rename tab",
             Self::Titles(_) => "GladTerm · Search tabs",
-            Self::Plugins(_) => "GladTerm · Plugins",
             Self::Busy => "GladTerm · Connecting",
             Self::Closing => "GladTerm · Closing",
             Self::SaveFailed(_) => "GladTerm · Save failed",
@@ -64,19 +58,6 @@ impl wire::SessionList {
 }
 
 impl Tabs {
-    pub(super) fn panel_menu_available(&self, cx: &gpui::App) -> bool {
-        match &self.panel {
-            Some(Panel::ViewError(_) | Panel::Error(_)) => true,
-            Some(Panel::Preferences(p)) => !p.composing(cx),
-            Some(Panel::Hosts(h)) => !h.composing(cx),
-            Some(Panel::Find(f)) => !f.input.read(cx).composing(),
-            Some(Panel::Titles(t)) => t.rename.is_none() && !t.input.read(cx).composing(),
-            Some(Panel::Commands(p)) => p.can_navigate(cx),
-            Some(Panel::Plugins(p)) => p.can_navigate(),
-            _ => false,
-        }
-    }
-
     pub(super) fn panel_close(cx: &Context<Self>) -> Stateful<Div> {
         let ui = crate::theme::Theme::get(cx).ui();
         div()
@@ -95,7 +76,6 @@ impl Tabs {
             .tooltip(super::toolbar::tip(tr("Close")))
             .on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default())
             .on_click(cx.listener(|tabs, _, w, cx| match &tabs.panel {
-                Some(Panel::Preferences(_)) => tabs.finish_preferences(false, w, cx),
                 Some(Panel::ConfirmSessions(..)) => tabs.cancel_confirmation(w, cx),
                 _ => tabs.show(w, cx),
             }))
@@ -103,7 +83,7 @@ impl Tabs {
     }
 
     pub(super) fn present(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
-        self.app_menu = None;
+        self.view_menu = None;
         self.launcher = Default::default();
         if self.panel.is_none() {
             self.suspend(cx);
@@ -174,7 +154,13 @@ impl Tabs {
         if self.tool_id(&Item::Sessions).is_some() && self.sessions.is_some() {
             return self.open_tool(Item::Sessions, window, cx);
         }
-        self.browse_route(self.session_route(cx), window, cx);
+        self.refresh_sessions(
+            self.session_route(cx),
+            None,
+            self.panel.is_none(),
+            window,
+            cx,
+        );
     }
 
     fn open_session(
@@ -319,18 +305,19 @@ impl Tabs {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.refresh_sessions(route, None, window, cx);
+        // An explicit connection from Hosts should return there on failure.
+        self.refresh_sessions(route, None, false, window, cx);
     }
 
     fn refresh_sessions(
         &mut self,
         route: Route,
         error: Option<String>,
+        in_view: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         // Leave the workspace interactive while a view reads its session list.
-        let in_view = self.panel.is_none();
         self.session_load = None;
         if !in_view {
             self.present(Panel::Busy, window, cx);
@@ -370,7 +357,7 @@ impl Tabs {
                         }
                     }
                     Err(e) => match route.host() {
-                        Some(h) => Panel::Hosts(super::remote::Hosts::failed(h, e, cx)),
+                        Some(h) => return this.host_failed(h, e, w, cx),
                         None => Panel::Error(e.to_string()),
                     },
                 };
@@ -544,14 +531,8 @@ impl Tabs {
         if matches!(self.panel, Some(Panel::Commands(_))) {
             return self.palette_key(key, window, cx);
         }
-        if matches!(self.panel, Some(Panel::Hosts(_))) {
-            return self.host_key(key, window, cx);
-        }
         if matches!(self.panel, Some(Panel::Find(_))) {
             return self.find_key(key, window, cx);
-        }
-        if matches!(self.panel, Some(Panel::Preferences(_))) {
-            return self.preference_key(key, window, cx);
         }
         if matches!(self.panel, Some(Panel::Titles(_))) {
             return self.title_key(key, window, cx);
@@ -589,16 +570,13 @@ impl Tabs {
         if modifiers != gpui::Modifiers::default() {
             return;
         }
-        if matches!(self.panel, Some(Panel::Plugins(_))) && key != "escape" {
-            return self.plugin_key(key, window, cx);
-        }
         if key == "escape" && !matches!(self.panel, Some(Panel::Busy | Panel::Closing)) {
             self.show(window, cx)
         }
     }
 
     pub(super) fn render_panel(&self, panel: &Panel, cx: &mut Context<Self>) -> Stateful<Div> {
-        let ui = self.window_theme(cx).ui();
+        let ui = crate::theme::Theme::get(cx).ui();
         let root = div()
             .id("panel")
             .role(Role::Dialog)
@@ -651,7 +629,6 @@ impl Tabs {
         let actions = || div().flex().justify_end().items_center().gap_3();
         let content = match panel {
             Panel::Commands(p) => self.render_palette(p, card, cx),
-            Panel::Hosts(hosts) => hosts.render(card, self.launchers.is_some(), cx),
             Panel::ViewError(e) => card.child(title("View unavailable").flex_none()).child(
                 div()
                     .id("view-error")
@@ -660,9 +637,7 @@ impl Tabs {
                     .child(tr(e).to_owned()),
             ),
             Panel::Find(find) => find.render(card, self.terminal().1.read(cx).view.watching(), cx),
-            Panel::Preferences(editor) => editor.render(card, cx),
             Panel::Titles(t) => self.render_titles(t, card, cx),
-            Panel::Plugins(picker) => picker.render(card, self.terminal().1.read(cx).view.id, cx),
             Panel::Busy => card.w(gpui::auto()).child(tr("Connecting…")),
             Panel::Closing => card
                 .w(gpui::auto())
@@ -853,7 +828,7 @@ impl Tabs {
     }
 
     pub(super) fn render_sessions(&self, cx: &Context<Self>) -> Stateful<Div> {
-        let ui = self.window_theme(cx).ui();
+        let ui = crate::theme::Theme::get(cx).ui();
         let card = div()
             .id("sessions")
             .role(Role::Group)
@@ -948,7 +923,7 @@ impl Tabs {
                 .when_some(route.host(), |card, host| {
                     card.child(div().flex().flex_none().items_center().gap_3()
                         .child(div().flex_1().truncate().text_color(rgb(ui.link)).child(format!("SSH    {}", host.target)))
-                        .child(button("Hosts").on_click(cx.listener(|this, _, w, cx| this.open_hosts(w, cx)))))
+                        .child(button("Hosts").on_click(cx.listener(|this, _, w, cx| this.open_settings(gladterm_control::Action::Hosts, w, cx)))))
                 })
                 .when_some(error.as_ref(), |card, text| {
                     card.child(div().text_color(rgb(ui.error)).child(text.clone()))

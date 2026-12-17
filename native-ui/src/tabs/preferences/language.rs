@@ -9,14 +9,12 @@ pub(super) struct Picker {
     _changes: Subscription,
 }
 
-impl Tabs {
+impl SettingsWindow {
     pub(super) fn open_languages(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         self.edit_preferences(w, cx, |p, w, cx| {
             let input = cx.new(|cx| Draft::field(tr("Language"), tr("Search"), cx));
             let changes = cx.observe(&input, |tabs, input, cx| {
-                let Some(Panel::Preferences(p)) = &mut tabs.panel else {
-                    return;
-                };
+                let p = &mut tabs.editor;
                 let Some(menu) = &mut p.languages else { return };
                 let input = input.read(cx);
                 if !input.composing() && menu.query != input.text() {
@@ -49,12 +47,13 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(Panel::Preferences(p)) = &mut self.panel {
+        {
+            let p = &mut self.editor;
             p.languages = None;
             if let Some(lang) = chosen {
                 p.options.language = lang;
             }
-            w.focus(&self.panel_focus, cx);
+            w.focus(&self.focus, cx);
             cx.notify();
         }
     }
@@ -66,9 +65,7 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let Some(Panel::Preferences(p)) = &mut self.panel else {
-            return false;
-        };
+        let p = &mut self.editor;
         let menu = p.languages.as_mut().unwrap();
         if key == "tab" {
             let next = p.next_control(mods.shift);
@@ -101,7 +98,7 @@ impl Tabs {
 }
 
 impl Editor {
-    pub(super) fn language_choices(&self, cx: &Context<Tabs>) -> Div {
+    pub(super) fn language_choices(&self, cx: &Context<SettingsWindow>) -> Div {
         let ui = self.options.colors().ui();
         let selected = self.options.language;
         let trigger = row()

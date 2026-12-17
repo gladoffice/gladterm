@@ -860,7 +860,6 @@ fn main() -> Result<()> {
         }
         cx.set_global(preferences);
         let bounds = Bounds::centered(None, grid::initial_size(), cx);
-        cx.on_window_closed(|cx, _| cx.quit()).detach();
         cx.open_window(
             WindowOptions {
                 window_background: cx.global::<theme::Preferences>().window_background(),
@@ -871,6 +870,13 @@ fn main() -> Result<()> {
                 ..Default::default()
             },
             move |window, cx| {
+                let main = window.window_handle().window_id();
+                cx.on_window_closed(move |cx, id| {
+                    if id == main {
+                        cx.quit();
+                    }
+                })
+                .detach();
                 if std::env::var_os("GLADTERM_GPU").is_some() {
                     window.on_next_frame(|w, _| eprintln!("GPU {:?}", w.gpu_specs()));
                 }

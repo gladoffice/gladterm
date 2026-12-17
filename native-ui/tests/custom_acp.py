@@ -49,7 +49,7 @@ def exercise(api, wid, command):
     assert not config.exists()
     keys("ctrl+a")
     paste(logo)
-    wait("live SVG preview", lambda: count(pink, (275, 170, 850, 740)) > 1300)
+    wait("live SVG preview", lambda: count(pink, (425, 170, 924, 740)) > 1300)
     screen().save(ROOT / "native-ui/target/custom-acp.png")
     assert not calls.exists()
     keys("ctrl+Return")
@@ -66,7 +66,7 @@ def exercise(api, wid, command):
         "$HOME",
     ], entry
     assert entry["svg"] == logo
-    keys("Escape", "Escape")
+    keys("Escape")
     title(wid, "Session 1")
     x("mousemove", 224, 26)
     wait("saved launcher in New", lambda: count(pink, (208, 98, 240, 132)) > 150)

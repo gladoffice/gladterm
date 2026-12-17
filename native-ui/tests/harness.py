@@ -9,7 +9,18 @@ from pathlib import Path
 
 from crash import serve, window
 from editor import clipboard
-from flow import CLI, ROOT, Connection, click, count, screen, wait, x
+from flow import (
+    CLI,
+    ROOT,
+    Connection,
+    click,
+    count,
+    return_to_main,
+    screen,
+    settings_window,
+    wait,
+    x,
+)
 
 
 def plugin(*args):
@@ -128,11 +139,12 @@ def picker():
 
                 wait("initial shell", lambda: title("Session 1"))
                 x("key", "ctrl+shift+x")
-                wait("Plugins", lambda: title("Plugins"))
+                settings_window(win, "GladTerm · Plugins")
                 x("key", "End", "space")
                 time.sleep(0.2)
                 assert len(api.call("list")["sessions"]) == 1
                 x("key", "Return")
+                return_to_main(win)
                 wait("new adapter tab", lambda: title("Session 2") and ready())
                 x("type", "test")
                 x("key", "Return")

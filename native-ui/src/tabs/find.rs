@@ -11,7 +11,8 @@ use gpui::{
     MouseButton, Role, ScrollStrategy, StyledText, Subscription, Task, UniformListScrollHandle,
     Window, div, prelude::*, px, rgb, uniform_list,
 };
-use scope::{Picker, Scope};
+use scope::Picker;
+pub(super) use scope::Scope;
 use std::{
     collections::{HashMap, HashSet},
     ops::Range,
@@ -631,7 +632,7 @@ impl Tabs {
             }
             _ => None,
         };
-        self.open_find(quick_select, replies, window, cx);
+        self.open_find(quick_select, replies, Scope::Current, window, cx);
     }
 
     fn find_sources(&self, current: u64, cx: &Context<Self>) -> Vec<Source> {
@@ -667,10 +668,11 @@ impl Tabs {
         &mut self,
         quick_select: bool,
         replies: Option<Replies>,
+        scope: Scope,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some((key, page)) = self.active_page() else {
+        let Some((key, page)) = self.active_page().or_else(|| self.pages.first()) else {
             return;
         };
         let chat = replies.is_some();
@@ -699,7 +701,7 @@ impl Tabs {
             chat,
             input,
             sources,
-            scope: Scope::Current,
+            scope,
             picker: None,
             unavailable: Vec::new(),
             _subscription: subscription,

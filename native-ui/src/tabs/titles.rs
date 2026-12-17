@@ -3,6 +3,7 @@
 use super::{
     Client, Group, Panel, Tabs,
     docks::Item,
+    find::Scope,
     layout::{Axis, Tile},
     toolbar::cursor_marker,
 };
@@ -118,7 +119,7 @@ impl Tabs {
     }
 
     fn search_input(&self) -> Option<&Entity<Draft>> {
-        self.active_page()?;
+        self.pages.first()?;
         match self.panel.as_ref()? {
             Panel::Titles(t) if t.rename.is_none() => Some(&t.input),
             Panel::Find(f) if !f.chat => Some(&f.input),
@@ -126,7 +127,7 @@ impl Tabs {
         }
     }
 
-    fn switch_search(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+    fn switch_search(&mut self, scope: Scope, w: &mut Window, cx: &mut Context<Self>) {
         let Some(input) = self.search_input() else {
             return;
         };
@@ -138,7 +139,7 @@ impl Tabs {
         if matches!(self.panel, Some(Panel::Find(_))) {
             self.open_titles(None, w, cx);
         } else {
-            self.open_find(false, None, w, cx);
+            self.open_find(false, None, scope, w, cx);
         }
         if let Some(input) = self.search_input() {
             input.update(cx, |draft, cx| {
@@ -155,10 +156,14 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> bool {
         let k = &event.keystroke;
-        if k.key != "tab"
+        let all = k.key == "2"
+            && k.modifiers == Modifiers::alt()
+            && matches!(self.panel, Some(Panel::Titles(_)));
+        let toggle = k.key == "tab"
+            && (k.modifiers == Modifiers::default() || k.modifiers == Modifiers::control());
+        if !(toggle || all)
             || !w.is_window_active()
             || event.prefer_character_input
-            || !(k.modifiers == Modifiers::default() || k.modifiers == Modifiers::control())
             || self
                 .search_input()
                 .is_none_or(|input| input.read(cx).composing())
@@ -166,7 +171,7 @@ impl Tabs {
             return false;
         }
         if !event.is_held {
-            self.switch_search(w, cx);
+            self.switch_search(if all { Scope::All } else { Scope::Current }, w, cx);
         }
         cx.stop_propagation();
         true
@@ -195,7 +200,9 @@ impl Tabs {
                     s.cursor_pointer()
                         .hover(|s| s.bg(rgb(ui.hover)).text_color(rgb(ui.text)))
                         .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                        .on_click(cx.listener(|tabs, _, w, cx| tabs.switch_search(w, cx)))
+                        .on_click(
+                            cx.listener(|tabs, _, w, cx| tabs.switch_search(Scope::Current, w, cx)),
+                        )
                 })
                 .child(div().truncate().child(tr(label)))
         };
@@ -475,7 +482,7 @@ impl Tabs {
         card.max_w(px(840.))
             .h_full()
             .child(Self::search_header(
-                self.active_page().map(|_| false),
+                self.pages.first().map(|_| false),
                 format!("{} / {}", panel.matches.len(), self.groups.len()),
                 cx,
             ))
@@ -485,6 +492,33 @@ impl Tabs {
             })
             .child(rows)
             .children(crate::scrollbar::vertical(&panel.scroll, cx))
-            .child(hint().child(tr("Up/Down   Select     Enter   Switch     Esc   Back")))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        hint()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .child(tr("Up/Down   Select     Enter   Switch     Esc   Back")),
+                    )
+                    .when(!self.pages.is_empty(), |row| {
+                        row.child(
+                            super::picker::button(ui, "Search all terminals")
+                                .flex()
+                                .gap_2()
+                                .items_center()
+                                .text_color(rgb(ui.link))
+                                .text_size(px(14.))
+                                .child(hint().child("Alt+2"))
+                                .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                                .on_click(cx.listener(|tabs, _, w, cx| {
+                                    tabs.switch_search(Scope::All, w, cx)
+                                })),
+                        )
+                    }),
+            )
     }
 }

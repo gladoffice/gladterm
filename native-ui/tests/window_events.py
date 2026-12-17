@@ -5,7 +5,7 @@ import subprocess as sp
 
 from automation import APP, BASH, HOME, run
 from crash import window
-from flow import wait, x
+from flow import return_to_main, wait, x
 from workspace import send, title
 
 SCRIPT = HOME / ".config/gladterm/window-events.lua"
@@ -39,6 +39,7 @@ def exercise(wid):
         x("key", "ctrl+comma")
         title(wid, "Settings")
         x("key", "ctrl+s")
+        return_to_main(wid)
 
     label("Live PTY 1 1.1 0/0")
     send("n=14; echo $((n*2))")
@@ -99,6 +100,8 @@ if __name__ == "__main__":
             wait("private service", control.is_socket)
             with window(cli=[APP, "open", "--cd", HOME, "--", *BASH]) as first:
                 exercise(first)
-            print("Persistent Lua labels, native focus, reload and timeout recovery passed")
+            print(
+                "Persistent Lua labels, native focus, reload and timeout recovery passed"
+            )
         finally:
             daemon.terminate()

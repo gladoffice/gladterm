@@ -34,7 +34,7 @@ Enable optional [Bash or Zsh completion](docs/cli.md#shell-completion) to finish
 
 ## Everyday controls
 
-Click the logo for the app menu. Drag the empty title bar to move the window. The buttons on the right minimize, maximize or restore, and close. Use **Toggle fullscreen** in the command palette for full screen. Floating panels dim the panes behind them and take keyboard and mouse input.
+Click the logo to open **Settings** in a separate, resizable window. The button to the right of **Search** opens the command palette in the current window. Drag the empty title bar to move the window. The buttons on the right minimize, maximize or restore, and close. Use **Toggle fullscreen** in the command palette for full screen. Floating panels dim the panes behind them and take keyboard and mouse input.
 
 Click **+** for a new shell tab. Hover over **+** to [choose what opens where](docs/guide/workspace.md#launch-a-tab-or-split). The bottom row defaults to **New tab**. To split the current pane, choose left, right, below or above. Then click **Terminal** or a local agent. Hover over **New pane** beside **+** for **Sessions**, **Files**, **Editor** or **Git**. The first row of destinations pins a tool to the left (default), right or bottom of the window. The next row offers four splits and **New tab**. Click the button itself to add missing Sessions and Files tabs to the left dock. **Esc** cancels.
 
@@ -43,7 +43,7 @@ Click **+** for a new shell tab. Hover over **+** to [choose what opens where](d
 | Ctrl+Shift+P | Search the [command palette](docs/images/native-commands.png) by name, [action ID](docs/actions.md) or shortcut. |
 | Ctrl+Shift+X | Open Plugins. |
 | Ctrl+Alt+K / Ctrl+Alt+H | Edit shortcuts or open Help. |
-| Ctrl+, | Open [Settings](docs/theme.md). Use **Ctrl+Tab** to switch between **Appearance** and [Fonts & layout](docs/images/native-fonts.png). |
+| Ctrl+, | Open [Settings](docs/theme.md). **Ctrl+Tab** cycles through Appearance, [Fonts & layout](docs/images/native-fonts.png), ACP, Hosts, Plugins and Keyboard shortcuts. |
 | Ctrl+Shift+T / Ctrl+Shift+W | Open a shell tab or close the selected view. Closing a terminal detaches it and keeps its session running. |
 | Ctrl+Tab / Ctrl+PageUp / Ctrl+PageDown | Cycle tabs or switch to the previous or next tab. **Ctrl+Alt+1** through **Ctrl+Alt+9** jump by position. |
 | Ctrl+Shift+Page Up / Ctrl+Shift+Page Down | Move the active tab left or right. |
@@ -56,11 +56,13 @@ Click **+** for a new shell tab. Hover over **+** to [choose what opens where](d
 | Ctrl+Shift+F | [Search in terminal](docs/images/native-find.png). Select with **↑** or **↓**, copy the line with **Ctrl+Shift+C** or jump with **Enter**. In [Chat](docs/agents.md#long-conversations-and-search), search recent replies and press **Enter** to copy a line. In either panel, press **Alt+Q** for [Quick Select](docs/guide/quick-select.md). |
 | Ctrl+Z / Ctrl+Shift+Z | [Undo or redo](docs/guide/editing.md) in a Chat draft. |
 
-Left-click the magnifying glass beside **New pane** to open **Search**. Press **Tab** or **Ctrl+Tab** to switch between **Search tabs** and **Search in terminal**. [Search terminal output](docs/guide/quick-select.md#choose-terminals) in the current terminal (**Alt+1**), all terminals in this window (**Alt+2**) or selected terminals (**Alt+3**). Press **F5** to refresh.
+Left-click the magnifying glass beside **New pane** to open **Search**. Press **Tab** or **Ctrl+Tab** to switch between **Search tabs** and **Search in terminal**. Tab search matches titles and PTY numbers. To look for the same query in retained output across the window, press **Alt+2**. [Search terminal output](docs/guide/quick-select.md#choose-terminals) in the current terminal (**Alt+1**), all terminals in this window (**Alt+2**) or selected terminals (**Alt+3**). Press **F5** to refresh.
 
 Drag a tab to reorder its panes as a group. Middle-click a tab or click its **×** to close its tools and detach its terminals. The sessions keep running. Closing the last tab opens **Sessions** beside the empty workspace. Select a row and press **Enter** to reconnect.
 
 Right-click a tab to rename it or close other tabs. **Close tab and session** [ends the programs](docs/guide/workspace.md#close-panes-and-tabs) in that tab and removes their terminal history after confirmation. You need control of every terminal session in that tab. Press **Esc** to cancel.
+
+In Settings, press **Ctrl+F** to filter all pages as you type. Search in English or the current interface language. Press **Enter** to jump to the best match. The info button shows descriptions. The code button opens the same draft as [editable JSON](docs/theme.md#edit-the-file-by-hand).
 
 In Settings, follow the system language or search [42 interface languages](docs/languages.md) by native name, English name or two- or three-letter language code. OpenCC generates Traditional Chinese from Simplified Chinese using its Taiwan phrase dictionary.
 

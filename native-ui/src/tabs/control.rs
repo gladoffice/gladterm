@@ -185,7 +185,7 @@ impl Tabs {
             ))));
         }
         ensure!(
-            self.panel.is_none() && self.app_menu.is_none() && self.drag.is_none(),
+            self.panel.is_none() && self.view_menu.is_none() && self.drag.is_none(),
             "Finish the open dialog or drag first."
         );
         ensure!(!self.tool_composing(cx), "Finish IME input first.");

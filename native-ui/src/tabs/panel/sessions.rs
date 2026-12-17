@@ -620,8 +620,10 @@ impl Tabs {
         } else {
             match self.keys.lookup(&e.keystroke).filter(|_| !e.is_held) {
                 Some(Cmd::Inbox) => self.toggle_inbox(w, cx),
-                Some(Cmd::Settings) => self.preferences(w, cx),
-                Some(Cmd::Hosts) => self.open_hosts(w, cx),
+                Some(cmd @ (Cmd::Settings | Cmd::Hosts | Cmd::Plugins | Cmd::Keys)) => {
+                    self.open_settings(cmd, w, cx)
+                }
+                Some(Cmd::Palette) => self.open_palette(Cmd::Palette, w, cx),
                 Some(Cmd::NewTab) => self.open_session(None, w, cx),
                 Some(Cmd::Sessions) => self.close_sessions(w, cx),
                 _ if plain => match key {

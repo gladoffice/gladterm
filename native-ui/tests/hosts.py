@@ -24,6 +24,7 @@ from flow import (
     wait,
     x,
 )
+from flow import title as window_title
 from sessions import close_window
 
 from tests.ssh_tunnel import isolated_server
@@ -51,7 +52,7 @@ def exercise(local, remote, accept, unknown=None):
         return visible(api.call("poll", id=sid, after=0, wait=0))
 
     def title(label):
-        wait(label, lambda: x("getwindowname", wid) == f"GladTerm · {label}")
+        return window_title(wid, label)
 
     def command(text):
         x("type", text)
@@ -177,11 +178,11 @@ def exercise(local, remote, accept, unknown=None):
         x("key", "ctrl+shift+h")
         title("Hosts")
         x("type", "unfinished-host")
-        click(680, 358)  # Connect to the saved host while editing another.
+        click(873, 337)  # Connect to the saved host while editing another.
 
         # Subpixel antialiasing can leave no pixels at the exact text color.
         def warning_visible():
-            colors = screen().crop((200, 600, 560, 638)).getcolors(15000)
+            colors = screen().crop((225, 530, 880, 647)).getcolors(100000)
             return (
                 sum(
                     n
@@ -199,7 +200,7 @@ def exercise(local, remote, accept, unknown=None):
         title("Hosts")
         sleep(0.2)
         capture("hosts")
-        click(680, 358)
+        click(873, 337)
         with accept():
             title("Sessions")
             # A local tab is still current. Only the remote list changes.
@@ -221,7 +222,7 @@ def exercise(local, remote, accept, unknown=None):
             _, next_path = forward()
             x("key", "ctrl+shift+h")
             title("Hosts")
-            click(545, 358)
+            click(708, 337)
             wait("profile forgotten", lambda: not profile())
             x("key", "Escape")
             title("Session 1 · workstation")

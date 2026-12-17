@@ -5,9 +5,8 @@ import unittest
 from pathlib import Path
 
 from builtin_views import ProjectDesktop, file_row, src_folder
-from daily import title
 from editor import keys
-from flow import Desktop, click, count, screen, wait, x
+from flow import Desktop, click, count, screen, title, wait, x
 
 
 def drag(xpos, start, end):
@@ -56,12 +55,13 @@ class Scrollbars(Desktop):
             wait(
                 "return to live output", lambda: self.frame()["offset"] == 0 and at(798)
             )
+            wid = x("getwindowfocus")
             keys("ctrl+comma")
             config = Path.home() / ".config/gladterm/ui.json"
-            title("Settings")
+            title(wid, "Settings")
             keys(*(["Tab"] * 7), "Left")
             keys("ctrl+s")
-            title(f"Session {self.sid}")
+            title(wid, f"Session {self.sid}")
             self.assertFalse(json.loads(config.read_text())["vertical_scrollbars"])
             wait("hidden", lambda: not at(798))
             x("mousemove", 380, 300, "click", 4)

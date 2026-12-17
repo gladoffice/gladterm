@@ -128,7 +128,6 @@ def exercise(api, wid):
     x("key", "ctrl+shift+o")
     title(wid, "Sessions")
     click(28, 26)
-    x("key", "End", "Return")
     title(wid, "Settings")
     x("key", "Escape")
     title(wid, "Sessions")

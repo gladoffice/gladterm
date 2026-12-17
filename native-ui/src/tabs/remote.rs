@@ -3,7 +3,7 @@
 mod device;
 mod share;
 mod tunnel;
-use super::{Panel, Tabs};
+use super::settings_window::SettingsWindow;
 use crate::{
     chat_view::{Draft, TextEdit},
     i18n::{msg, tr},
@@ -14,7 +14,7 @@ use gpui::{
     rgb,
 };
 use std::{fs, io, path::PathBuf, process::Child};
-use tunnel::Host;
+pub(super) use tunnel::Host;
 pub(crate) use tunnel::Route;
 
 struct Helper(Child);
@@ -75,14 +75,16 @@ enum Pairing {
 
 pub(super) struct Hosts {
     pairing: Option<Pairing>,
-    profiles: Vec<Host>,
+    pub(super) profiles: Vec<Host>,
+    scroll: gpui::ScrollHandle,
+    highlighted: Option<usize>,
     target: Entity<Draft>,
     socket: Entity<Draft>,
     error: Option<String>,
 }
 
 impl Hosts {
-    fn new(cx: &mut Context<Tabs>) -> Self {
+    pub(super) fn new(cx: &mut Context<SettingsWindow>) -> Self {
         let mut input = |text: String, placeholder: &str| {
             cx.new(|cx| {
                 let mut field = Draft::new(cx);
@@ -103,6 +105,8 @@ impl Hosts {
         };
         Self {
             profiles,
+            scroll: Default::default(),
+            highlighted: None,
             pairing: None,
             target: input(String::new(), "SSH alias or user@host"),
             socket: input(
@@ -113,7 +117,7 @@ impl Hosts {
         }
     }
 
-    fn edit(&mut self, host: &Host, cx: &mut Context<Tabs>) {
+    fn edit(&mut self, host: &Host, cx: &mut Context<SettingsWindow>) {
         self.target
             .update(cx, |draft, cx| draft.set_text(host.target.clone(), cx));
         self.socket
@@ -121,17 +125,33 @@ impl Hosts {
         self.error = None;
     }
 
-    pub fn failed(host: &Host, error: io::Error, cx: &mut Context<Tabs>) -> Self {
-        let mut panel = Self::new(cx);
-        panel.edit(host, cx);
-        panel.error = Some(msg(
+    pub(super) fn failed(
+        &mut self,
+        host: &Host,
+        error: io::Error,
+        cx: &mut Context<SettingsWindow>,
+    ) {
+        self.edit(host, cx);
+        self.error = Some(msg(
             "{} · {} Check the host socket and StreamLocal forwarding.",
             &[&host.target, &error],
         ));
-        panel
     }
 
-    pub(super) fn can_leave(&mut self, cx: &mut Context<Tabs>) -> bool {
+    pub(super) fn focus_socket(&self, w: &mut Window, cx: &mut Context<SettingsWindow>) {
+        w.focus(&self.socket.read(cx).focus.clone(), cx);
+    }
+    pub(super) fn reveal(&mut self, i: usize) {
+        self.highlighted = Some(i);
+        self.scroll.scroll_to_item(i + 1);
+    }
+    pub(super) fn focus(&self, w: &mut Window, cx: &mut Context<SettingsWindow>) {
+        if self.pairing.is_none() {
+            w.focus(&self.target.read(cx).focus.clone(), cx);
+        }
+    }
+
+    pub(super) fn can_leave(&mut self, cx: &mut Context<SettingsWindow>) -> bool {
         if self.composing(cx) {
             return false;
         }
@@ -154,7 +174,7 @@ impl Hosts {
         self.target.read(cx).composing() || self.socket.read(cx).composing()
     }
 
-    pub fn render(&self, card: Div, local: bool, cx: &Context<Tabs>) -> Div {
+    pub fn render(&self, card: Div, local: bool, cx: &Context<SettingsWindow>) -> Div {
         let ui = Theme::get(cx).ui();
         let caption = || div().text_size(px(13.)).text_color(rgb(ui.muted));
         let button = |label| {
@@ -183,12 +203,12 @@ impl Hosts {
                                 .text_size(px(21.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child(tr(title)),
-                        )
-                        .child(Tabs::panel_close(cx)),
+                        ),
                 )
                 .child(crate::scrollbar::Panel(
                     div()
                         .id("pair-scroll")
+                        .flex_1()
                         .min_h_0()
                         .overflow_y_scroll()
                         .child(body),
@@ -196,6 +216,8 @@ impl Hosts {
         }
         let mut content = div()
             .id("ssh-scroll")
+            .track_scroll(&self.scroll)
+            .flex_1()
             .min_h_0()
             .overflow_y_scroll()
             .flex()
@@ -218,10 +240,10 @@ impl Hosts {
                             })),
                     )
                     .child(button("Sessions").on_click(cx.listener(|tabs, _, w, cx| {
-                        if let Some(Panel::Hosts(hosts)) = &mut tabs.panel
-                            && hosts.can_leave(cx)
-                        {
-                            tabs.browse_route(tabs.primary.clone(), w, cx);
+                        if tabs.hosts.can_leave(cx) {
+                            tabs.workspace(w, cx, |tabs, w, cx| {
+                                tabs.browse_route(tabs.primary.clone(), w, cx)
+                            });
                         }
                     }))),
             );
@@ -229,6 +251,7 @@ impl Hosts {
             content = content.child(
                 div()
                     .id(("ssh-host", i))
+                    .when(self.highlighted == Some(i), |r| r.bg(rgb(ui.selected)))
                     .flex_none()
                     .flex()
                     .items_center()
@@ -284,8 +307,7 @@ impl Hosts {
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_size(px(21.))
                         .child(tr("Hosts")),
-                )
-                .child(Tabs::panel_close(cx)),
+                ),
         )
         .when(local, |el| {
             el.child(div().flex().flex_wrap().gap_2().child(share).child(join))
@@ -316,26 +338,18 @@ impl Hosts {
     }
 }
 
-impl Tabs {
+impl SettingsWindow {
     fn pair(&mut self, share: bool, w: &mut Window, cx: &mut Context<Self>) {
-        if let Some(Panel::Hosts(hosts)) = &mut self.panel
-            && hosts.can_leave(cx)
-        {
+        let hosts = &mut self.hosts;
+        if hosts.can_leave(cx) {
             hosts.pairing = Some(if share {
                 Pairing::Share(cx.new(share::Share::new))
             } else {
                 Pairing::Join(cx.new(device::Device::new))
             });
-            w.focus(&self.panel_focus, cx);
+            w.focus(&self.focus, cx);
             cx.notify();
         }
-    }
-
-    pub(super) fn open_hosts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let hosts = Hosts::new(cx);
-        let focus = hosts.target.read(cx).focus.clone();
-        self.present(Panel::Hosts(hosts), window, cx);
-        window.focus(&focus, cx);
     }
 
     pub(super) fn host_key(
@@ -344,9 +358,7 @@ impl Tabs {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(Panel::Hosts(hosts)) = &self.panel else {
-            return;
-        };
+        let hosts = &self.hosts;
         if !window.is_window_active() || event.prefer_character_input || hosts.composing(cx) {
             return;
         }
@@ -356,7 +368,12 @@ impl Tabs {
         }
         let target = &hosts.target.read(cx).focus;
         match key.key.as_str() {
-            "escape" => self.show(window, cx),
+            "escape" if hosts.pairing.is_some() => {
+                self.hosts.pairing = None;
+                self.hosts.focus(window, cx);
+                cx.notify();
+            }
+            "escape" => self.close(window, cx),
             _ if hosts.pairing.is_some() => return,
             "tab" | "enter" if target.is_focused(window) => {
                 let focus = hosts.socket.read(cx).focus.clone();
@@ -373,9 +390,7 @@ impl Tabs {
     }
 
     fn edit_host(&mut self, i: usize, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(Panel::Hosts(hosts)) = &mut self.panel else {
-            return;
-        };
+        let hosts = &mut self.hosts;
         if !hosts.can_leave(cx) {
             return;
         }
@@ -386,11 +401,10 @@ impl Tabs {
     }
 
     fn forget_host(&mut self, i: usize, cx: &mut Context<Self>) {
-        let Some(Panel::Hosts(hosts)) = &mut self.panel else {
-            return;
-        };
+        let hosts = &mut self.hosts;
         match update_profile(&hosts.profiles[i], true) {
             Ok(list) => {
+                hosts.highlighted = None;
                 hosts.profiles = list;
                 hosts.error = None;
             }
@@ -400,9 +414,7 @@ impl Tabs {
     }
 
     fn dial_host(&mut self, selected: Option<usize>, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(Panel::Hosts(hosts)) = &mut self.panel else {
-            return;
-        };
+        let hosts = &mut self.hosts;
         let host = match selected {
             Some(_) if !hosts.can_leave(cx) => return,
             Some(i) => hosts.profiles[i].clone(),
@@ -415,6 +427,9 @@ impl Tabs {
         let open = || -> io::Result<Route> {
             host.validate().map_err(io::Error::other)?;
             let existing = self
+                .main
+                .read(cx)
+                .map_err(io::Error::other)?
                 .pages
                 .iter()
                 .map(|(_, p)| &p.read(cx).route)
@@ -432,7 +447,7 @@ impl Tabs {
             existing.cloned().map_or_else(|| Route::new(host), Ok)
         };
         match open() {
-            Ok(route) => self.browse_route(route, w, cx),
+            Ok(route) => self.workspace(w, cx, |tabs, w, cx| tabs.browse_route(route, w, cx)),
             Err(e) => {
                 hosts.error = Some(e.to_string());
                 cx.notify();

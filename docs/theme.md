@@ -1,8 +1,10 @@
 # GladTerm appearance and terminal settings
 
-Press **Ctrl+,** in the Linux desktop app or choose **Settings** from the app menu. Click **Appearance** or **Fonts & layout** to switch pages, or press **Ctrl+Tab**. Both pages share a live preview. In a small window, scroll the page with the wheel or **Page Up** and **Page Down**. **Reset**, **Cancel** and **Save** stay in view.
+Click the logo or press **Ctrl+,** to open the Settings window. **Ctrl+1** opens **Appearance** and **Ctrl+2** opens **Fonts & layout**. Both pages share a live preview. In a small window, scroll the page with the wheel or **Page Up** and **Page Down**. **Reset**, **Cancel** and **Save** stay in view.
 
-Every setting works from the keyboard. **Tab** starts at the **Hex** field or the font name, then moves through the controls in order. **Shift+Tab** moves back. An outline marks the current control. **←/→** or **↑/↓** change a choice or a number. **Enter** or **Space** presses a button, opens a list or moves to the next choice. On a number or in a text field, **Enter** saves.
+Press **Ctrl+F** to search across all pages in English or the current language. Results update as you type. Press **Enter** to open the best match. Use the info button to show or hide descriptions.
+
+On the appearance and font pages, **Tab** starts at the **Hex** field or the font name, then moves through the controls in order. **Shift+Tab** moves back. An outline marks the current control. **←/→** or **↑/↓** change a choice or a number. **Enter** or **Space** presses a button, opens a list or moves to the next choice. On a number or in a text field, **Enter** saves.
 
 ## Appearance
 
@@ -57,7 +59,9 @@ Changing the terminal family or size resets grid zoom across the window and can 
 
 ## Edit the file by hand
 
-Edit `~/.config/gladterm/ui.json`. If `XDG_CONFIG_HOME` is an absolute path, use `$XDG_CONFIG_HOME/gladterm/ui.json` instead. Include only the fields you want to override. Open a new window to load manual edits. Saving from Settings writes every field, so the last window to save determines the file contents.
+Click the code button in Settings to edit the current draft as plain JSON. Click it again to validate and preview the changes, or press **Ctrl+S** to save. Omitted fields use their defaults. Invalid JSON stays in the editor and leaves the saved file untouched. **Esc** in the editor discards the text edits. Host profiles, plugin installation and keyboard shortcuts are managed separately.
+
+To use an external editor, edit `~/.config/gladterm/ui.json`. If `XDG_CONFIG_HOME` is an absolute path, use `$XDG_CONFIG_HOME/gladterm/ui.json` instead. Include only the fields you want to override. Open a new window to load manual edits. Saving from Settings writes every field, so the last window to save determines the file contents.
 
 ```json
 {

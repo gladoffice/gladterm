@@ -347,7 +347,7 @@ impl Tabs {
     }
 
     fn pointer(&mut self, e: &MouseDownEvent, w: &mut Window, cx: &mut Context<Self>) {
-        if self.app_menu.is_some() {
+        if self.view_menu.is_some() {
             return;
         }
         let Some((id, rect)) = self
@@ -451,7 +451,7 @@ impl Tabs {
 
 impl Render for Tabs {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = self.window_theme(cx);
+        let theme = *crate::theme::Theme::get(cx);
         // Paint the default background once, behind all terminal panes.
         let mut background = rgb(theme.background.0);
         background.a =
@@ -485,10 +485,7 @@ impl Render for Tabs {
             return backdrop
                 .child(self.render_panel(panel, cx))
                 .child(self.toolbar(window, cx))
-                .children(super::toolbar::resize_handles(window))
-                .when_some(self.app_menu.as_ref(), |root, menu| {
-                    root.child(self.render_app_menu(menu, window, cx))
-                });
+                .children(super::toolbar::resize_handles(window));
         }
         let toolbar = self.toolbar(window, cx);
         let mut root = root
@@ -625,8 +622,8 @@ impl Render for Tabs {
             .when_some(self.launcher.anchor, |root, anchor| {
                 root.child(self.render_launcher(anchor, window, cx))
             })
-            .when_some(self.app_menu.as_ref(), |root, menu| {
-                root.child(self.render_app_menu(menu, window, cx))
+            .when_some(self.view_menu.as_ref(), |root, menu| {
+                root.child(self.render_view_menu(menu, window, cx))
             })
     }
 }

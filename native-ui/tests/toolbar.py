@@ -103,15 +103,15 @@ def exercise(api, bounds):
         center = left + xpos
         return pixels()[top + 16 : top + 36, center - 10 : center + 10, 1] < 120
 
-    def menu_visible():
-        body = pixels()[top + 72 : top + 208, left + 18 : left + 260]
-        return ((body == (27, 40, 57)).all(axis=-1)).sum() > 15_000
+    def settings_visible():
+        image = pixels()
+        return ((image == (21, 31, 44)).all(axis=-1)).sum() > 80_000
 
     choose(27)
-    wait("application menu", menu_visible)
+    wait("independent Settings window", settings_visible)
     x("type", "ignored")
     x("key", "Escape")
-    wait("closed without typing", lambda: not menu_visible())
+    wait("closed without typing", lambda: not settings_visible())
     x("type", "echo $((7*9))")
     x("key", "Return")
 
@@ -123,14 +123,14 @@ def exercise(api, bounds):
     dx = 130 if left < 330 else -130
     x(
         "mousemove",
-        left + 340,
+        left + 440,
         top + 25,
         "mousedown",
         1,
         "sleep",
         0.15,
         "mousemove",
-        left + 340 + dx,
+        left + 440 + dx,
         top + 60,
         "sleep",
         0.2,
@@ -163,7 +163,7 @@ def exercise(api, bounds):
     choose(width - 95)
     wait("minimized", lambda: not origin())
     assert api.call("list")["sessions"][0]["controlled"]
-    print("Menu, Bash, move, full screen, resize and minimize OK")
+    print("Settings, Bash, move, full screen, resize and minimize OK")
 
 
 def window_of_width(width):

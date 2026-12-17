@@ -65,17 +65,7 @@ def exercise(api):
         x("key", "Escape")
         title(wid, "Session 1")
         assert "session" not in shell_text(1)
-        click(27, 24)
-        wait(
-            "application menu", lambda: count((27, 40, 57), (18, 72, 260, 208)) > 15000
-        )
-        x("key", "End", "Up", "Up")
-        wait(
-            "keyboard selection",
-            lambda: count((28, 62, 84), (15, 70, 284, 470)) > 1500,
-        )
-        screen().save("native-ui/target/tab-menu.png")
-        x("key", "Return")
+        click(333, 26)
         title(wid, "Command palette")
         x("key", "Escape")
         title(wid, "Session 1")

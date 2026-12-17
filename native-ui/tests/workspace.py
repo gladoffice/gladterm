@@ -17,6 +17,7 @@ from flow import (
     capture,
     count,
     terminal_active,
+    title,
     wait,
     x,
 )
@@ -24,10 +25,6 @@ from sessions import close_window
 
 from tests.ssh_tunnel import tunnel
 from tests.test_daemon import visible
-
-
-def title(wid, expected):
-    wait(expected, lambda: x("getwindowname", wid) == f"GladTerm · {expected}")
 
 
 def send(text):

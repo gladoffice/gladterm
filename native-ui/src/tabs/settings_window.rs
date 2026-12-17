@@ -1,0 +1,473 @@
+//! One settings window per workspace. The main window keeps its own focus and PTYs.
+mod search;
+use super::{
+    Panel, Tabs,
+    palette::Palette,
+    picker::Picker,
+    preferences::{
+        Editor,
+        catalog::{CATALOG, Icon, Widget},
+    },
+    remote::{Host, Hosts},
+    toolbar,
+};
+use crate::{
+    i18n::tr,
+    platform::window::TitleDrag,
+    theme::{Preferences, Theme},
+};
+use gladterm_control::Action as Cmd;
+use gpui::{
+    App, Bounds, Context, Div, FocusHandle, FontWeight, KeyDownEvent, Modifiers, MouseButton, Role,
+    Window, WindowBounds, WindowDecorations, WindowHandle, WindowOptions, div, prelude::*, px, rgb,
+    size,
+};
+use std::path::PathBuf;
+
+#[derive(Clone, Copy, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum Page {
+    Appearance,
+    Fonts,
+    Acp,
+    Hosts,
+    Plugins,
+    Keys,
+}
+
+impl Page {
+    fn command(cmd: Cmd) -> Option<Self> {
+        match cmd {
+            Cmd::Hosts => Some(Self::Hosts),
+            Cmd::Plugins => Some(Self::Plugins),
+            Cmd::Keys => Some(Self::Keys),
+            _ => None,
+        }
+    }
+
+    fn label(self) -> &'static str {
+        &self.section().title
+    }
+    fn icon(self) -> Div {
+        match self.section().icon {
+            Icon::Palette => crate::icon!("palette", 18.),
+            Icon::Type => crate::icon!("type", 18.),
+            Icon::Bot => crate::icon!("bot", 18.),
+            Icon::Server => crate::icon!("server", 18.),
+            Icon::Blocks => crate::icon!("blocks", 18.),
+            Icon::Keyboard => crate::icon!("keyboard", 18.),
+        }
+    }
+}
+
+pub(super) struct SettingsWindow {
+    pub(super) main: WindowHandle<Tabs>,
+    pub(super) page: Page,
+    pub(super) editor: Editor,
+    pub(super) hosts: Hosts,
+    pub(super) shortcuts: Palette,
+    pub(super) plugins: Option<Picker>,
+    pub(super) launchers: Option<PathBuf>,
+    pub(super) focus: FocusHandle,
+    help: bool,
+    search: search::Search,
+    drag: TitleDrag,
+}
+
+impl Tabs {
+    pub(super) fn host_failed(
+        &mut self,
+        host: &Host,
+        error: std::io::Error,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let closing = matches!(self.panel, Some(Panel::Closing));
+        self.finish_pending(None, w, cx);
+        if !closing {
+            self.settings(Cmd::Hosts, Some((host.clone(), error)), w, cx);
+        }
+    }
+
+    pub(super) fn open_settings(&mut self, cmd: Cmd, w: &mut Window, cx: &mut Context<Self>) {
+        self.settings(cmd, None, w, cx)
+    }
+
+    fn settings(
+        &mut self,
+        cmd: Cmd,
+        failed: Option<(Host, std::io::Error)>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.launcher = Default::default();
+        self.dismiss_menu(w, cx);
+        cx.notify();
+        let main = w.window_handle().downcast::<Tabs>().unwrap();
+        let bounds = Bounds::centered_at(w.bounds().center(), size(px(936.), px(654.)));
+        let open =
+            move |s: &mut SettingsWindow, w: &mut Window, cx: &mut Context<SettingsWindow>| {
+                if let Some((host, error)) = failed {
+                    s.hosts.failed(&host, error, cx);
+                }
+                s.select(Page::command(cmd).unwrap_or(s.page), w, cx);
+                w.activate_window();
+            };
+        cx.defer(move |cx| {
+            if let Some(child) = cx
+                .windows()
+                .into_iter()
+                .find_map(|h| h.downcast::<SettingsWindow>())
+            {
+                let _ = child.update(cx, open);
+                return;
+            }
+            cx.open_window(
+                WindowOptions {
+                    window_bounds: Some(WindowBounds::Windowed(bounds)),
+                    app_id: gladterm_control::app_id().ok().map(Into::into),
+                    window_decorations: Some(WindowDecorations::Client),
+                    window_min_size: Some(size(px(680.), px(410.))),
+                    ..Default::default()
+                },
+                move |w, cx| {
+                    cx.new(|cx| {
+                        let mut s = SettingsWindow {
+                            main,
+                            page: Page::Appearance,
+                            editor: SettingsWindow::preferences(cx),
+                            hosts: Hosts::new(cx),
+                            shortcuts: SettingsWindow::shortcuts(main, cx),
+                            launchers: main.read(cx).unwrap().launchers.clone(),
+                            plugins: None,
+                            focus: cx.focus_handle(),
+                            help: false,
+                            search: search::Search::new(cx),
+                            drag: TitleDrag::Idle,
+                        };
+                        s.pick_plugins(w, cx);
+                        open(&mut s, w, cx);
+                        s
+                    })
+                },
+            )
+            .detach_and_log_err(cx);
+        });
+    }
+}
+
+impl SettingsWindow {
+    pub(super) fn local(&self, cx: &App) -> bool {
+        self.launchers.is_some()
+            && self.main.read(cx).is_ok_and(|tabs| {
+                tabs.active_page()
+                    .is_some_and(|(_, p)| p.read(cx).route.host().is_none())
+            })
+    }
+
+    pub(super) fn workspace(
+        &self,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+        run: impl FnOnce(&mut Tabs, &mut Window, &mut Context<Tabs>),
+    ) {
+        let opened = self.main.update(cx, |tabs, w, cx| {
+            w.activate_window();
+            if tabs.panel.is_some()
+                || tabs.tool_composing(cx)
+                || tabs
+                    .active_page()
+                    .is_some_and(|(_, p)| p.read(cx).composing(cx))
+            {
+                return false;
+            }
+            run(tabs, w, cx);
+            true
+        });
+        if matches!(opened, Ok(true)) {
+            w.remove_window();
+        }
+    }
+
+    pub(super) fn close(&self, w: &mut Window, cx: &mut Context<Self>) {
+        w.remove_window();
+        let _ = self.main.update(cx, |_, w, _| w.activate_window());
+    }
+
+    pub(super) fn select(&mut self, page: Page, w: &mut Window, cx: &mut Context<Self>) {
+        if self.editor.composing(cx) || self.hosts.composing(cx) || !self.shortcuts.can_navigate(cx)
+        {
+            return;
+        }
+        if self.editor.source.is_some() && !self.leave_source(true, w, cx) {
+            return;
+        }
+        self.search.reset(cx);
+        if !self.prepare_editor(page, w, cx) {
+            return;
+        }
+        self.page = page;
+        w.set_window_title(tr(match page {
+            Page::Hosts => "GladTerm · Hosts",
+            Page::Plugins => "GladTerm · Plugins",
+            Page::Keys => "GladTerm · Keyboard shortcuts",
+            _ => "GladTerm · Settings",
+        }));
+        match page {
+            Page::Hosts => self.hosts.focus(w, cx),
+            Page::Keys => self.focus_shortcuts(w, cx),
+            Page::Appearance | Page::Plugins => w.focus(&self.focus, cx),
+            _ => {}
+        }
+
+        cx.notify();
+    }
+
+    fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        if !w.is_window_active() {
+            return;
+        }
+        let k = &e.keystroke;
+        if self.page == Page::Keys && !self.shortcuts.can_navigate(cx) {
+            return self.shortcut_key(e, w, cx);
+        }
+        if self.editor.source.is_some() {
+            if self.editor.composing(cx) {
+                return;
+            }
+            if k.modifiers == Modifiers::secondary_key(cx) && k.key == "s" {
+                self.finish_preferences(true, w, cx);
+                cx.stop_propagation();
+            } else if k.modifiers == Modifiers::default() && k.key == "escape" {
+                self.leave_source(false, w, cx);
+                cx.stop_propagation();
+            }
+            return;
+        }
+        if self.filter_key(e, w, cx) {
+            return;
+        }
+        let mut mods = k.modifiers;
+        mods.shift = false;
+        let next = if k.key == "tab" && mods == Modifiers::control() {
+            let n = CATALOG.pages.len();
+            let at = CATALOG
+                .pages
+                .iter()
+                .position(|p| p.id == self.page)
+                .unwrap();
+            Some(CATALOG.pages[(at + if k.modifiers.shift { n - 1 } else { 1 }) % n].id)
+        } else if k.modifiers == Modifiers::control()
+            && let [n @ b'1'..=b'9'] = k.key.as_bytes()
+        {
+            CATALOG.pages.get(usize::from(n - b'1')).map(|p| p.id)
+        } else {
+            self.main
+                .read(cx)
+                .ok()
+                .and_then(|tabs| tabs.keys.lookup(k))
+                .and_then(Page::command)
+        };
+        if let Some(page) = next {
+            cx.stop_propagation();
+            if !e.is_held {
+                self.select(page, w, cx);
+            }
+            return;
+        }
+        if self.filtering(cx) {
+            return self.preference_key(e, w, cx);
+        }
+        match self.page {
+            Page::Keys => self.shortcut_key(e, w, cx),
+            Page::Hosts => self.host_key(e, w, cx),
+            Page::Plugins => {
+                if k.modifiers == Modifiers::default() {
+                    if k.key == "escape" {
+                        self.close(w, cx);
+                    } else {
+                        self.plugin_key(&k.key, w, cx);
+                    }
+                    cx.stop_propagation();
+                }
+            }
+            _ => self.preference_key(e, w, cx),
+        }
+    }
+}
+
+impl Render for SettingsWindow {
+    fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = *Theme::get(cx);
+        let ui = theme.ui();
+        let prefs = cx.global::<Preferences>();
+        let root = div()
+            .size_full()
+            .relative()
+            .flex()
+            .flex_col()
+            .overflow_hidden()
+            .font(prefs.face(prefs.ui_family.clone()))
+            .text_size(px(15.))
+            .bg(rgb(ui.panel))
+            .text_color(rgb(ui.text))
+            .track_focus(&self.focus)
+            .capture_key_down(cx.listener(Self::key))
+            .on_mouse_move(cx.listener(|s, e, w, _| s.drag.motion(e, w)))
+            .capture_any_mouse_up(cx.listener(|s, _, _, _| s.drag = TitleDrag::Idle));
+        self.drag.resume(w, cx, |s| &mut s.drag);
+        let action = |id: &'static str, label: &'static str, selected: bool| {
+            div()
+                .id(id)
+                .role(Role::Button)
+                .aria_label(label)
+                .tooltip(toolbar::tip(label))
+                .cursor_pointer()
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded_md()
+                .size(px(32.))
+                .mr_2()
+                .when(selected, |s| {
+                    s.bg(rgb(ui.selected)).text_color(rgb(ui.link))
+                })
+                .hover(|s| s.bg(rgb(ui.hover)))
+                .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+        };
+        let title = div()
+            .h(px(crate::BAR))
+            .flex_none()
+            .flex()
+            .items_center()
+            .pl_4()
+            .bg(rgb(theme.toolbar.0))
+            .text_color(rgb(theme.toolbar.ink(0xd9e2ef)))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|s, e, w, cx| s.drag.press(e, w, cx)),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(tr("GladTerm · Settings")),
+            )
+            .when(self.editor.source.is_none(), |bar| {
+                bar.child(
+                    action("help", tr("Help"), self.help)
+                        .child(crate::icon!("info", 18.))
+                        .on_click(cx.listener(|s, _, _, cx| {
+                            s.help = !s.help;
+                            cx.notify();
+                        })),
+                )
+            })
+            .child(
+                action("source", "ui.json", self.editor.source.is_some())
+                    .child(crate::icon!("code-xml", 19.))
+                    .on_click(cx.listener(|s, _, w, cx| s.toggle_source(w, cx))),
+            );
+        let title =
+            toolbar::window_buttons(title, w, cx, cx.listener(|s, _, w, cx| s.close(w, cx)));
+        let mut nav = div()
+            .id("settings-sections")
+            .role(Role::TabList)
+            .aria_label(tr("Settings"))
+            .w(px(
+                if w.viewport_size().width < px(CATALOG.sidebar.compact_below) {
+                    CATALOG.sidebar.compact_width
+                } else {
+                    CATALOG.sidebar.width
+                },
+            ))
+            .flex_none()
+            .h_full()
+            .bg(rgb(ui.field))
+            .flex()
+            .flex_col()
+            .px_2()
+            .py_4()
+            .gap_1()
+            .text_size(px(14.))
+            .when(self.editor.source.is_none(), |nav| {
+                nav.child(self.search_box(cx))
+            });
+        let hits = self.hits(cx);
+        let filtering = self.filtering(cx);
+        for (i, spec) in CATALOG.pages.iter().enumerate() {
+            let page = spec.id;
+            let count = hits.iter().filter(|h| h.page == page).count();
+            if filtering && count == 0 {
+                continue;
+            }
+            let label = tr(page.label());
+            let icon = page.icon();
+            let active = !filtering && self.page == page && self.editor.source.is_none();
+            nav = nav.child(
+                div()
+                    .id(("section", i))
+                    .role(Role::Tab)
+                    .aria_label(label)
+                    .aria_selected(active)
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .px_3()
+                    .h(px(38.))
+                    .rounded_md()
+                    .cursor_pointer()
+                    .text_color(rgb(ui.muted))
+                    .hover(|s| s.bg(rgb(ui.hover)))
+                    .when(active, |s| {
+                        s.bg(rgb(ui.selected))
+                            .text_color(rgb(ui.link))
+                            .font_weight(FontWeight::SEMIBOLD)
+                    })
+                    .child(icon.flex_none())
+                    .child(div().flex_1().min_w_0().truncate().child(label))
+                    .when(filtering, |d| d.child(count.to_string()))
+                    .tooltip(toolbar::tip(format!("{label}    Ctrl+{}", i + 1)))
+                    .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                    .on_click(cx.listener(move |s, _, w, cx| s.select(page, w, cx))),
+            );
+        }
+        let card = div()
+            .relative()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .flex_col()
+            .p_5()
+            .gap_4();
+        let content = if self.editor.source.is_some() {
+            self.editor.source_card(card, cx)
+        } else if filtering {
+            self.results(card, hits, cx)
+        } else {
+            let section = self.page.section();
+            let card = card.when(self.help && section.editor().is_some(), |card| {
+                let id = section.fields().next().unwrap().0;
+                card.child(
+                    div()
+                        .text_size(px(13.))
+                        .text_color(rgb(ui.muted))
+                        .child(tr(&id.spec().description)),
+                )
+            });
+            match section.editor() {
+                Some(Widget::Hosts) => self.hosts.render(card, self.launchers.is_some(), cx),
+                Some(Widget::Shortcuts) => self.render_shortcuts(card, cx),
+                Some(Widget::Plugins) => match &self.plugins {
+                    Some(p) => p.render(card, cx),
+                    None => card.child(tr("Loading…")),
+                },
+                _ => self.editor.render(card, self.page, self.help, cx),
+            }
+        };
+        root.child(title)
+            .child(div().flex().flex_1().min_h_0().child(nav).child(content))
+            .children(toolbar::resize_handles(w))
+    }
+}

@@ -37,6 +37,54 @@ def wait(what, test, *, timeout=12):
     return value
 
 
+SETTINGS_TITLES = {"Settings", "Keyboard shortcuts", "Hosts", "Plugins"}
+
+
+def visible_windows(wid):
+    pid = x("getwindowpid", wid)
+    # A child can disappear between XQueryTree and XGetWindowAttributes.
+    result = sp.run(
+        ["xdotool", "search", "--onlyvisible", "--pid", pid],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    return result.stdout.splitlines() if result.returncode == 0 else []
+
+
+def settings_window(wid, name=None):
+    # Xvfb runs without a window manager. Give the new top-level window focus.
+    def find():
+        return next(
+            (
+                child
+                for child in visible_windows(wid)
+                if child != wid and (not name or x("getwindowname", child) == name)
+            ),
+            None,
+        )
+
+    child = wait(name or "Settings window", find)
+    x("windowraise", child, "windowfocus", "--sync", child, "sleep", 0.15)
+    return child
+
+
+def return_to_main(wid):
+    wait("settings closed", lambda: visible_windows(wid) == [wid])
+    x("windowfocus", "--sync", wid)
+
+
+def title(wid, expected):
+    name = f"GladTerm · {expected}"
+    if expected in SETTINGS_TITLES:
+        return settings_window(wid, name)
+    wait(expected, lambda: x("getwindowname", wid) == name)
+    if x("getwindowfocus") != wid:
+        return_to_main(wid)
+    return wid
+
+
 def screen():
     return ImageGrab.grab(xdisplay=os.environ["DISPLAY"], bbox=(0, 0, 940, 866))
 

@@ -14,7 +14,7 @@ In **Settings** under **Appearance**, choose a [language](../languages.md) and s
 
 ## Appearance and scrolling
 
-Press **Ctrl+,** or choose **Settings** from the app menu. **Ctrl+Tab** switches between the two pages. **Tab** and **Shift+Tab** move through the controls, **←/→** change a value and **Enter** or **Space** presses a button. See [Appearance](../theme.md) for details.
+Click the logo or press **Ctrl+,** to open Settings. You can move and resize this window independently of the terminal. **Ctrl+Tab** and **Ctrl+Shift+Tab** cycle through the pages. **Ctrl+1** through **Ctrl+6** jump to Appearance, Fonts & layout, ACP, Hosts, Plugins and Keyboard shortcuts. Switching pages preserves edits. In Appearance and Fonts & layout, **Tab** and **Shift+Tab** move through the controls, **←/→** change a value and **Enter** or **Space** presses a button. See [Appearance](../theme.md) for details.
 
 - In [Appearance](../images/native-settings.png), choose **Light** or **Dark** under **Color mode** (Alt+4), then pick a **Color scheme**. A preset replaces colors only in the current palette. Choose **Classic Black** in dark mode for a pure black background or **Classic White** in light mode for pure white. Choose a **Color target**, including any of the 16 ANSI colors, then click the swatch to pick a color or enter a value such as `#38bdf8` in **Hex**. Adjust **Wheel lines** for terminal history. Lower **Background opacity** from 100% and save to see through the default terminal background on a composited desktop. **Background blur** (Alt+5) requests blur from supported Wayland desktops when opacity is below 100%.
 - In **Appearance**, turn **Vertical scrollbars** off to hide them throughout the window. Save with **Ctrl+S**. This leaves wheel behavior unchanged.
@@ -22,7 +22,11 @@ Press **Ctrl+,** or choose **Settings** from the app menu. **Ctrl+Tab** switches
 
 **Reset** previews all defaults. **Save** or **Ctrl+S** applies both pages to the current window and new windows. **Cancel** discards the preview. Changing the terminal family or size resets grid zoom across this window.
 
+Press **Ctrl+F** and type in the sidebar to filter all pages by label, description or keyword. Use English or the current interface language. Press **Enter** or click the magnifying glass to jump to the best match. Clear the query to return to the grouped layout. The info button shows descriptions.
+
 ### Edit ui.json
+
+Click the code button in Settings to edit the same draft as plain JSON. Click it again to preview your edits in the form. **Ctrl+S** validates the draft and saves it. **Esc** in the text editor discards the text changes and returns to the form.
 
 For larger draft text and full-width Chat, set these fields in `ui.json` and open a new window.
 

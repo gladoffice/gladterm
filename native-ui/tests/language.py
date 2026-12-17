@@ -5,21 +5,33 @@ import os
 from pathlib import Path
 
 from crash import serve, shell, window
-from flow import ROOT, click, count, screen, terminal_active, wait, x
+from flow import (
+    ROOT,
+    click,
+    count,
+    return_to_main,
+    screen,
+    settings_window,
+    terminal_active,
+    wait,
+    x,
+)
 from tab_titles import paste
 from workspace import send, title
 
 from tests.test_daemon import visible
 
 
-def open_settings():
+def open_settings(wid):
     wait("terminal toolbar", terminal_active)
     x("key", "ctrl+comma")
-    wait("settings form", lambda: count((56, 189, 248), (765, 672, 830, 708)) > 800)
+    child = settings_window(wid)
+    wait("settings form", lambda: count((56, 189, 248), (752, 698, 928, 746)) > 800)
+    return child
 
 
 def search(query):
-    click(704, 491)
+    click(762, 456)
     wait("language menu", lambda: count((28, 62, 84), (575, 505, 876, 775)) > 1100)
     paste(query)
     x("key", "Return")
@@ -35,23 +47,25 @@ def choose(api, language, query, next_id):
         wait(f"{language} title {sid}", lambda: x("getwindowname", wid) == name)
 
     with window(1) as wid:
-        open_settings()
+        open_settings(wid)
         search(query)
         x("key", "ctrl+s")
+        return_to_main(wid)
         session(wid, 1)
         assert json.loads(config.read_text())["language"] == language
-        open_settings()
+        child = open_settings(wid)
         wait(
             "translated settings",
-            lambda: x("getwindowname", wid) == words["GladTerm · Settings"],
+            lambda: x("getwindowname", child) == words["GladTerm · Settings"],
         )
         screen().save(ROOT / f"native-ui/target/settings-{language}.png")
         x("key", "ctrl+Tab")
         wait(
-            "translated fonts", lambda: count((28, 62, 84), (116, 215, 195, 245)) > 800
+            "translated fonts", lambda: count((28, 62, 84), (226, 178, 320, 211)) > 800
         )
         screen().save(ROOT / f"native-ui/target/settings-fonts-{language}.png")
         x("key", "Escape")
+        return_to_main(wid)
         session(wid, 1)
         x("key", "ctrl+shift+p")
         wait(
@@ -85,7 +99,7 @@ def exercise(api):
 
     with window(1) as wid:
         session(wid, 1)
-        open_settings()
+        open_settings(wid)
         search("en")
         x("key", "ctrl+s")
         title(wid, "Session 1")

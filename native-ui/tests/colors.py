@@ -14,16 +14,16 @@ def exercise(wid):
     config = Path.home() / ".config/gladterm/ui.json"
     sky = (56, 189, 248)
     orchid = (197, 165, 255)
-    swatch = (662, 249, 688, 279)
+    swatch = (753, 211, 779, 241)
 
     def shown(color):
         return count(color, swatch) > 500
 
     def spectrum():
-        return len(screen().crop((568, 320, 786, 426)).getcolors(30000)) > 8000
+        return len(screen().crop((660, 285, 875, 390)).getcolors(30000)) > 8000
 
     settings(wid)
-    click(670, 265)
+    click(766, 226)
     wait("open the spectrum from the swatch", spectrum)
     screen().save(ROOT / "native-ui/target/settings-picker.png")
     x("key", "alt+Right", "Down")
@@ -38,24 +38,24 @@ def exercise(wid):
     # Drag hue from blue to green, then choose a bright shade.
     x(
         "mousemove",
-        720,
-        465,
+        812,
+        430,
         "mousedown",
         1,
         "sleep",
         0.15,
         "mousemove",
-        636,
-        465,
+        727,
+        430,
         "sleep",
         0.1,
         "mouseup",
         1,
     )
-    click(756, 328)
+    click(848, 289)
 
     def green():
-        r, g, b = screen().getpixel((672, 266))
+        r, g, b = screen().getpixel((766, 226))
         if g > 170 and r < 100 and b < 100:
             return (r, g, b)
 

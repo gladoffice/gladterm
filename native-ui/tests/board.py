@@ -63,9 +63,7 @@ def exercise(api):
         try:
             title(wid, "Session 1")
             wait("painted", terminal_active)
-            click(26, 23)
-            wait("app menu", lambda: count((27, 40, 57), (18, 72, 260, 208)) > 15000)
-            x("key", "Home", "Down", "Return")
+            x("key", "ctrl+shift+p")
             title(wid, "Command palette")
             send("session.list")
             title(wid, "Sessions")
@@ -111,7 +109,10 @@ def exercise(api):
             x("key", "Escape")
             title(wid, "Session 1")
             event(event="hook", name="Stop")
-            wait("completed after closing Sessions", lambda: sessions()[2]["state"] == "ready")
+            wait(
+                "completed after closing Sessions",
+                lambda: sessions()[2]["state"] == "ready",
+            )
             wait(
                 "alert badge after completion",
                 lambda: count(APPROVAL, (0, 0, 55, 52)) > 30,
@@ -128,9 +129,7 @@ def exercise(api):
             click(347, 100)
             wait("Inbox cleared", lambda: count(COMPLETED, alerts) == 0)
             assert "submitted" not in text(3)
-            print(
-                "Session groups, type filters, Watch, alerts and Inbox attach passed"
-            )
+            print("Session groups, type filters, Watch, alerts and Inbox attach passed")
         except Exception:
             screen().save("native-ui/target/board-error.png")
             raise

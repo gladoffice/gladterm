@@ -102,7 +102,7 @@ impl Tabs {
                 if over
                     && w.is_window_hovered()
                     && tabs.panel.is_none()
-                    && tabs.app_menu.is_none()
+                    && tabs.view_menu.is_none()
                     && tabs.drag.is_none()
                 {
                     tabs.launcher.anchor = Some(w.mouse_position().x);

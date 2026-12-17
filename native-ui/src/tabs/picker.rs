@@ -1,15 +1,15 @@
 //! Draft a new configuration without running the highlighted program.
 mod install;
 use super::{
-    Panel, Tabs,
     plugins::{self, Kind},
+    settings_window::SettingsWindow,
 };
 use crate::i18n::tr;
 use gpui::{Context, Div, FontWeight, Role, ScrollHandle, Window, div, prelude::*, px, rgb};
 use std::path::Path;
 
 pub(super) struct Picker {
-    files: Vec<(Kind, String)>,
+    pub(super) files: Vec<(Kind, String)>,
 
     cursor: usize,
     scroll: ScrollHandle,
@@ -35,10 +35,10 @@ fn control(ui: crate::theme::UiColors, label: &'static str) -> gpui::Stateful<Di
 }
 
 impl Picker {
-    pub(super) fn can_navigate(&self) -> bool {
-        self.preview.is_none() && self.inspect.is_none()
+    pub(super) fn select(&mut self, i: usize) {
+        self.cursor = i;
+        self.scroll.scroll_to_item(i);
     }
-
     fn new(files: anyhow::Result<Vec<(Kind, String)>>, local: bool) -> Self {
         let (files, notice) = match files {
             Ok(files) if local => (files, None),
@@ -55,7 +55,7 @@ impl Picker {
         }
     }
 
-    pub(super) fn render(&self, card: Div, _id: u64, cx: &Context<Tabs>) -> Div {
+    pub(super) fn render(&self, card: Div, cx: &Context<SettingsWindow>) -> Div {
         if let Some(preview) = &self.preview {
             return preview.render(card, cx);
         }
@@ -63,7 +63,7 @@ impl Picker {
         let mut rows = div()
             .id("plugin-list")
             .min_h_0()
-            .max_h(px(320.))
+            .flex_1()
             .overflow_y_scroll()
             .track_scroll(&self.scroll);
         for (i, (_, file)) in self.files.iter().enumerate() {
@@ -82,7 +82,7 @@ impl Picker {
                     .when(i == self.cursor, |s| s.bg(rgb(ui.control)))
                     .hover(|s| s.bg(rgb(ui.hover)))
                     .on_click(cx.listener(move |tabs, _, _, cx| {
-                        if let Some(Panel::Plugins(picker)) = &mut tabs.panel {
+                        if let Some(picker) = &mut tabs.plugins {
                             picker.cursor = i;
                             cx.notify();
                         }
@@ -119,8 +119,7 @@ impl Picker {
                         )
                         .child(button(ui, "Paste path").on_click(
                             cx.listener(|tabs, _, w, cx| tabs.choose_plugin(true, w, cx)),
-                        ))
-                        .child(Tabs::panel_close(cx)),
+                        )),
                 ),
         )
         .child(rows)
@@ -137,7 +136,7 @@ impl Picker {
                 .gap_3()
                 .justify_end()
                 .child(
-                    button(ui, "Cancel").on_click(cx.listener(|tabs, _, w, cx| tabs.show(w, cx))),
+                    button(ui, "Cancel").on_click(cx.listener(|tabs, _, w, cx| tabs.close(w, cx))),
                 )
                 .when(!self.files.is_empty(), |bar| {
                     bar.child(
@@ -151,33 +150,38 @@ impl Picker {
     }
 }
 
-impl Tabs {
+impl SettingsWindow {
     pub(super) fn pick_plugins(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.present(Panel::Busy, window, cx);
-        let page = self.terminal().1.read(cx);
-        let local = self.launchers.is_some() && page.route.host().is_none();
+        let local = self.local(cx);
         let files = cx.background_spawn(async { plugins::installed() });
         cx.spawn_in(window, async move |this, cx| {
             let picker = Picker::new(files.await, local);
-            let _ = this.update_in(cx, |this, w, cx| {
-                this.finish_pending(Some(Panel::Plugins(picker)), w, cx)
+            let _ = this.update_in(cx, |this, _, cx| {
+                this.plugins = Some(picker);
+                cx.notify();
             });
         })
         .detach();
     }
 
     fn launch_adapter(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(Panel::Plugins(p)) = &self.panel else {
+        let Some(p) = &self.plugins else {
             return;
         };
         let Some((_, file)) = p.files.get(p.cursor) else {
             return;
         };
-        self.connect(None, super::Placement::Chat(file.clone()), w, cx);
+        if !self.local(cx) {
+            self.plugins.as_mut().unwrap().notice = Some(tr("Requires a local launcher").into());
+            cx.notify();
+            return;
+        }
+        let placement = super::Placement::Chat(file.clone());
+        self.workspace(w, cx, |tabs, w, cx| tabs.connect(None, placement, w, cx));
     }
 
     pub(super) fn plugin_key(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(Panel::Plugins(p)) = &mut self.panel else {
+        let Some(p) = &mut self.plugins else {
             return;
         };
         if p.preview.is_some() {

@@ -108,6 +108,8 @@ cargo build --release --locked
 
 先安装并登录原版CLI。在新开的Linux默认Bash或Zsh窗格中输入`claude`、`codex`或`opencode`，即可在当前终端中使用对话。按**F6**可查看Claude Code或Codex的原版TUI，或OpenCode的ACP诊断信息。退出程序后回到原Shell。如果智能体在对话打开时退出，GladTerm会暂停输入，并把草稿保留在此标签页。点击终端即可继续使用Shell。别名、其他ACP服务器和关闭方法见[Shell快捷方式](docs/agents.md#bash-and-zsh-shortcuts)。
 
+在当前窗格的Shell中启动Claude Code或Codex时，GladTerm会为智能体分配独立的PTY。智能体退出后，未读取的消息不会进入Shell输入队列。请同时更新服务和启动器。
+
 在本地标签页中，将鼠标悬停在＋上选择程序，或用快捷键打开对话。新会话沿用当前标签页的启动目录，原程序和草稿留在原窗格。
 
 启动菜单只显示能找到可执行文件的Claude Code、Codex、OpenCode和其他[ACP智能体](docs/acp-agents.md)。它会检查桌面环境的PATH、`~/.local/bin`和NVM管理的默认Node.js安装目录。安装智能体后重新打开菜单即可。检测时不会运行这些程序。

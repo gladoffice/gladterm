@@ -123,6 +123,49 @@ os.execl("/bin/sh", "sh", "-c", "echo connected; read line")
         self.assertIn("resumed", visible(frame))
         self.assertFalse(folder.exists())
 
+    def test_unread_chat_input_is_discarded_before_the_shell_resumes(self):
+        # A real inline launcher and shell, with a TUI that exits without
+        # reading its input. Exercise both the kernel and daemon queues.
+        root = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as tmp:
+            agent = Path(tmp) / "bin/claude"
+            agent.parent.mkdir()
+            shutil.copy("/usr/bin/python3", agent)
+            program = Path(tmp) / "claude"
+            program.write_text(
+                f"#!/bin/sh\nexec {agent} -I -c 'import tty, time; "
+                'tty.setraw(0); print("agent-ready", flush=True); time.sleep(30)'
+                "'\n"
+            )
+            program.chmod(0o700)
+            shell = (
+                f"export PATH={tmp}:/usr/bin:/bin; "
+                f'"{root}/gladterm" inline claude; '
+                "echo resumed; read -r line; echo result:$line"
+            )
+            result = self.rpc("spawn", argv=["/bin/bash", "-c", shell], cols=80, rows=8)
+            self.sid = result["id"]
+            self.addCleanup(self.rpc, "close", id=self.sid)
+            frame = self.wait_for("agent-ready")
+            target = self.rpc("foreground", id=self.sid)["target"]
+            self.assertEqual(target["program"], "claude")
+            self.assertNotEqual(
+                os.readlink(f"/proc/{target['group']}/fd/0"),
+                os.readlink(f"/proc/{result['pid']}/fd/0"),
+            )
+            self.assertTrue(
+                self.type_bytes(
+                    b"unread\r" * 8000,
+                    expected=frame["seq"],
+                    target=target,
+                )["ok"]
+            )
+            os.kill(target["group"], signal.SIGKILL)
+            self.wait_for("resumed")
+            self.type_bytes(b"fresh\r")
+            frame = self.wait_for("result:fresh", exited=True)
+            self.assertNotIn("unread", visible(frame))
+
     def test_shutdown_does_not_wait_for_an_inline_agent_ignoring_hangup(self):
         home = tempfile.TemporaryDirectory()
         self.addCleanup(home.cleanup)

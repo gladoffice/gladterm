@@ -266,7 +266,8 @@ fn inline(bin: &Path, args: &[String]) -> Result<()> {
         .split_first()
         .ok_or("Choose claude, codex, opencode or NAME --acp.")?;
     let cwd = env::current_dir()?;
-    let (mut helper, reader) = if flags.is_empty() && matches!(name.as_str(), "claude" | "codex") {
+    let native = flags.is_empty() && matches!(name.as_str(), "claude" | "codex");
+    let (mut helper, reader) = if native {
         let mut cmd = Command::new(bin.join(format!("gladterm-{name}")));
         cmd.arg(&cwd);
         (cmd, name.clone())
@@ -296,9 +297,36 @@ fn inline(bin: &Path, args: &[String]) -> Result<()> {
     let dir = reply["dir"]
         .as_str()
         .ok_or("Restart the updated GladTerm service to use inline Chat.")?;
-    // The daemon tracks this PID until exit. Keep the shell's foreground
-    // process group leader intact so guarded writes can verify the TUI.
-    let error = helper.env("GLADTERM_EVENT_DIR", dir).exec();
+    helper.env("GLADTERM_EVENT_DIR", dir);
+    if native {
+        use rustix_openpty::rustix::{process, stdio};
+        use std::os::unix::process::ExitStatusExt;
+        // The parent stays in the original shell's foreground group. The TUI
+        // gets a controlling terminal that no shell will ever read.
+        let tty = reply["tty"].as_str().ok_or(
+            "Inline Chat needs the updated service. Use a new Chat tab or run the CLI directly with command.",
+        )?;
+        let file = fs::OpenOptions::new().read(true).write(true).open(tty)?;
+        helper
+            .stdin(file.try_clone()?)
+            .stdout(file.try_clone()?)
+            .stderr(file);
+        // SAFETY: only async-signal-safe syscalls between fork and exec.
+        unsafe {
+            helper.pre_exec(|| {
+                process::setsid()?;
+                process::ioctl_tiocsctty(stdio::stdin())?;
+                Ok(())
+            });
+        }
+        let status = helper.status()?;
+        std::process::exit(
+            status
+                .code()
+                .unwrap_or_else(|| 128 + status.signal().unwrap()),
+        );
+    }
+    let error = helper.exec();
     Err(format!(
         "Cannot start the Chat helper for {name}. Check the GladTerm installation. {error}"
     )

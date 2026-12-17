@@ -18,7 +18,7 @@ To start another agent in a named workspace, switch to a local tab in that works
 
 ### Bash and Zsh shortcuts
 
-In a new default local Bash or Zsh pane on Linux, `cd` into the project and run a bare command. Keep **Match foreground app** selected. The shell waits for the program in its current PTY. Exiting returns to the same shell, including unexported variables. No additional tab or PTY is created.
+In a new default local Bash or Zsh pane on Linux, `cd` into the project and run a bare command. Keep **Match foreground app** selected. The shell waits in the same pane. Claude Code and Codex each run on a private PTY for the duration of the command. When the agent exits, GladTerm discards unread input before returning control to the shell. ACP messages use a separate protocol connection. Exiting returns to the same shell, including unexported variables. No additional tab or PTY is created.
 
 | Command | What opens | How to return to the shell |
 |---|---|---|

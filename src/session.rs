@@ -26,6 +26,14 @@ use tokio::{
     time::{sleep_until, timeout},
 };
 
+fn terminal(size: Size) -> io::Result<(AsyncFd<File>, File)> {
+    let rustix_openpty::Pty { controller, user } = openpty(None, Some(&size.winsize()))?;
+    fs::fcntl_setfl(&controller, fs::OFlags::NONBLOCK)?;
+    // SAFETY: AsyncFd exclusively owns the File until the pump drops it.
+    let master = unsafe { AsyncFd::register(File::from(controller))? };
+    Ok((master, user.into()))
+}
+
 fn open(
     size: Size,
     argv: &[String],
@@ -43,10 +51,7 @@ fn open(
     if let Some(events) = events {
         cmd.env("GLADTERM_EVENT_DIR", events.dir.path());
     }
-    let rustix_openpty::Pty { controller, user } = openpty(None, Some(&size.winsize()))?;
-    fs::fcntl_setfl(&controller, fs::OFlags::NONBLOCK)?;
-    // SAFETY: AsyncFd exclusively owns the File until the pump drops it.
-    let master = unsafe { AsyncFd::register(File::from(controller))? };
+    let (master, user) = terminal(size)?;
     cmd.kill_on_drop(true)
         .env("TERM", "xterm-256color")
         .env("COLORTERM", "truecolor")
@@ -121,6 +126,13 @@ impl Events {
     }
 }
 
+// Keep the slave open until the launcher exits. This prevents a transient
+// hangup before the child opens it and lets us drain its final output.
+struct InlinePty {
+    master: Rc<AsyncFd<File>>,
+    _slave: File,
+}
+
 pub struct Session {
     pub pid: u32,
     pub cwd: Option<PathBuf>,
@@ -139,6 +151,7 @@ pub struct Session {
     closed: Cell<bool>,
     hung_up: Cell<bool>,
     inline: RefCell<Option<task::AbortHandle>>,
+    inline_pty: RefCell<Option<InlinePty>>,
     pub exit: RefCell<Option<String>>,
 }
 
@@ -178,6 +191,7 @@ impl Session {
             closed: Cell::new(false),
             hung_up: Cell::new(false),
             inline: RefCell::default(),
+            inline_pty: RefCell::default(),
             exit: RefCell::new(None),
         });
         let owner = s.clone();
@@ -202,6 +216,7 @@ impl Session {
                     Err(io::Error::other("session leader exited; output drain timed out"))
                 }),
             };
+            owner.inline_pty.take();
             drop(pty);
             let status = match timeout(grace, child.wait()).await {
                 Ok(Ok(status)) => status.to_string(),
@@ -234,8 +249,8 @@ impl Session {
         .ok()
     }
 
-    // The launcher execs the harness. A pidfd follows it across exec without
-    // giving the harness a socket or relying on a cooperative exit hook.
+    // A pidfd follows the launcher through exec (ACP) or wait (native Chat).
+    // Only the native TUIs receive message bytes through a PTY.
     #[cfg(target_os = "linux")]
     pub fn inline(
         self: &Rc<Self>,
@@ -243,7 +258,7 @@ impl Session {
         directory: &Path,
         reader: String,
         cwd: String,
-    ) -> io::Result<PathBuf> {
+    ) -> io::Result<(PathBuf, Option<String>)> {
         if self.events.borrow().is_some() {
             return Err(io::Error::other(
                 "Exit the active Chat before starting another.",
@@ -266,18 +281,44 @@ impl Session {
         }
         let events = Events::new(directory, reader, Some(cwd))?;
         let path = events.dir.path().to_owned();
+        let tty = if matches!(events.reader.as_str(), "claude" | "codex") {
+            let (master, slave) = terminal(self.replies.size.get())?;
+            let tty = termios::ttyname(&slave, Vec::new())?
+                .into_string()
+                .map_err(io::Error::other)?;
+            self.inline_pty.replace(Some(InlinePty {
+                master: Rc::new(master),
+                _slave: slave,
+            }));
+            self.switch_input();
+            Some(tty)
+        } else {
+            None
+        };
         self.events.replace(Some(events));
-        // Let the first PTY update publish the binding after the launcher execs.
         let session = Rc::downgrade(self);
         let watcher = task::spawn_local(async move {
             let _ = fd.readable().await;
             if let Some(s) = session.upgrade() {
+                if let Some(pty) = s.inline_pty.take() {
+                    // The launcher has reaped the agent. Its last screen update
+                    // can still be readable when the pidfd becomes ready.
+                    let _ = s.read_output(pty.master.get_ref());
+                    s.switch_input();
+                }
                 s.events.take();
                 s.bump();
             }
         });
         self.inline.replace(Some(watcher.abort_handle()));
-        Ok(path)
+        Ok((path, tty))
+    }
+
+    fn switch_input(&self) {
+        // Pending input, including a partial paste, belongs to the old PTY.
+        self.replies.queue.borrow_mut().clear();
+        self.wake.notify_one();
+        self.bump();
     }
 
     pub fn compact_if_idle(&self) -> bool {
@@ -307,11 +348,24 @@ impl Session {
         }
     }
 
-    async fn pump(&self, pty: &AsyncFd<File>) -> io::Result<()> {
+    fn read_output(&self, file: &File) -> io::Result<usize> {
+        let mut buf = [MaybeUninit::<u8>::uninit(); 16384];
+        let (data, _) = read(file, &mut buf)?;
+        if !data.is_empty() {
+            self.screen.borrow_mut().advance(data);
+        }
+        Ok(data.len())
+    }
+
+    async fn pump(&self, shell: &AsyncFd<File>) -> io::Result<()> {
         while !self.closed.get() {
+            let inline = self.inline_master();
+            let pty = inline.as_deref().unwrap_or(shell);
             let deadline = self.screen.borrow().sync_deadline();
             let writing = !self.replies.queue.borrow().is_empty();
             tokio::select! {
+                // A PTY switch invalidates both parked I/O operations.
+                biased;
                 _ = self.wake.notified() => {}
                 _ = sync_timer(deadline) => {
                     self.screen.borrow_mut().flush();
@@ -322,16 +376,7 @@ impl Session {
                 }), if writing => {
                     self.replies.queue.borrow_mut().drain(..n?);
                 }
-                result = pty.async_io(Interest::READABLE, |file| {
-                    // Keep the buffer off parked tasks. rustix returns just
-                    // the initialized prefix, even for one-byte echoes.
-                    let mut buf = [MaybeUninit::<u8>::uninit(); 16384];
-                    let (data, _) = read(file, &mut buf)?;
-                    if !data.is_empty() {
-                        self.screen.borrow_mut().advance(data);
-                    }
-                    Ok(data.len())
-                }) => {
+                result = pty.async_io(Interest::READABLE, |file| self.read_output(file)) => {
                     match result {
                         Ok(0) => break,
                         Ok(_) => {}
@@ -351,9 +396,13 @@ impl Session {
         Ok(())
     }
 
+    fn inline_master(&self) -> Option<Rc<AsyncFd<File>>> {
+        self.inline_pty.borrow().as_ref().map(|p| p.master.clone())
+    }
+
     fn master(&self) -> io::Result<Rc<AsyncFd<File>>> {
-        self.master
-            .upgrade()
+        self.inline_master()
+            .or_else(|| self.master.upgrade())
             .ok_or_else(|| io::Error::other("process ended"))
     }
 
@@ -398,7 +447,14 @@ impl Session {
 
     pub fn resize(&self, size: Size) -> io::Result<()> {
         let size = size.check()?;
-        termios::tcsetwinsize(self.master()?.get_ref(), size.winsize())?;
+        let shell = self
+            .master
+            .upgrade()
+            .ok_or_else(|| io::Error::other("process ended"))?;
+        termios::tcsetwinsize(shell.get_ref(), size.winsize())?;
+        if let Some(pty) = self.inline_master() {
+            termios::tcsetwinsize(pty.get_ref(), size.winsize())?;
+        }
         self.replies.size.set(size);
         self.screen.borrow_mut().resize(size)?;
         // Ghostty can queue a size report. The parked pump must write it.
@@ -487,7 +543,7 @@ impl Session {
     // procfs on every PTY read, render or keystroke. Never return argv or paths.
     #[cfg(target_os = "linux")]
     pub fn foreground(&self) -> Option<Foreground> {
-        let pty = self.master.upgrade()?;
+        let pty = self.master().ok()?;
         let group = termios::tcgetpgrp(pty.get_ref())
             .ok()?
             .as_raw_nonzero()

@@ -71,4 +71,4 @@ if __name__ == "__main__":
         except Exception:
             screen().save(ROOT / "native-ui/target/failed-inline-codex.png")
             raise
-    print("Stock Codex sent a prompt and exited to the original Bash in one PTY.")
+    print("Stock Codex sent a prompt and exited to the original Bash in one pane.")

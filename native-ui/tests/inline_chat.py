@@ -86,4 +86,4 @@ if __name__ == "__main__":
         window(cli=[APP, "open", "--cd", project]) as wid,
     ):
         exercise(api, wid)
-    print("Two Claude conversations, one Bash process, one pane and one PTY.")
+    print("Two Claude conversations, one Bash process and one pane.")

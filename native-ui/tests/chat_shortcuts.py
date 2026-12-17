@@ -106,6 +106,7 @@ fi
 """
     )
     program.chmod(0o700)
+    os.environ["PATH"] = f"{HOME}:{os.environ['PATH']}"
     env = dict(os.environ, PATH=f"{HOME}:/usr/bin:/bin", SHELL="/bin/bash")
     socket = HOME / f"gladterm-{os.getuid()}/control"
     with sp.Popen([APP, "serve"], cwd=HOME, env=env) as daemon:

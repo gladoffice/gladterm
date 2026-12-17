@@ -225,10 +225,12 @@ impl Server {
                         "Choose a supported Chat program and an absolute project path.",
                     ));
                 }
-                let dir =
+                let (dir, tty) =
                     self.session(id)?
                         .inline(peer, self.socket.parent().unwrap(), reader, cwd)?;
-                return Ok(serde_json::to_vec(&json!({"ok":true, "dir":dir}))?);
+                return Ok(serde_json::to_vec(
+                    &json!({"ok":true, "dir":dir, "tty":tty}),
+                )?);
             }
             Request::StopIdle => {
                 writer()?;

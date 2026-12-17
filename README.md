@@ -108,6 +108,8 @@ Run `command codex` in a shell to bypass the Chat shortcut and wait for the orig
 
 Install and sign in to the original CLI first. In a new default Linux Bash or Zsh pane, type `claude`, `codex` or `opencode` to use Chat in the same terminal. **F6** shows the original Claude Code or Codex TUI, or ACP diagnostics for OpenCode. Exit the program to return to your shell. If the agent exits while Chat is open, GladTerm pauses typing and keeps your draft in the tab. Click the terminal to continue in the shell. See [shell shortcuts](docs/agents.md#bash-and-zsh-shortcuts) for aliases, other ACP servers and opt-out.
 
+When you start Claude Code or Codex from the shell in this pane, GladTerm gives the agent a separate PTY. Unread messages stay off the shell input queue when the agent exits. Upgrade the service and launcher together.
+
 In a local tab, hover over **+** or use a shortcut to open Chat in the current tab's launch directory. Your existing program and draft stay in their pane.
 
 The launcher shows Claude Code, Codex, OpenCode and other [ACP agents](docs/acp-agents.md) only when it finds their executables. It checks the desktop PATH, `~/.local/bin` and the default Node.js installation managed by NVM. Reopen the menu after installing an agent. Detection does not run the program.

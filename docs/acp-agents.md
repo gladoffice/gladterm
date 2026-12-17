@@ -19,6 +19,22 @@ gladterm run qwen --acp -- --acp --experimental-skills
 
 For OpenCode, Claude Agent and Codex, use the [built-in commands](agents.md#two-way-acp). These three have integration tests. A running TUI cannot be transferred into a new ACP session by launching another program.
 
+## Custom ACP launchers
+
+Open **Settings → ACP** or press **Ctrl+,** followed by **Ctrl+3**. The list includes presets for programs you have not installed. Use **Create** for another command, or select a preset to override its command and branding. Only configure programs you trust. Checking an adapter runs the selected executable with your account's permissions.
+
+| Field | Example | Behavior |
+|---|---|---|
+| ID | `my-agent` | Use the foreground CLI command name to get the Chat action in Terminal. A blank new ID uses the executable filename. An override keeps the preset ID. |
+| Name | `My Agent` | Appears in the New menu tooltip, tab and Chat. |
+| File path | `/opt/My Agent/bin/my-agent` | Enter the executable name or absolute path without quotes. |
+| argv | `serve --stdio --profile 'Local work'` | Use quotes for arguments containing spaces. No shell is invoked. Variables, globs and pipes are literal. Use the agent's own authentication configuration. Arguments appear in tooltips and are saved as plain text. |
+| SVG | `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="teal"/></svg>` | Paste optional vector artwork up to 256 KiB. Check the preview. External files and embedded raster images are disabled. |
+
+**Check adapter** or **Ctrl+Enter** requests ACP v1 initialization only, with a 90-second timeout. It does not create a session or send a prompt. A successful response does not test login or model access. **Save** or **Ctrl+S** makes the launcher available in the current window and new windows. Press **Esc** to return to Settings. Hover over **+** and click the logo to start a new conversation.
+
+Select a saved entry and use **Reset** to restore a built-in launcher or **Remove** to delete a custom one. Confirm the change. Existing processes keep their launch arguments. Desktop overrides live in `acp.json` in the [profile configuration directory](guide/configuration.md). Explicit command-line launches use their own arguments.
+
 ## Finding an entry point
 
 These candidates come from the [ACP registry](https://github.com/agentclientprotocol/registry) and its [distribution metadata](https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json) as of December 16, 2026. Entries include community bridges and legacy IDs. A listing does not establish compatibility, vendor endorsement or rights to redistribute a logo.

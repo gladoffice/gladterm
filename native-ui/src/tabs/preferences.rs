@@ -1,5 +1,6 @@
 //! Editing is local to this panel. Saving applies one complete snapshot to
 //! the window. Preview never resizes a PTY or mutates a live adapter frame.
+mod acp;
 mod colors;
 mod fonts;
 mod language;
@@ -198,6 +199,7 @@ pub(super) struct Editor {
     spectrum: Option<colors::Spectrum>,
     picker: fonts::Picker,
     languages: Option<language::Picker>,
+    acp: Option<acp::Form>,
     menu_scroll: gpui::ScrollHandle,
     // The main page edits the terminal. The Fonts page reuses the same picker.
     face: Option<Face>,
@@ -357,7 +359,10 @@ impl Editor {
     }
 
     pub(super) fn composing(&self, cx: &App) -> bool {
-        self.font.read(cx).composing()
+        self.acp
+            .as_ref()
+            .is_some_and(|a| a.fields.iter().any(|f| f.read(cx).composing()))
+            || self.font.read(cx).composing()
             || self.hex.read(cx).composing()
             || self
                 .languages
@@ -543,6 +548,7 @@ impl Tabs {
             spectrum: None,
             picker: fonts::Picker::default(),
             languages: None,
+            acp: None,
             menu: None,
             menu_scroll: gpui::ScrollHandle::new(),
             options,
@@ -747,6 +753,17 @@ impl Tabs {
         }
         let key = e.keystroke.key.as_str();
         let mods = e.keystroke.modifiers;
+        if p.acp.is_some() {
+            if self.acp_key(key, mods, w, cx) {
+                cx.stop_propagation();
+            }
+            return;
+        }
+        if mods.control && key == "3" {
+            self.acp_form(None, w, cx);
+            cx.stop_propagation();
+            return;
+        }
         // A press can move focus to a field or open a menu. Its repeats must not
         // pick from the menu or save.
         let typing = p.languages.is_some()
@@ -1413,6 +1430,9 @@ impl Editor {
 
     pub(super) fn render(&self, card: Div, cx: &Context<Tabs>) -> Div {
         let ui = self.options.colors().ui();
+        if let Some(form) = &self.acp {
+            return form.render(card, ui, cx);
+        }
         let body = if self.face.is_some() {
             self.fonts_page(cx)
         } else {
@@ -1446,6 +1466,11 @@ impl Editor {
                                     .when(self.face.is_some() != (i == 1), |s| s.bg(rgb(ui.field)))
                             }),
                     ),
+            )
+            .child(
+                button(ui, "ACP")
+                    .tooltip(tip("ACP    Ctrl+3"))
+                    .on_click(cx.listener(|t, _, w, cx| t.acp_form(None, w, cx))),
             )
             .child(self.mark(Control::Close, Tabs::panel_close(cx)));
         let error = self.error.as_ref().filter(|_| !self.picker.suggesting());

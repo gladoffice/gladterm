@@ -27,6 +27,9 @@ use tokio::{
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
+// Large Node agents can take over 45 seconds to initialize on a busy desktop.
+const STARTUP_TIMEOUT: Duration = Duration::from_secs(90);
+
 struct Log(Journal);
 
 impl Log {
@@ -141,7 +144,7 @@ impl Agent {
         }
     }
 
-    async fn start(&mut self) -> Result<()> {
+    async fn initialize(&mut self) -> Result<()> {
         let init = self
             .setup(
                 1,
@@ -157,6 +160,11 @@ impl Agent {
             return Err("Choose an agent supporting ACP v1.".into());
         }
         self.child_updates = init["agentCapabilities"]["_meta"][status::CHILD_UPDATES] == true;
+        Ok(())
+    }
+
+    async fn start(&mut self) -> Result<()> {
+        self.initialize().await?;
         let session = self
             .setup(
                 2,
@@ -473,7 +481,7 @@ impl Agent {
     }
 
     async fn run(&mut self, listener: UnixListener) -> Result<()> {
-        timeout(Duration::from_secs(45), self.start())
+        timeout(STARTUP_TIMEOUT, self.start())
             .await
             .map_err(|_| "ACP startup timed out. Check login and the agent configuration.")??;
         while self.phase != Phase::Exiting {
@@ -504,6 +512,11 @@ async fn run() -> Result<()> {
     use tokio::signal::unix::{SignalKind, signal};
     let inline = env::var_os("GLADTERM_INLINE").is_some();
     let mut interrupt = signal(SignalKind::interrupt())?;
+    if env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--check")) {
+        let temp = tempfile::tempdir()?;
+        std::fs::File::create_new(temp.path().join("events.jsonl"))?;
+        return serve(false, &mut interrupt, Some(temp.path().to_owned())).await;
+    }
     let original = termios::tcgetattr(io::stdin())?;
     let mut tty = original.clone();
     tty.input_modes.remove(InputModes::IXON);
@@ -515,26 +528,37 @@ async fn run() -> Result<()> {
         tty.special_codes[Key::VSUSP] = 0;
     }
     termios::tcsetattr(io::stdin(), OptionalActions::Now, &tty)?;
-    let result = serve(inline, &mut interrupt).await;
+    let result = serve(inline, &mut interrupt, None).await;
     // Never let queued diagnostics keystrokes reach the shell.
     termios::tcsetattr(io::stdin(), OptionalActions::Flush, &original)?;
     result
 }
 
-async fn serve(inline: bool, interrupt: &mut tokio::signal::unix::Signal) -> Result<()> {
-    let dir =
-        PathBuf::from(env::var_os("GLADTERM_EVENT_DIR").ok_or("Use gladterm run NAME --acp.")?);
+async fn serve(
+    inline: bool,
+    interrupt: &mut tokio::signal::unix::Signal,
+    check_dir: Option<PathBuf>,
+) -> Result<()> {
+    let check = check_dir.is_some();
+    let dir = check_dir
+        .or_else(|| env::var_os("GLADTERM_EVENT_DIR").map(PathBuf::from))
+        .ok_or("Use gladterm run NAME --acp.")?;
     let mut args = env::args_os().skip(1);
     let cwd = args.next().ok_or("Choose a project directory.")?;
     let program = args.next().ok_or("Choose an ACP agent.")?;
     let log = Log(Journal::open(&dir.join("events.jsonl"))?);
-    let listener = UnixListener::bind(dir.join("acp.sock"))?;
-    env::set_current_dir(cwd)?;
-    println!("GladTerm ACP · diagnostics only · F6 opens Chat");
+    if check {
+        env::set_current_dir(&dir)?;
+    } else {
+        env::set_current_dir(cwd)?;
+        println!("GladTerm ACP · diagnostics only · F6 opens Chat");
+    }
     if inline {
         println!("Press Ctrl+C in diagnostics to exit ACP and return to your shell.");
     }
-    println!("Starting {:?}…", program);
+    if !check {
+        println!("Starting {:?}…", program);
+    }
     let mut cmd = tokio::process::Command::from(gladterm_control::agent_command(program.as_ref()));
     cmd.args(args)
         .env_remove("GLADTERM_EVENT_DIR")
@@ -576,10 +600,17 @@ async fn serve(inline: bool, interrupt: &mut tokio::signal::unix::Signal) -> Res
         log,
     };
     let mut hangup = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::hangup())?;
-    let result = tokio::select! {
-        _ = interrupt.recv(), if inline => Ok(()),
-        result = agent.run(listener) => result,
-        _ = hangup.recv() => Ok(()),
+    let result = if check {
+        timeout(STARTUP_TIMEOUT, agent.initialize())
+            .await
+            .map_err(|_| "ACP initialization timed out. Check the command and arguments.")?
+    } else {
+        let listener = UnixListener::bind(dir.join("acp.sock"))?;
+        tokio::select! {
+            _ = interrupt.recv(), if inline => Ok(()),
+            result = agent.run(listener) => result,
+            _ = hangup.recv() => Ok(()),
+        }
     };
     if let Err(e) = &result
         && let Err(log_error) = agent.log.append(Event::Failed(diagnostic(&e.to_string())))

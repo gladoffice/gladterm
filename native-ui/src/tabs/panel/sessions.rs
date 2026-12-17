@@ -14,6 +14,11 @@ use gpui::{
 use std::collections::HashSet;
 
 mod filter;
+
+pub(super) fn session_title(id: u64) -> String {
+    msg("Session {}", &[&format!("(PTY) {id}")])
+}
+
 use filter::{Field, Filters};
 
 const FIELDS: [(Field, &str); 5] = [
@@ -722,7 +727,7 @@ impl Tabs {
                 .or_else(|| chat.map(|c| c.harness.title.as_str()))
                 .or(entry.agent.as_deref())
                 .or(entry.program.as_deref());
-            let session = msg("Session {}", &[&entry.id]);
+            let session = session_title(entry.id);
             let title = entry.name.as_deref().unwrap_or(&session);
             let state = if entry.exit.is_some() {
                 tr("Finished").to_owned()
@@ -942,7 +947,7 @@ impl Tabs {
         {
             return;
         }
-        let input = field(msg("Session {}", &[&entry.id]), cx);
+        let input = field(session_title(entry.id), cx);
         input.update(cx, |field, cx| {
             field.set_text(entry.name.clone().unwrap_or_default(), cx);
             field.edit(TextEdit::SelectAll, w, cx);
@@ -1057,7 +1062,7 @@ impl Tabs {
                         .font_weight(gpui::FontWeight::SEMIBOLD)
                         .child(tr("Rename session")),
                 )
-                .child(msg("Session {}", &[&list.entries[r.index].id])),
+                .child(session_title(list.entries[r.index].id)),
         )
         .child(r.name.clone())
         .when_some(r.error.as_ref(), |s, error| {
@@ -1097,4 +1102,9 @@ impl Tabs {
                 ),
         )
     }
+}
+
+#[test]
+fn the_picker_identifies_the_pty_number() {
+    assert_eq!(session_title(129), "Session (PTY) 129");
 }

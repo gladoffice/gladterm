@@ -249,6 +249,26 @@ class AcpTests(AgentSession):
     def start_agent(self, script):
         return self.launch("python3", "--acp", "--detach", "--", "-c", script)
 
+    def test_check_adapter_negotiates_once_without_starting_a_session(self):
+        agent = self.home / "sample cli"
+        agent.write_text(
+            "#!/usr/bin/python3\n"
+            "import json,sys,pathlib\n"
+            "assert sys.argv[1:] == ['one argument', '$HOME']\n"
+            "request=json.loads(input())\n"
+            "assert request['method']=='initialize'\n"
+            "print(json.dumps(dict(jsonrpc='2.0',id=request['id'],result=dict(protocolVersion=1))),flush=True)\n"
+            "pathlib.Path(__file__).with_suffix('.after').write_text(sys.stdin.read())\n"
+        )
+        agent.chmod(0o700)
+        helper = ROOT / "target/release/gladterm-acp"
+        p = sp.run([helper, "--check", agent, "one argument", "$HOME"], check=False, timeout=8, capture_output=True)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(agent.with_suffix(".after").read_text(), "")
+        bad = sp.run([helper, "--check", "/usr/bin/false"], check=False, timeout=8, capture_output=True)
+        self.assertNotEqual(bad.returncode, 0)
+        self.assertIn(b"ACP disconnected", bad.stderr)
+
     def test_inline_exit_restores_terminal_and_discards_diagnostic_input(self):
         self.directory = self.home
         self.log = self.home / "events.jsonl"

@@ -1,0 +1,490 @@
+use super::*;
+use crate::{
+    agents::{self, Agent},
+    tabs::launcher::acp,
+};
+use anyhow::{Result, ensure};
+use gpui::{Image, Task, img};
+use std::sync::Arc;
+
+pub(super) struct Form {
+    selected: Option<String>,
+    pub fields: [Entity<Draft>; 5],
+    _changes: Vec<Subscription>,
+    preview: Option<Arc<Image>>,
+    svg: String,
+    notice: String,
+    error: bool,
+    removing: bool,
+    check: Option<Task<()>>,
+    scroll: gpui::ScrollHandle,
+}
+
+impl Form {
+    fn new(selected: Option<String>, cx: &mut Context<Tabs>) -> Self {
+        let item = selected
+            .as_deref()
+            .and_then(acp::resolve)
+            .unwrap_or_default();
+        let args = shlex::try_join(item.args.iter().map(String::as_str)).unwrap_or_default();
+        let fields = [
+            ("ID", "my-agent", item.id),
+            (tr("Name"), "My Agent", item.name),
+            (tr("File path"), "my-agent", item.program),
+            ("argv", "--acp", args),
+            (
+                "SVG",
+                "<svg viewBox=\"0 0 24 24\">…</svg>",
+                item.svg.clone(),
+            ),
+        ]
+        .map(|(name, hint, value)| {
+            cx.new(|cx| {
+                let mut field = Draft::field(name, hint, cx);
+                field.single_line = name != "SVG";
+                if !field.single_line {
+                    field.configure(
+                        Some(gladterm_plugin::Composer {
+                            label: name.into(),
+                            placeholder: hint.into(),
+                            rows: 4,
+                            side: false,
+                            monospace: true,
+                        }),
+                        cx,
+                    );
+                }
+                field.set_text(value, cx);
+                field
+            })
+        });
+        let changes = fields
+            .iter()
+            .map(|f| {
+                cx.observe(f, |t, _, cx| {
+                    let Some(form) = t.current_acp() else { return };
+                    let text = form.fields[4].read(cx).text();
+                    if text != form.svg {
+                        form.svg = text.into();
+                        match agents::logo(text) {
+                            Ok(icon) => {
+                                form.preview = icon;
+                                form.notice.clear();
+                                form.error = false;
+                            }
+                            Err(e) => {
+                                form.preview = None;
+                                form.report(Err(e));
+                            }
+                        }
+                    }
+                    cx.notify();
+                })
+            })
+            .collect();
+        Self {
+            fields,
+            selected,
+            _changes: changes,
+            preview: item.icon,
+            svg: item.svg,
+            notice: String::new(),
+            removing: false,
+            error: false,
+            check: None,
+            scroll: Default::default(),
+        }
+    }
+
+    fn values(&self, cx: &App) -> [String; 5] {
+        self.fields
+            .each_ref()
+            .map(|f| f.read(cx).text().trim().to_owned())
+    }
+
+    fn agent(&self, cx: &App) -> Result<Agent> {
+        let [id, name, program, args, svg] = self.values(cx);
+        let id = if id.is_empty() {
+            program.rsplit('/').next().unwrap_or_default().into()
+        } else {
+            id
+        };
+        ensure!(
+            self.selected.as_ref().is_none_or(|key| key == &id),
+            "ID · {}",
+            self.selected.as_deref().unwrap_or_default()
+        );
+        ensure!(
+            self.selected.is_some() || !acp::known(&id),
+            "{} · {}",
+            tr("Installed"),
+            id
+        );
+        let args = shlex::split(&args)
+            .ok_or_else(|| anyhow::anyhow!("argv · {}", tr("Invalid pattern")))?;
+        let mut agent = Agent {
+            id,
+            name,
+            program,
+            args,
+            svg,
+            icon: None,
+        };
+        agent.validate()?;
+        Ok(agent)
+    }
+
+    fn report(&mut self, result: Result<String>) {
+        self.error = result.is_err();
+        self.notice = result.unwrap_or_else(|e| e.to_string());
+    }
+
+    pub(super) fn render(&self, card: Div, ui: UiColors, cx: &Context<Tabs>) -> Div {
+        let header = row()
+            .child(
+                button(ui, tr("Back"))
+                    .tooltip(tip("Esc"))
+                    .on_click(cx.listener(|t, _, w, cx| t.acp_back(w, cx))),
+            )
+            .child(
+                div()
+                    .text_size(px(20.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(format!("{}  /  ACP", tr("Settings"))),
+            )
+            .child(div().flex_1())
+            .child(
+                button(ui, tr("Create"))
+                    .id("new-acp")
+                    .child(crate::icon!("plus", 16.))
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .on_click(cx.listener(|t, _, w, cx| t.acp_form(None, w, cx))),
+            );
+        let mut list = div()
+            .id("agents")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .track_scroll(&self.scroll);
+        for agent in acp::entries() {
+            let id = agent.id.clone();
+            let selected = self.selected.as_deref() == Some(&id);
+            let custom = agents::get(&id).is_some();
+            list = list.child(
+                row()
+                    .id(gpui::SharedString::from(format!("acp-{id}")))
+                    .role(Role::Button)
+                    .aria_label(agent.name.clone())
+                    .h(px(36.))
+                    .px_2()
+                    .rounded_md()
+                    .cursor_pointer()
+                    .when(selected, |s| {
+                        s.bg(rgb(ui.selected)).text_color(rgb(ui.link))
+                    })
+                    .hover(|s| s.bg(rgb(ui.hover)))
+                    .tooltip(tip(agent.hint()))
+                    .child(
+                        crate::icons::agent_mark(&id, 18.)
+                            .unwrap_or_else(|| crate::icon!("bot", 18.)),
+                    )
+                    .child(div().flex_1().min_w_0().truncate().child(agent.name))
+                    .when(custom, |s| s.child(crate::icon!("check", 14.)))
+                    .on_click(cx.listener(move |t, _, w, cx| t.acp_form(Some(id.clone()), w, cx))),
+            );
+        }
+        let block = |i: usize, title: &str| {
+            div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .min_w_0()
+                .flex_1()
+                .child(label(ui, title.to_owned()))
+                .child(self.fields[i].clone())
+        };
+        let mark = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .rounded_lg()
+            .bg(rgb(ui.field))
+            .size(px(72.));
+        let mark = if let Some(icon) = &self.preview {
+            mark.child(
+                img(icon.clone())
+                    .size(px(48.))
+                    .object_fit(gpui::ObjectFit::Contain),
+            )
+        } else {
+            mark.child(
+                self.selected
+                    .as_deref()
+                    .and_then(|id| crate::icons::agent_mark(id, 40.))
+                    .unwrap_or_else(|| crate::icon!("bot", 40.)),
+            )
+        };
+        let details = div()
+            .id("agent-fields")
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .overflow_y_scroll()
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .child(row().child(block(0, "ID")).child(block(1, tr("Name"))))
+                    .child(block(2, tr("File path")))
+                    .child(block(3, "argv"))
+                    .child(
+                        row().child(block(4, "SVG")).child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap_2()
+                                .items_center()
+                                .child(label(ui, tr("Live preview")))
+                                .child(mark),
+                        ),
+                    ),
+            );
+        let reset = self
+            .selected
+            .as_deref()
+            .filter(|key| agents::get(key).is_some());
+        let actions = row()
+            .when_some(reset, |s, id| {
+                let title = if self.removing {
+                    tr("Y   Confirm     Esc   Cancel")
+                } else if acp::AGENTS.iter().any(|a| a.program == id) {
+                    tr("Reset")
+                } else {
+                    tr("Remove")
+                };
+                s.child(
+                    button(ui, title)
+                        .text_color(rgb(ui.error))
+                        .on_click(cx.listener(|t, _, w, cx| t.remove_acp(w, cx))),
+                )
+            })
+            .child(div().flex_1())
+            .child(
+                button(ui, tr("Check adapter"))
+                    .tooltip(tip("ACP · initialize    Ctrl+Enter"))
+                    .on_click(cx.listener(|t, _, _, cx| t.check_acp(cx))),
+            )
+            .child(
+                button(ui, tr("Save"))
+                    .tooltip(tip("Ctrl+S"))
+                    .bg(rgb(ui.accent))
+                    .text_color(rgb(ui.on_accent))
+                    .hover(|s| s.bg(rgb(ui.accent_hover)))
+                    .on_click(cx.listener(|t, _, w, cx| t.save_acp(w, cx))),
+            );
+        card.max_w(px(750.))
+            .h(px(586.))
+            .child(header)
+            .child(
+                row()
+                    .flex_1()
+                    .min_h_0()
+                    .gap_4()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .w(px(186.))
+                            .h_full()
+                            .gap_2()
+                            .child(label(ui, tr("Agents")))
+                            .child(list),
+                    )
+                    .child(details),
+            )
+            .child(
+                label(ui, self.notice.clone())
+                    .id("acp-status")
+                    .role(Role::Status)
+                    .min_h(px(21.))
+                    .truncate()
+                    .tooltip(tip(self.notice.clone()))
+                    .when(self.error, |s| s.text_color(rgb(ui.error))),
+            )
+            .child(actions)
+    }
+}
+
+impl Tabs {
+    fn current_acp(&mut self) -> Option<&mut Form> {
+        let Some(Panel::Preferences(p)) = &mut self.panel else {
+            return None;
+        };
+        p.acp.as_mut()
+    }
+
+    pub(super) fn acp_form(
+        &mut self,
+        selected: Option<String>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.edit_preferences(w, cx, |p, w, cx| {
+            let mut f = Form::new(selected, cx);
+            if let Some(old) = p.acp.take() {
+                f.scroll = old.scroll;
+            }
+            w.focus(
+                &f.fields[usize::from(f.selected.is_some())]
+                    .read(cx)
+                    .focus
+                    .clone(),
+                cx,
+            );
+            p.cursor = None;
+            p.acp = Some(f);
+        });
+    }
+
+    fn acp_back(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if let Some(Panel::Preferences(p)) = &mut self.panel {
+            p.acp = None;
+        }
+        w.focus(&self.panel_focus, cx);
+        cx.notify();
+    }
+
+    fn save_acp(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(f) = self.current_acp() else { return };
+        let result = f.agent(cx).and_then(|a| {
+            let id = a.id.clone();
+            ensure!(
+                a.path(&gladterm_control::AgentPath::detect()).is_some(),
+                "{}",
+                tr("Choose an executable program.")
+            );
+            agents::update(&id, Some(a))?;
+            Ok(id)
+        });
+        match result {
+            Ok(id) => {
+                self.acp_form(Some(id.clone()), w, cx);
+                if let Some(f) = self.current_acp() {
+                    f.notice = msg("Saved  ·  {}", &[&id]);
+                    f.scroll.scroll_to_item(0);
+                }
+            }
+            Err(e) => f.report(Err(e)),
+        }
+        cx.notify();
+    }
+
+    fn remove_acp(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(f) = self.current_acp() else { return };
+        if !f.removing {
+            f.removing = true;
+            cx.notify();
+            return;
+        }
+        let Some(id) = f.selected.clone() else { return };
+        match agents::update(&id, None) {
+            Ok(()) => self.acp_form(acp::known(&id).then_some(id), w, cx),
+            Err(e) => f.report(Err(e)),
+        }
+        cx.notify();
+    }
+
+    fn check_acp(&mut self, cx: &mut Context<Self>) {
+        let helper = self.launchers.as_ref().map(|p| p.join("gladterm-acp"));
+        let Some(f) = self.current_acp() else { return };
+        if f.check.is_some() {
+            return;
+        }
+        let a = match f.agent(cx) {
+            Ok(a) => a,
+            Err(e) => {
+                f.report(Err(e));
+                cx.notify();
+                return;
+            }
+        };
+        let fields = f.fields[0].clone();
+        let initial = f.values(cx);
+        f.report(Ok(tr("Connecting…").into()));
+        f.check = Some(cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_spawn(async move {
+                    let program =
+                        a.path(&gladterm_control::AgentPath::detect())
+                            .ok_or_else(|| {
+                                anyhow::anyhow!("{}", tr("Choose an executable program."))
+                            })?;
+                    let helper = helper.ok_or_else(|| anyhow::anyhow!("gladterm-acp"))?;
+                    let out = std::process::Command::new(helper)
+                        .arg("--check")
+                        .arg(program)
+                        .args(a.args)
+                        .output()?;
+                    ensure!(
+                        out.status.success(),
+                        "{}",
+                        String::from_utf8_lossy(&out.stderr).trim()
+                    );
+                    Ok(format!("ACP v1 · {}", tr("Ready")))
+                })
+                .await;
+            let _ = this.update(cx, |t, cx| {
+                if let Some(f) = t.current_acp()
+                    && f.fields[0] == fields
+                {
+                    f.check = None;
+                    if f.values(cx) == initial {
+                        f.report(result)
+                    } else {
+                        f.notice.clear()
+                    }
+                    cx.notify();
+                }
+            });
+        }));
+        cx.notify();
+    }
+
+    pub(super) fn acp_key(
+        &mut self,
+        key: &str,
+        mods: Modifiers,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(f) = self.current_acp() else {
+            return false;
+        };
+        match key {
+            "escape" if f.removing => {
+                f.removing = false;
+                cx.notify();
+            }
+            "escape" => self.acp_back(w, cx),
+            "y" if f.removing => self.remove_acp(w, cx),
+            "s" if mods.control => self.save_acp(w, cx),
+            "enter" if mods.control => self.check_acp(cx),
+            "n" if mods.control => self.acp_form(None, w, cx),
+            "tab" => {
+                let at = f
+                    .fields
+                    .iter()
+                    .position(|v| v.read(cx).focus.is_focused(w))
+                    .unwrap_or(0);
+                let next = (at + if mods.shift { 4 } else { 1 }) % 5;
+                w.focus(&f.fields[next].read(cx).focus.clone(), cx);
+            }
+            _ => return false,
+        }
+        true
+    }
+}

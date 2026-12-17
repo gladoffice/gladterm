@@ -55,10 +55,7 @@ impl EventLog {
             | "item/permissions/requestApproval" => (Source::Codex, id(&r, "threadId")?),
             _ if r["method"] == "session/update" => (Source::Acp, id(&r["params"], "sessionId")?),
             _ => {
-                return Err(tr(
-                    "Invalid host event stream. Use F6 for Terminal.",
-                )
-                .into());
+                return Err(tr("Invalid host event stream. Use F6 for Terminal.").into());
             }
         };
         self.bind(source, session)?;

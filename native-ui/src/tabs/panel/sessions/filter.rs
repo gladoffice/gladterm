@@ -55,7 +55,7 @@ impl Column {
             Self::Name => entry
                 .name
                 .clone()
-                .unwrap_or_else(|| msg("Session {}", &[&entry.id]))
+                .unwrap_or_else(|| super::session_title(entry.id))
                 .to_lowercase(),
             Self::Kind => kind(entry.agent.is_some()).into(),
             Self::Directory => entry

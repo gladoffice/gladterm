@@ -722,7 +722,7 @@ impl Tabs {
                                 "End session",
                             )
                         };
-                        let session = msg("Session {}", &[&entry.id]);
+                        let session = sessions::session_title(entry.id);
                         (
                             prompt,
                             action,
@@ -934,7 +934,7 @@ impl Tabs {
                                     .items_center()
                                     .whitespace_nowrap()
                                     .text_color(rgb(ui.warning))
-                                    .tooltip(super::toolbar::tip(format!("{}  ·  A", msg("Session {}", &[&id]))))
+                                    .tooltip(super::toolbar::tip(format!("{}  ·  A", sessions::session_title(id))))
                                     .on_click(cx.listener(|this, _, w, cx| this.change_access(w, cx))),
                             )
                         })

@@ -175,7 +175,7 @@ pub(super) fn target_tab(
             if tabs.app_menu.is_some() {
                 tabs.dismiss_menu(w, cx);
             } else {
-                tabs.choose_action(*action, w, cx);
+                tabs.choose_action(action.clone(), w, cx);
             }
         });
         s.on_a11y_action(AccessibleAction::Click, move |_, w, cx| {
@@ -488,7 +488,7 @@ impl Tabs {
                 .aria_label(title.clone())
                 .aria_selected(selected)
                 .aria_position_in_set(index)
-                .map(|s| target_tab(s, select, window, cx))
+                .map(|s| target_tab(s, select.clone(), window, cx))
                 .when(self.app_menu.is_none(), |s| {
                     s.tooltip(tip(msg(
                         "{}    ·    Right-click for options    ·    Middle-click to close",
@@ -559,7 +559,7 @@ impl Tabs {
                     let action = if e.click_count() == 2 {
                         Action::RenameTab(index)
                     } else {
-                        select
+                        select.clone()
                     };
                     this.choose_action(action, w, cx);
                 }))
@@ -624,7 +624,9 @@ impl Tabs {
                 .hover(|s| s.bg(rgb(theme.toolbar.mix(theme.accent, 17).0)))
                 .active(|s| s.bg(rgb(theme.toolbar.mix(theme.accent, 28).0)))
                 .on_any_mouse_down(|_, w, _| w.prevent_default())
-                .on_click(cx.listener(move |tabs, _, w, cx| tabs.choose_action(action, w, cx)))
+                .on_click(
+                    cx.listener(move |tabs, _, w, cx| tabs.choose_action(action.clone(), w, cx)),
+                )
                 .child(icon.text_color(rgb(theme.toolbar.ink(0xc5d5e9))))
         };
         div()
@@ -1045,7 +1047,7 @@ impl Tabs {
                 if !event.is_held
                     && let Some(i) = menu.cursor =>
             {
-                let target = menu.items[i].2;
+                let target = menu.items[i].2.clone();
                 self.menu_action(target, true, w, cx);
             }
             _ => return,
@@ -1075,7 +1077,8 @@ impl Tabs {
                 w.prevent_default();
                 cx.stop_propagation();
             });
-        for (i, &(label, ref shortcut, target)) in menu.items.iter().enumerate() {
+        for (i, &(label, ref shortcut, ref target)) in menu.items.iter().enumerate() {
+            let target = target.clone();
             if i > 0 && matches!(target, Handoff::Tab(Action::Close(Close::Tab(_)))) {
                 popup = popup.child(
                     div()
@@ -1113,7 +1116,7 @@ impl Tabs {
                         .child(cursor_marker(Color(theme.ui().link)))
                 })
                 .on_click(cx.listener(move |this, _, w, cx| {
-                    this.menu_action(target, false, w, cx);
+                    this.menu_action(target.clone(), false, w, cx);
                 })),
             );
         }

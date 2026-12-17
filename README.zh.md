@@ -100,6 +100,8 @@ cargo build --release --locked
 
 启动菜单只显示能找到可执行文件的Claude Code、Codex、OpenCode和其他[ACP智能体](docs/acp-agents.md)。它会检查桌面环境的PATH、`~/.local/bin`和NVM管理的默认Node.js安装目录。安装智能体后重新打开菜单即可。检测时不会运行这些程序。
 
+在**设置→ACP**中[新建启动项或覆盖内置配置](docs/acp-agents.md#custom-acp-launchers)。填写命令、参数和显示名，粘贴可选的SVG源码即可预览图标。**检查适配器**会运行指定的程序并验证ACP握手，不创建对话。请只使用可信程序。
+
 在由GladTerm启动的Claude Code或Codex对话中，输入`/mo`后按**Tab**查看[原生命令候选](docs/agents.md#native-commands-in-chat)，发送`/model`打开原程序的模型选择器。以`!`开头的单行命令可能立即在Shell中执行。按**F6**回到对话。
 
 | 程序 | 新建标签页 | 新建窗口 |

@@ -120,6 +120,7 @@ jobs:
           native-ui/tests/run.sh native-ui/tests/symlink_project.py
           native-ui/tests/run.sh native-ui/tests/protocols.py
           native-ui/tests/run.sh native-ui/tests/acp_tui.py
+          native-ui/tests/run.sh native-ui/tests/custom_acp.py
           native-ui/tests/run.sh native-ui/tests/accessibility.py
           native-ui/tests/run.sh native-ui/tests/accessibility.py --large-dark
           native-ui/tests/run.sh native-ui/tests/chat_shortcuts.py

@@ -33,11 +33,11 @@ use gpui::{App, Context, Entity, EventEmitter, ScrollHandle, Window, prelude::*}
 use panel::Panel;
 pub(super) use remote::Route;
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub enum Action {
     Run(gladterm_control::Action),
     ForegroundChat,
-    Launch(Option<&'static str>, Option<(Axis, bool)>),
+    Launch(Option<String>, Option<(Axis, bool)>),
     Visit(u64),
     ZoomPane,
     Open,
@@ -375,7 +375,7 @@ impl Tabs {
                 );
             });
         }
-        self.perform_action(*action, window, cx);
+        self.perform_action(action.clone(), window, cx);
     }
 
     fn perform_action(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
@@ -390,7 +390,7 @@ impl Tabs {
                 };
                 self.connect_with(
                     None,
-                    Placement::Chat(adapter.into()),
+                    Placement::Chat(adapter),
                     Some(control::Launch {
                         cwd,
                         ..Default::default()
@@ -399,7 +399,7 @@ impl Tabs {
                     cx,
                 );
             }
-            Action::Launch(reader, split) => self.launch_at(reader, split, window, cx),
+            Action::Launch(reader, split) => self.launch_at(reader.as_deref(), split, window, cx),
             Action::Visit(id) => self.visit(id, window, cx),
             Action::ZoomPane => self.toggle_zoom(window, cx),
             Action::SearchTabs => self.open_titles(None, window, cx),
@@ -508,10 +508,11 @@ impl Tabs {
                     let helper;
                     let program;
                     let mut agent_argv;
+                    let acp;
                     let (argv, events): (&[&str], _) = match &launch {
                         Placement::Chat(plugin) | Placement::ChatSplit(plugin, ..) => {
                             let builtin = Harness::lookup(plugin);
-                            let acp = launcher::acp::AGENTS.iter().find(|a| a.reader == plugin);
+                            acp = crate::worker::profile::acp_name(plugin).and_then(launcher::acp::resolve);
                             let name = if acp.is_some() { "acp" } else { builtin.map_or("adapter", Harness::program) };
                             helper = launchers
                                 .ok_or_else(|| {
@@ -529,11 +530,11 @@ impl Tabs {
                             })?;
                             if acp.is_some() || builtin.is_some() {
                                 let paths = gladterm_control::AgentPath::detect();
-                                let (path, title, extra, events) = match acp {
-                                    Some(agent) => (agent.executable(&paths), agent.name, agent.args, plugin.as_str()),
+                                let (path, title, events) = match &acp {
+                                    Some(agent) => (agent.path(&paths), agent.name.as_str(), plugin.as_str()),
                                     None => {
                                         let h = builtin.unwrap();
-                                        (paths.find(h.program()), h.title(), &[][..], h.program())
+                                        (paths.find(h.program()), h.title(), h.program())
                                     }
                                 };
                                 program = path.and_then(|path| path.into_os_string().into_string().ok())
@@ -541,7 +542,7 @@ impl Tabs {
                                         "Install {} and add its directory to PATH, then reopen GladTerm.", &[&title]
                                     )))?;
                                 agent_argv = vec![exe, ".", program.as_str()];
-                                agent_argv.extend_from_slice(extra);
+                                if let Some(agent)=&acp{agent_argv.extend(agent.args.iter().map(String::as_str));}
                                 (&agent_argv, Some(events))
                             } else {
                                 let file = std::path::Path::new(plugin)
@@ -829,13 +830,13 @@ impl Client {
                         let job = target?;
                         let program =
                             crate::platform::process::launcher_name(job.group, job.program);
-                        let adapter =
-                            Harness::lookup(&program).map(|h| h.program()).or_else(|| {
-                                launcher::acp::AGENTS
-                                    .iter()
-                                    .find(|a| a.program == program)
-                                    .map(|a| a.reader)
-                            })?;
+                        let adapter = if let Some(h) = Harness::lookup(&program) {
+                            h.program().to_owned()
+                        } else if launcher::acp::known(&program) {
+                            format!("acp:{program}")
+                        } else {
+                            return None;
+                        };
                         let cwd = crate::platform::process::working_directory(job.group)
                             .ok()
                             .and_then(|path| path.into_os_string().into_string().ok());

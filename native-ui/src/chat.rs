@@ -344,14 +344,18 @@ pub(crate) struct Chat {
 impl Chat {
     pub fn new(name: &str, directory: Option<String>) -> Option<Self> {
         let harness = if let Some(name) = crate::worker::profile::acp_name(name) {
-            let title = match name {
-                "codex" => "Codex",
-                "claude" => "Claude Agent",
-                "opencode" => "OpenCode",
-                "dsh" => "DeepSeek Harness",
-                "agy" | "antigravity" => "Google Antigravity",
-                other => other,
-            };
+            let custom = crate::agents::get(name);
+            let title = custom
+                .as_ref()
+                .map(|a| a.name.as_str())
+                .unwrap_or(match name {
+                    "codex" => "Codex",
+                    "claude" => "Claude Agent",
+                    "opencode" => "OpenCode",
+                    "dsh" => "DeepSeek Harness",
+                    "agy" | "antigravity" => "Google Antigravity",
+                    other => other,
+                });
             Profile {
                 title: format!("{title} · ACP"),
                 program: "gladterm-acp".into(),

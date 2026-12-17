@@ -4,6 +4,10 @@
 
 Configuration lives in `~/.config/gladterm/`. An absolute `XDG_CONFIG_HOME` changes this to `$XDG_CONFIG_HOME/gladterm/`. Appearance, keyboard shortcuts, host profiles and Chat adapters belong to the desktop computer. The startup script belongs to the machine running the terminal service.
 
+## ACP agents
+
+Open **Settings → ACP** to [add a launcher or edit a preset](../acp-agents.md#custom-acp-launchers). Check the command, arguments and SVG preview, then use **Check adapter** before saving.
+
 ## Language
 
 In **Settings** under **Appearance**, choose a [language](../languages.md) and save with **Ctrl+S**. The language changes in the current window without restarting the shell.

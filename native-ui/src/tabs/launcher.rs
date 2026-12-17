@@ -151,7 +151,7 @@ impl Tabs {
                 cmd.spec().title
             });
             let hint = if cmd == Cmd::OpenCode {
-                acp::OPENCODE.tooltip().into()
+                acp::resolve("opencode").unwrap().hint().into()
             } else {
                 gpui::SharedString::from(label)
             };
@@ -162,7 +162,10 @@ impl Tabs {
                     .child(icons::program(cmd, ui.text))
                     .on_click(cx.listener(move |tabs, _, w, cx| {
                         tabs.choose_action(
-                            Action::Launch(super::Placement::reader(cmd), target),
+                            Action::Launch(
+                                super::Placement::reader(cmd).map(str::to_owned),
+                                target,
+                            ),
                             w,
                             cx,
                         );
@@ -184,18 +187,26 @@ impl Tabs {
             .chunks(if cfg!(feature = "distribution") { 1 } else { 5 })
         {
             let mut line = row().gap(px(4.)).flex_none();
-            for &agent in group {
+            for agent in group {
+                let binding = format!("acp:{}", agent.id);
                 let name = format!("{} · ACP", agent.name);
                 line = line.child(
-                    tile(agent.reader.into())
+                    tile(binding.clone().into())
                         .aria_label(name)
-                        .tooltip(tip(agent.tooltip()))
-                        .child(crate::icons::agent_mark(agent.program, 22.).unwrap())
+                        .tooltip(tip(agent.hint()))
+                        .child(
+                            crate::icons::agent_mark(&agent.id, 22.)
+                                .unwrap_or_else(|| crate::icon!("bot", 22.)),
+                        )
                         .when(cfg!(feature = "distribution"), |d| {
-                            d.w_full().gap_2().child(agent.name)
+                            d.w_full().gap_2().child(agent.name.clone())
                         })
                         .on_click(cx.listener(move |tabs, _, w, cx| {
-                            tabs.choose_action(Action::Launch(Some(agent.reader), target), w, cx);
+                            tabs.choose_action(
+                                Action::Launch(Some(binding.clone()), target),
+                                w,
+                                cx,
+                            );
                         })),
                 );
             }

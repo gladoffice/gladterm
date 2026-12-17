@@ -1,5 +1,6 @@
 //! A window shares one renderer. Each tab owns its session and local draft.
 #![deny(unsafe_code)]
+mod agents;
 mod chat;
 mod context_menu;
 #[path = "../../shared/desktop_shell.rs"]
@@ -69,7 +70,7 @@ enum Projection {
 
 // XIM may keep a candidate private. While a switch is pending the draft
 // can accept that candidate and PTY input stays suspended.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum Handoff {
     Chat,
     EventDraft,
@@ -117,7 +118,7 @@ struct Client {
 
     feed: Option<feed::Source>,
     chat: Option<Box<chat::Chat>>,
-    new_chat: Option<(&'static str, Option<String>)>,
+    new_chat: Option<(String, Option<String>)>,
     menu: Option<Box<context_menu::Menu>>,
     mode: Mode,
     grid: Grid,
@@ -255,7 +256,7 @@ impl Client {
                     if ready
                         && this.active
                         && window.is_window_active()
-                        && let Some(pending) = this.handoff
+                        && let Some(pending) = this.handoff.clone()
                         && !this.composing(cx)
                     {
                         this.complete(pending, window, cx);
@@ -547,7 +548,7 @@ impl Client {
             return;
         }
         let escape = k.key == "escape" && k.modifiers == gpui::Modifiers::default();
-        if escape && let Some(next) = self.handoff {
+        if escape && let Some(next) = self.handoff.clone() {
             if !self.composing(cx) {
                 self.complete(next, window, cx);
             }

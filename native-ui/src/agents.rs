@@ -1,0 +1,157 @@
+//! Local ACP overrides. Looking up an entry never starts its executable.
+use crate::i18n::{msg, tr};
+use anyhow::{Result, ensure};
+use gladterm_control::AgentPath;
+use gpui::{Image, ImageFormat};
+use resvg::{tiny_skia, usvg};
+use serde::{Deserialize, Serialize};
+use std::{
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+    sync::{Arc, LazyLock, RwLock},
+};
+
+#[derive(Clone, Serialize, Deserialize, Default)]
+pub struct Agent {
+    pub id: String,
+    pub name: String,
+    pub program: String,
+    pub args: Vec<String>,
+    #[serde(default)]
+    pub svg: String,
+    #[serde(skip)]
+    pub icon: Option<Arc<Image>>,
+}
+
+impl Agent {
+    pub fn path(&self, paths: &AgentPath) -> Option<PathBuf> {
+        let path = paths.find(&self.program)?;
+        if self.id == "copilot" && path.canonicalize().ok()?.ends_with("copilot-shim/copilot") {
+            return None;
+        }
+        Some(path)
+    }
+
+    pub fn hint(&self) -> String {
+        let command = shlex::try_join(
+            std::iter::once(self.program.as_str()).chain(self.args.iter().map(String::as_str)),
+        )
+        .unwrap_or_default();
+        format!("{} · ACP    {command}", self.name)
+    }
+
+    pub fn validate(&mut self) -> Result<()> {
+        ensure!(
+            crate::worker::profile::acp_name(&format!("acp:{}", self.id)).is_some()
+                && !matches!(self.id.as_str(), "codex" | "claude"),
+            "ID · a–z 0–9 . _ -"
+        );
+        ensure!(
+            !self.name.trim().is_empty() && !self.name.contains(char::is_control),
+            "{}",
+            tr("Name")
+        );
+        ensure!(
+            !self.program.is_empty()
+                && !self.program.contains(char::is_control)
+                && (Path::new(&self.program).is_absolute()
+                    || crate::plugin_paths::valid_name(&self.program))
+                && self.args.iter().all(|arg| !arg.contains('\0')),
+            "{}",
+            tr("Choose an executable program.")
+        );
+        self.icon = logo(&self.svg)?;
+        Ok(())
+    }
+}
+
+pub fn logo(source: &str) -> Result<Option<Arc<Image>>> {
+    if source.trim().is_empty() {
+        return Ok(None);
+    }
+    ensure!(source.len() <= 256 * 1024, "SVG ≤ 256 KiB");
+    let opts = usvg::Options {
+        image_href_resolver: usvg::ImageHrefResolver {
+            resolve_string: Box::new(|_, _| None),
+            resolve_data: Box::new(|_, _, _| None),
+        },
+        ..Default::default()
+    };
+    let tree = usvg::Tree::from_str(source, &opts)
+        .map_err(|e| anyhow::anyhow!(msg("Cannot preview {}. {}", &[&"SVG", &e])))?;
+    let size = tree.size();
+    let scale = 96. / size.width().max(size.height());
+    let mut pixmap = tiny_skia::Pixmap::new(96, 96).unwrap();
+    let transform = tiny_skia::Transform::from_scale(scale, scale).post_translate(
+        (96. - size.width() * scale) * 0.5,
+        (96. - size.height() * scale) * 0.5,
+    );
+    resvg::render(&tree, transform, &mut pixmap.as_mut());
+    ensure!(
+        pixmap.pixels().iter().any(|p| p.alpha() > 0),
+        "{}",
+        msg("Cannot preview {}. {}", &[&"SVG", &tr("Image")])
+    );
+    Ok(Some(Arc::new(Image::from_bytes(
+        ImageFormat::Png,
+        pixmap.encode_png()?,
+    ))))
+}
+
+fn load() -> Result<Vec<Agent>> {
+    let path = crate::plugin_paths::config_dir()?.join("acp.json");
+    if !path.try_exists()? {
+        return Ok(vec![]);
+    }
+    let mut entries: Vec<Agent> = serde_json::from_slice(&fs::read(path)?)?;
+    for a in &mut entries {
+        a.validate()?;
+    }
+    Ok(entries)
+}
+
+static SAVED: LazyLock<RwLock<Result<Vec<Agent>>>> = LazyLock::new(|| RwLock::new(load()));
+
+pub fn custom() -> Vec<Agent> {
+    SAVED.read().unwrap().as_ref().cloned().unwrap_or_default()
+}
+
+pub fn get(id: &str) -> Option<Agent> {
+    SAVED
+        .read()
+        .unwrap()
+        .as_ref()
+        .ok()?
+        .iter()
+        .find(|a| a.id == id)
+        .cloned()
+}
+
+pub fn update(id: &str, entry: Option<Agent>) -> Result<()> {
+    let mut entries = load()?;
+    entries.retain(|a| a.id != id);
+    if let Some(a) = entry {
+        entries.push(a);
+    }
+    let dir = crate::plugin_paths::config_dir()?;
+    fs::create_dir_all(&dir)?;
+    let mut file = tempfile::NamedTempFile::new_in(&dir)?;
+    file.write_all(&serde_json::to_vec_pretty(&entries)?)?;
+    file.persist(dir.join("acp.json"))?;
+    *SAVED.write().unwrap() = Ok(entries);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn rasterize_a_user_logo_without_opening_external_resources() {
+        let icon=logo(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 12"><rect width="32" height="12" fill="red"/></svg>"#).unwrap();
+        assert!(icon.is_some());
+        assert!(logo("<svg").is_err());
+        assert!(logo(r#"<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12"><image href="file:///unavailable" width="12" height="12"/></svg>"#).is_err());
+        assert!(logo(" ").unwrap().is_none());
+    }
+}

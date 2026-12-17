@@ -109,15 +109,15 @@ impl Tabs {
             } else {
                 tr("Close pane")
             };
-            let select = Action::Select(id);
-            let close_action = Action::Close(Close::Pane(id));
+            let select = move || Action::Select(id);
+            let close_action = move || Action::Close(Close::Pane(id));
             let tab = div()
                 .id(("pane-tab", id))
                 .role(Role::Tab)
                 .aria_label(title.clone())
                 .aria_selected(id == key)
                 .aria_position_in_set(index)
-                .map(|s| target_tab(s, select, w, cx))
+                .map(|s| target_tab(s, select(), w, cx))
                 .tooltip(tip(msg(
                     "{}    ·    Drag to an edge to split or to the center to group tabs",
                     &[&title],
@@ -148,11 +148,11 @@ impl Tabs {
                     MouseButton::Middle,
                     cx.listener(move |tabs, _, w, cx| {
                         w.prevent_default();
-                        tabs.choose_action(close_action, w, cx);
+                        tabs.choose_action(close_action(), w, cx);
                     }),
                 )
                 .on_click(cx.listener(move |tabs, _, w, cx| {
-                    tabs.choose_action(select, w, cx);
+                    tabs.choose_action(select(), w, cx);
                 }))
                 .child(header.pane_mark())
                 .child(div().flex_1().min_w_0().truncate().child(title.clone()))
@@ -162,7 +162,7 @@ impl Tabs {
                         .role(Role::Button)
                         .aria_label(close)
                         .aria_description(title.clone())
-                        .map(|s| target_tab(s, close_action, w, cx))
+                        .map(|s| target_tab(s, close_action(), w, cx))
                         .tooltip(tip(close))
                         .size(px(22.))
                         .flex_none()
@@ -177,7 +177,7 @@ impl Tabs {
                         })
                         .on_click(cx.listener(move |tabs, _, w, cx| {
                             cx.stop_propagation();
-                            tabs.choose_action(close_action, w, cx);
+                            tabs.choose_action(close_action(), w, cx);
                         }))
                         .child(crate::icon!("x", 14.)),
                 );

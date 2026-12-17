@@ -200,10 +200,26 @@ mod brands {
 }
 
 #[cfg(not(feature = "distribution"))]
-pub use brands::agent_mark;
+use brands::agent_mark as builtin_mark;
+
+pub fn agent_mark(name: &str, size: f32) -> Option<Div> {
+    if let Some(custom) = crate::agents::get(name) {
+        if let Some(icon) = custom.icon {
+            return Some(
+                div().flex_none().size(px(size)).child(
+                    gpui::img(icon)
+                        .object_fit(gpui::ObjectFit::Contain)
+                        .size_full(),
+                ),
+            );
+        }
+        return builtin_mark(name, size).or_else(|| Some(crate::icon!("bot", size)));
+    }
+    builtin_mark(name, size)
+}
 
 #[cfg(feature = "distribution")]
-pub fn agent_mark(name: &str, size: f32) -> Option<Div> {
+fn builtin_mark(name: &str, size: f32) -> Option<Div> {
     let mark = match name {
         "claude" | "claude-agent-acp" => crate::icon!("sparkles", size),
         "codex" | "codex-acp" => crate::icon!("code-xml", size),

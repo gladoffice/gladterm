@@ -100,6 +100,8 @@ In a local tab, hover over **+** or use a shortcut to open Chat in the current t
 
 The launcher shows Claude Code, Codex, OpenCode and other [ACP agents](docs/acp-agents.md) only when it finds their executables. It checks the desktop PATH, `~/.local/bin` and the default Node.js installation managed by NVM. Reopen the menu after installing an agent. Detection does not run the program.
 
+In **Settings → ACP**, [add a launcher or override a preset](docs/acp-agents.md#custom-acp-launchers). Set its name, program and arguments and paste optional SVG code to preview the logo. **Check adapter** runs the selected program and tests the ACP handshake without starting a conversation. Use only trusted programs.
+
 In managed Claude Code or Codex Chat, type `/mo` and press **Tab** to see [native command suggestions](docs/agents.md#native-commands-in-chat). Submit `/model` to open the CLI's picker. A single line starting with `!` can run a shell command immediately. Press **F6** to return to Chat.
 
 | Program | New tab | New window |

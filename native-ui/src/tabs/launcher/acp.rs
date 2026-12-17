@@ -1,6 +1,6 @@
 //! Local stdio launch presets from docs/acp-agents.md. Discovery never runs an agent.
+use crate::agents::{self, Agent};
 use gladterm_control::{Action, AgentPath};
-use std::path::PathBuf;
 
 pub(crate) struct Preset {
     pub program: &'static str,
@@ -10,23 +10,30 @@ pub(crate) struct Preset {
 }
 
 impl Preset {
-    pub(super) fn tooltip(&self) -> String {
-        let command = std::iter::once(self.program)
-            .chain(self.args.iter().copied())
-            .collect::<Vec<_>>()
-            .join(" ");
-        format!("{} · ACP    {command}", self.name)
-    }
-
-    pub fn executable(&self, paths: &AgentPath) -> Option<PathBuf> {
-        let path = paths.find(self.program)?;
-        // VS Code ships a standalone installer shim even without Copilot CLI.
-        if self.program == "copilot" && path.canonicalize().ok()?.ends_with("copilot-shim/copilot")
-        {
-            return None;
+    pub fn agent(&self) -> Agent {
+        Agent {
+            id: self.program.into(),
+            name: self.name.into(),
+            program: self.program.into(),
+            args: self.args.iter().map(|s| s.to_string()).collect(),
+            ..Default::default()
         }
-        Some(path)
     }
+}
+pub fn resolve(id: &str) -> Option<Agent> {
+    agents::get(id).or_else(|| AGENTS.iter().find(|p| p.program == id).map(Preset::agent))
+}
+pub fn known(id: &str) -> bool {
+    AGENTS.iter().any(|a| a.program == id) || agents::get(id).is_some()
+}
+pub fn entries() -> Vec<Agent> {
+    let mut list = agents::custom();
+    for p in AGENTS {
+        if !list.iter().any(|a| a.id == p.program) {
+            list.push(p.agent())
+        }
+    }
+    list
 }
 
 macro_rules! preset {
@@ -106,30 +113,28 @@ pub const AGENTS: &[Preset] = &[
 #[derive(Default)]
 pub(super) struct Installed {
     pub programs: Vec<Action>,
-    pub agents: Vec<&'static Preset>,
+    pub agents: Vec<Agent>,
 }
 
 pub(super) fn installed() -> Installed {
     discover(&AgentPath::detect())
 }
 fn discover(paths: &AgentPath) -> Installed {
-    let programs = [
-        (Action::Claude, "claude"),
-        (Action::Codex, "codex"),
-        (Action::OpenCode, OPENCODE.program),
-    ]
-    .into_iter()
-    .filter_map(|(action, name)| paths.find(name).map(|_| action))
-    .collect();
-    let agy = paths.find("agy").is_some();
-    let agents = AGENTS
-        .iter()
-        .filter(|a| {
-            a.program != OPENCODE.program
-                && !(agy && a.program == "antigravity")
-                && a.executable(paths).is_some()
-        })
+    let mut programs: Vec<_> = [(Action::Claude, "claude"), (Action::Codex, "codex")]
+        .into_iter()
+        .filter_map(|(action, name)| paths.find(name).map(|_| action))
         .collect();
+    let mut agents: Vec<_> = entries()
+        .into_iter()
+        .filter(|a| a.path(paths).is_some())
+        .collect();
+    if agents.iter().any(|a| a.id == "opencode") {
+        programs.push(Action::OpenCode);
+        agents.retain(|a| a.id != "opencode");
+    }
+    if agents.iter().any(|a| a.id == "agy") {
+        agents.retain(|a| a.id != "antigravity");
+    }
     Installed { programs, agents }
 }
 
@@ -138,16 +143,19 @@ mod tests {
     use super::*;
     #[test]
     fn launcher_tooltips_show_the_exact_acp_command() {
-        assert_eq!(OPENCODE.tooltip(), "OpenCode · ACP    opencode acp");
+        assert_eq!(OPENCODE.agent().hint(), "OpenCode · ACP    opencode acp");
         let dsh = AGENTS.iter().find(|a| a.program == "dsh").unwrap();
-        assert_eq!(dsh.tooltip(), "DeepSeek Harness · ACP    dsh --profile acp");
+        assert_eq!(
+            dsh.agent().hint(),
+            "DeepSeek Harness · ACP    dsh --profile acp"
+        );
         let agy = AGENTS.iter().find(|a| a.program == "agy").unwrap();
         assert_eq!(
-            agy.tooltip(),
+            agy.agent().hint(),
             "Google Antigravity · ACP    agy acp --process-per-session"
         );
         let qoder = AGENTS.iter().find(|a| a.program == "qodercli").unwrap();
-        assert_eq!(qoder.tooltip(), "Qoder CLI · ACP    qodercli --acp");
+        assert_eq!(qoder.agent().hint(), "Qoder CLI · ACP    qodercli --acp");
     }
 
     #[test]

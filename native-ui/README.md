@@ -58,10 +58,10 @@ For integration tests, the direct invocation is `native-ui/target/release/gladte
 
 Choose **Settings → Appearance → Color mode** for Dark or Light. Each palette keeps its own colors. [Customize the active tab label, title and status with Lua](../docs/automation.md#format-a-running-window-with-lua).
 
-See [Terminal and keyboard](../docs/guide/terminal.md) for grid controls, clipboard behavior, search and input methods. The [shortcut editor](../docs/guide/configuration.md#keyboard-shortcuts) uses **Ctrl+Alt+K**, the command palette **Ctrl+Shift+X** and Help **Ctrl+Alt+H**.
+See [Terminal and keyboard](../docs/guide/terminal.md) for grid controls, clipboard behavior, search and input methods. The [shortcut editor](../docs/guide/configuration.md#keyboard-shortcuts) uses **Ctrl+Alt+K**, the command palette **Ctrl+Shift+P** and Help **Ctrl+Alt+H**.
 
 - **Title bar.** Click the logo, then a command, or move the selection with **↑**, **↓**, **Home** or **End** and press **Enter**. **Esc** or an outside click dismisses the menu. The active tab has an accent line along its top edge. Hover over a tab for the full name. The prompt, book and speech bubble icons switch between Terminal, Reader and Chat as applicable. Left-click **+** and **Search** to activate them. The logo menu also works over ordinary panels. Complete a pending confirmation or edit before switching.
-- **Launch.** Click **+** for a shell tab. Hover over **+** to [choose a tab or split](../docs/guide/workspace.md#launch-a-tab-or-split) in the bottom row. **New tab** is the default. Click **Terminal** or a local agent at the top, or **Sessions**, **Files**, **Editor** or **Git** in the middle. **Esc** cancels.
+- **Launch.** Click **+** for a shell tab. Hover over **+** to [choose a tab or split](../docs/guide/workspace.md#launch-a-tab-or-split) in the bottom row. **New tab** is the default. Click **Terminal** or a local agent. Hover over **New pane** beside **+** for **Sessions**, **Files**, **Editor** or **Git**. This menu defaults to **Split left**. Click the button itself to add missing Sessions and Files tabs to the left dock. **Esc** cancels.
 - **Panels.** Left-click the magnifying glass. Use **Tab** or **Ctrl+Tab** to switch between **Search tabs** and **Search in terminal**. Panels dim the visible panes and receive typing and clicks. Close a panel with its upper-right **×**.
 - **Selection.** Double-click splits words on whitespace and punctuation while preserving paths, URLs and combining marks. Triple-click includes visible soft wraps. Changes to content, style or wrapping invalidate affected selections. The grid exports the selection to Linux PRIMARY on mouse release. Programs can capture mouse input, including middle-click. Use **Shift+drag** or **Shift+right-click** to override them.
 - **Context menus.** Reader and Chat copy visible selected text and can quote it into an open draft. Editors offer cut, copy, paste and select all. Use the arrow keys, Home or End to select an enabled command. **Enter** with no command selected leaves the shell and draft untouched. Paste uses the same checks as the keyboard and adds no return.
@@ -72,7 +72,7 @@ See [Terminal and keyboard](../docs/guide/terminal.md) for grid controls, clipbo
 
 The [Reader](../docs/images/native-rich-reader.png) gives links, forms and cards their own layout. Resizing or collapsing cards sends no PTY mouse input. Returning to the grid updates the PTY size for the actual window. **F5** reloads a Reader and **Shift+F6** sends F6 from the grid. A plugin failure can pause terminal input. Follow the footer before resuming.
 
-- **Select a plugin.** Open **Ctrl+Shift+P**. Use **Install / update…** to select a trusted local Lua or JSON file, or copy its absolute path and choose **Paste path**. Confirm and **Apply**. Stack JSON rules or choose **Disable** to return F6 to the application. The [plugin reference](../docs/worker.md) also covers trusted compiled programs. Only an explicit `.py` choice runs Python. Installed builds look for `ui/worker.py` in the application directory, checkout builds under the compile-time source path.
+- **Select a plugin.** Open **Ctrl+Shift+X**. Use **Install / update…** to select a trusted local Lua or JSON file, or copy its absolute path and choose **Paste path**. Confirm and **Apply**. Stack JSON rules or choose **Disable** to return F6 to the application. The [plugin reference](../docs/worker.md) also covers trusted compiled programs. Only an explicit `.py` choice runs Python. Installed builds look for `ui/worker.py` in the application directory, checkout builds under the compile-time source path.
 - **Match a foreground process.** Default [automatic matching](../docs/worker.md#select-an-adapter-by-foreground-program) needs a compatible host and client. After starting `command codex` directly, press F6 for a [local draft](../docs/agents.md#handing-a-draft-to-the-original-app). Press F5 after changing programs to match again. Select **Rust Lens** to pin the generic Reader. A screen match alone cannot tell you whether it is safe to paste. Check the real prompt first.
 - **Launch with events.** In a new local default Bash or Zsh tab, [type the bare command](../docs/agents.md#bash-and-zsh-shortcuts) after changing into the project directory. Use **Ctrl+Shift+A** for [Claude Code](../docs/agents.md#launching-claude-code-in-one-step) or **Ctrl+Shift+D** for [Codex](../docs/agents.md#launching-codex-in-one-step) in a local tab. Equivalently, use `./gladterm claude` or `./gladterm codex` with optional `--cd`. The [managed adapters](../docs/extensions/chat.md#managed-claude-code-and-codex) can enter Chat on a recognized empty prompt. The composer grows as you type, then scrolls within the space available in the pane. **Enter** sends when enabled, **Shift+Enter** inserts a newline. See [Lua hooks](../docs/worker.md#add-lua-hooks-to-built-in-chat). Replies can remain in plaintext until session removal. Direct send requires matching service and launcher versions and a supported prompt.
 - **ACP.** `./gladterm run opencode --acp` opens [bidirectional ACP Chat](../docs/agents.md#two-way-acp). F6 shows diagnostics. The **Adapter** panel identifies the event source, input method and conditions for sending.
@@ -92,15 +92,15 @@ The [Reader](../docs/images/native-rich-reader.png) gives links, forms and cards
 
 ## Splits and docks
 
-To put the file tree beside your shell, hover over **+**, choose **Split right**, then click **Files**. To give **Files** a tab of its own, leave **New tab** selected instead. Each tool has one location per window. Choosing it in **+** moves it. Its shortcut focuses it where it is or opens it in a [pinned dock](../docs/guide/workspace.md#docks-and-project-tools).
+To put the file tree beside your shell, hover over **New pane**, choose **Split right**, then click **Files**. To give **Files** a tab of its own, select **New tab** instead. Each tool has one location per window. Choosing it in **New pane** moves it. Its shortcut focuses it where it is or opens it in a [pinned dock](../docs/guide/workspace.md#docks-and-project-tools).
 
 | Action | Default shortcut |
 |---|---|
 | Focus next pane | Ctrl+Shift+Space |
 | [Browse files](../docs/guide/workspace.md#browse-local-folders) | Ctrl+Shift+B |
 | Open the [Editor](../docs/guide/workspace.md#edit-a-local-file) | Ctrl+Shift+K |
-| Review [Git history and changes](../docs/guide/workspace.md#inspect-git-changes) | Ctrl+Shift+J |
-| Find a [local Lua view](../docs/worker.md#add-a-custom-docked-view) by name | Ctrl+Shift+X |
+| Review [Git history and changes](../docs/guide/workspace.md#inspect-git-changes) | Ctrl+Shift+G |
+| Find a [local Lua view](../docs/worker.md#add-a-custom-docked-view) by name | Ctrl+Shift+P |
 
 Drag a pane header onto another pane’s center to [stack views](../docs/guide/workspace.md#arrange-existing-views) or onto an edge to split that pane. Click a header to switch views in a stack. Drag a tool from a dock by its header to move it into the layout. Moving a terminal keeps the same PTY.
 
@@ -127,7 +127,7 @@ Use `./gladterm list --details` interactively or `./gladterm list --json` for sc
 
 Follow [tab navigation and reattachment](../docs/guide/workspace.md#reattach-and-restore) for normal use. New shell tabs run the default shell on the same host and apply [global startup](../docs/startup.md) once. A sibling shell starts in automatic mode without inheriting `--plugin`, `--events`, `--observe` or rules.
 
-Double-click a tab title, choose **Rename tab** in the tab's right-click menu or press **Ctrl+Shift+R** to name a split group. Clear its name to revert to the automatic title. Press **Ctrl+Shift+G** to search by name, session number or remote host. **Current** marks the active tab. The accent bar follows the keyboard selection. Press **Enter** to switch to the selected tab or **Esc** to stay where you are.
+Double-click a tab title, choose **Rename tab** in the tab's right-click menu or press **Ctrl+Shift+R** to name a split group. Clear its name to revert to the automatic title. Press **Ctrl+Alt+P** to search by name, session number or remote host. **Current** marks the active tab. The accent bar follows the keyboard selection. Press **Enter** to switch to the selected tab or **Esc** to stay where you are.
 
 Switching away stops polling and destroys the hidden tab's Reader plugin. The service keeps parsing. The tab keeps control, its last frame and local draft. On return the previous frame may briefly appear while the plugin reinitializes. If an application requests focus reporting, Reader tabs also report focus changes. Draft edits stay local and watchers send no such reports.
 

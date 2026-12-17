@@ -47,7 +47,7 @@ const FOOTER: f32 = 30.;
 // "sans-serif" falls back to one face and loses weight and italic variants.
 const UI_FONT: &str = "Noto Sans";
 const MONO: &str = "DejaVu Sans Mono";
-const HELP: &str = "F6  Reader      Ctrl+Shift+F  Find      Ctrl+Shift+X  Commands";
+const HELP: &str = "F6  Reader      Ctrl+Shift+F  Find      Ctrl+Shift+P  Commands";
 const COMPOSING: &str = "Finish composing or press Escape first.";
 
 // Frame updates coalesce while the plugin is busy. Draft results must still
@@ -244,9 +244,9 @@ impl Client {
         {
             "ACP diagnostics   ·   Read only   ·   F6   Return to Chat"
         } else if self.plugins.is_none() {
-            "Plugins off   ·   F6 goes to the application   ·   Ctrl Shift P   Plugins"
+            "Plugins off   ·   F6 goes to the application   ·   Ctrl Shift X   Plugins"
         } else if self.plugins.as_ref().is_some_and(|p| p.plugin == "events") {
-            "F6   Local events and drafts   ·   Ctrl Shift P   Plugins   ·   Ctrl Shift T   New tab"
+            "F6   Local events and drafts   ·   Ctrl Shift X   Plugins   ·   Ctrl Shift T   New tab"
         } else {
             HELP
         }

@@ -210,7 +210,7 @@ fn install(path: &str, native: bool) -> Result<()> {
         );
     } else {
         println!(
-            "Installed {}. Select it with Ctrl+Shift+P in a tab.",
+            "Installed {}. Select it with Ctrl+Shift+X in a tab.",
             dest.display()
         );
     }

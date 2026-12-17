@@ -5,8 +5,8 @@ This unsigned x86-64 build is for testing. Keep a working terminal available. Re
 ## Try these workflows
 
 - Hover over **+**, choose a split direction and click **Terminal**. Close the window and run `gladterm` to resume the split on the same service. Closing a tab detaches its sessions. Reconnect in **Sessions**. To open it from a terminal, press **Ctrl+Shift+O**. Ending a session stops its program and removes its history.
-- Run `gladterm open` in a trusted project. Hover over **+**, choose **Split right** and click **Files** in the middle row. Select a disposable text file or binary copy to open **Editor**. Press **Ctrl+F** to find text, **Ctrl+G** to go to a line or **Ctrl+S** to save. Try an animated GIF for an image preview.
-- Press **Ctrl+Shift+J** for **Git**. Click a commit to read its patch. **History** returns to the list and **Worktree** compares tracked changes with HEAD.
+- Run `gladterm open` in a trusted project. Hover over **New pane**, choose **Split right** and click **Files**. Select a disposable text file or binary copy to open **Editor**. Press **Ctrl+F** to find text, **Ctrl+G** to go to a line or **Ctrl+S** to save. Try an animated GIF for an image preview.
+- Press **Ctrl+Shift+G** for **Git**. Click a commit to read its patch. **History** returns to the list and **Worktree** compares tracked changes with HEAD.
 - In a new default local Bash or Zsh pane, type `claude` or `codex` with no arguments to start an installed agent in the same shell. Keep **Match foreground app** selected. **F6** switches views. Handle sign-in and approvals in Terminal. Exit the agent to resume your shell. The `opencode` shortcut uses ACP. Choose **Exit ACP** when idle with an empty draft.
 - For a quick read-only test on the same trusted network, press **Ctrl+Shift+H** and choose **Share this computer → Wi-Fi / LAN → Create pairing code**. On a second Linux desktop, open **Ctrl+Shift+H → Join with code**. Keep the invitation private. Sharing exposes all session screens. Choose **Stop sharing** when done. For full remote tabs, use SSH. See [remote setup](remote.md).
 

@@ -22,7 +22,7 @@ Review [length.chat.lua](../plugins/length.chat.lua), then run these commands fr
 
 Type `hello` in the composer and press **Enter**. The example uses Bash Readline to read a line and count its characters. The reply shows **5** in bold. Press **F6**, type a few characters in Terminal and press **F6** again. Chat pauses sending until you return to Terminal and clear the line. The example never runs your input as a command.
 
-You can also press **Ctrl+Shift+P** in a local window, select `length.chat.lua` and click **Open Chat tab**. To use the keyboard, move with the arrow keys, press **Space** to select and **Enter** to launch. The new tab gets its own PTY. The process and draft in the original tab stay intact. Windows opened with `--socket` omit the local launch option.
+You can also press **Ctrl+Shift+X** in a local window, select `length.chat.lua` and click **Open Chat tab**. To use the keyboard, move with the arrow keys, press **Space** to select and **Enter** to launch. The new tab gets its own PTY. The process and draft in the original tab stay intact. Windows opened with `--socket` omit the local launch option.
 
 The [OpenCode 2 example](../plugins/opencode/README.md) pairs the original TUI with a server plugin. Available events vary by application. In this example, OpenCode itself loads the companion JavaScript file.
 

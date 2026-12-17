@@ -38,7 +38,7 @@ def send(text):
 
 
 def palette(wid, action, expected):
-    x("key", "ctrl+shift+x")
+    x("key", "ctrl+shift+p")
     title(wid, "Command palette")
     send(action)
     title(wid, expected)

@@ -234,7 +234,7 @@ The [journal writer](../shared/journal.rs) and [reader](../shared/event_log.rs) 
 
 ## Attaching a read-only event file
 
-On the Linux controller, run `./gladterm attach 1 --events /absolute/path/session.jsonl`, replacing 1 with the session ID. You can also specify the file with `open`. Press F6 to see live cards, use **Copy** to copy the text, press F5 to reread the file, and press F6 again to resume typing in the same PTY. Ctrl+Shift+P switches between **Session events**, **Rust Lens**, and other plugins. For a quick demo, try the [Lua example that runs without a model](worker.md#read-your-own-event-file-with-lua).
+On the Linux controller, run `./gladterm attach 1 --events /absolute/path/session.jsonl`, replacing 1 with the session ID. You can also specify the file with `open`. Press F6 to see live cards, use **Copy** to copy the text, press F5 to reread the file, and press F6 again to resume typing in the same PTY. Ctrl+Shift+X switches between **Session events**, **Rust Lens**, and other plugins. For a quick demo, try the [Lua example that runs without a model](worker.md#read-your-own-event-file-with-lua).
 
 **Choosing an event source**
 

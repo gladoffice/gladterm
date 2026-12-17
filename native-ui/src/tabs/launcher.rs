@@ -13,6 +13,7 @@ pub(super) struct Launcher {
     pub anchor: Option<Pixels>,
     target: Option<(Axis, bool)>,
     agents: Vec<&'static acp::Preset>,
+    panes: bool,
     over_button: bool,
     over_popup: bool,
     transition: Option<Task<()>>,
@@ -32,7 +33,24 @@ impl Item {
 }
 
 impl Tabs {
-    pub(super) fn hover_plus(&mut self, over: &bool, w: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn hover_launcher(
+        &mut self,
+        panes: bool,
+        over: &bool,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.launcher.panes != panes {
+            if !over {
+                return;
+            }
+            self.launcher = Launcher {
+                panes,
+                target: panes.then_some((Axis::Across, true)),
+                ..Default::default()
+            };
+            cx.notify();
+        }
         self.launcher.over_button = *over;
         self.update_launcher(w, cx);
     }
@@ -44,7 +62,8 @@ impl Tabs {
         if over == self.launcher.anchor.is_some() {
             return;
         }
-        let discover = over && self.command_unavailable(Cmd::OpenCode, cx).is_none();
+        let discover =
+            over && !self.launcher.panes && self.command_unavailable(Cmd::OpenCode, cx).is_none();
         // Allow a diagonal move from the button into the menu.
         self.launcher.transition = Some(cx.spawn_in(w, async move |this, cx| {
             async_io::Timer::after(Duration::from_millis(if over { 180 } else { 150 })).await;
@@ -55,11 +74,16 @@ impl Tabs {
             };
             let _ = this.update_in(cx, |tabs, w, cx| {
                 tabs.launcher.agents = agents;
-                if over && tabs.panel.is_none() && tabs.app_menu.is_none() && tabs.drag.is_none() {
+                if over
+                    && w.is_window_hovered()
+                    && tabs.panel.is_none()
+                    && tabs.app_menu.is_none()
+                    && tabs.drag.is_none()
+                {
                     tabs.launcher.anchor = Some(w.mouse_position().x);
                 } else {
                     tabs.launcher.anchor = None;
-                    tabs.launcher.target = None;
+                    tabs.launcher.target = tabs.launcher.panes.then_some((Axis::Across, true));
                 }
                 cx.notify();
             });
@@ -189,13 +213,17 @@ impl Tabs {
             );
         }
         let mut targets = row().gap(px(4.));
-        for (split, name) in [
-            (None, "New tab"),
+        let mut destinations = [
             (Some((Axis::Across, true)), "Split left"),
             (Some((Axis::Across, false)), "Split right"),
             (Some((Axis::Down, true)), "Split above"),
             (Some((Axis::Down, false)), "Split below"),
-        ] {
+            (None, "New tab"),
+        ];
+        if !self.launcher.panes {
+            destinations.rotate_right(1);
+        }
+        for (split, name) in destinations {
             let enabled = split.is_none_or(|(axis, _)| self.can_split(axis, w));
             let hint = tr(if enabled {
                 name
@@ -228,16 +256,15 @@ impl Tabs {
             );
         }
         let divider = || div().w_full().h(px(1.)).bg(rgb(ui.border));
-        popup
-            .child(programs)
-            .when(
+        let popup = if self.launcher.panes {
+            popup.child(tools)
+        } else {
+            popup.child(programs).when(
                 !self.launcher.agents.is_empty()
                     && self.command_unavailable(Cmd::OpenCode, cx).is_none(),
                 |s| s.child(extras),
             )
-            .child(divider())
-            .child(tools)
-            .child(divider())
-            .child(targets)
+        };
+        popup.child(divider()).child(targets)
     }
 }

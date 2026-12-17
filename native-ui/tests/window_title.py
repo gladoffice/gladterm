@@ -39,7 +39,7 @@ def exercise(wid, other):
     for bad in ("A\nB", "x" * 81, "A\u202eB"):
         assert "80" in cli("set-window-title", bad, reject=True)
     custom("项目A")
-    x("windowfocus", wid, "key", "ctrl+shift+x")
+    x("windowfocus", wid, "key", "ctrl+shift+p")
     title(wid, "Command palette")
     assert "dialog" in cli("set-window-title", "Busy", reject=True)
     x("key", "Escape")

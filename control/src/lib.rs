@@ -39,13 +39,13 @@ macro_rules! catalog {
 catalog! {
     "Tabs" => {
         NewTab "tab.new" "New tab" "Start a shell in a new tab. If a session is active, use its launch directory." ["ctrl-shift-t"];
-        Search "tab.search" "Search tabs" "Filter open tabs by name or session number." ["ctrl-shift-g"];
+        Search "tab.search" "Search tabs" "Filter open tabs by name or session number." ["ctrl-alt-p"];
         Rename "tab.rename" "Rename tab" "Set a label for this tab and all its panes." ["ctrl-shift-r"];
         Next "tab.next" "Next tab" "Select the next tab, wrapping at the end." ["ctrl-tab","ctrl-pagedown"];
         Previous "tab.previous" "Previous tab" "Select the previous tab, wrapping at the start." ["ctrl-shift-tab","ctrl-pageup"];
         Last "tab.last" "Last active tab" "Return to the tab you were using before this one." [];
-        MoveLeft "tab.move_left" "Move tab left" "Move this tab one position toward the start." [];
-        MoveRight "tab.move_right" "Move tab right" "Move this tab one position toward the end." [];
+        MoveLeft "tab.move_left" "Move tab left" "Move this tab one position toward the start." ["ctrl-shift-pageup"];
+        MoveRight "tab.move_right" "Move tab right" "Move this tab one position toward the end." ["ctrl-shift-pagedown"];
         CloseTab "tab.close" "Close tab" "Close this tab and all its panes. Sessions stay on the host." [];
         CloseOthers "tab.close_others" "Close other tabs" "Close all other tabs. Sessions stay on the host." [];
         CloseRight "tab.close_right" "Close tabs to the right" "Close all tabs to the right. Sessions stay on the host." [];
@@ -83,7 +83,7 @@ catalog! {
     "Workspace" => {
         Files "view.files" "Files" "Browse files in the local window project." ["ctrl-shift-b"];
         Editor "view.editor" "Editor" "Edit text or binary files." ["ctrl-shift-k"];
-        Git "view.git" "Git" "Browse commits and review changes." ["ctrl-shift-j"];
+        Git "view.git" "Git" "Browse commits and review changes." ["ctrl-shift-g"];
     }
     "Terminal" => {
         Find "terminal.find" "Search in terminal" "Search scrollback and jump to a matching line." ["ctrl-shift-f"];
@@ -107,8 +107,8 @@ catalog! {
         Maximize "window.maximize" "Toggle maximization" "Maximize this window or restore its previous size." [];
         Fullscreen "window.fullscreen" "Toggle fullscreen" "Enter fullscreen or restore the previous window size." [];
         Settings "settings.open" "Settings" "Edit fonts, colors, theme and scrolling." ["ctrl-,"];
-        Plugins "plugins.open" "Plugins" "Choose, install or disable a Reader and rules." ["ctrl-shift-p"];
-        Palette "commands.open" "Command palette" "Search actions by name, identifier or shortcut." ["ctrl-shift-x"];
+        Plugins "plugins.open" "Plugins" "Choose, install or disable a Reader and rules." ["ctrl-shift-x"];
+        Palette "commands.open" "Command palette" "Search actions by name, identifier or shortcut." ["ctrl-shift-p"];
         Keys "keys.open" "Keyboard shortcuts" "Record a key, remove a binding or restore the default." ["ctrl-alt-k"];
         Help "help.open" "Help and shortcuts" "Browse contextual controls and learn about each command." ["ctrl-alt-h"];
     }

@@ -11,7 +11,7 @@ from builtin_views import file_row, src_folder
 from crash import serve, shell, window
 from editor import check_draft, keys
 from flow import CLI, SOCKET, Connection, capture, click, count, reader, wait, x
-from launch_menu import hover_plus, launcher_visible
+from launch_menu import hover_panes, hover_plus
 from selection import copied
 from sessions import close_window
 from workspace import palette, send, title
@@ -76,6 +76,26 @@ class Panes(unittest.TestCase):
     def output(self, i):
         return visible(self.frame(i))
 
+    def test_sidebar_adds_only_missing_tools(self):
+        with window(1) as wid:
+            title(wid, "Session 1")
+            wait("shell", lambda: self.size(1)[0] == 100)
+            click(260, 26)
+            title(wid, "Sessions")
+            wait("left dock", lambda: self.size(1)[0] < 70)
+            self.assertFalse(src_folder())
+            click(99, 68)  # Files tab beside Sessions
+            wait("Files in the dock", src_folder)
+            click(260, 26)
+            self.assertTrue(src_folder())
+            x("mousemove", 28, 68, "click", 2)  # Close Sessions
+            wait("Files still open", src_folder)
+            click(260, 26)
+            title(wid, "Sessions")
+            wait("Sessions reopened", lambda: not src_folder())
+            x("key", "Escape")
+            wait("same Files tab", src_folder)
+
     def test_split_zoom_restore_and_balance(self):
         with window(1) as wid:
             title(wid, "Session 1")
@@ -85,7 +105,7 @@ class Panes(unittest.TestCase):
             self.assertEqual(len(self.api.call("list")["sessions"]), 1)
             x("key", "ctrl+u")  # Clear any input from keys now sent to Bash.
             hover_plus()
-            x("mousemove", 224, 173, "click", 1)  # Split right
+            x("mousemove", 224, 122, "click", 1)  # Split right
             click(224, 73)  # Explicit sockets only offer the host shell.
             title(wid, "Session 2")
             wait("two grids", lambda: self.size(1) == self.size(2) == (47, 38))
@@ -103,7 +123,7 @@ class Panes(unittest.TestCase):
             x("mousemove", 555, 200, "click", "--repeat", 2, "--delay", 55, 1)
             wait("balanced", lambda: self.size(1) == self.size(2) == (47, 38))
             hover_plus()
-            x("mousemove", 304, 173, "click", 1)  # Split below
+            x("mousemove", 304, 122, "click", 1)  # Split below
             click(224, 73)
             title(wid, "Session 3")
             wait("nested split", lambda: self.size(2) == self.size(3) == (47, 16))
@@ -125,15 +145,14 @@ class Panes(unittest.TestCase):
     def test_editor_below_files_keeps_unsaved_changes_during_zoom(self):
         with window(1) as wid:
             title(wid, "Session 1")
-            hover_plus()
-            click(224, 173)
-            click(202, 122)
+            hover_panes()
+            click(220, 122)
+            click(238, 73)
             title(wid, "Files")
             wait("tree beside shell", lambda: src_folder(473))
-            x("mousemove", 224, 26)
-            wait("launch from a tool", launcher_visible)
-            click(304, 173)
-            click(246, 122)
+            hover_panes()
+            click(300, 122)
+            click(282, 73)
             title(wid, "Editor")
             path = Path("README.md")
             click(525, file_row(1))
@@ -157,8 +176,9 @@ class Panes(unittest.TestCase):
     def test_open_from_files_refuses_a_replacement_service(self):
         with window(1) as wid:
             title(wid, "Session 1")
-            hover_plus()
-            click(202, 122)
+            hover_panes()
+            click(340, 122)  # New tab
+            click(238, 73)
             title(wid, "Files")
             self.daemon.terminate()
             self.daemon.wait(timeout=5)
@@ -174,8 +194,9 @@ class Panes(unittest.TestCase):
     def test_tool_only_window_can_restore_split_and_pin_files(self):
         with window(1) as wid:
             title(wid, "Session 1")
-            hover_plus()
-            click(202, 122)
+            hover_panes()
+            click(340, 122)  # New tab
+            click(238, 73)
             title(wid, "Files")
             x("mousemove", 100, 26, "click", 2)
             wait(
@@ -244,15 +265,16 @@ class Panes(unittest.TestCase):
             x("key", "ctrl+alt+1")
             title(wid, "Session 1")
             wait("no dock left behind", lambda: self.size(1) == (100, 40))
-            x("key", "ctrl+shift+g")
+            x("key", "ctrl+alt+p")
             title(wid, "Search tabs")
             send("Files")
             title(wid, "Project")
             x("key", "ctrl+shift+w")
             title(wid, "Session 1")
 
-            hover_plus()
-            click(202, 122)  # Files defaults to a new top-level tab.
+            hover_panes()
+            click(340, 122)  # New tab
+            click(238, 73)
             title(wid, "Files")
             x("key", "ctrl+alt+1")
             title(wid, "Session 1")
@@ -273,9 +295,9 @@ class Panes(unittest.TestCase):
             title(wid, "Session 1")
             send("n=14; echo $((n*3))")
             wait("first shell ready", lambda: "\n42\n" in self.output(1))
-            hover_plus()
-            x("mousemove", 224, 173, "click", 1)  # Split right
-            click(202, 122)  # Files
+            hover_panes()
+            click(220, 122)  # Split right
+            click(238, 73)  # Files
             wait(
                 "Files to the right of Bash",
                 lambda: self.size(1)[0] == 47 and src_folder(473),

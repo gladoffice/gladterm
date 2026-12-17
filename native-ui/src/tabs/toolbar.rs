@@ -325,21 +325,17 @@ impl Tabs {
                 None => bar,
             }
         };
-        let control = |name: &'static str, icon: gpui::Div, cmd: Option<Cmd>| {
+        let control = |name: &'static str, icon: gpui::Div, label: &'static str| {
             let over = if name == "close" {
                 Color(0xc43e52)
             } else {
                 hover
             };
-            let (label, hint) = match cmd {
-                Some(cmd) => (command_title(cmd), self.command_hint(cmd)),
-                None => (tr("Close"), tr("Close").to_owned()),
-            };
             div()
                 .id(name)
                 .role(Role::Button)
                 .aria_label(label)
-                .tooltip(tip(hint))
+                .tooltip(tip(label))
                 .cursor_pointer()
                 .w(px(38.))
                 .h_full()
@@ -359,7 +355,7 @@ impl Tabs {
                 .h_full()
                 .child(div().w(px(1.)).h(px(20.)).bg(rgb(hover.0)))
                 .child(
-                    control("minimize", crate::icon!("minus", 17.), Some(Cmd::Minimize))
+                    control("minimize", crate::icon!("minus", 17.), tr("Minimize"))
                         .on_click(|_, w, _| w.minimize_window()),
                 )
                 .child(
@@ -370,13 +366,17 @@ impl Tabs {
                         } else {
                             crate::icon!("square", 15.)
                         },
-                        Some(Cmd::Maximize),
+                        if window.is_maximized() {
+                            tr("Restore down")
+                        } else {
+                            tr("Maximize")
+                        },
                     )
                     .aria_toggled(window.is_maximized().into())
                     .on_click(|_, w, _| w.zoom_window()),
                 )
                 .child(
-                    control("close", crate::icon!("x", 18.), None).on_click(cx.listener(
+                    control("close", crate::icon!("x", 18.), tr("Close")).on_click(cx.listener(
                         |this, _, w, cx| {
                             if this.should_close(w, cx) {
                                 w.remove_window();
@@ -615,7 +615,35 @@ impl Tabs {
                 s.child(
                     tab_button(Cmd::NewTab, crate::icons::plus(), Action::Open)
                         .drag_over::<Source>(move |s, _, _, _| s.bg(rgb(drop_bg.0)))
-                        .on_hover(cx.listener(Self::hover_plus)),
+                        .on_hover(
+                            cx.listener(|tabs, over, w, cx| {
+                                tabs.hover_launcher(false, over, w, cx)
+                            }),
+                        ),
+                )
+                .child(
+                    div()
+                        .id("new-pane")
+                        .role(Role::Button)
+                        .aria_label(tr("New pane"))
+                        .flex_none()
+                        .size(px(32.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded_md()
+                        .cursor_pointer()
+                        .hover(|s| s.bg(rgb(theme.toolbar.mix(theme.accent, 17).0)))
+                        .active(|s| s.bg(rgb(theme.toolbar.mix(theme.accent, 28).0)))
+                        .child(
+                            crate::icon!("panel-left", 22.)
+                                .text_color(rgb(theme.toolbar.ink(0xc5d5e9))),
+                        )
+                        .on_any_mouse_down(|_, w, _| w.prevent_default())
+                        .on_hover(
+                            cx.listener(|tabs, over, w, cx| tabs.hover_launcher(true, over, w, cx)),
+                        )
+                        .on_click(cx.listener(|tabs, _, w, cx| tabs.add_sidebar(w, cx))),
                 )
             })
             .when(

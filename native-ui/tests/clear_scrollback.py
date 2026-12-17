@@ -39,7 +39,7 @@ class Scrollback(Desktop):
             live = self.frame()
             x("key", "shift+Home")
             wait("oldest row", lambda: self.raw().startswith("marker-old"))
-            x("key", "ctrl+shift+x")
+            x("key", "ctrl+shift+p")
             title("Command palette")
             send("clear scrollback")
             title(f"Session {self.sid}")

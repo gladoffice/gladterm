@@ -24,7 +24,7 @@ def exercise(api):
         for sid in (1, 2, 3, 4):
             if sid == 3:
                 # The second tab now has 3 on the left and 2 on the right.
-                x("key", "ctrl+shift+x")
+                x("key", "ctrl+shift+p")
                 title(wid, "Command palette")
                 send("pane.split_left")
             elif sid > 1:

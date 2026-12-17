@@ -67,7 +67,7 @@ mkdir -p "$views"
 cp -i plugins/views/snippets.lua "$views/"
 ```
 
-Press **Ctrl+Shift+X**, search for [**snippets**](images/native-dock-plugin.png) and press **Enter**. Click **Show Rust checks** to switch command lists, then click **Copy** on a row to copy that command. Copying a command leaves the terminal unchanged. After editing the installed copy, click **Reload** to reload it and reset the view's temporary state. Click the close button in the view's title bar to release the instance. To uninstall the view, close it and delete the installed copy.
+Press **Ctrl+Shift+P**, search for [**snippets**](images/native-dock-plugin.png) and press **Enter**. Click **Show Rust checks** to switch command lists, then click **Copy** on a row to copy that command. Copying a command leaves the terminal unchanged. After editing the installed copy, click **Reload** to reload it and reset the view's temporary state. Click the close button in the view's title bar to release the instance. To uninstall the view, close it and delete the installed copy.
 
 Each time you open the command palette, it lists regular files in the directory under **Lua view**. A view runs only when you select it. Name the file `NAME.lua`. The name must begin with an ASCII letter or digit and may contain letters, digits, periods, hyphens, and underscores. As with Reader, GladTerm uses `XDG_CONFIG_HOME` only if it's an absolute path. Otherwise it uses `~/.config`. Views do not use `plugin install`.
 
@@ -96,7 +96,7 @@ After building, run `native-ui/tests/run.sh native-ui/tests/dock_plugin.py` to t
 
 ## Manage plugins for the current tab
 
-In a GPUI window, press **Ctrl+Shift+P** and click **Install / update…** (I) to choose a local Lua plugin, launch adapter, or JSON rule file. You can also copy the file's absolute path and click **Paste path** (P). Installed plugins are available to all tabs for the current user. Each tab has its own Reader selection.
+In a GPUI window, press **Ctrl+Shift+X** and click **Install / update…** (I) to choose a local Lua plugin, launch adapter, or JSON rule file. You can also copy the file's absolute path and click **Paste path** (P). Installed plugins are available to all tabs for the current user. Each tab has its own Reader selection.
 
 Check the source, destination, permissions, and contents. To update a plugin, choose a file with the same name and [review the changes](images/native-plugin-update.png). Red shows the lines being replaced and green shows the new content. Click **Back** (Backspace) to cancel. Click **Install** or **Update** (Y) to save the previewed version. If the installed copy changes during the preview, select the file again and review the changes. The preview checks only Lua syntax or JSON rules. It skips plugin execution and dependency downloads.
 
@@ -112,9 +112,9 @@ You can also install plugins from a terminal without a graphical desktop or a ru
 ./gladterm plugin list
 ```
 
-1. Run `cat tests/guide.txt` in the terminal. Press **Ctrl+Shift+P** or choose **Plugins** from the icon menu at the top left to open the [plugin panel for this tab](images/native-plugins.png). If an X11 input method is active, follow the footer prompt to finish selecting a candidate first.
+1. Run `cat tests/guide.txt` in the terminal. Press **Ctrl+Shift+X** or choose **Plugins** from the icon menu at the top left to open the [plugin panel for this tab](images/native-plugins.png). If an X11 input method is active, follow the footer prompt to finish selecting a candidate first.
 2. Select lens.lua, then click guide.json. You can also use ↑ and ↓ to move and Space to select. Choose one Reader and any number of rules. Rules apply in selection order. Click a rule again to remove it. Click **Apply** or press Enter to open Reader immediately. The panel takes input while the current pane stays visible behind it. Press Esc to discard your selection.
-3. To reload a plugin, edit the installed copy listed by `plugin list` and press F5 in Reader. Press F6 to return to the grid and keep your selection. To clear the tab's selection, click **Disable** in the panel or press Delete. The application then receives F6 directly. Use Ctrl+Shift+P to enable plugins again. Your draft stays in the original tab.
+3. To reload a plugin, edit the installed copy listed by `plugin list` and press F5 in Reader. Press F6 to return to the grid and keep your selection. To clear the tab's selection, click **Disable** in the panel or press Delete. The application then receives F6 directly. Use Ctrl+Shift+X to enable plugins again. Your draft stays in the original tab.
 4. To uninstall a plugin, disable or replace it in every tab that uses it, then run a command such as `./gladterm plugin remove lens.lua`. This deletes the installed copy. There is no background watcher, so removing the file from another process leaves running instances alone. If a plugin fails, GladTerm pauses input to protect the terminal. Reopen the panel and choose Rust Lens or Disable.
 
 The plugin directory is `$XDG_CONFIG_HOME/gladterm/plugins`. If `XDG_CONFIG_HOME` is unset or relative, GladTerm uses `~/.config/gladterm/plugins`. If the home directory is also relative, the management commands ask you to set an absolute path. The list includes only regular files. To remove a plugin, specify the filename of a local file in the list. Filenames must begin with an ASCII letter or digit and may contain ASCII letters, digits, periods, hyphens, and underscores. Use `.lua` for Lua and `.json` for rules. Installing an executable without an extension requires `--native`. Use it only for local programs you fully trust. Command-line installation refuses to overwrite an existing file of the same name. Reader checks scripts and rules when you apply them. Keep untrusted processes from writing to the plugin directory.
@@ -239,7 +239,7 @@ On Linux, once you select [Match foreground app](images/native-prompt-plugins.pn
 
 1. GladTerm looks for a regular file named `PROGRAM.auto.lua` in the local plugin directory only. For example, `codex.auto.lua` can override the built-in Codex adapter. Reserve this naming pattern for scripts you want to enable automatically.
 2. The built-in Codex and Claude Code adapters use [local drafts](agents.md#handing-a-draft-to-the-original-app). Other programs use Rust Lens.
-3. Selecting Rust Lens or a specific script in the Ctrl+Shift+P panel, or opening with `--plugin`, uses that plugin directly. Read-only observers, PTYs whose programs have exited, and Session events skip automatic Lua matching. If a file fails to load, input pauses. Choose Rust Lens or Disable to continue.
+3. Selecting Rust Lens or a specific script in the Ctrl+Shift+X panel, or opening with `--plugin`, uses that plugin directly. Read-only observers, PTYs whose programs have exited, and Session events skip automatic Lua matching. If a file fails to load, input pauses. Choose Rust Lens or Disable to continue.
 
 For example, install a script that automatically provides review and explanation templates in Reader for Bash.
 
@@ -263,7 +263,7 @@ Start `./gladterm serve` first. From the repository root, run the following comm
 ./gladterm open --ui gpui --plugin "$PWD/plugins/lens.lua" -- bash --noprofile --norc -i
 ```
 
-In the new window, enter `cat tests/guide.txt` and press F6. If an external X11 input method is active, follow the footer prompt to finish switching. Click **Copy** after a link and check the URL in the clipboard. Type `/upper hello` in the draft and click **Transform**. The draft should change to `HELLO` and the terminal should receive no new input. Edit the heading style in [lens.lua](../plugins/lens.lua) and press F5 to reload. The example handles only the first HTTPS link in each paragraph and uses spaces to delimit URLs. Lua's built-in `upper` is suitable only for the English example here. To restore the built-in version, press Ctrl+Shift+P, select **Rust Lens**, and click **Apply**.
+In the new window, enter `cat tests/guide.txt` and press F6. If an external X11 input method is active, follow the footer prompt to finish switching. Click **Copy** after a link and check the URL in the clipboard. Type `/upper hello` in the draft and click **Transform**. The draft should change to `HELLO` and the terminal should receive no new input. Edit the heading style in [lens.lua](../plugins/lens.lua) and press F5 to reload. The example handles only the first HTTPS link in each paragraph and uses spaces to delimit URLs. Lua's built-in `upper` is suitable only for the English example here. To restore the built-in version, press Ctrl+Shift+X, select **Rust Lens**, and click **Apply**.
 
 Custom scripts must define `handle(event)`. This example adds a Copy button to each nonempty heading and leaves the other paragraphs unchanged.
 
@@ -510,7 +510,7 @@ Press F6 and click **Format link…**. Choose **Markdown** or **Plain text** and
 
 ## Add draft actions
 
-On the controlling machine, run `./gladterm plugin install plugins/review.lua`. In a Bash tab, press Ctrl+Shift+P, select **review.lua** and click **Apply**. Type some text in the draft and click the [Draft actions buttons](images/native-actions.png) or use Alt+1 for the review template, Alt+2 for the explanation template and Alt+3 to remove the template prefix. These actions edit the local draft. GladTerm attempts to paste only after you click **Review paste**, check the original screen and confirm **Paste once**.
+On the controlling machine, run `./gladterm plugin install plugins/review.lua`. In a Bash tab, press Ctrl+Shift+X, select **review.lua** and click **Apply**. Type some text in the draft and click the [Draft actions buttons](images/native-actions.png) or use Alt+1 for the review template, Alt+2 for the explanation template and Alt+3 to remove the template prefix. These actions edit the local draft. GladTerm attempts to paste only after you click **Review paste**, check the original screen and confirm **Paste once**.
 
 You can edit the `templates` table and `actions` list in the [Lua example](../plugins/review.lua). Edit the installed copy and press F5 to reload. To add a button, declare `actions = {{id = "review", label = "Review"}}` in the screen reply, then handle `event.action == "review"` in the draft branch of `handle(event)`. **Transform** still uses `event.action == nil` when no action is specified. JSON rules only decorate the document and cannot register draft actions.
 

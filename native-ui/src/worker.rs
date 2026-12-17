@@ -370,7 +370,7 @@ impl Worker {
                     let mut external = if let Some((channel, peer)) = external {
                         let child = spawn_plugin(&plugin, peer).map_err(|e| {
                             format!(
-                                "Check {plugin} or choose another plugin with Ctrl Shift P. {e}"
+                                "Check {plugin} or choose another plugin with Ctrl Shift X. {e}"
                             )
                         })?;
                         Some((channel, child))

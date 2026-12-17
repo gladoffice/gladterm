@@ -54,7 +54,7 @@ cp -i plugins/views/snippets.lua "$views/"
 ```
 
 If asked to replace an existing file, answer **n** to keep your changes.
-Press **Ctrl+Shift+X**, search for **snippets** and press **Enter**.
+Press **Ctrl+Shift+P**, search for **snippets** and press **Enter**.
 Click **Show Rust checks**, then **Copy** on the first row. Paste into a
 text editor to see `cargo check --workspace`.
 
@@ -85,7 +85,7 @@ reads `What is next for #42?`. Nothing is sent. Press **F6** to return to
 Bash. The original shell is waiting for this window to close.
 
 To [reuse the plugin](worker.md#manage-plugins-for-the-current-tab), run
-`gladterm-daily plugin install plugins/inline.lua`. Press **Ctrl+Shift+P**
+`gladterm-daily plugin install plugins/inline.lua`. Press **Ctrl+Shift+X**
 in the tab you want to change, select **inline.lua** and click **Apply**.
 Choose **Disable** in the same panel to turn it off for that tab.
 

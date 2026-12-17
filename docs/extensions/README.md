@@ -34,7 +34,7 @@ In the new shell enter `printf 'See #42 for details.\n'`. Press **F6**. In the r
 ./gladterm plugin list
 ```
 
-- **Choose per tab.** Press **Ctrl+Shift+P** or open **Plugins** from the app menu. Use arrows and Space to select one Reader and toggle rules in the desired order. **Apply** or Enter opens it. Esc cancels the selection. The panel takes keyboard focus while the current view remains visible behind it. New and reattached tabs normally use foreground matching or their own bound event source.
+- **Choose per tab.** Press **Ctrl+Shift+X** or open **Plugins** from the app menu. Use arrows and Space to select one Reader and toggle rules in the desired order. **Apply** or Enter opens it. Esc cancels the selection. The panel takes keyboard focus while the current view remains visible behind it. New and reattached tabs normally use foreground matching or their own bound event source.
 - **Update.** CLI install copies without overwriting. In the local Plugins panel use **Install / update…**, pick a script or rules file, or **Paste path** with an absolute path. Review the destination, permissions and diff. **Install** or **Update** saves the previewed copy. Preview checks syntax or rules without executing the script. It does not fetch dependencies. Reapply the selection. Canceling after updating an active file can leave the Reader paused. Use **F6** to reopen or **F5** in another active Reader to reload its installed file.
 - **Switch.** In an enabled tab **F6** toggles the projection and original grid. **F5** while reading rebuilds plugin state. Startup changes require a new PTY. Reader state in plugin memory can disappear on a tab switch. Drafts belong to the tab.
 - **Recover.** If the view fails or input pauses, check the error, return to the grid, or choose **Rust Lens** or **Disable** (Delete) in Plugins. Disable clears this tab's selection and returns F6 to the application. Re-enable through Plugins.
@@ -53,7 +53,7 @@ mkdir -p "$config/views"
 cp -i plugins/views/snippets.lua "$config/views/"
 ```
 
-Press **Ctrl+Shift+X**, search for **snippets**, press **Enter**, click **Show Rust checks**, then **Copy** on a row. Paste somewhere safe to inspect it. The control copies only the displayed text. To build your own view, save this as `$config/views/review.lua` and search for **review** in the command palette.
+Press **Ctrl+Shift+P**, search for **snippets**, press **Enter**, click **Show Rust checks**, then **Copy** on a row. Paste somewhere safe to inspect it. The control copies only the displayed text. To build your own view, save this as `$config/views/review.lua` and search for **review** in the command palette.
 
 ```lua
 local done = false

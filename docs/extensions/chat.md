@@ -23,7 +23,7 @@ Review [length.chat.lua](../../plugins/length.chat.lua). It starts Bash Readline
 ./gladterm run length
 ```
 
-Enter `hello` and press Enter. Look for a reply containing a bold **5**. Press **F6**, type some characters at the original prompt, then return to Chat. Sending should pause. Clear the line on the original screen to resume. To open another local tab, press **Ctrl+Shift+P**, select `length.chat.lua` and choose **Open Chat tab**. Local launch shortcuts are hidden with an explicit `--socket`.
+Enter `hello` and press Enter. Look for a reply containing a bold **5**. Press **F6**, type some characters at the original prompt, then return to Chat. Sending should pause. Clear the line on the original screen to resume. To open another local tab, press **Ctrl+Shift+X**, select `length.chat.lua` and choose **Open Chat tab**. Local launch shortcuts are hidden with an explicit `--socket`.
 
 ### Offline replay
 

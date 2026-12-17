@@ -241,6 +241,14 @@ impl Tabs {
         }
     }
 
+    pub(super) fn add_sidebar(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.launcher = Default::default();
+        cx.notify();
+        if self.default_sidebar() {
+            self.show_dock(Side::Left, w, cx);
+        }
+    }
+
     pub(super) fn open_tool(&mut self, item: Item, w: &mut Window, cx: &mut Context<Self>) {
         if let Some(key) = self.tool_id(&item) {
             self.panel = None;
@@ -296,12 +304,22 @@ impl Tabs {
             })
     }
 
-    pub(super) fn default_sidebar(&mut self) {
-        self.display_sessions();
+    pub(super) fn default_sidebar(&mut self) -> bool {
+        let missing = |item: &Item| self.docks.edge(item).is_none() && self.tool_id(item).is_none();
         let files = Item::Builtin(Kind::Files);
-        if self.docks.edge(&files).is_none() {
-            self.docks.slots[Side::Left as usize].items.push(files);
+        let add_sessions = missing(&Item::Sessions);
+        let add_files = missing(&files);
+        if add_sessions {
+            self.display_sessions();
         }
+        if add_files {
+            if add_sessions {
+                self.docks.slots[Side::Left as usize].items.push(files);
+            } else {
+                self.docks.display(files);
+            }
+        }
+        add_sessions || add_files
     }
 
     pub(super) fn display_sessions(&mut self) {

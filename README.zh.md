@@ -21,7 +21,7 @@ cargo build --release --locked
 ```
 
 1. 在新开的Shell里运行`cat tests/guide.txt`。按**F6**，点链接旁的**复制**。选一段文字后点**引用选中内容**。按钮随文字换行，复制时只得到正文。
-2. 再按**F6**回到终端。将鼠标悬停在＋上，选择**向右分屏**，再点**终端**。用**Ctrl+Shift+Space**[切换窗格](docs/images/native-panes.png)。按**Ctrl+Shift+X**搜索`pane.balance`，再按**Enter**平分窗格。
+2. 再按**F6**回到终端。将鼠标悬停在＋上，选择**向右分屏**，再点**终端**。用**Ctrl+Shift+Space**[切换窗格](docs/images/native-panes.png)。按**Ctrl+Shift+P**搜索`pane.balance`，再按**Enter**平分窗格。
 3. 关闭整个窗口，按提示丢弃刚才的示例草稿。回到原来的终端运行`./gladterm list --details`查看两个会话。运行`./gladterm`即可[恢复分屏](docs/guide/workspace.md#restore-a-window)，继续使用原来的两个Shell。
 
 ### 安装到当前Linux用户
@@ -36,35 +36,37 @@ cargo build --release --locked
 
 点左上角图标打开应用菜单。拖动顶栏空白处移动窗口，右侧按钮可最小化、最大化或还原、关闭窗口。要切换全屏，请在命令面板中选择**切换全屏**。打开浮动面板时，后面的窗格会变暗，键盘和鼠标输入由面板接收。
 
-点＋新建Shell标签页。将鼠标悬停在＋上可[选择打开的位置和内容](docs/guide/workspace.md#launch-a-tab-or-split)。底行默认选中**新建标签页**。要拆分当前窗格，先选择向左、向右、向上或向下分屏，再点上方的**终端**或本地智能体，或点中间一行的**会话**、**文件**、**编辑器**或**Git**。按**Esc**取消。
+点＋新建Shell标签页。将鼠标悬停在＋上可[选择打开的位置和内容](docs/guide/workspace.md#launch-a-tab-or-split)。底行默认选中**新建标签页**。要拆分当前窗格，先选择向左、向右、向上或向下分屏，再点上方的**终端**或本地智能体。将鼠标悬停在＋右侧的**新建窗格**按钮上，可选择**会话**、**文件**、**编辑器**或**Git**，默认向左分屏。直接点按钮会在左侧停靠栏补齐缺少的会话和文件标签。按**Esc**取消。
 
 | 默认快捷键 | 用法 |
 |---|---|
-| Ctrl+Shift+X | 打开[命令面板](docs/images/native-commands.png)，按名称、[操作ID](docs/actions.md)或快捷键搜索。 |
+| Ctrl+Shift+P | 打开[命令面板](docs/images/native-commands.png)，按名称、[操作ID](docs/actions.md)或快捷键搜索。 |
+| Ctrl+Shift+X | 打开插件面板。 |
 | Ctrl+Alt+K / Ctrl+Alt+H | 编辑快捷键或打开帮助。 |
 | Ctrl+, | 打开[设置](docs/theme.md)，按**Ctrl+Tab**在**外观**和[字体与布局](docs/images/native-fonts.png)之间切换。 |
 | Ctrl+Shift+T / Ctrl+Shift+W | 新建Shell标签页或关闭当前视图。关闭终端只会将其分离，会话仍在后台运行。 |
 | Ctrl+Tab / Ctrl+PageUp / Ctrl+PageDown | 循环切换标签页，或切到上一个、下一个标签页。用**Ctrl+Alt+1**至**Ctrl+Alt+9**按位置直达。 |
-| Ctrl+Shift+R / Ctrl+Shift+G | 重命名当前标签页或[搜索本窗口的标签页](docs/images/native-tab-search.png)。 |
+| Ctrl+Shift+Page Up / Ctrl+Shift+Page Down | 向左或向右移动当前标签页。 |
+| Ctrl+Shift+R / Ctrl+Alt+P | 重命名当前标签页或[搜索本窗口的标签页](docs/images/native-tab-search.png)。 |
 | Ctrl+Shift+Space | 切换到下一个窗格。也可在命令面板中搜索**切换到下一个窗格**。 |
 | Ctrl+Shift+B / Ctrl+Shift+K | 浏览[文件](docs/guide/workspace.md#browse-local-folders)或打开[编辑器](docs/guide/workspace.md#edit-a-local-file)，查看文本、十六进制数据和图片。 |
-| Ctrl+Shift+J | 查看项目或单个文件的[Git历史和差异](docs/guide/workspace.md#inspect-git-changes)。 |
+| Ctrl+Shift+G | 查看项目或单个文件的[Git历史和差异](docs/guide/workspace.md#inspect-git-changes)。 |
 | Ctrl+Shift+M | 打开[收件箱](docs/guide/workspace.md#read-notifications)，查看通知并跳转到对应会话。 |
 | Ctrl+Shift+O / Ctrl+Shift+H | 打开[会话面板](docs/guide/workspace.md#sessions-and-inbox)，按工作区或启动目录查找智能体或终端。通过[主机面板](docs/remote.md)配对设备或管理SSH连接。 |
 | Ctrl+Shift+F | [在终端中搜索](docs/images/native-find.png)。按↑或↓选择，用**Ctrl+Shift+C**复制整行，按**Enter**跳转。在[对话](docs/agents.md#long-conversations-and-search)中可搜索最近的回复，按**Enter**复制所选行。在这两个面板中，都可以按**Alt+Q**进入[快速选取](docs/guide/quick-select.md)。 |
 | Ctrl+Z / Ctrl+Shift+Z | 在阅读器或对话的草稿中[撤销或重做](docs/guide/editing.md)。 |
 
-用鼠标左键点击＋旁的放大镜，打开**搜索**。按**Tab**或**Ctrl+Tab**在**搜索标签页**和**在终端中搜索**之间切换。可在当前终端（**Alt+1**）、本窗口全部终端（**Alt+2**）或指定终端（**Alt+3**）中[搜索终端输出](docs/guide/quick-select.md#choose-terminals)。按**F5**刷新。
+用鼠标左键点击新建窗格旁的放大镜，打开**搜索**。按**Tab**或**Ctrl+Tab**在**搜索标签页**和**在终端中搜索**之间切换。可在当前终端（**Alt+1**）、本窗口全部终端（**Alt+2**）或指定终端（**Alt+3**）中[搜索终端输出](docs/guide/quick-select.md#choose-terminals)。按**F5**刷新。
 
 拖动标签页可连同其中的窗格一起调整顺序。用鼠标中键点击标签页，或点标签页上的×，可关闭其中的工具并分离所有终端，会话仍在后台运行。关闭最后一个标签页后，空白工作区旁会显示**会话**列表。选中一行，按**Enter**即可接回。
 
 右键点击标签页可重命名或关闭其他标签页。选择**关闭标签页并结束会话**并确认后，会[停止该标签页内的程序](docs/guide/workspace.md#close-panes-and-tabs)并删除对应的终端历史。此操作需要该标签页内所有终端会话的控制权。按**Esc**取消。
 
-[界面语言](docs/languages.md)可跟随系统，也可在设置中选择英语、法语、简体中文或繁体中文。繁体中文由OpenCC使用台湾词汇表从简体中文自动转换而来。
+[界面语言](docs/languages.md)可跟随系统，也可在设置中按本名、英文名、两字母或三字母代码搜索。繁体中文由OpenCC使用台湾词汇表从简体中文自动转换而来。
 
-将窗格标题拖到另一窗格的边缘可分屏，拖到中央可[叠放视图](docs/guide/workspace.md#arrange-existing-views)。也可以这样把工具从固定的停靠栏拖到窗格里。每种工具在一个窗口内只占一个位置。从＋菜单选择已打开的工具，会把它移到所选位置。快捷键则切换到工具所在的位置，未打开时在停靠栏中打开。要打开[自定义Lua视图](docs/worker.md#add-a-custom-docked-view)，在命令面板中搜索视图名称。
+将窗格标题拖到另一窗格的边缘可分屏，拖到中央可[叠放视图](docs/guide/workspace.md#arrange-existing-views)。也可以这样把工具从固定的停靠栏拖到窗格里。每种工具在一个窗口内只占一个位置。从新建窗格菜单选择已打开的工具，会把它移到所选位置。快捷键则切换到工具所在的位置，未打开时在停靠栏中打开。要打开[自定义Lua视图](docs/worker.md#add-a-custom-docked-view)，在命令面板中搜索视图名称。
 
-在**文件**列表中选择文件，或在**编辑器**中按**Ctrl+L**输入路径。GladTerm会自动识别文本、二进制文件和图片，支持播放GIF动画。在**文本**模式下，可在状态栏选择语法高亮语言或更改编码。按**Ctrl+G**跳转到指定行，按**Ctrl+F**查找文本。在**十六进制**模式下可覆盖字节。按**Ctrl+S**保存修改。
+将文件或文件夹拖到高亮的文件夹上即可移动。右键单击文件夹，选择**在终端中切换到此目录**，即可在Shell提示符处切换目录。在**文件**列表中选择文件，或在**编辑器**中按**Ctrl+L**输入路径。GladTerm会自动识别文本、二进制文件和图片，支持播放GIF动画。在**文本**模式下，双击可选中整个词，也可在状态栏选择语法高亮语言或更改编码。按**Ctrl+G**跳转到指定行，按**Ctrl+F**查找文本。在**十六进制**模式下可覆盖字节。按**Ctrl+S**保存修改。
 
 - **选择和复制**　双击选词，三击选行。按**Ctrl+Shift+C**复制，**Ctrl+Shift+V**粘贴。右键点击选区可复制，在编辑区中可剪切、复制、粘贴或全选。程序接管鼠标时按住**Shift**再操作。
 - **滚动和缩放**　按住**Shift**，用**PageUp**或**PageDown**翻页，用**Home**或**End**跳到历史开头或最新一屏。用`Ctrl+=`、`Ctrl+-`和`Ctrl+0`放大、缩小或重置网格字号。
@@ -141,7 +143,7 @@ Claude Code和Codex的启动器都会接入本机会话事件，Claude Code使�
 
 ## 扩展GladTerm
 
-先看[扩展指南](docs/extensions/README.md)和[扩展点及权限范围](docs/worker.md#extension-points)。按**Ctrl+Shift+P**打开[插件面板](docs/images/native-plugins.png)。点**安装或更新…**，选择可信的Lua或JSON文件，更新已有插件时先核对改动再确认。选中脚本后点**应用**。也可以叠加JSON规则，或点**停用**把F6交还给程序。详见[插件管理](docs/worker.md#manage-plugins-for-the-current-tab)。
+先看[扩展指南](docs/extensions/README.md)和[扩展点及权限范围](docs/worker.md#extension-points)。按**Ctrl+Shift+X**打开[插件面板](docs/images/native-plugins.png)。点**安装或更新…**，选择可信的Lua或JSON文件，更新已有插件时先核对改动再确认。选中脚本后点**应用**。也可以叠加JSON规则，或点**停用**把F6交还给程序。详见[插件管理](docs/worker.md#manage-plugins-for-the-current-tab)。
 
 | 示例 | 试用方法 |
 |---|---|

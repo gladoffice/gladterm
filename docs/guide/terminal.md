@@ -8,9 +8,9 @@ The prompt icon selects **Terminal**, the book selects **Reader** and a speech b
 
 Click the GladTerm logo at top left for the application menu. Choose **Command palette**, **Connect to host** or **Settings**. Finish an active confirmation, rename or text composition first. Save or discard pending settings and host edits before switching. Use the arrow keys and **Enter**, or **Esc** to dismiss. Drag the empty part of the title bar to move the window. Double-click that area to toggle maximization. The buttons at the right minimize, maximize or restore, and close the window. Choose **Toggle fullscreen** from the command palette for full screen.
 
-Click **+** to start a shell. Hover over it to [open a terminal, agent or tool in a tab or split](workspace.md#launch-a-tab-or-split). Click the magnifying glass for **Search**. Panels float over the dimmed panes and handle keyboard and mouse input while the programs keep running. Click **×** in a panel’s upper-right corner to dismiss it.
+Click **+** to start a shell. Hover over **+** for programs or **New pane** for tools to [choose a tab or split](workspace.md#launch-a-tab-or-split). Click the magnifying glass for **Search**. Panels float over the dimmed panes and handle keyboard and mouse input while the programs keep running. Click **×** in a panel’s upper-right corner to dismiss it.
 
-- **Ctrl+Shift+X** opens the command palette. Search by title, action ID or displayed shortcut. Try `pane.balance` in a split tab, select the row and press **Enter**.
+- **Ctrl+Shift+P** opens the command palette. Search by title, action ID or displayed shortcut. Try `pane.balance` in a split tab, select the row and press **Enter**.
 - **Ctrl+Alt+K** opens the [shortcut editor](configuration.md#keyboard-shortcuts).
 - **Ctrl+Alt+H** opens Help. This guide lists Linux defaults. A desktop environment can intercept a shortcut before GladTerm sees it.
 
@@ -32,7 +32,7 @@ Releasing a drag also writes the selection to Linux PRIMARY. Other applications 
 
 Bind `scroll.line_up` and `scroll.line_down` in Keyboard shortcuts to move one row at a time. On the normal screen, use the wheel, **Shift+PageUp** or **Shift+PageDown**. **Shift+Home** jumps to the oldest retained row and **Shift+End** returns to live output. Typing also returns to live output. Full-screen alternate-screen programs receive the scrolling keys themselves.
 
-Left-click the magnifying glass to open **Search**. Use **Tab** or **Ctrl+Tab** to switch between **Search tabs** and **Search in terminal**. **Ctrl+Shift+G** opens tab search directly.
+Left-click the magnifying glass to open **Search**. Use **Tab** or **Ctrl+Tab** to switch between **Search tabs** and **Search in terminal**. **Ctrl+Alt+P** opens tab search directly.
 
 1. Press **Ctrl+Shift+F** in Terminal for **Search in terminal**. [Choose terminals](quick-select.md#choose-terminals) with **Alt+1** for the current terminal, **Alt+2** for all terminals in this window or **Alt+3** for selected terminals.
 2. Start with a literal, case-sensitive query. Toggle **Match case** with **Alt+C** and **Regex** with **Alt+R**. For example, try `error|warning` with Regex on and Match case off.
@@ -42,7 +42,7 @@ Left-click the magnifying glass to open **Search**. Use **Tab** or **Ctrl+Tab** 
 
 Terminal search reads each selected screen and its retained history. The default Alacritty backend keeps up to 1,000 history rows and limits each snapshot to 4 MiB. Overwritten TUI frames and external log files fall outside the search. The experimental Ghostty backend lacks this search. In Chat, **Ctrl+Shift+F** searches [recent replies](../agents.md#long-conversations-and-search) after display hooks run.
 
-To discard earlier rows, return to **Terminal**, press **Ctrl+Shift+X**, search for **Clear scrollback** and press **Enter**. This immediately removes the session’s retained rows for all viewers and returns the viewport to the live screen. The current screen, shell command history, Chat events and any copies already made in Search or the clipboard stay intact. The action sends no keystrokes to the running program. You need control of the session and the normal screen. You can bind `terminal.clear_scrollback` in Keyboard shortcuts.
+To discard earlier rows, return to **Terminal**, press **Ctrl+Shift+P**, search for **Clear scrollback** and press **Enter**. This immediately removes the session’s retained rows for all viewers and returns the viewport to the live screen. The current screen, shell command history, Chat events and any copies already made in Search or the clipboard stay intact. The action sends no keystrokes to the running program. You need control of the session and the normal screen. You can bind `terminal.clear_scrollback` in Keyboard shortcuts.
 
 For a single URL, path or commit ID, press **Alt+Q** in **Search in terminal** or choose [Quick Select](quick-select.md) in the command palette. **Enter** copies just the highlighted item.
 
@@ -65,6 +65,6 @@ In a checkout, run `cat tests/guide.txt` or `git diff`. Press **F6** to open [Re
 - The Chat composer grows as lines wrap, then scrolls within the pane so the conversation stays visible. To change the input font or give long messages more room, open [Fonts & layout](../theme.md#fonts--layout).
 - Check **Adapter** for the source and send conditions. If sending pauses, save a copy of the draft, switch to Terminal with **F6** and inspect the actual prompt and any pending approval. Check whether a previous send arrived before retrying. In ACP sessions, F6 opens diagnostics.
 
-**Ctrl+Shift+P** opens [Plugins](../images/native-plugins.png). Choose **Match foreground app** for automatic matching or **Rust Lens** for generic reading. Use **Install / update…** for trusted local Lua or JSON files. Review changes, then select and **Apply**. **F5** reloads an active Reader. **Disable** hands F6 back to the program. Managed local agent replies can remain in plaintext until the session is removed.
+**Ctrl+Shift+X** opens [Plugins](../images/native-plugins.png). Choose **Match foreground app** for automatic matching or **Rust Lens** for generic reading. Use **Install / update…** for trusted local Lua or JSON files. Review changes, then select and **Apply**. **F5** reloads an active Reader. **Disable** hands F6 back to the program. Managed local agent replies can remain in plaintext until the session is removed.
 
 See the [extension guide](../extensions/README.md) for [Reader plugins](../extensions/reader.md) and [agent adapters](../extensions/chat.md).

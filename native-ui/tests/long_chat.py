@@ -187,7 +187,7 @@ end
         title(wid, "Session 1")
         wait("draft restored", ready)
         check_draft(draft)
-        x("key", "ctrl+shift+x")
+        x("key", "ctrl+shift+p")
         title(wid, "Command palette")
         x("type", "Find replies")
         x("key", "Return")

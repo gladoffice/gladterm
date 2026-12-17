@@ -2,7 +2,7 @@
 
 Start with [one local Linux window](guide/README.md#first-launch). Keep your shell configuration. Recreate bindings in GladTerm and port scripts by what they do. GladTerm does not load `wezterm.lua`, accept WezTerm mux connections or share live PTYs with another terminal.
 
-- **Find a command** with Ctrl+Shift+X. Search by label, action ID or shortcut. Ctrl+Shift+P opens Plugins.
+- **Find a command** with Ctrl+Shift+P. Search by label, action ID or shortcut. Ctrl+Shift+X opens Plugins.
 - **Change keys** with Ctrl+Alt+K. Ctrl+Alt+H opens help. Use `gladterm actions` for the action IDs installed with your build.
 - **Keep a program running** with Ctrl+Shift+W. This detaches the pane. Ctrl+Shift+O lists sessions on the active host so you can attach again.
 - **Return to the original screen** with F6 from Reader or a Chat backed by a TUI. A [live ACP session](extensions/chat.md#live-acp) opens diagnostics instead. In Terminal, Shift+F6 sends F6 to the application when Reader uses that key.
@@ -60,10 +60,8 @@ A few [WezTerm defaults](https://wezterm.org/config/default-keys.html) deserve s
 
 - Hover over **+**, choose a split direction, then select **Terminal** to start a shell. Use **Ctrl+Alt+arrow** to move focus.
 - **Ctrl+Shift+K** opens or focuses the [Editor](guide/workspace.md#edit-a-local-file). Your scrollback remains intact. **Ctrl+Shift+R** opens Rename.
-- **Ctrl+Shift+Space** cycles panes. **Ctrl+Shift+X** opens the command palette.
-- **Ctrl+Alt+9** selects the ninth tab, even if more follow it. To find the last tab by name use Ctrl+Shift+G. `tab.last` refers to the tab you previously used.
-
-**Restore the familiar Ctrl+Shift+P binding.** Open [Keyboard shortcuts](guide/configuration.md#keyboard-shortcuts) with Ctrl+Alt+K. Search for `plugins.open`, press Enter, then Delete to free the combination. Change the search to `commands.open`, press Enter and press Ctrl+Shift+P. You can still open Plugins from the palette. To undo, use Backspace while recording each shortcut, resetting `commands.open` first.
+- **Ctrl+Shift+Space** cycles panes. **Ctrl+Shift+P** opens the command palette.
+- **Ctrl+Alt+9** selects the ninth tab, even if more follow it. To find the last tab by name use Ctrl+Alt+P. `tab.last` refers to the tab you previously used.
 
 ### Tabs, panes and workspaces
 
@@ -71,7 +69,7 @@ A few [WezTerm defaults](https://wezterm.org/config/default-keys.html) deserve s
 |---|---|
 | [`SpawnTab`](https://wezterm.org/config/lua/keyassignment/SpawnTab.html), [`SpawnCommandInNewTab`](https://wezterm.org/config/lua/keyassignment/SpawnCommandInNewTab.html) | `tab.new` (Ctrl+Shift+T) starts a shell in the session's launch directory. A dedicated launcher may use the host default. Use `cli spawn` for a specific directory and program. |
 | [`SpawnWindow`](https://wezterm.org/config/lua/keyassignment/SpawnWindow.html), [`SpawnCommandInNewWindow`](https://wezterm.org/config/lua/keyassignment/SpawnCommandInNewWindow.html) | `gladterm open` or `gladterm open -- top` from a shell. |
-| [`ShowTabNavigator`](https://wezterm.org/config/lua/keyassignment/ShowTabNavigator.html), [`ActivateTab`](https://wezterm.org/config/lua/keyassignment/ActivateTab.html) | `tab.search` (Ctrl+Shift+G) or Ctrl+Alt+1 through 9. GladTerm counts from 1. |
+| [`ShowTabNavigator`](https://wezterm.org/config/lua/keyassignment/ShowTabNavigator.html), [`ActivateTab`](https://wezterm.org/config/lua/keyassignment/ActivateTab.html) | `tab.search` (Ctrl+Alt+P) or Ctrl+Alt+1 through 9. GladTerm counts from 1. |
 | [`ActivateTabRelative`](https://wezterm.org/config/lua/keyassignment/ActivateTabRelative.html), [`ActivateTabRelativeNoWrap`](https://wezterm.org/config/lua/keyassignment/ActivateTabRelativeNoWrap.html), [`ActivateLastTab`](https://wezterm.org/config/lua/keyassignment/ActivateLastTab.html) | `tab.next` and `tab.previous` wrap. `tab.last` returns to the previously active tab. No separate stop-at-edge binding. |
 | [`MoveTab`](https://wezterm.org/config/lua/keyassignment/MoveTab.html), [`MoveTabRelative`](https://wezterm.org/config/lua/keyassignment/MoveTabRelative.html) | Drag the tab to any insertion line. `tab.move_left` and `tab.move_right` move one position. There is no absolute index argument. |
 | [`SplitHorizontal`](https://wezterm.org/config/lua/keyassignment/SplitHorizontal.html), [`SplitVertical`](https://wezterm.org/config/lua/keyassignment/SplitVertical.html), [`SplitPane`](https://wezterm.org/config/lua/keyassignment/SplitPane.html) | Use `pane.split_right`, `pane.split_down`, `pane.split_left` or `pane.split_up`. Use `cli split-pane` to supply a command. |
@@ -105,7 +103,7 @@ A few [WezTerm defaults](https://wezterm.org/config/default-keys.html) deserve s
 
 | WezTerm assignment | GladTerm workflow |
 |---|---|
-| [`ActivateCommandPalette`](https://wezterm.org/config/lua/keyassignment/ActivateCommandPalette.html) | `commands.open` (Ctrl+Shift+X). Some actions require Terminal, an active connection or a split. |
+| [`ActivateCommandPalette`](https://wezterm.org/config/lua/keyassignment/ActivateCommandPalette.html) | `commands.open` (Ctrl+Shift+P). Some actions require Terminal, an active connection or a split. |
 | [`ShowLauncher`](https://wezterm.org/config/lua/keyassignment/ShowLauncher.html), [`ShowLauncherArgs`](https://wezterm.org/config/lua/keyassignment/ShowLauncherArgs.html) | Use the palette for registered commands, `session.list` to attach, or `chat.claude` and `chat.codex` for local launchers. No configurable launcher flags. |
 | [`DisableDefaultAssignment`](https://wezterm.org/config/lua/keyassignment/DisableDefaultAssignment.html), [`Nop`](https://wezterm.org/config/lua/keyassignment/Nop.html) | Remove a shortcut in `keys.open` to free it. The application may receive the key. This does not create a key-swallowing action. |
 | [`ActivateKeyTable`](https://wezterm.org/config/lua/keyassignment/ActivateKeyTable.html), [`PopKeyTable`](https://wezterm.org/config/lua/keyassignment/PopKeyTable.html), [`ClearKeyTableStack`](https://wezterm.org/config/lua/keyassignment/ClearKeyTableStack.html) | Bind individual actions. No user-defined modal stack, leader sequence or timeout. |

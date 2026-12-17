@@ -204,7 +204,7 @@ def exercise(client, sid, win, case, screenshot):
 
     if case == "pane":
         activate("keyboard-us")
-        key("ctrl+shift+x")
+        key("ctrl+shift+p")
         until("command palette", lambda: "Command palette" in xdo("getwindowname", win))
         xdo("type", "pane.split_right")
         key("Return")

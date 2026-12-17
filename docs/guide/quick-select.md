@@ -17,7 +17,7 @@ Copying works in read-only sessions too. It leaves the terminal position unchang
 
 ## Choose terminals
 
-Left-click the magnifying glass. Use **Tab** or **Ctrl+Tab** to switch between **Search tabs** (**Ctrl+Shift+G**) and **Search in terminal** (**Ctrl+Shift+F** in Terminal).
+Left-click the magnifying glass. Use **Tab** or **Ctrl+Tab** to switch between **Search tabs** (**Ctrl+Alt+P**) and **Search in terminal** (**Ctrl+Shift+F** in Terminal).
 
 | Shortcut in Search in terminal | Where to search |
 |---|---|

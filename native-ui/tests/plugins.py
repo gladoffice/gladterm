@@ -36,7 +36,7 @@ def title(wid, expected):
 
 
 def choose(wid):
-    x("key", "ctrl+shift+p")
+    x("key", "ctrl+shift+x")
     title(wid, "Plugins")
 
 

@@ -849,7 +849,7 @@ mod tests {
         assert_eq!(bound(&keys, "ctrl-shift-l"), Some(Cmd::NewTab));
         assert_eq!(bound(&keys, "ctrl-alt-b"), Some(Cmd::Balance));
         // A skipped entry leaves the action on its defaults.
-        assert_eq!(bound(&keys, "ctrl-shift-g"), Some(Cmd::Search));
+        assert_eq!(bound(&keys, "ctrl-alt-p"), Some(Cmd::Search));
         assert_eq!(bound(&keys, "ctrl-shift-r"), Some(Cmd::Rename));
         assert_eq!(bound(&keys, "ctrl-shift-z"), Some(Cmd::Zoom));
         let error = keys.error.unwrap();

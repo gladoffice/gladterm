@@ -21,7 +21,7 @@ cargo build --release --locked
 ```
 
 1. In the new shell, run `cat tests/guide.txt`. Press **F6** and click **Copy** beside a link. Select some text and click **Quote selection**. The buttons wrap with the text and stay out of the copy.
-2. Press **F6** again. Hover over **+**, choose **Split right**, then click **Terminal**. Use **Ctrl+Shift+Space** to [switch panes](docs/images/native-panes.png). Use **Ctrl+Shift+X** to find `pane.balance` and press **Enter** to give the panes equal space.
+2. Press **F6** again. Hover over **+**, choose **Split right**, then click **Terminal**. Use **Ctrl+Shift+Space** to [switch panes](docs/images/native-panes.png). Use **Ctrl+Shift+P** to find `pane.balance` and press **Enter** to give the panes equal space.
 3. Close the whole window and discard the sample draft when prompted. Run `./gladterm list --details` in the original terminal to see both sessions. Run `./gladterm` to [reopen the split](docs/guide/workspace.md#restore-a-window) and continue in the same shells.
 
 ### Install for your Linux account
@@ -36,35 +36,37 @@ Enable optional [Bash or Zsh completion](docs/cli.md#shell-completion) to finish
 
 Click the logo for the app menu. Drag the empty title bar to move the window. The buttons on the right minimize, maximize or restore, and close. Use **Toggle fullscreen** in the command palette for full screen. Floating panels dim the panes behind them and take keyboard and mouse input.
 
-Click **+** for a new shell tab. Hover over **+** to [choose what opens where](docs/guide/workspace.md#launch-a-tab-or-split). The bottom row defaults to **New tab**. To split the current pane, choose left, right, above or below. Then click **Terminal** or a local agent at the top, or **Sessions**, **Files**, **Editor** or **Git** in the middle. **Esc** cancels.
+Click **+** for a new shell tab. Hover over **+** to [choose what opens where](docs/guide/workspace.md#launch-a-tab-or-split). The bottom row defaults to **New tab**. To split the current pane, choose left, right, above or below. Then click **Terminal** or a local agent. Hover over **New pane** beside **+** for **Sessions**, **Files**, **Editor** or **Git**. This menu defaults to **Split left**. Click the button itself to add missing Sessions and Files tabs to the left dock. **Esc** cancels.
 
 | Default shortcut | What you can do |
 |---|---|
-| Ctrl+Shift+X | Search the [command palette](docs/images/native-commands.png) by name, [action ID](docs/actions.md) or shortcut. |
+| Ctrl+Shift+P | Search the [command palette](docs/images/native-commands.png) by name, [action ID](docs/actions.md) or shortcut. |
+| Ctrl+Shift+X | Open Plugins. |
 | Ctrl+Alt+K / Ctrl+Alt+H | Edit shortcuts or open Help. |
 | Ctrl+, | Open [Settings](docs/theme.md). Use **Ctrl+Tab** to switch between **Appearance** and [Fonts & layout](docs/images/native-fonts.png). |
 | Ctrl+Shift+T / Ctrl+Shift+W | Open a shell tab or close the selected view. Closing a terminal detaches it and keeps its session running. |
 | Ctrl+Tab / Ctrl+PageUp / Ctrl+PageDown | Cycle tabs or switch to the previous or next tab. **Ctrl+Alt+1** through **Ctrl+Alt+9** jump by position. |
-| Ctrl+Shift+R / Ctrl+Shift+G | Rename the current tab or [search open tabs](docs/images/native-tab-search.png) in this window. |
+| Ctrl+Shift+Page Up / Ctrl+Shift+Page Down | Move the active tab left or right. |
+| Ctrl+Shift+R / Ctrl+Alt+P | Rename the current tab or [search open tabs](docs/images/native-tab-search.png) in this window. |
 | Ctrl+Shift+Space | Focus the next pane. You can also find **Focus next pane** in the command palette. |
 | Ctrl+Shift+B / Ctrl+Shift+K | Browse [Files](docs/guide/workspace.md#browse-local-folders) or open the [Editor](docs/guide/workspace.md#edit-a-local-file) for text, hex and images. |
-| Ctrl+Shift+J | Review [Git history and diffs](docs/guide/workspace.md#inspect-git-changes) for a project or file. |
+| Ctrl+Shift+G | Review [Git history and diffs](docs/guide/workspace.md#inspect-git-changes) for a project or file. |
 | Ctrl+Shift+M | Open [Inbox](docs/guide/workspace.md#read-notifications) to review notifications and jump to a session. |
 | Ctrl+Shift+O / Ctrl+Shift+H | Open [Sessions](docs/guide/workspace.md#sessions-and-inbox) to find agents or terminals by workspace or launch directory. Use [Hosts](docs/remote.md) for pairing and SSH. |
 | Ctrl+Shift+F | [Search in terminal](docs/images/native-find.png). Select with **↑** or **↓**, copy the line with **Ctrl+Shift+C** or jump with **Enter**. In [Chat](docs/agents.md#long-conversations-and-search), search recent replies and press **Enter** to copy a line. In either panel, press **Alt+Q** for [Quick Select](docs/guide/quick-select.md). |
 | Ctrl+Z / Ctrl+Shift+Z | [Undo or redo](docs/guide/editing.md) in a Reader or Chat draft. |
 
-Left-click the magnifying glass beside **+** to open **Search**. Press **Tab** or **Ctrl+Tab** to switch between **Search tabs** and **Search in terminal**. [Search terminal output](docs/guide/quick-select.md#choose-terminals) in the current terminal (**Alt+1**), all terminals in this window (**Alt+2**) or selected terminals (**Alt+3**). Press **F5** to refresh.
+Left-click the magnifying glass beside **New pane** to open **Search**. Press **Tab** or **Ctrl+Tab** to switch between **Search tabs** and **Search in terminal**. [Search terminal output](docs/guide/quick-select.md#choose-terminals) in the current terminal (**Alt+1**), all terminals in this window (**Alt+2**) or selected terminals (**Alt+3**). Press **F5** to refresh.
 
 Drag a tab to reorder its panes as a group. Middle-click a tab or click its **×** to close its tools and detach its terminals. The sessions keep running. Closing the last tab opens **Sessions** beside the empty workspace. Select a row and press **Enter** to reconnect.
 
 Right-click a tab to rename it or close other tabs. **Close tab and session** [ends the programs](docs/guide/workspace.md#close-panes-and-tabs) in that tab and removes their terminal history after confirmation. You need control of every terminal session in that tab. Press **Esc** to cancel.
 
-In Settings, follow the [system language](docs/languages.md) or choose English, French, Simplified Chinese or Traditional Chinese. OpenCC generates Traditional Chinese from Simplified Chinese using its Taiwan phrase dictionary.
+In Settings, follow the [system language](docs/languages.md) or search by native name, English name or two- or three-letter language code. OpenCC generates Traditional Chinese from Simplified Chinese using its Taiwan phrase dictionary.
 
-Drag a pane header onto another pane’s edge to split it or onto its center to [stack the views](docs/guide/workspace.md#arrange-existing-views). You can drag a tool out of a pinned dock the same way. Each tool has one location per window. Choosing it from **+** moves it. Its shortcut focuses it where it is or opens it in a dock. Find [custom Lua views](docs/worker.md#add-a-custom-docked-view) by name in the command palette.
+Drag a pane header onto another pane’s edge to split it or onto its center to [stack the views](docs/guide/workspace.md#arrange-existing-views). You can drag a tool out of a pinned dock the same way. Each tool has one location per window. Choosing it from **New pane** moves it. Its shortcut focuses it where it is or opens it in a dock. Find [custom Lua views](docs/worker.md#add-a-custom-docked-view) by name in the command palette.
 
-Select a file in **Files** or press **Ctrl+L** in **Editor** to enter its path. GladTerm recognizes text, binary files and images, including animated GIFs. In **Text**, use the status bar to choose a language for highlighting or change the encoding. Press **Ctrl+G** to go to a line or **Ctrl+F** to find text. Use **Hex** to overwrite bytes. **Ctrl+S** saves your edits.
+In **Files**, drag an entry onto a highlighted folder to move it. Right-click a folder and choose **Change terminal directory** to switch directories at the shell prompt. Select a file in **Files** or press **Ctrl+L** in **Editor** to enter its path. GladTerm recognizes text, binary files and images, including animated GIFs. In **Text**, double-click a word to select it. Use the status bar to choose a language for highlighting or change the encoding. Press **Ctrl+G** to go to a line or **Ctrl+F** to find text. Use **Hex** to overwrite bytes. **Ctrl+S** saves your edits.
 
 - Double-click a word or triple-click a line. Use **Ctrl+Shift+C** and **Ctrl+Shift+V** to copy and paste. Right-click a selection to copy, or an editor to cut, copy, paste or select all. Hold **Shift** to override mouse capture.
 - Hold **Shift** with **PageUp** or **PageDown** to scroll, **Home** or **End** to jump to the oldest or latest output. Use `Ctrl+=`, `Ctrl+-` and `Ctrl+0` to enlarge, shrink and reset the grid font.
@@ -141,7 +143,7 @@ Pressing **↓** focused **Dark mode** while **Auto** stayed selected. The code 
 
 ## Extend GladTerm
 
-Start with the [extension guide](docs/extensions/README.md) and [extension points and permissions](docs/worker.md#extension-points). Press **Ctrl+Shift+P** for [Plugins](docs/images/native-plugins.png). Choose **Install / update…**, select a trusted Lua or JSON file and review changes before confirming an update. Select the script and click **Apply**. Stack JSON rules or choose **Disable** to give F6 back to the program. See [plugin management](docs/worker.md#manage-plugins-for-the-current-tab).
+Start with the [extension guide](docs/extensions/README.md) and [extension points and permissions](docs/worker.md#extension-points). Press **Ctrl+Shift+X** for [Plugins](docs/images/native-plugins.png). Choose **Install / update…**, select a trusted Lua or JSON file and review changes before confirming an update. Select the script and click **Apply**. Stack JSON rules or choose **Disable** to give F6 back to the program. See [plugin management](docs/worker.md#manage-plugins-for-the-current-tab).
 
 | Example | Try it |
 |---|---|

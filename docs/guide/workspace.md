@@ -12,9 +12,9 @@ A **session** is a program and its terminal on a host. A **tab** holds one or mo
 | Next or previous tab | **Ctrl+Tab** / **Ctrl+Shift+Tab** or **Ctrl+PageDown** / **Ctrl+PageUp** |
 | Go to a tab by position | **Ctrl+Alt+1** through **Ctrl+Alt+9** |
 | Reorder tabs | Drag a tab and release at the highlighted line. Hold near either edge of the strip to scroll. **Esc** cancels the drag. |
-| [Search tabs](../images/native-tab-search.png) by label, session number or SSH destination | **Ctrl+Shift+G** or the magnifying glass beside **+**, then **↑** or **↓** and **Enter** |
+| [Search tabs](../images/native-tab-search.png) by label, session number or SSH destination | **Ctrl+Alt+P** or the magnifying glass beside **New pane**, then **↑** or **↓** and **Enter** |
 | Rename a tab and its split group | **Ctrl+Shift+R** or right-click the tab and choose **Rename tab**. Clear the name to restore the default. |
-| Split the focused pane | Hover over **+**, [choose a direction](#launch-a-tab-or-split), then click a program or tool |
+| Split the focused pane | Hover over **+** or **New pane**, [choose a direction](#launch-a-tab-or-split), then click a program or tool |
 | Move focus | **Ctrl+Alt+arrow** for direction or **Ctrl+Shift+Space** to cycle |
 | Expand a pane temporarily | **Ctrl+Shift+Z**. Repeat or switch to another pane or tab to restore proportions. |
 | Close the selected view | **Ctrl+Shift+W** detaches a terminal or closes a tool. You can also click **×** on a pane tab. |
@@ -26,12 +26,14 @@ Dragging a tab moves its name and all its panes together. You can move a backgro
 
 ### Launch a tab or split
 
-Click **+** for a shell in a new tab. Hover over **+** to open the [launcher](../images/native-launch-menu.png). Hover over an icon to read its name.
+Click **+** for a shell in a new tab. Hover over **+** to open the [launcher](../images/native-launch-menu.png). Hover over an icon to read its name. Press **Ctrl+Shift+Page Up** or **Ctrl+Shift+Page Down** to move the active tab left or right.
 
-1. **Pick a destination in the bottom row.** The default, **New tab**, opens a separate tab on the title bar. **Split left**, **Split right**, **Split above** and **Split below** place the new view beside the focused pane. If a direction is unavailable, enlarge the pane or close another view.
-2. **Click a program or tool.** At the top, **Terminal** starts a shell. Local windows also offer **New Claude Code**, **New Codex**, **New OpenCode** and any additional [ACP agents](../acp-agents.md) found on the desktop PATH. In the middle, choose **Sessions**, **Files**, **Editor** or **Git**. If the tool is already open anywhere in this window, it moves to your chosen destination.
+Click [**New pane**](../images/native-new-pane.png) next to **+** to add **Sessions** and **Files** as tabs in the left dock, with Sessions selected. If one is already open anywhere in this window, only the missing tool opens. If both are open, nothing changes. Hover over **New pane** to place a tool yourself. Its menu starts on **Split left** each time and lists **New tab** last.
 
-Choosing a destination alone starts nothing. Press **Esc** to cancel. To give **Editor** its own tab without starting a shell, leave **New tab** selected and click **Editor**.
+1. **Pick a destination in the bottom row.** In the **+** menu, the default **New tab** opens a separate tab on the title bar. **Split left**, **Split right**, **Split above** and **Split below** place the new view beside the focused pane. If a direction is unavailable, enlarge the pane or close another view.
+2. **Click a program or tool.** At the top, **Terminal** starts a shell. Local windows also offer **New Claude Code**, **New Codex**, **New OpenCode** and any additional [ACP agents](../acp-agents.md) found on the desktop PATH. In the **New pane** menu, choose **Sessions**, **Files**, **Editor** or **Git**. If the tool is already open anywhere in this window, it moves to your chosen destination.
+
+Choosing a destination alone starts nothing. Press **Esc** to cancel. To give **Editor** its own tab without starting a shell, select **New tab** in **New pane** and click **Editor**.
 
 New terminals inherit the host's recorded launch directory and workspace when available. Running `cd` later in the shell does not change those defaults. A new shell starts in Terminal with automatic plugin selection. Hidden tabs keep their sessions and drafts. Reader plugins can restart when you return.
 
@@ -39,14 +41,14 @@ New terminals inherit the host's recorded launch directory and workspace when av
 
 To keep a build visible while you switch between the file tree and Git changes, start in the terminal running the build.
 
-1. Hover over **+**, choose **Split right**, then click **Files**. The file tree moves beside your terminal, even if it started in a dock.
-2. With **Files** focused, hover over **+**, choose **Split below** and click **Git**. Both tools now share the right side.
+1. Hover over **New pane**, choose **Split right**, then click **Files**. The file tree moves beside your terminal, even if it started in a dock.
+2. With **Files** focused, hover over **New pane**, choose **Split below** and click **Git**. Both tools now share the right side.
 3. Drag the **Git** header onto the **center** of **Files**. The two tools now share one pane. Click their headers to switch between them. The build stays visible on the left.
 4. To see both tools at once again, drag the **Git** header to the bottom edge of that pane and release.
 
 See [a shell with Files and Editor on its right](../images/native-mixed-panes.png). The same drop targets work for terminal headers and for tools dragged from a pinned dock. Drop in the center to stack views or at any of the four edges to split the destination. Dragging a terminal keeps its session running. Drag the tab on the title bar to reorder the whole layout.
 
-Click a pane to focus it, or use the keyboard to avoid sending a click to a TUI. The focused pane has a colored outline. For a terminal, check the session number in its footer. Drag a divider to resize adjacent panes or double-click it to halve that split. Try more commands in **Ctrl+Shift+X**.
+Click a pane to focus it, or use the keyboard to avoid sending a click to a TUI. The focused pane has a colored outline. For a terminal, check the session number in its footer. Drag a divider to resize adjacent panes or double-click it to halve that split. Try more commands in **Ctrl+Shift+P**.
 
 - **Split left**, **Split right**, **Split above** and **Split below** each start a new shell in the chosen direction. **Focus next pane** and **Previous pane** cycle through the layout. Use **Ctrl+Alt+K** to bind these commands.
 - **Balance splits** halves every divider. **Rotate panes** moves whole panes, keeping each stack together. **Move pane to new tab** takes just the selected view into its own tab.
@@ -65,14 +67,14 @@ Closing the last tab opens **Sessions** beside the empty workspace. Select a ses
 
 ## Docks and project tools
 
-Use the [**+** menu](#launch-a-tab-or-split) to place a tool in a specific tab or split. Use a shortcut or command to find a tool wherever you left it. If the tool is closed, the command opens it in a dock. A tool in a pane belongs to its tab. A pinned dock stays visible when you switch tabs.
+Use the [**New pane** menu](#launch-a-tab-or-split) to place a tool in a specific tab or split. Use a shortcut or command to find a tool wherever you left it. If the tool is closed, the command opens it in a dock. A tool in a pane belongs to its tab. A pinned dock stays visible when you switch tabs.
 
 | View | Shortcut from Terminal |
 |---|---|
 | [Sessions](#sessions-and-inbox) | **Ctrl+Shift+O** |
 | [Files](#browse-local-folders) | **Ctrl+Shift+B** |
 | [Editor](#edit-a-local-file) | **Ctrl+Shift+K** |
-| [Git](#inspect-git-changes) | **Ctrl+Shift+J** |
+| [Git](#inspect-git-changes) | **Ctrl+Shift+G** |
 | [Inbox](#read-notifications) | **Ctrl+Shift+M** |
 
 If a shortcut is in use by the editor or another view, click the terminal first.
@@ -81,7 +83,7 @@ If a shortcut is in use by the editor or another view, click the terminal first.
 - Drag the inner edge to resize a dock. Double-click the grip to restore its default size.
 - Use the square icons to move the selected view to another edge. Hover over a control to see its action.
 - Click **Close view** to remove just the selected view. Middle-click a view tab to close it directly. Closing the last view removes the dock.
-- To open a [custom Lua view](../extensions/README.md#dock-views), press **Ctrl+Shift+X** and search for the view by name.
+- To open a [custom Lua view](../extensions/README.md#dock-views), press **Ctrl+Shift+P** and search for the view by name.
 
 ### Browse local folders
 
@@ -163,7 +165,7 @@ Save needs a writable project directory and a writable file you own, with matchi
 
 ### Inspect Git changes
 
-Press **Ctrl+Shift+J** to open **Git**. For a selected file, the **Git** button in Files opens its history directly.
+Press **Ctrl+Shift+G** to open **Git**. For a selected file, the **Git** button in Files opens its history directly.
 
 1. In **History**, choose **Project** for the folder shown in Files or **File** for the selected file. The list shows up to 200 recent commits.
 2. Click a commit to read its patch in the same panel. Switch between **Project** and **File** to keep the same revision and change the scope. Merge commits compare against the first parent. Click a patch line to copy it. Choose **History** to return to the list.
@@ -173,7 +175,7 @@ Use trusted projects. You need local Git and an initial commit. Git queries time
 
 ## Sessions and Inbox
 
-Press **Ctrl+Shift+O** to open or focus **Sessions**, or hover over **+** and click the **Sessions** list icon to place the list in a tab or split. Opening the list does not start a shell. Each running session uses a pseudoterminal (PTY). The list also includes detached sessions and can retain the output of programs that have exited. **Esc** in the list closes Sessions. **Ctrl+Shift+M** opens **Inbox** in its own dock view.
+Press **Ctrl+Shift+O** to open or focus **Sessions**, or hover over **New pane** and click the **Sessions** list icon to place the list in a tab or split. Opening the list does not start a shell. Each running session uses a pseudoterminal (PTY). The list also includes detached sessions and can retain the output of programs that have exited. **Esc** in the list closes Sessions. **Ctrl+Shift+M** opens **Inbox** in its own dock view.
 
 ### Filter and sort
 

@@ -28,7 +28,7 @@ def exercise(api):
     shell(api)
     with window(1) as wid:
         title(wid, "Session 1")
-        x("key", "ctrl+shift+x")
+        x("key", "ctrl+shift+p")
         title(wid, "Command palette")
         wait("commands painted", selected_row)
         screen().save("native-ui/target/commands.png")
@@ -61,6 +61,12 @@ def exercise(api):
         title(wid, "Session 3")
         x("key", "ctrl+shift+t")
         title(wid, "Session 4")
+        x("key", "ctrl+shift+Page_Up", "ctrl+alt+3")
+        title(wid, "Session 3")
+        x("key", "ctrl+alt+2", "ctrl+shift+Page_Down", "ctrl+alt+2")
+        title(wid, "Session 3")
+        x("key", "ctrl+alt+3")
+        title(wid, "Session 4")
 
         x("key", "ctrl+alt+h")
         title(wid, "Help")
@@ -79,7 +85,7 @@ def exercise(api):
         title(wid, "Settings")
         x("key", "alt+1", "Down", "Return", "ctrl+s")
         title(wid, "Session 4")
-        x("key", "ctrl+shift+x")
+        x("key", "ctrl+shift+p")
         title(wid, "Command palette")
         wait("Orchid selection", lambda: selected_row((69, 57, 94)))
         assert count((37, 31, 54), (160, 240, 780, 640)) > 80000

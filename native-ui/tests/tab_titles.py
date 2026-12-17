@@ -36,13 +36,13 @@ def exercise(api):
     with tab_window(1) as wid:
         title(wid, "Session 1")
         wait("terminal painted", terminal_active)
-        for pos in (224, 260):
+        for pos in (224, 260, 296):
             for button in (2, 3):
                 x("mousemove", pos, 26, "click", button)
         send("echo $((7*9))")
         wait("auxiliary clicks keep keyboard focus", lambda: "63" in shell_text(1))
         assert len(api.call("list")["sessions"]) == 1
-        click(260, 26)
+        click(296, 26)
         title(wid, "Search tabs")
         x("type", "session")
         x("key", "Tab")
@@ -103,14 +103,14 @@ def exercise(api):
         screen().save("native-ui/target/tab-rename.png")
         x("key", "Return")
         title(wid, "Session 3 · Build")
-        click(482, 26)  # search from the tab strip
+        click(518, 26)  # search from the tab strip
         title(wid, "Search tabs")
         wait("search panel", lambda: count((21, 31, 44), (200, 320, 730, 540)) > 13000)
         click(855, 87)  # Dismiss with × and type into the same Bash.
         title(wid, "Session 3 · Build")
         send("echo $((7*11))")
         wait("keyboard returned to Build", lambda: "\n77\n" in shell_text(3))
-        x("key", "ctrl+shift+g")
+        x("key", "ctrl+alt+p")
         title(wid, "Search tabs")
         x("type", "nothing")
         x("key", "Return")
@@ -123,7 +123,7 @@ def exercise(api):
         wait("kept the selected split", lambda: "\n27\n" in shell_text(2))
         x("key", "ctrl+shift+space")
         title(wid, "Session 1 · 服务端")
-        x("key", "ctrl+shift+g")
+        x("key", "ctrl+alt+p")
         title(wid, "Search tabs")
         sleep(0.2)
         screen().save("native-ui/target/tab-search.png")
@@ -149,7 +149,7 @@ def exercise(api):
         )
         click(213, 28)
         title(wid, "Session 3 · Build")
-        x("key", "ctrl+shift+g")
+        x("key", "ctrl+alt+p")
         title(wid, "Search tabs")
         x("key", "Down", "Up", "Return")
         title(wid, "Session 1 · 服务端")

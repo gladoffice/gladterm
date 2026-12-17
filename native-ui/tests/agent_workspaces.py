@@ -31,7 +31,7 @@ def exercise(api, wid, project, provider):
     x("type", "Review the color palette")
     x("key", "ctrl+a", "ctrl+c")
     wait("local draft", lambda: clipboard() == "Review the color palette")
-    x("key", "ctrl+shift+x")
+    x("key", "ctrl+shift+p")
     title(wid, "Command palette")
     x("type", "New OpenCode")
     x("key", "Return")

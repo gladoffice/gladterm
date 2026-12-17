@@ -127,7 +127,7 @@ def picker():
                     return x("getwindowname", win).endswith(suffix)
 
                 wait("initial shell", lambda: title("Session 1"))
-                x("key", "ctrl+shift+p")
+                x("key", "ctrl+shift+x")
                 wait("Plugins", lambda: title("Plugins"))
                 x("key", "End", "space")
                 time.sleep(0.2)

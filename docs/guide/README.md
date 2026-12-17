@@ -22,7 +22,7 @@ After [installation](#build-and-install), choose **GladTerm** in the desktop lau
 For a quick tour, use a project with an ordinary shell and no custom startup scripts.
 
 1. Run `gladterm open --workspace Lab` in a project directory. Type `pwd` in the new shell.
-2. Hover over **+**, select **Split right**, then click **Terminal** to open a second shell beside it. **Ctrl+Shift+Space** cycles between panes. Press **Ctrl+Shift+X** to find a command by name.
+2. Hover over **+**, select **Split right**, then click **Terminal** to open a second shell beside it. **Ctrl+Shift+Space** cycles between panes. Press **Ctrl+Shift+P** to find a command by name.
 3. Close the window with the top-right **×**. In the original terminal, run `gladterm list --details`. Both sessions should still be there.
 4. Run `gladterm`. The two shells should reopen side by side. To finish a shell, type `exit` in that shell. GladTerm retains the last screen until you remove the session.
 

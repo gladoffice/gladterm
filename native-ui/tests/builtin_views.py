@@ -234,7 +234,7 @@ class BuiltinViews(ProjectDesktop):
             click(142, file_row(1))
             wait("opened source", lambda: text_at((611, 137, 766, 165)))
             click(380, 380)
-            x("key", "ctrl+shift+j")
+            x("key", "ctrl+shift+g")
             third = (10, 783, 215, 822)
             second = (10, 730, 215, 775)
             wait("three project commits", lambda: text_at(third))

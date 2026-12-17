@@ -18,12 +18,14 @@ def open_settings():
     wait("settings form", lambda: count((56, 189, 248), (765, 672, 830, 708)) > 800)
 
 
-def selected(xpos):
-    # The selected language is lighter while hovered.
-    return screen().getpixel((xpos, 480)) in ((56, 189, 248), (125, 211, 252))
+def search(query):
+    click(704, 491)
+    wait("language menu", lambda: count((28, 62, 84), (575, 505, 876, 775)) > 1100)
+    paste(query)
+    x("key", "Return")
 
 
-def choose(api, language, xpos, next_id):
+def choose(api, language, query, next_id):
     config = Path.home() / ".config/gladterm/ui.json"
     loc = ROOT / "native-ui/locales"
     words = json.loads((loc / f"{language}.json").read_text())
@@ -34,8 +36,7 @@ def choose(api, language, xpos, next_id):
 
     with window(1) as wid:
         open_settings()
-        click(xpos, 491)
-        wait("language selected", lambda: selected(xpos))
+        search(query)
         x("key", "ctrl+s")
         session(wid, 1)
         assert json.loads(config.read_text())["language"] == language
@@ -44,7 +45,6 @@ def choose(api, language, xpos, next_id):
             "translated settings",
             lambda: x("getwindowname", wid) == words["GladTerm · Settings"],
         )
-        assert selected(xpos)
         screen().save(ROOT / f"native-ui/target/settings-{language}.png")
         x("key", "ctrl+Tab")
         wait(
@@ -53,7 +53,7 @@ def choose(api, language, xpos, next_id):
         screen().save(ROOT / f"native-ui/target/settings-fonts-{language}.png")
         x("key", "Escape")
         session(wid, 1)
-        x("key", "ctrl+shift+x")
+        x("key", "ctrl+shift+p")
         wait(
             "translated palette",
             lambda: x("getwindowname", wid) == words["GladTerm · Command palette"],
@@ -77,15 +77,14 @@ def choose(api, language, xpos, next_id):
 
 def exercise(api):
     shell(api)
-    choose(api, "fr", 635, 2)
-    choose(api, "zh-CN", 711, 3)
-    session = choose(api, "zh-TW", 788, 4)
+    choose(api, "fr", "fra", 2)
+    choose(api, "zh-CN", "简体中文", 3)
+    session = choose(api, "zh-TW", "Traditional Chinese", 4)
 
     with window(1) as wid:
         session(wid, 1)
         open_settings()
-        click(565, 491)
-        wait("English selected", lambda: selected(565))
+        search("en")
         x("key", "ctrl+s")
         title(wid, "Session 1")
     print("French, Simplified Chinese, OpenCC Taiwan and English passed.")

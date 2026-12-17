@@ -22,6 +22,11 @@ def hover_plus(button_x=224):
     wait("launcher destinations", launcher_visible)
 
 
+def hover_panes():
+    x("mousemove", 260, 26)
+    wait("Split left selected", lambda: count((56, 189, 248), (160, 101, 200, 145)) > 65)
+
+
 def exercise(api, wid):
     def frame(sid):
         return api.call("poll", id=sid, after=0, wait=0)
@@ -38,14 +43,14 @@ def exercise(api, wid):
     )
     screen().save("native-ui/target/launch-menu.png")
     # Crossing the bottom edge slowly must not run a close timer.
-    x("mousemove", 224, 43, "sleep", 0.32, "mousemove", 144, 173, "sleep", 0.35)
+    x("mousemove", 224, 43, "sleep", 0.32, "mousemove", 144, 122, "sleep", 0.35)
     assert launcher_visible(), "moving slowly from + to New tab dismissed the menu"
     x("key", "Escape")
     wait("launcher dismissed", lambda: not launcher_visible())
     assert len(api.call("list")["sessions"]) == 1
 
-    hover_plus()
-    click(158, 122)  # The list icon opens Sessions without starting a shell.
+    hover_panes()
+    click(194, 73)  # The list icon opens Sessions without starting a shell.
     title(wid, "Sessions")
     assert len(api.call("list")["sessions"]) == 1
     x("key", "Escape")
@@ -61,7 +66,7 @@ def exercise(api, wid):
 
     hover_plus()
     # Move directly onto a destination and stay past the close delay.
-    x("mousemove", 184, 173, "sleep", 0.3)
+    x("mousemove", 184, 122, "sleep", 0.3)
     assert launcher_visible(), "launcher closed while hovering over Split left"
     x("click", 1)
     click(202, 73)  # Claude Code

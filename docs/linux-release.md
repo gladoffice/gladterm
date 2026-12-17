@@ -5,7 +5,7 @@ This is a development build. No reviewed public archive or checksum is available
 ## What to try
 
 - Start a build, close the window and run `gladterm` to return to the same shell.
-- Hover over **+** to [open a program or tool in a tab or split](guide/workspace.md#launch-a-tab-or-split). Search tabs and terminal history from the title bar.
+- Hover over **+** for programs or **New pane** for tools to [open a tab or split](guide/workspace.md#launch-a-tab-or-split). Search tabs and terminal history from the title bar.
 - Press **F6** to switch between the original terminal and Reader or Chat. The original CLI still handles sign-in and approvals.
 - Use [SSH](remote.md) to watch or control a session from a second Linux desktop.
 

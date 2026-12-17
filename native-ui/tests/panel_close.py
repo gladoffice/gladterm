@@ -34,10 +34,10 @@ def exercise(api, wid):
     send("n=14")
     for action, name in [
         ("ctrl+shift+h", "Hosts"),
-        ("ctrl+shift+p", "Plugins"),
+        ("ctrl+shift+x", "Plugins"),
         ("ctrl+shift+r", "Rename tab"),
         ("ctrl+shift+f", "Find"),
-        ("ctrl+shift+x", "Command palette"),
+        ("ctrl+shift+p", "Command palette"),
         ("ctrl+alt+k", "Keyboard shortcuts"),
         ("ctrl+alt+h", "Help"),
         ("ctrl+comma", "Settings"),

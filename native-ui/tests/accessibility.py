@@ -123,17 +123,12 @@ def exercise(api):
         x("key", "ctrl+comma")
         window = before["GladTerm · Settings"]
         wait(window, lambda: find(Atspi.Role.FRAME, window))
+        current = "System" if language == "Français" else "Français"
+        activate(f"{before['Language']} · {current}")
+        option = "Français · French" if language == "Français" else language
+        activate(option, Atspi.Role.LIST_ITEM)
         name = f"{before['Language']} · {language}"
-        activate(name, Atspi.Role.TOGGLE_BUTTON)
-        wait(
-            f"{language} pressed",
-            lambda: find(
-                Atspi.Role.TOGGLE_BUTTON,
-                name,
-                Atspi.StateType.CHECKED,
-            )
-            or find(Atspi.Role.TOGGLE_BUTTON, name, Atspi.StateType.PRESSED),
-        )
+        wait(name, lambda: find(Atspi.Role.BUTTON, name))
         activate(before["Save"])
         window = after["GladTerm · {} {}"].format(after["Session"], 1)
         wait(window, lambda: find(Atspi.Role.FRAME, window))
@@ -155,6 +150,10 @@ def exercise(api):
         wait(f"AT-SPI selection of PTY {sid}", selection)
 
     selected(1)
+    if "--wayland" in sys.argv:
+        activate("Maximize", Atspi.Role.TOGGLE_BUTTON)
+        activate("Restore down", Atspi.Role.TOGGLE_BUTTON)
+        wait("restored", lambda: find(Atspi.Role.TOGGLE_BUTTON, "Maximize"))
     activate("New tab")
     selected(2)
     activate("PTY 1", Atspi.Role.PAGE_TAB)

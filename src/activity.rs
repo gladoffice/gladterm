@@ -9,6 +9,10 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+#[path = "../shared/approvals.rs"]
+mod approvals;
+use approvals::Approvals;
+
 type Status = (State, Option<(u64, State)>);
 
 pub struct Activity {
@@ -22,6 +26,7 @@ struct Reader {
     state: State,
     notice: Option<(u64, State)>,
     pending: HashSet<String>,
+    requests: Approvals,
 }
 
 impl Activity {
@@ -33,6 +38,7 @@ impl Activity {
                 state: State::Unknown,
                 notice: None,
                 pending: HashSet::new(),
+                requests: Approvals::default(),
             }),
             latest: Mutex::new((State::Unknown, None)),
         }
@@ -66,7 +72,7 @@ impl Reader {
             }
             self.finish(State::Unavailable);
         }
-        let state = if self.pending.is_empty() {
+        let state = if self.pending.is_empty() && self.requests.is_empty() {
             self.state
         } else {
             State::Approval
@@ -102,6 +108,10 @@ impl Reader {
 
     fn finish(&mut self, state: State) {
         self.pending.clear();
+        // The log ended or skipped ahead. Nothing in it can settle a request.
+        if matches!(state, State::Unavailable | State::Unknown) {
+            self.requests = Approvals::default();
+        }
         // A successful turn is a notification. The conversation can take another turn.
         self.state = if state == State::Completed {
             State::Ready
@@ -116,7 +126,7 @@ impl Reader {
     fn apply(&mut self, e: &Value) {
         use State::*;
         let kind = e["event"].as_str().unwrap_or_default();
-        let phase = e["phase"].as_str().unwrap_or_default();
+        self.requests.apply(e);
         match kind {
             "observer/error" | "observer/changed" => self.finish(Unavailable),
             "observer/listening" if self.state == Unknown => self.state = Ready,
@@ -152,17 +162,8 @@ impl Reader {
                 };
                 self.pending.remove(&key.to_string());
             }
-            "tool" if phase == "PermissionRequest" => {
-                self.pending.insert(e["name"].to_string());
+            "tool" if e["phase"] == "PermissionRequest" => {
                 self.notice = Some((self.offset, Approval));
-            }
-            "tool"
-                if matches!(
-                    phase,
-                    "PostToolUse" | "PostToolUseFailure" | "PermissionDenied"
-                ) =>
-            {
-                self.pending.remove(&e["name"].to_string());
             }
             "interrupt" => self.finish(Interrupted),
             "hook" if e["name"] == "StopFailure" => self.finish(Failed),
@@ -394,6 +395,50 @@ mod tests {
         assert_eq!(tracker.read().0, Approval);
         file.set_len(0).unwrap();
         assert_eq!(tracker.read().0, Unavailable);
+    }
+
+    #[test]
+    fn claude_approvals_are_counted_by_tool_and_subagent() {
+        let request = r#"{"event":"tool","phase":"PermissionRequest","name":"Bash"}"#;
+        let child = r#"{"event":"tool","phase":"PermissionRequest","name":"Bash","agent":"a"}"#;
+        let done = r#"{"event":"tool","phase":"PostToolUse","name":"Bash"}"#;
+        let failed = r#"{"event":"tool","phase":"PostToolUseFailure","name":"Bash"}"#;
+        let denied = r#"{"event":"tool","phase":"PermissionDenied","name":"Bash","agent":"a"}"#;
+        let pre = r#"{"event":"tool","phase":"PreToolUse","name":"Bash"}"#;
+        let other = r#"{"event":"tool","phase":"PostToolUse","name":"Read"}"#;
+        let submitted = r#"{"event":"submitted"}"#;
+        let interrupt = r#"{"event":"interrupt"}"#;
+        let stop = r#"{"event":"hook","name":"Stop"}"#;
+        let failure = r#"{"event":"hook","name":"StopFailure"}"#;
+        let ended = r#"{"event":"hook","name":"SubagentStop","agent":"a"}"#;
+        let another = r#"{"event":"hook","name":"SubagentStop","agent":"b"}"#;
+        for (events, expected) in [
+            (&[request, pre, other][..], Approval),
+            (&[request, done], Working),
+            (&[request, request, done], Approval),
+            (&[request, request, done, failed], Working),
+            (&[done, request], Approval),
+            (&[request, submitted], Working),
+            (&[request, interrupt], Interrupted),
+            (&[request, stop], Ready),
+            (&[request, failure], Failed),
+            (&[request, denied], Approval),
+            (&[child, done], Approval),
+            (&[child, denied], Working),
+            (&[child, stop], Approval),
+            (&[child, stop, denied], Ready),
+            (&[child, child, ended], Working),
+            (&[child, stop, ended], Ready),
+            (&[child, another], Approval),
+            (&[request, ended], Approval),
+            (&[child, submitted], Working),
+            (&[child, interrupt], Interrupted),
+            (&[child, r#"{"event":"observer/error"}"#], Unavailable),
+        ] {
+            let (tracker, mut file) = log();
+            writeln!(file, "{submitted}\n{}", events.join("\n")).unwrap();
+            assert_eq!(tracker.read().0, expected, "{events:?}");
+        }
     }
 
     #[test]

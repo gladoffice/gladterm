@@ -23,7 +23,7 @@ xvfb-run -a env GDK_BACKEND=x11 NO_AT_BRIDGE=1 /usr/bin/python3 anchors.py
 xvfb-run -a env GTK_THEME=Adwaita GDK_BACKEND=x11 NO_AT_BRIDGE=1 /usr/bin/python3 anchors.py 300 stage30
 # This integration test writes to the clipboard. Keep xvfb-run and run from the repository root.
 cd ../..
-xvfb-run -a env GTK_THEME=Adwaita GDK_BACKEND=x11 NO_AT_BRIDGE=1 /usr/bin/python3 -m research.layout.lifecycle
+xvfb-run -a env GRID_X11_TEST=1 GTK_THEME=Adwaita GDK_BACKEND=x11 NO_AT_BRIDGE=1 /usr/bin/python3 -m research.layout.lifecycle
 ```
 
 The tests ran on Ubuntu 26.04 with an i7-12700H, Node 24.21.0, GTK 3.24.52, and Pango 1.57.0. Other builds and tests ran in the background, and CPU frequency varied. The figures indicate orders of magnitude and illustrate failure modes. They cannot predict performance on a user’s GPU, in GPUI, or with different fonts.

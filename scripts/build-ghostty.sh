@@ -24,7 +24,11 @@ fetch "$src-deps" a4165a3ad16193a0740eb77d1b1379d43cfd90f42d42a89bf74ce21794eb5a
 
 zig=${ZIG:-$base/ziglang/zig}
 if [[ -z ${ZIG:-} && ! -x $zig ]]; then
-    python3 -m pip install --no-cache-dir --target "$base" ziglang==0.17.1
+    # pip reads hashes only from a requirements file. This is the x86_64 wheel.
+    echo "ziglang==0.17.1 --hash=sha256:ea6cc5d87b033cf0aedfbc8f9549a908cae6c50ac31f1698188fa48a74524b54" \
+        > zig-requirements.txt
+    python3 -m pip install --no-cache-dir --only-binary :all: --target "$base" \
+        -r zig-requirements.txt
 fi
 
 export ZIG_GLOBAL_CACHE_DIR="$base/zig-global"

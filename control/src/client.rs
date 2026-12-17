@@ -195,8 +195,9 @@ fn window_dir() -> io::Result<PathBuf> {
     Ok(windows)
 }
 
-fn stream(path: &Path) -> io::Result<UnixStream> {
-    // A full Unix listen queue can block connect before timeouts take effect.
+pub fn stream(path: &Path) -> io::Result<UnixStream> {
+    // On Linux a blocking Unix connect waits indefinitely on a full listen
+    // queue. SO_RCVTIMEO and SO_SNDTIMEO on an established stream are too late.
     let socket = Socket::new(Domain::UNIX, Type::STREAM, None)?;
     socket.set_nonblocking(true)?;
     socket.connect(&SockAddr::unix(path)?)?;

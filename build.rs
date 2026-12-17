@@ -1,7 +1,44 @@
-use std::{env, path::PathBuf, process::Command};
+use std::{
+    env,
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+/// Ask Git about this checkout, not about an enclosing repository.
+fn git(args: &[&str]) -> Option<String> {
+    if !Path::new(".git").exists() {
+        return None;
+    }
+    let output = Command::new("git").args(args).output().ok()?;
+    let text = String::from_utf8(output.stdout).ok()?;
+    output.status.success().then(|| text.trim().to_owned())
+}
+
+/// Add the commit to the package version. A dirty marker would need a rebuild on
+/// every edit, so scripts/package-linux.sh checks for a clean tree instead.
+fn version() {
+    println!("cargo:rerun-if-env-changed=GLADTERM_BUILD_COMMIT");
+    let commit = env::var("GLADTERM_BUILD_COMMIT").ok().or_else(|| {
+        // The reflog also records commits while the branch ref is packed.
+        let branch = git(&["rev-parse", "--symbolic-full-name", "HEAD"])?;
+        for name in ["HEAD", "logs/HEAD", &branch] {
+            let path = git(&["rev-parse", "--git-path", name])?;
+            if Path::new(&path).exists() {
+                println!("cargo:rerun-if-changed={path}");
+            }
+        }
+        git(&["rev-parse", "--short=12", "HEAD"])
+    });
+    let mut version = env::var("CARGO_PKG_VERSION").unwrap();
+    if let Some(commit) = commit.filter(|commit| !commit.is_empty()) {
+        version += &format!(" ({commit})");
+    }
+    println!("cargo:rustc-env=GLADTERM_VERSION={version}");
+}
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
+    version();
     if env::var_os("CARGO_FEATURE_GHOSTTY").is_none() {
         return;
     }

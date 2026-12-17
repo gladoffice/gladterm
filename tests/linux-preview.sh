@@ -58,7 +58,7 @@ xdotool type --delay 25 'n=113; echo $((n*3))'
 xdotool key Return
 check_shell 339
 "$preview/scripts/install.sh"
-"$cli" --version
+"$cli" --version | grep -E '^GladTerm [^ ]+ \(.+\)$'
 test -x "$lib/gladterm-ui"
 test -s "$lib/gladterm-zsh/.zshenv"
 test -L .local/share/applications/gladterm.desktop

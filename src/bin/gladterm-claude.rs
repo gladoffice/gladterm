@@ -8,7 +8,8 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     env,
-    fs::File,
+    fs::{self, File},
+    hash::{DefaultHasher, Hash, Hasher},
     io::{self, BufReader, Read},
     os::unix::{fs::OpenOptionsExt, process::CommandExt},
     path::{Path, PathBuf},
@@ -38,6 +39,7 @@ fn settings(exe: &Path, log: &Path) -> Result<Value> {
         "PostToolUseFailure",
         "PermissionRequest",
         "PermissionDenied",
+        "SubagentStop",
     ] {
         hooks[name] = hook.clone();
     }
@@ -73,6 +75,7 @@ struct Hook {
     session_id: String,
     hook_event_name: String,
     agent_id: Option<String>,
+    source: Option<String>,
     message_id: Option<String>,
     index: Option<u64>,
     delta: Option<String>,
@@ -83,12 +86,26 @@ struct Hook {
 
 fn project(input: impl Read) -> Result<Option<Value>> {
     let h: Hook = serde_json::from_reader(input)?;
-    if h.agent_id.is_some() {
+    let agent = h.agent_id.filter(|id| !id.is_empty());
+    // Only approvals leave a subagent. Its messages and tools are not part of
+    // the parent conversation.
+    if agent.is_some()
+        && !matches!(
+            h.hook_event_name.as_str(),
+            "PermissionRequest"
+                | "PostToolUse"
+                | "PostToolUseFailure"
+                | "PermissionDenied"
+                | "SubagentStop"
+        )
+    {
         return Ok(None);
     }
     let mut event = match h.hook_event_name.as_str() {
         // Keep prompts out of the replay log. The submitting window owns the text.
         "UserPromptSubmit" => json!({"event":"submitted"}),
+        // Automatic compaction can restart the session in the middle of a turn.
+        "SessionStart" if h.source.as_deref() == Some("compact") => return Ok(None),
         "SessionStart" => json!({"event":"ready"}),
         "MessageDisplay" => json!({
             "event":"message",
@@ -98,7 +115,8 @@ fn project(input: impl Read) -> Result<Option<Value>> {
             "final":h.done.ok_or("Missing final flag")?,
         }),
         "Interrupt" => json!({"event":"interrupt"}),
-        name @ ("Stop" | "StopFailure") => json!({"event":"hook","name":name}),
+        "SubagentStop" if agent.is_none() => return Ok(None),
+        name @ ("Stop" | "StopFailure" | "SubagentStop") => json!({"event":"hook","name":name}),
         phase @ ("PreToolUse" | "PostToolUse" | "PostToolUseFailure" | "PermissionRequest"
         | "PermissionDenied") => {
             json!({"event":"tool","phase":phase,"name":h.tool_name.ok_or("Missing tool name")?})
@@ -106,20 +124,57 @@ fn project(input: impl Read) -> Result<Option<Value>> {
         _ => return Ok(None),
     };
     event["session_id"] = h.session_id.into();
+    if let Some(agent) = agent {
+        event["agent"] = agent.into();
+    }
     Ok(Some(event))
+}
+
+// A subagent can run thousands of tools. Record their results only after it has
+// asked for approval. An empty file next to the log marks such a subagent.
+fn marker(log: &Path, agent: &str) -> PathBuf {
+    let mut hash = DefaultHasher::new();
+    agent.hash(&mut hash);
+    log.with_file_name(format!("agent-{:016x}", hash.finish()))
+}
+
+fn mark(path: &Path) -> io::Result<()> {
+    File::options()
+        .append(true)
+        .create(true)
+        .mode(0o600)
+        .open(path)
+        .map(drop)
 }
 
 fn record(path: &Path, input: impl Read) -> Result<()> {
     let mut log = Journal::open(path)?;
     match project(input) {
         Ok(Some(event)) => {
+            let asks = event["phase"] == "PermissionRequest";
+            let marker = event["agent"].as_str().map(|id| marker(path, id));
+            if !asks && marker.as_ref().is_some_and(|file| !file.exists()) {
+                return Ok(());
+            }
             let kind = if event["event"] == "submitted" {
                 Kind::Submit
             } else {
                 Kind::Record
             };
-            match log.append(&event, kind) {
-                Ok(()) => return Ok(()),
+            // Mark first, so a result cannot miss the request before it.
+            let marked = match &marker {
+                Some(file) if asks => mark(file),
+                _ => Ok(()),
+            };
+            match marked.and_then(|()| log.append(&event, kind)) {
+                Ok(()) => {
+                    if event["event"] == "hook"
+                        && let Some(file) = marker
+                    {
+                        fs::remove_file(file)?;
+                    }
+                    return Ok(());
+                }
                 Err(e) => eprintln!("Cannot record a Claude event. {e} Use F6 for Terminal."),
             }
         }
@@ -151,7 +206,7 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{fs, thread};
+    use std::{io::BufRead, os::unix::fs::PermissionsExt, thread};
 
     #[test]
     fn only_displayed_text_and_tool_labels_reach_the_reader() {
@@ -164,7 +219,12 @@ mod tests {
                 "last_assistant_message":"private", "prompt":"private", "reason":"private",
                 "message_id":"m", "index":1, "delta":"", "final":true
             });
-            let event = project(input.to_string().as_bytes()).unwrap().unwrap();
+            let event = project(input.to_string().as_bytes()).unwrap();
+            if name == "SubagentStop" {
+                assert!(event.is_none());
+                continue;
+            }
+            let event = event.unwrap();
             assert!(!event.to_string().contains("private"));
             assert_eq!(event["session_id"], "one");
             match name.as_str() {
@@ -181,8 +241,115 @@ mod tests {
                 ),
             }
         }
-        let subagent = br#"{"session_id":"one","agent_id":"child","hook_event_name":"PreToolUse","tool_name":"Read"}"#;
-        assert!(project(&subagent[..]).unwrap().is_none());
+        for name in hooks.keys() {
+            let input = json!({
+                "session_id":"one", "agent_id":"child", "hook_event_name":name,
+                "tool_name":"Read", "tool_input":"private", "message_id":"m", "index":0,
+                "delta":"private", "final":true
+            });
+            let expected = match name.as_str() {
+                "PermissionRequest" | "PostToolUse" | "PostToolUseFailure" | "PermissionDenied" => {
+                    Some(json!({"event":"tool","phase":name,"name":"Read",
+                        "session_id":"one","agent":"child"}))
+                }
+                "SubagentStop" => {
+                    Some(json!({"event":"hook","name":name,"session_id":"one","agent":"child"}))
+                }
+                _ => None,
+            };
+            assert_eq!(project(input.to_string().as_bytes()).unwrap(), expected);
+        }
+    }
+
+    #[test]
+    fn only_subagents_that_asked_for_approval_log_their_tool_results() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("events.jsonl");
+        File::create(&log).unwrap();
+        let hook = |agent: &str, phase: &str| {
+            let event = json!({"session_id":"one","agent_id":agent,
+                "hook_event_name":phase,"tool_name":"Bash"});
+            record(&log, event.to_string().as_bytes()).unwrap();
+            fs::read_to_string(&log).unwrap().lines().count()
+        };
+        // An ID never becomes part of a path.
+        let a = "../a/\0";
+        assert_eq!(hook(a, "PostToolUse"), 0);
+        assert_eq!(hook(a, "SubagentStop"), 0);
+        assert_eq!(hook(a, "PermissionRequest"), 1);
+        assert_eq!(hook(a, "PermissionRequest"), 2);
+        let mode = fs::metadata(marker(&log, a)).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
+        assert_eq!(hook("b", "PostToolUse"), 2);
+        assert_eq!(hook(a, "PreToolUse"), 2);
+        assert_eq!(hook(a, "PostToolUse"), 3);
+        assert_eq!(hook(a, "SubagentStop"), 4);
+        assert_eq!(hook(a, "PostToolUse"), 4);
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn compaction_does_not_restart_the_turn() {
+        for (source, recorded) in [("startup", true), ("resume", true), ("compact", false)] {
+            let input =
+                json!({"session_id":"one","hook_event_name":"SessionStart","source":source});
+            let event = project(input.to_string().as_bytes()).unwrap();
+            assert_eq!(event.is_some(), recorded, "{source}");
+        }
+    }
+
+    #[test]
+    fn lost_claude_batches_and_stale_approvals_do_not_stop_rolling() {
+        // Lose a middle batch or the final one, then leave an approval open.
+        for last in [2, 0] {
+            let file = tempfile::NamedTempFile::new().unwrap();
+            // Rust 1.94 and 1.95 miscompile this loop if it fills an empty object.
+            let hook = |name: &str, mut fields: Value| {
+                fields["hook_event_name"] = name.into();
+                record(file.path(), fields.to_string().as_bytes()).unwrap();
+            };
+            let batch = |id: &str, index: u64, text: &str, done: bool| {
+                hook(
+                    "MessageDisplay",
+                    json!({"session_id":"one","message_id":id,"index":index,"delta":text,"final":done}),
+                );
+            };
+            hook("UserPromptSubmit", json!({"session_id":"one"}));
+            batch("lost", 0, "start", false);
+            if last == 2 {
+                batch("lost", 2, "end", true);
+            }
+            hook(
+                "PermissionRequest",
+                json!({"session_id":"one","tool_name":"Bash"}),
+            );
+            let mut checkpoints = std::collections::HashSet::new();
+            for n in 0..60 {
+                hook("UserPromptSubmit", json!({"session_id":"one"}));
+                hook("PreToolUse", json!({"session_id":"one","tool_name":"Read"}));
+                batch(&n.to_string(), 0, &"a".repeat(128 * 1024), true);
+                hook(
+                    "PostToolUse",
+                    json!({"session_id":"one","tool_name":"Read"}),
+                );
+                hook("Stop", json!({"session_id":"one"}));
+                if n > 1 {
+                    // A closed message neither fails nor blocks the journal.
+                    batch("lost", 1, "late", false);
+                }
+                assert!(file.as_file().metadata().unwrap().len() < 3 * 1024 * 1024);
+                let mut first = String::new();
+                let mut log = BufReader::new(File::open(file.path()).unwrap());
+                log.read_line(&mut first).unwrap();
+                let first: Value = serde_json::from_str(&first).unwrap();
+                if first["event"] == "checkpoint" {
+                    assert_eq!(first["closed"], json!(["lost"]));
+                    checkpoints.insert(first["base"].to_string());
+                }
+            }
+            assert!(checkpoints.len() > 2);
+        }
     }
 
     #[test]
@@ -243,9 +410,6 @@ mod tests {
         submit();
         assert!(fs::read(file.path()).unwrap().starts_with(&original));
         batch(4, "end");
-        stop();
-        submit();
-        assert!(fs::read(file.path()).unwrap().starts_with(&original));
         batch(3, "middle");
         stop();
         submit();
@@ -255,7 +419,8 @@ mod tests {
             .map(|line| serde_json::from_str::<Value>(line).unwrap());
         let checkpoint = lines.next().unwrap();
         assert_eq!(checkpoint["event"], "checkpoint");
-        assert_eq!(checkpoint["prompts"], 3);
+        assert_eq!(checkpoint["prompts"], 2);
+        assert!(checkpoint["closed"].is_null());
         assert_eq!(lines.next().unwrap()["event"], "submitted");
         assert!(lines.next().is_none());
     }

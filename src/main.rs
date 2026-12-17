@@ -18,7 +18,7 @@ use serde_json::json;
 use session::Session;
 use std::{
     cell::{Cell, RefCell},
-    collections::HashMap,
+    collections::BTreeMap,
     io::{self, Read},
     os::unix::fs::MetadataExt,
     path::PathBuf,
@@ -137,7 +137,7 @@ struct Server {
     socket: PathBuf,
     engine: Engine,
     next: Cell<u64>,
-    sessions: RefCell<HashMap<u64, Rc<Session>>>,
+    sessions: RefCell<BTreeMap<u64, Rc<Session>>>,
     stopping: Cell<bool>,
     stop: tokio::sync::Notify,
     #[cfg(all(target_os = "linux", target_env = "gnu"))]

@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import resource
 import socket
 import subprocess as sp
@@ -142,7 +143,8 @@ class LauncherTests(unittest.TestCase):
 
         package = tomllib.loads((ROOT / "Cargo.toml").read_text())["package"]
         result = self.cli("--version")
-        self.assertEqual(result.stdout.strip(), f"GladTerm {package['version']}")
+        version = re.escape(package["version"])
+        self.assertRegex(result.stdout, rf"\AGladTerm {version}( \([0-9a-f]+\))?\n\Z")
 
     def test_project_paths_are_local_to_each_invocation(self):
         project = self.home / "另一个项目 $HOME"
@@ -440,7 +442,10 @@ class LauncherTests(unittest.TestCase):
             "open", "--detach", "bash", "--noprofile", "--norc", "-i"
         ).stdout.strip()
         env = dict(os.environ, **self.env, PYTHONPATH=str(self.home))
-        env["VK_DRIVER_FILES"] = "/usr/share/vulkan/icd.d/lvp_icd.json"
+        icd = Path("/usr/share/vulkan/icd.d/lvp_icd.json")
+        if not icd.exists():
+            icd = icd.with_name(f"lvp_icd.{os.uname().machine}.json")
+        env["VK_DRIVER_FILES"] = str(icd)
         with closing(Connection(str(self.socket))) as control:
             for flags, result in [((), 42), (("--ui", "gtk"), 56)]:
                 with sp.Popen(

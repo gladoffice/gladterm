@@ -138,6 +138,7 @@ pub struct Session {
     wake: Notify,
     closed: Cell<bool>,
     hung_up: Cell<bool>,
+    inline: RefCell<Option<task::AbortHandle>>,
     pub exit: RefCell<Option<String>>,
 }
 
@@ -176,6 +177,7 @@ impl Session {
             wake: Notify::new(),
             closed: Cell::new(false),
             hung_up: Cell::new(false),
+            inline: RefCell::default(),
             exit: RefCell::new(None),
         });
         let owner = s.clone();
@@ -267,13 +269,14 @@ impl Session {
         self.events.replace(Some(events));
         // Let the first PTY update publish the binding after the launcher execs.
         let session = Rc::downgrade(self);
-        task::spawn_local(async move {
+        let watcher = task::spawn_local(async move {
             let _ = fd.readable().await;
             if let Some(s) = session.upgrade() {
                 s.events.take();
                 s.bump();
             }
         });
+        self.inline.replace(Some(watcher.abort_handle()));
         Ok(path)
     }
 
@@ -283,6 +286,10 @@ impl Session {
 
     pub fn close(&self) {
         self.closed.set(true);
+        // An agent that ignores SIGHUP must not keep the daemon running.
+        if let Some(watcher) = self.inline.take() {
+            watcher.abort();
+        }
         self.wake.notify_one();
         self.changed.notify_waiters();
     }
@@ -394,6 +401,10 @@ impl Session {
         termios::tcsetwinsize(self.master()?.get_ref(), size.winsize())?;
         self.replies.size.set(size);
         self.screen.borrow_mut().resize(size)?;
+        // Ghostty can queue a size report. The parked pump must write it.
+        if !self.replies.queue.borrow().is_empty() {
+            self.wake.notify_one();
+        }
         self.bump();
         Ok(())
     }

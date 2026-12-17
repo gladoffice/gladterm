@@ -1,6 +1,7 @@
 """Churn the integrated Reader on a private Xvfb display, including CLIPBOARD."""
 
 import gc
+import os
 import time
 import weakref
 
@@ -56,4 +57,6 @@ def main():
 
 
 if __name__ == "__main__":
+    if os.getenv("GRID_X11_TEST") != "1":
+        raise SystemExit("Set GRID_X11_TEST=1 under a dedicated Xvfb only")
     main()

@@ -19,6 +19,7 @@ pub const RESERVE: usize = 4096; // Includes an escaped ACP failure diagnostic.
 pub const ERROR: &[u8] = b"{\"event\":\"observer/error\"}\n";
 const ROLL: usize = 2 * LINE;
 const KEEP: usize = 768 * 1024;
+const CLOSED: usize = 64;
 
 #[derive(PartialEq)]
 pub enum Kind {
@@ -128,7 +129,7 @@ fn starts_turn(name: &str, row: &Value, last: &mut Option<String>) -> io::Result
     Ok(name == "submitted")
 }
 
-fn approvals(name: &str, row: &Value, pending: &mut HashSet<String>) -> io::Result<()> {
+fn permission(name: &str, row: &Value, pending: &mut HashSet<String>) -> io::Result<()> {
     match name {
         "permission"
         | "resolved"
@@ -152,14 +153,6 @@ fn approvals(name: &str, row: &Value, pending: &mut HashSet<String>) -> io::Resu
                 pending.insert(key.to_string());
             }
         }
-        // Claude lacks a stable ID for concurrent tools of the same name.
-        // Keep the whole turn until Stop, StopFailure or Interrupt.
-        "tool" if row["phase"] == "PermissionRequest" => {
-            pending.insert("claude".to_owned());
-        }
-        "interrupt" | "hook" => {
-            pending.remove("claude");
-        }
         _ => {}
     }
     Ok(())
@@ -172,7 +165,8 @@ fn compact(old: &[u8], submit: &[u8]) -> io::Result<Option<Vec<u8>>> {
     let mut status = None;
     let mut turn: Option<String> = None;
     let mut pending = HashSet::new();
-    let mut messages = BTreeMap::<String, BTreeMap<u64, bool>>::new();
+    let mut messages = BTreeMap::<String, (usize, BTreeMap<u64, bool>)>::new();
+    let mut closed = Vec::<String>::new();
     let mut cut = None;
     let mut offset = 0;
     for line in old.split_inclusive(|&byte| byte == b'\n') {
@@ -194,16 +188,27 @@ fn compact(old: &[u8], submit: &[u8]) -> io::Result<Option<Vec<u8>>> {
         }
 
         if starts_turn(name, &row, &mut turn)? {
+            // A submission settles every Claude request, so track only approvals
+            // with an ID here.
             if cut.is_none()
                 && offset >= old.len() - KEEP
                 && pending.is_empty()
                 && messages.is_empty()
             {
-                cut = Some((offset, prompts, status.take()));
+                cut = Some((offset, prompts, status.take(), closed.clone()));
             }
             prompts = prompts
                 .checked_add(1)
                 .ok_or_else(|| Error::other("Too many Chat turns"))?;
+            // A hook can be lost, and Esc ends a reply without its final batch.
+            // Like the Chat reader, accept late batches for one more turn.
+            messages.retain(|key, (opened, _)| {
+                let open = prompts < *opened + 2;
+                if !open {
+                    closed.push(key.clone());
+                }
+                open
+            });
         }
         match name {
             "checkpoint" if offset == 0 => {
@@ -213,6 +218,8 @@ fn compact(old: &[u8], submit: &[u8]) -> io::Result<Option<Vec<u8>>> {
                     .and_then(|v| usize::try_from(v).ok())
                     .ok_or_else(|| Error::other("Invalid Chat checkpoint"))?;
                 status = row.get_mut("status").map(Value::take);
+                closed =
+                    serde_json::from_value::<Option<_>>(row["closed"].take())?.unwrap_or_default();
             }
             "checkpoint" | "observer/error" | "observer/changed" => {
                 return Err(Error::other(
@@ -220,6 +227,10 @@ fn compact(old: &[u8], submit: &[u8]) -> io::Result<Option<Vec<u8>>> {
                 ));
             }
             "status" => status = Some(row["data"].take()),
+            "message"
+                if row["message_id"]
+                    .as_str()
+                    .is_some_and(|key| closed.iter().any(|old| old == key)) => {}
             "message" => {
                 // Claude hook processes can finish after Stop and out of order.
                 // Keep every batch until indexes 0 through the final one exist.
@@ -228,7 +239,9 @@ fn compact(old: &[u8], submit: &[u8]) -> io::Result<Option<Vec<u8>>> {
                 else {
                     return Err(Error::other("Invalid Claude batch. Check Terminal."));
                 };
-                let batches = messages.entry(key.to_owned()).or_default();
+                let (_, batches) = messages
+                    .entry(key.to_owned())
+                    .or_insert_with(|| (prompts, BTreeMap::new()));
                 if batches.insert(index, done).is_some() {
                     return Err(Error::other("Repeated Claude batch. Check Terminal."));
                 }
@@ -238,19 +251,19 @@ fn compact(old: &[u8], submit: &[u8]) -> io::Result<Option<Vec<u8>>> {
                     messages.remove(key);
                 }
             }
-            _ => approvals(name, &row, &mut pending)?,
+            _ => permission(name, &row, &mut pending)?,
         }
         offset += line.len();
     }
     if next["event"] == "turn/started" && turn.as_deref() == Some(id(&next["turnId"])?) {
         return Ok(None);
     }
-    let Some((drop, prompts, status)) = cut.or_else(|| {
-        (pending.is_empty() && messages.is_empty()).then_some((old.len(), prompts, status))
+    let Some((drop, prompts, status, closed)) = cut.or_else(|| {
+        (pending.is_empty() && messages.is_empty()).then_some((old.len(), prompts, status, closed))
     }) else {
         return Ok(None);
     };
-    let mut bytes = checkpoint(previous_base, drop, prompts, status)?;
+    let mut bytes = checkpoint(previous_base, drop, prompts, status, &closed)?;
     bytes.extend_from_slice(&old[drop..]);
     bytes.extend_from_slice(submit);
     Ok(Some(bytes))
@@ -261,11 +274,16 @@ fn checkpoint(
     drop: usize,
     prompts: usize,
     status: Option<Value>,
+    closed: &[String],
 ) -> io::Result<Vec<u8>> {
     let mut header =
         json!({"base":"0".repeat(format::DIGITS),"event":"checkpoint","prompts":prompts});
     if let Some(data) = status {
         header["status"] = data;
+    }
+    // A reader that starts here must still ignore late parts of these messages.
+    if !closed.is_empty() {
+        header["closed"] = json!(closed[closed.len().saturating_sub(CLOSED)..]);
     }
     let size = serde_json::to_vec(&header)?.len() + 1;
     if size > LINE {

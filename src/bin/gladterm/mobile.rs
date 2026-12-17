@@ -38,6 +38,7 @@ pub(super) struct Bridge {
     screen: Option<Screen>,
 }
 
+/// The phone apps translate these sentences. Update their catalogs when editing one.
 fn reject(message: &str) -> Value {
     json!({"error":message})
 }
@@ -70,7 +71,9 @@ impl Bridge {
         let Some(seq) = frame["seq"].as_u64() else {
             // The chosen PTY may have vanished. Never keep a blind claim.
             self.release()?;
-            return Ok(reject("会话已不可用，请返回并刷新会话列表。"));
+            return Ok(reject(
+                "This session is no longer available. Go back and refresh the session list.",
+            ));
         };
         if seq == after {
             return Ok(json!({"result":null}));
@@ -108,13 +111,17 @@ impl Bridge {
 
     fn send(&mut self, screen: Screen, revision: u64, data: &str) -> Result<Value> {
         if !screen.live || revision != screen.seq {
-            return Ok(reject("请回到实时画面，核对最新内容后再发送。"));
+            return Ok(reject(
+                "Return to the live screen and check the latest output before sending.",
+            ));
         }
         let reply = self.call(
             json!({"op":"input","id":screen.id,"data":data.as_bytes(),"expected":revision}),
         )?;
         if reply["ok"] != true {
-            return Ok(reject("画面已变化或终端暂不可写，请核对后重试。"));
+            return Ok(reject(
+                "The screen changed or the terminal cannot accept input. Check it and try again.",
+            ));
         }
         Ok(json!({"result":null}))
     }
@@ -148,15 +155,17 @@ impl Bridge {
                 self.release()?;
                 self.frame(id, false, 0)
             }
-            (_, None) => Ok(reject("请先在会话列表选择一个终端。")),
+            (_, None) => Ok(reject("Select a terminal from the session list first.")),
             (Request::Poll, Some(s)) => self.frame(s.id, s.controlled, s.seq),
             _ if !self.writable => Ok(reject(
-                "这台设备只有查看权限。请在主机上修改授权后重新连接。",
+                "This device has read-only access. Change its authorization on the host, then reconnect.",
             )),
             (Request::Claim, Some(Screen { id, .. })) => {
                 let response = self.call(json!({"op":"claim","id":id}))?;
                 if response["ok"] != true {
-                    return Ok(reject("无法接管。请先在原窗口释放控制，再重试。"));
+                    return Ok(reject(
+                        "Could not take control. Release control in the original window, then try again.",
+                    ));
                 }
                 self.frame(id, true, 0)
             }
@@ -165,18 +174,20 @@ impl Bridge {
                 Some(Screen {
                     controlled: false, ..
                 }),
-            ) => Ok(reject("请先接管会话。")),
+            ) => Ok(reject("Take control of the session first.")),
             (Request::Live, Some(Screen { id, seq, .. })) => {
                 let reply =
                     self.call(json!({"op":"scroll","id":id,"delta":i32::MIN,"expected":seq}))?;
                 if reply["ok"] != true {
-                    return Ok(reject("画面已变化，请刷新后重试。"));
+                    return Ok(reject("The screen changed. Refresh and try again."));
                 }
                 self.frame(id, true, 0)
             }
             (Request::Send { text, revision }, Some(s)) => {
                 if !valid_input(&text) {
-                    return Ok(reject("请输入不超过4095字节的单行文字，回车请单独按。"));
+                    return Ok(reject(
+                        "Enter one line of up to 4095 bytes. Press Enter separately.",
+                    ));
                 }
                 self.send(s, revision, &text)
             }
@@ -194,7 +205,11 @@ impl Bridge {
                     "down" => "\x1b[B",
                     "right" => "\x1b[C",
                     "left" => "\x1b[D",
-                    _ => return Ok(reject("无法识别按键，请检查手机与主机版本。")),
+                    _ => {
+                        return Ok(reject(
+                            "Unknown key. Check the GladTerm versions on the phone and the host.",
+                        ));
+                    }
                 };
                 self.send(s, revision, bytes)
             }

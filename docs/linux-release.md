@@ -29,7 +29,7 @@ Install as your own user. Keep the extracted directory for uninstalling or rolli
 
 ## Build a preview archive
 
-From a clean source checkout with the desktop dependencies and Rust 1.100.1 active, run the following. The test needs Xvfb, xauth, xdotool and a software graphics driver such as Mesa Lavapipe.
+From a clean source checkout with the desktop dependencies and Rust 1.100.1 active, run the following. The script stops if Git reports local changes, then records the commit that `gladterm --version` prints. For a source tree without Git, set `GLADTERM_BUILD_COMMIT` to the commit it came from. The test needs Xvfb, xauth, xdotool and a software graphics driver such as Mesa Lavapipe.
 
 ```bash
 scripts/package-linux.sh

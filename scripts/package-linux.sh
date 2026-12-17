@@ -4,14 +4,24 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 [[ $(uname -sm) == 'Linux x86_64' ]] || { echo 'Build on x86-64 Linux.' >&2; exit 1; }
 
+# Name the commit in --version. Sources without Git must supply it themselves.
+if [[ -e .git ]]; then
+    if [[ -n $(git status --porcelain) ]]; then
+        echo 'Commit or remove local changes before packaging.' >&2
+        exit 1
+    fi
+    GLADTERM_BUILD_COMMIT=$(git rev-parse --short=12 HEAD)
+fi
+export GLADTERM_BUILD_COMMIT="${GLADTERM_BUILD_COMMIT:?Set it to the source commit}"
+
 export RUSTFLAGS="${RUSTFLAGS:---remap-path-prefix=$HOME=/builder --remap-path-prefix=$PWD=/source}"
 # Tree-sitter also embeds C source locations in assertions.
 export CFLAGS="${CFLAGS:-} -ffile-prefix-map=$HOME=/builder -ffile-prefix-map=$PWD=/source"
 cargo build --release --locked
 cargo build --manifest-path native-ui/Cargo.toml --release --locked --features distribution
 
-version=$(target/release/gladterm --version)
-name=gladterm-${version#GladTerm }-linux-x86_64
+read -r _ version _ < <(target/release/gladterm --version)
+name=gladterm-$version-linux-x86_64
 out=$PWD/target/dist
 mkdir -p "$out"
 work=$(mktemp -d "$out/build.XXXXXXXX")

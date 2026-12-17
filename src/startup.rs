@@ -12,13 +12,12 @@ use std::{
 use tokio::process::Command;
 
 fn script() -> io::Result<Option<PathBuf>> {
-    let absolute = |name| {
-        env::var_os(name)
-            .map(PathBuf::from)
-            .filter(|p| p.is_absolute())
-    };
-    let Some(base) =
-        absolute("XDG_CONFIG_HOME").or_else(|| absolute("HOME").map(|h| h.join(".config")))
+    // The launcher resolves the same directory in shared/plugin_paths.rs.
+    let absolute = |path: &PathBuf| path.is_absolute();
+    let Some(base) = env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .filter(absolute)
+        .or_else(|| env::home_dir().filter(absolute).map(|h| h.join(".config")))
     else {
         return Ok(None);
     };

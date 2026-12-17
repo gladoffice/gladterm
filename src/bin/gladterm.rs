@@ -15,7 +15,6 @@ mod share;
 use gladterm_control::private_dir;
 use rustix_openpty::rustix::process::setsid;
 use serde_json::{Value, json};
-use socket2::{Domain, SockAddr, Socket, Type};
 use std::{
     env, fs,
     io::{self, BufRead, BufReader, Write},
@@ -67,19 +66,13 @@ GPUI only: --watch (read-only tab), --rules FILE (repeatable), --observe (read-o
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 fn connect(path: &Path) -> io::Result<UnixStream> {
-    // On Linux a blocking Unix connect waits indefinitely on a full listen
-    // queue. SO_RCVTIMEO and SO_SNDTIMEO on an established stream are too late.
-    let stream = Socket::new(Domain::UNIX, Type::STREAM, None)?;
-    stream.set_nonblocking(true)?;
-    stream.connect(&SockAddr::unix(path)?).map_err(|e| {
+    gladterm_control::stream(path).map_err(|e| {
         if e.kind() == io::ErrorKind::WouldBlock {
             io::Error::other("Session service busy. Close unused windows and retry.")
         } else {
             e
         }
-    })?;
-    stream.set_nonblocking(false)?;
-    Ok(stream.into())
+    })
 }
 
 fn call(socket: &Path, request: Value) -> Result<Value> {
@@ -540,7 +533,7 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
 
 fn run(args: &[String]) -> Result<()> {
     if matches!(args, [flag] if flag == "--version" || flag == "-V") {
-        println!("GladTerm {}", env!("CARGO_PKG_VERSION"));
+        println!("GladTerm {}", env!("GLADTERM_VERSION"));
         return Ok(());
     }
     let executable = env::current_exe()?;

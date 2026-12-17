@@ -135,9 +135,59 @@ pub trait Screen {
 const HISTORY_LIMIT: usize = 1000;
 const RESUME_ROWS: usize = 32;
 
+/// vte keeps a whole OSC in memory. Without this limit, one that never ends
+/// takes all the memory of the service that owns every session.
+#[derive(Default)]
+struct OscLimit {
+    /// Bytes fed to an OSC that is still open.
+    open: Option<usize>,
+    /// ESC was the last byte to change the parser state.
+    escape: bool,
+}
+
+impl OscLimit {
+    const BYTES: usize = 64 * 1024;
+
+    /// Returns what the parser should read. Only the rest of an oversized OSC is
+    /// dropped. Its terminator and everything after it still get through.
+    fn apply<'a>(&mut self, mut data: &'a [u8]) -> &'a [u8] {
+        let ends = |b: &u8| matches!(b, 0x07 | 0x18 | 0x1a | 0x1b);
+        if let Some(fed) = self.open {
+            let end = data.iter().position(ends);
+            if fed > Self::BYTES {
+                data = &data[end.unwrap_or(data.len())..];
+            }
+            if end.is_none() {
+                self.open = Some(fed + data.len());
+                return data;
+            }
+            self.open = None;
+        }
+        // The last ESC decides the state at the end of this read.
+        let rest = match memchr::memrchr(0x1b, data) {
+            Some(i) => &data[i + 1..],
+            None if self.escape => data,
+            None => return data,
+        };
+        // After ESC the parser runs other controls and waits for a final byte.
+        let last = rest
+            .iter()
+            .position(|b| matches!(b, 0x18 | 0x1a | 0x20..=0x7e));
+        self.escape = last.is_none();
+        if let Some(i) = last
+            && rest[i] == b']'
+            && !rest[i + 1..].iter().any(ends)
+        {
+            self.open = Some(rest.len() - i - 1);
+        }
+        data
+    }
+}
+
 struct Alacritty {
     vt: Term<Replies>,
     parser: Processor,
+    osc: OscLimit,
     sampled_seq: u64,
     compacted_lines: usize,
 }
@@ -152,6 +202,7 @@ impl Alacritty {
         Self {
             vt: Term::new(config, &size, replies),
             parser: Processor::new(),
+            osc: OscLimit::default(),
             sampled_seq: 0,
             compacted_lines: size.1.into(),
         }
@@ -309,7 +360,7 @@ impl Screen for Alacritty {
         self.vt.grid().display_offset()
     }
     fn advance(&mut self, data: &[u8]) {
-        self.parser.advance(&mut self.vt, data);
+        self.parser.advance(&mut self.vt, self.osc.apply(data));
     }
 
     fn sync_deadline(&self) -> Option<std::time::Instant> {
@@ -576,6 +627,44 @@ mod tests {
             assert_eq!(screen.frame(1, None).unwrap().history, 1);
             assert!(replies.queue.borrow().is_empty());
         }
+    }
+
+    #[test]
+    fn an_endless_osc_is_bounded_and_later_output_survives() {
+        const READ: usize = 16 * 1024;
+        for end in ["\x07", "\x1b\\", "\x18"] {
+            let mut limit = OscLimit::default();
+            assert_eq!(limit.apply(b"a\x1b"), b"a\x1b");
+            let mut fed = limit.apply(b"]0;").len();
+            for _ in 0..64 {
+                fed += limit.apply(&[b'x'; READ]).len();
+            }
+            assert!(fed <= OscLimit::BYTES + READ + 3);
+            let tail = format!("xx{end}visible");
+            assert_eq!(limit.apply(tail.as_bytes()), &tail.as_bytes()[2..]);
+            // Plain text never counts as part of a finished OSC.
+            for _ in 0..8 {
+                assert_eq!(limit.apply(&[b'y'; READ]).len(), READ);
+            }
+        }
+
+        // Splitting the input anywhere must not change what the parser reads.
+        let input = b"a\x1b]0;title\x07b\x1b]8;;http://x\x1b\\c\x1b[1m\x1b\r]2;t\x1b[0md";
+        for at in 0..input.len() {
+            let mut limit = OscLimit::default();
+            let (a, b) = input.split_at(at);
+            assert_eq!([limit.apply(a), limit.apply(b)].concat(), input);
+            assert!(limit.open.is_none() && !limit.escape);
+        }
+
+        let mut screen = Engine::Alacritty.open(Size(12, 2)).unwrap().0;
+        screen.advance(b"\x1b]0;");
+        for _ in 0..8 {
+            screen.advance(&[b'x'; READ]);
+        }
+        screen.advance(b"\x1b\\done");
+        let frame = screen.frame(1, None).unwrap();
+        assert_eq!(frame.lines[0][0].1, "done");
     }
 
     #[test]

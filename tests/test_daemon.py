@@ -3,7 +3,9 @@
 import fcntl
 import json
 import os
+import re
 import shutil
+import signal
 import socket
 import subprocess
 import tempfile
@@ -121,6 +123,58 @@ os.execl("/bin/sh", "sh", "-c", "echo connected; read line")
         self.assertIn("resumed", visible(frame))
         self.assertFalse(folder.exists())
 
+    def test_shutdown_does_not_wait_for_an_inline_agent_ignoring_hangup(self):
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        path = Path(home.name) / "gladterm.sock"
+        binary = Path(__file__).resolve().parents[1] / "target/release/gladtermd"
+        server = subprocess.Popen(
+            [binary, "--engine", os.getenv("GLADTERM_ENGINE", "alacritty"), path],
+            cwd=home.name,
+            env={"HOME": home.name, "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"},
+        )
+        self.addCleanup(server.wait, timeout=5)
+        self.addCleanup(server.kill)
+        deadline = time.monotonic() + 5
+        while not path.is_socket():
+            self.assertIsNone(server.poll())
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.01)
+        agent = """
+import json, os, signal, socket
+with socket.socket(socket.AF_UNIX) as sock:
+    sock.connect(os.environ["GLADTERM_SOCKET"])
+    req = dict(op="inline", token=os.environ["GLADTERM_SESSION"],
+               reader="acp:sample", cwd=os.getcwd())
+    sock.sendall(json.dumps(req).encode() + b"\\n")
+    assert "dir" in json.loads(sock.makefile("rb").readline())
+signal.signal(signal.SIGHUP, signal.SIG_IGN)
+os.execl("/bin/sh", "sh", "-c", "echo connected $$; exec sleep 10")
+"""
+        parent = (
+            "import subprocess; "
+            f"subprocess.run(['/usr/bin/python3', '-c', {agent!r}], check=True)"
+        )
+        api = Connection(str(path))
+        self.addCleanup(api.close)
+        sid = api.call(
+            "spawn", argv=["/usr/bin/python3", "-c", parent], cols=80, rows=8
+        )["id"]
+        deadline = time.monotonic() + 5
+        while True:
+            frame = api.call("poll", id=sid, after=0, wait=0)
+            if started := re.search(r"connected (\d+)", visible(frame)):
+                break
+            self.assertLess(time.monotonic(), deadline, visible(frame))
+            time.sleep(0.02)
+        pid = int(started[1])
+        self.addCleanup(os.kill, pid, signal.SIGKILL)
+        self.assertIn("inline", frame)
+        server.terminate()
+        self.assertEqual(server.wait(timeout=3), 0)
+        # The agent outlived the service, so the service did not wait for it.
+        os.kill(pid, 0)
+
     def test_chat_needs_control_and_current_events_even_without_a_redraw(self):
         # A tiny interactive program with the same foreground executable name.
         app = Path(self.path).parent / "codex"
@@ -192,7 +246,7 @@ os.execl("/bin/sh", "sh", "-c", "echo connected; read line")
         first, log = managed()
         second, other = managed()
         after = log.write_bytes(b'{"event":"hook","name":"Stop"}\n')
-        previous = ("completed", [after, "completed"])
+        previous = ("ready", [after, "completed"])
         self.assertEqual(overview()[first["id"]], previous)
 
         submitted = '{"event":"submitted"}\n'

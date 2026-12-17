@@ -125,7 +125,7 @@ impl Language {
         hits.sort_by_key(|&(partial, _)| partial);
         hits.into_iter().map(|(_, lang)| lang).collect()
     }
-    fn from_locale(value: &str) -> Self {
+    pub(crate) fn from_locale(value: &str) -> Self {
         let tag = value
             .split(['.', '@'])
             .next()
@@ -148,12 +148,19 @@ impl Language {
 
 static CURRENT: AtomicU8 = AtomicU8::new(Language::En as u8);
 
-pub fn set_language(lang: Language) {
-    let lang = if lang == Language::System {
+pub(crate) fn system_locale() -> &'static str {
+    static LOCALE: LazyLock<String> = LazyLock::new(|| {
         ["LC_ALL", "LC_MESSAGES", "LANG"]
             .into_iter()
             .find_map(|k| env::var(k).ok().filter(|v| !v.is_empty()))
-            .map_or(Language::En, |s| Language::from_locale(&s))
+            .unwrap_or_default()
+    });
+    &LOCALE
+}
+
+pub fn set_language(lang: Language) {
+    let lang = if lang == Language::System {
+        Language::from_locale(system_locale())
     } else {
         lang
     };

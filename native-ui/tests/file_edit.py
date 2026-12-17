@@ -73,6 +73,40 @@ class FileEdit(ProjectDesktop):
         check_draft(self.source.read_text())
         click(380, 380)
 
+    def test_cjk_preference_changes_files_terminal_and_editor_together(self):
+        # The same character appears in the tree, ls output and source code.
+        self.source.write_text("门\n")
+        Path("src/门").touch()
+        config = Path.home() / ".config/gladterm/ui.json"
+        self.addCleanup(config.unlink, missing_ok=True)
+
+        def has_strokes(on_left):
+            image = screen()
+            for x0, y0 in [(61, 255), (277, 122), (626, 147)]:
+                glyph = image.crop((x0, y0, x0 + 17, y0 + 19)).getchannel("G")
+                ink = glyph.point(lambda g: 255 if g > 110 else 0)
+                if not (bounds := ink.getbbox()):
+                    return False
+                first = ink.crop((0, bounds[1], 17, bounds[1] + 1))
+                if (first.getbbox()[0] < 6) != on_left:
+                    return False
+            return True
+
+        def change_region(*steps):
+            x("key", "ctrl+comma")
+            title(wid, "Settings")
+            x("key", "ctrl+Tab", *(["Tab"] * 8), *steps, "ctrl+s")
+
+        with self.project_window() as wid:
+            self.edit(1, lambda: text_at((626, 137, 693, 164)))
+            click(380, 380)
+            wait("default Chinese dots", lambda: has_strokes(on_left=True))
+            change_region(*["Right"] * 4)
+            wait("Japanese center strokes", lambda: has_strokes(on_left=False))
+            change_region(*["Left"] * 3)
+            wait("mainland dots restored", lambda: has_strokes(on_left=True))
+            self.assertEqual(self.source.read_text(), "门\n")
+
     def test_double_click_copies_identifier_and_replaces_only_that_word(self):
         self.source.write_text("fn example_name2() {}\n// src/other_file.rs\n")
         with self.project_window():

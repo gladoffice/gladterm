@@ -60,6 +60,9 @@ def exercise():
     assert client.read_text() == "unrelated"
     client.unlink()
     run(install)
+    for license_file in (ROOT / "assets/fonts").glob("*-OFL.txt"):
+        installed = home / ".local/lib/gladterm" / license_file.name
+        assert installed.read_bytes() == license_file.read_bytes()
     run("desktop-file-validate", desktop)
     run(client, "plugin", "list")
     run(client, "--socket", control, "open", "--detach", ok=False)

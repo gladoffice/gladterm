@@ -86,13 +86,14 @@ impl Render for Tip {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::get(cx);
         let base = theme.toolbar.mix(theme.accent, 10);
+        let prefs = cx.global::<crate::theme::Preferences>();
         div()
             .px_3()
             .py_2()
             .max_w(px(400.))
             .rounded_md()
             .shadow_md()
-            .font_family(cx.global::<crate::theme::Preferences>().ui_family.clone())
+            .font(prefs.face(prefs.ui_family.clone()))
             .text_size(ui_text(cx, 13.))
             .line_height(px(18.))
             .bg(rgb(base.0))

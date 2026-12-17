@@ -64,6 +64,8 @@ Right-click a tab to rename it or close other tabs. **Close tab and session** [e
 
 In Settings, follow the system language or search [42 interface languages](docs/languages.md) by native name, English name or two- or three-letter language code. OpenCC generates Traditional Chinese from Simplified Chinese using its Taiwan phrase dictionary.
 
+The desktop bundles Inter for the interface, JetBrains Mono for the terminal and text editor, and Source Han Sans for missing CJK glyphs. In **Settings → Fonts & layout → CJK**, preview regional variants of **门** and override the interface language’s default. Simplified Chinese uses mainland glyphs and Traditional Chinese uses Taiwan glyphs.
+
 Drag a pane header onto another pane’s edge to split it or onto its center to [stack the views](docs/guide/workspace.md#arrange-existing-views). You can drag a tool out of a pinned dock the same way. Each tool has one location per window. Choosing it from **New pane** moves it. Its shortcut focuses it where it is or opens it in a dock. Find [custom Lua views](docs/worker.md#add-a-custom-docked-view) by name in the command palette.
 
 Drag the scrollbar at the right edge to move through long output. Hide it in **Settings → Appearance → Vertical scrollbars**.

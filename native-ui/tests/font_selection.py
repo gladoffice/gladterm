@@ -19,7 +19,14 @@ def exercise(wid):
     x("key", "ctrl+comma")
     title(wid, "Settings")
     x("key", "ctrl+Tab", "ctrl+c")
-    wait("selected terminal family", lambda: clipboard() == "DejaVu Sans Mono")
+    wait("selected terminal family", lambda: clipboard() == "JetBrains Mono")
+    x("key", "alt+2", "ctrl+c")
+    wait("bundled interface family", lambda: clipboard() == "Inter")
+    paste("思源黑体")
+    wait("regional font results", highlighted)
+    x("key", "Return", "ctrl+c")
+    wait("bundled Chinese family", lambda: clipboard() == "Source Han Sans SC")
+    x("key", "alt+1")
 
     # The same partial query offers a grid font first for Terminal and a
     # proportional face first for Interface. Copy reads the actual field.

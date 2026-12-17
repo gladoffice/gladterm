@@ -8,6 +8,7 @@ mod language;
 use super::{Panel, Tabs, toolbar::tip};
 use crate::{
     chat_view::{Draft, TextEdit},
+    fonts::Cjk,
     grid::Metrics,
     i18n::{Language, msg, set_language, tr},
     theme::{Appearance, Color, Preferences, Theme, UiColors},
@@ -77,6 +78,7 @@ enum Control {
     InputSize,
     StatusSize,
     Width,
+    Cjk,
     Reset,
     Cancel,
     Save,
@@ -112,6 +114,7 @@ const FONTS: &[(Control, usize)] = &[
     (Control::InputSize, 3),
     (Control::StatusSize, 3),
     (Control::Width, 4),
+    (Control::Cjk, 5),
     (Control::Reset, 4),
     (Control::Cancel, 4),
     (Control::Save, 4),
@@ -135,6 +138,7 @@ impl Control {
             Self::InputSize => "Input px",
             Self::StatusSize => "Status px",
             Self::Width => "Chat width",
+            Self::Cjk => "CJK",
             _ => "",
         }
     }
@@ -455,6 +459,7 @@ impl Editor {
                 Face::ALL.len(),
             ),
             Control::Width => (p.full_width.into(), 2),
+            Control::Cjk => (p.cjk as usize, Cjk::ALL.len()),
             _ => return None,
         })
     }
@@ -475,6 +480,7 @@ impl Editor {
             }
             Control::Face => self.select_face(Some(Face::ALL[i].0), w, cx),
             Control::Width => self.options.full_width = i == 1,
+            Control::Cjk => self.options.cjk = Cjk::ALL[i],
             _ => {}
         }
     }
@@ -609,7 +615,9 @@ impl Tabs {
             let old = cx.global::<Preferences>();
             let resize =
                 old.font_size != p.options.font_size || old.font_family != p.options.font_family;
-            let reflow = old.chat_family != p.options.chat_family
+            let reflow = old.cjk != p.options.cjk
+                || old.language != p.options.language
+                || old.chat_family != p.options.chat_family
                 || old.chat_size != p.options.chat_size
                 || old.full_width != p.options.full_width
                 || old.font_family != p.options.font_family;
@@ -1438,7 +1446,27 @@ impl Editor {
                     .child(div().flex_1().child(tr("Chat width")))
                     .children(self.choices(Control::Width, widths, cx)),
             )
-            .child(div().mt_4().child(self.preview(cx)))
+            .child(
+                row()
+                    .mt_2()
+                    .flex_wrap()
+                    .gap_1()
+                    .child(div().flex_1().child("CJK"))
+                    .children(self.choices(Control::Cjk, Cjk::ALL.map(Cjk::label), cx))
+                    .child(
+                        div()
+                            .ml_2()
+                            .font(self.options.face(crate::UI_FONT.into()))
+                            .text_size(px(18.))
+                            .child("门骨直令海漢"),
+                    ),
+            )
+            .child(
+                div()
+                    .mt_3()
+                    .font(self.options.face(self.options.ui_family.clone()))
+                    .child(self.preview(cx)),
+            )
     }
 
     pub(super) fn render(&self, card: Div, cx: &Context<Tabs>) -> Div {

@@ -31,7 +31,13 @@ The [license collector](scripts/license_texts.py) reads downloaded Cargo sources
 
 The window button labels follow the [Mozilla Firefox localization catalogs](https://github.com/mozilla-l10n/firefox-l10n) in `browser/browser/browser.ftl` ([MPL 2.0](https://www.mozilla.org/MPL/2.0/)). The Chinese restore label uses GladTerm’s shorter wording.
 
-The [GladTerm logo](assets/gladterm.svg), its [Android rendition](mobile/android/app/src/main/res/drawable/gladterm.xml), the [plus](assets/plus.svg), [search](assets/search.svg), [terminal](assets/terminal.svg) and [chat](assets/chat.svg) symbols and [filled status dot](assets/circle-fill.svg) are project artwork. GladTerm uses fonts installed on the user's system and ships no font files.
+The [GladTerm logo](assets/gladterm.svg), its [Android rendition](mobile/android/app/src/main/res/drawable/gladterm.xml), the [plus](assets/plus.svg), [search](assets/search.svg), [terminal](assets/terminal.svg) and [chat](assets/chat.svg) symbols and [filled status dot](assets/circle-fill.svg) are project artwork.
+
+The GPUI desktop embeds unmodified fonts under the SIL Open Font License 1.1. The installer places each copyright and license file beside the executable.
+
+- [Inter 4.1](https://github.com/rsms/inter/releases/tag/v4.1) by the Inter Project Authors ([license](assets/fonts/Inter-OFL.txt)).
+- [JetBrains Mono 2.304](https://github.com/JetBrains/JetBrainsMono/releases/tag/v2.304) by the JetBrains Mono Project Authors ([license](assets/fonts/JetBrainsMono-OFL.txt)).
+- [Source Han Sans 2.005R Regular collection](https://github.com/adobe-fonts/source-han-sans/blob/2.005R/OTC/SourceHanSans-Regular.ttc) by Adobe ([license](assets/fonts/SourceHanSans-OFL.txt)).
 
 The development Files panel uses [Material Icon Theme 5.41.0](https://www.npmjs.com/package/material-icon-theme/v/5.41.0) by Material Extensions ([MIT](assets/files/MATERIAL-LICENSE)). The [theme](https://github.com/material-extensions/vscode-material-icon-theme#icon-sources) credits [Material Design Icons](https://pictogrammers.com/docs/general/license/) and [Google Material Symbols](https://developers.google.com/fonts/docs/material_symbols), both under [Apache-2.0](LICENSE). To regenerate the SVG table and file associations, extract the [npm archive](https://registry.npmjs.org/material-icon-theme/-/material-icon-theme-5.41.0.tgz) and run `python3 scripts/file_icons.py path/to/package`. The generator keeps only referenced artwork, normalizes lookup keys and combines the expanded and collapsed folder associations with file rules. Product symbols identify file types and directories.
 

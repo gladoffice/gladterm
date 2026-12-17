@@ -411,14 +411,14 @@ impl Grid {
 }
 
 fn shape(
-    family: &gpui::SharedString,
+    family: &gpui::Font,
     m: Metrics,
     text: &str,
     flags: u8,
     fg: gpui::Rgba,
     window: &Window,
 ) -> gpui::ShapedLine {
-    let mut face = font(family.clone());
+    let mut face = family.clone();
     if flags & 1 != 0 {
         face.weight = FontWeight::BOLD;
     }
@@ -450,7 +450,8 @@ impl Grid {
         window: &mut Window,
         cx: &mut App,
     ) -> anyhow::Result<()> {
-        let family = cx.global::<Preferences>().font_family.clone();
+        let prefs = cx.global::<Preferences>();
+        let family = prefs.face(prefs.font_family.clone());
         let theme = *Theme::get(cx);
         let m = self.metrics;
         let rect = |x: usize, y: usize, width: usize| {

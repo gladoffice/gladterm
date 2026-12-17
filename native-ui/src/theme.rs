@@ -204,6 +204,7 @@ pub enum Appearance {
 #[serde(default, deny_unknown_fields)]
 pub struct Preferences {
     pub language: Language,
+    pub cjk: crate::fonts::Cjk,
     pub font_family: SharedString,
     pub font_size: u8,
     pub ui_family: SharedString,
@@ -230,6 +231,7 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             language: Language::default(),
+            cjk: Default::default(),
             font_family: crate::MONO.into(),
             font_size: 15,
             ui_family: crate::UI_FONT.into(),

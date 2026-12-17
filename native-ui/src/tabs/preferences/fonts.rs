@@ -65,14 +65,24 @@ impl Menu {
         let mut matches = Vec::new();
         for (i, name) in families.iter().enumerate() {
             let lower = name.to_lowercase();
-            if !lower.contains(&self.query) {
+            let aliases = match name.as_str() {
+                "Source Han Sans SC" => "思源黑体",
+                "Source Han Sans TC" => "思源黑體",
+                "Source Han Sans HC" => "思源黑體 香港",
+                "Source Han Sans" => "源ノ角ゴシック",
+                "Source Han Sans K" => "본고딕",
+                _ => "",
+            };
+            if !lower.contains(&self.query) && !aliases.contains(&self.query) {
                 continue;
             }
-            let fixed = mono.contains(name) || (mono.is_empty() && lower.contains("mono"));
+            let fixed = name == crate::MONO
+                || mono.contains(name)
+                || (mono.is_empty() && lower.contains("mono"));
             let preferred = if face == Face::Terminal {
                 fixed
             } else {
-                !fixed && lower.contains("sans")
+                !fixed && (name == crate::UI_FONT || lower.contains("sans"))
             };
             matches.push((!preferred, !lower.starts_with(&self.query), i));
         }

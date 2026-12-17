@@ -33,15 +33,17 @@ Settings previews the scheme as you edit. After you save, **Status** also colors
 
 Click a role or press **Alt+1** through **Alt+5** in the order shown below. Open the font list with the arrow beside the name or press **↓**. Type part of a name to filter the list. Click a family or use **↑**, **↓** and **Enter**. **Esc** dismisses the list and selects the name for editing.
 
-GladTerm uses fonts installed on the computer running the desktop. It ships no fonts. The list previews each family in its own typeface. **Terminal** favors fixed-width fonts and requires matching advances for `i` and `W`. Other roles favor names containing “Sans”. Chat code blocks use this family and scale with the Chat text. Use the **−** and **+** controls to adjust each size independently.
+GladTerm lists bundled and installed fonts together. Inter is the default for the interface and Chat. JetBrains Mono is the default for the terminal and text editor. The list previews each family in its own typeface. **Terminal** favors fixed-width fonts and requires matching advances for `i` and `W`. Other roles favor names containing “Sans”. Chat code blocks use the terminal font and scale with the Chat text. JetBrains Mono can join operators such as `->` within one run of text. Colors, styles or terminal cell boundaries can split a run. Ligatures leave the original text intact. Use the **−** and **+** controls to adjust each size independently.
 
 | Font role | Where it appears | Size control | Range (px) |
 |---|---|---|---|
-| Terminal | Terminal grid | Terminal px | 10–32 |
+| Terminal | Terminal grid, text editor and Chat code | Terminal px | 10–32 |
 | Interface | Tabs, menus and panel labels | Interface px | 13–17 |
 | Messages | Chat text, headings and tables | Chat px | 12–24 |
 | Composer | Chat draft text | Input px | 12–24 |
 | Status line | Pane footer and the CLI status shown in Chat | Status px | 10–20 |
+
+**CJK** chooses a regional Source Han Sans fallback when the selected font lacks a character. **Auto** uses mainland Chinese for Simplified Chinese, Taiwanese for Traditional Chinese, Japanese for Japanese and Korean for Korean. Other interface languages follow the system locale and default to mainland Chinese if it has no CJK preference. Pick **大陆**, **臺灣**, **香港**, **日本** or **한국** to override this in any language. Compare the first stroke of **门** in the preview. Changing the region leaves the text unchanged. A primary font that already contains the character takes precedence.
 
 Under **Chat width**, **Full width** uses the entire pane by default. **Reading width** centers messages and the composer in a column up to 840 px wide. The preview illustrates the change in margins.
 
@@ -61,15 +63,16 @@ Edit `~/.config/gladterm/ui.json`. If `XDG_CONFIG_HOME` is an absolute path, use
 {
   "appearance": "dark",
   "language": "system",
-  "font_family": "DejaVu Sans Mono",
+  "cjk": "auto",
+  "font_family": "JetBrains Mono",
   "font_size": 15,
-  "ui_family": "Noto Sans",
+  "ui_family": "Inter",
   "ui_size": 15,
-  "chat_family": "Noto Sans",
+  "chat_family": "Inter",
   "chat_size": 16,
-  "composer_family": "Noto Sans",
+  "composer_family": "Inter",
   "composer_size": 16,
-  "status_family": "Noto Sans",
+  "status_family": "Inter",
   "status_size": 13,
   "full_width": true,
   "wheel_lines": 3,

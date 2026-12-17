@@ -218,7 +218,7 @@ Monitoring starts when Sessions is visible or Inbox is open. The first snapshot 
 
 ## Reattach and restore
 
-Open [Sessions](#sessions-and-inbox) with **Ctrl+Shift+O**. Choose a row with **↑** or **↓** and press **Enter**. **F5** refreshes the list. The default label and tooltip use **Session (PTY) 42** for session 42. The session number matches `gladterm list` on that host. Managed agents keep their names after you close a tab. For plain shells, the list checks which program is in the foreground when you open or refresh it. Wrappers can hide the actual program.
+Open [Sessions](#sessions-and-inbox) with **Ctrl+Shift+O**. Choose a row with **↑** or **↓** and press **Enter**. **F5** refreshes the list. Session 42 appears as **42** in the list. Hover to see **Session (PTY) 42**. Status appears beside the name or number. Renamed sessions show their number below the name. The session number matches `gladterm list` on that host. Managed agents keep their names after you close a tab. For plain shells, the list checks which program is in the foreground when you open or refresh it. Wrappers can hide the actual program.
 
 If a tab goes offline, restore the connection and press **F5** or click **Reconnect**. GladTerm replays no keystrokes and waits for you to resume typing. **Delivery unknown. Check the terminal before continuing.** means the connection dropped during a send or paste. The program may have received it, so check the screen before sending again.
 

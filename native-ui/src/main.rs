@@ -7,6 +7,7 @@ mod context_menu;
 mod desktop_shell;
 mod dock_plugin;
 mod feed;
+mod fonts;
 mod grid;
 mod i18n;
 mod icons;
@@ -49,8 +50,8 @@ const BAR: f32 = 52.;
 const FOOTER: f32 = 30.;
 // GPUI's Linux backend resolves literal family names. The CSS alias
 // "sans-serif" falls back to one face and loses weight and italic variants.
-const UI_FONT: &str = "Noto Sans";
-const MONO: &str = "DejaVu Sans Mono";
+const UI_FONT: &str = "Inter";
+const MONO: &str = "JetBrains Mono";
 const HELP: &str = "Terminal";
 const COMPOSING: &str = "Finish composing or press Escape first.";
 
@@ -843,6 +844,9 @@ fn main() -> Result<()> {
         .transpose()?;
     let app_id = gladterm_control::app_id()?;
     gpui_platform::application().run(move |cx: &mut App| {
+        if let Err(e) = fonts::register(cx.text_system()) {
+            eprintln!("Cannot load bundled fonts: {e}");
+        }
         cx.set_global(preferences);
         let bounds = Bounds::centered(None, grid::initial_size(), cx);
         cx.on_window_closed(|cx, _| cx.quit()).detach();

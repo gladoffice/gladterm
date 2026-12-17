@@ -736,9 +736,6 @@ impl Tabs {
             };
             let directory = filter::directory(entry);
             let mut details = vec![];
-            if entry.name.is_some() {
-                details.push(session.as_str());
-            }
             if let Some(program) = program {
                 details.push(program);
             }
@@ -748,6 +745,15 @@ impl Tabs {
             }
             details.push(&directory);
             let details = details.join("  ·  ");
+            let (label, subtitle, description) = if let Some(name) = &entry.name {
+                (
+                    name.clone(),
+                    format!("{}  ·  {details}", entry.id),
+                    format!("{session}  ·  {details}"),
+                )
+            } else {
+                (entry.id.to_string(), details.clone(), details)
+            };
             let action = match tab {
                 Some(t) if Some(t) == self.current => "Current",
                 Some(_) => "Switch",
@@ -765,7 +771,7 @@ impl Tabs {
                 .id(("session-row", id))
                 .role(Role::ListItem)
                 .aria_label(title.to_owned())
-                .aria_description(details.clone())
+                .aria_description(description.clone())
                 .aria_selected(row == picker.cursor)
                 .when(row == picker.cursor && picker.menu.is_none(), |s| {
                     s.aria_active_descendant()
@@ -824,22 +830,27 @@ impl Tabs {
                         .min_w_0()
                         .flex_1()
                         .line_height(px(19.))
-                        .tooltip(tip(format!("{title}  ·  {details}")))
-                        .child(
-                            div()
-                                .truncate()
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .child(title.to_owned()),
-                        )
+                        .tooltip(tip(format!("{title}  ·  {description}")))
                         .child(
                             div()
                                 .flex()
                                 .items_center()
-                                .gap_1()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .min_w_0()
+                                        .truncate()
+                                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                                        .child(label),
+                                )
+                                .child(self.agent_status(entry.state, ui)),
+                        )
+                        .child(
+                            div()
+                                .truncate()
                                 .text_size(px(12.))
                                 .text_color(rgb(ui.muted))
-                                .child(div().min_w_0().truncate().child(details))
-                                .child(self.agent_status(entry.state, ui)),
+                                .child(subtitle),
                         ),
                 )
                 .when(draft, |s| {

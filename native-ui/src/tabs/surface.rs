@@ -412,10 +412,12 @@ impl Render for Tabs {
         let mut background = rgb(theme.background.0);
         background.a =
             f32::from(cx.global::<crate::theme::Preferences>().background_opacity) / 100.;
+        let prefs = cx.global::<crate::theme::Preferences>();
         let root = div()
             .size_full()
             .relative()
             .overflow_hidden()
+            .font(prefs.face(prefs.ui_family.clone()))
             .bg(background)
             .capture_any_mouse_down(cx.listener(|s, _, _, _| s.title_drag = Default::default()))
             .on_mouse_move(cx.listener(Self::drag_move))
@@ -449,7 +451,6 @@ impl Render for Tabs {
             .when(self.active_page().is_none(), |root| {
                 root.track_focus(&self.panel_focus)
             })
-            .font_family(cx.global::<crate::theme::Preferences>().ui_family.clone())
             .text_size(crate::theme::ui_text(cx, 15.))
             .line_height(px(22.))
             .text_color(rgb(theme.ui().text))

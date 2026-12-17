@@ -63,6 +63,7 @@ def keyboard_only(wid):
     x("key", "Tab", "Tab", "Right")  # Terminal size
     x("key", "Tab", "Tab", "Tab", "Tab", "Left")  # Status size
     x("key", "Tab", "Left")  # Reading width
+    x("key", "Tab", "Right")  # CJK glyphs
     x("key", "Tab", "Tab", "Tab", "Return")  # Reset, Cancel, Save
     title(wid, "Session 1")
     saved = json.loads(config.read_bytes())
@@ -75,6 +76,7 @@ def keyboard_only(wid):
         "font_size": before["font_size"] + 1,
         "status_size": before["status_size"] - 1,
         "full_width": False,
+        "cjk": "cn",
     }
     assert saved == before | expected, saved
 
@@ -91,6 +93,7 @@ def keyboard_only(wid):
     title(wid, "Session 1")
     saved = json.loads(config.read_bytes())
     assert saved["language"] == "system" and saved["appearance"] == "dark", saved
+    assert saved["cjk"] == "auto"
     assert saved["wheel_lines"] == 3 and saved["background_opacity"] == 100
     assert not saved["background_blur"] and saved["full_width"]
 
@@ -331,6 +334,4 @@ if __name__ == "__main__":
         raise RuntimeError("Run via native-ui/tests/run.sh")
     with serve() as (_, api):
         exercise(api)
-    print(
-        "Settings preview, error recovery, colors, Bash, Chat and keyboard passed."
-    )
+    print("Settings preview, error recovery, colors, Bash, Chat and keyboard passed.")

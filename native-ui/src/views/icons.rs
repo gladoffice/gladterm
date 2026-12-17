@@ -1,5 +1,5 @@
 //! Only visible rows allocate images. Names and SVGs borrow the embedded theme.
-use gpui::{AnyElement, Image, ImageFormat, img, prelude::*, px, rgb};
+use gpui::{AnyElement, Image, ImageFormat, img, prelude::*, px};
 use std::{
     collections::HashMap,
     path::Path,
@@ -87,15 +87,6 @@ pub(super) fn entry(path: &Path, is_dir: bool, expanded: bool, light: bool) -> A
         .flex_none()
         .size(px(16.))
         .into_any_element()
-}
-
-pub(super) fn chevron(expanded: bool, color: u32) -> gpui::Div {
-    let icon = if expanded {
-        crate::icon!("chevron-down", 14.)
-    } else {
-        crate::icon!("chevron-right", 14.)
-    };
-    icon.text_color(rgb(color))
 }
 
 #[cfg(test)]

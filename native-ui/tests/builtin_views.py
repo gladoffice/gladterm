@@ -28,9 +28,12 @@ def file_visible(index):
 
 
 def src_folder(offset=0):
-    # The green src icon distinguishes the project tree from terminal output.
+    # Development builds show a green src folder. The preview uses amber outlines.
     y = file_row(0)
-    return count((76, 175, 80), (26 + offset, y - 8, 42 + offset, y + 8)) > 20
+    bounds = (26 + offset, y - 8, 42 + offset, y + 8)
+    colors = screen().crop(bounds).getcolors(256)
+    folder_colors = {(76, 175, 80), (251, 191, 36)}
+    return any(n > 20 and rgb in folder_colors for n, rgb in colors)
 
 
 def hex_address():

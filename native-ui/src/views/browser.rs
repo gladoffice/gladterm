@@ -311,7 +311,7 @@ impl Views {
                             .truncate()
                             .child(self.mode_label(self.follow)),
                     )
-                    .child(icons::chevron(true, ui.muted))
+                    .child(super::chevron(true, ui.muted))
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|v, e: &gpui::MouseDownEvent, w, cx| {

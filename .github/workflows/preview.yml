@@ -22,11 +22,12 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             build-essential pkg-config libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
             libfontconfig1-dev libfreetype-dev libvulkan1 mesa-vulkan-drivers \
-            fonts-dejavu-core fonts-noto-color-emoji xvfb xauth xdotool
+            fonts-dejavu-core fonts-noto-cjk fonts-noto-color-emoji xvfb xauth xdotool xclip python3-pil
 
       - name: Build and exercise the installed preview
         run: |
           scripts/package-linux.sh
+          native-ui/tests/run.sh native-ui/tests/builtin_views.py BuiltinViews.test_move_and_reopen_docked_files
           tests/linux-preview.sh target/dist/*.tar.gz
 
       - uses: actions/upload-artifact@v4

@@ -5,6 +5,7 @@ pub(crate) mod data;
 mod edit;
 mod git;
 mod hex;
+#[cfg_attr(feature = "distribution", path = "views/distribution_icons.rs")]
 mod icons;
 mod image;
 mod inspection;
@@ -30,6 +31,15 @@ use std::{
     path::{Path, PathBuf},
 };
 use unicode_width::UnicodeWidthStr;
+
+fn chevron(expanded: bool, color: u32) -> gpui::Div {
+    let icon = if expanded {
+        crate::icon!("chevron-down", 14.)
+    } else {
+        crate::icon!("chevron-right", 14.)
+    };
+    icon.text_color(rgb(color))
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, serde::Serialize, serde::Deserialize)]
 pub(crate) enum Kind {
@@ -395,9 +405,12 @@ impl Views {
                         .bg(rgb(ui.accent)),
                 )
             })
-            .child(div().w(px(16.)).flex_none().when(entry.is_dir, |d| {
-                d.child(icons::chevron(expanded, ui.muted))
-            }))
+            .child(
+                div()
+                    .w(px(16.))
+                    .flex_none()
+                    .when(entry.is_dir, |d| d.child(chevron(expanded, ui.muted))),
+            )
             .child(div().mr(px(6.)).flex_none().child(icons::entry(
                 &entry.path,
                 entry.is_dir,

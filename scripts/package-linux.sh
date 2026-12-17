@@ -31,10 +31,20 @@ mkdir "$stage"
 scripts/install.sh --payload > "$work/files"
 printf '%s\n' scripts/install.sh LICENSE NOTICE.md SECURITY.md docs/linux-release.md \
     docs/rust-dependencies.md docs/alpha-notes.md docs/remote.md docs/daily.md CREDITS.md \
-    assets/files/MATERIAL-LICENSE assets/lucide/LICENSE >> "$work/files"
+    assets/lucide/LICENSE >> "$work/files"
 while IFS= read -r file; do
     cp --parents -- "$file" "$stage/"
 done < "$work/files"
+# Check the embedded artwork in the executable that will ship.
+python3 - "$stage/native-ui/target/release/gladterm-ui" <<'PY'
+from pathlib import Path
+import sys
+
+desktop = Path(sys.argv[1]).read_bytes()
+for asset in [Path("assets/files/material.tsv"), *Path("assets/harness").rglob("*.svg")]:
+    if asset.read_bytes() in desktop:
+        raise SystemExit(f"Remove development artwork from the preview build: {asset}")
+PY
 python3 scripts/license_texts.py "$stage/THIRD-PARTY-LICENSES.txt"
 cargo run --manifest-path native-ui/Cargo.toml --release --locked --features distribution \
     --example syntax_notices >> "$stage/THIRD-PARTY-LICENSES.txt"

@@ -47,7 +47,7 @@ def keyboard_only(wid):
     unfocused = language_row()
     x("key", "Tab")
     wait("visible focus on Language", lambda: language_row() != unfocused)
-    x("key", "Right")  # English
+    x("key", "Return", "Down", "Return")  # English
     x("key", "Tab", "space")  # Background blur
     x("key", "Tab", "Left")  # Background opacity
     x("key", "Tab", "Up", "Up")  # Wheel lines

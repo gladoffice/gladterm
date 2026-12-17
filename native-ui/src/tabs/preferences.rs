@@ -2,6 +2,7 @@
 //! the window. Preview never resizes a PTY or mutates a live adapter frame.
 mod colors;
 mod fonts;
+mod language;
 
 use super::{Panel, Tabs, toolbar::tip};
 use crate::{
@@ -196,6 +197,7 @@ pub(super) struct Editor {
     menu: Option<(Menu, usize)>,
     spectrum: Option<colors::Spectrum>,
     picker: fonts::Picker,
+    languages: Option<language::Picker>,
     menu_scroll: gpui::ScrollHandle,
     // The main page edits the terminal. The Fonts page reuses the same picker.
     face: Option<Face>,
@@ -355,7 +357,12 @@ impl Editor {
     }
 
     pub(super) fn composing(&self, cx: &App) -> bool {
-        self.font.read(cx).composing() || self.hex.read(cx).composing()
+        self.font.read(cx).composing()
+            || self.hex.read(cx).composing()
+            || self
+                .languages
+                .as_ref()
+                .is_some_and(|p| p.input.read(cx).composing())
     }
 
     fn color(&mut self) -> &mut Color {
@@ -535,6 +542,7 @@ impl Tabs {
             face: None,
             spectrum: None,
             picker: fonts::Picker::default(),
+            languages: None,
             menu: None,
             menu_scroll: gpui::ScrollHandle::new(),
             options,
@@ -658,6 +666,7 @@ impl Tabs {
         match control {
             Control::Close | Control::Cancel => self.finish_preferences(false, w, cx),
             Control::Save => self.finish_preferences(true, w, cx),
+            Control::Language => self.open_languages(w, cx),
             Control::Scheme => self.open_color_menu(Menu::Scheme, w, cx),
             Control::Target => self.open_color_menu(Menu::Color, w, cx),
             Control::Spectrum => self.open_spectrum(w, cx),
@@ -684,7 +693,9 @@ impl Tabs {
         };
         let press = matches!(key, "enter" | "space");
         let arrow = matches!(key, "left" | "right" | "up" | "down");
-        if let Some((at, count)) = p.choice(control) {
+        if control == Control::Language && (press || matches!(key, "up" | "down")) {
+            self.open_languages(w, cx);
+        } else if let Some((at, count)) = p.choice(control) {
             let next = match key {
                 "right" | "down" => (at + 1).min(count - 1),
                 "left" | "up" => at.saturating_sub(1),
@@ -738,9 +749,16 @@ impl Tabs {
         let mods = e.keystroke.modifiers;
         // A press can move focus to a field or open a menu. Its repeats must not
         // pick from the menu or save.
-        let typing = matches!(p.cursor, Some(Control::Hex | Control::Font)) && p.menu.is_none();
+        let typing = p.languages.is_some()
+            || matches!(p.cursor, Some(Control::Hex | Control::Font)) && p.menu.is_none();
         if e.is_held && (key == "enter" || key == "space" && !typing) {
             cx.stop_propagation();
+            return;
+        }
+        if p.languages.is_some() {
+            if self.language_key(key, mods, w, cx) {
+                cx.stop_propagation();
+            }
             return;
         }
         if p.font_key(key, mods, w, cx) || p.spectrum_key(key, mods, cx) {
@@ -1163,31 +1181,6 @@ impl Editor {
             .ml_2()
             .child(label(ui, name))
             .child(self.mark(control, group))
-    }
-
-    fn language_choices(&self, cx: &Context<Tabs>) -> Div {
-        let ui = self.options.colors().ui();
-        row()
-            .flex_wrap()
-            .gap_1()
-            .child(
-                div()
-                    .flex_1()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(tr("Language")),
-            )
-            .children(
-                self.choices(Control::Language, Language::ALL.map(Language::name), cx)
-                    .into_iter()
-                    .zip(Language::ALL)
-                    .map(|(s, language)| {
-                        s.px_2().when(self.options.language == language, |s| {
-                            s.bg(rgb(ui.accent))
-                                .text_color(rgb(ui.on_accent))
-                                .hover(|s| s.bg(rgb(ui.accent_hover)))
-                        })
-                    }),
-            )
     }
 
     fn apply_item(&mut self, menu: Menu, index: usize, w: &mut Window, cx: &mut Context<Tabs>) {

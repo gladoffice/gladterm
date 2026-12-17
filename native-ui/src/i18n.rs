@@ -38,6 +38,39 @@ impl Language {
         }
     }
 
+    pub fn english(self) -> &'static str {
+        match self {
+            Self::System => "System",
+            Self::En => "English",
+            Self::Fr => "French",
+            Self::ZhCn => "Simplified Chinese",
+            Self::ZhTw => "Traditional Chinese",
+        }
+    }
+
+    pub fn search(input: &str) -> Vec<Self> {
+        let query = input.trim().to_lowercase();
+        let mut hits = Vec::new();
+        for lang in Self::ALL {
+            let codes = match lang {
+                Self::System => "",
+                Self::En => "en eng",
+                Self::Fr => "fr fra fre",
+                Self::ZhCn => "zh zho chi zh-cn zh-hans",
+                Self::ZhTw => "zh zho chi zh-tw zh-hant",
+            };
+            let exact = codes.split_whitespace().any(|code| code == query);
+            if exact
+                || lang.name().to_lowercase().contains(&query)
+                || lang.english().to_lowercase().contains(&query)
+            {
+                hits.push((!exact, lang));
+            }
+        }
+        hits.sort_by_key(|&(partial, _)| partial);
+        hits.into_iter().map(|(_, lang)| lang).collect()
+    }
+
     fn from_locale(value: &str) -> Self {
         let name = value
             .split(['.', '@'])
@@ -112,6 +145,17 @@ mod tests {
         assert_eq!(Language::from_locale("zh_CN"), Language::ZhCn);
         assert_eq!(Language::from_locale("fr_CA.UTF-8"), Language::Fr);
         assert_eq!(Language::from_locale("C.UTF-8"), Language::En);
+    }
+    #[test]
+    fn language_search_finds_names_and_iso_codes() {
+        for query in ["Français", "FRENCH", " fr ", "fra", "fre"] {
+            assert_eq!(Language::search(query)[0], Language::Fr);
+        }
+        for query in ["中文", "Chinese", "zh", "zho", "chi"] {
+            assert_eq!(Language::search(query), [Language::ZhCn, Language::ZhTw]);
+        }
+        assert_eq!(Language::search("zh-TW"), [Language::ZhTw]);
+        assert!(Language::search("xyzzy").is_empty());
     }
     #[test]
     fn catalogs_agree_on_keys_and_substitutions() {

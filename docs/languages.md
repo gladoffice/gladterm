@@ -1,6 +1,6 @@
 # Interface languages
 
-Open **Settings** with **Ctrl+,**. Under **Appearance**, choose **System**, **English**, **Français**, Simplified Chinese or Traditional Chinese. Save with **Ctrl+S**. Cancel leaves the language unchanged. The current window and new windows use the saved choice. Other running windows keep their current language. The [Settings guide](theme.md) covers the other display options.
+Open **Settings** with **Ctrl+,**. Under **Appearance**, choose **System**, **English**, **Français**, Simplified Chinese or Traditional Chinese. Open the [Language dropdown](images/native-language-dropdown.png) and search by native name, English name or ISO code. Try `Français`, `French`, `fr` or `fra`. Use the arrow keys and **Enter** to choose, or **Esc** to dismiss the list. Save with **Ctrl+S**. Cancel leaves the language unchanged. The current window and new windows use the saved choice. Other running windows keep their current language. The [Settings guide](theme.md) covers the other display options.
 
 [French screenshot](images/native-settings-fr.png) · [Simplified Chinese screenshot](images/native-settings-zh-CN.png) · [Traditional Chinese screenshot](images/native-settings-zh-TW.png)
 

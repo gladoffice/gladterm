@@ -36,6 +36,43 @@ struct Buffer {
     head: usize,
 }
 
+// Keep code identifiers intact and never split a displayed character.
+fn word_at(text: &str, index: usize) -> Range<usize> {
+    #[derive(PartialEq)]
+    enum Class {
+        Identifier,
+        Space,
+        Symbol,
+    }
+    if index == text.len() || text[index..].starts_with(['\r', '\n']) {
+        return index..index;
+    }
+    let line = text[..index].rfind(['\r', '\n']).map_or(0, |i| i + 1);
+    let mut start = line;
+    let mut previous = Class::Symbol;
+    for (offset, cluster) in text[line..].grapheme_indices(true) {
+        let at = line + offset;
+        if cluster.starts_with(['\r', '\n']) {
+            return start..at;
+        }
+        let class = if cluster.starts_with(|c: char| c.is_alphanumeric() || c == '_') {
+            Class::Identifier
+        } else if cluster.starts_with(char::is_whitespace) {
+            Class::Space
+        } else {
+            Class::Symbol
+        };
+        if class == Class::Symbol || class != previous {
+            if at > index {
+                return start..at;
+            }
+            start = at;
+        }
+        previous = class;
+    }
+    start..text.len()
+}
+
 impl Buffer {
     fn selection(&self) -> Range<usize> {
         self.anchor.min(self.head)..self.head.max(self.anchor)
@@ -822,7 +859,13 @@ impl Render for Draft {
                     if this.buffer.mark.is_none()
                         && let Some(index) = this.hit(event.position)
                     {
-                        this.move_to(index, event.modifiers.shift, window, cx);
+                        if this.code.is_some() && event.click_count == 2 && !event.modifiers.shift {
+                            let word = word_at(&this.buffer.text, index);
+                            this.buffer.anchor = word.start;
+                            this.move_to(word.end, true, window, cx);
+                        } else {
+                            this.move_to(index, event.modifiers.shift, window, cx);
+                        }
                     }
                 }),
             )
@@ -875,6 +918,27 @@ impl Render for Draft {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn double_click_respects_identifiers_graphemes_and_path_separators() {
+        let text = "src/foo_bar2.rs\r\n  中文，cafe\u{301}-👩‍💻!";
+        for (needle, expected) in [
+            ("src", "src"),
+            ("/", "/"),
+            ("_", "foo_bar2"),
+            ("2", "foo_bar2"),
+            (".", "."),
+            ("rs", "rs"),
+            ("  ", "  "),
+            ("文", "中文"),
+            ("，", "，"),
+            ("\u{301}", "cafe\u{301}"),
+            ("💻", "👩‍💻"),
+            ("!", "!"),
+        ] {
+            assert_eq!(&text[word_at(text, text.find(needle).unwrap())], expected);
+        }
+    }
 
     #[test]
     fn empty_transform_preserves_the_draft_and_earlier_edits_for_undo() {

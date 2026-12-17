@@ -73,6 +73,25 @@ class FileEdit(ProjectDesktop):
         check_draft(self.source.read_text())
         click(380, 380)
 
+    def test_double_click_copies_identifier_and_replaces_only_that_word(self):
+        self.source.write_text("fn example_name2() {}\n// src/other_file.rs\n")
+        with self.project_window():
+            self.edit_code()
+            x("mousemove", 700, 148, "click", "--repeat", 2, "--delay", 70, 1)
+            keys("ctrl+c")
+            wait("identifier copied", lambda: clipboard() == "example_name2")
+            x("type", "renamed")
+            keys("ctrl+s")
+            expected = "fn renamed() {}\n// src/other_file.rs\n"
+            wait("only identifier changed", lambda: self.source.read_text() == expected)
+            x("mousemove", 714, 169, "click", "--repeat", 2, "--delay", 70, 1)
+            keys("ctrl+c")
+            wait(
+                "basename without slash or extension",
+                lambda: clipboard() == "other_file",
+            )
+            self.done()
+
     def test_code_paste_undo_save(self):
         original = self.source.read_text()
         updated = 'fn hello() {\n    println!("你好，世界");\n}\n'

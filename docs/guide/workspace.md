@@ -115,6 +115,8 @@ Editor opens text in **Text**, binary data in **Hex** and supported pictures in 
 
 #### Work with text
 
+Double-click an identifier to select it, including digits and underscores. In `src/main.rs`, double-clicking `main` selects just that name. Spaces, slashes and punctuation separate words.
+
 The gutter numbers source lines and highlights the current line. A wrapped line has one number. Right-click [text in the editor](../images/native-code-actions.png) to undo, redo, cut, copy, paste, select all, find, go to a line or save. A right-click preserves the current selection. Use the arrow keys to navigate the menu, **Enter** to apply and **Esc** to dismiss.
 
 **Tab** indents and **Enter** carries the current indentation to the next line. The status bar below the text offers these controls.

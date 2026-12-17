@@ -10,9 +10,9 @@ gladterm cli chat codex
 gladterm cli chat opencode
 ```
 
-For Claude Code and Codex, GladTerm opens the original CLI in a new tab in the shell's current directory. The daemon supplies its environment and must be able to find the program on its `PATH`. Sign in and handle trust and permission prompts in the original CLI. Chat opens when GladTerm detects a ready prompt. **F6** switches between Chat and the original program. **Ctrl+PageUp** returns to the previous tab.
+For Claude Code and Codex, GladTerm opens the original CLI in a new tab in the shell's current directory. The desktop resolves the executable before the daemon starts the program in its own environment. Sign in and handle trust and permission prompts in the original CLI. Chat opens when GladTerm detects a ready prompt. **F6** switches between Chat and the original program. **Ctrl+PageUp** returns to the previous tab.
 
-OpenCode runs as `opencode acp`. GladTerm searches absolute PATH entries first, then the installer location `~/.opencode/bin/opencode` for desktop sessions that have not loaded your shell configuration. The **New OpenCode** action is available from the **+** launcher, command palette, custom key bindings and `gladterm.perform("chat.opencode")` in a window script. Press **F6** in ACP for diagnostics.
+OpenCode runs as `opencode acp`. GladTerm checks the [agent search paths](acp-agents.md) and then the installer location `~/.opencode/bin/opencode`. The **New OpenCode** action is available from the **+** launcher, command palette, custom key bindings and `gladterm.perform("chat.opencode")` in a window script. Press **F6** in ACP for diagnostics.
 
 To start another agent in a named workspace, switch to a local tab in that workspace and use the [title bar launcher](guide/workspace.md#launch-a-tab-or-split). Each agent has its own draft, history, connection, permissions and tools. Use separate Git worktrees to isolate simultaneous edits.
 
@@ -59,7 +59,7 @@ The separate `native-ui/tests/run.sh native-ui/tests/acp_shortcuts.py` test uses
 
 ### Launch from the desktop
 
-Run `gladterm open`. Hover over **+** to [choose a tab or split](guide/workspace.md#launch-a-tab-or-split). In the bottom row, leave **New tab** selected or pick a split direction. Click **New Claude Code**, **New Codex** or **New OpenCode** in the top row. Press **Esc** to cancel before launching.
+Run `gladterm open`. Hover over **+** to [choose a tab or split](guide/workspace.md#launch-a-tab-or-split). In the bottom row, leave **New tab** selected or pick a split direction. Click an installed agent in the top row. GladTerm hides missing programs, including Claude Code, Codex and OpenCode. Press **Esc** to cancel before launching.
 
 **Ctrl+Shift+A** opens Claude Code in a new tab and **Ctrl+Shift+D** opens Codex. Press **Ctrl+PageUp** to return to the original tab. These agent launchers require a local session and are unavailable with an explicit `--socket`.
 

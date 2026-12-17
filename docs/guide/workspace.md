@@ -31,7 +31,7 @@ Click **+** for a shell in a new tab. Hover over **+** to open the [launcher](..
 Click [**New pane**](../images/native-new-pane.png) next to **+** to add **Sessions** and **Files** as tabs in the left dock, with Sessions selected. If one is already open anywhere in this window, only the missing tool opens. If both are open, nothing changes. Hover over **New pane** to place a tool yourself. Its menu starts on **Split left** each time and lists **New tab** last.
 
 1. **Pick a destination in the bottom row.** In the **+** menu, the default **New tab** opens a separate tab on the title bar. **Split left**, **Split right**, **Split above** and **Split below** place the new view beside the focused pane. If a direction is unavailable, enlarge the pane or close another view.
-2. **Click a program or tool.** At the top, **Terminal** starts a shell. Local windows also offer **New Claude Code**, **New Codex**, **New OpenCode** and any additional [ACP agents](../acp-agents.md) found on the desktop PATH. In the **New pane** menu, choose **Sessions**, **Files**, **Editor** or **Git**. If the tool is already open anywhere in this window, it moves to your chosen destination.
+2. **Click a program or tool.** At the top, **Terminal** starts a shell. Local windows offer **New Claude Code**, **New Codex**, **New OpenCode** and additional [ACP agents](../acp-agents.md) only when their executables are available. In the **New pane** menu, choose **Sessions**, **Files**, **Editor** or **Git**. If the tool is already open anywhere in this window, it moves to your chosen destination.
 
 Choosing a destination alone starts nothing. Press **Esc** to cancel. To give **Editor** its own tab without starting a shell, select **New tab** in **New pane** and click **Editor**.
 

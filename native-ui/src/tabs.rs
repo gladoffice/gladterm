@@ -488,7 +488,7 @@ impl Tabs {
                 (_, None) => {
                     let helper;
                     let program;
-                    let mut acp_argv;
+                    let mut agent_argv;
                     let (argv, events): (&[&str], _) = match &launch {
                         Placement::Chat(plugin) | Placement::ChatSplit(plugin, ..) => {
                             let builtin = Harness::lookup(plugin);
@@ -508,17 +508,22 @@ impl Tabs {
                             let exe = helper.to_str().ok_or_else(|| {
                                 std::io::Error::other("Use a UTF-8 install directory.")
                             })?;
-                            if let Some(agent) = acp {
-                                program = agent.executable()
-                                    .and_then(|path| path.into_os_string().into_string().ok())
+                            if acp.is_some() || builtin.is_some() {
+                                let paths = gladterm_control::AgentPath::detect();
+                                let (path, title, extra, events) = match acp {
+                                    Some(agent) => (agent.executable(&paths), agent.name, agent.args, plugin.as_str()),
+                                    None => {
+                                        let h = builtin.unwrap();
+                                        (paths.find(h.program()), h.title(), &[][..], h.program())
+                                    }
+                                };
+                                program = path.and_then(|path| path.into_os_string().into_string().ok())
                                     .ok_or_else(|| std::io::Error::other(crate::i18n::msg(
-                                        "Install {} and add its directory to PATH, then reopen GladTerm.", &[&agent.name]
+                                        "Install {} and add its directory to PATH, then reopen GladTerm.", &[&title]
                                     )))?;
-                                acp_argv = vec![exe, ".", program.as_str()];
-                                acp_argv.extend_from_slice(agent.args);
-                                (&acp_argv, Some(plugin.as_str()))
-                            } else if let Some(h) = builtin {
-                                (&[exe, "."], Some(h.program()))
+                                agent_argv = vec![exe, ".", program.as_str()];
+                                agent_argv.extend_from_slice(extra);
+                                (&agent_argv, Some(events))
                             } else {
                                 let file = std::path::Path::new(plugin)
                                     .file_name()

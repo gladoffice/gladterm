@@ -535,7 +535,7 @@ async fn serve(inline: bool, interrupt: &mut tokio::signal::unix::Signal) -> Res
         println!("Press Ctrl+C in diagnostics to exit ACP and return to your shell.");
     }
     println!("Starting {:?}…", program);
-    let mut cmd = tokio::process::Command::new(program);
+    let mut cmd = tokio::process::Command::from(gladterm_control::agent_command(program.as_ref()));
     cmd.args(args)
         .env_remove("GLADTERM_EVENT_DIR")
         .env_remove("GLADTERM_INLINE")

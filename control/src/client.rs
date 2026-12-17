@@ -21,24 +21,99 @@ use std::{
     time::Duration,
 };
 
-/// Resolve before handing off to the service. Relative PATH entries could
-/// otherwise select a program from the chosen project directory.
-pub fn executable(program: &str) -> Option<PathBuf> {
-    let path = env::var_os("PATH").unwrap_or_default();
-    let home = env::var_os("HOME").map(PathBuf::from);
-    resolve(program, &path, home.as_deref())
+/// Snapshot the desktop search paths once per menu opening. Never run shell
+/// startup files or search relative to the project selected for the session.
+pub struct AgentPath {
+    dirs: Vec<PathBuf>,
+    opencode: Option<PathBuf>,
 }
 
-fn resolve(program: &str, path: &OsStr, home: Option<&Path>) -> Option<PathBuf> {
-    // Desktop launchers often lack the PATH addition made by OpenCode's installer.
-    let installer = home
-        .filter(|_| program == "opencode")
-        .map(|dir| dir.join(".opencode/bin"));
-    env::split_paths(path)
-        .chain(installer)
-        .filter(|dir| dir.is_absolute())
-        .map(|dir| dir.join(program))
-        .find(|file| file.is_file() && access(file, Access::EXEC_OK).is_ok())
+impl AgentPath {
+    pub fn detect() -> Self {
+        let home = env::var_os("HOME").map(PathBuf::from);
+        let nvm = env::var_os("NVM_DIR").map(PathBuf::from);
+        Self::new(
+            &env::var_os("PATH").unwrap_or_default(),
+            home.as_deref(),
+            nvm,
+        )
+    }
+
+    fn new(path: &OsStr, home: Option<&Path>, nvm: Option<PathBuf>) -> Self {
+        let mut dirs: Vec<_> = env::split_paths(path)
+            .filter(|dir| dir.is_absolute())
+            .collect();
+        let home = home.filter(|dir| dir.is_absolute());
+        if let Some(home) = home {
+            dirs.push(home.join(".local/bin"));
+        }
+        let nvm = nvm.or_else(|| home.map(|h| h.join(".nvm")));
+        if let Some(bin) = nvm.filter(|dir| dir.is_absolute()).and_then(nvm_bin) {
+            dirs.push(bin);
+        }
+        Self {
+            dirs,
+            opencode: home.map(|dir| dir.join(".opencode/bin")),
+        }
+    }
+
+    pub fn find(&self, program: &str) -> Option<PathBuf> {
+        self.dirs
+            .iter()
+            .chain(self.opencode.iter().filter(|_| program == "opencode"))
+            .map(|dir| dir.join(program))
+            .find(|file| file.is_file() && access(file, Access::EXEC_OK).is_ok())
+    }
+}
+
+// Use the default Node version, never an arbitrary older global installation.
+fn nvm_bin(nvm: PathBuf) -> Option<PathBuf> {
+    let alias = fs::read_to_string(nvm.join("alias/default")).ok()?;
+    let version = alias.trim().trim_start_matches('v');
+    let prefix = match version {
+        "node" | "stable" => vec![],
+        _ => version
+            .split('.')
+            .map(str::parse::<u32>)
+            .collect::<Result<Vec<_>, _>>()
+            .ok()?,
+    };
+    fs::read_dir(nvm.join("versions/node"))
+        .ok()?
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name();
+            let version: [u32; 3] = name
+                .to_str()?
+                .strip_prefix('v')?
+                .split('.')
+                .map(str::parse::<u32>)
+                .collect::<Result<Vec<_>, _>>()
+                .ok()?
+                .try_into()
+                .ok()?;
+            let bin = entry.path().join("bin");
+            (version.starts_with(&prefix) && bin.join("node").is_file()).then_some((version, bin))
+        })
+        .max_by_key(|(version, _)| *version)
+        .map(|(_, bin)| bin)
+}
+
+/// npm launchers commonly use /usr/bin/env node. The daemon can have a
+/// different PATH from the window that picked this version of the agent.
+pub fn agent_command(program: &Path) -> std::process::Command {
+    let mut cmd = std::process::Command::new(program);
+    if let Some(bin) = program.parent().filter(|dir| dir.is_absolute())
+        && bin.join("node").is_file()
+    {
+        let path = env::var_os("PATH").unwrap_or_default();
+        if let Ok(path) =
+            env::join_paths(std::iter::once(bin.to_owned()).chain(env::split_paths(&path)))
+        {
+            cmd.env("PATH", path);
+        }
+    }
+    cmd
 }
 
 /// Maximum encoded request size, including the final newline.
@@ -568,7 +643,30 @@ fn desktop_finds_opencode_without_interactive_shell_setup() {
     let exe = bin.join("opencode");
     std::os::unix::fs::symlink("/bin/sh", &exe).unwrap();
     assert_eq!(
-        resolve("opencode", OsStr::new(""), Some(home.path())),
+        AgentPath::new(OsStr::new(""), Some(home.path()), None).find("opencode"),
         Some(exe)
     );
+}
+
+#[test]
+fn desktop_uses_the_default_node_installation_after_path() {
+    use std::os::unix::fs::symlink;
+    let home = tempfile::tempdir().unwrap();
+    let nvm = home.path().join(".nvm");
+    fs::create_dir_all(nvm.join("alias")).unwrap();
+    fs::write(nvm.join("alias/default"), "24\n").unwrap();
+    for version in ["v24.9.0", "v24.21.0", "v25.1.0"] {
+        let bin = nvm.join("versions/node").join(version).join("bin");
+        fs::create_dir_all(&bin).unwrap();
+        symlink("/bin/sh", bin.join("node")).unwrap();
+        symlink("/bin/sh", bin.join("codebuddy")).unwrap();
+    }
+    let bin = nvm.join("versions/node/v24.21.0/bin");
+    let paths = AgentPath::new(OsStr::new("."), Some(home.path()), None);
+    assert_eq!(paths.find("codebuddy"), Some(bin.join("codebuddy")));
+    fs::write(bin.join("codex"), "not executable").unwrap();
+    assert!(paths.find("codex").is_none());
+    let other = nvm.join("versions/node/v24.9.0/bin");
+    let paths = AgentPath::new(other.as_os_str(), Some(home.path()), None);
+    assert_eq!(paths.find("codebuddy"), Some(other.join("codebuddy")));
 }

@@ -18,8 +18,8 @@ mod linux {
         time::timeout,
     };
 
-    fn codex(foreground: bool) -> Command {
-        let mut cmd = Command::new("codex");
+    fn codex(program: &std::path::Path, foreground: bool) -> Command {
+        let mut cmd = Command::from(gladterm_control::agent_command(program));
         cmd.kill_on_drop(true)
             .process_group(0)
             .env_remove("GLADTERM_EVENT_DIR");
@@ -67,7 +67,11 @@ mod linux {
         );
         let mut out = events::Log::open(&dir.join("events.jsonl"))?;
         let mut hup = signal(SignalKind::hangup())?;
-        let mut server = codex(false)
+        let program = env::args_os()
+            .nth(2)
+            .map(PathBuf::from)
+            .unwrap_or_else(|| "codex".into());
+        let mut server = codex(&program, false)
             .args(["app-server", "--listen", &address])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -88,7 +92,7 @@ mod linux {
         if connection.is_some() {
             out.listening()?;
         }
-        let mut tui = codex(true).args(["--remote", &address]).spawn()?;
+        let mut tui = codex(&program, true).args(["--remote", &address]).spawn()?;
         let status = {
             let observer = events::observe(connection, &mut out);
             tokio::pin!(observer);

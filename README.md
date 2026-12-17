@@ -110,7 +110,7 @@ Install and sign in to the original CLI first. In a new default Linux Bash or Zs
 
 In a local tab, hover over **+** or use a shortcut to open Chat in the current tab's launch directory. Your existing program and draft stay in their pane.
 
-The launcher also lists [ACP agents](docs/acp-agents.md) it recognizes on the desktop PATH. Hover over an icon to inspect its launch arguments. Detection does not run the program.
+The launcher shows Claude Code, Codex, OpenCode and other [ACP agents](docs/acp-agents.md) only when it finds their executables. It checks the desktop PATH, `~/.local/bin` and the default Node.js installation managed by NVM. Reopen the menu after installing an agent. Detection does not run the program.
 
 In managed Claude Code or Codex Chat, type `/mo` and press **Tab** to see [native command suggestions](docs/agents.md#native-commands-in-chat). Submit `/model` to open the CLI's picker. A single line starting with `!` can run a shell command immediately. Press **F6** to return to Chat.
 

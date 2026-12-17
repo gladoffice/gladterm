@@ -12,7 +12,7 @@ use std::time::Duration;
 pub(super) struct Launcher {
     pub anchor: Option<Pixels>,
     target: Option<(Axis, bool)>,
-    agents: Vec<&'static acp::Preset>,
+    installed: acp::Installed,
     panes: bool,
     over_button: bool,
     over_popup: bool,
@@ -67,13 +67,13 @@ impl Tabs {
         // Allow a diagonal move from the button into the menu.
         self.launcher.transition = Some(cx.spawn_in(w, async move |this, cx| {
             async_io::Timer::after(Duration::from_millis(if over { 180 } else { 150 })).await;
-            let agents = if discover {
+            let installed = if discover {
                 cx.background_spawn(async { acp::installed() }).await
             } else {
-                Vec::new()
+                acp::Installed::default()
             };
             let _ = this.update_in(cx, |tabs, w, cx| {
-                tabs.launcher.agents = agents;
+                tabs.launcher.installed = installed;
                 if over
                     && w.is_window_hovered()
                     && tabs.panel.is_none()
@@ -139,7 +139,9 @@ impl Tabs {
         let target = self.launcher.target;
         let row = || div().flex().items_center().justify_center().w_full();
         let mut programs = row().gap(px(8.));
-        for cmd in [Cmd::NewTab, Cmd::Claude, Cmd::Codex, Cmd::OpenCode] {
+        for cmd in
+            std::iter::once(Cmd::NewTab).chain(self.launcher.installed.programs.iter().copied())
+        {
             if self.command_unavailable(cmd, cx).is_some() {
                 continue;
             }
@@ -172,6 +174,7 @@ impl Tabs {
             .overflow_y_scroll();
         for group in self
             .launcher
+            .installed
             .agents
             .chunks(if cfg!(feature = "distribution") { 1 } else { 5 })
         {
@@ -260,7 +263,7 @@ impl Tabs {
             popup.child(tools)
         } else {
             popup.child(programs).when(
-                !self.launcher.agents.is_empty()
+                !self.launcher.installed.agents.is_empty()
                     && self.command_unavailable(Cmd::OpenCode, cx).is_none(),
                 |s| s.child(extras),
             )

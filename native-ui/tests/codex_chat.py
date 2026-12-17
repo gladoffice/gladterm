@@ -381,6 +381,7 @@ if __name__ == "__main__":
     env, project = environment(home, server.server_port, sys.argv[1])
     if "--no-color" in sys.argv:
         env["NO_COLOR"] = "1"
+    os.environ["PATH"] = f"{env['PATH']}:{os.environ['PATH']}"
     with sp.Popen([CLI[0], "serve"], env=env, cwd=home) as daemon:
         try:
             wait("server", control.is_socket)

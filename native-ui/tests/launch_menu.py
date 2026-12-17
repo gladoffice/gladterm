@@ -33,15 +33,26 @@ def exercise(api, wid):
 
     title(wid, "Session 1")
     wait("shell", lambda: "bracketed" in frame(1)["modes"])
+
+    def icons(*centers):
+        image = screen()
+        return all(
+            image.crop((x - 11, 59, x + 11, 84)).getextrema()[0][1] > 120
+            for x in centers
+        )
+
     hover_plus()
-    wait(
-        "program icons loaded",
-        lambda: all(
-            screen().crop((x, 59, x + 24, 84)).getextrema()[0][1] > 120
-            for x in (190, 234, 278)
-        ),
-    )
+    wait("Terminal and Claude only", lambda: icons(202, 246))
+    assert not icons(158) and not icons(290)
+    x("mousemove", 550, 350, "key", "Escape")
+    wait("launcher dismissed", lambda: not launcher_visible())
+    for name in ("codex", "opencode"):
+        (HOME / name).symlink_to("/bin/false")
+    hover_plus()
+    wait("newly installed agents", lambda: icons(158, 202, 246, 290))
     screen().save("native-ui/target/launch-menu.png")
+    for name in ("codex", "opencode"):
+        (HOME / name).unlink()
     # Crossing the bottom edge slowly must not run a close timer.
     x("mousemove", 224, 43, "sleep", 0.32, "mousemove", 144, 122, "sleep", 0.35)
     assert launcher_visible(), "moving slowly from + to New tab dismissed the menu"
@@ -69,7 +80,7 @@ def exercise(api, wid):
     x("mousemove", 184, 122, "sleep", 0.3)
     assert launcher_visible(), "launcher closed while hovering over Split left"
     x("click", 1)
-    click(202, 73)  # Claude Code
+    click(246, 73)  # Claude Code is now the only installed agent.
     title(wid, "Session 3")
     wait("managed launch", lambda: "Managed Claude Code" in visible(frame(3)))
     wait("two panes", lambda: frame(1)["cols"] == frame(3)["cols"] == 47)
@@ -89,9 +100,9 @@ def main():
         'echo "Managed Claude Code"\nread -r line\n'
     )
     program.chmod(0o700)
-    # Keep both the desktop's installed-agent scan and the server on this fixture PATH.
+    # Only the desktop can see Claude. Launch the same executable through the daemon.
     os.environ["PATH"] = f"{HOME}:{APP.parent}/target/x11/usr/bin:/usr/bin:/bin"
-    env = dict(os.environ, SHELL="/bin/bash")
+    env = dict(os.environ, SHELL="/bin/bash", PATH="/usr/bin:/bin")
     socket = HOME / f"gladterm-{os.getuid()}/control"
     with sp.Popen([APP, "serve"], cwd=HOME, env=env) as daemon:
         try:

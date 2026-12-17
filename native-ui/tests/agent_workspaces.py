@@ -100,6 +100,7 @@ def main():
         opencode_acp.configure(HOME, acp.server_port)
         for provider in [cc, acp]:
             threading.Thread(target=provider.serve_forever, daemon=True).start()
+        os.environ["PATH"] = f"{env['PATH']}:{os.environ['PATH']}"
         with sp.Popen([APP, "serve"], env=env, cwd=HOME) as daemon:
             try:
                 wait("private service", control.is_socket)

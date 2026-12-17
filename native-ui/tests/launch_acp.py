@@ -2,6 +2,7 @@
 
 import os
 import subprocess as sp
+import sys
 from contextlib import closing
 
 from automation import APP, BASH, HOME
@@ -25,10 +26,11 @@ def exercise(api, wid):
         )
     screen().save(ROOT / "native-ui/target/launch-acp.png")
     assert not (HOME / "invoked").exists()
-    click(244, 115)
-    wait("Qwen ACP session", ready)
+    name = "qwen" if "--qwen" in sys.argv else "codebuddy"
+    click(244 if name == "qwen" else 204, 115)
+    wait(f"{name} ACP session", ready)
     session = next(s for s in api.call("list", agents=True)["sessions"] if s["id"] == 2)
-    assert session["agent"] == "qwen", session
+    assert session["agent"] == name, session
     send("status please")
     wait("agent reported usage", lambda: count((56, 189, 248), (776, 814, 940, 834)) >= 15)
 
@@ -36,12 +38,21 @@ def exercise(api, wid):
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run via native-ui/tests/run.sh")
+    # The desktop and daemon both lack the interactive shell's NVM path.
+    nvm = HOME / ".nvm"
+    node = nvm / "versions/node/v24.21.0/bin"
+    node.mkdir(parents=True)
+    (nvm / "alias").mkdir()
+    (nvm / "alias/default").write_text("24\n")
+    (node / "node").symlink_to("/usr/bin/python3")
     for name in ("codebuddy", "qwen"):
-        program = HOME / name
+        program = (node if name == "codebuddy" else HOME) / name
+        interpreter = "/usr/bin/env node" if name == "codebuddy" else "/usr/bin/python3"
+        flags = ["--acp"] if name == "codebuddy" else ["--acp", "--experimental-skills"]
         program.write_text(
-            "#!/usr/bin/python3 -u\nimport sys, pathlib\n"
+            f"#!{interpreter}\nimport sys, pathlib\n"
             "pathlib.Path.home().joinpath('invoked').touch()\n"
-            "assert sys.argv[1:] == ['--acp', '--experimental-skills']\n"
+            f"assert sys.argv[1:] == {flags!r}\n"
             + STATUS_AGENT
         )
         program.chmod(0o700)

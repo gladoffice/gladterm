@@ -1,4 +1,5 @@
 //! Local stdio launch presets from docs/acp-agents.md. Discovery never runs an agent.
+use gladterm_control::{Action, AgentPath};
 use std::path::PathBuf;
 
 pub(crate) struct Preset {
@@ -9,8 +10,8 @@ pub(crate) struct Preset {
 }
 
 impl Preset {
-    pub fn executable(&self) -> Option<PathBuf> {
-        let path = gladterm_control::executable(self.program)?;
+    pub fn executable(&self, paths: &AgentPath) -> Option<PathBuf> {
+        let path = paths.find(self.program)?;
         // VS Code ships a standalone installer shim even without Copilot CLI.
         if self.program == "copilot" && path.canonicalize().ok()?.ends_with("copilot-shim/copilot")
         {
@@ -43,7 +44,7 @@ pub const AGENTS: &[Preset] = &[
     preset!("bob", "Bob", ["acp"]),
     preset!("claude-agent-acp", "Claude Agent", []),
     preset!("cline", "Cline", ["--acp"]),
-    preset!("codebuddy", "Codebuddy Code", ["--acp"]),
+    preset!("codebuddy", "CodeBuddy Code", ["--acp"]),
     preset!("codex-acp", "Codex", []),
     preset!("cortex", "Cortex Code", ["acp", "serve"]),
     preset!("corust-agent-acp", "Corust Agent", []),
@@ -86,11 +87,27 @@ pub const AGENTS: &[Preset] = &[
     preset!("vtcode", "VT Code", ["acp"]),
 ];
 
-pub fn installed() -> Vec<&'static Preset> {
-    AGENTS
+#[derive(Default)]
+pub(super) struct Installed {
+    pub programs: Vec<Action>,
+    pub agents: Vec<&'static Preset>,
+}
+
+pub(super) fn installed() -> Installed {
+    let paths = AgentPath::detect();
+    let programs = [
+        (Action::Claude, "claude"),
+        (Action::Codex, "codex"),
+        (Action::OpenCode, "opencode"),
+    ]
+    .into_iter()
+    .filter_map(|(action, name)| paths.find(name).map(|_| action))
+    .collect();
+    let agents = AGENTS
         .iter()
-        .filter(|a| a.program != "opencode" && a.executable().is_some())
-        .collect()
+        .filter(|a| a.program != "opencode" && a.executable(&paths).is_some())
+        .collect();
+    Installed { programs, agents }
 }
 
 #[cfg(test)]

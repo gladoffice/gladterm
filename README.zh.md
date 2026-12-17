@@ -110,7 +110,7 @@ cargo build --release --locked
 
 在本地标签页中，将鼠标悬停在＋上选择程序，或用快捷键打开对话。新会话沿用当前标签页的启动目录，原程序和草稿留在原窗格。
 
-启动菜单还会列出在桌面环境的PATH中识别到的[ACP智能体](docs/acp-agents.md)。将鼠标悬停在图标上可以查看启动参数。检测时不会运行这些程序。
+启动菜单只显示能找到可执行文件的Claude Code、Codex、OpenCode和其他[ACP智能体](docs/acp-agents.md)。它会检查桌面环境的PATH、`~/.local/bin`和NVM管理的默认Node.js安装目录。安装智能体后重新打开菜单即可。检测时不会运行这些程序。
 
 在由GladTerm启动的Claude Code或Codex对话中，输入`/mo`后按**Tab**查看[原生命令候选](docs/agents.md#native-commands-in-chat)，发送`/model`打开原程序的模型选择器。以`!`开头的单行命令可能立即在Shell中执行。按**F6**回到对话。
 

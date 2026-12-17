@@ -241,7 +241,7 @@ fn acp_program(name: &str) -> Result<PathBuf> {
         "codex" => "codex-acp",
         other => other,
     };
-    if let Some(executable) = gladterm_control::executable(program) {
+    if let Some(executable) = gladterm_control::AgentPath::detect().find(program) {
         return Ok(executable);
     }
     if matches!(name, "claude" | "codex") {

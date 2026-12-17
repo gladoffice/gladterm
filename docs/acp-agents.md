@@ -2,7 +2,9 @@
 
 For the [current terminal pane](agents.md#bash-and-zsh-shortcuts), use `gladterm inline` in place of `gladterm run` in these examples. The bare command shortcuts are listed in that guide.
 
-In a local desktop window, hover over **+**. OpenCode has a permanent shortcut. Other recognized executables on the desktop PATH appear when the launcher opens. Select a destination, then click the agent to start Chat. Hover over the agent to check its command. The menu checks executable paths without running agents or signing you in. It skips the VS Code Copilot installer shim. An executable name alone cannot establish compatibility.
+In a local desktop window, hover over **+**. Each time the launcher opens, it checks for installed programs, including Claude Code, Codex and OpenCode. Only executable files appear. Select a destination, then click the agent to start Chat. Hover over the agent to check its command. The menu checks executable paths without running agents or signing you in. It skips the VS Code Copilot installer shim. An executable name alone cannot establish compatibility.
+
+GladTerm checks absolute directories on the desktop PATH, then `~/.local/bin`, then the default NVM Node.js installation under `$NVM_DIR` or `~/.nvm`. Numeric defaults such as `24`, `24.21` and `v24.21.0` select the newest matching installation. The aliases `node` and `stable` select the newest installed version. For other aliases, start GladTerm from a shell with the desired version on PATH. OpenCode also checks `~/.opencode/bin`. A menu launch passes the program's absolute path to the service, so an npm launcher such as `codebuddy --acp` can use its own Node.js installation.
 
 The [desktop presets](../native-ui/src/tabs/launcher/acp.rs) cover 44 distinct commands, combining duplicate registry entries for Kimi and OpenCode. Claude Agent and Codex ACP shortcuts require their separate adapters. The regular Claude Code and Codex shortcuts still run the native TUIs. If you install a program into a directory already on PATH, reopen the launcher. If you change PATH, restart the desktop from that environment. Shell aliases and functions are local to the shell. Use the command line for a custom executable or different arguments.
 
@@ -32,7 +34,7 @@ Agent names link directly to the registry SVGs for identification. The table sho
 | [Bob](https://cdn.agentclientprotocol.com/registry/v1/latest/bob.svg) | `bob` | `@ibm/bob` (package) | `acp` |
 | [Claude Agent](https://cdn.agentclientprotocol.com/registry/v1/latest/claude-acp.svg) | `claude-acp` | `claude-agent-acp` | — |
 | [Cline](https://cdn.agentclientprotocol.com/registry/v1/latest/cline.svg) | `cline` | `cline` (package) | `--acp` |
-| [Codebuddy Code](https://cdn.agentclientprotocol.com/registry/v1/latest/codebuddy-code.svg) | `codebuddy-code` | `@tencent-ai/codebuddy-code` (package) | `--acp` |
+| [CodeBuddy Code](https://cdn.agentclientprotocol.com/registry/v1/latest/codebuddy-code.svg) | `codebuddy-code` | `@tencent-ai/codebuddy-code` (package) | `--acp` |
 | [Codex](https://cdn.agentclientprotocol.com/registry/v1/latest/codex-acp.svg) | `codex-acp` | `@agentclientprotocol/codex-acp` (package) | — |
 | [Cortex Code](https://cdn.agentclientprotocol.com/registry/v1/latest/cortex-code.svg) | `cortex-code` | `cortex` | `acp serve` |
 | [Corust Agent](https://cdn.agentclientprotocol.com/registry/v1/latest/corust-agent.svg) | `corust-agent` | `corust-agent-acp` | — |

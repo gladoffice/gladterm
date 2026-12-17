@@ -13,7 +13,7 @@ use std::{
     io::{self, BufReader, Read},
     os::unix::{fs::OpenOptionsExt, process::CommandExt},
     path::{Path, PathBuf},
-    process::{Command, ExitCode},
+    process::ExitCode,
 };
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -46,7 +46,7 @@ fn settings(exe: &Path, log: &Path) -> Result<Value> {
     Ok(json!({"hooks":hooks}))
 }
 
-fn launch(project: &Path) -> Result<()> {
+fn launch(project: &Path, program: &Path) -> Result<()> {
     let dir = PathBuf::from(
         env::var_os("GLADTERM_EVENT_DIR")
             .ok_or("Use gladterm claude with an up-to-date GladTerm daemon.")?,
@@ -60,7 +60,7 @@ fn launch(project: &Path) -> Result<()> {
         .mode(0o600)
         .open(&path)?;
     serde_json::to_writer(file, &config)?;
-    let error = Command::new("claude")
+    let error = gladterm_control::agent_command(program)
         .env_remove("GLADTERM_EVENT_DIR")
         .arg("--settings")
         .arg(path)
@@ -188,7 +188,10 @@ fn record(path: &Path, input: impl Read) -> Result<()> {
 fn main() -> ExitCode {
     let args: Vec<_> = env::args_os().skip(1).collect();
     let result = match args.as_slice() {
-        [project] => launch(project.as_ref()),
+        [project] => launch(project.as_ref(), Path::new("claude")),
+        [project, program] if Path::new(program).is_absolute() && project != "--hook" => {
+            launch(project.as_ref(), program.as_ref())
+        }
         [flag, path] if flag == "--hook" => {
             record(path.as_ref(), BufReader::new(io::stdin().lock()))
         }

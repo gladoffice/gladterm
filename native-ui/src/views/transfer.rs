@@ -209,6 +209,17 @@ impl Views {
                     {
                         v.expand(parent.to_owned(), cx);
                     }
+                    if let Some(selected) = &v.selection
+                        && let Ok(suffix) = selected.strip_prefix(&item.path)
+                    {
+                        v.selection = dest.as_ref().filter(|d| d.starts_with(&v.root)).map(|d| {
+                            if suffix.as_os_str().is_empty() {
+                                d.clone()
+                            } else {
+                                d.join(suffix)
+                            }
+                        });
+                    }
                     if let Some(file) = v.file.as_ref()
                         && let Ok(suffix) = file.strip_prefix(&item.path)
                     {
@@ -294,6 +305,7 @@ mod tests {
         let path = dir.path().join("source");
         fs::write(&path, "original").unwrap();
         let item = Entry {
+            details: None,
             inode: path.metadata().unwrap().ino(),
             path: path.clone(),
             is_dir: false,

@@ -98,6 +98,7 @@ pub(crate) struct Views {
     pub(crate) notice: Option<String>,
     root: PathBuf,
     file: Option<PathBuf>,
+    selection: Option<PathBuf>,
     editor_focus: FocusHandle,
     show_preview: bool,
     viewport: image::Viewport,
@@ -124,6 +125,7 @@ impl Views {
             notice: None,
             root,
             file: None,
+            selection: None,
             editor_focus: cx.focus_handle(),
             show_preview: false,
             viewport: Default::default(),
@@ -209,17 +211,25 @@ impl Views {
     }
 
     // Saving replaces the file. Keep its tree row and clipboard entry usable.
-    fn update_inode(&mut self, path: &Path, inode: u64, cx: &mut Context<Self>) {
+    fn update_saved_entry(
+        &mut self,
+        path: &Path,
+        inode: u64,
+        details: data::Details,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(clip) = &mut self.clipboard
             && clip.entry.path == path
         {
             clip.entry.inode = inode;
+            clip.entry.details = Some(details);
         }
         let Some(parent) = path.parent() else { return };
         match self.dirs.get_mut(parent) {
             Some(Load::Ready(entries)) => {
                 if let Some(entry) = entries.iter_mut().find(|e| e.path == path) {
                     entry.inode = inode;
+                    entry.details = Some(details);
                     self.rebuild_tree();
                 }
             }
@@ -231,6 +241,7 @@ impl Views {
 
     fn choose(&mut self, item: Entry, cx: &mut Context<Self>) {
         if item.is_dir {
+            self.selection = Some(item.path.clone());
             if matches!(self.dirs.get(&item.path), None | Some(Load::Message(_))) {
                 self.expand(item.path, cx);
             } else {
@@ -252,6 +263,7 @@ impl Views {
     }
 
     pub(crate) fn restore_file(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.selection = Some(path.clone());
         self.file = Some(path);
         self.restore_file_address(cx);
         self.pages.remove(&Kind::Editor);
@@ -274,6 +286,7 @@ impl Views {
         if kind == Kind::Editor {
             if matches!(view, View::Pdf(_)) {
                 self.viewport.scroll = Default::default();
+                self.viewport.page_field = None;
             } else {
                 self.viewport = Default::default();
             }
@@ -361,7 +374,7 @@ impl Views {
 
     fn tree_row(&self, index: usize, ui: UiColors, cx: &Context<Self>) -> Stateful<Div> {
         let (depth, entry) = &self.tree[index];
-        let selected = self.file.as_ref() == Some(&entry.path);
+        let selected = self.selection.as_ref() == Some(&entry.path);
         let expanded = self.dirs.contains_key(&entry.path);
         let mut label = filename(&entry.path);
         if let Some(Load::Ready(entries)) = self.dirs.get(&entry.path)
@@ -487,6 +500,31 @@ impl Views {
                         button(ui, "Git", false)
                             .on_click(cx.listener(|v, _, _, cx| v.open_file_git(cx))),
                     ),
+            );
+        }
+        if let Some(path) = &self.selection
+            && let Some(parent) = path.parent()
+            && let Some(Load::Ready(entries)) = self.dirs.get(parent)
+            && let Some(info) = entries
+                .iter()
+                .find(|e| e.path == *path)
+                .and_then(|e| e.details)
+        {
+            let mode = info.permissions();
+            let mut label = format!("{}   {mode}", filename(path));
+            if let Some(bytes) = info.bytes {
+                label.push_str(&format!("   {bytes} B"));
+            }
+            pane = pane.child(
+                strip(ui, cx)
+                    .id("file-details")
+                    .h(px(26.))
+                    .border_t_1()
+                    .justify_between()
+                    .font_family(crate::MONO)
+                    .tooltip(tip(label))
+                    .child(div().truncate().child(mode))
+                    .children(info.size().map(|size| div().flex_none().child(size))),
             );
         }
         pane

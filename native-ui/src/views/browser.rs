@@ -105,6 +105,7 @@ impl Views {
         cx: &mut Context<Self>,
     ) {
         let path = entry.path.clone();
+        self.selection = Some(path.clone());
         let mut items = if entry.is_dir {
             vec![
                 ("Open folder", Action::Folder),

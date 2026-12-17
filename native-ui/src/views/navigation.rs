@@ -581,6 +581,7 @@ impl Views {
         self.nav.history.record(&folder.root, visit);
         if self.root != folder.root {
             self.root = folder.root;
+            self.selection = None;
             self.file = None;
             self.restore_file_address(cx);
             self.file_scope = false;

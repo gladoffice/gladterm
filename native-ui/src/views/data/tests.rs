@@ -495,3 +495,28 @@ fn text_page_jumps_keep_source_line_numbers_in_both_directions() {
         from = doc.text_part.unwrap();
     }
 }
+
+#[test]
+fn files_footer_shows_permissions_and_sizes_without_counting_directory_contents() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("folder");
+    let file = dir.path().join("sample");
+    fs::create_dir(&folder).unwrap();
+    fs::write(folder.join("nested"), b"inside").unwrap();
+    fs::set_permissions(folder, fs::Permissions::from_mode(0o1750)).unwrap();
+    fs::write(&file, vec![b'a'; 1536]).unwrap();
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o640)).unwrap();
+    let rows = load_dir(dir.path()).unwrap();
+    let folder = rows[0].details.unwrap();
+    let sample = rows[1].details.unwrap();
+    assert_eq!(folder.permissions(), "drwxr-x--T  1750");
+    assert_eq!(folder.size(), None);
+    assert_eq!(sample.permissions(), "-rw-r-----  0640");
+    assert_eq!(sample.size().as_deref(), Some("1.5 KiB"));
+    let source = load_view(dir.path(), Some(&file), View::Code)
+        .unwrap()
+        .source
+        .unwrap();
+    let saved = save(dir.path(), &file, &source, b"saved").unwrap();
+    assert_eq!(saved.details().size().as_deref(), Some("5 B"));
+}

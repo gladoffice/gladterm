@@ -1,6 +1,7 @@
 //! Only the selected file is inspected. Text and ordinary image files do not
 //! start a helper process. A failed preview leaves the byte editor available.
 use super::{browser::tool, image::Picture, *};
+use crate::chat_view::{Draft, TextEdit};
 use std::fs::File;
 
 #[derive(Debug)]
@@ -57,7 +58,7 @@ impl Inspection {
         cx: &Context<Views>,
     ) -> AnyElement {
         match self {
-            Self::Image(picture) => picture.render(viewport, 1, 1, ui, cx),
+            Self::Image(picture) => picture.render(viewport, ui, cx),
             Self::Description(s) => note(ui, s).into_any_element(),
             Self::Archive(entries) => uniform_list(
                 "archive-entries",
@@ -118,7 +119,7 @@ impl Inspection {
                                 .when(page > 1, |b| b.on_click(turn(page - 1)))
                                 .when(page == 1, |b| b.opacity(0.35).cursor_default()),
                         )
-                        .child(msg("Page {} of {}", &[&page, &total]))
+                        .child(page_number(viewport, page, total, ui, cx))
                         .child(
                             tool("Next page", crate::icon!("chevron-right", 16.), ui)
                                 .when(page < total, |b| b.on_click(turn(page + 1)))
@@ -132,9 +133,85 @@ impl Inspection {
                     .flex_col()
                     .size_full()
                     .child(header)
-                    .child(image.render(viewport, page, total, ui, cx))
+                    .child(image.render(viewport, ui, cx))
                     .into_any_element()
             }
         }
     }
+}
+
+fn page_number(
+    viewport: &image::Viewport,
+    page: usize,
+    total: usize,
+    ui: UiColors,
+    cx: &Context<Views>,
+) -> AnyElement {
+    let Some(field) = &viewport.page_field else {
+        return div()
+            .id("pdf-page")
+            .cursor_text()
+            .rounded_sm()
+            .hover(move |d| d.bg(rgb(ui.hover)))
+            .child(msg("Page {} of {}", &[&page, &total]))
+            .on_click(cx.listener(move |v: &mut Views, _, w, cx| {
+                let field = cx.new(|cx| {
+                    let mut input = Draft::field("", "", cx);
+                    input.single_line = true;
+                    input.set_text(page.to_string(), cx);
+                    input
+                });
+                w.focus(&field.read(cx).focus.clone(), cx);
+                field.update(cx, |f, cx| f.edit(TextEdit::SelectAll, w, cx));
+                v.viewport.page_field = Some(field);
+                cx.notify();
+            }))
+            .into_any_element();
+    };
+    div()
+        .id("pdf-jump")
+        .flex()
+        .items_center()
+        .gap_1()
+        .child(div().w(px(74.)).child(field.clone()))
+        .child(format!("/ {total}"))
+        .on_mouse_down_out(cx.listener(|v: &mut Views, _, _, cx| {
+            v.viewport.page_field = None;
+            cx.notify();
+        }))
+        .capture_key_down(
+            cx.listener(move |v: &mut Views, event: &gpui::KeyDownEvent, w, cx| {
+                let Some(field) = &v.viewport.page_field else {
+                    return;
+                };
+                let input = field.read(cx);
+                if input.composing() {
+                    return;
+                }
+                match event.keystroke.key.as_str() {
+                    "enter" => {
+                        let target = input
+                            .text()
+                            .trim()
+                            .parse::<usize>()
+                            .ok()
+                            .filter(|n| (1..=total).contains(n));
+                        cx.stop_propagation();
+                        let Some(target) = target else {
+                            field.update(cx, |f, cx| f.edit(TextEdit::SelectAll, w, cx));
+                            return;
+                        };
+                        if target != page {
+                            v.load_page(Kind::Editor, View::Pdf(target), cx);
+                        }
+                    }
+                    "escape" => cx.stop_propagation(),
+                    _ => return,
+                }
+                v.viewport.page_field = None;
+                w.focus(&v.editor_focus, cx);
+                cx.notify();
+            }),
+        )
+        .into_any_element()
 }

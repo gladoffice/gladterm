@@ -46,6 +46,21 @@ def address(path):
 
 
 class FileBrowser(ProjectDesktop):
+    def test_file_details_follow_selection(self):
+        self.source.chmod(0o640)
+        with self.project_window():
+            permission = (5, 837, 116, 862)
+            size = (190, 837, 248, 862)
+            wait("folder permissions", lambda: text_at(permission))
+            self.assertFalse(text_at(size))
+            click(58, file_row(1))
+            wait("file size", lambda: text_at(size))
+            self.assertTrue(text_at(permission))
+            copy_path(0, self.source.parent.resolve())
+            wait("no recursive folder size", lambda: not text_at(size))
+            self.assertTrue(text_at(permission))
+            click(370, 340)
+
     def test_refresh_reloads_directory_after_external_change(self):
         with self.project_window():
             new = Path.cwd() / "extra.rs"

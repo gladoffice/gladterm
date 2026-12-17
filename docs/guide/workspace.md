@@ -87,7 +87,7 @@ If a shortcut is in use by the editor or another view, click the terminal first.
 
 ### Browse local folders
 
-Open **Files** with **Ctrl+Shift+B**. Files, Editor and Git use the desktop computer's filesystem. Choose a starting directory with `gladterm open --cd "$PWD"`. Changing the address does not run a shell command.
+Open **Files** with **Ctrl+Shift+B**. The footer shows the selected entry’s Unix permissions in symbolic and octal form. For files it also shows the size. Hover for the exact byte count. Folder selection never scans descendants for sizes. Files, Editor and Git use the desktop computer's filesystem. Choose a starting directory with `gladterm open --cd "$PWD"`. Changing the address does not run a shell command.
 
 - Click the address or press **Ctrl+L** inside Files. Type an absolute path, a path relative to the displayed folder, `~` or `~/src`. Press **Enter** to open it. A file path opens its parent in Files and the file in Editor. **Esc** restores the current address. While the terminal has focus, **Ctrl+L** stays with the running program.
 - Use the arrows for **Back**, **Forward** and **Parent folder**. Click the circular arrow above the address to refresh the tree. The address field also accepts **Alt+Left**, **Alt+Right** and **Alt+Up**. History holds the last 128 locations for this window. A failed navigation leaves the current tree intact.
@@ -145,7 +145,7 @@ GladTerm checks the file contents in Rust without requiring a system `file` comm
 
 | Format | Local tool | What you can do |
 |---|---|---|
-| PDF | Poppler (`pdfinfo` and `pdftoppm`) | Scroll within a page and keep scrolling at the edge to turn pages. The arrows above the page also turn pages. Zoom works as in Image. Only the requested page is rendered. |
+| PDF | Poppler (`pdfinfo` and `pdftoppm`) | Scrolling stops at each page boundary. Use the arrows above the page, or click the page number, type a number and press **Enter**. Press **Esc** to cancel. Zoom works as in Image. Only the requested page is rendered. |
 | Video | FFmpeg with seekable `fd` input | Check the first frame of a supported movie. |
 | Fonts | ImageMagick 7 (`magick`) | Inspect a Latin sample in the selected font. |
 | ZIP, 7z, RAR | 7-Zip (`7z` or `7zz`) | Read sizes and names. Click a row to copy it. |

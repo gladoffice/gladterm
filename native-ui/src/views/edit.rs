@@ -346,9 +346,10 @@ impl Views {
                 match result {
                     Ok((source, inspection)) => {
                         let inode = source.inode();
+                        let details = source.details();
                         edit.original = source;
                         edit.inspection = inspection;
-                        views.update_inode(&saved_path, inode, cx);
+                        views.update_saved_entry(&saved_path, inode, details, cx);
                         views.pages.remove(&Kind::Git);
                         views.load_visible(cx);
                     }

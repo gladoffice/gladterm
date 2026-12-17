@@ -33,6 +33,7 @@ pub(super) const HEX_WIDTH: usize = 8;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
     pub inode: u64,
+    pub(super) details: Option<Details>,
     pub path: PathBuf,
     pub is_dir: bool,
 }
@@ -84,7 +85,57 @@ pub struct Row {
     tabbed: Option<Box<str>>,
 }
 
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub(super) struct Details {
+    mode: u32,
+    pub bytes: Option<u64>,
+}
+
+impl Details {
+    fn new(meta: &fs::Metadata) -> Self {
+        Self {
+            mode: meta.mode() & 0o7777,
+            bytes: meta.is_file().then_some(meta.len()),
+        }
+    }
+
+    pub fn permissions(self) -> String {
+        let mut text = String::from(if self.bytes.is_some() { "-" } else { "d" });
+        for (shift, flag, special) in [(6, 0o4000, 's'), (3, 0o2000, 's'), (0, 0o1000, 't')] {
+            let bits = self.mode >> shift;
+            text.push(if bits & 4 != 0 { 'r' } else { '-' });
+            text.push(if bits & 2 != 0 { 'w' } else { '-' });
+            text.push(match (bits & 1 != 0, self.mode & flag != 0) {
+                (true, true) => special,
+                (false, true) => special.to_ascii_uppercase(),
+                (true, false) => 'x',
+                _ => '-',
+            });
+        }
+        format!("{text}  {:04o}", self.mode)
+    }
+
+    pub fn size(self) -> Option<String> {
+        let bytes = self.bytes?;
+        let mut value = bytes as f64;
+        for unit in ["KiB", "MiB", "GiB", "TiB", "PiB", "EiB"] {
+            if value < 1024. {
+                break;
+            }
+            value /= 1024.;
+            if value < 1024. {
+                return Some(format!("{value:.1} {unit}"));
+            }
+        }
+        Some(format!("{bytes} B"))
+    }
+}
+
 impl Source {
+    pub(super) fn details(&self) -> Details {
+        Details::new(&self.metadata)
+    }
+
     pub(super) fn inode(&self) -> u64 {
         self.metadata.ino()
     }
@@ -107,12 +158,12 @@ pub fn load_dir(path: &Path) -> Result<Vec<Entry>, String> {
         let ty = entry.file_type().map_err(error)?;
         // Never expand symlink cycles or try to preview a pipe or device.
         if ty.is_file() || ty.is_dir() {
+            let meta = entry.metadata();
             entries.push(Entry {
+                details: meta.as_ref().ok().map(Details::new),
                 // Transfers compare the inode of the opened entry. At a mount
                 // point the directory records a different one.
-                inode: entry
-                    .metadata()
-                    .map_or_else(|_| entry.ino(), |meta| meta.ino()),
+                inode: meta.map_or_else(|_| entry.ino(), |meta| meta.ino()),
                 path: entry.path(),
                 is_dir: ty.is_dir(),
             });

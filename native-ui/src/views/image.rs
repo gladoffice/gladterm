@@ -1,6 +1,6 @@
 //! Decode selected project images on the file loader's background task.
 //! Keep pixels with the page so closing it also releases every animation frame.
-use super::{Kind, UiColors, View, Views, browser::tool};
+use super::{UiColors, Views, browser::tool};
 use crate::i18n::{msg, tr};
 use gpui::{
     AnyElement, Context, ObjectFit, RenderImage, ScrollEvent, ScrollHandle, div, img, prelude::*,
@@ -44,6 +44,7 @@ const WIDTHS: [f32; 7] = [0., 1., 1.25, 1.5, 2., 3., 4.];
 
 pub(super) struct Viewport {
     pub(super) scroll: ScrollHandle,
+    pub(super) page_field: Option<gpui::Entity<crate::chat_view::Draft>>,
     step: usize,
 }
 
@@ -52,6 +53,7 @@ impl Default for Viewport {
         Self {
             scroll: ScrollHandle::new(),
             step: 1,
+            page_field: None,
         }
     }
 }
@@ -80,8 +82,6 @@ impl Picture {
     pub(super) fn render(
         &self,
         viewport: &Viewport,
-        page: usize,
-        total: usize,
         ui: UiColors,
         cx: &Context<Views>,
     ) -> AnyElement {
@@ -142,15 +142,6 @@ impl Picture {
                             .zoom(if delta.y > px(0.) { larger } else { smaller });
                     } else if e.modifiers.shift && delta.x == px(0.) {
                         scroll.set_offset(gpui::point(offset.x + delta.y, offset.y));
-                    } else if !e.modifiers.shift && delta.y.abs() > delta.x.abs() && total > 1 {
-                        if delta.y < px(0.) && offset.y <= -scroll.max_offset().y && page < total {
-                            views.load_page(Kind::Editor, View::Pdf(page + 1), cx);
-                        } else if delta.y > px(0.) && offset.y >= px(0.) && page > 1 {
-                            views.load_page(Kind::Editor, View::Pdf(page - 1), cx);
-                            views.viewport.scroll.scroll_to_bottom();
-                        } else {
-                            return;
-                        }
                     } else {
                         return;
                     }

@@ -5,10 +5,11 @@ import shutil
 import subprocess
 import unittest
 from pathlib import Path
+from time import sleep
 from zipfile import ZipFile
 
 from builtin_views import ProjectDesktop, copy_row, file_row, text_at
-from editor import clipboard
+from editor import clipboard, keys
 from flow import click, count, screen, wait, x
 from PIL import Image
 
@@ -73,9 +74,22 @@ class FilePreviews(ProjectDesktop):
             click(697, 160)
             wait("back on first page", lambda: dominant(0))
             x("mousemove", 760, 440, "click", "--repeat", 5, "--delay", 90, 5)
-            wait("wheel to second page", lambda: dominant(2))
+            sleep(0.7)
+            self.assertTrue(dominant(0), "scrolling stops at the foot of the first page")
+            click(759, 160)
+            keys("2", "Return")
+            wait("jump by page number", lambda: dominant(2))
+            x("mousemove", 760, 440)
             x("click", "--repeat", 5, "--delay", 90, 4)
-            wait("wheel back to first page", lambda: dominant(0))
+            sleep(0.7)
+            self.assertTrue(dominant(2), "scrolling stops at the top of the second page")
+            click(759, 160)
+            keys("1", "Escape")
+            sleep(0.3)
+            self.assertTrue(dominant(2))
+            click(759, 160)
+            keys("9", "Return", "1", "Return")
+            wait("correct invalid page and jump", lambda: dominant(0))
             click(380, 380)
 
     @unittest.skipUnless(shutil.which("7z") or shutil.which("7zz"), "7-Zip")

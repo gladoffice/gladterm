@@ -60,12 +60,119 @@ pub struct Line {
 }
 
 pub(super) fn fence(text: &str) -> Option<&str> {
-    let lang = text.strip_prefix("```")?;
+    text.strip_prefix("```").and_then(language)
+}
+
+fn language(lang: &str) -> Option<&str> {
     (lang.len() <= 32
         && lang
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"_+.-#".contains(&b)))
     .then_some(lang)
+}
+
+// A CommonMark fence opener. Inside a list item, `column` is the indentation
+// of the item's content, which its closing fence may share. `quote` counts the
+// block quotes around both.
+struct Fence<'a> {
+    mark: char,
+    len: usize,
+    quote: usize,
+    column: usize,
+    info: &'a str,
+}
+
+impl<'a> Fence<'a> {
+    fn open(mut text: &'a str) -> Option<Self> {
+        let mut quote = 0;
+        while let Some(rest) = unquote(text) {
+            text = rest;
+            quote += 1;
+        }
+        let line = text.trim_start_matches(' ');
+        if text.len() - line.len() > 3 {
+            return None;
+        }
+        let item = list_item(line);
+        let body = item.unwrap_or(line);
+        let mark = body.chars().next().filter(|c| matches!(c, '`' | '~'))?;
+        let info = body.trim_start_matches(mark);
+        let len = body.len() - info.len();
+        (len >= 3 && !(mark == '`' && info.contains('`'))).then(|| Self {
+            mark,
+            len,
+            quote,
+            column: item.map_or(0, |_| text.len() - body.len()),
+            info: info.trim(),
+        })
+    }
+
+    // The line's text inside the fence's quotes, or None after they end.
+    fn inner<'b>(&self, text: &'b str) -> Option<&'b str> {
+        (0..self.quote).try_fold(text, |text, _| unquote(text))
+    }
+
+    fn closed_by(&self, text: &str) -> bool {
+        let Some(text) = self.inner(text) else {
+            return false;
+        };
+        let line = text.trim_start_matches(' ');
+        let rest = line.trim_start_matches(self.mark);
+        text.len() - line.len() <= self.column + 3
+            && line.len() - rest.len() >= self.len
+            && rest.trim_matches([' ', '\t']).is_empty()
+    }
+
+    fn language(&self) -> &'a str {
+        self.info
+            .split(|c: char| c == ',' || c.is_whitespace())
+            .next()
+            .and_then(language)
+            .unwrap_or_default()
+    }
+}
+
+/// Counts the lines at `start`, possibly cut mid-line, that belong to a fence
+/// opened above it. The closing fence is one of them.
+pub(super) fn carried(body: &str, start: usize) -> usize {
+    let mut open: Option<Fence> = None;
+    let (mut at, mut count) = (0, 0);
+    for raw in body.split_inclusive('\n') {
+        let line = raw.lines().next().unwrap_or_default();
+        let inside = open.as_ref().is_some_and(|f| f.inner(line).is_some());
+        if inside {
+            open = open.filter(|f| !f.closed_by(line));
+        } else if at >= start {
+            break;
+        } else {
+            open = Fence::open(line);
+        }
+        at += raw.len();
+        if at > start && (inside || open.is_some()) {
+            count += 1;
+        }
+    }
+    count
+}
+
+fn unquote(text: &str) -> Option<&str> {
+    let line = text.trim_start_matches(' ');
+    if text.len() - line.len() > 3 {
+        return None;
+    }
+    let rest = line.strip_prefix('>')?;
+    Some(rest.strip_prefix(' ').unwrap_or(rest))
+}
+
+fn list_item(line: &str) -> Option<&str> {
+    let digits = line.bytes().take_while(u8::is_ascii_digit).count();
+    let rest = match digits {
+        0 => line.strip_prefix(['-', '+', '*']),
+        1..=9 => line[digits..].strip_prefix(['.', ')']),
+        _ => None,
+    }?;
+    let body = rest.trim_start_matches(' ');
+    (1..=4).contains(&(rest.len() - body.len())).then_some(body)
 }
 
 #[derive(Default)]
@@ -112,7 +219,14 @@ impl Painter {
                         (old, projected)
                     } else {
                         self.prose(doc, start..end, builtin, &mut lines);
-                        markdown::tables(blocks, &mut lines[start..end]);
+                        // A trimmed reply can start inside a fence. The agent
+                        // styles those lines as code. Parse only what follows.
+                        let carried = blocks.iter().take_while(|b| b.style == "code").count();
+                        let (code, rest) = lines[start..end].split_at_mut(carried);
+                        for (n, line) in code.iter_mut().enumerate() {
+                            line.gutter = Some(Gutter::Code(n + 1));
+                        }
+                        markdown::tables(&blocks[carried..], rest);
                         (blocks.to_vec(), lines[start..end].to_vec())
                     };
                     self.messages.insert(section.id.clone(), entry);
@@ -135,24 +249,38 @@ impl Painter {
             if block.style == "markdown"
                 || (builtin && matches!(block.style.as_str(), "body" | "title" | "label"))
             {
-                if let Some(lang) = fence(&block.text) {
+                if let Some(fence) = Fence::open(&block.text) {
                     // Event cards retain their original fences for whole-card
-                    // copy. Never pair a fence with a different message.
+                    // copy. Never pair a fence with a different message. Until
+                    // a streamed fence closes, the rest of the message is code
+                    // and stays literal.
                     let start = i + 1;
                     let Some(count) = doc.blocks[start..range.end]
                         .iter()
-                        .position(|b| b.text == "```")
+                        .position(|b| fence.closed_by(&b.text) || fence.inner(&b.text).is_none())
                     else {
                         break;
                     };
                     let end = start + count;
-                    if count > 0 && block.links.is_empty() && doc.blocks[end].links.is_empty() {
+                    if !fence.closed_by(&doc.blocks[end].text) {
+                        // The quote ended first. This line is not part of it.
+                        i = end;
+                        continue;
+                    }
+                    // A header would hide the quote or list marker before a
+                    // nested fence.
+                    if fence.quote == 0
+                        && fence.column == 0
+                        && count > 0
+                        && block.links.is_empty()
+                        && doc.blocks[end].links.is_empty()
+                    {
                         lines.resize_with(lines.len().max(end + 1), Line::default);
                         lines[i].display = Some(Box::new(Block {
-                            text: if lang.is_empty() {
+                            text: if fence.info.is_empty() {
                                 "Source".into()
                             } else {
-                                lang.into()
+                                fence.info.into()
                             },
                             style: "label".into(),
                             links: vec![],
@@ -160,8 +288,11 @@ impl Painter {
                         for (n, line) in lines[start..end].iter_mut().enumerate() {
                             line.gutter = Some(Gutter::Code(n + 1));
                         }
-                        self.syntax
-                            .paint(lang, &doc.blocks[start..end], &mut lines[start..end]);
+                        self.syntax.paint(
+                            fence.language(),
+                            &doc.blocks[start..end],
+                            &mut lines[start..end],
+                        );
                         lines[end].display = Some(Box::new(Block {
                             text: String::new(),
                             style: "body".into(),

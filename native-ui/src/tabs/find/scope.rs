@@ -111,6 +111,9 @@ impl Find {
         let item = |scope, label: &'static str, binding: &'static str| {
             div()
                 .id(label)
+                .role(Role::Button)
+                .aria_label(tr(label))
+                .aria_toggled((scope == active).into())
                 .flex()
                 .items_center()
                 .gap_2()
@@ -170,6 +173,9 @@ impl Find {
             rows = rows.child(
                 div()
                     .id(("search-source", source.key))
+                    .role(Role::CheckBox)
+                    .aria_label(source.label.clone())
+                    .aria_toggled(checked.into())
                     .flex()
                     .items_center()
                     .h(px(36.))
@@ -209,6 +215,8 @@ impl Find {
         let button = |label: &'static str, apply: bool| {
             div()
                 .id(label)
+                .role(Role::Button)
+                .aria_label(tr(label))
                 .rounded_md()
                 .px_3()
                 .py_1()

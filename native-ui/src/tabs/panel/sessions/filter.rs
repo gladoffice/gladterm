@@ -239,11 +239,7 @@ impl Filters {
         items
     }
 
-    pub(super) fn toggle(&mut self, field: Field, index: usize, list: &SessionList) {
-        self.choose(field, index, &list.entries);
-    }
-
-    fn choose(&mut self, field: Field, index: usize, entries: &[Entry]) {
+    pub(super) fn choose(&mut self, field: Field, index: usize, entries: &[Entry]) {
         match field {
             Field::Kind if index == 0 => self.kinds.clear(),
             Field::Kind => toggle_value(&mut self.kinds, index == 1),
@@ -262,11 +258,7 @@ impl Filters {
         }
     }
 
-    pub(super) fn rows(&self, list: &SessionList, query: &str) -> Vec<usize> {
-        self.matching(&list.entries, query)
-    }
-
-    fn matching(&self, entries: &[Entry], query: &str) -> Vec<usize> {
+    pub(super) fn matching(&self, entries: &[Entry], query: &str) -> Vec<usize> {
         let mut rows: Vec<_> = entries
             .iter()
             .enumerate()

@@ -8,8 +8,8 @@ use crate::{
     theme::Theme,
 };
 use gpui::{
-    App, Context, Div, Entity, KeyDownEvent, Modifiers, ScrollHandle, Subscription, Window, div,
-    prelude::*, px, rgb,
+    App, Context, Div, Entity, KeyDownEvent, Modifiers, Role, ScrollHandle, Stateful, Subscription,
+    Window, div, prelude::*, px, rgb,
 };
 use std::collections::HashSet;
 
@@ -55,17 +55,7 @@ pub(super) struct Rename {
 }
 
 fn field(placeholder: String, cx: &mut Context<Tabs>) -> Entity<Draft> {
-    cx.new(|cx| {
-        let mut field = Draft::new(cx);
-        field.composer = Some(gladterm_plugin::Composer {
-            rows: 1,
-            monospace: false,
-            side: false,
-            label: String::new(),
-            placeholder,
-        });
-        field
-    })
+    cx.new(|cx| Draft::field("", placeholder, cx))
 }
 
 // Scrolling counts project headings, but selection and batch actions only see rows.
@@ -139,7 +129,7 @@ impl Picker {
 
     pub(in crate::tabs) fn rebuild(&mut self, list: &wire::SessionList) {
         let selected = self.rows.get(self.cursor).copied();
-        let matches = self.filters.rows(list, &self.query);
+        let matches = self.filters.matching(&list.entries, &self.query);
         self.items.clear();
         self.rows.clear();
         let mut start = 0;
@@ -255,9 +245,11 @@ impl Picker {
 
     pub(super) fn controls(&self, list: &wire::SessionList, cx: &Context<Tabs>) -> Div {
         let ui = Theme::get(cx).ui();
-        let chip = |id: &'static str, active: bool| {
+        let chip = |id: &'static str, label: &'static str, active: bool| {
             div()
                 .id(id)
+                .role(Role::Button)
+                .aria_label(tr(label))
                 .flex_none()
                 .flex()
                 .items_center()
@@ -281,12 +273,16 @@ impl Picker {
                     .items_center()
                     .gap_1()
                     .child(
-                        chip("select-visible", self.marked.is_some())
-                            .child(crate::icons::checkbox(self.all_checked(), ui))
-                            .tooltip(tip(tr("Select visible sessions    Ctrl+A")))
-                            .on_click(
-                                cx.listener(|tabs, _, w, cx| tabs.toggle_sessions(None, w, cx)),
-                            ),
+                        chip(
+                            "select-visible",
+                            "Select visible sessions    Ctrl+A",
+                            self.marked.is_some(),
+                        )
+                        .role(Role::CheckBox)
+                        .aria_toggled(self.all_checked().into())
+                        .child(crate::icons::checkbox(self.all_checked(), ui))
+                        .tooltip(tip(tr("Select visible sessions    Ctrl+A")))
+                        .on_click(cx.listener(|tabs, _, w, cx| tabs.toggle_sessions(None, w, cx))),
                     )
                     .child(
                         div()
@@ -298,7 +294,7 @@ impl Picker {
                     )
                     .when(!self.search.read(cx).text().is_empty(), |row| {
                         row.child(
-                            chip("clear-session-search", false)
+                            chip("clear-session-search", "Clear", false)
                                 .child(crate::icon!("x", 15.))
                                 .tooltip(tip(tr("Clear")))
                                 .on_click(cx.listener(|tabs, _, w, cx| {
@@ -326,6 +322,9 @@ impl Picker {
                     bar = bar.child(
                         div()
                             .id(("session-chip", field as usize))
+                            .role(Role::Button)
+                            .aria_label(label.clone())
+                            .aria_expanded(expanded)
                             .flex()
                             .items_center()
                             .gap_1()
@@ -350,7 +349,7 @@ impl Picker {
                     );
                     if field == Field::Sort {
                         bar = bar.child(
-                            chip("reverse-order", false)
+                            chip("reverse-order", "Reverse sort order    I", false)
                                 .child(if self.filters.reversed() {
                                     crate::icon!("arrow-down", 15.)
                                 } else {
@@ -368,6 +367,8 @@ impl Picker {
             .when_some(self.menu.as_ref(), |d, menu| {
                 let mut options = div()
                     .id("session-options")
+                    .role(Role::ListBox)
+                    .aria_label(self.filters.label(menu.field))
                     .max_h(px(144.))
                     .overflow_y_scroll()
                     .track_scroll(&menu.scroll)
@@ -388,6 +389,10 @@ impl Picker {
                     options = options.child(
                         div()
                             .id(("session-option", i))
+                            .role(Role::ListBoxOption)
+                            .aria_label(label.clone())
+                            .aria_selected(checked)
+                            .when(i == menu.cursor, |d| d.aria_active_descendant())
                             .flex()
                             .items_center()
                             .h(px(26.))
@@ -454,7 +459,7 @@ impl Tabs {
         if let Some(Sessions { picker, list, .. }) = &mut self.sessions
             && let Some(menu) = &mut picker.menu
         {
-            picker.filters.toggle(field, index, list);
+            picker.filters.choose(field, index, &list.entries);
             menu.cursor = index;
             if close || matches!(field, Field::Group | Field::Sort) {
                 picker.menu = None;
@@ -608,7 +613,7 @@ impl Tabs {
                 _ => self.choose(i, key == "w", w, cx),
             }
         } else {
-            match self.keys.lookup(&e.keystroke) {
+            match self.keys.lookup(&e.keystroke).filter(|_| !e.is_held) {
                 Some(Cmd::Inbox) => self.toggle_inbox(w, cx),
                 Some(Cmd::Settings) => self.preferences(w, cx),
                 Some(Cmd::Hosts) => self.open_hosts(w, cx),
@@ -646,6 +651,8 @@ impl Tabs {
         let ui = Theme::get(cx).ui();
         let mut rows = div()
             .id("session-list")
+            .role(Role::List)
+            .aria_label(tr("Sessions"))
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
@@ -664,6 +671,9 @@ impl Tabs {
                     rows = rows.child(
                         div()
                             .id(("session-group", index))
+                            .role(Role::Button)
+                            .aria_label(title.clone())
+                            .aria_expanded(!folded)
                             .flex()
                             .items_center()
                             .gap_1()
@@ -699,7 +709,7 @@ impl Tabs {
             };
             let i = picker.rows[row];
             let entry = &list.entries[i];
-            let tab = self.session_index(route, entry.id, cx);
+            let tab = self.session_index(route, &list.instance, entry.id, cx);
             let draft = self.kept_draft(&list.instance, entry.id)
                 || tab.is_some_and(|t| self.pages[t].1.read(cx).reader.has_draft(cx));
             let harness = entry
@@ -748,6 +758,13 @@ impl Tabs {
             let current = move |tabs: &Tabs| tabs.sessions.as_ref()?.list.index_of(id);
             let cell = div()
                 .id(("session-row", id))
+                .role(Role::ListItem)
+                .aria_label(title.to_owned())
+                .aria_description(details.clone())
+                .aria_selected(row == picker.cursor)
+                .when(row == picker.cursor && picker.menu.is_none(), |s| {
+                    s.aria_active_descendant()
+                })
                 .flex()
                 .items_center()
                 .h(px(48.))
@@ -769,6 +786,10 @@ impl Tabs {
                 .child(
                     div()
                         .id(("mark-session", id))
+                        .role(Role::CheckBox)
+                        .aria_label(tr("Toggle selection    Space"))
+                        .aria_description(title.to_owned())
+                        .aria_toggled(checked.into())
                         .flex_none()
                         .flex()
                         .items_center()
@@ -837,6 +858,9 @@ impl Tabs {
                     row.child(
                         div()
                             .id(("session-rename", id))
+                            .role(Role::Button)
+                            .aria_label(tr("Rename session"))
+                            .aria_description(title.to_owned())
                             .rounded_md()
                             .flex_none()
                             .flex()
@@ -857,6 +881,13 @@ impl Tabs {
                     .child(
                         div()
                             .id(("end-session", id))
+                            .role(Role::Button)
+                            .aria_label(tr(if entry.exit.is_some() {
+                                "Remove session"
+                            } else {
+                                "End session"
+                            }))
+                            .aria_description(title.to_owned())
                             .rounded_md()
                             .px_1()
                             .py_1()
@@ -903,7 +934,7 @@ impl Tabs {
         let entry = &list.entries[index];
         if picker.composing(cx)
             || !self.can_end(
-                self.session_index(route, entry.id, cx),
+                self.session_index(route, &list.instance, entry.id, cx),
                 entry,
                 &list.instance,
                 cx,
@@ -959,7 +990,7 @@ impl Tabs {
         let path = route.path().to_owned();
         let instance = list.instance.clone();
         let attached = self
-            .session_index(route, id, cx)
+            .session_index(route, &list.instance, id, cx)
             .map(|i| self.pages[i].1.read(cx).view.rename(&name));
         let updated = (!name.is_empty()).then(|| name.clone());
         let job = cx.background_spawn(async move {
@@ -1005,22 +1036,14 @@ impl Tabs {
         &self,
         r: &Rename,
         list: &wire::SessionList,
-        card: Div,
+        card: Stateful<Div>,
         cx: &Context<Self>,
-    ) -> Div {
+    ) -> Stateful<Div> {
         let ui = Theme::get(cx).ui();
         let valid = r.valid(cx);
-        let button = |key: &'static str| {
-            div()
-                .id(key)
-                .rounded_md()
-                .py_1()
-                .px_3()
-                .bg(rgb(ui.control))
-                .hover(|s| s.bg(rgb(ui.hover)))
-                .cursor_pointer()
+        let button = |label| {
+            crate::tabs::picker::button(ui, label)
                 .on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default())
-                .child(tr(key))
         };
         card.child(
             div()

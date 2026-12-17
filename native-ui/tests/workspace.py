@@ -3,6 +3,7 @@
 import json
 import os
 import signal
+import subprocess as sp
 import sys
 from contextlib import closing
 from pathlib import Path
@@ -278,7 +279,39 @@ def handoff(daemon, api, saved):
         send("echo should-not-run")
         sleep(0.15)
         assert "should-not-run" not in visible(api.call("poll", id=2, after=0, wait=0))
-    print("New controller has its own size, release survives immediate window close")
+        # A refused claim must not cancel the close that is waiting for it.
+        api.call("claim", id=2)
+        saved.unlink()
+        pid = x("getwindowpid", wid)
+        x("key", "ctrl+shift+o")
+        title(wid, "Sessions")
+        sleep(0.2)
+        daemon.send_signal(signal.SIGSTOP)
+        try:
+            x("key", "a")
+            title(wid, "Connecting")
+            close_window(wid)
+            title(wid, "Closing")
+        finally:
+            daemon.send_signal(signal.SIGCONT)
+        wait("layout saved after a refused claim", saved.is_file)
+        wait(
+            "window closed after a refused claim",
+            lambda: (
+                sp.run(
+                    ["xdotool", "search", "--onlyvisible", "--pid", pid],
+                    capture_output=True,
+                    check=False,
+                    timeout=5,
+                ).returncode
+                == 1
+            ),
+        )
+        owner = next(s for s in api.call("list")["sessions"] if s["id"] == 2)
+        assert owner["controlled"]
+    print(
+        "New controller has its own size. Window close survives a release and a refused claim"
+    )
 
 
 def main():

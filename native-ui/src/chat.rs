@@ -335,6 +335,8 @@ pub(crate) struct Chat {
     pub details_open: bool,
     pub sending: bool,
     pub starting: Option<Task<()>>,
+    /// The user asked this agent to exit.
+    pub exiting: bool,
     // Absolute prompt numbers survive journal rotation. User text stays in this tab.
     sent: VecDeque<(usize, String)>,
     pending: Option<Task<()>>,
@@ -373,6 +375,7 @@ impl Chat {
             details_open: false,
             sending: false,
             starting: None,
+            exiting: false,
             sent: VecDeque::new(),
             pending: None,
         })
@@ -729,6 +732,7 @@ impl Client {
             chat.sending = true;
             chat.sent.push_back((*after, text.clone()));
         }
+        chat.exiting = matches!(cmd, acp::Command::Exit { .. });
         chat.pending = Some(cx.spawn_in(window, async move |this, cx| {
             let result = crate::wire::acp(&path, pid, &cmd).await;
             let _ = this.update_in(cx, |this, _, cx| {
@@ -744,6 +748,7 @@ impl Client {
                         this.finish_send(cx);
                     }
                     other => {
+                        chat.exiting = false;
                         if sending {
                             chat.sending = false;
                             chat.sent.pop_back();
@@ -816,17 +821,23 @@ impl Client {
             // Freeze the editor through the guarded write and let the CLI own
             // subsequent input. Never associate this text with a future turn.
             let reply = cx.spawn_in(window, async move |this, cx| {
-                let received = rx.recv().await.unwrap_or_else(|_| {
-                    Err("Delivery unknown. Check the terminal before continuing.".into())
-                });
+                let received = rx.recv().await;
                 let _ = this.update_in(cx, |this, w, cx| match received {
-                    Ok(_) => {
+                    Ok(Ok(_)) => {
                         this.reader.clear_sent_draft(&text, cx);
                         this.switch(Mode::Terminal, w, cx);
                         this.status(this.terminal_help(), cx);
                         this.resize(w, cx);
                     }
-                    Err(reason) => this.pause(&reason, w, cx),
+                    Ok(Err(reason)) => this.pause(&reason, w, cx),
+                    Err(_) => {
+                        this.unconfirmed = true;
+                        this.pause(
+                            "Delivery unknown. Check the terminal before continuing.",
+                            w,
+                            cx,
+                        );
+                    }
                 });
             });
             self.switch(Mode::Sending { _reply: reply }, window, cx);
@@ -838,6 +849,7 @@ impl Client {
         chat.pending = Some(cx.spawn_in(window, async move |this, cx| {
             let received = rx.recv().await;
             let _ = this.update_in(cx, |this, _, cx| {
+                this.unconfirmed |= received.is_err();
                 let chat = this.chat.as_mut().unwrap();
                 match chat.record_pty_write(received, index, text) {
                     Ok(()) => this.finish_send(cx),

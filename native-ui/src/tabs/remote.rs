@@ -13,9 +13,18 @@ use gpui::{
     App, Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, Window, div, prelude::*, px,
     rgb,
 };
-use std::{fs, io, path::PathBuf};
+use std::{fs, io, path::PathBuf, process::Child};
 use tunnel::Host;
 pub(crate) use tunnel::Route;
+
+struct Helper(Child);
+
+impl Drop for Helper {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
 
 fn location() -> io::Result<PathBuf> {
     Ok(crate::plugin_paths::config_dir()?.join("hosts.json"))
@@ -148,17 +157,9 @@ impl Hosts {
     pub fn render(&self, card: Div, local: bool, cx: &Context<Tabs>) -> Div {
         let ui = Theme::get(cx).ui();
         let caption = || div().text_size(px(13.)).text_color(rgb(ui.muted));
-        let button = |label: &'static str| {
-            div()
-                .id(label)
-                .px_3()
-                .py_1()
-                .rounded_md()
-                .cursor_pointer()
-                .bg(rgb(ui.control))
-                .hover(|s| s.bg(rgb(ui.hover)))
+        let button = |label| {
+            super::picker::button(ui, label)
                 .on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default())
-                .child(tr(label))
         };
         let share = button("Share this computer")
             .text_color(rgb(ui.link))
@@ -246,16 +247,23 @@ impl Hosts {
                     )
                     .child(
                         button("Forget")
+                            .aria_description(host.target.clone())
                             .text_color(rgb(ui.error))
                             .on_click(cx.listener(move |tabs, _, _, cx| tabs.forget_host(i, cx))),
                     )
                     .child(
                         button("Edit")
+                            .aria_description(host.target.clone())
                             .on_click(cx.listener(move |tabs, _, w, cx| tabs.edit_host(i, w, cx))),
                     )
-                    .child(button("Connect").text_color(rgb(ui.link)).on_click(
-                        cx.listener(move |tabs, _, w, cx| tabs.dial_host(Some(i), w, cx)),
-                    )),
+                    .child(
+                        button("Connect")
+                            .aria_description(host.target.clone())
+                            .text_color(rgb(ui.link))
+                            .on_click(
+                                cx.listener(move |tabs, _, w, cx| tabs.dial_host(Some(i), w, cx)),
+                            ),
+                    ),
             );
         }
         let editor = div().flex_none().flex().flex_col().gap_2().border_t_1().border_color(rgb(ui.border)).pt_3()

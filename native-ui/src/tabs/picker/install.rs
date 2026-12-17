@@ -184,7 +184,6 @@ impl Preview {
                     )
                     .child(
                         super::control(ui, "back")
-                            .role(gpui::Role::Button)
                             .aria_label(tr("Back"))
                             .flex()
                             .items_center()

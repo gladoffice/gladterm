@@ -44,7 +44,9 @@ def x(*args):
 
 
 def clipboard():
-    return sp.check_output(["xclip", "-selection", "clipboard", "-o"], timeout=4)
+    # xclip fails while the selection has no owner. Callers poll for the text.
+    command = ["xclip", "-selection", "clipboard", "-o"]
+    return sp.run(command, stdout=sp.PIPE, timeout=4, check=False).stdout
 
 
 def exercise(conn, sid, gui, daemon):
@@ -85,8 +87,8 @@ def exercise(conn, sid, gui, daemon):
         "Shift_L",
     )
     x("key", "ctrl+shift+c")
-    copied = clipboard()
-    assert copied == "中e\u0301".encode(), copied
+    copied = "中e\u0301".encode()
+    until(lambda: clipboard() == copied)
     # Shift-right-click keeps the selection and explicitly bypasses SGR mouse.
     sp.run(["xclip", "-selection", "clipboard"], input=b"old", check=True)
     x("keydown", "Shift_L", "click", "3", "keyup", "Shift_L")
@@ -148,7 +150,7 @@ def exercise(conn, sid, gui, daemon):
         "key",
         "ctrl+shift+c",
     )
-    assert clipboard() == b"90x36"
+    until(lambda: clipboard() == b"90x36")
     print("GPUI grid: glyph positions, clipboard, keyboard, mouse and resize passed")
 
 

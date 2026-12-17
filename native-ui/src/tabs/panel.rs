@@ -4,7 +4,9 @@ mod sessions;
 use super::{Access, Close, Route, Tabs, docks::Item, wire};
 use crate::i18n::{msg, tr};
 use batch::{Batch, Confirm};
-use gpui::{Context, Div, FontWeight, KeyDownEvent, Window, div, prelude::*, px, rgb};
+use gpui::{
+    Context, Div, FontWeight, KeyDownEvent, Role, Stateful, Window, div, prelude::*, px, rgb,
+};
 use sessions::Picker;
 
 pub(super) enum Panel {
@@ -23,6 +25,29 @@ pub(super) enum Panel {
     Detach(super::close::Detach),
     EndTab(std::collections::HashSet<u64>),
     Error(String),
+}
+
+impl Panel {
+    fn title(&self) -> &'static str {
+        match self {
+            Self::Commands(p) => p.title(),
+            Self::Hosts(_) => "GladTerm · Hosts",
+            Self::ViewError(_) => "GladTerm · View",
+            Self::Find(_) => "GladTerm · Find",
+            Self::Preferences(_) => "GladTerm · Settings",
+            Self::Titles(t) if t.rename.is_some() => "GladTerm · Rename tab",
+            Self::Titles(_) => "GladTerm · Search tabs",
+            Self::Plugins(_) => "GladTerm · Plugins",
+            Self::Busy => "GladTerm · Connecting",
+            Self::Closing => "GladTerm · Closing",
+            Self::SaveFailed(_) => "GladTerm · Save failed",
+            Self::ConfirmSessions(_, title) => title,
+            Self::EndTab(_) => "GladTerm · End session",
+            Self::Detach(request) if request.drafts == 0 => "GladTerm · Close tabs",
+            Self::DiscardWindow(_) | Self::Detach(_) => "GladTerm · Unsaved drafts",
+            Self::Error(_) => "GladTerm · Connection failed",
+        }
+    }
 }
 
 pub(super) struct Sessions {
@@ -52,7 +77,7 @@ impl Tabs {
         }
     }
 
-    pub(super) fn panel_close(cx: &Context<Self>) -> gpui::Stateful<Div> {
+    pub(super) fn panel_close(cx: &Context<Self>) -> Stateful<Div> {
         let ui = crate::theme::Theme::get(cx).ui();
         div()
             .id("close-panel")
@@ -62,7 +87,7 @@ impl Tabs {
             .justify_center()
             .size(px(28.))
             .rounded_md()
-            .role(gpui::Role::Button)
+            .role(Role::Button)
             .aria_label(tr("Close"))
             .text_color(rgb(ui.muted))
             .hover(|s| s.bg(rgb(ui.hover)).text_color(rgb(ui.text)))
@@ -83,24 +108,7 @@ impl Tabs {
         if self.panel.is_none() {
             self.suspend(cx);
         }
-        window.set_window_title(tr(match panel {
-            Panel::Commands(ref p) => p.title(),
-            Panel::Hosts(_) => "GladTerm · Hosts",
-            Panel::ViewError(_) => "GladTerm · View",
-            Panel::Find(_) => "GladTerm · Find",
-            Panel::Preferences(_) => "GladTerm · Settings",
-            Panel::Titles(ref t) if t.rename.is_some() => "GladTerm · Rename tab",
-            Panel::Titles(_) => "GladTerm · Search tabs",
-            Panel::Plugins(_) => "GladTerm · Plugins",
-            Panel::Busy => "GladTerm · Connecting",
-            Panel::Closing => "GladTerm · Closing",
-            Panel::SaveFailed(_) => "GladTerm · Save failed",
-            Panel::ConfirmSessions(_, title) => title,
-            Panel::EndTab(_) => "GladTerm · End session",
-            Panel::Detach(ref request) if request.drafts == 0 => "GladTerm · Close tabs",
-            Panel::DiscardWindow(_) | Panel::Detach(_) => "GladTerm · Unsaved drafts",
-            Panel::Error(_) => "GladTerm · Connection failed",
-        }));
+        window.set_window_title(tr(panel.title()));
         self.panel = Some(panel);
         window.focus(&self.panel_focus, cx);
         cx.notify();
@@ -397,7 +405,7 @@ impl Tabs {
             page.route == route && page.view.instance != list.instance
         }) {
             return Err(
-                "Session service changed. Detach the old tabs or open a new window.".into(),
+                tr("Session service changed. Detach the old tabs or open a new window.").to_owned(),
             );
         }
         let current = self
@@ -425,10 +433,17 @@ impl Tabs {
         })
     }
 
-    fn session_index(&self, route: &Route, id: u64, cx: &Context<Self>) -> Option<usize> {
+    // A replaced service reuses session numbers at the same path.
+    fn session_index(
+        &self,
+        route: &Route,
+        instance: &str,
+        id: u64,
+        cx: &Context<Self>,
+    ) -> Option<usize> {
         self.pages.iter().position(|(_, page)| {
             let page = page.read(cx);
-            &page.route == route && page.view.id == id
+            &page.route == route && page.view.id == id && page.view.instance == instance
         })
     }
 
@@ -447,7 +462,7 @@ impl Tabs {
         }
         let entry = &list.entries[index];
         let id = entry.id;
-        if let Some(i) = self.session_index(route, id, cx) {
+        if let Some(i) = self.session_index(route, &list.instance, id, cx) {
             self.select_view(self.pages[i].0, window, cx);
         } else {
             let access = if watch || entry.controlled {
@@ -498,7 +513,7 @@ impl Tabs {
         }
         let entry = &list.entries[index];
         if !self.can_end(
-            self.session_index(route, entry.id, cx),
+            self.session_index(route, &list.instance, entry.id, cx),
             entry,
             &list.instance,
             cx,
@@ -582,9 +597,12 @@ impl Tabs {
         }
     }
 
-    pub(super) fn render_panel(&self, panel: &Panel, cx: &mut Context<Self>) -> Div {
+    pub(super) fn render_panel(&self, panel: &Panel, cx: &mut Context<Self>) -> Stateful<Div> {
         let ui = self.window_theme(cx).ui();
         let root = div()
+            .id("panel")
+            .role(Role::Dialog)
+            .aria_label(tr(panel.title()))
             .absolute()
             .inset_0()
             .occlude()
@@ -621,17 +639,7 @@ impl Tabs {
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(tr(label))
         };
-        let button = |label: &'static str| {
-            div()
-                .id(label)
-                .cursor_pointer()
-                .rounded_md()
-                .py_1()
-                .px_3()
-                .bg(rgb(ui.control))
-                .hover(|s| s.bg(rgb(ui.hover)))
-                .child(tr(label))
-        };
+        let button = |label| super::picker::button(ui, label);
         let title = |label| {
             div()
                 .flex()
@@ -658,7 +666,7 @@ impl Tabs {
             Panel::Busy => card.w(gpui::auto()).child(tr("Connecting…")),
             Panel::Closing => card
                 .w(gpui::auto())
-                .child(tr("Finishing the session change before closing…")),
+                .child(tr("Finishing up before closing…")),
             Panel::SaveFailed(e) => card
                 .child(title("Could not save this window"))
                 .child(tr(e).to_owned())
@@ -666,10 +674,13 @@ impl Tabs {
                     "Check your state directory permissions and available space.",
                 ))
                 .child(
-                    actions().child(
-                        button("Close without saving")
-                            .on_click(cx.listener(|_, _, w, _| w.remove_window())),
-                    ),
+                    actions().child(button("Close without saving").on_click(cx.listener(
+                        |this, _, w, cx| {
+                            if !this.stop_transfer(w, cx) {
+                                w.remove_window();
+                            }
+                        },
+                    ))),
                 ),
             Panel::Error(e) => card
                 .child(title("Could not connect"))
@@ -692,7 +703,7 @@ impl Tabs {
                         let entry = &list.entries[*selected];
                         let draft = self.kept_draft(&list.instance, entry.id)
                             || self
-                                .session_index(route, entry.id, cx)
+                                .session_index(route, &list.instance, entry.id, cx)
                                 .is_some_and(|t| self.pages[t].1.read(cx).reader.has_draft(cx));
                         let (prompt, detail, message, action) = if entry.exit.is_some() {
                             (
@@ -811,6 +822,8 @@ impl Tabs {
                             .child(
                                 div()
                                     .id("confirm-sessions")
+                                    .role(Role::Button)
+                                    .aria_label(tr(action))
                                     .cursor_pointer()
                                     .rounded_md()
                                     .py_1()
@@ -837,9 +850,12 @@ impl Tabs {
         root.child(content)
     }
 
-    pub(super) fn render_sessions(&self, cx: &Context<Self>) -> Div {
+    pub(super) fn render_sessions(&self, cx: &Context<Self>) -> Stateful<Div> {
         let ui = self.window_theme(cx).ui();
         let card = div()
+            .id("sessions")
+            .role(Role::Group)
+            .aria_label(tr("Sessions"))
             .flex()
             .flex_col()
             .flex_1()
@@ -878,6 +894,8 @@ impl Tabs {
                 return card.child(err.clone()).child(
                     div()
                         .id("retry-sessions")
+                        .role(Role::Button)
+                        .aria_label(tr("Retry list"))
                         .text_color(rgb(ui.link))
                         .cursor_pointer()
                         .child(tr("Retry list"))
@@ -886,17 +904,7 @@ impl Tabs {
             }
             return card.child(tr("Connecting…"));
         };
-        let button = |label: &'static str| {
-            div()
-                .id(label)
-                .cursor_pointer()
-                .rounded_md()
-                .py_1()
-                .px_2()
-                .bg(rgb(ui.control))
-                .hover(|s| s.bg(rgb(ui.hover)))
-                .child(tr(label))
-        };
+        let button = |label| super::picker::button(ui, label).px_2();
         let actions = || div().flex().justify_end().items_center().gap_1();
         if let Some(rename) = &picker.rename {
             return self.render_session_rename(rename, list, card, cx);
@@ -979,13 +987,13 @@ impl Tabs {
                             }))
                         .child(button(if picker.marked.is_none() {"Attach available"} else {"Attach selected"})
                             .flex().items_center().gap_1().whitespace_nowrap()
-                            .child(format!("({attach})"))
+                            .child(format!("({attach})")).aria_description(attach.to_string())
                             .tooltip(super::toolbar::tip(tr("Alt+A   Open detached running sessions in new tabs.")))
                             .when(attach == 0, |s| s.cursor_default().text_color(rgb(ui.muted)))
                             .when(attach > 0, |s| s.text_color(rgb(ui.link)).on_click(cx.listener(|tabs, _, w, cx| tabs.request_batch(Batch::Attach, w, cx)))))
                         .child(button(picker.end_label())
                             .flex().items_center().gap_1().whitespace_nowrap()
-                            .child(format!("({end})"))
+                            .child(format!("({end})")).aria_description(end.to_string())
                             .tooltip(super::toolbar::tip(tr("Alt+Delete   Skip local drafts, read-only tabs and sessions controlled elsewhere.")))
                             .when(end == 0, |s| s.cursor_default().text_color(rgb(ui.muted)))
                             .when(end > 0, |s| s.text_color(rgb(ui.error)).on_click(cx.listener(|tabs, _, w, cx| tabs.request_batch(Batch::EndAll, w, cx))))))

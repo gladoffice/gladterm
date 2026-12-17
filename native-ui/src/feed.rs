@@ -196,17 +196,22 @@ impl Client {
                             section.actions.clear();
                         }
                         if let Some(state) = conversation && this.in_chat() {
-                            if state.permission && live.is_none() {
+                            // An approved tool stays pending until it finishes. Only a
+                            // new live request takes the user back to Terminal.
+                            let asked =
+                                !initial && live.is_none() && state.asked && state.permission;
+                            let chat = this.chat.as_mut().unwrap();
+                            chat.live = live;
+                            chat.review = approval;
+                            // Confirm a delivered prompt before leaving Chat.
+                            this.receive_chat(state, &mut doc, cx);
+                            if asked {
                                 this.pause(
                                     "Permission requested. Click the terminal to review. Draft kept in this tab.",
                                     window, cx,
                                 );
                                 return;
                             }
-                            let chat = this.chat.as_mut().unwrap();
-                            chat.live = live;
-                            chat.review = approval;
-                            this.receive_chat(state, &mut doc, cx);
                         }
                         this.reader.document(doc.blocks, doc.sections, lines);
                         if initial && this.in_chat() {

@@ -126,6 +126,10 @@ impl WireFrame {
             };
             lines.push(line);
         }
+        // Painting indexes these rows. A faulty host must not crash local tabs.
+        if self.cols == 0 || self.rows == 0 || lines.len() != self.rows {
+            return Err(io::Error::other("Invalid terminal frame"));
+        }
         Ok(Frame {
             lines,
             inline: self.inline,
@@ -222,7 +226,9 @@ impl Connection {
                 .read_until(b'\n', &mut reply)
                 .await?;
             if !reply.ends_with(b"\n") {
-                return Err(io::Error::other("incomplete frame or daemon disconnected"));
+                return Err(io::Error::other(
+                    "Connection closed before the reply finished.",
+                ));
             }
             Ok(reply)
         })
@@ -364,12 +370,7 @@ impl Transcript {
         let data = connection
             .call(&json!({"op":"transcript", "id":id, "instance":instance}))
             .await?;
-        serde_json::from_slice(&data).map_err(|e| {
-            serde_json::from_slice::<Value>(&data)
-                .ok()
-                .and_then(|v| v["error"].as_str().map(io::Error::other))
-                .unwrap_or_else(|| io::Error::other(e))
-        })
+        decode_reply(&data)
     }
 }
 
@@ -402,7 +403,7 @@ impl SessionList {
         }
         let mut control = Connection::open(path).await?;
         let reply: Reply =
-            serde_json::from_slice(&control.call(&json!({"op":"list", "agents": true})).await?)?;
+            decode_reply(&control.call(&json!({"op":"list", "agents": true})).await?)?;
         let mut entries = reply.sessions;
         entries.sort_unstable_by_key(|s| s.id);
         Ok(Self {
@@ -856,7 +857,9 @@ async fn write_commands(
         } else {
             let next = future::or(async { Ok(queue.recv().await) }, async {
                 control.0.fill_buf().await?;
-                Err(io::Error::other("unexpected reply or daemon disconnected"))
+                Err(io::Error::other(
+                    "Connection closed or sent an unexpected reply.",
+                ))
             })
             .await?;
             let Ok(command) = next else { break };

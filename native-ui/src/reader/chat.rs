@@ -196,7 +196,7 @@ impl Reader {
                     }
                     let text = client.reader.blocks[index + 1..]
                         .iter()
-                        .take_while(|b| b.text != "```")
+                        .take(source.code_below(index))
                         .map(|b| b.text.as_str())
                         .collect::<Vec<_>>()
                         .join("\n");
@@ -322,8 +322,15 @@ impl Reader {
                 .font_family(prefs.font_family.clone())
                 .min_h(px(24.));
         }
+        // The parser hides the closing line of a fence, however it is written.
+        let closing = self.blocks[index].text == "```"
+            || self
+                .layout
+                .line(index, Some(section))
+                .and_then(|line| line.display.as_ref())
+                .is_some_and(|shown| shown.text.is_empty() && shown.style == "body");
         match style {
-            "label" if self.blocks[index].text.starts_with("```") => row
+            "label" if self.layout.code_below(index) > 0 => row
                 .mt_2()
                 .rounded_t_md()
                 .bg(rgb(0x202c3c))
@@ -342,7 +349,7 @@ impl Reader {
                 .text_color(rgb(theme.composer.ink(0xbacde4))),
             "added" | "removed" | "code" => super::paragraph(style),
             "separator" => row.h(px(1.)).bg(rgb(0x364459)),
-            _ if self.blocks[index].text == "```" => row.bg(rgb(0x0b1018)).rounded_b_md().h(px(8.)),
+            _ if closing => row.bg(rgb(0x0b1018)).rounded_b_md().h(px(8.)),
             _ if self.blocks[index].text.is_empty() => row.h(px(8.)),
             _ => row,
         }

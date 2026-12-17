@@ -201,7 +201,7 @@ impl Tabs {
             self.present(Panel::SaveFailed(e.to_string()), window, cx);
             return false;
         }
-        true
+        !self.stop_transfer(window, cx)
     }
 
     pub(super) fn reopen(&mut self, window: &mut Window, cx: &mut Context<Self>) {

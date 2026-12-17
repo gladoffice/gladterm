@@ -5,7 +5,7 @@ use super::{
     plugins::{self, Kind, Selection},
 };
 use crate::i18n::{msg, tr};
-use gpui::{Context, Div, FontWeight, ScrollHandle, Window, div, prelude::*, px, rgb};
+use gpui::{Context, Div, FontWeight, Role, ScrollHandle, Window, div, prelude::*, px, rgb};
 use std::path::Path;
 
 pub(super) struct Picker {
@@ -19,13 +19,14 @@ pub(super) struct Picker {
     inspect: Option<gpui::Task<()>>,
 }
 
-fn button(ui: crate::theme::UiColors, label: &'static str) -> gpui::Stateful<Div> {
-    control(ui, label).child(tr(label))
+pub(super) fn button(ui: crate::theme::UiColors, label: &'static str) -> gpui::Stateful<Div> {
+    control(ui, label).aria_label(tr(label)).child(tr(label))
 }
 
 fn control(ui: crate::theme::UiColors, label: &'static str) -> gpui::Stateful<Div> {
     div()
         .id(label)
+        .role(Role::Button)
         .px_3()
         .py_1()
         .rounded_md()
@@ -136,6 +137,11 @@ impl Picker {
                     .and_then(|n| n.to_str())
                     .unwrap_or(file)
             };
+            let chosen = if *kind == Kind::Rules {
+                self.choice.rules.contains(file)
+            } else {
+                file == &self.choice.plugin
+            };
             let mut color = ui.link;
             let state = if *kind == Kind::Rules {
                 match self.choice.rules.iter().position(|f| f == file) {
@@ -155,6 +161,15 @@ impl Picker {
             rows = rows.child(
                 div()
                     .id(("plugin", i))
+                    .role(if *kind == Kind::Rules {
+                        Role::CheckBox
+                    } else {
+                        Role::RadioButton
+                    })
+                    .aria_label(name.to_owned())
+                    .aria_description(tr(kind.label()))
+                    .aria_toggled(chosen.into())
+                    .when(i == self.cursor, |s| s.aria_active_descendant())
                     .flex()
                     .items_center()
                     .h(px(42.))

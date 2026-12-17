@@ -5,12 +5,17 @@ use crate::{
     i18n::{msg, tr},
     views::Kind,
 };
-use gpui::{Context, Div, Entity, FontWeight, Window, div, prelude::*, px, rgb};
+use gpui::{Context, Div, Entity, FontWeight, Subscription, Window, div, prelude::*, px, rgb};
 use std::collections::HashSet;
 
 pub(super) struct KeptDraft {
     instance: String,
     text: String,
+    // A shell can run another agent by the time the session is reattached.
+    reader: String,
+    agent: String,
+    // Held while the attached session has no Chat ready for the draft.
+    waiting: Option<Subscription>,
 }
 
 pub(super) struct Detach {
@@ -61,6 +66,30 @@ impl Tabs {
     }
 
     pub(super) fn restore_draft(&mut self, client: &Entity<Client>, cx: &mut Context<Self>) {
+        self.insert_draft(client, cx);
+        let page = client.read(cx);
+        let id = page.view.id;
+        if page.route != self.primary
+            || !self.kept_draft(&page.view.instance, id)
+            || page.reader.has_draft(cx)
+        {
+            return;
+        }
+        let idle = page.chat.is_none() && !page.view.watching();
+        // An agent can start, or open its Chat, long after the session attaches.
+        let waiting = cx.observe(client, |tabs, client, cx| tabs.insert_draft(&client, cx));
+        let draft = self.kept_drafts.get_mut(&id).unwrap();
+        draft.waiting = Some(waiting);
+        if idle {
+            let notice = msg(
+                "Draft for {} kept. Open an agent here to restore it.",
+                &[&draft.agent],
+            );
+            client.update(cx, |page, cx| page.status(notice, cx));
+        }
+    }
+
+    fn insert_draft(&mut self, client: &Entity<Client>, cx: &mut Context<Self>) {
         let page = client.read(cx);
         let id = page.view.id;
         if page.route != self.primary || !self.kept_draft(&page.view.instance, id) {
@@ -68,10 +97,40 @@ impl Tabs {
         }
         if page.frame.exit.is_some() {
             self.kept_drafts.remove(&id);
-        } else if self.controlled_chat(page) && !page.reader.has_draft(cx) {
-            let draft = self.kept_drafts.remove(&id).unwrap();
-            let editor = page.reader.editor.clone();
-            editor.update(cx, |editor, cx| editor.set_text(draft.text, cx));
+            return;
+        }
+        if page.reader.has_draft(cx) {
+            // The user started another message. Inserting the old one after they
+            // send it could send both. Keep it for the next time this tab opens.
+            self.kept_drafts.get_mut(&id).unwrap().waiting = None;
+            return;
+        }
+        if !self.controlled_chat(page) || page.composing(cx) {
+            return;
+        }
+        let same = page
+            .feed
+            .as_ref()
+            .is_some_and(|feed| feed.plugin == self.kept_drafts[&id].reader);
+        // Opening Chat replaces the status. Name the origin of a draft written
+        // for another agent only after the first events, when the user can read it.
+        let opened = page.in_chat()
+            && page
+                .chat
+                .as_ref()
+                .is_some_and(|chat| !chat.state.status.is_empty());
+        if !same && !opened {
+            return;
+        }
+        let editor = page.reader.editor.clone();
+        let draft = self.kept_drafts.remove(&id).unwrap();
+        editor.update(cx, |editor, cx| editor.set_text(draft.text, cx));
+        if !same {
+            let notice = msg(
+                "Draft restored from {}. Check it before sending.",
+                &[&draft.agent],
+            );
+            client.update(cx, |page, cx| page.status(notice, cx));
         }
     }
 
@@ -103,12 +162,18 @@ impl Tabs {
         }
         for (key, client) in &self.pages {
             let page = client.read(cx);
-            if request.keys.contains(key) && page.reader.has_draft(cx) {
+            if request.keys.contains(key)
+                && page.reader.has_draft(cx)
+                && let (Some(feed), Some(chat)) = (&page.feed, &page.chat)
+            {
                 self.kept_drafts.insert(
                     page.view.id,
                     KeptDraft {
                         instance: page.view.instance.clone(),
                         text: page.reader.editor.read(cx).text().to_owned(),
+                        reader: feed.plugin.clone(),
+                        agent: chat.harness.title.clone(),
+                        waiting: None,
                     },
                 );
             }
@@ -253,6 +318,8 @@ impl Tabs {
         let button = |label: &'static str| {
             div()
                 .id(label)
+                .role(gpui::Role::Button)
+                .aria_label(tr(label))
                 .cursor_pointer()
                 .whitespace_nowrap()
                 .rounded_md()

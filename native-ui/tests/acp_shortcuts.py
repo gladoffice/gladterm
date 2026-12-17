@@ -1,28 +1,21 @@
 """Test shell routing and offline marks with local ACP fixtures, not vendor services."""
 
 import os
-import subprocess as sp
-from contextlib import closing
+import signal
 from pathlib import Path
 
-from crash import window
+from acp_fixture import desktop, typing
 from editor import clipboard
-from flow import CLI, ROOT, Connection, click, count, screen, terminal_active, wait, x
+from flow import click, count, wait, x
 from workspace import send, title
 
 from tests.opencode_acp import ready
-from tests.test_acp import STATUS_AGENT
 from tests.test_daemon import visible
 
 
 def exercise(api, wid):
     def shell():
-        frame = api.call("poll", id=1, after=0, wait=0)
-        return (
-            terminal_active()
-            and "inline" not in frame
-            and "bracketed" in frame["modes"]
-        )
+        return typing(api)
 
     wait("interactive shell", shell)
     for program in ("kimi", "qwen"):
@@ -45,6 +38,42 @@ def exercise(api, wid):
         "shell output",
         lambda: "\n391\n" in visible(api.call("poll", id=1, after=0, wait=0)),
     )
+    # The agent dies while someone is typing. The rest of the line, Return
+    # included, must not run in Bash. A click resumes typing.
+    leaked = Path.home() / "leaked"
+    send("kimi")
+    wait("ACP Chat before a crash", ready)
+    target = api.call("foreground", id=1)["target"]
+    x("type", "keep this draft")
+    os.killpg(target["group"], signal.SIGKILL)
+    wait(
+        "agent gone",
+        lambda: "inline" not in api.call("poll", id=1, after=0, wait=0),
+    )
+    x("type", f"; touch {leaked}")
+    x("key", "Return")
+    x("sleep", 0.5)
+    assert not leaked.exists()
+    assert "leaked" not in visible(api.call("poll", id=1, after=0, wait=0))
+    click(400, 500)
+    wait("click resumed the shell", shell)
+    send("stty sane; echo $((19*21))")
+    wait(
+        "shell works after the crash",
+        lambda: "\n399\n" in visible(api.call("poll", id=1, after=0, wait=0)),
+    )
+    # An unavailable shortcut explains itself. It never reaches the program as
+    # Ctrl+Z, Tab or Shift+Tab.
+    send("cat -v")
+    x("key", "ctrl+shift+z", "ctrl+Tab", "ctrl+shift+Tab")
+    send("still-here")
+    wait(
+        "foreground program kept running",
+        lambda: "\nstill-here\nstill-here\n"
+        in visible(api.call("poll", id=1, after=0, wait=0)),
+    )
+    x("key", "ctrl+c")
+    wait("shell after cat", shell)
     # A delayed launch must not redirect keystrokes from Sessions to Chat.
     send('until test -f "$HOME/start"; do sleep 0.05; done; kimi')
     x("key", "ctrl+shift+o")
@@ -61,28 +90,6 @@ def exercise(api, wid):
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run via native-ui/tests/run.sh")
-    home = Path.home()
-    control = home / f"gladterm-{os.getuid()}/control"
-    for name, args in [("kimi", ["acp"]), ("qwen", ["--acp", "--experimental-skills"])]:
-        path = home / name
-        path.write_text(
-            f"#!/usr/bin/python3 -u\nimport sys\nassert sys.argv[1:] == {args!r}\n"
-            + STATUS_AGENT
-        )
-        path.chmod(0o700)
-    env = dict(os.environ, PATH=f"{home}:/usr/bin:/bin", SHELL="/bin/bash")
-    with sp.Popen([CLI[0], "serve"], cwd=home, env=env) as daemon:
-        try:
-            wait("service", control.is_socket)
-            with (
-                closing(Connection(str(control))) as api,
-                window(cli=[CLI[0], "open", "--cd", home]) as wid,
-            ):
-                try:
-                    exercise(api, wid)
-                except Exception:
-                    screen().save(ROOT / "native-ui/target/failed-acp-shortcuts.png")
-                    raise
-        finally:
-            daemon.terminate()
+    with desktop("acp-shortcuts") as (_, api, wid):
+        exercise(api, wid)
     print("Two local ACP fixtures launched from bare names and returned to Bash.")

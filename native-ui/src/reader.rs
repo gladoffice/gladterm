@@ -718,7 +718,7 @@ impl Reader {
                 );
             }
         }
-        if chat.is_some() && style == "label" && self.blocks[index].text.starts_with("```") {
+        if chat.is_some() && style == "label" && self.layout.code_below(index) > 0 {
             line = self.code_header(index, line, cx);
         }
         let line = self.selectable(row, line, spans, cx);

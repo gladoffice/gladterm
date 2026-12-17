@@ -7,6 +7,8 @@ use gladterm_plugin::{ActivityState, Section, SectionKind};
 use serde_json::Value;
 #[path = "worker/adapters.rs"]
 mod adapters;
+#[path = "../../shared/approvals.rs"]
+mod approvals;
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Source {
@@ -60,6 +62,8 @@ pub struct Conversation {
     pub status: &'static str,
     pub prompts: usize,
     pub permission: bool,
+    /// A new request arrived since the previous projection.
+    pub asked: bool,
     pub idle: bool,
 }
 
@@ -81,6 +85,8 @@ pub(super) struct Reader {
     pub(super) conversation: Conversation,
     // Hook processes append in completion order, not necessarily display order.
     waiting: std::collections::BTreeMap<(String, u64), (String, bool)>,
+    // Incomplete Claude messages that no longer accept a late batch.
+    closed: std::collections::HashSet<String>,
     source: Option<Source>,
     expected: Option<Source>,
     session: Option<String>,
@@ -91,6 +97,8 @@ pub(super) struct Reader {
     first_entry: usize,
     status: &'static str,
     approvals: std::collections::HashSet<String>,
+    requests: approvals::Approvals,
+    asked: bool,
     mapped_bytes: usize,
 }
 
@@ -134,8 +142,12 @@ impl Reader {
         } else {
             None
         };
+        let closed = serde_json::from_value::<Option<_>>(header["closed"].clone())
+            .map_err(|_| "Invalid Chat checkpoint.")?
+            .unwrap_or_default();
         *self = Self {
             live,
+            closed,
             hooks: self.hooks.take(),
             chat: true,
             expected: self.expected,
@@ -191,7 +203,7 @@ impl Reader {
                     tr("Too many events. Continue in Terminal or attach a shorter log.").into(),
                 );
             }
-            self.discard(1)?;
+            self.discard(1);
         }
         Ok(())
     }
@@ -203,30 +215,43 @@ impl Reader {
                 .any(|entry| matches!(entry, Entry::Message { next: Some(_), .. }))
     }
 
-    fn discard(&mut self, count: usize) -> Result<(), String> {
-        if self.unfinished_claude_message(count) {
-            return Err(tr("Missing message delta. Check Terminal.").into());
+    fn close_messages(&mut self, count: usize) {
+        if self.source != Some(Source::Claude) {
+            return;
         }
+        for entry in &mut self.entries[..count] {
+            if let Entry::Message {
+                id, display, next, ..
+            } = entry
+                && next.take().is_some()
+            {
+                *display = None;
+                self.waiting.retain(|(key, _), _| key != id);
+                self.closed.insert(id.clone());
+            }
+        }
+    }
+
+    fn discard(&mut self, count: usize) {
+        self.close_messages(count);
         self.entries.drain(..count);
         self.first_entry += count;
-        Ok(())
     }
 
     // An attached window can outlive many journal rotations. Reclaim old
     // payloads at a turn boundary, never while assembling the current answer.
-    fn trim_history(&mut self) -> Result<(), String> {
+    fn trim_history(&mut self) {
         let mut bytes = 0;
         for (i, entry) in self.entries.iter().enumerate().rev() {
             bytes += entry.retained_bytes();
             if bytes > super::LIMIT {
                 // A MessageDisplay hook may finish after the next submission.
-                if self.unfinished_claude_message(i + 1) {
-                    break;
+                if !self.unfinished_claude_message(i + 1) {
+                    self.discard(i + 1);
                 }
-                return self.discard(i + 1);
+                return;
             }
         }
-        Ok(())
     }
 
     fn apply(&mut self, event: Event) -> Result<(), String> {
@@ -242,7 +267,7 @@ impl Reader {
             Failed => self.status = "Failed",
             Submitted { text } => {
                 if self.chat {
-                    self.trim_history()?;
+                    self.trim_history();
                     self.entries
                         .push(Entry::User(self.conversation.prompts, text));
                 }
@@ -274,7 +299,7 @@ impl Reader {
                 self.status = "Tool event";
             }
             Permission { id } => {
-                self.approvals.insert(id);
+                self.asked |= self.approvals.insert(id);
             }
             Resolved { id } => {
                 self.approvals.remove(&id);
@@ -309,7 +334,8 @@ impl Reader {
             live.review = self.approvals.iter().filter_map(|s| s.parse().ok()).min();
         }
         self.conversation.status = self.status;
-        self.conversation.permission = !self.approvals.is_empty();
+        self.conversation.permission = !self.approvals.is_empty() || !self.requests.is_empty();
+        self.conversation.asked = std::mem::take(&mut self.asked);
         self.screen()
     }
 
@@ -385,7 +411,7 @@ impl Reader {
     // A stream can split CRLF between frames. Keep the original chunks for
     // reassembly. Search and copy must use the same text as the visible reply.
     fn reply_line(&self, line: &str) -> String {
-        if self.live.is_some() {
+        if self.chat {
             line.replace(['\0', '\r', '\u{2029}'], "�")
         } else {
             line.into()
@@ -428,7 +454,7 @@ impl Reader {
             Some(Source::Acp) => "ACP",
             Some(Source::Adapter) => "Chat",
         };
-        let status = if !self.approvals.is_empty() {
+        let status = if self.conversation.permission {
             "Check permissions in Terminal"
         } else if self.status.is_empty() {
             "Waiting for events"
@@ -443,8 +469,7 @@ impl Reader {
         let mut screen = Screen {
             readonly: !((self.chat || self.source == Some(Source::Codex))
                 && self.conversation.idle
-                && !self.conversation.permission
-                && self.waiting.is_empty()),
+                && !self.conversation.permission),
             blocks: vec![
                 paragraph(tr(title).into(), "title"),
                 paragraph(tr(status).into(), style),
@@ -457,6 +482,7 @@ impl Reader {
         // Keep the most recent complete messages in the virtual list. Never
         // discard the active assistant's last lines when an answer is long.
         let mut start_entry = 0;
+        let mut room = None;
         let mut rows = 0;
         let mut bytes = 0;
         if self.chat {
@@ -470,7 +496,11 @@ impl Reader {
                     Entry::User(_, text) => (1, text.as_ref().map_or(32, String::len)),
                 };
                 if rows + n > MAX_BLOCKS || bytes + len > 65000 {
-                    start_entry = if i + 1 == self.entries.len() {
+                    // Show the end of a long reply in the space that is left.
+                    if matches!(entry, Entry::Message { .. }) && rows < MAX_BLOCKS {
+                        room = Some((MAX_BLOCKS - rows, 65000 - bytes));
+                    }
+                    start_entry = if room.is_some() || i + 1 == self.entries.len() {
                         i
                     } else {
                         i + 1
@@ -503,33 +533,35 @@ impl Reader {
                                     "Sent from terminal"
                                 })
                             })
-                            .replace(['\n', '\r'], " "),
+                            .replace(['\n', '\r', '\0', '\u{2029}'], " "),
                         "body",
                     ));
                 }
                 Entry::Message { body, display, .. } if !body.is_empty() => {
                     let body = display.as_ref().unwrap_or(body);
+                    let start = room.take().map_or(0, |(rows, bytes)| {
+                        let start = body.ceil_char_boundary(body.len().saturating_sub(bytes));
+                        let tail = &body[start..];
+                        let skip = tail.lines().count().saturating_sub(rows);
+                        let skipped = tail.split_inclusive('\n').take(skip);
+                        start + skipped.map(str::len).sum::<usize>()
+                    });
+                    // Mark the rest of a fence that opened above the cut.
+                    let carried = super::rich::carried(body, start);
+                    let body = &body[start..];
                     if body.is_empty() {
                         continue;
                     }
                     let start = screen.blocks.len();
-                    let body = if self.chat {
-                        let tail =
-                            &body[body.ceil_char_boundary(body.len().saturating_sub(65000))..];
-                        tail.rmatch_indices('\n')
-                            .nth(MAX_BLOCKS - 1)
-                            .map_or(tail, |(at, _)| &tail[at + 1..])
-                    } else {
-                        body.as_str()
-                    };
-                    for line in body.lines() {
+                    for (n, line) in body.lines().enumerate() {
                         if screen.blocks.len() >= MAX_BLOCKS {
                             return Err(tr(
                                 "Too many lines. Continue in Terminal or attach a shorter log.",
                             )
                             .into());
                         }
-                        screen.blocks.push(paragraph(self.reply_line(line), "body"));
+                        let style = if n < carried { "code" } else { "body" };
+                        screen.blocks.push(paragraph(self.reply_line(line), style));
                     }
                     screen.sections.push(Section {
                         id: format!("message-{i}"),
@@ -622,7 +654,8 @@ mod tests {
             })
             .unwrap();
         let screen = reader.render().unwrap();
-        assert_eq!(screen.blocks.len(), 121);
+        // The end of the previous answer fills the space above this turn.
+        assert_eq!(screen.blocks.len(), 122);
         assert!(screen.readonly && reader.conversation.permission);
         assert!(!screen.blocks.last().unwrap().links.is_empty());
         super::super::validate(true, &super::super::Reply::Screen(screen)).unwrap();
@@ -871,6 +904,313 @@ mod tests {
         assert!(
             matches!(&reader.entries[1], Entry::Message {body, next: None, ..} if body.ends_with("a tail"))
         );
+    }
+
+    fn claude(event: &str, mut fields: Value) -> Value {
+        fields["event"] = event.into();
+        fields["session_id"] = "one".into();
+        fields
+    }
+
+    #[test]
+    fn lost_claude_batches_close_after_the_next_turn() {
+        let submit = || claude("submitted", json!({}));
+        let stop = || claude("hook", json!({"name":"Stop"}));
+        // Lose a middle batch, or the final one after Esc.
+        for lost in [
+            vec![batch(0, "start", false), batch(2, "end", true), stop()],
+            vec![batch(0, "start", false), claude("interrupt", json!({}))],
+        ] {
+            let mut reader = Reader {
+                chat: true,
+                ..Default::default()
+            };
+            reader.consume(vec![submit()]).unwrap();
+            assert!(!reader.update(lost).unwrap().readonly);
+            for n in 0..60 {
+                let mut turn = vec![submit()];
+                if n > 0 {
+                    turn.push(batch(1, "late", false));
+                }
+                for phase in ["PreToolUse", "PostToolUse"].repeat(3) {
+                    turn.push(claude("tool", json!({"phase":phase,"name":"Read"})));
+                }
+                let text = format!("answer {n}");
+                turn.push(claude(
+                    "message",
+                    json!({"message_id":n.to_string(),"index":0,"delta":text,"final":true}),
+                ));
+                turn.push(stop());
+                let doc = reader.update(turn).unwrap();
+                assert_eq!(doc.blocks.last().unwrap().text, text);
+                assert!(doc.blocks.iter().all(|block| !block.text.contains("late")));
+                assert!(!doc.readonly, "turn {n}");
+            }
+            assert!(reader.waiting.is_empty() && reader.conversation.idle);
+        }
+    }
+
+    #[test]
+    fn a_missing_claude_batch_allows_sending_and_is_shown_when_it_arrives() {
+        let mut reader = Reader {
+            chat: true,
+            ..Default::default()
+        };
+        let doc = reader
+            .update(vec![
+                claude("submitted", json!({})),
+                batch(0, "start ", false),
+                batch(2, " end", true),
+                claude("hook", json!({"name":"Stop"})),
+            ])
+            .unwrap();
+        assert!(!doc.readonly);
+        assert_eq!(doc.blocks[1].text, "start ");
+        let doc = reader.update(vec![batch(1, "middle", false)]).unwrap();
+        assert!(!doc.readonly);
+        assert_eq!(doc.blocks[1].text, "start middle end");
+    }
+
+    #[test]
+    fn every_new_approval_request_is_reported_once() {
+        let tool = |phase: &str| claude("tool", json!({"phase":phase,"name":"Bash"}));
+        let request = || tool("PermissionRequest");
+        let child = claude(
+            "tool",
+            json!({"phase":"PermissionRequest","name":"Bash","agent":"child"}),
+        );
+        let codex = |id: u64| json!({"event":"item/permissions/requestApproval","threadId":"t","requestId":id});
+        for steps in [
+            vec![
+                (request(), true),
+                (tool("PreToolUse"), false),
+                (request(), true),
+                (tool("PostToolUse"), false),
+                (child, true),
+            ],
+            vec![(codex(1), true), (codex(1), false), (codex(2), true)],
+        ] {
+            let mut reader = Reader {
+                chat: true,
+                ..Default::default()
+            };
+            for (event, asked) in steps {
+                let label = event.to_string();
+                reader.update(vec![event]).unwrap();
+                assert_eq!(reader.conversation.asked, asked, "{label}");
+                assert!(reader.conversation.permission, "{label}");
+            }
+            reader.update(vec![]).unwrap();
+            assert!(!reader.conversation.asked);
+        }
+    }
+
+    #[test]
+    fn one_long_turn_can_outgrow_an_incomplete_claude_message() {
+        let mut reader = Reader {
+            chat: true,
+            ..Default::default()
+        };
+        let tool = claude("tool", json!({"phase":"PostToolUse","name":"Read"}));
+        reader
+            .consume(vec![
+                claude("submitted", json!({})),
+                batch(0, "start", false),
+                batch(2, "end", true),
+            ])
+            .unwrap();
+        reader.consume(vec![tool; 2 * MAX_BLOCKS]).unwrap();
+        let doc = reader
+            .update(vec![
+                batch(1, "late", false),
+                claude("hook", json!({"name":"Stop"})),
+            ])
+            .unwrap();
+        assert!(!doc.readonly);
+        assert!(doc.blocks.iter().all(|block| !block.text.contains("late")));
+    }
+
+    #[test]
+    fn a_checkpoint_keeps_old_claude_messages_closed() {
+        let mut reader = Reader::default();
+        reader
+            .resume(&json!({"event":"checkpoint","prompts":9,"closed":["m"]}))
+            .unwrap();
+        let next = json!({"message_id":"next","index":1,"delta":"world","final":true});
+        let first = json!({"message_id":"next","index":0,"delta":"Hello ","final":false});
+        let doc = reader
+            .update(vec![
+                claude("submitted", json!({})),
+                batch(1, "late", true),
+                batch(1, "late", true),
+                claude("message", next),
+                claude("message", first),
+                claude("hook", json!({"name":"Stop"})),
+            ])
+            .unwrap();
+        assert_eq!(doc.blocks.len(), 2);
+        assert_eq!(doc.blocks[1].text, "Hello world");
+        assert!(!doc.readonly);
+    }
+
+    #[test]
+    fn claude_approvals_are_counted_and_keep_subagents_apart() {
+        let tool = |phase: &str, name: &str| claude("tool", json!({"phase":phase,"name":name}));
+        let child =
+            |phase: &str| claude("tool", json!({"phase":phase,"name":"Bash","agent":"child"}));
+        let request = || tool("PermissionRequest", "Bash");
+        let done = || tool("PostToolUse", "Bash");
+        let stop = || claude("hook", json!({"name":"Stop"}));
+        let ended = |agent: &str| claude("hook", json!({"name":"SubagentStop","agent":agent}));
+        // Events, approval pending, parent idle, transcript entries.
+        for (events, permission, idle, entries) in [
+            (vec![request(), tool("PreToolUse", "Bash")], true, false, 2),
+            (vec![request(), tool("PostToolUse", "Read")], true, false, 2),
+            (vec![request(), request(), done()], true, false, 3),
+            (vec![request(), request(), done(), done()], false, false, 4),
+            (
+                vec![request(), claude("submitted", json!({}))],
+                false,
+                false,
+                2,
+            ),
+            (
+                vec![request(), claude("interrupt", json!({}))],
+                false,
+                true,
+                1,
+            ),
+            (vec![request(), stop()], false, true, 1),
+            (vec![child("PermissionRequest"), done()], true, false, 2),
+            (vec![child("PermissionRequest"), stop()], true, true, 1),
+            (
+                vec![child("PermissionRequest"), stop(), child("PostToolUse")],
+                false,
+                true,
+                1,
+            ),
+            (vec![stop(), child("PostToolUse")], false, true, 0),
+            (
+                vec![child("PermissionRequest"), stop(), ended("child")],
+                false,
+                true,
+                1,
+            ),
+            (
+                vec![stop(), child("PermissionRequest"), ended("other")],
+                true,
+                true,
+                1,
+            ),
+            (vec![request(), ended("child")], true, false, 1),
+        ] {
+            let mut reader = Reader {
+                chat: true,
+                ..Default::default()
+            };
+            let label = json!(events).to_string();
+            let doc = reader.update(events).unwrap();
+            assert_eq!(reader.conversation.permission, permission, "{label}");
+            assert_eq!(reader.conversation.idle, idle, "{label}");
+            assert_eq!(doc.readonly, permission || !idle, "{label}");
+            assert_eq!(doc.sections.len(), entries, "{label}");
+        }
+    }
+
+    #[test]
+    fn a_long_reply_keeps_its_end_when_something_follows() {
+        let lines = (0..300).map(|n| format!("line {n}\n")).collect::<String>();
+        let wide = "界".repeat(40_000);
+        for (text, rows, end) in [(&lines, MAX_BLOCKS - 1, "line 299"), (&wide, 1, "界")] {
+            let mut reader = Reader {
+                chat: true,
+                ..Default::default()
+            };
+            reader.consume(vec![batch(0, text, true)]).unwrap();
+            assert!(!reader.render().unwrap().blocks.is_empty());
+            let doc = reader
+                .update(vec![claude(
+                    "tool",
+                    json!({"phase":"PreToolUse","name":"Read"}),
+                )])
+                .unwrap();
+            assert_eq!(doc.sections.len(), 2);
+            assert_eq!(doc.sections[0].count, rows);
+            assert!(doc.blocks[rows - 1].text.ends_with(end));
+            assert_eq!(doc.blocks[rows].text, "Read   ·   PreToolUse");
+            super::super::validate(true, &super::super::Reply::Screen(doc)).unwrap();
+        }
+        // No space is left above a reply that fills the document.
+        let mut reader = Reader {
+            chat: true,
+            ..Default::default()
+        };
+        let full = "x\n".repeat(MAX_BLOCKS);
+        let next = json!({"message_id":"next","index":0,"delta":full,"final":true});
+        let doc = reader
+            .update(vec![batch(0, &lines, true), claude("message", next)])
+            .unwrap();
+        assert_eq!((doc.sections.len(), doc.blocks.len()), (1, MAX_BLOCKS));
+    }
+
+    #[test]
+    fn a_reply_trimmed_while_streaming_keeps_track_of_its_open_fence() {
+        let mut reader = Reader {
+            chat: true,
+            ..Default::default()
+        };
+        let mut body = format!("intro\n```py\n{}", "__a__\n".repeat(MAX_BLOCKS));
+        reader.consume(vec![batch(0, &body, false)]).unwrap();
+        // A blank line ends the table.
+        let filler = format!("\n{}", "z\n".repeat(MAX_BLOCKS - 6));
+        for (index, delta, code) in [
+            (1, "x\n", MAX_BLOCKS),
+            (2, "```\n**b**\n", MAX_BLOCKS - 1),
+            (3, "| a | b |\n|---|---|\n| 1 | 2 |\n", MAX_BLOCKS - 4),
+            // Only the closing fence is left, then nothing.
+            (4, filler.as_str(), 1),
+            (5, "z\n", 0),
+        ] {
+            body.push_str(delta);
+            let doc = reader.update(vec![batch(index, delta, false)]).unwrap();
+            let text: Vec<_> = doc.blocks.iter().map(|b| b.text.as_str()).collect();
+            let source: Vec<_> = body.lines().collect();
+            assert_eq!(text, source[source.len() - MAX_BLOCKS..]);
+            let styled = doc.blocks.iter().take_while(|b| b.style == "code").count();
+            assert_eq!(styled, code, "batch {index}");
+            let lines = super::super::rich::Painter::default().chat(&doc);
+            for (i, line) in lines.iter().enumerate() {
+                let shown = line.display.as_ref().map(|b| b.text.as_str());
+                let expected = match text[i] {
+                    "**b**" => Some("b"),
+                    "| a | b |" => Some("a\tb"),
+                    "| 1 | 2 |" => Some("1\t2"),
+                    "|---|---|" => Some(""),
+                    _ => None,
+                };
+                assert_eq!(shown, expected, "batch {index}, row {i}");
+                assert!(i >= code || line.gutter.is_some());
+            }
+        }
+    }
+
+    #[test]
+    fn control_characters_in_any_chat_reply_are_replaced() {
+        let text = "a\rb\0c\u{2029}d\r\nnext";
+        let codex = json!({"event":"item/completed","item":"agentMessage","itemId":"i",
+            "threadId":"t","turnId":"x","text":text});
+        for record in [batch(0, text, true), codex] {
+            let mut reader = Reader {
+                chat: true,
+                ..Default::default()
+            };
+            let doc = reader.update(vec![record]).unwrap();
+            let n = doc.blocks.len();
+            assert_eq!(doc.blocks[n - 2].text, "a�b�c�d");
+            assert_eq!(doc.blocks[n - 1].text, "next");
+            assert_eq!(reader.recent_replies(), ["a�b�c�d", "next"]);
+            super::super::validate(true, &super::super::Reply::Screen(doc)).unwrap();
+        }
     }
 
     #[test]

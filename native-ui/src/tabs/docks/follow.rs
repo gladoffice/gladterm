@@ -101,7 +101,9 @@ impl Tabs {
             && let Some(cmd) = self.keys.lookup(&e.keystroke)
             && !cmd.is_grid()
         {
-            if let Err(error) = self.run_command(cmd, w, cx) {
+            if (!e.is_held || super::super::Action::Run(cmd).repeats())
+                && let Err(error) = self.run_command(cmd, w, cx)
+            {
                 self.present(Panel::ViewError(error.into()), w, cx);
             }
             return true;

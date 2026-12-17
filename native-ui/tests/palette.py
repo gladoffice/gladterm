@@ -86,6 +86,26 @@ def exercise(api):
         screen().save("native-ui/target/commands-orchid.png")
         send("tab.new")
         title(wid, "Session 5")
+
+    # One unusable entry keeps the others working and survives a later change.
+    keys.write_text('{"tab.new": "ctrl-shift-f", "tab.rename": "x"}')
+    with window(1) as wid:
+        title(wid, "Session 1")
+        x("key", "ctrl+alt+k")
+        title(wid, "Keyboard shortcuts")
+        wait("skipped entry reported", conflict_warning)
+        send("pane.balance")
+        x("key", "ctrl+alt+b")
+        saved = {
+            "tab.new": "ctrl-shift-f",
+            "tab.rename": "x",
+            "pane.balance": "ctrl-alt-b",
+        }
+        wait("saved beside it", lambda: json.loads(keys.read_text()) == saved)
+        x("key", "Escape")
+        title(wid, "Session 1")
+        x("key", "ctrl+shift+f")
+        title(wid, "Session 6")
     print("Themed command search, shortcut conflict, rebind, reset and Help passed.")
 
 

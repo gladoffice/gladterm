@@ -1,10 +1,10 @@
 //! Keep font discovery off the render path. Only visible rows ask GPUI to
 //! shape a sample, even on systems with thousands of installed families.
-use super::{Editor, Face, Panel, Tabs, select_all, tip};
+use super::{Control, Editor, Face, Panel, Tabs, tip};
 use crate::i18n::tr;
 use gpui::{
-    App, Context, Div, Modifiers, MouseButton, ScrollStrategy, UniformListScrollHandle, Window,
-    deferred, div, prelude::*, px, rgb, uniform_list,
+    App, Context, Div, Modifiers, MouseButton, Role, ScrollStrategy, UniformListScrollHandle,
+    Window, deferred, div, prelude::*, px, rgb, uniform_list,
 };
 use std::collections::HashSet;
 
@@ -121,7 +121,16 @@ impl Editor {
     fn set_family(&mut self, name: String, w: &mut Window, cx: &mut Context<Tabs>) {
         self.picker.close();
         self.font.update(cx, |f, cx| f.set_text(name, cx));
-        select_all(&self.font, w, cx);
+        self.focus_field(Control::Font, w, cx);
+    }
+
+    pub(super) fn toggle_fonts(&mut self, w: &mut Window, cx: &mut Context<Tabs>) {
+        if self.picker.menu.is_some() {
+            self.picker.close();
+        } else if let Some(face) = self.face {
+            self.show_fonts(face, String::new(), cx);
+            self.focus_field(Control::Font, w, cx);
+        }
     }
 
     fn visible_fonts(&self) -> usize {
@@ -164,7 +173,8 @@ impl Editor {
             };
             menu.at = next;
             menu.scroll.scroll_to_item(next, ScrollStrategy::Nearest);
-        } else if matches!(key, "up" | "down") {
+        } else if matches!(key, "up" | "down") && matches!(self.cursor, None | Some(Control::Font))
+        {
             self.show_fonts(face, String::new(), cx);
         } else {
             return false;
@@ -210,6 +220,9 @@ impl Editor {
                             let name = p.families[menu.hits[i]].clone();
                             div()
                                 .id(("font-row", i))
+                                .role(Role::ListBoxOption)
+                                .aria_label(name.clone())
+                                .aria_selected(i == menu.at)
                                 .flex()
                                 .w_full()
                                 .items_center()
@@ -260,6 +273,9 @@ impl Editor {
         let name = self.font.read(cx).text().trim();
         let control = div()
             .id("font-open")
+            .role(Role::Button)
+            .aria_label(tr("Installed"))
+            .aria_expanded(self.picker.menu.is_some())
             .h(px(46.))
             .px_3()
             .flex()
@@ -277,17 +293,7 @@ impl Editor {
             } else {
                 crate::icon!("chevron-down", 15.)
             })
-            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-            .on_click(cx.listener(|tabs, _, w, cx| {
-                tabs.edit_preferences(w, cx, |p, w, cx| {
-                    if p.picker.menu.is_some() {
-                        p.picker.close();
-                    } else if let Some(face) = p.face {
-                        p.show_fonts(face, String::new(), cx);
-                        select_all(&p.font, w, cx);
-                    }
-                })
-            }));
+            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default());
         let field = div()
             .relative()
             .mt_2()
@@ -296,8 +302,8 @@ impl Editor {
                     .flex()
                     .gap_2()
                     .h(px(46.))
-                    .child(div().flex_1().min_w_0().child(self.font.clone()))
-                    .child(control),
+                    .child(self.text_field(Control::Font, cx))
+                    .child(self.command(Control::FontList, control, cx)),
             )
             .child(
                 div()

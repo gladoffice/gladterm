@@ -416,6 +416,248 @@ fn chat_patch_colors_fragments_but_only_numbers_complete_hunks() {
     assert_eq!(painter.chat(&doc)[4].gutter, Some(Gutter::Code(4)));
 }
 
+fn message(source: &[&str]) -> Screen {
+    let mut doc = transcript(1);
+    doc.blocks = source
+        .iter()
+        .map(|s| paragraph((*s).into(), "body"))
+        .collect();
+    doc.sections[0].count = source.len();
+    doc
+}
+
+// The text a full selection copies, as in the reader's selection.
+fn copied(doc: &Screen) -> String {
+    let lines = Painter::default().chat(doc);
+    doc.blocks
+        .iter()
+        .enumerate()
+        .map(|(i, b)| lines.get(i).and_then(|l| l.display.as_deref()).unwrap_or(b))
+        .filter(|b| b.style != "separator")
+        .map(|b| b.text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[test]
+fn any_commonmark_fence_keeps_its_code_literal_and_pairs_with_its_own_close() {
+    for (open, close, label) in [
+        (
+            "```python title=\"app.py\"",
+            "```",
+            "python title=\"app.py\"",
+        ),
+        ("```rust,no_run", "```", "rust,no_run"),
+        ("```{r}", "``` ", "{r}"),
+        ("~~~", "~~~~", "Source"),
+        ("~~~ `a`", "~~~", "`a`"),
+        ("````md", "`````", "md"),
+        ("  ```python", "   ```", "python"),
+    ] {
+        let doc = message(&[
+            open,
+            "def __init__(self)",
+            "**x**",
+            close,
+            "then **bold**",
+            "```",
+            "a `b` _c_",
+            "```",
+        ]);
+        assert_eq!(
+            copied(&doc),
+            format!("{label}\ndef __init__(self)\n**x**\n\nthen bold\nSource\na `b` _c_\n")
+        );
+        let lines = Painter::default().chat(&doc);
+        assert_eq!(lines[2].gutter, Some(Gutter::Code(2)), "{open}");
+        assert!(lines[4].gutter.is_none(), "{open}");
+    }
+    for (open, code) in [
+        ("```rust,no_run", "fn main() {}"),
+        ("```python title=\"app.py\"", "def __init__(self): pass"),
+    ] {
+        let lines = Painter::default().chat(&message(&[open, code, "```"]));
+        assert!(lines[1].spans.iter().any(|s| s.1 == Ink::Keyword), "{open}");
+    }
+}
+
+#[test]
+fn shorter_other_and_labelled_fences_do_not_close_a_block() {
+    let source = [
+        "````md", "```py", "__a__", "```", "~~~~", "    ````", "````",
+    ];
+    assert_eq!(
+        copied(&message(&source)),
+        "md\n```py\n__a__\n```\n~~~~\n    ````\n"
+    );
+    // Backticks in the info string make this inline code, not a fence.
+    assert_eq!(copied(&message(&["```a```", "**b**"])), "a\nb");
+    assert_eq!(copied(&message(&["``", "**b**"])), "``\nb");
+}
+
+#[test]
+fn streamed_fence_is_literal_until_it_closes() {
+    let mut source = vec![
+        "**a**",
+        "```python title=x",
+        "def __init__(self)",
+        "~~~",
+        "```py",
+        "**b**",
+    ];
+    assert_eq!(
+        copied(&message(&source)),
+        source.join("\n").replace("**a**", "a")
+    );
+    source.push("```");
+    let doc = message(&source);
+    assert_eq!(
+        copied(&doc),
+        "a\npython title=x\ndef __init__(self)\n~~~\n```py\n**b**\n"
+    );
+    assert_eq!(
+        Painter::default().chat(&doc)[5].gutter,
+        Some(Gutter::Code(4))
+    );
+}
+
+#[test]
+fn fence_in_a_list_item_stays_literal_without_swallowing_the_next_text() {
+    for [open, code, close] in [
+        ["- ```python", "  def __init__(self)", "  ```"],
+        ["10. ~~~", "def __init__(self)", "    ~~~"],
+    ] {
+        assert_eq!(
+            copied(&message(&[open, code, close, "then **b**"])),
+            format!("{open}\n{code}\n{close}\nthen b")
+        );
+    }
+    // Markdown ends this item at the first unindented line.
+    let doc = message(&[
+        "- a",
+        "  ```text",
+        "| a | b |",
+        "|---|---|",
+        "| 1 | 2 |",
+        "  ```",
+    ]);
+    assert_eq!(
+        copied(&doc),
+        "•  a\ntext\n| a | b |\n|---|---|\n| 1 | 2 |\n"
+    );
+}
+
+#[test]
+fn fence_in_a_quote_stays_literal_until_it_closes_or_the_quote_ends() {
+    for (fenced, next, shown) in [
+        (
+            &[
+                "> ```python",
+                "> def __init__(self)",
+                ">",
+                "> > __b__",
+                "> ```",
+            ][..],
+            "> **c**",
+            "▎ c",
+        ),
+        (&["> ```", "> __a__"][..], "**c**", "c"),
+        (&["> > ~~~", "> > __a__"][..], "> **c**", "▎ c"),
+        (&["> - ```py", ">   __a__", ">   ```"][..], "> **c**", "▎ c"),
+        (&["- > ```py", "  > __a__", "  > ```"][..], "**c**", "c"),
+    ] {
+        let code = fenced.join("\n");
+        let doc = message(&[&["> **a**"][..], fenced, &[next]].concat());
+        assert_eq!(copied(&doc), format!("▎ a\n{code}\n{shown}"));
+        let lines = Painter::default().chat(&doc);
+        assert!(
+            lines[1..=fenced.len()]
+                .iter()
+                .all(|l| *l == Line::default())
+        );
+        // While streaming, the quote can still end with the message.
+        assert_eq!(copied(&message(fenced)), code);
+    }
+}
+
+#[test]
+fn lines_after_a_cut_know_the_fence_they_are_in() {
+    for (body, start, lines) in [
+        ("```py\na\n```\nb", 0, 0),
+        ("```py\na\n```\nb", 6, 2),
+        ("```py\na\n```\nb", 8, 1),
+        ("```py\na\n```\nb", 12, 0),
+        ("```py\na", 6, 1),
+        ("> ```\n> a\nb", 6, 1),
+        // Cut inside an opener, a close and an ordinary line.
+        ("```py\na\n```\nb", 3, 3),
+        ("````\n```\n````\nb", 10, 1),
+        ("a `x`\nb", 3, 0),
+    ] {
+        assert_eq!(carried(body, start), lines, "{body:?} at {start}");
+    }
+}
+
+#[test]
+fn link_definitions_in_lists_and_quotes_stay_literal() {
+    for source in [
+        "- [status]: passing",
+        "1. [P1]: src/main.rs:12",
+        "> [config]: ./config.toml",
+        "> - [docs]: https://example.org/a",
+        "- [ref]: <a> \"title\"",
+    ] {
+        let mut doc = message(&[source]);
+        assert_eq!(copied(&doc), source);
+        // The agent drops links past the document's budget.
+        doc.blocks[0].links.clear();
+        assert_eq!(copied(&doc), source);
+    }
+    assert_eq!(copied(&message(&["- [P1] **a**: b"])), "•  [P1] a: b");
+}
+
+#[test]
+fn table_with_excess_cells_stays_literal() {
+    let head = ["| Syntax | Meaning |", "| --- | --- |", "| `x` | y |"];
+    for row in [
+        "| `a | b` | pipes a into b |",
+        "1 | 2 | 3",
+        "| 1 | 2 | 3",
+        r"| 1 \| 2 | 3 | 4 |",
+    ] {
+        let source = [&head[..], &[row, "", "**after**"]].concat();
+        assert_eq!(
+            copied(&message(&source)),
+            source.join("\n").replace("**after**", "after")
+        );
+    }
+    for (row, shown) in [
+        (r"| `a \| b` | pipes |", "a | b\tpipes"),
+        (r"1 \| 2 | 3", "1 | 2\t3"),
+        ("| 1 | 2 |  ", "1\t2"),
+        ("| 1 |", "1\t"),
+    ] {
+        let source = [&head[..], &[row]].concat();
+        assert_eq!(
+            copied(&message(&source)),
+            format!("Syntax\tMeaning\nx\ty\n{shown}")
+        );
+    }
+}
+
+#[test]
+fn ordered_lists_keep_their_source_markers() {
+    for (source, visible) in [
+        ("3) item", "3)  item"),
+        ("007. **item**", "007.  item"),
+        ("  12) item", "  12)  item"),
+        ("> 4) item", "▎ 4)  item"),
+        ("- 5) item", "•  5)  item"),
+    ] {
+        assert_eq!(copied(&message(&[source])), visible);
+    }
+}
+
 fn transcript(n: usize) -> Screen {
     let mut doc = Screen::default();
     for i in 0..n {

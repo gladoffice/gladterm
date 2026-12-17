@@ -8,6 +8,7 @@ from pathlib import Path
 from time import sleep
 
 from crash import serve, shell, window
+from editor import clipboard
 from flow import CLI, ROOT, capture, click, count, editable, reader, screen, wait, x
 from sessions import close_window
 
@@ -27,9 +28,7 @@ def plugin(*args, error=False):
 
 def copy_draft():
     x("key", "ctrl+a", "ctrl+c")
-    return sp.check_output(
-        ["xclip", "-selection", "clipboard", "-o"], timeout=3
-    ).decode()
+    return clipboard()
 
 
 def title(wid, expected):
@@ -130,7 +129,7 @@ def exercise(api, wid, folder):
     click(733, 711)
     wait("Rust transformed", lambda: copy_draft() == "STRA")
     choose(wid)
-    wait("reaped process", lambda: not native() and not workers())
+    assert native() and workers()  # The Reader stays visible behind the panel.
     x("key", "Home", "space", "Escape")
     wait("cancel kept Rust", lambda: editable() and native())
     assert copy_draft() == "STRA" and raw() == before

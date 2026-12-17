@@ -20,14 +20,55 @@ impl Client {
         // The composer owns Redo even in a split.
         if k.key == "z"
             && m == Modifiers::secondary_key(cx) | Modifiers::shift()
-            && self.reader.editor.read(cx).focus.is_focused(w)
+            && self.reader.text_focused(w, cx)
         {
             return None;
         }
-        // A disabled launcher shortcut must never reach the shell as Ctrl+D.
-        (matches!(cmd, Cmd::Claude | Cmd::Codex | Cmd::OpenCode)
-            || tabs.unavailable(cmd, Some(self)).is_none())
-        .then_some(Action::Run(cmd))
+        // Programs use scrolling and arrow keys too, and a custom shortcut can be
+        // one of theirs. Any other unavailable shortcut explains itself. Terminals
+        // drop Shift from Ctrl+Shift+Z, so it would suspend the program.
+        let shared = cmd.is_grid()
+            || matches!(
+                k.key.as_str(),
+                "pageup" | "pagedown" | "left" | "right" | "up" | "down"
+            )
+            || !m.shift
+                && k.key != "tab"
+                && !matches!(cmd, Cmd::Claude | Cmd::Codex | Cmd::OpenCode);
+        (!shared || tabs.unavailable(cmd, Some(self)).is_none()).then_some(Action::Run(cmd))
+    }
+
+    pub fn unavailable(&self, action: &Action, cx: &App) -> Option<&'static str> {
+        let Action::Run(cmd) = action else {
+            return None;
+        };
+        self.tabs.upgrade()?.read(cx).unavailable(*cmd, Some(self))
+    }
+}
+
+impl Action {
+    /// Holding a key may move through tabs and panes or resize one. It must not
+    /// open or close several.
+    pub fn repeats(&self) -> bool {
+        use Cmd::*;
+        matches!(
+            self,
+            Self::Run(
+                Next | Previous
+                    | MoveLeft
+                    | MoveRight
+                    | PreviousPane
+                    | Cycle
+                    | Left
+                    | Right
+                    | Up
+                    | Down
+                    | Wider
+                    | Narrower
+                    | Taller
+                    | Shorter
+            )
+        )
     }
 }
 
@@ -85,7 +126,7 @@ impl Tabs {
         if self.command_unavailable(cmd, cx).is_some() {
             return false;
         }
-        if !e.is_held {
+        if !e.is_held || Action::Run(cmd).repeats() {
             self.command(cmd, w, cx);
         }
         true
@@ -218,7 +259,7 @@ impl Tabs {
         let i = self.group;
         let n = self.groups.len();
         match cmd {
-            NewTab => self.open(None, w, cx),
+            NewTab => self.connect(None, Placement::Tab, w, cx),
             Search => self.open_titles(None, w, cx),
             Rename => self.open_titles(Some(i), w, cx),
             Next => self.select_view(self.groups[(i + 1) % n].selected, w, cx),

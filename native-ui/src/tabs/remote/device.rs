@@ -1,4 +1,5 @@
 //! One invitation opens one restricted viewer. The host owns the terminal grid.
+use super::Helper;
 use crate::{
     i18n::{msg, tr},
     reader::Draft,
@@ -14,18 +15,9 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     io,
-    process::{Child, ChildStdin, ChildStdout, Stdio},
+    process::{ChildStdin, ChildStdout, Stdio},
     time::Duration,
 };
-
-struct Client(Child);
-
-impl Drop for Client {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
-}
 
 #[derive(Deserialize)]
 struct Entry {
@@ -127,7 +119,7 @@ impl Device {
         let (sender, receiver) = async_channel::bounded(1);
         let task = cx.spawn(async move |this, cx| {
             let run = async {
-                let mut client = Client(
+                let mut client = Helper(
                     super::launcher()?
                         .arg("join")
                         .stdin(Stdio::piped())
@@ -251,6 +243,8 @@ impl Render for Device {
         let button = |label: &'static str, id: gpui::ElementId| {
             div()
                 .id(id)
+                .role(gpui::Role::Button)
+                .aria_label(tr(label))
                 .px_3()
                 .py_1()
                 .rounded_md()
@@ -306,7 +300,10 @@ impl Render for Device {
                                     .truncate()
                                     .child(entry.program.clone().unwrap_or_default()),
                             )
-                            .child(action("Watch", json!({"op":"watch","id":id}))),
+                            .child(
+                                action("Watch", json!({"op":"watch","id":id}))
+                                    .aria_description(msg("Session {}", &[&id])),
+                            ),
                     );
                 }
             }

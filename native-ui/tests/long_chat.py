@@ -134,7 +134,7 @@ end
             x("key", "ctrl+shift+e")
             wait(
                 "composer collapsed before confirmation",
-                lambda: count((24, 35, 51), (160, 700, 780, 840)) < 500,
+                lambda: count((24, 35, 51), (160, 720, 780, 840)) < 500,
             )
             x("key", "ctrl+shift+o")
             title(wid, "Sessions")

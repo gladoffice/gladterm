@@ -3,13 +3,14 @@
 import os
 import subprocess as sp
 
+from acp_fixture import at_prompt, chat, desktop, frame, kill, typing
 from crash import serve, window
 from editor import check_draft, keys
 from flow import CLI, ROOT, capture, click, reader, screen, wait, x
 from forms import paste
 from harness import plugin, ready
 from sessions import close_window
-from workspace import title
+from workspace import send, title
 
 from tests.test_daemon import visible
 
@@ -134,12 +135,63 @@ def exercise(api, wid):
     )
 
 
+def other_agent(api, wid):
+    """A shell can run no agent, or a different one, when its tab comes back."""
+    text = "written for kimi"
+
+    def footer():
+        # The notice beside Sessions, without the cell count on the right.
+        return screen().crop((390, 838, 760, 866)).tobytes()
+
+    def detach_and_exit():
+        group = api.call("foreground", id=1)["target"]["group"]
+        keys("ctrl+shift+w")
+        title(wid, "Unsaved drafts")
+        keys("k")
+        title(wid, "Sessions")
+        kill(group)
+        wait("agent gone", lambda: at_prompt(api))
+
+    def reattach():
+        keys("Return")
+        title(wid, "Session 1")
+        wait("shell without an agent", lambda: typing(api))
+        assert text not in visible(frame(api))
+
+    wait("interactive shell", lambda: typing(api))
+    send("kimi")
+    wait("first Chat", chat)
+    x("type", text)
+    check_draft(text)
+    detach_and_exit()
+
+    # The draft waits for the agent it was written for.
+    reattach()
+    send("stty sane; kimi")
+    wait("the same agent", chat)
+    check_draft(text)
+    x("sleep", 0.5)
+    hint = footer()
+    detach_and_exit()
+
+    # Another agent gets the text too, with a notice that names its origin.
+    reattach()
+    send("stty sane; qwen")
+    wait("a different agent", chat)
+    x("sleep", 0.5)
+    assert footer() != hint, "The draft moved to another agent without a notice"
+    check_draft(text)
+    assert text not in visible(frame(api))
+
+
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise SystemExit("Run via native-ui/tests/run.sh")
     plugin("install", ROOT / "plugins/length.chat.lua")
     with serve() as (_, api), window(cli=[*CLI, "run", "length"]) as wid:
         exercise(api, wid)
+    with desktop("kept-drafts") as (_, api, wid):
+        other_agent(api, wid)
     print(
         "Chat draft survived detach and control changes, then retired on session end."
     )

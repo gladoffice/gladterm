@@ -21,7 +21,7 @@ Only Linux has a desktop implementation. A port needs to check shortcuts and the
 
 ## Build and run
 
-Run commands from the repository root. See the [installation guide](../docs/guide/README.md#build-and-install) for Ubuntu packages, updates and independent development builds. You need rustup, a C compiler, pkg-config, fonts and a working Vulkan or OpenGL device. Build the host and desktop separately.
+Run commands from the repository root. See the [installation guide](../docs/guide/README.md#build-and-install) for Ubuntu packages, updates and independent development builds. You need rustup, a C compiler, pkg-config, Python 3, fonts and a working Vulkan or OpenGL device. Build the host and desktop separately.
 
 ```bash
 cargo build --release --locked
@@ -270,6 +270,21 @@ native-ui/tests/run.sh native-ui/tests/remote_chat.py claude "$(command -v claud
 native-ui/tests/run.sh native-ui/tests/hosts.py
 native-ui/tests/run.sh native-ui/tests/sharing.py
 native-ui/tests/run.sh native-ui/tests/workspace.py
+# These need no further packages or CLIs.
+for test in acp_status appearance automation chat_recovery clear_scrollback colors conflict \
+    end_all end_tab floating font_selection ime_paste inline_reconnect kept_drafts language \
+    launch_acp launch_menu long_chat palette panel_close project_recipe search_scope \
+    session_picker session_scale sessions_replaced symlink_project window_events; do
+    native-ui/tests/run.sh "native-ui/tests/$test.py" || echo "Failed: $test"
+done
+# These need stock CLIs or the packages and fixtures noted at the end of the line.
+GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh native-ui/tests/inline_chat.py
+native-ui/tests/run.sh native-ui/tests/inline_codex.py "$(readlink -f "$(command -v codex)")"
+native-ui/tests/run.sh native-ui/tests/managed_shell.py claude "$(command -v claude)"
+GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh native-ui/tests/agent_workspaces.py  # Also needs OpenCode 2
+native-ui/tests/run.sh native-ui/tests/remote_agents.py "$(command -v claude)" "$(command -v codex)"  # Also needs the OpenSSH fixture
+native-ui/tests/run.sh native-ui/tests/pair.py  # Needs zbarimg and a private IPv4 LAN. See docs/remote.md
+native-ui/tests/run.sh native-ui/tests/ime_wayland.py  # Needs Sway, Fcitx5 and Rime. See docs/ime.md
 # Build a Ghostty-enabled service as described in docs/vt.md.
 GLADTERM_ENGINE=ghostty native-ui/tests/run.sh native-ui/tests/tabs.py --scale
 GLADTERM_ENGINE=ghostty taskset -c 0,2,4,6 native-ui/tests/run.sh native-ui/tests/workspace.py --scale

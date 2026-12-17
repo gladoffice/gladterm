@@ -11,9 +11,10 @@ use crate::{
     theme::{Appearance, Color, Preferences, Theme, UiColors},
 };
 use gpui::{
-    App, Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, MouseButton, Stateful,
+    App, Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, MouseButton, Role, Stateful,
     Subscription, Window, div, prelude::*, px, rgb,
 };
+use std::ops::RangeInclusive;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Face {
@@ -50,9 +51,105 @@ enum Menu {
     Color,
 }
 
-enum Scale {
-    Units(std::ops::RangeInclusive<u8>),
+// Every stop on the Tab path. A group of choices or a stepper is one stop.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Control {
+    Page,
+    Close,
+    Scheme,
+    Target,
+    Spectrum,
+    Hex,
+    Language,
+    Blur,
     Opacity,
+    WheelLines,
+    Mode,
+    Face,
+    Font,
+    FontList,
+    TerminalSize,
+    InterfaceSize,
+    ChatSize,
+    InputSize,
+    StatusSize,
+    Width,
+    Reset,
+    Cancel,
+    Save,
+}
+
+// Follow the visual order. The number is the child of the scrolling page to reveal.
+const APPEARANCE: &[(Control, usize)] = &[
+    (Control::Page, 0),
+    (Control::Close, 0),
+    (Control::Scheme, 0),
+    (Control::Target, 0),
+    (Control::Spectrum, 0),
+    (Control::Hex, 0),
+    (Control::Language, 3),
+    (Control::Blur, 4),
+    (Control::Opacity, 4),
+    (Control::WheelLines, 4),
+    (Control::Mode, 5),
+    (Control::Reset, 5),
+    (Control::Cancel, 5),
+    (Control::Save, 5),
+];
+const FONTS: &[(Control, usize)] = &[
+    (Control::Page, 0),
+    (Control::Close, 0),
+    (Control::Face, 0),
+    (Control::Font, 1),
+    (Control::FontList, 1),
+    (Control::TerminalSize, 3),
+    (Control::InterfaceSize, 3),
+    (Control::ChatSize, 3),
+    (Control::InputSize, 3),
+    (Control::StatusSize, 3),
+    (Control::Width, 4),
+    (Control::Reset, 4),
+    (Control::Cancel, 4),
+    (Control::Save, 4),
+];
+
+impl Control {
+    // Group and stepper names. Buttons and fields label themselves.
+    fn name(self) -> &'static str {
+        match self {
+            Self::Page => "Settings",
+            Self::Language => "Language",
+            Self::Blur => "Background blur",
+            Self::Opacity => "Background opacity",
+            Self::WheelLines => "Wheel lines",
+            Self::Mode => "Color mode",
+            Self::Face => "Fonts & layout",
+            Self::TerminalSize => "Terminal px",
+            Self::InterfaceSize => "Interface px",
+            Self::ChatSize => "Chat px",
+            Self::InputSize => "Input px",
+            Self::StatusSize => "Status px",
+            Self::Width => "Chat width",
+            _ => "",
+        }
+    }
+
+    fn level(self, p: &mut Preferences) -> Option<(&mut u8, RangeInclusive<u8>, u8)> {
+        Some(match self {
+            Self::Opacity => (
+                &mut p.background_opacity,
+                Preferences::BACKGROUND_OPACITY,
+                5,
+            ),
+            Self::WheelLines => (&mut p.wheel_lines, 1..=20, 1),
+            Self::TerminalSize => (&mut p.font_size, 10..=32, 1),
+            Self::InterfaceSize => (&mut p.ui_size, 13..=17, 1),
+            Self::ChatSize => (&mut p.chat_size, 12..=24, 1),
+            Self::InputSize => (&mut p.composer_size, 12..=24, 1),
+            Self::StatusSize => (&mut p.status_size, 10..=20, 1),
+            _ => return None,
+        })
+    }
 }
 
 const SCHEMES: [&str; 8] = [
@@ -68,6 +165,13 @@ const SCHEMES: [&str; 8] = [
 const UI_COLORS: usize = 10;
 
 impl Menu {
+    fn control(self) -> Control {
+        match self {
+            Self::Scheme => Control::Scheme,
+            Self::Color => Control::Target,
+        }
+    }
+
     fn len(self) -> usize {
         match self {
             Self::Scheme => SCHEMES.len(),
@@ -86,6 +190,9 @@ impl Menu {
 }
 
 pub(super) struct Editor {
+    // The keyboard position. A pointer press clears it until the next Tab.
+    // On a text field that field has focus, otherwise the panel does.
+    cursor: Option<Control>,
     menu: Option<(Menu, usize)>,
     spectrum: Option<colors::Spectrum>,
     picker: fonts::Picker,
@@ -230,24 +337,12 @@ fn slots(t: &mut Theme) -> [(&'static str, &mut Color); UI_COLORS] {
     ]
 }
 
-fn field(text: String, cx: &mut Context<Tabs>) -> Entity<Draft> {
+fn field(label: &str, text: String, cx: &mut Context<Tabs>) -> Entity<Draft> {
     cx.new(|cx| {
-        let mut f = Draft::new(cx);
-        f.composer = Some(gladterm_plugin::Composer {
-            rows: 1,
-            monospace: false,
-            side: false,
-            label: String::new(),
-            placeholder: String::new(),
-        });
+        let mut f = Draft::field(label, "", cx);
         f.set_text(text, cx);
         f
     })
-}
-
-fn select_all(field: &Entity<Draft>, w: &mut Window, cx: &mut Context<Tabs>) {
-    w.focus(&field.read(cx).focus.clone(), cx);
-    field.update(cx, |f, cx| f.edit(TextEdit::SelectAll, w, cx));
 }
 
 impl Editor {
@@ -297,11 +392,92 @@ impl Editor {
         self.options.validate()
     }
 
+    fn field(&self, control: Control) -> &Entity<Draft> {
+        if control == Control::Hex {
+            &self.hex
+        } else {
+            &self.font
+        }
+    }
+
+    fn focus_field(&mut self, control: Control, w: &mut Window, cx: &mut Context<Tabs>) {
+        self.cursor = Some(control);
+        let field = self.field(control);
+        w.focus(&field.read(cx).focus.clone(), cx);
+        field.update(cx, |f, cx| f.edit(TextEdit::SelectAll, w, cx));
+    }
+
+    // Enter the page at its text field, then continue in visual order.
+    fn next_control(&self, back: bool) -> (Control, usize) {
+        let (order, field) = if self.face.is_some() {
+            (FONTS, Control::Font)
+        } else {
+            (APPEARANCE, Control::Hex)
+        };
+        let at = |control: Control| order.iter().position(|&(c, _)| c == control);
+        let n = order.len();
+        order[match self.cursor.and_then(at) {
+            Some(i) => (i + if back { n - 1 } else { 1 }) % n,
+            None => at(field).unwrap(),
+        }]
+    }
+
+    fn choice(&self, control: Control) -> Option<(usize, usize)> {
+        let p = &self.options;
+        Some(match control {
+            Control::Page => (self.face.is_some().into(), 2),
+            Control::Language => (
+                Language::ALL.iter().position(|&l| l == p.language).unwrap(),
+                Language::ALL.len(),
+            ),
+            Control::Blur => (p.background_blur.into(), 2),
+            Control::Mode => ((!p.is_light()).into(), 2),
+            Control::Face => (
+                Face::ALL
+                    .iter()
+                    .position(|&(face, _)| Some(face) == self.face)?,
+                Face::ALL.len(),
+            ),
+            Control::Width => (p.full_width.into(), 2),
+            _ => return None,
+        })
+    }
+
+    fn pick(&mut self, control: Control, i: usize, w: &mut Window, cx: &mut Context<Tabs>) {
+        match control {
+            Control::Page if self.choice(control).is_some_and(|(at, _)| at != i) => {
+                match self.sync(cx) {
+                    Ok(()) => self.select_face((i == 1).then_some(Face::Terminal), w, cx),
+                    Err(e) => self.error = Some(e.to_string()),
+                }
+            }
+            Control::Language => self.options.language = Language::ALL[i],
+            Control::Blur => self.options.background_blur = i == 1,
+            Control::Mode => {
+                self.change_mode([Appearance::Light, Appearance::Dark][i], cx);
+            }
+            Control::Face => self.select_face(Some(Face::ALL[i].0), w, cx),
+            Control::Width => self.options.full_width = i == 1,
+            _ => {}
+        }
+    }
+
+    fn adjust(&mut self, control: Control, up: bool) {
+        if let Some((value, range, step)) = control.level(&mut self.options) {
+            *value = if up {
+                value.saturating_add(step).min(*range.end())
+            } else {
+                value.saturating_sub(step).max(*range.start())
+            };
+        }
+    }
+
     fn select_face(&mut self, face: Option<Face>, w: &mut Window, cx: &mut Context<Tabs>) {
         self.picker.close();
         self.spectrum = None;
         self.face = face;
         self.menu = None;
+        self.cursor = None;
         let name = face
             .unwrap_or(Face::Terminal)
             .family(&mut self.options)
@@ -309,7 +485,7 @@ impl Editor {
         self.font.update(cx, |f, cx| f.set_text(name, cx));
         self.scroll.scroll_to_item(0);
         if face.is_some() {
-            select_all(&self.font, w, cx);
+            self.focus_field(Control::Font, w, cx);
         }
     }
 
@@ -329,7 +505,7 @@ impl Editor {
         self.selected = slot;
         self.scroll.scroll_to_item(0);
         self.refresh_hex(cx);
-        select_all(&self.hex, w, cx);
+        self.focus_field(Control::Hex, w, cx);
     }
 }
 
@@ -343,8 +519,8 @@ impl Tabs {
 
     pub(super) fn preferences(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         let options = cx.global::<Preferences>().clone();
-        let font = field(options.font_family.to_string(), cx);
-        let hex = field(options.colors().accent.into(), cx);
+        let font = field(tr("Font name"), options.font_family.to_string(), cx);
+        let hex = field(tr("Hex"), options.colors().accent.into(), cx);
         let inputs = [&font, &hex].map(|field| {
             cx.observe(field, |tabs, _, cx| {
                 if let Some(Panel::Preferences(p)) = &mut tabs.panel {
@@ -355,6 +531,7 @@ impl Tabs {
             })
         });
         let panel = Editor {
+            cursor: None,
             face: None,
             spectrum: None,
             picker: fonts::Picker::default(),
@@ -440,21 +617,103 @@ impl Tabs {
         self.show(w, cx);
     }
 
-    fn switch_preferences(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        w.focus(&self.panel_focus, cx);
-        self.edit_preferences(w, cx, |p, w, cx| {
-            if let Err(e) = p.sync(cx) {
-                p.error = Some(e.to_string());
-                return;
+    fn pick_preference(
+        &mut self,
+        control: Control,
+        i: usize,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if control == Control::Page
+            && let Some(Panel::Preferences(p)) = &mut self.panel
+        {
+            // Leave the field before its page goes away.
+            p.cursor = None;
+            w.focus(&self.panel_focus, cx);
+        }
+        self.edit_preferences(w, cx, |p, w, cx| p.pick(control, i, w, cx));
+    }
+
+    fn focus_preference(
+        &mut self,
+        (control, section): (Control, usize),
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(Panel::Preferences(p)) = &mut self.panel else {
+            return;
+        };
+        p.picker.close();
+        p.scroll.scroll_to_item(section);
+        if matches!(control, Control::Hex | Control::Font) {
+            p.focus_field(control, w, cx);
+        } else {
+            p.cursor = Some(control);
+            w.focus(&self.panel_focus, cx);
+        }
+        cx.notify();
+    }
+
+    fn activate_preference(&mut self, control: Control, w: &mut Window, cx: &mut Context<Self>) {
+        match control {
+            Control::Close | Control::Cancel => self.finish_preferences(false, w, cx),
+            Control::Save => self.finish_preferences(true, w, cx),
+            Control::Scheme => self.open_color_menu(Menu::Scheme, w, cx),
+            Control::Target => self.open_color_menu(Menu::Color, w, cx),
+            Control::Spectrum => self.open_spectrum(w, cx),
+            Control::FontList => self.edit_preferences(w, cx, Editor::toggle_fonts),
+            Control::Reset => self.edit_preferences(w, cx, |p, w, cx| {
+                p.options = Preferences::default();
+                p.select_face(None, w, cx);
+                p.choose(0, w, cx);
+            }),
+            _ => {}
+        }
+    }
+
+    // Return true when the focused control uses the key. Text fields keep theirs.
+    fn control_key(
+        &mut self,
+        control: Control,
+        key: &str,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(Panel::Preferences(p)) = &mut self.panel else {
+            return false;
+        };
+        let press = matches!(key, "enter" | "space");
+        let arrow = matches!(key, "left" | "right" | "up" | "down");
+        if let Some((at, count)) = p.choice(control) {
+            let next = match key {
+                "right" | "down" => (at + 1).min(count - 1),
+                "left" | "up" => at.saturating_sub(1),
+                _ if press => (at + 1) % count,
+                _ => return false,
+            };
+            p.pick(control, next, w, cx);
+            // A choice can move focus to a field. Stay in the group.
+            p.cursor = Some(control);
+            w.focus(&self.panel_focus, cx);
+        } else if control.level(&mut p.options).is_some() {
+            if !arrow {
+                return false;
             }
-            p.select_face(p.face.is_none().then_some(Face::Terminal), w, cx);
-        })
+            p.adjust(control, matches!(key, "right" | "up"));
+        } else if press {
+            self.activate_preference(control, w, cx);
+        } else {
+            return false;
+        }
+        cx.notify();
+        true
     }
 
     fn open_color_menu(&mut self, menu: Menu, w: &mut Window, cx: &mut Context<Self>) {
         w.focus(&self.panel_focus, cx);
         self.edit_preferences(w, cx, |p, _, _| {
             p.spectrum = None;
+            p.cursor = Some(menu.control());
             let i = menu.current(p).unwrap_or(0);
             p.scroll.scroll_to_item(0);
             p.menu = Some((menu, i));
@@ -477,10 +736,30 @@ impl Tabs {
         }
         let key = e.keystroke.key.as_str();
         let mods = e.keystroke.modifiers;
+        // A press can move focus to a field or open a menu. Its repeats must not
+        // pick from the menu or save.
+        let typing = matches!(p.cursor, Some(Control::Hex | Control::Font)) && p.menu.is_none();
+        if e.is_held && (key == "enter" || key == "space" && !typing) {
+            cx.stop_propagation();
+            return;
+        }
         if p.font_key(key, mods, w, cx) || p.spectrum_key(key, mods, cx) {
             cx.stop_propagation();
             return;
         }
+        let control = p
+            .cursor
+            .filter(|c| !matches!(c, Control::Hex | Control::Font))
+            .filter(|_| p.menu.is_none() && mods == Modifiers::default());
+        if let Some(control) = control
+            && self.control_key(control, key, w, cx)
+        {
+            cx.stop_propagation();
+            return;
+        }
+        let Some(Panel::Preferences(p)) = &mut self.panel else {
+            return;
+        };
         if let Some((menu, at)) = p.menu {
             let last = menu.len() - 1;
             self.edit_preferences(w, cx, |p, w, cx| {
@@ -525,10 +804,11 @@ impl Tabs {
         } else if key == "s" && mods == Modifiers::secondary_key(cx) {
             self.finish_preferences(true, w, cx);
         } else if key == "tab" && mods == Modifiers::control() {
-            self.switch_preferences(w, cx);
+            let page = usize::from(p.face.is_none());
+            self.pick_preference(Control::Page, page, w, cx);
         } else if key == "tab" && (mods == Modifiers::default() || mods == Modifiers::shift()) {
-            p.scroll.scroll_to_item(0);
-            select_all(if p.face.is_some() { &p.font } else { &p.hex }, w, cx);
+            let next = p.next_control(mods.shift);
+            self.focus_preference(next, w, cx);
         } else if mods == Modifiers::default() {
             match key {
                 "escape" => self.finish_preferences(false, w, cx),
@@ -554,6 +834,8 @@ impl Tabs {
 fn button(ui: UiColors, label: &'static str) -> Stateful<Div> {
     div()
         .id(label)
+        .role(Role::Button)
+        .aria_label(label)
         .px_3()
         .py_1()
         .rounded_md()
@@ -572,11 +854,27 @@ fn row() -> Div {
 
 fn choice(ui: UiColors, label: &'static str, selected: bool) -> Stateful<Div> {
     button(ui, label)
-        .bg(rgb(ui.control))
         .text_color(rgb(ui.muted))
         .when(selected, |s| {
             s.bg(rgb(ui.selected)).text_color(rgb(ui.link))
         })
+}
+
+// Two tones stay visible over accents, controls and any swatch color.
+fn focus_ring(ui: UiColors) -> Div {
+    div()
+        .absolute()
+        .inset_0()
+        .rounded_md()
+        .border_2()
+        .border_color(rgb(ui.text))
+        .child(
+            div()
+                .size_full()
+                .rounded_md()
+                .border_1()
+                .border_color(rgb(ui.panel)),
+        )
 }
 
 fn divider(ui: UiColors) -> Div {
@@ -591,6 +889,64 @@ fn label(ui: UiColors, text: impl Into<gpui::SharedString>) -> Div {
 }
 
 impl Editor {
+    fn mark(&self, control: Control, el: Stateful<Div>) -> Stateful<Div> {
+        el.when(self.cursor == Some(control), |s| {
+            s.relative()
+                .when(self.menu.is_none(), |s| s.aria_active_descendant())
+                .child(focus_ring(self.options.colors().ui()))
+        })
+    }
+
+    fn text_field(&self, control: Control, cx: &Context<Tabs>) -> Div {
+        div()
+            .relative()
+            .flex_1()
+            .min_w_0()
+            .on_any_mouse_down(cx.listener(move |tabs, _, _, cx| {
+                if let Some(Panel::Preferences(p)) = &mut tabs.panel {
+                    p.cursor = Some(control);
+                    cx.notify();
+                }
+            }))
+            .child(self.field(control).clone())
+            .when(self.cursor == Some(control), |s| {
+                s.child(focus_ring(self.options.colors().ui()))
+            })
+    }
+
+    fn command(&self, control: Control, el: Stateful<Div>, cx: &Context<Tabs>) -> Stateful<Div> {
+        let activate =
+            cx.listener(move |tabs: &mut Tabs, _, w, cx| tabs.activate_preference(control, w, cx));
+        self.mark(control, el.on_click(activate))
+    }
+
+    fn choices(
+        &self,
+        control: Control,
+        names: impl IntoIterator<Item = &'static str>,
+        cx: &Context<Tabs>,
+    ) -> Vec<Stateful<Div>> {
+        let ui = self.options.colors().ui();
+        let current = self.choice(control).map(|(at, _)| at);
+        names
+            .into_iter()
+            .enumerate()
+            .map(|(i, name)| {
+                let on = current == Some(i);
+                let el = choice(ui, name, on).on_click(
+                    cx.listener(move |tabs, _, w, cx| tabs.pick_preference(control, i, w, cx)),
+                );
+                let el = if control == Control::Page {
+                    el.role(Role::Tab).aria_selected(on)
+                } else {
+                    el.aria_label(format!("{} · {name}", tr(control.name())))
+                        .aria_toggled(on.into())
+                };
+                if on { self.mark(control, el) } else { el }
+            })
+            .collect()
+    }
+
     fn ansi_samples(&self, cx: &Context<Tabs>) -> Div {
         let colors = self.options.colors().ansi;
         div()
@@ -600,6 +956,9 @@ impl Editor {
                 let slot = UI_COLORS + i;
                 div()
                     .id(("ansi", i))
+                    .role(Role::Button)
+                    .aria_label(format!("ANSI {i}  ·  #{:06x}", color.0))
+                    .aria_selected(self.selected == slot)
                     .flex_1()
                     .h(px(16.))
                     .rounded_sm()
@@ -748,59 +1107,62 @@ impl Editor {
             )
     }
 
-    fn stepper(
-        &self,
-        name: &'static str,
-        value: u8,
-        scale: Scale,
-        set: fn(&mut Preferences, u8),
-        cx: &Context<Tabs>,
-    ) -> Div {
+    fn stepper(&self, control: Control, cx: &Context<Tabs>) -> Div {
         let ui = self.options.colors().ui();
-        let (range, increment, display) = match scale {
-            Scale::Units(range) => (range, 1, div().w(px(21.)).child(value.to_string())),
-            Scale::Opacity => (
-                Preferences::BACKGROUND_OPACITY,
-                5,
-                div().w(px(60.)).child(format!("{value}%")),
-            ),
+        let name = tr(control.name());
+        let mut options = self.options.clone();
+        let (value, range, _) = control.level(&mut options).unwrap();
+        let value = *value;
+        let (width, text) = if control == Control::Opacity {
+            (60., format!("{value}%"))
+        } else {
+            (21., value.to_string())
         };
-        let step = |delta: i8| {
-            let next = value
-                .saturating_add_signed(delta)
-                .clamp(*range.start(), *range.end());
+        let step = |up: bool| {
+            let limit = if up { *range.end() } else { *range.start() };
             div()
-                .id((name, usize::from(delta > 0)))
+                .id((control.name(), usize::from(up)))
+                .role(Role::Button)
+                .aria_label(msg(
+                    if up { "Increase {}" } else { "Decrease {}" },
+                    &[&name],
+                ))
                 .size(px(28.))
                 .flex()
                 .items_center()
                 .justify_center()
                 .rounded_md()
                 .bg(rgb(ui.control))
-                .child(if delta > 0 {
+                .child(if up {
                     crate::icon!("plus", 16.)
                 } else {
                     crate::icon!("minus", 16.)
                 })
                 .map(|s| {
-                    if next != value {
+                    if value == limit {
+                        s.opacity(0.45)
+                    } else {
                         s.cursor_pointer()
                             .hover(|s| s.bg(rgb(ui.hover)))
                             .on_click(cx.listener(move |tabs, _, w, cx| {
-                                tabs.edit_preferences(w, cx, |p, _, _| set(&mut p.options, next))
+                                tabs.edit_preferences(w, cx, |p, _, _| p.adjust(control, up))
                             }))
-                    } else {
-                        s.opacity(0.45)
                     }
                 })
         };
-        div().flex_none().ml_2().child(label(ui, tr(name))).child(
-            row()
-                .my_2()
-                .child(step(-increment))
-                .child(display.text_center())
-                .child(step(increment)),
-        )
+        let group = row()
+            .id(control.name())
+            .role(Role::SpinButton)
+            .aria_label(format!("{name} · {text}"))
+            .my_2()
+            .child(step(false))
+            .child(div().w(px(width)).text_center().child(text))
+            .child(step(true));
+        div()
+            .flex_none()
+            .ml_2()
+            .child(label(ui, name))
+            .child(self.mark(control, group))
     }
 
     fn language_choices(&self, cx: &Context<Tabs>) -> Div {
@@ -814,18 +1176,18 @@ impl Editor {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(tr("Language")),
             )
-            .children(Language::ALL.into_iter().map(|language| {
-                choice(ui, language.name(), false)
-                    .px_2()
-                    .when(self.options.language == language, |s| {
-                        s.bg(rgb(ui.accent))
-                            .text_color(rgb(ui.on_accent))
-                            .hover(|s| s.bg(rgb(ui.accent_hover)))
-                    })
-                    .on_click(cx.listener(move |tabs, _, w, cx| {
-                        tabs.edit_preferences(w, cx, |p, _, _| p.options.language = language)
-                    }))
-            }))
+            .children(
+                self.choices(Control::Language, Language::ALL.map(Language::name), cx)
+                    .into_iter()
+                    .zip(Language::ALL)
+                    .map(|(s, language)| {
+                        s.px_2().when(self.options.language == language, |s| {
+                            s.bg(rgb(ui.accent))
+                                .text_color(rgb(ui.on_accent))
+                                .hover(|s| s.bg(rgb(ui.accent_hover)))
+                        })
+                    }),
+            )
     }
 
     fn apply_item(&mut self, menu: Menu, index: usize, w: &mut Window, cx: &mut Context<Tabs>) {
@@ -859,61 +1221,60 @@ impl Editor {
                 )
                 .child(div().flex_1().min_w_0().truncate().child(name))
         };
-        let mut option = |i: usize| match menu {
-            Menu::Scheme if SCHEMES[i] == "Classic" => item(
-                tr(if self.options.is_light() {
-                    "Classic White"
-                } else {
-                    "Classic Black"
-                })
-                .to_owned(),
-                preset(SCHEMES[i], self.options.is_light()).background,
-            ),
-            Menu::Scheme => item(
-                tr(SCHEMES[i]).to_owned(),
-                preset(SCHEMES[i], self.options.is_light()).accent,
-            ),
-            Menu::Color if i < UI_COLORS => {
-                let (name, color) = &slots(&mut t)[i];
-                item(name.to_string(), **color)
+        let mut option = |i: usize| -> (String, Color) {
+            match menu {
+                Menu::Scheme => {
+                    let t = preset(SCHEMES[i], self.options.is_light());
+                    match (SCHEMES[i], self.options.is_light()) {
+                        ("Classic", true) => (tr("Classic White").to_owned(), t.background),
+                        ("Classic", false) => (tr("Classic Black").to_owned(), t.background),
+                        (name, _) => (tr(name).to_owned(), t.accent),
+                    }
+                }
+                Menu::Color if i < UI_COLORS => {
+                    let (name, color) = &slots(&mut t)[i];
+                    (name.to_string(), **color)
+                }
+                Menu::Color => (format!("ANSI {}", i - UI_COLORS), t.ansi[i - UI_COLORS]),
             }
-            Menu::Color => item(format!("ANSI {}", i - UI_COLORS), t.ansi[i - UI_COLORS]),
         };
-        let selected = match current {
+        let (name, color) = match current {
             Some(i) => option(i),
-            None => item(tr("Custom").to_owned(), self.options.colors().accent),
+            None => (tr("Custom").to_owned(), self.options.colors().accent),
         };
+        let open = self.menu.is_some_and(|(m, _)| m == menu);
+        let trigger = row()
+            .id(label_text)
+            .role(Role::Button)
+            .aria_label(format!("{} · {name}", tr(label_text)))
+            .aria_expanded(open)
+            .mt_1()
+            .h(px(46.))
+            .px_3()
+            .cursor_pointer()
+            .bg(rgb(ui.control))
+            .border_1()
+            .border_color(rgb(ui.border))
+            .when(open, |s| s.border_color(rgb(ui.accent)))
+            .rounded_md()
+            .hover(|s| s.bg(rgb(ui.hover)).border_color(rgb(ui.accent)))
+            .tooltip(tip(shortcut))
+            .child(item(name, color).flex_1().min_w_0())
+            .child(crate::icon!("chevron-down", 15.).text_color(rgb(ui.muted)))
+            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default());
         let mut field = div()
             .relative()
             .flex_1()
             .min_w_0()
             .child(label(ui, tr(label_text)).truncate())
-            .child(
-                row()
-                    .id(label_text)
-                    .mt_1()
-                    .h(px(46.))
-                    .px_3()
-                    .cursor_pointer()
-                    .bg(rgb(ui.control))
-                    .border_1()
-                    .border_color(rgb(ui.border))
-                    .when(self.menu.is_some_and(|(m, _)| m == menu), |s| {
-                        s.border_color(rgb(ui.accent))
-                    })
-                    .rounded_md()
-                    .hover(|s| s.bg(rgb(ui.hover)).border_color(rgb(ui.accent)))
-                    .tooltip(tip(shortcut))
-                    .child(selected.flex_1().min_w_0())
-                    .child(crate::icon!("chevron-down", 15.).text_color(rgb(ui.muted)))
-                    .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                    .on_click(cx.listener(move |tabs, _, w, cx| tabs.open_color_menu(menu, w, cx))),
-            );
+            .child(self.command(menu.control(), trigger, cx));
         if let Some((open, at)) = self.menu
             && menu == open
         {
             let mut list = div()
                 .id("color-list")
+                .role(Role::ListBox)
+                .aria_label(tr(label_text))
                 .occlude()
                 .w(px(208.))
                 .max_h(px(236.))
@@ -930,9 +1291,14 @@ impl Editor {
                     tabs.edit_preferences(w, cx, |p, _, _| p.menu = None)
                 }));
             for i in 0..menu.len() {
+                let (name, color) = option(i);
                 list = list.child(
-                    option(i)
+                    item(name.clone(), color)
                         .id(("color-option", i))
+                        .role(Role::ListBoxOption)
+                        .aria_label(name)
+                        .aria_selected(current == Some(i))
+                        .when(at == i, |d| d.aria_active_descendant())
                         .px_2()
                         .h(px(32.))
                         .rounded_md()
@@ -994,40 +1360,16 @@ impl Editor {
                         div()
                             .flex_none()
                             .child(label(ui, tr("Background blur")))
-                            .child(row().my_2().children([(false, "Off"), (true, "On")].map(
-                                |(enabled, name)| {
-                                    let selected = self.options.background_blur == enabled;
-                                    choice(ui, tr(name), selected)
-                                        .role(gpui::Role::Button)
-                                        .aria_label(format!(
-                                            "{} · {}",
-                                            tr("Background blur"),
-                                            tr(name)
-                                        ))
-                                        .aria_selected(selected)
-                                        .tooltip(tip("Alt+5"))
-                                        .on_click(cx.listener(move |tabs, _, w, cx| {
-                                            tabs.edit_preferences(w, cx, |p, _, _| {
-                                                p.options.background_blur = enabled;
-                                            })
-                                        }))
-                                },
-                            ))),
+                            .child(
+                                row().my_2().children(
+                                    self.choices(Control::Blur, ["Off", "On"].map(tr), cx)
+                                        .into_iter()
+                                        .map(|s| s.tooltip(tip("Alt+5"))),
+                                ),
+                            ),
                     )
-                    .child(self.stepper(
-                        "Background opacity",
-                        self.options.background_opacity,
-                        Scale::Opacity,
-                        |p, n| p.background_opacity = n,
-                        cx,
-                    ))
-                    .child(self.stepper(
-                        "Wheel lines",
-                        self.options.wheel_lines,
-                        Scale::Units(1..=20),
-                        |p, n| p.wheel_lines = n,
-                        cx,
-                    )),
+                    .child(self.stepper(Control::Opacity, cx))
+                    .child(self.stepper(Control::WheelLines, cx)),
             )
             .child(
                 row()
@@ -1039,97 +1381,49 @@ impl Editor {
                             .child(tr("Color mode")),
                     )
                     .children(
-                        [(Appearance::Light, "Light"), (Appearance::Dark, "Dark")].map(
-                            |(mode, name)| {
-                                choice(ui, tr(name), self.options.appearance == mode)
-                                    .tooltip(tip("Alt+4"))
-                                    .on_click(cx.listener(move |tabs, _, w, cx| {
-                                        tabs.edit_preferences(w, cx, |p, _, cx| {
-                                            p.change_mode(mode, cx)
-                                        })
-                                    }))
-                            },
-                        ),
+                        self.choices(Control::Mode, ["Light", "Dark"].map(tr), cx)
+                            .into_iter()
+                            .map(|s| s.tooltip(tip("Alt+4"))),
                     ),
             )
     }
 
-    fn fonts_page(&self, selected: Face, cx: &Context<Tabs>) -> Stateful<Div> {
+    fn fonts_page(&self, cx: &Context<Tabs>) -> Stateful<Div> {
         let ui = self.options.colors().ui();
-        let p = &self.options;
-        let mut choices = row().flex_wrap().gap_1();
-        for (i, (face, name)) in Face::ALL.into_iter().enumerate() {
-            choices = choices.child(
-                choice(ui, tr(name), selected == face)
-                    .px_2()
-                    .tooltip(tip(format!("Alt+{}", i + 1)))
-                    .on_click(cx.listener(move |tabs, _, w, cx| {
-                        tabs.edit_preferences(w, cx, |p, w, cx| p.select_face(Some(face), w, cx))
-                    })),
-            );
-        }
-        let sizes = row()
-            .flex_wrap()
-            .justify_between()
-            .child(self.stepper(
-                "Terminal px",
-                p.font_size,
-                Scale::Units(10..=32),
-                |p, n| p.font_size = n,
-                cx,
-            ))
-            .child(self.stepper(
-                "Interface px",
-                p.ui_size,
-                Scale::Units(13..=17),
-                |p, n| p.ui_size = n,
-                cx,
-            ))
-            .child(self.stepper(
-                "Chat px",
-                p.chat_size,
-                Scale::Units(12..=24),
-                |p, n| p.chat_size = n,
-                cx,
-            ))
-            .child(self.stepper(
-                "Input px",
-                p.composer_size,
-                Scale::Units(12..=24),
-                |p, n| p.composer_size = n,
-                cx,
-            ))
-            .child(self.stepper(
-                "Status px",
-                p.status_size,
-                Scale::Units(10..=20),
-                |p, n| p.status_size = n,
-                cx,
-            ));
-        let mut width = row().mt_3().child(div().flex_1().child(tr("Chat width")));
-        for (full, name) in [(false, "Reading width"), (true, "Full width")] {
-            width = width.child(
-                choice(ui, tr(name), p.full_width == full).on_click(cx.listener(
-                    move |tabs, _, w, cx| {
-                        tabs.edit_preferences(w, cx, |p, _, _| p.options.full_width = full)
-                    },
-                )),
-            );
-        }
+        let roles = self
+            .choices(Control::Face, Face::ALL.map(|(_, name)| tr(name)), cx)
+            .into_iter()
+            .enumerate()
+            .map(|(i, s)| s.px_2().tooltip(tip(format!("Alt+{}", i + 1))));
+        let sizes = [
+            Control::TerminalSize,
+            Control::InterfaceSize,
+            Control::ChatSize,
+            Control::InputSize,
+            Control::StatusSize,
+        ]
+        .map(|control| self.stepper(control, cx));
+        let widths = ["Reading width", "Full width"].map(tr);
         self.scroll_page()
-            .child(choices)
+            .child(row().flex_wrap().gap_1().children(roles))
             .child(self.font_dropdown(cx))
             .child(divider(ui).my_3())
-            .child(sizes)
-            .child(width)
+            .child(row().flex_wrap().justify_between().children(sizes))
+            .child(
+                row()
+                    .mt_3()
+                    .child(div().flex_1().child(tr("Chat width")))
+                    .children(self.choices(Control::Width, widths, cx)),
+            )
             .child(div().mt_4().child(self.preview(cx)))
     }
 
     pub(super) fn render(&self, card: Div, cx: &Context<Tabs>) -> Div {
         let ui = self.options.colors().ui();
-        let body = match self.face {
-            Some(face) => self.fonts_page(face, cx),
-            None => self.appearance(cx),
+        let body = if self.face.is_some() {
+            self.fonts_page(cx)
+        } else {
+            self.appearance(cx)
         };
         let header = row()
             .child(
@@ -1141,70 +1435,100 @@ impl Editor {
                     .text_size(px(21.))
                     .child(tr("Settings")),
             )
-            .child(row().p_1().gap_1().rounded_lg().bg(rgb(ui.field)).children(
-                [("Appearance", false), ("Fonts & layout", true)].map(|(name, fonts)| {
-                    choice(ui, tr(name), self.face.is_some() == fonts)
-                        .tooltip(tip("Ctrl+Tab"))
-                        .when(self.face.is_some() != fonts, |s| {
-                            s.bg(rgb(ui.field)).text_color(rgb(ui.muted)).on_click(
-                                cx.listener(|tabs, _, w, cx| tabs.switch_preferences(w, cx)),
-                            )
-                        })
-                }),
-            ))
-            .child(Tabs::panel_close(cx));
+            .child(
+                row()
+                    .id("settings-pages")
+                    .role(Role::TabList)
+                    .aria_label(tr("Settings"))
+                    .p_1()
+                    .gap_1()
+                    .rounded_lg()
+                    .bg(rgb(ui.field))
+                    .children(
+                        self.choices(Control::Page, ["Appearance", "Fonts & layout"].map(tr), cx)
+                            .into_iter()
+                            .enumerate()
+                            .map(|(i, s)| {
+                                s.tooltip(tip("Ctrl+Tab"))
+                                    .when(self.face.is_some() != (i == 1), |s| s.bg(rgb(ui.field)))
+                            }),
+                    ),
+            )
+            .child(self.mark(Control::Close, Tabs::panel_close(cx)));
         let error = self.error.as_ref().filter(|_| !self.picker.suggesting());
+        let status = error.cloned().unwrap_or_else(|| {
+            if self.face.is_none() && self.options.background_blur {
+                if self.options.background_opacity == 100 {
+                    tr("Lower background opacity below 100% to see blur.")
+                } else {
+                    tr("Desktops without blur support show transparency only.")
+                }
+            } else {
+                tr("Applies to this window and new windows.")
+            }
+            .to_owned()
+        });
+        let reset = button(ui, tr("Reset")).tooltip(tip(tr(
+            "Restore default settings, including the system language",
+        )));
+        let save = button(ui, tr("Save"))
+            .tooltip(tip("Ctrl+S"))
+            .bg(rgb(ui.accent))
+            .text_color(rgb(ui.on_accent))
+            .hover(|s| s.bg(rgb(ui.accent_hover)));
         let actions = row()
+            .child(self.command(Control::Reset, reset, cx))
             .child(
-                button(ui, tr("Reset"))
-                    .tooltip(tip(tr(
-                        "Restore default settings, including the system language",
-                    )))
-                    .on_click(cx.listener(|tabs, _, w, cx| {
-                        tabs.edit_preferences(w, cx, |p, w, cx| {
-                            p.options = Preferences::default();
-                            p.select_face(None, w, cx);
-                            p.choose(0, w, cx);
-                        })
-                    })),
+                label(ui, status.clone())
+                    .id("settings-status")
+                    .role(Role::Status)
+                    .aria_label(status)
+                    .flex_1()
+                    .min_w_0()
+                    .when(error.is_some(), |s| s.text_color(rgb(ui.error))),
             )
-            .child(
-                label(
-                    ui,
-                    error.cloned().unwrap_or_else(|| {
-                        if self.face.is_none() && self.options.background_blur {
-                            if self.options.background_opacity == 100 {
-                                tr("Lower background opacity below 100% to see blur.")
-                            } else {
-                                tr("Desktops without blur support show transparency only.")
-                            }
-                        } else {
-                            tr("Applies to this window and new windows.")
-                        }
-                        .to_owned()
-                    }),
-                )
-                .flex_1()
-                .min_w_0()
-                .when(error.is_some(), |s| s.text_color(rgb(ui.error))),
-            )
-            .child(
-                button(ui, tr("Cancel"))
-                    .tooltip(tip("Esc"))
-                    .on_click(cx.listener(|tabs, _, w, cx| tabs.finish_preferences(false, w, cx))),
-            )
-            .child(
-                button(ui, tr("Save"))
-                    .tooltip(tip("Ctrl+S"))
-                    .bg(rgb(ui.accent))
-                    .text_color(rgb(ui.on_accent))
-                    .hover(|s| s.bg(rgb(ui.accent_hover)))
-                    .on_click(cx.listener(|tabs, _, w, cx| tabs.finish_preferences(true, w, cx))),
-            );
+            .child(self.command(
+                Control::Cancel,
+                button(ui, tr("Cancel")).tooltip(tip("Esc")),
+                cx,
+            ))
+            .child(self.command(Control::Save, save, cx));
         card.max_w(px(750.))
             .h(px(586.))
+            .capture_any_mouse_down(cx.listener(|tabs, _, _, cx| {
+                if let Some(Panel::Preferences(p)) = &mut tabs.panel
+                    && p.cursor.take().is_some()
+                {
+                    cx.notify();
+                }
+            }))
             .child(header)
             .child(body.flex_1())
             .child(actions)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn steppers_accept_exactly_the_saved_ranges() {
+        for &(control, _) in APPEARANCE.iter().chain(FONTS) {
+            let mut p = Preferences::default();
+            let Some((_, range, _)) = control.level(&mut p) else {
+                continue;
+            };
+            let (low, high) = range.into_inner();
+            for (value, valid) in [
+                (low - 1, false),
+                (low, true),
+                (high, true),
+                (high + 1, false),
+            ] {
+                *control.level(&mut p).unwrap().0 = value;
+                assert_eq!(p.validate().is_ok(), valid, "{control:?} {value}");
+            }
+        }
     }
 }

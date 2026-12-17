@@ -388,7 +388,7 @@ impl Tabs {
             Action::MoveTab(from, to) => self.move_tab(from, to, window, cx),
             Action::Reconnect => self.reconnect(window, cx),
             Action::Access => self.change_access(window, cx),
-            Action::Open => self.open(None, window, cx),
+            Action::Open => self.connect(None, Placement::Tab, window, cx),
             Action::Plugins => self.pick_plugins(window, cx),
             Action::Select(id) => self.select_view(id, window, cx),
             Action::Pin(id, side) => self.pin_tool(id, side, window, cx),
@@ -410,10 +410,6 @@ impl Tabs {
             .is_none()
             .then_some(self.groups[self.group].selected);
         self.refresh_layout(window, cx);
-    }
-
-    fn open(&mut self, resume: Option<(u64, Access)>, window: &mut Window, cx: &mut Context<Self>) {
-        self.connect(resume, Placement::Tab, window, cx);
     }
 
     fn connect(
@@ -612,10 +608,19 @@ impl Tabs {
                         let (view, frame, updates) = session.start(cx.background_executor());
                         client.view = view;
                         client.viewport = None;
+                        let unconfirmed = std::mem::take(&mut client.unconfirmed);
+                        // The agent may have exited or changed while offline.
+                        client.change_inline(&frame, w, cx);
                         client.frame = frame.into();
                         Client::listen(updates, w, cx);
                         if client.view.watching() {
                             client.terminal(w, cx);
+                        } else if unconfirmed {
+                            client.pause(
+                                "Delivery unknown. Check the terminal before continuing.",
+                                w,
+                                cx,
+                            );
                         } else {
                             client.pause("Reconnected. No keystrokes replayed.", w, cx);
                         }
@@ -652,7 +657,7 @@ impl Tabs {
             let _ = this.update_in(cx, |tabs, window, cx| {
                 let answer = match result {
                     Ok(answer) => answer,
-                    Err(e) => return tabs.present(Panel::Error(e), window, cx),
+                    Err(e) => return tabs.finish_pending(Some(Panel::Error(e)), window, cx),
                 };
                 let client = tabs.terminal().1.clone();
                 client.update(cx, |page, cx| {
@@ -814,6 +819,7 @@ impl Client {
             },
             handoff: None,
             ime_check: None,
+            unconfirmed: false,
             grid: Grid::new(settings.metrics),
             reader: Reader::new(cx),
         };
@@ -850,7 +856,11 @@ impl Client {
                 if this
                     .update_in(cx, |client, window, cx| match message {
                         Ok(frame) => client.update(frame, window, cx),
-                        Err(e) => client.pause(&e, window, cx),
+                        Err(e) => {
+                            // Pausing drops the task that waits for the reply.
+                            client.unconfirmed |= matches!(client.mode, Mode::Sending { .. });
+                            client.pause(&e, window, cx)
+                        }
                     })
                     .is_err()
                 {
@@ -858,6 +868,8 @@ impl Client {
                 }
             }
             let _ = this.update_in(cx, |client, window, cx| {
+                client.unconfirmed |= matches!(client.mode, Mode::Sending { .. })
+                    || client.chat.as_ref().is_some_and(|chat| chat.sending);
                 client.switch(Mode::Disconnected, window, cx);
                 client.status(
                     "Offline. Restore the connection, then press F5 to reconnect this tab.",

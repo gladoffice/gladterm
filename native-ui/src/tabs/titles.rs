@@ -13,8 +13,8 @@ use crate::{
     theme::{Color, Theme, ui_text},
 };
 use gpui::{
-    App, Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, MouseButton, ScrollHandle,
-    Subscription, Window, div, prelude::*, px, rgb,
+    App, Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, MouseButton, Role,
+    ScrollHandle, Subscription, Window, div, prelude::*, px, rgb,
 };
 
 pub(super) struct Titles {
@@ -177,6 +177,9 @@ impl Tabs {
         let tab = |label: &'static str, active: bool| {
             div()
                 .id(label)
+                .role(Role::Tab)
+                .aria_label(tr(label))
+                .aria_selected(active)
                 .min_w_0()
                 .px_3()
                 .py_1()
@@ -230,17 +233,11 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) {
         let input = cx.new(|cx| {
-            let mut field = Draft::new(cx);
-            field.composer = Some(gladterm_plugin::Composer {
-                label: tr("Tab").into(),
-                placeholder: rename.map_or_else(
-                    || tr("Filter by name or session number").into(),
-                    |i| self.view_header(self.groups[i].selected, cx).base_title(),
-                ),
-                rows: 1,
-                monospace: false,
-                side: false,
-            });
+            let placeholder = rename.map_or_else(
+                || tr("Filter by name or session number").into(),
+                |i| self.view_header(self.groups[i].selected, cx).base_title(),
+            );
+            let mut field = Draft::field(tr("Tab"), placeholder, cx);
             if let Some(i) = rename
                 && let Some(name) = &self.groups[i].name
             {
@@ -360,17 +357,9 @@ impl Tabs {
             .text_size(ui_text(cx, 20.));
         let hint = || div().text_size(ui_text(cx, 13.)).text_color(rgb(ui.muted));
         if let Some(i) = panel.rename {
-            let button = |label: &'static str| {
-                div()
-                    .id(label)
-                    .px_3()
-                    .py_1()
-                    .rounded_md()
-                    .cursor_pointer()
-                    .bg(rgb(ui.control))
-                    .hover(|s| s.bg(rgb(ui.hover)))
+            let button = |label| {
+                super::picker::button(ui, label)
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                    .child(tr(label))
             };
             let valid = panel.valid(cx);
             return card
@@ -420,6 +409,8 @@ impl Tabs {
 
         let mut rows = div()
             .id("tab-results")
+            .role(Role::ListBox)
+            .aria_label(tr("Tabs"))
             .track_scroll(&panel.scroll)
             .overflow_y_scroll()
             .min_h_0()
@@ -430,6 +421,9 @@ impl Tabs {
             rows = rows.child(
                 div()
                     .id(("tab-result", i))
+                    .role(Role::ListBoxOption)
+                    .aria_label(label.tab_title(group))
+                    .aria_selected(row == panel.selected)
                     .h(px(41.))
                     .flex()
                     .items_center()

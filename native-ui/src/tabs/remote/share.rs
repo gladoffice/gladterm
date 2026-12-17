@@ -3,7 +3,7 @@ use super::*;
 use futures_lite::io::{AsyncBufReadExt, BufReader};
 use gpui::{Bounds, ClipboardItem, Render, Task, canvas, fill, point, size};
 use qrcode::{Color, QrCode};
-use std::process::{Child, Stdio};
+use std::process::Stdio;
 
 enum State {
     Setup,
@@ -20,14 +20,6 @@ pub(super) struct Share {
     control: bool,
     state: State,
     task: Option<Task<()>>,
-}
-
-struct Helper(Child);
-impl Drop for Helper {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
 }
 
 impl Share {
@@ -123,6 +115,8 @@ impl Render for Share {
         let button = |label: &'static str, active: bool| {
             div()
                 .id(label)
+                .role(gpui::Role::Button)
+                .aria_label(tr(label))
                 .px_3()
                 .py_1()
                 .rounded_md()
@@ -132,6 +126,7 @@ impl Render for Share {
                 .hover(|s| s.bg(rgb(if active { ui.accent_hover } else { ui.hover })))
                 .child(tr(label))
         };
+        let option = |label, on: bool| button(label, on).aria_toggled(on.into());
         let note = |text| {
             div()
                 .text_color(rgb(ui.muted))
@@ -148,18 +143,19 @@ impl Render for Share {
             State::Setup | State::Ended(_) => {
                 let mut routes = div().flex().flex_wrap().gap_2();
                 for (i,(name, address)) in self.addresses.iter().enumerate() {
-                    routes = routes.child(button("Wi-Fi / LAN", self.network == Some(i)).id(("lan",i))
+                    routes = routes.child(option("Wi-Fi / LAN", self.network == Some(i)).id(("lan",i))
+                        .aria_description(format!("{name} {address}"))
                         .child(format!(" · {name} {address}"))
                         .on_click(cx.listener(move |s,_,_,cx| {s.network=Some(i); s.state=State::Setup;cx.notify();})));
                 }
-                routes = routes.child(button("Cloudflare Tunnel", self.network.is_none()).on_click(cx.listener(|s,_,_,cx| {s.network=None;s.state=State::Setup;cx.notify();})));
+                routes = routes.child(option("Cloudflare Tunnel", self.network.is_none()).on_click(cx.listener(|s,_,_,cx| {s.network=None;s.state=State::Setup;cx.notify();})));
                 body.child(note("Choose the network both devices use. For a phone, join the same Wi-Fi."))
                     .when(self.addresses.is_empty(),|el|el.child(note("No private IPv4 address. Connect to Wi-Fi and reopen this panel.")))
                     .child(routes)
                     .when(self.network.is_none(), |el|el.child(note("Point your own Cloudflare Tunnel to http://127.0.0.1:7676 and enter its public hostname.")).child(self.tunnel.clone()))
                     .child(div().flex().gap_2()
-                        .child(button("Read only",!self.control).on_click(cx.listener(|s,_,_,cx| {s.control=false;cx.notify();})))
-                        .child(button("Allow control",self.control).on_click(cx.listener(|s,_,_,cx| {s.control=true;cx.notify();}))))
+                        .child(option("Read only",!self.control).on_click(cx.listener(|s,_,_,cx| {s.control=false;cx.notify();})))
+                        .child(option("Allow control",self.control).on_click(cx.listener(|s,_,_,cx| {s.control=true;cx.notify();}))))
                     .child(note(permissions))
                     .child(note("Anyone with the code can connect once. Only share it privately with a trusted device."))
                     .when_some(if let State::Ended(reason) = self.state {Some(reason)}else{None},|el,reason|el.child(note(reason).text_color(rgb(ui.warning))))

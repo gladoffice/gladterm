@@ -50,7 +50,7 @@ impl Tabs {
             }
             available.count += 1;
             let entry = &list.entries[i];
-            let tab = self.session_index(route, entry.id, cx);
+            let tab = self.session_index(route, &list.instance, entry.id, cx);
             if !self.can_end(tab, entry, &list.instance, cx) {
                 continue;
             }
@@ -202,7 +202,7 @@ impl Tabs {
         let commands = ids
             .into_iter()
             .map(|id| {
-                let attached = self.session_index(&route, id, cx).map(|i| {
+                let attached = self.session_index(&route, &instance, id, cx).map(|i| {
                     let (key, page) = &self.pages[i];
                     (*key, page.read(cx).view.end())
                 });

@@ -11,7 +11,7 @@ concurrency:
 jobs:
   linux:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
     env:
       RUSTUP_TOOLCHAIN: 1.100.1
     steps:
@@ -42,7 +42,7 @@ jobs:
             libfontconfig1-dev libfreetype-dev libvulkan1 mesa-vulkan-drivers \
             fonts-dejavu-core fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji \
             libglib2.0-bin shared-mime-info dbus-daemon at-spi2-core gir1.2-atspi-2.0 \
-            xvfb xauth xdotool xclip xcompmgr python3-tk vim-tiny zsh python3-pil python3-gi gir1.2-gtk-3.0
+            xvfb xauth xdotool xclip xcompmgr python3-tk vim-tiny zsh python3-pil python3-gi python3-gi-cairo gir1.2-gtk-3.0
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -65,8 +65,9 @@ jobs:
           cargo test --release --locked
           cargo clippy --release --locked --all-targets -- -D warnings
           cargo build --release --locked
+          cargo build --release --locked --example startup
           ./gladterm --version
-          tests/run.sh tests.test_daemon tests.test_acp
+          tests/run.sh tests.test_daemon tests.test_acp tests.test_startup
           tests/chat-shell.sh
 
       - name: Test the control and mobile libraries
@@ -75,6 +76,7 @@ jobs:
             cargo test --locked --manifest-path "$manifest"
             cargo clippy --locked --manifest-path "$manifest" --all-targets -- -D warnings
           done
+          python3 mobile/tests/messages.py
 
       - name: Build and test the desktop and plugin API
         run: |
@@ -85,7 +87,19 @@ jobs:
 
       - name: Exercise the terminal, Reader and accessibility in Xvfb
         run: |
+          tests/run.sh tests.test_launcher
           native-ui/tests/run.sh native-ui/tests/grid.py
+          native-ui/tests/run.sh native-ui/tests/crash.py
+          native-ui/tests/run.sh native-ui/tests/tabs.py
+          native-ui/tests/run.sh native-ui/tests/tab_close.py
+          native-ui/tests/run.sh native-ui/tests/panes.py
+          native-ui/tests/run.sh native-ui/tests/primary.py
+          native-ui/tests/run.sh native-ui/tests/kept_drafts.py
+          native-ui/tests/run.sh native-ui/tests/inline_reconnect.py
+          native-ui/tests/run.sh native-ui/tests/chat_recovery.py
+          native-ui/tests/run.sh native-ui/tests/sessions_replaced.py
+          native-ui/tests/run.sh native-ui/tests/workspace.py --failures
+          native-ui/tests/run.sh native-ui/tests/workspace.py --handoff
           native-ui/tests/run.sh native-ui/tests/opacity.py
           native-ui/tests/run.sh native-ui/tests/session_order.py
           native-ui/tests/run.sh native-ui/tests/launcher.py
@@ -97,6 +111,7 @@ jobs:
           native-ui/tests/run.sh native-ui/tests/file_gutter.py
           native-ui/tests/run.sh native-ui/tests/file_browser.py
           native-ui/tests/run.sh native-ui/tests/file_moves.py
+          native-ui/tests/run.sh native-ui/tests/symlink_project.py
           native-ui/tests/run.sh native-ui/tests/flow.py Flow.test_lua_reader_and_local_draft
           native-ui/tests/run.sh native-ui/tests/accessibility.py
           native-ui/tests/run.sh native-ui/tests/accessibility.py --large-dark

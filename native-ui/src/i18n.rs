@@ -103,6 +103,7 @@ pub fn msg(key: &str, args: &[&dyn Display]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use regex::Regex;
     #[test]
     fn locales_follow_system_scripts_and_regions() {
         for value in ["zh_TW.UTF-8", "zh-Hant", "zh_HK"] {
@@ -132,5 +133,102 @@ mod tests {
                 assert!(CN.contains_key(key), "{key}");
             }
         }
+    }
+
+    // Every string literal in the first argument of a call.
+    fn literals(source: &str) -> Vec<String> {
+        static TOKEN: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new(r#"(?s)"((?:[^"\\]|\\.)*)"|'(?:[^'\\]|\\.)'|//[^\n]*|[()\[\]{},]"#).unwrap()
+        });
+        static LINE_BREAK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\\n\s*").unwrap());
+        let mut found = Vec::new();
+        let mut depth = 1;
+        for part in TOKEN.captures_iter(source) {
+            if let Some(text) = part.get(1) {
+                let text = LINE_BREAK.replace_all(text.as_str(), "");
+                found.push(text.replace("\\\"", "\"").replace("\\n", "\n"));
+                continue;
+            }
+            match &part[0] {
+                "(" | "[" | "{" => depth += 1,
+                ")" | "]" | "}" => depth -= 1,
+                "," if depth == 1 => break,
+                _ => {}
+            }
+            if depth == 0 {
+                break;
+            }
+        }
+        found
+    }
+
+    // A scan, not a parser. It sees literals passed straight to these calls and
+    // misses text that first goes through a variable.
+    #[test]
+    fn interface_text_is_in_the_catalogs() {
+        // Same in every language.
+        const ALLOWED: [&str; 1] = ["SSH · Chat"];
+        // Errors for authors of Lua scripts and plugins, and replies to the CLI.
+        const DIAGNOSTICS: [&str; 7] = [
+            "dock_plugin.rs",
+            "lua.rs",
+            "rules.rs",
+            "tabs/control.rs",
+            "window_events.rs",
+            "worker.rs",
+            "worker/hooks.rs",
+        ];
+        let call = Regex::new(
+            r"\b(?:tr|msg)\(|\.(?:status|pause)\(|\bPanel::(?:View)?Error\(|\bBlocker::Paused\(",
+        )
+        .unwrap();
+        let error = Regex::new(r#"\bErr\(\s*(?:(?:std::)?io::Error::other\(\s*)?""#).unwrap();
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut folders = vec![root.clone()];
+        let mut missing = std::collections::BTreeSet::new();
+        let mut checked = 0;
+        while let Some(folder) = folders.pop() {
+            for entry in std::fs::read_dir(folder).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    folders.push(path);
+                    continue;
+                }
+                if path.extension().is_none_or(|e| e != "rs") || path.ends_with("tests.rs") {
+                    continue;
+                }
+                let name = path.strip_prefix(&root).unwrap().to_str().unwrap();
+                let source = std::fs::read_to_string(&path).unwrap();
+                let code = source.split("#[cfg(test)]\nmod ").next().unwrap();
+                let mut texts = Vec::new();
+                let commented = |at: usize| {
+                    let line = code[..at].rfind('\n').map_or(0, |i| i + 1);
+                    code[line..at].trim_start().starts_with("//")
+                };
+                for found in call.find_iter(code) {
+                    if !commented(found.start()) {
+                        texts.extend(literals(&code[found.end()..]));
+                    }
+                }
+                if !DIAGNOSTICS.contains(&name) {
+                    for found in error.find_iter(code) {
+                        if !commented(found.start()) {
+                            texts.extend(literals(&code[found.end() - 1..]));
+                        }
+                    }
+                }
+                for text in texts {
+                    checked += 1;
+                    if text.chars().any(char::is_alphabetic)
+                        && !ALLOWED.contains(&text.as_str())
+                        && !CN.contains_key(&text)
+                    {
+                        missing.insert(format!("{name}: {text:?}"));
+                    }
+                }
+            }
+        }
+        assert!(checked > 500, "The scan found only {checked} strings");
+        assert!(missing.is_empty(), "Translate:\n{missing:#?}");
     }
 }

@@ -401,6 +401,14 @@ impl Reader {
         window.focus(&target.clone(), cx);
     }
 
+    /// The message or a text field of the form has the keyboard.
+    pub(crate) fn text_focused(&self, window: &Window, cx: &App) -> bool {
+        let fields = self.form.iter().flat_map(|form| form.editors.values());
+        std::iter::once(&self.editor)
+            .chain(fields)
+            .any(|editor| editor.read(cx).focus.is_focused(window))
+    }
+
     pub(crate) fn form_open(&self) -> bool {
         self.form.is_some()
     }

@@ -32,6 +32,69 @@ def increase(xpos, ypos):
     wait("larger value", lambda: screen().crop(number) != before)
 
 
+def keyboard_only(wid):
+    """Reach every page through Tab and change settings without the pointer."""
+    config = Path.home() / ".config/gladterm/ui.json"
+    before = json.loads(config.read_bytes())
+    assert before["language"] == "system" and before["appearance"] == "dark"
+
+    def language_row():
+        return screen().crop((110, 468, 830, 515))
+
+    settings(wid, tuple(bytes.fromhex(before["theme"]["accent"][1:])))
+    x("key", "Tab", "ctrl+c")
+    wait("Tab enters at Hex", lambda: clipboard() == before["theme"]["accent"])
+    unfocused = language_row()
+    x("key", "Tab")
+    wait("visible focus on Language", lambda: language_row() != unfocused)
+    x("key", "Right")  # English
+    x("key", "Tab", "space")  # Background blur
+    x("key", "Tab", "Left")  # Background opacity
+    x("key", "Tab", "Up", "Up")  # Wheel lines
+    x("key", "Tab", "Tab", "shift+Tab", "Left")  # Past Color mode and back
+    screen().save(ROOT / "native-ui/target/settings-keyboard.png")
+    x("key", "ctrl+Tab", "ctrl+c")  # Starts at the font name.
+    wait("Fonts page", lambda: clipboard() == before["font_family"])
+    fonts_area = (128, 307, 673, 489)
+    closed = screen().crop(fonts_area)
+    x("key", "Tab", "Return")  # Open the installed fonts.
+    wait("font list", lambda: screen().crop(fonts_area) != closed)
+    x("key", "Escape")  # Back to the font name.
+    x("key", "Tab", "Tab", "Right")  # Terminal size
+    x("key", "Tab", "Tab", "Tab", "Tab", "Left")  # Status size
+    x("key", "Tab", "Left")  # Reading width
+    x("key", "Tab", "Tab", "Tab", "Return")  # Reset, Cancel, Save
+    title(wid, "Session 1")
+    saved = json.loads(config.read_bytes())
+    expected = {
+        "language": "en",
+        "background_blur": True,
+        "background_opacity": before["background_opacity"] - 5,
+        "wheel_lines": before["wheel_lines"] + 2,
+        "appearance": "light",
+        "font_size": before["font_size"] + 1,
+        "status_size": before["status_size"] - 1,
+        "full_width": False,
+    }
+    assert saved == before | expected, saved
+
+    x("key", "ctrl+comma")
+    title(wid, "Settings")
+    # Wrap backwards from Hex past the header to Reset, then save.
+    x("key", "Tab", *(["shift+Tab"] * 8))
+    # Reset moves focus to Hex. The same Enter must not save as well.
+    unsaved = config.read_bytes()
+    x("key", "Return", "sleep", 0.5)
+    title(wid, "Settings")
+    assert config.read_bytes() == unsaved
+    x("key", "ctrl+s")
+    title(wid, "Session 1")
+    saved = json.loads(config.read_bytes())
+    assert saved["language"] == "system" and saved["appearance"] == "dark", saved
+    assert saved["wheel_lines"] == 3 and saved["background_opacity"] == 100
+    assert not saved["background_blur"] and saved["full_width"]
+
+
 def exercise(api):
     config = Path.home() / ".config/gladterm/ui.json"
     shell(api)
@@ -54,7 +117,6 @@ def exercise(api):
         click(160, 405)  # ANSI 1 in the Terminal preview.
         x("key", "ctrl+c")
         wait("red swatch selected for editing", lambda: clipboard() == "#f77d87")
-        x("key", "Tab")
         paste("invalid")
         x("key", "Return")
 
@@ -77,7 +139,7 @@ def exercise(api):
         x("key", "Return")
         wait("reject proportional font", correction_hint)
         assert not config.exists()
-        x("key", "Tab")
+        x("key", "ctrl+a")
         paste("DejaVu Sans Mo")
         wait("suggested font", lambda: count((28, 62, 84), (122, 308, 816, 333)) > 1600)
         x("key", "Return")
@@ -261,6 +323,7 @@ def exercise(api):
         assert colors["background"] == colors["chat"] == colors["input"] == "#000000"
         send("echo $((11*13))")
         wait("same shell after preset", lambda: "\n143\n" in visible(frame()))
+        keyboard_only(wid)
 
 
 if __name__ == "__main__":
@@ -269,5 +332,5 @@ if __name__ == "__main__":
     with serve() as (_, api):
         exercise(api)
     print(
-        "Settings preview, error recovery, ANSI and RGB separation, Bash and Chat passed."
+        "Settings preview, error recovery, colors, Bash, Chat and keyboard passed."
     )

@@ -190,6 +190,16 @@ impl Layout {
         self.lines.get(block)
     }
 
+    /// Counts the code lines below a fence header. Its opener and closing line
+    /// have several spellings, so follow what the parser marked.
+    pub fn code_below(&self, block: usize) -> usize {
+        self.lines
+            .iter()
+            .skip(block + 1)
+            .take_while(|line| matches!(line.gutter, Some(Gutter::Code(_))))
+            .count()
+    }
+
     pub fn visible<'a>(&'a self, blocks: &'a [Block], row: usize) -> Option<&'a Block> {
         let Row::Text { block, section } = self.row(row) else {
             return None;

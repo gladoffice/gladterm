@@ -105,12 +105,17 @@ pub(super) fn project(block: &Block) -> Option<Line> {
     {
         return None;
     }
-    let mut parsed = Parser::new_ext(
+    let parsed = Parser::new_ext(
         source,
         Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS,
     )
-    .into_offset_iter()
-    .peekable();
+    .into_offset_iter();
+    // Definitions such as "- [status]: passing" produce no events, so their
+    // text would vanish.
+    if parsed.reference_definitions().iter().next().is_some() {
+        return None;
+    }
+    let mut parsed = parsed.peekable();
     // Keep list indentation in the displayed text and all selection offsets.
     // Indented code and arbitrary terminal alignment must stay literal.
     let indent = &source[..source.len() - content.len()];
@@ -150,8 +155,15 @@ pub(super) fn project(block: &Block) -> Option<Line> {
                 };
                 continue;
             }
-            Event::Start(Tag::List(Some(n))) => {
-                text.push_str(&format!("{n}.  "));
+            Event::Start(Tag::List(Some(_))) => {
+                // Keep the source number and delimiter, as in "3)" or "007.".
+                let marker = source.get(range.start..)?.trim_start();
+                let digits = marker.bytes().take_while(u8::is_ascii_digit).count();
+                if digits == 0 {
+                    return None;
+                }
+                text.push_str(&marker[..=digits]);
+                text.push_str("  ");
                 continue;
             }
             Event::Start(Tag::List(None)) => {
@@ -261,6 +273,8 @@ pub(in crate::worker) fn tables(blocks: &[Block], lines: &mut [Line]) {
         if columns.len() > 8
             || end - start < 2
             || blocks[start..end].iter().any(|b| !b.links.is_empty())
+            // Fenced code stays code even if the parser ended its list item.
+            || lines[start..end].iter().any(|l| l.gutter.is_some())
         {
             continue;
         }
@@ -272,7 +286,9 @@ pub(in crate::worker) fn tables(blocks: &[Block], lines: &mut [Line]) {
         let mut text = String::new();
         let mut cells = 0;
         let mut supported = true;
-        for (event, _) in parsed.by_ref() {
+        let mut cell_end = 0;
+        let mut excess = false;
+        for (event, range) in parsed.by_ref() {
             if inline.consume(&event) {
                 continue;
             }
@@ -293,7 +309,10 @@ pub(in crate::worker) fn tables(blocks: &[Block], lines: &mut [Line]) {
                         row.spans.push((offset..text.len(), Ink::Inline(ink)));
                     }
                 }
+                Event::End(TagEnd::TableCell) => cell_end = range.end,
                 Event::End(TagEnd::TableHead | TagEnd::TableRow) => {
+                    // The parser drops cells beyond the header's columns.
+                    excess |= !matches!(source[cell_end..range.end].trim(), "" | "|");
                     row.display = Some(Box::new(Block {
                         text: std::mem::take(&mut text),
                         style: if rows.is_empty() {
@@ -308,11 +327,14 @@ pub(in crate::worker) fn tables(blocks: &[Block], lines: &mut [Line]) {
                     rows.push(std::mem::take(&mut row));
                     cells = 0;
                 }
-                Event::Start(Tag::TableHead | Tag::TableRow) | Event::End(TagEnd::TableCell) => {}
+                Event::Start(Tag::TableHead | Tag::TableRow) => {}
                 _ => supported = false,
             }
         }
-        if supported && rows.len() + 1 == end - start {
+        if excess {
+            // Also undo inline styling that paired backticks across cells.
+            lines[start..end].fill(Line::default());
+        } else if supported && rows.len() + 1 == end - start {
             rows.insert(
                 1,
                 Line {

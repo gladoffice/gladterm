@@ -1,8 +1,8 @@
 //! The picker edits the same value as Hex. Keep hue while dragging through gray.
-use super::{Color, Editor, Panel, Tabs, button, label, row, tip, tr};
+use super::{Color, Control, Editor, Panel, Tabs, button, label, row, tip, tr};
 use gpui::{
     Anchor, Context, Div, HitboxBehavior, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
-    Pixels, Point, Window, anchored, canvas, deferred, div, hsla, linear_color_stop,
+    Pixels, Point, Role, Window, anchored, canvas, deferred, div, hsla, linear_color_stop,
     linear_gradient, prelude::*, px, rgb, rgba,
 };
 
@@ -149,6 +149,7 @@ impl Tabs {
         w.focus(&self.panel_focus, cx);
         self.edit_preferences(w, cx, |p, _, _| {
             p.menu = None;
+            p.cursor = Some(Control::Spectrum);
             p.spectrum = Some(Spectrum::new(*p.color()));
         });
     }
@@ -177,7 +178,7 @@ impl Editor {
                 self.spectrum = None;
                 self.hex.update(cx, |f, cx| f.set_text(original.into(), cx));
             }
-            "enter" | "tab" => self.spectrum = None,
+            "enter" | "space" | "tab" => self.spectrum = None,
             "left" | "right" | "up" | "down" => {
                 let step = if matches!(key, "left" | "down") {
                     -step
@@ -205,6 +206,9 @@ impl Editor {
         let swatch = Color::try_from(value).unwrap_or(Color(ui.control));
         let trigger = div()
             .id("color-picker")
+            .role(Role::Button)
+            .aria_label(tr("Pick a color"))
+            .aria_expanded(self.spectrum.is_some())
             .size(px(46.))
             .flex_none()
             .rounded_md()
@@ -213,8 +217,7 @@ impl Editor {
             .bg(rgb(swatch.0))
             .cursor_pointer()
             .hover(|e| e.border_2().border_color(rgb(ui.text)))
-            .tooltip(tip(format!("{}  ·  Alt+3", tr("Pick a color"))))
-            .on_click(cx.listener(|tabs, _, w, cx| tabs.open_spectrum(w, cx)));
+            .tooltip(tip(format!("{}  ·  Alt+3", tr("Pick a color"))));
         let field = div()
             .relative()
             .flex_none()
@@ -233,8 +236,8 @@ impl Editor {
             .child(
                 row()
                     .mt_1()
-                    .child(trigger)
-                    .child(div().min_w_0().flex_1().child(self.hex.clone())),
+                    .child(self.command(Control::Spectrum, trigger, cx))
+                    .child(self.text_field(Control::Hex, cx)),
             );
         let Some(s) = self.spectrum else {
             return field;

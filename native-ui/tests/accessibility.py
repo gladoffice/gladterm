@@ -1,4 +1,4 @@
-"""Use Linux AT-SPI to operate the title bar on run.sh's private X display."""
+"""Use Linux AT-SPI to operate the title bar, Settings and Sessions on run.sh's private X display."""
 
 import json
 import os
@@ -9,7 +9,7 @@ from time import sleep
 
 import gi
 from crash import serve, shell, window
-from flow import CLI, wait, x
+from flow import CLI, ROOT, wait, x
 from PIL import ImageChops, ImageGrab
 
 from tests.test_daemon import visible
@@ -100,14 +100,14 @@ def focused_row(mode):
 def exercise(api):
     desktop = Atspi.get_desktop(0)
 
-    def find(role, name, state=None):
+    def find(role, name, state=None, under=None):
         # Process AT-SPI events before reading the cached tree after an action.
         while GLib.MainContext.default().iteration(False):
             pass
         nodes = (
             (win for app in children(desktop) for win in children(app))
             if role == Atspi.Role.FRAME
-            else descendants(desktop)
+            else descendants(under or desktop)
         )
         for node in nodes:
             if node.get_role() != role or node.get_name() != name:
@@ -115,9 +115,28 @@ def exercise(api):
             if state is None or node.get_state_set().contains(state):
                 return node
 
-    def activate(name, role=Atspi.Role.BUTTON):
-        node = wait(f"AT-SPI {name}", lambda: find(role, name))
+    def activate(name, role=Atspi.Role.BUTTON, under=None):
+        node = wait(f"AT-SPI {name}", lambda: find(role, name, under=under))
         assert node.do_action(0), name
+
+    def choose_language(language, before, after):
+        x("key", "ctrl+comma")
+        window = before["GladTerm · Settings"]
+        wait(window, lambda: find(Atspi.Role.FRAME, window))
+        name = f"{before['Language']} · {language}"
+        activate(name, Atspi.Role.TOGGLE_BUTTON)
+        wait(
+            f"{language} pressed",
+            lambda: find(
+                Atspi.Role.TOGGLE_BUTTON,
+                name,
+                Atspi.StateType.CHECKED,
+            )
+            or find(Atspi.Role.TOGGLE_BUTTON, name, Atspi.StateType.PRESSED),
+        )
+        activate(before["Save"])
+        window = after["GladTerm · {} {}"].format(after["Session"], 1)
+        wait(window, lambda: find(Atspi.Role.FRAME, window))
 
     def title(label):
         wait(label, lambda: find(Atspi.Role.FRAME, f"GladTerm · {label}"))
@@ -183,6 +202,14 @@ def exercise(api):
     x("key", "Escape")
     selected(1)
 
+    french = json.loads((ROOT / "native-ui/locales/fr.json").read_text())
+    english = {key: key for key in french}
+    config = Path.home() / ".config/gladterm/ui.json"
+    choose_language("Français", english, french)
+    assert json.loads(config.read_text())["language"] == "fr"
+    choose_language("English", french, english)
+    assert json.loads(config.read_text())["language"] == "en"
+
     def shell_text():
         return visible(api.call("poll", id=1, after=0, wait=0))
 
@@ -198,6 +225,24 @@ def exercise(api):
     assert "\n133\n" not in shell_text()
     x("key", "Return")
     wait("both pasted lines ran", lambda: "\n133\n中文測試\n" in shell_text())
+
+    # End names its session in the description. Reach it through the list item.
+    x("key", "ctrl+shift+o")
+    title("Sessions")
+    row = wait("Session 2", lambda: find(Atspi.Role.LIST_ITEM, "Session 2"))
+    activate("End session", under=row)
+    title("End session")
+    assert {s["id"] for s in api.call("list")["sessions"]} == {1, 2}
+    dialog = wait(
+        "End session dialog",
+        lambda: find(Atspi.Role.DIALOG, "GladTerm · End session"),
+    )
+    activate("End session", under=dialog)
+    title("Sessions")
+    wait(
+        "only session 2 ended",
+        lambda: {s["id"] for s in api.call("list")["sessions"]} == {1},
+    )
 
 
 def wayland(api, bus):
@@ -259,4 +304,4 @@ if __name__ == "__main__":
     finally:
         Atspi.exit()
         bus.down()
-    print("AT-SPI tab actions, selection, search and menu focus passed.")
+    print("AT-SPI tabs, search, menu focus, Settings and ending a session passed.")

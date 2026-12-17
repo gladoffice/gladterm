@@ -162,12 +162,26 @@ impl Reader {
     }
 
     fn claude(&mut self, name: &str, r: &Value) -> Result<(), String> {
+        self.requests.apply(r);
         match name {
             "ready" => {
                 self.apply(Event::Idle)?;
                 self.status = "Session started";
             }
-            "submitted" => self.apply(Event::Submitted { text: None })?,
+            "submitted" => {
+                // A hook can be lost, and Esc ends a reply without its final
+                // batch. Like the journal, accept late batches for one more turn.
+                let previous = self
+                    .entries
+                    .iter()
+                    .rposition(|entry| matches!(entry, Entry::User(..)));
+                self.close_messages(previous.unwrap_or(0));
+                self.apply(Event::Submitted { text: None })?;
+            }
+            "message"
+                if r["message_id"]
+                    .as_str()
+                    .is_some_and(|id| self.closed.contains(id)) => {}
             "message" => {
                 let i = r["index"]
                     .as_u64()
@@ -192,26 +206,32 @@ impl Reader {
             }
             "tool" => {
                 let phase = field(r, "phase")?;
+                let name = field(r, "name")?;
+                self.asked |= phase == "PermissionRequest";
+                if r["agent"].is_string() {
+                    // A subagent can ask while its parent is idle. Show the
+                    // request without changing the state of the conversation.
+                    if phase == "PermissionRequest" {
+                        self.tool("", Some(name), Some(phase));
+                    }
+                    return Ok(());
+                }
                 self.apply(Event::Tool {
                     id: String::new(),
-                    name: field(r, "name")?.into(),
+                    name: name.into(),
                     phase: phase.into(),
                 })?;
-                let id = "tool".to_owned();
                 if phase == "PermissionRequest" {
-                    self.apply(Event::Permission { id })?;
                     self.status = "Check permissions in Terminal";
-                } else {
-                    self.apply(Event::Resolved { id })?;
                 }
             }
             "interrupt" => {
-                self.approvals.clear();
                 self.apply(Event::Idle)?;
                 self.status = "Interrupted";
             }
+            // A subagent stopped. Its parent can still be working.
+            "hook" if r["agent"].is_string() => {}
             "hook" => {
-                self.approvals.clear();
                 self.apply(
                     if matches!(r["name"].as_str(), Some("Stop" | "StopFailure")) {
                         Event::Idle

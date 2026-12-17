@@ -8,8 +8,8 @@ use crate::{
 use futures_util::{StreamExt, stream};
 use gpui::{
     ClipboardItem, Context, Div, Entity, FontWeight, HighlightStyle, KeyDownEvent, Modifiers,
-    MouseButton, ScrollStrategy, StyledText, Subscription, Task, UniformListScrollHandle, Window,
-    div, prelude::*, px, rgb, uniform_list,
+    MouseButton, Role, ScrollStrategy, StyledText, Subscription, Task, UniformListScrollHandle,
+    Window, div, prelude::*, px, rgb, uniform_list,
 };
 use scope::{Picker, Scope};
 use std::{
@@ -383,18 +383,22 @@ impl Find {
                 let start = line.ceil_char_boundary(at.saturating_sub(24));
                 let end = line.floor_char_boundary(line.len().min(at + 240));
                 let len = span.end.min(end) - at;
-                let text = StyledText::new(line[start..end].to_owned()).with_highlights(
-                    (len > 0).then_some((
-                        at - start..at - start + len,
-                        HighlightStyle {
-                            background_color: Some(rgb(0x65502b).into()),
-                            color: Some(rgb(0xffdf8c).into()),
-                            ..Default::default()
-                        },
-                    )),
-                );
+                let shown = line[start..end].to_owned();
+                let text = StyledText::new(shown.clone()).with_highlights((len > 0).then_some((
+                    at - start..at - start + len,
+                    HighlightStyle {
+                        background_color: Some(rgb(0x65502b).into()),
+                        color: Some(rgb(0xffdf8c).into()),
+                        ..Default::default()
+                    },
+                )));
                 div()
                     .id(("match", index))
+                    .role(Role::ListBoxOption)
+                    .aria_label(shown)
+                    .aria_selected(index == self.selected)
+                    .aria_position_in_set(index)
+                    .aria_size_of_set(self.hits.len())
                     .h(px(36.))
                     .w_full()
                     .flex()
@@ -407,7 +411,7 @@ impl Find {
                     .when(index == self.selected, |s| s.bg(rgb(ui.selected)))
                     .when(self.scope != Scope::Current, |row| {
                         let label = &self.sources[snap.source].label;
-                        row.child(
+                        row.aria_description(label.clone()).child(
                             div()
                                 .w(px(154.))
                                 .truncate()
@@ -473,6 +477,8 @@ impl Find {
         };
         let copy_button = div()
             .id(copy)
+            .role(Role::Button)
+            .aria_label(tr(copy))
             .px_3()
             .py_1()
             .rounded_md()
@@ -491,6 +497,9 @@ impl Find {
             |label: &'static str, binding: &'static str, setting: Toggle, enabled: bool| {
                 div()
                     .id(label)
+                    .role(Role::CheckBox)
+                    .aria_label(tr(label))
+                    .aria_toggled(enabled.into())
                     .flex()
                     .items_center()
                     .gap_2()
@@ -670,20 +679,12 @@ impl Tabs {
             self.find_sources(*key, cx)
         };
         let input = cx.new(|cx| {
-            let mut draft = Draft::new(cx);
-            draft.composer = Some(gladterm_plugin::Composer {
-                label: tr("Find").into(),
-                placeholder: tr(if chat {
-                    "Search recent replies"
-                } else {
-                    "Search recent output"
-                })
-                .into(),
-                rows: 1,
-                monospace: false,
-                side: false,
+            let placeholder = tr(if chat {
+                "Search recent replies"
+            } else {
+                "Search recent output"
             });
-            draft
+            Draft::field(tr("Find"), placeholder, cx)
         });
         let subscription = cx.observe(&input, |tabs, input, cx| {
             if let Some(Panel::Find(f)) = &mut tabs.panel

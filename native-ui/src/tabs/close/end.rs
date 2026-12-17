@@ -55,7 +55,7 @@ impl Tabs {
                     if !ended.is_empty() {
                         tabs.remove_pages(&ended, w, cx);
                     }
-                    tabs.present(Panel::ViewError(failed.join("\n")), w, cx);
+                    tabs.finish_pending(Some(Panel::ViewError(failed.join("\n"))), w, cx);
                 } else {
                     tabs.detach_pages(&keys, w, cx);
                 }
@@ -103,10 +103,10 @@ impl Tabs {
                     .child(tr("Closing this tab will discard its local drafts.")))))
             .child(div().flex().items_center().justify_end().flex_none().gap_3()
                 .when(allowed, |s| s.child(div().flex_1().min_w_0().truncate().text_size(px(13.)).text_color(rgb(ui.muted)).child(tr("Y   Confirm     Esc   Cancel"))))
-                .child(div().id("cancel-end-tab").cursor_pointer().rounded_md().py_1().px_3()
+                .child(div().id("cancel-end-tab").role(gpui::Role::Button).aria_label(tr("Cancel")).cursor_pointer().rounded_md().py_1().px_3()
                     .bg(rgb(ui.control)).hover(|s| s.bg(rgb(ui.hover))).child(tr("Cancel"))
                     .on_click(cx.listener(|tabs,_,w,cx| tabs.show(w,cx))))
-                .when(allowed, |s| s.child(div().id("end-tab").cursor_pointer().rounded_md().py_1().px_3()
+                .when(allowed, |s| s.child(div().id("end-tab").role(gpui::Role::Button).aria_label(tr(if single {"End session"} else {"End sessions"})).cursor_pointer().rounded_md().py_1().px_3()
                     .bg(rgb(0x432733)).text_color(rgb(0xffb2b5)).hover(|s| s.bg(rgb(0x61313a)))
                     .child(tr(if single {"End session"} else {"End sessions"}))
                     .on_click(cx.listener(|tabs,_,w,cx| tabs.confirm_end_tab(w,cx))))))

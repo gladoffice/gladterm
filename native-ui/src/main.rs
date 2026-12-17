@@ -129,6 +129,8 @@ struct Client {
     ime: InputMethod,
     handoff: Option<Handoff>,
     ime_check: Option<Task<()>>,
+    // The connection dropped before a prompt or paste was confirmed.
+    unconfirmed: bool,
     route: tabs::Route,
     view: View,
     frame: Rc<Frame>,
@@ -206,6 +208,9 @@ impl Client {
             && let Some(chat) = &mut self.chat
         {
             chat.leave_pty_chat();
+        }
+        if matches!(mode, Mode::Terminal) {
+            self.unconfirmed = false;
         }
         self.mode = mode;
         self.reader.reset(cx);
@@ -453,30 +458,66 @@ impl Client {
         }
     }
 
-    fn update(&mut self, frame: Frame, window: &mut Window, cx: &mut Context<Self>) {
-        // A shell can run several agents in sequence. Never carry the previous
-        // feed, approval, or pending send into the next foreground job.
-        if self.frame.inline != frame.inline {
-            if self.frame.inline.is_some() && self.chat.is_some() {
+    /// A shell can run several agents in sequence. Never carry the previous
+    /// feed, approval, or pending send into the next foreground job. Call this
+    /// before replacing the frame. Returns whether the new frame has an agent.
+    fn change_inline(
+        &mut self,
+        frame: &Frame,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.frame.inline == frame.inline {
+            return false;
+        }
+        if self.frame.inline.is_some()
+            && let Some(chat) = &self.chat
+        {
+            // The user may still be typing when the agent dies. Only Terminal
+            // and an accepted exit hand the keyboard straight to the shell.
+            let hold = !chat.exiting
+                && !self.view.watching()
+                && matches!(
+                    self.mode,
+                    Mode::Paused | Mode::Review { .. } | Mode::Sending { .. } | Mode::Reader(_)
+                );
+            if hold {
+                let notice = if self.reader.has_draft(cx) {
+                    "Agent exited. Draft kept in this tab."
+                } else {
+                    "Agent exited. Click the terminal to continue."
+                };
+                self.pause(notice, window, cx);
+            } else {
                 self.switch(Mode::Terminal, window, cx);
-                self.chat = None;
-                self.feed = None;
-                if let Some(selection) = &mut self.plugins
-                    && selection.plugin == "events"
-                {
-                    selection.plugin = "auto".into();
-                }
+            }
+            self.chat = None;
+            self.feed = None;
+            if let Some(selection) = &mut self.plugins
+                && selection.plugin == "events"
+            {
+                selection.plugin = "auto".into();
+            }
+            if !hold {
                 self.status(self.terminal_help(), cx);
-                self.resize(window, cx);
             }
-            if let Some(inline) = frame.inline.as_deref() {
-                self.bind_inline(inline);
-                cx.notify();
-                if matches!(self.mode, Mode::Sleeping) && self.area.is_some() {
-                    self.frame = Rc::new(frame);
-                    return self.enable(window, cx);
-                }
-            }
+            self.resize(window, cx);
+        }
+        let Some(inline) = frame.inline.as_deref() else {
+            return false;
+        };
+        self.bind_inline(inline);
+        cx.notify();
+        true
+    }
+
+    fn update(&mut self, frame: Frame, window: &mut Window, cx: &mut Context<Self>) {
+        if self.change_inline(&frame, window, cx)
+            && matches!(self.mode, Mode::Sleeping)
+            && self.area.is_some()
+        {
+            self.frame = Rc::new(frame);
+            return self.enable(window, cx);
         }
         // Preserve the latest paste guard even when no paint is necessary.
         // Review must still invalidate and Reader must still see revisions.
@@ -828,14 +869,15 @@ impl Client {
             }
         };
         let reply = cx.spawn_in(window, async move |this, cx| {
-            let result = rx
-                .recv()
-                .await
-                .unwrap_or_else(|_| Err("Paste result unknown. Check the prompt.".into()));
+            let received = rx.recv().await;
+            let lost = received.is_err();
+            let result =
+                received.unwrap_or_else(|_| Err("Paste result unknown. Check the prompt.".into()));
             if let Some(done) = completion {
                 let _ = done.try_send(result.as_ref().map(|_| ()).map_err(Clone::clone));
             }
             let _ = this.update_in(cx, |this, window, cx| {
+                this.unconfirmed |= lost;
                 if draft && result.is_ok() {
                     // The draft is frozen throughout Review and Sending.
                     let _ = this.reader.remember(cx);
@@ -898,7 +940,10 @@ impl Client {
                 if self.handoff.is_none() && self.grid.mark.is_empty() {
                     self.terminal_command(cmd, window, cx);
                 }
-            } else {
+            } else if let Some(reason) = self.unavailable(&action, cx) {
+                // Do not end a composition for a command that cannot run.
+                self.status(reason, cx);
+            } else if !e.is_held || action.repeats() {
                 self.keyboard_switch(Handoff::Tab(action), window, cx);
             }
             cx.stop_propagation();
@@ -1168,7 +1213,11 @@ fn main() -> Result<()> {
     let mut rules = Vec::new();
     while let Some(arg) = args.next() {
         match arg.as_str() {
-            "--project" => project = args.next().context(usage)?.into(),
+            "--project" => {
+                // Previews and file operations never follow links below the root.
+                let path = std::path::absolute(args.next().context(usage)?)?;
+                project = path.canonicalize().unwrap_or(path);
+            }
             "--plugin" => plugin = Some(args.next().context(usage)?),
             "--rich" => rich = true,
             "--observe" => observe = true,

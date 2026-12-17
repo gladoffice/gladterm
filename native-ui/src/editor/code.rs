@@ -1,11 +1,13 @@
 //! File editing shares the draft's selection, IME and undo behavior.
 use super::{Buffer, Draft};
-use crate::views::data::{BYTES, syntax::spans as syntax_spans};
+use crate::views::data::{BYTES, syntax};
 use gpui::{AppContext, Context, HighlightStyle, Hsla, StyledText, Task, combine_highlights, rgb};
 use std::{ops::Range, sync::Arc, time::Duration};
 
 pub(super) struct Code {
     filename: String,
+    language: Option<&'static str>,
+    active: &'static str,
     source: Arc<str>,
     spans: Vec<(Range<usize>, u32)>,
     task: Option<Task<()>>,
@@ -23,12 +25,31 @@ impl Draft {
         draft.buffer.text = text;
         draft.code = Some(Box::new(Code {
             filename,
+            language: None,
+            active: syntax::PLAIN,
             source: Arc::default(),
             spans: Vec::new(),
             task: None,
         }));
         draft.changed(cx);
         draft
+    }
+
+    pub(crate) fn code_language(&self) -> (Option<&'static str>, &'static str) {
+        let code = self.code.as_ref().unwrap();
+        (code.language, code.active)
+    }
+
+    pub(crate) fn set_code_language(
+        &mut self,
+        language: Option<&'static str>,
+        cx: &mut Context<Self>,
+    ) {
+        let code = self.code.as_mut().unwrap();
+        code.language = language;
+        code.spans.clear();
+        code.schedule(cx);
+        cx.notify();
     }
 }
 
@@ -49,22 +70,30 @@ impl Buffer {
 impl Code {
     pub(super) fn refresh(&mut self, text: &str, cx: &mut Context<Draft>) {
         let prefix = &text[..text.floor_char_boundary(BYTES)];
-        if prefix == self.source.as_ref() {
+        if self.task.is_some() && prefix == self.source.as_ref() {
             return;
         }
         rebase(&mut self.spans, &self.source, prefix);
         self.source = Arc::from(prefix);
+        self.schedule(cx);
+    }
+
+    fn schedule(&mut self, cx: &mut Context<Draft>) {
         // Replacing the task cancels delivery of spans for a previous revision.
         let source = self.source.clone();
         let filename = self.filename.clone();
+        let language = self.language;
         let job = cx.background_spawn(async move {
             async_io::Timer::after(Duration::from_millis(70)).await;
-            syntax_spans(&filename, &source)
+            let active = language.unwrap_or_else(|| syntax::detect(&filename, &source));
+            (active, syntax::highlight(active, &source))
         });
         self.task = Some(cx.spawn(async move |this, cx| {
-            let spans = job.await;
+            let (active, spans) = job.await;
             let _ = this.update(cx, |draft, cx| {
-                draft.code.as_mut().unwrap().spans = spans;
+                let code = draft.code.as_mut().unwrap();
+                code.active = active;
+                code.spans = spans;
                 cx.notify();
             });
         }));
@@ -93,7 +122,7 @@ fn rust_highlights_track_edited_unicode_and_tabs() {
     buffer.replace(None, "fn main() {}");
     buffer.replace(Some(0..0), "// 你好\r\n\t");
     for _ in 0..2 {
-        let spans = syntax_spans("main.rs", &buffer.text);
+        let spans = syntax::spans("main.rs", &buffer.text);
         assert!(spans.iter().any(|(r, _)| &buffer.text[r.clone()] == "fn"));
         assert!(buffer.undo());
     }

@@ -94,7 +94,9 @@ impl Tabs {
         Action::Select(self.groups[i].selected)
     }
     pub(super) fn can_zoom(&self) -> bool {
-        matches!(self.groups[self.group].tree, Tile::Split { .. })
+        self.groups
+            .get(self.group)
+            .is_some_and(|group| matches!(group.tree, Tile::Split { .. }))
     }
 
     // Sessions can change the active tab while the panel keeps the old layout
@@ -108,8 +110,11 @@ impl Tabs {
     }
 
     pub(super) fn can_split(&self, axis: Axis, w: &Window) -> bool {
+        let Some(group) = self.groups.get(self.group) else {
+            return false;
+        };
         let panes = self.unzoomed_panes(w);
-        let selected = self.groups[self.group].selected;
+        let selected = group.selected;
         let (_, area) = panes.iter().find(|p| p.0 == selected).unwrap();
         area.length(axis) >= 2. * axis.minimum() + GAP
     }
@@ -243,10 +248,8 @@ impl Tabs {
         let mut bars = vec![];
         if let Some(id) = zoomed {
             geo.panes.push((id, center));
-        } else {
-            self.groups[self.group]
-                .tree
-                .arrange(center, &mut geo.panes, &mut bars);
+        } else if let Some(group) = self.groups.get(self.group) {
+            group.tree.arrange(center, &mut geo.panes, &mut bars);
         }
         geo.handles
             .extend(bars.into_iter().map(|b| (b.bar, Drag::Split(b))));
@@ -423,9 +426,11 @@ impl Render for Tabs {
                     root.child(self.render_app_menu(menu, window, cx))
                 });
         }
-        let active = &self.pages[self.current].1;
         let toolbar = self.toolbar(window, cx);
         let mut root = root
+            .when(self.pages.is_empty(), |root| {
+                root.track_focus(&self.panel_focus)
+            })
             .font_family(cx.global::<crate::theme::Preferences>().ui_family.clone())
             .text_size(crate::theme::ui_text(cx, 15.))
             .line_height(px(22.))
@@ -441,6 +446,16 @@ impl Render for Tabs {
                 }
                 if e.keystroke.key == "escape" && (open || cx.stop_active_drag(w)) {
                     cx.stop_propagation();
+                } else if tabs.pages.is_empty()
+                    && (tabs.panel_focus.is_focused(w)
+                        || (tabs.sessions.is_none() && tabs.session_focus.is_focused(w)))
+                    && w.is_window_active()
+                    && !e.is_held
+                    && let Some(cmd) = tabs.keys.lookup(&e.keystroke)
+                    && tabs.command_unavailable(cmd, cx).is_none()
+                {
+                    tabs.command(cmd, w, cx);
+                    cx.stop_propagation();
                 }
             }))
             .capture_any_mouse_down(cx.listener(Self::pointer))
@@ -451,7 +466,7 @@ impl Render for Tabs {
         for &(id, rect) in &self.geometry.panes {
             let client = &self.pages[self.index(id)].1;
             root = root.child(rect.element().id(("pane", id)).child(client.clone()).when(
-                self.geometry.panes.len() > 1 && client == active,
+                self.geometry.panes.len() > 1 && id == self.pages[self.current].0,
                 |d| {
                     d.child(
                         div()

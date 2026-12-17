@@ -149,24 +149,30 @@ def exercise(api):
     wait("expanded menu", lambda: find(Atspi.Role.MENU, "GladTerm menu"))
     x("key", "Home")
     item = wait(
-        "keyboard focus on Sessions",
-        lambda: find(Atspi.Role.MENU_ITEM, "Sessions", Atspi.StateType.FOCUSED),
+        "keyboard focus on Plugins",
+        lambda: find(Atspi.Role.MENU_ITEM, "Plugins", Atspi.StateType.FOCUSED),
     )
     if mode:
         assert api.call("poll", id=1, after=0, wait=0)["cols"] < 55
-        first = wait("visible Sessions focus", lambda: focused_row(mode))
+        first = wait("visible Plugins focus", lambda: focused_row(mode))
         x("key", "Down")
         wait(
-            "Layout focused",
-            lambda: find(Atspi.Role.MENU_ITEM, "Layout", Atspi.StateType.FOCUSED),
+            "Command palette focused",
+            lambda: find(
+                Atspi.Role.MENU_ITEM, "Command palette", Atspi.StateType.FOCUSED
+            ),
         )
         wait("visible focus follows Down", lambda: (focused_row(mode) or 0) > first)
         x("key", "Up")
         item = wait(
-            "Sessions refocused",
-            lambda: find(Atspi.Role.MENU_ITEM, "Sessions", Atspi.StateType.FOCUSED),
+            "Plugins refocused",
+            lambda: find(Atspi.Role.MENU_ITEM, "Plugins", Atspi.StateType.FOCUSED),
         )
-    assert item.do_action(0), "Sessions"
+    assert item.do_action(0), "Plugins"
+    title("Plugins")
+    x("key", "Escape")
+    selected(2)
+    activate("Sidebar")
     title("Sessions")
     x("key", "Escape")
     selected(2)

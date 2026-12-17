@@ -40,15 +40,15 @@ def exercise(api):
         x("key", "ctrl+alt+k")
         title(wid, "Keyboard shortcuts")
         send("tab.new")
-        x("key", "ctrl+shift+l")
-        wait("Layout shortcut conflict", conflict_warning)
+        x("key", "ctrl+shift+f")
+        wait("Find shortcut conflict", conflict_warning)
         assert not keys.exists()
-        x("key", "ctrl+shift+y")
+        x("key", "ctrl+shift+l")
         wait("saved binding", keys.is_file)
-        assert json.loads(keys.read_text()) == {"tab.new": "ctrl-shift-y"}
+        assert json.loads(keys.read_text()) == {"tab.new": "ctrl-shift-l"}
         x("key", "Escape")
         title(wid, "Session 2")
-        x("key", "ctrl+shift+y")
+        x("key", "ctrl+shift+l")
         title(wid, "Session 3")
         wait("full-width tab", lambda: frame(3)["cols"] == 100)
 

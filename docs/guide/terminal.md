@@ -6,9 +6,9 @@ The prompt icon selects **Terminal**, the book selects **Reader** and a speech b
 
 ## Find a command
 
-Click the GladTerm logo at top left for the application menu. You can switch panels from here. Finish an active confirmation, rename or text composition first. Save or discard pending settings and host edits before switching. Use the arrow keys and **Enter**, or **Esc** to dismiss. Drag the empty part of the title bar to move the window. Double-click that area to toggle maximization. The buttons at the right minimize, maximize or restore, and close the window. Choose **Toggle fullscreen** from the command palette for full screen.
+Click the GladTerm logo at top left for the application menu. Choose **Command palette**, **Connect to host** or **Settings**. Finish an active confirmation, rename or text composition first. Save or discard pending settings and host edits before switching. Use the arrow keys and **Enter**, or **Esc** to dismiss. Drag the empty part of the title bar to move the window. Double-click that area to toggle maximization. The buttons at the right minimize, maximize or restore, and close the window. Choose **Toggle fullscreen** from the command palette for full screen.
 
-Click **+** to start a shell or hover over it to [launch a tab or split](workspace.md#launch-a-tab-or-split). Click the magnifying glass for **Search**. Panels float over the dimmed panes and handle keyboard and mouse input while the programs keep running. Click **×** in a panel’s upper-right corner to dismiss it.
+Click **+** to start a shell or hover over it to [launch a tab or split](workspace.md#launch-a-tab-or-split). Click the magnifying glass for **Search**. Hover over the adjacent sidebar button to [choose a view and dock location](workspace.md#docks-and-project-tools). Panels float over the dimmed panes and handle keyboard and mouse input while the programs keep running. Click **×** in a panel’s upper-right corner to dismiss it.
 
 - **Ctrl+Shift+X** opens the command palette. Search by title, action ID or displayed shortcut. Try `pane.balance` in a split tab, select the row and press **Enter**.
 - **Ctrl+Alt+K** opens the [shortcut editor](configuration.md#keyboard-shortcuts).

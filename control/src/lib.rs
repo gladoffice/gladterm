@@ -57,7 +57,7 @@ catalog! {
         SplitLeft "pane.split_left" "Split left" "Open a new shell to the left of this pane." [];
         SplitUp "pane.split_up" "Split above" "Open a new shell above this pane." [];
         PreviousPane "pane.previous" "Previous pane" "Cycle backwards through visible panes." [];
-        Cycle "pane.next" "Next pane" "Cycle through visible panes." ["ctrl-shift-space"];
+        Cycle "pane.next" "Focus next pane" "Cycle through visible panes." ["ctrl-shift-space"];
         Zoom "pane.zoom" "Toggle pane zoom" "Expand a split pane or restore the original proportions." ["ctrl-shift-z"];
         Left "pane.left" "Focus pane left" "Move to the closest pane on the left." ["ctrl-alt-left"];
         Right "pane.right" "Focus pane right" "Move to the closest pane on the right." ["ctrl-alt-right"];
@@ -81,12 +81,9 @@ catalog! {
         Reconnect "session.reconnect" "Reconnect" "Reconnect a disconnected pane to the same host service." [];
     }
     "Workspace" => {
-        Layout "layout.menu" "Layout" "Choose a split, dock or installed view." ["ctrl-shift-l"];
-        Files "view.files" "Explorer" "Browse files in the local window project." ["ctrl-shift-b"];
-        Text "view.text" "Code editor" "Edit the selected file with syntax highlighting." ["ctrl-shift-k"];
-        Hex "view.hex" "Hex editor" "Edit individual bytes of the selected file." [];
-        History "view.history" "Git history" "List commits for the local project or selected file." [];
-        Diff "view.diff" "Git diff" "Review a local change or the selected commit." ["ctrl-shift-j"];
+        Files "view.files" "Files" "Browse files in the local window project." ["ctrl-shift-b"];
+        Editor "view.editor" "Editor" "Edit text or binary files." ["ctrl-shift-k"];
+        Git "view.git" "Git" "Browse commits and review changes." ["ctrl-shift-j"];
     }
     "Terminal" => {
         Find "terminal.find" "Search in terminal" "Search scrollback and jump to a matching line." ["ctrl-shift-f"];

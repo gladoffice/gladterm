@@ -235,8 +235,6 @@ def exercise(local, remote, accept, unknown=None):
     assert [t["id"] for t in layout["tabs"]] == [1, 2]
     assert "workstation" not in saved.read_text()
     with window(cli=[CLI[0]]) as wid:
-        title("Sessions")
-        x("key", "r")
         title("Session 1")
         x("key", "ctrl+Page_Down")
         title("Session 2")

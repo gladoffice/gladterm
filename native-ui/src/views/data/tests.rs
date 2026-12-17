@@ -38,7 +38,8 @@ fn large_previews_keep_utf8_boundaries_and_limit_rows() {
     let code = load_view(dir.path(), Some(&path), View::Code).unwrap();
     assert!(code.truncated && !code.binary && code.source.is_none());
     assert!(code.rows[0].text.ends_with('…'));
-    let hex = load_view(dir.path(), Some(&path), View::Hex).unwrap();
+    fs::write(&path, vec![0; BYTES + 1]).unwrap();
+    let hex = load_view(dir.path(), Some(&path), View::Code).unwrap();
     assert!(hex.truncated && hex.source.is_none());
     assert_eq!(hex.rows.len(), ROWS);
     fs::write(&path, "中\n".repeat(ROWS + 1)).unwrap();
@@ -154,6 +155,41 @@ fn nested_project_limits_history_and_both_patches_to_the_launch_folder() {
 }
 
 #[test]
+fn git_dock_switches_from_a_scoped_commit_to_current_changes_and_back() {
+    use crate::views::git::Mode;
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let selected = root.join("notes");
+    let other = root.join("other");
+    run_git(root, &["init", "-q"]);
+    fs::write(&selected, "selected version\n").unwrap();
+    fs::write(&other, "other version\n").unwrap();
+    run_git(root, &["add", "--all"]);
+    run_git(root, &["commit", "-qm", "Write notes"]);
+    fs::write(&selected, "local edit\n").unwrap();
+    fs::write(&other, "another edit\n").unwrap();
+
+    let show = |mode: &Mode, path: Option<&Path>| load_view(root, path, mode.view()).unwrap().rows;
+    let history = show(&Mode::History, Some(&selected));
+    let commit = Mode::Commit(history[0].commit.clone().unwrap());
+    let additions = |mode: &Mode, file| {
+        show(mode, file)
+            .into_iter()
+            .filter(|r| r.text.starts_with('+') && !r.text.starts_with("+++"))
+            .map(|r| r.copy_text())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(additions(&commit, Some(&selected)), ["+selected version"]);
+    assert_eq!(
+        additions(&commit, None),
+        ["+selected version", "+other version"]
+    );
+    assert_eq!(additions(&Mode::Worktree, Some(&selected)), ["+local edit"]);
+    assert_eq!(show(&Mode::History, Some(&selected))[0].text, "Write notes");
+}
+
+#[test]
 fn code_and_hex_edits_preserve_exact_bytes_and_file_mode() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
@@ -165,16 +201,110 @@ fn code_and_hex_edits_preserve_exact_bytes_and_file_mode() {
     let text = read(View::Code);
     assert_eq!(text.bytes, before.as_bytes());
     let after = before.replace("你好", "世界");
-    let updated = save(root, &path, &text, after.as_bytes()).unwrap();
+    let draft = text.text.as_ref().unwrap();
+    assert!(draft.starts_with("def"));
+    let updated = save_text(
+        root,
+        &path,
+        &text,
+        &draft.replace("你好", "世界"),
+        text.encoding,
+    )
+    .unwrap();
     assert_eq!(fs::read(&path).unwrap(), after.as_bytes());
     assert_eq!(path.metadata().unwrap().mode() & 0o777, 0o750);
     save(root, &path, &updated, &[0, 0xff, 0x7f]).unwrap();
-    let hex = read(View::Hex);
+    let hex = read(View::Code);
     assert_eq!(hex.bytes, [0, 0xff, 0x7f]);
     let mut edited = hex.bytes.clone();
     edited[1] = 0xc3;
     save(root, &path, &hex, &edited).unwrap();
     assert_eq!(fs::read(path).unwrap(), [0, 0xc3, 0x7f]);
+}
+
+#[test]
+fn utf16_edits_keep_byte_order_line_endings_and_signature() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let path = root.join("notes");
+    for (name, signature, encode) in [
+        (
+            "UTF-16LE BOM",
+            b"\xff\xfe".as_slice(),
+            u16::to_le_bytes as fn(u16) -> [u8; 2],
+        ),
+        ("UTF-16BE BOM", b"\xfe\xff".as_slice(), u16::to_be_bytes),
+        ("UTF-16LE", b"".as_slice(), u16::to_le_bytes),
+        ("UTF-16BE", b"".as_slice(), u16::to_be_bytes),
+    ] {
+        let bytes = |s: &str| {
+            let mut out = signature.to_vec();
+            out.extend(s.encode_utf16().flat_map(encode));
+            out
+        };
+        let before = "Hello, 世界🌎\r\n";
+        let after = "Hello, 中文🌎!\r\n";
+        fs::write(&path, bytes(before)).unwrap();
+        let source = load_view(root, Some(&path), View::Code)
+            .unwrap()
+            .source
+            .unwrap();
+        assert_eq!(source.encoding.label(), name);
+        assert_eq!(source.text.as_deref(), Some(before));
+        save_text(root, &path, &source, after, source.encoding).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), bytes(after));
+    }
+}
+
+#[test]
+fn reopen_legacy_text_convert_to_utf8_and_reject_lossy_saves() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let path = root.join("notes.bin");
+    for (label, bytes, decoded, edited, expected) in [
+        (
+            "GBK",
+            b"\xd6\xd0\xce\xc4\r\n".as_slice(),
+            "中文\r\n",
+            "你好\r\n",
+            b"\xc4\xe3\xba\xc3\r\n".as_slice(),
+        ),
+        ("windows-1252", b"caf\xe9", "café", "5\u{20ac}", b"5\x80"),
+    ] {
+        fs::write(&path, bytes).unwrap();
+        let read = |view| load_view(root, Some(&path), view);
+        assert!(!read(View::Code).unwrap().binary);
+        assert!(read(View::Encoded(Encoding::UTF8)).is_err());
+        let encoding = *Encoding::ALL.iter().find(|e| e.label() == label).unwrap();
+        let source = read(View::Encoded(encoding)).unwrap().source.unwrap();
+        assert_eq!(source.text.as_deref(), Some(decoded));
+        let updated = save_text(root, &path, &source, edited, encoding).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), expected);
+        let draft = format!("{edited}🌎");
+        let err = save_text(root, &path, &updated, &draft, encoding).unwrap_err();
+        assert!(err.contains("UTF-8"));
+        assert_eq!(fs::read(&path).unwrap(), expected);
+        save_text(root, &path, &updated, &draft, Encoding::UTF8).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), draft);
+        assert_eq!(
+            read(View::Code).unwrap().source.unwrap().text.unwrap(),
+            draft
+        );
+    }
+}
+
+#[test]
+fn hex_edits_reach_the_end_of_a_full_binary_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let path = root.join("report.txt");
+    let mut bytes = vec![0; BYTES];
+    fs::write(&path, &bytes).unwrap();
+    let doc = load_view(root, Some(&path), View::Code).unwrap();
+    assert!(doc.binary && !doc.truncated);
+    bytes[BYTES - 1] = 0xff;
+    save(root, &path, &doc.source.unwrap(), &bytes).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), bytes);
 }
 
 #[test]

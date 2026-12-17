@@ -181,13 +181,12 @@ impl Tabs {
             ))));
         }
         ensure!(
-            self.panel.is_none()
-                && self.app_menu.is_none()
-                && self.drag.is_none()
-                && !self.pages.is_empty(),
+            self.panel.is_none() && self.app_menu.is_none() && self.drag.is_none(),
             "Finish the open dialog or drag first."
         );
-        let (id, client) = self.pages[self.current].clone();
+        let Some((id, client)) = self.pages.get(self.current).cloned() else {
+            bail!("Open a local tab in this window first.");
+        };
         let page = client.read(cx);
         ensure!(local(self.current), "Select a local session first.");
         ensure!(

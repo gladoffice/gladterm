@@ -125,7 +125,7 @@ On Linux, [build the daemon and GPUI client](../native-ui/README.md#build-and-ru
 ```
 
 1. Sign in and confirm trust in the original Codex CLI. Chat opens automatically when GladTerm detects an empty prompt. Press **Enter** or click **Send** to submit a regular message. Use **Shift+Enter** for a line break and **Quote** to quote a reply. Use [native commands](#native-commands-in-chat) for the model picker and shell mode. Press **F6** for approvals or cancellation.
-2. After closing the window, run `./gladterm` to reattach from the list, or use `./gladterm attach ID`. You can also append `--detach` to the launch command to print just the ID. When you reattach as the controller, F6 still shows replies from that session. Unsubmitted text in the original program stays there. Closing the window discards the local draft.
+2. After closing the window, run `./gladterm` to resume the last window or `./gladterm attach ID` to open just this session. You can also append `--detach` to the launch command to print just the ID. When you reattach as the controller, F6 still shows replies from that session. Unsubmitted text in the original program stays there. Closing the window discards the local draft.
 3. To delete the session's event log, save your work in the program, find the ID with `./gladterm list`, and run `./gladterm close ID`. This ends the entire session. To leave only the reading view, press F6.
 
 **What gets saved**

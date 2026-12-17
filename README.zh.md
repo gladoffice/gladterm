@@ -22,13 +22,13 @@ cargo build --release --locked
 
 1. 在新开的Shell里运行`cat tests/guide.txt`。按**F6**，点链接旁的**Copy**。选一段文字后点**Quote selection**。按钮随文字换行，复制时只得到正文。
 2. 再按**F6**回到终端。将鼠标悬停在＋上，选择**向右分屏**，再点**新建标签页**。用**Ctrl+Shift+Space**[切换窗格](docs/images/native-panes.png)。按**Ctrl+Shift+X**搜索`pane.balance`，再按**Enter**平分窗格。
-3. 关闭窗口时，按提示丢弃刚才的示例草稿。回到原来的终端运行`./gladterm list --details`。运行`./gladterm`后按**R**[恢复窗口](docs/images/native-restore.png)。也可以用方向键选中一个会话，按**Enter**接回。
+3. 关闭整个窗口，按提示丢弃刚才的示例草稿。回到原来的终端运行`./gladterm list --details`查看两个会话。运行`./gladterm`即可[恢复分屏](docs/guide/workspace.md#restore-a-window)，继续使用原来的两个Shell。
 
 ### 安装到当前Linux用户
 
-构建后运行`./scripts/install.sh`。从应用菜单点**GladTerm**新建Shell，或右键选**Sessions**打开会话列表。也可运行`~/.local/bin/gladterm`，若该目录已在`PATH`中，直接输入`gladterm`即可。安装使用当前用户权限，保留原有的`PATH`和Shell配置。
+构建后运行`./scripts/install.sh`。从应用菜单点**GladTerm**或运行`~/.local/bin/gladterm`。首次启动会打开一个Shell，左栏依次显示**会话**和**文件**，默认选中**会话**。以后启动时会自动恢复上次的窗口。要新开Shell，可右键点击启动图标，选择**新建终端窗口**，或运行`gladterm open`。安装时会保留原有的`PATH`和Shell配置。
 
-要把日常工作和开发测试分开，可运行`./scripts/install.sh --daily`安装[GladTerm Daily](docs/daily.md)（参见[Linux预览版与回滚指南](docs/linux-release.md)）。从应用菜单启动**GladTerm Daily**或运行`~/.local/bin/gladterm-daily open`。它有独立的程序、设置、插件、窗口布局和会话。
+要把日常工作和开发测试分开，可运行`./scripts/install.sh --daily`安装[GladTerm Daily](docs/daily.md)（参见[Linux预览版与回滚指南](docs/linux-release.md)）。从应用菜单启动**GladTerm Daily**或运行`~/.local/bin/gladterm-daily`。它有独立的程序、设置、插件、窗口布局和会话。
 
 可选用[Bash或Zsh命令补全](docs/cli.md#shell-completion)，按**Tab**补全启动参数和窗口动作名称。
 
@@ -46,7 +46,9 @@ cargo build --release --locked
 | Ctrl+Shift+T / Ctrl+Shift+W | 新建标签（＋）或分离当前窗格。分屏时，点窗格底部的**×**可单独分离该窗格。 |
 | Ctrl+Tab / Ctrl+PageUp / Ctrl+PageDown | 循环切换标签，或切到上一个、下一个标签。用**Ctrl+Alt+1**至**Ctrl+Alt+9**按位置直达。 |
 | Ctrl+Shift+R / Ctrl+Shift+G | 重命名当前标签或[搜索本窗口标签](docs/images/native-tab-search.png)。 |
-| Ctrl+Shift+L | 打开[布局菜单](native-ui/README.md#splits-and-docks)。按**N**切换到下一个窗格，**F**浏览文件，**T**和**X**分别打开本地[代码编辑器和十六进制编辑器](docs/guide/workspace.md#edit-a-local-file)，**H**和**D**查看[Git历史和差异](docs/images/native-builtin-diff.png)。 |
+| Ctrl+Shift+Space | 切换到下一个窗格。也可在命令面板中搜索此操作。 |
+| Ctrl+Shift+B / Ctrl+Shift+K | 浏览[文件](docs/guide/workspace.md#browse-local-folders)或打开[编辑器](docs/guide/workspace.md#edit-a-local-file)，查看文本、十六进制数据和图片。 |
+| Ctrl+Shift+J | 查看项目或单个文件的[Git历史和差异](docs/guide/workspace.md#inspect-git-changes)。 |
 | Ctrl+Shift+M | 打开[收件箱](docs/guide/workspace.md#read-notifications)，查看通知并跳转到对应会话。 |
 | Ctrl+Shift+O / Ctrl+Shift+H | 打开[会话面板](docs/guide/workspace.md#sessions-and-inbox)，按工作区或启动目录查找智能体或终端。通过[主机面板](docs/remote.md)配对设备或管理SSH连接。 |
 | Ctrl+Shift+F | [在终端中搜索](docs/images/native-find.png)。按↑或↓选择，用**Ctrl+Shift+C**复制整行，按**Enter**跳转。在[对话](docs/agents.md#long-conversations-and-search)中可搜索最近的回复，按**Enter**复制所选行。按**Alt+Q**进入[快速选取](docs/guide/quick-select.md)。 |
@@ -54,13 +56,15 @@ cargo build --release --locked
 
 用鼠标左键点击＋旁的放大镜，打开**搜索**。按**Tab**或**Ctrl+Tab**在**搜索标签页**和**在终端中搜索**之间切换。可在当前窗格（**Alt+1**）、本窗口全部窗格（**Alt+2**）或指定窗格（**Alt+3**）中[搜索终端输出](docs/guide/quick-select.md#choose-terminals)。按**F5**刷新。
 
-拖动标签可连同其中的窗格一起调整顺序。用鼠标中键点击标签，或点标签上的**×**，可分离其中的所有窗格，会话仍在后台运行。关闭最后一个标签后会打开**会话**列表。关掉列表后窗口仍然保留，可以点**新建标签页**或**会话**。
+拖动标签可连同其中的窗格一起调整顺序。用鼠标中键点击标签，或点标签上的**×**，可分离其中的所有窗格，会话仍在后台运行。关闭最后一个标签后，空白工作区旁会显示**会话**列表。选中一行，按**Enter**即可接回。
 
 右键点击标签可重命名或关闭其他标签。选择**关闭标签页并结束会话**并确认后，会[停止该标签内的程序](docs/guide/workspace.md#close-panes-and-tabs)并删除对应的终端历史。此操作需要所有相关窗格的控制权。按**Esc**取消。
 
 [界面语言](docs/languages.md)可跟随系统，也可在设置中选择英语、法语、简体中文或繁体中文。OpenCC使用台湾词汇表将简体中文自动转换为繁体中文。
 
-左、右、底部停靠区默认收起，支持[自定义Lua视图](docs/worker.md#add-a-custom-docked-view)。
+点击搜索右侧的**侧边栏**按钮可收起或展开上次选中的停靠区。悬停在按钮上，可将**会话**、**文件**、**编辑器**或**Git**放到左侧、右侧或底部。要打开[自定义Lua视图](docs/worker.md#add-a-custom-docked-view)，在命令面板中搜索视图名称。
+
+在**文件**列表中选择文件，或在**编辑器**中按**Ctrl+L**输入路径。GladTerm会自动识别文本、二进制文件和图片，支持播放GIF动画。在**文本**模式下，可在状态栏选择语法高亮语言或更改编码。按**Ctrl+G**跳转到指定行，按**Ctrl+F**查找文本。在**十六进制**模式下可覆盖字节。按**Ctrl+S**保存修改。
 
 - **选择和复制**　双击选词，三击选行。按**Ctrl+Shift+C**复制，**Ctrl+Shift+V**粘贴。右键点击选区可复制，在输入框中可剪切、复制、粘贴或全选。程序接管鼠标时按住**Shift**再操作。
 - **滚动和缩放**　按住**Shift**，用**PageUp**或**PageDown**翻页，用**Home**或**End**跳到历史开头或最新一屏。用`Ctrl+=`、`Ctrl+-`和`Ctrl+0`放大、缩小或重置网格字号。
@@ -175,9 +179,11 @@ print("Starting " .. argv[1])
 
 在[会话列表](docs/guide/workspace.md#find-and-organize-sessions)中按**Ctrl+F**搜索，按**G**按项目分组，按**F2**重命名会话。按**空格**勾选，再按**Alt+A**连接符合条件的会话。关闭带有草稿的本地Chat标签页时，可选择**保留草稿并断开**，稍后在同一窗口重新连接并继续编辑。
 
-打开本地会话列表或用`open`、`codex`、`claude`、`run`新建会话时，启动器按需启动后台。程序继承后台首次启动时的环境。本机`gladterm open`默认使用当前目录，可用`gladterm open --cd ~/project`另选目录。新标签沿用原标签的启动目录，之后在Shell中执行的`cd`不影响它。
+在本机运行`gladterm`或使用`open`、`codex`、`claude`、`run`新建会话时，启动器按需启动后台。程序继承后台首次启动时的环境。本机`gladterm open`默认使用当前目录，可用`gladterm open --cd ~/project`另选目录。新标签沿用原标签的启动目录，之后在Shell中执行的`cd`不影响它。
 
-运行`./gladterm`打开会话列表。点**New shell**新建会话，选中旧会话后按**Enter**接回。正常关闭含多个PTY的窗口后，保持原后台运行。[恢复上次窗口](native-ui/README.md#restore-the-last-window)会按原顺序打开可用标签，恢复活动标签和网格字号。脚本可用`./gladterm list --json`。每个编号只在所属服务实例内有效，以下示例中的`1`请替换为实际编号。
+保留标签页，关闭整个窗口。只要原后台仍在运行，`./gladterm`就会[恢复上次窗口](native-ui/README.md#restore-the-last-window)，包括标签页、分屏位置、焦点所在的窗格和内置停靠面板。只有一个标签页也能恢复。如果原会话都已移除，则新开Shell。如果关窗时已分离所有标签，重新启动时会保留停靠面板和空白工作区。要接回其他会话，按**Ctrl+Shift+O**。
+
+脚本可用`./gladterm list --json`。每个编号只在所属服务实例内有效，以下示例中的`1`请替换为实际编号。
 
 ```sh
 ./gladterm open -- bash --noprofile --norc -i

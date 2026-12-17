@@ -4,7 +4,7 @@ This is a development build. No reviewed public archive or checksum is available
 
 ## What to try
 
-- Start a build, close the window and reconnect to the same shell through **Sessions**.
+- Start a build, close the window and run `gladterm` to return to the same shell.
 - Hover over **+** to start a program in a tab or split. Search tabs and terminal history from the title bar.
 - Press **F6** to switch between the original terminal and Reader or Chat. The original CLI still handles sign-in and approvals.
 - Use [SSH](remote.md) to watch or control a session from a second Linux desktop.
@@ -23,7 +23,7 @@ sha256sum -c "$bundle.tar.gz.sha256" &&
     ~/.local/bin/gladterm open
 ```
 
-If the checksum fails, stop and obtain a fresh archive and checksum from the same trusted source. After a successful install, type `pwd` in the new shell. Close its tab, press **Ctrl+Shift+O**, select that session and press **Enter** to return to the same process.
+If the checksum fails, stop and obtain a fresh archive and checksum from the same trusted source. After a successful install, type `pwd` in the new shell. Close its tab. In **Sessions**, select that shell and press **Enter** to return to the same process.
 
 Install as your own user. Keep the extracted directory for uninstalling or rolling back. The archive includes [preview notes](alpha-notes.md), LICENSE, NOTICE.md, SECURITY.md and THIRD-PARTY-LICENSES.txt. Source and development guide links in these documents refer to the full repository.
 
@@ -50,7 +50,7 @@ cargo build --release --locked
 ~/.local/bin/gladterm open
 ```
 
-You should see a shell. Run `pwd`, close the window, then run `~/.local/bin/gladterm` from your original terminal. Select the session and press **Enter** to resume it.
+You should see a shell. Run `pwd`, close the entire window, then run `~/.local/bin/gladterm` from your original terminal. The shell should reopen with the output of `pwd` still visible.
 
 The regular install shares sessions and settings with the source checkout. To keep your working terminals separate, follow the [Daily instructions](daily.md) instead. Updating the regular install leaves Daily alone.
 

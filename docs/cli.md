@@ -6,6 +6,7 @@ Use `gladterm` after installing the application, or `./gladterm` from a [built c
 
 | Goal | Command | Identifier |
 |---|---|---|
+| Resume the last window or start a shell | `gladterm` | Last saved layout on this service instance |
 | Start a shell in a new window | `gladterm open` | Prints a new session ID |
 | Find existing sessions, including detached ones | `gladterm list --details` | Session ID on a service instance |
 | Open an existing session | `gladterm attach 5` | Session ID |
@@ -175,13 +176,13 @@ Use `~/.config/gladterm/window.lua` for a desktop layout. With an absolute `XDG_
 gladterm.set_tab_title("Work")
 ```
 
-Local `gladterm open` starts this script once for its GPUI window, including when you specify `-- PROGRAM ...`. GladTerm supplies `GLADTERM_WINDOW` to target the new window. The Sessions pane, attach, restore, managed Chat launches, `--detach`, explicit `--socket` and additional tabs skip this hook. Remove the file to disable it, or use `GLADTERM_NO_STARTUP=1 gladterm open` to skip it for a launch.
+Local `gladterm open` starts this script once for its GPUI window, including when you specify `-- PROGRAM ...`. Plain `gladterm` also runs it when starting a fresh local shell. GladTerm supplies `GLADTERM_WINDOW` to target the new window. Attach, restore, managed Chat launches, `--detach`, explicit `--socket` and additional tabs skip this hook. Remove the file to disable it, or use `GLADTERM_NO_STARTUP=1 gladterm open` to skip it for a launch.
 
 [`startup.lua`](extensions/startup.md) handles per-PTY environment and command changes on the service host. A layout script can launch several PTYs, each with its own startup hook. A running service uses its own startup environment. Starting a new service with `GLADTERM_NO_STARTUP=1` also disables its per-PTY hook.
 
 ## Manage host sessions
 
-Run `gladterm [--socket PATH] COMMAND`. With no command, the GPUI Sessions pane opens. Opening the local Sessions pane or starting a local program starts the service when needed. Supplying `--socket PATH` selects an explicit service socket and disables auto-start. See [remote access](remote.md) for SSH forwarding and host paths.
+Run `gladterm [--socket PATH] COMMAND`. With no command, GladTerm [restores the last window](guide/workspace.md#restore-a-window) or starts a shell with Sessions on the left. The default launcher and local program launches start the service when needed. Supplying `--socket PATH` selects an explicit service socket and disables auto-start. See [remote access](remote.md) for SSH forwarding and host paths.
 
 | Command | Effect |
 |---|---|

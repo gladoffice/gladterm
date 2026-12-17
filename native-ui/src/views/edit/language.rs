@@ -1,0 +1,230 @@
+//! An override belongs to the current editor. Changing it never edits the buffer.
+use super::{Buffer, Draft, Edit, Kind, UiColors, Views};
+use crate::{
+    i18n::tr,
+    views::{browser::tool, data::syntax},
+};
+use gpui::{
+    Context, Div, Entity, KeyDownEvent, MouseButton, ScrollStrategy, Subscription,
+    UniformListScrollHandle, Window, div, prelude::*, px, relative, rgb, uniform_list,
+};
+use std::rc::Rc;
+
+pub(super) struct Filter {
+    pub(super) draft: Entity<Draft>,
+    _observe: Subscription,
+    matches: Rc<[Option<&'static str>]>,
+    cursor: usize,
+    scroll: UniformListScrollHandle,
+}
+
+fn label(name: Option<&'static str>) -> &'static str {
+    match name {
+        None => tr("Auto"),
+        Some(syntax::PLAIN) => tr("Text"),
+        Some("Bourne Again Shell (bash)") => "Bash",
+        Some(name) => name,
+    }
+}
+
+fn choices(input: &str) -> Vec<Option<&'static str>> {
+    let query = input.trim().to_ascii_lowercase();
+    let mut result: Vec<_> = [None, Some(syntax::PLAIN)]
+        .into_iter()
+        .chain(syntax::languages().iter().copied().map(Some))
+        .collect();
+    if !query.is_empty() {
+        let matching = match syntax::detect(&query, "") {
+            syntax::PLAIN if query.trim_start_matches('.') != "txt" => None,
+            detected => Some(detected),
+        };
+        result.retain(|&name| {
+            (name.is_some() && name == matching)
+                || label(name).to_ascii_lowercase().contains(&query)
+        });
+        result.sort_by_key(|&name| {
+            let text = label(name).to_ascii_lowercase();
+            (text != query, name != matching, !text.starts_with(&query))
+        });
+    }
+    result
+}
+
+impl Edit {
+    fn open_language(&mut self, w: &mut Window, cx: &mut Context<Views>) {
+        if self.composing(cx) {
+            return;
+        }
+        let draft = cx.new(|cx| {
+            let mut field = Draft::new(cx);
+            field.single_line = true;
+            field.composer = Some(gladterm_plugin::Composer {
+                rows: 1,
+                monospace: false,
+                side: false,
+                label: String::new(),
+                placeholder: tr("Language").into(),
+            });
+            field
+        });
+        w.focus(&draft.read(cx).focus.clone(), cx);
+        self.encoding_open = false;
+        self.language_filter = Some(Filter {
+            _observe: cx.observe(&draft, |v, input, cx| {
+                if let Some(filter) = &mut v.editor_mut(Kind::Editor).language_filter {
+                    filter.matches = choices(input.read(cx).text()).into();
+                    filter.cursor = 0;
+                    filter.scroll.scroll_to_item(0, ScrollStrategy::Top);
+                    cx.notify();
+                }
+            }),
+            draft,
+            matches: choices("").into(),
+            cursor: 0,
+            scroll: UniformListScrollHandle::default(),
+        });
+        cx.notify();
+    }
+
+    fn choose_language(
+        &mut self,
+        language: Option<&'static str>,
+        w: &mut Window,
+        cx: &mut Context<Views>,
+    ) {
+        if let Buffer::Code(code) = &self.buffer {
+            code.update(cx, |draft, cx| draft.set_code_language(language, cx));
+            w.focus(&code.read(cx).focus.clone(), cx);
+        }
+        self.language_filter = None;
+        cx.notify();
+    }
+
+    pub(super) fn language_button(&self, bar: Div, ui: UiColors, cx: &Context<Views>) -> Div {
+        let Buffer::Code(code) = &self.buffer else {
+            return bar;
+        };
+        let (manual, active) = code.read(cx).code_language();
+        let name = div()
+            .truncate()
+            .child(label(Some(manual.unwrap_or(active))));
+        let open = self.language_filter.is_some();
+        bar.child(
+            tool("Syntax highlighting", name, ui)
+                .w_auto()
+                .max_w(px(112.))
+                .px_1()
+                .when(open, |button| button.bg(rgb(ui.selected)))
+                .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                .on_click(cx.listener(move |v, _, w, cx| {
+                    if !open {
+                        v.editor_mut(Kind::Editor).open_language(w, cx);
+                    }
+                })),
+        )
+    }
+
+    pub(super) fn language_picker(&self, pane: Div, ui: UiColors, cx: &Context<Views>) -> Div {
+        let Buffer::Code(code) = &self.buffer else {
+            return pane;
+        };
+        let pane = pane.capture_key_down(cx.listener(|v, e: &KeyDownEvent, w, cx| {
+            let keys = &e.keystroke;
+            if keys.key == "y"
+                && keys.modifiers == (gpui::Modifiers::secondary_key(cx) | gpui::Modifiers::shift())
+            {
+                cx.stop_propagation();
+                v.editor_mut(Kind::Editor).open_language(w, cx);
+            }
+        }));
+        let Some(filter) = &self.language_filter else {
+            return pane;
+        };
+        let (manual, _) = code.read(cx).code_language();
+        let matches = filter.matches.clone();
+        let cursor = filter.cursor;
+        let popup = crate::context_menu::popup(cx)
+            .id("editor-language")
+            .absolute()
+            .bottom(px(28.))
+            .right_1()
+            .w(px(236.))
+            .max_w_full()
+            .max_h(relative(0.75))
+            .occlude()
+            .on_mouse_down_out(cx.listener(|v, _, w, cx| {
+                v.editor_mut(Kind::Editor).language_filter = None;
+                w.focus(&v.editor_focus, cx);
+                cx.notify();
+            }))
+            .capture_key_down(cx.listener(move |v, e: &KeyDownEvent, w, cx| {
+                let edit = v.editor_mut(Kind::Editor);
+                let Some(filter) = &mut edit.language_filter else {
+                    return;
+                };
+                if e.prefer_character_input || filter.draft.read(cx).canceling_composition() {
+                    return;
+                }
+                let count = filter.matches.len();
+                match e.keystroke.key.as_str() {
+                    "up" if count > 0 => filter.cursor = (filter.cursor + count - 1) % count,
+                    "down" if count > 0 => filter.cursor = (filter.cursor + 1) % count,
+                    "enter" if count > 0 => {
+                        let language = filter.matches[filter.cursor];
+                        cx.stop_propagation();
+                        return edit.choose_language(language, w, cx);
+                    }
+                    _ => return,
+                }
+                filter
+                    .scroll
+                    .scroll_to_item(filter.cursor, ScrollStrategy::Nearest);
+                cx.stop_propagation();
+                cx.notify();
+            }))
+            .child(div().flex_none().child(filter.draft.clone()));
+        if matches.is_empty() {
+            return pane
+                .child(popup.child(div().p_2().child(tr("No matches. Try a shorter search."))));
+        }
+        let height = px(27. * matches.len().min(9) as f32);
+        let list = uniform_list(
+            "language-choices",
+            matches.len(),
+            cx.processor(move |_, range: std::ops::Range<usize>, _, cx| {
+                range
+                    .map(|index| {
+                        let language = matches[index];
+                        div()
+                            .id(("language", index))
+                            .h(px(27.))
+                            .px_2()
+                            .flex()
+                            .items_center()
+                            .rounded_md()
+                            .cursor_pointer()
+                            .when(index == cursor, |row| row.bg(rgb(ui.selected)))
+                            .hover(move |row| row.bg(rgb(ui.hover)))
+                            .child(div().flex_1().truncate().child(label(language)))
+                            .when(language == manual, |r| r.child(crate::icon!("check", 15.)))
+                            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                            .on_click(cx.listener(move |v, _, w, cx| {
+                                v.editor_mut(Kind::Editor).choose_language(language, w, cx);
+                            }))
+                    })
+                    .collect()
+            }),
+        )
+        .track_scroll(&filter.scroll)
+        .min_h_0()
+        .h(height);
+        pane.child(popup.child(list))
+    }
+}
+
+#[test]
+fn filtering_by_name_or_extension_promotes_the_exact_language() {
+    assert_eq!(choices("Rust").first(), Some(&Some("Rust")));
+    assert_eq!(choices(".exs").first(), Some(&Some("Elixir")));
+    assert_eq!(choices("TSX").first(), Some(&Some("TypeScriptReact")));
+}

@@ -1,7 +1,20 @@
-use super::{Kind, Load, Page, Views, button, data::Source, filename, hex::HexEditor};
+mod encoding;
+mod language;
+mod navigate;
+
+use super::{
+    Kind, Load, Page, Views,
+    browser::tool,
+    button,
+    data::{self, Source},
+    hex::HexEditor,
+    inspection::Inspection,
+    strip,
+};
 use crate::{i18n::tr, reader::Draft, theme::UiColors};
 use gpui::{
-    App, Context, Div, Entity, FocusHandle, KeyDownEvent, Subscription, Task, div, prelude::*, rgb,
+    App, Context, Div, Entity, FocusHandle, KeyDownEvent, Subscription, Task, div, prelude::*, px,
+    rgb,
 };
 
 enum Buffer {
@@ -12,6 +25,12 @@ enum Buffer {
 pub(super) struct Edit {
     buffer: Buffer,
     original: Source,
+    inspection: Option<Inspection>,
+    encoding: data::Encoding,
+    encoding_open: bool,
+    reopen_encoding: bool,
+    language_filter: Option<language::Filter>,
+    navigation: navigate::Navigation,
     _updates: Subscription,
     saving: Option<Task<()>>,
     confirm: bool,
@@ -19,19 +38,19 @@ pub(super) struct Edit {
 }
 
 impl Edit {
-    fn composing(&self, cx: &App) -> bool {
-        matches!(&self.buffer, Buffer::Code(e) if e.read(cx).composing() || e.read(cx).canceling_composition())
-    }
-
-    fn bytes<'a>(&'a self, cx: &'a App) -> &'a [u8] {
-        match &self.buffer {
-            Buffer::Code(e) => e.read(cx).text().as_bytes(),
-            Buffer::Hex(e) => e.read(cx).bytes(),
-        }
+    pub(super) fn composing(&self, cx: &App) -> bool {
+        matches!(&self.buffer, Buffer::Code(e) if e.read(cx).canceling_composition())
     }
 
     fn dirty(&self, cx: &App) -> bool {
-        self.composing(cx) || self.bytes(cx) != self.original.bytes
+        match &self.buffer {
+            Buffer::Code(e) => {
+                self.composing(cx)
+                    || self.encoding != self.original.encoding
+                    || Some(e.read(cx).text()) != self.original.text.as_deref()
+            }
+            Buffer::Hex(e) => e.read(cx).bytes() != self.original.bytes,
+        }
     }
 
     pub(super) fn protected(&self, cx: &App) -> bool {
@@ -68,15 +87,42 @@ impl Edit {
 
     pub(super) fn body(&self, kind: Kind, pane: Div, ui: UiColors, cx: &Context<Views>) -> Div {
         let pane = pane.overflow_hidden().capture_key_down(cx.listener(
-            move |v, e: &KeyDownEvent, _, cx| {
-                if e.keystroke.modifiers.control && e.keystroke.key == "s" {
+            move |v, e: &KeyDownEvent, w, cx| {
+                if e.keystroke.key == "escape" {
+                    let edit = v.editor_mut(kind);
+                    if (edit.language_filter.is_some() || edit.encoding_open)
+                        && !edit
+                            .language_filter
+                            .as_ref()
+                            .is_some_and(|f| f.draft.read(cx).canceling_composition())
+                    {
+                        edit.language_filter = None;
+                        edit.encoding_open = false;
+                        w.focus(&v.editor_focus, cx);
+                        cx.stop_propagation();
+                        cx.notify();
+                    }
+                } else if e.keystroke.modifiers.secondary(cx) && e.keystroke.key == "s" {
                     cx.stop_propagation();
                     v.save(kind, cx);
                 }
             },
         ));
         let pane = match &self.buffer {
-            Buffer::Code(e) => pane.child(e.clone()),
+            Buffer::Code(e) => {
+                let status = strip(ui, cx).h(px(28.)).border_t_1();
+                let status = self
+                    .navigation_buttons(status, ui, cx)
+                    .child(div().flex_1());
+                let status = self.encoding_button(status, ui, cx);
+                let status = self.language_button(status, ui, cx);
+                let pane = self
+                    .navigation_body(pane, ui, cx)
+                    .child(e.clone())
+                    .child(status);
+                let pane = self.language_picker(pane, ui, cx);
+                self.encoding_picker(pane, ui, cx)
+            }
             Buffer::Hex(e) => pane.child(e.clone()),
         };
         if let Some(message) = &self.error {
@@ -93,16 +139,80 @@ impl Edit {
     }
 }
 
-impl Views {
-    // A selected file pane owns focus during loading. Reuse its handle in the
-    // editor so a late disk read cannot steal focus back from the terminal.
-    pub(crate) fn editor_focus(&self, kind: Kind) -> Option<FocusHandle> {
-        self.file.as_ref()?;
-        match kind {
-            Kind::Text => Some(self.code_focus.clone()),
-            Kind::Hex => Some(self.hex_focus.clone()),
-            _ => None,
+impl Page {
+    pub(super) fn inspection(&self) -> Option<&Inspection> {
+        match self {
+            Self::Editor(edit) => edit.inspection.as_ref(),
+            Self::Preview(page) => page.doc.inspection.as_ref(),
         }
+    }
+
+    fn source_label(&self) -> &'static str {
+        let binary = match self {
+            Self::Editor(edit) => matches!(edit.buffer, Buffer::Hex(_)),
+            Self::Preview(page) => page.doc.binary,
+        };
+        if binary { "Hex" } else { "Text" }
+    }
+}
+
+impl Views {
+    // Reuse the pending page's focus so a late disk read cannot steal focus back.
+    pub(crate) fn editor_focus(&self, kind: Kind) -> Option<FocusHandle> {
+        if kind != Kind::Editor {
+            return None;
+        }
+        Some(if self.file.is_some() {
+            self.editor_focus.clone()
+        } else {
+            self.nav.file_focus.clone()
+        })
+    }
+
+    pub(super) fn editor_bar(&self, ui: UiColors, cx: &Context<Self>) -> Div {
+        let mut bar = strip(ui, cx)
+            .h(px(50.))
+            .border_b_1()
+            .child(self.file_address(cx));
+        let Some(state) = self.pages.get(&Kind::Editor) else {
+            return bar;
+        };
+        if let Load::Ready(page) = state {
+            if let Page::Editor(edit) = page
+                && edit.protected(cx)
+            {
+                return edit.toolbar(Kind::Editor, bar, ui, cx);
+            }
+            if let Some(preview) = page.inspection()
+                && !matches!(preview, Inspection::Description(_))
+            {
+                for (label, image) in [(page.source_label(), false), (preview.label(), true)] {
+                    bar = bar.child(button(ui, label, self.show_preview == image).on_click(
+                        cx.listener(move |v, _, w, cx| {
+                            v.show_preview = image;
+                            w.focus(&v.editor_focus, cx);
+                            cx.notify();
+                        }),
+                    ));
+                }
+            } else {
+                bar = bar.child(
+                    div()
+                        .px_1()
+                        .text_color(rgb(ui.muted))
+                        .child(tr(page.source_label())),
+                );
+            }
+        }
+        bar.child(
+            tool("Refresh", crate::icon!("rotate-cw", 16.), ui).on_click(cx.listener(
+                |v, _, w, cx| {
+                    v.restore_file_address(cx);
+                    v.refresh(Kind::Editor, cx);
+                    w.focus(&v.editor_focus, cx);
+                },
+            )),
+        )
     }
 
     fn editor_mut(&mut self, kind: Kind) -> &mut Edit {
@@ -113,9 +223,11 @@ impl Views {
     }
 
     pub(crate) fn guard_edit(&mut self, cx: &mut Context<Self>) -> Option<Kind> {
-        let kind = [Kind::Text, Kind::Hex]
-            .into_iter()
-            .find(|kind| self.pages.get(kind).is_some_and(|page| page.protected(cx)))?;
+        let kind = Kind::Editor;
+        if !self.pages.get(&kind)?.protected(cx) {
+            return None;
+        }
+        self.restore_file_address(cx);
         let edit = self.editor_mut(kind);
         if edit.error.is_none() && edit.saving.is_none() {
             edit.error = Some(tr("Save or discard your edits first.").into());
@@ -124,21 +236,31 @@ impl Views {
         Some(kind)
     }
 
-    pub(super) fn new_editor(&self, kind: Kind, original: Source, cx: &mut Context<Self>) -> Edit {
-        let (buffer, updates) = if kind == Kind::Text {
-            let name = filename(self.file.as_ref().unwrap());
-            let text = String::from_utf8(original.bytes.clone()).unwrap();
-            let e = cx.new(|cx| Draft::code(text, name, self.code_focus.clone(), cx));
+    pub(super) fn new_editor(
+        &self,
+        original: Source,
+        inspection: Option<Inspection>,
+        cx: &mut Context<Self>,
+    ) -> Edit {
+        let (buffer, updates) = if let Some(text) = &original.text {
+            let name = super::filename(self.file.as_ref().unwrap());
+            let e = cx.new(|cx| Draft::code(text.clone(), name, self.editor_focus.clone(), cx));
             let updates = cx.observe(&e, |_, _, cx| cx.notify());
             (Buffer::Code(e), updates)
         } else {
-            let e = cx.new(|_| HexEditor::new(original.bytes.clone(), self.hex_focus.clone()));
+            let e = cx.new(|_| HexEditor::new(original.bytes.clone(), self.editor_focus.clone()));
             let updates = cx.observe(&e, |_, _, cx| cx.notify());
             (Buffer::Hex(e), updates)
         };
         Edit {
             buffer,
+            inspection,
+            encoding: original.encoding,
             original,
+            encoding_open: false,
+            reopen_encoding: false,
+            language_filter: None,
+            navigation: Default::default(),
             _updates: updates,
             saving: None,
             error: None,
@@ -156,20 +278,35 @@ impl Views {
         edit.confirm = false;
         edit.error = None;
         let original = edit.original.clone();
-        let bytes = edit.bytes(cx).to_vec();
-        let job =
-            cx.background_spawn(async move { super::data::save(&root, &path, &original, &bytes) });
+        let saved = |source| {
+            let inspection = data::inspection(&source);
+            (source, inspection)
+        };
+        let job = match &edit.buffer {
+            Buffer::Code(e) => {
+                let text = e.read(cx).text().to_owned();
+                let encoding = edit.encoding;
+                cx.background_spawn(async move {
+                    data::save_text(&root, &path, &original, &text, encoding).map(saved)
+                })
+            }
+            Buffer::Hex(e) => {
+                let bytes = e.read(cx).bytes().to_vec();
+                cx.background_spawn(async move {
+                    data::save(&root, &path, &original, &bytes).map(saved)
+                })
+            }
+        };
         edit.saving = Some(cx.spawn(async move |this, cx| {
             let result = job.await;
             let _ = this.update(cx, |views, cx| {
                 let edit = views.editor_mut(kind);
                 edit.saving = None;
                 match result {
-                    Ok(source) => {
+                    Ok((source, inspection)) => {
                         edit.original = source;
-                        views
-                            .pages
-                            .retain(|key, page| *key == kind || page.protected(cx));
+                        edit.inspection = inspection;
+                        views.pages.remove(&Kind::Git);
                         views.load_visible(cx);
                     }
                     Err(error) => edit.error = Some(error),

@@ -11,7 +11,6 @@ from builtin_views import (
     check_hex,
     file_row,
     hex_address,
-    menu,
     text_at,
 )
 from crash import title
@@ -24,7 +23,9 @@ def toolbar():
 
 
 def error_message():
-    return text_at((589, 840, 922, 862))
+    # Error text replaces the dark status strip at the bottom of the editor.
+    colors = screen().crop((589, 840, 922, 862)).getcolors(10000)
+    return sum(n for n, (r, _, b) in colors if r > 240 and r - b > 60) > 10
 
 
 def paste(text):
@@ -39,7 +40,7 @@ class FileEdit(ProjectDesktop):
         self.clean = toolbar()
 
     def edit_code(self):
-        self.edit(1, lambda: count((136, 200, 255), (612, 122, 818, 145)))
+        self.edit(1, lambda: count((136, 200, 255), (612, 136, 818, 159)))
 
     def done(self):
         wait("editor finished saving", lambda: toolbar() == self.clean)
@@ -52,9 +53,9 @@ class FileEdit(ProjectDesktop):
         click(830, 104)  # Discard edits
         wait(
             "discarded changes",
-            lambda: text_at((611, 126, 807, 152)) and not error_message(),
+            lambda: text_at((611, 137, 807, 165)) and not error_message(),
         )
-        click(670, 140)
+        click(670, 149)
         check_draft(self.source.read_text())
         click(380, 380)
 
@@ -83,10 +84,10 @@ class FileEdit(ProjectDesktop):
             )
             self.done()
 
-    def test_reselecting_code_tab_keeps_input_in_the_editor(self):
+    def test_reselecting_editor_tab_keeps_input_in_the_editor(self):
         with self.project_window():
             self.edit_code()
-            click(604, 68)  # Code dock tab
+            click(604, 68)  # Editor dock tab
             keys("ctrl+a", "k", "ctrl+s")
             wait("editor receives input", lambda: self.source.read_text() == "k")
             self.done()
@@ -152,27 +153,63 @@ class FileEdit(ProjectDesktop):
             check_draft("ab")
             self.discard()
 
-    def test_switching_to_hex_retains_dirty_code_and_detects_conflicting_save(self):
+    def test_go_to_line_find_and_replace_use_the_selected_match(self):
+        self.source.write_bytes(
+            "fn greeting() {} // foo\r\n你好 foo\r\nfoo\r\n".encode()
+        )
+        with self.project_window():
+            self.edit_code()
+            keys("ctrl+g", "2", "Return", "x")
+            # xdotool's "F3" also presses Alt in Xvfb. Send the F3 keycode directly.
+            keys("ctrl+f", "f", "o", "o", "Return", "69", "Escape")
+            keys("ctrl+c")
+            wait("third match selected", lambda: clipboard() == "foo")
+            keys("y", "shift+69", "Escape", "z", "ctrl+s")
+            expected = "fn greeting() {} // foo\r\nx你好 z\r\ny\r\n".encode()
+            wait(
+                "line jump and replacement saved",
+                lambda: self.source.read_bytes() == expected,
+            )
+            self.done()
+
+    def test_convert_encoding_requires_save_and_preserves_text(self):
         original = self.source.read_bytes()
         with self.project_window():
             self.edit_code()
-            paste("fn local() {}")
-            click(380, 380)
-            menu("x")
-            wait("Hex opens the saved bytes", hex_address)
-            keys("4", "1", "ctrl+s")
-            updated = b"A" + original[1:]
-            wait("saved Hex", lambda: self.source.read_bytes() == updated)
-            click(604, 68)
+            click(873, 852)  # UTF-8
             wait(
-                "Code restored",
-                lambda: text_at((611, 126, 766, 152)) and not hex_address(),
+                "encoding picker",
+                lambda: count((27, 40, 57), (730, 505, 910, 826)) > 10000,
             )
-            check_draft("fn local() {}")
+            click(876, 465)  # Convert
+            wait(
+                "conversion options",
+                lambda: count((28, 62, 84), (826, 357, 927, 381)) > 500,
+            )
+            click(777, 433)  # UTF-8 BOM
+            wait("encoding change is pending", lambda: toolbar() != self.clean)
+            self.assertEqual(self.source.read_bytes(), original)
             keys("ctrl+s")
-            wait("Code detects changed file", error_message)
-            self.assertEqual(self.source.read_bytes(), updated)
-            self.discard()
+            wait(
+                "saved with a signature",
+                lambda: self.source.read_bytes() == b"\xef\xbb\xbf" + original,
+            )
+            check_draft(original.decode())
+            self.done()
+
+    def test_editor_address_opens_another_file(self):
+        with self.project_window():
+            self.edit_code()
+            keys("ctrl+l", "ctrl+c")
+            wait(
+                "selected editor path",
+                lambda: clipboard() == str(self.source.resolve()),
+            )
+            paste(str(Path("src/z.bin").resolve()))
+            keys("Return")
+            wait("opened binary from address", hex_address)
+            check_hex("00 FF 47 6C 61 64 21 21")
+            click(380, 380)
 
     def test_external_change_preserves_both_versions_until_discard(self):
         with self.project_window():

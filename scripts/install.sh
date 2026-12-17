@@ -73,17 +73,17 @@ cat > "$stage/gladterm.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
 Name=$title
-Comment=Open a new terminal session
-Exec="$exe" open
+Comment=Resume the last terminal window
+Exec="$exe"
 Icon=$profile
 Terminal=false
 Categories=System;TerminalEmulator;
-Actions=Sessions;
+Actions=New;
 
-[Desktop Action Sessions]
-Name=Sessions
-Name[zh_CN]=会话列表
-Exec="$exe"
+[Desktop Action New]
+Name=New terminal window
+Name[zh_CN]=新建终端窗口
+Exec="$exe" open
 DESKTOP
 
 if [[ -d $dir ]]; then

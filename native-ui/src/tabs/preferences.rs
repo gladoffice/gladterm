@@ -429,11 +429,7 @@ impl Tabs {
                 });
             }
         }
-        if self.pages.is_empty() {
-            self.browse(w, cx);
-        } else {
-            self.show(w, cx);
-        }
+        self.show(w, cx);
     }
 
     fn switch_preferences(&mut self, w: &mut Window, cx: &mut Context<Self>) {

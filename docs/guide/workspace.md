@@ -37,7 +37,7 @@ New tabs and splits inherit the host's recorded launch directory and workspace w
 
 Click a pane to focus it, or use the keyboard to avoid sending a click to a TUI. The focused pane has a colored outline. Check the session number in its footer. Drag a divider to resize adjacent panes or double-click it to halve that split. Try more commands in **Ctrl+Shift+X**.
 
-- **Split left**, **Split right**, **Split above** and **Split below** each start a new shell in the chosen direction. **Previous pane** cycles backward through the layout. Use **Ctrl+Alt+K** to bind these commands.
+- **Split left**, **Split right**, **Split above** and **Split below** each start a new shell in the chosen direction. **Focus next pane** and **Previous pane** cycle through the layout. Use **Ctrl+Alt+K** to bind these commands.
 - **Balance splits** halves every divider. **Rotate panes** moves terminals around the existing layout. **Move pane to new tab** takes the selected session out of a split without restarting it.
 - **Widen pane**, **Narrow pane**, **Increase pane height** and **Reduce pane height** move the nearest matching divider in five percentage point steps.
 - **Last active tab** switches back. **Move tab left** and **Move tab right** reorder the tab strip.
@@ -50,33 +50,34 @@ Right-click a tab to act on it, even when another tab is active. **Close tab**, 
 
 When closing a local managed Chat tab with an unsent message, choose **Keep draft & detach** or press **K**. The window keeps just the text in memory. Reattach to the same running session **with control in this window** to continue editing. Another window or a read-only viewer cannot retrieve it. Reattaching sends nothing. This option applies only when every affected draft can be kept and no send is pending. Closing the window or ending the session discards the retained text.
 
-Closing the last tab opens **Sessions** for the host the window started on. Select a session and press **Enter** to reattach. Click **×** in the Sessions pane to leave an empty window with **New tab** (**Ctrl+Shift+T**) and **Sessions** (**Ctrl+Shift+O**). With or without the pane, the GladTerm logo opens a menu with **Sessions**, **Connect to host** and **Settings**. To close the whole window, click **×** at the far right of the title bar.
+Closing the last tab opens **Sessions** beside the empty workspace. Select a session and press **Enter** to reattach, or use **Ctrl+Shift+T** to start a new shell. To [restore a split later](#restore-a-window), close the entire window while the panes are still open.
 
 ## Docks and project tools
 
-Press **Ctrl+Shift+L** for **Layout**, then press one letter. **Esc** dismisses the menu.
+Hover over **Sidebar** on the title bar. It sits to the right of Search, or beside **+** if Search is hidden. Choose **Left dock**, **Right dock** or **Bottom dock**, then select **Sessions**, **Files**, **Editor** or **Git**. A view can occupy only one edge at a time. Click the sidebar button to collapse or expand the selected dock. The initial target is the left dock. If the left dock is empty, the button opens **Sessions** followed by **Files**, unless you already moved a view elsewhere.
 
-| Key | View or command |
+| View | Shortcut from Terminal |
 |---|---|
-| N | Focus the next pane |
-| F / T / X | [Files, Code and Hex](#edit-a-local-file) |
-| H / D | [Git History and Diff](../images/native-builtin-diff.png) |
-| 1 through 9 | Open a local Lua view by its number in the menu |
+| [Sessions](#sessions-and-inbox) | **Ctrl+Shift+O** |
+| [Files](#browse-local-folders) | **Ctrl+Shift+B** |
+| [Editor](#edit-a-local-file) | **Ctrl+Shift+K** |
+| [Git](#inspect-git-changes) | **Ctrl+Shift+J** |
+| [Inbox](#read-notifications) | **Ctrl+Shift+M** |
 
-**Ctrl+Shift+B**, **Ctrl+Shift+K** and **Ctrl+Shift+J** open or focus Files, Code and Diff respectively. Docks persist across tabs in a window.
+Docks stay in place when you switch tabs. If a shortcut is in use by the editor or another view, click the terminal first.
 
 - Drag the inner edge to resize a dock. Double-click the grip to restore its default size.
 - Use the square icons to move the selected view to another edge. Hover over a control to see its action.
 - Click **Close view** to remove just the selected view. Middle-click a view tab to close it directly. Closing the last view removes the dock.
-- You can also add [custom dock views](../extensions/README.md#dock-views).
+- To open a [custom Lua view](../extensions/README.md#dock-views), press **Ctrl+Shift+X** and search for the view by name.
 
 ### Browse local folders
 
-Open **Files** with **Ctrl+Shift+B**. The address, editors and Git views use the desktop computer's filesystem. Choose a starting directory with `gladterm open --cd "$PWD"`. Changing the address does not run a shell command.
+Open **Files** with **Ctrl+Shift+B**. Files, Editor and Git use the desktop computer's filesystem. Choose a starting directory with `gladterm open --cd "$PWD"`. Changing the address does not run a shell command.
 
-- Click the address or press **Ctrl+L** inside Files. Type an absolute path, a path relative to the displayed folder, `~` or `~/src`. Press **Enter** to open it. A file path opens its parent and previews the file. **Esc** restores the current address. While the terminal has focus, **Ctrl+L** stays with the running program.
+- Click the address or press **Ctrl+L** inside Files. Type an absolute path, a path relative to the displayed folder, `~` or `~/src`. Press **Enter** to open it. A file path opens its parent in Files and the file in Editor. **Esc** restores the current address. While the terminal has focus, **Ctrl+L** stays with the running program.
 - Use the arrows for **Back**, **Forward** and **Parent folder**. Click the circular arrow above the address to refresh the tree. The address field also accepts **Alt+Left**, **Alt+Right** and **Alt+Up**. History holds the last 128 locations for this window. A failed navigation leaves the current tree intact.
-- Right-click an entry to copy its path, relative path or name, or open it with your desktop's default app through GIO. Choose **Open in Code** or **Open in Hex** for a file. Click a folder to expand it or choose **Open folder** to make it the root.
+- Right-click an entry to copy its path, relative path or name, or open it with your desktop's default app through GIO. Choose **Open in Editor** for a file. Click a folder to expand it or choose **Open folder** to make it the root.
 - To move a local Bash or Zsh shell to a folder, start with an empty prompt. Right-click the folder and choose **Change terminal directory**. Check the command and destination in the paste review. Confirm the paste and press **Enter** in the shell to run it.
 
 The menu above the address controls the relationship to the terminal.
@@ -91,25 +92,60 @@ On Linux, follow mode checks the foreground process group's working directory on
 
 ### Edit a local file
 
-1. Open **Files** with **Ctrl+Shift+L**, then **F**. Choose a file. Hover over the file name for the full path. **Collapse all folders** collapses the tree without closing the file.
-2. UTF-8 files open in **Code**. A NUL byte or invalid UTF-8 opens **Hex** instead. Start typing in the editor immediately. Use **Hex** to inspect the bytes of a text file.
-3. In Code, **Tab** indents and **Enter** carries the current indentation to the next line.
-4. In Hex, click a byte or move with the arrow keys. Type two hex digits to overwrite it and advance. For example, type `41` for ASCII `A`. **Shift+arrow** extends the selection and **Ctrl+C** copies hex. **Ctrl+Z** undoes an edit and **Ctrl+Shift+Z** redoes it. Hex preserves the file length.
-5. Press **Ctrl+S** or click **Save** and continue editing. To abandon changes, choose **Discard** and confirm. Only one file can be edited per window. Nothing is saved automatically.
+Choose a file in **Files**, or open **Editor** with **Ctrl+Shift+K**. In Editor, press **Ctrl+L** to enter a path such as `~/src/main.rs`. Relative paths start in the folder shown in Files. **Enter** opens the file and shows its folder in Files. **Esc** restores the previous address.
 
-**Syntax colors** update as you type throughout the editable file. Code uses Tree-sitter for Rust, Python, JavaScript and JSON. Lightweight token rules cover TypeScript and TSX, C and C++, Go, Java, Kotlin, C#, Swift, PHP, shells, Makefiles, Dockerfiles, Ruby, Lua, SQL, HTML, XML, CSS, YAML, TOML, Markdown and related formats. The token rules can miss language-specific syntax and embedded code. For scripts, a recognized interpreter in the first line can supply the language. Unrecognized files stay plain text.
+Editor opens text in **Text**, binary data in **Hex** and supported pictures in **Image**. Each window edits one file at a time. Press **Ctrl+S** or click **Save** to write changes. **Discard** asks for confirmation before reloading the file from disk. Nothing is saved automatically.
 
-**If the file changed on disk**, copy your edits somewhere safe before discarding them. Discard reloads the file from disk. Compare the new version and reapply the changes you want. Save checks the original file and content before replacing the file. Avoid simultaneous writers. Another program can still write between the check and replacement.
+#### Work with text
 
-[Code screenshot](../images/native-edit-code.png) · [Hex screenshot](../images/native-edit-hex.png)
+**Tab** indents and **Enter** carries the current indentation to the next line. The status bar below the text offers these controls.
 
-**Limits.** Code edits complete files up to 256 KiB and Hex up to 32 KiB. Larger files have a limited preview. Code previews and patches show at most 4,096 lines and 4,096 bytes per line. Files skips `.git`, symlinks and special files and lists up to 2,048 entries per directory. Save needs a writable project directory and a writable file you own, with matching group ownership, no hard links and no special permission bits. Replacement preserves ordinary permissions. GladTerm refuses to replace files with extended attributes or custom access control lists. Use an editor that preserves that metadata.
+| Control | How to use it |
+|---|---|
+| Line and column | Click the position or press **Ctrl+G**. Enter a line number starting at 1 and press **Enter** to move to its start. |
+| Find | Click the magnifying glass or press **Ctrl+F**. A single-line selection fills the search field. Search matches exact text including case. **Enter** or **F3** selects the next match. **Shift+Enter** or **Shift+F3** selects the previous one. Search wraps. **Esc** returns to the editor with the match selected. |
+| Language | Click the language or press **Ctrl+Shift+Y**. Search by name or extension, select with the arrow keys and press **Enter**. **Auto** uses the filename or a script's interpreter. **Text** turns highlighting off. The choice applies only to the current editor. |
+| Encoding | If the text looks wrong, click the encoding before editing, choose **Reopen** and select the correct encoding. **Refresh** restores automatic detection. To change the encoding on disk, choose **Convert**, select an encoding and save. If saving would lose characters, choose UTF-8. |
+
+The encoding menu offers UTF-8, UTF-16LE and UTF-16BE with or without a byte order mark, plus GBK, GB18030, Big5, Shift_JIS, EUC-JP, EUC-KR, windows-1252 and windows-1251.
+
+#### Inspect bytes and images
+
+- **Hex** preserves the file length. Click a byte or move with the arrow keys. Type two hex digits to overwrite it and advance. For example, type `41` for ASCII `A`. **Shift+arrow** extends the selection and **Ctrl+C** copies hex. **Ctrl+Z** undoes an edit and **Ctrl+Shift+Z** redoes it.
+- **Image** fits PNG, JPEG, GIF, WebP, BMP, ICO, TIFF and SVG to the pane. Animated GIF and WebP files play in the active window when reduced motion is off. Choose **Text** for SVG source or **Hex** for raster image bytes. Save or discard edits before switching back to the preview.
+- Raster previews accept up to 32 MiB on disk, 8,192 pixels per side, 2,048 frames and 128 MiB of decoded frames in total. SVG previews accept up to 4 MiB and skip embedded and linked images.
+
+#### Preview other formats
+
+GladTerm checks the file contents in Rust without requiring a system `file` command. Select a file to run a matching preview tool on Linux. GladTerm does not install these optional programs. If the tool is missing, check the message below the hex view. Unknown files still open as bytes.
+
+| Format | Local tool | What you can do |
+|---|---|---|
+| PDF | Poppler (`pdfinfo` and `pdftoppm`) | Use the arrows above the page to turn pages. Only the requested page is rendered. |
+| Video | FFmpeg with seekable `fd` input | Check the first frame of a supported movie. |
+| Fonts | ImageMagick 7 (`magick`) | Inspect a Latin sample in the selected font. |
+| ZIP, 7z, RAR | 7-Zip (`7z` or `7zz`) | Read sizes and names. Click a row to copy it. |
+| TAR, including gzip, bzip2, xz and zstd tarballs | GNU tar and the corresponding decompressor | List entries without extracting files. |
+
+These previews are read-only. Choose **Hex** to inspect the underlying data. Previews run as your user with time and output limits. Treat files from unknown sources with care and keep your system tools up to date.
+
+#### Save safely
+
+If another program changes the file, copy your edits somewhere safe before discarding them. Compare the reloaded version and reapply the changes you want. Save checks the original file and content before replacing the file. Avoid simultaneous writers. Another program can still write between the check and replacement.
+
+Text and Hex can edit complete files up to 256 KiB. Larger files have a limited preview. Text previews and patches show at most 4,096 lines and 4,096 bytes per line. Files skips `.git`, symlinks and special files and lists up to 2,048 entries per directory.
+
+Save needs a writable project directory and a writable file you own, with matching group ownership, no hard links and no special permission bits. Replacement preserves ordinary permissions. GladTerm refuses to replace files with extended attributes or custom access control lists. Use an editor that preserves that metadata.
 
 ### Inspect Git changes
 
-- In **History**, switch between **Project** and **File** for the most recent 200 commits. Project scope follows the Files root even inside a larger repository. Click a commit for its patch. Merge commits compare against the first parent.
-- In **Diff**, **Worktree** compares tracked files with HEAD, combining staged and unstaged changes. Untracked files are excluded. You need local Git and an initial commit.
-- Use trusted projects. Git queries time out after five seconds. Working comparisons can be refused for repositories with clean or process filters.
+Press **Ctrl+Shift+J** to open **Git**. For a selected file, the **Git** button in Files opens its history directly.
+
+1. In **History**, choose **Project** for the folder shown in Files or **File** for the selected file. The list shows up to 200 recent commits.
+2. Click a commit to read its patch in the same panel. Switch between **Project** and **File** to keep the same revision and change the scope. Merge commits compare against the first parent. Click a patch line to copy it. Choose **History** to return to the list.
+3. Choose **Worktree** to compare tracked files with HEAD, including staged and unstaged changes. Untracked files are excluded. Choose **Refresh** after editing files or making a commit.
+
+Use trusted projects. You need local Git and an initial commit. Git queries time out after five seconds. Working comparisons can be refused for repositories with clean or process filters.
 
 ## Sessions and Inbox
 
@@ -156,7 +192,7 @@ Monitoring starts when Sessions is visible or Inbox is open. The first snapshot 
 
 ## Reattach and restore
 
-Open [Sessions](#sessions-and-inbox) with **Ctrl+Shift+O**, or run `gladterm` after closing the window. Choose a row with **↑** or **↓** and press **Enter**. **F5** refreshes the list. The session number matches `gladterm list` on that host. Managed agents keep their names after you close a tab. For plain shells, the list checks which program is in the foreground when you open or refresh it. Wrappers can hide the actual program.
+Open [Sessions](#sessions-and-inbox) with **Ctrl+Shift+O**. Choose a row with **↑** or **↓** and press **Enter**. **F5** refreshes the list. The session number matches `gladterm list` on that host. Managed agents keep their names after you close a tab. For plain shells, the list checks which program is in the foreground when you open or refresh it. Wrappers can hide the actual program.
 
 | Row | What happens |
 |---|---|
@@ -189,10 +225,12 @@ The batch buttons change to **Attach selected** and **End selected** when you ma
 
 ### Restore a window
 
-**To save a layout**, close the whole window normally with at least two sessions from the service it started on. Closing one pane at a time skips this step. If asked to discard local drafts, **Esc** or **Keep editing** cancels the close so you can copy them out. Drafts and their history live in window memory.
+Close the entire window normally while your tabs are open. Run `gladterm` again on the same desktop to resume the last window automatically, even if it had only one pane. Use `gladterm open` for a new shell.
 
-**To restore**, run `gladterm` on the same desktop against the same running service. Check the [restore preview](../images/native-restore.png), then click **Restore** or press **R**. **Esc** cancels. The latest qualifying close replaces the saved layout. Closing a single-session window leaves it intact.
+- GladTerm restores tabs from the same running service, including their order, names, splits, focused pane, grid font sizes and Terminal or Reader views. Missing sessions are skipped. A watched session or one controlled elsewhere opens read-only. Reconnect additional SSH hosts separately.
+- Built-in docks keep their positions, sizes, tab order, selection and collapsed state. Files remembers its folder. If Editor was open, it reopens its file from disk. Open custom Lua views again from the command palette.
+- If you detach every pane before closing the window, the empty workspace and its docks reopen without starting a shell. Press **Ctrl+Shift+T** to start one.
+- On first launch, after a service restart or if every saved session was removed from the service, you get a new shell with **Sessions** selected and **Files** next to it in the left dock. The terminal has keyboard focus.
+- If prompted about local drafts, choose **Keep editing** to copy them before closing. The layout file contains local paths and session references. It excludes drafts, terminal output, command arguments and plugin paths. Restoring a session never reruns its command.
 
-- Restoration keeps tab order and names, split ratios, focused pane, grid sizes and access modes. Missing sessions are skipped. Watched sessions and sessions controlled elsewhere open read-only.
-- Panes start on their original grids. Files, Git and custom views start collapsed. Window dimensions, drafts, output, plugin arguments and tabs on additional SSH hosts are outside this saved layout.
-- The desktop saves `$XDG_STATE_HOME/gladterm/last-window.json`, normally `~/.local/state/gladterm/last-window.json`. A replacement service can reuse session numbers. Restore requires the original service instance. It cannot restart a program.
+The desktop writes the last layout to `$XDG_STATE_HOME/gladterm/last-window.json`, normally `~/.local/state/gladterm/last-window.json`. A replacement service can reuse session numbers. GladTerm checks the service instance before reattaching.

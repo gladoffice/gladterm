@@ -9,7 +9,6 @@ from builtin_views import (
     file_row,
     file_visible,
     hex_address,
-    menu,
     text_at,
 )
 from crash import title, window
@@ -28,7 +27,7 @@ def choose(row, action):
 
 
 def copy_path(row, path):
-    choose(row, 3)
+    choose(row, 3 if path.is_dir() else 2)
     wait("absolute path in clipboard", lambda: clipboard() == str(path))
 
 
@@ -84,15 +83,15 @@ class FileBrowser(ProjectDesktop):
 
     def test_context_menu_open_code_hex_and_copy_relative_path(self):
         with self.project_window():
-            choose(1, 4)
+            choose(1, 3)
             wait("relative file path", lambda: clipboard() == "src/main.rs")
-            choose(1, 1)
-            wait("open Rust as bytes", hex_address)
-            check_hex("66 6E 20 67 72 65 65 74")
+            choose(2, 0)
+            wait("open binary as bytes", hex_address)
+            check_hex("00 FF 47 6C 61 64 21 21")
             choose(1, 0)
             wait(
                 "open Rust as code",
-                lambda: text_at((611, 126, 766, 152)) and not hex_address(),
+                lambda: text_at((611, 137, 766, 165)) and not hex_address(),
             )
             check_draft(self.source.read_text())
             click(370, 340)
@@ -116,7 +115,7 @@ class FileBrowser(ProjectDesktop):
         for path in (entry, copied, apps):
             self.addCleanup(path.unlink, missing_ok=True)
         with self.project_window():
-            choose(1, 2)
+            choose(1, 1)
             wait(
                 "desktop application received the Rust source",
                 lambda: (
@@ -149,7 +148,7 @@ class FileBrowser(ProjectDesktop):
                     in visible(api.call("poll", id=2, after=0, wait=0))
                 ),
             )
-            menu("f")
+            keys("ctrl+shift+b")
             wait("project tree", lambda: file_visible(0))
             click(37, 103)
             click(62, 182)  # Session 1
@@ -169,7 +168,7 @@ class FileBrowser(ProjectDesktop):
                 return visible(api.call("poll", id=1, after=0, wait=0))
 
             title(wid, "Session 1")
-            menu("f")
+            keys("ctrl+shift+b")
             wait("project tree", lambda: file_visible(0))
             choose(0, 1)
             wait("review folder change", review)

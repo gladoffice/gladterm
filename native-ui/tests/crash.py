@@ -76,6 +76,15 @@ def title(wid, label):
     wait(label, lambda: x("getwindowname", wid) == f"GladTerm · {label}")
 
 
+@contextmanager
+def detached_window(sid):
+    with window(cli=[*CLI, "attach", "--watch", str(sid)]) as wid:
+        title(wid, f"Watching {sid}")
+        x("key", "ctrl+shift+w")
+        title(wid, "Sessions")
+        yield wid
+
+
 def attach_second(wid):
     x("key", "ctrl+shift+o")
     title(wid, "Sessions")
@@ -148,8 +157,7 @@ def exercise():
     with serve() as (daemon, original):
         sessions = [shell(original) for _ in range(2)]
         sid = sessions[0]["id"]
-        with window() as picker, window(sid) as tab:
-            title(picker, "Sessions")
+        with detached_window(sid) as picker, window(sid) as tab:
             attach_second(tab)
             x("key", "ctrl+Tab")
             title(tab, "Session 1")

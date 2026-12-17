@@ -1,9 +1,14 @@
 //! Local project views. Selection belongs to the window, not a PTY.
+mod archive;
 mod browser;
 pub(crate) mod data;
 mod edit;
+mod git;
 mod hex;
 mod icons;
+mod image;
+mod inspection;
+mod media;
 mod navigation;
 
 use crate::{
@@ -13,7 +18,7 @@ use crate::{
 };
 use data::{Document, Entry, Row, View};
 use gpui::{
-    AnyElement, ClipboardItem, Context, Div, EventEmitter, FocusHandle, FontWeight, Hsla,
+    AnyElement, ClipboardItem, Context, Div, EventEmitter, FocusHandle, Hsla,
     ListHorizontalSizingBehavior, MouseButton, Stateful, StyledText, Task, UniformListScrollHandle,
     div, prelude::*, px, rgb, uniform_list,
 };
@@ -23,13 +28,11 @@ use std::{
 };
 use unicode_width::UnicodeWidthStr;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, serde::Serialize, serde::Deserialize)]
 pub(crate) enum Kind {
     Files,
-    Text,
-    Hex,
-    History,
-    Diff,
+    Editor,
+    Git,
 }
 
 // Dropping the owner of the foreground task also drops its continuation.
@@ -41,8 +44,8 @@ enum Load<T> {
 }
 
 enum Page {
-    Editor(edit::Edit),
-    Preview(Preview),
+    Editor(Box<edit::Edit>),
+    Preview(Box<Preview>),
 }
 
 impl Load<Page> {
@@ -79,15 +82,15 @@ pub(crate) struct Views {
     pub(crate) notice: Option<String>,
     root: PathBuf,
     file: Option<PathBuf>,
-    code_focus: FocusHandle,
-    hex_focus: FocusHandle,
+    editor_focus: FocusHandle,
+    show_preview: bool,
     dirs: HashMap<PathBuf, Load<Vec<Entry>>>,
     tree: Vec<(usize, Entry)>,
     tree_scroll: UniformListScrollHandle,
     visible: Vec<Kind>,
     pages: HashMap<Kind, Load<Page>>,
     file_scope: bool,
-    revision: Option<String>,
+    git: git::Mode,
 }
 
 impl EventEmitter<Kind> for Views {}
@@ -102,15 +105,15 @@ impl Views {
             notice: None,
             root,
             file: None,
-            code_focus: cx.focus_handle(),
-            hex_focus: cx.focus_handle(),
+            editor_focus: cx.focus_handle(),
+            show_preview: false,
             dirs: HashMap::new(),
             tree: vec![],
             tree_scroll: UniformListScrollHandle::default(),
             visible: vec![],
             pages: HashMap::new(),
             file_scope: false,
-            revision: None,
+            git: git::Mode::History,
         }
     }
 
@@ -131,7 +134,15 @@ impl Views {
                     self.expand(self.root.clone(), cx);
                 }
             } else if !self.pages.contains_key(&kind) {
-                self.load_page(kind, false, cx);
+                self.load_page(
+                    kind,
+                    if kind == Kind::Git {
+                        self.git.view()
+                    } else {
+                        View::Code
+                    },
+                    cx,
+                );
             }
         }
         cx.notify();
@@ -186,53 +197,45 @@ impl Views {
                 self.rebuild_tree();
             }
         } else {
-            self.open_file(item.path, Kind::Text, true, cx);
+            self.open_file(item.path, cx);
         }
         cx.notify();
     }
 
-    fn open_file(
-        &mut self,
-        path: PathBuf,
-        kind: Kind,
-        detect_binary: bool,
-        cx: &mut Context<Self>,
-    ) {
+    pub(crate) fn file(&self) -> Option<&Path> {
+        self.file.as_deref()
+    }
+
+    pub(crate) fn root(&self) -> &Path {
+        &self.root
+    }
+
+    pub(crate) fn restore_file(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.file = Some(path);
+        self.restore_file_address(cx);
+        self.pages.remove(&Kind::Editor);
+        if self.file_scope {
+            self.reset_git();
+        }
+        self.load_visible(cx);
+    }
+
+    fn open_file(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         self.cancel_navigation();
         if let Some(active) = self.guard_edit(cx) {
             return cx.emit(active);
         }
-        self.file = Some(path);
-        self.pages.remove(&Kind::Hex);
-        self.pages.remove(&Kind::Text);
-        if self.file_scope {
-            self.reset_git();
-        }
-        self.load_page(kind, detect_binary, cx);
-        cx.emit(kind);
+        self.restore_file(path, cx);
+        cx.emit(Kind::Editor);
     }
 
-    fn reset_git(&mut self) {
-        self.revision = None;
-        self.pages.remove(&Kind::History);
-        self.pages.remove(&Kind::Diff);
-    }
-
-    fn load_page(&mut self, kind: Kind, detect_binary: bool, cx: &mut Context<Self>) {
-        let view = match kind {
-            Kind::Files => unreachable!(),
-            Kind::Text => View::Code,
-            Kind::Hex => View::Hex,
-            Kind::History => View::History,
-            Kind::Diff => View::Diff(self.revision.clone()),
-        };
-        let file = if matches!(kind, Kind::Text | Kind::Hex) {
+    fn load_page(&mut self, kind: Kind, view: View, cx: &mut Context<Self>) {
+        let auto = !matches!(view, View::Encoded(_));
+        let file = if kind == Kind::Editor || self.file_scope {
             let Some(path) = self.file.clone() else {
                 return;
             };
             Some(path)
-        } else if self.file_scope {
-            self.file.clone()
         } else {
             None
         };
@@ -245,40 +248,26 @@ impl Views {
         let task = cx.spawn(async move |this, cx| {
             let result = job.await;
             let _ = this.update(cx, |views, cx| {
-                let mut target = kind;
                 let state = match result {
                     Ok((mut doc, widest)) => {
-                        if kind == Kind::Text && doc.binary {
-                            // The loader already formatted these bytes as hex.
-                            views.pages.insert(
-                                kind,
-                                Load::Message(
-                                    tr("Binary file. Open Hex to inspect the bytes.").into(),
-                                ),
-                            );
-                            // Only a file pick requests automatic navigation. A
-                            // refresh or explicit Text click must stay put.
-                            if !detect_binary {
-                                cx.notify();
-                                return;
-                            }
-                            target = Kind::Hex;
-                            cx.emit(target);
+                        if kind == Kind::Editor {
+                            views.show_preview = auto && matches!(doc.inspection, Some(ref i) if !matches!(i, inspection::Inspection::Description(_)));
                         }
                         if let Some(source) = doc.source.take() {
-                            Load::Ready(Page::Editor(views.new_editor(target, source, cx)))
+                            let edit = views.new_editor(source, doc.inspection, cx);
+                            Load::Ready(Page::Editor(Box::new(edit)))
                         } else {
-                            Load::Ready(Page::Preview(Preview {
+                            Load::Ready(Page::Preview(Box::new(Preview {
                                 doc,
                                 widest,
                                 scroll: Default::default(),
                                 copied: None,
-                            }))
+                            })))
                         }
                     }
                     Err(error) => Load::Message(error),
                 };
-                views.pages.insert(target, state);
+                views.pages.insert(kind, state);
                 cx.notify();
             });
         });
@@ -303,69 +292,11 @@ impl Views {
     }
 
     fn toolbar(&self, kind: Kind, ui: UiColors, cx: &Context<Self>) -> Div {
-        if kind == Kind::Files {
-            return self.browser_bar(ui, cx);
+        match kind {
+            Kind::Files => self.browser_bar(ui, cx),
+            Kind::Git => self.git_bar(ui, cx),
+            Kind::Editor => self.editor_bar(ui, cx),
         }
-        let mut bar = strip(ui, cx).h(px(36.)).border_b_1();
-        if matches!(kind, Kind::History | Kind::Diff) {
-            for (label, file) in [("Project", false), ("File", true)] {
-                if !file || self.file.is_some() {
-                    bar = bar.child(button(ui, label, self.file_scope == file).on_click(
-                        cx.listener(move |views, _, _, cx| {
-                            if views.file_scope != file {
-                                views.file_scope = file;
-                                views.reset_git();
-                                views.load_visible(cx);
-                            }
-                        }),
-                    ));
-                }
-            }
-            if kind == Kind::Diff {
-                bar = bar.child(button(ui, "Worktree", self.revision.is_none()).on_click(
-                    cx.listener(|views, _, _, cx| {
-                        views.revision = None;
-                        views.refresh(Kind::Diff, cx);
-                    }),
-                ));
-            }
-            bar = bar.child(div().flex_1());
-        } else {
-            let path = self.file.as_ref();
-            bar = bar.child(
-                div()
-                    .id("preview-title")
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .when_some(path, |d, p| d.tooltip(tip(display_path(p))))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(
-                        path.map(|p| filename(p))
-                            .unwrap_or_else(|| tr("No file").into()),
-                    ),
-            );
-            if self.file.is_some() {
-                if let Some(Load::Ready(Page::Editor(edit))) = self.pages.get(&kind)
-                    && edit.protected(cx)
-                {
-                    return edit.toolbar(kind, bar, ui, cx);
-                }
-                let (label, target) = if kind == Kind::Text {
-                    ("Hex", Kind::Hex)
-                } else {
-                    ("Code", Kind::Text)
-                };
-                bar = bar.child(
-                    button(ui, label, false)
-                        .on_click(cx.listener(move |_, _, _, cx| cx.emit(target))),
-                );
-            }
-        }
-        bar.child(
-            button(ui, "Refresh", false)
-                .on_click(cx.listener(move |views, _, _, cx| views.refresh(kind, cx))),
-        )
     }
 
     fn tree_row(&self, index: usize, ui: UiColors, cx: &Context<Self>) -> Stateful<Div> {
@@ -470,25 +401,19 @@ impl Views {
             ));
         }
         if self.file.is_some() {
-            let mut actions = strip(ui, cx).h(px(34.)).border_t_1();
-            for (label, kind) in [
-                ("Code", Kind::Text),
-                ("Hex", Kind::Hex),
-                ("History", Kind::History),
-                ("Diff", Kind::Diff),
-            ] {
-                actions = actions.child(button(ui, label, false).on_click(cx.listener(
-                    move |views, _, _, cx| {
-                        if matches!(kind, Kind::History | Kind::Diff) {
-                            views.file_scope = true;
-                            views.reset_git();
-                            views.load_visible(cx);
-                        }
-                        cx.emit(kind);
-                    },
-                )));
-            }
-            pane = pane.child(actions);
+            pane = pane.child(
+                strip(ui, cx)
+                    .h(px(34.))
+                    .border_t_1()
+                    .child(
+                        button(ui, "Editor", false)
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(Kind::Editor))),
+                    )
+                    .child(
+                        button(ui, "Git", false)
+                            .on_click(cx.listener(|v, _, _, cx| v.open_file_git(cx))),
+                    ),
+            );
         }
         pane
     }
@@ -507,38 +432,8 @@ impl Views {
             .flex()
             .cursor_pointer()
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default());
-        if let Some(commit) = row.commit.clone() {
-            let metadata = StyledText::new(row.metadata.clone()).with_highlights([
-                (0..8, Hsla::from(rgb(ui.link)).into()),
-                (10..20, Hsla::from(rgb(ui.muted)).into()),
-            ]);
-            return item
-                .tooltip(tip(row.text.clone()))
-                .h(px(52.))
-                .w_full()
-                .flex_col()
-                .justify_center()
-                .px_3()
-                .border_b_1()
-                .border_color(rgb(ui.border))
-                .hover(move |s| s.bg(rgb(ui.hover)))
-                .when(self.revision.as_ref() == Some(&commit), |s| {
-                    s.bg(rgb(ui.selected))
-                })
-                .child(div().truncate().text_size(px(13.)).child(row.text.clone()))
-                .child(
-                    div()
-                        .truncate()
-                        .font_family(crate::MONO)
-                        .text_size(px(11.))
-                        .text_color(rgb(ui.muted))
-                        .child(metadata),
-                )
-                .on_click(cx.listener(move |views, _, _, cx| {
-                    views.revision = Some(commit.clone());
-                    views.refresh(Kind::Diff, cx);
-                    cx.emit(Kind::Diff);
-                }));
+        if let Some(commit) = &row.commit {
+            return self.commit_row(item, row, commit, ui, cx);
         }
         let light = Color(ui.field).is_light();
         let mut item = item
@@ -548,7 +443,7 @@ impl Views {
             .font_family(crate::MONO)
             .text_size(px(12.))
             .whitespace_nowrap();
-        if kind == Kind::Text {
+        if kind == Kind::Editor && !page.doc.binary {
             item = item.child(
                 div()
                     .flex_none()
@@ -558,7 +453,7 @@ impl Views {
                     .text_color(rgb(ui.muted))
                     .child((index + 1).to_string()),
             );
-        } else if kind == Kind::Diff {
+        } else if kind == Kind::Git {
             if row.text.starts_with('+') && !row.text.starts_with("+++") {
                 item = item.bg(rgb(if light { 0xe0f6ea } else { 0x142d2c }));
             } else if row.text.starts_with('-') && !row.text.starts_with("---") {
@@ -581,7 +476,17 @@ impl Views {
 
     fn document(&self, kind: Kind, ui: UiColors, cx: &Context<Self>) -> Div {
         let pane = div().flex_1().min_h_0().flex().flex_col();
-        let page = match self.pages.get(&kind) {
+        let state = self.pages.get(&kind);
+        if kind == Kind::Editor
+            && self.show_preview
+            && let Some(Load::Ready(page)) = state
+            && let Some(preview) = page.inspection()
+        {
+            return pane
+                .track_focus(&self.editor_focus)
+                .child(preview.render(ui, cx));
+        }
+        let page = match state {
             None => {
                 return pane
                     .child(note(ui, tr("Choose a file to preview it.")))
@@ -597,17 +502,23 @@ impl Views {
                     .when_some(self.editor_focus(kind), |p, focus| p.track_focus(&focus))
                     .child(note(ui, tr("Loading…")));
             }
-            Some(Load::Message(message)) => return pane.child(note(ui, message)),
+            Some(Load::Message(message)) => {
+                return pane
+                    .when_some(self.editor_focus(kind), |p, focus| p.track_focus(&focus))
+                    .child(note(ui, message));
+            }
             Some(Load::Ready(Page::Editor(edit))) => return edit.body(kind, pane, ui, cx),
             Some(Load::Ready(Page::Preview(page))) => page,
         };
+        let pane = pane.when_some(self.editor_focus(kind), |p, focus| p.track_focus(&focus));
         let doc = &page.doc;
+        let history = kind == Kind::Git && self.git == git::Mode::History;
         if doc.rows.is_empty() {
             return pane.child(note(
                 ui,
                 match kind {
-                    Kind::History => tr("No commits for this selection."),
-                    Kind::Diff => tr("No tracked changes for this selection."),
+                    Kind::Git if history => tr("No commits for this selection."),
+                    Kind::Git => tr("No tracked changes for this selection."),
                     _ => tr("This file is empty."),
                 },
             ));
@@ -627,13 +538,13 @@ impl Views {
         .track_scroll(&page.scroll)
         .flex_1()
         .min_h_0()
-        .when(kind != Kind::History, |s| {
+        .when(!history, |s| {
             s.with_width_from_item(page.widest)
                 .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
         });
         let mut status = if let Some(i) = page.copied {
             msg("Copied line {}", &[&(i + 1)])
-        } else if kind == Kind::History {
+        } else if history {
             tr("Select a commit for its diff").into()
         } else {
             tr("Click a line to copy").into()
@@ -641,27 +552,11 @@ impl Views {
         if doc.truncated {
             status.insert_str(0, tr("Partial preview  ·  "));
         }
-        let mut footer = strip(ui, cx)
+        let footer = strip(ui, cx)
             .h(px(30.))
             .border_t_1()
             .text_size(px(11.))
             .text_color(rgb(if doc.truncated { ui.warning } else { ui.muted }));
-        if kind == Kind::Diff
-            && let Some(id) = &self.revision
-        {
-            footer = footer.child(
-                div()
-                    .flex_none()
-                    .text_color(rgb(ui.link))
-                    .child(id[..8].to_owned()),
-            );
-        }
-        if self.file_scope
-            && matches!(kind, Kind::History | Kind::Diff)
-            && let Some(file) = &self.file
-        {
-            footer = footer.child(div().min_w_0().truncate().child(filename(file)));
-        }
         pane.child(list)
             .child(footer.child(div().truncate().child(status)))
     }
@@ -681,11 +576,34 @@ impl Views {
             .text_size(crate::theme::ui_text(cx, 13.))
             .line_height(px(18.))
             .text_color(rgb(ui.text))
+            .when(kind == Kind::Editor, |s| {
+                s.capture_key_down(cx.listener(Self::file_address_key))
+            })
             .child(self.toolbar(kind, ui, cx))
+            .when(kind == Kind::Editor, |s| {
+                s.when_some(self.nav.file_error.as_ref(), |s, error| {
+                    s.child(
+                        div()
+                            .px_2()
+                            .py_1()
+                            .text_color(rgb(ui.error))
+                            .child(error.clone()),
+                    )
+                })
+            })
             .child(if kind == Kind::Files {
                 self.files(ui, cx)
             } else {
                 self.document(kind, ui, cx)
+            })
+            .when(kind == Kind::Editor, |pane| {
+                if let Some(Load::Ready(page)) = self.pages.get(&kind)
+                    && let Some(inspection::Inspection::Description(message)) = page.inspection()
+                {
+                    pane.child(note(ui, message))
+                } else {
+                    pane
+                }
             })
             .into_any_element()
     }

@@ -8,7 +8,7 @@ use super::{
     tip,
 };
 use crate::{
-    dock_plugin::{self, PluginView},
+    dock_plugin::PluginView,
     i18n::tr,
     views::{Cd, Kind, ReturnFocus, Views},
 };
@@ -41,6 +41,7 @@ impl Side {
     pub(super) fn default_size(self, active: Option<&Item>) -> f32 {
         match (self, active) {
             (Self::Left, Some(Item::Sessions)) => 380.,
+            (Self::Left | Self::Right, Some(Item::Builtin(Kind::Editor | Kind::Git))) => 460.,
             (Self::Left, Some(Item::Inbox)) => 304.,
             (Self::Right, _) => 360.,
             (Self::Left, _) => 252.,
@@ -48,21 +49,20 @@ impl Side {
         }
     }
 }
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
 pub(super) enum Item {
     Sessions,
     Inbox,
     Builtin(Kind),
+    #[serde(skip)]
     Plugin(String),
 }
 impl Item {
     fn title(&self) -> &str {
         match self {
             Self::Builtin(Kind::Files) => tr("Files"),
-            Self::Builtin(Kind::Text) => tr("Code"),
-            Self::Builtin(Kind::Hex) => tr("Hex"),
-            Self::Builtin(Kind::History) => tr("History"),
-            Self::Builtin(Kind::Diff) => tr("Diff"),
+            Self::Builtin(Kind::Editor) => tr("Editor"),
+            Self::Builtin(Kind::Git) => tr("Git"),
             Self::Sessions => tr("Sessions"),
             Self::Inbox => tr("Inbox"),
             Self::Plugin(name) => name,
@@ -70,7 +70,8 @@ impl Item {
     }
     fn edge(&self) -> Side {
         match self {
-            Self::Inbox | Self::Sessions | Self::Builtin(Kind::Files | Kind::History) => Side::Left,
+            Self::Inbox | Self::Sessions | Self::Builtin(Kind::Files) => Side::Left,
+            Self::Builtin(Kind::Git) => Side::Bottom,
             _ => Side::Right,
         }
     }
@@ -79,6 +80,7 @@ pub(super) struct Dock {
     pub size: f32,
     items: Vec<Item>,
     selected: usize,
+    collapsed: bool,
     scroll: gpui::ScrollHandle,
 }
 impl Dock {
@@ -87,11 +89,12 @@ impl Dock {
             size,
             items: vec![],
             selected: 0,
+            collapsed: false,
             scroll: Default::default(),
         }
     }
     pub fn active(&self) -> Option<&Item> {
-        self.items.get(self.selected)
+        self.items.get(self.selected).filter(|_| !self.collapsed)
     }
     pub(super) fn remove(&mut self, item: &Item) {
         if let Some(i) = self.items.iter().position(|v| v == item) {
@@ -105,6 +108,7 @@ impl Dock {
         }
     }
     pub(super) fn select(&mut self, item: Item) {
+        self.collapsed = false;
         self.selected = self
             .items
             .iter()
@@ -119,6 +123,8 @@ impl Dock {
 pub(super) struct Docks {
     pub project: PathBuf,
     pub slots: [Dock; 3],
+    pub target: Side,
+    reopen: Option<PathBuf>,
     views: Option<Entity<Views>>,
     files_focus: gpui::FocusHandle,
     following: Option<follow::Subscription>,
@@ -129,6 +135,8 @@ impl Docks {
     pub fn new(project: PathBuf, files_focus: gpui::FocusHandle) -> Self {
         Self {
             project,
+            target: Side::Left,
+            reopen: None,
             slots: EDGES.map(|side| Dock::new(side.default_size(None))),
             views: None,
             files_focus,
@@ -155,90 +163,108 @@ impl Docks {
     }
 }
 
-pub(super) struct Menu {
-    plugins: Vec<(String, PathBuf)>,
-    error: Option<String>,
+// Remember local views only. Reopening a window never runs a saved plugin.
+#[derive(serde::Serialize, serde::Deserialize)]
+pub(super) struct Snapshot {
+    slots: [SavedDock; 3],
+    target: Side,
+    root: PathBuf,
+    file: Option<PathBuf>,
 }
-const ENTRIES: [(&str, &str, &str); 6] = [
-    ("n", "Focus next pane", "Ctrl Shift Space"),
-    ("f", "Files", "Project tree"),
-    ("t", "Code editor", "Syntax highlighting"),
-    ("x", "Hex editor", "Bytes and ASCII"),
-    ("h", "Git history", "Project or file"),
-    ("d", "Git diff", "Changes or commit"),
-];
-impl Menu {
-    pub fn render(&self, card: Div, cx: &mut Context<Tabs>) -> Div {
-        let ui = crate::theme::Theme::get(cx).ui();
-        let mut rows = div().id("layout-choices").min_h_0().overflow_y_scroll();
-        let row = |key: String, title: String, hint: &'static str, i: usize| {
-            div()
-                .id(("layout", i))
-                .flex()
-                .items_center()
-                .gap_3()
-                .px_3()
-                .h(px(36.))
-                .rounded_md()
-                .cursor_pointer()
-                .hover(move |s| s.bg(rgb(ui.hover)))
-                .child(
-                    div()
-                        .flex_none()
-                        .min_w(px(23.))
-                        .h(px(23.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded_md()
-                        .border_1()
-                        .border_color(rgb(ui.border))
-                        .bg(rgb(ui.control))
-                        .text_size(crate::theme::ui_text(cx, 12.))
-                        .text_color(rgb(ui.link))
-                        .child(key.to_uppercase()),
-                )
-                .child(div().flex_1().min_w_0().truncate().child(title))
-                .child(
-                    div()
-                        .text_size(crate::theme::ui_text(cx, 13.))
-                        .text_color(rgb(ui.muted))
-                        .child(tr(hint)),
-                )
-                .on_click(cx.listener(move |tabs, _, w, cx| tabs.menu_choice(i, w, cx)))
-        };
-        for (i, (key, title, hint)) in ENTRIES.into_iter().enumerate() {
-            rows = rows.child(row(key.into(), tr(title).into(), hint, i));
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct SavedDock {
+    size: f32,
+    items: Vec<Item>,
+    selected: Option<Item>,
+    collapsed: bool,
+}
+
+impl Docks {
+    pub(super) fn snapshot(&self, cx: &gpui::App) -> Snapshot {
+        let views = self.views.as_ref().map(|v| v.read(cx));
+        let local = |i: &&Item| !matches!(i, Item::Plugin(_));
+        Snapshot {
+            target: self.target,
+            slots: self.slots.each_ref().map(|dock| SavedDock {
+                size: dock.size,
+                items: dock.items.iter().filter(local).cloned().collect(),
+                selected: dock.items.get(dock.selected).filter(local).cloned(),
+                collapsed: dock.collapsed,
+            }),
+            root: views
+                .map_or(self.project.as_path(), |v| v.root())
+                .to_owned(),
+            file: self.edge(&Item::Builtin(Kind::Editor)).and_then(|_| {
+                views
+                    .and_then(|v| v.file().map(PathBuf::from))
+                    .or_else(|| self.reopen.clone())
+            }),
         }
-        for (i, (title, _)) in self.plugins.iter().enumerate() {
-            rows = rows.child(row(
-                (i + 1).to_string(),
-                title.clone(),
-                "Lua view",
-                ENTRIES.len() + i,
-            ));
-        }
-        if let Some(e) = &self.error {
-            rows = rows.child(div().text_color(rgb(ui.error)).child(e.clone()));
-        }
-        card.child(
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .child(div().text_size(px(20.)).child(tr("Layout & views")))
-                .child(Tabs::panel_close(cx)),
-        )
-        .child(rows)
-        .child(
-            div()
-                .text_size(px(13.))
-                .text_color(rgb(ui.muted))
-                .child(tr("Ctrl Shift    B   Left      K   Right      J   Bottom")),
-        )
     }
 }
+
 impl Tabs {
+    pub(super) fn restore_docks(&mut self, snapshot: Snapshot) {
+        self.docks.target = snapshot.target;
+        self.docks.project = snapshot.root;
+        self.docks.reopen = snapshot.file;
+        for (side, saved) in EDGES.into_iter().zip(snapshot.slots) {
+            for item in saved.items {
+                if self.docks.edge(&item).is_none() {
+                    self.docks.slots[side as usize].select(item);
+                }
+            }
+            let slot = &mut self.docks.slots[side as usize];
+            slot.selected = slot
+                .items
+                .iter()
+                .position(|v| Some(v) == saved.selected.as_ref())
+                .unwrap_or(0);
+            if !slot.items.is_empty() {
+                slot.scroll.scroll_to_item(slot.selected);
+            }
+            slot.collapsed = saved.collapsed;
+            slot.size = saved.size;
+        }
+    }
+
+    pub(super) fn toggle_sidebar(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.launcher = Default::default();
+        let side = self.docks.target;
+        let slot = &mut self.docks.slots[side as usize];
+        if slot.items.is_empty() {
+            if let Some(source) = self.docks.edge(&Item::Sessions) {
+                self.docks.target = source;
+                self.display_sessions();
+                return self.show_dock(source, w, cx);
+            }
+            if side == Side::Left {
+                self.default_sidebar();
+            } else {
+                self.move_view(Item::Sessions, side);
+            }
+        } else {
+            slot.collapsed = !slot.collapsed;
+        }
+        self.show_dock(side, w, cx);
+    }
+
+    pub(super) fn open_sidebar(&mut self, item: Item, w: &mut Window, cx: &mut Context<Self>) {
+        self.launcher = Default::default();
+        let side = self.docks.target;
+        self.move_view(item, side);
+        self.show_dock(side, w, cx);
+    }
+
+    pub(super) fn default_sidebar(&mut self) {
+        self.display_sessions();
+        let files = Item::Builtin(Kind::Files);
+        if self.docks.edge(&files).is_none() {
+            self.docks.slots[Side::Left as usize].items.push(files);
+        }
+    }
+
     pub(super) fn display_sessions(&mut self) {
         self.docks.display(Item::Sessions);
     }
@@ -256,52 +282,31 @@ impl Tabs {
         }
     }
 
-    pub(super) fn layout_menu(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        let (plugins, error) = match dock_plugin::discover() {
-            Ok(v) => (v, None),
-            Err(e) => (vec![], Some(format!("{e:#}"))),
-        };
-        self.present(Panel::Layout(Menu { plugins, error }), w, cx);
-    }
-    pub(super) fn menu_key(&mut self, key: &str, w: &mut Window, cx: &mut Context<Self>) {
-        if let Some(i) = ENTRIES.iter().position(|e| e.0 == key).or_else(|| {
-            key.parse::<usize>()
-                .ok()
-                .filter(|n| *n > 0 && *n < 10)
-                .map(|n| ENTRIES.len() + n - 1)
-        }) {
-            self.menu_choice(i, w, cx);
-        }
-    }
-    fn menu_choice(&mut self, index: usize, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(Panel::Layout(menu)) = &self.panel else {
-            return;
-        };
-        let item = match ENTRIES.get(index).map(|e| e.0) {
-            Some("n") => return self.cycle(false, w, cx),
-            Some("f") => Item::Builtin(Kind::Files),
-            Some("t") => Item::Builtin(Kind::Text),
-            Some("x") => Item::Builtin(Kind::Hex),
-            Some("h") => Item::Builtin(Kind::History),
-            Some("d") => Item::Builtin(Kind::Diff),
-            _ => {
-                let Some((name, path)) = menu.plugins.get(index - ENTRIES.len()) else {
-                    return;
-                };
-                self.docks.plugins.entry(name.clone()).or_insert_with(|| {
-                    cx.new(|cx| PluginView::new(path.clone(), self.docks.project.clone(), cx))
-                });
-                Item::Plugin(name.clone())
-            }
-        };
-        let side = self.docks.display(item);
+    pub(super) fn open_plugin_view(
+        &mut self,
+        name: String,
+        path: PathBuf,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.docks
+            .plugins
+            .entry(name.clone())
+            .or_insert_with(|| cx.new(|cx| PluginView::new(path, self.docks.project.clone(), cx)));
+        let side = self.docks.display(Item::Plugin(name));
         self.show_dock(side, w, cx);
     }
     fn move_view(&mut self, item: Item, to: Side) {
-        if let Some(from) = self.docks.edge(&item) {
+        if let Some(from) = self.docks.edge(&item)
+            && from != to
+        {
             self.docks.slots[from as usize].remove(&item);
         }
-        self.docks.slots[to as usize].select(item);
+        let slot = &mut self.docks.slots[to as usize];
+        if slot.items.is_empty() || item == Item::Sessions {
+            slot.size = slot.size.max(to.default_size(Some(&item)));
+        }
+        slot.select(item);
     }
     fn change_dock(&mut self, change: Change, w: &mut Window, cx: &mut Context<Self>) {
         // Keep the dock tabs in place until the pending click is confirmed or canceled.
@@ -370,6 +375,9 @@ impl Tabs {
                 tabs.change_dock(Change::Preview(*kind), w, cx);
             })
             .detach();
+            if let Some(file) = self.docks.reopen.take() {
+                views.update(cx, |v, cx| v.restore_file(file, cx));
+            }
             self.docks.views = Some(views);
         }
         if let Some(views) = &self.docks.views {

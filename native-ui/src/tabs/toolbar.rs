@@ -264,11 +264,10 @@ impl Tabs {
                         .child("GladTerm"),
                 )
         } else {
-            let client = &self.pages[self.current].1;
-            let bar = if matches!(
-                client.read(cx).mode,
-                Mode::Sending { .. } | Mode::Review { .. }
-            ) {
+            let client = self.pages.get(self.current).map(|(_, client)| client);
+            let bar = if client.is_some_and(|c| {
+                matches!(c.read(cx).mode, Mode::Sending { .. } | Mode::Review { .. })
+            }) {
                 bar
             } else {
                 bar.child(logo())
@@ -315,7 +314,10 @@ impl Tabs {
                         },
                     )
             };
-            client.update(cx, |page, cx| page.controls(bar, cx))
+            match client {
+                Some(client) => client.update(cx, |page, cx| page.controls(bar, cx)),
+                None => bar,
+            }
         };
         let control = |name: &'static str, icon: gpui::Div, cmd: Option<Cmd>| {
             let over = if name == "close" {
@@ -609,27 +611,46 @@ impl Tabs {
             .items_center()
             .gap_1()
             .child(row)
+            .when(self.command_unavailable(Cmd::NewTab, cx).is_none(), |s| {
+                s.child(
+                    tab_button(Cmd::NewTab, crate::icons::plus(), Action::Open)
+                        .on_hover(cx.listener(Self::hover_plus)),
+                )
+            })
             .when(
-                !matches!(self.pages[self.current].1.read(cx).mode, Mode::Disconnected),
+                !self.pages.is_empty() && window.viewport_size().width >= px(640.),
                 |s| {
-                    s.child(
-                        tab_button(Cmd::NewTab, crate::icons::plus(), Action::Open)
-                            .on_hover(cx.listener(Self::hover_plus)),
-                    )
+                    s.child(tab_button(
+                        Cmd::Search,
+                        crate::icons::search(),
+                        Action::SearchTabs,
+                    ))
                 },
             )
-            .when(window.viewport_size().width >= px(640.), |s| {
-                s.child(tab_button(
-                    Cmd::Search,
-                    crate::icons::search(),
-                    Action::SearchTabs,
-                ))
-            })
-            .child(div().flex_none().w(px(20.)))
+            .child(
+                button_frame(cx, "Sidebar", 32., false)
+                    .size(px(32.))
+                    .aria_expanded(
+                        self.docks.slots[self.docks.target as usize]
+                            .active()
+                            .is_some(),
+                    )
+                    .on_hover(cx.listener(Self::hover_sidebar))
+                    .on_click(cx.listener(|tabs, _, w, cx| tabs.toggle_sidebar(w, cx)))
+                    .child(self.docks.target.icon(18.)),
+            )
+            .child(div().flex_none().w(px(12.)))
     }
 
     pub(super) fn choose_action(&mut self, action: Action, w: &mut Window, cx: &mut Context<Self>) {
         self.launcher = Default::default();
+        if self.pages.is_empty() {
+            return match action {
+                Action::Open => self.open(None, w, cx),
+                Action::Launch(reader, split) => self.launch_at(reader, split, w, cx),
+                _ => {}
+            };
+        }
         self.pages[self.current].1.update(cx, |page, cx| {
             page.request(Handoff::Tab(action), w, cx);
         });
@@ -861,19 +882,16 @@ impl Tabs {
             )
         };
         let mut items = Vec::new();
-        if self.pages.is_empty() {
-            items.push(item(Cmd::Sessions));
-            items.extend([Cmd::Hosts, Cmd::Settings].map(item));
-            return self.show_menu(items, MenuAnchor::Logo, w, cx);
-        }
-        let client = &self.pages[self.current].1;
-        if matches!(client.read(cx).mode, Mode::Disconnected) {
-            items.push(item(Cmd::Sessions));
-            items.push(("Reconnect", "F5".into(), Handoff::Tab(Action::Reconnect)));
-        } else {
-            items.extend([Cmd::Sessions, Cmd::Layout, Cmd::Plugins, Cmd::Inbox].map(item));
-            if matches!(client.read(cx).mode, Mode::Reader(_)) {
-                items.push(("Reload", "F5".into(), Handoff::Reader));
+        if let Some((_, client)) = self.pages.get(self.current) {
+            match client.read(cx).mode {
+                Mode::Disconnected => {
+                    items.push(("Reconnect", "F5".into(), Handoff::Tab(Action::Reconnect)))
+                }
+                Mode::Reader(_) => {
+                    items.push(item(Cmd::Plugins));
+                    items.push(("Reload", "F5".into(), Handoff::Reader));
+                }
+                _ => items.push(item(Cmd::Plugins)),
             }
         }
         items.extend([Cmd::Palette, Cmd::Hosts, Cmd::Settings].map(item));
@@ -933,12 +951,11 @@ impl Tabs {
             return;
         }
         // Keep the PTY suspended when navigating between panels.
-        if self.panel.is_some() {
+        if self.panel.is_some() || self.pages.is_empty() {
             match target {
-                Handoff::Tab(Action::Run(Cmd::Sessions)) => return self.browse(w, cx),
                 Handoff::Tab(Action::Run(Cmd::Hosts)) => return self.open_hosts(w, cx),
                 Handoff::Tab(Action::Run(Cmd::Settings)) => return self.preferences(w, cx),
-                Handoff::Tab(Action::Run(cmd @ (Cmd::Layout | Cmd::Plugins | Cmd::Palette))) => {
+                Handoff::Tab(Action::Run(cmd @ (Cmd::Plugins | Cmd::Palette))) => {
                     return self.command(cmd, w, cx);
                 }
                 _ => self.show(w, cx),
@@ -1001,12 +1018,7 @@ impl Tabs {
                 cx.stop_propagation();
             });
         for (i, &(label, ref shortcut, target)) in menu.items.iter().enumerate() {
-            if i > 0
-                && matches!(
-                    target,
-                    Handoff::Tab(Action::Run(Cmd::Sessions) | Action::Close(Close::Tab(_)))
-                )
-            {
+            if i > 0 && matches!(target, Handoff::Tab(Action::Close(Close::Tab(_)))) {
                 popup = popup.child(
                     div()
                         .mx_2()

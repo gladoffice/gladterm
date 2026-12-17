@@ -26,9 +26,17 @@ def exercise(api, wid):
         x("key", "ctrl+shift+t")
         title(wid, f"Session {sid}")
 
+    def sessions_beside_blank_workspace():
+        image = screen()
+        return (
+            image.crop((410, 95, 900, 815)).getcolors(1) is not None
+            and image.crop((15, 95, 350, 815)).getcolors(1) is None
+        )
+
     def dismiss_sessions():
         x("key", "Escape")
         wait("empty window", lambda: x("getwindowname", wid) == "GladTerm")
+        wait("blank workspace", lambda: screen().crop((15, 95, 900, 815)).getcolors(1))
         attached()
 
     def tab_menu(left, *keys):
@@ -119,6 +127,10 @@ def exercise(api, wid):
 
     x("key", "ctrl+shift+w")
     title(wid, "Sessions")
+    wait(
+        "Sessions on the left beside a blank workspace",
+        sessions_beside_blank_workspace,
+    )
     attached()
     before = {s["pid"] for s in api.call("list")["sessions"]}
     dismiss_sessions()

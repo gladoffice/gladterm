@@ -15,7 +15,7 @@ use std::{
     process::{self, Child, Command, Stdio},
 };
 
-/// Both the SSH forwarder and a native plugin belong to their spawning thread.
+/// Stop the child if its spawning thread exits.
 pub(super) fn kill_with_parent(cmd: &mut Command) {
     let parent = process::id();
     // SAFETY: only async-signal-safe syscalls run after fork. The parent
@@ -116,8 +116,7 @@ pub fn output(
     err: &mut Vec<u8>,
     limit: usize,
 ) -> io::Result<process::ExitStatus> {
-    // Drain both pipes concurrently. On either limit stop Git and reap it,
-    // even if it is still walking a very large history.
+    // Drain both pipes concurrently. On either limit stop and reap the child.
     let result = async_io::block_on(future::or(
         async {
             future::try_zip(

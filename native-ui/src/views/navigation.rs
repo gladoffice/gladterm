@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 #[derive(Clone, Copy, PartialEq)]
 enum Visit {
     Manual,
+    File,
     History(usize),
     Follow,
 }
@@ -46,6 +47,9 @@ impl History {
 
 pub(super) struct Navigation {
     address: Entity<Draft>,
+    file_address: Entity<Draft>,
+    pub(super) file_focus: gpui::FocusHandle,
+    pub(super) file_error: Option<String>,
     _typing: Subscription,
     history: History,
     pending: Option<Task<()>>,
@@ -53,19 +57,23 @@ pub(super) struct Navigation {
 
 impl Navigation {
     pub(super) fn new(root: &Path, cx: &mut Context<Views>) -> Self {
-        let address = cx.new(|cx| {
-            let mut field = Draft::new(cx);
-            field.single_line = true;
-            field.composer = Some(gladterm_plugin::Composer {
-                rows: 1,
-                monospace: false,
-                side: false,
-                label: String::new(),
-                placeholder: tr("Folder path").into(),
-            });
-            field.set_text(root.display().to_string(), cx);
-            field
-        });
+        let mut field = |placeholder, text| {
+            cx.new(|cx| {
+                let mut field = Draft::new(cx);
+                field.single_line = true;
+                field.composer = Some(gladterm_plugin::Composer {
+                    rows: 1,
+                    monospace: false,
+                    side: false,
+                    label: String::new(),
+                    placeholder: tr(placeholder).into(),
+                });
+                field.set_text(text, cx);
+                field
+            })
+        };
+        let address = field("Folder path", root.display().to_string());
+        let file_address = field("File path", String::new());
         // An automatic directory change must not overwrite an unfinished address.
         let typing = cx.observe(&address, |views, field, cx| {
             if views.follow != Follow::Fixed
@@ -78,6 +86,9 @@ impl Navigation {
         });
         Self {
             address,
+            file_focus: file_address.read(cx).focus.clone(),
+            file_address,
+            file_error: None,
             _typing: typing,
             history: History::new(root),
             pending: None,
@@ -136,6 +147,86 @@ impl Views {
             .update(cx, |field, cx| field.edit(TextEdit::SelectAll, w, cx));
     }
 
+    pub(super) fn file_address(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+        div()
+            .id("editor-address")
+            .min_w_0()
+            .flex_1()
+            .when_some(self.file.as_ref(), |d, path| {
+                d.tooltip(tip(super::display_path(path)))
+            })
+            // Leaving an unsubmitted path must not mislabel the active save target.
+            .on_mouse_down_out(cx.listener(|v, _, w, cx| {
+                if v.nav.file_focus.is_focused(w) && v.nav.pending.is_none() {
+                    v.restore_file_address(cx);
+                    cx.notify();
+                }
+            }))
+            .child(self.nav.file_address.clone())
+    }
+
+    pub(super) fn restore_file_address(&mut self, cx: &mut Context<Self>) {
+        self.nav.file_error = None;
+        self.nav.file_address.update(cx, |field, cx| {
+            field.set_text(
+                self.file
+                    .as_deref()
+                    .map(super::display_path)
+                    .unwrap_or_default(),
+                cx,
+            )
+        });
+    }
+
+    pub(super) fn file_address_key(
+        &mut self,
+        event: &KeyDownEvent,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let k = &event.keystroke;
+        let field = self.nav.file_address.read(cx);
+        if field.canceling_composition()
+            || matches!(self.pages.get(&Kind::Editor), Some(Load::Ready(super::Page::Editor(edit))) if edit.composing(cx))
+        {
+            return;
+        }
+        if k.modifiers == Modifiers::secondary_key(cx) && k.key == "l" {
+            w.focus(&self.nav.file_focus, cx);
+            self.nav
+                .file_address
+                .update(cx, |field, cx| field.edit(TextEdit::SelectAll, w, cx));
+        } else if field.focus.is_focused(w) && k.modifiers == Modifiers::default() {
+            match k.key.as_str() {
+                "escape" => {
+                    self.cancel_navigation();
+                    self.restore_file_address(cx);
+                    if self.file.is_some() {
+                        w.focus(&self.editor_focus, cx);
+                    } else {
+                        cx.emit(ReturnFocus);
+                    }
+                }
+                "enter" if event.is_held => {}
+                "enter" => {
+                    if field.text().is_empty() {
+                        self.nav.file_error = Some(tr("Enter a file path.").into());
+                    } else {
+                        match resolve(&self.root, Path::new(field.text())) {
+                            Ok(path) => self.visit_folder(path, Visit::File, cx),
+                            Err(error) => self.nav.file_error = Some(error),
+                        }
+                    }
+                }
+                _ => return,
+            }
+            cx.notify();
+        } else {
+            return;
+        }
+        cx.stop_propagation();
+    }
+
     pub(super) fn restore_address(&self, cx: &mut Context<Self>) {
         self.nav.address.update(cx, |field, cx| {
             field.set_text(self.root.display().to_string(), cx)
@@ -157,19 +248,29 @@ impl Views {
     }
 
     fn visit_folder(&mut self, path: PathBuf, visit: Visit, cx: &mut Context<Self>) {
-        let previous = self.nav.address.read(cx).text().to_owned();
-        self.notice = None;
+        let field = if visit == Visit::File {
+            self.nav.file_error = None;
+            self.nav.file_address.clone()
+        } else {
+            self.notice = None;
+            self.nav.address.clone()
+        };
+        let previous = field.read(cx).text().to_owned();
         let job = cx.background_spawn(async move { read_folder(path) });
         self.nav.pending = Some(cx.spawn(async move |this, cx| {
             let result = job.await;
             let _ = this.update(cx, |v, cx| {
                 v.cancel_navigation();
-                let address = v.nav.address.read(cx);
+                let address = field.read(cx);
                 if address.canceling_composition() || address.text() != previous {
                     return;
                 }
                 match result {
+                    Ok(folder) if visit == Visit::File && folder.file.is_none() => {
+                        v.nav.file_error = Some(tr("Choose a regular file.").into());
+                    }
                     Ok(folder) => v.show_folder(folder, visit, cx),
+                    Err(error) if visit == Visit::File => v.nav.file_error = Some(error),
                     Err(error) => v.notice = Some(error),
                 }
                 cx.notify();
@@ -198,8 +299,9 @@ impl Views {
         if self.root != folder.root {
             self.root = folder.root;
             self.file = None;
+            self.restore_file_address(cx);
             self.file_scope = false;
-            self.revision = None;
+            self.git = super::git::Mode::History;
             self.pages.clear();
         }
         self.restore_address(cx);
@@ -209,9 +311,10 @@ impl Views {
         self.tree_scroll = Default::default();
         self.rebuild_tree();
         if let Some(path) = folder.file {
-            self.open_file(path, Kind::Text, true, cx);
+            self.open_file(path, cx);
+        } else {
+            self.load_visible(cx);
         }
-        self.load_visible(cx);
     }
 
     fn address_key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {

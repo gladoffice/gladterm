@@ -47,7 +47,7 @@ const FOOTER: f32 = 30.;
 // "sans-serif" falls back to one face and loses weight and italic variants.
 const UI_FONT: &str = "Noto Sans";
 const MONO: &str = "DejaVu Sans Mono";
-const HELP: &str = "F6  Reader      Ctrl+Shift+F  Find      Ctrl+Shift+L  Layout";
+const HELP: &str = "F6  Reader      Ctrl+Shift+F  Find      Ctrl+Shift+X  Commands";
 const COMPOSING: &str = "Finish composing or press Escape first.";
 
 // Frame updates coalesce while the plugin is busy. Draft results must still

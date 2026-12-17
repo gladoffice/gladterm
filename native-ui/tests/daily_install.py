@@ -97,7 +97,6 @@ def exercise():
         run(install, "--daily")
         assert processes(daily) == before
         for client, wid in [(daily, primary), (dev, other)]:
-            # Only multi-tab layouts are persisted.
             x("windowfocus", wid)
             original = processes(client)
             send('source ~/.local/lib/"$GLADTERM_PROFILE"/gladterm-chat.sh && claude')

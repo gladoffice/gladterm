@@ -87,6 +87,11 @@ jobs:
         run: |
           native-ui/tests/run.sh native-ui/tests/grid.py
           native-ui/tests/run.sh native-ui/tests/session_order.py
+          native-ui/tests/run.sh native-ui/tests/launcher.py
+          native-ui/tests/run.sh native-ui/tests/builtin_views.py
+          native-ui/tests/run.sh native-ui/tests/image_view.py
+          native-ui/tests/run.sh native-ui/tests/file_previews.py
+          native-ui/tests/run.sh native-ui/tests/code_syntax.py
           native-ui/tests/run.sh native-ui/tests/file_edit.py
           native-ui/tests/run.sh native-ui/tests/file_browser.py
           native-ui/tests/run.sh native-ui/tests/flow.py Flow.test_lua_reader_and_local_draft

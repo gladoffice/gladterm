@@ -53,7 +53,7 @@ mkdir -p "$config/views"
 cp -i plugins/views/snippets.lua "$config/views/"
 ```
 
-Press **Ctrl+Shift+L**, choose **snippets**, click **Show Rust checks**, then **Copy** on a row. Paste somewhere safe to inspect it. The control copies only the displayed text. To build your own view, save this as `$config/views/review.lua` and reopen Layout.
+Press **Ctrl+Shift+X**, search for **snippets**, press **Enter**, click **Show Rust checks**, then **Copy** on a row. Paste somewhere safe to inspect it. The control copies only the displayed text. To build your own view, save this as `$config/views/review.lua` and search for **review** in the command palette.
 
 ```lua
 local done = false

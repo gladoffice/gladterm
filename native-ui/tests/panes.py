@@ -75,10 +75,7 @@ class Panes(unittest.TestCase):
             title(wid, "Session 1")
             send("n=14; echo $((n*3))")
             wait("first shell ready", lambda: "\n42\n" in self.output(1))
-            x("key", "ctrl+shift+Right", "ctrl+shift+Down", "ctrl+shift+l")
-            title(wid, "Layout")
-            x("key", "r", "b", "Escape")
-            title(wid, "Session 1")
+            x("key", "ctrl+shift+Right", "ctrl+shift+Down")
             self.assertEqual(len(self.api.call("list")["sessions"]), 1)
             x("key", "ctrl+u")  # Clear any input from keys now sent to Bash.
             hover_plus()
@@ -106,10 +103,7 @@ class Panes(unittest.TestCase):
             wait("nested split", lambda: self.size(2) == self.size(3) == (47, 18))
             x("key", "ctrl+shift+z")
             wait("zoomed third pane", lambda: self.size(3) == (100, 40))
-            x("key", "ctrl+shift+l")
-            title(wid, "Layout")
-            x("key", "n")
-            title(wid, "Session 1")
+            palette(wid, "focus next pane", "Session 1")
             wait("all panes back", lambda: self.size(3) == (47, 18))
             send("echo $((n*8))")
             wait("focus back in first Bash", lambda: "\n112\n" in self.output(1))
@@ -192,8 +186,6 @@ class Panes(unittest.TestCase):
                 ),
             )
         with window() as wid:
-            title(wid, "Sessions")
-            x("key", "r")
             title(wid, "Session 2")
             x("key", "ctrl+shift+space")
             title(wid, "Session 3")

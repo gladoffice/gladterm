@@ -31,8 +31,8 @@ use std::{
 };
 
 const HELP: &str = "Usage: gladterm [--socket PATH] [COMMAND]
-  Without a command, open the GPUI session picker.
-  Local picker and new sessions start the service when needed. --socket disables auto-start.
+  Without a command, restore the last window or start a shell with Sessions on the left.
+  Local launches start the service when needed. --socket disables auto-start.
   --version, -V         Print the GladTerm version
   serve [--engine alacritty|ghostty]
   mobile [--control]    SSH forced command for the phone app. Read only by default.
@@ -228,6 +228,13 @@ fn client(bin: &Path, ui: &str) -> Result<Command> {
     };
     cmd.env_remove("GLADTERM_WINDOW_STARTUP");
     Ok(cmd)
+}
+
+fn local_window(cmd: &mut Command, bin: &Path, startup: bool) {
+    cmd.env("GLADTERM_LAUNCHERS", bin);
+    if startup && env::var_os("GLADTERM_NO_STARTUP").is_none_or(|v| v != "1") {
+        cmd.env("GLADTERM_WINDOW_STARTUP", "1");
+    }
 }
 
 fn acp_program(name: &str) -> Result<PathBuf> {
@@ -503,10 +510,7 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
         return Ok(());
     };
     if local && ui == "gpui" {
-        cmd.env("GLADTERM_LAUNCHERS", bin);
-        if action == "open" && env::var_os("GLADTERM_NO_STARTUP").is_none_or(|v| v != "1") {
-            cmd.env("GLADTERM_WINDOW_STARTUP", "1");
-        }
+        local_window(&mut cmd, bin, action == "open");
     }
     cmd.arg(socket).arg(id.to_string()).args(native);
     // A remote server must never choose a path on the control machine.
@@ -554,13 +558,13 @@ fn run(args: &[String]) -> Result<()> {
         _ => (default, args, true),
     };
     let Some((action, rest)) = args.split_first() else {
-        let mut picker = client(bin, "gpui")?;
+        let mut window = client(bin, "gpui")?;
         if local {
-            picker.env("GLADTERM_LAUNCHERS", bin);
+            local_window(&mut window, bin, true);
             start_local(bin, &socket)?;
         }
-        let err = picker.arg(socket).exec();
-        return Err(format!("Cannot open sessions ({err}). Run ./native-ui/build.sh.").into());
+        let err = window.arg(socket).exec();
+        return Err(format!("Cannot open GladTerm ({err}). Run ./native-ui/build.sh.").into());
     };
     match (action.as_str(), rest) {
         ("cli" | "actions" | "lua", _) if local => automation::run(args),

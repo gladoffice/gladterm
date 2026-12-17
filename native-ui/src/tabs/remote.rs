@@ -330,14 +330,6 @@ impl Tabs {
         window.focus(&focus, cx);
     }
 
-    pub(super) fn close_hosts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.pages.is_empty() {
-            self.browse_route(self.primary.clone(), window, cx);
-        } else {
-            self.show(window, cx);
-        }
-    }
-
     pub(super) fn host_key(
         &mut self,
         event: &KeyDownEvent,
@@ -356,7 +348,7 @@ impl Tabs {
         }
         let target = &hosts.target.read(cx).focus;
         match key.key.as_str() {
-            "escape" => self.close_hosts(window, cx),
+            "escape" => self.show(window, cx),
             _ if hosts.pairing.is_some() => return,
             "tab" | "enter" if target.is_focused(window) => {
                 let focus = hosts.socket.read(cx).focus.clone();

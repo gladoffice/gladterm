@@ -29,7 +29,7 @@ impl Client {
         }
         // A disabled launcher shortcut must never reach the shell as Ctrl+D.
         (matches!(cmd, Cmd::Claude | Cmd::Codex | Cmd::OpenCode)
-            || tabs.unavailable(cmd, self).is_none())
+            || tabs.unavailable(cmd, Some(self)).is_none())
         .then_some(Action::Run(cmd))
     }
 }
@@ -62,8 +62,26 @@ impl Tabs {
         self.connect(None, placement, w, cx);
     }
 
-    pub(super) fn unavailable(&self, cmd: Cmd, page: &Client) -> Option<&'static str> {
+    pub(super) fn command_unavailable(&self, cmd: Cmd, cx: &App) -> Option<&'static str> {
+        self.unavailable(cmd, self.pages.get(self.current).map(|(_, p)| p.read(cx)))
+    }
+
+    fn unavailable(&self, cmd: Cmd, page: Option<&Client>) -> Option<&'static str> {
         use Cmd::*;
+        match cmd {
+            Sessions | Hosts | Inbox | Files | Editor | Git | Palette | Keys | Help | Settings
+            | Minimize | Maximize | Fullscreen => return None,
+            Claude | Codex | OpenCode
+                if self.launchers.is_none() || page.is_some_and(|p| p.route.host().is_some()) =>
+            {
+                return Some("Requires a local launcher");
+            }
+            NewTab | Claude | Codex | OpenCode if page.is_none() => return None,
+            _ => {}
+        }
+        let Some(page) = page else {
+            return Some("Open a tab first");
+        };
         let split = self.can_zoom();
         match cmd {
             CloseOthers if self.groups.len() < 2 => Some("Open another tab first"),
@@ -81,19 +99,12 @@ impl Tabs {
             {
                 Some("Switch to another tab first")
             }
-            Search | Next | Previous | Last => None,
-            Palette | Keys | Help | Settings | Detach | Sessions | Hosts | CloseTab
-            | CloseOthers | CloseRight | Minimize | Maximize | Fullscreen => None,
+            Search | Next | Previous | Last | Detach | CloseTab | CloseOthers | CloseRight => None,
             Reconnect if !matches!(page.mode, Mode::Disconnected) => {
                 Some("Available after disconnection")
             }
             Reconnect => None,
             _ if matches!(page.mode, Mode::Disconnected) => Some("Reconnect this tab first"),
-            Claude | Codex | OpenCode
-                if self.launchers.is_none() || page.route.host().is_some() =>
-            {
-                Some("Requires a local launcher")
-            }
             Zoom | Balance | Rotate | Promote | Wider | Narrower | Shorter | Taller | Left
             | Right | Up | Down
                 if !split =>
@@ -120,9 +131,11 @@ impl Tabs {
 
     pub(super) fn command(&mut self, cmd: Cmd, w: &mut Window, cx: &mut Context<Self>) {
         if let Err(reason) = self.run_command(cmd, w, cx) {
-            self.pages[self.current]
-                .1
-                .update(cx, |p, cx| p.status(reason, cx));
+            if let Some((_, page)) = self.pages.get(self.current) {
+                page.update(cx, |p, cx| p.status(reason, cx));
+            } else {
+                self.present(super::Panel::ViewError(reason.into()), w, cx);
+            }
         }
     }
 
@@ -133,8 +146,7 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> Result<(), &'static str> {
         use Cmd::*;
-        let (id, page) = self.pages[self.current].clone();
-        if let Some(reason) = self.unavailable(cmd, page.read(cx)) {
+        if let Some(reason) = self.command_unavailable(cmd, cx) {
             return Err(reason);
         }
         let i = self.group;
@@ -154,7 +166,7 @@ impl Tabs {
                 };
                 self.move_tab(i, to, w, cx);
             }
-            Detach => self.request_close(Close::Pane(id), w, cx),
+            Detach => self.request_close(Close::Pane(self.pages[self.current].0), w, cx),
             CloseTab => self.request_close(Close::Tab(i), w, cx),
             CloseOthers => self.request_close(Close::Others(i), w, cx),
             CloseRight => self.request_close(Close::Right(i), w, cx),
@@ -178,6 +190,7 @@ impl Tabs {
                 self.select_pane(target, w, cx);
             }
             Promote => {
+                let id = self.pages[self.current].0;
                 let old = self.groups.remove(i);
                 let mut keep = self
                     .pages
@@ -231,14 +244,11 @@ impl Tabs {
                 self.connect(None, Placement::chat(cmd).unwrap(), w, cx);
             }
             Reconnect => self.reconnect(w, cx),
-            Layout => self.layout_menu(w, cx),
-            Files | Text | Hex | History | Diff => {
+            Files | Editor | Git => {
                 let kind = match cmd {
                     Files => Kind::Files,
-                    Text => Kind::Text,
-                    Hex => Kind::Hex,
-                    History => Kind::History,
-                    _ => Kind::Diff,
+                    Editor => Kind::Editor,
+                    _ => Kind::Git,
                 };
                 let side = self.docks.display(Item::Builtin(kind));
                 self.show_dock(side, w, cx);
@@ -252,7 +262,9 @@ impl Tabs {
             Palette | Keys | Help => self.open_palette(cmd, w, cx),
             Copy | Paste | Primary | ClearScrollback | LineUp | LineDown | PageUp | PageDown
             | Start | End | FontUp | FontDown | FontReset => {
-                page.update(cx, |p, cx| p.terminal_command(cmd, w, cx));
+                self.pages[self.current]
+                    .1
+                    .update(cx, |p, cx| p.terminal_command(cmd, w, cx));
             }
         }
         Ok(())

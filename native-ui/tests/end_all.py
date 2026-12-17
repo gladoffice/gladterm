@@ -4,7 +4,7 @@ import os
 from contextlib import closing
 from pathlib import Path
 
-from crash import serve, shell, window
+from crash import detached_window, serve, shell, window
 from editor import check_draft
 from flow import SOCKET, Connection, click, count, editable, screen, wait, x
 from workspace import send, title
@@ -104,8 +104,7 @@ def exercise(api):
             assert "keep this draft" not in raw(1)
 
     wait("released on exit", lambda: not owners())
-    with window() as wid:
-        title(wid, "Sessions")
+    with detached_window(1) as wid:
         x("key", "alt+a")
         title(wid, "Session 1")  # Four new tabs need no warning.
         assert owners() == {1, 7, 9, 11}
@@ -125,8 +124,7 @@ def replaced_service():
     # daemon with its own session 1. The pending action must not target it.
     with serve() as (_, original):
         shell(original)
-        with window() as wid:
-            title(wid, "Sessions")
+        with detached_window(1) as wid:
             x("key", "alt+Delete")
             title(wid, "End all")
             Path(SOCKET).rename(Path.home() / "previous")

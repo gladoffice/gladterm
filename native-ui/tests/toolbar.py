@@ -114,7 +114,7 @@ def exercise(api, bounds):
     wait("closed without typing", lambda: not menu_visible())
     choose(27)
     wait("reopened menu", menu_visible)
-    click(left + 86, top + 132)
+    click(left + 86, top + 69)
     wait("Plugins panel", lambda: not terminal_active(left, top) and not menu_visible())
     x("key", "Escape")
     wait("return from Plugins", lambda: terminal_active(left, top))

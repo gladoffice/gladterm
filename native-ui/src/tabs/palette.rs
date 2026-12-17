@@ -12,6 +12,7 @@ use std::{
     collections::{BTreeMap, HashMap},
     fs,
     io::{ErrorKind, Write},
+    path::PathBuf,
 };
 use tempfile::NamedTempFile;
 
@@ -221,12 +222,20 @@ const GUIDE: &[(&str, &str, &str)] = &[
     ),
 ];
 
+#[derive(Clone, Copy)]
+enum Row {
+    Command(Cmd),
+    Guide(usize),
+    View(usize),
+}
+
 pub(super) struct Palette {
     mode: Cmd,
     chat_commands: bool,
     input: Entity<Draft>,
     _subscription: Subscription,
-    rows: Vec<usize>,
+    views: Vec<(String, PathBuf)>,
+    rows: Vec<Row>,
     selected: usize,
     scroll: ScrollHandle,
     recording: Option<Cmd>,
@@ -275,13 +284,12 @@ impl Palette {
                 .iter()
                 .enumerate()
                 .filter(|(_, r)| hits(format!("{} {} {}", tr(r.0), tr(r.1), tr(r.2))))
-                .map(|(i, _)| i)
+                .map(|(i, _)| Row::Guide(i))
                 .collect()
         } else {
-            Cmd::ALL
+            let commands = Cmd::ALL
                 .iter()
-                .enumerate()
-                .filter(|(_, s)| {
+                .filter(|s| {
                     let (title, group) = self.labels(s);
                     hits(format!(
                         "{title} {group} {} {}",
@@ -289,8 +297,14 @@ impl Palette {
                         keys.label(s.action)
                     ))
                 })
-                .map(|(i, _)| i)
-                .collect()
+                .map(|s| Row::Command(s.action));
+            let views = self
+                .views
+                .iter()
+                .enumerate()
+                .filter(|(_, (name, _))| hits(format!("{} {name}", tr("Lua view"))))
+                .map(|(i, _)| Row::View(i));
+            commands.chain(views).collect()
         };
         self.selected = 0;
         self.scroll.scroll_to_item(0);
@@ -323,17 +337,30 @@ impl Tabs {
             }
         });
         let focus = input.read(cx).focus.clone();
-        let client = self.pages[self.current].1.read(cx);
+        let mut feedback = self.keys.error.clone().map(Err);
+        let views = if mode == Cmd::Palette {
+            crate::dock_plugin::discover().unwrap_or_else(|e| {
+                feedback = Some(Err(format!("{e:#}")));
+                Vec::new()
+            })
+        } else {
+            Vec::new()
+        };
         let disabled = Cmd::ALL
             .iter()
             .filter_map(|s| {
-                self.unavailable(s.action, client)
+                self.command_unavailable(s.action, cx)
                     .map(|why| (s.action, why))
             })
             .collect();
         let mut p = Palette {
             mode,
-            chat_commands: mode == Cmd::Palette && client.in_chat(),
+            chat_commands: mode == Cmd::Palette
+                && self
+                    .pages
+                    .get(self.current)
+                    .is_some_and(|(_, page)| page.read(cx).in_chat()),
+            views,
             input,
             _subscription: sub,
             disabled,
@@ -341,7 +368,7 @@ impl Tabs {
             selected: 0,
             scroll: ScrollHandle::new(),
             recording: None,
-            feedback: self.keys.error.clone().map(Err),
+            feedback,
         };
         p.update(&self.keys, cx);
         self.present(Panel::Commands(Box::new(p)), w, cx);
@@ -358,10 +385,14 @@ impl Tabs {
         p.selected = i;
         p.feedback = None;
         cx.notify();
-        if p.mode == Cmd::Help {
-            return;
-        }
-        let cmd = Cmd::ALL[row].action;
+        let cmd = match row {
+            Row::Guide(_) => return,
+            Row::View(i) => {
+                let (name, path) = p.views[i].clone();
+                return self.open_plugin_view(name, path, w, cx);
+            }
+            Row::Command(cmd) => cmd,
+        };
         if p.mode == Cmd::Keys {
             p.recording = Some(cmd);
             return;
@@ -499,20 +530,38 @@ impl Tabs {
                     .child(tr("No matches. Try a shorter search.")),
             );
         }
-        for (i, &id) in p.rows.iter().enumerate() {
-            let (title, group, key, detail, disabled) = if p.mode == Cmd::Help {
-                let (title, key, detail) = GUIDE[id];
-                (tr(title), "", tr(key).to_owned(), Some(tr(detail)), false)
-            } else {
-                let s = &Cmd::ALL[id];
-                let (title, group) = p.labels(s);
-                (
-                    title,
-                    group,
-                    self.keys.label(s.action),
+        for (i, &row) in p.rows.iter().enumerate() {
+            let (title, group, key, detail, disabled, mark) = match row {
+                Row::Guide(id) => {
+                    let (title, key, detail) = GUIDE[id];
+                    (
+                        gpui::SharedString::from(tr(title)),
+                        "",
+                        tr(key).to_owned(),
+                        Some(tr(detail)),
+                        false,
+                        None,
+                    )
+                }
+                Row::Command(cmd) => {
+                    let (title, group) = p.labels(cmd.spec());
+                    (
+                        title.into(),
+                        group,
+                        self.keys.label(cmd),
+                        None,
+                        p.mode == Cmd::Palette && p.disabled.contains_key(&cmd),
+                        crate::icons::action_mark(cmd, 18.),
+                    )
+                }
+                Row::View(id) => (
+                    p.views[id].0.clone().into(),
+                    tr("Lua view"),
+                    String::new(),
                     None,
-                    p.mode == Cmd::Palette && p.disabled.contains_key(&s.action),
-                )
+                    false,
+                    None,
+                ),
             };
             let active = p.selected == i;
             let info = div()
@@ -530,7 +579,7 @@ impl Tabs {
                 });
             rows = rows.child(
                 div()
-                    .id(("command", id))
+                    .id(("command", i))
                     .flex()
                     .items_center()
                     .gap_3()
@@ -558,12 +607,7 @@ impl Tabs {
                         )
                     })
                     .when(disabled, |d| d.opacity(0.58))
-                    .when_some(
-                        (p.mode != Cmd::Help)
-                            .then(|| crate::icons::action_mark(Cmd::ALL[id].action, 18.))
-                            .flatten(),
-                        |s, mark| s.child(mark),
-                    )
+                    .when_some(mark, |s, mark| s.child(mark))
                     .child(info)
                     .when(!key.is_empty(), |d| d.child(keycap(ui, key)))
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
@@ -627,8 +671,10 @@ impl Tabs {
             footer = footer.child(tr(
                 "Ctrl+Tab   Switch section       Up/Down   Browse       Esc   Close",
             ));
-        } else if let Some(&id) = p.rows.get(p.selected) {
-            let s = &Cmd::ALL[id];
+        } else if let Some(&Row::View(_)) = p.rows.get(p.selected) {
+            footer = footer.child(tr("Up/Down   Select      Enter   Run      Esc   Close"));
+        } else if let Some(&Row::Command(cmd)) = p.rows.get(p.selected) {
+            let s = cmd.spec();
             let message: gpui::SharedString = if p.searches_replies(s.action) {
                 let copy = if s.action == Cmd::Find {
                     "Copy line"

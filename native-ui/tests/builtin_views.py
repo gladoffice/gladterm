@@ -7,14 +7,18 @@ from contextlib import chdir, contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from crash import window
+from crash import title, window
 from editor import check_draft, clipboard, keys
 from flow import ROOT, Desktop, capture, click, count, screen, wait, x
 
 
-def menu(key):
-    x("key", "ctrl+shift+l")
-    x("key", key)
+def sidebar(side, view):
+    # The sidebar button follows Search when there is one unnamed shell tab.
+    x("mousemove", 296, 26)
+    wait("sidebar choices", lambda: count((27, 40, 57), (200, 57, 392, 242)) > 18000)
+    target = {"left": 252, "right": 296, "bottom": 340}[side]
+    x("mousemove", target, 231, "click", 1)
+    click(296, {"Sessions": 71, "Files": 111, "Editor": 151, "Git": 191}[view])
 
 
 def text_at(bounds):
@@ -32,9 +36,15 @@ def file_visible(index):
     return text_at((49, y - 10, 124, y + 10))
 
 
+def src_folder(offset=0):
+    # The green src icon distinguishes the project tree from terminal output.
+    y = file_row(0)
+    return count((76, 175, 80), (26 + offset, y - 8, 42 + offset, y + 8)) > 20
+
+
 def hex_address():
     # The first byte is selected in a newly opened Hex editor.
-    return count((56, 189, 248), (640, 122, 675, 149)) > 150
+    return count((56, 189, 248), (640, 136, 675, 161)) > 150
 
 
 def check_hex(expected):
@@ -52,7 +62,7 @@ def added_row():
     # Locate an actual green '+' line in the rendered patch, not the header.
     image = screen()
     return next(
-        (y + 8 for y in range(122, 500) if image.getpixel((585, y)) == (20, 45, 44)),
+        (y + 8 for y in range(678, 835) if image.getpixel((4, y)) == (20, 45, 44)),
         None,
     )
 
@@ -109,13 +119,8 @@ class ProjectDesktop(Desktop):
         with window(self.sid) as wid:
             try:
                 wait("initial terminal", lambda: text_at((15, 60, 110, 97)))
-                menu("f")
-                # Wait for the green src icon, not the terminal behind the dock.
-                y = file_row(0)
-                wait(
-                    "src folder",
-                    lambda: count((76, 175, 80), (26, y - 8, 42, y + 8)) > 20,
-                )
+                x("key", "ctrl+shift+b")
+                wait("src folder", src_folder)
                 click(142, file_row(0))
                 wait("second child", lambda: file_visible(2))
                 yield wid
@@ -131,6 +136,25 @@ class ProjectDesktop(Desktop):
 
 
 class BuiltinViews(ProjectDesktop):
+    def test_sidebar_moves_views_and_toggles_the_last_dock(self):
+        with self.project_window() as wid:
+            sidebar("right", "Files")
+            wait("tree moved right", lambda: src_folder(580) and not src_folder())
+            click(296, 26)
+            wait("full-width terminal", lambda: self.frame()["cols"] == 100)
+            click(296, 26)
+            wait("tree reopened on the right", lambda: src_folder(580))
+            sidebar("left", "Files")
+            wait("expanded tree moved left", lambda: src_folder() and file_visible(2))
+            click(142, file_row(1))
+            wait("opened source", lambda: text_at((611, 137, 766, 165)))
+            sidebar("left", "Sessions")
+            title(wid, "Sessions")
+            sidebar("right", "Editor")
+            title(wid, f"Session {self.sid}")
+            check_draft(self.source.read_text())
+            click(450, 380)
+
     def test_theme_follows_docks_and_context_menu(self):
         config = Path.home() / ".config/gladterm/ui.json"
         config.parent.mkdir(parents=True, exist_ok=True)
@@ -146,7 +170,7 @@ class BuiltinViews(ProjectDesktop):
         self.addCleanup(config.unlink)
         with self.project_window():
             click(142, file_row(1))
-            wait("opened source", lambda: text_at((611, 126, 766, 152)))
+            wait("opened source", lambda: text_at((611, 137, 766, 165)))
             check_draft(self.source.read_text())
             self.assertGreater(count((23, 20, 32), (590, 370, 920, 600)), 70000)
             x("mousemove", 360, 330, "click", 3)
@@ -168,30 +192,20 @@ class BuiltinViews(ProjectDesktop):
             # tree-sitter colors the actual function name blue.
             wait(
                 "Rust highlighting",
-                lambda: count((136, 200, 255), (612, 122, 818, 145)),
+                lambda: count((136, 200, 255), (612, 136, 818, 159)),
             )
             capture_view("builtin-code")
             click(204, 104)
             wait("collapsed src folder", lambda: not file_visible(2))
             # The editor survives collapsing the tree.
-            click(670, 140)
+            click(670, 150)
             check_draft(self.source.read_text())
             click(142, file_row(0))
             wait("reopened src folder", lambda: file_visible(2))
             self.source.write_text("fn changed() {}\n\t// 中文\n")
-            click(903, 104)
-            wait("new line after refresh", lambda: text_at((638, 148, 737, 170)))
-            click(670, 140)
-            check_draft(self.source.read_text())
-            click(380, 380)
-            menu("x")
-            wait("hex address", hex_address)
-            check_hex("66 6E 20 63 68 61 6E 67")
-            x("mousemove", 646, 68, "click", 2)  # Middle-click the Hex tab.
-            wait(
-                "text view restored",
-                lambda: not hex_address() and text_at((638, 145, 737, 163)),
-            )
+            click(920, 110)
+            wait("new line after refresh", lambda: text_at((638, 161, 737, 183)))
+            click(670, 150)
             check_draft(self.source.read_text())
             click(142, file_row(2))
             wait("automatic binary view", hex_address)
@@ -225,28 +239,33 @@ class BuiltinViews(ProjectDesktop):
         self.source.write_text("fn working() {}\n")
         with self.project_window():
             click(142, file_row(1))
-            wait("opened source", lambda: text_at((611, 126, 766, 152)))
+            wait("opened source", lambda: text_at((611, 137, 766, 165)))
             click(380, 380)
-            menu("h")
-            third = (10, 230, 215, 270)
+            sidebar("bottom", "Git")
+            third = (10, 783, 215, 822)
+            second = (10, 730, 215, 775)
             wait("three project commits", lambda: text_at(third))
-            click(85, 104)
+            click(220, 658)  # File
             wait(
-                "just two file commits",
-                lambda: not text_at(third) and text_at((10, 179, 215, 215)),
+                "just two file commits", lambda: not text_at(third) and text_at(second)
             )
-            click(96, 142)
+            click(96, 701)
             y = wait("committed patch", added_row)
             capture_view("builtin-diff")
-            copy_row(663, y, "+fn committed() {}")
-            click(720, 104)
-            x("mousemove", 902, 450)  # Clear the hover color in the content area.
-            # The activated Working button distinguishes both same-sized diffs.
+            copy_row(52, y, "+fn committed() {}")
+            click(95, 658)  # Worktree
+            x("mousemove", 450, 470)  # Keep the hover tooltip off the patch.
             wait(
                 "working diff",
-                lambda: count((28, 62, 84), (690, 92, 750, 118)) > 300 and added_row(),
+                lambda: count((28, 62, 84), (70, 647, 129, 668)) > 300 and added_row(),
             )
-            copy_row(663, added_row(), "+fn working() {}")
+            copy_row(52, added_row(), "+fn working() {}")
+            click(30, 658)  # History
+            wait(
+                "file commits restored", lambda: not text_at(third) and text_at(second)
+            )
+            click(96, 754)
+            copy_row(52, wait("initial patch", added_row), "+fn initial() {}")
 
 
 if __name__ == "__main__":

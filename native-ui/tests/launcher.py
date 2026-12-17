@@ -5,10 +5,12 @@ import subprocess as sp
 from contextlib import closing
 from pathlib import Path
 
-from builtin_views import file_row, file_visible, text_at
+from board import ROWS
+from builtin_views import file_row, file_visible, sidebar, text_at
 from crash import window
 from editor import check_draft
-from flow import CLI, Connection, click, screen, wait, x
+from flow import CLI, Connection, click, count, screen, wait, x
+from panes import drag
 from sessions import close_window
 
 from tests.test_daemon import visible
@@ -48,36 +50,65 @@ argv = {"/bin/bash", "--noprofile", "--norc", "-i"}
                 with closing(Connection(str(socket))) as api:
 
                     def sessions():
-                        return api.call("list")["sessions"]
+                        return sorted(
+                            api.call("list")["sessions"], key=lambda s: s["id"]
+                        )
+
+                    def frame():
+                        return api.call("poll", id=1, after=0, wait=0)
 
                     def raw():
-                        return visible(api.call("poll", id=1, after=0, wait=0))
+                        return visible(frame())
 
                     click(660, wait("retry list", retry) + 12)
                     title("Sessions")
                     x("key", "End", "Return")
                     title("Sessions")
                     assert not calls.exists() and not sessions()
-                    x("key", "ctrl+shift+t")
-                    title("Session 1")
-                    wait("startup", lambda: "ready>" in raw())
-                    x("type", "n=11; echo $((n*3))")
-                    x("key", "Return")
-                    wait("first result", lambda: "\n33\n" in raw())
-                    pid = sessions()[0]["pid"]
                     close_window(wid)
-                    wait("window closed", lambda: not sessions()[0]["controlled"])
 
+                    script = config / "window.lua"
+                    script.write_text('gladterm.set_tab_title("Fresh")\n')
                     with window(cli=[CLI[0]]) as wid:
-                        title("Sessions")
-                        assert not sessions()[0]["controlled"]
+                        title("Session 1 · Fresh")
+                        wait("startup", lambda: "ready>" in raw())
+                        wait(
+                            "left Sessions row",
+                            lambda: count((28, 62, 84), ROWS) > 2000,
+                        )
+                        click(100, 67)  # Files follows Sessions in the default dock.
+                        wait("project tree", lambda: file_visible(0))
+                        click(38, 67)
+                        wait(
+                            "back to Sessions", lambda: count((28, 62, 84), ROWS) > 2000
+                        )
+                        click(650, 310)
+                        before = frame()["cols"]
+                        drag(383, 300, 285, 300)
+                        wait("narrower Sessions pane", lambda: frame()["cols"] > before)
+                        columns = frame()["cols"]
+                        x("type", "n=11; echo $((n*3))")
                         x("key", "Return")
-                        title("Session 1")
+                        wait("first result", lambda: "\n33\n" in raw())
+                        pid = sessions()[0]["pid"]
+                        close_window(wid)
+                        wait("window closed", lambda: not sessions()[0]["controlled"])
+
+                    script.write_text('gladterm.set_tab_title("Unexpected")\n')
+                    with window(cli=[CLI[0]]) as wid:
+                        title("Session 1 · Fresh")
+                        wait(
+                            "restored Sessions row",
+                            lambda: count((28, 62, 84), ROWS) > 2000,
+                        )
+                        assert frame()["cols"] == columns
                         x("type", "echo $((n*7))")
                         x("key", "Return")
                         wait("resumed Bash", lambda: "\n77\n" in raw())
                         assert len(sessions()) == 1 and sessions()[0]["pid"] == pid
                         assert calls.read_text() == "x"
+                        title("Session 1 · Fresh")
+                        script.unlink()
                         x("key", "ctrl+shift+o")
                         title("Sessions")
                         x("key", "ctrl+shift+t")
@@ -93,7 +124,7 @@ argv = {"/bin/bash", "--noprofile", "--norc", "-i"}
                             ),
                         )
                         x("key", "ctrl+shift+w")
-                        title("Session 1")
+                        title("Session 1 · Fresh")
                         wait(
                             "second tab released",
                             lambda: sum(s["controlled"] for s in sessions()) == 1,
@@ -125,12 +156,22 @@ argv = {"/bin/bash", "--noprofile", "--norc", "-i"}
                     project = home / "本地项目"
                     project.mkdir()
                     (project / "hello.rs").write_text("fn from_project() {}\n")
+
+                    def project_columns():
+                        return api.call("poll", id=3, after=0, wait=0)["cols"]
+
+                    def right_tree():
+                        y = file_row(0)
+                        return project_columns() < 100 and text_at(
+                            (629, y - 10, 704, y + 10)
+                        )
+
                     with window(cli=[CLI[0], "open", "--cd", project]) as wid:
                         title("Session 3")
                         x("key", "ctrl+shift+b")
                         wait("project tree", lambda: file_visible(0))
                         click(142, file_row(0))
-                        wait("project file", lambda: text_at((611, 126, 780, 152)))
+                        wait("project file", lambda: text_at((611, 137, 766, 165)))
                         check_draft("fn from_project() {}\n")
                         click(380, 380)
                         x("type", "pwd")
@@ -142,6 +183,32 @@ argv = {"/bin/bash", "--noprofile", "--norc", "-i"}
                                 in visible(api.call("poll", id=3, after=0, wait=0))
                             ),
                         )
+                        sidebar("right", "Files")
+                        wait("tree beside Editor", right_tree)
+                        click(296, 26)
+                        wait("right dock collapsed", lambda: project_columns() == 100)
+                        close_window(wid)
+                        wait(
+                            "released project", lambda: not sessions()[2]["controlled"]
+                        )
+
+                    # Reopening should read the file from disk, including edits
+                    # made while the window was closed.
+                    updated = "fn changed_on_disk() {}\n"
+                    (project / "hello.rs").write_text(updated)
+                    with window(cli=[CLI[0]]) as wid:
+                        title("Session 3")
+                        wait(
+                            "project shell controlled",
+                            lambda: sessions()[2]["controlled"],
+                        )
+                        assert project_columns() == 100
+                        click(296, 26)
+                        wait("right dock reopens on Files", right_tree)
+                        click(602, 68)  # Editor remains the first tab.
+                        wait("source text", lambda: text_at((611, 137, 766, 165)))
+                        click(670, 150)
+                        check_draft(updated)
             except Exception:
                 screen().save("native-ui/target/failed-launcher.png")
                 raise

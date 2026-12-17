@@ -6,7 +6,7 @@ It only updates when you reinstall it.
 
 ## Install and start
 
-With a verified [Linux preview archive](linux-release.md#install-a-preview-archive), run `./scripts/install.sh --daily` from its extracted directory, then `~/.local/bin/gladterm-daily open`. This installs the preview in the Daily profile.
+With a verified [Linux preview archive](linux-release.md#install-a-preview-archive), run `./scripts/install.sh --daily` from its extracted directory, then `~/.local/bin/gladterm-daily`. This installs the preview in the Daily profile.
 
 For a source installation, build both parts from the same checkout. See the
 [desktop guide](../native-ui/README.md) for the toolchain and dependencies.
@@ -15,16 +15,17 @@ For a source installation, build both parts from the same checkout. See the
 cargo build --release --locked
 ./native-ui/build.sh
 ./scripts/install.sh --daily
-~/.local/bin/gladterm-daily open
+~/.local/bin/gladterm-daily
 ```
 
-The **GladTerm Daily** application menu entry opens a shell. Its **Sessions**
-action opens the Sessions pane. You can also use these commands if `~/.local/bin`
-is on your `PATH`.
+Open **GladTerm Daily** to resume your last window.
+On first launch, a shell opens with Sessions selected and Files next to it in the left dock. Right-click the
+launcher and choose **New terminal window** for a fresh shell. You can also
+use these commands if `~/.local/bin` is on your `PATH`.
 
 | What you want | Daily | Development checkout |
 |---|---|---|
-| Open the Sessions pane | `gladterm-daily` | `./gladterm` |
+| Resume the last window | `gladterm-daily` | `./gladterm` |
 | Start a shell | `gladterm-daily open` | `./gladterm open` |
 | Check sessions | `gladterm-daily list` | `./gladterm list` |
 | Reattach to session 1 | `gladterm-daily attach 1` | `./gladterm attach 1` |
@@ -47,7 +48,7 @@ In a new default local Daily Bash or Zsh shell, type `claude` or `codex` without
 | Binaries and helpers | `~/.local/lib/gladterm-daily/` |
 | Menu entry | `~/.local/share/applications/gladterm-daily.desktop` |
 | Settings, keys, hosts, plugins, `startup.lua`, `window.lua` | `~/.config/gladterm-daily/` |
-| Last multi-tab layout | `~/.local/state/gladterm-daily/last-window.json` |
+| Last window layout | `~/.local/state/gladterm-daily/last-window.json` |
 | Session and desktop control sockets | `$XDG_RUNTIME_DIR/gladterm-daily-<uid>/` |
 
 The menu entry and icon honor `XDG_DATA_HOME`. Configuration and state honor
@@ -85,7 +86,7 @@ To update, repeat the Daily installation with the new build. Keep the previous e
 keep running their current versions. To switch the daemon too, finish your work,
 close the Daily sessions you no longer need and quit its windows. Check
 `gladterm-daily list`, then run `gladterm-daily stop`. It refuses to stop
-while sessions remain. The next launch of Sessions or `open` starts the installed build.
+while sessions remain. The next launch of `gladterm-daily` starts the installed build.
 
 To remove the copy, stop the idle daemon first, then run
 `./scripts/install.sh --daily --uninstall`. This removes the installed files,

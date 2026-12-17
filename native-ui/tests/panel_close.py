@@ -33,7 +33,6 @@ def exercise(api, wid):
     title(wid, "Session 1")
     send("n=14")
     for action, name in [
-        ("ctrl+shift+l", "Layout"),
         ("ctrl+shift+h", "Hosts"),
         ("ctrl+shift+p", "Plugins"),
         ("ctrl+shift+r", "Rename tab"),

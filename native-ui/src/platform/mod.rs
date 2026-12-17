@@ -7,6 +7,7 @@ pub mod fonts;
 pub mod input;
 pub mod local;
 pub mod log;
+pub mod preview;
 pub mod process;
 pub mod ssh;
 pub mod window;

@@ -59,7 +59,7 @@ The [WezTerm key assignment index](https://wezterm.org/config/lua/keyassignment/
 A few [WezTerm defaults](https://wezterm.org/config/default-keys.html) deserve special care.
 
 - Hover over **+**, choose a split direction, then select **New tab** to start a shell. Use **Ctrl+Alt+arrow** to move focus.
-- **Ctrl+Shift+K** opens or focuses the Code editor. Your scrollback remains intact. **Ctrl+Shift+R** opens Rename and **Ctrl+Shift+L** opens Layout.
+- **Ctrl+Shift+K** opens or focuses the [Editor](guide/workspace.md#edit-a-local-file). Your scrollback remains intact. **Ctrl+Shift+R** opens Rename.
 - **Ctrl+Shift+Space** cycles panes. **Ctrl+Shift+X** opens the command palette.
 - **Ctrl+Alt+9** selects the ninth tab, even if more follow it. To find the last tab by name use Ctrl+Shift+G. `tab.last` refers to the tab you previously used.
 
@@ -178,7 +178,7 @@ WezTerm offers [multiplexer domains](https://wezterm.org/multiplexing.html) and 
 3. Attach or watch from Sessions. Several viewers can share the screen. One client controls input and terminal size. Choose **Release** on that client, then **Take control** on the other to switch. New tabs follow the active host. Files and Git views still refer to the desktop project.
 4. After disconnection, use F5 in the disconnected pane to reconnect. Inspect the screen before resuming input. Never replay a previous command just because the reply was lost.
 
-A client can leave and return while the host service remains alive. To [save a layout](guide/workspace.md#reattach-and-restore), close the window with at least two sessions from its startup service. Run `gladterm` and press R in Sessions to restore it. Reconnect extra SSH targets separately. A restarted daemon cannot resurrect those processes. Keep the desktop window control interface local. Forwarding the host socket grants session access and should be limited to a trusted account.
+A client can leave and return while the host service remains alive. To [save a layout](guide/workspace.md#restore-a-window), close the whole window with your tabs open. Run `gladterm` to restore it automatically. Reconnect extra SSH targets separately. A restarted daemon cannot resurrect those processes. Keep the desktop window control interface local. Forwarding the host socket grants session access and should be limited to a trusted account.
 
 ## Check terminal behavior
 

@@ -28,7 +28,7 @@ cargo build --release --locked
 RUSTUP_HOME="$PWD/target/toolchain" rustup toolchain install 1.100.1 \
     --profile minimal --component rustfmt,clippy --no-self-update
 ./native-ui/build.sh
-./gladterm open
+./gladterm
 ```
 
 Skip the toolchain installation if you already have Rust 1.100.1. The script prefers an explicit `RUSTUP_HOME`, then `target/toolchain` in the checkout, then the normal rustup location. Earlier builds of pinned GPUI 0.3.0 with Rust 1.99 ran into unstable APIs.
@@ -41,7 +41,7 @@ ln -s /usr/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0 native-ui/target/lib/libxk
 ./native-ui/build.sh
 ```
 
-`./gladterm` opens the Sessions pane and starts the default local service if needed. The pane prefers an available running session. Opening and dismissing it leaves control unchanged. **Enter** attaches, **New shell** or **Ctrl+Shift+T** creates a session. `./gladterm open` starts one in the calling directory. `./gladterm open --cd "$HOME"` sets the initial directory explicitly.
+`./gladterm` starts the default local service if needed and [reopens your last window](#restore-the-last-window). On first launch, a new shell has keyboard focus and the left dock opens with **Sessions** selected and **Files** next to it. To open a fresh shell in the calling directory, use `./gladterm open`. Use `./gladterm open --cd "$HOME"` to set the initial directory explicitly.
 
 The host records the requested launch directory. A new sibling tab or split inherits it when available, including for a local managed launcher that supplied a directory. Startup scripts can change the child's actual working directory. Running `cd` later in the shell leaves the recorded directory alone. With no parent session or launch directory, the service uses its own directory. An explicit `--socket` requires an existing service or tunnel. Supply an absolute **host** path for `--cd`. If Sessions cannot connect, restore the original connection and choose **Retry list**.
 
@@ -93,23 +93,23 @@ The [Reader](../docs/images/native-rich-reader.png) gives links, forms and cards
 
 ## Splits and docks
 
-See the [layout controls](../docs/guide/workspace.md) for all shortcuts, resizing, pane movement and file size limits. Launch `gladterm open` in a project. Initially the terminal fills the window and all three docks are collapsed. Open **Layout** from the app menu or with **Ctrl+Shift+L**, then press one key. **Esc** cancels.
+Hover over **Sidebar** to the right of Search. Choose the left, right or bottom dock and select a view. Click **Sidebar** to collapse or expand the selected dock. See the [workspace guide](../docs/guide/workspace.md#docks-and-project-tools) for details.
 
-| Layout key | Result | Direct shortcut |
-|---|---|---|
-| N | Cycle through panes | Ctrl+Shift+Space |
-| F | [Browse files](../docs/guide/workspace.md#edit-a-local-file) | |
-| T / X | Open the [Code editor or Hex editor](../docs/guide/workspace.md#edit-a-local-file) | |
-| H / D | Inspect [Git history or diff](../docs/images/native-builtin-diff.png) | |
-| 1–9 | Select a [local Lua view](../docs/worker.md#add-a-custom-docked-view) by number | |
+| Action | Default shortcut |
+|---|---|
+| Focus next pane | Ctrl+Shift+Space |
+| [Browse files](../docs/guide/workspace.md#browse-local-folders) | Ctrl+Shift+B |
+| Open the [Editor](../docs/guide/workspace.md#edit-a-local-file) | Ctrl+Shift+K |
+| Review [Git history and changes](../docs/guide/workspace.md#inspect-git-changes) | Ctrl+Shift+J |
+| Find a [local Lua view](../docs/worker.md#add-a-custom-docked-view) by name | Ctrl+Shift+X |
 
 Each [split](../docs/images/native-panes.png) creates a PTY using normal new-tab launch rules. Hover over **+**, choose a direction, then select a program. Drag a divider or double-click for equal halves. Focus a pane by clicking or use the keyboard to avoid a mouse event in an application. Check the highlighted top edge and footer ID. **Zoom** or **Ctrl+Shift+Z** temporarily expands a main pane while keeping docks visible. **Restore**, a second press or a focus change restores the split. Other programs continue to run. Detaching one pane fills the gap with the remaining panes.
 
 A view has one location per window. Drag the inner edge to resize, use a square icon to move it and **Close view** to remove only the selected view. The window retains dock contents across tabs.
 
-- Files, editors and Git use a [local folder](../docs/guide/workspace.md#browse-local-folders). Enter a path or follow an active or specific local terminal. Remote output cannot select a local project path.
-- Select a file in **Files** to start editing it. **Code** accepts UTF-8 files up to 256 KiB and highlights supported languages. **Hex** lets you overwrite bytes in files up to 32 KiB without changing their length. Choose **Save** or press **Ctrl+S** to write the changes, or choose **Discard** to abandon them. GladTerm never saves edits automatically.
-- Git shows project or file history and first-parent patches. **Worktree** compares tracked content with HEAD, including staged and unstaged changes.
+- Files, Editor and Git use a [local folder](../docs/guide/workspace.md#browse-local-folders). Enter a path or follow an active or specific local terminal. Remote output cannot select a local project path.
+- Select a file in **Files** or enter a path in **Editor** with **Ctrl+L**. Text and Hex can edit complete files up to 256 KiB. Hex overwrites bytes without changing the file length. In Text, use the status bar for language and encoding, **Ctrl+F** to find and **Ctrl+G** to go to a line. **Ctrl+S** saves changes. Image previews support animated GIF and WebP files.
+- In Git, click a commit for its patch and **History** to return to the list. Switch between **File** and **Project** for the same revision. **Worktree** compares tracked content with HEAD, including staged and unstaged changes.
 - Use trusted local projects. Git disables external diffs and textconv and refuses working comparisons with clean or process filters. Concurrent changes to parent directories or Git configuration remain a risk. Use trusted Lua views too.
 
 ## Sessions and notifications
@@ -136,7 +136,7 @@ Press **Ctrl+Shift+W** to detach the focused pane, or click **×** in a split pa
 
 To end every session in one tab, right-click it and choose [Close tab and session](../docs/guide/workspace.md#close-panes-and-tabs). This requires control of all its panes and explicit confirmation. It stops the programs and removes their terminal history.
 
-Closing the last tab opens **Sessions**. Dismiss it to keep an empty window with **New tab** and **Sessions**. The logo menu offers **Sessions**, **Connect to host** and **Settings** in either view.
+Closing the last tab opens **Sessions** beside the empty workspace. Press **Enter** on a session to reconnect or **Ctrl+Shift+T** to start a new shell.
 
 **Attach available** opens a tab for each available running session on the host. A [confirmation](../docs/guide/workspace.md#attach-available-sessions) appears before opening five or more. **End all** asks first, protects local drafts and skips sessions controlled elsewhere or watched in this window. It also deletes eligible finished sessions and their history.
 
@@ -156,11 +156,11 @@ After restoring the [connection](../docs/remote.md), use **F5** or **Reconnect**
 
 ## Restore the last window
 
-Use [Restore](../docs/images/native-restore.png) from the Sessions pane at startup after normally closing a window containing at least two PTYs on its startup service. See the [restore instructions](../docs/guide/workspace.md#reattach-and-restore) for the saved fields and exclusions. `./gladterm --socket PATH` can use a new tunnel path to the same instance. **R** restores, **Enter** attaches a single selected row and **Esc** cancels a restore.
+Close the whole window with your tabs open. Run `./gladterm` to [restore your tabs, splits and built-in docks](../docs/guide/workspace.md#restore-a-window) automatically. `./gladterm --socket PATH` can use a new tunnel path to the same instance. Additional SSH hosts and custom Lua views must be reopened separately. A window closed after detaching every pane reopens with its docks and no tabs.
 
-The [restored window](../docs/images/native-restored.png) starts on original grids. Hidden tabs wait until selected to resize. Earlier read-only tabs retain that access. Controlled sessions open as watchers. Missing sessions are skipped and the first remaining item replaces a missing active pane in the preview. If ownership changes during restore, the client releases the batch of connections. Choose **Retry list** to see current ownership.
+Hidden tabs wait until selected to resize. Earlier read-only tabs retain that access. Sessions controlled elsewhere open read-only. Missing sessions are skipped. If the focused pane is gone, GladTerm selects the first remaining tab. If ownership changes during restore, the client releases the batch of connections. Choose **Retry list** to see current ownership.
 
-The client atomically replaces `last-window.json` using a private temporary file. Only the last normal multi-PTY close writes the layout. It cannot launch commands or plugins from the saved file. A close during handoff waits for confirmation of access changes. If saving fails, press **Esc** to continue or **Close without saving**. A corrupted file still allows individual attachment. After correcting the file, press **F5** to refresh.
+The client atomically replaces `last-window.json` using a private temporary file. The layout can include local folder and file paths. It excludes terminal contents, drafts, arguments and plugin paths. A close during handoff waits for confirmation of access changes. If saving fails, press **Esc** to continue or **Close without saving**. If the file is damaged, attach individual sessions or repair the file and reopen GladTerm.
 
 ## Checks
 
@@ -276,11 +276,11 @@ native-ui/tests/run.sh -c 'import os; os.execl("native-ui/target/release/example
 
 The observations below describe earlier runs on the stated systems. They provide context for reproducing the tests and interpreting the measurements.
 
-- [Launcher](tests/launcher.py) opened a window in a temporary HOME before starting the service. **Retry list** allowed a new shell from the empty list. Reopening kept the same PID and ran startup only once. Creating a second tab ran it again. [Service replacement](tests/crash.py) restarted the test service while the picker was open. The old list could not claim a new session reusing the same number.
+- [Launcher](tests/launcher.py) opened a window in a temporary HOME before starting the service. **Retry list** allowed a new shell from the empty list. Reopening kept the same PID and ran startup only once. Creating a second tab ran it again. [Service replacement](tests/crash.py) restarted the test service while Sessions was open. The old list could not claim a new session reusing the same number.
 - [Sessions and drafts](tests/sessions.py) detached Bash through a window manager close request, reattached to the same PID and calculated 56 from a retained variable. When a competing connection took control, the UI reported a conflict and kept error-panel keys out of the PTY. Canceling a close preserved a background draft. Explicit discard released both claims and kept four processes alive. This ran once with each backend. On Alacritty, a fifth exited session allowed double-click copy of `archived` from the final screen. A 50-tab Ghostty run also navigated from the bottom of the list to the first row with Home, clicked that row and switched tabs again.
 - [Tabs](tests/tabs.py) used Xvfb, Mesa software rendering and Alacritty, starting five Bash processes with five startup invocations. Mouse and keyboard navigation preserved two distinct drafts. Detached shells stayed alive. Two slow starts exposed a missing Enter after the first Bash expression. Tracing showed the text on the control connection without the first return. The old path accepted only plain text until the first frame was processed. The client now receives that frame before accepting keyboard input, either before window creation or in the background task opening a tab. [IME tests](../research/ime/native.md) separately check candidate ownership across switches.
-- [Workspace restoration](tests/workspace.py) closed a local window, then restored PTYs 2, 1 and 3 over a fresh SSH tunnel. The second Bash kept its variable and 16 px font. The other two remained read-only. Replacing the service and reusing IDs hid the stale layout. In one Ghostty run with Xvfb and four logical cores, restoring 100 real PTYs took about **80 ms** from pressing R until the title showed the previously selected PTY 99. Timing excluded opening the initial picker and display presentation. The run then checked all 100 control claims, sent an expression to PTY 99 and read 81 back from it.
-- `workspace.py --failures` covers write failures, corrupted state and clicking Restore again after cancellation. With `--handoff` the controller resized the PTY to 72 columns and 20 rows while the watcher had its list open. After takeover, `stty size` returned the new window's 40 rows and 100 columns. The test paused its own service, clicked Release and immediately closed the window. After the service resumed and closing finished, restoring kept the tab read-only.
+- [Workspace restoration](tests/workspace.py) checks tab order, font sizes, access modes, Reader and the original Bash process over a fresh SSH tunnel. The service replacement case checks that a new service reusing the same session numbers starts a fresh shell. The scale case reopens 100 PTYs, checks control claims and sends an expression to the selected PTY.
+- `workspace.py --failures` covers write failures, corrupted state and recovery after repairing the file. With `--handoff` the controller resized the PTY to 72 columns and 20 rows while the watcher had its list open. After takeover, `stty size` returned the new window's 40 rows and 100 columns. The test paused its own service, clicked Release and immediately closed the window. After the service resumed and closing finished, restoring kept the tab read-only.
 
 ### Many tabs
 

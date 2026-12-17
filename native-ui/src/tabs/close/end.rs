@@ -65,12 +65,8 @@ impl Tabs {
                 }
                 if !failed.is_empty() {
                     tabs.present(Panel::ViewError(failed.join("\n")), w, cx);
-                } else if matches!(tabs.panel, Some(Panel::Closing)) {
-                    tabs.finish_pending(None, w, cx);
-                } else if tabs.pages.is_empty() {
-                    tabs.browse(w, cx);
                 } else {
-                    tabs.show(w, cx);
+                    tabs.after_close(w, cx);
                 }
             });
         })

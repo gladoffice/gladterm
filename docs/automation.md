@@ -52,7 +52,7 @@ gladterm list --json
 | Trigger | Where code runs | Use it for |
 |---|---|---|
 | A new PTY | [Service startup](startup.md) via Lua or an executable | Set the working directory, arguments and environment. Reattaching skips the hook. |
-| A new local GPUI window from `gladterm open` | [window.lua](cli.md) in a separate launcher process | Create a layout once. Additional tabs, attach, restore, managed Chat and explicitly addressed services skip this hook. |
+| A fresh local window from `gladterm open` or `gladterm` with no layout to restore | [window.lua](cli.md) in a separate launcher process | Create a layout once. Additional tabs, attach, restore, managed Chat and explicitly addressed services skip this hook. |
 | Tab, pane, focus, title and size changes | [Window events](#format-a-running-window-with-lua) on a dedicated Lua worker | Format the active tab, window title and a short toolbar status. |
 | User input | [Keyboard shortcuts and palette](actions.md) | Assign a key or search for a command. Context checks still apply. |
 | Explicit local automation | [CLI and Lua](cli.md) or the Rust client | Focus a pane, run a program, read a grid snapshot or paste a single line. |

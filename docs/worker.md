@@ -67,11 +67,11 @@ mkdir -p "$views"
 cp -i plugins/views/snippets.lua "$views/"
 ```
 
-Press **Ctrl+Shift+L** to open Layout and select [**snippets**](images/native-dock-plugin.png). If it's the only view plugin, you can press **1**. Click **Show Rust checks** to switch command lists, then click **Copy** on a row to copy that command. Copying a command leaves the terminal unchanged. After editing the installed copy, click **Reload** to reload it and reset the view's temporary state. Click the close button in the view's title bar to release the instance. To uninstall the view, close it and delete the installed copy.
+Press **Ctrl+Shift+X**, search for [**snippets**](images/native-dock-plugin.png) and press **Enter**. Click **Show Rust checks** to switch command lists, then click **Copy** on a row to copy that command. Copying a command leaves the terminal unchanged. After editing the installed copy, click **Reload** to reload it and reset the view's temporary state. Click the close button in the view's title bar to release the instance. To uninstall the view, close it and delete the installed copy.
 
-Every time you open Layout, the menu lists regular files in the directory. A view runs only when you select it. Name the file `NAME.lua`. The name must begin with an ASCII letter or digit and may contain letters, digits, periods, hyphens, and underscores. As with Reader, GladTerm uses `XDG_CONFIG_HOME` only if it's an absolute path. Otherwise it uses `~/.config`. Views do not use `plugin install`.
+Each time you open the command palette, it lists regular files in the directory under **Lua view**. A view runs only when you select it. Name the file `NAME.lua`. The name must begin with an ASCII letter or digit and may contain letters, digits, periods, hyphens, and underscores. As with Reader, GladTerm uses `XDG_CONFIG_HOME` only if it's an absolute path. Otherwise it uses `~/.config`. Views do not use `plugin install`.
 
-For example, save this file as `review.lua` in the same directory, reopen Layout, and select **review**.
+For example, save this file as `review.lua` in the same directory, reopen the command palette and select **review**.
 
 ```lua
 local checked = false
@@ -119,7 +119,7 @@ You can also install plugins from a terminal without a graphical desktop or a ru
 
 The plugin directory is `$XDG_CONFIG_HOME/gladterm/plugins`. If `XDG_CONFIG_HOME` is unset or relative, GladTerm uses `~/.config/gladterm/plugins`. If the home directory is also relative, the management commands ask you to set an absolute path. The list includes only regular files. To remove a plugin, specify the filename of a local file in the list. Filenames must begin with an ASCII letter or digit and may contain ASCII letters, digits, periods, hyphens, and underscores. Use `.lua` for Lua and `.json` for rules. Installing an executable without an extension requires `--native`. Use it only for local programs you fully trust. Command-line installation refuses to overwrite an existing file of the same name. Reader checks scripts and rules when you apply them. Keep untrusted processes from writing to the plugin directory.
 
-Your selection lasts for the lifetime of the tab. New tabs, reattached tabs, and tabs restored with R default to foreground matching. Controlling tabs with local event bindings prefer Session events. Use `--plugin` or `--events` when reattaching to specify a different source.
+Your selection lasts for the lifetime of the tab. New tabs, reattached tabs and automatically restored tabs default to foreground matching. Controlling tabs with local event bindings prefer Session events. Use `--plugin` or `--events` when reattaching to specify a different source.
 
 ## Write a launch adapter
 

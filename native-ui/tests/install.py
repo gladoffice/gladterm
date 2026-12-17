@@ -107,8 +107,6 @@ def exercise():
             run(install)
             assert daemon == owner()
             with window(cli=[client]) as wid:
-                wait("picker", lambda: x("getwindowname", wid) == "GladTerm · Sessions")
-                x("key", "Return")
                 wait(
                     "reattach",
                     lambda: x("getwindowname", wid) == "GladTerm · Session 1",

@@ -8,6 +8,8 @@ from pathlib import Path
 from crash import serve, shell, window
 from editor import clipboard
 from flow import ROOT, capture, click, screen, wait, x
+from palette import selected_row
+from workspace import title
 
 from tests.test_daemon import visible
 
@@ -51,8 +53,11 @@ def exercise(api, wid):
     wait("attached Bash", lambda: x("getwindowname", wid) == "GladTerm · Session 1")
     command("n=14; echo $((n*2))")
     wait("same Bash before installing", lambda: "\n28\n" in raw())
-    x("key", "ctrl+shift+l")
-    wait("empty catalog", lambda: x("getwindowname", wid) == "GladTerm · Layout")
+    x("key", "ctrl+shift+x")
+    title(wid, "Command palette")
+    wait("commands painted", selected_row)
+    x("type", "snippets")
+    wait("no matching command before installation", lambda: not selected_row())
     x("key", "Escape")
     wait("menu closed", lambda: x("getwindowname", wid) == "GladTerm · Session 1")
     views = Path.home() / ".config/gladterm/views"
@@ -63,10 +68,12 @@ def exercise(api, wid):
     invalid.write_text("error('must not run')")
     (views / "0-symlink.lua").symlink_to(invalid)
     (views / "1-directory.lua").mkdir()
-    x("key", "ctrl+shift+l")
-    wait("catalog refreshed", lambda: x("getwindowname", wid) == "GladTerm · Layout")
+    x("key", "ctrl+shift+x")
+    title(wid, "Command palette")
+    x("type", "snippets")
+    wait("installed view listed", selected_row)
     assert workers() == 0
-    x("key", "1")
+    x("key", "Return")
     wait("Git snippets", lambda: button(SWITCH) and button(COPY))
     assert workers() == 1
     capture("dock-plugin")

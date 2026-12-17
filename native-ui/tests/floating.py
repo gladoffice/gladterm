@@ -5,7 +5,7 @@ from pathlib import Path
 
 from daily import title
 from flow import Desktop, click, count, screen, wait, x
-from workspace import palette
+from workspace import palette, send
 
 
 def menu(*keys):
@@ -15,8 +15,8 @@ def menu(*keys):
 
 
 class FloatingPanels(Desktop):
-    def test_layout_uses_surviving_tab_after_ending_current_session(self):
-        def end_new_tab_and_open_layout(sid):
+    def test_palette_uses_surviving_tab_after_ending_current_session(self):
+        def end_new_tab_and_open_palette(sid):
             x("key", "ctrl+shift+t")
             title(f"Session {sid}")
             x("key", "ctrl+shift+o")
@@ -26,11 +26,11 @@ class FloatingPanels(Desktop):
             x("key", "y")
             title("Sessions")
             menu("Home", "Down")
-            title("Layout")
+            title("Command palette")
 
         self.shell()
         with self.window():
-            end_new_tab_and_open_layout(self.sid + 1)
+            end_new_tab_and_open_palette(self.sid + 1)
             x("key", "Escape")
             title(f"Session {self.sid}")
             x("key", "ctrl+shift+o")
@@ -43,8 +43,8 @@ class FloatingPanels(Desktop):
                 "original shell fills the left pane", lambda: self.frame()["cols"] == 47
             )
 
-            end_new_tab_and_open_layout(self.sid + 3)
-            x("key", "n")
+            end_new_tab_and_open_palette(self.sid + 3)
+            send("pane.next")
             title(f"Session {self.sid}")
             x("type", "echo $((7*8))")
             x("key", "Return")
@@ -56,15 +56,15 @@ class FloatingPanels(Desktop):
             x("key", "ctrl+shift+f")
             title("Find")
             menu("Home", "Down")
-            title("Layout")
-            menu("Home", "Down", "Down")
+            title("Command palette")
+            menu("Home")
             title("Plugins")
             menu("End", "Up")
             title("Hosts")
             menu("End")
             title("Settings")
-            menu("Home")
-            title("Sessions")
+            menu("Home", "Down")
+            title("Command palette")
             menu("End")
             title("Settings")
             x("key", "alt+4")

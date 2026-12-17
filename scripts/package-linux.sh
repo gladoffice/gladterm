@@ -26,6 +26,8 @@ while IFS= read -r file; do
     cp --parents -- "$file" "$stage/"
 done < "$work/files"
 python3 scripts/license_texts.py "$stage/THIRD-PARTY-LICENSES.txt"
+cargo run --manifest-path native-ui/Cargo.toml --release --locked --features distribution \
+    --example syntax_notices >> "$stage/THIRD-PARTY-LICENSES.txt"
 
 # Check the actual files for builder paths, including Rust panic locations.
 if LC_ALL=C grep -raFl -e "$HOME/" -e "$PWD/" "$stage"; then

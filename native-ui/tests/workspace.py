@@ -14,10 +14,10 @@ from flow import (
     SOCKET,
     Connection,
     capture,
-    click,
+    count,
     discard_draft,
     editable,
-    screen,
+    terminal_active,
     wait,
     x,
 )
@@ -69,6 +69,8 @@ def exercise(api, saved):
         title(wid, "Watching 3")
         x("key", "ctrl+Page_Down")
         title(wid, "Session 2")
+        wait("Sessions beside shell", lambda: frame(2)["cols"] < 90)
+        columns = frame(2)["cols"]
         x("key", "F6")
         wait("draft box", editable)
         x("type", "private draft")
@@ -88,26 +90,18 @@ def exercise(api, saved):
     assert "private draft" not in saved.read_text() and "echo" not in saved.read_text()
     assert saved.stat().st_mode & 0o077 == 0
     with closing(Connection(SOCKET)) as other:
-        with window() as wid:
-            title(wid, "Sessions")
-            other.call("claim", id=1)
-            x("key", "r")
-            title(wid, "Connection failed")
-            wait("released partial claims", lambda: owners() == {1})
-            send("never sent")
-            assert "never sent" not in visible(frame(2))
-
+        other.call("claim", id=1)
         # Different client-side socket path, same running service.
         path = Path.home() / "via-ssh"
         with tunnel(SOCKET, path), window(cli=[CLI[0], "--socket", str(path)]) as wid:
-            title(wid, "Sessions")
-            capture("restore")
-            x("key", "r")
             title(wid, "Session 2")
+            wait("Reader restored without the discarded draft", editable)
+            x("key", "F6")
+            wait("original terminal", terminal_active)
             wait("restored owners", lambda: owners() == {1, 2})
             send("echo $((n*4))")
             wait("restored variable", lambda: "\n56\n" in visible(frame(2)))
-            assert frame(2)["cols"] == 90
+            assert frame(2)["cols"] == columns
             assert sorted(s["pid"] for s in api.call("list")["sessions"]) == sorted(
                 pids
             )
@@ -125,15 +119,13 @@ def exercise(api, saved):
     wait("released after SSH disconnect", lambda: not owners())
     api.call("close", id=2)
     with window() as wid:
-        title(wid, "Sessions")
-        x("key", "r")
         title(wid, "Session 1")
         send("echo $((7*9))")
         wait("survivor", lambda: "\n63\n" in visible(frame(1)))
         x("key", "ctrl+Page_Down")
         title(wid, "Watching 3")
     print(
-        "Restored order, zoom, roles and same Bash over SSH. Closed PTY skipped, no partial claims."
+        "Restored order, zoom, roles and same Bash over SSH. Closed PTY skipped, Reader and Sessions restored."
     )
 
 
@@ -154,10 +146,8 @@ def scale(api, saved):
                 and not any(s["controlled"] for s in api.call("list")["sessions"])
             ),
         )
+    start = monotonic()
     with window() as wid:
-        title(wid, "Sessions")
-        start = monotonic()
-        x("key", "r")
         title(wid, "Session 99")
         elapsed = monotonic() - start
         rows = api.call("list")["sessions"]
@@ -172,18 +162,7 @@ def scale(api, saved):
         )
 
 
-def failures(daemon, api, saved):
-    def restore_button():
-        img = screen()
-        return next(
-            (
-                y + 14
-                for y in range(134, 300)
-                if img.getpixel((690, y)) == (56, 189, 248)
-            ),
-            None,
-        )
-
+def failures(api, saved):
     shell(api)
     saved.mkdir(parents=True)
     with window(1) as wid:
@@ -212,37 +191,40 @@ def failures(daemon, api, saved):
     data = saved.read_bytes()
     saved.write_bytes(data[:9])
     with window() as wid:
-        title(wid, "Sessions")
-        x("key", "r")
-        sleep(0.2)
+        title(wid, "Connection failed")
+        send("never sent")
         assert not any(s["controlled"] for s in api.call("list")["sessions"])
-        saved.write_bytes(data)
-        # Xvfb keycode 71 is plain F5. xdotool's keysym lookup sends Alt+F5.
-        x("key", 71)
-        wait("restore action painted", restore_button)
-        daemon.send_signal(signal.SIGSTOP)
-        try:
-            x("key", "r")
-            title(wid, "Restoring")
-            x("key", "Escape")
-            title(wid, "Connecting")
-        finally:
-            daemon.send_signal(signal.SIGCONT)
-        title(wid, "Sessions")
-        wait(
-            "cancel releases claims",
-            lambda: not any(s["controlled"] for s in api.call("list")["sessions"]),
-        )
-        click(690, wait("restore after cancellation", restore_button))
+        assert "never sent" not in visible(api.call("poll", id=2, after=0, wait=0))
+        assert saved.read_bytes() == data[:9]
+    saved.write_bytes(data)
+    with window() as wid:
         title(wid, "Session 2")
         send("echo $((9*6))")
         wait(
-            "interactive after cancellation",
+            "interactive after repairing the layout",
             lambda: "\n54\n" in visible(api.call("poll", id=2, after=0, wait=0)),
         )
-    print(
-        "Save error, damaged file, canceled restore, refresh and click recovery passed"
-    )
+        x("key", "ctrl+shift+w")
+        title(wid, "Session 1")
+        x("key", "ctrl+shift+w")
+        title(wid, "Sessions")
+        close_window(wid)
+        wait("saved empty window", lambda: not json.loads(saved.read_bytes())["tabs"])
+    with window() as wid:
+        wait(
+            "empty window with Sessions on the left",
+            lambda: count((28, 62, 84), (0, 237, 375, 540)) > 2000,
+        )
+        sessions = api.call("list")["sessions"]
+        assert len(sessions) == 2 and not any(s["controlled"] for s in sessions)
+        x("key", "ctrl+shift+t")
+        title(wid, "Session 3")
+        send("echo $((7*8))")
+        wait(
+            "new shell from empty window",
+            lambda: "\n56\n" in visible(api.call("poll", id=3, after=0, wait=0)),
+        )
+    print("Save error, damaged file, recovery and empty window restore passed")
 
 
 def handoff(daemon, api, saved):
@@ -292,8 +274,6 @@ def handoff(daemon, api, saved):
         lambda: not any(s["controlled"] for s in api.call("list")["sessions"]),
     )
     with window() as wid:
-        title(wid, "Sessions")
-        x("key", "r")
         title(wid, "Watching 2")
         send("echo should-not-run")
         sleep(0.15)
@@ -310,7 +290,7 @@ def main():
         if "--scale" in sys.argv:
             return scale(api, saved)
         if "--failures" in sys.argv:
-            return failures(daemon, api, saved)
+            return failures(api, saved)
         if "--handoff" in sys.argv:
             return handoff(daemon, api, saved)
         exercise(api, saved)
@@ -318,17 +298,12 @@ def main():
         shell(api)
         shell(api)
         with window() as wid:
-            title(wid, "Sessions")
-            x("key", "r")
-            sleep(0.3)
-            assert x("getwindowname", wid) == "GladTerm · Sessions"
-            assert not any(s["controlled"] for s in api.call("list")["sessions"])
-            x("key", "Return")
-            title(wid, "Session 1")
+            title(wid, "Session 3")
+            assert [s["id"] for s in api.call("list")["sessions"] if s["controlled"]] == [3]
             send("echo $((8*9))")
             wait(
                 "new instance usable",
-                lambda: "\n72\n" in visible(api.call("poll", id=1, after=0, wait=0)),
+                lambda: "\n72\n" in visible(api.call("poll", id=3, after=0, wait=0)),
             )
     print("Reused IDs on a new daemon are never restored")
 

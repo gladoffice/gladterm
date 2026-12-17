@@ -1,6 +1,6 @@
 # GladTerm appearance and terminal settings
 
-Press **Ctrl+,** in the Linux desktop app or choose **Settings** from the app menu or startup session list. Click **Appearance** or **Fonts & layout** to switch pages, or press **Ctrl+Tab**. Both pages share a live preview. In a small window, scroll the page with the wheel or **Page Up** and **Page Down**. **Reset**, **Cancel** and **Save** stay in view.
+Press **Ctrl+,** in the Linux desktop app or choose **Settings** from the app menu. Click **Appearance** or **Fonts & layout** to switch pages, or press **Ctrl+Tab**. Both pages share a live preview. In a small window, scroll the page with the wheel or **Page Up** and **Page Down**. **Reset**, **Cancel** and **Save** stay in view.
 
 ## Appearance
 

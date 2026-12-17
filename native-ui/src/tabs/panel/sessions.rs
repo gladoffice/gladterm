@@ -612,7 +612,7 @@ impl Tabs {
             }
         } else {
             match self.keys.lookup(&e.keystroke) {
-                Some(Cmd::Inbox) if !self.pages.is_empty() => self.toggle_inbox(w, cx),
+                Some(Cmd::Inbox) => self.toggle_inbox(w, cx),
                 Some(Cmd::Settings) => self.preferences(w, cx),
                 Some(Cmd::Hosts) => self.open_hosts(w, cx),
                 Some(Cmd::NewTab) => self.open_session(None, w, cx),
@@ -627,7 +627,6 @@ impl Tabs {
                     {
                         self.change_access(w, cx)
                     }
-                    "r" => self.restore(w, cx),
                     "f5" => self.update_sessions(true, cx),
                     "escape" => self.close_sessions(w, cx),
                     _ => {}

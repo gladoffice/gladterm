@@ -12,6 +12,8 @@ use unicode_segmentation::UnicodeSegmentation;
 use super::selected_text;
 #[path = "editor/code.rs"]
 mod code;
+#[path = "editor/navigation.rs"]
+mod navigation;
 #[path = "editor/suggestions.rs"]
 mod suggestions;
 #[path = "editor/undo.rs"]
@@ -608,7 +610,12 @@ impl Render for Draft {
         let viewport = self.pane.unwrap_or_else(|| window.viewport_size());
         let code = self.code.is_some();
         let side = code || self.side(viewport.width);
-        let rows = editor.map_or(3, |c| c.rows);
+        let single = self.single_line;
+        let rows = if single {
+            1
+        } else {
+            editor.map_or(3, |c| c.rows)
+        };
         let choices = self.suggestions.visible_rows(viewport.height);
         let menu_height = if choices == 0 {
             px(0.)
@@ -617,7 +624,6 @@ impl Render for Draft {
         };
         let prefs = cx.global::<crate::theme::Preferences>();
         let chat = self.grow && !self.searching();
-        let single = self.single_line;
         let font = if single {
             13.
         } else if code {
@@ -662,7 +668,7 @@ impl Render for Draft {
             move |bounds, (), window, cx| {
                 window.handle_input(&focus, ElementInputHandler::new(bounds, entity), cx);
                 let active = focus.is_focused(window);
-                if (active || single)
+                if (active || single || code)
                     && let Some(origin) = layout.position_for_index(index)
                 {
                     let caret = Bounds::new(origin, size(px(2.), layout.line_height()));

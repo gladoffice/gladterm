@@ -69,7 +69,7 @@ def exercise(api):
         wait(
             "application menu", lambda: count((27, 40, 57), (18, 72, 260, 208)) > 15000
         )
-        x("key", "End", "Up", "Up", "Up")
+        x("key", "End", "Up", "Up")
         wait(
             "keyboard selection",
             lambda: count((28, 62, 84), (15, 70, 284, 470)) > 1500,
@@ -141,8 +141,6 @@ def exercise(api):
         )
 
     with tab_window() as wid:
-        title(wid, "Sessions")
-        x("key", "r")
         title(wid, "Session 3 · Build")
         x("windowsize", wid, 540, 360)
         wait(

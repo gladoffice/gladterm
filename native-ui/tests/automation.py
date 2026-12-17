@@ -243,14 +243,22 @@ def exercise(api, wid):
     )
 
 
-def restore_after_detach(api):
+def reattach_after_detach(api):
+    with window(cli=[APP]) as wid:
+        title(wid, "Session 1")
+        restored = panes(int(x("getwindowpid", wid)))
+        assert len(restored) > 1 and not any(p["title"] == "Startup" for p in restored)
+    wait(
+        "restored window released",
+        lambda: not any(s["controlled"] for s in api.call("list")["sessions"]),
+    )
     with window(2, cli=[APP]) as wid:
         title(wid, "Session 2")
         pid = int(x("getwindowpid", wid))
         (old,) = panes(pid)
         x("key", "ctrl+shift+w")
         title(wid, "Sessions")
-        x("key", "r")
+        x("key", "Home", "Return")
         title(wid, "Session 1")
 
         # A stale ID must not redirect a paste to the newly active shell.
@@ -287,7 +295,7 @@ if __name__ == "__main__":
                 window(cli=[APP, "open", "--cd", HOME, "--", *BASH]) as first_window,
             ):
                 exercise(api, first_window)
-                restore_after_detach(api)
+                reattach_after_detach(api)
             print("CLI, Lua, MCP permissions and two-window routing passed")
         finally:
             daemon.terminate()

@@ -7,7 +7,7 @@ enum Action {
     Follow(Follow),
     Folder,
     Cd,
-    Editor(Kind),
+    Editor,
     External,
     Copy(PathBuf),
 }
@@ -81,10 +81,7 @@ impl Views {
                 ("Change terminal directory", Action::Cd),
             ]
         } else {
-            vec![
-                ("Open in Code", Action::Editor(Kind::Text)),
-                ("Open in Hex", Action::Editor(Kind::Hex)),
-            ]
+            vec![("Open in Editor", Action::Editor)]
         };
         items.extend([
             ("Open with default app", Action::External),
@@ -142,7 +139,7 @@ impl Views {
                 None => self.notice = Some(tr("Cannot copy a non-UTF-8 path.").into()),
             },
             Action::Cd => cx.emit(Cd(menu.path)),
-            Action::Editor(kind) => self.open_file(menu.path, kind, false, cx),
+            Action::Editor => self.open_file(menu.path, cx),
             Action::Folder => self.navigate(menu.path, cx),
             Action::External => {
                 let job =
@@ -263,7 +260,7 @@ impl Views {
     }
 }
 
-fn tool(label: &'static str, icon: gpui::Div, ui: UiColors) -> Stateful<Div> {
+pub(super) fn tool(label: &'static str, icon: gpui::Div, ui: UiColors) -> Stateful<Div> {
     div()
         .id(label)
         .role(gpui::Role::Button)

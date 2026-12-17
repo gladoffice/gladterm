@@ -60,6 +60,7 @@ impl EventEmitter<Action> for Client {}
 
 #[derive(Clone)]
 enum Placement {
+    First(String),
     FromSessions,
     Tab,
     Chat(String),
@@ -93,6 +94,8 @@ pub struct Tabs {
     logo: std::sync::Arc<gpui::Image>,
     launchers: Option<PathBuf>,
     primary: Route,
+    // Empty windows still belong to the service that owned their panes.
+    primary_instance: Option<String>,
     // At most one draft per local session. Never part of a saved workspace.
     kept_drafts: std::collections::HashMap<u64, close::KeptDraft>,
     control: Option<gpui::Task<()>>,
@@ -140,6 +143,7 @@ impl Tabs {
             )),
             launchers: std::env::var_os("GLADTERM_LAUNCHERS").map(PathBuf::from),
             primary: Route::Primary(path),
+            primary_instance: None,
             kept_drafts: Default::default(),
             control: None,
             window_title: None,
@@ -191,27 +195,25 @@ impl Tabs {
                 .update(cx, |tabs, cx| tabs.should_close(w, cx))
                 .unwrap_or(true)
         });
-        match first {
-            Some(session) => tabs.add(
-                tabs.primary.clone(),
-                session,
-                options,
-                Placement::Tab,
-                window,
-                cx,
-            ),
-            None => tabs.browse(window, cx),
-        }
-        if let Some(bin) = tabs.launchers.as_ref() {
+        if tabs.launchers.is_some() {
             match Self::listen(window, cx) {
-                Ok(task) => {
-                    tabs.control = Some(task);
-                    if std::env::var_os("GLADTERM_WINDOW_STARTUP").is_some() {
-                        Self::startup(bin.join("gladterm"), cx);
-                    }
-                }
+                Ok(task) => tabs.control = Some(task),
                 Err(e) => eprintln!("Window automation unavailable. {e}"),
             }
+        }
+        match first {
+            Some(session) => {
+                tabs.add(
+                    tabs.primary.clone(),
+                    session,
+                    options,
+                    Placement::Tab,
+                    window,
+                    cx,
+                );
+                tabs.start_window_script(cx);
+            }
+            None => tabs.reopen(window, cx),
         }
         tabs
     }
@@ -228,7 +230,7 @@ impl Tabs {
         self.next_key += 1;
         let id = self.next_key;
         match placement {
-            Placement::Tab | Placement::FromSessions | Placement::Chat(_) => {
+            Placement::First(_) | Placement::Tab | Placement::FromSessions | Placement::Chat(_) => {
                 self.groups.push(Group::new(id))
             }
             Placement::Split(axis, before) | Placement::ChatSplit(_, axis, before) => {
@@ -238,7 +240,21 @@ impl Tabs {
         }
         self.push(id, route, session, settings, window, cx);
         self.current = self.pages.len() - 1;
+        let launch =
+            matches!(placement, Placement::First(_)) && !matches!(self.panel, Some(Panel::Closing));
         self.finish_pending(None, window, cx);
+        if launch {
+            self.start_window_script(cx);
+        }
+    }
+
+    fn start_window_script(&self, cx: &mut Context<Self>) {
+        if self.control.is_some()
+            && let Some(bin) = &self.launchers
+            && std::env::var_os("GLADTERM_WINDOW_STARTUP").is_some()
+        {
+            Self::startup(bin.join("gladterm"), cx);
+        }
     }
 
     // Create inactive tabs first. Restoring a window must never briefly
@@ -252,6 +268,9 @@ impl Tabs {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if route == self.primary {
+            self.primary_instance = Some(session.instance.clone());
+        }
         let tabs = cx.weak_entity();
         let client = cx.new(|cx| Client::new(tabs, route, session, settings, window, cx));
         self.restore_draft(&client, cx);
@@ -282,7 +301,11 @@ impl Tabs {
 
     fn title(&mut self, window: &mut Window, cx: &App) {
         self.update_window_events(window, cx);
-        let page = self.pages[self.current].1.read(cx);
+        let Some((_, page)) = self.pages.get(self.current) else {
+            window.set_window_title(self.window_title.as_deref().unwrap_or("GladTerm"));
+            return;
+        };
+        let page = page.read(cx);
         let watching = page.view.watching();
         let custom = self
             .events
@@ -319,7 +342,12 @@ impl Tabs {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.panel.is_some() || self.pages[self.current].1 != *source {
+        if self.panel.is_some()
+            || self
+                .pages
+                .get(self.current)
+                .is_none_or(|(_, page)| page != source)
+        {
             return;
         }
         // A replacement service may now own the same socket path.
@@ -393,7 +421,9 @@ impl Tabs {
         // The picker can point at a different machine from the active tab.
         // Never inherit a directory or a launcher across that boundary.
         let page = self.pages.get(self.current).map(|(_, p)| p.read(cx));
-        let (route, instance, attach) = if matches!(placement, Placement::FromSessions) {
+        let (route, instance, attach) = if let Placement::First(instance) = &placement {
+            (self.primary.clone(), Some(instance.clone()), None)
+        } else if matches!(placement, Placement::FromSessions) {
             let Some(sessions) = self.sessions.take() else {
                 return;
             };
@@ -416,6 +446,11 @@ impl Tabs {
                     .is_none_or(|list| list.index_of(id).is_some())
             });
         let launchers = self.launchers.clone().filter(|_| route.host().is_none());
+        let cwd = if matches!(placement, Placement::First(_)) && launchers.is_some() {
+            Some(self.docks.project.to_string_lossy().into_owned())
+        } else {
+            cwd
+        };
         let path = route.path().to_owned();
         self.present(Panel::Busy, window, cx);
         let metrics = grid::Metrics::configured(cx, None);
@@ -627,20 +662,19 @@ impl Tabs {
     }
 
     fn show(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.pages.is_empty() {
-            if matches!(self.panel, Some(Panel::DiscardWindow(_))) {
-                return self.browse(window, cx);
-            }
-            self.sync_sessions(cx);
-            self.sync_board(cx);
-            self.present(Panel::Empty, window, cx);
-            if self.sessions.is_some() {
-                self.focus_sessions(window, cx);
-            }
-            return;
-        }
         self.panel = None;
-        self.select(self.current, window, cx);
+        if !self.pages.is_empty() {
+            return self.select(self.current, window, cx);
+        }
+        self.title(window, cx);
+        self.sync_sessions(cx);
+        self.visible_views(window, cx);
+        self.reflow(window, cx);
+        if self.sessions_visible() && self.sessions.is_some() {
+            self.focus_sessions(window, cx);
+        } else {
+            window.focus(&self.panel_focus, cx);
+        }
     }
 }
 

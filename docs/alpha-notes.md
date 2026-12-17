@@ -4,13 +4,15 @@ This unsigned x86-64 build is for testing. Keep a working terminal available. Re
 
 ## Try these workflows
 
-- Hover over **+**, choose a split direction and select a shell. Closing a tab detaches its sessions. Use **Ctrl+Shift+O** to reconnect. Ending a session stops its program and removes its history.
-- Start the desktop from a project directory. Press **Ctrl+Shift+L** and choose **Files**. Select a disposable source file or a copy of a binary, edit it, then save with **Ctrl+S**. Only complete files up to 256 KiB for Code and 32 KiB for Hex are editable. Hex overwrites bytes in place within the buffer. Save refuses to replace files with extended attributes or custom access control lists. Use the Files address field to browse local paths, including `~`. Choose a local terminal above the address to follow its working directory.
+- Hover over **+**, choose a split direction and select a shell. Close the window and run `gladterm` to resume the split on the same service. Closing a tab detaches its sessions. Reconnect in **Sessions**. To open it from a terminal, press **Ctrl+Shift+O**. Ending a session stops its program and removes its history.
+- Run `gladterm open` in a trusted project. Hover over the sidebar button beside Search, choose an edge and open **Files**. Select a disposable text file or binary copy to open **Editor**. Press **Ctrl+F** to find text, **Ctrl+G** to go to a line or **Ctrl+S** to save. Try an animated GIF for an image preview.
+- Press **Ctrl+Shift+J** for **Git**. Click a commit to read its patch. **History** returns to the list and **Worktree** compares tracked changes with HEAD.
 - In a new default local Bash or Zsh pane, type `claude` or `codex` with no arguments to start an installed agent in the same shell. Keep **Match foreground app** selected. **F6** switches views. Handle sign-in and approvals in Terminal. Exit the agent to resume your shell. The `opencode` shortcut uses ACP. Choose **Exit ACP** when idle with an empty draft.
 - For a quick read-only test on the same trusted network, press **Ctrl+Shift+H** and choose **Share this computer → Wi-Fi / LAN → Create pairing code**. On a second Linux desktop, open **Ctrl+Shift+H → Join with code**. Keep the invitation private. Sharing exposes all session screens. Choose **Stop sharing** when done. For full remote tabs, use SSH. See [remote setup](remote.md).
 
 ## Known limits
 
+- Text and Hex can edit complete files up to 256 KiB. Hex overwrites bytes without changing file length. Save refuses to replace files with extended attributes or custom access control lists.
 - Existing aliases or functions with the same name take precedence. Options, pipes and redirections bypass automatic Chat. Use `command claude`, `command codex` or `command opencode` to run a CLI directly. **F6** cannot recover startup events that were never recorded.
 - New binaries do not replace running services. If features seem missing, follow the [daemon upgrade steps](linux-release.md#switch-the-daemon) after saving your work. A reboot ends running sessions.
 - Sessions shows current activity. A successful turn can show **Ready** there and leave a **Completed** notification in **Ctrl+Shift+M** (Inbox). A notification never authorizes input.

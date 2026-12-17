@@ -231,13 +231,16 @@ impl Tabs {
         if self.panel.is_some() {
             return;
         }
-        let (pane, page) = &self.pages[self.current];
-        let page = page.read(cx);
-        if page.route.host().is_some() {
+        let Some((pane, page)) = self
+            .pages
+            .get(self.current)
+            .filter(|(_, page)| page.read(cx).route.host().is_none())
+        else {
             events.last = None;
             events.labels = Labels::default();
             return;
-        }
+        };
+        let page = page.read(cx);
         let state = State {
             pane: *pane,
             session: page.view.id,

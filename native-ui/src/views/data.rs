@@ -1,15 +1,22 @@
 //! Local project files. The caller runs these operations off the UI thread.
+mod encoding;
 mod git;
 pub(crate) mod syntax;
 
+use super::{
+    archive, image,
+    inspection::{self, Inspection},
+    media,
+};
 use crate::{
     i18n::{msg, tr},
     platform::files,
 };
+pub use encoding::Encoding;
 use std::{
     fmt::Write,
     fs,
-    io::{self, Read, Write as _},
+    io::{self, Read, Seek, Write as _},
     ops::Range,
     os::unix::fs::MetadataExt,
     path::{Component, Path, PathBuf},
@@ -30,7 +37,8 @@ pub struct Entry {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum View {
     Code,
-    Hex,
+    Encoded(Encoding),
+    Pdf(usize),
     History,
     Diff(Option<String>),
 }
@@ -38,12 +46,15 @@ pub enum View {
 #[derive(Clone, Debug)]
 pub struct Source {
     pub bytes: Vec<u8>,
+    pub text: Option<String>,
+    pub encoding: Encoding,
     metadata: fs::Metadata,
 }
 
 #[derive(Debug, Default)]
 pub struct Document {
     pub source: Option<Source>,
+    pub inspection: Option<Inspection>,
     pub rows: Vec<Row>,
     pub truncated: bool,
     pub binary: bool,
@@ -100,9 +111,9 @@ fn relative_file<'a>(root: &Path, path: &'a Path) -> Result<&'a Path, &'static s
 pub fn load_view(root: &Path, file: Option<&Path>, kind: View) -> Result<Document, String> {
     let relative = file.map(|path| relative_file(root, path)).transpose()?;
     match kind {
-        View::Code | View::Hex => {
+        View::Code | View::Encoded(_) | View::Pdf(_) => {
             let path = relative.ok_or_else(|| tr("Choose a file to preview."))?;
-            files::with_project_file(root, path, |p| preview(p, kind == View::Hex))
+            files::with_project_file(root, path, |p| preview(p, kind))
                 .map_err(|e| msg("Cannot preview {}. {}", &[&path.display(), &e]))
         }
         View::History => git::history(root, relative),
@@ -110,43 +121,97 @@ pub fn load_view(root: &Path, file: Option<&Path>, kind: View) -> Result<Documen
     }
 }
 
-fn preview(path: &Path, hex: bool) -> io::Result<Document> {
-    let f = files::open_no_follow(path)?;
+fn preview(path: &Path, kind: View) -> io::Result<Document> {
+    let mut f = files::open_no_follow(path)?;
     let metadata = f.metadata()?;
     if !metadata.is_file() {
         return Err(io::Error::other(tr("Choose a regular file.")));
     }
-    let limit = if hex { HEX_WIDTH * ROWS } else { BYTES };
     let mut bytes = Vec::new();
-    f.take(limit as u64 + 1).read_to_end(&mut bytes)?;
-    let truncated = bytes.len() > limit;
-    bytes.truncate(limit);
-    let text = if hex || bytes.contains(&0) {
+    (&mut f).take(BYTES as u64 + 1).read_to_end(&mut bytes)?;
+    let truncated = bytes.len() > BYTES;
+    bytes.truncate(BYTES);
+    let raster = image::is_raster(&bytes);
+    let mime = inspection::mime(&bytes);
+    let page = if let View::Pdf(page) = kind { page } else { 1 };
+    let decoded = if let View::Encoded(encoding) = kind {
+        let encoding = Encoding::signature(&bytes)
+            .filter(|e| e.without_bom() == encoding)
+            .unwrap_or(encoding);
+        let text = encoding.decode(&bytes, truncated).ok_or_else(|| {
+            io::Error::other(msg(
+                "Cannot decode as {}. Refresh to restore automatic detection.",
+                &[&encoding.label()],
+            ))
+        })?;
+        Some((encoding, text))
+    } else if raster || mime.is_some_and(|m| media::supports(m) || archive::supports(m)) {
         None
     } else {
-        match std::str::from_utf8(&bytes) {
-            Ok(text) => Some(text),
-            // A preview cut inside the last character is still text.
-            Err(err) if truncated && err.error_len().is_none() => {
-                std::str::from_utf8(&bytes[..err.valid_up_to()]).ok()
-            }
-            Err(_) => None,
-        }
+        Encoding::detect(&bytes, truncated)
     };
-    if !truncated && (text.is_some() || bytes.len() <= HEX_WIDTH * ROWS) {
-        // Editable files render directly from the original bytes.
+    if !truncated {
+        let (encoding, text) = decoded.map_or((Encoding::UTF8, None), |(e, t)| (e, Some(t)));
+        let source = Source {
+            bytes,
+            metadata,
+            encoding,
+            text,
+        };
         return Ok(Document {
-            binary: text.is_none(),
-            source: Some(Source { bytes, metadata }),
+            binary: source.text.is_none(),
+            inspection: inspection(&source).or_else(|| {
+                source
+                    .text
+                    .is_none()
+                    .then(|| Inspection::binary(&f, mime, page))
+            }),
+            source: Some(source),
             ..Default::default()
         });
     }
-    let Some(text) = text else {
-        return Ok(hex_dump(&bytes, truncated));
+    let mut doc = if let Some((_, text)) = &decoded {
+        let mut doc = lines(text, true);
+        syntax::preview(&path.file_name().unwrap().to_string_lossy(), &mut doc.rows);
+        doc
+    } else {
+        hex_dump(&bytes)
     };
-    let mut doc = lines(text, truncated);
-    syntax::preview(&path.file_name().unwrap().to_string_lossy(), &mut doc.rows);
+    if raster || decoded.is_some_and(|(_, text)| image::is_svg(&text)) {
+        f.rewind()?;
+        doc.inspection = Some(Inspection::Image(image::load(f)));
+    } else if doc.binary {
+        doc.inspection = Some(Inspection::binary(&f, mime, page));
+    }
     Ok(doc)
+}
+
+pub fn inspection(source: &Source) -> Option<Inspection> {
+    match &source.text {
+        Some(text) if image::is_svg(text) => Some(image::from_bytes(text.as_bytes())),
+        None if image::is_raster(&source.bytes) => Some(image::from_bytes(&source.bytes)),
+        _ => None,
+    }
+    .map(Inspection::Image)
+}
+
+pub fn save_text(
+    root: &Path,
+    path: &Path,
+    original: &Source,
+    text: &str,
+    encoding: Encoding,
+) -> Result<Source, String> {
+    let bytes = encoding.encode(text).ok_or_else(|| {
+        msg(
+            "Cannot save as {} without losing text. Choose UTF-8.",
+            &[&encoding.label()],
+        )
+    })?;
+    let mut saved = save(root, path, original, &bytes)?;
+    saved.encoding = encoding;
+    saved.text = Some(text.into());
+    Ok(saved)
 }
 
 pub fn save(root: &Path, path: &Path, original: &Source, bytes: &[u8]) -> Result<Source, String> {
@@ -207,6 +272,8 @@ pub fn save(root: &Path, path: &Path, original: &Source, bytes: &[u8]) -> Result
         temp.persist(target)?;
         Ok(Source {
             bytes: bytes.to_vec(),
+            text: None,
+            encoding: Encoding::UTF8,
             metadata: replacement,
         })
     })
@@ -249,7 +316,7 @@ fn display(line: &str, truncated: &mut bool) -> String {
     text
 }
 
-fn hex_dump(bytes: &[u8], truncated: bool) -> Document {
+fn hex_dump(bytes: &[u8]) -> Document {
     let rows = bytes
         .chunks(HEX_WIDTH)
         .take(ROWS)
@@ -279,9 +346,9 @@ fn hex_dump(bytes: &[u8], truncated: bool) -> Document {
         .collect();
     Document {
         rows,
-        truncated: truncated || bytes.len() > HEX_WIDTH * ROWS,
+        truncated: true,
         binary: true,
-        source: None,
+        ..Default::default()
     }
 }
 

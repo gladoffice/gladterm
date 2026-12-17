@@ -155,10 +155,15 @@ impl Tabs {
 
     fn detach_pages(&mut self, keys: &HashSet<u64>, w: &mut Window, cx: &mut Context<Self>) {
         self.remove_pages(keys, w, cx);
-        if self.pages.is_empty() {
+        self.after_close(w, cx);
+    }
+
+    fn after_close(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if self.pages.is_empty() && !matches!(self.panel, Some(Panel::Closing)) {
+            self.panel = None;
             self.browse(w, cx);
         } else {
-            self.show(w, cx);
+            self.finish_pending(None, w, cx);
         }
     }
 

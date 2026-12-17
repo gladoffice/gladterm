@@ -1,6 +1,6 @@
-//! Only the last multi-tab layout lives here. Terminal state belongs to the
+//! Only the last window layout lives here. Terminal state belongs to the
 //! running service. Never persist PTY text, drafts, arguments or plugin paths.
-use super::{Access, Panel, Settings, Tabs, grid, wire};
+use super::{Access, Mode, Panel, Placement, Settings, Tabs, docks, grid, wire};
 use crate::i18n::msg;
 use futures_util::{StreamExt, TryStreamExt, stream};
 use gpui::{App, AppContext, Context, Window};
@@ -19,14 +19,17 @@ struct Tab {
     access: Access,
     font: u8,
     observe: bool,
+    #[serde(default)]
+    rich: bool,
 }
 
 #[derive(Serialize, Deserialize)]
-pub(super) struct Workspace {
+struct Workspace {
     instance: String,
-    active: u64,
+    active: Option<u64>,
     tabs: Vec<Tab>,
     groups: Vec<super::Group>,
+    docks: Option<docks::Snapshot>,
 }
 
 fn location() -> io::Result<PathBuf> {
@@ -34,7 +37,7 @@ fn location() -> io::Result<PathBuf> {
 }
 
 impl Workspace {
-    pub(super) fn load(list: &wire::SessionList) -> io::Result<Option<Self>> {
+    fn load(list: &wire::SessionList) -> io::Result<Option<Self>> {
         let path = location()?;
         let file = match fs::File::open(&path) {
             Ok(f) => f,
@@ -45,6 +48,7 @@ impl Workspace {
         if layout.instance != list.instance {
             return Ok(None);
         }
+        let was_empty = layout.tabs.is_empty();
         let mut seen = HashSet::new();
         layout.tabs.retain_mut(|tab| {
             let Ok(i) = list.entries.binary_search_by_key(&tab.id, |s| s.id) else {
@@ -56,10 +60,10 @@ impl Workspace {
             }
             seen.insert(tab.id)
         });
-        if layout.tabs.is_empty() {
+        if !was_empty && layout.tabs.is_empty() {
             return Ok(None);
         }
-        let has_active = seen.contains(&layout.active);
+        let has_active = layout.active.is_some_and(|id| seen.contains(&id));
         layout.groups = layout
             .groups
             .into_iter()
@@ -71,26 +75,9 @@ impl Workspace {
             }
         }
         if !has_active {
-            layout.active = layout.groups[0].selected;
+            layout.active = layout.groups.first().map(|g| g.selected);
         }
         Ok(Some(layout))
-    }
-
-    pub(super) fn summary(&self) -> String {
-        let count = self.groups.len();
-        let watching = self
-            .tabs
-            .iter()
-            .filter(|t| t.access == Access::Watch)
-            .count();
-        msg(
-            if count == 1 {
-                "{} tab   ·   session {} active   ·   {} read only"
-            } else {
-                "{} tabs   ·   session {} active   ·   {} read only"
-            },
-            &[&count, &self.active, &watching],
-        )
     }
 
     fn save(&self) -> io::Result<()> {
@@ -103,19 +90,20 @@ impl Workspace {
         Ok(())
     }
 
-    async fn connect(self, path: &str) -> io::Result<Vec<(Tab, wire::Session)>> {
+    async fn connect(&self, path: &str) -> io::Result<Vec<wire::Session>> {
         // Bound simultaneous SSH channel opens, preserving the saved order.
         // On any failure drop all partial claims before offering Retry.
         let instance = self.instance.as_str();
-        stream::iter(self.tabs)
-            .map(|tab| async move {
-                let session =
-                    wire::Session::connect(path, tab.id, tab.access, Some(instance)).await?;
-                Ok((tab, session))
-            })
-            .buffered(8)
-            .try_collect()
-            .await
+        let mut requests = Vec::with_capacity(self.tabs.len());
+        for tab in &self.tabs {
+            requests.push(wire::Session::connect(
+                path,
+                tab.id,
+                tab.access,
+                Some(instance),
+            ));
+        }
+        stream::iter(requests).buffered(8).try_collect().await
     }
 }
 
@@ -138,6 +126,7 @@ fn remap_group(group: &mut super::Group, ids: &HashMap<u64, u64>) {
 
 impl Tabs {
     fn layout(&self, cx: &App) -> Option<Workspace> {
+        let instance = self.primary_instance.clone()?;
         let local: Vec<_> = self
             .pages
             .iter()
@@ -146,9 +135,6 @@ impl Tabs {
                 (page.route == self.primary).then_some((*key, page))
             })
             .collect();
-        if local.len() < 2 {
-            return None;
-        }
         let ids = local
             .iter()
             .map(|(key, page)| (*key, page.view.id))
@@ -165,12 +151,14 @@ impl Tabs {
             })
             .collect();
         Some(Workspace {
-            instance: local[0].1.view.instance.clone(),
-            active: ids
-                .get(&self.pages[self.current].0)
-                .copied()
-                .unwrap_or(groups[0].selected),
+            instance,
+            active: self
+                .pages
+                .get(self.current)
+                .and_then(|(key, _)| ids.get(key).copied())
+                .or_else(|| groups.first().map(|g| g.selected)),
             groups,
+            docks: Some(self.docks.snapshot(cx)),
             tabs: local
                 .into_iter()
                 .map(|(_, page)| Tab {
@@ -178,6 +166,7 @@ impl Tabs {
                     access: page.view.access,
                     font: page.grid.metrics.font as u8,
                     observe: page.observe,
+                    rich: matches!(page.mode, Mode::Reader(_) | Mode::Sleeping),
                 })
                 .collect(),
         })
@@ -191,10 +180,10 @@ impl Tabs {
         if let Some(layout) = self.layout(cx)
             && let Err(e) = layout.save()
         {
-            if self.panel.is_none() {
-                self.pages[self.current]
-                    .1
-                    .update(cx, |page, cx| page.hide(window, cx));
+            if self.panel.is_none()
+                && let Some((_, page)) = self.pages.get(self.current)
+            {
+                page.update(cx, |page, cx| page.hide(window, cx));
             }
             self.present(Panel::SaveFailed(e.to_string()), window, cx);
             return false;
@@ -202,36 +191,46 @@ impl Tabs {
         true
     }
 
-    pub(super) fn restore(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.pages.is_empty() {
-            return;
-        }
-        let Some(super::panel::Sessions {
-            workspace: Ok(saved),
-            ..
-        }) = &mut self.sessions
-        else {
-            return;
-        };
-        let Some(mut layout) = saved.take() else {
-            return;
-        };
+    pub(super) fn reopen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.present(Panel::Busy, window, cx);
         let path = self.primary.path().to_owned();
-        let active = layout.active;
-        let groups = std::mem::take(&mut layout.groups);
-        let batch = cx.background_spawn(async move { layout.connect(&path).await });
-        let job = cx.spawn_in(window, async move |this, cx| {
-            let result = batch.await;
+        let job = cx.background_spawn(async move {
+            let list = wire::SessionList::load(&path).await?;
+            let layout = Workspace::load(&list).map_err(|error| {
+                io::Error::other(msg(
+                    "Cannot read last-window.json ({}). Open Sessions or repair the file and reopen GladTerm.",
+                    &[&error],
+                ))
+            })?;
+            let saved = if let Some(layout) = layout {
+                let sessions = layout.connect(&path).await?;
+                Some((layout, sessions))
+            } else {
+                None
+            };
+            Ok::<_, io::Error>((list.instance, saved))
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let result = job.await;
             let _ = this.update_in(cx, |this, window, cx| {
-                let tabs = match result {
-                    Ok(tabs) => tabs,
-                    Err(e) => return this.present(Panel::Error(e.to_string()), window, cx),
+                if matches!(this.panel, Some(Panel::Closing)) {
+                    return this.finish_pending(None, window, cx);
+                }
+                let (layout, sessions) = match result {
+                    Ok((_, Some(saved))) => saved,
+                    Ok((instance, None)) => {
+                        this.default_sidebar();
+                        return this.connect(None, Placement::First(instance), window, cx);
+                    }
+                    Err(e) => {
+                        this.display_sessions();
+                        return this.present(Panel::Error(e.to_string()), window, cx);
+                    }
                 };
-                // This picker can reopen after the last pane was detached.
-                // An automation client may still hold any of those pane IDs.
-                let mut keys = HashMap::with_capacity(tabs.len());
-                for (tab, session) in tabs {
-                    if tab.id == active {
+                this.primary_instance = Some(layout.instance);
+                let mut keys = HashMap::with_capacity(sessions.len());
+                for (tab, session) in layout.tabs.into_iter().zip(sessions) {
+                    if Some(tab.id) == layout.active {
                         this.current = this.pages.len();
                     }
                     this.next_key += 1;
@@ -242,6 +241,7 @@ impl Tabs {
                         session,
                         Settings {
                             observe: tab.observe,
+                            rich: tab.rich,
                             metrics: grid::Metrics::configured(cx, Some(tab.font.into())),
                             ..Settings::default()
                         },
@@ -249,14 +249,18 @@ impl Tabs {
                         cx,
                     );
                 }
-                this.groups = groups;
+                this.groups = layout.groups;
                 for group in &mut this.groups {
                     remap_group(group, &keys);
                 }
-                this.remove_sessions_view();
+                if let Some(docks) = layout.docks {
+                    this.restore_docks(docks);
+                } else {
+                    this.default_sidebar();
+                }
                 this.show(window, cx);
             });
-        });
-        self.present(Panel::Restoring { _job: job }, window, cx);
+        })
+        .detach();
     }
 }

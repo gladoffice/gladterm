@@ -303,15 +303,6 @@ impl Tabs {
     pub(super) fn render_inbox(&self, cx: &Context<Self>) -> Div {
         let ui = Theme::get(cx).ui();
         let mut root = div().size_full().flex().flex_col().p_2().gap_2();
-        let Some((route, _, _)) = self.board_target(cx) else {
-            return root;
-        };
-        let host = route
-            .host()
-            .map_or_else(|| tr("This host"), |h| h.target.as_str());
-        let Some(board) = self.board.as_ref() else {
-            return root;
-        };
         let notice = |text: String| {
             div()
                 .p_2()
@@ -319,11 +310,21 @@ impl Tabs {
                 .text_color(rgb(ui.muted))
                 .child(text)
         };
+        let loading = || tr("Loading sessions…").to_owned();
+        let Some((route, _, _)) = self.board_target(cx) else {
+            return root.child(notice(self.session_error.clone().unwrap_or_else(loading)));
+        };
+        let host = route
+            .host()
+            .map_or_else(|| tr("This host"), |h| h.target.as_str());
+        let Some(board) = self.board.as_ref() else {
+            return root.child(notice(loading()));
+        };
         if let Some(error) = &board.error {
             return root.child(notice(error.clone()));
         }
         if board.feed.snapshot.is_none() {
-            return root.child(notice(tr("Loading sessions…").into()));
+            return root.child(notice(loading()));
         };
         let header = div()
             .px_1()

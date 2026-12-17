@@ -4,7 +4,7 @@ This unsigned x86-64 build is for testing. Keep a working terminal available. Re
 
 ## Try these workflows
 
-- Hover over **+**, choose a split direction and select a shell. Close the window and run `gladterm` to resume the split on the same service. Closing a tab detaches its sessions. Reconnect in **Sessions**. To open it from a terminal, press **Ctrl+Shift+O**. Ending a session stops its program and removes its history.
+- Hover over **+**, choose a split direction and click **Terminal**. Close the window and run `gladterm` to resume the split on the same service. Closing a tab detaches its sessions. Reconnect in **Sessions**. To open it from a terminal, press **Ctrl+Shift+O**. Ending a session stops its program and removes its history.
 - Run `gladterm open` in a trusted project. Hover over **+**, choose **Split right** and click **Files** in the middle row. Select a disposable text file or binary copy to open **Editor**. Press **Ctrl+F** to find text, **Ctrl+G** to go to a line or **Ctrl+S** to save. Try an animated GIF for an image preview.
 - Press **Ctrl+Shift+J** for **Git**. Click a commit to read its patch. **History** returns to the list and **Worktree** compares tracked changes with HEAD.
 - In a new default local Bash or Zsh pane, type `claude` or `codex` with no arguments to start an installed agent in the same shell. Keep **Match foreground app** selected. **F6** switches views. Handle sign-in and approvals in Terminal. Exit the agent to resume your shell. The `opencode` shortcut uses ACP. Choose **Exit ACP** when idle with an empty draft.
@@ -12,8 +12,12 @@ This unsigned x86-64 build is for testing. Keep a working terminal available. Re
 
 ## Known limits
 
-- Text and Hex can edit complete files up to 256 KiB. Hex overwrites bytes without changing file length. Save refuses to replace files with extended attributes or custom access control lists.
+- Text and Hex can edit complete files up to 256 KiB. Hex overwrites bytes without changing file length. Save refuses to replace files with extended attributes it cannot keep, such as `user.*` metadata, capabilities or custom access control lists.
+- Files never overwrites an existing entry. On filesystems without an atomic rename that guarantees this, such as NFS and some FUSE mounts, a move takes two steps. An interrupted move can leave both names of a file or an empty folder. A file saved over the original during the move can be lost. If the filesystem also lacks hard links, files cannot be copied or moved there. Use your file manager instead.
 - Existing aliases or functions with the same name take precedence. Options, pipes and redirections bypass automatic Chat. Use `command claude`, `command codex` or `command opencode` to run a CLI directly. **F6** cannot recover startup events that were never recorded.
+- If part of a Claude Code reply never reaches GladTerm, Chat can keep sending paused after the agent is done. Continue in Terminal. Chat recovers with the second message submitted after that reply began. The missing text does not come back.
+- GladTerm checks the foreground program before each Chat send. If Claude Code or Codex dies after that check and before reading the message, the shell that started it can receive the text followed by Enter and run it. After an unexpected exit, check Terminal before continuing.
+- Claude Code permission events carry only a tool name. When several calls to the same tool run at once, **Needs approval** can clear early. The original screen is authoritative.
 - New binaries do not replace running services. If features seem missing, follow the [daemon upgrade steps](linux-release.md#switch-the-daemon) after saving your work. A reboot ends running sessions.
 - Sessions shows current activity. A successful turn can show **Ready** there and leave a **Completed** notification in **Ctrl+Shift+M** (Inbox). A notification never authorizes input.
 
@@ -21,4 +25,4 @@ This unsigned x86-64 build is for testing. Keep a working terminal available. Re
 
 The archive includes the desktop, daemon, CLI, shell integration and helper programs. It uses Lucide symbols for third-party agents. Install shells, fonts and agents separately. The archive does not include a mobile client or a hosted connection service.
 
-Feedback is most useful with your distribution, desktop, display server, GladTerm version, exact steps and expected result. Remove private terminal contents, hostnames and file paths from examples. See the included SECURITY.md for reporting guidance.
+Feedback is most useful with your distribution, desktop, display server, the output of `gladterm --version`, exact steps and expected result. Remove private terminal contents, hostnames and file paths from examples. See the included SECURITY.md for reporting guidance.

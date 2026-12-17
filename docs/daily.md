@@ -39,7 +39,11 @@ development profile with `./gladterm`. In help examples, substitute
 To distinguish a Daily window in the desktop switcher, run
 `gladterm-daily cli set-window-title "Daily"` in its shell.
 
-In a new default local Daily Bash or Zsh shell, type `claude` or `codex` without arguments to use Chat in the current pane. Keep **Match foreground app** selected. Press **F6** to return to Terminal and exit the agent normally to resume the same shell. The `opencode` shortcut starts ACP instead. Choose **Exit ACP** with an empty draft when idle. Existing aliases and functions take priority. Arguments, pipes, redirection and explicit launch commands skip automatic integration. Daily leaves your personal startup files alone. Existing shells keep their current definitions. For aliases, direct CLI use, manual setup and opt-out, see [Bash and Zsh shortcuts](agents.md#bash-and-zsh-shortcuts).
+To see which build each one uses, compare `gladterm-daily --version` with
+`./gladterm --version`. Builds from a Git checkout include the commit. Uncommitted
+changes are not marked. A running service can be older than the installed files.
+
+In a new default local Daily Bash or Zsh shell, type `claude` or `codex` without arguments to use Chat in the current pane. Keep **Match foreground app** selected. Press **F6** to return to Terminal and exit the agent normally to resume the same shell. If the agent exits while Chat is open, typing pauses and your draft stays in the tab. Click the terminal to continue. The `opencode` shortcut starts ACP instead. Choose **Exit ACP** with an empty draft when idle. Existing aliases and functions take priority. Arguments, pipes, redirection and explicit launch commands skip automatic integration. Daily leaves your personal startup files alone. Existing shells keep their current definitions. For aliases, direct CLI use, manual setup and opt-out, see [Bash and Zsh shortcuts](agents.md#bash-and-zsh-shortcuts).
 
 ## What stays separate
 

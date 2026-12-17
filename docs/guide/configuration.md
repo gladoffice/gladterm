@@ -10,7 +10,7 @@ In **Settings** under **Appearance**, choose a [language](../languages.md) and s
 
 ## Appearance and scrolling
 
-Press **Ctrl+,** or choose **Settings** from the app menu. **Ctrl+Tab** switches between the two pages.
+Press **Ctrl+,** or choose **Settings** from the app menu. **Ctrl+Tab** switches between the two pages. **Tab** and **Shift+Tab** move through the controls, **←/→** change a value and **Enter** or **Space** presses a button. See [Appearance](../theme.md) for details.
 
 - In [Appearance](../images/native-settings.png), choose **Light** or **Dark** under **Color mode** (Alt+4), then pick a **Color scheme**. A preset replaces colors only in the current palette. Choose **Classic Black** in dark mode for a pure black background or **Classic White** in light mode for pure white. Choose a **Color target**, including any of the 16 ANSI colors, then click the swatch to pick a color or enter a value such as `#38bdf8` in **Hex**. Adjust **Wheel lines** for terminal history. Lower **Background opacity** from 100% and save to see through the default terminal background on a composited desktop. **Background blur** (Alt+5) requests blur from supported Wayland desktops when opacity is below 100%.
 - In [Fonts & layout](../images/native-fonts.png), select a role, open the font list and type to search installed families. Use a fixed-width family for **Terminal**. Adjust sizes separately for the terminal, interface, Chat messages, composer and status line. Chat uses **Full width** by default. Choose **Reading width** for a narrower column.
@@ -33,11 +33,15 @@ Omitted fields use their defaults. See the [settings file example](../theme.md#e
 
 ## Keyboard shortcuts
 
-Use **Ctrl+Alt+K** and search for an action such as `pane.balance`. Select it with **↑** or **↓**, press **Enter**, then type a combination using **Ctrl** or **Alt**. Changes save immediately. While recording, **Delete** clears the binding, **Backspace** restores the default and **Esc** cancels. Clear a conflicting binding on the other action first. Avoid shortcuts your shell, editor or desktop already uses. Esc, F5, F6 and unshifted Alt shortcuts with digits 1 through 9 are reserved.
+Use **Ctrl+Alt+K** and search for an action such as `pane.balance`. Select it with **↑** or **↓**, press **Enter**, then type a combination using **Ctrl** or **Alt**. Changes save immediately. While recording, **Delete** clears the binding, **Backspace** restores the default and **Esc** cancels. Clear a conflicting binding on the other action first. Avoid shortcuts your shell, editor or desktop already uses. Esc, F5, F6, Ctrl+Shift+E and unshifted Alt shortcuts with digits 1 through 9 are reserved.
+
+In a terminal or Chat, pressing a shortcut that is unavailable shows the reason in the footer. Default shortcuts such as **Ctrl+Shift+Z** do not reach the running program. Keys that programs also use go to the program instead. These are the scrolling and font shortcuts, arrow and page keys, and most custom shortcuts without **Shift**.
 
 Inside the panel, **Ctrl+Tab** cycles through Commands, Shortcuts and Help. In Commands, a dimmed row explains the missing condition in the footer. For example, split a pane before running **Balance splits**.
 
 To configure by hand, use [action IDs](../actions.md) in `keys.json`. A custom shortcut replaces the entire set of defaults for that action. An empty string clears its bindings. Omitting the entry restores the defaults. Open a new window to load manual edits.
+
+Your shortcut wins when another action uses the same key by default. That action keeps its other defaults. GladTerm skips an unknown action, an invalid key or a second use of the same key, names it once at the bottom of the command palette and leaves the action on its defaults. The entry stays in the file until you change that action. If the file is not valid JSON, all actions use their defaults and you cannot save shortcuts until you fix it.
 
 ```json
 {

@@ -32,10 +32,10 @@ To run a specific program, put its command after `--`, for example `gladterm ope
 
 ## Build and install
 
-Use a Linux desktop with X11 or Wayland, a working Vulkan or OpenGL driver, rustup with a recent stable Rust toolchain, a C compiler and pkg-config. On Ubuntu, common build and font packages include the following.
+Use a Linux desktop with X11 or Wayland, a working Vulkan or OpenGL driver, rustup with a recent stable Rust toolchain, a C compiler, pkg-config and Python 3. The desktop build uses Python to refresh translations. On Ubuntu, common build and font packages include the following.
 
 ```bash
-sudo apt install build-essential pkg-config libxkbcommon-dev libxkbcommon-x11-dev \
+sudo apt install build-essential pkg-config python3 libxkbcommon-dev libxkbcommon-x11-dev \
   libwayland-dev libfontconfig1-dev libfreetype-dev fonts-dejavu-core \
   fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji
 ```

@@ -8,7 +8,7 @@ The GPUI desktop follows the first nonempty value of `LC_ALL`, `LC_MESSAGES` and
 
 Search the [command palette](images/native-commands.png) in the selected language. An action ID such as `tab.new` works across languages. Scripts, key bindings, PTY bytes, program output, model replies, paths and user labels retain their original values. An already open form can retain the original prompt until reopened. Generated event labels refresh on the next event or reload. External plugins supply their own text. Some service diagnostics and developer tools remain in English.
 
-The [mobile clients](../mobile/README.md) use the phone's language preferences. The [Android app](../mobile/android/app/src/main/res/) uses Android resources. The [iOS app](../mobile/ios/README.md) uses localized strings for the interface and the local network permission prompt. The phone and desktop can use different languages.
+The [mobile clients](../mobile/README.md) use the phone's language preferences. The [Android app](../mobile/android/app/src/main/res/) uses Android resources. The [iOS app](../mobile/ios/README.md) uses localized strings for the interface and the local network permission prompt. Both translate known connection errors and host messages. The phone and desktop can use different languages.
 
 ## Updating translations
 

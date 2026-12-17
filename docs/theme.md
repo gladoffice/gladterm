@@ -2,6 +2,8 @@
 
 Press **Ctrl+,** in the Linux desktop app or choose **Settings** from the app menu. Click **Appearance** or **Fonts & layout** to switch pages, or press **Ctrl+Tab**. Both pages share a live preview. In a small window, scroll the page with the wheel or **Page Up** and **Page Down**. **Reset**, **Cancel** and **Save** stay in view.
 
+Every setting works from the keyboard. **Tab** starts at the **Hex** field or the font name, then moves through the controls in order. **Shift+Tab** moves back. An outline marks the current control. **←/→** or **↑/↓** change a choice or a number. **Enter** or **Space** presses a button, opens a list or moves to the next choice. On a number or in a text field, **Enter** saves.
+
 ## Appearance
 
 Under **Color mode**, choose **Dark** (default) or **Light**. Press **Alt+4** to switch between them.
@@ -12,7 +14,7 @@ Light and Dark remember independent color palettes. To prepare both, customize o
 
 1. Open **Color scheme** with **Alt+1** and choose **Sky** (the default), **Orchid**, **Ember**, **Classic Black** (**Classic White** in light mode), **Forest Green**, **Ruby Red**, **Lagoon** or **Honey Gold**. Choosing a preset replaces all colors in the selected palette, including the 16 ANSI colors.
 2. Open **Color target** with **Alt+2** and select an element or **ANSI 0** through **ANSI 15**. In either menu, use **↑** and **↓** to move, **Enter** to choose or **Esc** to dismiss. To edit an ANSI color directly, click its swatch in the Terminal preview. Hover to see the index and hex value.
-3. Click the **Color** swatch beside the **Hex** field or press **Alt+3**. Drag along the hue strip, then pick a shade in the square. Use the arrow keys to change saturation and brightness, **Alt+←/→** to change hue and **Shift** for smaller steps. **Done** or **Enter** keeps the preview. **Restore** or **Esc** returns to the color you started with. To specify an exact color, press **Tab** on the Appearance page and type a hex value such as `#38bdf8`.
+3. Click the **Color** swatch beside the **Hex** field or press **Alt+3**. Drag along the hue strip, then pick a shade in the square. Use the arrow keys to change saturation and brightness, **Alt+←/→** to change hue and **Shift** for smaller steps. **Done** or **Enter** keeps the preview. **Restore** or **Esc** returns to the color you started with. To specify an exact color, press **Tab** after opening the Appearance page and type a hex value such as `#38bdf8`.
 4. Choose a [language](languages.md) or follow your system locale. **Wheel lines** sets the number of lines per wheel step in terminal history (1–20, default 3).
 5. Lower **Background opacity** to see behind the terminal after you save. Try 90% first. The buttons adjust opacity by five percentage points from 50% to 100%. The default is 100% (opaque). The effect requires a compositor that supports transparent windows. Desktop compositing can take extra GPU time, especially when windows behind the terminal are moving.
 6. Turn on **Background blur** or press **Alt+5** on the Appearance page. Blur is off by default. Set opacity below 100% and save. At 100%, GladTerm remembers the switch and skips the blur request. A compatible Wayland compositor controls the blur strength. On X11 and desktops without blur support, the background stays translucent. If scrolling or desktop animations feel slower, turn blur off first.
@@ -27,7 +29,7 @@ Settings previews the scheme as you edit. After you save, **Status** also colors
 
 ## Fonts & layout
 
-Click a role or press **Alt+1** through **Alt+5** in the order shown below. Open the font list with the arrow beside the name or press **↓**. Type part of a name to filter the list. Click a family or use **↑**, **↓** and **Enter**. **Esc** dismisses the list. **Tab** selects the name for editing.
+Click a role or press **Alt+1** through **Alt+5** in the order shown below. Open the font list with the arrow beside the name or press **↓**. Type part of a name to filter the list. Click a family or use **↑**, **↓** and **Enter**. **Esc** dismisses the list and selects the name for editing.
 
 GladTerm uses fonts installed on the computer running the desktop. It ships no fonts. The list previews each family in its own typeface. **Terminal** favors fixed-width fonts and requires matching advances for `i` and `W`. Other roles favor names containing “Sans”. Chat code blocks use this family and scale with the Chat text. Use the **−** and **+** controls to adjust each size independently.
 
@@ -45,7 +47,7 @@ Under **Chat width**, **Full width** uses the entire pane by default. **Reading 
 
 ## Save or cancel
 
-**Reset** previews all defaults on both pages, including the system language. Click **Save** or press **Ctrl+S** or **Enter** to apply both pages to this window and new windows. Other open windows keep their settings. To discard the preview, click **Cancel** or the panel’s **×**, or press **Esc**.
+**Reset** previews all defaults on both pages, including the system language. Click **Save** or press **Ctrl+S** to apply both pages to this window and new windows. Other open windows keep their settings. To discard the preview, click **Cancel** or the panel’s **×**, or press **Esc**.
 
 Changing the terminal family or size resets grid zoom across the window and can resize the active PTY if you have control. Changes to other fonts, colors and Chat width preserve grid zoom.
 
@@ -103,6 +105,6 @@ The client applies your colors when drawing the grid. It preserves explicit RGB 
 
 Older services and the experimental Ghostty backend may lack information about where a color came from. Grid text and backgrounds may then keep the host colors. For full control over ANSI and default colors, run a current version of the default Alacritty backend on the host. You can change colors without ending active sessions.
 
-From the repository root, run `native-ui/tests/run.sh native-ui/tests/preferences.py` to test the settings with a real Bash shell and a sample Chat adapter on an isolated X11 display with a temporary home directory.
+From the repository root, run `native-ui/tests/run.sh native-ui/tests/preferences.py` to test the settings with a real Bash shell, a sample Chat adapter and a keyboard-only pass on an isolated X11 display with a temporary home directory.
 
 Use the same test runner with [opacity.py](../native-ui/tests/opacity.py) for blending over a changing X11 background and the fallback when blur is unavailable, [appearance.py](../native-ui/tests/appearance.py) for switching and saving both palettes, [colors.py](../native-ui/tests/colors.py) for the picker and [font_selection.py](../native-ui/tests/font_selection.py) for the installed font list.

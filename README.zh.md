@@ -4,11 +4,11 @@
 
 **Linux预览版·`0.1.0-alpha.1`开发中**·[发布清单](TODO.md)·[参与贡献](CONTRIBUTING.md)·[安全政策](SECURITY.md)·[许可证](LICENSE)·[第三方声明](NOTICE.md)
 
-GladTerm是用Rust和GPUI开发的可编程Linux终端。你可以并排查看终端、文件和Git变更，在编译时关掉窗口，稍后再接回原来的Shell。后台服务会保留每个程序、它的伪终端（PTY）和屏幕状态。
+GladTerm是用Rust和GPUI开发的可编程Linux终端。你可以并排查看终端、文件和Git变更，编译时也能关掉窗口，稍后再接回原来的Shell。后台服务会保留每个程序、它的伪终端（PTY）和屏幕状态。
 
-按**F6**切到能自动换行的Reader，选一段输出引用到本地草稿，再按一次即可回到原终端。默认启动器和Reader都用Rust编写，日常使用无需Python。
+按**F6**打开阅读器，文字会随窗口宽度重新换行。选一段输出引用到本地草稿，再按一次**F6**即可回到实时终端。默认启动器和阅读器都用Rust编写。构建桌面端需要Python 3，日常使用无需Python。
 
-[![GPUI窗口中的四个标签、Bash输出里的行内链接按钮和独立的本地草稿](docs/images/native-tabs.png)](docs/images/native-tabs.png)
+[![GPUI窗口中的四个标签页、Bash输出里的行内链接按钮和独立的本地草稿](docs/images/native-tabs.png)](docs/images/native-tabs.png)
 
 ## 首次启动
 
@@ -20,13 +20,13 @@ cargo build --release --locked
 ./gladterm open
 ```
 
-1. 在新开的Shell里运行`cat tests/guide.txt`。按**F6**，点链接旁的**Copy**。选一段文字后点**Quote selection**。按钮随文字换行，复制时只得到正文。
+1. 在新开的Shell里运行`cat tests/guide.txt`。按**F6**，点链接旁的**复制**。选一段文字后点**引用选中内容**。按钮随文字换行，复制时只得到正文。
 2. 再按**F6**回到终端。将鼠标悬停在＋上，选择**向右分屏**，再点**终端**。用**Ctrl+Shift+Space**[切换窗格](docs/images/native-panes.png)。按**Ctrl+Shift+X**搜索`pane.balance`，再按**Enter**平分窗格。
 3. 关闭整个窗口，按提示丢弃刚才的示例草稿。回到原来的终端运行`./gladterm list --details`查看两个会话。运行`./gladterm`即可[恢复分屏](docs/guide/workspace.md#restore-a-window)，继续使用原来的两个Shell。
 
 ### 安装到当前Linux用户
 
-构建后运行`./scripts/install.sh`。从应用菜单点**GladTerm**或运行`~/.local/bin/gladterm`。首次启动会打开一个Shell，左栏依次显示**会话**和**文件**，默认选中**会话**。以后启动时会自动恢复上次的窗口。要新开Shell，可右键点击启动图标，选择**新建终端窗口**，或运行`gladterm open`。安装时会保留原有的`PATH`和Shell配置。
+构建后运行`./scripts/install.sh`。从应用菜单点**GladTerm**或运行`~/.local/bin/gladterm`。首次启动会打开一个Shell，左栏依次显示**会话**和**文件**，默认选中**会话**。以后启动时会尽可能恢复上次的窗口。要新开Shell，可右键点击启动图标，选择**新建终端窗口**，或运行`gladterm open`。安装时会保留原有的`PATH`和Shell配置。
 
 要把日常工作和开发测试分开，可运行`./scripts/install.sh --daily`安装[GladTerm Daily](docs/daily.md)（参见[Linux预览版与回滚指南](docs/linux-release.md)）。从应用菜单启动**GladTerm Daily**或运行`~/.local/bin/gladterm-daily`。它有独立的程序、设置、插件、窗口布局和会话。跟着[Daily自定义入门指南](docs/customize.md)，你可以用一个脚本打开三个Shell，或把常用命令放到面板里。
 
@@ -34,45 +34,45 @@ cargo build --release --locked
 
 ## 日常操作
 
-点左上角图标打开应用菜单。拖动顶栏空白处移动窗口，右侧按钮可最小化、最大化或还原、关闭窗口。要切换全屏，请使用命令面板。打开浮动面板时，后面的窗格会变暗，键盘和鼠标输入由面板接收。
+点左上角图标打开应用菜单。拖动顶栏空白处移动窗口，右侧按钮可最小化、最大化或还原、关闭窗口。要切换全屏，请在命令面板中选择**切换全屏**。打开浮动面板时，后面的窗格会变暗，键盘和鼠标输入由面板接收。
 
-点＋新建Shell标签页。将鼠标悬停在＋上可[选择打开的位置和内容](docs/guide/workspace.md#launch-a-tab-or-split)。底行默认选中**新建标签页**。要拆分当前窗格，先选向左、右、上或下分屏。再点上方的**终端**或本地智能体，或点中间一行的**会话**、**文件**、**编辑器**或**Git**。按**Esc**取消。
+点＋新建Shell标签页。将鼠标悬停在＋上可[选择打开的位置和内容](docs/guide/workspace.md#launch-a-tab-or-split)。底行默认选中**新建标签页**。要拆分当前窗格，先选择向左、向右、向上或向下分屏，再点上方的**终端**或本地智能体，或点中间一行的**会话**、**文件**、**编辑器**或**Git**。按**Esc**取消。
 
 | 默认快捷键 | 用法 |
 |---|---|
 | Ctrl+Shift+X | 打开[命令面板](docs/images/native-commands.png)，按名称、[操作ID](docs/actions.md)或快捷键搜索。 |
 | Ctrl+Alt+K / Ctrl+Alt+H | 编辑快捷键或打开帮助。 |
 | Ctrl+, | 打开[设置](docs/theme.md)，按**Ctrl+Tab**在**外观**和[字体与布局](docs/images/native-fonts.png)之间切换。 |
-| Ctrl+Shift+T / Ctrl+Shift+W | 新建Shell标签页或关闭当前视图。关闭终端时会分离会话，会话仍在后台运行。 |
-| Ctrl+Tab / Ctrl+PageUp / Ctrl+PageDown | 循环切换标签，或切到上一个、下一个标签。用**Ctrl+Alt+1**至**Ctrl+Alt+9**按位置直达。 |
-| Ctrl+Shift+R / Ctrl+Shift+G | 重命名当前标签或[搜索本窗口标签](docs/images/native-tab-search.png)。 |
-| Ctrl+Shift+Space | 切换到下一个窗格。也可在命令面板中搜索此操作。 |
+| Ctrl+Shift+T / Ctrl+Shift+W | 新建Shell标签页或关闭当前视图。关闭终端只会将其分离，会话仍在后台运行。 |
+| Ctrl+Tab / Ctrl+PageUp / Ctrl+PageDown | 循环切换标签页，或切到上一个、下一个标签页。用**Ctrl+Alt+1**至**Ctrl+Alt+9**按位置直达。 |
+| Ctrl+Shift+R / Ctrl+Shift+G | 重命名当前标签页或[搜索本窗口的标签页](docs/images/native-tab-search.png)。 |
+| Ctrl+Shift+Space | 切换到下一个窗格。也可在命令面板中搜索**切换到下一个窗格**。 |
 | Ctrl+Shift+B / Ctrl+Shift+K | 浏览[文件](docs/guide/workspace.md#browse-local-folders)或打开[编辑器](docs/guide/workspace.md#edit-a-local-file)，查看文本、十六进制数据和图片。 |
 | Ctrl+Shift+J | 查看项目或单个文件的[Git历史和差异](docs/guide/workspace.md#inspect-git-changes)。 |
 | Ctrl+Shift+M | 打开[收件箱](docs/guide/workspace.md#read-notifications)，查看通知并跳转到对应会话。 |
 | Ctrl+Shift+O / Ctrl+Shift+H | 打开[会话面板](docs/guide/workspace.md#sessions-and-inbox)，按工作区或启动目录查找智能体或终端。通过[主机面板](docs/remote.md)配对设备或管理SSH连接。 |
-| Ctrl+Shift+F | [在终端中搜索](docs/images/native-find.png)。按↑或↓选择，用**Ctrl+Shift+C**复制整行，按**Enter**跳转。在[对话](docs/agents.md#long-conversations-and-search)中可搜索最近的回复，按**Enter**复制所选行。按**Alt+Q**进入[快速选取](docs/guide/quick-select.md)。 |
-| Ctrl+Z / Ctrl+Shift+Z | 在Reader或Chat草稿中[撤销或重做](docs/guide/editing.md)。 |
+| Ctrl+Shift+F | [在终端中搜索](docs/images/native-find.png)。按↑或↓选择，用**Ctrl+Shift+C**复制整行，按**Enter**跳转。在[对话](docs/agents.md#long-conversations-and-search)中可搜索最近的回复，按**Enter**复制所选行。在这两个面板中，都可以按**Alt+Q**进入[快速选取](docs/guide/quick-select.md)。 |
+| Ctrl+Z / Ctrl+Shift+Z | 在阅读器或对话的草稿中[撤销或重做](docs/guide/editing.md)。 |
 
 用鼠标左键点击＋旁的放大镜，打开**搜索**。按**Tab**或**Ctrl+Tab**在**搜索标签页**和**在终端中搜索**之间切换。可在当前终端（**Alt+1**）、本窗口全部终端（**Alt+2**）或指定终端（**Alt+3**）中[搜索终端输出](docs/guide/quick-select.md#choose-terminals)。按**F5**刷新。
 
-拖动标签可连同其中的窗格一起调整顺序。用鼠标中键点击标签，或点标签上的**×**，可关闭其中的工具并分离所有终端，会话仍在后台运行。关闭最后一个标签后，空白工作区旁会显示**会话**列表。选中一行，按**Enter**即可接回。
+拖动标签页可连同其中的窗格一起调整顺序。用鼠标中键点击标签页，或点标签页上的×，可关闭其中的工具并分离所有终端，会话仍在后台运行。关闭最后一个标签页后，空白工作区旁会显示**会话**列表。选中一行，按**Enter**即可接回。
 
-右键点击标签可重命名或关闭其他标签。选择**关闭标签页并结束会话**并确认后，会[停止该标签内的程序](docs/guide/workspace.md#close-panes-and-tabs)并删除对应的终端历史。此操作需要该标签内所有终端会话的控制权。按**Esc**取消。
+右键点击标签页可重命名或关闭其他标签页。选择**关闭标签页并结束会话**并确认后，会[停止该标签页内的程序](docs/guide/workspace.md#close-panes-and-tabs)并删除对应的终端历史。此操作需要该标签页内所有终端会话的控制权。按**Esc**取消。
 
-[界面语言](docs/languages.md)可跟随系统，也可在设置中选择英语、法语、简体中文或繁体中文。OpenCC使用台湾词汇表将简体中文自动转换为繁体中文。
+[界面语言](docs/languages.md)可跟随系统，也可在设置中选择英语、法语、简体中文或繁体中文。繁体中文由OpenCC使用台湾词汇表从简体中文自动转换而来。
 
-将窗格标题拖到另一窗格的边缘可分屏，拖到中央可[叠放视图](docs/guide/workspace.md#arrange-existing-views)。也可以这样把工具从固定停靠区拖到窗格里。每种工具在一个窗口内只占一个位置。从＋菜单选择已打开的工具会移动它。快捷键会切换到工具所在的位置，未打开时则在停靠区打开。要打开[自定义Lua视图](docs/worker.md#add-a-custom-docked-view)，在命令面板中搜索视图名称。
+将窗格标题拖到另一窗格的边缘可分屏，拖到中央可[叠放视图](docs/guide/workspace.md#arrange-existing-views)。也可以这样把工具从固定的停靠栏拖到窗格里。每种工具在一个窗口内只占一个位置。从＋菜单选择已打开的工具，会把它移到所选位置。快捷键则切换到工具所在的位置，未打开时在停靠栏中打开。要打开[自定义Lua视图](docs/worker.md#add-a-custom-docked-view)，在命令面板中搜索视图名称。
 
 在**文件**列表中选择文件，或在**编辑器**中按**Ctrl+L**输入路径。GladTerm会自动识别文本、二进制文件和图片，支持播放GIF动画。在**文本**模式下，可在状态栏选择语法高亮语言或更改编码。按**Ctrl+G**跳转到指定行，按**Ctrl+F**查找文本。在**十六进制**模式下可覆盖字节。按**Ctrl+S**保存修改。
 
-- **选择和复制**　双击选词，三击选行。按**Ctrl+Shift+C**复制，**Ctrl+Shift+V**粘贴。右键点击选区可复制，在输入框中可剪切、复制、粘贴或全选。程序接管鼠标时按住**Shift**再操作。
+- **选择和复制**　双击选词，三击选行。按**Ctrl+Shift+C**复制，**Ctrl+Shift+V**粘贴。右键点击选区可复制，在编辑区中可剪切、复制、粘贴或全选。程序接管鼠标时按住**Shift**再操作。
 - **滚动和缩放**　按住**Shift**，用**PageUp**或**PageDown**翻页，用**Home**或**End**跳到历史开头或最新一屏。用`Ctrl+=`、`Ctrl+-`和`Ctrl+0`放大、缩小或重置网格字号。
-- **输入法**　在X11下，Fcitx5报告未激活时可以直接用切换快捷键。看到黄色提示时先完成选词，再按页脚提示用**Esc**确认。使用外部输入法时，在网格中粘贴也可能需要点**Paste once**。详见[输入法实测与限制](research/ime/native.md)。
+- **输入法**　在X11下，Fcitx5报告未激活时，快捷键会直接生效。看到黄色提示时先完成选词，再按页脚提示用**Esc**确认。使用外部输入法时，在网格中粘贴也可能需要点**粘贴一次**。详见[输入法实测与限制](research/ime/native.md)。
 
 ## 控制本地窗口
 
-只打开一个本地窗口，在另一个终端进入仓库后运行下列命令。[示例脚本](examples/window.lua)会新建一个名为**Development**的标签，里面有三个Shell。最后一条命令列出新的布局。
+只打开一个本地窗口，在另一个终端进入仓库后运行下列命令。[示例脚本](examples/window.lua)会新建一个名为**Development**的标签页，里面有三个Shell。最后一条命令列出新的布局。
 
 ```sh
 ./gladterm cli list-windows
@@ -86,68 +86,68 @@ cargo build --release --locked
 
 [MCP服务器](docs/mcp.md)默认只提供窗口元数据。显式指定`--window PID --layout`后，还能在该窗口切换焦点、调整布局。详见[自动化范围和权限](docs/automation.md)。
 
-## 阅读视图与本地草稿
+## 阅读器与本地草稿
 
-在Shell里输出带代码围栏的Markdown或运行`git diff`，按**F6**查看[代码高亮和变更行号](docs/images/native-rich-reader.png)。点标题折叠卡片，点**Changes only**隐藏上下文。拖选后按**Ctrl+C**只复制可见文字，卡片上的**Copy**和**Quote**则使用整块正文。
+在Shell里输出带代码围栏的Markdown或运行`git diff`，按**F6**查看[代码高亮和变更行号](docs/images/native-rich-reader.png)。点标题折叠卡片，点**仅看改动**隐藏上下文。拖选后按**Ctrl+C**只复制可见文字，卡片上的**复制**和**引用**则使用整块正文。
 
-1. 在本地草稿框里输入`/upper hello`，点**Transform**。变换结果只写回草稿。点**Review paste**查看原屏。
-2. **确认前台程序正在编辑文字后再点Paste once**。GladTerm不会附加回车，但单个字符也可能触发命令。在Bash中按**Ctrl+C**放弃这段测试输入。
-3. 按**F5**重载Reader，按**F6**回到网格后，用**Shift+F6**向程序发送F6。使用备用屏或接管鼠标的程序可能需要回到网格操作。遇到插件错误时，按页脚提示恢复键入。
+1. 在**本地草稿**中输入`/upper hello`，点**转换**。结果只写回草稿。点**核对粘贴内容**查看原屏。
+2. **确认前台程序正在编辑文字后，再点“粘贴一次”**。GladTerm不会附加回车，但单个字符也可能触发命令。在Bash中按**Ctrl+C**放弃这段测试输入。
+3. 按**F5**重新加载阅读器。按**F6**回到终端，在终端中用**Shift+F6**向程序发送F6。使用备用屏或接管鼠标的程序可能需要回到网格操作。遇到插件错误时，按页脚提示恢复输入。
 
-| 在Bash输出的示例文件中选取文字并引用 | 变换草稿后复核原终端 |
+| 在Bash输出的示例文件中选取文字并引用 | 转换草稿后核对原终端 |
 |---|---|
-| [![引用](docs/images/reader.png)](docs/images/reader.png) | [![复核](docs/images/review.png)](docs/images/review.png) |
+| [![引用](docs/images/reader.png)](docs/images/reader.png) | [![核对](docs/images/review.png)](docs/images/review.png) |
 
-**草稿历史**　在可编辑的Reader中按**Ctrl+S**暂存，用**Ctrl+R**[搜索当前标签的历史](docs/images/native-draft-history.png)。输入至少三个字符后可按**Tab**接受前缀补全。Bash示例还支持[斜杠命令](docs/images/native-slash-commands.png)。在空行输入`/br`后按**Tab**，即可在草稿中插入`git branch --show-current`。详见[历史与补全配置](docs/worker.md#draft-history-and-completion)。
+**草稿历史**　在可编辑的阅读器中按**Ctrl+S**保存草稿，用**Ctrl+R**[搜索当前标签页的草稿历史](docs/images/native-draft-history.png)。输入至少三个字符后可按**Tab**接受前缀补全。Bash示例还支持[斜杠命令](docs/images/native-slash-commands.png)。在空行输入`/br`后按**Tab**，即可在草稿中插入`git branch --show-current`。详见[历史与补全配置](docs/worker.md#draft-history-and-completion)。
 
-**前台程序**　在Shell里运行`command codex`跳过Chat快捷方式，等原版输入框出现后，按**F6**编辑[多行草稿](docs/images/native-prompt-codex.png)。先核对原屏再粘贴，是否提交由你在Codex中决定。已有输入或无法确认提示框为空时，只能用**Copy draft**复制。详见[匹配限制](docs/agents.md#handing-a-draft-to-the-original-app)和[自定义Lua适配器](docs/worker.md#select-an-adapter-by-foreground-program)。
+**前台程序**　在Shell里运行`command codex`可跳过对话快捷方式，等原版输入框出现后，按**F6**编辑[多行草稿](docs/images/native-prompt-codex.png)。先核对原屏再粘贴，是否提交由你在Codex中决定。已有输入或无法确认输入框为空时，请改用**复制草稿**。详见[匹配限制](docs/agents.md#handing-a-draft-to-the-original-app)和[自定义Lua适配器](docs/worker.md#select-an-adapter-by-foreground-program)。
 
-## Chat与Agent工具
+## 对话与智能体工具
 
-先安装并登录原版CLI。在新开的Linux默认Bash或Zsh窗格中输入`claude`、`codex`或`opencode`，即可在当前终端使用Chat。按**F6**可查看Claude Code或Codex的原版TUI，或OpenCode的ACP诊断信息。退出程序后回到原Shell。别名、其他ACP程序和关闭方法见[Shell快捷方式](docs/agents.md#bash-and-zsh-shortcuts)。
+先安装并登录原版CLI。在新开的Linux默认Bash或Zsh窗格中输入`claude`、`codex`或`opencode`，即可在当前终端中使用对话。按**F6**可查看Claude Code或Codex的原版TUI，或OpenCode的ACP诊断信息。退出程序后回到原Shell。如果智能体在对话打开时退出，GladTerm会暂停输入，并把草稿保留在此标签页。点击终端即可继续使用Shell。别名、其他ACP服务器和关闭方法见[Shell快捷方式](docs/agents.md#bash-and-zsh-shortcuts)。
 
-在本地标签页中，将鼠标悬停在＋上选择程序，或用快捷键打开Chat。新会话沿用当前标签的启动目录，原程序和草稿留在原窗格。
+在本地标签页中，将鼠标悬停在＋上选择程序，或用快捷键打开对话。新会话沿用当前标签页的启动目录，原程序和草稿留在原窗格。
 
-启动菜单还会列出桌面环境的PATH中能识别的[ACP程序](docs/acp-agents.md)。悬停在图标上可以查看启动参数。检测时不会运行这些程序。
+启动菜单还会列出在桌面环境的PATH中识别到的[ACP智能体](docs/acp-agents.md)。将鼠标悬停在图标上可以查看启动参数。检测时不会运行这些程序。
 
-在已适配的Claude Code或Codex的Chat中，输入`/mo`后按**Tab**查看[原生命令候选](docs/agents.md#native-commands-in-chat)，发送`/model`打开原程序的模型选择器。以`!`开头的单行命令可能立即在Shell中执行。按**F6**回到Chat。
+在由GladTerm启动的Claude Code或Codex对话中，输入`/mo`后按**Tab**查看[原生命令候选](docs/agents.md#native-commands-in-chat)，发送`/model`打开原程序的模型选择器。以`!`开头的单行命令可能立即在Shell中执行。按**F6**回到对话。
 
-| 程序 | 新建标签 | 新建窗口 |
+| 程序 | 新建标签页 | 新建窗口 |
 |---|---|---|
 | [Codex](docs/images/native-chat-codex.png) | Ctrl+Shift+D | [`./gladterm codex`](docs/agents.md#launching-codex-in-one-step)或`./gladterm codex --cd ~/project` |
 | [Claude Code](docs/images/native-chat-claude.png) | Ctrl+Shift+A | [`./gladterm claude`](docs/agents.md#launching-claude-code-in-one-step)或`./gladterm claude --cd ~/project` |
-| [OpenCode](docs/agents.md#two-way-acp) | 悬停在＋上→**新建OpenCode** | `./gladterm run opencode --acp` |
+| [OpenCode](docs/agents.md#two-way-acp) | 将鼠标悬停在＋上→**新建OpenCode** | `./gladterm run opencode --acp` |
 
-按**Ctrl+Shift+O**打开会话面板，按**T**并选择“智能体”以查找已有的智能体会话。选中会话后按**Enter**打开。
+按**Ctrl+Shift+O**打开会话面板，按**T**并选择**智能体**，即可查找已有的智能体会话。选中会话后按**Enter**打开。
 
-Claude Code和Codex的启动器都会接入本机会话事件，Claude Code使用会话专属的观察钩子。识别到空提示框后自动进入Chat。可发送时按**Enter**发送，**Shift+Enter**换行，**F6**回原版CLI操作命令、审批或查看完整状态。重新接回这类Codex会话时，GladTerm会自动绑定事件流。**回复可能以明文暂存在本机磁盘上，直到会话被移除**。两个适配器都支持[发送前和显示前的Lua钩子](docs/worker.md#add-lua-hooks-to-built-in-chat)。
+Claude Code和Codex的启动器都会接入本机会话事件，Claude Code使用会话专属的钩子。识别到空的输入框后自动进入对话。可发送时按**Enter**发送，**Shift+Enter**换行，**F6**回原版CLI操作命令、审批或查看完整状态。重新连接由GladTerm启动的Codex会话时，也会重新接上事件流。**回复可能以明文保存在磁盘上，直到会话被移除**。两个适配器都支持[发送前和显示前的Lua钩子](docs/worker.md#add-lua-hooks-to-built-in-chat)。
 
-- Chat输入框会随内容自动增高，长草稿可在输入框内滚动查看。在**字体与布局**中可分别调整消息和输入框的字号，也可选择**全宽**。
-- **发送暂停时**　打开[Adapter面板](docs/images/native-chat-adapter.png)，查看事件来源、前台程序、发送方式、钩子状态和暂停原因。点**Copy details**只复制面板信息。
-- **复制回复**　[任务列表与表格](docs/images/native-chat-markdown.png)显示勾选状态、列对齐、强调和行内代码。拖选表格后复制得到以制表符分隔的文字，可粘贴到电子表格。点**Copy**复制完整Markdown，点**Copy code**只复制代码。超过8列或含链接、图片、HTML的表格保留文本布局。
-- Codex、Claude Code和ACP事件可以显示[工具卡片](docs/agents.md#tool-call-cards)。按**Ctrl+Shift+E**打开草稿，点[Follow up…](docs/agents.md#asking-a-follow-up-about-a-tool-call)追加问题。Lua和Rust插件可用同一组件显示[任务进度](docs/worker.md#task-cards)，[Bash适配器](docs/worker.md#write-a-launch-adapter)演示了如何自定义问题。
-- 使用[双向ACP](docs/agents.md#two-way-acp)时，运行`./gladterm run opencode --acp`直接提问、查看工具请求、批准一次或拒绝。点**Stop**停止生成，按**F6**查看诊断。也可使用Claude和Codex的ACP桥。需要切回原版TUI时，启动时用`--native`。
-- **选择本地事件文件**　在控制端运行`./gladterm attach 1 --events /absolute/path/session.jsonl`，只读取指定文件，不自动搜索聊天记录。可接入[Codex、Claude Code桥和ACP通知](docs/agents.md)，也可[用Lua读取自己的事件格式](docs/worker.md#read-your-own-event-file-with-lua)。
+- 对话输入框会随内容自动增高，长草稿可在输入框内滚动查看。在**字体与布局**中可分别调整消息和输入框的字号，也可选择**全宽**。
+- **发送暂停时**　打开[适配器面板](docs/images/native-chat-adapter.png)，查看事件来源、前台程序、发送方式、钩子状态和暂停原因。点**复制详情**只复制面板信息。如果发送时连接中断，重新连接后会提示**无法确认是否送达**。请先查看终端，再决定是否重新发送。
+- **复制回复**　[任务列表与表格](docs/images/native-chat-markdown.png)显示勾选状态、列对齐、强调和行内代码。拖选表格后复制得到以制表符分隔的文字，可粘贴到电子表格。点**复制**得到完整Markdown，点**复制代码**只得到代码。超过8列或含链接、图片、HTML的表格保留文本布局。
+- Codex、Claude Code和ACP事件可以显示[工具卡片](docs/agents.md#tool-call-cards)。按**Ctrl+Shift+E**打开草稿，点[追问…](docs/agents.md#asking-a-follow-up-about-a-tool-call)追加问题。Lua和Rust插件可用同一组件显示[任务进度](docs/worker.md#task-cards)，[Bash适配器](docs/worker.md#write-a-launch-adapter)演示了如何自定义问题。
+- 使用[双向ACP](docs/agents.md#two-way-acp)时，运行`./gladterm run opencode --acp`直接提问、查看工具请求、批准一次或拒绝。点**停止**中断生成，按**F6**查看诊断。Claude和Codex的ACP桥为可选项。如需切回原版TUI，请在启动时加上`--native`。
+- **选择本地事件文件**　在控制端运行`./gladterm attach 1 --events /absolute/path/session.jsonl`，只读取指定文件，不会自动搜索历史记录。可接入[Codex、Claude Code桥和ACP通知](docs/agents.md)，也可[用Lua读取自己的事件格式](docs/worker.md#read-your-own-event-file-with-lua)。
 
-用`./gladterm open -- codex`或`./gladterm open -- claude`启动原版CLI，跳过观察钩子。其他已安装的程序也可这样启动，例如`./gladterm open -- vim`。登录和权限确认沿用程序自身的流程。
+用`./gladterm open -- codex`或`./gladterm open -- claude`启动原版CLI，不接入会话事件。其他已安装的程序也可这样启动，例如`./gladterm open -- vim`。登录和权限确认沿用程序自身的流程。
 
-| 原版Claude Code 2.1.346主题选择页 | 同一运行进程的只读阅读视图 |
+| 原版Claude Code 2.1.346主题选择页 | 同一运行进程的只读阅读器 |
 |---|---|
-| [![网格](docs/images/claude-grid.png)](docs/images/claude-grid.png) | [![Reader](docs/images/claude-reader.png)](docs/images/claude-reader.png) |
+| [![网格](docs/images/claude-grid.png)](docs/images/claude-grid.png) | [![阅读器](docs/images/claude-reader.png)](docs/images/claude-reader.png) |
 
-按↓后焦点移到Dark mode，仍选中Auto。代码来自Claude自带的配色示例。截图时没有登录、请求模型或批准操作。该视图只识别实测版本的英文初始界面。已有账号可能跳过此页，可用隔离测试重现，无需重置个人配置。
+按↓后焦点移到**Dark mode**，选中的仍是**Auto**。代码来自Claude自带的配色示例。截图时没有登录、请求模型或批准操作。该视图只识别实测版本的英文初始界面。可用隔离测试重现，个人配置不受影响。
 
-[原版Codex和本地模型](docs/agents.md)已跑通真实问答、流式回复、阅读、中断和同一PTY内的F6切换。[Claude Code测试](research/claude-live/README.md)用原版CLI和本机固定回复验证了两轮对话，尚未验证云端对话。
+[原版Codex和本地模型](docs/agents.md)已跑通真实问答、流式回复、阅读、中断和同一PTY内的**F6**切换。[Claude Code测试](research/claude-live/README.md)用原版CLI和本机固定回复验证了两轮对话，尚未验证云端对话。
 
 ## 扩展GladTerm
 
-先看[扩展指南](docs/extensions/README.md)和[扩展点及权限范围](docs/worker.md#extension-points)。按**Ctrl+Shift+P**打开[插件面板](docs/images/native-plugins.png)。点**Install / update…**，选择可信的本地Lua或JSON文件，更新已有插件时先核对改动再确认。选中脚本后点**Apply**。也可以叠加JSON规则，或点**Disable**把F6交还给当前应用。详见[插件管理](docs/worker.md#manage-plugins-for-the-current-tab)。
+先看[扩展指南](docs/extensions/README.md)和[扩展点及权限范围](docs/worker.md#extension-points)。按**Ctrl+Shift+P**打开[插件面板](docs/images/native-plugins.png)。点**安装或更新…**，选择可信的Lua或JSON文件，更新已有插件时先核对改动再确认。选中脚本后点**应用**。也可以叠加JSON规则，或点**停用**把F6交还给程序。详见[插件管理](docs/worker.md#manage-plugins-for-the-current-tab)。
 
 | 示例 | 试用方法 |
 |---|---|
 | [commands.lua](plugins/commands.lua) | 按命令分组，在[宽窗口](docs/images/native-split.png)把草稿移到右侧。点**Review diff**把审查问题和变更内容一起追加到草稿。[布局接口](docs/worker.md#lay-out-the-output-and-composer) |
-| [inline.lua](plugins/inline.lua) | 在工单号旁添加[Copy和Ask…](docs/images/native-inline.png)。点Ask…填写备注后将问题追加到草稿。[行内操作](docs/worker.md#add-actions-next-to-text) |
-| [review.lua](plugins/review.lua) | 点[摘要栏字段](docs/images/native-card-layout.png)复制行号范围，点**Test plan**生成测试问题。[Review…](docs/images/native-form.png)和Explain…打开不同表单，结果只追加到草稿。[字段和按钮](docs/worker.md#arrange-information-fields-and-buttons) · [Lua和Rust表单](docs/worker.md#add-a-form-to-a-card-action) |
+| [inline.lua](plugins/inline.lua) | 在工单号旁添加[复制和Ask…](docs/images/native-inline.png)。点“Ask…”并填写备注，即可起草问题。[行内操作](docs/worker.md#add-actions-next-to-text) |
+| [review.lua](plugins/review.lua) | 点[摘要栏字段](docs/images/native-card-layout.png)复制行号范围，点**Test plan**生成测试问题。[Review…](docs/images/native-form.png)和“Explain…”打开不同的表单。[字段和按钮](docs/worker.md#arrange-information-fields-and-buttons) · [Lua和Rust表单](docs/worker.md#add-a-form-to-a-card-action) |
 | [草稿操作](docs/images/native-actions.png) | 启用[review.lua](plugins/review.lua)后输入一段文字，用**Alt+1**添加审查请求，**Alt+3**移除前缀。[Rust接口](native-ui/plugin-api/src/lib.rs) · [添加操作](docs/worker.md#add-draft-actions) |
 | [JSON规则](docs/extensions.md) | 在`open`后加`--rules plugins/guide.json`，修改段落样式，给中文和希腊文加上复制按钮。 |
 
@@ -160,30 +160,30 @@ Claude Code和Codex的启动器都会接入本机会话事件，Claude Code使�
 ./gladterm run status
 ```
 
-在新窗口里运行`true`和`false`，按**F6**查看两张退出状态卡片。按**Ctrl+Shift+E**打开[带模板的草稿框](docs/images/native-adapter-input.png)，**Alt+1**插入`pwd`，**Ctrl+A**后按**Alt+2**生成`help pwd`。核对原屏后点**Paste once**粘贴，回车由你决定。详见[启动适配器](docs/worker.md#write-a-launch-adapter)。
+在新窗口里运行`true`和`false`，按**F6**查看两张退出状态卡片。按**Ctrl+Shift+E**打开[带模板的草稿框](docs/images/native-adapter-input.png)，**Alt+1**插入`pwd`，**Ctrl+A**后按**Alt+2**生成`help pwd`。核对原屏后再点**粘贴一次**，准备好后自行按回车。详见[启动适配器](docs/worker.md#write-a-launch-adapter)。
 
-编写[NAME.chat.lua适配器](docs/chat-adapters.md)即可复用消息列表、Markdown、工具卡片、独立输入框和Lua钩子。在本地插件面板选中已安装的适配器，点**Open Chat tab**。可试用[单行直发示例](plugins/length.chat.lua)和[OpenCode 2](plugins/opencode/README.md)。[OpenCode示例](docs/images/native-chat-opencode.png)在原屏发送，需要在Chat中直接发送时用ACP。
+编写[NAME.chat.lua适配器](docs/chat-adapters.md)即可复用消息列表、Markdown、工具卡片、独立输入框和Lua钩子。在本地插件面板选中已安装的适配器，点**打开对话标签页**。可试用[单行直发示例](plugins/length.chat.lua)和[OpenCode 2](plugins/opencode/README.md)。[OpenCode示例](docs/images/native-chat-opencode.png)在原屏发送，需要在对话中直接发送时请用ACP。
 
 ### 为每个新终端运行脚本
 
-在运行服务的主机上，将以下内容保存为`~/.config/gladterm/startup.lua`。若已设置绝对路径`XDG_CONFIG_HOME`，用它替换`~/.config`。每个新PTY执行一次，切换视图、切换标签或重连不会重复执行。文件不存在时直接启动原程序。
+在运行服务的主机上，将以下内容保存为`~/.config/gladterm/startup.lua`。若已设置绝对路径`XDG_CONFIG_HOME`，用它替换`~/.config`。每个新PTY执行一次，切换视图、切换标签页或重新连接时，程序会继续运行，脚本不会重复执行。文件不存在时直接启动原程序。
 
 ```lua
 env.EDITOR = "vim"
 print("Starting " .. argv[1])
 ```
 
-也可编译[Rust启动程序](examples/startup.rs)，在后台环境中将`GLADTERM_STARTUP_EXEC`设为它的绝对路径，此时跳过Lua。两者都有当前账户的权限。详见[启动配置、故障恢复和实测耗时](docs/startup.md)。
+也可编译[Rust启动程序](examples/startup.rs)，在服务的环境变量中将`GLADTERM_STARTUP_EXEC`设为它的绝对路径。它优先于Lua脚本。两者都以当前账户的权限运行。详见[启动配置、故障恢复和实测耗时](docs/startup.md)。
 
 ## 会话与后台服务
 
-在[会话列表](docs/guide/workspace.md#find-and-organize-sessions)中按**Ctrl+F**搜索，按**G**按项目分组，按**F2**重命名会话。按**空格**勾选，再按**Alt+A**连接符合条件的会话。关闭带有草稿的本地Chat标签页时，可选择**保留草稿并断开**，稍后在同一窗口重新连接并继续编辑。
+在[会话列表](docs/guide/workspace.md#find-and-organize-sessions)中按**Ctrl+F**搜索，按**G**按项目分组，按**F2**重命名会话。按**空格**勾选，再按**Alt+A**连接其中可用的会话。关闭带有草稿的本地对话标签页时，可选择**保留草稿并分离**，稍后在同一窗口重新连接并继续编辑。
 
-在本机运行`gladterm`或使用`open`、`codex`、`claude`、`run`新建会话时，启动器按需启动后台。程序继承后台首次启动时的环境。本机`gladterm open`默认使用当前目录，可用`gladterm open --cd ~/project`另选目录。新标签沿用原标签的启动目录，之后在Shell中执行的`cd`不影响它。
+在本机运行`gladterm`或使用`open`、`codex`、`claude`、`run`新建会话时，会按需启动服务。程序继承服务启动时的环境。本机`gladterm open`默认使用当前目录，可用`gladterm open --cd ~/project`另选目录。新标签页沿用原标签页的启动目录，之后在Shell中执行的`cd`不影响它。
 
-保留标签页，关闭整个窗口。运行`./gladterm`即可[恢复上次窗口](native-ui/README.md#restore-the-last-window)，包括标签页、分屏、叠放的视图、焦点所在的窗格和内置停靠面板。只有内置工具的标签页也能恢复。只要原后台仍在运行，就能接回原来的终端会话。如果原会话已全部移除，且没有可恢复的工具窗格，则新开Shell。如果关窗前已关闭所有标签页，且原后台仍在运行，重新启动时会保留停靠面板和空白工作区。要接回其他会话，按**Ctrl+Shift+O**。
+保留标签页，关闭整个窗口。运行`./gladterm`即可[恢复上次窗口](native-ui/README.md#restore-the-last-window)，包括标签页、分屏、叠放的视图、焦点所在的窗格和内置停靠栏。只有内置工具的标签页也能恢复。只要原服务仍在运行，就能接回原来的终端会话。如果原会话已全部移除，且没有可恢复的工具窗格，则新开Shell。如果关窗前已关闭所有标签页，且原服务仍在运行，重新启动时会恢复停靠栏和空白工作区。要接回其他会话，按**Ctrl+Shift+O**。
 
-脚本可用`./gladterm list --json`。每个编号只在所属服务实例内有效，以下示例中的`1`请替换为实际编号。
+在脚本中可用`./gladterm list --json`。每个编号只在所属服务实例内有效，以下示例中的`1`请替换为实际编号。
 
 ```sh
 ./gladterm open -- bash --noprofile --norc -i
@@ -193,21 +193,21 @@ print("Starting " .. argv[1])
 ./gladterm attach 1 --rich --plugin "$PWD/plugins/lens.lua"
 ```
 
-**交接控制权**　在另一个终端运行`./gladterm attach 1 --watch`只读观察。原窗口按**Ctrl+Shift+O**，点**Release**，再到观察窗口点**Take control**。只有一条连接可以输入、调整尺寸或滚动。关闭控制窗口会释放控制权，列表显示`controlled`或`detached`。[本地和SSH交接](docs/remote.md#hand-off-control-between-machines)使用同一个后台。另见[手机管理已有终端](mobile/README.md)。
+**交接控制权**　在另一个终端运行`./gladterm attach 1 --watch`只读观察。在原窗口按**Ctrl+Shift+O**，点**释放**，再到旁观窗口点**接管**。只有一条连接可以输入、调整尺寸或滚动。关闭控制窗口会释放控制权，列表显示`controlled`或`detached`。[本地和SSH交接](docs/remote.md#hand-off-control-between-machines)使用同一个服务。另见[手机访问](mobile/README.md)。
 
-要使用[SSH远程Chat](docs/remote.md#pick-up-a-running-claude-code-or-codex-session)，在主机上运行`gladterm claude --detach`或`gladterm codex --detach`。在桌面按**Ctrl+Shift+H**，连接主机并选择会话。按**F6**可在Chat与原版程序之间切换。
+要[通过SSH使用对话](docs/remote.md#pick-up-a-running-claude-code-or-codex-session)，在主机上运行`gladterm claude --detach`或`gladterm codex --detach`。在桌面按**Ctrl+Shift+H**，连接主机并选择会话。按**F6**可在对话与原版程序之间切换。
 
 要[结束会话](docs/guide/workspace.md#end-a-session)，打开会话列表，点**结束**停止正在运行的程序，或点**移除**删除已结束的会话。**两种操作都会删除该会话的终端历史记录，所有人都将无法查看**。按**Y**确认或按**Esc**取消。
 
-**连接出错时**　若服务忙，先用**Ctrl+Shift+W**分离暂时不用的窗格再试。若`open`已发出请求却没收到回复，先用`gladterm list`查看会话是否已创建，避免重复执行。查询时带上同样的`--socket`参数。指定套接字时必须使用对应的服务或隧道，不会自动启动或改用本机后台。`attach`、`list`、`close`和插件管理命令也不会启动服务。
+**连接出错时**　若服务忙，先用**Ctrl+Shift+W**分离暂时不用的窗格再试。若`open`已发出请求却没收到回复，先用`gladterm list`查看会话是否已创建，避免重复执行。查询时带上同样的`--socket`参数。指定套接字时必须使用对应的服务或隧道，不会自动启动或改用本机服务。`attach`、`list`、`close`和插件管理命令也不会启动服务。
 
 ### 更新与卸载
 
-重新构建并运行`./scripts/install.sh`。已打开的窗口和后台继续使用各自的旧版本。切换后台版本前，先用`gladterm list`检查会话，保存工作，再用`gladterm close ID`逐个移除不再需要的会话，例如`./gladterm close 1`。**关闭会话可能终止程序，也会释放历史记录**。已退出的程序仍保留最后一屏。列表清空后才能执行`gladterm stop`，下次启动自动使用新版本。
+重新构建并运行`./scripts/install.sh`。已打开的窗口和服务继续使用各自已加载的版本。切换服务版本前，先用`gladterm list`检查会话，保存工作，再用`gladterm close ID`逐个移除不再需要的会话，例如`./gladterm close 1`。**关闭会话可能终止程序，并会丢弃其历史记录**。已退出的程序仍保留最后一屏。列表清空后才能执行`gladterm stop`，下次启动自动使用新版本。
 
-卸载前建议按上面步骤结束服务。运行`./scripts/install.sh --uninstall`可移除`~/.local/lib/gladterm`中的安装文件、命令入口、图标和`${XDG_DATA_HOME:-~/.local/share}/applications/gladterm.desktop`。运行中的进程、用户配置、插件和窗口记录会保留。
+卸载前，请在方便时按上述步骤停止服务。运行`./scripts/install.sh --uninstall`可移除`~/.local/lib/gladterm`中的安装文件、命令入口、图标和`${XDG_DATA_HOME:-~/.local/share}/applications/gladterm.desktop`。运行中的进程、用户配置、插件和窗口记录会保留。
 
-### 手动运行后台
+### 手动运行服务
 
 需要查看日志或设置专用环境时，在独立终端运行`./gladterm serve`。默认引擎为Alacritty。要试用libghostty-vt 1.1.0，请先查看[引擎环境要求](docs/vt.md)，再改用以下命令。
 
@@ -221,14 +221,14 @@ cargo build --release --locked --features ghostty
 
 ### 权限与生命周期
 
-- **服务权限**　能访问Unix套接字的人能以你的身份启动任意程序。请将套接字放在私有目录中，切勿暴露到网络。另开实例时，用`./gladterm --socket /absolute/path/control serve`，目录须归当前用户且权限为`0700`。客户端指定同一个套接字。[SSH连接与断线恢复](docs/remote.md)已用隔离的环回连接测试。
+- **服务权限**　能访问Unix套接字的人能以你的身份启动任意程序。请将套接字放在私有目录中，切勿暴露到网络。另开实例时，用`./gladterm --socket /absolute/path/control serve`，目录须归当前用户且权限为`0700`。客户端指定同一个套接字。[SSH连接与断线恢复](docs/remote.md)已在隔离的环回连接上测试。
 - **会话保留范围**　在前台运行服务时按**Ctrl+C**会结束它的所有会话。服务崩溃、退出登录或系统重启也可能结束会话。重启服务可以清理默认私有目录中拒绝连接的旧套接字，无法恢复已丢失的会话。
 - **扩展权限**　只加载可信的[Lua和Rust插件](docs/worker.md)。插件能看到当前视口内容，也可能拥有当前账户的权限。原始终端模式不启动插件解释器。凭据、登录和敏感确认请在原屏处理。
-- **本地草稿**　草稿支持多行文字和引用。普通Reader复核后只粘贴单行可打印文本，识别到Codex空提示框时也能粘贴多行。两者都要求程序启用括号粘贴（bracketed paste），上限为8 KiB。切换视图会保留草稿，编辑器隐藏、程序退出或插件报错后仍可用**Copy draft**取回。分离或关窗会丢失本地草稿。
+- **本地草稿**　草稿支持多行文字和引用。从普通阅读器核对后粘贴时，只接受单行可打印文本。识别到空的Codex输入框时，也能粘贴多行。两者都要求程序启用括号粘贴（bracketed paste），上限为8 KiB。切换视图会保留草稿，编辑器隐藏、程序退出或插件报错后仍可用**复制草稿**取回。关闭窗口会丢失本地草稿。分离时也会丢失，除非在本地对话中选择**保留草稿并分离**。
 
 ## 开发与研究
 
-建议先读[架构结论与MVP范围](docs/conclusions.md)。[首轮架构研究](docs/architecture.md)保留了早期假设，后续决策见[终端引擎](docs/vt.md)、[桌面客户端](docs/client.md)、[Agent接入](docs/agents.md)和[插件组合](docs/extensions.md)。核心构建不依赖研究工程，各工程单列依赖和构建指令。建议依次构建，以控制内存占用和热降频。
+建议先读[架构结论与MVP范围](docs/conclusions.md)。[首轮架构研究](docs/architecture.md)保留了早期假设，后续决策见[终端引擎](docs/vt.md)、[桌面客户端](docs/client.md)、[智能体接入](docs/agents.md)和[插件组合](docs/extensions.md)。核心构建不依赖研究工程，各工程单列依赖和构建指令。建议依次构建，以控制内存占用和热降频。
 
 <details>
 <summary>复现自动化测试</summary>
@@ -250,7 +250,7 @@ tests/run.sh
 GLADTERM_CLAUDE="$(command -v claude)" GLADTERM_CAPTURE=1 tests/run.sh tests.test_window
 ```
 
-[GPUI测试与多标签资源测量](native-ui/README.md#checks)包括Vim临时文件保存、Claude主题变化、Bash故障恢复和复制粘贴。运行`native-ui/tests/run.sh native-ui/tests/install.py`可在独立HOME和Xvfb中验证安装、升级和卸载。中文输入使用单独的真实输入法实验。项目没有Web客户端或浏览器端到端测试。
+[GPUI测试与多标签页资源测量](native-ui/README.md#checks)包括Vim临时文件保存、Claude主题变化、Bash故障恢复和复制粘贴。运行`native-ui/tests/run.sh native-ui/tests/install.py`可在独立HOME和Xvfb中验证安装、升级和卸载。中文输入使用单独的真实输入法实验。项目没有Web客户端或浏览器端到端测试。
 
 原测试使用发行版的Xvfb包，解压到临时目录。若已有X11依赖和xauth，可在调用测试脚本前用以下命令临时加入当前Shell的搜索路径。
 
@@ -268,7 +268,7 @@ export PATH="$tools/usr/bin:$PATH"
 | 研究问题 | 结果与方法 |
 |---|---|
 | 整个窗口含1或20个Bash会话的内存占用 | [相同显示环境下的GladTerm和WezTerm](bench/window_pss.md) |
-| 单窗口100个标签、12路后台重绘 | [线程、内存与按键回显](bench/desktop.md#the-cost-of-multiple-tabs-in-one-window) · [显存与截图](research/display/README.md#100-tabs-in-one-window) |
+| 单窗口100个标签页、12路后台重绘 | [线程、内存与按键回显](bench/desktop.md#the-cost-of-multiple-tabs-in-one-window) · [显存与截图](research/display/README.md#100-tabs-in-one-window) |
 | GPUI与GTK、Intel显卡、隐藏和多窗口 | [X11](bench/desktop.md) · [Wayland](research/display/README.md) |
 | 变量行高列表和输入法 | [布局](research/layout/native.md) · [中文输入](research/ime/native.md) |
 | 真实PTY双引擎、增量帧、慢读者 | [50会话对照](bench/engines.md) |
@@ -276,7 +276,7 @@ export PATH="$tools/usr/bin:$PATH"
 | 历史压缩、放大缩小、缓存与FFI | [首次回看](research/history/README.md) · [可见行提取](research/ghostty-export/README.md) |
 | 按键到窗口显示、插件重排的成本 | [X11像素采样](bench/gui.md) |
 | 50个Bash、后台刷屏、慢读者及回收 | [服务基准](bench/daemon.md) · [100会话与12路重绘](bench/engines.md) · [长时间运行](bench/soak.md) |
-| 应用协作与后台故障 | [本地模型](research/inference/README.md) · [原版Codex](research/codex-live/README.md) · [Claude Code](research/claude-live/README.md) · [后台崩溃](docs/client.md#disconnections-and-daemon-restarts) |
+| 应用协作与服务故障 | [本地模型](research/inference/README.md) · [原版Codex](research/codex-live/README.md) · [Claude Code](research/claude-live/README.md) · [服务崩溃](docs/client.md#disconnections-and-daemon-restarts) |
 | 声明式规则与进程隔离 | [重叠匹配](research/rules/README.md) · [Python调用链](research/chain/README.md) · [Wasm资源限制](research/isolation/README.md) |
 | 分片、重排、45段录制、许可证 | [三种终端引擎](research/engines/README.md) |
 | tmux、WezTerm、tty7、Rex与首次滚屏的内存突增 | [多路复用](research/mux/README.md) |
@@ -289,4 +289,4 @@ export PATH="$tools/usr/bin:$PATH"
 
 </details>
 
-GladTerm采用[Apache-2.0许可证](LICENSE)。外部依赖、工具和素材各自的许可见[第三方声明](NOTICE.md)。运行`./gladterm --version`查看构建版本。
+GladTerm采用[Apache-2.0许可证](LICENSE)。外部依赖、工具和素材各自的许可见[第三方声明](NOTICE.md)。运行`./gladterm --version`查看构建版本。从Git仓库构建时，还会显示对应的提交。

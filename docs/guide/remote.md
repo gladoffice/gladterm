@@ -51,7 +51,7 @@ An explicit `--socket` never starts a replacement service. When finished, close 
 
 The [Android](../../mobile/README.md) and [iOS](../../mobile/ios/README.md) companion apps follow the device language. The steps below use the English controls. Use a host reachable over your LAN or VPN with OpenSSH public-key login, an Ed25519 host key and the installed `~/.local/bin/gladterm` launcher. Check that `gladterm --help` lists `mobile`.
 
-1. On the phone, open **Device public key**. Choose **Read only** or **Control**, then **Copy authorization line**.
+1. On the phone, open **Device public key**. Choose **Read only** or **Allow control**, then **Copy authorization line**.
 2. Append that **complete line**, including its restrictions and forced command, to the host user's `~/.ssh/authorized_keys`. Preserve other keys. A bare key may grant normal SSH login. To change permission, replace the previous line for that key. Keep the private key on the phone.
 3. Choose **Add host**, enter the address, user and port and tap **Check fingerprint**. On a trusted host terminal, run `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`. Compare the full SHA256 fingerprint. Only if it matches, tap **Confirm and connect**.
 4. Select a session to watch its current plain-text viewport. Drag to pan and long-press to copy. For a control-enabled key, release the desktop first, then tap **Take control**. Use the arrow keys or **Tab** to move through a menu. Send text, check the screen and use the separate **Enter** button when needed. Some programs act on individual keystrokes. Tap **Release** to return control.

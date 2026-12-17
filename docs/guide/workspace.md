@@ -59,7 +59,7 @@ Right-click a tab to act on it, even when another tab is active. **Close tab**, 
 
 **Close tab and session** stops the programs in the tab and deletes their terminal history for everyone. This includes every terminal in the tab, even one hidden in a stack. Reconnect any offline panes and take control of each session first. Save your work and copy any drafts. Review the listed sessions, then click **End session** or **End sessions**, or press **Y** to confirm. **Esc** cancels. If a connection fails, check **Sessions** to see which programs are still running.
 
-When closing a local managed Chat tab with an unsent message, choose **Keep draft & detach** or press **K**. The window keeps just the text in memory. Reattach to the same running session **with control in this window** to continue editing. Another window or a read-only viewer cannot retrieve it. Reattaching sends nothing. This option applies only when every affected draft can be kept and no send is pending. Closing the window or ending the session discards the retained text.
+When closing a local managed Chat tab with an unsent message, choose **Keep draft & detach** or press **K**. The window keeps just the text in memory. Reattach to the same running session **with control in this window** to continue editing. Another window or a read-only viewer cannot retrieve it. Reattaching sends nothing. If the agent has exited, start one in that shell to restore the draft. If it is a different agent, the footer names the one you wrote the draft for. This option applies only when every affected draft can be kept and no send is pending. Closing the window or ending the session discards the retained text.
 
 Closing the last tab opens **Sessions** beside the empty workspace. Select a session and press **Enter** to reattach, or use **Ctrl+Shift+T** to start a new shell. To [restore a split later](#restore-a-window), close the entire window while the panes are still open.
 
@@ -92,7 +92,8 @@ Open **Files** with **Ctrl+Shift+B**. Files, Editor and Git use the desktop comp
 - Right-click [a file or folder](../images/native-files-actions.png) to copy its path, relative path or name. Choose **Open containing folder** to see its parent in the desktop file manager, or **Open with default app** to open the entry itself through GIO. Choose **Open in Editor** for a file. Click a folder to expand it or choose **Open folder** to make it the root.
 - Choose **New file** or **New folder** from the context menu. A folder creates the entry inside it. A file creates a sibling. Use the **Create** button above the address for the root folder, even if it is empty. Type a single name and press **Enter** to create it or **Esc** to cancel. An existing name is never overwritten.
 - Choose **Copy** or **Cut**, then right-click a destination folder and choose **Paste**. On a file, Paste targets its containing folder. The **Create** menu above the address also offers Paste into the current root. The Files clipboard belongs to this window. Cut leaves the original in place until Paste succeeds.
-- Drag an entry onto a folder or the address bar to move it. For a destination outside the tree, choose **Move to…**, enter a folder path and press **Enter**. Moving requires the same filesystem. To cross filesystems, copy first and verify the copy. Neither action overwrites existing entries. Folder copies include hidden files and preserve nested symbolic links as links. Special files such as sockets prevent the copy.
+- Drag an entry onto a folder or the address bar to move it. For a destination outside the tree, choose **Move to…**, enter a folder path and press **Enter**. Moving requires the same filesystem. To cross filesystems, copy first and verify the copy. Neither action overwrites existing entries. Folder copies include hidden files and preserve nested symbolic links as links. Special files such as sockets prevent the copy. Copies keep modification times. If a file changes while it is being copied, the copy stops. Click **Cancel** next to **Updating files…** to stop a copy and remove its partial files. Closing the window also cancels a copy in progress. Moves cannot be canceled.
+- Some network filesystems cannot rename without a risk of replacing an existing entry. GladTerm then moves a file through a hard link and a folder through a new empty folder. If the filesystem does not support that, the operation stops before copying anything. During such a move, avoid saving the same file from another program.
 - Choose **Move to Trash…** and confirm the selected name. Save or discard edits before removing the file or its parent. GladTerm uses GIO on Linux. If Trash is unavailable, the operation fails without deleting the original. Use your desktop file manager to restore an entry.
 - At a local shell prompt, right-click a folder and choose **Change terminal directory**. New default Bash and Zsh tabs on Linux change directories immediately through a shell key binding. Text at the prompt stays unsubmitted. Bash prints the new path and updates the prompt on the next command. Zsh refreshes the prompt immediately. If you see paste review in an older or custom shell, start with an empty prompt, check the destination, confirm the paste and press **Enter**. Alternatively, open a new default tab for one-click changes.
 
@@ -150,13 +151,13 @@ These previews are read-only. Choose **Hex** to inspect the underlying data. Pre
 
 #### Save safely
 
-If another program changes the file, copy your edits somewhere safe before discarding them. Compare the reloaded version and reapply the changes you want. Save checks the original file and content before replacing the file. Avoid simultaneous writers. Another program can still write between the check and replacement.
+If another program changes the file, copy your edits somewhere safe before discarding them. Compare the reloaded version and reapply the changes you want. Save checks the original file and content before replacing the file. Avoid simultaneous writers. Another program can still write between the check and replacement. If the file was moved or deleted, Save cannot recreate it. Press **Ctrl+A** and **Ctrl+C** to copy your text, then paste it into a new file.
 
 Text and Hex can edit complete files up to 256 KiB. Larger UTF-8 text files open read-only in 32 KiB pages. Scroll past the top or bottom to move between pages, or use the footer to jump to the first, previous, next or last page. A jump counts intervening line breaks in the background and can take longer on large files. The viewer splits long lines into short rows with the same source line number. Highlighting starts over on each page. Right-click for **Copy row**, **Copy line number**, **Copy page**, path commands and **Refresh**. Copying a page preserves tabs and line breaks. Refresh if the file changed on disk.
 
 Large non-UTF-8 text previews, SVG source previews and patches show at most 4,096 lines and 4,096 bytes per line. Large binary files show a partial hex preview. Files skips `.git`, symlinks and special files and lists up to 2,048 entries per directory.
 
-Save needs a writable project directory and a writable file you own, with matching group ownership, no hard links and no special permission bits. Replacement preserves ordinary permissions. GladTerm refuses to replace files with extended attributes or custom access control lists. Use an editor that preserves that metadata.
+Save needs a writable project directory and a writable file you own, with matching group ownership, no hard links and no special permission bits. Replacement preserves ordinary permissions. GladTerm refuses to replace a file if its extended attributes would change, including `user.*` metadata, capabilities and custom access control lists. A matching SELinux label is fine. Use an editor that preserves that metadata.
 
 ### Inspect Git changes
 
@@ -201,7 +202,7 @@ Press **G** and choose a field. Click a group heading to collapse or expand it. 
 
 Press **T** in the list and choose **Agents**. Linux checks the foreground executable. A wrapper may show its interpreter. A recognized CLI started in a regular shell can have **Unknown** status. Managed event sources supply turn status.
 
-Sessions and the open Chat share an activity badge. Status filters and groups follow changes in Chat as events arrive. A completed turn leaves both badges **Ready** and can generate a **Completed** alert in Inbox. Chat shows input conditions such as **Input paused** separately. **Ready** describes the agent and never grants permission to send. For a hidden tab, a detached session or a return to Terminal with **F6**, Sessions uses the host's periodic activity reports.
+Sessions and the open Chat share an activity badge. Status filters and groups follow changes in Chat as events arrive. A completed turn leaves both badges **Ready** and can generate a **Completed** alert in Inbox. Chat shows input conditions such as **Input paused** separately. **Ready** describes the agent and never grants permission to send. **Needs approval** also covers requests from Claude Code subagents, even after the main conversation has stopped. Claude Code reports when an approved tool finishes, not when you approve it, so the badge can stay until then. You can open Chat and read in the meantime. Sending stays paused. For a hidden tab, a detached session or a return to Terminal with **F6**, Sessions uses the host's periodic activity reports.
 
 To start a new shell or Chat in the same workspace and launch directory, open the desired session first, then use the [title bar launcher](#launch-a-tab-or-split). Agent launches require a local tab.
 
@@ -214,6 +215,10 @@ Monitoring starts when Sessions is visible or Inbox is open. The first snapshot 
 ## Reattach and restore
 
 Open [Sessions](#sessions-and-inbox) with **Ctrl+Shift+O**. Choose a row with **↑** or **↓** and press **Enter**. **F5** refreshes the list. The session number matches `gladterm list` on that host. Managed agents keep their names after you close a tab. For plain shells, the list checks which program is in the foreground when you open or refresh it. Wrappers can hide the actual program.
+
+If a tab goes offline, restore the connection and press **F5** or click **Reconnect**. GladTerm replays no keystrokes and waits for you to resume typing. **Delivery unknown. Check the terminal before continuing.** means the connection dropped during a send or paste. The program may have received it, so check the screen before sending again.
+
+When an agent you started in a shell exits while its Chat is open, the footer shows **Agent exited. Draft kept in this tab.** Follow the footer to resume typing in the shell. Start an agent there again to return to the draft.
 
 | Row | What happens |
 |---|---|

@@ -1,10 +1,55 @@
 # Interface languages
 
-Open **Settings** with **Ctrl+,**. Under **Appearance**, choose **System**, **English**, **Français**, Simplified Chinese or Traditional Chinese. Open the [Language dropdown](images/native-language-dropdown.png) and search by native name, English name or ISO code. Try `Français`, `French`, `fr` or `fra`. Use the arrow keys and **Enter** to choose, or **Esc** to dismiss the list. Save with **Ctrl+S**. Cancel leaves the language unchanged. The current window and new windows use the saved choice. Other running windows keep their current language. The [Settings guide](theme.md) covers the other display options.
+Open **Settings** with **Ctrl+,**. Under **Appearance**, choose **System** or one of 42 interface languages. Open the [Language dropdown](images/native-language-dropdown.png) and search by native name, English name or ISO code. Try `Français`, `French`, `fr` or `fra`. Use the arrow keys and **Enter** to choose, or **Esc** to dismiss the list. Save with **Ctrl+S**. Cancel leaves the language unchanged. The current window and new windows use the saved choice. Other running windows keep their current language. The [Settings guide](theme.md) covers the other display options.
 
 [French screenshot](images/native-settings-fr.png) · [Simplified Chinese screenshot](images/native-settings-zh-CN.png) · [Traditional Chinese screenshot](images/native-settings-zh-TW.png)
 
-The GPUI desktop follows the first nonempty value of `LC_ALL`, `LC_MESSAGES` and `LANG` when set to System. French locales select French. Chinese locales with Hant, TW, HK or MO select Traditional Chinese. Other Chinese locales select Simplified Chinese. English is the default for other locales. To set the language manually, edit the `language` field of `ui.json` using `system`, `en`, `fr`, `zh-CN` or `zh-TW`.
+The GPUI desktop follows the first nonempty value of `LC_ALL`, `LC_MESSAGES` and `LANG` when set to System. Unrecognized languages fall back to English. Chinese locales with Hant, TW, HK or MO select Traditional Chinese. Portuguese locales use Brazilian Portuguese unless the region is Portugal. To edit the `language` field of `ui.json` manually, use `system` or a locale tag from this table.
+
+| Language | Native name | Locale |
+| --- | --- | --- |
+| English | English | en |
+| Simplified Chinese | 简体中文 | zh-CN |
+| Traditional Chinese | 繁體中文 | zh-TW |
+| French | Français | fr |
+| Arabic | العربية | ar |
+| Bengali | বাংলা | bn |
+| Bulgarian | Български | bg |
+| Catalan | Català | ca |
+| Croatian | Hrvatski | hr |
+| Czech | Čeština | cs |
+| Danish | Dansk | da |
+| Dutch | Nederlands | nl |
+| Estonian | Eesti | et |
+| Finnish | Suomi | fi |
+| German | Deutsch | de |
+| Greek | Ελληνικά | el |
+| Hebrew | עברית | he |
+| Hindi | हिन्दी | hi |
+| Hungarian | Magyar | hu |
+| Indonesian | Bahasa Indonesia | id |
+| Italian | Italiano | it |
+| Japanese | 日本語 | ja |
+| Korean | 한국어 | ko |
+| Latvian | Latviešu | lv |
+| Lithuanian | Lietuvių | lt |
+| Malay | Bahasa Melayu | ms |
+| Norwegian Bokmål | Norsk bokmål | nb |
+| Persian | فارسی | fa |
+| Polish | Polski | pl |
+| Portuguese (Brazil) | Português (Brasil) | pt-BR |
+| Portuguese (Portugal) | Português (Portugal) | pt-PT |
+| Romanian | Română | ro |
+| Russian | Русский | ru |
+| Serbian (Cyrillic) | Српски | sr |
+| Slovak | Slovenčina | sk |
+| Slovenian | Slovenščina | sl |
+| Spanish | Español | es |
+| Swedish | Svenska | sv |
+| Thai | ไทย | th |
+| Turkish | Türkçe | tr |
+| Ukrainian | Українська | uk |
+| Vietnamese | Tiếng Việt | vi |
 
 Search the [command palette](images/native-commands.png) in the selected language. An action ID such as `tab.new` works across languages. Scripts, key bindings, PTY bytes, program output, model replies, paths and user labels retain their original values. An already open form can retain the original prompt until reopened. Generated event labels refresh on the next event or reload. External plugins supply their own text. Some service diagnostics and developer tools remain in English.
 
@@ -12,7 +57,7 @@ The [mobile clients](../mobile/README.md) use the phone's language preferences. 
 
 ## Updating translations
 
-1. On the desktop, keep the English source text next to the control. Use `tr("Settings")` for static text and `msg("Font size {} px", &[&size])` for a message with values. Preserve the count and order of substitutions. Edit [French](../native-ui/locales/fr.json) and [Simplified Chinese](../native-ui/locales/zh-CN.json) using the same English keys. Use the platform resource systems for mobile.
+1. On the desktop, keep the English source text next to the control. Use `tr("Settings")` for static text and `msg("Font size {} px", &[&size])` for a message with values. Preserve the count and order of substitutions. Update each desktop source catalog, including [French](../native-ui/locales/fr.json) and [Simplified Chinese](../native-ui/locales/zh-CN.json) using the same English keys. Use the platform resource systems for mobile.
 2. Run the generator below. It generates Traditional Chinese resources from the Simplified Chinese sources **only**. Change the Simplified Chinese source to clarify ambiguous terms. Keep generated files under version control. Never edit them by hand.
 3. Review the rendered result. Check long French text, terminal and editor focus, compact windows and untranslated application data. Add a language by registering its locale and its catalog in [i18n.rs](../native-ui/src/i18n.rs) and adding the platform resources.
 

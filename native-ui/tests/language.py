@@ -79,7 +79,9 @@ def exercise(api):
     shell(api)
     choose(api, "fr", "fra", 2)
     choose(api, "zh-CN", "简体中文", 3)
-    session = choose(api, "zh-TW", "Traditional Chinese", 4)
+    choose(api, "zh-TW", "Traditional Chinese", 4)
+    choose(api, "de", "deu", 5)
+    session = choose(api, "ja", "日本語", 6)
 
     with window(1) as wid:
         session(wid, 1)
@@ -87,7 +89,9 @@ def exercise(api):
         search("en")
         x("key", "ctrl+s")
         title(wid, "Session 1")
-    print("French, Simplified Chinese, OpenCC Taiwan and English passed.")
+    print(
+        "French, Simplified Chinese, OpenCC Taiwan, German, Japanese and English passed."
+    )
 
 
 if __name__ == "__main__":

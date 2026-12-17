@@ -11,55 +11,110 @@ use std::{
     },
 };
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[repr(u8)]
-pub enum Language {
-    #[default]
-    #[serde(rename = "system")]
-    System,
-    #[serde(rename = "en")]
-    En,
-    #[serde(rename = "fr")]
-    Fr,
-    #[serde(rename = "zh-CN")]
-    ZhCn,
-    #[serde(rename = "zh-TW")]
-    ZhTw,
+type Catalog = HashMap<String, String>;
+
+macro_rules! languages {
+    ($($id:ident $tag:literal $native:expr, $english:literal, $aliases:literal;)+) => {
+        #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+        #[repr(u8)]
+        pub enum Language {
+            #[default]
+            #[serde(rename = "system")]
+            System,
+            #[serde(rename = "en")]
+            En,
+            $(#[serde(rename = $tag)] $id,)+
+        }
+        impl Language {
+            pub const ALL: &'static [Self] = &[Self::System, Self::En, $(Self::$id,)+];
+            pub fn name(self) -> &'static str {
+                match self {
+                    Self::System => tr("System"),
+                    Self::En => "English",
+                    $(Self::$id => $native,)+
+                }
+            }
+            pub fn english(self) -> &'static str {
+                match self {
+                    Self::System => "System",
+                    Self::En => "English",
+                    $(Self::$id => $english,)+
+                }
+            }
+            fn codes(self) -> &'static str {
+                match self {
+                    Self::System => "",
+                    Self::En => "en eng",
+                    $(Self::$id => concat!($tag, " ", $aliases),)+
+                }
+            }
+            fn catalog(self) -> Option<&'static Catalog> {
+                match self {
+                    Self::System | Self::En => None,
+                    $(Self::$id => {
+                        static DATA: LazyLock<Catalog> = LazyLock::new(||
+                            serde_json::from_str(include_str!(concat!("../locales/", $tag, ".json"))).unwrap());
+                        Some(&DATA)
+                    },)+
+                }
+            }
+        }
+    };
 }
+
+languages! {
+    ZhCn "zh-CN" "简体中文", "Simplified Chinese", "zh zho chi zh-hans";
+    ZhTw "zh-TW" &Self::ZhTw.catalog().unwrap()["Traditional Chinese"], "Traditional Chinese", "zh zho chi zh-hant";
+    Fr "fr" "Français", "French", "fra fre";
+    Ar "ar" "العربية", "Arabic", "ara";
+    Bn "bn" "বাংলা", "Bengali", "ben";
+    Bg "bg" "Български", "Bulgarian", "bul";
+    Ca "ca" "Català", "Catalan", "cat";
+    Hr "hr" "Hrvatski", "Croatian", "hrv";
+    Cs "cs" "Čeština", "Czech", "ces cze";
+    Da "da" "Dansk", "Danish", "dan";
+    Nl "nl" "Nederlands", "Dutch", "nld dut";
+    Et "et" "Eesti", "Estonian", "est";
+    Fi "fi" "Suomi", "Finnish", "fin";
+    De "de" "Deutsch", "German", "deu ger";
+    El "el" "Ελληνικά", "Greek", "ell gre";
+    He "he" "עברית", "Hebrew", "heb";
+    Hi "hi" "हिन्दी", "Hindi", "hin";
+    Hu "hu" "Magyar", "Hungarian", "hun";
+    Id "id" "Bahasa Indonesia", "Indonesian", "ind";
+    It "it" "Italiano", "Italian", "ita";
+    Ja "ja" "日本語", "Japanese", "jpn";
+    Ko "ko" "한국어", "Korean", "kor";
+    Lv "lv" "Latviešu", "Latvian", "lav";
+    Lt "lt" "Lietuvių", "Lithuanian", "lit";
+    Ms "ms" "Bahasa Melayu", "Malay", "msa may";
+    Nb "nb" "Norsk bokmål", "Norwegian Bokmål", "nob nor no";
+    Fa "fa" "فارسی", "Persian", "fas per";
+    Pl "pl" "Polski", "Polish", "pol";
+    PtBr "pt-BR" "Português (Brasil)", "Portuguese (Brazil)", "pt por";
+    PtPt "pt-PT" "Português (Portugal)", "Portuguese (Portugal)", "pt por";
+    Ro "ro" "Română", "Romanian", "ron rum";
+    Ru "ru" "Русский", "Russian", "rus";
+    Sr "sr" "Српски", "Serbian (Cyrillic)", "srp";
+    Sk "sk" "Slovenčina", "Slovak", "slk slo";
+    Sl "sl" "Slovenščina", "Slovenian", "slv";
+    Es "es" "Español", "Spanish", "spa";
+    Sv "sv" "Svenska", "Swedish", "swe";
+    Th "th" "ไทย", "Thai", "tha";
+    Tr "tr" "Türkçe", "Turkish", "tur";
+    Uk "uk" "Українська", "Ukrainian", "ukr";
+    Vi "vi" "Tiếng Việt", "Vietnamese", "vie";
+}
+
 impl Language {
-    pub const ALL: [Self; 5] = [Self::System, Self::En, Self::Fr, Self::ZhCn, Self::ZhTw];
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::System => tr("System"),
-            Self::En => "English",
-            Self::Fr => "Français",
-            Self::ZhCn => "简体中文",
-            Self::ZhTw => &TW["Traditional Chinese"],
-        }
-    }
-
-    pub fn english(self) -> &'static str {
-        match self {
-            Self::System => "System",
-            Self::En => "English",
-            Self::Fr => "French",
-            Self::ZhCn => "Simplified Chinese",
-            Self::ZhTw => "Traditional Chinese",
-        }
-    }
-
     pub fn search(input: &str) -> Vec<Self> {
         let query = input.trim().to_lowercase();
         let mut hits = Vec::new();
-        for lang in Self::ALL {
-            let codes = match lang {
-                Self::System => "",
-                Self::En => "en eng",
-                Self::Fr => "fr fra fre",
-                Self::ZhCn => "zh zho chi zh-cn zh-hans",
-                Self::ZhTw => "zh zho chi zh-tw zh-hant",
-            };
-            let exact = codes.split_whitespace().any(|code| code == query);
+        for &lang in Self::ALL {
+            let exact = lang
+                .codes()
+                .split_whitespace()
+                .any(|code| code.eq_ignore_ascii_case(&query));
             if exact
                 || lang.name().to_lowercase().contains(&query)
                 || lang.english().to_lowercase().contains(&query)
@@ -70,36 +125,27 @@ impl Language {
         hits.sort_by_key(|&(partial, _)| partial);
         hits.into_iter().map(|(_, lang)| lang).collect()
     }
-
     fn from_locale(value: &str) -> Self {
-        let name = value
+        let tag = value
             .split(['.', '@'])
             .next()
             .unwrap_or_default()
             .replace('_', "-")
             .to_ascii_lowercase();
-        let mut parts = name.split('-');
-        match parts.next() {
-            Some("fr") => Self::Fr,
-            Some("zh") => {
-                if parts.any(|p| matches!(p, "tw" | "hant" | "mo" | "hk")) {
-                    Self::ZhTw
-                } else {
-                    Self::ZhCn
-                }
-            }
-            _ => Self::En,
+        let mut parts = tag.split('-');
+        let base = parts.next().unwrap();
+        match base {
+            "zh" if parts.any(|p| matches!(p, "tw" | "hant" | "mo" | "hk")) => Self::ZhTw,
+            "pt" if parts.any(|p| p == "pt") => Self::PtPt,
+            _ => Self::ALL
+                .iter()
+                .copied()
+                .find(|lang| lang.codes().split_whitespace().any(|c| c == base))
+                .unwrap_or(Self::En),
         }
     }
 }
 
-type Catalog = HashMap<String, String>;
-static FR: LazyLock<Catalog> =
-    LazyLock::new(|| serde_json::from_str(include_str!("../locales/fr.json")).unwrap());
-static CN: LazyLock<Catalog> =
-    LazyLock::new(|| serde_json::from_str(include_str!("../locales/zh-CN.json")).unwrap());
-static TW: LazyLock<Catalog> =
-    LazyLock::new(|| serde_json::from_str(include_str!("../locales/zh-TW.json")).unwrap());
 static CURRENT: AtomicU8 = AtomicU8::new(Language::En as u8);
 
 pub fn set_language(lang: Language) {
@@ -115,13 +161,10 @@ pub fn set_language(lang: Language) {
 }
 
 pub fn tr(key: &str) -> &str {
-    let catalog = match Language::ALL[CURRENT.load(Ordering::Relaxed) as usize] {
-        Language::Fr => &FR,
-        Language::ZhCn => &CN,
-        Language::ZhTw => &TW,
-        _ => return key,
-    };
-    catalog.get(key).map_or(key, String::as_str)
+    Language::ALL[CURRENT.load(Ordering::Relaxed) as usize]
+        .catalog()
+        .and_then(|d| d.get(key))
+        .map_or(key, String::as_str)
 }
 
 pub fn msg(key: &str, args: &[&dyn Display]) -> String {
@@ -142,6 +185,10 @@ mod tests {
         for value in ["zh_TW.UTF-8", "zh-Hant", "zh_HK"] {
             assert_eq!(Language::from_locale(value), Language::ZhTw);
         }
+        assert_eq!(Language::from_locale("pt_PT"), Language::PtPt);
+        assert_eq!(Language::from_locale("pt_BR"), Language::PtBr);
+        assert_eq!(Language::from_locale("ja_JP.UTF-8"), Language::Ja);
+        assert_eq!(Language::search("deu")[0], Language::De);
         assert_eq!(Language::from_locale("zh_CN"), Language::ZhCn);
         assert_eq!(Language::from_locale("fr_CA.UTF-8"), Language::Fr);
         assert_eq!(Language::from_locale("C.UTF-8"), Language::En);
@@ -156,25 +203,35 @@ mod tests {
         }
         assert_eq!(Language::search("zh-TW"), [Language::ZhTw]);
         assert!(Language::search("xyzzy").is_empty());
+        for &language in &Language::ALL[1..] {
+            for query in [language.english(), language.name()] {
+                assert!(Language::search(query).contains(&language), "{query}");
+            }
+            for code in language.codes().split_whitespace() {
+                assert!(Language::search(code).contains(&language), "{code}");
+            }
+            let tag = serde_json::to_value(language).unwrap();
+            assert_eq!(Language::from_locale(tag.as_str().unwrap()), language);
+        }
     }
     #[test]
     fn catalogs_agree_on_keys_and_substitutions() {
-        for other in [&*FR, &*TW] {
-            assert_eq!(CN.len(), other.len());
-            for key in CN.keys() {
-                for value in [&other[key], &CN[key]] {
-                    assert!(!value.is_empty());
-                    assert_eq!(
-                        key.matches("{}").count(),
-                        value.matches("{}").count(),
-                        "{key}"
-                    );
-                }
+        let cn = Language::ZhCn.catalog().unwrap();
+        for other in Language::ALL.iter().filter_map(|lang| lang.catalog()) {
+            assert_eq!(cn.len(), other.len());
+            for key in cn.keys() {
+                let value = &other[key];
+                assert!(!value.is_empty());
+                assert_eq!(
+                    key.matches("{}").count(),
+                    value.matches("{}").count(),
+                    "{key}"
+                );
             }
         }
         for item in gladterm_control::Action::ALL {
             for key in [item.title, item.detail, item.group] {
-                assert!(CN.contains_key(key), "{key}");
+                assert!(cn.contains_key(key), "{key}");
             }
         }
     }
@@ -265,7 +322,7 @@ mod tests {
                     checked += 1;
                     if text.chars().any(char::is_alphabetic)
                         && !ALLOWED.contains(&text.as_str())
-                        && !CN.contains_key(&text)
+                        && !Language::ZhCn.catalog().unwrap().contains_key(&text)
                     {
                         missing.insert(format!("{name}: {text:?}"));
                     }

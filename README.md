@@ -62,7 +62,7 @@ Drag a tab to reorder its panes as a group. Middle-click a tab or click its **×
 
 Right-click a tab to rename it or close other tabs. **Close tab and session** [ends the programs](docs/guide/workspace.md#close-panes-and-tabs) in that tab and removes their terminal history after confirmation. You need control of every terminal session in that tab. Press **Esc** to cancel.
 
-In Settings, follow the [system language](docs/languages.md) or search by native name, English name or two- or three-letter language code. OpenCC generates Traditional Chinese from Simplified Chinese using its Taiwan phrase dictionary.
+In Settings, follow the system language or search [42 interface languages](docs/languages.md) by native name, English name or two- or three-letter language code. OpenCC generates Traditional Chinese from Simplified Chinese using its Taiwan phrase dictionary.
 
 Drag a pane header onto another pane’s edge to split it or onto its center to [stack the views](docs/guide/workspace.md#arrange-existing-views). You can drag a tool out of a pinned dock the same way. Each tool has one location per window. Choosing it from **New pane** moves it. Its shortcut focuses it where it is or opens it in a dock. Find [custom Lua views](docs/worker.md#add-a-custom-docked-view) by name in the command palette.
 

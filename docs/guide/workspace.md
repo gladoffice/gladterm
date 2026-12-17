@@ -161,7 +161,7 @@ Use trusted projects. You need local Git and an initial commit. Git queries time
 
 ## Sessions and Inbox
 
-Press **Ctrl+Shift+O** to open or focus **Sessions**. It includes detached sessions on the displayed host. **Esc** in the list closes Sessions. **Ctrl+Shift+M** opens **Inbox** in its own dock view.
+Press **Ctrl+Shift+O** to open or focus **Sessions**, or hover over **+** and click the square **PTY** icon to place the list in a tab or split. Opening the list does not start a shell. Each running session uses a pseudoterminal (PTY). The list also includes detached sessions and can retain the output of programs that have exited. **Esc** in the list closes Sessions. **Ctrl+Shift+M** opens **Inbox** in its own dock view.
 
 ### Filter and sort
 

@@ -44,6 +44,13 @@ def exercise(api, wid):
     wait("launcher dismissed", lambda: not launcher_visible())
     assert len(api.call("list")["sessions"]) == 1
 
+    hover_plus()
+    click(158, 122)  # The PTY badge opens Sessions without starting a shell.
+    title(wid, "Sessions")
+    assert len(api.call("list")["sessions"]) == 1
+    x("key", "Escape")
+    title(wid, "Session 1")
+
     click(224, 26)
     title(wid, "Session 2")
     send("echo $((7*9))")

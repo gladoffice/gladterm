@@ -40,7 +40,7 @@ pub enum Icon {
     Type,
     Bot,
     Server,
-    Blocks,
+    Plug,
     Keyboard,
 }
 
@@ -153,6 +153,16 @@ impl Page {
 mod tests {
     use super::*;
     use std::collections::HashSet;
+    #[test]
+    fn glyph_labels_follow_the_saved_region_order() {
+        let options = &Control::Cjk.spec().options;
+        let regions = crate::fonts::Cjk::ALL.map(|region| serde_json::to_value(region).unwrap());
+        assert_eq!(options.len(), regions.len());
+        for (label, region) in options.iter().zip(regions) {
+            assert_eq!(label.to_ascii_lowercase(), region.as_str().unwrap());
+        }
+    }
+
     #[test]
     fn layout_covers_every_preference_once() {
         let mut seen = HashSet::new();

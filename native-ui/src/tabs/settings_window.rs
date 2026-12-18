@@ -54,7 +54,7 @@ impl Page {
             Icon::Type => crate::icon!("type", 18.),
             Icon::Bot => crate::icon!("bot", 18.),
             Icon::Server => crate::icon!("server", 18.),
-            Icon::Blocks => crate::icon!("blocks", 18.),
+            Icon::Plug => crate::icon!("plug", 18.),
             Icon::Keyboard => crate::icon!("keyboard", 18.),
         }
     }

@@ -1399,7 +1399,7 @@ impl Editor {
                 .flex_wrap()
                 .gap_1()
                 .child(div().flex_1().child(name))
-                .children(self.choices(c, Cjk::ALL.map(Cjk::label), cx))
+                .children(self.choices(c, spec.options.iter().map(|name| tr(name)), cx))
                 .child(
                     div()
                         .ml_2()

@@ -37,7 +37,7 @@ def search(query):
     x("key", "Return")
 
 
-def choose(api, language, query, next_id):
+def choose(api, language, query, next_id, region_label, region):
     config = Path.home() / ".config/gladterm/ui.json"
     loc = ROOT / "native-ui/locales"
     words = json.loads((loc / f"{language}.json").read_text())
@@ -64,9 +64,20 @@ def choose(api, language, query, next_id):
             "translated fonts", lambda: count((28, 62, 84), (226, 178, 320, 211)) > 800
         )
         screen().save(ROOT / f"native-ui/target/settings-fonts-{language}.png")
-        x("key", "Escape")
+        # Find the localized region and advance the same setting across languages.
+        x("key", "ctrl+f")
+        paste(f"CJK {region_label}")
+
+        def font_page():
+            return count((28, 62, 84), (226, 178, 320, 211)) > 800
+
+        wait("filtered region choices", lambda: not font_page())
+        x("key", "Return")
+        wait("focused region choices", font_page)
+        x("key", "space", "ctrl+s")
         return_to_main(wid)
         session(wid, 1)
+        assert json.loads(config.read_text())["cjk"] == region
         x("key", "ctrl+shift+p")
         wait(
             "translated palette",
@@ -91,11 +102,12 @@ def choose(api, language, query, next_id):
 
 def exercise(api):
     shell(api)
-    choose(api, "fr", "fra", 2)
-    choose(api, "zh-CN", "简体中文", 3)
-    choose(api, "zh-TW", "Traditional Chinese", 4)
-    choose(api, "de", "deu", 5)
-    session = choose(api, "ja", "日本語", 6)
+    choose(api, "fr", "fra", 2, "CN", "cn")
+    choose(api, "zh-CN", "简体中文", 3, "台湾", "tw")
+    choose(api, "zh-TW", "Traditional Chinese", 4, "香港", "hk")
+    choose(api, "ko", "한국어", 5, "일본", "jp")
+    choose(api, "ja", "日本語", 6, "韓国", "kr")
+    session = choose(api, "de", "deu", 7, "KR", "auto")
 
     with window(1) as wid:
         session(wid, 1)
@@ -104,7 +116,7 @@ def exercise(api):
         x("key", "ctrl+s")
         title(wid, "Session 1")
     print(
-        "French, Simplified Chinese, OpenCC Taiwan, German, Japanese and English passed."
+        "French, Simplified Chinese, OpenCC Taiwan, Korean, Japanese, German and English passed."
     )
 
 

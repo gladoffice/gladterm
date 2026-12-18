@@ -25,7 +25,7 @@
     },
     { "id": "acp", "title": "ACP", "icon": "bot", "rows": [{ "items": ["agents"] }] },
     { "id": "hosts", "title": "Hosts", "icon": "server", "rows": [{ "items": ["connections"] }] },
-    { "id": "plugins", "title": "Plugins", "icon": "blocks", "rows": [{ "items": ["adapters"] }] },
+    { "id": "plugins", "title": "Plugins", "icon": "plug", "rows": [{ "items": ["adapters"] }] },
     { "id": "keys", "title": "Keyboard shortcuts", "icon": "keyboard", "rows": [{ "items": ["bindings"] }] }
   ],
   "fields": {
@@ -91,7 +91,8 @@
     },
     "cjk": {
       "title": "CJK", "description": "Choose regional CJK glyphs.",
-      "type": "glyphs", "value": "cjk", "keywords": "glyph fallback chinese japanese korean han 思源黑体 字形 门 大陆 臺灣 香港 日本 한국"
+      "type": "glyphs", "value": "cjk", "keywords": "glyph fallback chinese japanese korean han mainland china taiwan hong kong japan korea 思源黑体 字形 门",
+      "options": ["Auto", "CN", "TW", "HK", "JP", "KR"]
     },
     "wrap": {
       "title": "Wrap lines", "description": "Wrap long lines in the text editor.",

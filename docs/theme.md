@@ -45,7 +45,7 @@ GladTerm lists bundled and installed fonts together. Inter is the default for th
 | Composer | Chat draft text | Input px | 12–24 |
 | Status line | Pane footer and the CLI status shown in Chat | Status px | 10–20 |
 
-**CJK** chooses a regional Source Han Sans fallback when the selected font lacks a character. **Auto** uses mainland Chinese for Simplified Chinese, Taiwanese for Traditional Chinese, Japanese for Japanese and Korean for Korean. Other interface languages follow the system locale and default to mainland Chinese if it has no CJK preference. Pick **大陆**, **臺灣**, **香港**, **日本** or **한국** to override this in any language. Compare the first stroke of **门** in the preview. Changing the region leaves the text unchanged. A primary font that already contains the character takes precedence.
+**CJK** chooses a regional Source Han Sans fallback when the selected font lacks a character. **Auto** uses mainland Chinese for Simplified Chinese, Taiwanese for Traditional Chinese, Japanese for Japanese and Korean for Korean. Other interface languages follow the system locale and default to mainland Chinese if it has no CJK preference. Pick **CN**, **TW**, **HK**, **JP** or **KR** to override the default. Chinese, Japanese and Korean interfaces show local region names instead of codes. Compare the first stroke of **门** in the preview. Changing the region leaves the text unchanged. A primary font that already contains the character takes precedence.
 
 Under **Chat width**, **Full width** uses the entire pane by default. **Reading width** centers messages and the composer in a column up to 840 px wide. The preview illustrates the change in margins.
 

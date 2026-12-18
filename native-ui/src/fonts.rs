@@ -39,17 +39,6 @@ pub enum Cjk {
 impl Cjk {
     pub const ALL: [Self; 6] = [Self::Auto, Self::Cn, Self::Tw, Self::Hk, Self::Jp, Self::Kr];
 
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Auto => crate::i18n::tr("Auto"),
-            Self::Cn => "大陆",
-            Self::Tw => "臺灣",
-            Self::Hk => "香港",
-            Self::Jp => "日本",
-            Self::Kr => "한국",
-        }
-    }
-
     fn resolve(self, language: Language, locale: &str) -> Self {
         if self != Self::Auto {
             return self;

@@ -4,7 +4,7 @@ Open **Settings** with **Ctrl+,**. Select **Language** (**Ctrl+2**) and choose *
 
 Selecting Arabic, Hebrew or Persian shows a [notice before saving](images/native-language-rtl.png). This also applies when **System** resolves to one of these languages. Right-to-left layout is still limited, and text or controls can appear out of order.
 
-Use [CJK form](theme.md#language) on the same page to preview regional character forms and override automatic selection. **Use Chinese quotes and ellipses** controls spacing in input fields independently of the region. **Reset** on this page turns it off and restores **System** and **Auto** without changing fonts or colors.
+Click [Help](images/native-language-help.png) on the Language page to see how GladTerm chooses a font for each character and when Chinese punctuation bypasses that order. Use [CJK form](theme.md#language) on the same page to preview regional character forms and override automatic selection. **Use Chinese quotes and ellipses** controls spacing in input fields independently of the region. **Reset** on this page turns it off and restores **System** and **Auto** without changing fonts or colors.
 
 [French screenshot](images/native-settings-fr.png) · [Simplified Chinese screenshot](images/native-settings-zh-CN.png) · [Traditional Chinese screenshot](images/native-settings-zh-TW.png)
 

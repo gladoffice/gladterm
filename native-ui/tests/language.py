@@ -116,6 +116,16 @@ def rtl_notice():
         x("key", "ctrl+2")
         wait("Language page", language_page)
         assert not warning()
+
+        def help_text():
+            # The expanded font order and punctuation exception both wrap.
+            ink = screen().crop((228, 323, 908, 526)).getchannel("G")
+            return sum(ink.histogram()[100:])
+
+        click(761, 132)
+        wait("expanded language descriptions", lambda: help_text() > 900)
+        click(761, 132)
+        wait("compact language controls", lambda: help_text() < 50)
         for code in ("ar", "fa", "he"):
             for query in (code, "en"):
                 x("key", "Return")

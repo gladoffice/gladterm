@@ -125,12 +125,12 @@
       "type": "choice", "value": "full_width", "options": ["Reading width", "Full width"], "keywords": "reading 阅读宽度"
     },
     "cjk": {
-      "title": "CJK form", "description": "Choose regional CJK glyphs.",
+      "title": "CJK form", "description": "Glyph lookup order: primary font → second font → third font → regional Source Han Sans → system fallback. If an earlier font has the glyph, changing the region may have no effect.",
       "type": "glyphs", "value": "cjk", "keywords": "font fonts glyph fallback 字体 字型 chinese japanese korean han mainland china taiwan hong kong japan korea 思源黑体 字形 门",
       "options": ["Auto", "CN", "TW", "HK", "JP", "KR"]
     },
     "punctuation": {
-      "title": "Use Chinese quotes and ellipses", "description": "Use Chinese spacing for curly quotes and paired ellipses in input fields.",
+      "title": "Use Chinese quotes and ellipses", "description": "When enabled, input fields use Source Han Sans for curly quotes (“ ” ‘ ’) and paired ellipses (……), overriding the font order above. The text itself stays unchanged.",
       "type": "checkbox", "value": "chinese_punctuation", "keywords": "CJK Chinese punctuation quotation marks ellipsis spacing 标点 引号 省略号 “ ” ‘ ’ ……"
     },
     "wrap": {

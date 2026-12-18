@@ -1,0 +1,1166 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>GladTerm · Theme comparison</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0 auto;
+        padding: 32px clamp(16px, 4vw, 70px);
+        max-width: 1550px;
+        background: #f4f5f7;
+        color: #152133;
+        font:
+          14px/1.5 Inter,
+          system-ui,
+          sans-serif;
+      }
+      header,
+      nav,
+      .line,
+      .options {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      h1,
+      h2,
+      p {
+        margin: 0;
+      }
+      h1 {
+        font-size: 23px;
+        letter-spacing: -0.7px;
+      }
+      h2 {
+        font-size: 17px;
+      }
+      small,
+      .note {
+        font-size: 13px;
+        color: #516174;
+      }
+      h1 span {
+        font-weight: 400;
+        color: #64748b;
+        font-size: 18px;
+        margin-left: 12px;
+      }
+      nav {
+        margin: 25px 0 18px;
+      }
+      .options {
+        gap: 17px;
+      }
+      input {
+        accent-color: #1363bb;
+        vertical-align: -2px;
+      }
+      label,
+      button,
+      summary,
+      select {
+        cursor: pointer;
+      }
+      select,
+      button {
+        color: inherit;
+        font: inherit;
+        border: 0;
+        border-radius: 7px;
+        background: white;
+        padding: 7px 13px;
+      }
+      select {
+        border: 1px solid #cdd4dd;
+        min-width: 145px;
+      }
+      button:hover {
+        background: #e5eaf0;
+      }
+      .segment {
+        padding: 3px;
+        background: #e1e6ec;
+        border-radius: 9px;
+      }
+      .segment button {
+        background: transparent;
+        color: #4d5a6c;
+      }
+      .segment button.active {
+        background: white;
+        color: #112037;
+        box-shadow: 0 1px 3px #16263720;
+      }
+      main {
+        display: grid;
+        grid-template-columns: 195px minmax(0, 1fr);
+        gap: 24px;
+      }
+      aside button {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        margin-bottom: 3px;
+        text-align: left;
+        background: none;
+        padding: 7px 10px;
+        font-weight: 550;
+      }
+      aside button.active {
+        background: #1b3049;
+        color: #fff;
+      }
+      .duo {
+        display: flex;
+        gap: 2px;
+      }
+      .duo i {
+        display: block;
+        width: 11px;
+        height: 17px;
+        border-radius: 3px;
+        border: 1px solid #8994a355;
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+      }
+      article {
+        min-width: 0;
+      }
+      section {
+        border: 1px solid #d6dde5;
+        border-radius: 12px;
+        overflow: hidden;
+        margin-bottom: 14px;
+        background: white;
+      }
+      .head {
+        padding: 12px 16px;
+      }
+      .head span {
+        font-weight: 650;
+      }
+      a {
+        color: #2358a0;
+        text-underline-offset: 3px;
+        font-size: 13px;
+      }
+      pre {
+        margin: 0;
+        font:
+          15px/1.6 "JetBrains Mono",
+          "DejaVu Sans Mono",
+          monospace;
+        overflow: auto;
+        padding: 17px 18px;
+        font-variant-ligatures: none;
+      }
+      .squares {
+        display: flex;
+        gap: 3px;
+        margin: 0 18px;
+        padding-bottom: 14px;
+      }
+      .chip {
+        height: 16px;
+        flex: 1;
+        border-radius: 3px;
+        box-shadow: inset 0 0 0 1px #8883;
+      }
+      .line.info {
+        padding: 9px 16px;
+        font-size: 12px;
+        color: #586778;
+      }
+      .line.info b {
+        font-weight: 550;
+      }
+      article > h2 {
+        margin-bottom: 8px;
+      }
+      article > h2 small {
+        font-weight: 450;
+        margin-left: 8px;
+      }
+      footer {
+        margin: 24px 0;
+        border-top: 1px solid #d6dde5;
+        padding: 17px 0;
+        max-width: 1100px;
+      }
+      footer details {
+        margin-top: 8px;
+      }
+      footer pre {
+        white-space: pre-wrap;
+        font-size: 12px;
+      }
+      #sub {
+        margin-top: 4px;
+      }
+      #hint {
+        min-height: 24px;
+        color: #475569;
+      }
+      summary {
+        font-weight: 550;
+      }
+      @media (max-width: 1050px) {
+        main {
+          grid-template-columns: 1fr;
+          gap: 8px;
+        }
+        aside {
+          display: flex;
+          overflow: auto;
+        }
+        aside button {
+          white-space: nowrap;
+        }
+        pre {
+          font-size: 13px;
+        }
+      }
+      @media (max-width: 745px) {
+        .pair {
+          grid-template-columns: 1fr;
+        }
+        .options {
+          gap: 8px;
+        }
+        .segment button {
+          padding: 5px 8px;
+        }
+        h1 span {
+          font-size: 15px;
+        }
+      }
+
+      main > div {
+        min-width: 0;
+      }
+      footer pre {
+        overflow-wrap: anywhere;
+      }
+      html:lang(en) [lang="zh-CN"],
+      html:lang(zh-CN) [lang="en"] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <h1>
+          GladTerm<span lang="en">Theme comparison</span
+          ><span lang="zh-CN">深浅配色对照</span>
+        </h1>
+        <p id="sub" class="note"></p>
+      </div>
+      <div class="options">
+        <div class="segment" id="view">
+          <button>Both</button><button>Light</button><button>Dark</button>
+        </div>
+        <button id="language">简体中文</button>
+      </div>
+    </header>
+    <nav>
+      <div class="options">
+        <label
+          ><span lang="en">Terminal theme</span
+          ><span lang="zh-CN">终端配色</span>
+          <select id="pick"></select
+        ></label>
+        <label
+          ><span lang="en">Color scheme</span
+          ><span lang="zh-CN">界面配色方案</span>
+          <select id="scheme"></select
+        ></label>
+        <label
+          ><input id="useScheme" type="checkbox" checked />
+          <span lang="en">Always use scheme background</span
+          ><span lang="zh-CN">始终使用配色方案背景</span></label
+        >
+      </div>
+    </nav>
+    <main>
+      <aside id="list"></aside>
+      <div>
+        <div class="pair" id="content"></div>
+        <p id="hint" aria-live="polite"></p>
+      </div>
+    </main>
+    <footer class="note">
+      <p lang="en">
+        This offline preview leaves your settings unchanged. Hover over a token
+        or swatch to see its color and contrast. The terminal runs the same
+        sample in each theme. The RGB label has a fixed color.
+      </p>
+      <p lang="zh-CN">
+        离线预览不会修改GladTerm设置。鼠标停在文字或色块上可查看色值和对比度。终端使用相同的模拟输出，最后一项为固定RGB真彩色。
+      </p>
+      <details>
+        <summary>
+          <span lang="en">How to read the samples</span
+          ><span lang="zh-CN">样例范围与测量方法</span>
+        </summary>
+        <p lang="en">
+          The editor shows seven syntax roles and the terminal shows ANSI colors
+          0–15. The ratios compare sRGB relative luminance against the displayed
+          opaque background. Selection, transparency and explicit program
+          backgrounds can change the result. Browser text rendering may differ
+          from GPUI.
+        </p>
+        <p lang="zh-CN">
+          编辑器显示7类代码标记，终端显示ANSI色号0至15。按sRGB相对亮度，在当前显示的不透明背景上计算对比度。实际选区、透明度和程序指定的背景会改变结果。浏览器和GPUI的文字渲染可能有差别。
+        </p>
+      </details>
+      <details>
+        <summary>
+          <span lang="en">Sources and licenses</span
+          ><span lang="zh-CN">来源与许可</span>
+        </summary>
+<!-- Generated by scripts/color_study.py -->
+<pre>GladTerm terminal and editor palette credits
+
+GladTerm contributors adapted color values for seven syntax roles, cursor, selection, gutter and current line. Themes are paired for light and dark modes. No upstream code or renderer is bundled.
+
+GitHub light
+  https://raw.githubusercontent.com/alecthomas/chroma/master/styles/github.xml
+  https://raw.githubusercontent.com/primer/github-vscode-theme/main/themes/light.json
+GitHub dark
+  https://raw.githubusercontent.com/alecthomas/chroma/master/styles/github-dark.xml
+  https://raw.githubusercontent.com/primer/github-vscode-theme/main/themes/dark.json
+Catppuccin light
+  https://raw.githubusercontent.com/alecthomas/chroma/master/styles/catppuccin-latte.xml
+  https://raw.githubusercontent.com/catppuccin/alacritty/main/catppuccin-latte.toml
+Catppuccin dark
+  https://raw.githubusercontent.com/alecthomas/chroma/master/styles/catppuccin-mocha.xml
+  https://raw.githubusercontent.com/catppuccin/alacritty/main/catppuccin-mocha.toml
+VS Code 2026 light
+  https://github.com/microsoft/vscode/blob/main/extensions/theme-defaults/themes/2026-light.json
+  https://github.com/microsoft/vscode/blob/main/src/vs/workbench/contrib/terminal/common/terminalColorRegistry.ts
+VS Code 2026 dark
+  https://github.com/microsoft/vscode/blob/main/extensions/theme-defaults/themes/2026-dark.json
+  https://github.com/microsoft/vscode/blob/main/src/vs/workbench/contrib/terminal/common/terminalColorRegistry.ts
+VS Code + light
+  https://github.com/microsoft/vscode/blob/main/extensions/theme-defaults/themes/light_plus.json
+  https://github.com/microsoft/vscode/blob/main/src/vs/workbench/contrib/terminal/common/terminalColorRegistry.ts
+VS Code + dark
+  https://github.com/microsoft/vscode/blob/main/extensions/theme-defaults/themes/dark_plus.json
+  https://github.com/microsoft/vscode/blob/main/src/vs/workbench/contrib/terminal/common/terminalColorRegistry.ts
+One Dark Pro light
+  https://raw.githubusercontent.com/akamud/vscode-theme-onelight/master/themes/OneLight.json
+  https://raw.githubusercontent.com/alacritty/alacritty-theme/master/themes/one_light.toml
+One Dark Pro dark
+  https://raw.githubusercontent.com/Binaryify/OneDark-Pro/master/themes/OneDark-Pro.json
+Dracula Official light
+  https://raw.githubusercontent.com/dracula/cursor/main/dev/src/alucard.yml
+Dracula Official dark
+  https://raw.githubusercontent.com/dracula/visual-studio-code/main/src/dracula.yml
+Night Owl light
+  https://raw.githubusercontent.com/sdras/night-owl-vscode-theme/master/themes/Night%20Owl-Light-color-theme.json
+Night Owl dark
+  https://raw.githubusercontent.com/sdras/night-owl-vscode-theme/master/themes/Night%20Owl-color-theme.json
+Gruvbox light
+  https://raw.githubusercontent.com/alecthomas/chroma/master/styles/gruvbox-light.xml
+  https://github.com/alacritty/alacritty-theme/blob/master/themes/gruvbox_light.toml
+Gruvbox dark
+  https://raw.githubusercontent.com/alecthomas/chroma/master/styles/gruvbox.xml
+  https://github.com/alacritty/alacritty-theme/blob/master/themes/gruvbox_dark.toml
+Kanagawa light
+  https://raw.githubusercontent.com/alecthomas/chroma/master/styles/kanagawa-lotus.xml
+  Terminal colors by GladTerm contributors
+Kanagawa dark
+  https://raw.githubusercontent.com/alecthomas/chroma/master/styles/kanagawa-wave.xml
+  https://github.com/alacritty/alacritty-theme/blob/master/themes/kanagawa_wave.toml
+Modus light
+  https://raw.githubusercontent.com/alecthomas/chroma/master/styles/modus-operandi.xml
+  https://github.com/alacritty/alacritty-theme/blob/master/themes/modus_operandi.toml
+Modus dark
+  https://raw.githubusercontent.com/alecthomas/chroma/master/styles/modus-vivendi.xml
+  https://github.com/alacritty/alacritty-theme/blob/master/themes/modus_vivendi.toml
+Monokai light
+  https://raw.githubusercontent.com/alecthomas/chroma/master/styles/monokailight.xml
+  Terminal colors by GladTerm contributors
+Monokai dark
+  https://raw.githubusercontent.com/alecthomas/chroma/master/styles/monokai.xml
+  https://github.com/alacritty/alacritty-theme/blob/master/themes/monokai.toml
+Paraiso light
+  https://raw.githubusercontent.com/alecthomas/chroma/master/styles/paraiso-light.xml
+  Terminal colors by GladTerm contributors
+Paraiso dark
+  https://raw.githubusercontent.com/alecthomas/chroma/master/styles/paraiso-dark.xml
+  Terminal colors by GladTerm contributors
+Rosé Pine light
+  https://raw.githubusercontent.com/alecthomas/chroma/master/styles/rose-pine-dawn.xml
+  https://github.com/alacritty/alacritty-theme/blob/master/themes/rose_pine_dawn.toml
+Rosé Pine dark
+  https://raw.githubusercontent.com/alecthomas/chroma/master/styles/rose-pine.xml
+  https://github.com/alacritty/alacritty-theme/blob/master/themes/rose_pine.toml
+Solarized light
+  https://raw.githubusercontent.com/alecthomas/chroma/master/styles/solarized-light.xml
+  https://github.com/alacritty/alacritty-theme/blob/master/themes/solarized_light.toml
+Solarized dark
+  https://raw.githubusercontent.com/alecthomas/chroma/master/styles/solarized-dark.xml
+  https://github.com/alacritty/alacritty-theme/blob/master/themes/solarized_dark.toml
+Tokyo Night light
+  https://raw.githubusercontent.com/alecthomas/chroma/master/styles/tokyonight-day.xml
+  https://raw.githubusercontent.com/folke/tokyonight.nvim/main/extras/kitty/tokyonight_day.conf
+Tokyo Night dark
+  https://raw.githubusercontent.com/alecthomas/chroma/master/styles/tokyonight-night.xml
+  https://raw.githubusercontent.com/folke/tokyonight.nvim/main/extras/kitty/tokyonight_night.conf
+Xcode light
+  https://raw.githubusercontent.com/alecthomas/chroma/master/styles/xcode.xml
+  Terminal colors by GladTerm contributors
+Xcode dark
+  https://raw.githubusercontent.com/alecthomas/chroma/master/styles/xcode-dark.xml
+  Terminal colors by GladTerm contributors
+
+MIT terms and copyright notices
+
+Microsoft VS Code
+
+MIT License
+
+Copyright (c) 2015 - present Microsoft Corporation
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the &quot;Software&quot;), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Alec Thomas, Chroma
+
+Copyright (C) 2017 Alec Thomas
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the &quot;Software&quot;), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Primer, GitHub VS Code theme
+
+MIT License
+
+Copyright (c) 2020 Primer
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the &quot;Software&quot;), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Catppuccin for Alacritty
+
+MIT License
+
+Copyright (c) 2021 Catppuccin
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the &quot;Software&quot;), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+One Dark Pro
+
+The MIT License (MIT)
+
+Copyright (c) 2013-2022 Binaryify
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the &quot;Software&quot;), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+Atom One Light
+
+The MIT License (MIT)
+
+Copyright (c) 2015 Mahmoud Ali
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the &quot;Software&quot;), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Dracula for VS Code
+
+The MIT License (MIT)
+
+Copyright (c) 2016 Dracula Theme
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the &quot;Software&quot;), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Dracula for Cursor
+
+MIT License
+
+Copyright (c) 2023 Dracula Theme
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the &quot;Software&quot;), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Night Owl and Light Owl
+
+MIT License
+
+Copyright (c) 2018 Sarah Drasner
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the &quot;Software&quot;), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Alacritty themes and Tokyo Night (Folke Lemaitre)
+The Tokyo Night Kitty data files also identify the MIT license. We include the repository license below.
+
+Apache License
+                        Version 2.0, January 2004
+                     http://www.apache.org/licenses/
+
+TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+1. Definitions.
+
+   &quot;License&quot; shall mean the terms and conditions for use, reproduction,
+   and distribution as defined by Sections 1 through 9 of this document.
+
+   &quot;Licensor&quot; shall mean the copyright owner or entity authorized by
+   the copyright owner that is granting the License.
+
+   &quot;Legal Entity&quot; shall mean the union of the acting entity and all
+   other entities that control, are controlled by, or are under common
+   control with that entity. For the purposes of this definition,
+   &quot;control&quot; means (i) the power, direct or indirect, to cause the
+   direction or management of such entity, whether by contract or
+   otherwise, or (ii) ownership of fifty percent (50%) or more of the
+   outstanding shares, or (iii) beneficial ownership of such entity.
+
+   &quot;You&quot; (or &quot;Your&quot;) shall mean an individual or Legal Entity
+   exercising permissions granted by this License.
+
+   &quot;Source&quot; form shall mean the preferred form for making modifications,
+   including but not limited to software source code, documentation
+   source, and configuration files.
+
+   &quot;Object&quot; form shall mean any form resulting from mechanical
+   transformation or translation of a Source form, including but
+   not limited to compiled object code, generated documentation,
+   and conversions to other media types.
+
+   &quot;Work&quot; shall mean the work of authorship, whether in Source or
+   Object form, made available under the License, as indicated by a
+   copyright notice that is included in or attached to the work
+   (an example is provided in the Appendix below).
+
+   &quot;Derivative Works&quot; shall mean any work, whether in Source or Object
+   form, that is based on (or derived from) the Work and for which the
+   editorial revisions, annotations, elaborations, or other modifications
+   represent, as a whole, an original work of authorship. For the purposes
+   of this License, Derivative Works shall not include works that remain
+   separable from, or merely link (or bind by name) to the interfaces of,
+   the Work and Derivative Works thereof.
+
+   &quot;Contribution&quot; shall mean any work of authorship, including
+   the original version of the Work and any modifications or additions
+   to that Work or Derivative Works thereof, that is intentionally
+   submitted to Licensor for inclusion in the Work by the copyright owner
+   or by an individual or Legal Entity authorized to submit on behalf of
+   the copyright owner. For the purposes of this definition, &quot;submitted&quot;
+   means any form of electronic, verbal, or written communication sent
+   to the Licensor or its representatives, including but not limited to
+   communication on electronic mailing lists, source code control systems,
+   and issue tracking systems that are managed by, or on behalf of, the
+   Licensor for the purpose of discussing and improving the Work, but
+   excluding communication that is conspicuously marked or otherwise
+   designated in writing by the copyright owner as &quot;Not a Contribution.&quot;
+
+   &quot;Contributor&quot; shall mean Licensor and any individual or Legal Entity
+   on behalf of whom a Contribution has been received by Licensor and
+   subsequently incorporated within the Work.
+
+2. Grant of Copyright License. Subject to the terms and conditions of
+   this License, each Contributor hereby grants to You a perpetual,
+   worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+   copyright license to reproduce, prepare Derivative Works of,
+   publicly display, publicly perform, sublicense, and distribute the
+   Work and such Derivative Works in Source or Object form.
+
+3. Grant of Patent License. Subject to the terms and conditions of
+   this License, each Contributor hereby grants to You a perpetual,
+   worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+   (except as stated in this section) patent license to make, have made,
+   use, offer to sell, sell, import, and otherwise transfer the Work,
+   where such license applies only to those patent claims licensable
+   by such Contributor that are necessarily infringed by their
+   Contribution(s) alone or by combination of their Contribution(s)
+   with the Work to which such Contribution(s) was submitted. If You
+   institute patent litigation against any entity (including a
+   cross-claim or counterclaim in a lawsuit) alleging that the Work
+   or a Contribution incorporated within the Work constitutes direct
+   or contributory patent infringement, then any patent licenses
+   granted to You under this License for that Work shall terminate
+   as of the date such litigation is filed.
+
+4. Redistribution. You may reproduce and distribute copies of the
+   Work or Derivative Works thereof in any medium, with or without
+   modifications, and in Source or Object form, provided that You
+   meet the following conditions:
+
+   (a) You must give any other recipients of the Work or
+       Derivative Works a copy of this License; and
+
+   (b) You must cause any modified files to carry prominent notices
+       stating that You changed the files; and
+
+   (c) You must retain, in the Source form of any Derivative Works
+       that You distribute, all copyright, patent, trademark, and
+       attribution notices from the Source form of the Work,
+       excluding those notices that do not pertain to any part of
+       the Derivative Works; and
+
+   (d) If the Work includes a &quot;NOTICE&quot; text file as part of its
+       distribution, then any Derivative Works that You distribute must
+       include a readable copy of the attribution notices contained
+       within such NOTICE file, excluding those notices that do not
+       pertain to any part of the Derivative Works, in at least one
+       of the following places: within a NOTICE text file distributed
+       as part of the Derivative Works; within the Source form or
+       documentation, if provided along with the Derivative Works; or,
+       within a display generated by the Derivative Works, if and
+       wherever such third-party notices normally appear. The contents
+       of the NOTICE file are for informational purposes only and
+       do not modify the License. You may add Your own attribution
+       notices within Derivative Works that You distribute, alongside
+       or as an addendum to the NOTICE text from the Work, provided
+       that such additional attribution notices cannot be construed
+       as modifying the License.
+
+   You may add Your own copyright statement to Your modifications and
+   may provide additional or different license terms and conditions
+   for use, reproduction, or distribution of Your modifications, or
+   for any such Derivative Works as a whole, provided Your use,
+   reproduction, and distribution of the Work otherwise complies with
+   the conditions stated in this License.
+
+5. Submission of Contributions. Unless You explicitly state otherwise,
+   any Contribution intentionally submitted for inclusion in the Work
+   by You to the Licensor shall be under the terms and conditions of
+   this License, without any additional terms or conditions.
+   Notwithstanding the above, nothing herein shall supersede or modify
+   the terms of any separate license agreement you may have executed
+   with Licensor regarding such Contributions.
+
+6. Trademarks. This License does not grant permission to use the trade
+   names, trademarks, service marks, or product names of the Licensor,
+   except as required for reasonable and customary use in describing the
+   origin of the Work and reproducing the content of the NOTICE file.
+
+7. Disclaimer of Warranty. Unless required by applicable law or
+   agreed to in writing, Licensor provides the Work (and each
+   Contributor provides its Contributions) on an &quot;AS IS&quot; BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+   implied, including, without limitation, any warranties or conditions
+   of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+   PARTICULAR PURPOSE. You are solely responsible for determining the
+   appropriateness of using or redistributing the Work and assume any
+   risks associated with Your exercise of permissions under this License.
+
+8. Limitation of Liability. In no event and under no legal theory,
+   whether in tort (including negligence), contract, or otherwise,
+   unless required by applicable law (such as deliberate and grossly
+   negligent acts) or agreed to in writing, shall any Contributor be
+   liable to You for damages, including any direct, indirect, special,
+   incidental, or consequential damages of any character arising as a
+   result of this License or out of the use or inability to use the
+   Work (including but not limited to damages for loss of goodwill,
+   work stoppage, computer failure or malfunction, or any and all
+   other commercial damages or losses), even if such Contributor
+   has been advised of the possibility of such damages.
+
+9. Accepting Warranty or Additional Liability. While redistributing
+   the Work or Derivative Works thereof, You may choose to offer,
+   and charge a fee for, acceptance of support, warranty, indemnity,
+   or other liability obligations and/or rights consistent with this
+   License. However, in accepting such obligations, You may act only
+   on Your own behalf and on Your sole responsibility, not on behalf
+   of any other Contributor, and only if You agree to indemnify,
+   defend, and hold each Contributor harmless for any liability
+   incurred by, or claims asserted against, such Contributor by reason
+   of your accepting any such warranty or additional liability.
+
+END OF TERMS AND CONDITIONS
+
+APPENDIX: How to apply the Apache License to your work.
+
+   To apply the Apache License to your work, attach the following
+   boilerplate notice, with the fields enclosed by brackets &quot;[]&quot;
+   replaced with your own identifying information. (Don&#x27;t include
+   the brackets!)  The text should be enclosed in the appropriate
+   comment syntax for the file format. We also recommend that a
+   file or class name and description of purpose be included on the
+   same &quot;printed page&quot; as the copyright notice for easier
+   identification within third-party archives.
+
+Copyright 2019-2023 indrajit
+Copyright 2023-     The Alacritty Project
+
+Licensed under the Apache License, Version 2.0 (the &quot;License&quot;);
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+	http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an &quot;AS IS&quot; BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.</pre>
+<script>
+const schemes = [
+["Classic", "经典", "#ffffff", "#000000"],
+["Sky", "晴空", "#ffffff", "#10151e"],
+["Graphite Gray", "石墨灰", "#ffffff", "#1e1e1e"],
+["Orchid", "兰花", "#ffffff", "#171420"],
+["Ember", "余烬", "#ffffff", "#231c1a"],
+["Deep Brown", "深棕色", "#ffffff", "#0f0804"],
+["Forest Green", "森林绿", "#ffffff", "#081710"],
+["Ruby Red", "宝石红", "#ffffff", "#1b0c11"],
+["Lagoon", "湖水青", "#ffffff", "#08171c"],
+["Honey Gold", "蜂蜜金", "#ffffff", "#191408"]
+];
+const cards = [
+["GitHub", [{"code": ["#f7f7f7", "#1f2328", {"keyword": "#cf222e", "function": "#6639ba", "type": "#cf222e", "string": "#0a3069", "number": "#0550ae", "comment": "#57606a", "property": "#1f2328"}, "https://raw.githubusercontent.com/alecthomas/chroma/master/styles/github.xml"], "term": ["#f7f7f7", "#586069", ["#24292e", "#d73a49", "#28a745", "#dbab09", "#0366d6", "#5a32a3", "#1b7c83", "#6a737d", "#959da5", "#cb2431", "#22863a", "#b08800", "#005cc5", "#5a32a3", "#3192aa", "#d1d5da"], "https://raw.githubusercontent.com/primer/github-vscode-theme/main/themes/light.json"]}, {"code": ["#0d1117", "#e6edf3", {"keyword": "#ff7b72", "function": "#d2a8ff", "type": "#f0883e", "string": "#a5d6ff", "number": "#a5d6ff", "comment": "#8b949e", "property": "#79c0ff"}, "https://raw.githubusercontent.com/alecthomas/chroma/master/styles/github-dark.xml"], "term": ["#0d1117", "#d1d5da", ["#586069", "#ea4a5a", "#34d058", "#ffea7f", "#2188ff", "#b392f0", "#39c5cf", "#d1d5da", "#959da5", "#f97583", "#85e89d", "#ffea7f", "#79b8ff", "#b392f0", "#56d4dd", "#fafbfc"], "https://raw.githubusercontent.com/primer/github-vscode-theme/main/themes/dark.json"]}]],
+["Catppuccin", [{"code": ["#eff1f5", "#4c4f69", {"keyword": "#8839ef", "function": "#1e66f5", "type": "#df8e1d", "string": "#40a02b", "number": "#fe640b", "comment": "#7c7f93", "property": "#fe640b"}, "https://raw.githubusercontent.com/alecthomas/chroma/master/styles/catppuccin-latte.xml"], "term": ["#eff1f5", "#4c4f69", ["#5c5f77", "#d20f39", "#40a02b", "#df8e1d", "#1e66f5", "#ea76cb", "#179299", "#acb0be", "#6c6f85", "#de293e", "#49af3d", "#eea02d", "#456eff", "#fe85d8", "#2d9fa8", "#bcc0cc"], "https://raw.githubusercontent.com/catppuccin/alacritty/main/catppuccin-latte.toml"]}, {"code": ["#1e1e2e", "#cdd6f4", {"keyword": "#cba6f7", "function": "#89b4fa", "type": "#f9e2af", "string": "#a6e3a1", "number": "#fab387", "comment": "#9399b2", "property": "#fab387"}, "https://raw.githubusercontent.com/alecthomas/chroma/master/styles/catppuccin-mocha.xml"], "term": ["#1e1e2e", "#cdd6f4", ["#45475a", "#f38ba8", "#a6e3a1", "#f9e2af", "#89b4fa", "#f5c2e7", "#94e2d5", "#a6adc8", "#585b70", "#f37799", "#89d88b", "#ebd391", "#74a8fc", "#f2aede", "#6bd7ca", "#bac2de"], "https://raw.githubusercontent.com/catppuccin/alacritty/main/catppuccin-mocha.toml"]}]],
+["VS Code 2026", [{"code": ["#ffffff", "#202020", {"keyword": "#cf222e", "function": "#8250df", "type": "#267f99", "string": "#0a3069", "number": "#098658", "comment": "#6e7781", "property": "#1f2328"}, "https://github.com/microsoft/vscode/blob/main/extensions/theme-defaults/themes/2026-light.json"], "term": ["#fafafd", "#3b3b3b", ["#000000", "#cd3131", "#107c10", "#949800", "#0451a5", "#bc05bc", "#0598bc", "#555555", "#666666", "#f14c4c", "#14ce14", "#b5ba00", "#3b8eea", "#d670d6", "#29b8db", "#a5a5a5"], "https://github.com/microsoft/vscode/blob/main/src/vs/workbench/contrib/terminal/common/terminalColorRegistry.ts"]}, {"code": ["#121314", "#bbbebf", {"keyword": "#ff7b72", "function": "#d2a8ff", "type": "#4ec9b0", "string": "#a5d6ff", "number": "#b5cea8", "comment": "#8b949e", "property": "#c9d1d9"}, "https://github.com/microsoft/vscode/blob/main/extensions/theme-defaults/themes/2026-dark.json"], "term": ["#191a1b", "#cccccc", ["#000000", "#cd3131", "#0dbc79", "#e5e510", "#2472c8", "#bc3fbc", "#11a8cd", "#e5e5e5", "#666666", "#f14c4c", "#23d18b", "#f5f543", "#3b8eea", "#d670d6", "#29b8db", "#e5e5e5"], "https://github.com/microsoft/vscode/blob/main/src/vs/workbench/contrib/terminal/common/terminalColorRegistry.ts"]}]],
+["VS Code +", [{"code": ["#ffffff", "#000000", {"keyword": "#0000ff", "function": "#795e26", "type": "#267f99", "string": "#a31515", "number": "#098658", "comment": "#008000", "property": "#001080"}, "https://github.com/microsoft/vscode/blob/main/extensions/theme-defaults/themes/light_plus.json"], "term": ["#ffffff", "#333333", ["#000000", "#cd3131", "#107c10", "#949800", "#0451a5", "#bc05bc", "#0598bc", "#555555", "#666666", "#f14c4c", "#14ce14", "#b5ba00", "#3b8eea", "#d670d6", "#29b8db", "#a5a5a5"], "https://github.com/microsoft/vscode/blob/main/src/vs/workbench/contrib/terminal/common/terminalColorRegistry.ts"]}, {"code": ["#1e1e1e", "#d4d4d4", {"keyword": "#569cd6", "function": "#dcdcaa", "type": "#4ec9b0", "string": "#ce9178", "number": "#b5cea8", "comment": "#6a9955", "property": "#9cdcfe"}, "https://github.com/microsoft/vscode/blob/main/extensions/theme-defaults/themes/dark_plus.json"], "term": ["#1e1e1e", "#cccccc", ["#000000", "#cd3131", "#0dbc79", "#e5e510", "#2472c8", "#bc3fbc", "#11a8cd", "#e5e5e5", "#666666", "#f14c4c", "#23d18b", "#f5f543", "#3b8eea", "#d670d6", "#29b8db", "#e5e5e5"], "https://github.com/microsoft/vscode/blob/main/src/vs/workbench/contrib/terminal/common/terminalColorRegistry.ts"]}]],
+["One Dark Pro", [{"code": ["#fafafa", "#383a42", {"keyword": "#a626a4", "function": "#4078f2", "type": "#c18401", "string": "#50a14f", "number": "#986801", "comment": "#a0a1a7", "property": "#e45649"}, "https://raw.githubusercontent.com/akamud/vscode-theme-onelight/master/themes/OneLight.json"], "term": ["#f8f8f8", "#2a2b33", ["#000000", "#de3d35", "#3e953a", "#d2b67b", "#2f5af3", "#a00095", "#3e953a", "#bbbbbb", "#000000", "#de3d35", "#3e953a", "#d2b67b", "#2f5af3", "#a00095", "#3e953a", "#ffffff"], "https://raw.githubusercontent.com/alacritty/alacritty-theme/master/themes/one_light.toml"]}, {"code": ["#282c34", "#abb2bf", {"keyword": "#c678dd", "function": "#61afef", "type": "#e5c07b", "string": "#98c379", "number": "#d19a66", "comment": "#7f848e", "property": "#e06c75"}, "https://raw.githubusercontent.com/Binaryify/OneDark-Pro/master/themes/OneDark-Pro.json"], "term": ["#282c34", "#abb2bf", ["#3f4451", "#e05561", "#8cc265", "#d18f52", "#4aa5f0", "#c162de", "#42b3c2", "#d7dae0", "#4f5666", "#ff616e", "#a5e075", "#f0a45d", "#4dc4ff", "#de73ff", "#4cd1e0", "#e6e6e6"], "https://raw.githubusercontent.com/Binaryify/OneDark-Pro/master/themes/OneDark-Pro.json"]}]],
+["Dracula Official", [{"code": ["#fffbeb", "#1f1f1f", {"keyword": "#a3144d", "function": "#14710a", "type": "#036a96", "string": "#846e15", "number": "#644ac9", "comment": "#6c664b", "property": "#1f1f1f"}, "https://raw.githubusercontent.com/dracula/cursor/main/dev/src/alucard.yml"], "term": ["#fffbeb", "#1f1f1f", ["#fffbeb", "#cb3a2a", "#14710a", "#846e15", "#644ac9", "#a3144d", "#036a96", "#1f1f1f", "#6c664b", "#d74c3d", "#198d0c", "#9e841a", "#7862d0", "#bf185a", "#047fb4", "#2c2b31"], "https://raw.githubusercontent.com/dracula/cursor/main/dev/src/alucard.yml"]}, {"code": ["#282a36", "#f8f8f2", {"keyword": "#ff79c6", "function": "#50fa7b", "type": "#8be9fd", "string": "#f1fa8c", "number": "#bd93f9", "comment": "#6272a4", "property": "#f8f8f2"}, "https://raw.githubusercontent.com/dracula/visual-studio-code/main/src/dracula.yml"], "term": ["#282a36", "#f8f8f2", ["#21222c", "#ff5555", "#50fa7b", "#f1fa8c", "#bd93f9", "#ff79c6", "#8be9fd", "#f8f8f2", "#6272a4", "#ff6e6e", "#69ff94", "#ffffa5", "#d6acff", "#ff92df", "#a4ffff", "#ffffff"], "https://raw.githubusercontent.com/dracula/visual-studio-code/main/src/dracula.yml"]}]],
+["Night Owl", [{"code": ["#fbfbfb", "#403f53", {"keyword": "#994cc3", "function": "#4876d6", "type": "#111111", "string": "#4876d6", "number": "#aa0982", "comment": "#989fb1", "property": "#0c969b"}, "https://raw.githubusercontent.com/sdras/night-owl-vscode-theme/master/themes/Night%20Owl-Light-color-theme.json"], "term": ["#f6f6f6", "#403f53", ["#403f53", "#de3d3b", "#08916a", "#e0af02", "#288ed7", "#d6438a", "#2aa298", "#f0f0f0", "#403f53", "#de3d3b", "#08916a", "#daaa01", "#288ed7", "#d6438a", "#2aa298", "#f0f0f0"], "https://raw.githubusercontent.com/sdras/night-owl-vscode-theme/master/themes/Night%20Owl-Light-color-theme.json"]}, {"code": ["#011627", "#d6deeb", {"keyword": "#c792ea", "function": "#82aaff", "type": "#ffcb8b", "string": "#ecc48d", "number": "#f78c6c", "comment": "#637777", "property": "#baebe2"}, "https://raw.githubusercontent.com/sdras/night-owl-vscode-theme/master/themes/Night%20Owl-color-theme.json"], "term": ["#011627", "#d6deeb", ["#011627", "#ef5350", "#22da6e", "#c5e478", "#82aaff", "#c792ea", "#21c7a8", "#ffffff", "#575656", "#ef5350", "#22da6e", "#ffeb95", "#82aaff", "#c792ea", "#7fdbca", "#ffffff"], "https://raw.githubusercontent.com/sdras/night-owl-vscode-theme/master/themes/Night%20Owl-color-theme.json"]}]],
+["Gruvbox", [{"code": ["#fbf1c7", "#3c3836", {"keyword": "#af3a03", "function": "#b57614", "type": "#b57614", "string": "#79740e", "number": "#8f3f71", "comment": "#928374", "property": "#79740e"}, "https://raw.githubusercontent.com/alecthomas/chroma/master/styles/gruvbox-light.xml"], "term": ["#fbf1c7", "#3c3836", ["#fbf1c7", "#cc241d", "#98971a", "#d79921", "#458588", "#b16286", "#689d6a", "#7c6f64", "#928374", "#9d0006", "#79740e", "#b57614", "#076678", "#8f3f71", "#427b58", "#3c3836"], "https://github.com/alacritty/alacritty-theme/blob/master/themes/gruvbox_light.toml"]}, {"code": ["#282828", "#ebdbb2", {"keyword": "#fe8019", "function": "#fabd2f", "type": "#fabd2f", "string": "#b8bb26", "number": "#d3869b", "comment": "#928374", "property": "#b8bb26"}, "https://raw.githubusercontent.com/alecthomas/chroma/master/styles/gruvbox.xml"], "term": ["#282828", "#ebdbb2", ["#282828", "#cc241d", "#98971a", "#d79921", "#458588", "#b16286", "#689d6a", "#a89984", "#928374", "#fb4934", "#b8bb26", "#fabd2f", "#83a598", "#d3869b", "#8ec07c", "#ebdbb2"], "https://github.com/alacritty/alacritty-theme/blob/master/themes/gruvbox_dark.toml"]}]],
+["Kanagawa", [{"code": ["#f2ecbc", "#545464", {"keyword": "#624c83", "function": "#4d699b", "type": "#597b75", "string": "#6f894e", "number": "#b35b79", "comment": "#8a8980", "property": "#77713f"}, "https://raw.githubusercontent.com/alecthomas/chroma/master/styles/kanagawa-lotus.xml"], "term": ["#f2ecbc", "#545464", ["#545464", "#a12c3c", "#51662d", "#865802", "#345c88", "#7b466e", "#236b70", "#706f74", "#98958a", "#842431", "#425425", "#6e4802", "#2b4b70", "#65395a", "#1d585c", "#878580"], ""]}, {"code": ["#1f1f28", "#dcd7ba", {"keyword": "#957fb8", "function": "#7e9cd8", "type": "#7aa89f", "string": "#98bb6c", "number": "#d27e99", "comment": "#727169", "property": "#e6c384"}, "https://raw.githubusercontent.com/alecthomas/chroma/master/styles/kanagawa-wave.xml"], "term": ["#1f1f28", "#dcd7ba", ["#090618", "#c34043", "#76946a", "#c0a36e", "#7e9cd8", "#957fb8", "#6a9589", "#c8c093", "#727169", "#e82424", "#98bb6c", "#e6c384", "#7fb4ca", "#938aa9", "#7aa89f", "#dcd7ba"], "https://github.com/alacritty/alacritty-theme/blob/master/themes/kanagawa_wave.toml"]}]],
+["Modus", [{"code": ["#ffffff", "#000000", {"keyword": "#5317ac", "function": "#721045", "type": "#005a5f", "string": "#2544bb", "number": "#0000c0", "comment": "#505050", "property": "#000000"}, "https://raw.githubusercontent.com/alecthomas/chroma/master/styles/modus-operandi.xml"], "term": ["#ffffff", "#000000", ["#000000", "#a60000", "#006800", "#6f5500", "#0031a9", "#721045", "#005e8b", "#bfbfbf", "#595959", "#d00000", "#008900", "#808000", "#0000ff", "#dd22dd", "#008899", "#ffffff"], "https://github.com/alacritty/alacritty-theme/blob/master/themes/modus_operandi.toml"]}, {"code": ["#000000", "#ffffff", {"keyword": "#b6a0ff", "function": "#feacd0", "type": "#6ae4b9", "string": "#79a8ff", "number": "#00bcff", "comment": "#a8a8a8", "property": "#ffffff"}, "https://raw.githubusercontent.com/alecthomas/chroma/master/styles/modus-vivendi.xml"], "term": ["#000000", "#ffffff", ["#000000", "#ff5f59", "#44bc44", "#d0bc00", "#2fafff", "#feacd0", "#00d3d0", "#989898", "#595959", "#ff5f5f", "#44df44", "#efef00", "#338fff", "#ff66ff", "#00eff0", "#ffffff"], "https://github.com/alacritty/alacritty-theme/blob/master/themes/modus_vivendi.toml"]}]],
+["Monokai", [{"code": ["#fafafa", "#272822", {"keyword": "#00a8c8", "function": "#75af00", "type": "#75af00", "string": "#d88200", "number": "#ae81ff", "comment": "#75715e", "property": "#75af00"}, "https://raw.githubusercontent.com/alecthomas/chroma/master/styles/monokailight.xml"], "term": ["#fafafa", "#272822", ["#272822", "#b91851", "#477508", "#946000", "#236697", "#8048c0", "#006e7d", "#4d4e49", "#82827f", "#981442", "#3a6007", "#794f00", "#1d547c", "#693b9d", "#005a67", "#6b6b67"], ""]}, {"code": ["#272822", "#f8f8f2", {"keyword": "#66d9ef", "function": "#a6e22e", "type": "#a6e22e", "string": "#e6db74", "number": "#ae81ff", "comment": "#75715e", "property": "#a6e22e"}, "https://raw.githubusercontent.com/alecthomas/chroma/master/styles/monokai.xml"], "term": ["#272822", "#f8f8f2", ["#272822", "#f92672", "#a6e22e", "#f4bf75", "#66d9ef", "#ae81ff", "#a1efe4", "#f8f8f2", "#75715e", "#f92672", "#a6e22e", "#f4bf75", "#66d9ef", "#ae81ff", "#a1efe4", "#f9f8f5"], "https://github.com/alacritty/alacritty-theme/blob/master/themes/monokai.toml"]}]],
+["Paraiso", [{"code": ["#e7e9db", "#2f1e2e", {"keyword": "#815ba4", "function": "#06b6ef", "type": "#fec418", "string": "#48b685", "number": "#f99b15", "comment": "#8d8687", "property": "#06b6ef"}, "https://raw.githubusercontent.com/alecthomas/chroma/master/styles/paraiso-light.xml"], "term": ["#e7e9db", "#2f1e2e", ["#2f1e2e", "#ad303d", "#386813", "#84500d", "#166195", "#90499b", "#006773", "#50434d", "#7e7578", "#8e2732", "#2e5510", "#6c420b", "#12507a", "#763c7f", "#00545e", "#6a5f65"], ""]}, {"code": ["#2f1e2e", "#e7e9db", {"keyword": "#815ba4", "function": "#06b6ef", "type": "#fec418", "string": "#48b685", "number": "#f99b15", "comment": "#776e71", "property": "#06b6ef"}, "https://raw.githubusercontent.com/alecthomas/chroma/master/styles/paraiso-dark.xml"], "term": ["#2f1e2e", "#e7e9db", ["#453643", "#ef6155", "#48b685", "#fec418", "#06b6ef", "#c899e8", "#5bc4bf", "#c6c4bc", "#989291", "#f27d74", "#69c39b", "#fecf42", "#33c3f2", "#d2abec", "#79cfcb", "#ffffff"], ""]}]],
+["Rosé Pine", [{"code": ["#faf4ed", "#575279", {"keyword": "#286983", "function": "#d7827e", "type": "#56949f", "string": "#ea9d34", "number": "#ea9d34", "comment": "#9893a5", "property": "#d7827e"}, "https://raw.githubusercontent.com/alecthomas/chroma/master/styles/rose-pine-dawn.xml"], "term": ["#faf4ed", "#575279", ["#f2e9e1", "#b4637a", "#286983", "#ea9d34", "#56949f", "#907aa9", "#d7827e", "#575279", "#9893a5", "#b4637a", "#286983", "#ea9d34", "#56949f", "#907aa9", "#d7827e", "#575279"], "https://github.com/alacritty/alacritty-theme/blob/master/themes/rose_pine_dawn.toml"]}, {"code": ["#191724", "#e0def4", {"keyword": "#31748f", "function": "#ebbcba", "type": "#9ccfd8", "string": "#f6c177", "number": "#f6c177", "comment": "#6e6a86", "property": "#ebbcba"}, "https://raw.githubusercontent.com/alecthomas/chroma/master/styles/rose-pine.xml"], "term": ["#191724", "#e0def4", ["#26233a", "#eb6f92", "#31748f", "#f6c177", "#9ccfd8", "#c4a7e7", "#ebbcba", "#e0def4", "#6e6a86", "#eb6f92", "#31748f", "#f6c177", "#9ccfd8", "#c4a7e7", "#ebbcba", "#e0def4"], "https://github.com/alacritty/alacritty-theme/blob/master/themes/rose_pine.toml"]}]],
+["Solarized", [{"code": ["#fdf6e3", "#586e75", {"keyword": "#859900", "function": "#268bd2", "type": "#cb4b16", "string": "#2aa198", "number": "#2aa198", "comment": "#93a1a1", "property": "#268bd2"}, "https://raw.githubusercontent.com/alecthomas/chroma/master/styles/solarized-light.xml"], "term": ["#fdf6e3", "#586e75", ["#073642", "#dc322f", "#859900", "#b58900", "#268bd2", "#d33682", "#2aa198", "#eee8d5", "#002b36", "#cb4b16", "#586e75", "#657b83", "#839496", "#6c71c4", "#93a1a1", "#fdf6e3"], "https://github.com/alacritty/alacritty-theme/blob/master/themes/solarized_light.toml"]}, {"code": ["#002b36", "#93a1a1", {"keyword": "#719e07", "function": "#268bd2", "type": "#dc322f", "string": "#2aa198", "number": "#2aa198", "comment": "#586e75", "property": "#93a1a1"}, "https://raw.githubusercontent.com/alecthomas/chroma/master/styles/solarized-dark.xml"], "term": ["#002b36", "#839496", ["#073642", "#dc322f", "#859900", "#b58900", "#268bd2", "#d33682", "#2aa198", "#eee8d5", "#002b36", "#cb4b16", "#586e75", "#657b83", "#839496", "#6c71c4", "#93a1a1", "#fdf6e3"], "https://github.com/alacritty/alacritty-theme/blob/master/themes/solarized_dark.toml"]}]],
+["Tokyo Night", [{"code": ["#e1e2e7", "#3760bf", {"keyword": "#7847bd", "function": "#2e7de9", "type": "#4094a3", "string": "#587539", "number": "#b15c00", "comment": "#848cb5", "property": "#387068"}, "https://raw.githubusercontent.com/alecthomas/chroma/master/styles/tokyonight-day.xml"], "term": ["#e1e2e7", "#3760bf", ["#b4b5b9", "#f52a65", "#587539", "#8c6c3e", "#2e7de9", "#9854f1", "#007197", "#6172b0", "#a1a6c5", "#ff4774", "#5c8524", "#a27629", "#358aff", "#a463ff", "#007ea8", "#3760bf"], "https://raw.githubusercontent.com/folke/tokyonight.nvim/main/extras/kitty/tokyonight_day.conf"]}, {"code": ["#1a1b26", "#c0caf5", {"keyword": "#9d7cd8", "function": "#7aa2f7", "type": "#27a1b9", "string": "#9ece6a", "number": "#ff9e64", "comment": "#565f89", "property": "#73daca"}, "https://raw.githubusercontent.com/alecthomas/chroma/master/styles/tokyonight-night.xml"], "term": ["#1a1b26", "#c0caf5", ["#15161e", "#f7768e", "#9ece6a", "#e0af68", "#7aa2f7", "#bb9af7", "#7dcfff", "#a9b1d6", "#414868", "#ff899d", "#9fe044", "#faba4a", "#8db0ff", "#c7a9ff", "#a4daff", "#c0caf5"], "https://raw.githubusercontent.com/folke/tokyonight.nvim/main/extras/kitty/tokyonight_night.conf"]}]],
+["Xcode", [{"code": ["#ffffff", "#1f2328", {"keyword": "#a90d91", "function": "#000000", "type": "#3f6e75", "string": "#c41a16", "number": "#1c01ce", "comment": "#177500", "property": "#836c28"}, "https://raw.githubusercontent.com/alecthomas/chroma/master/styles/xcode.xml"], "term": ["#ffffff", "#1f2328", ["#1f2328", "#bc2031", "#177500", "#855300", "#0f58bb", "#a90d91", "#276c79", "#474b4f", "#7f8284", "#9a1a28", "#136000", "#6d4400", "#0c4899", "#8b0b77", "#205963", "#67696d"], ""]}, {"code": ["#1f1f24", "#ffffff", {"keyword": "#fc5fa3", "function": "#41a1c0", "type": "#5dd8ff", "string": "#fc6a5d", "number": "#d0bf69", "comment": "#6c7986", "property": "#ffffff"}, "https://raw.githubusercontent.com/alecthomas/chroma/master/styles/xcode-dark.xml"], "term": ["#1f1f24", "#ffffff", ["#3a3a3e", "#ff6961", "#72ce7c", "#ffc078", "#81bafa", "#f289ce", "#79d9df", "#d7d7d8", "#9f9fa1", "#ff847d", "#8bd794", "#ffcb90", "#98c6fb", "#f49ed7", "#91e0e5", "#ffffff"], ""]}]]
+];
+</script>
+<!-- End generated data -->
+      </details>
+    </footer>
+    <script>
+      const labels = {
+        GitHub: [
+          ["github", "GitHub · light"],
+          ["github-dark", "GitHub · dark"],
+        ],
+        Catppuccin: [
+          ["Catppuccin Latte", "Latte · Alacritty"],
+          ["Catppuccin Mocha", "Mocha · Alacritty"],
+        ],
+        "VS Code 2026": [
+          ["Light 2026", "VS Code · ANSI"],
+          ["Dark 2026", "VS Code · ANSI"],
+        ],
+        "VS Code +": [
+          ["Light+", "VS Code · ANSI"],
+          ["Dark+", "VS Code · ANSI"],
+        ],
+        "One Dark Pro": [
+          ["Atom One Light", "One Light · Alacritty"],
+          ["One Dark Pro", "One Dark Pro · ANSI"],
+        ],
+        "Dracula Official": [
+          ["Alucard · Cursor", "Alucard · Cursor · ANSI"],
+          ["Dracula Official", "Dracula Official · ANSI"],
+        ],
+        "Night Owl": [
+          ["Light Owl", "Light Owl · ANSI"],
+          ["Night Owl", "Night Owl · ANSI"],
+        ],
+        Gruvbox: [
+          ["gruvbox-light", "Gruvbox · Alacritty"],
+          ["gruvbox", "Gruvbox · Alacritty"],
+        ],
+        Kanagawa: [
+          ["kanagawa-lotus", "Kanagawa · GladTerm ANSI"],
+          ["kanagawa-wave", "Kanagawa · Alacritty"],
+        ],
+        Modus: [
+          ["modus-operandi", "Modus · Alacritty"],
+          ["modus-vivendi", "Modus · Alacritty"],
+        ],
+        Monokai: [
+          ["monokailight", "Monokai · GladTerm ANSI"],
+          ["monokai", "Monokai · Alacritty"],
+        ],
+        Paraiso: [
+          ["paraiso-light", "Paraiso · GladTerm ANSI"],
+          ["paraiso-dark", "Paraiso · GladTerm ANSI"],
+        ],
+        "Rosé Pine": [
+          ["rose-pine-dawn", "Rosé Pine · Alacritty"],
+          ["rose-pine", "Rosé Pine · Alacritty"],
+        ],
+        Solarized: [
+          ["solarized-light", "Solarized · Alacritty"],
+          ["solarized-dark", "Solarized · Alacritty"],
+        ],
+        "Tokyo Night": [
+          ["tokyonight-day", "Tokyo Night · day"],
+          ["tokyonight-night", "Tokyo Night · night"],
+        ],
+        Xcode: [
+          ["xcode", "Xcode · GladTerm ANSI"],
+          ["xcode-dark", "Xcode · GladTerm ANSI"],
+        ],
+      };
+      const $ = (id) => document.getElementById(id);
+      let family = 0,
+        view = 0;
+      let zh =
+        location.hash === "#zh" ||
+        (location.hash !== "#en" && navigator.language.startsWith("zh"));
+      const tr = (en, cn) => (zh ? cn : en);
+      const syntax = {
+        keyword: ["Keyword", "关键字"],
+        function: ["Function", "函数"],
+        type: ["Type", "类型"],
+        string: ["String", "字符串"],
+        number: ["Number", "数字"],
+        comment: ["Comment", "注释"],
+        property: ["Property", "属性"],
+      };
+      function luminance(color) {
+        return color
+          .slice(1)
+          .match(/../g)
+          .reduce((sum, hex, i) => {
+            const v = parseInt(hex, 16) / 255;
+            return (
+              sum +
+              [0.2126, 0.7152, 0.0722][i] *
+                (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+            );
+          }, 0);
+      }
+      function ratio(c, b) {
+        let x = luminance(c),
+          y = luminance(b);
+        return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+      }
+      function card([familyName, entries], terminal, mode) {
+        const [original, fg, ink, url] =
+          entries[mode][terminal ? "term" : "code"];
+        const name = labels[familyName][mode][terminal ? 1 : 0];
+        const bg = $("useScheme").checked
+          ? schemes[+$("scheme").value][2 + mode]
+          : original;
+        const colors = terminal
+          ? ink
+          : Object.keys(syntax).map((key) => ink[key]);
+        const label = (i) =>
+          (terminal ? "ANSI " + i : tr(...Object.values(syntax)[i])) +
+          " · " +
+          colors[i] +
+          " · " +
+          ratio(colors[i], bg).toFixed(2) +
+          "∶1";
+        const token = (i, s) =>
+          '<span title="' +
+          label(i) +
+          '" style="color:' +
+          colors[i] +
+          '">' +
+          s +
+          "</span>";
+        let body = terminal
+          ? token(4, "~/project") +
+            " " +
+            token(5, "main") +
+            " $ cargo test\n" +
+            token(2, "  PASS") +
+            "   config::read  " +
+            token(8, "0.02s") +
+            "\n" +
+            token(1, "  FAIL") +
+            "   io::write     " +
+            token(3, "retry") +
+            "\n" +
+            token(6, "  INFO") +
+            '   12 tests      <span style="color:#e16e40">RGB</span>'
+          : token(5, tr("// Calculate the total", "// 计算订单总价")) +
+            "\n" +
+            token(0, "fn") +
+            " " +
+            token(1, "total") +
+            "(cart: " +
+            token(2, "Cart") +
+            ") -> " +
+            token(2, "u32") +
+            " {\n    " +
+            token(0, "let") +
+            " tax = cart." +
+            token(6, "price") +
+            " / " +
+            token(4, "10") +
+            ";\n    " +
+            token(1, "println!") +
+            "(" +
+            token(3, '"tax = {}"') +
+            ", tax);\n    cart." +
+            token(6, "price") +
+            " + tax\n}";
+        const passed = colors.filter((c) => ratio(c, bg) >= 4.5).length;
+        const link = url
+          ? `<a target="_blank" rel="noopener" href="${url}">${name}</a>`
+          : `<small>${name}</small>`;
+        const chips = colors
+          .map(
+            (c, i) =>
+              `<i class="chip" title="${label(i)}" style="background:${c}"></i>`,
+          )
+          .join("");
+        return `<section>
+ <div class="line head"><span>${terminal ? tr("Terminal", "终端") : tr("Editor", "编辑器")}</span>${link}</div>
+ <div style="background:${bg};color:${fg}"><pre>${body}</pre><div class="squares">${chips}</div></div>
+ <div class="line info"><b>${tr("Background", "背景")} ${bg}</b><span>${passed} / ${colors.length} ${tr("colors reach 4.5∶1", "种前景色达到4.5∶1")}</span></div></section>`;
+      }
+      function draw() {
+        $("scheme").disabled = !$("useScheme").checked;
+        const t = +$("pick").value;
+        const [name] = cards[family];
+        const scroll = $("list").scrollLeft;
+        $("list").innerHTML = cards
+          .map(
+            ([n, data], i) =>
+              `<button aria-pressed="${family === i}" class="${family === i ? "active" : ""}" data-index="${i}"><span class="duo">${data.map((x) => `<i style="background:${x.code[2].keyword}"></i>`).join("")}</span>${n}</button>`,
+          )
+          .join("");
+        $("list").scrollLeft = scroll;
+        $("content").style.gridTemplateColumns = view ? "minmax(0,1fr)" : "";
+        const cols = view ? [view - 1] : [0, 1];
+        $("content").innerHTML = cols
+          .map(
+            (k) =>
+              `<article><h2>${k ? tr("Dark", "深色") : tr("Light", "浅色")}<small>${name}</small></h2>${card(cards[family], false, k)}${card(cards[t < 0 ? family : t], true, k)}</article>`,
+          )
+          .join("");
+        const notes = {
+          Catppuccin: tr(
+            "Latte and Mocha use the same ANSI colors in Alacritty and Kitty.",
+            "Latte和Mocha在Alacritty和Kitty中的ANSI色值相同。",
+          ),
+          "One Dark Pro": tr(
+            "The light variant pairs One Dark Pro with Atom One Light.",
+            "One Dark Pro的浅色示例搭配Atom One Light。",
+          ),
+          "Dracula Official": tr(
+            "Alucard comes from the Dracula Cursor theme and Dracula from the VS Code extension.",
+            "浅色Alucard来自Dracula官方的Cursor主题，深色来自VS Code扩展。",
+          ),
+          "Night Owl": tr(
+            "Light Owl and Night Owl share an author.",
+            "Light Owl和Night Owl由同一位作者提供。",
+          ),
+        };
+        $("hint").textContent =
+          t < 0
+            ? notes[name] ||
+              tr(
+                "Terminal swatches show ANSI colors 0–7 followed by 8–15.",
+                "终端色块依次为ANSI 0–7和8–15。",
+              )
+            : tr("Terminal theme · ", "终端已固定为") + cards[t][0];
+        [...$("view").children].forEach((el, i) => {
+          el.classList.toggle("active", i === view);
+          el.setAttribute("aria-pressed", i === view);
+        });
+      }
+      function localize() {
+        document.documentElement.lang = tr("en", "zh-CN");
+        document.title = tr(
+          "GladTerm · Theme comparison",
+          "GladTerm · 深浅配色对照",
+        );
+        $("sub").textContent =
+          cards.length +
+          tr(
+            " theme pairs · 7 syntax roles · 16 ANSI colors",
+            "组深浅配对 · 7类代码标记 · 16个ANSI色号",
+          );
+        $("language").textContent = tr("简体中文", "English");
+        [...$("view").children].forEach(
+          (el, i) =>
+            (el.textContent = tr(
+              ["Both", "Light", "Dark"],
+              ["并排", "浅色", "深色"],
+            )[i]),
+        );
+        $("pick").options[0].text = tr("Follow editor", "跟随主题");
+        schemes.forEach(
+          ([en, cn], i) => ($("scheme").options[i].text = tr(en, cn)),
+        );
+        draw();
+      }
+      $("pick").add(new Option("", -1));
+      cards.forEach(([name], i) => $("pick").add(new Option(name, i)));
+      schemes.forEach((_, i) => $("scheme").add(new Option("", i)));
+      $("list").onclick = (e) => {
+        const b = e.target.closest("button");
+        if (!b) return;
+        family = +b.dataset.index;
+        draw();
+        $("list").children[family].focus({ preventScroll: true });
+      };
+      [...$("view").children].forEach(
+        (el, i) =>
+          (el.onclick = () => {
+            view = i;
+            draw();
+          }),
+      );
+      for (const id of ["pick", "scheme", "useScheme"]) $(id).onchange = draw;
+      $("language").onclick = () => {
+        zh = !zh;
+        localize();
+      };
+      localize();
+    </script>
+  </body>
+</html>

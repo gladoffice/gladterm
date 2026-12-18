@@ -64,6 +64,8 @@ Right-click a tab to rename it or close other tabs. **Close tab and session** [e
 
 In Settings, press **Ctrl+F** to filter all pages as you type. Search in English or the current interface language. Press **Enter** to jump to the best match. The info button shows descriptions. The code button opens the same draft as [editable JSON](docs/theme.md#edit-the-file-by-hand).
 
+Open the [theme comparison](docs/color-study.html) in a browser to preview light and dark colors side by side. The page works offline and leaves your settings unchanged.
+
 In **Settings → Appearance**, pick a window color scheme, a terminal theme and an editor theme. The defaults are **Classic Black**, **GitHub** and **Follow terminal**. All 16 terminal and editor themes pair light and dark colors. **Always use scheme background** is on by default. Turn it off to use each theme’s own background. Use **Edit colors** to save, import or export a [custom palette](docs/theme.md). **Global UI** controls the font for Settings and Chat controls. In **Settings → Terminal**, you can enable right-click to copy a selection or paste when nothing is selected. In the text editor, **Ctrl+C** and **Ctrl+X** copy or cut the current line when there is no selection.
 
 In **Settings → Language** (**Ctrl+2**), search [42 interface languages](docs/languages.md) by native name, English name or two- or three-letter language code. GladTerm saves the system language on first launch and selects it again when you reset the Language page. OpenCC generates Traditional Chinese from Simplified Chinese using its Taiwan phrase dictionary.

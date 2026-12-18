@@ -30,6 +30,10 @@ Click **Terminal**, **Chat** or **Editor** in the preview on either Appearance o
 
 Choose a **Terminal theme** (**Alt+7**) for the default foreground, background, cursor, selection and 16 ANSI colors. **Editor theme** (**Alt+6**) starts on **Follow terminal**. Pick a separate editor theme to keep syntax colors independent. The editor palette also applies to the Settings JSON editor and read-only source previews. A terminal-only import has no matching editor colors, so **Follow terminal** uses GitHub in that case.
 
+Open the [theme comparison](color-study.html) in your browser. If you are browsing GitHub, download the HTML file first. Pick a theme on the left, then use **Terminal theme** to compare it with another terminal palette. Hover over a swatch to see its color and contrast against the displayed background.
+
+After changing built-in palettes or their credits, run `python3 scripts/color_study.py` from the repository root to refresh the standalone page. Use `python3 scripts/color_study.py --check` to check for stale data.
+
 The 16 pairs are GitHub (default), Catppuccin, VS Code 2026, VS Code +, One Dark Pro, Dracula Official, Night Owl, Gruvbox, Kanagawa, Modus, Monokai, Paraiso, Rosé Pine, Solarized, Tokyo Night and Xcode. See the [credits](../NOTICE.md#editor-and-terminal-palettes) for the sources and adaptations.
 
 **Always use scheme background** is on by default. The terminal and editor share the window color scheme’s background and keep their own text, ANSI and syntax colors. Turn it off to use each theme’s own background. For GitHub, both views use `#0d1117` in Dark and `#f7f7f7` in Light. Export always uses the underlying palettes.

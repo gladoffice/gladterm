@@ -61,6 +61,7 @@ pub struct Row {
 #[serde(rename_all = "snake_case")]
 pub enum Widget {
     Colors,
+    Syntax,
     Language,
     Toggle,
     Checkbox,

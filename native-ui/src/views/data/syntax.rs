@@ -8,13 +8,7 @@ use syntect::{
     parsing::{ParseState, Scope, ScopeStack, SyntaxSet},
 };
 
-const KEYWORD: u32 = 0xd4adff;
-const FUNCTION: u32 = 0x88c8ff;
-const TYPE: u32 = 0x72e0ce;
-const STRING: u32 = 0xb9df91;
-const NUMBER: u32 = 0xffc18c;
-const COMMENT: u32 = 0x91a3ba;
-const PROPERTY: u32 = 0xffdd9d;
+use crate::theme::syntax::Ink as Token;
 pub(crate) const PLAIN: &str = "Plain Text";
 
 static SYNTAXES: LazyLock<SyntaxSet> = LazyLock::new(two_face::syntax::extra_newlines);
@@ -86,24 +80,24 @@ pub(crate) fn detect(filename: &str, text: &str) -> &'static str {
     }
 }
 
-pub(crate) fn spans(filename: &str, text: &str) -> Vec<(Range<usize>, u32)> {
+pub(crate) fn spans(filename: &str, text: &str) -> Vec<(Range<usize>, Token)> {
     highlight(detect(filename, text), text)
 }
 
-pub(crate) fn highlight(language: &str, text: &str) -> Vec<(Range<usize>, u32)> {
+pub(crate) fn highlight(language: &str, text: &str) -> Vec<(Range<usize>, Token)> {
     let mut result = Vec::new();
     if language == PLAIN {
         return result;
     }
     if syntax::file(language, text, |range, ink| {
         let color = match ink {
-            Ink::Keyword => KEYWORD,
-            Ink::Function => FUNCTION,
-            Ink::Type => TYPE,
-            Ink::String => STRING,
-            Ink::Number => NUMBER,
-            Ink::Comment => COMMENT,
-            Ink::Property => PROPERTY,
+            Ink::Keyword => Token::Keyword,
+            Ink::Function => Token::Function,
+            Ink::Type => Token::Type,
+            Ink::String => Token::String,
+            Ink::Number => Token::Number,
+            Ink::Comment => Token::Comment,
+            Ink::Property => Token::Property,
             _ => return,
         };
         result.push((range, color));
@@ -155,28 +149,28 @@ pub(crate) fn highlight(language: &str, text: &str) -> Vec<(Range<usize>, u32)> 
     result
 }
 
-fn color(scopes: &[Scope]) -> Option<u32> {
-    static COLORS: LazyLock<Vec<(Scope, u32)>> = LazyLock::new(|| {
+fn color(scopes: &[Scope]) -> Option<Token> {
+    static COLORS: LazyLock<Vec<(Scope, Token)>> = LazyLock::new(|| {
         [
-            ("comment", COMMENT),
-            ("string", STRING),
-            ("constant", NUMBER),
-            ("keyword", KEYWORD),
-            ("storage", KEYWORD),
-            ("markup.heading", KEYWORD),
-            ("entity.name.function", FUNCTION),
-            ("support.function", FUNCTION),
-            ("variable.function", FUNCTION),
-            ("entity.name", TYPE),
-            ("support.type", TYPE),
-            ("support.class", TYPE),
-            ("entity.other", PROPERTY),
-            ("variable", PROPERTY),
-            ("support", PROPERTY),
-            ("meta.mapping.key", PROPERTY),
-            ("markup.raw", STRING),
-            ("markup.inserted", STRING),
-            ("markup.deleted", 0xff9494),
+            ("comment", Token::Comment),
+            ("string", Token::String),
+            ("constant", Token::Number),
+            ("keyword", Token::Keyword),
+            ("storage", Token::Keyword),
+            ("markup.heading", Token::Keyword),
+            ("entity.name.function", Token::Function),
+            ("support.function", Token::Function),
+            ("variable.function", Token::Function),
+            ("entity.name", Token::Type),
+            ("support.type", Token::Type),
+            ("support.class", Token::Type),
+            ("entity.other", Token::Property),
+            ("variable", Token::Property),
+            ("support", Token::Property),
+            ("meta.mapping.key", Token::Property),
+            ("markup.raw", Token::String),
+            ("markup.inserted", Token::String),
+            ("markup.deleted", Token::Fixed(0xff9494)),
         ]
         .into_iter()
         .map(|(name, ink)| (Scope::new(name).unwrap(), ink))
@@ -194,14 +188,14 @@ fn color(scopes: &[Scope]) -> Option<u32> {
 // strings and comments intact, with no overlapping spans.
 struct Rules {
     pattern: Regex,
-    colors: &'static [u32],
+    colors: &'static [Token],
 }
 
 macro_rules! tokens {
     ($($pattern:expr => $color:expr),+ $(,)?) => {{
         static RULES: LazyLock<Rules> = LazyLock::new(|| {
             let pattern = [$(format!("({})", $pattern)),+].join("|");
-            let colors: &[u32] = &[$($color),+];
+            let colors: &[Token] = &[$($color),+];
             let pattern = Regex::new(&pattern).unwrap();
             debug_assert_eq!(pattern.captures_len(), colors.len() + 1);
             Rules { pattern, colors }
@@ -224,43 +218,43 @@ const KEYWORDS: &str = concat!(
 fn rules(tag: &str) -> Option<&'static Rules> {
     Some(match tag {
         "JSONC" => tokens![
-            r"//[^\n]*" => COMMENT,
-            BLOCK => COMMENT,
-            QUOTED => STRING,
-            NUMERIC => NUMBER,
+            r"//[^\n]*" => Token::Comment,
+            BLOCK => Token::Comment,
+            QUOTED => Token::String,
+            NUMERIC => Token::Number,
         ],
         "Makefile" | "PowerShell" => tokens![
-            r"#[^\n]*" => COMMENT,
-            QUOTED => STRING,
-            r"\$\{?\w+\}?|[\w.-]+[:=]" => PROPERTY,
-            NUMERIC => NUMBER,
-            r"\b(?:case|def|done|echo|elif|else|end|esac|export|fi|for|function|if|in|local|printf|require|return|then|until|while)\b" => KEYWORD,
-            r"(?m)^[ \t]*[\w./-]+" => FUNCTION,
+            r"#[^\n]*" => Token::Comment,
+            QUOTED => Token::String,
+            r"\$\{?\w+\}?|[\w.-]+[:=]" => Token::Property,
+            NUMERIC => Token::Number,
+            r"\b(?:case|def|done|echo|elif|else|end|esac|export|fi|for|function|if|in|local|printf|require|return|then|until|while)\b" => Token::Keyword,
+            r"(?m)^[ \t]*[\w./-]+" => Token::Function,
         ],
         "YAML" | "TOML" | "DotENV" => tokens![
-            r"[#;][^\n]*" => COMMENT,
-            QUOTED => STRING,
-            r"(?m)^\[.+\]" => TYPE,
-            BINDING => PROPERTY,
-            NUMERIC => NUMBER,
+            r"[#;][^\n]*" => Token::Comment,
+            QUOTED => Token::String,
+            r"(?m)^\[.+\]" => Token::Type,
+            BINDING => Token::Property,
+            NUMERIC => Token::Number,
         ],
         "HTML" | "CSS" => tokens![
-            r"(?s:<!--.*?(?:-->|\z))" => COMMENT,
-            BLOCK => COMMENT,
-            QUOTED => STRING,
-            r"</?[\w:.-]+|[.#][\w-]+" => TYPE,
-            BINDING => PROPERTY,
-            KEYWORDS => KEYWORD,
-            NUMERIC => NUMBER,
+            r"(?s:<!--.*?(?:-->|\z))" => Token::Comment,
+            BLOCK => Token::Comment,
+            QUOTED => Token::String,
+            r"</?[\w:.-]+|[.#][\w-]+" => Token::Type,
+            BINDING => Token::Property,
+            KEYWORDS => Token::Keyword,
+            NUMERIC => Token::Number,
         ],
         "Markdown" => tokens![
-            r"(?m)^#{1,6}[ \t]+.*" => KEYWORD,
-            r"(?m)^```.*|`[^`\n]+`" => STRING,
-            r"\[[^\]\n]+\]\([^)\n]*\)" => FUNCTION,
-            r"\*\*[^*\n]+\*\*" => PROPERTY,
+            r"(?m)^#{1,6}[ \t]+.*" => Token::Keyword,
+            r"(?m)^```.*|`[^`\n]+`" => Token::String,
+            r"\[[^\]\n]+\]\([^)\n]*\)" => Token::Function,
+            r"\*\*[^*\n]+\*\*" => Token::Property,
         ],
         "Diff" => {
-            tokens![r"(?m)^\+.*" => STRING, r"(?m)^-.*" => 0xff9494, r"(?m)^@@.*" => FUNCTION]
+            tokens![r"(?m)^\+.*" => Token::String, r"(?m)^-.*" => Token::Fixed(0xff9494), r"(?m)^@@.*" => Token::Function]
         }
         _ => return None,
     })
@@ -312,15 +306,13 @@ fn a_language_override_colors_an_unknown_file_without_splitting_utf8() {
     let source = "# 雪\r\ndefmodule Demo do\n  def value, do: 42\nend";
     assert!(spans("program.unknown", source).is_empty());
     let highlighted = highlight("Elixir", source);
+    assert!(highlighted.iter().any(|(range, color)| {
+        *color == Token::Comment && source[range.clone()].contains('雪')
+    }));
     assert!(
         highlighted
             .iter()
-            .any(|(range, color)| { *color == COMMENT && source[range.clone()].contains('雪') })
-    );
-    assert!(
-        highlighted
-            .iter()
-            .any(|(range, color)| { *color == NUMBER && &source[range.clone()] == "42" })
+            .any(|(range, color)| { *color == Token::Number && &source[range.clone()] == "42" })
     );
     assert!(
         highlighted

@@ -2,7 +2,7 @@
 use super::{Buffer, Draft};
 use crate::views::data::{BYTES, syntax};
 use gpui::{
-    App, AppContext, Bounds, Context, HighlightStyle, Hsla, Pixels, SharedString, StyledText, Task,
+    App, AppContext, Bounds, Context, HighlightStyle, Pixels, SharedString, StyledText, Task,
     TextAlign, TextLayout, Window, combine_highlights, fill, font, point, px, rgb, size,
 };
 use std::{ops::Range, sync::Arc, time::Duration};
@@ -12,7 +12,7 @@ pub(super) struct Code {
     language: Option<&'static str>,
     active: &'static str,
     source: Arc<str>,
-    spans: Vec<(Range<usize>, u32)>,
+    spans: Vec<(Range<usize>, crate::theme::syntax::Ink)>,
     task: Option<Task<()>>,
     _preferences: gpui::Subscription,
 }
@@ -167,13 +167,18 @@ impl Code {
         }));
     }
 
-    pub(super) fn styled(&self, text: String, selected: Range<usize>, light: bool) -> StyledText {
-        let runs = self.spans.iter().map(|(range, color)| {
-            let mut ink = Hsla::from(rgb(*color));
-            if light {
-                ink.l = 0.25;
-            }
-            (range.clone(), HighlightStyle::from(ink))
+    pub(super) fn styled(
+        &self,
+        text: String,
+        selected: Range<usize>,
+        light: bool,
+        palette: crate::theme::syntax::Palette,
+    ) -> StyledText {
+        let runs = self.spans.iter().map(|(range, ink)| {
+            (
+                range.clone(),
+                HighlightStyle::from(palette.paint(*ink, light)),
+            )
         });
         if selected.is_empty() {
             StyledText::new(text).with_highlights(runs)
@@ -207,7 +212,7 @@ fn enter_carries_indent_and_line_endings_into_the_new_line() {
 }
 
 // Keep colors on unchanged text while typing. Discard tokens touched by the edit.
-fn rebase(spans: &mut Vec<(Range<usize>, u32)>, old: &str, new: &str) {
+fn rebase<T>(spans: &mut Vec<(Range<usize>, T)>, old: &str, new: &str) {
     let start = old
         .bytes()
         .zip(new.bytes())

@@ -1,5 +1,6 @@
 """Drive the GPUI file editors against real files in a private project."""
 
+import json
 import os
 import subprocess as sp
 import unittest
@@ -296,6 +297,74 @@ class FileEdit(ProjectDesktop):
             expected = "fn demo() {}\n abc\n你好"
             wait("moved text saved", lambda: self.source.read_text() == expected)
             self.done()
+
+    def test_code_colors_in_both_previews_and_editable_and_paged_source(self):
+        config = Path.home() / ".config/gladterm/settings.json"
+        self.addCleanup(config.unlink, missing_ok=True)
+        Path("src/more.rs").write_text(
+            "// read only\nfn greeting() {}\n" + "// large preview\n" * 17000
+        )
+        with self.project_window() as wid:
+            self.edit_code()
+            click(400, 420)
+            x("key", "ctrl+comma")
+            title(wid, "Settings")
+            appearance = (232, 349, 686, 425)
+            fonts = (232, 524, 805, 622)
+            default = (136, 200, 255)
+            ember = (255, 203, 115)
+            wait(
+                "ANSI colors in Terminal",
+                lambda: count((205, 49, 49), appearance) > 100,
+            )
+            click(347, 330)
+            wait(
+                "Chat composer preview",
+                lambda: count(classic.COMPOSER, appearance) > 1000,
+            )
+            self.assertEqual(count((205, 49, 49), appearance), 0)
+            click(411, 330)
+            wait("Editor function name", lambda: count(default, appearance) > 1)
+            click(275, 330)
+            wait(
+                "Terminal preview restored",
+                lambda: count((205, 49, 49), appearance) > 100,
+            )
+            click(851, 331)
+            keys("Home", "Down", "Down", "Down", "Down", "Return")
+            wait(
+                "Ember function in editor preview", lambda: count(ember, appearance) > 1
+            )
+            keys("ctrl+3", "alt+2")
+            wait("Editor font in code example", lambda: count(ember, fonts) > 1)
+            click(347, 527)
+            wait(
+                "Chat without changing font role",
+                lambda: count(classic.COMPOSER, fonts) > 1000,
+            )
+            self.assertGreater(count(classic.SELECTED, (308, 178, 353, 209)), 600)
+            keys("ctrl+s")
+            return_to_main(wid)
+            self.assertEqual(json.loads(config.read_bytes())["syntax_theme"], "ember")
+            wait(
+                "syntax palette applied to the open file",
+                lambda: count(ember, (612, 136, 818, 159)) > 1,
+            )
+            click(58, file_row(2))
+            wait(
+                "same palette on a paged file",
+                lambda: count(ember, (612, 158, 818, 177)) > 1,
+            )
+            click(400, 400)
+            keys("ctrl+comma")
+            title(wid, "Settings")
+            keys("alt+6", "Home", "Return", "ctrl+s")
+            return_to_main(wid)
+            wait(
+                "paged file follows interface again",
+                lambda: count(default, (612, 158, 818, 177)) > 1,
+            )
+            click(400, 400)
 
     def test_hex_uses_editor_font_and_size_for_byte_selection(self):
         config = Path.home() / ".config/gladterm/settings.json"

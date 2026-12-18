@@ -173,7 +173,8 @@ pub(super) fn diff(
             _ if row.text.starts_with("diff --git ") => 0xd4adff,
             _ => continue,
         };
-        row.spans.push((0..row.text.len(), color));
+        row.spans
+            .push((0..row.text.len(), crate::theme::syntax::Ink::Fixed(color)));
     }
     Ok(doc)
 }

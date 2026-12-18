@@ -57,7 +57,7 @@ def keyboard_only(wid):
     x("key", "Tab", "space")  # Chinese punctuation
     x("key", "Tab", "space", "Tab", "space", "Tab", "space")  # CJK spacing
     x("key", "ctrl+1", "Tab")  # Back to Hex
-    x("key", "Tab", "space")  # Background blur
+    x("key", "Tab", "Tab", "space")  # Code highlighting, then Background blur
     x("key", "Tab", "Left")  # Background opacity
     x("key", "Tab", "Up", "Up")  # Wheel lines
     x("key", "alt+4")  # Switch to Light
@@ -190,7 +190,9 @@ def exercise(api):
         wait("font completed", lambda: clipboard() == "DejaVu Sans Mono")
         increase(313, 414)  # Terminal size
         x("key", "ctrl+1")
-        wait("preview", lambda: count(classic.TOOLBAR, (227, 308, 916, 346)) > 15000)
+        wait(
+            "terminal preview", lambda: count((205, 49, 49), (230, 380, 565, 440)) > 100
+        )
         x("key", "alt+1")
         wait("Orchid option", lambda: count((197, 165, 255), (228, 391, 264, 428)) > 90)
         click(290, 409)
@@ -209,7 +211,7 @@ def exercise(api):
         x("key", "Return")
         paste("#11ca87")
         wait("custom swatch", lambda: count((17, 202, 135), (486, 243, 531, 288)) > 90)
-        increase(905, 540)  # Wheel lines
+        increase(905, 523)  # Wheel lines
         assert frame()["lines"] == original["lines"]
         assert frame()["cols"] == original["cols"]
         screen().save(ROOT / "native-ui/target/settings-custom.png")

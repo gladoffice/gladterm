@@ -1,5 +1,6 @@
 //! Window-local display preferences. Canonical frames stay unchanged for
 //! selection, adapters, paste checks and every other controller of this PTY.
+pub mod syntax;
 use crate::i18n::{Language, msg, tr};
 use anyhow::{Context, Result, ensure};
 use gpui::{App, SharedString};
@@ -266,6 +267,7 @@ pub struct Preferences {
     pub background_opacity: u8,
     pub background_blur: bool,
     pub appearance: Appearance,
+    pub syntax_theme: syntax::SyntaxTheme,
     theme: Theme,
     #[serde(deserialize_with = "Theme::deserialize_light")]
     light_theme: Theme,
@@ -315,6 +317,7 @@ impl Default for Preferences {
             background_opacity: 100,
             background_blur: false,
             appearance: Appearance::default(),
+            syntax_theme: syntax::SyntaxTheme::default(),
             theme: Theme::default(),
             light_theme: Theme::light(),
         }

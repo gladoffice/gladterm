@@ -6,7 +6,7 @@
       "rows": [
         { "items": ["mode"], "wrap": true },
         { "items": ["scheme"], "top": 12 },
-        { "preview": true, "top": 16 },
+        { "items": ["syntax"], "top": 16 },
         { "divider": true, "top": 20 },
         { "heading": "Pane backgrounds", "items": ["blur", "opacity", "wheel_lines"], "wrap": true, "top": 12 },
         { "items": ["scrollbars"], "wrap": true, "top": 12 }
@@ -49,6 +49,11 @@
       "type": "colors", "value": "theme light_theme", "keywords": "theme palette colors ansi picker rgb hsv hexadecimal # 主题 配色 颜色 拾色",
       "options": ["Classic", "Sky", "Graphite Gray", "Orchid", "Ember", "Deep Brown", "Forest Green", "Ruby Red", "Lagoon", "Honey Gold"],
       "parts": ["Color target", "Color", "Hex", "Accent", "Toolbar", "Tab", "Status", "Text", "Terminal", "Chat", "Prompt", "Composer", "Input", "Live preview"]
+    },
+    "syntax": {
+      "title": "Code highlighting", "description": "Use the interface color scheme or select separate syntax colors for the editor and code previews.",
+      "type": "syntax", "value": "syntax_theme", "keywords": "syntax theme editor colors tokens code preview 代码 高亮 编辑器 语法",
+      "options": ["Follow interface", "Classic", "Sky", "Orchid", "Ember", "Forest Green"]
     },
     "language": {
       "title": "Language", "description": "Choose the interface language.",

@@ -25,7 +25,11 @@ Light and Dark remember independent color palettes. To prepare both, customize o
 
 Terminal, Chat, Sessions, Files, Editor, Git and Inbox blend their backgrounds with the desktop in both splits and fixed docks. Text, toolbars, menus, input fields, message bubbles, selections and explicit ANSI or RGB backgrounds retain their colors. A full-screen program that paints every cell can cover the transparent area.
 
-![Appearance settings with a terminal and Chat preview](images/native-settings.png)
+Click **Terminal**, **Chat** or **Editor** in the preview on either Appearance or Fonts & layout. The tabs switch the example without touching your work. The Terminal example includes clickable ANSI colors on Appearance. The Chat example shows a message, the composer and a sample statusline. Editor uses the Editor font and highlights a Rust function.
+
+**Code highlighting** (**Alt+6** on Appearance) opens the Editor example. **Follow interface** adapts the default syntax colors to the active accent. Choose **Classic**, **Sky**, **Orchid**, **Ember** or **Forest Green** for an independent palette. The same choice applies to editable source, Settings JSON and read-only code previews. Light backgrounds get darker text. This setting leaves the terminal, Chat, Git diff and hex colors alone.
+
+![Code highlighting in the Appearance preview](images/native-settings.png)
 
 **Terminal** sets the grid background and **Text** sets its default foreground. The active tab follows the Terminal or Chat background. **Tab** colors inactive tabs. **Prompt** sets the background of your messages in Chat. **Composer** colors the area around the text box and **Input** colors the box itself.
 
@@ -51,7 +55,7 @@ Choose a [language](languages.md) by native name, English name or ISO code. Glad
 
 Each role has three font fields, a **Font size (px)** control and a **Ligatures** checkbox. **Second font** and **Third font** supply missing glyphs in order. Leave a field on **Auto** to skip it. All seven roles share the regional Source Han Sans family as their last bundled fallback, followed by system fallback. Duplicate families are skipped. On Linux, GPUI checks the primary family first. When a character is missing, it keeps the current fallback if it covers the next character, then searches the list if needed. For example, a Japanese font chosen as the second font can supply **门** even with **CN** selected. Leave both optional slots on **Auto** to try the regional family immediately after the primary font. Use the clear button to return an optional field to **Auto**.
 
-The sample beside **Ligatures** shows `4!=9`, other operators and a mix of writing systems. Change a font or its fallback order to compare characters in the selected role.
+Choosing a font role also selects the corresponding example. Click another preview tab to compare the result while keeping the same font controls open. The sample beside **Ligatures** shows `4!=9`, other operators and a mix of writing systems. Change a font or its fallback order to compare characters in the selected role.
 
 Click a role or press **Alt+1** through **Alt+7** in the order shown below. Open the font list with the arrow beside the name or press **↓**. Type part of a name to filter the list. Click a family or use **↑**, **↓** and **Enter**. **Esc** dismisses the list and selects the name for editing.
 
@@ -97,6 +101,7 @@ To use an external editor, edit `~/.config/gladterm/settings.json`. If `XDG_CONF
 ```json
 {
   "appearance": "dark",
+  "syntax_theme": "follow_interface",
   "language": "en",
   "cjk": "auto",
   "chinese_punctuation": false,
@@ -158,7 +163,7 @@ To use an external editor, edit `~/.config/gladterm/settings.json`. If `XDG_CONF
 }
 ```
 
-This example explicitly selects Sky. Set `appearance` to `"dark"` or `"light"`. Omit `theme` for Classic Black. Omit `light_theme` for the built-in Sky light palette. To customize it, save once from Settings and edit the generated `light_theme` object.
+Set `syntax_theme` to `"follow_interface"`, `"classic"`, `"sky"`, `"orchid"`, `"ember"` or `"forest_green"`. This example explicitly selects Sky for the interface. Set `appearance` to `"dark"` or `"light"`. Omit `theme` for Classic Black. Omit `light_theme` for the built-in Sky light palette. To customize it, save once from Settings and edit the generated `light_theme` object.
 
 If you include `ansi`, supply all 16 colors in ANSI index order from 0 to 15. GladTerm reports malformed files, unknown fields and out-of-range values at startup. Fix the file in an editor or move it aside and restart with the defaults.
 

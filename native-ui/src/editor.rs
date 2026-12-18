@@ -686,7 +686,12 @@ impl Render for Draft {
         let styled = if let Some(code) = &self.code
             && buf.mark.is_none()
         {
-            code.styled(text, buf.selection(), light)
+            code.styled(
+                text,
+                buf.selection(),
+                light,
+                prefs.syntax_theme.palette(prefs.colors()),
+            )
         } else {
             let highlight = if let Some(mark) = &buf.mark {
                 Some((

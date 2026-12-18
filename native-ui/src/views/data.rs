@@ -79,7 +79,7 @@ pub struct TextPart {
 pub struct Row {
     pub line: u64,
     pub text: String,
-    pub spans: Vec<(Range<usize>, u32)>,
+    pub spans: Vec<(Range<usize>, crate::theme::syntax::Ink)>,
     pub commit: Option<String>,
     pub metadata: String,
     tabbed: Option<Box<str>>,
@@ -543,7 +543,11 @@ fn hex_dump(bytes: &[u8]) -> Document {
                     '.'
                 }
             }));
-            let spans = vec![(0..8, 0x91a3ba), (ascii..text.len(), 0xb9df91)];
+            use crate::theme::syntax::Ink::Fixed;
+            let spans = vec![
+                (0..8, Fixed(0x91a3ba)),
+                (ascii..text.len(), Fixed(0xb9df91)),
+            ];
             Row {
                 text,
                 spans,

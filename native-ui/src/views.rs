@@ -531,8 +531,9 @@ impl Views {
             return self.commit_row(item, row, commit, ui, cx);
         }
         let light = Color(ui.field).is_light();
+        let prefs = cx.global::<crate::theme::Preferences>();
         let size = if kind == Kind::Editor {
-            f32::from(cx.global::<crate::theme::Preferences>().editor_size)
+            f32::from(prefs.editor_size)
         } else {
             12.
         };
@@ -572,7 +573,11 @@ impl Views {
         }
         item.hover(move |s| s.bg(rgb(ui.hover)))
             .when(page.copied == Some(index), |s| s.bg(rgb(ui.selected)))
-            .child(div().flex_none().child(styled(row, light)))
+            .child(div().flex_none().child(styled(
+                row,
+                light,
+                prefs.syntax_theme.palette(prefs.colors()),
+            )))
             .on_click(cx.listener(move |views, _, _, cx| {
                 if let Some(Load::Ready(Page::Preview(page))) = views.pages.get_mut(&kind)
                     && let Some(row) = page.doc.rows.get(index)
@@ -857,15 +862,12 @@ fn note(ui: UiColors, message: &str) -> Div {
         .child(message.to_owned())
 }
 
-fn styled(row: &Row, light: bool) -> StyledText {
-    StyledText::new(row.text.clone()).with_highlights(row.spans.iter().map(|(range, color)| {
-        let mut ink = Hsla::from(rgb(*color));
-        if light {
-            // Retain syntax, hex and diff hues when the preview background changes.
-            ink.l = 0.25;
-        }
-        (range.clone(), ink.into())
-    }))
+fn styled(row: &Row, light: bool, palette: crate::theme::syntax::Palette) -> StyledText {
+    StyledText::new(row.text.clone()).with_highlights(
+        row.spans
+            .iter()
+            .map(|(range, ink)| (range.clone(), palette.paint(*ink, light).into())),
+    )
 }
 
 #[test]

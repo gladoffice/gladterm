@@ -1,7 +1,7 @@
 //! Pane tabs and drop targets use the same window keys as the split tree.
 use super::{
     Action, Close, Tabs,
-    docks::Item,
+    docks::{Item, Side},
     layout::{Axis, Rect, STRIP, Tile},
     tip,
     toolbar::{TabDrag, target_tab},
@@ -198,6 +198,58 @@ impl Tabs {
         div().flex_none().h(px(STRIP)).bg(rgb(ui.panel)).child(row)
     }
 
+    pub(super) fn single_tab(&self, id: u64) -> bool {
+        self.groups
+            .iter()
+            .any(|g| matches!(g.tree, Tile::Pane(key) if key == id))
+    }
+
+    // Only a tool can change scope. A top-level drag owns the whole tree,
+    // so never pull a selected tool out of a larger group in that gesture.
+    fn dock_tool<'a>(&'a self, source: &'a Source, side: Side) -> Option<&'a Item> {
+        match source {
+            Source::View(key) => self.tools.get(key),
+            Source::Pinned(item) => self
+                .docks
+                .edge(item)
+                .filter(|from| *from != side)
+                .map(|_| item),
+        }
+    }
+
+    pub(super) fn dock_drop_area(&self, side: Side, cx: &Context<Self>) -> Div {
+        let owner = cx.entity();
+        let top = owner.clone();
+        let tint = rgba((Theme::get(cx).accent.0 << 8) | 0x48);
+        let highlight = move |s: StyleRefinement, allowed| {
+            if allowed {
+                s.bg(tint)
+            } else {
+                s.cursor(gpui::CursorStyle::OperationNotAllowed)
+            }
+        };
+        let single_tool = |tabs: &Self, id| tabs.tools.contains_key(&id) && tabs.single_tab(id);
+        div()
+            .absolute()
+            .inset_0()
+            .drag_over::<Source>(move |s, source, _, cx| {
+                highlight(s, owner.read(cx).dock_tool(source, side).is_some())
+            })
+            .drag_over::<TabDrag>(move |s, drag, _, cx| {
+                highlight(s, single_tool(top.read(cx), drag.0))
+            })
+            .on_drop(cx.listener(move |tabs, source: &Source, w, cx| {
+                if let Some(item) = tabs.dock_tool(source, side).cloned() {
+                    tabs.place_fixed(item, side, w, cx);
+                }
+            }))
+            .on_drop(cx.listener(move |tabs, drag: &TabDrag, w, cx| {
+                if single_tool(tabs, drag.0) {
+                    tabs.place_fixed(tabs.tools[&drag.0].clone(), side, w, cx);
+                }
+            }))
+    }
+
     pub(super) fn drop_area(&self, key: u64, area: Rect, body: Div, cx: &Context<Self>) -> Div {
         if !cx.has_active_drag() {
             return body;
@@ -215,13 +267,8 @@ impl Tabs {
             }
             Some(key)
         };
-        let single_tab = move |tabs: &Self, drag: &TabDrag| {
-            drag.0 != key
-                && tabs
-                    .groups
-                    .iter()
-                    .any(|g| matches!(g.tree, Tile::Pane(id) if id == drag.0))
-        };
+        let single_tab =
+            move |tabs: &Self, drag: &TabDrag| drag.0 != key && tabs.single_tab(drag.0);
         let owner = cx.entity();
         let top = owner.clone();
         let tint = rgba((Theme::get(cx).accent.0 << 8) | 0x48);

@@ -23,6 +23,20 @@ impl Tabs {
         self.place_view(source, dest, target, w, cx);
     }
 
+    pub(super) fn can_move_view(&self, cx: &gpui::App) -> bool {
+        self.panel.is_none()
+            && !self.tool_composing(cx)
+            && !self.active_page().is_some_and(|(_, p)| {
+                let client = p.read(cx);
+                client.handoff.is_some()
+                    || client.composing(cx)
+                    || matches!(
+                        client.mode,
+                        super::Mode::Review { .. } | super::Mode::Sending { .. }
+                    )
+            })
+    }
+
     pub(super) fn place_view(
         &mut self,
         source: Source,
@@ -32,18 +46,7 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) {
         cx.notify();
-        if self.panel.is_some()
-            || self.tool_composing(cx)
-            || self.active_page().is_some_and(|(_, p)| {
-                let client = p.read(cx);
-                client.handoff.is_some()
-                    || client.composing(cx)
-                    || matches!(
-                        client.mode,
-                        super::Mode::Review { .. } | super::Mode::Sending { .. }
-                    )
-            })
-        {
+        if !self.can_move_view(cx) {
             return;
         }
         if let Some(key) = dest {

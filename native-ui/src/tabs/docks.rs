@@ -264,7 +264,7 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) {
         self.launcher = Default::default();
-        if self.tool_composing(cx) {
+        if !self.can_move_view(cx) {
             return;
         }
         if let Some(key) = self.tool_id(&item) {
@@ -566,6 +566,9 @@ impl Tabs {
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             .child(header);
         root.child(self.render_tool(item, cx))
+            .when(cx.has_active_drag(), |root| {
+                root.child(self.dock_drop_area(side, cx))
+            })
     }
 
     fn close_tool(
@@ -617,8 +620,8 @@ impl Tabs {
                     .items_center()
                     .max_w(px(130.))
                     .text_color(rgb(if items.len() == 1 { ui.text } else { ui.muted }))
-                    .cursor_pointer()
-                    .tooltip(tip(title.clone()))
+                    .cursor_grab()
+                    .tooltip(tip(super::pane_drag::drag_hint(&title)))
                     .child(div().min_w_0().truncate().child(title))
                     .when(items.len() > 1 && selected == i, |s| {
                         s.bg(rgb(ui.selected))

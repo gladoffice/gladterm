@@ -80,6 +80,7 @@ Use the [**New pane** menu](#launch-a-tab-or-split) to place a tool in a specifi
 If a shortcut is in use by the editor or another view, click the terminal first.
 
 - A single tool has a plain title. Stacked tools share one tab strip in both docks and splits. A lone terminal next to tools keeps its full height.
+- Drag a single tool tab onto a dock header or its content to pin it there. You can also drag a top-level tab containing just one tool. To move one tool out, drag its tab to a split, the empty workspace or **+**. Other tools stay pinned. To stack a terminal or Chat with a dock, unpin the dock first.
 - Click the pin in a tool pane’s header to pin the stack across tabs or unpin it into the current tab. The selected tool stays visible.
 - To choose a specific edge for the stack, select the tool, right-click the top-level tab and choose **Move view to left dock**, **Move view to right dock** or **Move view to bottom dock**.
 - Drag the inner edge to resize a dock. Double-click the grip to restore its default size.

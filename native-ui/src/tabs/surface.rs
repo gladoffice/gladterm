@@ -468,7 +468,20 @@ impl Render for Tabs {
             .overflow_hidden()
             .font(crate::fonts::Face::Interface.font(prefs))
             .when_some(self.geometry.empty_center, |root, rect| {
-                root.child(rect.element().bg(prefs.pane_background(theme.background.0)))
+                root.child(
+                    rect.element()
+                        .bg(prefs.pane_background(theme.background.0))
+                        .drag_over::<super::pane_drag::Source>(|s, _, _, cx| {
+                            s.bg(gpui::rgba(
+                                (crate::theme::Theme::get(cx).accent.0 << 8) | 0x48,
+                            ))
+                        })
+                        .on_drop(
+                            cx.listener(|tabs, source: &super::pane_drag::Source, w, cx| {
+                                tabs.place_view(source.clone(), None, None, w, cx);
+                            }),
+                        ),
+                )
             })
             .capture_any_mouse_down(cx.listener(|s, _, _, _| s.title_drag = Default::default()))
             .on_mouse_move(cx.listener(Self::drag_move))

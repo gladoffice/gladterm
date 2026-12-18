@@ -433,17 +433,20 @@ impl Tabs {
             .on_drop(cx.listener(move |tabs, source: &Source, w, cx| {
                 tabs.place_view(source.clone(), Some(id), None, w, cx);
             }))
-            .when(self.groups.len() > 1, |s| {
-                let scroll = self.scroll.clone();
-                let title = title.clone();
-                s.on_drag(TabDrag(id), move |_, cursor, _, cx| {
-                    cx.new(|_| TabPreview {
-                        title: title.clone(),
-                        scroll: scroll.clone(),
-                        cursor,
+            .when(
+                self.groups.len() > 1 || (self.tools.contains_key(&id) && self.single_tab(id)),
+                |s| {
+                    let scroll = self.scroll.clone();
+                    let title = title.clone();
+                    s.on_drag(TabDrag(id), move |_, cursor, _, cx| {
+                        cx.new(|_| TabPreview {
+                            title: title.clone(),
+                            scroll: scroll.clone(),
+                            cursor,
+                        })
                     })
-                })
-            })
+                },
+            )
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |this, e: &gpui::MouseDownEvent, w, cx| {

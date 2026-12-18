@@ -77,6 +77,84 @@ class Panes(unittest.TestCase):
     def output(self, i):
         return visible(self.frame(i))
 
+    def test_drag_one_tool_out_of_a_pinned_stack_and_back(self):
+        with window(1) as wid:
+            title(wid, "Session 1")
+            click(260, 26)
+            title(wid, "Sessions")
+            wait(
+                "pinned Sessions and Files",
+                lambda: count(classic.ACCENT, (4, 82, 77, 87)) > 80,
+            )
+            drag(99, 68, 670, 420)  # Inactive Files into the terminal stack.
+            wait("Files in the local stack", lambda: src_folder(386))
+            drag(570, 68, 180, 400)  # Drop on the body of Sessions.
+            wait(
+                "Files back in the dock", lambda: src_folder() and self.size(1)[1] == 40
+            )
+            click(480, 430)
+            keys("ctrl+shift+t")
+            title(wid, "Session 2")
+            wait("Files shared across tabs", src_folder)
+            before = self.size(2)
+            drag(265, 26, 160, 370)  # A terminal cannot become a pinned tool.
+            click(30, 68)
+            title(wid, "Sessions")
+            click(99, 68)
+            wait("Files still beside Sessions", src_folder)
+            self.assertEqual(self.size(2), before)
+            click(490, 400)
+            send("echo $((19*7))")
+            wait(
+                "same second PTY after rejected drop",
+                lambda: "\n133\n" in self.output(2),
+            )
+
+    def test_drag_editor_across_docks_and_into_a_split_keeps_draft(self):
+        with window(1) as wid:
+            title(wid, "Session 1")
+            keys("ctrl+shift+b")
+            wait("Files in the left dock", src_folder)
+            path = Path("README.md")
+            click(58, file_row(1))
+            check_draft(path.read_text())
+            x("type", "changed")
+            check_draft("changed")
+            drag(615, 68, 120, 68)  # Editor from the right dock to the left header.
+            wait("one dock left", lambda: self.size(1)[0] > 65 and not src_folder())
+            click(30, 68)
+            wait("Files remains in the left dock", src_folder)
+            drag(85, 68, 920, 420)
+            title(wid, "Editor")
+            wait(
+                "Files still pinned beside the new split",
+                lambda: src_folder() and self.size(1)[0] < 40,
+            )
+            self.assertEqual(path.read_text(), "# GladTerm\n")
+            keys("ctrl+s")
+            wait(
+                "draft saved from the moved editor",
+                lambda: path.read_text() == "changed",
+            )
+
+    def test_drag_single_tool_tab_to_dock_and_out_to_empty_workspace(self):
+        with window(1) as wid:
+            title(wid, "Session 1")
+            click(260, 26)
+            title(wid, "Sessions")
+            drag(99, 68, 224, 27)
+            title(wid, "Files")
+            wait("Files on a top-level tab", lambda: src_folder(386))
+            drag(270, 27, 150, 68)
+            wait("Files docked from the title bar", src_folder)
+            click(470, 450)
+            keys("ctrl+shift+w")
+            title(wid, "Sessions")
+            drag(99, 68, 665, 420)
+            title(wid, "Files")
+            wait("Files in the empty workspace", lambda: src_folder(386))
+            self.assertEqual(len(self.api.call("list")["sessions"]), 1)
+
     def test_pin_and_unpin_preserve_stack_and_terminal_height(self):
         with window(1) as wid:
             title(wid, "Session 1")

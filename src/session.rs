@@ -303,7 +303,7 @@ impl Session {
                 if let Some(pty) = s.inline_pty.take() {
                     // The launcher has reaped the agent. Its last screen update
                     // can still be readable when the pidfd becomes ready.
-                    let _ = s.read_output(pty.master.get_ref());
+                    let _ = s.read_output::<16384>(pty.master.get_ref());
                     s.switch_input();
                 }
                 s.events.take();
@@ -348,8 +348,8 @@ impl Session {
         }
     }
 
-    fn read_output(&self, file: &File) -> io::Result<usize> {
-        let mut buf = [MaybeUninit::<u8>::uninit(); 16384];
+    fn read_output<const N: usize>(&self, file: &File) -> io::Result<usize> {
+        let mut buf = [MaybeUninit::<u8>::uninit(); N];
         let (data, _) = read(file, &mut buf)?;
         if !data.is_empty() {
             self.screen.borrow_mut().advance(data);
@@ -358,6 +358,12 @@ impl Session {
     }
 
     async fn pump(&self, shell: &AsyncFd<File>) -> io::Result<()> {
+        // All PTYs on this reactor share one thread. A change since our last
+        // read means another PTY also produced output while we yielded.
+        thread_local! {
+            static READ_TURN: Cell<u64> = const { Cell::new(0) };
+        }
+        let mut last_turn = None;
         while !self.closed.get() {
             let inline = self.inline_master();
             let pty = inline.as_deref().unwrap_or(shell);
@@ -376,7 +382,24 @@ impl Session {
                 }), if writing => {
                     self.replies.queue.borrow_mut().drain(..n?);
                 }
-                result = pty.async_io(Interest::READABLE, |file| self.read_output(file)) => {
+                // Keep full reads for a lone producer and isolated redraws.
+                // Competing streams take shorter turns until the backlog drains.
+                result = pty.async_io(Interest::READABLE, |file| {
+                    let turn = READ_TURN.get();
+                    let result = if last_turn.is_some_and(|last| last != turn) {
+                        self.read_output::<1024>(file)
+                    } else {
+                        self.read_output::<16384>(file)
+                    };
+                    last_turn = match result {
+                        Ok(n) => {
+                            READ_TURN.set(turn + 1);
+                            (n >= 1024).then_some(turn + 1)
+                        }
+                        Err(_) => None,
+                    };
+                    result
+                }) => {
                     match result {
                         Ok(0) => break,
                         Ok(_) => {}

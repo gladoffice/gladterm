@@ -10,10 +10,10 @@ pub(super) struct Scanner {
     st: bool,
 }
 
-// Let vte consume ordinary styling together with its text. Stop at
-// fragmented or private sequences (including modifyOtherKeys) and keep
-// the scanner's length limit for malformed input.
-fn styled_prefix(data: &[u8]) -> usize {
+// Feed redraws to vte in batches. Only include complete numeric CSI commands
+// that need no side effects in csi(). Keep private modes and erases of the
+// display on the tracked path, even between two ordinary text runs.
+fn redraw_prefix(data: &[u8]) -> usize {
     let mut start = 0;
     while let Some(i) = memchr::memchr(27, &data[start..]) {
         start += i;
@@ -27,7 +27,7 @@ fn styled_prefix(data: &[u8]) -> usize {
         else {
             return start;
         };
-        if params[n] != b'm' {
+        if !matches!(params[n], b'm' | b'A'..=b'H' | b'K' | b'd' | b'f') {
             return start;
         }
         start += 3 + n;
@@ -94,7 +94,7 @@ impl Alacritty {
             }
             if scanner.escape.is_empty() {
                 let n = if self.info.prompts.is_empty() && !self.graphics.active() {
-                    styled_prefix(data)
+                    redraw_prefix(data)
                 } else {
                     memchr::memchr(27, data).unwrap_or(data.len())
                 };
@@ -327,6 +327,21 @@ impl Alacritty {
 mod tests {
     use super::super::{Engine, Size};
     use super::State;
+
+    #[test]
+    fn repainting_with_cursor_moves_matches_fragmented_output() {
+        let open = || Engine::Alacritty.open(Size(20, 4)).unwrap().0;
+        let (mut batch, mut split) = (open(), open());
+        let redraw = "\x1b[2;1H\x1b[32m任务 009\x1b[K\x1b[1A\x1b[1Gtop\x1b[0m";
+        assert_eq!(super::redraw_prefix(redraw.as_bytes()), redraw.len());
+        for data in [redraw, "\x1b[>4;2m\x1b[3;2fok\x1b[1", "D!\x1b[2J\x1b[Hdone"] {
+            batch.advance(data.as_bytes());
+            for byte in data.as_bytes() {
+                split.advance(&[*byte]);
+            }
+            assert_eq!(batch.frame(1, None).unwrap(), split.frame(1, None).unwrap());
+        }
+    }
 
     #[test]
     fn color_queries_see_overrides_in_order_across_reads() {

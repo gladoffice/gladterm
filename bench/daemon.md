@@ -264,6 +264,12 @@ taskset -c 0-7 /usr/bin/python3 bench/daemon_latency.py before target/release/gl
 - An experimental build read only 1 KiB while the PTY stayed ready and allowed 4 KiB after a wait. With 100 sessions and 12 saturated writers, RTT p50 fell from 8.05 / 8.36 to 3.22 / 4.48 ms. With 50 sessions and one writer, total frames across two runs fell from 26,882 to 19,650. We dropped the change because it cost too much throughput.
 - With a fixed 4 KiB read size, one writer produced 20,066 frames over two runs. The 16 KiB build produced 20,802 in the same comparison. We also tried Tokio's `event_interval(1)` in the 4 KiB build. With 50 sessions and 12 saturated writers, p99 rose from 38.70 / 29.68 to 60.89 / 51.52 ms, and the daemon's cumulative wait for CPU rose from 324 / 277 to 815 / 431 ms. The results give no clear reason to shorten the polling interval.
 
+### Sharing the reactor during redraws
+
+The daemon now passes complete cursor moves and line erases to the terminal parser along with their text when there are no graphics or prompt markers to track. Reads still allow 16 KiB. After a read of at least 1 KiB, a PTY takes a shorter 1 KiB turn if another PTY produced output in the meantime.
+
+With 50 PTYs and 12 writers on the same laptop, command RTT p95 changed from 6.01 / 7.78 to 4.85 / 6.83 ms at 30 Hz and from 10.20 / 9.32 to 7.67 / 5.30 ms at saturation. At 30 Hz both builds delivered all 1,440 frames per trial. At saturation total frames fell from 27,160 to 23,480. For a single saturated writer, two trials totaled 23,522 vs. 18,338 frames, but reversing the binary order gave 22,754 vs. 23,842. This tradeoff favors interactive latency under contention. It does not establish a throughput gain.
+
 ### Releasing read buffers while tasks are suspended
 
 Each read still has a 16 KiB limit. Reading and parsing now happen in the same nonblocking callback, so the stack space is reusable as soon as the callback returns. There is no shared mutable buffer. Read and write ordering, voluntary yields, and draining on exit are unchanged.

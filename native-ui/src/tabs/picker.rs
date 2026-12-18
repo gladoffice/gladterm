@@ -5,7 +5,7 @@ use super::{
     settings_window::SettingsWindow,
 };
 use crate::i18n::tr;
-use gpui::{Context, Div, FontWeight, Role, ScrollHandle, Window, div, prelude::*, px, rgb};
+use gpui::{Context, Div, FontWeight, Role, ScrollHandle, Window, div, prelude::*, rgb};
 use std::path::Path;
 
 pub(super) struct Picker {
@@ -101,7 +101,7 @@ impl Picker {
                 .justify_between()
                 .child(
                     div()
-                        .text_size(px(21.))
+                        .text_size(crate::theme::ui_text(cx, 21.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(tr("Plugins")),
                 )
@@ -109,7 +109,7 @@ impl Picker {
                     div()
                         .flex()
                         .gap_2()
-                        .text_size(px(14.))
+                        .text_size(crate::theme::ui_text(cx, 14.))
                         .child(
                             button(ui, "Install / update…")
                                 .text_color(rgb(ui.link))
@@ -126,7 +126,7 @@ impl Picker {
         .children(crate::scrollbar::vertical(&self.scroll, cx))
         .child(
             div()
-                .text_size(px(14.))
+                .text_size(crate::theme::ui_text(cx, 14.))
                 .text_color(rgb(ui.muted))
                 .child(note.to_owned()),
         )

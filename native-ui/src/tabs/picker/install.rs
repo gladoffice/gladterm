@@ -71,7 +71,7 @@ impl Preview {
             div()
                 .flex()
                 .gap_2()
-                .text_size(px(13.))
+                .text_size(crate::theme::ui_text(cx, 13.))
                 .child(div().w(px(60.)).text_color(rgb(ui.muted)).child(tr(label)))
                 .child(
                     div()
@@ -117,7 +117,7 @@ impl Preview {
         .min_h_0()
         .bg(rgb(ui.field))
         .font(crate::fonts::Face::Terminal.current(cx))
-        .text_size(px(13.));
+        .text_size(crate::theme::ui_text(cx, 13.));
         card.child(
             div()
                 .flex()
@@ -125,7 +125,7 @@ impl Preview {
                 .justify_between()
                 .child(
                     div()
-                        .text_size(px(21.))
+                        .text_size(crate::theme::ui_text(cx, 21.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(if update {
                             tr("Update plugin")
@@ -133,10 +133,15 @@ impl Preview {
                             tr("Install plugin")
                         }),
                 )
-                .child(div().text_size(px(13.)).text_color(rgb(ui.link)).child(msg(
-                    "{}   ·   {} bytes",
-                    &[&tr(plan.kind.label()), &plan.next.len()],
-                ))),
+                .child(
+                    div()
+                        .text_size(crate::theme::ui_text(cx, 13.))
+                        .text_color(rgb(ui.link))
+                        .child(msg(
+                            "{}   ·   {} bytes",
+                            &[&tr(plan.kind.label()), &plan.next.len()],
+                        )),
+                ),
         )
         .child(
             div()
@@ -145,7 +150,7 @@ impl Preview {
         )
         .child(
             div()
-                .text_size(px(14.))
+                .text_size(crate::theme::ui_text(cx, 14.))
                 .text_color(rgb(ui.warning))
                 .child(tr(permission)),
         )
@@ -160,7 +165,7 @@ impl Preview {
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .text_size(px(13.))
+                        .text_size(crate::theme::ui_text(cx, 13.))
                         .text_color(rgb(ui.muted))
                         .child(if update {
                             tr("Replaces this copy for all tabs.    Y   Confirm")

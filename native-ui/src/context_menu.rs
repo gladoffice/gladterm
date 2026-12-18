@@ -22,7 +22,8 @@ pub fn popup(cx: &App) -> Div {
         .border_1()
         .border_color(rgb(ui.border))
         .bg(rgb(ui.popup))
-        .text_size(px(14.))
+        .font(crate::fonts::Face::Interface.current(cx))
+        .text_size(crate::theme::ui_text(cx, 14.))
         .text_color(rgb(Color(ui.popup).ink(0xe5edfa)))
 }
 
@@ -54,7 +55,12 @@ pub fn row(
         .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
         .when_some(harness, |s, h| s.child(h.mark(17.).mr_2()))
         .child(div().min_w_0().flex_1().truncate().child(tr(label)))
-        .child(div().text_size(px(12.)).opacity(0.78).child(key.into()))
+        .child(
+            div()
+                .text_size(crate::theme::ui_text(cx, 12.))
+                .opacity(0.78)
+                .child(key.into()),
+        )
 }
 
 #[derive(Clone, Copy)]

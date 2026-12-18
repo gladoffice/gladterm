@@ -134,14 +134,19 @@ impl Find {
                     }
                 }))
                 .child(tr(label))
-                .child(div().text_size(px(11.)).opacity(0.8).child(binding))
+                .child(
+                    div()
+                        .text_size(crate::theme::ui_text(cx, 11.))
+                        .opacity(0.8)
+                        .child(binding),
+                )
         };
         div()
             .flex()
             .items_center()
             .flex_wrap()
             .gap_2()
-            .text_size(px(13.))
+            .text_size(crate::theme::ui_text(cx, 13.))
             .child(item(Scope::Current, "Current", "Alt+1"))
             .child(item(Scope::All, "All", "Alt+2"))
             .child(item(Scope::Selected, "Select…", "Alt+3"))
@@ -205,7 +210,7 @@ impl Find {
                     .when(source.current, |s| {
                         s.child(
                             div()
-                                .text_size(px(13.))
+                                .text_size(crate::theme::ui_text(cx, 13.))
                                 .text_color(rgb(ui.link))
                                 .child(tr("Current")),
                         )
@@ -250,7 +255,7 @@ impl Find {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .text_size(px(13.))
+                    .text_size(crate::theme::ui_text(cx, 13.))
                     .child(
                         div()
                             .flex_1()

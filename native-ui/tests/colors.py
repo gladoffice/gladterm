@@ -14,16 +14,16 @@ from workspace import title
 def exercise(wid):
     config = Path.home() / ".config/gladterm/settings.json"
     orchid = (197, 165, 255)
-    swatch = (753, 254, 779, 284)
+    swatch = (594, 316, 623, 345)
 
     def shown(color):
         return count(color, swatch) > 500
 
     def spectrum():
-        return len(screen().crop((660, 328, 875, 433)).getcolors(30000)) > 8000
+        return len(screen().crop((490, 376, 735, 495)).getcolors(30000)) > 8000
 
     settings(wid)
-    click(766, 269)
+    click(608, 332)
     wait("open the spectrum from the swatch", spectrum)
     screen().save(ROOT / "native-ui/target/settings-picker.png")
     x("key", "alt+Right", "Down")
@@ -40,24 +40,24 @@ def exercise(wid):
     # Drag hue from blue to green, then choose a bright shade.
     x(
         "mousemove",
-        812,
-        473,
+        631,
+        534,
         "mousedown",
         1,
         "sleep",
         0.15,
         "mousemove",
-        727,
-        473,
+        570,
+        534,
         "sleep",
         0.1,
         "mouseup",
         1,
     )
-    click(848, 332)
+    click(692, 395)
 
     def green():
-        r, g, b = screen().getpixel((766, 269))
+        r, g, b = screen().getpixel((608, 332))
         if g > 170 and r < 100 and b < 100:
             return (r, g, b)
 
@@ -68,7 +68,8 @@ def exercise(wid):
     x("key", "ctrl+s")
     title(wid, "Session 1")
     assert (
-        json.loads(config.read_bytes())["theme"]["accent"] == "#" + bytes(picked).hex()
+        classic.theme(config, "color_scheme")["dark"]["ui"]["accent"]
+        == "#" + bytes(picked).hex()
     )
     x("key", "ctrl+shift+o")
     title(wid, "Sessions")

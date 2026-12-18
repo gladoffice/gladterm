@@ -36,7 +36,7 @@ class FileGutter(ProjectDesktop):
             keys("ctrl+Home", "Down", "Down", "End")
             wait(
                 "caret at right edge",
-                lambda: count(classic.ACCENT, (900, 179, 939, 201)),
+                lambda: count((230, 237, 243), (900, 179, 939, 201)),
             )
             self.assertTrue(0 < number_width(189, 206) < 10)
             keys("x")
@@ -58,7 +58,7 @@ class FileGutter(ProjectDesktop):
             click(58, file_row(1))
             wait(
                 "Rust highlighting",
-                lambda: count((136, 200, 255), (640, 136, 818, 159)),
+                lambda: count(classic.FUNCTION, (640, 136, 818, 159)),
             )
             self.assertTrue(number_width(147, 164))
             self.assertTrue(number_width(168, 185))  # Empty second line

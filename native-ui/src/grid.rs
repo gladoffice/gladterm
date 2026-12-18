@@ -10,7 +10,7 @@ use gpui::{
     App, Bounds, ClipboardItem, ContentMask, Context, Div, ElementInputHandler, EntityInputHandler,
     FontStyle, FontWeight, Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, Pixels, Point, ScrollDelta, ScrollEvent, Size, TextRun, UTF16Selection, Window,
-    canvas, div, fill, font, outline, point, prelude::*, px, rgb, rgba, size,
+    canvas, div, fill, font, outline, point, prelude::*, px, rgb, size,
 };
 use std::ops::Range;
 
@@ -473,13 +473,44 @@ impl Grid {
     ) -> anyhow::Result<()> {
         let prefs = cx.global::<Preferences>();
         let family = crate::fonts::Face::Terminal.font(prefs);
-        let theme = *Theme::get(cx);
+        let theme = prefs.terminal();
         let m = self.metrics;
         let rect = |x: usize, y: usize, width: usize| {
             Bounds::new(
                 bounds.origin + m.offset(x, y),
                 size(px(width as f32 * m.cw), px(m.ch)),
             )
+        };
+        // Repaint only the glyphs touched by the selection or a block cursor.
+        let overlay = |row: usize,
+                       range: Range<usize>,
+                       bg,
+                       fg,
+                       window: &mut Window,
+                       cx: &mut App|
+         -> anyhow::Result<()> {
+            let area = rect(range.start, row, range.len());
+            window.paint_quad(fill(area, rgb(bg)));
+            for Run(x, text, _, _, flags, width, _) in frame.lines[row].iter() {
+                let left = range.start.max(*x);
+                let right = range.end.min(x + width);
+                if right <= left || text.trim().is_empty() {
+                    continue;
+                }
+                let line = shape(&family, m, text.clone(), *flags, rgb(fg), window);
+                let bounds = rect(left, row, right - left);
+                window.with_content_mask(Some(ContentMask { bounds }), |window| {
+                    line.paint(
+                        rect(*x, row, *width).origin,
+                        px(m.ch),
+                        gpui::TextAlign::Left,
+                        None,
+                        window,
+                        cx,
+                    )
+                })?;
+            }
+            Ok(())
         };
         self.paint_pictures(frame, bounds, true, window)?;
         for (row, runs) in frame.lines.iter().enumerate() {
@@ -517,7 +548,14 @@ impl Grid {
             }
             let range = self.range(frame, row);
             if !range.is_empty() {
-                window.paint_quad(fill(rect(range.start, row, range.len()), rgba(0x609eff66)));
+                overlay(
+                    row,
+                    range,
+                    theme.selection.0,
+                    theme.selected_text.0,
+                    window,
+                    cx,
+                )?;
             }
         }
         self.paint_pictures(frame, bounds, false, window)?;
@@ -531,12 +569,12 @@ impl Grid {
                     area.origin + point(px(0.), px(m.ch - 2.)),
                     size(area.size.width, px(1.)),
                 ),
-                rgb(theme.ui().link),
+                rgb(Theme::get(cx).ui().link),
             ));
         }
         if let Some((x, y)) = frame.cursor {
             let area = rect(x, y, 1);
-            let mut ink = rgb(theme.accent.0);
+            let ink = rgb(theme.cursor.0);
             if !active {
                 window.paint_quad(outline(area, ink, Default::default()));
             } else if frame.mode("cursor_underline") {
@@ -548,9 +586,7 @@ impl Grid {
                     ink,
                 ));
             } else if frame.mode("cursor_block") {
-                // Keep the glyph under the cursor legible on either theme.
-                ink.a = 0.55;
-                window.paint_quad(fill(area, ink));
+                overlay(y, x..x + 1, theme.cursor.0, theme.cursor_text.0, window, cx)?;
             } else {
                 if !frame.mode("cursor_beam") {
                     window.paint_quad(outline(area, ink, Default::default()));
@@ -811,7 +847,20 @@ impl Client {
         }
         let report = self.mouse_to_program(e.modifiers) && frame.reports_mouse();
         if e.button == MouseButton::Right && !report {
-            return self.grid_menu(self.grid.selected(frame), e, window, cx);
+            let selected = self.grid.selected(frame);
+            if e.modifiers == Modifiers::default()
+                && cx.global::<Preferences>().right_click_copy_paste
+            {
+                if let Some(text) = selected {
+                    cx.write_to_clipboard(ClipboardItem::new_string(text));
+                    self.grid.selection = None;
+                    self.status("Copied terminal selection.", cx);
+                } else {
+                    self.terminal_command(gladterm_control::Action::Paste, window, cx);
+                }
+                return;
+            }
+            return self.grid_menu(selected, e, window, cx);
         }
         self.grid.selection = None;
         self.grid.drag = None;

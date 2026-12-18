@@ -561,7 +561,7 @@ impl Tabs {
             .flex()
             .flex_col()
             .text_color(rgb(ui.text))
-            .text_size(px(14.))
+            .text_size(crate::theme::ui_text(cx, 14.))
             .line_height(px(22.))
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             .child(header);

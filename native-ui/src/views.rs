@@ -530,8 +530,14 @@ impl Views {
         if let Some(commit) = &row.commit {
             return self.commit_row(item, row, commit, ui, cx);
         }
-        let light = Color(ui.field).is_light();
         let prefs = cx.global::<crate::theme::Preferences>();
+        let colors = prefs.code();
+        let code = kind == Kind::Editor && !page.doc.binary;
+        let light = if code {
+            colors.background.is_light()
+        } else {
+            Color(ui.field).is_light()
+        };
         let size = if kind == Kind::Editor {
             f32::from(prefs.editor_size)
         } else {
@@ -561,7 +567,7 @@ impl Views {
                         .w(px(43_f32.max((digits as f32 + 1.) * size * 0.6)))
                         .pr_2()
                         .text_right()
-                        .text_color(rgb(ui.muted))
+                        .text_color(rgb(colors.line_number.0))
                         .when(!continuation, |d| d.child(number.to_string())),
                 );
         } else if kind == Kind::Git {
@@ -571,13 +577,22 @@ impl Views {
                 item = item.bg(rgb(if light { 0xffe6eb } else { 0x35222c }));
             }
         }
-        item.hover(move |s| s.bg(rgb(ui.hover)))
-            .when(page.copied == Some(index), |s| s.bg(rgb(ui.selected)))
-            .child(div().flex_none().child(styled(
-                row,
-                light,
-                prefs.syntax_theme.palette(prefs.colors()),
-            )))
+        item.when(code, |s| s.text_color(rgb(colors.foreground.0)))
+            .hover(move |s| {
+                s.bg(rgb(if code {
+                    colors.current_line.0
+                } else {
+                    ui.hover
+                }))
+            })
+            .when(page.copied == Some(index), |s| {
+                s.bg(rgb(if code {
+                    colors.selection.0
+                } else {
+                    ui.selected
+                }))
+            })
+            .child(div().flex_none().child(styled(row, light, colors.syntax)))
             .on_click(cx.listener(move |views, _, _, cx| {
                 if let Some(Load::Ready(Page::Preview(page))) = views.pages.get_mut(&kind)
                     && let Some(row) = page.doc.rows.get(index)
@@ -749,8 +764,11 @@ impl Views {
     pub(crate) fn render_view(&self, kind: Kind, cx: &mut Context<Self>) -> AnyElement {
         let prefs = cx.global::<crate::theme::Preferences>();
         let ui = prefs.colors().ui();
-        let background = if kind == Kind::Editor && self.editing_text() {
-            prefs.colors().input.0
+        let background = if kind == Kind::Editor
+            && (self.editing_text()
+                || matches!(self.pages.get(&kind),Some(Load::Ready(Page::Preview(page))) if !page.doc.binary))
+        {
+            prefs.code().background.0
         } else {
             ui.field
         };

@@ -95,7 +95,7 @@ impl Render for Tip {
             .shadow_md()
             .font(crate::fonts::Face::Interface.font(prefs))
             .text_size(ui_text(cx, 13.))
-            .line_height(px(18.))
+            .line_height(crate::theme::ui_text(cx, 18.))
             .bg(rgb(base.0))
             .text_color(rgb(base.ink(0xf0f6ff)))
             .child(self.0.clone())
@@ -702,7 +702,7 @@ impl Client {
                         .overflow_y_scroll()
                         .font(crate::fonts::Face::Terminal.current(cx))
                         .whitespace_normal()
-                        .line_height(px(19.))
+                        .line_height(crate::theme::ui_text(cx, 19.))
                         .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                         .child(gpui::text!(preview.clone())),
                 )

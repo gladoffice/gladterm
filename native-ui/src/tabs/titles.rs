@@ -507,7 +507,7 @@ impl Tabs {
                                 .gap_2()
                                 .items_center()
                                 .text_color(rgb(ui.link))
-                                .text_size(px(14.))
+                                .text_size(crate::theme::ui_text(cx, 14.))
                                 .child(hint().child("Alt+2"))
                                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                                 .on_click(cx.listener(|tabs, _, w, cx| {

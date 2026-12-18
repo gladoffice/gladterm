@@ -1,0 +1,428 @@
+//! Paired themes. Only the settings window enumerates the user's library.
+use super::{Color, Preferences, Theme, syntax::Palette};
+use crate::i18n::{msg, tr};
+use anyhow::{Context, Result, ensure};
+use serde::{Deserialize, Serialize};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    sync::LazyLock,
+};
+
+pub const FOLLOW: &str = "follow_terminal";
+const SUFFIX: &str = ".gladtheme.json";
+pub static BUILTINS: LazyLock<Vec<(String, Family)>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("builtins.json")).expect("invalid bundled theme")
+});
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Layer {
+    Ui,
+    Terminal,
+    Editor,
+}
+impl Layer {
+    pub const ALL: [Self; 3] = [Self::Ui, Self::Terminal, Self::Editor];
+    pub fn default_id(self) -> &'static str {
+        match self {
+            Self::Ui => "classic",
+            Self::Terminal => "github",
+            Self::Editor => FOLLOW,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Terminal {
+    pub background: Color,
+    pub foreground: Color,
+    pub cursor: Color,
+    pub cursor_text: Color,
+    pub selection: Color,
+    pub selected_text: Color,
+    pub ansi: [Color; 16],
+}
+
+impl Terminal {
+    pub fn resolve(&self, rgb: u32, slot: Option<u8>) -> u32 {
+        match slot {
+            Some(i @ 0..=15) => self.ansi[i as usize].0,
+            Some(16) => self.foreground.0,
+            Some(17) => self.background.0,
+            _ => rgb,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Code {
+    pub background: Color,
+    pub foreground: Color,
+    pub cursor: Color,
+    pub selection: Color,
+    pub selected_text: Color,
+    pub line_number: Color,
+    pub active_line_number: Color,
+    pub current_line: Color,
+    pub syntax: Palette,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Parts {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ui: Option<Theme>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub terminal: Option<Terminal>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub editor: Option<Code>,
+}
+impl Parts {
+    fn has(self, l: Layer) -> bool {
+        match l {
+            Layer::Ui => self.ui.is_some(),
+            Layer::Terminal => self.terminal.is_some(),
+            Layer::Editor => self.editor.is_some(),
+        }
+    }
+    fn copy_layer(&mut self, src: Self, l: Layer) {
+        match l {
+            Layer::Ui => self.ui = src.ui,
+            Layer::Terminal => self.terminal = src.terminal,
+            Layer::Editor => self.editor = src.editor,
+        }
+    }
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Family {
+    pub version: u8,
+    pub name: String,
+    pub light: Parts,
+    pub dark: Parts,
+}
+impl Family {
+    pub fn has(&self, l: Layer) -> bool {
+        self.light.has(l) && self.dark.has(l)
+    }
+    pub fn parts(&self, light: bool) -> Parts {
+        if light { self.light } else { self.dark }
+    }
+    fn check(&self) -> Result<()> {
+        ensure!(
+            self.version == 1
+                && self.dark != Parts::default()
+                && Layer::ALL
+                    .into_iter()
+                    .all(|l| self.dark.has(l) == self.light.has(l)),
+            tr("Choose a theme file with a light and dark palette.")
+        );
+        check_name(&self.name)
+    }
+    pub fn read(path: &Path) -> Result<Self> {
+        ensure!(
+            path.is_absolute() && path.to_string_lossy().ends_with(SUFFIX),
+            tr("Use an absolute file path ending in .gladtheme.json.")
+        );
+        let value: Self =
+            serde_json::from_slice(&fs::read(path).with_context(|| path.display().to_string())?)
+                .with_context(|| msg("Fix JSON in {}", &[&path.display()]))?;
+        value.check()?;
+        Ok(value)
+    }
+    pub fn write(&self, path: &Path) -> Result<()> {
+        self.check()?;
+        ensure!(
+            path.is_absolute() && path.to_string_lossy().ends_with(SUFFIX),
+            tr("Use an absolute file path ending in .gladtheme.json.")
+        );
+        let file = Preferences::stage(path, &serde_json::to_vec_pretty(self)?)?;
+        file.persist_noclobber(path)?;
+        Ok(())
+    }
+}
+fn check_name(name: &str) -> Result<()> {
+    ensure!(
+        !name.trim().is_empty()
+            && name.trim() == name
+            && !name.starts_with('.')
+            && !name.contains(['/', '\\'])
+            && !name.contains(char::is_control),
+        tr("Enter a different theme name.")
+    );
+    Ok(())
+}
+fn directory() -> Result<PathBuf> {
+    Ok(crate::plugin_paths::config_dir()?.join("themes"))
+}
+fn path(name: &str) -> Result<PathBuf> {
+    check_name(name)?;
+    Ok(directory()?.join(format!("{name}{SUFFIX}")))
+}
+pub fn user_id(name: &str) -> String {
+    format!("user:{name}")
+}
+pub fn builtin(id: &str) -> Option<&'static Family> {
+    BUILTINS.iter().find(|(k, _)| k == id).map(|(_, f)| f)
+}
+pub fn defaults() -> [Parts; 2] {
+    let ui = builtin("classic").unwrap();
+    let code = builtin("github").unwrap();
+    [false, true].map(|light| Parts {
+        ui: ui.parts(light).ui,
+        ..code.parts(light)
+    })
+}
+impl Preferences {
+    pub fn id(&self, l: Layer) -> &str {
+        match l {
+            Layer::Ui => &self.color_scheme,
+            Layer::Terminal => &self.terminal_theme,
+            Layer::Editor => &self.editor_theme,
+        }
+    }
+    pub fn set_id(&mut self, l: Layer, id: String) {
+        *match l {
+            Layer::Ui => &mut self.color_scheme,
+            Layer::Terminal => &mut self.terminal_theme,
+            Layer::Editor => &mut self.editor_theme,
+        } = id;
+    }
+    pub fn raw(&self) -> Parts {
+        self.paint[usize::from(self.is_light())]
+    }
+    pub fn colors(&self) -> &Theme {
+        self.paint[usize::from(self.is_light())]
+            .ui
+            .as_ref()
+            .unwrap()
+    }
+    fn background(&self, color: Color) -> Color {
+        if self.pure_background {
+            Color(if self.is_light() { 0xffffff } else { 0 })
+        } else {
+            color
+        }
+    }
+    pub fn terminal(&self) -> Terminal {
+        let mut t = self.raw().terminal.unwrap();
+        t.background = self.background(t.background);
+        t
+    }
+    pub fn code(&self) -> Code {
+        let mut t = self.raw().editor.unwrap();
+        t.background = self.background(t.background);
+        t
+    }
+    pub fn export(&self, name: String, only: Option<Layer>) -> Family {
+        let extract = |parts: Parts| match only {
+            Some(l) => {
+                let mut out = Parts::default();
+                out.copy_layer(parts, l);
+                out
+            }
+            None => parts,
+        };
+        Family {
+            version: 1,
+            name,
+            dark: extract(self.paint[0]),
+            light: extract(self.paint[1]),
+        }
+    }
+    pub fn select_family(&mut self, l: Layer, id: &str, lib: &Library) -> Result<()> {
+        let family = lib.get(id);
+        if l == Layer::Editor && id == FOLLOW {
+            // Terminal-only files have no syntax palette.
+            let pair = lib
+                .get(&self.terminal_theme)
+                .filter(|f| f.has(l))
+                .unwrap_or_else(|| builtin("github").unwrap());
+            self.set_layer(l, pair);
+        } else {
+            let f = family
+                .filter(|f| f.has(l))
+                .ok_or_else(|| anyhow::anyhow!(msg("Theme not found: {}", &[&id])))?;
+            self.set_layer(l, f);
+        }
+        self.set_id(l, id.into());
+        if l == Layer::Terminal && self.editor_theme == FOLLOW {
+            self.select_family(Layer::Editor, FOLLOW, lib)?;
+        }
+        Ok(())
+    }
+    fn set_layer(&mut self, l: Layer, f: &Family) {
+        self.paint[0].copy_layer(f.dark, l);
+        self.paint[1].copy_layer(f.light, l);
+    }
+    pub fn hydrate(&mut self, lib: &Library) -> Result<()> {
+        for l in Layer::ALL {
+            let id = self.id(l).to_owned();
+            self.select_family(l, &id, lib)?;
+        }
+        Ok(())
+    }
+    pub(super) fn load_themes(&mut self) -> Result<()> {
+        let mut lib = Library::default();
+        for l in Layer::ALL {
+            let id = self.id(l);
+            if let Some(name) = id.strip_prefix("user:")
+                && lib.get(id).is_none()
+            {
+                let file = Family::read(&path(name)?)?;
+                ensure!(name == file.name, msg("Theme not found: {}", &[&name]));
+                lib.users.push((id.into(), file));
+            }
+        }
+        self.hydrate(&lib)
+    }
+}
+
+#[derive(Default)]
+pub struct Library {
+    pub users: Vec<(String, Family)>,
+    original: Vec<(String, Family)>,
+}
+impl Library {
+    pub fn load() -> Result<Self> {
+        let mut lib = Self::default();
+        let dir = directory()?;
+        if !dir.exists() {
+            return Ok(lib);
+        }
+        for e in fs::read_dir(dir)? {
+            let e = e?;
+            let name = e.file_name();
+            if let Some(stem) = name.to_str().and_then(|s| s.strip_suffix(SUFFIX))
+                && e.file_type()?.is_file()
+                && let Ok(f) = Family::read(&e.path())
+                && stem == f.name
+            {
+                lib.users.push((user_id(stem), f));
+            }
+        }
+        lib.users.sort_by(|a, b| a.0.cmp(&b.0));
+        lib.original = lib.users.clone();
+        Ok(lib)
+    }
+    pub fn get(&self, id: &str) -> Option<&Family> {
+        builtin(id).or_else(|| self.users.iter().find(|(k, _)| k == id).map(|(_, f)| f))
+    }
+    pub fn list(&self, l: Layer) -> impl Iterator<Item = &(String, Family)> {
+        BUILTINS
+            .iter()
+            .chain(&self.users)
+            .filter(move |(_, f)| f.has(l))
+    }
+    pub fn unique(&self, name: &str) -> String {
+        let mut label = name.to_owned();
+        let mut i = 2;
+        while self.get(&user_id(&label)).is_some() || BUILTINS.iter().any(|(_, f)| f.name == label)
+        {
+            label = format!("{name} ({i})");
+            i += 1;
+        }
+        label
+    }
+    pub fn add(&mut self, f: Family) -> Result<String> {
+        f.check()?;
+        ensure!(
+            self.unique(&f.name) == f.name,
+            tr("Enter a different theme name.")
+        );
+        let id = user_id(&f.name);
+        self.users.push((id.clone(), f));
+        Ok(id)
+    }
+    pub fn save(&mut self, settings: &Preferences) -> Result<()> {
+        // Write the referenced files before changing settings, then retire unused files.
+        for (id, f) in &self.users {
+            if let Some((_, prior)) = self.original.iter().find(|(key, _)| key == id) {
+                ensure!(prior == f, tr("Enter a different theme name."));
+            } else {
+                f.write(&path(&f.name)?)?;
+                self.original.push((id.clone(), f.clone()));
+            }
+        }
+        settings.save().map_err(|e| {
+            anyhow::anyhow!(msg(
+                "Check write access to gladterm/settings.json. {}",
+                &[&e]
+            ))
+        })?;
+        for (id, old) in &self.original {
+            if self.get(id).is_none() {
+                let file = path(&old.name)?;
+                if file.exists() {
+                    ensure!(
+                        Family::read(&file)? == *old,
+                        msg("Check permissions for {}", &[&file.display()])
+                    );
+                    fs::remove_file(file)?;
+                }
+            }
+        }
+        self.original = self.users.clone();
+        Ok(())
+    }
+}
+impl Family {
+    pub fn clear(&mut self, l: Layer) {
+        for parts in [&mut self.light, &mut self.dark] {
+            parts.copy_layer(Parts::default(), l);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn paired_palettes_round_trip_and_follow_only_when_requested() -> Result<()> {
+        let mut p = Preferences::default();
+        let lib = Library::default();
+        let dir = tempfile::tempdir()?;
+        assert_eq!(lib.list(Layer::Terminal).count(), 16);
+        assert_eq!(lib.list(Layer::Ui).count(), 10);
+        for (id, pair) in BUILTINS.iter() {
+            let file = dir.path().join(format!("{id}{SUFFIX}"));
+            pair.write(&file)?;
+            assert_eq!(Family::read(&file)?, *pair);
+            assert!(pair.write(&file).is_err());
+            if pair.has(Layer::Terminal) {
+                p.select_family(Layer::Terminal, id, &lib)?;
+                assert_eq!(p.paint[0].editor, pair.dark.editor);
+                assert_eq!(p.paint[1].editor, pair.light.editor);
+            }
+        }
+        p.select_family(Layer::Editor, "catppuccin", &lib)?;
+        let syntax = p.code();
+        p.select_family(Layer::Terminal, "github", &lib)?;
+        assert_eq!(p.code(), syntax);
+        let original = p.terminal();
+        p.pure_background = true;
+        assert_eq!(p.code().background, Color(0));
+        assert_eq!(p.terminal().ansi, original.ansi);
+        p.pure_background = false;
+        assert_eq!(p.terminal(), original);
+        Ok(())
+    }
+
+    #[test]
+    fn reject_incomplete_or_invalid_palette_files() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join("bad.gladtheme.json");
+        let mut pair = builtin("github").unwrap().clone();
+        pair.dark.editor = None;
+        fs::write(&file, serde_json::to_vec(&pair)?)?;
+        assert!(Family::read(&file).is_err());
+        pair.light.editor = None;
+        let mut value = serde_json::to_value(&pair)?;
+        value["dark"]["terminal"]["ansi"][3] = "invalid".into();
+        fs::write(&file, serde_json::to_vec(&value)?)?;
+        assert!(Family::read(&file).is_err());
+        Ok(())
+    }
+}

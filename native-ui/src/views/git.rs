@@ -111,12 +111,17 @@ impl Views {
             .border_b_1()
             .border_color(rgb(ui.border))
             .hover(move |s| s.bg(rgb(ui.hover)))
-            .child(div().truncate().text_size(px(13.)).child(row.text.clone()))
+            .child(
+                div()
+                    .truncate()
+                    .text_size(crate::theme::ui_text(cx, 13.))
+                    .child(row.text.clone()),
+            )
             .child(
                 div()
                     .truncate()
                     .font(crate::fonts::Face::Terminal.current(cx))
-                    .text_size(px(11.))
+                    .text_size(crate::theme::ui_text(cx, 11.))
                     .text_color(rgb(ui.muted))
                     .child(metadata),
             )

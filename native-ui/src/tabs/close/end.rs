@@ -1,7 +1,7 @@
 //! Only the controllers attached to these window keys may end the sessions.
 use super::{HashSet, Panel, Tabs, session_label, tr};
 use crate::{Mode, theme::Theme};
-use gpui::{Context, Div, FontWeight, Window, div, prelude::*, px, rgb};
+use gpui::{Context, Div, FontWeight, Window, div, prelude::*, rgb};
 
 impl Tabs {
     fn end_tab_allowed(&self, keys: &HashSet<u64>, cx: &Context<Self>) -> bool {
@@ -88,7 +88,7 @@ impl Tabs {
         };
         card.gap_3()
             .child(div().flex().items_center().gap_2().flex_none()
-                .child(div().flex_1().font_weight(FontWeight::SEMIBOLD).text_size(px(20.)).child(tr(heading)))
+                .child(div().flex_1().font_weight(FontWeight::SEMIBOLD).text_size(crate::theme::ui_text(cx,20.)).child(tr(heading)))
                 .child(Self::panel_close(cx)))
             .child(div().id("ending-tab").min_h_0().overflow_y_scroll().flex().flex_col().gap_2()
                 .child(div().flex_none().text_color(rgb(ui.link)).child(labels.join(", ")))
@@ -102,7 +102,7 @@ impl Tabs {
                 .when(allowed && drafts, |s| s.child(div().flex_none().text_color(rgb(ui.warning))
                     .child(tr("Closing this tab will discard its local drafts.")))))
             .child(div().flex().items_center().justify_end().flex_none().gap_3()
-                .when(allowed, |s| s.child(div().flex_1().min_w_0().truncate().text_size(px(13.)).text_color(rgb(ui.muted)).child(tr("Y   Confirm     Esc   Cancel"))))
+                .when(allowed, |s| s.child(div().flex_1().min_w_0().truncate().text_size(crate::theme::ui_text(cx,13.)).text_color(rgb(ui.muted)).child(tr("Y   Confirm     Esc   Cancel"))))
                 .child(div().id("cancel-end-tab").role(gpui::Role::Button).aria_label(tr("Cancel")).cursor_pointer().rounded_md().py_1().px_3()
                     .bg(rgb(ui.control)).hover(|s| s.bg(rgb(ui.hover))).child(tr("Cancel"))
                     .on_click(cx.listener(|tabs,_,w,cx| tabs.show(w,cx))))

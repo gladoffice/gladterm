@@ -271,7 +271,7 @@ impl Picker {
             .flex_none()
             .flex_col()
             .gap_1()
-            .text_size(px(12.))
+            .text_size(crate::theme::ui_text(cx, 12.))
             .child(
                 div()
                     .flex()
@@ -690,7 +690,7 @@ impl Tabs {
                             .cursor_pointer()
                             .hover(|s| s.bg(rgb(ui.hover)))
                             .text_color(rgb(ui.link))
-                            .text_size(px(13.))
+                            .text_size(crate::theme::ui_text(cx, 13.))
                             .font_weight(gpui::FontWeight::SEMIBOLD)
                             .tooltip(tip(title.clone()))
                             .child(if folded {
@@ -784,7 +784,7 @@ impl Tabs {
                 .rounded_md()
                 .px_1()
                 .gap_1()
-                .text_size(px(12.))
+                .text_size(crate::theme::ui_text(cx, 12.))
                 .when(row == picker.cursor, |s| s.bg(rgb(ui.selected)))
                 .cursor_pointer()
                 .hover(|s| s.bg(rgb(ui.hover)))
@@ -845,12 +845,12 @@ impl Tabs {
                                         .font_weight(gpui::FontWeight::SEMIBOLD)
                                         .child(label),
                                 )
-                                .child(self.agent_status(entry.state, ui)),
+                                .child(self.agent_status(cx, entry.state, ui)),
                         )
                         .child(
                             div()
                                 .truncate()
-                                .text_size(px(12.))
+                                .text_size(crate::theme::ui_text(cx, 12.))
                                 .text_color(rgb(ui.muted))
                                 .child(subtitle),
                         ),
@@ -858,7 +858,7 @@ impl Tabs {
                 .when(draft, |s| {
                     s.child(
                         div()
-                            .text_size(px(12.))
+                            .text_size(crate::theme::ui_text(cx, 12.))
                             .text_color(rgb(ui.warning))
                             .child(tr("Draft")),
                     )
@@ -1071,7 +1071,7 @@ impl Tabs {
                 .child(
                     div()
                         .flex_1()
-                        .text_size(px(20.))
+                        .text_size(crate::theme::ui_text(cx, 20.))
                         .font_weight(gpui::FontWeight::SEMIBOLD)
                         .child(tr("Rename session")),
                 )
@@ -1089,7 +1089,7 @@ impl Tabs {
                 .child(
                     div()
                         .flex_1()
-                        .text_size(px(13.))
+                        .text_size(crate::theme::ui_text(cx, 13.))
                         .text_color(rgb(if valid { ui.muted } else { ui.warning }))
                         .child(tr(if valid {
                             "Leave blank to restore the default name."

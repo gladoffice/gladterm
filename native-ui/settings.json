@@ -4,40 +4,47 @@
     {
       "id": "appearance", "title": "Appearance", "icon": "palette",
       "rows": [
-        { "items": ["mode"], "wrap": true },
-        { "items": ["scheme"], "top": 12 },
-        { "items": ["syntax"], "top": 16 },
-        { "divider": true, "top": 20 },
-        { "heading": "Pane backgrounds", "items": ["blur", "opacity", "wheel_lines"], "wrap": true, "top": 12 },
-        { "items": ["scrollbars"], "wrap": true, "top": 12 }
+        { "items": ["mode", "pure_background"], "wrap": true, "spread": true },
+        { "items": ["scheme", "terminal_theme", "editor_theme"], "top": 8 },
+        { "preview": true, "top": 8 },
+        { "divider": true, "top": 14 },
+        { "heading": "Pane backgrounds", "items": ["blur", "opacity"], "wrap": true, "top": 8 },
+        { "items": ["scrollbars"], "wrap": true, "top": 8 }
       ]
     },
     {
       "id": "language", "title": "Language", "icon": "languages",
       "rows": [
         { "items": ["language"] },
-        { "divider": true, "top": 12 },
+        { "divider": true, "top": 8 },
         { "items": ["cjk"], "wrap": true },
-        { "items": ["punctuation"], "top": 12 },
-        { "items": ["editor_cjk_columns"], "top": 12 },
-        { "items": ["auto_spacing"], "top": 12 },
-        { "items": ["normalize_spaces"], "top": 12 }
+        { "items": ["punctuation"], "top": 8 },
+        { "items": ["editor_cjk_columns"], "top": 8 },
+        { "items": ["auto_spacing"], "top": 8 },
+        { "items": ["normalize_spaces"], "top": 8 }
       ]
     },
     {
       "id": "fonts", "title": "Fonts & layout", "icon": "type",
       "rows": [
         { "items": ["font"] },
-        { "items": ["terminal_size", "editor_size", "interface_size", "chat_size", "input_size", "bar_size", "status_size", "terminal_ligatures", "editor_ligatures", "interface_ligatures", "chat_ligatures", "input_ligatures", "bar_ligatures", "status_ligatures"], "spread": true, "wrap": true, "top": 12 },
+        { "items": ["terminal_size", "editor_size", "interface_size", "chat_size", "input_size", "bar_size", "status_size", "terminal_ligatures", "editor_ligatures", "interface_ligatures", "chat_ligatures", "input_ligatures", "bar_ligatures", "status_ligatures"], "spread": true, "wrap": true, "top": 8 },
         { "divider": true },
-        { "items": ["width", "wrap"], "spread": true, "wrap": true, "top": 12 },
-        { "preview": true, "top": 12 }
+        { "items": ["width", "wrap"], "spread": true, "wrap": true, "top": 8 },
+        { "preview": true, "top": 8 }
       ]
     },
     { "id": "acp", "title": "ACP", "icon": "bot", "rows": [{ "items": ["agents"] }] },
     { "id": "hosts", "title": "Hosts", "icon": "server", "rows": [{ "items": ["connections"] }] },
     { "id": "plugins", "title": "Plugins", "icon": "plug", "rows": [{ "items": ["adapters"] }] },
-    { "id": "keys", "title": "Keyboard shortcuts", "icon": "keyboard", "rows": [{ "items": ["bindings"] }] }
+    { "id": "keys", "title": "Keyboard shortcuts", "icon": "keyboard", "rows": [{ "items": ["bindings"] }] },
+    {
+      "id": "terminal", "title": "Terminal", "icon": "terminal",
+      "rows": [
+        { "items": ["right_click_copy_paste"] },
+        { "items": ["wheel_lines"], "top": 8 }
+      ]
+    }
   ],
   "fields": {
     "mode": {
@@ -46,14 +53,22 @@
     },
     "scheme": {
       "title": "Color scheme", "description": "Apply a palette or edit individual colors.",
-      "type": "colors", "value": "theme light_theme", "keywords": "theme palette colors ansi picker rgb hsv hexadecimal # 主题 配色 颜色 拾色",
+      "type": "colors", "value": "color_scheme", "keywords": "theme palette colors ansi picker rgb hsv hexadecimal # 主题 配色 颜色 拾色",
       "options": ["Classic", "Sky", "Graphite Gray", "Orchid", "Ember", "Deep Brown", "Forest Green", "Ruby Red", "Lagoon", "Honey Gold"],
       "parts": ["Color target", "Color", "Hex", "Accent", "Toolbar", "Tab", "Status", "Text", "Terminal", "Chat", "Prompt", "Composer", "Input", "Live preview"]
     },
-    "syntax": {
-      "title": "Code highlighting", "description": "Use the interface color scheme or select separate syntax colors for the editor and code previews.",
-      "type": "syntax", "value": "syntax_theme", "keywords": "syntax theme editor colors tokens code preview 代码 高亮 编辑器 语法",
-      "options": ["Follow interface", "Classic", "Sky", "Orchid", "Ember", "Forest Green"]
+    "terminal_theme": {
+      "title": "Terminal theme", "description": "Choose the foreground, background and ANSI colors for the terminal.",
+      "type": "colors", "value": "terminal_theme", "keywords": "ANSI shell cursor selection import export 终端 配色 导入 导出"
+    },
+    "editor_theme": {
+      "title": "Editor theme", "description": "Choose text and syntax colors for the editor and code previews.",
+      "type": "colors", "value": "editor_theme", "keywords": "syntax theme editor colors tokens code preview highlighting 代码 高亮 编辑器 语法",
+      "parts": ["Follow terminal"]
+    },
+    "pure_background": {
+      "title": "Pure black and white backgrounds", "description": "Use black in dark mode and white in light mode for the terminal and editor.",
+      "type": "checkbox", "value": "pure_background", "keywords": "pure black white 黑白"
     },
     "language": {
       "title": "Language", "description": "Choose the interface language.",
@@ -66,6 +81,10 @@
     "opacity": {
       "title": "Background opacity", "description": "Adjust the background opacity of Terminal, Chat and other panes.",
       "type": "stepper", "value": "background_opacity", "range": [50, 100], "step": 5, "keywords": "transparent transparency alpha terminal chat files editor git sessions 透明"
+    },
+    "right_click_copy_paste": {
+      "title": "Right-click to copy or paste", "description": "Copy the selection and clear it, or paste when nothing is selected. Shift+right-click opens the menu.",
+      "type": "checkbox", "value": "right_click_copy_paste", "keywords": "mouse clipboard context menu right click 鼠标 右键 菜单 剪贴板"
     },
     "wheel_lines": {
       "title": "Wheel lines", "description": "Lines to scroll per wheel step.",
@@ -155,7 +174,7 @@
       "type": "checkbox", "value": "auto_spacing", "keywords": "text-autospace digits ideographic spacing 混排 间距 数字"
     },
     "normalize_spaces": {
-      "title": "Normalize existing spaces to automatic spacing", "description": "With automatic spacing on, display a single ordinary space at these boundaries as the same narrow gap. Copied text stays unchanged.",
+      "title": "Apply automatic spacing to existing spaces between CJK and Latin text or numbers", "description": "With automatic spacing on, display a single ordinary space at these boundaries as the same narrow gap. Copied text stays unchanged.",
       "type": "checkbox", "value": "normalize_spaces", "keywords": "text-autospace replace CJK spacing 空格 压缩 间距"
     },
     "punctuation": {

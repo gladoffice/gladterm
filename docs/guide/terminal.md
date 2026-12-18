@@ -25,7 +25,8 @@ Drag from one edge of a character to the other to select just that character. Se
 | Ctrl+Shift+C or Ctrl+Insert | Copy selection. Plain Ctrl+C goes to the program. |
 | Ctrl+Shift+V | Paste the clipboard |
 | Shift+Insert or middle-click | Paste the Linux primary selection. A program using the mouse may receive the click itself. |
-| Right-click | Open the clipboard menu |
+| Right-click | Open the clipboard menu by default. With **Settings → Terminal → Right-click to copy or paste** enabled, copy and clear the selection, or paste if nothing is selected. |
+| Shift+right-click | Open the clipboard menu even when the program captures the mouse. |
 | Ctrl+= or Ctrl++ / Ctrl+- / Ctrl+0 | Enlarge, shrink or reset the grid font in this pane |
 
 Releasing a drag also writes the selection to Linux PRIMARY. Other applications can read it. Both paste paths reject control characters. Newlines and tabs require the program to enable bracketed paste. If blocked, remove any trailing newline or paste one line at a time. GladTerm adds no Enter. An interactive program can still act on a single character.

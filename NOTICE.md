@@ -27,6 +27,22 @@ The [license collector](scripts/license_texts.py) reads downloaded Cargo sources
 - [gradlew](mobile/android/gradlew), [gradlew.bat](mobile/android/gradlew.bat) and the [wrapper JAR](mobile/android/gradle/wrapper/gradle-wrapper.jar) come from [Gradle](https://github.com/gradle/gradle/blob/master/LICENSE), Apache-2.0. The launchers retain the 2015 original authors’ headers. The JAR carries its license in `META-INF/LICENSE`. The [wrapper properties](mobile/android/gradle/wrapper/gradle-wrapper.properties) pin the distribution.
 - The [iOS build](mobile/ios/prepare.sh) uses [XcodeGen](https://github.com/yonaskolb/XcodeGen) (MIT), [librsvg](https://gitlab.gnome.org/GNOME/librsvg) (LGPL-2.1-or-later) and the Apple SDK under Apple's terms. SwiftUI and other Apple system frameworks come from the platform.
 
+## Editor and terminal palettes
+
+[Bundled color data](native-ui/src/theme/builtins.json) adapts foreground, background, syntax and ANSI colors. GladTerm maps syntax to seven roles, pairs light and dark variants, and supplies cursor, gutter, current-line and selection colors. [Theme licenses and per-variant source links](licenses/theme-licenses.txt) ship with the application. The themed samples use no upstream rendering code.
+
+| Themes | Source and license |
+|---|---|
+| GitHub, Catppuccin, Gruvbox, Kanagawa, Modus, Monokai, Paraiso, Rosé Pine, Solarized, Tokyo Night and Xcode | Editor colors from [Chroma](https://github.com/alecthomas/chroma/tree/master/styles), MIT, Alec Thomas. |
+| GitHub and Catppuccin | Terminal colors from [Primer](https://github.com/primer/github-vscode-theme) and [Catppuccin for Alacritty](https://github.com/catppuccin/alacritty), MIT. |
+| VS Code 2026 and VS Code + | [VS Code default themes](https://github.com/microsoft/vscode/tree/main/extensions/theme-defaults) and terminal color registry, MIT, Microsoft. |
+| One Dark Pro | [One Dark Pro](https://github.com/Binaryify/OneDark-Pro) and [Atom One Light](https://github.com/akamud/vscode-theme-onelight), MIT. The light terminal uses the Alacritty collection below. |
+| Dracula Official and Night Owl | [Dracula for VS Code](https://github.com/dracula/visual-studio-code), [Alucard for Cursor](https://github.com/dracula/cursor), and [Night Owl and Light Owl](https://github.com/sdras/night-owl-vscode-theme), MIT. |
+| Gruvbox, Modus, Rosé Pine, Solarized, Kanagawa Wave, Monokai dark and One Light | Terminal colors from the [Alacritty themes collection](https://github.com/alacritty/alacritty-theme), Apache-2.0. |
+| Tokyo Night | Terminal colors from [Tokyo Night for Kitty](https://github.com/folke/tokyonight.nvim/tree/main/extras/kitty), Folke Lemaitre. Kitty file headers identify MIT, the repository ships Apache-2.0. |
+
+GladTerm supplies its own terminal palettes for Kanagawa Lotus, Monokai Light, Paraiso and Xcode. Names identify the palette sources. These adaptations are maintained by GladTerm.
+
 ## Artwork, fonts and screenshots
 
 The window button labels follow the [Mozilla Firefox localization catalogs](https://github.com/mozilla-l10n/firefox-l10n) in `browser/browser/browser.ftl` ([MPL 2.0](https://www.mozilla.org/MPL/2.0/)). The Chinese restore label uses GladTerm’s shorter wording.

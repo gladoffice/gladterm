@@ -697,7 +697,7 @@ impl Render for Client {
             .bg(prefs.pane_background(if self.in_chat() {
                 theme.chat.0
             } else {
-                theme.background.0
+                prefs.terminal().background.0
             }))
             .text_color(rgb(0xd9e2ef))
             .font(crate::fonts::Face::Interface.font(prefs))

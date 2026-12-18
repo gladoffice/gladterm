@@ -665,6 +665,7 @@ impl Render for Draft {
             px(16. + 32. * choices as f32)
         };
         let prefs = cx.global::<crate::theme::Preferences>();
+        let marker = if code { prefs.code().cursor.0 } else { marker };
         let nowrap = single || (code && !prefs.editor_wrap);
         let chat = self.grow && !self.searching();
         let (face, font) = if code {
@@ -690,12 +691,7 @@ impl Render for Draft {
         let styled = if let Some(code) = &self.code
             && buf.mark.is_none()
         {
-            code.styled(
-                text,
-                buf.selection(),
-                light,
-                prefs.syntax_theme.palette(prefs.colors()),
-            )
+            code.styled(text, buf.selection(), prefs.code())
         } else {
             let highlight = if let Some(mark) = &buf.mark {
                 Some((
@@ -816,7 +812,11 @@ impl Render for Draft {
             .overflow_y_scroll()
             .text_size(px(font))
             .line_height(px(line))
-            .text_color(rgb(theme.input.ink(0xe5edfa)))
+            .text_color(rgb(if code {
+                prefs.code().foreground.0
+            } else {
+                theme.input.ink(0xe5edfa)
+            }))
             .when(!code, |s| s.bg(rgb(theme.input.0)))
             .border_1()
             .when(!self.searching(), |s| {

@@ -5,6 +5,7 @@ import os
 import unittest
 from pathlib import Path
 
+import classic
 from builtin_views import ProjectDesktop, file_row, text_at
 from crash import serve, title, window
 from editor import check_draft, clipboard
@@ -40,7 +41,7 @@ class Spacing(ProjectDesktop):
             click(58, file_row(1))
             wait(
                 "highlighted comments",
-                lambda: count((145, 163, 186), (626, 146, 730, 252)) > 80,
+                lambda: count(classic.COMMENT, (626, 146, 730, 252)) > 80,
             )
             click(380, 380)
             image = screen()
@@ -101,7 +102,7 @@ class Spacing(ProjectDesktop):
             click(58, file_row(1))
             wait(
                 "comment highlighted",
-                lambda: count((145, 163, 186), (626, 146, 743, 166)) > 10,
+                lambda: count(classic.COMMENT, (626, 146, 743, 166)) > 10,
             )
             click(380, 380)
             before = edge(screen(), 625, 156)

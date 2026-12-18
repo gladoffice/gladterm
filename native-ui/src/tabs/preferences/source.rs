@@ -13,7 +13,7 @@ pub(in crate::tabs) struct Source {
 impl Page {
     pub(in crate::tabs) fn source_name(self) -> &'static str {
         match self {
-            Self::Appearance | Self::Language | Self::Fonts => "settings.json",
+            Self::Appearance | Self::Language | Self::Terminal | Self::Fonts => "settings.json",
             Self::Keys => "keys.json",
             Self::Hosts => "hosts.json",
             Self::Acp => "acp.json",
@@ -25,10 +25,11 @@ impl Page {
 impl Editor {
     pub(super) fn read_edits(&mut self, cx: &App) -> anyhow::Result<()> {
         if let Some(source) = &self.source {
-            let options: Preferences =
-                serde_json::from_str(source.field.read(cx).text()).map_err(|e| {
+            let mut options: Preferences = serde_json::from_str(source.field.read(cx).text())
+                .map_err(|e| {
                     anyhow::anyhow!("{} · {e}", msg("Fix JSON in {}", &[&"settings.json"]))
                 })?;
+            options.hydrate(&self.library)?;
             options.validate()?;
             self.options = options;
             self.error = None;
@@ -50,14 +51,14 @@ impl Editor {
         let buttons = row()
             .justify_end()
             .child(
-                button(ui, tr("Cancel"))
+                button(cx, ui, tr("Cancel"))
                     .tooltip(tip("Esc"))
                     .on_click(cx.listener(|s, _, w, cx| {
                         s.leave_source(false, w, cx);
                     })),
             )
             .child(
-                button(ui, tr("Save"))
+                button(cx, ui, tr("Save"))
                     .tooltip(tip("Ctrl+S"))
                     .bg(rgb(ui.accent))
                     .text_color(rgb(ui.on_accent))
@@ -74,11 +75,11 @@ impl Editor {
                 .flex_col()
                 .flex_1()
                 .min_h_0()
-                .bg(rgb(Theme::get(cx).input.0))
+                .bg(rgb(cx.global::<Preferences>().code().background.0))
                 .child(source.field.clone()),
         )
         .when_some(self.error.clone(), |d, message| {
-            d.child(label(ui, message).text_color(rgb(ui.error)))
+            d.child(label(cx, ui, message).text_color(rgb(ui.error)))
         })
         .child(buttons)
     }
@@ -128,7 +129,7 @@ impl SettingsWindow {
                 }
             }
         } else {
-            if let Err(e) = editor.sync(cx) {
+            if let Err(e) = editor.sync(cx).and_then(|_| editor.stage_colors()) {
                 editor.error = Some(e.to_string());
                 cx.notify();
                 return;
@@ -208,7 +209,7 @@ impl SettingsWindow {
         p.source = None;
         p.error = None;
         match self.page {
-            Page::Appearance | Page::Language | Page::Fonts => {
+            Page::Appearance | Page::Language | Page::Terminal | Page::Fonts => {
                 p.selected = 0;
                 p.refresh_hex(cx);
                 p.select_face(p.face, w, cx);

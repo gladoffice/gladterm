@@ -40,12 +40,13 @@ pub(super) fn paint_gutter(
     window: &mut Window,
     cx: &mut App,
 ) -> anyhow::Result<()> {
+    let colors = cx.global::<crate::theme::Preferences>().code();
     let style = window.text_style();
     let height = layout.line_height();
     // Cover horizontally scrolled text under the fixed line numbers.
     if left > layout.bounds().left() {
         let gutter = Bounds::new(view.origin, size(left - view.left(), view.size.height));
-        window.paint_quad(fill(gutter, rgb(crate::theme::Theme::get(cx).input.0)));
+        window.paint_quad(fill(gutter, rgb(colors.background.0)));
     }
     let divider = Bounds::new(
         point(left - px(8.), view.top()),
@@ -62,9 +63,13 @@ pub(super) fn paint_gutter(
         if y + height > view.top() {
             let label = (i + 1).to_string();
             let mut run = style.to_run(label.len());
-            if !(y..next).contains(&caret_y) {
-                run.color = run.color.opacity(0.62);
-            }
+            let active = (y..next).contains(&caret_y);
+            run.color = rgb(if active {
+                colors.active_line_number.0
+            } else {
+                colors.line_number.0
+            })
+            .into();
             let number =
                 window
                     .text_system()
@@ -171,21 +176,37 @@ impl Code {
         &self,
         text: String,
         selected: Range<usize>,
-        light: bool,
-        palette: crate::theme::syntax::Palette,
+        colors: crate::theme::library::Code,
     ) -> StyledText {
         let runs = self.spans.iter().map(|(range, ink)| {
             (
                 range.clone(),
-                HighlightStyle::from(palette.paint(*ink, light)),
+                HighlightStyle::from(colors.syntax.paint(*ink, colors.background.is_light())),
             )
         });
-        if selected.is_empty() {
-            StyledText::new(text).with_highlights(runs)
+        let overlay = if selected.is_empty() {
+            let start = text[..selected.start].rfind('\n').map_or(0, |i| i + 1);
+            let end = text[selected.start..]
+                .find('\n')
+                .map_or(text.len(), |i| selected.start + i);
+            (
+                start..end,
+                HighlightStyle {
+                    background_color: Some(rgb(colors.current_line.0).into()),
+                    ..Default::default()
+                },
+            )
         } else {
-            let selection = super::super::selection_highlight(light);
-            StyledText::new(text).with_highlights(combine_highlights(runs, [(selected, selection)]))
-        }
+            (
+                selected,
+                HighlightStyle {
+                    color: Some(rgb(colors.selected_text.0).into()),
+                    background_color: Some(rgb(colors.selection.0).into()),
+                    ..Default::default()
+                },
+            )
+        };
+        StyledText::new(text).with_highlights(combine_highlights(runs, [overlay]))
     }
 }
 

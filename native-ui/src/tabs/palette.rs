@@ -531,7 +531,7 @@ impl Tabs {
                     .flex_1()
                     .py_1()
                     .text_center()
-                    .text_size(px(14.))
+                    .text_size(crate::theme::ui_text(cx, 14.))
                     .rounded_md()
                     .cursor_pointer()
                     .text_color(rgb(ui.muted))
@@ -638,8 +638,8 @@ impl Palette {
                 .when_some(detail, |d, line| {
                     d.child(
                         div()
-                            .text_size(px(12.))
-                            .line_height(px(17.))
+                            .text_size(crate::theme::ui_text(cx, 12.))
+                            .line_height(crate::theme::ui_text(cx, 17.))
                             .text_color(rgb(ui.muted))
                             .child(line),
                     )
@@ -677,7 +677,7 @@ impl Palette {
                         d.child(
                             div()
                                 .w(px(82.))
-                                .text_size(px(12.))
+                                .text_size(crate::theme::ui_text(cx, 12.))
                                 .text_color(rgb(ui.muted))
                                 .child(group),
                         )
@@ -686,7 +686,7 @@ impl Palette {
                     .when_some(mark, |s, mark| s.child(mark))
                     .child(info)
                     .when(listening || !key.is_empty(), |d| {
-                        d.child(keycap(ui, key, listening))
+                        d.child(keycap(cx, ui, key, listening))
                     })
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                     .on_click(cx.listener(move |t, _, w, cx| pick(t, i, w, cx))),
@@ -913,7 +913,7 @@ impl SettingsWindow {
     pub(super) fn render_shortcuts(&self, card: Div, cx: &Context<Self>) -> Div {
         let ui = crate::theme::Theme::get(cx).ui();
         let p = &self.shortcuts;
-        let button = |label| super::preferences::button(ui, tr(label));
+        let button = |label| super::preferences::button(cx, ui, tr(label));
         let cancel = || {
             button("Cancel")
                 .tooltip(super::toolbar::tip("Esc"))
@@ -946,7 +946,7 @@ impl SettingsWindow {
         let card = card.child(
             div()
                 .font_weight(FontWeight::SEMIBOLD)
-                .text_size(px(21.))
+                .text_size(crate::theme::ui_text(cx, 21.))
                 .child(tr("Keyboard shortcuts")),
         );
         let card = p.results(
@@ -979,9 +979,9 @@ impl SettingsWindow {
     }
 }
 
-fn keycap(ui: crate::theme::UiColors, text: String, listening: bool) -> Div {
+fn keycap(cx: &gpui::App, ui: crate::theme::UiColors, text: String, listening: bool) -> Div {
     div()
-        .text_size(px(12.))
+        .text_size(crate::theme::ui_text(cx, 12.))
         .text_color(rgb(ui.text))
         .rounded_md()
         .px_2()

@@ -6,7 +6,8 @@ Configuration lives in `~/.config/gladterm/`. An absolute `XDG_CONFIG_HOME` chan
 
 | Settings page | Local storage |
 | --- | --- |
-| Appearance, Language, Fonts & layout | `settings.json` |
+| Appearance, Language, Fonts & layout, Terminal | `settings.json` |
+| Custom color palettes | `themes/*.gladtheme.json` |
 | Keyboard shortcuts | `keys.json` |
 | Hosts | `hosts.json` |
 | ACP | `acp.json` |
@@ -26,9 +27,10 @@ In Settings, press **Ctrl+2** to open **Language**. Choose an [interface languag
 
 ## Appearance and scrolling
 
-Click the logo or press **Ctrl+,** to open Settings. You can move and resize this window independently of the terminal. **Ctrl+Tab** and **Ctrl+Shift+Tab** cycle through the pages. **Ctrl+1** through **Ctrl+7** jump to Appearance, Language, Fonts & layout, ACP, Hosts, Plugins and Keyboard shortcuts. Switching pages preserves edits. In Appearance, Language and Fonts & layout, **Tab** and **Shift+Tab** move through the controls, **←/→** change a value and **Enter** or **Space** presses a button. See [Appearance](../theme.md) for details.
+Click the logo or press **Ctrl+,** to open Settings. You can move and resize this window independently of the terminal. **Ctrl+Tab** and **Ctrl+Shift+Tab** cycle through the pages. **Ctrl+1** through **Ctrl+8** jump to Appearance, Language, Fonts & layout, ACP, Hosts, Plugins, Keyboard shortcuts and Terminal. Switching pages preserves edits. In Appearance, Language, Fonts & layout and Terminal, **Tab** and **Shift+Tab** move through the controls, **←/→** change a value and **Enter** or **Space** presses a button. See [Appearance](../theme.md) for details.
 
-- In [Appearance](../images/native-settings.png), choose **Light** or **Dark** under **Color mode** (Alt+4), then pick a **Color scheme**. The scheme applies to both modes. Switching modes keeps your choice even before you save. Individual color edits affect only the current mode. Choose **Classic Black** in dark mode for a pure black background or **Classic White** in light mode for pure white. Choose a **Color target**, including any of the 16 ANSI colors, then click the swatch to pick a color or enter a value such as `#38bdf8` in **Hex**. Click **Terminal**, **Chat** or **Editor** in the preview. Use **Code highlighting** (**Alt+6**) to change syntax colors without changing the terminal palette. Adjust **Wheel lines** for terminal history. Lower **Background opacity** from 100% and save to see through Terminal, Chat and other pane backgrounds on a composited desktop. **Background blur** (Alt+5) requests blur from supported Wayland desktops when opacity is below 100%.
+- In [Appearance](../theme.md), **Color mode** (Alt+4) switches between light and dark. Choose the **Color scheme** (Alt+1), **Terminal theme** (Alt+7) and **Editor theme** (Alt+6) independently. Editors follow the terminal by default. **Edit colors** (Alt+8) includes import and export. Lower **Background opacity** to see through pane backgrounds. **Background blur** (Alt+5) requests blur from supported Wayland desktops when opacity is below 100%.
+- In **Terminal** (Ctrl+8), adjust **Wheel lines** and optionally enable **Right-click to copy or paste**. **Shift+right-click** opens the menu.
 - In **Appearance**, turn **Vertical scrollbars** off to hide them throughout the window. Save with **Ctrl+S**. This leaves wheel behavior unchanged.
 - In [Fonts & layout](../images/native-fonts.png), select a role, open the font list and type to search bundled and installed families. Use a fixed-width family for **Terminal**. Add optional second and third families in fallback order. Adjust **Font size (px)** and **Ligatures** separately for Terminal, Editor, Global UI, Chat, Input, Status bar and Chat statusline. The Editor font and size apply to text files and to the offsets, bytes and characters in hex views. Use **Alt+2** for Editor, **Alt+3** for Global UI, **Alt+6** for Status bar and **Alt+7** for Chat statusline on the Fonts page. The **Wrap lines in text editor** switch controls soft wrapping in text files and the Settings JSON editor. Chat uses **Full width** by default. Choose **Reading width** for a narrower column.
 
@@ -40,7 +42,7 @@ Press **Ctrl+F** and type in the sidebar to filter all pages by label, descripti
 
 ### Edit settings.json
 
-In Appearance, Language or Fonts & layout, click the code button to edit the same draft as plain JSON. Use the wheel or drag the scrollbar to read long files. Turning off vertical scrollbars keeps wheel and keyboard scrolling available. Click it again to preview your edits in the form. **Ctrl+S** validates the draft and saves it. **Esc** in the text editor discards the text changes and returns to the form.
+In Appearance, Language, Fonts & layout or Terminal, click the code button to edit the same draft as plain JSON. Use the wheel or drag the scrollbar to read long files. Turning off vertical scrollbars keeps wheel and keyboard scrolling available. Click it again to preview your edits in the form. **Ctrl+S** validates the draft and saves it. **Esc** in the text editor discards the text changes and returns to the form.
 
 For larger draft text and full-width Chat, set these fields in `settings.json` and open a new window.
 

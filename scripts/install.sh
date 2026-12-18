@@ -10,6 +10,7 @@ font_licenses=(CascadiaCode-OFL.txt Geist-OFL.txt IBMPlexSans-OFL.txt Inter-OFL.
 gtk_files=(ui/{app.py,grid.py,style.css,wire.py})
 if [[ $# == 1 && $1 == --payload ]]; then
     printf 'target/release/%s\n' "${bins[@]}"
+    printf '%s\n' licenses/theme-licenses.txt
     printf 'assets/fonts/%s\n' "${font_licenses[@]}"
     printf 'shell/%s\n' "${shell_files[@]}"
     printf '%s\n' native-ui/target/release/gladterm-ui assets/gladterm.svg "${gtk_files[@]}"
@@ -29,7 +30,7 @@ dir=$HOME/.local/lib/$profile
 cli=$HOME/.local/bin/$profile
 desktop=$data/applications/$profile.desktop
 icon=$data/icons/hicolor/scalable/apps/$profile.svg
-files=("${bins[@]}" gladterm-ui gladterm.desktop gladterm.svg "${font_licenses[@]}" "${shell_files[@]}" "${gtk_files[@]}")
+files=("${bins[@]}" gladterm-ui gladterm.desktop gladterm.svg theme-licenses.txt "${font_licenses[@]}" "${shell_files[@]}" "${gtk_files[@]}")
 
 check_link() {
     if [[ -e $1 || -L $1 ]]; then
@@ -64,7 +65,7 @@ install -m755 native-ui/target/release/gladterm-ui "$stage/"
 for file in "${shell_files[@]}"; do
     install -Dm644 "shell/$file" "$stage/$file"
 done
-install -m644 assets/gladterm.svg "$stage/"
+install -m644 assets/gladterm.svg licenses/theme-licenses.txt "$stage/"
 for file in "${font_licenses[@]}"; do
     install -m644 "assets/fonts/$file" "$stage/$file"
 done

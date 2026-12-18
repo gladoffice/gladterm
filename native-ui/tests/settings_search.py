@@ -25,7 +25,7 @@ def exercise(api):
             paste(text)
 
         def preview():
-            return count(classic.BACKGROUND, (232, 355, 567, 392)) > 5100
+            return count(classic.TERMINAL, (232, 408, 567, 456)) > 5100
 
         wait("unfiltered live preview", preview)
         filter_by("wheel")
@@ -84,7 +84,10 @@ def exercise(api):
         filter_by("Wheel lines")
         wait("English search in Chinese UI", lambda: not preview())
         x("key", "Return", "Right")
-        wait("jumped to wheel control", preview)
+        wait(
+            "jumped to wheel control",
+            lambda: count(classic.CONTROL, (228, 240, 336, 277)) > 850,
+        )
         filter_by("文本编辑器自动换行")
         x("key", "Return", "Left")
         filter_by("Editor font size")

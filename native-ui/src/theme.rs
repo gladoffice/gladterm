@@ -1,5 +1,6 @@
 //! Window-local display preferences. Canonical frames stay unchanged for
 //! selection, adapters, paste checks and every other controller of this PTY.
+pub mod library;
 pub mod syntax;
 use crate::i18n::{Language, msg, tr};
 use anyhow::{Context, Result, ensure};
@@ -54,7 +55,7 @@ impl Color {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(deny_unknown_fields)]
 pub struct Theme {
     pub accent: Color,
     pub toolbar: Color,
@@ -66,51 +67,6 @@ pub struct Theme {
     pub message: Color,
     pub composer: Color,
     pub input: Color,
-    pub ansi: [Color; 16],
-}
-
-impl Default for Theme {
-    fn default() -> Self {
-        Self {
-            accent: Color(0x66ccff),
-            toolbar: Color(0x181818),
-            tab: Color(0x292929),
-            status: Color(0x111111),
-            foreground: Color(0xeeeeee),
-            background: Color(0),
-            chat: Color(0),
-            message: Color(0x242424),
-            composer: Color(0x181818),
-            input: Color(0),
-            ansi: [
-                0x000000, 0xcd3131, 0x0dbc79, 0xe5e510, 0x3b8eea, 0xbc3fbc, 0x11a8cd, 0xe5e5e5,
-                0x808080, 0xf14c4c, 0x23d18b, 0xf5f543, 0x6daaff, 0xd670d6, 0x29b8db, 0xffffff,
-            ]
-            .map(Color),
-        }
-    }
-}
-
-impl Theme {
-    pub fn sky() -> Self {
-        Self {
-            accent: Color(crate::SKY),
-            toolbar: Color(0x1b2839),
-            tab: Color(0x223146),
-            status: Color(0x151f2c),
-            foreground: Color(0xd9e2ef),
-            background: Color(0x10151e),
-            chat: Color(0x111823),
-            message: Color(0x213149),
-            composer: Color(0x182333),
-            input: Color(0x10151e),
-            ansi: [
-                0x1e2634, 0xf77d87, 0x68d5a5, 0xf2c57c, 0x82aaff, 0xca9bf8, 0x68d4de, 0xd9e2ef,
-                0x7d8ba1, 0xff929f, 0x99e2b4, 0xffdb9c, 0x99befd, 0xe2befd, 0x90eeed, 0xffffff,
-            ]
-            .map(Color),
-        }
-    }
 }
 
 /// Shared interface colors. ANSI entries remain reserved for terminal content.
@@ -134,49 +90,6 @@ pub struct UiColors {
 }
 
 impl Theme {
-    pub fn light() -> Self {
-        Self {
-            toolbar: Color(0xeeeeee),
-            tab: Color(0xe1e1e1),
-            status: Color(0xf5f5f5),
-            foreground: Color(0x111111),
-            background: Color(0xffffff),
-            chat: Color(0xffffff),
-            message: Color(0xeaeaea),
-            composer: Color(0xf5f5f5),
-            input: Color(0xffffff),
-            ..Self::sky_light()
-        }
-    }
-
-    pub fn sky_light() -> Self {
-        Self {
-            accent: Color(0x0369b1),
-            toolbar: Color(0xe3effb),
-            tab: Color(0xd6e5f5),
-            status: Color(0xeff5fb),
-            foreground: Color(0x193249),
-            background: Color(0xffffff),
-            chat: Color(0xf7fbff),
-            message: Color(0xdceeff),
-            composer: Color(0xebf3fc),
-            input: Color(0xffffff),
-            ansi: [
-                0x182b40, 0xb02c42, 0x126b43, 0x815600, 0x145cb5, 0x8e339e, 0x086877, 0x4b6079,
-                0x61758c, 0xcf3152, 0x067945, 0x995900, 0x1d63cf, 0x973bba, 0x087689, 0x52667c,
-            ]
-            .map(Color),
-        }
-    }
-
-    fn deserialize_light<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Self, D::Error> {
-        // Fill omitted light colors before Serde can apply Theme's dark defaults.
-        let overrides = serde_json::Map::deserialize(input)?;
-        let mut palette = serde_json::json!(Self::light());
-        palette.as_object_mut().unwrap().extend(overrides);
-        Self::deserialize(palette).map_err(serde::de::Error::custom)
-    }
-
     pub fn ui(&self) -> UiColors {
         let base = self.status;
         let text = if self.foreground.luma().abs_diff(base.luma()) >= 110 {
@@ -218,15 +131,6 @@ impl Theme {
 
     pub fn get(cx: &App) -> &Self {
         cx.global::<Preferences>().colors()
-    }
-
-    pub fn resolve(&self, rgb: u32, slot: Option<u8>) -> u32 {
-        match slot {
-            Some(i @ 0..=15) => self.ansi[i as usize].0,
-            Some(16) => self.foreground.0,
-            Some(17) => self.background.0,
-            _ => rgb,
-        }
     }
 }
 
@@ -277,15 +181,18 @@ pub struct Preferences {
     pub status_ligatures: bool,
     pub full_width: bool,
     pub editor_wrap: bool,
+    pub right_click_copy_paste: bool,
     pub wheel_lines: u8,
     pub vertical_scrollbars: bool,
     pub background_opacity: u8,
     pub background_blur: bool,
     pub appearance: Appearance,
-    pub syntax_theme: syntax::SyntaxTheme,
-    pub theme: Theme,
-    #[serde(deserialize_with = "Theme::deserialize_light")]
-    pub light_theme: Theme,
+    pub color_scheme: String,
+    pub terminal_theme: String,
+    pub editor_theme: String,
+    pub pure_background: bool,
+    #[serde(skip, default = "library::defaults")]
+    pub paint: [library::Parts; 2],
 }
 impl gpui::Global for Preferences {}
 impl Default for Preferences {
@@ -327,14 +234,17 @@ impl Default for Preferences {
             status_size: 15,
             full_width: true,
             editor_wrap: true,
+            right_click_copy_paste: false,
             wheel_lines: 3,
             vertical_scrollbars: true,
             background_opacity: 100,
             background_blur: false,
             appearance: Appearance::default(),
-            syntax_theme: syntax::SyntaxTheme::default(),
-            theme: Theme::default(),
-            light_theme: Theme::light(),
+            color_scheme: "classic".into(),
+            terminal_theme: "github".into(),
+            editor_theme: library::FOLLOW.into(),
+            pure_background: false,
+            paint: library::defaults(),
         }
     }
 }
@@ -365,22 +275,6 @@ impl Preferences {
 
     pub fn is_light(&self) -> bool {
         self.appearance == Appearance::Light
-    }
-
-    pub fn colors(&self) -> &Theme {
-        if self.is_light() {
-            &self.light_theme
-        } else {
-            &self.theme
-        }
-    }
-
-    pub fn colors_mut(&mut self) -> &mut Theme {
-        if self.is_light() {
-            &mut self.light_theme
-        } else {
-            &mut self.theme
-        }
     }
 
     fn path() -> Result<PathBuf> {
@@ -459,8 +353,9 @@ impl Preferences {
                 return Err(e).with_context(|| msg("Check permissions for {}", &[&path.display()]));
             }
         };
-        let settings: Self = serde_json::from_slice(&bytes)
+        let mut settings: Self = serde_json::from_slice(&bytes)
             .with_context(|| msg("Fix JSON in {}", &[&path.display()]))?;
+        settings.load_themes()?;
         settings
             .validate()
             .with_context(|| msg("Edit {}", &[&path.display()]))?;
@@ -511,32 +406,37 @@ mod tests {
     }
 
     #[test]
-    fn switching_modes_preserves_custom_colors() {
+    fn switching_modes_preserves_editor_choice_and_terminal_ink() {
         let mut p = Preferences::default();
-        p.colors_mut().accent = Color(0xffcc00);
+        p.select_family(
+            library::Layer::Editor,
+            "catppuccin",
+            &library::Library::default(),
+        )
+        .unwrap();
+        assert_eq!(p.code().background, Color(0x1e1e2e));
         p.appearance = Appearance::Light;
-        assert_eq!(*p.colors(), Theme::light());
-        p.colors_mut().accent = Color(0x123456);
-        let settings = serde_json::to_string(&p).unwrap();
-        let mut restored: Preferences = serde_json::from_str(&settings).unwrap();
-        assert_eq!(restored.colors().accent, Color(0x123456));
-        restored.appearance = Appearance::Dark;
-        assert_eq!(restored.colors().accent, Color(0xffcc00));
+        assert_eq!(p.code().background, Color(0xeff1f5));
+        assert_eq!(p.terminal().background, Color(0xffffff));
+        p.pure_background = true;
+        assert_eq!(p.code().background, Color(0xffffff));
+        p.appearance = Appearance::Dark;
+        assert_eq!(p.code().background, Color(0));
+        p.pure_background = false;
+        assert_eq!(p.code().background, Color(0x1e1e2e));
     }
-
     #[test]
     fn colors_are_selected_by_source_not_by_rgb() {
-        let prefs: Preferences =
-            serde_json::from_str(r##"{"theme":{"foreground":"#00face","background":"#010203"}}"##)
-                .unwrap();
-        let mut t = prefs.theme;
+        let mut t = Preferences::default().terminal();
+        t.foreground = Color(0x00face);
+        t.background = Color(0x010203);
         t.ansi[7] = Color(0x00baba);
         assert_eq!(t.resolve(0xd9e2ef, Some(7)), 0x00baba);
         assert_eq!(t.resolve(0xd9e2ef, Some(16)), 0x00face);
         assert_eq!(t.resolve(0xd9e2ef, None), 0xd9e2ef);
         assert_eq!(t.resolve(0x10151e, Some(17)), 0x010203);
         assert_eq!(t.resolve(0x10151e, None), 0x10151e);
-        assert_eq!(t.accent.0, 0x66ccff);
+
         for bad in ["#abcdef0", "#+abcde", "red", "123456", "#你好"] {
             assert!(Color::try_from(bad.to_owned()).is_err());
         }

@@ -162,13 +162,13 @@ impl Form {
         let header = row()
             .child(
                 div()
-                    .text_size(px(20.))
+                    .text_size(crate::theme::ui_text(cx, 20.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child("ACP"),
             )
             .child(div().flex_1())
             .child(
-                button(ui, tr("Create"))
+                button(cx, ui, tr("Create"))
                     .id("new-acp")
                     .child(crate::icon!("plus", 16.))
                     .flex()
@@ -219,7 +219,7 @@ impl Form {
                 .gap_1()
                 .min_w_0()
                 .flex_1()
-                .child(label(ui, title.to_owned()))
+                .child(label(cx, ui, title.to_owned()))
                 .child(self.fields[i].clone())
         };
         let mark = div()
@@ -257,7 +257,7 @@ impl Form {
                         .flex_col()
                         .gap_2()
                         .items_center()
-                        .child(label(ui, tr("Live preview")))
+                        .child(label(cx, ui, tr("Live preview")))
                         .child(preview.take().unwrap()),
                     _ => {
                         let i = *part as usize;
@@ -289,19 +289,19 @@ impl Form {
                     tr("Remove")
                 };
                 s.child(
-                    button(ui, title)
+                    button(cx, ui, title)
                         .text_color(rgb(ui.error))
                         .on_click(cx.listener(|t, _, w, cx| t.remove_acp(w, cx))),
                 )
             })
             .child(div().flex_1())
             .child(
-                button(ui, tr("Check adapter"))
+                button(cx, ui, tr("Check adapter"))
                     .tooltip(tip("ACP · initialize    Ctrl+Enter"))
                     .on_click(cx.listener(|t, _, _, cx| t.check_acp(cx))),
             )
             .child(
-                button(ui, tr("Save"))
+                button(cx, ui, tr("Save"))
                     .tooltip(tip("Ctrl+S"))
                     .bg(rgb(ui.accent))
                     .text_color(rgb(ui.on_accent))
@@ -321,14 +321,14 @@ impl Form {
                             .w(px(186.))
                             .h_full()
                             .gap_2()
-                            .child(label(ui, tr("Agents")))
+                            .child(label(cx, ui, tr("Agents")))
                             .child(list)
                             .children(crate::scrollbar::vertical(&self.scroll, cx)),
                     )
                     .child(crate::scrollbar::Panel(details)),
             )
             .child(
-                label(ui, self.notice.clone())
+                label(cx, ui, self.notice.clone())
                     .id("acp-status")
                     .role(Role::Status)
                     .min_h(px(21.))

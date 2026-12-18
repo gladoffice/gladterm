@@ -165,7 +165,7 @@ class BuiltinViews(ProjectDesktop):
             "status": "#251f36",
         }
         with config.open("w") as out:
-            json.dump({"theme": theme}, out)
+            json.dump(classic.custom(config, theme, theme["input"]), out)
         self.addCleanup(config.unlink)
         with self.project_window():
             click(142, file_row(1))
@@ -191,7 +191,7 @@ class BuiltinViews(ProjectDesktop):
             # tree-sitter colors the actual function name blue.
             wait(
                 "Rust highlighting",
-                lambda: count((136, 200, 255), (612, 136, 818, 159)),
+                lambda: count(classic.FUNCTION, (612, 136, 818, 159)),
             )
             capture_view("builtin-code")
             click(204, 104)

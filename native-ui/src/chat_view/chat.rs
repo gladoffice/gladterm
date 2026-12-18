@@ -22,9 +22,10 @@ fn accent_on_dark(accent: Color) -> u32 {
     }
 }
 
-fn button(label: &'static str) -> gpui::Stateful<Div> {
+fn button(cx: &gpui::App, label: &'static str) -> gpui::Stateful<Div> {
     div()
         .id(label)
+        .font(crate::fonts::Face::Interface.current(cx))
         .role(gpui::Role::Button)
         .aria_label(tr(label))
         .px_2()
@@ -32,7 +33,7 @@ fn button(label: &'static str) -> gpui::Stateful<Div> {
         .flex()
         .items_center()
         .rounded_md()
-        .text_size(px(13.))
+        .text_size(crate::theme::ui_text(cx, 13.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(rgb(0x9caec6))
         .hover(|s| s.bg(rgb(0x28374a)).text_color(rgb(0xe6edf7)))
@@ -40,12 +41,12 @@ fn button(label: &'static str) -> gpui::Stateful<Div> {
         .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
 }
 
-pub(super) fn action(label: &'static str) -> gpui::Stateful<Div> {
-    button(label).child(tr(label))
+pub(super) fn action(cx: &gpui::App, label: &'static str) -> gpui::Stateful<Div> {
+    button(cx, label).child(tr(label))
 }
 
-pub(super) fn close_button() -> gpui::Stateful<Div> {
-    button("Close")
+pub(super) fn close_button(cx: &gpui::App) -> gpui::Stateful<Div> {
+    button(cx, "Close")
         .flex_none()
         .tooltip(crate::tabs::tip(tr("Close")))
         .child(crate::icon!("x", 15.))
@@ -122,13 +123,13 @@ impl ChatView {
                         .rounded_md()
                         .bg(rgb(bg))
                         .text_color(rgb(fg))
-                        .text_size(px(11.))
+                        .text_size(crate::theme::ui_text(cx, 11.))
                         .line_height(px(19.))
                         .px_2()
                         .child(tr(label)),
                 )
             })
-            .text_size(px(if tool { 13. } else { 15. }))
+            .text_size(crate::theme::ui_text(cx, if tool { 13. } else { 15. }))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(rgb(background.ink(0xeff4fc)))
             .child(div().min_w_0().truncate().child(title))
@@ -141,7 +142,7 @@ impl ChatView {
             }));
         bar = bar.child(heading);
         if !folded {
-            let control = |label| action(label).text_color(rgb(background.ink(0xa6bdd8)));
+            let control = |label| action(cx, label).text_color(rgb(background.ink(0xa6bdd8)));
             if section.id.starts_with("message-") {
                 let source = self.layout.clone();
                 let raw = self.layout.alternate(index);
@@ -188,7 +189,7 @@ impl ChatView {
     pub(super) fn code_header(&self, index: usize, line: Div, cx: &Context<Client>) -> Div {
         let source = self.layout.clone();
         line.child(div().flex_1()).child(
-            action("Copy code")
+            action(cx, "Copy code")
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_click(cx.listener(move |client, _, _, cx| {
                     if !Rc::ptr_eq(&source, &client.conversation.layout) {
@@ -334,9 +335,9 @@ impl ChatView {
                 .mt_2()
                 .rounded_t_md()
                 .bg(rgb(0x202c3c))
-                .line_height(px(20.))
+                .line_height(px(body + 4.))
                 .text_color(rgb(0xb3c8e4))
-                .text_size(px(13.)),
+                .text_size(px(body - 3.)),
             "title" | "label" => row
                 .pt_3()
                 .pb_1()
@@ -369,7 +370,7 @@ impl Client {
         let s = chat.state;
         let pane = self.area.unwrap();
         let theme = *Theme::get(cx);
-        let compact = pane.w < 560.;
+        let compact = px(pane.w) < crate::theme::ui_text(cx, 560.);
         let side = px(if compact { 8. } else { 24. });
         let prefs = cx.global::<Preferences>();
         let pad = if prefs.full_width {
@@ -456,7 +457,7 @@ impl Client {
                         .bg(rgb(0x184362))
                         .text_color(rgb(0xbde9ff))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_size(px(12.))
+                        .text_size(crate::theme::ui_text(cx, 12.))
                         .line_height(px(23.))
                         .child(if compact {
                             "SSH".into()
@@ -479,7 +480,7 @@ impl Client {
                     .rounded_full()
                     .bg(rgb(chip.0))
                     .hover(|s| s.bg(rgb(chip.mix(signal, 12).0)))
-                    .text_size(px(13.))
+                    .text_size(crate::theme::ui_text(cx, 13.))
                     .text_color(rgb(chip.ink(0xc3daf4)))
                     .child(crate::icon!("circle-fill", 8.).text_color(rgb(signal.0)))
                     .child(div().min_w_0().truncate().child(status))
@@ -491,7 +492,7 @@ impl Client {
                     div()
                         .min_w_0()
                         .truncate()
-                        .text_size(px(13.))
+                        .text_size(crate::theme::ui_text(cx, 13.))
                         .text_color(rgb(theme.chat.ink(if alert { 0xffce98 } else { 0xc3daf4 })))
                         .child(detail),
                 )
@@ -501,7 +502,7 @@ impl Client {
                 !self.conversation.blocks.is_empty() && !self.conversation.rows.is_following_tail(),
                 |row| {
                     row.child(
-                        button("Latest")
+                        button(cx, "Latest")
                             .gap_1()
                             .child(crate::icon!("arrow-down", 14.))
                             .when(!compact, |b| b.child(tr("Latest")))
@@ -518,7 +519,7 @@ impl Client {
             )
             .when(running && !watching && self.frame.exit.is_none(), |row| {
                 row.child(
-                    action("Stop")
+                    action(cx, "Stop")
                         .text_color(rgb(0xffb7ac))
                         .bg(rgb(0x3c282d))
                         .on_click(cx.listener(move |client, _, w, cx| {
@@ -530,7 +531,7 @@ impl Client {
                 self.frame.inline.is_some() && h.is_acp() && !watching && s.idle && !chat.sending,
                 |row| {
                     row.child(
-                        action("Exit ACP")
+                        action(cx, "Exit ACP")
                             .text_color(rgb(theme.chat.ink(0xb6c9df)))
                             .on_click(cx.listener(move |client, _, w, cx| {
                                 if client.conversation.has_draft(cx) || client.composing(cx) {
@@ -548,9 +549,9 @@ impl Client {
                     )
                 },
             )
-            .when(pane.w >= 590., |row| {
+            .when(px(pane.w) >= crate::theme::ui_text(cx, 590.), |row| {
                 row.child(
-                    action("Find replies")
+                    action(cx, "Find replies")
                         .text_color(rgb(theme.chat.ink(0xb6c9df)))
                         .on_click(cx.listener(|client, _, w, cx| {
                             client.request(
@@ -579,7 +580,7 @@ impl Client {
                     .flex_none()
                     .px_5()
                     .py_2()
-                    .text_size(px(13.))
+                    .text_size(crate::theme::ui_text(cx, 13.))
                     .bg(rgb(0x382629))
                     .text_color(rgb(0xffc4b8))
                     .child(message.clone()),
@@ -597,11 +598,11 @@ impl Client {
                     div()
                         .text_color(rgb(theme.chat.ink(0xf2f5fc)))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_size(px(if compact { 20. } else { 24. }))
+                        .text_size(crate::theme::ui_text(cx, if compact { 20. } else { 24. }))
                         .line_height(px(32.))
                         .child(msg("Chat with {}", &[&h.title])),
                 )
-                .child(div().px_4().text_center().text_color(rgb(theme.chat.ink(0x9bafc8))).text_size(px(14.)).child(
+                .child(div().px_4().text_center().text_color(rgb(theme.chat.ink(0x9bafc8))).text_size(crate::theme::ui_text(cx,14.)).child(
                     tr(if self.view.watching() {
                         "Watching only   ·   Select to copy   ·   Take control to type"
                     } else if h.is_acp() {
@@ -617,6 +618,7 @@ impl Client {
         } else {
             messages.child(self.conversation.scroller(side, cx))
         });
+        let terminal_colors = cx.global::<Preferences>().terminal();
         let info: Vec<_> = h
             .footer(&self.frame)
             .map(|line| {
@@ -625,7 +627,7 @@ impl Client {
                 for run in line {
                     let start = text.len();
                     text.push_str(&run.1);
-                    let fg = Color(theme.resolve(run.2, run.6[0]));
+                    let fg = Color(terminal_colors.resolve(run.2, run.6[0]));
                     let fg = if theme.status.is_light() && fg.is_light() {
                         fg.mix(Color(0x082439), 65).0
                     } else {
@@ -707,7 +709,7 @@ impl Client {
             .gap_2()
             .when(!included, |row| {
                 row.child(
-                    action("Add to Chat")
+                    action(cx, "Add to Chat")
                         .text_color(rgb(accent_on_dark(Theme::get(cx).accent)))
                         .bg(rgb(0x1b3951))
                         .on_click(cx.listener({
@@ -717,7 +719,7 @@ impl Client {
                 )
             })
             .child(
-                action("Edit in Terminal")
+                action(cx, "Edit in Terminal")
                     .text_color(rgb(0xe4ecf7))
                     .bg(rgb(0x34445b))
                     .on_click(cx.listener(|c, _, w, cx| c.request(Handoff::Terminal, w, cx))),
@@ -744,7 +746,7 @@ impl Client {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_size(px(14.))
+                            .text_size(crate::theme::ui_text(cx, 14.))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(rgb(0xffcf96))
                             .child(tr(title)),
@@ -754,13 +756,13 @@ impl Client {
             .child(
                 div()
                     .truncate()
-                    .text_size(px(14.))
+                    .text_size(crate::theme::ui_text(cx, 14.))
                     .text_color(rgb(0xf1f5fb))
                     .child(original),
             )
             .child(
                 div()
-                    .text_size(px(13.))
+                    .text_size(crate::theme::ui_text(cx, 13.))
                     .text_color(rgb(0xafc2d7))
                     .child(tr(guidance)),
             )
@@ -812,7 +814,7 @@ impl Client {
             None => "Enter to send    ·    Shift Enter for a new line",
         });
         let pane = self.area.unwrap();
-        let compact = pane.w < 560.;
+        let compact = px(pane.w) < crate::theme::ui_text(cx, 560.);
         if self.conversation.visible() {
             let theme = *Theme::get(cx);
             let width = px(pane.w) - margin * 2.;
@@ -869,7 +871,7 @@ impl Client {
                 if self.native_completion(cx) {
                     let ui = theme.ui();
                     compose = compose.child(
-                        button("Terminal suggestions")
+                        button(cx, "Terminal suggestions")
                             .mb_1()
                             .justify_between()
                             .gap_2()
@@ -902,7 +904,7 @@ impl Client {
                         }
                     }))
                     .child(
-                        button("Terminal suggestions")
+                        button(cx, "Terminal suggestions")
                             .mb_1()
                             .gap_2()
                             .child(crate::icon!("sparkles", 15.))
@@ -923,14 +925,14 @@ impl Client {
                             .mt_1()
                             .px_1()
                             .whitespace_normal()
-                            .text_size(px(12.))
-                            .line_height(px(16.))
+                            .text_size(crate::theme::ui_text(cx, 12.))
+                            .line_height(crate::theme::ui_text(cx, 16.))
                             .text_color(rgb(warning))
                             .child(hint),
                     );
                 }
                 let control = |label| {
-                    action(label)
+                    action(cx, label)
                         .text_color(rgb(theme.tab.ink(0xc8d8ec)))
                         .bg(rgb(theme.tab.0))
                 };
@@ -945,7 +947,7 @@ impl Client {
                         }
                     })))
                     .child(control("Copy").on_click(cx.listener(|c, _, _, cx| c.copy_draft(cx))))
-                    .when(pane.w >= 350., |row| {
+                    .when(px(pane.w) >= crate::theme::ui_text(cx, 350.), |row| {
                         row.child(
                             control("History")
                                 .on_click(cx.listener(|c, _, w, cx| c.toggle_history(w, cx))),
@@ -956,7 +958,7 @@ impl Client {
                     actions = actions.child(
                         div()
                             .truncate()
-                            .text_size(px(12.))
+                            .text_size(crate::theme::ui_text(cx, 12.))
                             .text_color(rgb(if can_send { muted } else { warning }))
                             .mr_2()
                             .child(hint),
@@ -974,7 +976,7 @@ impl Client {
                             .h(px(31.))
                             .px(px(if compact { 10. } else { 16. }))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_size(px(14.))
+                            .text_size(crate::theme::ui_text(cx, 14.))
                             .bg(rgb(if can_send { theme.accent.0 } else { 0x423429 }))
                             .text_color(rgb(if can_send {
                                 theme.accent.ink(0xffffff)
@@ -1020,7 +1022,7 @@ impl Client {
             compose
         } else {
             div().px_5().pb_2().child(
-                action("Show composer")
+                action(cx, "Show composer")
                     .text_color(rgb(Theme::get(cx).chat.ink(0x9caec6)))
                     .on_click(cx.listener(|c, _, w, cx| c.request(Handoff::EventDraft, w, cx))),
             )

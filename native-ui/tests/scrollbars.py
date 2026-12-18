@@ -87,7 +87,7 @@ class Scrollbars(Desktop):
 
                 wait(
                     "JSON editor",
-                    lambda: count((185, 223, 145), (295, 250, 650, 607)) > 200,
+                    lambda: count((165, 214, 255), (295, 250, 650, 607)) > 200,
                 )
                 if enabled:
                     wait("JSON thumb at the top", lambda: thumb(234) and not thumb(680))
@@ -154,7 +154,7 @@ class FileScrollbars(ProjectDesktop):
         self.source.write_text(original)
         with self.project_window():
             click(58, file_row(1))
-            blue = (136, 200, 255)
+            blue = classic.FUNCTION
             wait("first function", lambda: count(blue, (610, 135, 780, 165)))
             image = screen()
             right = max(i for i in range(900, 940) if image.getpixel((i, 156))[1] > 55)

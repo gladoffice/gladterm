@@ -226,12 +226,12 @@ impl Editor {
                 row()
                     .gap_0()
                     .child(
-                        label(ui, tr("Color"))
+                        label(cx, ui, tr("Color"))
                             .w(px(54.))
                             .flex_none()
                             .whitespace_nowrap(),
                     )
-                    .child(label(ui, tr("Hex"))),
+                    .child(label(cx, ui, tr("Hex"))),
             )
             .child(
                 row()
@@ -244,47 +244,46 @@ impl Editor {
         };
         let close =
             cx.listener(|tabs, _, w, cx| tabs.edit_preferences(w, cx, |p, _, _| p.spectrum = None));
-        let popup = div()
-            .id("color-spectrum")
-            .occlude()
-            .p_3()
-            .w(px(290.))
-            .flex()
-            .flex_col()
-            .gap_3()
-            .rounded_lg()
-            .shadow_lg()
-            .bg(rgb(ui.panel))
-            .border_1()
-            .border_color(rgb(ui.border))
-            .on_mouse_down_out(close)
-            .on_mouse_up(MouseButton::Left, cx.listener(stop_drag))
-            .on_mouse_up_out(MouseButton::Left, cx.listener(stop_drag))
-            .child(s.track(Track::Shade, cx))
-            .child(s.track(Track::Hue, cx))
-            .child(
-                row()
-                    .child(div().size(px(24.)).rounded_md().bg(rgb(s.color().0)))
-                    .child(div().flex_1().child(String::from(s.color())))
-                    .child(
-                        button(ui, tr("Restore"))
-                            .tooltip(tip("Esc"))
-                            .on_click(cx.listener(|tabs, _, w, cx| {
+        let popup =
+            div()
+                .id("color-spectrum")
+                .occlude()
+                .p_3()
+                .w(px(290.))
+                .flex()
+                .flex_col()
+                .gap_3()
+                .rounded_lg()
+                .shadow_lg()
+                .bg(rgb(ui.panel))
+                .border_1()
+                .border_color(rgb(ui.border))
+                .on_mouse_down_out(close)
+                .on_mouse_up(MouseButton::Left, cx.listener(stop_drag))
+                .on_mouse_up_out(MouseButton::Left, cx.listener(stop_drag))
+                .child(s.track(Track::Shade, cx))
+                .child(s.track(Track::Hue, cx))
+                .child(
+                    row()
+                        .child(div().size(px(24.)).rounded_md().bg(rgb(s.color().0)))
+                        .child(div().flex_1().child(String::from(s.color())))
+                        .child(button(cx, ui, tr("Restore")).tooltip(tip("Esc")).on_click(
+                            cx.listener(|tabs, _, w, cx| {
                                 tabs.edit_preferences(w, cx, |p, _, cx| {
                                     p.spectrum_key("escape", Modifiers::default(), cx);
                                 });
-                            })),
-                    )
-                    .child(
-                        button(ui, tr("Done"))
-                            .bg(rgb(ui.accent))
-                            .text_color(rgb(ui.on_accent))
-                            .hover(|e| e.bg(rgb(ui.accent_hover)))
-                            .on_click(cx.listener(|tabs, _, w, cx| {
-                                tabs.edit_preferences(w, cx, |p, _, _| p.spectrum = None)
-                            })),
-                    ),
-            );
+                            }),
+                        ))
+                        .child(
+                            button(cx, ui, tr("Done"))
+                                .bg(rgb(ui.accent))
+                                .text_color(rgb(ui.on_accent))
+                                .hover(|e| e.bg(rgb(ui.accent_hover)))
+                                .on_click(cx.listener(|tabs, _, w, cx| {
+                                    tabs.edit_preferences(w, cx, |p, _, _| p.spectrum = None)
+                                })),
+                        ),
+                );
         field.child(
             div().absolute().right_0().top_full().child(
                 deferred(

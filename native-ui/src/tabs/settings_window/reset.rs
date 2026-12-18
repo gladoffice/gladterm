@@ -105,7 +105,7 @@ impl Confirmation {
             } else {
                 tr("Cancel")
             };
-            button(ui, label)
+            button(cx, ui, label)
                 .px_4()
                 .py_2()
                 .border_2()
@@ -136,9 +136,9 @@ impl Confirmation {
             .border_color(rgb(ui.border))
             .bg(rgb(ui.panel))
             .text_color(rgb(ui.text))
-            .text_size(px(15.))
-            .line_height(px(22.))
-            .child(div().text_size(px(19.)).font_weight(FontWeight::SEMIBOLD).child(title))
+            .text_size(crate::theme::ui_text(cx,15.))
+            .line_height(crate::theme::ui_text(cx,22.))
+            .child(div().text_size(crate::theme::ui_text(cx,19.)).font_weight(FontWeight::SEMIBOLD).child(title))
             .child(tr("This resets all preferences and keyboard shortcuts. Hosts, custom ACP agents, installed plugins and sessions will be kept."))
             .child(div().text_color(rgb(ui.warning)).child(tr("Changes you haven’t saved will be discarded.")))
             .when_some(self.error.clone(), |d, error| d.child(div().text_color(rgb(ui.error)).child(error)))

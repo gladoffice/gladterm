@@ -7,6 +7,7 @@ mod colors;
 mod fonts;
 mod language;
 mod source;
+mod themes;
 
 use super::{
     settings_window::{Page, SettingsWindow},
@@ -26,7 +27,10 @@ use gpui::{
 use std::ops::RangeInclusive;
 
 use crate::fonts::Face;
-use crate::theme::syntax::{Ink, SyntaxTheme};
+use crate::theme::{
+    library::{FOLLOW, Layer, Library, Parts},
+    syntax::Ink,
+};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Preview {
@@ -37,8 +41,7 @@ enum Preview {
 
 #[derive(Clone, Copy, PartialEq)]
 enum Menu {
-    Syntax,
-    Scheme,
+    Theme(Layer),
     Color,
 }
 
@@ -46,7 +49,10 @@ enum Menu {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum Control {
-    Syntax,
+    TerminalTheme,
+    EditorTheme,
+    PureBackground,
+    ThemeActions,
     Scheme,
     Target,
     Spectrum,
@@ -55,6 +61,7 @@ pub(super) enum Control {
     Blur,
     Opacity,
     WheelLines,
+    RightClickCopyPaste,
     Mode,
     Scrollbars,
     Wrap,
@@ -149,47 +156,35 @@ impl Control {
     }
 }
 
-fn schemes() -> &'static [String] {
-    &Control::Scheme.spec().options
-}
-const UI_COLORS: usize = 10;
-
 impl Menu {
     fn control(self) -> Control {
         match self {
-            Self::Syntax => Control::Syntax,
-            Self::Scheme => Control::Scheme,
+            Self::Theme(l) => l.control(),
             Self::Color => Control::Target,
         }
     }
-
-    fn len(self) -> usize {
+    fn len(self, p: &Editor) -> usize {
         match self {
-            Self::Syntax => SyntaxTheme::ALL.len(),
-            Self::Scheme => schemes().len(),
-            Self::Color => UI_COLORS + 16,
+            Self::Theme(l) => p.library.list(l).count() + usize::from(l == Layer::Editor),
+            Self::Color => p.layer.len(),
         }
     }
-
     fn current(self, p: &Editor) -> Option<usize> {
         match self {
-            Self::Scheme => {
-                // A manual edit in either mode makes the pair a custom scheme.
-                let find = |light, palette| {
-                    schemes()
-                        .iter()
-                        .position(|name| preset(name, light) == palette)
-                };
-                let dark = find(false, p.options.theme)?;
-                let light = find(true, p.options.light_theme)?;
-                Some(if p.options.is_light() { light } else { dark })
+            Self::Theme(l) => {
+                let id = p.options.id(l);
+                if id == FOLLOW {
+                    return Some(0);
+                }
+                p.library
+                    .list(l)
+                    .position(|(key, _)| key == id)
+                    .map(|i| i + usize::from(l == Layer::Editor))
             }
             Self::Color => Some(p.selected),
-            Self::Syntax => Some(p.options.syntax_theme as usize),
         }
     }
 }
-
 pub(super) struct Editor {
     // The keyboard position. A pointer press clears it until the next Tab.
     // On a text field that field has focus, otherwise the panel does.
@@ -208,151 +203,13 @@ pub(super) struct Editor {
     font: [Entity<Draft>; 3],
     hex: Entity<Draft>,
     selected: usize,
+    layer: Layer,
+    library: Library,
+    dialog: Option<themes::Dialog>,
     families: Vec<String>,
     scroll: gpui::ScrollHandle,
     _inputs: Vec<Subscription>,
     error: Option<String>,
-}
-
-fn preset(name: &str, light: bool) -> Theme {
-    let palette = |accent: Color, background: Color, foreground: Color, base: Theme| Theme {
-        accent,
-        background,
-        input: background,
-        foreground,
-        chat: background.mix(accent, 3),
-        status: background.mix(accent, 6),
-        toolbar: background.mix(accent, 11),
-        tab: background.mix(accent, 18),
-        message: background.mix(accent, 15),
-        composer: background.mix(accent, 9),
-        ..base
-    };
-    let day_palette = |day| {
-        let accent = Color(day);
-        palette(
-            accent,
-            Color(0xffffff),
-            Color(0x151515).mix(accent, 28),
-            Theme::light(),
-        )
-    };
-    let tinted = |dark, day, base, text| {
-        if light {
-            day_palette(day)
-        } else {
-            palette(Color(dark), Color(base), Color(text), Theme::sky())
-        }
-    };
-    match (name, light) {
-        ("Forest Green", _) => tinted(0x65e39b, 0x126239, 0x081710, 0xdaf6e4),
-        ("Ruby Red", _) => tinted(0xff727c, 0xab1834, 0x1b0c11, 0xffe6e9),
-        ("Lagoon", _) => tinted(0x4fe0dd, 0x006a70, 0x08171c, 0xd9f7f6),
-        ("Honey Gold", _) => tinted(0xffcf5a, 0x805600, 0x191408, 0xfff0cc),
-        ("Deep Brown", true) => day_palette(0x85532e),
-        ("Graphite Gray", true) => day_palette(0x405773),
-        ("Deep Brown", false) => Theme {
-            accent: Color(0xe9b579),
-            toolbar: Color(0x21130c),
-            tab: Color(0x352015),
-            status: Color(0x190f09),
-            foreground: Color(0xf1e3cf),
-            background: Color(0x0f0804),
-            chat: Color(0x130a05),
-            message: Color(0x301c11),
-            composer: Color(0x1e110a),
-            input: Color(0x0c0603),
-            ansi: [
-                0x2b190f, 0xfa8275, 0xabc77b, 0xe7bd68, 0x8db8e1, 0xd7a0c8, 0x7ccdc0, 0xe8dbc9,
-                0xa18b7e, 0xffa198, 0xc3e194, 0xffd989, 0xa9d0fa, 0xf1badf, 0x98e7d9, 0xfff5df,
-            ]
-            .map(Color),
-        },
-        ("Graphite Gray", false) => Theme {
-            accent: Color(0xa6c9f5),
-            toolbar: Color(0x303030),
-            tab: Color(0x3d3d3d),
-            status: Color(0x252526),
-            foreground: Color(0xd4d4d4),
-            background: Color(0x1e1e1e),
-            chat: Color(0x1e1e1e),
-            message: Color(0x34363a),
-            composer: Color(0x2b2b2c),
-            input: Color(0x181818),
-            ansi: [
-                0x101010, 0xff928c, 0x94d8a1, 0xf2ce86, 0x97beff, 0xd7a8f4, 0x80d6e4, 0xe1e3e7,
-                0xaaaeb6, 0xffafa9, 0xb4eabf, 0xffe6a1, 0xb9d7ff, 0xeacaff, 0xa6ebf7, 0xffffff,
-            ]
-            .map(Color),
-        },
-        ("Classic", false) => Theme::default(),
-        ("Classic", true) => Theme::light(),
-        ("Orchid", true) => Theme {
-            accent: Color(0x7442b5),
-            toolbar: Color(0xeee7fb),
-            tab: Color(0xe2d7f6),
-            status: Color(0xf6f1fc),
-            foreground: Color(0x392655),
-            chat: Color(0xfbf9ff),
-            message: Color(0xece0ff),
-            composer: Color(0xf1edfa),
-            ..Theme::light()
-        },
-        ("Ember", true) => Theme {
-            accent: Color(0xa14115),
-            toolbar: Color(0xfbe9de),
-            tab: Color(0xf6ddce),
-            status: Color(0xfdf2eb),
-            foreground: Color(0x472b22),
-            chat: Color(0xfffaf7),
-            message: Color(0xffe6d7),
-            composer: Color(0xfaf0ea),
-            ..Theme::light()
-        },
-        (_, true) => Theme::sky_light(),
-        ("Orchid", false) => Theme {
-            accent: Color(0xc5a5ff),
-            toolbar: Color(0x302a43),
-            tab: Color(0x3c3454),
-            status: Color(0x251f36),
-            foreground: Color(0xebe4ff),
-            background: Color(0x171420),
-            chat: Color(0x1e192c),
-            message: Color(0x3e3253),
-            composer: Color(0x2d253d),
-            input: Color(0x171420),
-            ..Theme::sky()
-        },
-        ("Ember", false) => Theme {
-            accent: Color(0xffaf7b),
-            toolbar: Color(0x3c2f28),
-            tab: Color(0x503a32),
-            status: Color(0x302624),
-            foreground: Color(0xffe6d2),
-            background: Color(0x231c1a),
-            chat: Color(0x27201d),
-            message: Color(0x493830),
-            composer: Color(0x382a26),
-            input: Color(0x231c1a),
-            ..Theme::sky()
-        },
-        _ => Theme::sky(),
-    }
-}
-
-fn slots(t: &mut Theme) -> [(&'static str, &mut Color); UI_COLORS] {
-    [
-        (tr("Accent"), &mut t.accent),
-        (tr("Toolbar"), &mut t.toolbar),
-        (tr("Tab"), &mut t.tab),
-        (tr("Status"), &mut t.status),
-        (tr("Text"), &mut t.foreground),
-        (tr("Terminal"), &mut t.background),
-        (tr("Chat"), &mut t.chat),
-        (tr("Prompt"), &mut t.message),
-        (tr("Composer"), &mut t.composer),
-        (tr("Input"), &mut t.input),
-    ]
 }
 
 fn field(label: &str, text: String, cx: &mut Context<SettingsWindow>) -> Entity<Draft> {
@@ -362,7 +219,6 @@ fn field(label: &str, text: String, cx: &mut Context<SettingsWindow>) -> Entity<
         f
     })
 }
-
 impl Editor {
     pub(super) fn font_match(&self, q: &str) -> bool {
         self.families
@@ -394,16 +250,16 @@ impl Editor {
                 current[key] = defaults[key].clone();
             }
         }
+        let paint = self.options.paint;
         self.options = serde_json::from_value(current).unwrap();
+        if page != Page::Appearance {
+            self.options.paint = paint;
+        }
     }
 
     fn color(&mut self) -> &mut Color {
-        let t = self.options.colors_mut();
-        if self.selected < UI_COLORS {
-            slots(t)[self.selected].1
-        } else {
-            &mut t.ansi[self.selected - UI_COLORS]
-        }
+        let k = usize::from(self.options.is_light());
+        self.layer.slot(&mut self.options.paint[k], self.selected).1
     }
 
     fn sync(&mut self, cx: &App) -> anyhow::Result<()> {
@@ -470,6 +326,7 @@ impl Editor {
                 Language::ALL.iter().position(|&l| l == p.language).unwrap(),
                 Language::ALL.len(),
             ),
+            Control::PureBackground => (p.pure_background.into(), 2),
             Control::Blur => (p.background_blur.into(), 2),
             Control::TerminalLigatures => (p.font_ligatures.into(), 2),
             Control::InterfaceLigatures => (p.ui_ligatures.into(), 2),
@@ -482,6 +339,7 @@ impl Editor {
             Control::AutoSpacing => (p.auto_spacing.into(), 2),
             Control::NormalizeSpaces => (p.normalize_spaces.into(), 2),
             Control::Punctuation => (p.chinese_punctuation.into(), 2),
+            Control::RightClickCopyPaste => (p.right_click_copy_paste.into(), 2),
             Control::Scrollbars => (p.vertical_scrollbars.into(), 2),
             Control::Mode => ((!p.is_light()).into(), 2),
             Control::Face => (
@@ -504,6 +362,7 @@ impl Editor {
     ) {
         match control {
             Control::Language => self.options.language = Language::ALL[i],
+            Control::PureBackground => self.options.pure_background = i == 1,
             Control::Blur => self.options.background_blur = i == 1,
             Control::TerminalLigatures => self.options.font_ligatures = i == 1,
             Control::InterfaceLigatures => self.options.ui_ligatures = i == 1,
@@ -516,6 +375,7 @@ impl Editor {
             Control::AutoSpacing => self.options.auto_spacing = i == 1,
             Control::NormalizeSpaces => self.options.normalize_spaces = i == 1,
             Control::Punctuation => self.options.chinese_punctuation = i == 1,
+            Control::RightClickCopyPaste => self.options.right_click_copy_paste = i == 1,
             Control::Scrollbars => self.options.vertical_scrollbars = i == 1,
             Control::Mode => {
                 self.change_mode([Appearance::Light, Appearance::Dark][i], cx);
@@ -569,12 +429,7 @@ impl Editor {
     }
 
     fn change_mode(&mut self, mode: Appearance, cx: &mut Context<SettingsWindow>) {
-        // Saved settings may contain two different presets. Follow the visible one.
-        let scheme = Menu::Scheme.current(self);
         self.options.appearance = mode;
-        if let Some(index) = scheme {
-            *self.options.colors_mut() = preset(&schemes()[index], self.options.is_light());
-        }
         self.refresh_hex(cx);
     }
 
@@ -603,6 +458,10 @@ impl super::Tabs {
         let old = cx.global::<Preferences>();
         let resize = old.font_size != options.font_size || old.font_family != options.font_family;
         let reflow = old.cjk != options.cjk
+            || old.ui_family != options.ui_family
+            || old.ui_fallbacks != options.ui_fallbacks
+            || old.ui_ligatures != options.ui_ligatures
+            || old.ui_size != options.ui_size
             || old.language != options.language
             || old.auto_spacing != options.auto_spacing
             || old.normalize_spaces != options.normalize_spaces
@@ -651,6 +510,10 @@ impl SettingsWindow {
                 Some(format!("{error:#}")),
             ),
         };
+        let (library, error) = match Library::load() {
+            Ok(lib) => (lib, error),
+            Err(e) => (Library::default(), Some(e.to_string())),
+        };
         let labels = &Control::Font.spec().parts;
         let names = Face::Terminal
             .fields(&mut options)
@@ -696,6 +559,9 @@ impl SettingsWindow {
             font,
             hex,
             selected: 0,
+            layer: Layer::Ui,
+            library,
+            dialog: None,
             families: Vec::new(),
             scroll: gpui::ScrollHandle::new(),
             _inputs: inputs,
@@ -720,8 +586,10 @@ impl SettingsWindow {
             fonts::load(cx);
         }
         let p = &mut self.editor;
-        if matches!(page, Page::Appearance | Page::Language | Page::Fonts)
-            && p.face.is_some() != (page == Page::Fonts)
+        if matches!(
+            page,
+            Page::Appearance | Page::Language | Page::Terminal | Page::Fonts
+        ) && p.face.is_some() != (page == Page::Fonts)
         {
             if let Err(e) = p.sync(cx) {
                 p.error = Some(e.to_string());
@@ -782,12 +650,8 @@ impl SettingsWindow {
                 p.options.editor_wrap = cx.global::<Preferences>().editor_wrap;
             }
             if let Err(e) = p.read_edits(cx).and_then(|_| {
-                p.options.save().map_err(|e| {
-                    anyhow::anyhow!(msg(
-                        "Check write access to gladterm/settings.json. {}",
-                        &[&e]
-                    ))
-                })
+                p.stage_colors()?;
+                p.library.save(&p.options)
             }) {
                 p.error = Some(e.to_string());
                 cx.notify();
@@ -838,8 +702,10 @@ impl SettingsWindow {
             Control::Cancel => self.finish_preferences(false, w, cx),
             Control::Save => self.finish_preferences(true, w, cx),
             Control::Language => self.open_languages(w, cx),
-            Control::Syntax => self.open_color_menu(Menu::Syntax, w, cx),
-            Control::Scheme => self.open_color_menu(Menu::Scheme, w, cx),
+            Control::EditorTheme => self.open_color_menu(Menu::Theme(Layer::Editor), w, cx),
+            Control::TerminalTheme => self.open_color_menu(Menu::Theme(Layer::Terminal), w, cx),
+            Control::ThemeActions => self.show_themes(w, cx),
+            Control::Scheme => self.open_color_menu(Menu::Theme(Layer::Ui), w, cx),
             Control::Target => self.open_color_menu(Menu::Color, w, cx),
             Control::Spectrum => self.open_spectrum(w, cx),
             Control::FontList | Control::SecondList | Control::ThirdList => {
@@ -853,12 +719,17 @@ impl SettingsWindow {
                     p.reset_page(page);
                     p.error = None;
                     match page {
-                        Page::Language => {
-                            p.cursor = Some(Control::Language);
+                        Page::Language | Page::Terminal => {
+                            p.cursor = Some(if page == Page::Terminal {
+                                Control::RightClickCopyPaste
+                            } else {
+                                Control::Language
+                            });
                             w.focus(&focus, cx);
                         }
                         Page::Appearance => {
                             p.preview = Preview::Terminal;
+                            p.layer = Layer::Ui;
                             p.selected = 0;
                             p.refresh_hex(cx);
                             p.focus_field(Control::Hex, w, cx);
@@ -912,11 +783,11 @@ impl SettingsWindow {
 
     fn open_color_menu(&mut self, menu: Menu, w: &mut Window, cx: &mut Context<Self>) {
         w.focus(&self.focus, cx);
-        self.edit_preferences(w, cx, |p, _, _| {
+        self.edit_preferences(w, cx, |p, _, cx| {
             p.spectrum = None;
             p.cursor = Some(menu.control());
-            if menu == Menu::Syntax {
-                p.preview = Preview::Editor;
+            if let Menu::Theme(l) = menu {
+                p.edit_layer(l, cx);
             }
             let i = menu.current(p).unwrap_or(0);
             p.scroll.scroll_to_item(0);
@@ -975,7 +846,7 @@ impl SettingsWindow {
         }
         let p = &mut self.editor;
         if let Some((menu, at)) = p.menu {
-            let last = menu.len() - 1;
+            let last = menu.len(p) - 1;
             self.edit_preferences(w, cx, |p, w, cx| {
                 let next = match key {
                     "escape" | "tab" => {
@@ -994,16 +865,20 @@ impl SettingsWindow {
             });
         } else if mods == Modifiers::alt()
             && matches!(self.page, Page::Appearance | Page::Fonts)
-            && let [n @ b'1'..=b'7'] = key.as_bytes()
-            && (*n <= b'6' || self.page == Page::Fonts)
+            && let [n @ b'1'..=b'8'] = key.as_bytes()
+            && (*n <= b'7' || self.page == Page::Appearance)
         {
             let index = usize::from(n - b'1');
             if p.face.is_some() {
                 self.edit_preferences(w, cx, |p, w, cx| {
                     p.select_face(Some(Face::ALL[index]), w, cx)
                 });
+            } else if index == 7 {
+                self.show_themes(w, cx);
+            } else if index == 6 {
+                self.open_color_menu(Menu::Theme(Layer::Terminal), w, cx);
             } else if index == 5 {
-                self.open_color_menu(Menu::Syntax, w, cx);
+                self.open_color_menu(Menu::Theme(Layer::Editor), w, cx);
             } else if index == 4 {
                 p.options.background_blur = !p.options.background_blur;
                 cx.notify();
@@ -1016,7 +891,7 @@ impl SettingsWindow {
                 cx.notify();
             } else if index == 2 {
                 self.open_spectrum(w, cx);
-            } else if let Some(&menu) = [Menu::Scheme, Menu::Color].get(index) {
+            } else if let Some(&menu) = [Menu::Theme(Layer::Ui), Menu::Color].get(index) {
                 self.open_color_menu(menu, w, cx);
             }
         } else if key == "s" && mods == Modifiers::secondary_key(cx) {
@@ -1046,16 +921,16 @@ impl SettingsWindow {
     }
 }
 
-pub(super) fn button(ui: UiColors, label: &'static str) -> Stateful<Div> {
+pub(super) fn button(cx: &App, ui: UiColors, label: &'static str) -> Stateful<Div> {
     div()
         .id(label)
         .role(Role::Button)
         .aria_label(label)
         .px_3()
-        .py_1()
+        .py(px(3.))
         .rounded_md()
         .flex_none()
-        .text_size(px(14.))
+        .text_size(crate::theme::ui_text(cx, 14.))
         .bg(rgb(ui.control))
         .hover(|s| s.bg(rgb(ui.hover)))
         .cursor_pointer()
@@ -1067,8 +942,8 @@ fn row() -> Div {
     div().flex().flex_none().items_center().gap_2()
 }
 
-fn choice(ui: UiColors, label: &'static str, selected: bool) -> Stateful<Div> {
-    button(ui, label)
+fn choice(cx: &App, ui: UiColors, label: &'static str, selected: bool) -> Stateful<Div> {
+    button(cx, ui, label)
         .text_color(rgb(ui.muted))
         .when(selected, |s| {
             s.bg(rgb(ui.selected)).text_color(rgb(ui.link))
@@ -1096,9 +971,9 @@ fn divider(ui: UiColors) -> Div {
     div().h(px(1.)).bg(rgb(ui.border))
 }
 
-fn label(ui: UiColors, text: impl Into<gpui::SharedString>) -> Div {
+fn label(cx: &App, ui: UiColors, text: impl Into<gpui::SharedString>) -> Div {
     div()
-        .text_size(px(13.))
+        .text_size(crate::theme::ui_text(cx, 13.))
         .text_color(rgb(ui.muted))
         .child(text.into())
 }
@@ -1153,7 +1028,7 @@ impl Editor {
             .enumerate()
             .map(|(i, name)| {
                 let on = current == Some(i);
-                let el = choice(ui, name, on).on_click(
+                let el = choice(cx, ui, name, on).on_click(
                     cx.listener(move |tabs, _, w, cx| tabs.pick_preference(control, i, w, cx)),
                 );
                 let el = el
@@ -1165,31 +1040,35 @@ impl Editor {
     }
 
     fn ansi_samples(&self, cx: &Context<SettingsWindow>) -> Div {
-        let colors = self.options.colors().ansi;
+        let colors = self.options.terminal().ansi;
         div()
             .flex()
             .gap(px(2.))
             .children(colors.into_iter().enumerate().map(|(i, color)| {
-                let slot = UI_COLORS + i;
+                let slot = 6 + i;
                 div()
                     .id(("ansi", i))
                     .role(Role::Button)
                     .aria_label(format!("ANSI {i}  ·  #{:06x}", color.0))
-                    .aria_selected(self.selected == slot)
+                    .aria_selected(self.layer == Layer::Terminal && self.selected == slot)
                     .flex_1()
                     .h(px(16.))
                     .rounded_sm()
                     .bg(rgb(color.0))
                     .border_1()
                     .border_color(rgb(color.mix(Color(0xffffff), 15).0))
-                    .when(self.selected == slot, |s| {
-                        s.border_2().border_color(rgb(color.ink(0xffffff)))
-                    })
+                    .when(
+                        self.layer == Layer::Terminal && self.selected == slot,
+                        |s| s.border_2().border_color(rgb(color.ink(0xffffff))),
+                    )
                     .hover(|s| s.border_2().border_color(rgb(color.ink(0xffffff))))
                     .cursor_pointer()
                     .tooltip(tip(format!("ANSI {i}  ·  #{:06x}", color.0)))
                     .on_click(cx.listener(move |tabs, _, w, cx| {
-                        tabs.edit_preferences(w, cx, |p, w, cx| p.choose(slot, w, cx))
+                        tabs.edit_preferences(w, cx, |p, w, cx| {
+                            p.layer = Layer::Terminal;
+                            p.choose(slot, w, cx)
+                        })
                     }))
             }))
     }
@@ -1199,13 +1078,13 @@ impl Editor {
         const SAMPLE: &str = "fn greet(n: u32) {   // Rust\n    println!(\"Hello {}\", n + 1);\n}";
         static SPANS: LazyLock<Vec<(Range<usize>, Ink)>> =
             LazyLock::new(|| crate::views::data::syntax::highlight("Rust", SAMPLE));
-        let theme = self.options.colors();
-        let palette = self.options.syntax_theme.palette(theme);
+        let theme = self.options.code();
+        let palette = theme.syntax;
         let sample =
             gpui::StyledText::new(SAMPLE).with_highlights(SPANS.iter().map(|(range, ink)| {
                 (
                     range.clone(),
-                    palette.paint(*ink, theme.input.is_light()).into(),
+                    palette.paint(*ink, theme.background.is_light()).into(),
                 )
             }));
         let size = f32::from(self.options.editor_size);
@@ -1214,12 +1093,12 @@ impl Editor {
             .min_w_0()
             .overflow_hidden()
             .px_3()
-            .py_1()
+            .py(px(3.))
             .font(Face::Editor.font(&self.options))
             .text_size(px(size))
             .line_height(px(size + 6.))
-            .bg(rgb(theme.input.0))
-            .text_color(rgb(theme.input.ink(0xe5edfa)))
+            .bg(rgb(theme.background.0))
+            .text_color(rgb(theme.foreground.0))
             .child(sample)
     }
 
@@ -1236,7 +1115,7 @@ impl Editor {
                 .aria_selected(selected)
                 .cursor_pointer()
                 .px_3()
-                .py_1()
+                .py(px(3.))
                 .min_w_0()
                 .truncate()
                 .rounded_t_md()
@@ -1251,6 +1130,7 @@ impl Editor {
                 }))
                 .child(text)
         };
+        let term = self.options.terminal();
         let font = self.options.font_size as f32;
         let terminal = || {
             div()
@@ -1264,7 +1144,7 @@ impl Editor {
                 .font(Face::Terminal.font(&self.options))
                 .text_size(px(font))
                 .line_height(px(font * 1.25))
-                .text_color(rgb(t.foreground.0))
+                .text_color(rgb(term.foreground.0))
                 .child(
                     div()
                         .flex()
@@ -1275,7 +1155,7 @@ impl Editor {
                 .child(
                     div()
                         .truncate()
-                        .text_color(rgb(t.ansi[2].0))
+                        .text_color(rgb(term.ansi[2].0))
                         .child("test result: ok"),
                 )
                 .when(appearance, |s| {
@@ -1301,7 +1181,7 @@ impl Editor {
                     div()
                         .rounded_md()
                         .px_2()
-                        .py_1()
+                        .py(px(3.))
                         .truncate()
                         .bg(rgb(t.message.0))
                         .text_color(rgb(t.message.ink(0xe4efff)))
@@ -1347,32 +1227,19 @@ impl Editor {
             .overflow_hidden()
             .border_1()
             .border_color(rgb(ui.border))
-            .bg(rgb(t.background.0))
+            .bg(rgb(term.background.0))
             .child(
                 row()
                     .pt_2()
                     .px_2()
                     .bg(rgb(t.toolbar.0))
-                    .child(tab(Preview::Terminal, tr("Terminal"), t.background))
+                    .child(tab(Preview::Terminal, tr("Terminal"), term.background))
                     .child(tab(Preview::Chat, tr("Chat"), t.chat))
-                    .child(tab(Preview::Editor, tr("Editor"), t.input))
-                    .when(appearance, |r| {
-                        r.child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .text_right()
-                                .text_color(rgb(t.toolbar.ink(ui.muted)))
-                                .child(tr(Control::Syntax.name())),
-                        )
-                        .child(
-                            div()
-                                .w(px(188.))
-                                .min_w_0()
-                                .child(self.dropdown(Menu::Syntax, cx)),
-                        )
-                    }),
+                    .child(tab(
+                        Preview::Editor,
+                        tr("Editor"),
+                        self.options.code().background,
+                    )),
             )
             .child(div().flex().min_h(px(82.)).child(match self.preview {
                 Preview::Terminal => terminal(),
@@ -1466,7 +1333,7 @@ impl Editor {
         div()
             .flex_none()
             .ml_2()
-            .child(label(ui, name))
+            .child(label(cx, ui, name))
             .child(self.mark(control, group))
     }
 
@@ -1479,32 +1346,35 @@ impl Editor {
     ) {
         self.menu = None;
         match menu {
-            Menu::Scheme => {
-                let name = &schemes()[index];
-                self.options.theme = preset(name, false);
-                self.options.light_theme = preset(name, true);
-                self.choose(self.selected, w, cx);
+            Menu::Theme(l) => {
+                if l == Layer::Terminal
+                    && let Err(e) = self.preserve_editor()
+                {
+                    self.error = Some(e.to_string());
+                    return;
+                }
+                let id = self.theme_id(l, index);
+                if let Err(e) = self.options.select_family(l, &id, &self.library) {
+                    self.error = Some(e.to_string());
+                    return;
+                }
+                self.edit_layer(l, cx);
+                self.choose(0, w, cx);
             }
             Menu::Color => {
-                self.preview = match index {
-                    6..=9 => Preview::Chat,
-                    4..=5 | UI_COLORS.. => Preview::Terminal,
-                    _ => self.preview,
-                };
+                self.preview = self.layer.preview(index);
                 self.choose(index, w, cx);
             }
-            Menu::Syntax => self.options.syntax_theme = SyntaxTheme::ALL[index],
         }
     }
-
     fn dropdown(&self, menu: Menu, cx: &Context<SettingsWindow>) -> Div {
         let ui = self.options.colors().ui();
-        let mut t = *self.options.colors();
         let current = menu.current(self);
         let (label_text, shortcut) = match menu {
-            Menu::Scheme => ("Color scheme", "Alt+1"),
+            Menu::Theme(Layer::Ui) => ("Color scheme", "Alt+1"),
+            Menu::Theme(Layer::Terminal) => ("Terminal theme", "Alt+7"),
+            Menu::Theme(Layer::Editor) => ("Editor theme", "Alt+6"),
             Menu::Color => ("Color target", "Alt+2"),
-            Menu::Syntax => (Control::Syntax.name(), "Alt+6"),
         };
         let item = |name: String, color: Color| {
             row()
@@ -1518,31 +1388,17 @@ impl Editor {
                 )
                 .child(div().flex_1().min_w_0().truncate().child(name))
         };
-        let mut option = |i: usize| -> (String, Color) {
-            match menu {
-                Menu::Scheme => {
-                    let t = preset(schemes()[i].as_str(), self.options.is_light());
-                    match (schemes()[i].as_str(), self.options.is_light()) {
-                        ("Classic", true) => (tr("Classic White").to_owned(), t.background),
-                        ("Classic", false) => (tr("Classic Black").to_owned(), t.background),
-                        (name, _) => (tr(name).to_owned(), t.accent),
-                    }
-                }
-                Menu::Syntax => {
-                    let name = &Control::Syntax.spec().options[i];
-                    let palette = SyntaxTheme::ALL[i].palette(&t);
-                    (tr(name).to_owned(), palette.color(Ink::Keyword))
-                }
-                Menu::Color if i < UI_COLORS => {
-                    let (name, color) = &slots(&mut t)[i];
-                    (name.to_string(), **color)
-                }
-                Menu::Color => (format!("ANSI {}", i - UI_COLORS), t.ansi[i - UI_COLORS]),
+        let option = |i: usize| match menu {
+            Menu::Theme(l) => self.theme_option(l, i),
+            Menu::Color => {
+                let mut p = self.options.raw();
+                let (name, c) = self.layer.slot(&mut p, i);
+                (name, *c)
             }
         };
         let (name, color) = match current {
-            Some(i) => option(i),
-            None => (tr("Custom").to_owned(), self.options.colors().accent),
+            Some(i) if !matches!(menu,Menu::Theme(l) if self.modified(l)) => option(i),
+            _ => (tr("Custom").to_owned(), self.options.colors().accent),
         };
         let open = self.menu.is_some_and(|(m, _)| m == menu);
         let trigger = row()
@@ -1550,8 +1406,8 @@ impl Editor {
             .role(Role::Button)
             .aria_label(format!("{} · {name}", tr(label_text)))
             .aria_expanded(open)
-            .when(menu != Menu::Syntax, |s| s.mt_1())
-            .h(px(if menu == Menu::Syntax { 28. } else { 46. }))
+            .mt_1()
+            .h(px(if menu == Menu::Color { 46. } else { 35. }))
             .px_3()
             .cursor_pointer()
             .bg(rgb(ui.control))
@@ -1560,7 +1416,7 @@ impl Editor {
             .when(open, |s| s.border_color(rgb(ui.accent)))
             .rounded_md()
             .hover(|s| s.bg(rgb(ui.hover)).border_color(rgb(ui.accent)))
-            .tooltip(tip(shortcut))
+            .tooltip(tip(format!("{name}    {shortcut}")))
             .child(item(name, color).flex_1().min_w_0())
             .child(crate::icon!("chevron-down", 15.).text_color(rgb(ui.muted)))
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default());
@@ -1568,9 +1424,7 @@ impl Editor {
             .relative()
             .flex_1()
             .min_w_0()
-            .when(menu != Menu::Syntax, |d| {
-                d.child(label(ui, tr(label_text)).truncate())
-            })
+            .child(label(cx, ui, tr(label_text)).truncate())
             .child(self.command(menu.control(), trigger, cx));
         if let Some((open, at)) = self.menu
             && menu == open
@@ -1580,7 +1434,7 @@ impl Editor {
                 .role(Role::ListBox)
                 .aria_label(tr(label_text))
                 .occlude()
-                .w(px(208.))
+                .w(crate::theme::ui_text(cx, 224.).max(px(208.)))
                 .max_h(px(236.))
                 .p_1()
                 .rounded_lg()
@@ -1594,12 +1448,13 @@ impl Editor {
                 .on_mouse_down_out(cx.listener(|tabs, _, w, cx| {
                     tabs.edit_preferences(w, cx, |p, _, _| p.menu = None)
                 }));
-            for i in 0..menu.len() {
+            for i in 0..menu.len(self) {
                 let (name, color) = option(i);
                 list = list.child(
                     item(name.clone(), color)
                         .id(("color-option", i))
                         .role(Role::ListBoxOption)
+                        .tooltip(tip(name.clone()))
                         .aria_label(name)
                         .aria_selected(current == Some(i))
                         .when(at == i, |d| d.aria_active_descendant())
@@ -1650,13 +1505,7 @@ impl Editor {
         let ui = self.options.colors().ui();
         let name = tr(&spec.title);
         match spec.widget {
-            Widget::Syntax => self.preview(true, cx).flex_1().min_w_0(),
-            Widget::Colors => row()
-                .flex_1()
-                .min_w_0()
-                .child(self.dropdown(Menu::Scheme, cx))
-                .child(self.dropdown(Menu::Color, cx))
-                .child(self.color_field(cx)),
+            Widget::Colors => self.theme_field(c, cx),
             Widget::Language => self.language_choices(cx).flex_1(),
             Widget::Stepper => self.stepper(c, cx),
             Widget::Checkbox => {
@@ -1668,7 +1517,7 @@ impl Editor {
                     .aria_toggled(on.into())
                     .cursor_pointer()
                     .rounded_md()
-                    .py_1()
+                    .py(px(3.))
                     .hover(|s| s.bg(rgb(ui.hover)))
                     .child(crate::icons::checkbox(on, ui))
                     .child(name)
@@ -1677,13 +1526,15 @@ impl Editor {
                     }));
                 div().min_w_0().child(self.mark(c, check))
             }
-            Widget::Toggle if c == Control::Blur => div().flex_none().child(label(ui, name)).child(
-                row().my_2().children(
-                    self.choices(c, ["Off", "On"].map(tr), cx)
-                        .into_iter()
-                        .map(|s| s.tooltip(tip("Alt+5"))),
-                ),
-            ),
+            Widget::Toggle if c == Control::Blur => {
+                div().flex_none().child(label(cx, ui, name)).child(
+                    row().my_2().children(
+                        self.choices(c, ["Off", "On"].map(tr), cx)
+                            .into_iter()
+                            .map(|s| s.tooltip(tip("Alt+5"))),
+                    ),
+                )
+            }
             Widget::Toggle | Widget::Choice => {
                 let names = if spec.widget == Widget::Toggle {
                     vec![tr("Off"), tr("On")]
@@ -1710,7 +1561,7 @@ impl Editor {
                         .ml_2()
                         .flex_none()
                         .font(self.options.region_preview())
-                        .text_size(px(18.))
+                        .text_size(crate::theme::ui_text(cx, 18.))
                         .child("门骨直令海漢"),
                 ),
             Widget::Font => {
@@ -1745,9 +1596,10 @@ impl Editor {
             let content = if group.preview {
                 div()
                     .font(Face::Interface.font(&self.options))
-                    .child(self.preview(false, cx))
+                    .when(page == Page::Appearance, |s| s.child(self.color_tools(cx)))
+                    .child(self.preview(page == Page::Appearance, cx))
             } else if group.divider {
-                divider(ui).my_3()
+                divider(ui).my_2()
             } else {
                 let items = group
                     .items
@@ -1815,6 +1667,7 @@ impl Editor {
                     d.children(items.map(|id| {
                         let spec = id.spec();
                         label(
+                            cx,
                             ui,
                             format!("{} · {}", tr(&spec.title), tr(&spec.description)),
                         )
@@ -1846,8 +1699,9 @@ impl Editor {
                 .to_owned()
             })
         });
-        let reset = button(ui, tr("Reset")).tooltip(tip(tr("Restore defaults for this category")));
-        let save = button(ui, tr("Save"))
+        let reset =
+            button(cx, ui, tr("Reset")).tooltip(tip(tr("Restore defaults for this category")));
+        let save = button(cx, ui, tr("Save"))
             .tooltip(tip("Ctrl+S"))
             .bg(rgb(ui.accent))
             .text_color(rgb(ui.on_accent))
@@ -1858,7 +1712,7 @@ impl Editor {
             })
             .when_some(status, |r, status| {
                 r.child(
-                    label(ui, status.clone())
+                    label(cx, ui, status.clone())
                         .id("settings-status")
                         .role(Role::Status)
                         .aria_label(status)
@@ -1869,7 +1723,7 @@ impl Editor {
             .child(div().flex_1())
             .child(self.command(
                 Control::Cancel,
-                button(ui, tr("Cancel")).tooltip(tip("Esc")),
+                button(cx, ui, tr("Cancel")).tooltip(tip("Esc")),
                 cx,
             ))
             .child(self.command(Control::Save, save, cx));

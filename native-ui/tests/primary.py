@@ -5,7 +5,8 @@ import unittest
 from pathlib import Path
 
 import classic
-from flow import Desktop, count, wait, x
+from editor import clipboard, keys
+from flow import Desktop, count, return_to_main, settings_window, wait, x
 
 
 def put(selection, text):
@@ -102,6 +103,40 @@ class Primary(Desktop):
             self.assertEqual(path.read_bytes(), before + b"z")
             self.assertEqual(self.frame()["offset"], 0)
 
+    def test_right_click_copies_then_pastes_and_shift_opens_menu(self):
+        config = Path.home() / ".config/gladterm/settings.json"
+        self.addCleanup(config.unlink, missing_ok=True)
+        path = Path.home() / "pasted"
+        self.start(
+            "sh",
+            "-ec",
+            r"""
+            stty raw -echo
+            : >pasted
+            printf '\033[?2004h中hello world'
+            exec tee pasted >/dev/null
+        """,
+        )
+        wait("bracketed paste", lambda: "bracketed" in self.frame()["modes"])
+        with self.window():
+            wid = x("getwindowfocus").strip()
+            keys("ctrl+comma")
+            settings_window(wid)
+            keys("ctrl+8", "Tab", "space", "ctrl+s")
+            return_to_main(wid)
+            put("clipboard", "unrelated")
+            x("mousemove", 54, 72, "click", "--repeat", 2, "--delay", 55, 1)
+            wait("word selected", lambda: primary() == "中hello")
+            x("click", 3)
+            wait("right-click copied", lambda: clipboard() == "中hello")
+            self.assertEqual(path.read_bytes(), b"")
+            x("click", 3)
+            pasted = b"\x1b[200~" + "中hello".encode() + b"\x1b[201~"
+            wait("next click pasted once", lambda: path.read_bytes() == pasted)
+            x("keydown", "Shift", "click", 3, "keyup", "Shift")
+            keys("Escape", "z")
+            wait("menu dismissed", lambda: path.read_bytes() == pasted + b"z")
+
     def test_select_then_paste_without_sharing_the_regular_clipboard(self):
         path = Path.home() / "bytes"
         self.start(
@@ -129,7 +164,7 @@ class Primary(Desktop):
             # Wait for the echoed text to move the visible cursor by 7 cells.
             wait(
                 "first paste on screen",
-                lambda: count(classic.ACCENT, (199, 64, 210, 83)) > 20,
+                lambda: count(classic.CURSOR, (199, 64, 210, 83)) > 20,
             )
             put("primary", "second")
             x("click", 2)
@@ -137,7 +172,7 @@ class Primary(Desktop):
             wait("middle button", lambda: path.read_bytes() == both)
             wait(
                 "second paste on screen",
-                lambda: count(classic.ACCENT, (253, 64, 264, 83)) > 20,
+                lambda: count(classic.CURSOR, (253, 64, 264, 83)) > 20,
             )
             self.assertEqual(
                 sp.check_output(["xclip", "-selection", "clipboard", "-o"]), b"private"

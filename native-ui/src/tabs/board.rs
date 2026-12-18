@@ -7,7 +7,7 @@ use crate::{
     theme::{Color, Theme, UiColors},
     wire,
 };
-use gpui::{Context, Div, Task, Window, div, prelude::*, px, rgb};
+use gpui::{Context, Div, Task, Window, div, prelude::*, rgb};
 use std::{collections::VecDeque, time::Duration};
 
 struct Alert {
@@ -321,7 +321,7 @@ impl Tabs {
         let notice = |text: String| {
             div()
                 .p_2()
-                .text_size(px(13.))
+                .text_size(crate::theme::ui_text(cx, 13.))
                 .text_color(rgb(ui.muted))
                 .child(text)
         };
@@ -347,7 +347,7 @@ impl Tabs {
             .items_center()
             .justify_between()
             .text_color(rgb(ui.muted))
-            .text_size(px(12.))
+            .text_size(crate::theme::ui_text(cx, 12.))
             .child(div().min_w_0().truncate().child(host.to_owned()))
             .child(
                 div()
@@ -398,7 +398,7 @@ impl Tabs {
                             .flex()
                             .items_center()
                             .gap_2()
-                            .text_size(px(13.))
+                            .text_size(crate::theme::ui_text(cx, 13.))
                             .text_color(rgb(color))
                             .child(crate::icon!("circle-fill", 7.))
                             .child(text),
@@ -472,14 +472,14 @@ impl Tabs {
         changed
     }
 
-    pub(super) fn agent_status(&self, state: State, ui: UiColors) -> Div {
+    pub(super) fn agent_status(&self, cx: &gpui::App, state: State, ui: UiColors) -> Div {
         let (text, color) = status(state, ui);
         div()
             .flex_none()
             .flex()
             .items_center()
             .gap_1()
-            .text_size(px(12.))
+            .text_size(crate::theme::ui_text(cx, 12.))
             .text_color(rgb(color))
             .child(crate::icon!("circle-fill", 7.))
             .child(text)

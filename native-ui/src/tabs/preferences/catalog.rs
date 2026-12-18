@@ -43,6 +43,7 @@ pub enum Icon {
     Server,
     Plug,
     Keyboard,
+    Terminal,
 }
 
 #[derive(Deserialize, Default)]
@@ -61,7 +62,6 @@ pub struct Row {
 #[serde(rename_all = "snake_case")]
 pub enum Widget {
     Colors,
-    Syntax,
     Language,
     Toggle,
     Checkbox,
@@ -135,7 +135,8 @@ impl Section {
         let mut order = Vec::new();
         for (c, i) in self.fields() {
             match c {
-                Scheme => order.extend([Scheme, Target, Spectrum, Hex].map(|id| (id, i))),
+                EditorTheme => order
+                    .extend([EditorTheme, Target, Spectrum, Hex, ThemeActions].map(|id| (id, i))),
                 Font => {
                     order.push((Face, i));
                     for (field, button) in Control::FIELDS.into_iter().zip(Control::LISTS) {

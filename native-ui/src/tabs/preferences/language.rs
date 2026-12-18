@@ -206,7 +206,7 @@ impl Editor {
             return picker;
         }
         div().min_w_0().flex().flex_col().gap_2().child(picker).child(
-            div().flex().gap_2().text_size(px(13.)).text_color(rgb(ui.warning))
+            div().flex().gap_2().text_size(crate::theme::ui_text(cx,13.)).text_color(rgb(ui.warning))
                 .child(crate::icon!("info", 16.))
                 .child(div().flex_1().min_w_0().child(tr("Right-to-left (RTL) support is still limited. Some text and controls may appear out of order.")))
         )

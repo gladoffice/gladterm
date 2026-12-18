@@ -613,7 +613,7 @@ impl Tabs {
         let heading = |label: &'static str| {
             div()
                 .flex_1()
-                .text_size(px(21.))
+                .text_size(crate::theme::ui_text(cx, 21.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(tr(label))
         };
@@ -789,7 +789,7 @@ impl Tabs {
                                     .flex_1()
                                     .min_w_0()
                                     .truncate()
-                                    .text_size(px(13.))
+                                    .text_size(crate::theme::ui_text(cx, 13.))
                                     .text_color(rgb(ui.muted))
                                     .child(tr("Y   Confirm     Esc   Cancel")),
                             )
@@ -934,10 +934,10 @@ impl Tabs {
                     s.child(picker.controls(list,cx)).child(self.session_rows(route, list, picker, cx))
                 })
                 .map(|card| if list.entries.is_empty() {
-                    card.child(div().text_size(px(13.)).text_color(rgb(ui.muted)).child(tr("Ctrl Shift T   New shell")))
+                    card.child(div().text_size(crate::theme::ui_text(cx,13.)).text_color(rgb(ui.muted)).child(tr("Ctrl Shift T   New shell")))
                 } else {
                     if picker.marked.as_ref().is_some_and(|marked| marked.is_empty()) {
-                        return card.child(actions().flex_none().text_size(px(13.))
+                        return card.child(actions().flex_none().text_size(crate::theme::ui_text(cx,13.))
                             .child(msg("{} selected", &[&0]))
                             .child(button("Clear").on_click(cx.listener(|tabs, _, w, cx| {
                                 if let Some(s) = &mut tabs.sessions {
@@ -951,7 +951,7 @@ impl Tabs {
                     let end = available.end.len();
                     let attach = available.attach.len();
                     let hint = "Up/Down   Choose     Enter   Open     W   Watch     F5   Refresh     Esc   Back";
-                    card.child(actions().flex_none().text_size(px(13.))
+                    card.child(actions().flex_none().text_size(crate::theme::ui_text(cx,13.))
                         .child(div().id("session-keys").flex_1().min_w_0().truncate()
                             .text_color(rgb(ui.muted)).tooltip(super::toolbar::tip(tr(hint)))
                             .child(if picker.marked.is_none() {

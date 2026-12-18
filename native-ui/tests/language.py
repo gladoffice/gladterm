@@ -125,10 +125,11 @@ def rtl_notice():
             ink = screen().crop((650, 323, 908, 526)).getchannel("G")
             return sum(ink.histogram()[100:])
 
+        compact_ink = help_text()
         click(761, 132)
-        wait("expanded language descriptions", lambda: help_text() > 400)
+        wait("expanded language descriptions", lambda: help_text() > compact_ink + 350)
         click(761, 132)
-        wait("compact language controls", lambda: help_text() < 50)
+        wait("compact language controls", lambda: help_text() == compact_ink)
         for code in ("ar", "fa", "he"):
             for query in (code, "en"):
                 x("key", "Return")

@@ -8,3 +8,42 @@ TOOLBAR = (24, 24, 24)
 BACKGROUND = (0, 0, 0)
 PANEL = (17, 17, 17)
 COMPOSER = (24, 24, 24)
+
+# The GitHub terminal and editor are independent of the window colors.
+TERMINAL = (36, 41, 46)
+RED = (234, 74, 90)
+CURSOR = (209, 213, 218)
+FUNCTION = (210, 168, 255)
+COMMENT = (139, 148, 158)
+KEYWORD = (255, 123, 114)
+
+
+def theme(config, key):
+    import json
+
+    name = json.loads(config.read_bytes())[key].removeprefix("user:")
+    return json.loads(
+        (config.parent / "themes" / f"{name}.gladtheme.json").read_bytes()
+    )
+
+
+def custom(config, ui, editor):
+    import json
+    from pathlib import Path
+
+    palettes = dict(
+        json.loads((Path(__file__).parents[1] / "src/theme/builtins.json").read_bytes())
+    )
+    pair = palettes["github"]
+    pair["name"] = "Example"
+    for mode in ("light", "dark"):
+        pair[mode]["ui"] = palettes["classic"][mode]["ui"]
+    pair["dark"]["ui"].update(ui)
+    pair["dark"]["editor"]["background"] = editor
+    pair["dark"]["terminal"]["background"] = ui["background"]
+    folder = config.parent / "themes"
+    folder.mkdir(exist_ok=True)
+    (folder / "Example.gladtheme.json").write_text(json.dumps(pair))
+    return dict.fromkeys(
+        ["color_scheme", "terminal_theme", "editor_theme"], "user:Example"
+    )

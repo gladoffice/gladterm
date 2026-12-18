@@ -130,7 +130,7 @@ impl Render for Share {
         let note = |text| {
             div()
                 .text_color(rgb(ui.muted))
-                .text_size(px(13.))
+                .text_size(crate::theme::ui_text(cx, 13.))
                 .child(tr(text))
         };
         let body = div().flex().flex_col().gap_3();

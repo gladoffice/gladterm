@@ -158,7 +158,7 @@ fn paragraph(style: &str, prefs: &crate::theme::Preferences) -> Div {
             .text_color(rgb(0xf2f6ff)),
         "label" => row
             .pt_4()
-            .text_size(px(13.))
+            .text_size(px(body - 3.))
             .font_weight(FontWeight::BOLD)
             .text_color(rgb(0x92a8c7)),
         "accent" => row

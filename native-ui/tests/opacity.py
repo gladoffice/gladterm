@@ -16,13 +16,13 @@ from workspace import send, title
 
 
 def exercise(api, backdrop):
-    default = classic.BACKGROUND
+    default = classic.TERMINAL
     orange = (236, 114, 54)
     blue = (66, 212, 240)
 
     def blur_enabled():
         # The pointer can still hover On. Read the unhovered Off button.
-        return screen().getpixel((567, 523)) == classic.CONTROL
+        return screen().getpixel((681, 570)) == classic.CONTROL
 
     def check(background, opacity):
         expected = [
@@ -32,9 +32,10 @@ def exercise(api, backdrop):
         def painted():
             image = screen()
             actual = image.getpixel((400, 420))
-            if all(
-                abs(a - b) <= 2 for a, b in zip(actual, expected)
-            ) and image.getpixel((40, 90)) == (205, 49, 49):
+            if (
+                all(abs(a - b) <= 2 for a, b in zip(actual, expected))
+                and image.getpixel((40, 90)) == classic.RED
+            ):
                 return image
 
         image = wait(f"terminal background near {expected}", painted)
@@ -44,19 +45,19 @@ def exercise(api, backdrop):
     shell(api)
     with window(1) as wid:
         title(wid, "Session 1")
-        send(r"printf '\e[41m     \e[48;2;0;0;0m     \e[0m\n'")
+        send(r"printf '\e[41m     \e[48;2;36;41;46m     \e[0m\n'")
         check(orange, 1)
         settings(wid)
         assert not blur_enabled()
-        click(630, 523)  # On
+        click(742, 570)  # On
         x("mousemove", 346, 565)
         wait("blur selected", blur_enabled)
         for _ in range(6):
-            value = screen().crop((716, 508, 774, 537))
-            click(692, 523)
+            value = screen().crop((829, 554, 878, 588))
+            click(802, 570)
             wait(
                 "opacity changed",
-                lambda value=value: screen().crop((716, 508, 774, 537)) != value,
+                lambda value=value: screen().crop((829, 554, 878, 588)) != value,
             )
         x("key", "ctrl+s")
         title(wid, "Session 1")
@@ -69,7 +70,7 @@ def exercise(api, backdrop):
         wait("blur saved on a desktop without blur support", blur_enabled)
         x("key", "alt+5")
         wait("keyboard disables blur", lambda: not blur_enabled())
-        click(797, 523)
+        click(906, 570)
         x("key", "Escape")
         title(wid, "Session 1")
 
@@ -90,10 +91,11 @@ def panes(backdrop):
     config = Path.home() / ".config/gladterm/settings.json"
     prefs = json.loads(config.read_bytes())
     prefs["background_opacity"] = 70
-    theme = prefs["theme"]
+    theme = {}
     theme.update(
         background="#142838", input="#381028", chat="#102848", status="#382814"
     )
+    prefs.update(classic.custom(config, theme, theme["input"]))
     config.write_text(json.dumps(prefs))
     project = Path.home() / "project"
     project.mkdir()

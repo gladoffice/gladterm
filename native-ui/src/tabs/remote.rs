@@ -192,7 +192,11 @@ impl Hosts {
 
     pub fn render(&self, card: Div, local: bool, cx: &Context<SettingsWindow>) -> Div {
         let ui = Theme::get(cx).ui();
-        let caption = || div().text_size(px(13.)).text_color(rgb(ui.muted));
+        let caption = || {
+            div()
+                .text_size(crate::theme::ui_text(cx, 13.))
+                .text_color(rgb(ui.muted))
+        };
         let button = |label| {
             super::picker::button(ui, label)
                 .on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default())
@@ -216,7 +220,7 @@ impl Hosts {
                         .justify_between()
                         .child(
                             div()
-                                .text_size(px(21.))
+                                .text_size(crate::theme::ui_text(cx, 21.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child(tr(title)),
                         ),
@@ -321,7 +325,7 @@ impl Hosts {
                 .child(
                     div()
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_size(px(21.))
+                        .text_size(crate::theme::ui_text(cx, 21.))
                         .child(tr("Hosts")),
                 ),
         )

@@ -292,8 +292,8 @@ impl Client {
             .text_color(rgb(ui.text))
             .border_b_1()
             .border_color(rgb(ui.border))
-            .text_size(px(13.))
-            .line_height(px(20.))
+            .text_size(crate::theme::ui_text(cx, 13.))
+            .line_height(crate::theme::ui_text(cx, 20.))
             .child(
                 div()
                     .flex()
@@ -307,7 +307,7 @@ impl Client {
                             .child(tr("Chat adapter")),
                     )
                     .child(
-                        action("Copy details").on_click(cx.listener(|client, _, _, cx| {
+                        action(cx, "Copy details").on_click(cx.listener(|client, _, _, cx| {
                             let blocker = client.send_blocker();
                             let text = client
                                 .adapter_info(blocker.as_ref())
@@ -322,7 +322,7 @@ impl Client {
                             );
                         })),
                     )
-                    .child(close_button().on_click(cx.listener(|client, _, _, cx| {
+                    .child(close_button(cx).on_click(cx.listener(|client, _, _, cx| {
                         client.chat.as_mut().unwrap().details_open = false;
                         cx.notify();
                     }))),
@@ -359,7 +359,7 @@ impl Client {
     pub(super) fn permission_panel(&self, p: &acp::Review, cx: &Context<Self>) -> Div {
         let key = p.key;
         let control = |label, allow| {
-            action(label)
+            action(cx, label)
                 .text_color(rgb(if allow { 0x151b26 } else { 0xf5c1a0 }))
                 .bg(rgb(if allow { 0xfac18a } else { 0x352c2d }))
                 .hover(|s| {
@@ -385,8 +385,8 @@ impl Client {
             .overflow_x_scroll()
             .text_color(rgb(0xeee4d9))
             .font(crate::fonts::Face::Terminal.current(cx))
-            .text_size(px(13.))
-            .line_height(px(18.))
+            .text_size(crate::theme::ui_text(cx, 13.))
+            .line_height(crate::theme::ui_text(cx, 18.))
             .whitespace_nowrap()
             .child(p.detail.clone());
         div()
@@ -400,7 +400,7 @@ impl Client {
             .bg(rgb(0x241f20))
             .child(
                 div()
-                    .text_size(px(14.))
+                    .text_size(crate::theme::ui_text(cx, 14.))
                     .mb_1()
                     .text_color(rgb(0xffc690))
                     .font_weight(FontWeight::SEMIBOLD)
@@ -419,7 +419,7 @@ impl Client {
                         div()
                             .truncate()
                             .flex_1()
-                            .text_size(px(12.))
+                            .text_size(crate::theme::ui_text(cx, 12.))
                             .text_color(rgb(0xc2b1a3))
                             .child(tr("Scroll to review the full request")),
                     )

@@ -2,7 +2,7 @@
 
 Click the logo or press **Ctrl+,** to open the Settings window. **Ctrl+1** opens **Appearance**, **Ctrl+2** opens **Language** and **Ctrl+3** opens **Fonts & layout**. In a small window, scroll the page with the wheel or **Page Up** and **Page Down**. **Reset**, **Cancel** and **Save** stay in view.
 
-Press **Ctrl+F** to search across all pages in English or the current language. Results update as you type. Press **Enter** to open the best match. **Esc** clears a search. You can still use **Ctrl+1** through **Ctrl+7** to change pages or **Ctrl+S** to save while the search box has focus. Use the info button to show or hide descriptions.
+Press **Ctrl+F** to search across all pages in English or the current language. Results update as you type. Press **Enter** to open the best match. **Esc** clears a search. You can still use **Ctrl+1** through **Ctrl+8** to change pages or **Ctrl+S** to save while the search box has focus. Use the info button to show or hide descriptions.
 
 On the appearance and font pages, **Tab** starts at the **Hex** field or the font name, then moves through the controls in order. **Shift+Tab** moves back. An outline marks the current control. **←/→** or **↑/↓** change a choice or a number. **Enter** or **Space** presses a button, opens a list or moves to the next choice. On a number or in a text field, **Enter** saves.
 
@@ -16,24 +16,39 @@ Switching modes keeps the current scheme, including an unsaved selection. For ex
 
 ![Classic White with a terminal preview](images/native-settings-light.png)
 
-1. Open **Color scheme** with **Alt+1** and choose **Classic Black** (**Classic White** in light mode), **Sky**, **Graphite Gray**, **Orchid**, **Ember**, **Deep Brown**, **Forest Green**, **Ruby Red**, **Lagoon** or **Honey Gold**. Classic is the default in both modes. Choosing a preset sets both palettes, including their 16 ANSI colors.
-2. Open **Color target** with **Alt+2** and select an element or **ANSI 0** through **ANSI 15**. In either menu, use **↑** and **↓** to move, **Enter** to choose or **Esc** to dismiss. To edit an ANSI color directly, click its swatch in the Terminal preview. Hover to see the index and hex value.
+1. Open **Color scheme** with **Alt+1** and choose **Classic Black** (**Classic White** in light mode), **Sky**, **Graphite Gray**, **Orchid**, **Ember**, **Deep Brown**, **Forest Green**, **Ruby Red**, **Lagoon** or **Honey Gold**. Classic is the default in both modes. This controls window and Chat colors. Choose the terminal and editor separately.
+2. Click the pencil next to the palette you want to edit. Open **Color target** with **Alt+2** and select an element or **ANSI 0** through **ANSI 15**. In either menu, use **↑** and **↓** to move, **Enter** to choose or **Esc** to dismiss. To edit an ANSI color directly, click its swatch in the Terminal preview. Hover to see the index and hex value.
 3. Click the **Color** swatch beside the **Hex** field or press **Alt+3**. Drag along the hue strip, then pick a shade in the square. Use the arrow keys to change saturation and brightness, **Alt+←/→** to change hue and **Shift** for smaller steps. **Done** or **Enter** keeps the preview. **Restore** or **Esc** returns to the color you started with. To specify an exact color, press **Tab** after opening the Appearance page and type a hex value such as `#38bdf8`.
-4. **Wheel lines** sets the number of lines per wheel step in terminal history (1–20, default 3).
-5. Lower **Background opacity** to see the desktop through pane backgrounds after you save. Try 90% first. The buttons adjust opacity by five percentage points from 50% to 100%. The default is 100% (opaque). The effect requires a compositor that supports transparent windows. Desktop compositing can take extra GPU time, especially when windows behind the terminal are moving.
-6. Turn on **Background blur** or press **Alt+5** on the Appearance page. Blur is off by default. Set opacity below 100% and save. At 100%, GladTerm remembers the switch and skips the blur request. A compatible Wayland compositor controls the blur strength. On X11 and desktops without blur support, the background stays translucent. If scrolling or desktop animations feel slower, turn blur off first.
+4. Lower **Background opacity** to see the desktop through pane backgrounds after you save. Try 90% first. The buttons adjust opacity by five percentage points from 50% to 100%. The default is 100% (opaque). The effect requires a compositor that supports transparent windows. Desktop compositing can take extra GPU time, especially when windows behind the terminal are moving.
+5. Turn on **Background blur** or press **Alt+5** on the Appearance page. Blur is off by default. Set opacity below 100% and save. At 100%, GladTerm remembers the switch and skips the blur request. A compatible Wayland compositor controls the blur strength. On X11 and desktops without blur support, the background stays translucent. If scrolling or desktop animations feel slower, turn blur off first.
 
 Terminal, Chat, Sessions, Files, Editor, Git and Inbox blend their backgrounds with the desktop in both splits and fixed docks. Text, toolbars, menus, input fields, message bubbles, selections and explicit ANSI or RGB backgrounds retain their colors. A full-screen program that paints every cell can cover the transparent area.
 
 Click **Terminal**, **Chat** or **Editor** in the preview on either Appearance or Fonts & layout. The tabs switch the example without touching your work. The Terminal example includes clickable ANSI colors on Appearance. The Chat example shows a message, the composer and a sample statusline. Editor uses the Editor font and highlights a Rust function.
 
-**Code highlighting** (**Alt+6** on Appearance) opens the Editor example. **Follow interface** adapts the default syntax colors to the active accent. Choose **Classic**, **Sky**, **Orchid**, **Ember** or **Forest Green** for an independent palette. The same choice applies to editable source, Settings JSON and read-only code previews. Light backgrounds get darker text. This setting leaves the terminal, Chat, Git diff and hex colors alone.
+### Terminal and editor themes
 
-![Code highlighting in the Appearance preview](images/native-settings.png)
+Choose a **Terminal theme** (**Alt+7**) for the default foreground, background, cursor, selection and 16 ANSI colors. **Editor theme** (**Alt+6**) starts on **Follow terminal**. Pick a separate editor theme to keep syntax colors independent. The editor palette also applies to the Settings JSON editor and read-only source previews. A terminal-only import has no matching editor colors, so **Follow terminal** uses GitHub in that case.
 
-**Terminal** sets the grid background and **Text** sets its default foreground. The active tab follows the Terminal or Chat background. **Tab** colors inactive tabs. **Prompt** sets the background of your messages in Chat. **Composer** colors the area around the text box and **Input** colors the box itself.
+The 16 pairs are GitHub (default), Catppuccin, VS Code 2026, VS Code +, One Dark Pro, Dracula Official, Night Owl, Gruvbox, Kanagawa, Modus, Monokai, Paraiso, Rosé Pine, Solarized, Tokyo Night and Xcode. See the [credits](../NOTICE.md#editor-and-terminal-palettes) for the sources and adaptations.
+
+**Pure black and white backgrounds** is off by default. Turn it on to override just the terminal and editor backgrounds with black in Dark or white in Light. Switching it off reveals the original colors. Export always uses the underlying palettes.
+
+![Appearance with a terminal preview](images/native-settings.png)
+
+### Save and exchange colors
+
+Select a pencil, then open **Edit colors** (**Alt+8**). **Save as** names a copy. Editing an individual color and saving Settings also creates a copy. Custom themes can be renamed or deleted. **Restore defaults** resets the selected palette. The page's **Reset** button resets all Appearance preferences.
+
+**Export** writes the selected palette immediately. **Export all colors** includes the window, terminal and editor. Choose an unused absolute path ending in `.gladtheme.json`. To import, select a file, inspect the preview, choose which sections to use and confirm. **Save** commits the library changes along with Settings. **Cancel** discards staged changes.
+
+**Tab** colors inactive tabs. **Prompt** sets the background of your messages in Chat. **Composer** colors the area around the text box and **Input** colors the box itself.
 
 Settings previews the scheme as you edit. After you save, **Status** also colors panels such as Sessions, **Toolbar** colors menus, **Tab** colors controls and **Accent** marks actions and selections. Plugins, syntax highlighting and warning colors can still use their own palettes. Press **Esc** to discard a hard-to-read preview or **Reset** to start over.
+
+## Terminal
+
+Open **Terminal** with **Ctrl+8**. **Wheel lines** sets the number of lines per wheel step in terminal history (1–20, default 3). **Right-click to copy or paste** is off by default. Enable it to copy and clear the selection with one right-click, then paste with another. **Shift+right-click** always opens the menu. Applications using mouse reporting receive ordinary right-clicks first.
 
 ## Language
 
@@ -47,11 +62,13 @@ Choose a [language](languages.md) by native name, English name or ISO code. Glad
 
 **Automatic spacing between CJK and Latin text** adds a gap of one eighth of a full-width character between CJK text and adjacent letters or decimal digits. It applies to the interface, Chat body, input fields and status line. The editor, terminal and fenced code blocks keep their own spacing.
 
-**Normalize existing spaces to automatic spacing** makes a single ordinary space at the same boundary look like that gap. For example, `第3行` and `第 3 行` look alike. Repeated spaces, tabs, nonbreaking spaces and full-width spaces keep their widths. Both spacing switches default to on. Normalization has no effect when automatic spacing is off. Copying or saving preserves the original text.
+**Apply automatic spacing to existing spaces between CJK and Latin text or numbers** makes a single ordinary space at the same boundary look like that gap. For example, `第3行` and `第 3 行` look alike. Repeated spaces, tabs, nonbreaking spaces and full-width spaces keep their widths. Both spacing switches default to on. Normalization has no effect when automatic spacing is off. Copying or saving preserves the original text.
 
 ![Interface language and regional glyph preview](images/native-language.png)
 
 ## Fonts & layout
+
+**Global UI** sets the family and base size for interface text, including Settings, menus, Chat buttons and hints. Captions, headings and controls scale relative to the base size. Chat messages, the input area and status text use their own roles.
 
 Each role has three font fields, a **Font size (px)** control and a **Ligatures** checkbox. **Second font** and **Third font** supply missing glyphs in order. Leave a field on **Auto** to skip it. All seven roles share the regional Source Han Sans family as their last bundled fallback, followed by system fallback. Duplicate families are skipped. On Linux, GPUI checks the primary family first. When a character is missing, it keeps the current fallback if it covers the next character, then searches the list if needed. For example, a Japanese font chosen as the second font can supply **门** even with **CN** selected. Leave both optional slots on **Auto** to try the regional family immediately after the primary font. Use the clear button to return an optional field to **Auto**.
 
@@ -86,7 +103,7 @@ Under **Chat width**, **Full width** uses the entire pane by default. **Reading 
 
 ## Save or cancel
 
-**Reset** previews the defaults for the current page only. Resetting Fonts & layout covers all seven roles, Chat width and line wrapping. It leaves colors and language unchanged. Resetting Language selects the system language and **Auto** for CJK form. It turns off Chinese punctuation and two-column alignment, and turns on both automatic spacing options. Click **Save** or press **Ctrl+S** to apply all three pages to this window and new windows. Other open windows keep their settings. To discard the preview, click **Cancel** or the panel’s **×**, or press **Esc**.
+**Reset** previews the defaults for the current page only. Resetting Fonts & layout covers all seven roles, Chat width and line wrapping. It leaves colors and language unchanged. Resetting Language selects the system language and **Auto** for CJK form. It turns off Chinese punctuation and two-column alignment, and turns on both automatic spacing options. Click **Save** or press **Ctrl+S** to apply your changes to this window and new windows. Other open windows keep their settings. To discard the preview, click **Cancel** or the panel’s **×**, or press **Esc**.
 
 Choose **Reset all** at the bottom of the Settings sidebar or press **Alt+Shift+R**. Confirming restores all preferences and keyboard shortcuts, discards unsaved edits and keeps hosts, custom ACP agents, installed plugins and sessions. The dialog selects **Cancel** first. Press **Esc** to cancel or **Tab** then **Enter** to confirm.
 
@@ -94,14 +111,18 @@ Changing the terminal family or size resets grid zoom across the window and can 
 
 ## Edit the file by hand
 
-Click the code button in Appearance, Language or Fonts & layout to edit the current preferences as plain JSON. Click it again to validate and preview the changes, or press **Ctrl+S** to save. Omitted fields use their defaults. Invalid JSON stays in the editor and leaves the saved file untouched. **Esc** in the editor discards the text edits. For other pages, see [configuration files](guide/configuration.md).
+Click the code button in Appearance, Language, Fonts & layout or Terminal to edit the current preferences as plain JSON. Click it again to validate and preview the changes, or press **Ctrl+S** to save. Omitted fields use their defaults. Invalid JSON stays in the editor and leaves the saved file untouched. **Esc** in the editor discards the text edits. For other pages, see [configuration files](guide/configuration.md).
 
 To use an external editor, edit `~/.config/gladterm/settings.json`. If `XDG_CONFIG_HOME` is an absolute path, use `$XDG_CONFIG_HOME/gladterm/settings.json` instead. Include only the fields you want to override. Open a new window to load manual edits. Saving from Settings writes every field, so the last window to save determines the file contents.
 
 ```json
 {
   "appearance": "dark",
-  "syntax_theme": "follow_interface",
+  "color_scheme": "classic",
+  "terminal_theme": "github",
+  "editor_theme": "follow_terminal",
+  "pure_background": false,
+  "right_click_copy_paste": false,
   "language": "en",
   "cjk": "auto",
   "chinese_punctuation": false,
@@ -141,31 +162,48 @@ To use an external editor, edit `~/.config/gladterm/settings.json`. If `XDG_CONF
   "vertical_scrollbars": true,
   "background_opacity": 100,
   "background_blur": false,
-  "editor_wrap": true,
-  "theme": {
-    "accent": "#38bdf8",
-    "toolbar": "#1b2839",
-    "tab": "#223146",
-    "status": "#151f2c",
-    "foreground": "#d9e2ef",
-    "background": "#10151e",
-    "chat": "#111823",
-    "message": "#213149",
-    "composer": "#182333",
-    "input": "#10151e",
-    "ansi": [
-      "#1e2634", "#f77d87", "#68d5a5", "#f2c57c",
-      "#82aaff", "#ca9bf8", "#68d4de", "#d9e2ef",
-      "#7d8ba1", "#ff929f", "#99e2b4", "#ffdb9c",
-      "#99befd", "#e2befd", "#90eeed", "#ffffff"
-    ]
+  "editor_wrap": true
+}
+```
+
+Set `appearance` to `"dark"` or `"light"`. Find the available IDs and complete color definitions in [builtins.json](../native-ui/src/theme/builtins.json). Each entry pairs an ID with a version 1 theme object. A standalone file contains just the object. For example, save this as `themes/Ink.gladtheme.json` next to `settings.json`, then set `color_scheme` to `"user:Ink"`.
+
+```json
+{
+  "version": 1,
+  "name": "Ink",
+  "light": {
+    "ui": {
+      "accent": "#0369b1",
+      "toolbar": "#e3effb",
+      "tab": "#d6e5f5",
+      "status": "#eff5fb",
+      "foreground": "#193249",
+      "background": "#ffffff",
+      "chat": "#f7fbff",
+      "message": "#dceeff",
+      "composer": "#ebf3fc",
+      "input": "#ffffff"
+    }
+  },
+  "dark": {
+    "ui": {
+      "accent": "#38bdf8",
+      "toolbar": "#1b2839",
+      "tab": "#223146",
+      "status": "#151f2c",
+      "foreground": "#d9e2ef",
+      "background": "#10151e",
+      "chat": "#111823",
+      "message": "#213149",
+      "composer": "#182333",
+      "input": "#10151e"
+    }
   }
 }
 ```
 
-Set `syntax_theme` to `"follow_interface"`, `"classic"`, `"sky"`, `"orchid"`, `"ember"` or `"forest_green"`. This example explicitly selects Sky for the interface. Set `appearance` to `"dark"` or `"light"`. Omit `theme` for Classic Black. Omit `light_theme` for Classic White. To customize it, save once from Settings and edit the generated `light_theme` object.
-
-If you include `ansi`, supply all 16 colors in ANSI index order from 0 to 15. GladTerm reports malformed files, unknown fields and out-of-range values at startup. Fix the file in an editor or move it aside and restart with the defaults.
+Use the same sections (`ui`, `terminal`, `editor`, or any combination) in both `light` and `dark`. Each section must include all its colors. If you include `ansi`, supply all 16 colors in ANSI index order from 0 to 15. GladTerm reports malformed files, unknown fields and out-of-range values at startup. Fix the file in an editor or move it aside and restart with the defaults.
 
 ## Which terminal colors change
 

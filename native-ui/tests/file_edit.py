@@ -56,7 +56,7 @@ class FileEdit(ProjectDesktop):
         self.clean = toolbar()
 
     def edit_code(self):
-        self.edit(1, lambda: count((136, 200, 255), (612, 136, 818, 159)))
+        self.edit(1, lambda: count(classic.FUNCTION, (612, 136, 818, 159)))
 
     def done(self):
         wait("editor finished saving", lambda: toolbar() == self.clean)
@@ -162,7 +162,7 @@ class FileEdit(ProjectDesktop):
         with self.project_window() as wid:
             # Wait for syntax highlighting and exclude the caret at the start of the line.
             operators = (646, 146, 768, 165)
-            self.edit(1, lambda: count((145, 163, 186), operators) > 40)
+            self.edit(1, lambda: count(classic.COMMENT, operators) > 40)
             click(380, 380)
             terminal, editor = samples()
             toggle("alt+2")
@@ -218,7 +218,7 @@ class FileEdit(ProjectDesktop):
             keys("ctrl+y")
             wait(
                 "highlighted function",
-                lambda: count((136, 200, 255), (585, 124, 830, 172)),
+                lambda: count(classic.FUNCTION, (585, 124, 830, 172)),
             )
             capture_view("edit-code")
             self.assertEqual(self.source.read_text(), original)
@@ -335,35 +335,34 @@ class FileEdit(ProjectDesktop):
             click(400, 420)
             x("key", "ctrl+comma")
             title(wid, "Settings")
-            appearance = (232, 349, 686, 425)
+            appearance = (232, 402, 686, 480)
             fonts = (232, 524, 805, 622)
-            default = (136, 200, 255)
-            ember = (255, 203, 115)
+            default = classic.FUNCTION
+            mocha = (137, 180, 250)
             wait(
                 "ANSI colors in Terminal",
-                lambda: count((205, 49, 49), appearance) > 100,
+                lambda: count(classic.RED, appearance) > 100,
             )
-            click(347, 330)
+            click(347, 387)
             wait(
                 "Chat composer preview",
                 lambda: count(classic.COMPOSER, appearance) > 1000,
             )
-            self.assertEqual(count((205, 49, 49), appearance), 0)
-            click(411, 330)
+            self.assertEqual(count(classic.RED, appearance), 0)
+            click(411, 387)
             wait("Editor function name", lambda: count(default, appearance) > 1)
-            click(275, 330)
+            click(275, 387)
             wait(
                 "Terminal preview restored",
-                lambda: count((205, 49, 49), appearance) > 100,
+                lambda: count(classic.RED, appearance) > 100,
             )
-            click(851, 331)
-            keys("Home", "Down", "Down", "Down", "Down", "Return")
+            keys("alt+6", "Home", "Down", "Down", "Return")
             wait(
-                "Ember function in editor preview", lambda: count(ember, appearance) > 1
+                "Mocha function in editor preview", lambda: count(mocha, appearance) > 1
             )
             keys("ctrl+3", "alt+2")
-            wait("Editor font in code example", lambda: count(ember, fonts) > 1)
-            click(347, 527)
+            wait("Editor font in code example", lambda: count(mocha, fonts) > 1)
+            click(347, 512)
             wait(
                 "Chat without changing font role",
                 lambda: count(classic.COMPOSER, fonts) > 1000,
@@ -371,15 +370,17 @@ class FileEdit(ProjectDesktop):
             self.assertGreater(count(classic.SELECTED, (308, 178, 353, 209)), 600)
             keys("ctrl+s")
             return_to_main(wid)
-            self.assertEqual(json.loads(config.read_bytes())["syntax_theme"], "ember")
+            self.assertEqual(
+                json.loads(config.read_bytes())["editor_theme"], "catppuccin"
+            )
             wait(
                 "syntax palette applied to the open file",
-                lambda: count(ember, (612, 136, 818, 159)) > 1,
+                lambda: count(mocha, (612, 136, 818, 159)) > 1,
             )
             click(58, file_row(2))
             wait(
                 "same palette on a paged file",
-                lambda: count(ember, (612, 158, 818, 177)) > 1,
+                lambda: count(mocha, (612, 158, 818, 177)) > 1,
             )
             click(400, 400)
             keys("ctrl+comma")

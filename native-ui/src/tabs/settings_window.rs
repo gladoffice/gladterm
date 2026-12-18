@@ -35,6 +35,7 @@ pub(super) enum Page {
     Hosts,
     Plugins,
     Keys,
+    Terminal,
 }
 
 impl Page {
@@ -58,6 +59,7 @@ impl Page {
             Icon::Bot => crate::icon!("bot", 18.),
             Icon::Server => crate::icon!("server", 18.),
             Icon::Plug => crate::icon!("plug", 18.),
+            Icon::Terminal => crate::icon!("terminal", 18.),
             Icon::Keyboard => crate::icon!("keyboard", 18.),
         }
     }
@@ -109,7 +111,18 @@ impl Tabs {
         self.dismiss_menu(w, cx);
         cx.notify();
         let main = w.window_handle().downcast::<Tabs>().unwrap();
-        let bounds = Bounds::centered_at(w.bounds().center(), size(px(936.), px(654.)));
+        let extra = f32::from(cx.global::<Preferences>().ui_size.saturating_sub(15));
+        let desired = size(px(936. + 44. * extra), px(654. + 14. * extra));
+        let mut bounds = Bounds::centered_at(w.bounds().center(), desired);
+        if let Some(display) = w.display(cx) {
+            let visible = display.visible_bounds();
+            bounds.size = desired.min(&visible.size);
+            let last = gpui::point(
+                visible.right() - bounds.size.width,
+                visible.bottom() - bounds.size.height,
+            );
+            bounds.origin = bounds.origin.clamp(&visible.origin, &last);
+        }
         let open =
             move |s: &mut SettingsWindow, w: &mut Window, cx: &mut Context<SettingsWindow>| {
                 if let Some((host, error)) = failed {
@@ -225,7 +238,9 @@ impl SettingsWindow {
         match page {
             Page::Hosts => self.hosts.focus(w, cx),
             Page::Keys => self.focus_shortcuts(w, cx),
-            Page::Appearance | Page::Language | Page::Plugins => w.focus(&self.focus, cx),
+            Page::Appearance | Page::Language | Page::Terminal | Page::Plugins => {
+                w.focus(&self.focus, cx)
+            }
             _ => {}
         }
 
@@ -234,6 +249,9 @@ impl SettingsWindow {
 
     fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
         if !w.is_window_active() {
+            return;
+        }
+        if self.theme_key(e, w, cx) {
             return;
         }
         let k = &e.keystroke;
@@ -340,7 +358,7 @@ impl Render for SettingsWindow {
             .flex_col()
             .overflow_hidden()
             .font(crate::fonts::Face::Interface.font(prefs))
-            .text_size(px(15.))
+            .text_size(crate::theme::ui_text(cx, 15.))
             .bg(rgb(ui.panel))
             .text_color(rgb(ui.text))
             .track_focus(&self.focus)
@@ -416,6 +434,7 @@ impl Render for SettingsWindow {
                     CATALOG.sidebar.compact_width
                 } else {
                     CATALOG.sidebar.width
+                        + f32::from(cx.global::<Preferences>().ui_size.saturating_sub(15)) * 9.
                 },
             ))
             .flex_none()
@@ -426,7 +445,7 @@ impl Render for SettingsWindow {
             .px_2()
             .py_4()
             .gap_1()
-            .text_size(px(14.))
+            .text_size(crate::theme::ui_text(cx, 14.))
             .when(self.editor.source.is_none(), |nav| {
                 nav.child(self.search_box(cx))
             });
@@ -438,7 +457,7 @@ impl Render for SettingsWindow {
             .flex_col()
             .flex_1()
             .min_h_0()
-            .gap_1();
+            .gap(px(2.));
         let hits = self.hits(cx);
         let filtering = self.filtering(cx);
         for (i, spec) in CATALOG.pages.iter().enumerate() {
@@ -460,7 +479,7 @@ impl Render for SettingsWindow {
                     .items_center()
                     .gap_2()
                     .px_3()
-                    .h(px(38.))
+                    .h(px(35.))
                     .rounded_md()
                     .cursor_pointer()
                     .text_color(rgb(ui.muted))
@@ -480,7 +499,7 @@ impl Render for SettingsWindow {
         }
         let sidebar = sidebar.child(nav).child(
             div().flex().flex_none().justify_center().child(
-                super::preferences::button(ui, tr("Reset all"))
+                super::preferences::button(cx, ui, tr("Reset all"))
                     .tooltip(toolbar::tip("Alt+Shift+R"))
                     .on_click(cx.listener(|s, _, w, cx| s.ask_reset(w, cx))),
             ),
@@ -493,7 +512,7 @@ impl Render for SettingsWindow {
             .flex()
             .flex_col()
             .p_5()
-            .gap_4();
+            .gap_3();
         let content = if self.editor.source.is_some() {
             self.editor.source_card(self.page, card, cx)
         } else if filtering {
@@ -504,7 +523,7 @@ impl Render for SettingsWindow {
                 let id = section.fields().next().unwrap().0;
                 card.child(
                     div()
-                        .text_size(px(13.))
+                        .text_size(crate::theme::ui_text(cx, 13.))
                         .text_color(rgb(ui.muted))
                         .child(tr(&id.spec().description)),
                 )
@@ -529,6 +548,14 @@ impl Render for SettingsWindow {
                     .child(content),
             )
             .children(toolbar::resize_handles(w))
+            .when_some(self.theme_dialog(cx), |root, dialog| {
+                root.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .child(gpui::deferred(dialog).priority(3)),
+                )
+            })
             .when_some(self.reset.as_ref(), |root, reset| {
                 root.child(
                     div()

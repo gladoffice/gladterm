@@ -3,6 +3,7 @@
 import os
 import unittest
 
+import classic
 from builtin_views import ProjectDesktop, file_row
 from editor import check_draft, keys
 from file_edit import paste
@@ -14,7 +15,7 @@ class CodeSyntax(ProjectDesktop):
         area = (585, 136, 924, 360)
 
         def keywords():
-            return count((212, 173, 255), area)
+            return count(classic.KEYWORD, area)
 
         with self.project_window():
             click(58, file_row(1))
@@ -38,9 +39,9 @@ class CodeSyntax(ProjectDesktop):
         area = (585, 136, 924, 188)
         with self.project_window():
             click(58, file_row(1))
-            wait("TypeScript keyword", lambda: count((212, 173, 255), area) > 5)
+            wait("TypeScript keyword", lambda: count(classic.KEYWORD, area) > 5)
             paste("// modified comment")
-            wait("comment highlighted", lambda: count((145, 163, 186), area) > 5)
+            wait("comment highlighted", lambda: count(classic.COMMENT, area) > 5)
             keys("ctrl+s")
             wait("saved replacement", lambda: path.read_text() == "// modified comment")
             click(380, 380)

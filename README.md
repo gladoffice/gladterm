@@ -72,7 +72,7 @@ The code button opens the current page’s [configuration file](docs/guide/confi
 
 Choose **Reset all** at the bottom of the Settings sidebar or press **Alt+Shift+R**. Confirming restores all preferences and keyboard shortcuts, discards unsaved edits and keeps hosts, custom ACP agents, installed plugins and sessions.
 
-Terminal and Editor default to JetBrains Mono. Their font lists start with JetBrains Mono, Geist Mono and Cascadia Code, followed by installed monospaced fonts. Global UI, Chat, Input and Status line default to Inter and list Inter, IBM Plex Sans and Geist first. The Files and Editor address bars follow the Global UI font and size. Ligatures are off by default in Terminal and on in the other five roles.
+Terminal and Editor default to JetBrains Mono. Status line defaults to Geist Mono at 15 px. All three font lists start with JetBrains Mono, Geist Mono and Cascadia Code, followed by installed monospaced fonts. Global UI, Chat and Input default to Inter and list Inter, IBM Plex Sans and Geist first. The Files and Editor address bars follow the Global UI font and size. Ligatures are off by default in Terminal and on in the other five roles.
 
 **Settings → Language** adds a narrow gap between CJK text and letters or digits by default. A single ordinary space at the same boundary displays at the same width. Copying preserves the original text. Terminal and code blocks keep their own spacing. To align CJK characters in a monospaced editor, enable **Align CJK characters to two columns in Editor**.
 

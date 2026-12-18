@@ -22,8 +22,11 @@ def exercise(wid):
     wait("selected terminal family", lambda: clipboard() == "JetBrains Mono")
     x("key", "alt+3", "ctrl+c")
     wait("bundled interface family", lambda: clipboard() == "Inter")
+    x("key", "alt+6", "ctrl+c")
+    wait("status line defaults to Geist Mono", lambda: clipboard() == "Geist Mono")
     for role, families in [
         ("alt+1", ["JetBrains Mono", "Geist Mono", "Cascadia Code"]),
+        ("alt+6", ["JetBrains Mono", "Geist Mono", "Cascadia Code"]),
         ("alt+3", ["Inter", "IBM Plex Sans", "Geist"]),
     ]:
         x("key", role)
@@ -109,8 +112,15 @@ def exercise(wid):
     x("key", "ctrl+s")
     title(wid, "Session 1")
     reset = json.loads((Path.home() / ".config/gladterm/settings.json").read_bytes())
-    for role in ["font", "ui", "chat", "composer", "editor", "status"]:
-        expected = "JetBrains Mono" if role in ("font", "editor") else "Inter"
+    assert reset["status_size"] == 15
+    for role, expected in {
+        "font": "JetBrains Mono",
+        "editor": "JetBrains Mono",
+        "ui": "Inter",
+        "chat": "Inter",
+        "composer": "Inter",
+        "status": "Geist Mono",
+    }.items():
         assert reset[f"{role}_family"] == expected, role
         assert reset[f"{role}_ligatures"] == (role != "font"), role
 

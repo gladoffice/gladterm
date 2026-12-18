@@ -72,7 +72,7 @@ cargo build --release --locked
 
 点击设置侧栏底部的**重置全部**或按**Alt+Shift+R**。确认后，所有偏好设置和键盘快捷键将恢复默认值，未保存的更改将被丢弃。主机、自定义ACP代理、已安装的插件和会话都会保留。
 
-终端和编辑器默认使用JetBrains Mono，字体列表依次列出JetBrains Mono、Geist Mono和Cascadia Code，再列出系统等宽字体。全局界面、对话、输入框和状态栏默认使用Inter，前三项依次为Inter、IBM Plex Sans和Geist。文件和编辑器的地址栏跟随全局界面的字体和字号。终端默认关闭连字，其余五项默认开启。
+终端和编辑器默认使用JetBrains Mono，状态栏默认使用15像素的Geist Mono。这三项的字体列表依次列出JetBrains Mono、Geist Mono和Cascadia Code，再列出系统等宽字体。全局界面、对话和输入框默认使用Inter，前三项依次为Inter、IBM Plex Sans和Geist。文件和编辑器的地址栏跟随全局界面的字体和字号。终端默认关闭连字，其余五项默认开启。
 
 **设置→语言**默认在CJK文字和西文字母或数字之间留出1/8个全角字符的间距，交界处原有的单个普通空格也显示为同样的宽度。复制时保留原文。终端和代码块保留各自的间距。编辑器使用等宽字体时，可勾选**编辑器中CJK字符占两列**。
 

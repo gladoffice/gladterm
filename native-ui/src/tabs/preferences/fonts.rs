@@ -64,7 +64,7 @@ struct Menu {
 impl Menu {
     fn rank(&mut self, families: &[String], face: Face, mono: &HashSet<String>) {
         let selected = self.hits.get(self.at).copied();
-        let fixed_first = matches!(face, Face::Terminal | Face::Editor);
+        let fixed_first = matches!(face, Face::Terminal | Face::Editor | Face::Status);
         // GPUI supplies sorted, unique names. Preserve that order within groups.
         let mut matches = Vec::new();
         for (i, name) in families.iter().enumerate() {
@@ -424,7 +424,7 @@ mod tests {
                 .iter()
                 .map(|&i| names[i].as_str())
                 .collect::<Vec<_>>();
-            let groups = if matches!(face, Face::Terminal | Face::Editor) {
+            let groups = if matches!(face, Face::Terminal | Face::Editor | Face::Status) {
                 [mono, sans]
             } else {
                 [sans, mono]

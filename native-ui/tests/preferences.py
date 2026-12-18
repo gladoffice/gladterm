@@ -70,6 +70,7 @@ def keyboard_only(wid):
     x("key", "Escape")  # Back to the font name.
     x("key", *(["Tab"] * 6), "Right")  # Terminal size
     x("key", "alt+2", *(["Tab"] * 6), "Right", "Tab", "space")  # Editor
+    assert before["status_size"] == 15
     x("key", "alt+6", *(["Tab"] * 6), "Left", "Tab")  # Status size and ligatures
     x("key", "Tab", "Left")  # Reading width
     x("key", "Tab")  # Editor wrap

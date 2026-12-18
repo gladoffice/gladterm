@@ -4,7 +4,7 @@ use gpui::{Font, FontFallbacks, HighlightStyle, SharedString, StyledText, TextSy
 use serde::{Deserialize, Serialize};
 use std::{borrow::Cow, ops::Range};
 
-// The first family in each picker is also the default for those roles.
+// Picker order. Status line defaults to the second monospaced family.
 pub(crate) const MONO: [&str; 3] = ["JetBrains Mono", "Geist Mono", "Cascadia Code"];
 pub(crate) const SANS: [&str; 3] = ["Inter", "IBM Plex Sans", "Geist"];
 

@@ -21,7 +21,7 @@ def exercise(wid):
     x("key", "ctrl+3", "ctrl+c")
     wait("selected terminal family", lambda: clipboard() == "JetBrains Mono")
     x("key", "alt+2", "ctrl+c")
-    wait("bundled interface family", lambda: clipboard() == "Inter")
+    wait("bundled interface family", lambda: clipboard() == "IBM Plex Sans")
     paste("思源黑体")
     wait("regional font results", highlighted)
     x("key", "Return", "ctrl+c")

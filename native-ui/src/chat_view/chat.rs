@@ -721,7 +721,7 @@ impl Client {
         let guidance = if included {
             "Clear the original in Terminal, then press F6 to send from Chat."
         } else {
-            "Add a copy below or edit the original. Nothing will be sent."
+            "Add this draft to Chat and clear it in Terminal. Nothing will be sent."
         };
         let buttons = div()
             .flex()
@@ -787,24 +787,6 @@ impl Client {
                     .text_color(rgb(0xafc2d7))
                     .child(tr(guidance)),
             )
-    }
-
-    fn import_original(&mut self, original: &str, window: &mut Window, cx: &mut Context<Self>) {
-        if !matches!(self.send_blocker(), Some(Blocker::OriginalDraft(current)) if current == original)
-        {
-            return self.status("Terminal changed. Check the original draft again.", cx);
-        }
-        let draft = match self.conversation.editable_text(cx) {
-            Ok(text) => text,
-            Err(reason) => return self.status(reason, cx),
-        };
-        if !draft.lines().any(|line| line == original) {
-            self.conversation.add_to_draft(original, window, cx);
-        }
-        self.status(
-            "Copied to Chat. Original kept. Edit it in Terminal with F6.",
-            cx,
-        );
     }
 
     fn accept_suggestion(&mut self, suggestion: &str, w: &mut Window, cx: &mut Context<Self>) {
@@ -917,7 +899,9 @@ impl Client {
                             .bg(rgb(ui.selected))
                             .text_color(rgb(ui.link))
                             .child(div().min_w_0().truncate().child(tr("Terminal suggestions")))
-                            .child("Tab")
+                            .when(!self.conversation.editor.read(cx).choosing_command(), |s| {
+                                s.child("Tab")
+                            })
                             .on_click(
                                 cx.listener(|client, _, w, cx| client.send_slash_completion(w, cx)),
                             ),

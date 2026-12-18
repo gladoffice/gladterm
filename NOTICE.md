@@ -35,6 +35,7 @@ The [GladTerm logo](assets/gladterm.svg), its [Android rendition](mobile/android
 
 The GPUI desktop embeds unmodified fonts under the SIL Open Font License 1.1. The installer places each copyright and license file beside the executable.
 
+- [IBM Plex Sans](https://github.com/IBM/plex/tree/ba3013d72a8419a22c758cc51c44e04ac7ea565b/packages/plex-sans/fonts/complete/ttf) by IBM Corp. ([license](assets/fonts/IBMPlexSans-OFL.txt)).
 - [Inter 4.1](https://github.com/rsms/inter/releases/tag/v4.1) by the Inter Project Authors ([license](assets/fonts/Inter-OFL.txt)).
 - [JetBrains Mono 2.304](https://github.com/JetBrains/JetBrainsMono/releases/tag/v2.304) by the JetBrains Mono Project Authors ([license](assets/fonts/JetBrainsMono-OFL.txt)).
 - [Source Han Sans 2.005R Regular collection](https://github.com/adobe-fonts/source-han-sans/blob/2.005R/OTC/SourceHanSans-Regular.ttc) by Adobe ([license](assets/fonts/SourceHanSans-OFL.txt)).

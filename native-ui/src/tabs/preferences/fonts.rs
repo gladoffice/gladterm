@@ -83,7 +83,7 @@ impl Menu {
             let preferred = if face == Face::Terminal {
                 fixed
             } else {
-                !fixed && (name == crate::UI_FONT || lower.contains("sans"))
+                !fixed && (name == "Inter" || lower.contains("sans"))
             };
             matches.push((!preferred, !lower.starts_with(&self.query), i));
         }

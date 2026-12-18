@@ -130,22 +130,6 @@ impl Buffer {
         }
     }
 
-    fn expand(&mut self, range: Range<usize>, text: &str) {
-        let Some((before, after)) = text.split_once("${selection}") else {
-            self.replace(Some(range), text);
-            return;
-        };
-        let selection = &self.text[self.selection()];
-        let expanded = format!("{before}{selection}{after}");
-        let caret = range.start
-            + if selection.is_empty() {
-                before.len()
-            } else {
-                expanded.len()
-            };
-        self.change(range, &expanded, caret, false);
-    }
-
     fn preedit(&mut self, range: Option<Range<usize>>, new: &str, relative: Option<Range<usize>>) {
         if new.is_empty() {
             self.cancel_composition();
@@ -278,8 +262,8 @@ impl Draft {
         self.suggestions.remember(&self.buffer.text)
     }
 
-    pub fn set_commands(&mut self, commands: &[crate::worker::SlashCommand]) {
-        self.suggestions.commands = commands.to_vec();
+    pub fn set_commands(&mut self, commands: &'static [(&'static str, &'static str)]) {
+        self.suggestions.commands = commands;
         if !commands.is_empty() {
             self.suggestions.refresh(&self.buffer);
         }

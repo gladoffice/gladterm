@@ -6,12 +6,6 @@ use std::sync::{Arc, atomic::AtomicBool};
 #[path = "../../shared/lua_script.rs"]
 pub(crate) mod script;
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct SlashCommand {
-    pub name: Arc<str>,
-    pub text: Arc<str>,
-}
-
 fn field(table: &Table, key: &str, max_bytes: usize) -> Result<String> {
     let text: mlua::LuaString = table.raw_get(key)?;
     if text.as_bytes().len() > max_bytes {

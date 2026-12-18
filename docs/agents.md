@@ -47,8 +47,8 @@ After scrolling up to earlier replies, click **↓ Latest** at the top of the me
 
 Chat pauses sending when the original Claude Code or Codex input box contains text. If GladTerm recognizes a single line of input with the cursor at the end, the top bar shows **Draft in Terminal** and a preview appears above the Chat input box. [Before import](images/chat-conflict.png) · [After import](images/chat-import.png)
 
-1. To combine both drafts in Chat, click **Add to Chat**. GladTerm appends the visible text on a new line, preserving the existing draft and the original input box without using the clipboard. It skips the line if the Chat draft already contains an identical full line.
-2. Click **Edit in Terminal** to return to the original screen and continue editing there. To send from Chat, compare the two drafts, clear the original input box yourself, then press **F6** to return to Chat.
+1. To combine both drafts in Chat, click **Add to Chat**. GladTerm appends the visible text on a new line without replacing your selection or using the clipboard. It checks the original input and foreground program and sends **Ctrl+U** once to clear that line. If the line already appears in Chat, GladTerm skips the import.
+2. Choose **Edit in Terminal** to keep editing the original. If the terminal changed or the CLI ignored **Ctrl+U**, the copy stays in Chat. Press **F6** to check and clear the original before sending.
 3. Make sure the send button is active, review the draft, and press **Enter**. Switching views or importing text never submits a message. Save any Chat drafts you want to keep before closing the window.
 
 If the cursor is elsewhere, the input spans multiple lines, the text has styling, or a pasted block is collapsed, GladTerm may be unable to reconstruct the full input. Press F6 and handle it in the original program. The preview shows only visible text. It cannot recover attachments or hidden parts of a paste.
@@ -133,11 +133,13 @@ sid=$(./gladterm claude --cd ~/project --detach)
 
 ### Native commands in Chat
 
-In Claude Code and Codex, type a single line starting with `/` or `!` and press **Enter** or click **Send**. For example, `/model` opens the original CLI's model picker. A command like `!pwd` can execute immediately with your shell permissions. Check it before submitting. GladTerm shows the original terminal so you can select a model, cancel a dialog or inspect command output. Press **F6** to return to Chat.
+In Claude Code Chat, type `/` to see common commands directly above the input. Narrow the list with `/mo`, then click **/model** or press **Tab** or **Enter** to complete it locally. Use **↑** and **↓** to change the selection and **Esc** to dismiss the list. Choosing a suggestion leaves the command in Chat for review.
 
-For native completion, type `/` or a prefix such as `/mo`, then press **Tab** or click **Terminal suggestions**. This passes the prefix to the CLI without Enter. The original CLI controls the suggestions, keyboard, permissions and available commands.
+In Claude Code and Codex, type a complete single line starting with `/` or `!` and press **Enter** or click **Send**. For example, `/model` opens the original CLI's model picker. A command like `!pwd` can execute immediately with your shell permissions. Check it before submitting. GladTerm shows the original terminal so you can select a model, cancel a dialog or inspect command output. Press **F6** to return to Chat.
 
-Both actions use the same live prompt checks and hooks as messages. A rewritten draft requires another explicit action. Commands clear from the composer after the guarded terminal write succeeds. A write does not confirm that the CLI ran a command. These actions require a managed native Chat. In ACP Chat, GladTerm keeps `/model` and shell commands in the draft. Use the original interactive CLI to run them.
+For the CLI's full list, including project commands, type `/` or a prefix such as `/mo`, then click **Terminal suggestions**. You can also press **Tab** when no local suggestions are visible. This passes the prefix to the CLI without Enter. The original CLI controls the suggestions, keyboard, permissions and available commands.
+
+Submitting a command and opening native completion use the same live prompt checks and hooks as messages. A rewritten draft requires another explicit action. Commands clear from the composer after the guarded terminal write succeeds. A write does not confirm that the CLI ran a command. These actions require a managed native Chat. In ACP Chat, GladTerm keeps `/model` and shell commands in the draft. Use the original interactive CLI to run them.
 
 **Display and sending limits**
 

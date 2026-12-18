@@ -10,7 +10,7 @@ Open **Settings → ACP** to [add a launcher or edit a preset](../acp-agents.md#
 
 ## Language
 
-In Settings, press **Ctrl+2** to open **Language**. Choose an [interface language](../languages.md) and use **CJK form** to preview or override the default regional glyphs. Save with **Ctrl+S**. The language changes in the current window without restarting the shell.
+In Settings, press **Ctrl+2** to open **Language**. Choose an [interface language](../languages.md) and use **CJK form** to preview or override the default regional glyphs. Turn on **Use Chinese quotes and ellipses** for Chinese punctuation spacing in input fields in any region. Save with **Ctrl+S**. The language changes in the current window without restarting the shell.
 
 ## Appearance and scrolling
 

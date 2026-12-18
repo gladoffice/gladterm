@@ -53,6 +53,7 @@ def keyboard_only(wid):
     wait("Tab enters at Hex", lambda: clipboard() == before["theme"]["accent"])
     x("key", "ctrl+Tab", "Return", "Down", "Return")  # Language, English
     x("key", "Tab", "Right")  # CJK form
+    x("key", "Tab", "space")  # Chinese punctuation
     x("key", "ctrl+1", "Tab")  # Back to Hex
     x("key", "Tab", "space")  # Background blur
     x("key", "Tab", "Left")  # Background opacity
@@ -83,16 +84,18 @@ def keyboard_only(wid):
         "status_size": before["status_size"] - 1,
         "full_width": False,
         "cjk": "cn",
+        "chinese_punctuation": True,
     }
     assert saved == before | expected, saved
 
     x("key", "ctrl+comma")
     title(wid, "Settings")
-    x("key", "ctrl+2", "Tab", "Tab", "Return", "ctrl+s")
+    x("key", "ctrl+2", "Tab", "Tab", "Tab", "Return", "ctrl+s")
     title(wid, "Session 1")
     assert json.loads(config.read_bytes()) == saved | {
         "language": "system",
         "cjk": "auto",
+        "chinese_punctuation": False,
     }
 
     x("key", "ctrl+comma")

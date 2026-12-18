@@ -179,6 +179,18 @@ impl Client {
 
     fn configure_draft(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
         if let Mode::Chat(Projection::Events { composer, .. }) = &self.mode {
+            if open
+                && self.chat.as_ref().is_some_and(|chat| {
+                    matches!(
+                        chat.harness.detector,
+                        crate::worker::profile::Detector::Native(crate::chat::Harness::Claude)
+                    )
+                })
+            {
+                self.conversation.editor.update(cx, |draft, _| {
+                    draft.set_commands(crate::chat::CLAUDE_COMMANDS)
+                });
+            }
             self.conversation.local_draft(
                 open,
                 composer.clone(),

@@ -68,7 +68,7 @@ In **Settings → Language** (**Ctrl+2**), follow the system language or search 
 
 In **Settings → Fonts & layout**, choose the primary font, up to two fallbacks and the size for each role. Interface text ranges from 12 to 20 px. **Reset** affects only the current page.
 
-The desktop bundles Inter for the interface, JetBrains Mono for the terminal and text editor, and Source Han Sans for missing CJK glyphs. For CN, TW and HK, input fields use regional Chinese quotation marks and paired ellipses. In **Settings → Language → CJK form**, preview regional variants of **门** and override the interface language’s default. Chinese, Japanese and Korean interfaces show region names. Other languages show **CN**, **TW**, **HK**, **JP** and **KR**. Simplified Chinese uses mainland glyphs and Traditional Chinese uses Taiwan glyphs.
+The interface and Chat default to IBM Plex Sans. Inter remains available. The terminal and text editor default to JetBrains Mono. Source Han Sans supplies missing CJK glyphs. To change the spacing of curly quotes and paired ellipses in input fields, enable **Use Chinese quotes and ellipses** in **Settings → Language**. This option is off by default. In **Settings → Language → CJK form**, preview regional variants of **门** and override the interface language’s default. Chinese, Japanese and Korean interfaces show region names. Other languages show **CN**, **TW**, **HK**, **JP** and **KR**. Simplified Chinese uses mainland glyphs and Traditional Chinese uses Taiwan glyphs.
 
 For a terminal without a header next to a split tool, use the six-dot grip to the left of the PTY number. Drag the grip or a pane header onto another pane’s edge to split it or onto its center to [stack the views](docs/guide/workspace.md#arrange-existing-views). You can drag a tool out of a pinned dock the same way. Use the pin in a tool pane’s header to share the whole stack across tabs or keep it in the current tab. Each tool has one location per window. Choosing it from **New pane** moves it. Its shortcut focuses it where it is or opens it in a dock. Find [custom Lua views](docs/worker.md#add-a-custom-docked-view) by name in the command palette.
 
@@ -110,7 +110,7 @@ The launcher shows Claude Code, Codex, OpenCode and other [ACP agents](docs/acp-
 
 In **Settings → ACP**, [add a launcher or override a preset](docs/acp-agents.md#custom-acp-launchers). Set its name, program and arguments and paste optional SVG code to preview the logo. **Check adapter** runs the selected program and tests the ACP handshake without starting a conversation. Use only trusted programs.
 
-In managed Claude Code or Codex Chat, type `/mo` and press **Tab** to see [native command suggestions](docs/agents.md#native-commands-in-chat). Submit `/model` to open the CLI's picker. A single line starting with `!` can run a shell command immediately. Press **F6** to return to Chat.
+In Claude Code Chat, type `/mo` and press **Tab** to complete `/model` locally. Press **Enter** to open Claude's model picker. Click [Terminal suggestions](docs/agents.md#native-commands-in-chat) for the full CLI list. In Codex Chat, **Tab** opens native completion. **Add to Chat** appends a visible single-line terminal draft to your Chat draft and clears the original without submitting. A single line starting with `!` can run a shell command immediately. Press **F6** to return to Chat.
 
 | Program | New tab | New window |
 |---|---|---|

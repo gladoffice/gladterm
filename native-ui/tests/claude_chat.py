@@ -393,8 +393,32 @@ if __name__ == "__main__":
                     wait("enabled Send button", ready)
                     time.sleep(0.25)
                     shot("initial")
-                    x("type", "/model")
-                    x("key", "Return")
+                    x("type", "/")
+                    wait(
+                        "local slash menu",
+                        lambda: count((24, 67, 98), (26, 420, 925, 838)) > 2500,
+                    )
+                    x("key", "Down", "Return", "ctrl+a", "ctrl+c")
+                    wait(
+                        "Enter accepts a local command", lambda: clipboard() == "/help"
+                    )
+                    x("type", "/mo")
+                    wait(
+                        "filtered command",
+                        lambda: count((24, 67, 98), (26, 420, 925, 838)) > 2500,
+                    )
+                    shot("claude-commands")
+                    x("key", "Tab", "ctrl+a", "ctrl+c")
+                    wait(
+                        "Tab completes the model command",
+                        lambda: clipboard() == "/model",
+                    )
+                    assert (
+                        chat_active()
+                        and not inputs
+                        and "/mo" not in str(poll()["lines"])
+                    )
+                    x("key", "End", "Return")
                     wait(
                         "original model picker, no model prompt",
                         lambda: (

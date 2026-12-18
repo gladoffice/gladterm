@@ -63,6 +63,7 @@ pub enum Widget {
     Colors,
     Language,
     Toggle,
+    Checkbox,
     Choice,
     Stepper,
     Font,

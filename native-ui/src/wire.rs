@@ -521,7 +521,7 @@ impl Answer {
 }
 
 type Accepted = Result<(), String>;
-type Response = Result<Answer, String>;
+pub(crate) type Response = Result<Answer, String>;
 type Outbound = (Command, Option<Sender<Response>>);
 pub struct View {
     pub access: Access,

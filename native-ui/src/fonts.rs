@@ -11,6 +11,12 @@ pub fn register(system: &TextSystem) -> anyhow::Result<()> {
         };
     }
     system.add_fonts(vec![
+        face!("IBMPlexSans-Regular.ttf"),
+        face!("IBMPlexSans-Italic.ttf"),
+        face!("IBMPlexSans-Medium.ttf"),
+        face!("IBMPlexSans-SemiBold.ttf"),
+        face!("IBMPlexSans-Bold.ttf"),
+        face!("IBMPlexSans-BoldItalic.ttf"),
         face!("Inter-Regular.ttf"),
         face!("Inter-Italic.ttf"),
         face!("Inter-SemiBold.ttf"),
@@ -132,16 +138,20 @@ impl Preferences {
         text: String,
         highlight: Option<(Range<usize>, HighlightStyle)>,
     ) -> StyledText {
-        let form = self
-            .cjk
-            .resolve(self.language, crate::i18n::system_locale());
-        if text.is_ascii() || !matches!(form, Cjk::Cn | Cjk::Tw | Cjk::Hk) {
+        if !self.chinese_punctuation || text.is_ascii() {
             return StyledText::new(text).with_highlights(highlight);
         }
         let marks: Vec<_> = chinese_punctuation(&text).collect();
         if marks.is_empty() {
             return StyledText::new(text).with_highlights(highlight);
         }
+        let form = match self
+            .cjk
+            .resolve(self.language, crate::i18n::system_locale())
+        {
+            region @ (Cjk::Tw | Cjk::Hk) => region,
+            _ => Cjk::Cn,
+        };
         // GPUI applies family overrides to whole runs. Split at each mark,
         // keeping selection colors and IME underlines on the same byte ranges.
         let runs = gpui::combine_highlights(

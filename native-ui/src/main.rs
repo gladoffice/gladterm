@@ -50,7 +50,7 @@ const BAR: f32 = 52.;
 const FOOTER: f32 = 30.;
 // GPUI's Linux backend resolves literal family names. The CSS alias
 // "sans-serif" falls back to one face and loses weight and italic variants.
-const UI_FONT: &str = "Inter";
+const UI_FONT: &str = "IBM Plex Sans";
 const MONO: &str = "JetBrains Mono";
 const COMPOSING: &str = "Finish composing or press Escape first.";
 
@@ -544,6 +544,7 @@ impl Client {
             && !e.prefer_character_input
             && k.modifiers == gpui::Modifiers::default()
             && self.enter_submits(window, cx)
+            && !self.conversation.editor.read(cx).choosing_command()
         {
             if !e.is_held {
                 self.send_message(window, cx);

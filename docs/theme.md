@@ -37,7 +37,7 @@ Choose a [language](languages.md) by native name, English name or ISO code, or f
 
 **CJK form** chooses a regional Source Han Sans fallback when the selected font lacks a character. **Auto** uses mainland Chinese for Simplified Chinese, Taiwanese for Traditional Chinese, Japanese for Japanese and Korean for Korean. Other interface languages follow the system locale and default to mainland Chinese if it has no CJK preference. Pick **CN**, **TW**, **HK**, **JP** or **KR** to override the default. Chinese, Japanese and Korean interfaces show local region names instead of codes. Compare the first stroke of **门** in the preview. Changing the region leaves the text unchanged. A primary font that already contains the character takes precedence.
 
-When the resolved form is CN, TW or HK, input fields use the matching Source Han Sans family for curly quotes and paired ellipses (……). Apostrophes between ASCII letters or digits retain the input font, as in *don’t*. This affects only the display. The terminal grid and code editor keep their own fonts.
+**Use Chinese quotes and ellipses** is off by default in every region. Turn it on to use Source Han Sans for curly quotes and paired ellipses (……) in input fields. TW and HK use their regional forms. All other regions use mainland Chinese punctuation. Apostrophes between ASCII letters or digits retain the input font, as in *don’t*. This affects only the display. The terminal grid and code editor keep their own fonts.
 
 ![Interface language and regional glyph preview](images/native-language.png)
 
@@ -47,7 +47,7 @@ Each role has one size control and three font fields. **Second font** and **Thir
 
 Click a role or press **Alt+1** through **Alt+5** in the order shown below. Open the font list with the arrow beside the name or press **↓**. Type part of a name to filter the list. Click a family or use **↑**, **↓** and **Enter**. **Esc** dismisses the list and selects the name for editing.
 
-GladTerm lists bundled and installed fonts together. Inter is the default for the interface and Chat. JetBrains Mono is the default for the terminal and text editor. The list previews each family in its own typeface. **Terminal** favors fixed-width fonts and requires matching advances for `i` and `W`. Other roles favor names containing “Sans”. Chat code blocks use the terminal font and scale with the Chat text. JetBrains Mono can join operators such as `->` within one run of text. Colors, styles or terminal cell boundaries can split a run. Ligatures leave the original text intact. Use the **−** and **+** controls to adjust each size independently.
+GladTerm lists bundled and installed fonts together. IBM Plex Sans is the default for the interface and Chat. Inter remains bundled. Saved font names take precedence over defaults. JetBrains Mono is the default for the terminal and text editor. The list previews each family in its own typeface. **Terminal** favors fixed-width fonts and requires matching advances for `i` and `W`. Other roles favor names containing “Sans”. Chat code blocks use the terminal font and scale with the Chat text. JetBrains Mono can join operators such as `->` within one run of text. Colors, styles or terminal cell boundaries can split a run. Ligatures leave the original text intact. Use the **−** and **+** controls to adjust each size independently.
 
 | Font role | Where it appears | Size control | Range (px) |
 |---|---|---|---|
@@ -78,19 +78,20 @@ To use an external editor, edit `~/.config/gladterm/ui.json`. If `XDG_CONFIG_HOM
   "appearance": "dark",
   "language": "system",
   "cjk": "auto",
+  "chinese_punctuation": false,
   "font_family": "JetBrains Mono",
   "font_fallbacks": ["", ""],
   "font_size": 15,
-  "ui_family": "Inter",
+  "ui_family": "IBM Plex Sans",
   "ui_fallbacks": ["", ""],
   "ui_size": 15,
-  "chat_family": "Inter",
+  "chat_family": "IBM Plex Sans",
   "chat_fallbacks": ["", ""],
   "chat_size": 16,
-  "composer_family": "Inter",
+  "composer_family": "IBM Plex Sans",
   "composer_fallbacks": ["", ""],
   "composer_size": 16,
-  "status_family": "Inter",
+  "status_family": "IBM Plex Sans",
   "status_fallbacks": ["", ""],
   "status_size": 13,
   "full_width": true,

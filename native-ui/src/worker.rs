@@ -22,7 +22,6 @@ pub struct Request {
 }
 
 use gladterm_plugin::SectionKind;
-pub use lua::SlashCommand;
 use std::{
     io,
     path::Path,

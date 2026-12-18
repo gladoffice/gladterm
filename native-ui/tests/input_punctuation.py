@@ -1,4 +1,4 @@
-"""Check the real Chat composer at the same size in three regional settings."""
+"""Check the real Chat composer with and without Chinese punctuation."""
 
 import json
 import os
@@ -36,14 +36,19 @@ if __name__ == "__main__":
     plugin("install", ROOT / "plugins/length.chat.lua")
     prefs = Path.home() / ".config/gladterm/ui.json"
     prefs.parent.mkdir(exist_ok=True, parents=True)
-    for region in ("jp", "cn", "tw"):
-        prefs.write_text(json.dumps({"cjk": region}))
-        quoted = width("“你好，‘朋友’……”")
-        latin = width("don’t")
-        if region == "jp":
-            narrow = quoted
-            apostrophe = latin
-        else:
-            assert quoted > narrow + 20, (region, quoted, narrow)
-            assert latin == apostrophe, (region, latin, apostrophe)
-    print("Regional quote spacing, Latin apostrophes and exact clipboard text passed.")
+
+    def measure(region, enabled=None):
+        config = {"cjk": region, "language": "en"}
+        if enabled is not None:
+            config["chinese_punctuation"] = enabled
+        prefs.write_text(json.dumps(config))
+        return width("“你好，‘朋友’……”"), width("don’t…")
+
+    narrow, apostrophe = measure("auto")
+    assert measure("cn") == (narrow, apostrophe)
+    assert measure("tw", False) == (narrow, apostrophe)
+    for region in ("auto", "cn", "tw", "hk", "jp", "kr"):
+        quoted, latin = measure(region, True)
+        assert quoted > narrow + 20, (region, quoted, narrow)
+        assert latin == apostrophe, (region, latin, apostrophe)
+    print("Opt-in quote spacing, apostrophes, single ellipses and exact text passed.")

@@ -307,6 +307,21 @@ pub(crate) fn status_lines(f: &Frame, h: Harness) -> impl Iterator<Item = &[crat
         .filter(|row| row.iter().any(|r| !r.1.trim().is_empty()))
 }
 
+// Only offer shortcuts locally. Project commands and the actual pickers
+// stay with the running CLI via Terminal suggestions.
+pub(crate) const CLAUDE_COMMANDS: &[(&str, &str)] = &[
+    ("/model", "Switch models"),
+    ("/help", "Show available commands"),
+    ("/context", "Inspect context usage"),
+    ("/compact", "Summarize the conversation"),
+    ("/effort", "Set reasoning effort"),
+    ("/status", "Check session status"),
+    ("/memory", "Edit project memory"),
+    ("/permissions", "Manage tool permissions"),
+    ("/skills", "List available skills"),
+    ("/config", "Settings"),
+];
+
 pub(crate) fn slash_token(text: &str) -> bool {
     text.starts_with('/') && !text.contains(char::is_whitespace)
 }
@@ -832,6 +847,95 @@ impl Client {
         cx.notify();
     }
 
+    pub(crate) fn import_original(
+        &mut self,
+        original: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.active
+            || !window.is_window_active()
+            || self.handoff.is_some()
+            || !matches!(self.send_blocker(), Some(Blocker::OriginalDraft(current)) if current == original)
+        {
+            return self.status("Terminal changed. Check the original draft again.", cx);
+        }
+        let draft = match self.conversation.editable_text(cx) {
+            Ok(text) => text,
+            Err(reason) => return self.status(reason, cx),
+        };
+        if draft.lines().any(|line| line == original) {
+            return;
+        }
+        self.conversation.add_to_draft(original, window, cx);
+        // The only write triggered by Add to Chat is one Ctrl+U at the verified
+        // end of the original line. Never submit the text or retry a clear.
+        let Mode::Chat(Projection::Events {
+            target: Some(target),
+            review: Some(revision),
+            ..
+        }) = &self.mode
+        else {
+            return;
+        };
+        if self.review_changed(revision) {
+            return self.status(
+                "Draft kept in Chat. Check Terminal with F6 before continuing.",
+                cx,
+            );
+        }
+        let rx = match self.write_prompt(vec![0x15], target, revision) {
+            Ok(rx) => rx,
+            Err(e) => return self.status(e, cx),
+        };
+        if let Mode::Chat(Projection::Events { checking, .. }) = &mut self.mode {
+            *checking = Some(cx.spawn(async move |this, cx| {
+                let received = rx.recv().await;
+                let _ = this.update(cx, |this, cx| {
+                    let Mode::Chat(Projection::Events { checking, .. }) = &mut this.mode else {
+                        return;
+                    };
+                    *checking = None;
+                    if !matches!(received, Ok(Ok(_))) {
+                        this.status(
+                            "Draft kept in Chat. Check Terminal with F6 before continuing.",
+                            cx,
+                        );
+                    }
+                    cx.notify();
+                });
+            }));
+        }
+        cx.notify();
+    }
+
+    fn review_changed(&self, revision: &Review) -> bool {
+        let local = self.feed.as_ref().unwrap().local_path();
+        match revision {
+            Review::Log(r) => local.is_some_and(|path| !r.matches(path)),
+            Review::Transcript(t) => !t.current(),
+            Review::Viewport(seq) => *seq != self.frame.seq,
+        }
+    }
+
+    fn write_prompt(
+        &self,
+        data: Vec<u8>,
+        target: &crate::Foreground,
+        revision: &Review,
+    ) -> Result<async_channel::Receiver<crate::wire::Response>, String> {
+        let local = self.feed.as_ref().unwrap().local_path();
+        if let Review::Log(r) = revision
+            && local.is_none()
+        {
+            self.view
+                .chat_input(data, self.frame.seq, target.clone(), *r)
+        } else {
+            self.view
+                .guarded(data, self.frame.seq, Some(target.clone()))
+        }
+    }
+
     fn write_message(
         &mut self,
         text: String,
@@ -847,13 +951,7 @@ impl Client {
         else {
             return;
         };
-        let local = self.feed.as_ref().unwrap().local_path();
-        let changed = match revision {
-            Review::Log(r) => local.is_some_and(|path| !r.matches(path)),
-            Review::Transcript(t) => !t.current(),
-            Review::Viewport(seq) => *seq != self.frame.seq,
-        };
-        if changed {
+        if self.review_changed(revision) {
             return self.status(
                 "Conversation changed. Check the latest message before sending.",
                 cx,
@@ -877,16 +975,7 @@ impl Client {
             data.push(b'\r');
         }
         let viewport = matches!(revision, Review::Viewport(_));
-        let request = if let Review::Log(r) = revision
-            && local.is_none()
-        {
-            self.view
-                .chat_input(data, self.frame.seq, target.clone(), *r)
-        } else {
-            self.view
-                .guarded(data, self.frame.seq, Some(target.clone()))
-        };
-        let rx = match request {
+        let rx = match self.write_prompt(data, target, revision) {
             Ok(rx) => rx,
             Err(e) => return self.status(e, cx),
         };

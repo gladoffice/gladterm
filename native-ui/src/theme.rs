@@ -205,6 +205,7 @@ pub enum Appearance {
 pub struct Preferences {
     pub language: Language,
     pub cjk: crate::fonts::Cjk,
+    pub chinese_punctuation: bool,
     pub font_family: SharedString,
     pub font_fallbacks: [SharedString; 2],
     pub font_size: u8,
@@ -237,6 +238,7 @@ impl Default for Preferences {
         Self {
             language: Language::default(),
             cjk: Default::default(),
+            chinese_punctuation: false,
             font_fallbacks: Default::default(),
             font_family: crate::MONO.into(),
             font_size: 15,

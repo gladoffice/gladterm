@@ -66,6 +66,7 @@ pub(super) enum Control {
     StatusSize,
     Width,
     Cjk,
+    Punctuation,
     Reset,
     Cancel,
     Save,
@@ -417,6 +418,7 @@ impl Editor {
                 Language::ALL.len(),
             ),
             Control::Blur => (p.background_blur.into(), 2),
+            Control::Punctuation => (p.chinese_punctuation.into(), 2),
             Control::Scrollbars => (p.vertical_scrollbars.into(), 2),
             Control::Mode => ((!p.is_light()).into(), 2),
             Control::Face => (
@@ -440,6 +442,7 @@ impl Editor {
         match control {
             Control::Language => self.options.language = Language::ALL[i],
             Control::Blur => self.options.background_blur = i == 1,
+            Control::Punctuation => self.options.chinese_punctuation = i == 1,
             Control::Scrollbars => self.options.vertical_scrollbars = i == 1,
             Control::Mode => {
                 self.change_mode([Appearance::Light, Appearance::Dark][i], cx);
@@ -1432,6 +1435,24 @@ impl Editor {
                 .child(self.color_field(cx)),
             Widget::Language => self.language_choices(cx).flex_1(),
             Widget::Stepper => self.stepper(c, cx),
+            Widget::Checkbox => {
+                let on = self.choice(c).unwrap().0 == 1;
+                let check = row()
+                    .id(name)
+                    .role(Role::CheckBox)
+                    .aria_label(name)
+                    .aria_toggled(on.into())
+                    .cursor_pointer()
+                    .rounded_md()
+                    .py_1()
+                    .hover(|s| s.bg(rgb(ui.hover)))
+                    .child(crate::icons::checkbox(on, ui))
+                    .child(name)
+                    .on_click(cx.listener(move |tabs, _, w, cx| {
+                        tabs.pick_preference(c, usize::from(!on), w, cx)
+                    }));
+                div().min_w_0().child(self.mark(c, check))
+            }
             Widget::Toggle if c == Control::Blur => div().flex_none().child(label(ui, name)).child(
                 row().my_2().children(
                     self.choices(c, ["Off", "On"].map(tr), cx)

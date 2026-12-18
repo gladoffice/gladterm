@@ -1,7 +1,6 @@
 //! Local to one tab. No terminal input, clipboard monitoring or plugin callbacks.
 use super::{Buffer, Draft};
 use crate::i18n::tr;
-use crate::worker::SlashCommand;
 use gpui::{
     Context, Div, KeyDownEvent, MouseButton, ScrollDelta, ScrollEvent, Window, div, prelude::*, px,
     rgb,
@@ -10,13 +9,13 @@ use std::sync::Arc;
 
 #[derive(Clone, PartialEq)]
 enum Choice {
-    Command(SlashCommand),
+    Command(&'static str, &'static str),
     Recall(Arc<str>),
 }
 
 #[derive(Default)]
 pub(super) struct Suggestions {
-    pub commands: Vec<SlashCommand>,
+    pub commands: &'static [(&'static str, &'static str)],
     history: Vec<Arc<str>>,
     // Search borrows the editor's IME and selection implementation. Preserve
     // the entire unfinished draft, including a backwards selection, on Esc.
@@ -81,17 +80,12 @@ impl Suggestions {
         if !buffer.selection().is_empty() || buffer.head != text.len() {
             return;
         }
-        // Only a slash at the start of the final line activates commands.
-        // Leave absolute paths, slash arguments and ordinary Enter untouched.
-        if !self.commands.is_empty()
-            && let Some(prefix) = text.rsplit('\n').next().unwrap().strip_prefix('/')
-        {
+        if !self.commands.is_empty() && crate::chat::slash_token(text) {
             self.items.extend(
                 self.commands
                     .iter()
-                    .filter(|cmd| cmd.name.starts_with(prefix))
-                    .cloned()
-                    .map(Choice::Command),
+                    .filter(|(name, _)| name.len() > text.len() && name.starts_with(text.as_str()))
+                    .map(|&(name, description)| Choice::Command(name, description)),
             );
         } else if !self.history.is_empty()
             && text.chars().nth(2).is_some()
@@ -106,10 +100,7 @@ impl Suggestions {
 
     fn apply(&mut self, buffer: &mut Buffer) {
         match &self.items[self.active] {
-            Choice::Command(command) => {
-                let slash = buffer.text.rfind('/').unwrap();
-                buffer.expand(slash..buffer.head, &command.text);
-            }
+            Choice::Command(name, _) => buffer.replace_all(name),
             Choice::Recall(text) => {
                 if let Some(original) = self.original.take() {
                     *buffer = original;
@@ -129,8 +120,12 @@ fn preview(text: &str) -> String {
 }
 
 impl Draft {
+    pub(crate) fn choosing_command(&self) -> bool {
+        matches!(self.suggestions.items.first(), Some(Choice::Command(..)))
+    }
+
     pub(crate) fn can_complete_at_end(&self) -> bool {
-        self.suggestions.items.is_empty()
+        (self.suggestions.items.is_empty() || self.choosing_command())
             && !self.searching()
             && !self.canceling_composition()
             && self.buffer.selection().is_empty()
@@ -166,6 +161,7 @@ impl Draft {
         if stroke.modifiers != gpui::Modifiers::default() || event.prefer_character_input {
             return false;
         }
+        let command = self.choosing_command();
         let search = self.searching();
         let menu = &mut self.suggestions;
         let count = menu.items.len();
@@ -174,14 +170,14 @@ impl Draft {
                 menu.cancel(&mut self.buffer);
                 self.finish_choice(window, cx);
             }
-            "up" | "down" if search || count > 1 => {
+            "up" | "down" if search || command || count > 1 => {
                 if count != 0 {
                     let step = if stroke.key == "up" { count - 1 } else { 1 };
                     menu.active = (menu.active + step) % count;
                     cx.notify();
                 }
             }
-            "tab" | "enter" if search || (stroke.key == "tab" && count != 0) => {
+            "tab" | "enter" if command || search || (stroke.key == "tab" && count != 0) => {
                 if !event.is_held && count != 0 {
                     menu.apply(&mut self.buffer);
                     self.finish_choice(window, cx);
@@ -289,10 +285,9 @@ impl Draft {
         for (i, item) in menu.items.iter().enumerate().skip(first).take(rows) {
             let selected = i == menu.active;
             let (label, detail) = match item {
-                Choice::Command(cmd) => (
-                    format!("/{}", cmd.name),
-                    preview(&cmd.text).replace("${selection}", "…"),
-                ),
+                Choice::Command(name, description) => {
+                    ((*name).to_owned(), tr(description).to_owned())
+                }
                 Choice::Recall(text) => (tr("History").to_owned(), preview(text)),
             };
             let choice = item.clone();
@@ -396,28 +391,36 @@ mod tests {
     }
 
     #[test]
-    fn only_a_bare_final_slash_token_expands_and_the_caret_lands_in_the_slot() {
-        let mut s = Suggestions::default();
-        s.commands.push(SlashCommand {
-            name: "help".into(),
-            text: "帮助【${selection}】".into(),
-        });
-        for text in ["see /h", "/help a", "/home/user", "x/h", "/help\n"] {
+    fn claude_completes_only_a_partial_command_at_the_end_of_an_unmarked_draft() {
+        let mut s = Suggestions {
+            commands: crate::chat::CLAUDE_COMMANDS,
+            ..Default::default()
+        };
+        for text in [
+            "see /h",
+            "/help a",
+            "/home/user",
+            "x/h",
+            "/help\n",
+            "🙂\n/mo",
+            "/model",
+        ] {
             s.refresh(&buffer(text));
             assert!(s.items.is_empty(), "{text}");
         }
-        let mut b = buffer("🙂\n/he");
+        let mut b = buffer("/mo");
         b.anchor -= 1;
         s.refresh(&b);
         assert!(s.items.is_empty());
         b.anchor = b.head;
         s.refresh(&b);
         s.apply(&mut b);
+        assert_eq!(b.text, "/model");
+        assert!(s.items.is_empty());
         assert!(b.undo());
-        assert_eq!(b.text, "🙂\n/he");
-        assert!(b.redo());
-        b.replace(None, "中文");
-        assert_eq!(b.text, "🙂\n帮助【中文】");
+        assert_eq!(b.text, "/mo");
+        b.preedit(None, "中", None);
+        s.refresh(&b);
         assert!(s.items.is_empty());
     }
 }

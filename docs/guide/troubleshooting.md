@@ -14,6 +14,12 @@ Start by checking the host, session number and whether you control it. Before re
 
 Use **F6** to switch views in a managed Chat session.
 
+## Bash leaves text behind after resizing
+
+If a colored prompt wraps beside Files and Editor and the caret moves into the prompt when you widen the window, check `bash --version` on the session host. GNU [Bash 5.3 patch 20](https://ftp.gnu.org/gnu/bash/bash-5.3-patches/bash53-020) and [Readline 8.3 patch 6](https://ftp.gnu.org/gnu/readline/readline-8.3-patches/readline83-006) correct the prompt width calculation. Use a package with the fix and start a new shell. Reattaching to a session keeps the existing shell process.
+
+To check a specific Bash build from a checkout, run `native-ui/tests/run.sh native-ui/tests/bash_resize.py /absolute/path/to/bash`. The test opens both panes and checks typing and erasing with an empty and a partially typed command.
+
 ## Sessions and startup
 
 - **An open request timed out.** Run `gladterm list --details` on the same host, with the same `--socket` prefix if applicable. If a new session exists, attach to it. Repeating the launch may run the command twice.

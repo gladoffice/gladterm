@@ -133,7 +133,10 @@ def exercise(api, wid):
     title(wid, "Sessions")
     dismiss_sessions()
     assert {s["pid"] for s in api.call("list")["sessions"]} == before
-    open_session(12)
+    click(146, 26)
+    title(wid, "Command palette")
+    send("tab.new")
+    title(wid, "Session 12")
     attached(12)
     send("exec /bin/bash --noprofile --norc -i")
     wait("fresh Bash prompt", lambda: "bracketed" in frame(12)["modes"])

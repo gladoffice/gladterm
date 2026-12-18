@@ -807,6 +807,20 @@ impl Client {
         );
     }
 
+    fn accept_suggestion(&mut self, suggestion: &str, w: &mut Window, cx: &mut Context<Self>) {
+        if self.conversation.editable_text(cx) == Ok("")
+            && self.send_blocker().is_none()
+            && self
+                .chat
+                .as_ref()
+                .and_then(|c| c.harness.suggestion(&self.frame))
+                .as_deref()
+                == Some(suggestion)
+        {
+            self.conversation.add_to_draft(suggestion, w, cx);
+        }
+    }
+
     fn native_completion(&self, cx: &App) -> bool {
         let draft = self.conversation.editor.read(cx);
         draft.can_complete_at_end()
@@ -843,11 +857,17 @@ impl Client {
         if self.conversation.visible() {
             let theme = *Theme::get(cx);
             let width = px(pane.w) - margin * 2.;
+            let draft = self.conversation.editor.read(cx);
+            let suggestion = (can_send && draft.text().is_empty() && draft.can_complete_at_end())
+                .then(|| harness.suggestion(&self.frame))
+                .flatten();
             self.conversation.editor.update(cx, |editor, _| {
                 if editor.text().is_empty()
                     && let Some(field) = &mut editor.composer
                 {
-                    field.placeholder = msg("Message {}…", &[&harness.title]);
+                    field.placeholder = suggestion
+                        .clone()
+                        .unwrap_or_else(|| msg("Message {}…", &[&harness.title]));
                 }
                 editor.set_pane(size(width, px(pane.h)), true)
             });
@@ -903,6 +923,35 @@ impl Client {
                             ),
                     );
                 }
+            }
+            if let Some(text) = suggestion {
+                let expected = text.clone();
+                compose = compose
+                    .capture_key_down(cx.listener(move |client, e: &gpui::KeyDownEvent, w, cx| {
+                        if matches!(e.keystroke.key.as_str(), "tab" | "right")
+                            && e.keystroke.modifiers == gpui::Modifiers::default()
+                            && !e.prefer_character_input
+                            && client.enter_submits(w, cx)
+                            && client.conversation.editor.read(cx).text().is_empty()
+                        {
+                            cx.stop_propagation();
+                            if !e.is_held {
+                                client.accept_suggestion(&expected, w, cx);
+                            }
+                        }
+                    }))
+                    .child(
+                        button("Terminal suggestions")
+                            .mb_1()
+                            .gap_2()
+                            .child(crate::icon!("sparkles", 15.))
+                            .child(tr("Terminal suggestions"))
+                            .child("Tab")
+                            .tooltip(crate::tabs::tip(text.clone()))
+                            .on_click(cx.listener(move |client, _, w, cx| {
+                                client.accept_suggestion(&text, w, cx)
+                            })),
+                    );
             }
             compose = compose.child(self.conversation.editor.clone());
             if !self.conversation.editor.read(cx).searching() {

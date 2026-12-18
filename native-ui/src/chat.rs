@@ -50,8 +50,16 @@ impl Harness {
     // The transcript comes from structured events. Repainting the hidden
     // raw transcript is unnecessary unless the composer or status changed.
     pub fn same_surface(self, a: &Frame, b: &Frame) -> bool {
-        self.prompt_blocker(a) == self.prompt_blocker(b)
-            && status_lines(a, self).eq(status_lines(b, self))
+        let same_input = match self {
+            Self::Claude => {
+                let input = |f: &Frame| prompt_row(f, self).map(|row| (row, f.lines[row].clone()));
+                a.cursor == b.cursor
+                    && a.mode("bracketed") == b.mode("bracketed")
+                    && input(a) == input(b)
+            }
+            Self::Codex => self.prompt_blocker(a) == self.prompt_blocker(b),
+        };
+        same_input && status_lines(a, self).eq(status_lines(b, self))
     }
 }
 
@@ -228,26 +236,64 @@ fn inverse_caret(arrow: &crate::wire::Run, run: &crate::wire::Run) -> bool {
     run.1 == " " && run.2 == arrow.3 && run.3 == arrow.2
 }
 
-// Claude Code 2.1.346 draws either a real caret or an inverse blank block.
-// A process check, session events and the guarded PTY write are also required.
-pub(crate) fn claude_prompt(f: &Frame) -> Option<usize> {
+// A live, empty Claude input may contain a dim suggestion. With a software
+// cursor the first grapheme is inverted and only the remaining cells are dim.
+// A lone inverted letter could be a real draft with Home pressed.
+fn claude_prompt(f: &Frame) -> Option<String> {
+    use unicode_segmentation::UnicodeSegmentation;
     if !f.mode("bracketed") {
         return None;
     }
     let y = prompt_row(f, Harness::Claude)?;
     let line = &f.lines[y];
-    let empty = match f.cursor {
-        Some((2, row)) if row == y => {
-            let text: String = line[2..].iter().map(|r| r.1.as_str()).collect();
-            text.is_empty()
-                || (line[2..].iter().all(|run| run.4 & 16 != 0)
-                    && text.starts_with("Try \"")
-                    && text.ends_with('"'))
+    let arrow = &line[0];
+    let body = &line[2..];
+    let mut col = 2;
+    let mut text = String::new();
+    let tail = match (f.cursor, body) {
+        (Some((2, row)), _) if row == y => body,
+        (None, [caret]) if caret.0 == 2 && inverse_caret(arrow, caret) => return Some(text),
+        (None, [first, rest @ ..])
+            if !rest.is_empty()
+                && first.0 == 2
+                && first.2 == arrow.3
+                && first.3 == arrow.2
+                && first.4 == 0
+                && first.1.graphemes(true).count() == 1
+                && !first.1.trim().is_empty() =>
+        {
+            col += first.5;
+            text.push_str(&first.1);
+            rest
         }
-        None => line.len() == 3 && line[2].0 == 2 && inverse_caret(&line[0], &line[2]),
-        _ => false,
+        _ => return None,
     };
-    empty.then_some(y)
+    for run in tail {
+        if run.0 != col || run.4 != 16 || run.3 != arrow.3 {
+            return None;
+        }
+        text.push_str(&run.1);
+        col += run.5;
+    }
+    if !text.is_empty() && (text.trim().is_empty() || chat_view::check_paste(&text, false).is_err())
+    {
+        return None;
+    }
+    Some(text)
+}
+
+impl Profile {
+    pub(crate) fn suggestion(&self, frame: &Frame) -> Option<String> {
+        if !matches!(self.detector, Detector::Native(Harness::Claude)) {
+            return None;
+        }
+        let text = claude_prompt(frame)?;
+        let text = text
+            .strip_prefix("Try \"")
+            .and_then(|s| s.strip_suffix('"'))
+            .unwrap_or(&text);
+        (!text.trim().is_empty() && !text.ends_with('…')).then(|| text.to_owned())
+    }
 }
 
 pub(crate) fn status_lines(f: &Frame, h: Harness) -> impl Iterator<Item = &[crate::wire::Run]> {
@@ -1189,9 +1235,42 @@ mod tests {
         assert!(Harness::Codex.same_surface(&f, &transcript));
     }
     #[test]
+    fn claude_suggestions_survive_wide_cursors_but_real_drafts_block_sending() {
+        let h = Profile::native(Harness::Claude);
+        let mut f = idle();
+        let mut row = f.lines[1].to_vec();
+        row.push(Run(2, "写".into(), 0x111111, 0xffeeee, 0, 2, [None; 2]));
+        row.push(Run(4, "测试".into(), 0xffeeee, 0x111111, 16, 4, [None; 2]));
+        f.cursor = None;
+        f.lines[1] = row.clone().into();
+        assert_eq!(h.suggestion(&f).as_deref(), Some("写测试"));
+        assert_eq!(h.prompt_blocker(&f), None);
+        let mut changed = f.clone();
+        std::sync::Arc::make_mut(&mut changed.lines[1])[3].1 = "说明".into();
+        assert!(!h.same_surface(&f, &changed));
+        for mutate in [
+            |f: &mut Frame| std::sync::Arc::make_mut(&mut f.lines[1])[3].4 = 0,
+            |f: &mut Frame| std::sync::Arc::make_mut(&mut f.lines[1])[3].0 = 5,
+            |f: &mut Frame| f.lines[1] = f.lines[1][..3].to_vec().into(),
+            |f: &mut Frame| f.offset = 1,
+            |f: &mut Frame| f.cursor = Some((4, 1)),
+            |f: &mut Frame| f.modes.clear(),
+        ] {
+            let mut changed = f.clone();
+            mutate(&mut changed);
+            assert!(h.suggestion(&changed).is_none());
+            assert!(h.prompt_blocker(&changed).is_some());
+        }
+        f.cursor = Some((2, 1));
+        row[2] = Run(2, "写".into(), 0xffeeee, 0x111111, 16, 2, [None; 2]);
+        f.lines[1] = row.into();
+        assert_eq!(h.suggestion(&f).as_deref(), Some("写测试"));
+    }
+
+    #[test]
     fn only_a_live_empty_claude_prompt_can_send() {
         let f = idle();
-        assert_eq!(claude_prompt(&f), Some(1));
+        assert_eq!(claude_prompt(&f).as_deref(), Some(""));
         assert_eq!(
             status_lines(&f, Harness::Claude).next().unwrap()[0]
                 .1

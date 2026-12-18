@@ -345,6 +345,7 @@ impl Tabs {
     fn tab_strip(&self, window: &Window, cx: &Context<Self>) -> Div {
         let theme = Theme::get(cx);
         let drop_bg = theme.toolbar.mix(theme.accent, 30);
+        let wide_bar = window.viewport_size().width >= px(640.);
         let mut row = div()
             .id("tabs")
             .role(Role::TabList)
@@ -603,23 +604,22 @@ impl Tabs {
                         .on_click(cx.listener(|tabs, _, w, cx| tabs.add_sidebar(w, cx))),
                 )
             })
-            .when(
-                !self.groups.is_empty() && window.viewport_size().width >= px(640.),
-                |s| {
-                    s.child(tab_button(
-                        Cmd::Search,
-                        crate::icons::search(),
-                        Action::SearchTabs,
-                    ))
-                    .child(tab_button(
-                        Cmd::Palette,
-                        gpui::svg()
-                            .data(include_bytes!("../../../assets/command-palette.svg"))
-                            .size(px(20.)),
-                        Action::Run(Cmd::Palette),
-                    ))
-                },
-            )
+            .when(!self.groups.is_empty() && wide_bar, |s| {
+                s.child(tab_button(
+                    Cmd::Search,
+                    crate::icons::search(),
+                    Action::SearchTabs,
+                ))
+            })
+            .when(self.groups.is_empty() || wide_bar, |s| {
+                s.child(tab_button(
+                    Cmd::Palette,
+                    gpui::svg()
+                        .data(include_bytes!("../../../assets/command-palette.svg"))
+                        .size(px(20.)),
+                    Action::Run(Cmd::Palette),
+                ))
+            })
             .child(div().flex_none().w(px(12.)))
     }
 

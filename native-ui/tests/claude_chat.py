@@ -51,6 +51,9 @@ fn main() {
 """
 
 
+SUGGESTION = "给这个函数加上测试"
+
+
 class Provider(BaseHTTPRequestHandler):
     def do_POST(self):
         data = json.loads(self.rfile.read(int(self.headers["content-length"])))
@@ -67,6 +70,8 @@ class Provider(BaseHTTPRequestHandler):
             "stop_sequence": None,
             "usage": {"input_tokens": 38, "output_tokens": 0},
         }
+        if getattr(self.server, "suggestions", False):
+            msg["usage"].update(input_tokens=4380, cache_read_input_tokens=20000)
         self.send_response(200)
         self.send_header("Content-type", "text/event-stream")
         self.end_headers()
@@ -126,10 +131,11 @@ class Provider(BaseHTTPRequestHandler):
         event(
             "content_block_start", index=0, content_block={"type": "text", "text": ""}
         )
+        answer = SUGGESTION if getattr(self.server, "suggestions", False) else RESPONSE
         event(
             "content_block_delta",
             index=0,
-            delta={"type": "text_delta", "text": RESPONSE},
+            delta={"type": "text_delta", "text": answer},
         )
         event("content_block_stop", index=0)
         event(
@@ -267,13 +273,16 @@ def markdown_source(top):
         )
 
     y = wait("reply in source view", preview_button) + 13
-    select_heading(y + 31)
+    # The message header can be clipped when the CLI shows a link above Chat.
+    image = screen()
+    first = next(i for i in range(y, y + 50) if image.getpixel((52, i)) == (11, 16, 24))
+    select_heading(first + 12)
     x("key", "ctrl+c")
     wait(
         "source selection keeps Markdown",
         lambda: clipboard() == RESPONSE.splitlines()[0],
     )
-    click(765, y)  # Preview
+    click(765, first - 14)  # Visible center of the Preview button.
     wait(
         "syntax highlighting restored",
         lambda: screen().getpixel((706, top + 8)) == (32, 44, 60),
@@ -325,6 +334,35 @@ def environment(home, port, binary):
     return env, project
 
 
+def check_suggestions(poll):
+    def prompt():
+        rows = [r for r in poll()["lines"] if r and r[0][1] == "❯"]
+        return "".join(run[1] for run in rows[-1][2:]).rstrip() if rows else ""
+
+    wait("empty prompt with startup example", ready, timeout=30)
+    for turn in ["Test message", "List missing tests for this code."]:
+        x("type", turn)
+        x("key", "Return")
+        wait("prompt received", lambda turn=turn: any(turn in i for i in inputs))
+        wait("ready after turn", ready, timeout=20)
+        time.sleep(0.6)
+    wait("native Claude suggestion", lambda: prompt() == SUGGESTION)
+    wait("suggestion leaves Send available", ready)
+    log = next(Path.home().glob("events-*/events.jsonl"))
+    for key in ["Tab", "Right"]:
+        x("key", key, "ctrl+a", "ctrl+c")
+        wait("editable Chinese suggestion", lambda: clipboard() == SUGGESTION)
+        x("key", "BackSpace")
+        time.sleep(0.2)
+        sp.run(["xclip", "-selection", "clipboard", "-i"], input=b"clear", check=True)
+    assert log.read_text().count('"submitted"') == 2
+    x("type", "My own message")
+    x("key", "Return")
+    wait("independent message", lambda: any("My own message" in i for i in inputs))
+    assert not any(SUGGESTION + "My own message" in i for i in inputs)
+    print("Native suggestion accepted locally or replaced by an explicit message.")
+
+
 if __name__ == "__main__":
     if os.environ.get("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run using native-ui/tests/run.sh")
@@ -332,6 +370,10 @@ if __name__ == "__main__":
     threading.Thread(target=server.serve_forever, daemon=True).start()
     home = Path.home()
     env, project = environment(home, server.server_port, os.environ["GLADTERM_CLAUDE"])
+
+    if "--suggestions" in sys.argv:
+        env["CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION"] = "true"
+        server.suggestions = True
 
     with sp.Popen([*CLI, "serve"], env=env, cwd=home) as proc:
         try:
@@ -345,6 +387,9 @@ if __name__ == "__main__":
                     return api.call("poll", id=sid, after=0, wait=0)
 
                 try:
+                    if getattr(server, "suggestions", False):
+                        check_suggestions(poll)
+                        sys.exit(0)
                     wait("enabled Send button", ready)
                     time.sleep(0.25)
                     shot("initial")

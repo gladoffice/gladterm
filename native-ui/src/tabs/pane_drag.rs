@@ -8,7 +8,7 @@ use super::{
 };
 use crate::{
     i18n::{msg, tr},
-    theme::{Preferences, Theme, ui_text},
+    theme::{Theme, ui_text},
 };
 use gpui::{
     App, Context, Div, MouseButton, Pixels, Point, Role, ScrollHandle, SharedString, Stateful,
@@ -46,7 +46,7 @@ pub(super) fn drag_preview(title: SharedString, cursor: Point<Pixels>, cx: &App)
             .truncate()
             .rounded_md()
             .shadow_md()
-            .font_family(cx.global::<Preferences>().ui_family.clone())
+            .font(crate::fonts::Face::Interface.current(cx))
             .text_size(ui_text(cx, 14.))
             .bg(rgb(accent.0))
             .text_color(rgb(accent.ink(0xffffff)))

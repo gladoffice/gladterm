@@ -347,7 +347,7 @@ impl ChatView {
             "accent" => row
                 .bg(rgb(theme.composer.0))
                 .text_color(rgb(theme.composer.ink(0xbacde4))),
-            "added" | "removed" | "code" => super::paragraph(style),
+            "added" | "removed" | "code" => super::paragraph(style, prefs),
             "separator" => row.h(px(1.)).bg(rgb(0x364459)),
             _ if closing => row.bg(rgb(0x0b1018)).rounded_b_md().h(px(8.)),
             _ if self.blocks[index].text.is_empty() => row.h(px(8.)),

@@ -363,6 +363,63 @@ class FileEdit(ProjectDesktop):
             check_draft(original.decode())
             self.done()
 
+    def test_interface_font_changes_both_addresses_but_not_editor_text(self):
+        config = Path.home() / ".config/gladterm/ui.json"
+        self.addCleanup(config.unlink, missing_ok=True)
+
+        def addresses():
+            frame = screen()
+            result = []
+            for area in [(96, 127, 238, 158), (593, 95, 862, 125)]:
+                ink = (
+                    frame.crop(area)
+                    .getchannel("G")
+                    .point(lambda v: 255 if v > 130 else 0)
+                )
+                bounds = ink.getbbox()
+                if not bounds:
+                    return []
+                result.append((ink.tobytes(), bounds[3] - bounds[1]))
+            return result
+
+        with self.project_window() as wid:
+            self.edit_code()
+            click(380, 380)
+            before = wait("both paths visible", addresses)
+            code = (635, 145, 805, 163)
+            original = screen().crop(code)
+
+            def change_interface(*steps):
+                x("key", "ctrl+comma")
+                title(wid, "Settings")
+                x("key", "ctrl+3", "alt+2")
+                if steps:
+                    x("key", *(["Tab"] * 6), *steps)
+                else:
+                    paste("JetBrains Mono")
+                    x("key", "Return")
+                x("key", "ctrl+s")
+                return_to_main(wid)
+
+            change_interface()
+            wait(
+                "both paths use the selected face",
+                lambda: all(
+                    old != new
+                    for (old, _), (new, _) in zip(before, addresses(), strict=True)
+                ),
+            )
+            changed = addresses()
+            change_interface(*["Right"] * 5)
+            wait(
+                "both paths grow with Interface",
+                lambda: all(
+                    new > old
+                    for (_, old), (_, new) in zip(changed, addresses(), strict=True)
+                ),
+            )
+            self.assertEqual(screen().crop(code), original)
+
     def test_editor_address_opens_another_file(self):
         with self.project_window():
             self.edit_code()

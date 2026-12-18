@@ -384,7 +384,7 @@ impl Client {
             .overflow_y_scroll()
             .overflow_x_scroll()
             .text_color(rgb(0xeee4d9))
-            .font_family(crate::MONO)
+            .font(crate::fonts::Face::Terminal.current(cx))
             .text_size(px(13.))
             .line_height(px(18.))
             .whitespace_nowrap()

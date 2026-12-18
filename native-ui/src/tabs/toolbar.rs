@@ -2,7 +2,7 @@
 //! follow the same input-method and draft checks as their keyboard shortcuts.
 use super::{Action, Client, Close, Mode, Tabs, pane_drag::Source, titles::Header};
 use crate::{
-    BAR, Handoff, MONO,
+    BAR, Handoff,
     i18n::{msg, tr},
     theme::{Color, Theme, ui_text},
 };
@@ -202,7 +202,7 @@ impl Tabs {
             .gap(px(8.))
             .pl(px(10.))
             .bg(rgb(strip.0))
-            .font_family(cx.global::<crate::theme::Preferences>().ui_family.clone())
+            .font(crate::fonts::Face::Interface.current(cx))
             .text_size(ui_text(cx, 14.))
             .text_color(rgb(strip.ink(0xd9e2ef)))
             .on_mouse_down(
@@ -697,7 +697,7 @@ impl Client {
                         .min_w_0()
                         .max_h(px(48.))
                         .overflow_y_scroll()
-                        .font_family(MONO)
+                        .font(crate::fonts::Face::Terminal.current(cx))
                         .whitespace_normal()
                         .line_height(px(19.))
                         .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())

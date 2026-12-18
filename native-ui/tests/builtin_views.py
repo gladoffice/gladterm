@@ -163,7 +163,7 @@ class BuiltinViews(ProjectDesktop):
             "toolbar": "#fffaf0",
             "status": "#251f36",
         }
-        with config.open("x") as out:
+        with config.open("w") as out:
             json.dump({"theme": theme}, out)
         self.addCleanup(config.unlink)
         with self.project_window():

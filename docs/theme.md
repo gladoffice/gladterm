@@ -49,16 +49,18 @@ The sample beside **Ligatures** shows `4!=9`, other operators and a mix of writi
 
 Click a role or press **Alt+1** through **Alt+6** in the order shown below. Open the font list with the arrow beside the name or press **↓**. Type part of a name to filter the list. Click a family or use **↑**, **↓** and **Enter**. **Esc** dismisses the list and selects the name for editing.
 
-GladTerm lists bundled and installed fonts together. IBM Plex Sans is the default for the interface and Chat. Inter remains bundled. Saved font names take precedence over defaults. JetBrains Mono is the default for the terminal and text editor. The list previews each family in its own typeface. **Terminal** favors fixed-width fonts and requires matching advances for `i` and `W`. **Editor** also favors fixed-width fonts but allows proportional fonts. Other roles favor sans serif families. Chat code blocks use the terminal font and scale with the Chat text. Ligatures are on by default for all six roles. JetBrains Mono can join operators such as `->` within one run of text. Turn off **Ligatures** to disable standard and contextual ligatures and contextual alternates for the selected role. Required shaping for scripts such as Arabic stays active. Colors, styles or terminal cell boundaries can split a run. Ligatures leave the original text intact. Use the **−** and **+** controls to adjust each size independently.
+GladTerm lists bundled and installed fonts together. Inter is the default for Interface, Chat, Input and Status line. IBM Plex Sans remains bundled. Saved font names take precedence over defaults. JetBrains Mono is the default for the terminal and text editor. The list previews each family in its own typeface. **Terminal** favors fixed-width fonts and requires matching advances for `i` and `W`. **Editor** also favors fixed-width fonts but allows proportional fonts. Other roles favor sans serif families. Chat code blocks use the terminal font and scale with the Chat text. Ligatures are on by default for all six roles. JetBrains Mono can join operators such as `->` within one run of text. Turn off **Ligatures** to disable standard and contextual ligatures and contextual alternates for the selected role. Required shaping for scripts such as Arabic stays active. Colors, styles or terminal cell boundaries can split a run. Ligatures leave the original text intact. Use the **−** and **+** controls to adjust each size independently.
 
 | Font role | Where it appears | Default (px) | Range (px) |
 |---|---|---|---|
 | Terminal | Terminal grid and Chat code | 15 | 10–32 |
-| Interface | Tabs, menus and panel labels | 15 | 12–20 |
+| Interface | Tabs, menus, panel labels and address bars | 15 | 12–20 |
 | Chat | Chat text, headings and tables | 16 | 12–24 |
 | Input | Chat draft text | 16 | 12–24 |
 | Editor | Text files and line numbers | 15 | 10–32 |
-| Status line | Pane footer and the CLI status shown in Chat | 13 | 10–20 |
+| Status line | Pane footers, file permissions and size, and CLI status in Chat | 13 | 10–20 |
+
+The Files and Editor address bars use **Interface**, including its fallback order and ligature setting. They scale with the interface size. **Input** controls the Chat draft. The editor text has its own **Editor** font. Compact previews can use a smaller size. Hex bytes and Git commit IDs use the fixed-width **Terminal** family.
 
 Under **Chat width**, **Full width** uses the entire pane by default. **Reading width** centers messages and the composer in a column up to 840 px wide. The preview illustrates the change in margins.
 
@@ -86,15 +88,15 @@ To use an external editor, edit `~/.config/gladterm/ui.json`. If `XDG_CONFIG_HOM
   "font_fallbacks": ["", ""],
   "font_ligatures": true,
   "font_size": 15,
-  "ui_family": "IBM Plex Sans",
+  "ui_family": "Inter",
   "ui_fallbacks": ["", ""],
   "ui_ligatures": true,
   "ui_size": 15,
-  "chat_family": "IBM Plex Sans",
+  "chat_family": "Inter",
   "chat_fallbacks": ["", ""],
   "chat_ligatures": true,
   "chat_size": 16,
-  "composer_family": "IBM Plex Sans",
+  "composer_family": "Inter",
   "composer_fallbacks": ["", ""],
   "composer_ligatures": true,
   "composer_size": 16,
@@ -102,7 +104,7 @@ To use an external editor, edit `~/.config/gladterm/ui.json`. If `XDG_CONFIG_HOM
   "editor_fallbacks": ["", ""],
   "editor_ligatures": true,
   "editor_size": 15,
-  "status_family": "IBM Plex Sans",
+  "status_family": "Inter",
   "status_fallbacks": ["", ""],
   "status_ligatures": true,
   "status_size": 13,

@@ -1,5 +1,5 @@
 //! A local editor. Nothing here knows how to send data to a terminal.
-use crate::i18n::tr;
+use crate::{fonts::Face, i18n::tr};
 use gpui::{
     App, Bounds, ClipboardItem, Context, ElementInputHandler, EntityInputHandler, FocusHandle,
     HighlightStyle, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Point,
@@ -663,14 +663,18 @@ impl Render for Draft {
         let prefs = cx.global::<crate::theme::Preferences>();
         let nowrap = single || (code && !prefs.editor_wrap);
         let chat = self.grow && !self.searching();
-        let font = if single {
-            13.
-        } else if code {
-            f32::from(prefs.editor_size)
+        let (face, font) = if code {
+            (Face::Editor, f32::from(prefs.editor_size))
         } else if chat {
-            f32::from(prefs.composer_size)
+            (Face::Input, f32::from(prefs.composer_size))
         } else {
-            16.
+            let face = if editor.is_some_and(|c| c.monospace) {
+                Face::Terminal
+            } else {
+                Face::Interface
+            };
+            let size = crate::theme::ui_text(cx, if single { 13. } else { 16. });
+            (face, f32::from(size))
         };
         let line = font + 6.;
         let gutter = code
@@ -798,11 +802,7 @@ impl Render for Draft {
                 }
             })
             .when(self.searching(), |s| s.h(px(48.)).border_color(rgb(marker)))
-            .when(chat, |s| s.font(crate::fonts::Face::Input.font(prefs)))
-            .when(code, |s| s.font(crate::fonts::Face::Editor.font(prefs)))
-            .when(!code && !chat && editor.is_some_and(|c| c.monospace), |s| {
-                s.font(crate::fonts::Face::Terminal.font(prefs))
-            })
+            .font(face.font(prefs))
             .w_full()
             .overflow_y_scroll()
             .text_size(px(font))

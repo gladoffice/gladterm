@@ -316,7 +316,7 @@ impl Render for Device {
                         .h(px(230.))
                         .bg(rgb(ui.control))
                         .p_2()
-                        .font_family(cx.global::<crate::theme::Preferences>().font_family.clone())
+                        .font(crate::fonts::Face::Terminal.current(cx))
                         .text_size(px(13.))
                         .whitespace_nowrap()
                         .child(frame.text.clone()),

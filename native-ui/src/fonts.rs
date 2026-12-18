@@ -105,6 +105,10 @@ impl Face {
         [primary, second, third]
     }
 
+    pub fn current(self, cx: &gpui::App) -> Font {
+        self.font(cx.global::<Preferences>())
+    }
+
     pub fn font(self, p: &Preferences) -> Font {
         let (primary, extra, ligatures) = match self {
             Self::Terminal => (&p.font_family, &p.font_fallbacks, p.font_ligatures),

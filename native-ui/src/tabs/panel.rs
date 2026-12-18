@@ -592,7 +592,7 @@ impl Tabs {
             .py(px(crate::BAR))
             .track_focus(&self.panel_focus)
             .capture_key_down(cx.listener(Self::panel_key))
-            .font_family(cx.global::<crate::theme::Preferences>().ui_family.clone())
+            .font(crate::fonts::Face::Interface.current(cx))
             .text_size(crate::theme::ui_text(cx, 15.))
             .line_height(px(22.))
             .text_color(rgb(ui.text));

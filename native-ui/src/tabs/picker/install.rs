@@ -116,7 +116,7 @@ impl Preview {
         .flex_1()
         .min_h_0()
         .bg(rgb(ui.field))
-        .font_family(crate::MONO)
+        .font(crate::fonts::Face::Terminal.current(cx))
         .text_size(px(13.));
         card.child(
             div()

@@ -69,7 +69,7 @@ impl Views {
                     .flex_none()
                     .px_1()
                     .tooltip(tip(id.clone()))
-                    .font_family(crate::MONO)
+                    .font(crate::fonts::Face::Terminal.current(cx))
                     .text_color(rgb(ui.link))
                     .child(id[..8].to_owned()),
             );
@@ -115,7 +115,7 @@ impl Views {
             .child(
                 div()
                     .truncate()
-                    .font_family(crate::MONO)
+                    .font(crate::fonts::Face::Terminal.current(cx))
                     .text_size(px(11.))
                     .text_color(rgb(ui.muted))
                     .child(metadata),

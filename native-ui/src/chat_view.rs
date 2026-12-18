@@ -127,7 +127,14 @@ fn fragments(
     result
 }
 
-fn paragraph(style: &str) -> Div {
+fn paragraph(style: &str, prefs: &crate::theme::Preferences) -> Div {
+    let code = matches!(style, "added" | "removed" | "code");
+    let face = if code {
+        crate::fonts::Face::Terminal
+    } else {
+        crate::fonts::Face::Chat
+    };
+    let body = f32::from(prefs.chat_size);
     let row = div()
         .flex()
         .flex_wrap()
@@ -135,8 +142,9 @@ fn paragraph(style: &str) -> Div {
         .w_full()
         .flex_none()
         .min_h(px(24.))
-        .line_height(px(25.))
-        .text_size(px(16.))
+        .line_height(px(body + 9.))
+        .font(face.font(prefs))
+        .text_size(px(body))
         .text_color(rgb(0xd0dbe9))
         .px_3()
         .py_1()
@@ -144,8 +152,8 @@ fn paragraph(style: &str) -> Div {
     match style {
         "title" => row
             .pb_3()
-            .text_size(px(28.))
-            .line_height(px(36.))
+            .text_size(px(body + 12.))
+            .line_height(px(body + 20.))
             .font_weight(FontWeight::BOLD)
             .text_color(rgb(0xf2f6ff)),
         "label" => row
@@ -157,18 +165,9 @@ fn paragraph(style: &str) -> Div {
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(rgb(crate::SKY))
             .bg(rgb(0x113551)),
-        "added" => row
-            .font_family(crate::MONO)
-            .text_color(rgb(0x94e9c2))
-            .bg(rgb(0x153630)),
-        "removed" => row
-            .font_family(crate::MONO)
-            .text_color(rgb(0xffacb3))
-            .bg(rgb(0x38232e)),
-        "code" => row
-            .font_family(crate::MONO)
-            .text_size(px(15.))
-            .text_color(rgb(0xb6c8e3)),
+        "added" => row.text_color(rgb(0x94e9c2)).bg(rgb(0x153630)),
+        "removed" => row.text_color(rgb(0xffacb3)).bg(rgb(0x38232e)),
+        "code" => row.text_size(px(body - 1.)).text_color(rgb(0xb6c8e3)),
         _ => row,
     }
 }
@@ -551,7 +550,8 @@ impl ChatView {
         let mut line = if chat.is_some() {
             self.message_line(index, section.unwrap(), style, gutter, cx)
         } else {
-            paragraph(style).when(light, |s| s.text_color(rgb(theme.background.ink(0xd0dbe9))))
+            paragraph(style, cx.global())
+                .when(light, |s| s.text_color(rgb(theme.background.ink(0xd0dbe9))))
         };
         let mut spans = Vec::new();
         let interactive = false;
@@ -601,7 +601,7 @@ impl ChatView {
                     .rounded_md()
                     .flex_none()
                     .cursor_pointer()
-                    .font_family(cx.global::<crate::theme::Preferences>().ui_family.clone())
+                    .font(crate::fonts::Face::Interface.current(cx))
                     .text_size(crate::theme::ui_text(cx, 12.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .line_height(px(23.))

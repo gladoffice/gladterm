@@ -1,6 +1,5 @@
 //! Local Lua views never receive terminal data. Only the host can copy visible text.
 use crate::{
-    MONO,
     plugins::paths,
     worker::{caption, lua::script::Script, valid_id},
 };
@@ -271,7 +270,7 @@ impl Render for PluginView {
                                     div()
                                         .min_w_0()
                                         .flex_1()
-                                        .font_family(MONO)
+                                        .font(crate::fonts::Face::Terminal.current(cx))
                                         .text_size(px(13.))
                                         .child(text.clone()),
                                 )

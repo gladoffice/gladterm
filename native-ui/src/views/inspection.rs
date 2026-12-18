@@ -83,7 +83,6 @@ impl Inspection {
                                         .py_1()
                                         .truncate()
                                         .cursor_pointer()
-                                        .font_family(crate::MONO)
                                         .tooltip(tip(row.clone()))
                                         .hover(move |s| s.bg(rgb(ui.hover)))
                                         .child(row.clone())

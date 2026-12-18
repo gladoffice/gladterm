@@ -8,7 +8,6 @@ use super::{
     toolbar::cursor_marker,
 };
 use crate::{
-    MONO,
     chat_view::{Draft, TextEdit},
     i18n::tr,
     theme::{Color, Theme, ui_text},
@@ -446,12 +445,7 @@ impl Tabs {
                     .hover(|s| s.bg(rgb(ui.hover)))
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                     .on_click(cx.listener(move |tabs, _, w, cx| tabs.jump_to_tab(i, w, cx)))
-                    .child(
-                        hint()
-                            .font_family(MONO)
-                            .w(px(23.))
-                            .child((i + 1).to_string()),
-                    )
+                    .child(hint().w(px(23.)).child((i + 1).to_string()))
                     .child(label.tab_mark(group).w(px(20.)).text_color(rgb(ui.link)))
                     .child(
                         div()

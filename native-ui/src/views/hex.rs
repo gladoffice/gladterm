@@ -242,7 +242,7 @@ impl Render for HexEditor {
         if self.bytes().is_empty() {
             return pane.child(note(ui, tr("This file is empty.")));
         }
-        pane.font_family(crate::MONO)
+        pane.font(crate::fonts::Face::Terminal.current(cx))
             .text_size(px(12.))
             .line_height(px(20.))
             .text_color(rgb(ui.text))

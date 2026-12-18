@@ -507,7 +507,11 @@ impl Views {
                     .h(px(26.))
                     .border_t_1()
                     .justify_between()
-                    .font_family(crate::MONO)
+                    .font(crate::fonts::Face::Status.current(cx))
+                    .text_size(px(cx
+                        .global::<crate::theme::Preferences>()
+                        .status_size
+                        .into()))
                     .tooltip(tip(label))
                     .child(div().truncate().child(mode))
                     .children(info.size().map(|size| div().flex_none().child(size))),
@@ -538,7 +542,6 @@ impl Views {
             .h(px(21.))
             .items_center()
             .px_2()
-            .font_family(crate::MONO)
             .text_size(px(12.))
             .whitespace_nowrap();
         if kind == Kind::Editor && !page.doc.binary {
@@ -652,7 +655,8 @@ impl Views {
         .flex_1()
         .min_h_0()
         .when(!history, |s| {
-            s.with_width_from_item(page.widest)
+            s.font(crate::fonts::Face::Editor.current(cx))
+                .with_width_from_item(page.widest)
                 .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
         });
         let footer = strip(ui, cx)
@@ -749,7 +753,7 @@ impl Views {
             .flex_col()
             .overflow_hidden()
             .bg(rgb(ui.field))
-            .font_family(cx.global::<crate::theme::Preferences>().ui_family.clone())
+            .font(crate::fonts::Face::Interface.current(cx))
             .text_size(crate::theme::ui_text(cx, 13.))
             .line_height(px(18.))
             .text_color(rgb(ui.text))

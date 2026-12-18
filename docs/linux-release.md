@@ -1,6 +1,6 @@
-# GladTerm for Linux · v1.0.0-alpha.0.dev.1 pre-alpha
+# GladTerm for Linux · v1.0.0-alpha.0.dev.2 pre-alpha
 
-[Download the Linux pre-alpha](https://github.com/gladoffice/gladterm/releases/tag/v1.0.0-alpha.0.dev.1) for x86-64 Linux. Download just one package. The GitHub source archives do not include binaries. An independent third-party security review is planned before beta. Keep another terminal installed for recovery.
+[Download the Linux pre-alpha](https://github.com/gladoffice/gladterm/releases/tag/v1.0.0-alpha.0.dev.2) for x86-64 Linux. Download just one package. The GitHub source archives do not include binaries. An independent third-party security review is planned before beta. Keep another terminal installed for recovery.
 
 ## What to try
 
@@ -18,40 +18,33 @@ All three packages use the same executables built on Ubuntu 24.04.
 
 ## Verify the download
 
-The original **v1.0.0-alpha.0.dev.1** release predates build attestations. For this release, compare the SHA-256 digest under **Assets** on GitHub with the output of `sha256sum` in your download directory. For example, to check the Debian package, run
+Starting with **v1.0.0-alpha.0.dev.2**, all three packages have signed build provenance. In the download directory, run the following [GitHub CLI command](https://cli.github.com/manual/gh_attestation_verify). Replace the Debian filename with the exact name of the archive or RPM if you chose a different format.
 
 ```bash
-sha256sum gladterm-1.0.0-alpha.0.dev.1-linux-amd64.deb
-```
-
-Compare all 64 hexadecimal characters with the value after `sha256:` on GitHub. If they differ, stop and download the package again.
-
-For later releases, verify the signed build provenance before installing. Use the command in the release notes with [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify). You can also run the following for any of the three formats. Enter the tag from the release page, including its initial `v`.
-
-```bash
-read -rp 'Release tag: ' tag
-read -rp 'Downloaded filename: ' file
-gh attestation verify "$file" --repo gladoffice/gladterm \
+gh attestation verify gladterm-1.0.0-alpha.0.dev.2-linux-amd64.deb \
+  --repo gladoffice/gladterm \
   --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml \
-  --source-ref "refs/tags/$tag"
+  --source-ref refs/tags/v1.0.0-alpha.0.dev.2
 ```
 
-Check that the tag matches the release you chose. If verification fails, stop and check the filename and tag before downloading again. GitHub stores the signed provenance separately. Installing a local package with `apt` or `dnf` does not run this check.
+This checks that the downloaded file came from GladTerm's packaging workflow for this release tag. If verification fails, stop and check the filename and tag before downloading again. GitHub stores the signed provenance separately. Installing a local package with `apt` or `dnf` does not run this check.
+
+You can also compare the output of `sha256sum` with the SHA-256 digest under **Assets** on the release page. The earlier **v1.0.0-alpha.0.dev.1** release only supports this digest check.
 
 ## Install a system package
 
-After checking the digest, run the commands for your distribution from the download directory. Keep another terminal available and save your work before changing versions.
+After verifying the download, run the commands for your distribution from the download directory. Keep another terminal available and save your work before changing versions.
 
 ### Ubuntu and Debian
 
 ```bash
-sudo apt install ./gladterm-1.0.0-alpha.0.dev.1-linux-amd64.deb
+sudo apt install ./gladterm-1.0.0-alpha.0.dev.2-linux-amd64.deb
 ```
 
 ### Fedora
 
 ```bash
-sudo dnf install ./gladterm-1.0.0-alpha.0.dev.1-linux-x86_64.rpm
+sudo dnf install ./gladterm-1.0.0-alpha.0.dev.2-linux-x86_64.rpm
 ```
 
 Start `/usr/bin/gladterm open` as your regular user. For upgrades or removal, [stop the daemon](#switch-the-daemon) first. Install a newer package with the same commands, or remove it with `sudo apt remove gladterm` or `sudo dnf remove gladterm`. User configuration stays in your home directory.
@@ -63,7 +56,7 @@ Use a trusted build for x86-64 Linux. You need Bash, a graphical session, a work
 [Verify the download](#verify-the-download) before extracting the archive.
 
 ```bash
-bundle=gladterm-1.0.0-alpha.0.dev.1-linux-x86_64
+bundle=gladterm-1.0.0-alpha.0.dev.2-linux-x86_64
 tar -xzf "$bundle.tar.gz" &&
     "./$bundle/scripts/install.sh" &&
     ~/.local/bin/gladterm open
@@ -86,7 +79,7 @@ Pass a previous extracted build directory as the second test argument to verify 
 
 ```bash
 scripts/package-formats.sh target/dist/*.tar.gz
-tests/linux-packages.sh target/dist 1.0.0-alpha.0.dev.1
+tests/linux-packages.sh target/dist 1.0.0-alpha.0.dev.2
 ```
 
 The [Linux preview packages workflow](../.github/workflows/preview.yml) builds and tests all three packages. A manual run keeps the files under Actions for seven days. Run it on `main` to test attestation and verification without publishing a release. For these builds, verify with `--source-ref refs/heads/main` and `--source-digest` followed by the full commit ID from the run.

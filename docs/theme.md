@@ -12,11 +12,11 @@ On the appearance and font pages, **Tab** starts at the **Hex** field or the fon
 
 Under **Color mode**, choose **Dark** (default) or **Light**. Press **Alt+4** to switch between them.
 
-Light and Dark remember independent color palettes. To prepare both, customize one, switch modes, customize the other and save. Fonts, language, scrolling and layout are shared. Cancel discards changes to both palettes.
+Switching modes keeps the current scheme, including an unsaved selection. For example, choose **Ember** in Dark and switch to Light to preview the light version of **Ember**. Editing an individual color makes the scheme **Custom**. Each mode keeps its own custom colors. **Cancel** discards changes to both modes.
 
-![Light mode with a terminal and Chat preview](images/native-settings-light.png)
+![Classic White with a terminal preview](images/native-settings-light.png)
 
-1. Open **Color scheme** with **Alt+1** and choose **Classic Black** (**Classic White** in light mode), **Sky**, **Graphite Gray**, **Orchid**, **Ember**, **Deep Brown**, **Forest Green**, **Ruby Red**, **Lagoon** or **Honey Gold**. Dark mode defaults to **Classic Black** and light mode to **Sky**. Choosing a preset replaces all colors in the selected palette, including the 16 ANSI colors.
+1. Open **Color scheme** with **Alt+1** and choose **Classic Black** (**Classic White** in light mode), **Sky**, **Graphite Gray**, **Orchid**, **Ember**, **Deep Brown**, **Forest Green**, **Ruby Red**, **Lagoon** or **Honey Gold**. Classic is the default in both modes. Choosing a preset sets both palettes, including their 16 ANSI colors.
 2. Open **Color target** with **Alt+2** and select an element or **ANSI 0** through **ANSI 15**. In either menu, use **↑** and **↓** to move, **Enter** to choose or **Esc** to dismiss. To edit an ANSI color directly, click its swatch in the Terminal preview. Hover to see the index and hex value.
 3. Click the **Color** swatch beside the **Hex** field or press **Alt+3**. Drag along the hue strip, then pick a shade in the square. Use the arrow keys to change saturation and brightness, **Alt+←/→** to change hue and **Shift** for smaller steps. **Done** or **Enter** keeps the preview. **Restore** or **Esc** returns to the color you started with. To specify an exact color, press **Tab** after opening the Appearance page and type a hex value such as `#38bdf8`.
 4. **Wheel lines** sets the number of lines per wheel step in terminal history (1–20, default 3).
@@ -163,7 +163,7 @@ To use an external editor, edit `~/.config/gladterm/settings.json`. If `XDG_CONF
 }
 ```
 
-Set `syntax_theme` to `"follow_interface"`, `"classic"`, `"sky"`, `"orchid"`, `"ember"` or `"forest_green"`. This example explicitly selects Sky for the interface. Set `appearance` to `"dark"` or `"light"`. Omit `theme` for Classic Black. Omit `light_theme` for the built-in Sky light palette. To customize it, save once from Settings and edit the generated `light_theme` object.
+Set `syntax_theme` to `"follow_interface"`, `"classic"`, `"sky"`, `"orchid"`, `"ember"` or `"forest_green"`. This example explicitly selects Sky for the interface. Set `appearance` to `"dark"` or `"light"`. Omit `theme` for Classic Black. Omit `light_theme` for Classic White. To customize it, save once from Settings and edit the generated `light_theme` object.
 
 If you include `ansi`, supply all 16 colors in ANSI index order from 0 to 15. GladTerm reports malformed files, unknown fields and out-of-range values at startup. Fix the file in an editor or move it aside and restart with the defaults.
 

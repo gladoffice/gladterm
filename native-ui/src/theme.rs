@@ -136,6 +136,21 @@ pub struct UiColors {
 impl Theme {
     pub fn light() -> Self {
         Self {
+            toolbar: Color(0xeeeeee),
+            tab: Color(0xe1e1e1),
+            status: Color(0xf5f5f5),
+            foreground: Color(0x111111),
+            background: Color(0xffffff),
+            chat: Color(0xffffff),
+            message: Color(0xeaeaea),
+            composer: Color(0xf5f5f5),
+            input: Color(0xffffff),
+            ..Self::sky_light()
+        }
+    }
+
+    pub fn sky_light() -> Self {
+        Self {
             accent: Color(0x0369b1),
             toolbar: Color(0xe3effb),
             tab: Color(0xd6e5f5),
@@ -268,9 +283,9 @@ pub struct Preferences {
     pub background_blur: bool,
     pub appearance: Appearance,
     pub syntax_theme: syntax::SyntaxTheme,
-    theme: Theme,
+    pub theme: Theme,
     #[serde(deserialize_with = "Theme::deserialize_light")]
-    light_theme: Theme,
+    pub light_theme: Theme,
 }
 impl gpui::Global for Preferences {}
 impl Default for Preferences {

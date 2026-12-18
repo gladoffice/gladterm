@@ -173,9 +173,17 @@ impl Menu {
 
     fn current(self, p: &Editor) -> Option<usize> {
         match self {
-            Self::Scheme => schemes()
-                .iter()
-                .position(|name| preset(name, p.options.is_light()) == *p.options.colors()),
+            Self::Scheme => {
+                // A manual edit in either mode makes the pair a custom scheme.
+                let find = |light, palette| {
+                    schemes()
+                        .iter()
+                        .position(|name| preset(name, light) == palette)
+                };
+                let dark = find(false, p.options.theme)?;
+                let light = find(true, p.options.light_theme)?;
+                Some(if p.options.is_light() { light } else { dark })
+            }
             Self::Color => Some(p.selected),
             Self::Syntax => Some(p.options.syntax_theme as usize),
         }
@@ -245,15 +253,15 @@ fn preset(name: &str, light: bool) -> Theme {
         ("Graphite Gray", true) => day_palette(0x405773),
         ("Deep Brown", false) => Theme {
             accent: Color(0xe9b579),
-            toolbar: Color(0x27170f),
-            tab: Color(0x3c2518),
-            status: Color(0x1f120b),
+            toolbar: Color(0x21130c),
+            tab: Color(0x352015),
+            status: Color(0x190f09),
             foreground: Color(0xf1e3cf),
-            background: Color(0x140b06),
-            chat: Color(0x190e08),
-            message: Color(0x362015),
-            composer: Color(0x24150d),
-            input: Color(0x100804),
+            background: Color(0x0f0804),
+            chat: Color(0x130a05),
+            message: Color(0x301c11),
+            composer: Color(0x1e110a),
+            input: Color(0x0c0603),
             ansi: [
                 0x2b190f, 0xfa8275, 0xabc77b, 0xe7bd68, 0x8db8e1, 0xd7a0c8, 0x7ccdc0, 0xe8dbc9,
                 0xa18b7e, 0xffa198, 0xc3e194, 0xffd989, 0xa9d0fa, 0xf1badf, 0x98e7d9, 0xfff5df,
@@ -278,18 +286,7 @@ fn preset(name: &str, light: bool) -> Theme {
             .map(Color),
         },
         ("Classic", false) => Theme::default(),
-        ("Classic", true) => Theme {
-            toolbar: Color(0xeeeeee),
-            tab: Color(0xe1e1e1),
-            status: Color(0xf5f5f5),
-            foreground: Color(0x111111),
-            background: Color(0xffffff),
-            chat: Color(0xffffff),
-            message: Color(0xeaeaea),
-            composer: Color(0xf5f5f5),
-            input: Color(0xffffff),
-            ..Theme::light()
-        },
+        ("Classic", true) => Theme::light(),
         ("Orchid", true) => Theme {
             accent: Color(0x7442b5),
             toolbar: Color(0xeee7fb),
@@ -312,7 +309,7 @@ fn preset(name: &str, light: bool) -> Theme {
             composer: Color(0xfaf0ea),
             ..Theme::light()
         },
-        (_, true) => Theme::light(),
+        (_, true) => Theme::sky_light(),
         ("Orchid", false) => Theme {
             accent: Color(0xc5a5ff),
             toolbar: Color(0x302a43),
@@ -328,15 +325,15 @@ fn preset(name: &str, light: bool) -> Theme {
         },
         ("Ember", false) => Theme {
             accent: Color(0xffaf7b),
-            toolbar: Color(0x352821),
-            tab: Color(0x49332b),
-            status: Color(0x291f1d),
+            toolbar: Color(0x3c2f28),
+            tab: Color(0x503a32),
+            status: Color(0x302624),
             foreground: Color(0xffe6d2),
-            background: Color(0x1c1513),
-            chat: Color(0x201916),
-            message: Color(0x423129),
-            composer: Color(0x31231f),
-            input: Color(0x1c1513),
+            background: Color(0x231c1a),
+            chat: Color(0x27201d),
+            message: Color(0x493830),
+            composer: Color(0x382a26),
+            input: Color(0x231c1a),
             ..Theme::sky()
         },
         _ => Theme::sky(),
@@ -572,7 +569,12 @@ impl Editor {
     }
 
     fn change_mode(&mut self, mode: Appearance, cx: &mut Context<SettingsWindow>) {
+        // Saved settings may contain two different presets. Follow the visible one.
+        let scheme = Menu::Scheme.current(self);
         self.options.appearance = mode;
+        if let Some(index) = scheme {
+            *self.options.colors_mut() = preset(&schemes()[index], self.options.is_light());
+        }
         self.refresh_hex(cx);
     }
 
@@ -1478,7 +1480,9 @@ impl Editor {
         self.menu = None;
         match menu {
             Menu::Scheme => {
-                *self.options.colors_mut() = preset(&schemes()[index], self.options.is_light());
+                let name = &schemes()[index];
+                self.options.theme = preset(name, false);
+                self.options.light_theme = preset(name, true);
                 self.choose(self.selected, w, cx);
             }
             Menu::Color => {

@@ -246,10 +246,12 @@ mod tests {
 
     #[test]
     fn fallback_order_is_per_role_and_precedes_the_regional_family() {
-        let mut prefs = Preferences::default();
-        prefs.cjk = Cjk::Jp;
-        prefs.ui_fallbacks = ["Source Han Sans SC".into(), "DejaVu Sans".into()];
-        prefs.status_fallbacks = ["".into(), "DejaVu Serif".into()];
+        let prefs = Preferences {
+            cjk: Cjk::Jp,
+            ui_fallbacks: ["Source Han Sans SC".into(), "DejaVu Sans".into()],
+            status_fallbacks: ["".into(), "DejaVu Serif".into()],
+            ..Preferences::default()
+        };
         let names = |role: Face| role.font(&prefs).fallbacks.unwrap().0;
         assert_eq!(
             *names(Face::Interface),

@@ -1,4 +1,4 @@
-"""Switch color modes without losing the running shell or either palette."""
+"""Switch color modes without losing the chosen scheme or custom colors."""
 
 import json
 import os
@@ -38,6 +38,10 @@ def exercise(api):
         screen().save(ROOT / "native-ui/target/settings-dark.png")
         x("key", "alt+4")
         preview(light)
+        wait(
+            "Classic White toolbar",
+            lambda: count((238, 238, 238), (460, 310, 580, 345)) > 2500,
+        )
         screen().save(ROOT / "native-ui/target/settings-light.png")
         x("key", "Escape")
         title(wid, "Session 1")
@@ -50,6 +54,13 @@ def exercise(api):
         x("key", "ctrl+a")
         paste("#762f9c")
         wait("custom accent", lambda: count(custom, (753, 254, 779, 284)) > 650)
+        x("key", "alt+4")
+        preview(dark)
+        x("key", "alt+4")
+        wait(
+            "unsaved custom accent restored",
+            lambda: count(custom, (753, 254, 779, 284)) > 650,
+        )
         x("key", "ctrl+s")
         title(wid, "Session 1")
         grid(light)
@@ -85,9 +96,59 @@ def exercise(api):
         assert json.loads(config.read_bytes())["appearance"] == "dark"
 
 
+def switch_presets():
+    config = Path.home() / ".config/gladterm/settings.json"
+    config.write_text('{"language":"en"}')
+
+    def scheme(name, accent, background):
+        wait(
+            name,
+            lambda: (
+                count(accent, (235, 254, 258, 284)) > 110
+                and count(background, (230, 348, 560, 425)) > 5000
+            ),
+        )
+
+    white = (255, 255, 255)
+    with window(1) as wid:
+        title(wid, "Session 1")
+        settings(wid)
+        x("key", "alt+1", "Home", *(["Down"] * 4), "Return")
+        scheme("Ember", (255, 175, 123), (35, 28, 26))
+        screen().save(ROOT / "native-ui/target/ember-dark.png")
+        click(340, 193)
+        scheme("unsaved Ember in Light", (161, 65, 21), white)
+        x("key", "alt+1", "Down", "Return")
+        scheme("Deep Brown in Light", (133, 83, 46), white)
+        x("key", "alt+4")
+        scheme("unsaved Deep Brown in Dark", (233, 181, 121), (15, 8, 4))
+        screen().save(ROOT / "native-ui/target/deep-brown-dark.png")
+        x("key", "alt+4")
+        scheme("Deep Brown after round trip", (133, 83, 46), white)
+        assert json.loads(config.read_bytes()) == {"language": "en"}
+        x("key", "ctrl+s")
+        title(wid, "Session 1")
+
+    saved = json.loads(config.read_bytes())
+    assert saved["theme"]["background"] == "#0f0804"
+    assert saved["light_theme"]["accent"] == "#85532e"
+    # Start with a saved light preset but a different dark preset.
+    del saved["theme"]
+    config.write_text(json.dumps(saved))
+    with window(1) as wid:
+        title(wid, "Session 1")
+        settings(wid, (133, 83, 46))
+        click(400, 193)
+        scheme("saved Deep Brown follows mode", (233, 181, 121), (15, 8, 4))
+        x("key", "Escape")
+        title(wid, "Session 1")
+        assert json.loads(config.read_bytes()) == saved
+
+
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run via native-ui/tests/run.sh")
     with serve() as (_, api):
         exercise(api)
-    print("Light and Dark, Cancel, independent palettes and reattach passed.")
+        switch_presets()
+    print("Saved and unsaved schemes, custom colors, Cancel and reattach passed.")

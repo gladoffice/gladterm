@@ -329,6 +329,12 @@ pub fn ui_text(cx: &App, base: f32) -> gpui::Pixels {
 impl Preferences {
     pub const BACKGROUND_OPACITY: std::ops::RangeInclusive<u8> = 50..=100;
 
+    pub fn pane_background(&self, color: u32) -> gpui::Rgba {
+        let mut background = gpui::rgb(color);
+        background.a = f32::from(self.background_opacity) / 100.;
+        background
+    }
+
     pub fn window_background(&self) -> gpui::WindowBackgroundAppearance {
         if self.background_opacity == 100 {
             gpui::WindowBackgroundAppearance::Opaque

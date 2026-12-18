@@ -19,6 +19,7 @@ pub(super) enum Drag {
 #[derive(Default)]
 pub(super) struct Geometry {
     suspended: bool,
+    empty_center: Option<Rect>,
     panes: Vec<(u64, Rect)>,
     docks: Vec<(Side, Rect)>,
     handles: Vec<(Rect, Drag)>,
@@ -285,6 +286,8 @@ impl Tabs {
             geo.panes.push((id, center));
         } else if let Some(group) = self.groups.get(self.group) {
             group.tree.arrange(center, &mut geo.panes, &mut bars);
+        } else {
+            geo.empty_center = Some(center);
         }
         geo.handles
             .extend(bars.into_iter().map(|b| (b.bar, Drag::Split(b))));
@@ -456,17 +459,17 @@ impl Tabs {
 impl Render for Tabs {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *crate::theme::Theme::get(cx);
-        // Paint the default background once, behind all terminal panes.
-        let mut background = rgb(theme.background.0);
-        background.a =
-            f32::from(cx.global::<crate::theme::Preferences>().background_opacity) / 100.;
+        // Each pane paints its own background once. Stacking translucent fills
+        // on a tinted window would make the desktop less visible than requested.
         let prefs = cx.global::<crate::theme::Preferences>();
         let root = div()
             .size_full()
             .relative()
             .overflow_hidden()
             .font(crate::fonts::Face::Interface.font(prefs))
-            .bg(background)
+            .when_some(self.geometry.empty_center, |root, rect| {
+                root.child(rect.element().bg(prefs.pane_background(theme.background.0)))
+            })
             .capture_any_mouse_down(cx.listener(|s, _, _, _| s.title_drag = Default::default()))
             .on_mouse_move(cx.listener(Self::drag_move))
             .capture_any_mouse_up(cx.listener(Self::end_drag))
@@ -533,9 +536,7 @@ impl Render for Tabs {
                 pane = pane.child(self.pane_strip(id, window, cx));
             }
             if let Some(item) = self.tools.get(&id) {
-                pane = pane
-                    .bg(rgb(theme.ui().field))
-                    .child(self.render_tool(item, cx));
+                pane = pane.child(self.render_tool(item, cx));
             } else {
                 let client = &self.pages[self.index(id)].1;
                 pane = pane.child(

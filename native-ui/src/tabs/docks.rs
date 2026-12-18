@@ -560,7 +560,6 @@ impl Tabs {
             .id(("dock", side as usize))
             .flex()
             .flex_col()
-            .bg(rgb(ui.field))
             .text_color(rgb(ui.text))
             .text_size(px(14.))
             .line_height(px(22.))
@@ -735,8 +734,16 @@ impl Tabs {
     }
 
     pub(super) fn render_tool(&self, item: &Item, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
+        let prefs = cx.global::<crate::theme::Preferences>();
+        let theme = prefs.colors();
+        let background = match item {
+            Item::Sessions => Some(theme.status),
+            Item::Builtin(_) => None,
+            Item::Inbox | Item::Plugin(_) => Some(theme.background),
+        };
         let root = div()
             .id("tool-body")
+            .when_some(background, |d, color| d.bg(prefs.pane_background(color.0)))
             .flex()
             .flex_col()
             .flex_1()

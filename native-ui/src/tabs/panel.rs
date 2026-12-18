@@ -840,7 +840,6 @@ impl Tabs {
             .size_full()
             .overflow_hidden()
             .px_2()
-            .bg(rgb(ui.panel))
             .text_size(crate::theme::ui_text(cx, 13.))
             .line_height(px(19.))
             .track_focus(&self.session_focus)

@@ -808,7 +808,7 @@ impl Render for Draft {
             .text_size(px(font))
             .line_height(px(line))
             .text_color(rgb(theme.input.ink(0xe5edfa)))
-            .bg(rgb(theme.input.0))
+            .when(!code, |s| s.bg(rgb(theme.input.0)))
             .border_1()
             .when(!self.searching(), |s| {
                 s.border_color(if (self.grow || code) && self.focus.is_focused(window) {

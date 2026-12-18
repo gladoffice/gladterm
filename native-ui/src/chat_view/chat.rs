@@ -569,7 +569,6 @@ impl Client {
             .flex_1()
             .min_h_0()
             .w_full()
-            .bg(rgb(theme.chat.0))
             .child(header);
         if chat.details_open {
             root = root.child(self.adapter_panel(blocker.as_ref(), cx));

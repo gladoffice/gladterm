@@ -694,10 +694,11 @@ impl Render for Client {
             .flex_col()
             .size_full()
             .overflow_hidden()
-            .when(
-                self.in_chat() || !matches!(self.mode, Mode::Terminal),
-                |el| el.bg(rgb(theme.background.0)),
-            )
+            .bg(prefs.pane_background(if self.in_chat() {
+                theme.chat.0
+            } else {
+                theme.background.0
+            }))
             .text_color(rgb(0xd9e2ef))
             .font(crate::fonts::Face::Interface.font(prefs))
             .text_size(px(f32::from(prefs.ui_size)))

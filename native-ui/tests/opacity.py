@@ -1,12 +1,16 @@
 """Composite a real terminal over a changing X11 window in the private desktop."""
 
+import json
 import os
 import subprocess as sp
 import tkinter as tk
+from contextlib import chdir
+from pathlib import Path
 
 import classic
 from crash import serve, shell, window
-from flow import click, screen, wait, x
+from flow import CLI, ROOT, click, count, screen, wait, x
+from harness import plugin
 from preferences import settings
 from workspace import send, title
 
@@ -82,6 +86,70 @@ def exercise(api, backdrop):
         check(blue, 1)
 
 
+def panes(backdrop):
+    config = Path.home() / ".config/gladterm/settings.json"
+    prefs = json.loads(config.read_bytes())
+    prefs["background_opacity"] = 70
+    theme = prefs["theme"]
+    theme.update(
+        background="#142838", input="#381028", chat="#102848", status="#382814"
+    )
+    config.write_text(json.dumps(prefs))
+    project = Path.home() / "project"
+    project.mkdir()
+    (project / "test.rs").write_text("fn main() {}\n")
+
+    def check(wid, points):
+        for desktop in ["#ec7236", "#42d4f0"]:
+            backdrop.configure(background=desktop)
+            backdrop.update()
+            expected = {}
+            for point, key in points.items():
+                expected[point] = tuple(
+                    round(0.7 * a + 0.3 * b)
+                    for a, b in zip(
+                        bytes.fromhex(theme[key][1:]), bytes.fromhex(desktop[1:])
+                    )
+                )
+
+            def painted(expected=expected):
+                image = screen()
+                return all(
+                    abs(a - b) <= 2
+                    for point, color in expected.items()
+                    for a, b in zip(image.getpixel(point), color)
+                )
+
+            wait(f"one background layer at {expected}", painted)
+        x("windowfocus", "--sync", wid)
+
+    with chdir(project), window(1) as wid:
+        title(wid, "Session 1")
+        x("key", "ctrl+shift+o")
+        title(wid, "Sessions")
+        check(wid, {(200, 595): "status", (480, 595): "background"})
+        click(364, 69)  # Close Sessions.
+        title(wid, "Session 1")
+        click(480, 400)
+        x("key", "ctrl+shift+b")
+        wait("Files address", lambda: screen().getpixel((325, 142)) == (56, 16, 40))
+        click(65, 178)
+        check(
+            wid,
+            {(200, 595): "background", (480, 595): "background", (800, 595): "input"},
+        )
+        click(480, 380)
+        x("key", "ctrl+shift+g")
+        check(wid, {(800, 780): "background"})
+    plugin("install", ROOT / "plugins/length.chat.lua")
+    with window(cli=[*CLI, "run", "length"]) as wid:
+        wait(
+            "opaque composer",
+            lambda: count(classic.COMPOSER, (25, 760, 890, 830)) > 500,
+        )
+        check(wid, {(480, 420): "chat"})
+
+
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run via native-ui/tests/run.sh")
@@ -92,8 +160,9 @@ if __name__ == "__main__":
             backdrop.configure(background="#ec7236")
             backdrop.update()
             exercise(api, backdrop)
+            panes(backdrop)
         finally:
             compositor.terminate()
     print(
-        "Background blending, explicit colors, blur fallback, Cancel, reattach and Reset passed."
+        "Pane blending, explicit colors, blur fallback, Cancel, reattach and Reset passed."
     )

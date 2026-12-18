@@ -68,7 +68,15 @@ impl Editor {
                 .child(crate::icon!("code-xml", 18.))
                 .child(page.source_name()),
         )
-        .child(source.field.clone())
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h_0()
+                .bg(rgb(Theme::get(cx).input.0))
+                .child(source.field.clone()),
+        )
         .when_some(self.error.clone(), |d, message| {
             d.child(label(ui, message).text_color(rgb(ui.error)))
         })

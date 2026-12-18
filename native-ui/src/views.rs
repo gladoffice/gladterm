@@ -18,7 +18,7 @@ use crate::{
     i18n::{msg, tr},
     platform::process,
     tabs::tip,
-    theme::{Color, Theme, UiColors},
+    theme::{Color, UiColors},
 };
 use data::{Document, Entry, Row, View};
 use gpui::{
@@ -736,16 +736,22 @@ impl Views {
     }
 
     pub(crate) fn render_view(&self, kind: Kind, cx: &mut Context<Self>) -> AnyElement {
-        let ui = Theme::get(cx).ui();
+        let prefs = cx.global::<crate::theme::Preferences>();
+        let ui = prefs.colors().ui();
+        let background = if kind == Kind::Editor && self.editing_text() {
+            prefs.colors().input.0
+        } else {
+            ui.field
+        };
         div()
             .id(("view", kind as usize))
+            .bg(prefs.pane_background(background))
             .size_full()
             .min_w_0()
             .min_h_0()
             .flex()
             .flex_col()
             .overflow_hidden()
-            .bg(rgb(ui.field))
             .font(crate::fonts::Face::Interface.current(cx))
             .text_size(crate::theme::ui_text(cx, 13.))
             .line_height(px(18.))

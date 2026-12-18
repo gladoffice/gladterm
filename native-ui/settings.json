@@ -8,7 +8,7 @@
         { "items": ["scheme"], "top": 12 },
         { "preview": true, "top": 16 },
         { "divider": true, "top": 20 },
-        { "heading": "Terminal", "items": ["blur", "opacity", "wheel_lines"], "wrap": true, "top": 12 },
+        { "heading": "Pane backgrounds", "items": ["blur", "opacity", "wheel_lines"], "wrap": true, "top": 12 },
         { "items": ["scrollbars"], "wrap": true, "top": 12 }
       ]
     },
@@ -55,12 +55,12 @@
       "type": "language", "value": "language", "keywords": "locale translation translations i18n 界面语言 翻译"
     },
     "blur": {
-      "title": "Background blur", "description": "Blur the desktop behind a translucent terminal.",
+      "title": "Background blur", "description": "Blur the desktop behind translucent panes.",
       "type": "toggle", "value": "background_blur", "keywords": "frosted 毛玻璃"
     },
     "opacity": {
-      "title": "Background opacity", "description": "Adjust terminal background transparency.",
-      "type": "stepper", "value": "background_opacity", "range": [50, 100], "step": 5, "keywords": "transparent transparency alpha 透明"
+      "title": "Background opacity", "description": "Adjust the background opacity of Terminal, Chat and other panes.",
+      "type": "stepper", "value": "background_opacity", "range": [50, 100], "step": 5, "keywords": "transparent transparency alpha terminal chat files editor git sessions 透明"
     },
     "wheel_lines": {
       "title": "Wheel lines", "description": "Lines to scroll per wheel step.",

@@ -183,6 +183,11 @@ impl Page {
 }
 
 impl Views {
+    pub(super) fn editing_text(&self) -> bool {
+        matches!(self.pages.get(&Kind::Editor), Some(Load::Ready(Page::Editor(edit)))
+            if matches!(edit.buffer, Buffer::Code(_)) && !(self.show_preview && edit.inspection.is_some()))
+    }
+
     // Reuse the pending page's focus so a late disk read cannot steal focus back.
     pub(crate) fn editor_focus(&self, kind: Kind) -> Option<FocusHandle> {
         if kind != Kind::Editor {

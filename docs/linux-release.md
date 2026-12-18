@@ -1,6 +1,6 @@
 # GladTerm for Linux · v1.0.0-alpha.0.dev.1 pre-alpha
 
-[Download the unsigned pre-alpha](https://github.com/gladoffice/gladterm/releases/tag/v1.0.0-alpha.0.dev.1) for x86-64 Linux. Choose one package and its matching `.sha256` file. The GitHub source archives do not include binaries. An independent third-party security review is planned before beta. Keep another terminal installed for recovery.
+[Download the Linux pre-alpha](https://github.com/gladoffice/gladterm/releases/tag/v1.0.0-alpha.0.dev.1) for x86-64 Linux. Download just one package. The GitHub source archives do not include binaries. An independent third-party security review is planned before beta. Keep another terminal installed for recovery.
 
 ## What to try
 
@@ -11,27 +11,35 @@
 
 ## Choose a package
 
-All three packages use the same executables built on Ubuntu 24.04. A checksum detects a damaged download. Anyone who can replace both files can also replace the checksum. These previews are unsigned.
+All three packages use the same executables built on Ubuntu 24.04.
 
 - **tar.gz** installs into your home directory without administrator privileges. It also supports [Daily](daily.md).
 - **deb** and **rpm** install `/usr/bin/gladterm` and a desktop entry for all users. Your package manager checks library versions. An existing `~/.local/bin/gladterm` can take precedence. Check `command -v gladterm` before switching methods. Both methods share the regular profile.
 
+## Verify the download
+
+Under **Assets** on the GitHub release page, find the SHA-256 digest next to the file you downloaded. In the download directory, run `sha256sum` with that filename. For example, to check the Debian package, run
+
+```bash
+sha256sum gladterm-1.0.0-alpha.0.dev.1-linux-amd64.deb
+```
+
+Compare all 64 hexadecimal characters with the value after `sha256:` on GitHub. If they differ, stop and download the package again. This checks the download against the file on GitHub. The packages have no publisher signature.
+
 ## Install a system package
 
-In the download directory, run the commands for your distribution. Stop if checksum verification fails. Keep another terminal available and save your work before changing versions.
+After checking the digest, run the commands for your distribution from the download directory. Keep another terminal available and save your work before changing versions.
 
 ### Ubuntu and Debian
 
 ```bash
-deb=gladterm-1.0.0-alpha.0.dev.1-linux-amd64.deb
-sha256sum -c "$deb.sha256" && sudo apt install "./$deb"
+sudo apt install ./gladterm-1.0.0-alpha.0.dev.1-linux-amd64.deb
 ```
 
 ### Fedora
 
 ```bash
-rpm=gladterm-1.0.0-alpha.0.dev.1-linux-x86_64.rpm
-sha256sum -c "$rpm.sha256" && sudo dnf install "./$rpm"
+sudo dnf install ./gladterm-1.0.0-alpha.0.dev.1-linux-x86_64.rpm
 ```
 
 Start `/usr/bin/gladterm open` as your regular user. For upgrades or removal, [stop the daemon](#switch-the-daemon) first. Install a newer package with the same commands, or remove it with `sudo apt remove gladterm` or `sudo dnf remove gladterm`. User configuration stays in your home directory.
@@ -40,17 +48,16 @@ Start `/usr/bin/gladterm open` as your regular user. For upgrades or removal, [s
 
 Use a trusted build for x86-64 Linux. You need Bash, a graphical session, a working graphics driver, system fonts and the XCB and xkbcommon runtime libraries. The desktop runs under X11 or Wayland. The glibc requirement depends on the builder. For example, the Ubuntu 26.04.1 reference desktop uses glibc 2.43 symbols. Run `getconf GNU_LIBC_VERSION` to check your machine. If a binary reports a missing GLIBC version, build from source on that machine or use a compatible build. Do not replace your system libraries for this preview.
 
-Put the archive and its companion checksum in the same directory. Check the digest before extracting anything.
+[Verify the download](#verify-the-download) before extracting the archive.
 
 ```bash
 bundle=gladterm-1.0.0-alpha.0.dev.1-linux-x86_64
-sha256sum -c "$bundle.tar.gz.sha256" &&
-    tar -xzf "$bundle.tar.gz" &&
+tar -xzf "$bundle.tar.gz" &&
     "./$bundle/scripts/install.sh" &&
     ~/.local/bin/gladterm open
 ```
 
-If the checksum fails, stop and obtain a fresh archive and checksum from the same trusted source. After a successful install, type `pwd` in the new shell. Close its tab. In **Sessions**, select that shell and press **Enter** to return to the same process.
+After a successful install, type `pwd` in the new shell. Close its tab. In **Sessions**, select that shell and press **Enter** to return to the same process.
 
 Install as your own user. Keep the extracted directory for uninstalling or rolling back. The archive includes [preview notes](alpha-notes.md), LICENSE, NOTICE.md, SECURITY.md, THIRD-PARTY-LICENSES.txt, [theme credits](../licenses/theme-licenses.txt) and font licenses in `assets/fonts/`. Source and development guide links in these documents refer to the full repository.
 
@@ -70,7 +77,7 @@ scripts/package-formats.sh target/dist/*.tar.gz
 tests/linux-packages.sh target/dist 1.0.0-alpha.0.dev.1
 ```
 
-The [Linux preview packages workflow](../.github/workflows/preview.yml) builds and tests all three packages. A manual run keeps the files under Actions for seven days. To publish, wait for **GladTerm Linux** to pass on `main`, then push the matching `v` tag for an alpha, beta or release candidate. The workflow checks the version and CI commit, then creates a GitHub pre-release with the three packages and their checksums. Regular branch pushes do not publish downloads.
+The [Linux preview packages workflow](../.github/workflows/preview.yml) builds and tests all three packages. A manual run keeps the files under Actions for seven days. To publish, wait for **GladTerm Linux** to pass on `main`, then push the matching `v` tag for an alpha, beta or release candidate. The workflow verifies the version, CI commit and package checksums. The checksum files stay in Actions. GitHub displays a SHA-256 digest for each of the three packages on the release page. Regular branch pushes do not publish downloads.
 
 ## Install from source
 

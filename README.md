@@ -10,7 +10,7 @@ Start in Terminal. For a supported agent, click **Chat** to read messages, inspe
 
 ## Try the Linux preview
 
-[Download the Linux x86-64 pre-release](https://github.com/gladoffice/gladterm/releases/tag/v1.0.0-alpha.0.dev.1). Choose the **tar.gz** archive for a per-user install, **deb** for Ubuntu or Debian, or **rpm** for Fedora. Download the matching **.sha256** file and follow the [installation instructions](docs/linux-release.md). These unsigned packages include the desktop, command-line tools, shell integration, fonts and themes. You can also [build from source](#first-launch). Install agent CLIs separately. Read the [preview notes and known limits](docs/alpha-notes.md) before upgrading.
+[Download the Linux x86-64 pre-release](https://github.com/gladoffice/gladterm/releases/tag/v1.0.0-alpha.0.dev.1). Choose the **tar.gz** archive for a per-user install, **deb** for Ubuntu or Debian, or **rpm** for Fedora. Follow the [installation guide](docs/linux-release.md#verify-the-download) to check the file against the SHA-256 digest shown on GitHub. The packages include the desktop, command-line tools, shell integration, fonts and themes. You can also [build from source](#first-launch). Install agent CLIs separately. Read the [preview notes and known limits](docs/alpha-notes.md) before upgrading.
 
 Use [private reporting](https://github.com/gladoffice/gladterm/security/advisories/new) for security issues. For other bugs, include the output of `gladterm --version` and steps using sample data.
 

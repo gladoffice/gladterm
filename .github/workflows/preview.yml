@@ -89,11 +89,11 @@ jobs:
           files=("$name-x86_64.tar.gz" "$name-amd64.deb" "$name-x86_64.rpm")
           sha256sum -c "${files[@]/%/.sha256}"
           cat > "$RUNNER_TEMP/notes.md" <<NOTES
-          **Linux x86-64 $stage for testing** · $tag · unsigned
+          **Linux x86-64 $stage for testing** · $tag
 
           GladTerm is a GPU-accelerated terminal with persistent sessions, split panes, a file browser, an editor and Chat views for supported agent CLIs.
 
-          Choose **one** package and its matching **.sha256** file. The source archives do not include binaries.
+          Choose **one** package. The source archives do not include binaries.
 
           | File | Installation |
           | --- | --- |
@@ -101,10 +101,12 @@ jobs:
           | $name-amd64.deb | Ubuntu or Debian with compatible libraries |
           | $name-x86_64.rpm | Fedora or another compatible RPM distribution |
 
+          Run **sha256sum** on the downloaded file and compare the result with the SHA-256 digest shown next to that file under **Assets**. These packages are unsigned.
+
           Built on Ubuntu 24.04. A graphical session and a working graphics driver are required. Install agent CLIs separately. Save work before upgrading and keep another terminal available.
 
           [Installation, checksums and removal](https://github.com/$GH_REPO/blob/$tag/docs/linux-release.md) · [Known limitations](https://github.com/$GH_REPO/blob/$tag/docs/alpha-notes.md) · [Linux CI](https://github.com/$GH_REPO/actions/runs/$passed)
           NOTES
           gh release create "$tag" --verify-tag --prerelease --latest=false \
             --title "GladTerm $tag · Linux x86-64 $stage" --notes-file "$RUNNER_TEMP/notes.md" \
-            "${files[@]}" "${files[@]/%/.sha256}"
+            "${files[@]}"

@@ -20,7 +20,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [x] Verify one-time LAN pairing, disconnect and revocation across isolated Linux network namespaces.
 - [ ] Verify LAN pairing, revocation and a user-provided Cloudflare Tunnel on separate physical devices.
 - [x] Prepare [Linux installation and rollback instructions](docs/linux-release.md), supported environments, [preview notes and limitations](docs/alpha-notes.md) and a local archive with a checksum.
-- [ ] Publish the reviewed Linux build, corresponding instructions, release notes and checksums.
+- [ ] Publish the reviewed Linux build, installation instructions and release notes. Verify the SHA-256 digests on GitHub.
 
 ## Before beta
 

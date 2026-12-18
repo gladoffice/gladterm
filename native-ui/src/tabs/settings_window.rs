@@ -69,6 +69,7 @@ pub(super) struct SettingsWindow {
     pub(super) hosts: Hosts,
     pub(super) shortcuts: Palette,
     pub(super) plugins: Option<Picker>,
+    pub(super) plugin_load: Option<gpui::Task<()>>,
     pub(super) launchers: Option<PathBuf>,
     pub(super) focus: FocusHandle,
     help: bool,
@@ -142,12 +143,12 @@ impl Tabs {
                             shortcuts: SettingsWindow::shortcuts(main, cx),
                             launchers: main.read(cx).unwrap().launchers.clone(),
                             plugins: None,
+                            plugin_load: None,
                             focus: cx.focus_handle(),
                             help: false,
                             search: search::Search::new(cx),
                             drag: TitleDrag::Idle,
                         };
-                        s.pick_plugins(w, cx);
                         open(&mut s, w, cx);
                         s
                     })
@@ -300,6 +301,15 @@ impl SettingsWindow {
 
 impl Render for SettingsWindow {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.filtering(cx) {
+            self.load_font_names(cx);
+        }
+        if (self.page == Page::Plugins || self.filtering(cx))
+            && self.plugins.is_none()
+            && self.plugin_load.is_none()
+        {
+            self.pick_plugins(w, cx);
+        }
         let theme = *Theme::get(cx);
         let ui = theme.ui();
         let prefs = cx.global::<Preferences>();

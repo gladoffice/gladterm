@@ -435,7 +435,7 @@
   "Follow up…": "ถามต่อ…",
   "Font name": "ชื่อแบบอักษร",
   "Font not found. Type part of a name and choose an installed font.": "ไม่พบแบบอักษร พิมพ์ชื่อบางส่วนแล้วเลือกแบบอักษรที่ติดตั้งไว้",
-  "Font size": "ขนาดแบบอักษร",
+  "Font size (px)": "ขนาดแบบอักษร (px)",
   "Font size {} px": "ขนาดแบบอักษร {} px",
   "Fonts & layout": "แบบอักษรและเค้าโครง",
   "Foreground": "เบื้องหน้า",

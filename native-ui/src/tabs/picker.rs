@@ -154,14 +154,13 @@ impl SettingsWindow {
     pub(super) fn pick_plugins(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let local = self.local(cx);
         let files = cx.background_spawn(async { plugins::installed() });
-        cx.spawn_in(window, async move |this, cx| {
+        self.plugin_load = Some(cx.spawn_in(window, async move |this, cx| {
             let picker = Picker::new(files.await, local);
             let _ = this.update_in(cx, |this, _, cx| {
                 this.plugins = Some(picker);
                 cx.notify();
             });
-        })
-        .detach();
+        }));
     }
 
     fn launch_adapter(&mut self, w: &mut Window, cx: &mut Context<Self>) {

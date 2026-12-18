@@ -435,7 +435,7 @@
   "Follow up…": "Fai un’altra domanda…",
   "Font name": "Nome del carattere",
   "Font not found. Type part of a name and choose an installed font.": "Carattere non trovato. Digita parte del nome e scegli un carattere installato.",
-  "Font size": "Dimensione carattere",
+  "Font size (px)": "Dimensione carattere (px)",
   "Font size {} px": "Dimensione carattere: {} px",
   "Fonts & layout": "Caratteri e disposizione",
   "Foreground": "Primo piano",

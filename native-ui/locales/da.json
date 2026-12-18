@@ -435,7 +435,7 @@
   "Follow up…": "Følg op…",
   "Font name": "Skrifttypens navn",
   "Font not found. Type part of a name and choose an installed font.": "Skrifttypen blev ikke fundet. Skriv en del af navnet, og vælg en installeret skrifttype.",
-  "Font size": "Skriftstørrelse",
+  "Font size (px)": "Skriftstørrelse (px)",
   "Font size {} px": "Skriftstørrelse {} px",
   "Fonts & layout": "Skrifttyper og layout",
   "Foreground": "Forgrund",

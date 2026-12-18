@@ -342,6 +342,169 @@ impl Tabs {
         cx.notify();
     }
 
+    fn tab_button(&self, index: usize, window: &Window, cx: &Context<Self>) -> Stateful<Div> {
+        let group = &self.groups[index];
+        let theme = Theme::get(cx);
+        let drop_bg = theme.toolbar.mix(theme.accent, 30);
+        let id = group.selected;
+        let header = self.view_header(id, cx);
+        let selected = index == self.group;
+        let select = self.group_action(index);
+        let title = if selected {
+            self.events
+                .as_ref()
+                .and_then(|e| e.labels.tab_title.clone())
+        } else {
+            None
+        };
+        let title = SharedString::from(title.unwrap_or_else(|| header.tab_title(group)));
+        let surface = if !selected {
+            theme.tab
+        } else if matches!(header, Header::Terminal(page) if page.in_chat()) {
+            theme.chat
+        } else {
+            theme.background
+        };
+        // The sliver of a scrolled tab must remain a safe target for switching.
+        let clipped = self
+            .scroll
+            .bounds_for_item(index)
+            .is_some_and(|b| b.left() + self.scroll.offset().x < self.scroll.bounds().left());
+        let alert = if let Header::Terminal(client) = &header {
+            self.summary(&client.view.instance, client.view.id)
+                .map(|s| s.state)
+                .filter(|s| {
+                    matches!(
+                        s,
+                        crate::overview::State::Blocked
+                            | crate::overview::State::Approval
+                            | crate::overview::State::Working
+                            | crate::overview::State::Failed
+                            | crate::overview::State::Completed
+                    )
+                })
+        } else {
+            None
+        };
+        div()
+            .id(("session", id))
+            .role(Role::Tab)
+            .aria_label(title.clone())
+            .aria_selected(selected)
+            .aria_position_in_set(index)
+            .map(|s| target_tab(s, select.clone(), window, cx))
+            .when(self.view_menu.is_none(), |s| {
+                s.tooltip(tip(msg(
+                    "{}    ·    Right-click for options    ·    Middle-click to close",
+                    &[&title],
+                )))
+            })
+            .relative()
+            .flex()
+            .items_center()
+            .h(px(42.))
+            .w_full()
+            .rounded_t(px(10.))
+            .pl(px(13.))
+            .pr(px(8.))
+            .text_color(rgb(surface.ink(0xb4c6de)))
+            .bg(rgb(surface.0))
+            .when(selected, |s| {
+                s.text_color(rgb(surface.ink(0xf0f6ff)))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .left(px(10.))
+                            .right(px(10.))
+                            .h(px(2.))
+                            .rounded_full()
+                            .bg(rgb(theme.accent.0)),
+                    )
+            })
+            .when(!selected, |s| {
+                let hover = surface.mix(theme.accent, 14);
+                s.hover(|s| s.bg(rgb(hover.0)).text_color(rgb(hover.ink(0xffffff))))
+            })
+            .cursor_pointer()
+            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+            .drag_over::<Source>(move |s, _, _, _| s.bg(rgb(drop_bg.0)))
+            .on_drop(cx.listener(move |tabs, source: &Source, w, cx| {
+                tabs.place_view(source.clone(), Some(id), None, w, cx);
+            }))
+            .when(self.groups.len() > 1, |s| {
+                let scroll = self.scroll.clone();
+                let title = title.clone();
+                s.on_drag(TabDrag(id), move |_, cursor, _, cx| {
+                    cx.new(|_| TabPreview {
+                        title: title.clone(),
+                        scroll: scroll.clone(),
+                        cursor,
+                    })
+                })
+            })
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, e: &gpui::MouseDownEvent, w, cx| {
+                    w.prevent_default();
+                    this.tab_menu(index, e.position, w, cx);
+                }),
+            )
+            .on_mouse_down(
+                MouseButton::Middle,
+                cx.listener(move |this, _, w, cx| {
+                    w.prevent_default();
+                    this.choose_action(Action::Close(Close::Tab(index)), w, cx);
+                }),
+            )
+            .on_click(cx.listener(move |this, e: &gpui::ClickEvent, w, cx| {
+                let action = if e.click_count() == 2 {
+                    Action::RenameTab(index)
+                } else {
+                    select.clone()
+                };
+                this.choose_action(action, w, cx);
+            }))
+            .child(
+                header
+                    .tab_mark(group)
+                    .mr_2()
+                    .when(selected, |s| s.text_color(rgb(theme.ui().link))),
+            )
+            .child(div().flex_1().min_w_0().truncate().child(title.clone()))
+            .when_some(alert, |s, state| {
+                let (label, color) = super::activity_badge(state, theme.ui());
+                s.child(
+                    div()
+                        .id(("program-state", id))
+                        .flex_none()
+                        .tooltip(tip(label))
+                        .text_color(rgb(color))
+                        .child(crate::icon!("circle-fill", 8.)),
+                )
+            })
+            .when(selected || !clipped, |s| {
+                s.child(
+                    button_frame(cx, "Close tab", 22., false)
+                        .child(crate::icon!("x", 14.))
+                        .aria_description(title)
+                        .map(|s| target_tab(s, Action::Close(Close::Tab(index)), window, cx))
+                        .tooltip(tip(tr("Close tab")))
+                        .h(px(22.))
+                        .text_color(rgb(surface.ink(0xb4c6de)))
+                        .on_mouse_down(MouseButton::Left, |_, w, cx| {
+                            w.prevent_default();
+                            cx.stop_propagation();
+                        })
+                        .on_click(cx.listener(move |this, _, w, cx| {
+                            cx.stop_propagation();
+                            this.choose_action(Action::Close(Close::Tab(index)), w, cx);
+                        })),
+                )
+            })
+    }
+
     fn tab_strip(&self, window: &Window, cx: &Context<Self>) -> Div {
         let theme = Theme::get(cx);
         let drop_bg = theme.toolbar.mix(theme.accent, 30);
@@ -368,168 +531,40 @@ impl Tabs {
                 }
             }))
             .gap(px(3.));
+        // GPUI needs all tab bounds for scrolling and drag insertion. Only
+        // build labels, hit targets and icons inside the actual clip region.
         for (index, group) in self.groups.iter().enumerate() {
-            let id = group.selected;
-            let header = self.view_header(id, cx);
-            let selected = index == self.group;
-            let select = self.group_action(index);
-            let title = if selected {
-                self.events
-                    .as_ref()
-                    .and_then(|e| e.labels.tab_title.clone())
-            } else {
-                None
-            };
-            let title = SharedString::from(title.unwrap_or_else(|| header.tab_title(group)));
-            let surface = if !selected {
-                theme.tab
-            } else if matches!(header, Header::Terminal(page) if page.in_chat()) {
-                theme.chat
-            } else {
-                theme.background
-            };
+            let header = self.view_header(group.selected, cx);
             let wide = group.name.is_some()
                 || matches!(header, Header::Terminal(page) if page.chat.is_some() || page.route.host().is_some());
-            // The sliver of a scrolled tab must remain a safe target for switching.
-            let clipped = self
-                .scroll
-                .bounds_for_item(index)
-                .is_some_and(|b| b.left() + self.scroll.offset().x < self.scroll.bounds().left());
-            let alert = if let Header::Terminal(client) = &header {
-                self.summary(&client.view.instance, client.view.id)
-                    .map(|s| s.state)
-                    .filter(|s| {
-                        matches!(
-                            s,
-                            crate::overview::State::Blocked
-                                | crate::overview::State::Approval
-                                | crate::overview::State::Working
-                                | crate::overview::State::Failed
-                                | crate::overview::State::Completed
-                        )
-                    })
-            } else {
-                None
-            };
-            let tab = div()
-                .id(("session", id))
-                .role(Role::Tab)
-                .aria_label(title.clone())
-                .aria_selected(selected)
-                .aria_position_in_set(index)
-                .map(|s| target_tab(s, select.clone(), window, cx))
-                .when(self.view_menu.is_none(), |s| {
-                    s.tooltip(tip(msg(
-                        "{}    ·    Right-click for options    ·    Middle-click to close",
-                        &[&title],
-                    )))
-                })
+            let owner = cx.entity();
+            row = row.child(
+                gpui::canvas(
+                    move |bounds, w, cx| {
+                        if !w.is_a11y_active() && !w.content_mask().bounds.intersects(&bounds) {
+                            return None;
+                        }
+                        let mut tab = owner.update(cx, |tabs, cx| {
+                            tabs.tab_button(index, w, cx).into_any_element()
+                        });
+                        tab.prepaint_as_root(
+                            bounds.origin,
+                            bounds.size.map(gpui::AvailableSpace::Definite),
+                            w,
+                            cx,
+                        );
+                        Some(tab)
+                    },
+                    |_, tab, w, cx| {
+                        if let Some(mut tab) = tab {
+                            tab.paint(w, cx);
+                        }
+                    },
+                )
                 .min_w(px(112.))
-                .relative()
-                .flex()
-                .items_center()
                 .h(px(42.))
-                .w(px(if wide { 186. } else { 150. }))
-                .rounded_t(px(10.))
-                .pl(px(13.))
-                .pr(px(8.))
-                .text_color(rgb(surface.ink(0xb4c6de)))
-                .bg(rgb(surface.0))
-                .when(selected, |s| {
-                    s.text_color(rgb(surface.ink(0xf0f6ff)))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(
-                            div()
-                                .absolute()
-                                .top_0()
-                                .left(px(10.))
-                                .right(px(10.))
-                                .h(px(2.))
-                                .rounded_full()
-                                .bg(rgb(theme.accent.0)),
-                        )
-                })
-                .when(!selected, |s| {
-                    let hover = surface.mix(theme.accent, 14);
-                    s.hover(|s| s.bg(rgb(hover.0)).text_color(rgb(hover.ink(0xffffff))))
-                })
-                .cursor_pointer()
-                .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                .drag_over::<Source>(move |s, _, _, _| s.bg(rgb(drop_bg.0)))
-                .on_drop(cx.listener(move |tabs, source: &Source, w, cx| {
-                    tabs.place_view(source.clone(), Some(id), None, w, cx);
-                }))
-                .when(self.groups.len() > 1, |s| {
-                    let scroll = self.scroll.clone();
-                    let title = title.clone();
-                    s.on_drag(TabDrag(id), move |_, cursor, _, cx| {
-                        cx.new(|_| TabPreview {
-                            title: title.clone(),
-                            scroll: scroll.clone(),
-                            cursor,
-                        })
-                    })
-                })
-                .on_mouse_down(
-                    MouseButton::Right,
-                    cx.listener(move |this, e: &gpui::MouseDownEvent, w, cx| {
-                        w.prevent_default();
-                        this.tab_menu(index, e.position, w, cx);
-                    }),
-                )
-                .on_mouse_down(
-                    MouseButton::Middle,
-                    cx.listener(move |this, _, w, cx| {
-                        w.prevent_default();
-                        this.choose_action(Action::Close(Close::Tab(index)), w, cx);
-                    }),
-                )
-                .on_click(cx.listener(move |this, e: &gpui::ClickEvent, w, cx| {
-                    let action = if e.click_count() == 2 {
-                        Action::RenameTab(index)
-                    } else {
-                        select.clone()
-                    };
-                    this.choose_action(action, w, cx);
-                }))
-                .child(
-                    header
-                        .tab_mark(group)
-                        .mr_2()
-                        .when(selected, |s| s.text_color(rgb(theme.ui().link))),
-                )
-                .child(div().flex_1().min_w_0().truncate().child(title.clone()))
-                .when_some(alert, |s, state| {
-                    let (label, color) = super::activity_badge(state, theme.ui());
-                    s.child(
-                        div()
-                            .id(("program-state", id))
-                            .flex_none()
-                            .tooltip(tip(label))
-                            .text_color(rgb(color))
-                            .child(crate::icon!("circle-fill", 8.)),
-                    )
-                })
-                .when(selected || !clipped, |s| {
-                    s.child(
-                        button_frame(cx, "Close tab", 22., false)
-                            .child(crate::icon!("x", 14.))
-                            .aria_description(title)
-                            .map(|s| target_tab(s, Action::Close(Close::Tab(index)), window, cx))
-                            .tooltip(tip(tr("Close tab")))
-                            .h(px(22.))
-                            .text_color(rgb(surface.ink(0xb4c6de)))
-                            .on_mouse_down(MouseButton::Left, |_, w, cx| {
-                                w.prevent_default();
-                                cx.stop_propagation();
-                            })
-                            .on_click(cx.listener(move |this, _, w, cx| {
-                                cx.stop_propagation();
-                                this.choose_action(Action::Close(Close::Tab(index)), w, cx);
-                            })),
-                    )
-                });
-            row = row.child(tab);
+                .w(px(if wide { 186. } else { 150. })),
+            );
         }
         let tab_button = |cmd: Cmd, icon: gpui::Svg, action: Action| {
             div()

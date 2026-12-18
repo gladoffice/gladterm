@@ -105,6 +105,7 @@ struct Client {
     tabs: gpui::WeakEntity<Tabs>,
     _window_observers: [gpui::Subscription; 3],
     active: bool,
+    program_watch: Option<gpui::Task<()>>,
     area: Option<tabs::layout::Rect>,
     focus: FocusHandle,
     ime: InputMethod,

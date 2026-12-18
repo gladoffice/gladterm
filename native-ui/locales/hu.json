@@ -435,7 +435,7 @@
   "Follow up…": "Beszélgetés folytatása…",
   "Font name": "Betűcsalád neve",
   "Font not found. Type part of a name and choose an installed font.": "Nem található a betűtípus. Írja be a név egy részét, és válasszon a telepített betűtípusok közül.",
-  "Font size": "Betűméret",
+  "Font size (px)": "Betűméret (px)",
   "Font size {} px": "Betűméret: {} px",
   "Fonts & layout": "Betűk és elrendezés",
   "Foreground": "Előtér",

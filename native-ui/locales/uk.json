@@ -435,7 +435,7 @@
   "Follow up…": "Поставити уточнювальне запитання…",
   "Font name": "Назва шрифту",
   "Font not found. Type part of a name and choose an installed font.": "Шрифт не знайдено. Введіть частину назви й виберіть установлений шрифт.",
-  "Font size": "Розмір шрифту",
+  "Font size (px)": "Розмір шрифту (px)",
   "Font size {} px": "Розмір шрифту: {} px",
   "Fonts & layout": "Шрифти й компонування",
   "Foreground": "Передній план",

@@ -150,6 +150,8 @@ printf '%s' "$WEZTERM_UNIX_SOCKET" > "$HOME/wez-socket"
                     if n > 1:
                         xdo("key", "ctrl+shift+t")
                     until(lambda n=n: len(READY.read_text().split()) == n)
+                    if daemon:
+                        until(lambda n=n: xdo("getwindowname", win) == f"GladTerm · Session {n}")
                     if n in (1, TABS):
                         sample(win, gui, daemon, n, lines)
 

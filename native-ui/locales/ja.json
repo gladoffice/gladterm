@@ -435,7 +435,7 @@
   "Follow up…": "追加で質問…",
   "Font name": "フォント名",
   "Font not found. Type part of a name and choose an installed font.": "フォントが見つかりません。名前の一部を入力し、インストール済みのフォントから選んでください。",
-  "Font size": "フォントサイズ",
+  "Font size (px)": "フォントサイズ（px）",
   "Font size {} px": "フォントサイズ：{} px",
   "Fonts & layout": "フォントとレイアウト",
   "Foreground": "前景",

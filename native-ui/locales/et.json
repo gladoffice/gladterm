@@ -435,7 +435,7 @@
   "Follow up…": "Esita jätkuküsimus…",
   "Font name": "Fondi nimi",
   "Font not found. Type part of a name and choose an installed font.": "Fonti ei leitud. Sisesta osa nimest ja vali paigaldatud font.",
-  "Font size": "Kirjasuurus",
+  "Font size (px)": "Kirjasuurus (px)",
   "Font size {} px": "Kirjasuurus {} px",
   "Fonts & layout": "Fondid ja paigutus",
   "Foreground": "Esiplaan",

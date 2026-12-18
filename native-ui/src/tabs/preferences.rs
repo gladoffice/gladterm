@@ -569,7 +569,7 @@ impl SettingsWindow {
                 })
             })
             .collect();
-        let panel = Editor {
+        Editor {
             cursor: None,
             face: None,
             spectrum: None,
@@ -584,13 +584,17 @@ impl SettingsWindow {
             font,
             hex,
             selected: 0,
-            families: cx.text_system().all_font_names(),
+            families: Vec::new(),
             scroll: gpui::ScrollHandle::new(),
             _inputs: inputs,
             error,
-        };
-        fonts::load(cx);
-        panel
+        }
+    }
+
+    pub(super) fn load_font_names(&mut self, cx: &App) {
+        if self.editor.families.is_empty() {
+            self.editor.families = cx.text_system().all_font_names();
+        }
     }
 
     pub(super) fn prepare_editor(
@@ -599,6 +603,10 @@ impl SettingsWindow {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        if page == Page::Fonts {
+            self.load_font_names(cx);
+            fonts::load(cx);
+        }
         let p = &mut self.editor;
         if matches!(page, Page::Appearance | Page::Language | Page::Fonts)
             && p.face.is_some() != (page == Page::Fonts)

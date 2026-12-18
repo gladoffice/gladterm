@@ -435,7 +435,7 @@
   "Follow up…": "Ajukan pertanyaan lanjutan…",
   "Font name": "Nama fon",
   "Font not found. Type part of a name and choose an installed font.": "Fon tidak ditemukan. Ketik sebagian nama lalu pilih fon yang terpasang.",
-  "Font size": "Ukuran fon",
+  "Font size (px)": "Ukuran fon (px)",
   "Font size {} px": "Ukuran fon {} px",
   "Fonts & layout": "Fon & tata letak",
   "Foreground": "Latar depan",

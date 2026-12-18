@@ -435,7 +435,7 @@
   "Follow up…": "Fazer uma pergunta complementar…",
   "Font name": "Nome do tipo de letra",
   "Font not found. Type part of a name and choose an installed font.": "Tipo de letra não encontrado. Escreva parte do nome e escolha um tipo de letra instalado.",
-  "Font size": "Tamanho do tipo de letra",
+  "Font size (px)": "Tamanho do tipo de letra (px)",
   "Font size {} px": "Tamanho do tipo de letra: {} px",
   "Fonts & layout": "Tipos de letra e disposição",
   "Foreground": "Primeiro plano",

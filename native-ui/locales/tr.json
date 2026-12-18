@@ -435,7 +435,7 @@
   "Follow up…": "Devam sorusu sor…",
   "Font name": "Yazı tipi adı",
   "Font not found. Type part of a name and choose an installed font.": "Yazı tipi bulunamadı. Adın bir bölümünü yazıp yüklü bir yazı tipi seçin.",
-  "Font size": "Yazı boyutu",
+  "Font size (px)": "Yazı boyutu (px)",
   "Font size {} px": "Yazı boyutu: {} px",
   "Fonts & layout": "Yazı tipleri ve düzen",
   "Foreground": "Ön plan",

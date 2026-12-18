@@ -435,7 +435,7 @@
   "Follow up…": "Hỏi tiếp…",
   "Font name": "Tên phông chữ",
   "Font not found. Type part of a name and choose an installed font.": "Không tìm thấy phông chữ. Nhập một phần tên rồi chọn phông đã cài.",
-  "Font size": "Cỡ chữ",
+  "Font size (px)": "Cỡ chữ (px)",
   "Font size {} px": "Cỡ chữ {} px",
   "Fonts & layout": "Phông chữ và bố cục",
   "Foreground": "Tiền cảnh",

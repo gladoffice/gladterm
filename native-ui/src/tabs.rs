@@ -774,7 +774,7 @@ impl Client {
 
     // A foreground job can exit without writing anything. Query only the active
     // local terminal, independently of PTY output and the Sessions pane.
-    fn watch_program(window: &mut Window, cx: &mut Context<Self>) {
+    fn watch_program(window: &mut Window, cx: &mut Context<Self>) -> gpui::Task<()> {
         cx.spawn_in(window, async move |this, cx| {
             loop {
                 async_io::Timer::after(std::time::Duration::from_millis(500)).await;
@@ -892,7 +892,6 @@ impl Client {
                 }
             }
         })
-        .detach();
     }
 
     fn bind_events(
@@ -959,6 +958,7 @@ impl Client {
             ],
             route,
             active: false,
+            program_watch: None,
             area: None,
             focus,
             ime: crate::platform::input::InputMethod::detect(cx),
@@ -986,9 +986,6 @@ impl Client {
             client.bind_inline(inline);
         } else if let Some((location, plugin)) = binding {
             client.bind_events(location, plugin, directory);
-        }
-        if client.route.host().is_none() && std::env::var_os("GLADTERM_LAUNCHERS").is_some() {
-            Self::watch_program(window, cx);
         }
         client.notice = client.terminal_help().into();
 

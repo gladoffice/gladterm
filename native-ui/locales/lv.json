@@ -435,7 +435,7 @@
   "Follow up…": "Uzdot papildjautājumu…",
   "Font name": "Fonta nosaukums",
   "Font not found. Type part of a name and choose an installed font.": "Fonts nav atrasts. Ievadiet nosaukuma daļu un izvēlieties instalētu fontu.",
-  "Font size": "Fonta izmērs",
+  "Font size (px)": "Fonta izmērs (px)",
   "Font size {} px": "Fonta izmērs: {} px",
   "Fonts & layout": "Fonti un izkārtojums",
   "Foreground": "Priekšplāns",

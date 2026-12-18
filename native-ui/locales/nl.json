@@ -435,7 +435,7 @@
   "Follow up…": "Vervolgvraag stellen…",
   "Font name": "Lettertypenaam",
   "Font not found. Type part of a name and choose an installed font.": "Lettertype niet gevonden. Typ een deel van de naam en kies een geïnstalleerd lettertype.",
-  "Font size": "Lettergrootte",
+  "Font size (px)": "Lettergrootte (px)",
   "Font size {} px": "Lettergrootte {} px",
   "Fonts & layout": "Lettertypen en indeling",
   "Foreground": "Voorgrond",

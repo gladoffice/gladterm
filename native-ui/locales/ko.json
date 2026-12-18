@@ -435,7 +435,7 @@
   "Follow up…": "추가 질문…",
   "Font name": "글꼴 이름",
   "Font not found. Type part of a name and choose an installed font.": "글꼴을 찾지 못했습니다. 이름의 일부를 입력하고 설치된 글꼴을 선택하세요.",
-  "Font size": "글꼴 크기",
+  "Font size (px)": "글꼴 크기 (px)",
   "Font size {} px": "글꼴 크기 {} px",
   "Fonts & layout": "글꼴 및 레이아웃",
   "Foreground": "전경",

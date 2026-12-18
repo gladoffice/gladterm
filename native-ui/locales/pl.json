@@ -435,7 +435,7 @@
   "Follow up…": "Dopytaj…",
   "Font name": "Nazwa czcionki",
   "Font not found. Type part of a name and choose an installed font.": "Nie znaleziono czcionki. Wpisz fragment nazwy i wybierz zainstalowaną czcionkę.",
-  "Font size": "Rozmiar czcionki",
+  "Font size (px)": "Rozmiar czcionki (px)",
   "Font size {} px": "Rozmiar czcionki: {} px",
   "Fonts & layout": "Czcionki i układ",
   "Foreground": "Kolor pierwszego planu",

@@ -435,7 +435,7 @@
   "Follow up…": "Esitä jatkokysymys…",
   "Font name": "Fontin nimi",
   "Font not found. Type part of a name and choose an installed font.": "Fonttia ei löytynyt. Kirjoita osa nimestä ja valitse asennettu fontti.",
-  "Font size": "Fonttikoko",
+  "Font size (px)": "Fonttikoko (px)",
   "Font size {} px": "Fonttikoko {} px",
   "Fonts & layout": "Fontit ja asettelu",
   "Foreground": "Edusta",

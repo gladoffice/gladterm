@@ -435,7 +435,7 @@
   "Follow up…": "追問…",
   "Font name": "字型名稱",
   "Font not found. Type part of a name and choose an installed font.": "找不到字型。請輸入部分名稱，再選擇已安裝的字型。",
-  "Font size": "字號",
+  "Font size (px)": "字號（px）",
   "Font size {} px": "字號{}px",
   "Fonts & layout": "字型與佈局",
   "Foreground": "前臺程式",

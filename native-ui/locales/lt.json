@@ -435,7 +435,7 @@
   "Follow up…": "Užduoti papildomą klausimą…",
   "Font name": "Šrifto pavadinimas",
   "Font not found. Type part of a name and choose an installed font.": "Šriftas nerastas. Įveskite pavadinimo dalį ir pasirinkite įdiegtą šriftą.",
-  "Font size": "Šrifto dydis",
+  "Font size (px)": "Šrifto dydis (px)",
   "Font size {} px": "Šrifto dydis: {} px",
   "Fonts & layout": "Šriftai ir išdėstymas",
   "Foreground": "Priekinis planas",

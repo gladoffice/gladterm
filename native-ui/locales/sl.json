@@ -435,7 +435,7 @@
   "Follow up…": "Zastavi dodatno vprašanje…",
   "Font name": "Ime pisave",
   "Font not found. Type part of a name and choose an installed font.": "Pisave ni mogoče najti. Vnesite del imena in izberite nameščeno pisavo.",
-  "Font size": "Velikost pisave",
+  "Font size (px)": "Velikost pisave (px)",
   "Font size {} px": "Velikost pisave: {} px",
   "Fonts & layout": "Pisave in postavitev",
   "Foreground": "Ospredje",

@@ -435,7 +435,7 @@
   "Follow up…": "Pune o întrebare suplimentară…",
   "Font name": "Nume font",
   "Font not found. Type part of a name and choose an installed font.": "Fontul nu a fost găsit. Tastează o parte din nume și alege un font instalat.",
-  "Font size": "Dimensiune font",
+  "Font size (px)": "Dimensiune font (px)",
   "Font size {} px": "Dimensiune font: {} px",
   "Fonts & layout": "Fonturi și aranjare",
   "Foreground": "Prim-plan",

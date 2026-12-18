@@ -435,7 +435,7 @@
   "Follow up…": "আরও প্রশ্ন করুন…",
   "Font name": "ফন্টের নাম",
   "Font not found. Type part of a name and choose an installed font.": "ফন্ট পাওয়া যায়নি। নামের কিছু অংশ লিখে ইনস্টল করা ফন্ট বাছুন।",
-  "Font size": "ফন্টের আকার",
+  "Font size (px)": "ফন্টের আকার (px)",
   "Font size {} px": "ফন্টের আকার {} px",
   "Fonts & layout": "ফন্ট ও বিন্যাস",
   "Foreground": "অগ্রভাগ",

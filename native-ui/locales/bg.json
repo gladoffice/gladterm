@@ -435,7 +435,7 @@
   "Follow up…": "Уточняващ въпрос…",
   "Font name": "Име на шрифта",
   "Font not found. Type part of a name and choose an installed font.": "Шрифтът не е намерен. Въведете част от името и изберете инсталиран шрифт.",
-  "Font size": "Размер на шрифта",
+  "Font size (px)": "Размер на шрифта (px)",
   "Font size {} px": "Размер на шрифта: {} px",
   "Fonts & layout": "Шрифтове и подредба",
   "Foreground": "Цвят на текста",

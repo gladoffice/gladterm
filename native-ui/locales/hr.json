@@ -435,7 +435,7 @@
   "Follow up…": "Postavi dodatno pitanje…",
   "Font name": "Naziv pisma",
   "Font not found. Type part of a name and choose an installed font.": "Pismo nije pronađeno. Upišite dio naziva i odaberite instalirano pismo.",
-  "Font size": "Veličina pisma",
+  "Font size (px)": "Veličina pisma (px)",
   "Font size {} px": "Veličina pisma: {} px",
   "Fonts & layout": "Pisma i raspored",
   "Foreground": "Prvi plan",

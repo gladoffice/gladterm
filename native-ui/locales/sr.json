@@ -435,7 +435,7 @@
   "Follow up…": "Постави додатно питање…",
   "Font name": "Назив фонта",
   "Font not found. Type part of a name and choose an installed font.": "Фонт није пронађен. Унесите део назива и изаберите инсталирани фонт.",
-  "Font size": "Величина фонта",
+  "Font size (px)": "Величина фонта (px)",
   "Font size {} px": "Величина фонта: {} px",
   "Fonts & layout": "Фонтови и распоред",
   "Foreground": "Боја текста",

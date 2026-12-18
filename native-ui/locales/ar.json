@@ -435,7 +435,7 @@
   "Follow up…": "اطرح سؤال متابعة…",
   "Font name": "اسم الخط",
   "Font not found. Type part of a name and choose an installed font.": "لم يُعثر على الخط. اكتب جزءًا من الاسم واختر خطًا مثبّتًا.",
-  "Font size": "حجم الخط",
+  "Font size (px)": "حجم الخط (px)",
   "Font size {} px": "حجم الخط {} px",
   "Fonts & layout": "الخطوط والتخطيط",
   "Foreground": "المقدمة",

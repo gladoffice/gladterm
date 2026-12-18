@@ -435,7 +435,7 @@
   "Follow up…": "Följ upp…",
   "Font name": "Teckensnittsnamn",
   "Font not found. Type part of a name and choose an installed font.": "Teckensnittet hittades inte. Skriv en del av namnet och välj ett installerat teckensnitt.",
-  "Font size": "Teckenstorlek",
+  "Font size (px)": "Teckenstorlek (px)",
   "Font size {} px": "Teckenstorlek {} px",
   "Fonts & layout": "Teckensnitt och layout",
   "Foreground": "Förgrund",

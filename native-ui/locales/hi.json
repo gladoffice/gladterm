@@ -435,7 +435,7 @@
   "Follow up…": "अगला सवाल पूछें…",
   "Font name": "फ़ॉन्ट का नाम",
   "Font not found. Type part of a name and choose an installed font.": "फ़ॉन्ट नहीं मिला। नाम का कुछ हिस्सा लिखें और कोई इंस्टॉल किया हुआ फ़ॉन्ट चुनें।",
-  "Font size": "फ़ॉन्ट आकार",
+  "Font size (px)": "फ़ॉन्ट आकार (px)",
   "Font size {} px": "फ़ॉन्ट आकार {} px",
   "Fonts & layout": "फ़ॉन्ट और लेआउट",
   "Foreground": "अग्रभूमि",

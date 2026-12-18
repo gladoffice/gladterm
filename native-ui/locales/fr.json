@@ -435,7 +435,7 @@
   "Follow up…": "Relancer…",
   "Font name": "Nom de la police",
   "Font not found. Type part of a name and choose an installed font.": "Police introuvable. Saisissez une partie du nom et choisissez une police installée.",
-  "Font size": "Taille de police",
+  "Font size (px)": "Taille de police (px)",
   "Font size {} px": "Taille de police {} px",
   "Fonts & layout": "Polices et disposition",
   "Foreground": "Premier plan",

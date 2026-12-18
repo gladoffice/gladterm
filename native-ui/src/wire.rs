@@ -29,7 +29,7 @@ fn color<'de, D: serde::Deserializer<'de>>(input: D) -> Result<u32, D::Error> {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct Run(
     pub usize,
-    pub smol_str::SmolStr,
+    pub gpui::SharedString,
     #[serde(deserialize_with = "color")] pub u32,
     #[serde(deserialize_with = "color")] pub u32,
     pub u8,
@@ -41,6 +41,36 @@ pub struct Run(
 // Dense styled screens contain thousands of single-cell runs. Keep short
 // text inline and share exact-size rows between the reader and the UI.
 type Row = Arc<[Run]>;
+
+// A terminal may give each component of one emoji a separate cell span.
+// Shape and copy it as one grapheme without changing any following column.
+fn join_clusters(runs: &mut Vec<Run>) {
+    use unicode_segmentation::UnicodeSegmentation;
+    runs.dedup_by(|next, prev| {
+        if next.1.is_ascii()
+            || prev.1.is_ascii()
+            || prev.0.checked_add(prev.5) != Some(next.0)
+            || (prev.2, prev.3, prev.4, prev.6) != (next.2, next.3, next.4, next.6)
+        {
+            return false;
+        }
+        // Avoid allocating for ordinary adjacent CJK cells.
+        if !next
+            .1
+            .starts_with(|c| matches!(c, '\u{1f3fb}'..='\u{1f3ff}' | '\u{1f1e6}'..='\u{1f1ff}'))
+            && prev.1.chars().nth(1).is_none()
+        {
+            return false;
+        }
+        let text = format!("{}{}", prev.1, next.1);
+        if text.graphemes(true).nth(1).is_some() {
+            return false;
+        }
+        prev.1 = text.into();
+        prev.5 += next.5;
+        true
+    });
+}
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Inline {
@@ -125,10 +155,13 @@ impl WireFrame {
                     .cloned()
                     .ok_or_else(|| io::Error::other("missing initial row"))?,
                 // Runs are row-relative. Wraps still belong to each physical row.
-                Some(runs) => match lines.last() {
-                    Some(last) if last.as_ref() == runs.as_slice() => last.clone(),
-                    _ => runs.into(),
-                },
+                Some(mut runs) => {
+                    join_clusters(&mut runs);
+                    match lines.last() {
+                        Some(last) if last.as_ref() == runs.as_slice() => last.clone(),
+                        _ => runs.into(),
+                    }
+                }
             };
             lines.push(line);
         }
@@ -1109,6 +1142,26 @@ mod tests {
         assert!(local_events(path, alias).is_none());
         fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
         assert!(local_events(path, name).is_none());
+    }
+
+    #[test]
+    fn emoji_sequences_keep_the_terminal_cursor_and_column_after_the_cluster() {
+        let packet = r##"{
+            "seq":1,"cols":12,"rows":1,"offset":0,"history":0,"cursor":[9,0],"modes":[],
+            "lines":[[[0,"👩‍","#ffffff","#10151e",0,2],[2,"💻","#ffffff","#10151e",0,2],
+                [4,"🇨","#ffffff","#10151e",0,1],[5,"🇦","#ffffff","#10151e",0,1],
+                [6,"门","#ffffff","#10151e",0,2],[8,"!","#ffffff","#10151e",0,1]]],
+            "wraps":[],"exit":null
+        }"##;
+        let frame = serde_json::from_slice::<WireFrame>(packet.as_bytes())
+            .unwrap()
+            .apply(&[], &Vec::new())
+            .unwrap();
+        let runs = &frame.lines[0];
+        assert_eq!((runs[0].1.as_str(), runs[0].5), ("👩‍💻", 4));
+        assert_eq!((runs[1].1.as_str(), runs[1].5), ("🇨🇦", 2));
+        assert_eq!((runs[2].0, runs[3].0, frame.cursor), (6, 8, Some((9, 0))));
+        assert_eq!(frame.logical_lines(), ["👩‍💻🇨🇦门!"]);
     }
 
     #[test]

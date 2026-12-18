@@ -435,7 +435,7 @@
   "Follow up…": "Fes una altra pregunta…",
   "Font name": "Nom del tipus de lletra",
   "Font not found. Type part of a name and choose an installed font.": "No s’ha trobat el tipus de lletra. Escriu part del nom i tria’n un d’instal·lat.",
-  "Font size": "Mida de lletra",
+  "Font size (px)": "Mida de lletra (px)",
   "Font size {} px": "Mida de lletra: {} px",
   "Fonts & layout": "Tipus de lletra i disposició",
   "Foreground": "Primer pla",

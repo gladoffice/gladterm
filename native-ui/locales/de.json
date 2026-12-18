@@ -435,7 +435,7 @@
   "Follow up…": "Nachfragen…",
   "Font name": "Schriftname",
   "Font not found. Type part of a name and choose an installed font.": "Schrift nicht gefunden. Gib einen Namensteil ein und wähle eine installierte Schrift.",
-  "Font size": "Schriftgröße",
+  "Font size (px)": "Schriftgröße (px)",
   "Font size {} px": "Schriftgröße {} px",
   "Fonts & layout": "Schriften und Layout",
   "Foreground": "Vordergrund",

@@ -102,7 +102,7 @@ def exercise(api):
         assert saved["font_size"] == 15 and saved["font_ligatures"]
         x("key", "ctrl+comma")
         settings_window(wid)
-        filter_by("Font size")
+        filter_by("Font size (px)")
         x("key", "Escape", "ctrl+3", "alt+5", *(["Tab"] * 6), "Right")
         filter_by("Ligatures")
         x("key", "Escape", "ctrl+s")

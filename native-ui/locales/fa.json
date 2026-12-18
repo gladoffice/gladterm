@@ -435,7 +435,7 @@
   "Follow up…": "پرسش تکمیلی…",
   "Font name": "نام قلم",
   "Font not found. Type part of a name and choose an installed font.": "قلم پیدا نشد. بخشی از نام را بنویسید و قلمی نصب‌شده انتخاب کنید.",
-  "Font size": "اندازهٔ قلم",
+  "Font size (px)": "اندازهٔ قلم (px)",
   "Font size {} px": "اندازهٔ قلم {} px",
   "Fonts & layout": "قلم‌ها و چیدمان",
   "Foreground": "پیش‌زمینه",

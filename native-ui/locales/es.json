@@ -435,7 +435,7 @@
   "Follow up…": "Hacer otra pregunta…",
   "Font name": "Nombre de la fuente",
   "Font not found. Type part of a name and choose an installed font.": "No se encontró la fuente. Escribe parte de un nombre y elige una fuente instalada.",
-  "Font size": "Tamaño de fuente",
+  "Font size (px)": "Tamaño de fuente (px)",
   "Font size {} px": "Tamaño de fuente: {} px",
   "Fonts & layout": "Fuentes y disposición",
   "Foreground": "Primer plano",

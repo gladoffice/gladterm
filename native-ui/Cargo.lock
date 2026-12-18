@@ -1769,7 +1769,6 @@ dependencies = [
  "serde",
  "serde_json",
  "shlex",
- "smol_str",
  "syntect",
  "tempfile",
  "tree-sitter-highlight",

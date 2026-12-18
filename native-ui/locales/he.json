@@ -435,7 +435,7 @@
   "Follow up…": "שאלת המשך…",
   "Font name": "שם הגופן",
   "Font not found. Type part of a name and choose an installed font.": "הגופן לא נמצא. יש להקליד חלק מהשם ולבחור גופן מותקן.",
-  "Font size": "גודל הגופן",
+  "Font size (px)": "גודל הגופן (px)",
   "Font size {} px": "גודל הגופן {} px",
   "Fonts & layout": "גופנים ופריסה",
   "Foreground": "חזית",

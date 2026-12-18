@@ -435,7 +435,7 @@
   "Follow up…": "Navázat otázkou…",
   "Font name": "Název písma",
   "Font not found. Type part of a name and choose an installed font.": "Písmo nenalezeno. Napište část názvu a vyberte nainstalované písmo.",
-  "Font size": "Velikost písma",
+  "Font size (px)": "Velikost písma (px)",
   "Font size {} px": "Velikost písma {} px",
   "Fonts & layout": "Písma a rozvržení",
   "Foreground": "Popředí",

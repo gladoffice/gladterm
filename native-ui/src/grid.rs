@@ -144,7 +144,7 @@ impl Frame {
     }
 
     // Work on cell positions, not UTF-8 byte offsets. Each non-ASCII run is
-    // one rendered cell (possibly wide, possibly with combining characters).
+    // one rendered grapheme, sometimes spanning several physical cells.
     fn separator(&self, (row, col): Cell) -> bool {
         let line = &self.lines[row];
         let i = line.partition_point(|run| run.0 + run.5 <= col);
@@ -365,15 +365,15 @@ impl Grid {
         }
         let mut range =
             (if row == y0 { x0 } else { 0 })..(if row == y1 { x1 + 1 } else { frame.cols });
-        // Touching the second cell of a wide glyph selects both cells.
+        // Touching any cell of a multi-cell grapheme selects the entire span.
         for Run(x, text, _, _, _, width, _) in frame.lines[row].iter() {
-            if *width == 2
+            if *width > 1
                 && (!text.is_ascii() || text.len() != *width)
                 && *x < range.end
-                && x + 2 > range.start
+                && x + width > range.start
             {
                 range.start = range.start.min(*x);
-                range.end = range.end.max(x + 2);
+                range.end = range.end.max(x + width);
             }
         }
         range
@@ -413,7 +413,7 @@ impl Grid {
 fn shape(
     family: &gpui::Font,
     m: Metrics,
-    text: &str,
+    text: gpui::SharedString,
     flags: u8,
     fg: gpui::Rgba,
     window: &Window,
@@ -433,12 +433,10 @@ fn shape(
         underline: None,
         strikethrough: None,
     };
-    window.text_system().shape_line(
-        text.to_owned().into(),
-        px(m.font),
-        &[run],
-        text.is_ascii().then_some(px(m.cw)),
-    )
+    let fixed = text.is_ascii().then_some(px(m.cw));
+    window
+        .text_system()
+        .shape_line(text, px(m.font), &[run], fixed)
 }
 
 impl Grid {
@@ -472,7 +470,7 @@ impl Grid {
                     fg.a = 0.62;
                 }
                 if !text.trim().is_empty() {
-                    let line = shape(&family, m, text, *flags, fg, window);
+                    let line = shape(&family, m, text.clone(), *flags, fg, window);
                     window.with_content_mask(Some(ContentMask { bounds: area }), |window| {
                         line.paint(
                             area.origin,
@@ -515,16 +513,37 @@ impl Grid {
         }
         if let Some((x, y)) = frame.cursor {
             let area = rect(x, y, 1);
-            window.paint_quad(outline(area, rgb(theme.accent.0), Default::default()));
-            if active {
+            let mut ink = rgb(theme.accent.0);
+            if !active {
+                window.paint_quad(outline(area, ink, Default::default()));
+            } else if frame.mode("cursor_underline") {
                 window.paint_quad(fill(
-                    Bounds::new(area.origin, size(px(2.), px(m.ch))),
-                    rgb(theme.accent.0),
+                    Bounds::new(
+                        area.origin + point(px(0.), px(m.ch - 2.)),
+                        size(px(m.cw), px(2.)),
+                    ),
+                    ink,
                 ));
+            } else if frame.mode("cursor_block") {
+                // Keep the glyph under the cursor legible on either theme.
+                ink.a = 0.55;
+                window.paint_quad(fill(area, ink));
+            } else {
+                if !frame.mode("cursor_beam") {
+                    window.paint_quad(outline(area, ink, Default::default()));
+                }
+                window.paint_quad(fill(Bounds::new(area.origin, size(px(2.), px(m.ch))), ink));
             }
         }
         if !self.mark.is_empty() {
-            let line = shape(&family, m, &self.mark, 0, rgb(theme.background.0), window);
+            let line = shape(
+                &family,
+                m,
+                self.mark.as_str().into(),
+                0,
+                rgb(theme.background.0),
+                window,
+            );
             let (x, y) = frame.cursor.unwrap_or((0, frame.rows - 1));
             let mut origin = rect(x, y, 1).origin;
             origin.x = origin.x.min(bounds.right() - line.width).max(bounds.left());
@@ -1086,6 +1105,18 @@ mod tests {
                 vec![run(0, "home", 4)].into(),
             ],
         }
+    }
+
+    #[test]
+    fn dragging_in_a_joined_emoji_copies_it_once_and_highlights_all_cells() {
+        let mut f = frame();
+        f.lines[0] = vec![Run(1, "👩‍💻".into(), 0xffffff, 0, 0, 4, [None; 2])].into();
+        let grid = Grid {
+            selection: Some(((0, 3), (0, 4))),
+            ..Default::default()
+        };
+        assert_eq!(grid.range(&f, 0), 1..5);
+        assert_eq!(grid.selected(&f).unwrap(), "👩‍💻");
     }
 
     #[test]

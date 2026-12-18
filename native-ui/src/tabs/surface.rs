@@ -67,6 +67,7 @@ impl Client {
         if self.active {
             self.report_focus(false, cx);
             self.active = false;
+            self.program_watch = None;
             self.acp_offer = None;
             self.grid.cancel_gesture();
             self.ime_check = None;
@@ -194,6 +195,9 @@ impl Tabs {
                 }
             }
             if activate {
+                if page.route.host().is_none() && self.launchers.is_some() {
+                    page.program_watch = Some(Client::watch_program(w, cx));
+                }
                 page.activation(w, cx);
             }
             cx.notify();

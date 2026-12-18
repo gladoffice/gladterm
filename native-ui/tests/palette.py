@@ -42,11 +42,21 @@ def exercise(api):
         send("tab.new")
 
         def recording():
-            return count((56, 189, 248), (235, 295, 245, 325)) > 35
+            # Both horizontal edges of the keycap are two pixels thick.
+            box = screen().crop((790, 290, 920, 330))
+            edges = [
+                y
+                for y in range(box.height)
+                if sum(box.getpixel((x, y)) == (56, 189, 248) for x in range(box.width))
+                > 55
+            ]
+            return len(edges) == 4 and edges[-1] - edges[0] > 15
 
         wait("recording shortcut", recording)
+        assert count((56, 189, 248), (235, 295, 245, 325)) == 0
+        screen().save("native-ui/target/shortcut-recording.png")
         click(884, 651)
-        wait("Cancel removed the recording marker", lambda: not recording())
+        wait("Cancel restored the normal keycap", lambda: not recording())
         x("mousemove", 414, 308)
         wait(
             "row highlighted on hover",
@@ -120,6 +130,10 @@ def exercise(api):
         title(wid, "Keyboard shortcuts")
         wait("skipped entry reported", conflict_warning)
         send("pane.balance")
+        wait(
+            "an unassigned action also gets a highlighted keycap",
+            lambda: count((197, 165, 255), (850, 290, 920, 330)) > 110,
+        )
         x("key", "ctrl+alt+b")
         saved = {
             "tab.new": "ctrl-shift-f",

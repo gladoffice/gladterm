@@ -44,7 +44,7 @@ Omitted fields use their defaults. See the [settings file example](../theme.md#e
 
 ## Keyboard shortcuts
 
-Use **Ctrl+Alt+K** and search for an action such as `pane.balance`. Select it with **↑** or **↓**, press **Enter**, then type a combination using **Ctrl** or **Alt**. Changes save immediately. While recording, **Delete** clears the binding, **Backspace** restores the default and **Cancel** or **Esc** stops recording. A colored bar marks the action being recorded. Clear a conflicting binding on the other action first. Avoid shortcuts your shell, editor or desktop already uses. Esc, F5, F6, Ctrl+Shift+E and unshifted Alt shortcuts with digits 1 through 9 are reserved.
+Use **Ctrl+Alt+K** and search for an action such as `pane.balance`. Select it with **↑** or **↓**, press **Enter**, then type a combination using **Ctrl** or **Alt**. Changes save immediately. While recording, **Delete** clears the binding, **Backspace** restores the default and **Cancel** or **Esc** stops recording. A thick accent border highlights the shortcut on the right while GladTerm waits for your keys. Clear a conflicting binding on the other action first. Avoid shortcuts your shell, editor or desktop already uses. Esc, F5, F6, Ctrl+Shift+E and unshifted Alt shortcuts with digits 1 through 9 are reserved.
 
 In a terminal or Chat, pressing a shortcut that is unavailable shows the reason in the footer. Default shortcuts such as **Ctrl+Shift+Z** do not reach the running program. Keys that programs also use go to the program instead. These are the scrolling and font shortcuts, arrow and page keys, and most custom shortcuts without **Shift**.
 

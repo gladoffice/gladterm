@@ -620,8 +620,9 @@ impl Palette {
                 ),
             };
             let cursor = p.selected == i;
-            let active =
-                cursor && (p.mode != Cmd::Keys || matches!(p.edit, Some(ShortcutEdit::Record(_))));
+            let shortcuts = p.mode == Cmd::Keys;
+            let listening = cursor && matches!(p.edit, Some(ShortcutEdit::Record(_)));
+            let active = if shortcuts { listening } else { cursor };
             let info = div()
                 .flex_1()
                 .min_w_0()
@@ -651,17 +652,19 @@ impl Palette {
                     .mb_1()
                     .rounded_md()
                     .cursor_pointer()
-                    .when(cursor && (p.mode != Cmd::Keys || p.keyboard_cursor), |d| {
+                    .when(cursor && (!shortcuts || p.keyboard_cursor), |d| {
                         d.bg(rgb(ui.selected))
                     })
                     .hover(|d| d.bg(rgb(ui.hover)))
-                    .child(
-                        div()
-                            .w(px(3.))
-                            .h(px(18.))
-                            .rounded_full()
-                            .when(active, |d| d.bg(rgb(ui.link))),
-                    )
+                    .when(!shortcuts, |d| {
+                        d.child(
+                            div()
+                                .w(px(3.))
+                                .h(px(18.))
+                                .rounded_full()
+                                .when(active, |d| d.bg(rgb(ui.link))),
+                        )
+                    })
                     .when(!group.is_empty(), |d| {
                         d.child(
                             div()
@@ -674,7 +677,9 @@ impl Palette {
                     .when(reason.is_some(), |d| d.opacity(0.58))
                     .when_some(mark, |s, mark| s.child(mark))
                     .child(info)
-                    .when(!key.is_empty(), |d| d.child(keycap(ui, key)))
+                    .when(listening || !key.is_empty(), |d| {
+                        d.child(keycap(ui, key, listening))
+                    })
                     .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                     .on_click(cx.listener(move |t, _, w, cx| pick(t, i, w, cx))),
             );
@@ -965,7 +970,7 @@ impl SettingsWindow {
     }
 }
 
-fn keycap(ui: crate::theme::UiColors, text: String) -> Div {
+fn keycap(ui: crate::theme::UiColors, text: String, listening: bool) -> Div {
     div()
         .text_size(px(12.))
         .text_color(rgb(ui.text))
@@ -974,7 +979,19 @@ fn keycap(ui: crate::theme::UiColors, text: String) -> Div {
         .border_1()
         .border_color(rgb(ui.border))
         .bg(rgb(ui.popup))
-        .child(text)
+        .when(listening, |d| {
+            d.border_2()
+                .m(px(-1.))
+                .border_color(rgb(ui.link))
+                .text_color(rgb(ui.link))
+        })
+        .map(|d| {
+            if text.is_empty() {
+                d.child(crate::icon!("keyboard", 16.))
+            } else {
+                d.child(text)
+            }
+        })
 }
 
 #[cfg(test)]

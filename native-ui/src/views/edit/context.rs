@@ -8,6 +8,7 @@ use gpui::{
 pub(super) enum Command {
     Edit(TextEdit),
     Prompt(Mode),
+    Location(usize, usize),
     Save,
     Wrap,
 }
@@ -32,6 +33,11 @@ impl Views {
     fn open_edit_menu(&mut self, e: &MouseDownEvent, w: &mut Window, cx: &mut Context<Self>) {
         cx.stop_propagation();
         w.prevent_default();
+        let utf8_path = self
+            .file
+            .as_deref()
+            .and_then(|path| path.to_str())
+            .is_some();
         let Some(edit) = self.editor_mut() else {
             return;
         };
@@ -57,6 +63,14 @@ impl Views {
                 ),
                 ("Cut", "Ctrl+X", action(selected, TextEdit::Cut)),
                 ("Copy", "Ctrl+C", action(selected, TextEdit::Copy)),
+                (
+                    "Copy path & line #",
+                    "",
+                    draft
+                        .line_reference_at(e.position)
+                        .filter(|_| utf8_path)
+                        .map(|(first, last)| Command::Location(first, last)),
+                ),
                 ("Paste", "Ctrl+V", Some(Command::Edit(TextEdit::Paste))),
                 (
                     "Select all",
@@ -116,6 +130,15 @@ impl Views {
                         draft.edit(action, w, cx);
                         w.notify_text_input_changed(&draft.focus);
                     });
+                }
+            }
+            Some(Command::Location(first, last)) => {
+                if let Some(path) = self.file.as_deref().and_then(|path| path.to_str()) {
+                    let mut reference = format!("{path}#L{first}");
+                    if first != last {
+                        reference.push_str(&format!("-L{last}"));
+                    }
+                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(reference));
                 }
             }
             Some(Command::Prompt(mode)) => edit.open_prompt(mode, w, cx),

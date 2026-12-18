@@ -105,7 +105,7 @@ impl Client {
             .py_1()
             .bg(rgb(ui.panel))
             .text_color(rgb(ui.muted))
-            .font_family(prefs.status_family.clone())
+            .font(crate::fonts::Face::Status.font(prefs))
             .text_size(px(prefs.status_size.into()))
             .line_height(px(f32::from(prefs.status_size) + 6.))
             .cursor_pointer()

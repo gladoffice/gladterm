@@ -71,9 +71,17 @@ def exercise(wid):
     screen().crop((0, 0, 680, 410)).save(ROOT / "native-ui/target/font-compact.png")
     x("key", "Return", "ctrl+c")
     wait("compact choice", lambda: clipboard() == "DejaVu Serif")
-    x("key", "ctrl+s")
+    for index in range(1, 6):
+        x("key", f"alt+{index}", "Tab", "Tab")
+        paste("Source Han Sans TC")
+        x("key", "Tab", "Tab")
+        paste("Inter")
+    x("key", "alt+2", *(["Tab"] * 6), *(["Right"] * 10), "ctrl+s")
     title(wid, "Session 1")
     config = json.loads((Path.home() / ".config/gladterm/ui.json").read_bytes())
+    for role in ["font", "ui", "chat", "composer", "status"]:
+        assert config[f"{role}_fallbacks"] == ["Source Han Sans TC", "Inter"], config
+    assert config["ui_size"] == 20
     assert config["chat_family"] == "DejaVu Serif"
     assert config["ui_family"] == "DejaVu Sans"
     assert config["font_family"] == "DejaVu Sans Mono"

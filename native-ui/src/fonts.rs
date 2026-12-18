@@ -1,8 +1,8 @@
 //! App-local typefaces. Regional families in the collection share their outlines.
 use crate::{i18n::Language, theme::Preferences};
-use gpui::{Font, FontFallbacks, SharedString, TextSystem};
+use gpui::{Font, FontFallbacks, HighlightStyle, SharedString, StyledText, TextSystem};
 use serde::{Deserialize, Serialize};
-use std::borrow::Cow;
+use std::{borrow::Cow, ops::Range};
 
 pub fn register(system: &TextSystem) -> anyhow::Result<()> {
     macro_rules! face {
@@ -67,23 +67,145 @@ impl Cjk {
     }
 }
 
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Face {
+    Terminal,
+    Interface,
+    Messages,
+    Composer,
+    Status,
+}
+
+impl Face {
+    pub const ALL: [Self; 5] = [
+        Self::Terminal,
+        Self::Interface,
+        Self::Messages,
+        Self::Composer,
+        Self::Status,
+    ];
+
+    pub fn fields(self, p: &mut Preferences) -> [&mut SharedString; 3] {
+        let (primary, [second, third]) = match self {
+            Self::Terminal => (&mut p.font_family, &mut p.font_fallbacks),
+            Self::Interface => (&mut p.ui_family, &mut p.ui_fallbacks),
+            Self::Messages => (&mut p.chat_family, &mut p.chat_fallbacks),
+            Self::Composer => (&mut p.composer_family, &mut p.composer_fallbacks),
+            Self::Status => (&mut p.status_family, &mut p.status_fallbacks),
+        };
+        [primary, second, third]
+    }
+
+    pub fn font(self, p: &Preferences) -> Font {
+        let (primary, extra) = match self {
+            Self::Terminal => (&p.font_family, &p.font_fallbacks),
+            Self::Interface => (&p.ui_family, &p.ui_fallbacks),
+            Self::Messages => (&p.chat_family, &p.chat_fallbacks),
+            Self::Composer => (&p.composer_family, &p.composer_fallbacks),
+            Self::Status => (&p.status_family, &p.status_fallbacks),
+        };
+        p.with_fallbacks(primary.clone(), extra)
+    }
+}
+
+fn chinese_punctuation(text: &str) -> impl Iterator<Item = Range<usize>> + '_ {
+    text.match_indices(['“', '”', '‘', '’', '…'])
+        .filter_map(|(start, ch)| {
+            let end = start + ch.len();
+            let before = &text[..start];
+            let after = &text[end..];
+            match ch {
+                "’" if before.ends_with(|c: char| c.is_ascii_alphanumeric())
+                    && after.starts_with(|c: char| c.is_ascii_alphanumeric()) =>
+                {
+                    None
+                }
+                "…" if !before.ends_with('…') && !after.starts_with('…') => None,
+                _ => Some(start..end),
+            }
+        })
+}
+
 impl Preferences {
-    pub fn face(&self, family: SharedString) -> Font {
+    pub fn input_text(
+        &self,
+        text: String,
+        highlight: Option<(Range<usize>, HighlightStyle)>,
+    ) -> StyledText {
+        let form = self
+            .cjk
+            .resolve(self.language, crate::i18n::system_locale());
+        if text.is_ascii() || !matches!(form, Cjk::Cn | Cjk::Tw | Cjk::Hk) {
+            return StyledText::new(text).with_highlights(highlight);
+        }
+        let marks: Vec<_> = chinese_punctuation(&text).collect();
+        if marks.is_empty() {
+            return StyledText::new(text).with_highlights(highlight);
+        }
+        // GPUI applies family overrides to whole runs. Split at each mark,
+        // keeping selection colors and IME underlines on the same byte ranges.
+        let runs = gpui::combine_highlights(
+            highlight,
+            marks
+                .iter()
+                .cloned()
+                .map(|r| (r, HighlightStyle::default())),
+        );
+        StyledText::new(text)
+            .with_highlights(runs)
+            .with_font_family_overrides(marks.into_iter().map(|r| (r, form.family().into())))
+    }
+
+    fn with_fallbacks(&self, family: SharedString, extra: &[SharedString]) -> Font {
         let mut face = gpui::font(family);
-        let fallback = self
+        let regional = self
             .cjk
             .resolve(self.language, crate::i18n::system_locale())
             .family();
-        if face.family.as_str() != fallback {
-            face.fallbacks = Some(FontFallbacks::from_fonts(vec![fallback.to_owned()]));
+        let mut chain = Vec::with_capacity(3);
+        for name in extra.iter().map(SharedString::as_str).chain([regional]) {
+            if !name.is_empty() && name != face.family.as_str() && !chain.iter().any(|s| s == name)
+            {
+                chain.push(name.to_owned());
+            }
+        }
+        if !chain.is_empty() {
+            face.fallbacks = Some(FontFallbacks::from_fonts(chain));
         }
         face
+    }
+
+    pub fn region_preview(&self) -> Font {
+        self.with_fallbacks(crate::UI_FONT.into(), &[])
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn input_quotes_preserve_latin_apostrophes_and_single_ellipsis() {
+        let text = "“你好‘朋友’……” don’t I’m 123’45 … \"abc\"";
+        let marked: String = chinese_punctuation(text).map(|r| &text[r]).collect();
+        assert_eq!(marked, "“‘’……”");
+    }
+
+    #[test]
+    fn fallback_order_is_per_role_and_precedes_the_regional_family() {
+        let mut prefs = Preferences::default();
+        prefs.cjk = Cjk::Jp;
+        prefs.ui_fallbacks = ["Source Han Sans SC".into(), "DejaVu Sans".into()];
+        prefs.status_fallbacks = ["".into(), "DejaVu Serif".into()];
+        let names = |role: Face| role.font(&prefs).fallbacks.unwrap().0;
+        assert_eq!(
+            *names(Face::Interface),
+            ["Source Han Sans SC", "DejaVu Sans", "Source Han Sans"]
+        );
+        assert_eq!(*names(Face::Status), ["DejaVu Serif", "Source Han Sans"]);
+        assert_eq!(*names(Face::Messages), ["Source Han Sans"]);
+    }
+
     #[test]
     fn regional_glyphs_follow_explicit_choice_then_ui_then_locale() {
         use Cjk::*;

@@ -700,7 +700,7 @@ impl Render for Client {
                 |el| el.bg(rgb(theme.background.0)),
             )
             .text_color(rgb(0xd9e2ef))
-            .font_family(prefs.ui_family.clone())
+            .font(crate::fonts::Face::Interface.font(prefs))
             .text_size(px(f32::from(prefs.ui_size)))
             .line_height(px(22.));
         let root = if self.in_chat() {
@@ -768,7 +768,7 @@ impl Render for Client {
                 .border_t_1()
                 .border_color(rgb(0x273546))
                 .bg(rgb(theme.status.0))
-                .font_family(prefs.status_family.clone())
+                .font(crate::fonts::Face::Status.font(prefs))
                 .text_size(px(status_size))
                 .line_height(px(status_size + 5.))
                 .text_color(rgb(theme.status.ink(0x9eb3ce)))

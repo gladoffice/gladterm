@@ -7,6 +7,7 @@ use gpui::{ClipboardItem, Context, KeyDownEvent, MouseDownEvent, Window};
 pub(super) enum ViewerAction {
     Row(usize),
     Line(usize),
+    Location(usize),
     Page,
     Path,
     RelativePath,
@@ -49,6 +50,11 @@ impl Views {
         }
         items.extend([
             ("Copy path", "", file.to_str().map(|_| ViewerAction::Path)),
+            (
+                "Copy path & line #",
+                "",
+                file.to_str().map(|_| ViewerAction::Location(index)),
+            ),
             (
                 "Copy relative path",
                 "",
@@ -104,6 +110,11 @@ impl Views {
                 page.copied = Some(i);
                 page.doc.rows[i].copy_text()
             }
+            Some(ViewerAction::Location(i)) => format!(
+                "{}#L{}",
+                self.file.as_ref().unwrap().display(),
+                page.line_number(i)
+            ),
             Some(ViewerAction::Line(i)) => page.line_number(i).to_string(),
             Some(ViewerAction::Page) => page.doc.page_text.clone().unwrap(),
             Some(ViewerAction::Path) => self.file.as_ref().unwrap().display().to_string(),

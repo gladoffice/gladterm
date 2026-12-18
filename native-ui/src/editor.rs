@@ -9,7 +9,7 @@ use gpui::{
 use std::{cell::Cell, ops::Range, rc::Rc};
 use unicode_segmentation::UnicodeSegmentation;
 
-use super::selected_text;
+use super::selection_highlight;
 #[path = "editor/code.rs"]
 mod code;
 #[path = "editor/navigation.rs"]
@@ -339,6 +339,16 @@ impl Draft {
         self.changed(cx);
     }
 
+    pub(crate) fn select_prefix(
+        &mut self,
+        end: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.buffer.anchor = 0;
+        self.move_to(end, true, window, cx);
+    }
+
     pub fn set_text(&mut self, text: String, cx: &mut Context<Self>) {
         let end = text.len();
         self.buffer = Buffer {
@@ -415,10 +425,7 @@ impl Draft {
                     self.changed(cx);
                 }
             }
-            TextEdit::SelectAll => {
-                self.buffer.anchor = 0;
-                self.move_to(self.buffer.text.len(), true, window, cx);
-            }
+            TextEdit::SelectAll => self.select_prefix(self.buffer.text.len(), window, cx),
             TextEdit::Paste => {
                 if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
                     self.insert(&text, cx);
@@ -688,22 +695,32 @@ impl Render for Draft {
         let height = px(24. + line * f32::from(rows)).min(space);
         // A trailing space reserves one caret box on the last (possibly empty) line.
         let text = format!("{} ", buf.text);
-        let styled = if let Some(mark) = &buf.mark {
-            StyledText::new(text).with_highlights([(
-                mark.range.clone(),
-                HighlightStyle {
-                    color: Some(rgb(marker).into()),
-                    underline: Some(gpui::UnderlineStyle {
-                        thickness: px(1.),
-                        ..Default::default()
-                    }),
-                    ..Default::default()
-                },
-            )])
-        } else if let Some(code) = &self.code {
+        let styled = if let Some(code) = &self.code
+            && buf.mark.is_none()
+        {
             code.styled(text, buf.selection(), light)
         } else {
-            selected_text(text, buf.selection(), light)
+            let highlight = if let Some(mark) = &buf.mark {
+                Some((
+                    mark.range.clone(),
+                    HighlightStyle {
+                        color: Some(rgb(marker).into()),
+                        underline: Some(gpui::UnderlineStyle {
+                            thickness: px(1.),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    },
+                ))
+            } else {
+                self.has_selection()
+                    .then(|| (buf.selection(), selection_highlight(light)))
+            };
+            if code {
+                StyledText::new(text).with_highlights(highlight)
+            } else {
+                prefs.input_text(text, highlight)
+            }
         };
         let layout = styled.layout().clone();
         self.layout = Some(layout.clone());
@@ -797,10 +814,10 @@ impl Render for Draft {
                 }
             })
             .when(self.searching(), |s| s.h(px(48.)).border_color(rgb(marker)))
-            .when(chat, |s| s.font_family(prefs.composer_family.clone()))
+            .when(chat, |s| s.font(crate::fonts::Face::Composer.font(prefs)))
             .when(
                 code || (!chat && editor.is_some_and(|c| c.monospace)),
-                |s| s.font_family(prefs.font_family.clone()),
+                |s| s.font(crate::fonts::Face::Terminal.font(prefs)),
             )
             .w_full()
             .overflow_y_scroll()
@@ -850,7 +867,20 @@ impl Render for Draft {
                     if this.buffer.mark.is_none()
                         && let Some(index) = this.hit(event.position)
                     {
-                        if this.code.is_some() && event.click_count == 2 && !event.modifiers.shift {
+                        if this.code.is_some()
+                            && let Some(layout) = &this.layout
+                            && event.position.x
+                                < layout.bounds().left() - this.scroll.offset().x - px(8.)
+                            && event.position.y >= layout.bounds().top()
+                            && event.position.y < layout.bounds().bottom()
+                        {
+                            let line = this.buffer.whole_line(index);
+                            this.buffer.anchor = line.end;
+                            this.move_to(line.start, true, window, cx);
+                        } else if this.code.is_some()
+                            && event.click_count == 2
+                            && !event.modifiers.shift
+                        {
                             let word = word_at(&this.buffer.text, index);
                             this.buffer.anchor = word.start;
                             this.move_to(word.end, true, window, cx);

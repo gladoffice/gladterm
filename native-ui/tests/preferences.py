@@ -66,8 +66,8 @@ def keyboard_only(wid):
     x("key", "Tab", "Return")  # Open the installed fonts.
     wait("font list", lambda: screen().crop(fonts_area) != closed)
     x("key", "Escape")  # Back to the font name.
-    x("key", "Tab", "Tab", "Right")  # Terminal size
-    x("key", "Tab", "Tab", "Tab", "Tab", "Left")  # Status size
+    x("key", *(["Tab"] * 6), "Right")  # Terminal size
+    x("key", "alt+5", *(["Tab"] * 6), "Left")  # Status size
     x("key", "Tab", "Left")  # Reading width
     x("key", "Tab")  # Editor wrap
     x("key", "Tab", "Tab", "Tab", "Return")  # Reset, Cancel, Save
@@ -110,7 +110,11 @@ def keyboard_only(wid):
     assert saved["language"] == "system" and saved["appearance"] == "dark", saved
     assert saved["cjk"] == "auto"
     assert saved["wheel_lines"] == 3 and saved["background_opacity"] == 100
-    assert not saved["background_blur"] and saved["full_width"]
+    assert not saved["background_blur"] and not saved["full_width"]
+    assert (
+        saved["font_size"] == expected["font_size"]
+        and saved["status_size"] == expected["status_size"]
+    )
 
 
 def exercise(api):
@@ -163,7 +167,7 @@ def exercise(api):
         x("key", "Return")
         x("key", "ctrl+c")
         wait("font completed", lambda: clipboard() == "DejaVu Sans Mono")
-        increase(313, 367)  # Terminal size
+        increase(313, 439)  # Terminal size
         x("key", "ctrl+1")
         wait("preview", lambda: count((27, 40, 57), (227, 265, 916, 303)) > 15000)
         x("key", "alt+1")
@@ -230,7 +234,7 @@ def exercise(api):
         assert saved["full_width"] and count((23, 20, 32), outer_edge) > 500
         settings(wid, (197, 165, 255))
         fonts((69, 57, 94))
-        click(357, 416)  # Reading width
+        click(357, 488)  # Reading width
         x("key", "ctrl+s")
         wait_for_chat()
         assert not json.loads(config.read_bytes())["full_width"]
@@ -239,12 +243,12 @@ def exercise(api):
         fonts((69, 57, 94))
         x("key", "alt+3")  # Messages
         paste("DejaVu Sans")
-        increase(609, 366)  # Chat size
-        click(484, 416)  # Full width
+        increase(313, 439)  # Chat size
+        click(484, 488)  # Full width
         x("mousemove", 565, 470)  # Move off the button to see its selected color.
         wait(
             "full width selected",
-            lambda: count((69, 57, 94), (440, 399, 528, 433)) > 900,
+            lambda: count((69, 57, 94), (440, 471, 528, 505)) > 900,
         )
         screen().save(ROOT / "native-ui/target/settings-fonts.png")
         x("key", "ctrl+s")
@@ -257,8 +261,9 @@ def exercise(api):
 
         settings(wid, (197, 165, 255))
         fonts((69, 57, 94))
+        x("key", "alt+4")
         for _ in range(4):
-            increase(758, 367)  # Input size
+            increase(313, 439)  # Input size
         x("key", "ctrl+s")
         wait_for_chat()
         assert input_height() >= height + 8
@@ -312,12 +317,13 @@ def exercise(api):
             "saved defaults", lambda: json.loads(config.read_bytes())["chat_size"] == 16
         )
         defaults = json.loads(config.read_bytes())
-        assert defaults["theme"]["ansi"][1] == "#f77d87"
+        assert defaults["theme"] == saved["theme"]
         assert defaults["composer_size"] == 16 and defaults["full_width"]
 
     with window(1) as wid:
         title(wid, "Session 1")
-        settings(wid)
+        settings(wid, (197, 165, 255))
+        click(256, 724)
         for index, (name, rgb) in enumerate(
             [
                 ("Forest Green", (8, 23, 16)),

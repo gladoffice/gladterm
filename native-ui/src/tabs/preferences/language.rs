@@ -9,6 +9,14 @@ pub(super) struct Picker {
     _changes: Subscription,
 }
 
+fn display_name(lang: Language) -> String {
+    if lang.name() == lang.english() {
+        lang.name().to_owned()
+    } else {
+        format!("{} · {}", lang.name(), lang.english())
+    }
+}
+
 impl SettingsWindow {
     pub(super) fn open_languages(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         self.edit_preferences(w, cx, |p, w, cx| {
@@ -101,12 +109,14 @@ impl Editor {
     pub(super) fn language_choices(&self, cx: &Context<SettingsWindow>) -> Div {
         let ui = self.options.colors().ui();
         let selected = self.options.language;
+        let name = display_name(selected);
         let trigger = row()
             .id("language")
             .role(Role::Button)
-            .aria_label(format!("{} · {}", tr("Language"), selected.name()))
+            .aria_label(format!("{} · {}", tr("Language"), name))
             .aria_expanded(self.languages.is_some())
-            .w(px(250.))
+            .w(px(310.))
+            .min_w_0()
             .h(px(32.))
             .px_3()
             .rounded_md()
@@ -115,7 +125,7 @@ impl Editor {
             .border_1()
             .border_color(rgb(ui.border))
             .hover(|s| s.bg(rgb(ui.hover)).border_color(rgb(ui.accent)))
-            .child(div().flex_1().truncate().child(selected.name()))
+            .child(div().flex_1().truncate().child(name))
             .child(crate::icon!("chevron-down", 15.).text_color(rgb(ui.muted)))
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default());
         let mut field = div()
@@ -133,11 +143,7 @@ impl Editor {
                 list = list.child(div().p_2().child(tr("No matches")));
             }
             for (i, &lang) in menu.hits.iter().enumerate() {
-                let mut name = lang.name().to_owned();
-                if name != lang.english() {
-                    name.push_str(" · ");
-                    name.push_str(lang.english());
-                }
+                let name = display_name(lang);
                 list = list.child(
                     row()
                         .id(("language", i))
@@ -187,8 +193,8 @@ impl Editor {
             );
         }
         row()
-            .flex_wrap()
-            .gap_1()
+            .gap_2()
+            .child(crate::icon!("languages", 18.))
             .child(
                 div()
                     .flex_1()

@@ -35,7 +35,7 @@ pub(super) fn load(cx: &mut Context<SettingsWindow>) {
 
 #[derive(Default)]
 pub(super) struct Picker {
-    text: String,
+    text: [String; 3],
     menu: Option<Menu>,
 }
 
@@ -51,6 +51,7 @@ impl Picker {
 
 #[derive(Default)]
 struct Menu {
+    slot: usize,
     query: String,
     hits: Vec<usize>,
     at: usize,
@@ -98,8 +99,9 @@ impl Menu {
 const ROW: f32 = 34.;
 
 impl Editor {
-    fn show_fonts(&mut self, face: Face, query: String, cx: &App) {
+    fn show_fonts(&mut self, face: Face, slot: usize, query: String, cx: &App) {
         let mut menu = Menu {
+            slot,
             query,
             ..Menu::default()
         };
@@ -108,15 +110,16 @@ impl Editor {
         self.scroll.scroll_to_item(0);
     }
 
-    pub(super) fn font_edited(&mut self, cx: &App) {
-        let Some(face) = self.face else { return };
-        let field = self.font.read(cx);
+    pub(super) fn font_edited(&mut self, slot: usize, cx: &App) {
+        let face = self.face.unwrap_or(Face::Terminal);
+        let field = self.font[slot].read(cx);
         let input = field.text().trim();
-        if field.composing() || input == self.picker.text {
+        if field.composing() || input == self.picker.text[slot] {
             return;
         }
-        self.picker.text = input.to_owned();
-        if input == face.family(&mut self.options).as_str()
+        self.picker.text[slot] = input.to_owned();
+        if (slot > 0 && input.is_empty())
+            || input == face.fields(&mut self.options)[slot].as_str()
             || self
                 .families
                 .binary_search_by(|name| name.as_str().cmp(input))
@@ -124,22 +127,34 @@ impl Editor {
         {
             self.picker.close();
         } else {
-            self.show_fonts(face, input.to_lowercase(), cx);
+            self.show_fonts(face, slot, input.to_lowercase(), cx);
         }
     }
 
-    fn set_family(&mut self, name: String, w: &mut Window, cx: &mut Context<SettingsWindow>) {
+    fn set_family(
+        &mut self,
+        slot: usize,
+        name: String,
+        w: &mut Window,
+        cx: &mut Context<SettingsWindow>,
+    ) {
         self.picker.close();
-        self.font.update(cx, |f, cx| f.set_text(name, cx));
-        self.focus_field(Control::Font, w, cx);
+        self.font[slot].update(cx, |f, cx| f.set_text(name, cx));
+        self.focus_field(Control::FIELDS[slot], w, cx);
     }
 
-    pub(super) fn toggle_fonts(&mut self, w: &mut Window, cx: &mut Context<SettingsWindow>) {
-        if self.picker.menu.is_some() {
+    pub(super) fn toggle_fonts(
+        &mut self,
+        slot: usize,
+        w: &mut Window,
+        cx: &mut Context<SettingsWindow>,
+    ) {
+        if self.picker.menu.as_ref().is_some_and(|m| m.slot == slot) {
             self.picker.close();
-        } else if let Some(face) = self.face {
-            self.show_fonts(face, String::new(), cx);
-            self.focus_field(Control::Font, w, cx);
+        } else {
+            let face = self.face.unwrap_or(Face::Terminal);
+            self.show_fonts(face, slot, String::new(), cx);
+            self.focus_field(Control::FIELDS[slot], w, cx);
         }
     }
 
@@ -154,22 +169,23 @@ impl Editor {
         w: &mut Window,
         cx: &mut Context<SettingsWindow>,
     ) -> bool {
-        let Some(face) = self.face else { return false };
+        let face = self.face.unwrap_or(Face::Terminal);
         if mods != Modifiers::default() {
             return false;
         }
         let page = self.visible_fonts();
         if let Some(menu) = &mut self.picker.menu {
+            let slot = menu.slot;
             let last = menu.hits.len().saturating_sub(1);
             let next = match key {
                 "escape" | "tab" => {
-                    let name = face.family(&mut self.options).to_string();
-                    self.set_family(name, w, cx);
+                    let name = face.fields(&mut self.options)[slot].to_string();
+                    self.set_family(slot, name, w, cx);
                     return true;
                 }
                 "enter" => {
                     if let Some(&id) = menu.hits.get(menu.at) {
-                        self.set_family(self.families[id].clone(), w, cx);
+                        self.set_family(slot, self.families[id].clone(), w, cx);
                     }
                     return true;
                 }
@@ -183,9 +199,13 @@ impl Editor {
             };
             menu.at = next;
             menu.scroll.scroll_to_item(next, ScrollStrategy::Nearest);
-        } else if matches!(key, "up" | "down") && matches!(self.cursor, None | Some(Control::Font))
+        } else if matches!(key, "up" | "down")
+            && let Some(slot) = self
+                .cursor
+                .and_then(Control::font_slot)
+                .or_else(|| self.face.and(self.cursor.is_none().then_some(0)))
         {
-            self.show_fonts(face, String::new(), cx);
+            self.show_fonts(face, slot, String::new(), cx);
         } else {
             return false;
         }
@@ -222,7 +242,8 @@ impl Editor {
                     let Some(menu) = &p.picker.menu else {
                         return vec![];
                     };
-                    let current = p.font.read(cx).text().trim();
+                    let slot = menu.slot;
+                    let current = p.font[slot].read(cx).text().trim();
                     range
                         .map(|i| {
                             let name = p.families[menu.hits[i]].clone();
@@ -263,7 +284,7 @@ impl Editor {
                                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                                 .on_click(cx.listener(move |tabs, _, w, cx| {
                                     tabs.edit_preferences(w, cx, |p, w, cx| {
-                                        p.set_family(name.clone(), w, cx)
+                                        p.set_family(slot, name.clone(), w, cx)
                                     })
                                 }))
                         })
@@ -276,14 +297,15 @@ impl Editor {
         )
     }
 
-    pub(super) fn font_dropdown(&self, cx: &Context<SettingsWindow>) -> Div {
+    pub(super) fn font_dropdown(&self, slot: usize, cx: &Context<SettingsWindow>) -> Div {
         let ui = self.options.colors().ui();
-        let name = self.font.read(cx).text().trim();
+        let title = tr(&Control::Font.spec().parts[slot]);
+        let menu = self.picker.menu.as_ref().filter(|m| m.slot == slot);
         let control = div()
-            .id("font-open")
+            .id(("font-open", slot))
             .role(Role::Button)
-            .aria_label(tr("Installed"))
-            .aria_expanded(self.picker.menu.is_some())
+            .aria_label(format!("{} · {}", title, tr("Installed")))
+            .aria_expanded(menu.is_some())
             .h(px(46.))
             .px_3()
             .flex()
@@ -296,35 +318,50 @@ impl Editor {
             .text_color(rgb(ui.text))
             .hover(|s| s.bg(rgb(ui.hover)))
             .child(tr("Installed"))
-            .child(if self.picker.menu.is_some() {
+            .child(if menu.is_some() {
                 crate::icon!("chevron-up", 15.)
             } else {
                 crate::icon!("chevron-down", 15.)
             })
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default());
-        let field = div()
-            .relative()
-            .mt_2()
-            .child(
-                div()
-                    .flex()
-                    .gap_2()
-                    .h(px(46.))
-                    .child(self.text_field(Control::Font, cx))
-                    .child(self.command(Control::FontList, control, cx)),
-            )
-            .child(
-                div()
-                    .mt_2()
-                    .px_2()
-                    .h(px(28.))
-                    .line_height(px(28.))
-                    .truncate()
-                    .text_color(rgb(ui.muted))
-                    .when(self.error.is_none(), |s| s.font_family(name.to_owned()))
-                    .child("Aa Bb Cc   0O 1Il   0123456789   != => {} []"),
-            );
-        if let Some(menu) = &self.picker.menu {
+        let field = div().relative().mt_2().child(
+            div()
+                .flex()
+                .gap_2()
+                .items_center()
+                .h(px(46.))
+                .child(
+                    div()
+                        .id(("font-title", slot))
+                        .w(px(130.))
+                        .truncate()
+                        .tooltip(tip(title))
+                        .child(title),
+                )
+                .child(self.text_field(Control::FIELDS[slot], cx).h_full())
+                .when(
+                    slot > 0 && !self.font[slot].read(cx).text().is_empty(),
+                    |s| {
+                        s.child(
+                            div()
+                                .id(("auto-font", slot))
+                                .role(Role::Button)
+                                .aria_label(tr("Auto"))
+                                .tooltip(tip(tr("Auto")))
+                                .cursor_pointer()
+                                .child(crate::icon!("x", 16.))
+                                .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                                .on_click(cx.listener(move |tabs, _, w, cx| {
+                                    tabs.edit_preferences(w, cx, |p, w, cx| {
+                                        p.set_family(slot, String::new(), w, cx)
+                                    })
+                                })),
+                        )
+                    },
+                )
+                .child(self.command(Control::LISTS[slot], control, cx)),
+        );
+        if let Some(menu) = menu {
             field.child(
                 div().absolute().top_0().left_0().right_0().child(
                     deferred(

@@ -25,34 +25,7 @@ use gpui::{
 };
 use std::ops::RangeInclusive;
 
-#[derive(Clone, Copy, PartialEq)]
-enum Face {
-    Terminal,
-    Interface,
-    Messages,
-    Composer,
-    Status,
-}
-
-impl Face {
-    const ALL: [Self; 5] = [
-        Self::Terminal,
-        Self::Interface,
-        Self::Messages,
-        Self::Composer,
-        Self::Status,
-    ];
-
-    fn family(self, p: &mut Preferences) -> &mut gpui::SharedString {
-        match self {
-            Self::Terminal => &mut p.font_family,
-            Self::Interface => &mut p.ui_family,
-            Self::Messages => &mut p.chat_family,
-            Self::Composer => &mut p.composer_family,
-            Self::Status => &mut p.status_family,
-        }
-    }
-}
+use crate::fonts::Face;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Menu {
@@ -82,6 +55,10 @@ pub(super) enum Control {
     Face,
     Font,
     FontList,
+    SecondFont,
+    SecondList,
+    ThirdFont,
+    ThirdList,
     TerminalSize,
     InterfaceSize,
     ChatSize,
@@ -95,6 +72,32 @@ pub(super) enum Control {
 }
 
 impl Control {
+    const FIELDS: [Self; 3] = [Self::Font, Self::SecondFont, Self::ThirdFont];
+    const LISTS: [Self; 3] = [Self::FontList, Self::SecondList, Self::ThirdList];
+
+    fn font_slot(self) -> Option<usize> {
+        Self::FIELDS.iter().position(|&id| id == self)
+    }
+
+    fn text_input(self) -> bool {
+        self == Self::Hex || self.font_slot().is_some()
+    }
+
+    fn size_role(self) -> Option<Face> {
+        Some(match self {
+            Self::TerminalSize => Face::Terminal,
+            Self::InterfaceSize => Face::Interface,
+            Self::ChatSize => Face::Messages,
+            Self::InputSize => Face::Composer,
+            Self::StatusSize => Face::Status,
+            _ => return None,
+        })
+    }
+
+    fn visible(self, face: Option<Face>) -> bool {
+        self.size_role().is_none_or(|role| Some(role) == face)
+    }
+
     fn name(self) -> &'static str {
         match self {
             Self::Face => "Fonts & layout",
@@ -161,15 +164,14 @@ pub(super) struct Editor {
     pub(super) source: Option<Entity<Draft>>,
     wrap_at_open: bool,
     menu_scroll: gpui::ScrollHandle,
-    // Each role edits one family through the same picker.
     face: Option<Face>,
     options: Preferences,
-    font: Entity<Draft>,
+    font: [Entity<Draft>; 3],
     hex: Entity<Draft>,
     selected: usize,
     families: Vec<String>,
     scroll: gpui::ScrollHandle,
-    _inputs: [Subscription; 2],
+    _inputs: Vec<Subscription>,
     error: Option<String>,
 }
 
@@ -322,12 +324,23 @@ impl Editor {
                 .acp
                 .as_ref()
                 .is_some_and(|a| a.fields.iter().any(|f| f.read(cx).composing()))
-            || self.font.read(cx).composing()
+            || self.font.iter().any(|field| field.read(cx).composing())
             || self.hex.read(cx).composing()
             || self
                 .languages
                 .as_ref()
                 .is_some_and(|p| p.input.read(cx).composing())
+    }
+
+    fn reset_page(&mut self, page: Page) {
+        let defaults = serde_json::to_value(Preferences::default()).unwrap();
+        let mut current = serde_json::to_value(&self.options).unwrap();
+        for (id, _) in page.section().fields() {
+            for key in id.spec().value.split_whitespace() {
+                current[key] = defaults[key].clone();
+            }
+        }
+        self.options = serde_json::from_value(current).unwrap();
     }
 
     fn color(&mut self) -> &mut Color {
@@ -342,24 +355,25 @@ impl Editor {
     fn sync(&mut self, cx: &App) -> anyhow::Result<()> {
         *self.color() = Color::try_from(self.hex.read(cx).text().trim().to_owned())
             .map_err(anyhow::Error::msg)?;
-        let family = self.font.read(cx).text().trim();
         let face = self.face.unwrap_or(Face::Terminal);
-        let current = face.family(&mut self.options);
-        if family != current.as_str() {
-            anyhow::ensure!(
-                self.families.iter().any(|name| name == family),
-                tr("Font not found. Type part of a name and choose an installed font.")
-            );
-            if face == Face::Terminal {
-                let text = cx.text_system();
-                let id = text.resolve_font(&gpui::font(family.to_owned()));
-                let width = |c| text.advance(id, px(16.), c).ok().map(|size| size.width);
+        for (i, current) in face.fields(&mut self.options).into_iter().enumerate() {
+            let family = self.font[i].read(cx).text().trim();
+            if family != current.as_str() {
                 anyhow::ensure!(
-                    width('i').is_some() && width('i') == width('W'),
-                    tr("Choose a fixed-width font for the terminal grid.")
+                    (i > 0 && family.is_empty()) || self.families.iter().any(|name| name == family),
+                    tr("Font not found. Type part of a name and choose an installed font.")
                 );
+                if i == 0 && face == Face::Terminal {
+                    let text = cx.text_system();
+                    let id = text.resolve_font(&gpui::font(family.to_owned()));
+                    let width = |c| text.advance(id, px(16.), c).ok().map(|size| size.width);
+                    anyhow::ensure!(
+                        width('i').is_some() && width('i') == width('W'),
+                        tr("Choose a fixed-width font for the terminal grid.")
+                    );
+                }
+                *current = family.to_owned().into();
             }
-            *current = family.to_owned().into();
         }
         self.options.validate()
     }
@@ -368,7 +382,7 @@ impl Editor {
         if control == Control::Hex {
             &self.hex
         } else {
-            &self.font
+            &self.font[control.font_slot().unwrap()]
         }
     }
 
@@ -385,7 +399,8 @@ impl Editor {
             Page::Appearance => Control::Hex,
             _ => Control::Language,
         };
-        let order = page.section().tab_order();
+        let mut order = page.section().tab_order();
+        order.retain(|(id, _)| id.visible(self.face));
         let at = |control: Control| order.iter().position(|&(c, _)| c == control);
         let n = order.len();
         order[match self.cursor.and_then(at) {
@@ -458,11 +473,14 @@ impl Editor {
         self.face = face;
         self.menu = None;
         self.cursor = None;
-        let name = face
+        for (i, name) in face
             .unwrap_or(Face::Terminal)
-            .family(&mut self.options)
-            .to_string();
-        self.font.update(cx, |f, cx| f.set_text(name, cx));
+            .fields(&mut self.options)
+            .into_iter()
+            .enumerate()
+        {
+            self.font[i].update(cx, |f, cx| f.set_text(name.to_string(), cx));
+        }
         self.scroll.scroll_to_item(0);
         if face.is_some() {
             self.focus_field(Control::Font, w, cx);
@@ -491,23 +509,42 @@ impl Editor {
 
 impl SettingsWindow {
     pub(super) fn preferences(cx: &mut Context<Self>) -> Editor {
-        let (options, error) = match Preferences::load() {
+        let (mut options, error) = match Preferences::load() {
             Ok(options) => (options, None),
             Err(error) => (
                 cx.global::<Preferences>().clone(),
                 Some(format!("{error:#}")),
             ),
         };
-        let font = field(tr("Font name"), options.font_family.to_string(), cx);
-        let hex = field(tr("Hex"), options.colors().accent.into(), cx);
-        let inputs = [&font, &hex].map(|field| {
-            cx.observe(field, |tabs, _, cx| {
-                let p = &mut tabs.editor;
-                p.font_edited(cx);
-                p.error = p.sync(cx).err().map(|e| e.to_string());
-                cx.notify();
+        let labels = &Control::Font.spec().parts;
+        let names = Face::Terminal
+            .fields(&mut options)
+            .map(|name| name.to_string());
+        let font = std::array::from_fn(|i| {
+            let placeholder = if i == 0 { "" } else { tr("Auto") };
+            let name = names[i].clone();
+            cx.new(|cx| {
+                let mut field = Draft::field(tr(&labels[i]), placeholder, cx);
+                field.set_text(name, cx);
+                field
             })
         });
+        let hex = field(tr("Hex"), options.colors().accent.into(), cx);
+        let inputs = font
+            .iter()
+            .chain([&hex])
+            .enumerate()
+            .map(|(i, field)| {
+                cx.observe(field, move |tabs, _, cx| {
+                    let p = &mut tabs.editor;
+                    if i < p.font.len() {
+                        p.font_edited(i, cx);
+                    }
+                    p.error = p.sync(cx).err().map(|e| e.to_string());
+                    cx.notify();
+                })
+            })
+            .collect();
         let panel = Editor {
             cursor: None,
             face: None,
@@ -616,6 +653,8 @@ impl SettingsWindow {
                 let reflow = old.cjk != p.options.cjk
                     || old.language != p.options.language
                     || old.chat_family != p.options.chat_family
+                    || old.chat_fallbacks != p.options.chat_fallbacks
+                    || old.font_fallbacks != p.options.font_fallbacks
                     || old.chat_size != p.options.chat_size
                     || old.full_width != p.options.full_width
                     || old.font_family != p.options.font_family;
@@ -667,8 +706,13 @@ impl SettingsWindow {
     ) {
         let p = &mut self.editor;
         p.picker.close();
+        if let Some(role) = control.size_role()
+            && p.face != Some(role)
+        {
+            p.select_face(Some(role), w, cx);
+        }
         p.scroll.scroll_to_item(section);
-        if matches!(control, Control::Hex | Control::Font) {
+        if control.text_input() {
             p.focus_field(control, w, cx);
         } else {
             p.cursor = Some(control);
@@ -685,21 +729,31 @@ impl SettingsWindow {
             Control::Scheme => self.open_color_menu(Menu::Scheme, w, cx),
             Control::Target => self.open_color_menu(Menu::Color, w, cx),
             Control::Spectrum => self.open_spectrum(w, cx),
-            Control::FontList => self.edit_preferences(w, cx, Editor::toggle_fonts),
-            Control::Reset if self.page == Page::Language && !self.filtering(cx) => {
-                self.editor.options.language = Language::System;
-                self.editor.options.cjk = Cjk::Auto;
-                self.focus_preference((Control::Language, 0), w, cx);
+            Control::FontList | Control::SecondList | Control::ThirdList => {
+                let slot = Control::LISTS.iter().position(|&id| id == control).unwrap();
+                self.edit_preferences(w, cx, |p, w, cx| p.toggle_fonts(slot, w, cx))
             }
-            Control::Reset => self.edit_preferences(w, cx, |p, w, cx| {
-                p.options = Preferences::default();
-                p.selected = 0;
-                p.refresh_hex(cx);
-                p.select_face(p.face, w, cx);
-                if p.face.is_none() {
-                    p.focus_field(Control::Hex, w, cx);
-                }
-            }),
+            Control::Reset if !self.filtering(cx) => {
+                let page = self.page;
+                let focus = self.focus.clone();
+                self.edit_preferences(w, cx, |p, w, cx| {
+                    p.reset_page(page);
+                    p.error = None;
+                    match page {
+                        Page::Language => {
+                            p.cursor = Some(Control::Language);
+                            w.focus(&focus, cx);
+                        }
+                        Page::Appearance => {
+                            p.selected = 0;
+                            p.refresh_hex(cx);
+                            p.focus_field(Control::Hex, w, cx);
+                        }
+                        Page::Fonts => p.select_face(p.face, w, cx),
+                        _ => unreachable!(),
+                    }
+                })
+            }
             _ => {}
         }
     }
@@ -776,8 +830,8 @@ impl SettingsWindow {
         }
         // A press can move focus to a field or open a menu. Its repeats must not
         // pick from the menu or save.
-        let typing = p.languages.is_some()
-            || matches!(p.cursor, Some(Control::Hex | Control::Font)) && p.menu.is_none();
+        let typing =
+            p.languages.is_some() || p.cursor.is_some_and(Control::text_input) && p.menu.is_none();
         if e.is_held && (key == "enter" || key == "space" && !typing) {
             cx.stop_propagation();
             return;
@@ -794,7 +848,7 @@ impl SettingsWindow {
         }
         let control = p
             .cursor
-            .filter(|c| !matches!(c, Control::Hex | Control::Font))
+            .filter(|c| !c.text_input())
             .filter(|_| p.menu.is_none() && mods == Modifiers::default());
         if let Some(control) = control
             && self.control_key(control, key, w, cx)
@@ -1041,7 +1095,7 @@ impl Editor {
             .justify_center()
             .px_3()
             .py_2()
-            .font_family(self.options.font_family.clone())
+            .font(Face::Terminal.font(&self.options))
             .text_size(px(font))
             .line_height(px(font * 1.25))
             .text_color(rgb(t.foreground.0))
@@ -1063,7 +1117,7 @@ impl Editor {
             });
         let chat_font = f32::from(self.options.chat_size);
         let chat = div()
-            .font_family(self.options.chat_family.clone())
+            .font(Face::Messages.font(&self.options))
             .text_size(px(chat_font))
             .line_height(px(chat_font + 6.))
             .flex_1()
@@ -1097,7 +1151,7 @@ impl Editor {
                                 .flex_1()
                                 .min_w_0()
                                 .truncate()
-                                .font_family(self.options.composer_family.clone())
+                                .font(Face::Composer.font(&self.options))
                                 .text_size(px(f32::from(self.options.composer_size)))
                                 .line_height(px(f32::from(self.options.composer_size) + 6.))
                                 .child(tr("Ask a question")),
@@ -1118,7 +1172,7 @@ impl Editor {
             );
         div()
             .flex_none()
-            .font_family(self.options.ui_family.clone())
+            .font(Face::Interface.font(&self.options))
             .text_size(px(f32::from(self.options.ui_size) - 2.))
             .rounded_lg()
             .overflow_hidden()
@@ -1139,7 +1193,7 @@ impl Editor {
                     .px_3()
                     .bg(rgb(t.status.0))
                     .text_color(rgb(t.status.ink(0xa6b8cf)))
-                    .font_family(self.options.status_family.clone())
+                    .font(Face::Status.font(&self.options))
                     .text_size(px(f32::from(self.options.status_size)))
                     .line_height(px(f32::from(self.options.status_size) + 9.))
                     .child(div().flex_none().child(tr("Live preview")))
@@ -1410,7 +1464,7 @@ impl Editor {
                     div()
                         .ml_2()
                         .flex_none()
-                        .font(self.options.face(crate::UI_FONT.into()))
+                        .font(self.options.region_preview())
                         .text_size(px(18.))
                         .child("门骨直令海漢"),
                 ),
@@ -1424,7 +1478,7 @@ impl Editor {
                     .flex_1()
                     .min_w_0()
                     .child(row().flex_wrap().gap_1().children(roles))
-                    .child(self.font_dropdown(cx))
+                    .children((0..3).map(|i| self.font_dropdown(i, cx)))
             }
             _ => unreachable!("dedicated settings editor"),
         }
@@ -1445,11 +1499,16 @@ impl Editor {
         for group in &page.section().rows {
             let content = if group.preview {
                 div()
-                    .font(self.options.face(self.options.ui_family.clone()))
+                    .font(Face::Interface.font(&self.options))
                     .child(self.preview(cx))
             } else if group.divider {
                 divider(ui).my_3()
             } else {
+                let items = group
+                    .items
+                    .iter()
+                    .copied()
+                    .filter(|id| id.visible(self.face));
                 let line = row()
                     .when(group.wrap, |r| r.flex_wrap())
                     .when(group.spread, |r| r.justify_between())
@@ -1461,9 +1520,31 @@ impl Editor {
                                 .child(tr(&group.heading)),
                         )
                     })
-                    .children(group.items.iter().map(|&id| self.widget(id, cx)));
+                    .children(items.clone().map(|id| self.widget(id, cx)));
+                let line = line.when_some(
+                    group
+                        .items
+                        .iter()
+                        .copied()
+                        .find(|id| id.visible(self.face) && id.size_role().is_some()),
+                    |line, size| {
+                        let mut options = self.options.clone();
+                        let px_size = f32::from(*size.level(&mut options).unwrap().0);
+                        line.child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .pl_3()
+                                .truncate()
+                                .font(size.size_role().unwrap().font(&self.options))
+                                .text_size(px(px_size))
+                                .line_height(px(px_size * 1.4))
+                                .child("Aa 0O 1Il  012345  != =>  门骨直令海漢"),
+                        )
+                    },
+                );
                 div().child(line).when(help, |d| {
-                    d.children(group.items.iter().map(|&id| {
+                    d.children(items.map(|id| {
                         let spec = id.spec();
                         label(
                             ui,
@@ -1487,39 +1568,37 @@ impl Editor {
     ) -> Div {
         let ui = self.options.colors().ui();
         let error = self.error.as_ref().filter(|_| !self.picker.suggesting());
-        let status = error.cloned().unwrap_or_else(|| {
-            if page == Some(Page::Appearance) && self.options.background_blur {
-                if self.options.background_opacity == 100 {
-                    tr("Lower background opacity below 100% to see blur.")
+        let status = error.cloned().or_else(|| {
+            (page == Some(Page::Appearance) && self.options.background_blur).then(|| {
+                tr(if self.options.background_opacity == 100 {
+                    "Lower background opacity below 100% to see blur."
                 } else {
-                    tr("Desktops without blur support show transparency only.")
-                }
-            } else {
-                tr("Applies to this window and new windows.")
-            }
-            .to_owned()
+                    "Desktops without blur support show transparency only."
+                })
+                .to_owned()
+            })
         });
-        let reset = button(ui, tr("Reset")).when(page != Some(Page::Language), |b| {
-            b.tooltip(tip(tr(
-                "Restore default settings, including the system language",
-            )))
-        });
+        let reset = button(ui, tr("Reset")).tooltip(tip(tr("Restore defaults for this category")));
         let save = button(ui, tr("Save"))
             .tooltip(tip("Ctrl+S"))
             .bg(rgb(ui.accent))
             .text_color(rgb(ui.on_accent))
             .hover(|s| s.bg(rgb(ui.accent_hover)));
         let actions = row()
-            .child(self.command(Control::Reset, reset, cx))
-            .child(
-                label(ui, status.clone())
-                    .id("settings-status")
-                    .role(Role::Status)
-                    .aria_label(status)
-                    .flex_1()
-                    .min_w_0()
-                    .when(error.is_some(), |s| s.text_color(rgb(ui.error))),
-            )
+            .when(page.is_some(), |r| {
+                r.child(self.command(Control::Reset, reset, cx))
+            })
+            .when_some(status, |r, status| {
+                r.child(
+                    label(ui, status.clone())
+                        .id("settings-status")
+                        .role(Role::Status)
+                        .aria_label(status)
+                        .min_w_0()
+                        .when(error.is_some(), |s| s.text_color(rgb(ui.error))),
+                )
+            })
+            .child(div().flex_1())
             .child(self.command(
                 Control::Cancel,
                 button(ui, tr("Cancel")).tooltip(tip("Esc")),

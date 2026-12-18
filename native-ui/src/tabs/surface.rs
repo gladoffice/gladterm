@@ -461,7 +461,7 @@ impl Render for Tabs {
             .size_full()
             .relative()
             .overflow_hidden()
-            .font(prefs.face(prefs.ui_family.clone()))
+            .font(crate::fonts::Face::Interface.font(prefs))
             .bg(background)
             .capture_any_mouse_down(cx.listener(|s, _, _, _| s.title_drag = Default::default()))
             .on_mouse_move(cx.listener(Self::drag_move))

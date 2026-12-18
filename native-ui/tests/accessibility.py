@@ -92,12 +92,12 @@ def exercise(api):
         x("key", "ctrl+comma")
         window = before["GladTerm · Settings"]
         focus_settings(window)
-        current = "System" if language == "Français" else "Français"
+        current = "System" if language == "Français" else "Français · French"
         activate(before["Language"], Atspi.Role.PAGE_TAB)
         activate(f"{before['Language']} · {current}")
         option = "Français · French" if language == "Français" else language
         activate(option, Atspi.Role.LIST_ITEM)
-        name = f"{before['Language']} · {language}"
+        name = f"{before['Language']} · {option}"
         wait(name, lambda: find(Atspi.Role.BUTTON, name))
         activate(before["Save"])
         focus_main()

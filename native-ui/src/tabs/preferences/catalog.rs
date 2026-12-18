@@ -134,7 +134,12 @@ impl Section {
         for (c, i) in self.fields() {
             match c {
                 Scheme => order.extend([Scheme, Target, Spectrum, Hex].map(|id| (id, i))),
-                Font => order.extend([Face, Font, FontList].map(|id| (id, i))),
+                Font => {
+                    order.push((Face, i));
+                    for (field, button) in Control::FIELDS.into_iter().zip(Control::LISTS) {
+                        order.extend([(field, i), (button, i)]);
+                    }
+                }
                 _ => order.push((c, i)),
             }
         }

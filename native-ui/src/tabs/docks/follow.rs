@@ -118,6 +118,10 @@ impl Tabs {
         if views.read(cx).address_focused(w, cx) {
             return false;
         }
+        if key == "f2" && e.keystroke.modifiers == gpui::Modifiers::default() {
+            views.update(cx, |v, cx| v.rename_selected(w, cx));
+            return true;
+        }
         if key == "l" && e.keystroke.modifiers == gpui::Modifiers::secondary_key(cx) {
             views.update(cx, |v, cx| v.focus_address(w, cx));
             return true;

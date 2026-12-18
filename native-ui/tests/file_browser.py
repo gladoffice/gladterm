@@ -11,6 +11,7 @@ from builtin_views import (
     file_row,
     file_visible,
     hex_address,
+    src_folder,
     text_at,
 )
 from crash import title, window
@@ -168,7 +169,7 @@ class FileBrowser(ProjectDesktop):
         empty.mkdir()
         with self.project_window():
             address(str(empty))
-            wait("empty folder", lambda: not file_visible(1))
+            wait("empty folder", lambda: not src_folder() and not file_visible(2))
             click(201, 103)  # Create
             keys("Up", "Return")  # New folder
             paste("../outside")
@@ -258,7 +259,9 @@ class FileBrowser(ProjectDesktop):
             title(wid, "Session 2")
             click(37, 103)
             click(62, 152)  # Active terminal
-            wait("switch to current folder", lambda: not file_visible(1))
+            wait(
+                "switch to current folder", lambda: src_folder() and not file_visible(1)
+            )
             copy_path(0, Path.cwd() / "src")
 
     def test_change_folder_rebuilds_an_empty_wrapped_prompt(self):

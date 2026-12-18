@@ -40,6 +40,25 @@ def exercise(api):
         x("key", "ctrl+alt+k")
         title(wid, "Keyboard shortcuts")
         send("tab.new")
+
+        def recording():
+            return count((56, 189, 248), (235, 295, 245, 325)) > 35
+
+        wait("recording shortcut", recording)
+        click(884, 651)
+        wait("Cancel removed the recording marker", lambda: not recording())
+        x("mousemove", 414, 308)
+        wait(
+            "row highlighted on hover",
+            lambda: screen().getpixel((500, 310)) == (25, 51, 70),
+        )
+        assert not recording() and not keys.exists()
+        click(414, 308)
+        wait("record again", recording)
+        x("key", "Escape")
+        wait("Escape keeps the hovered row without recording", lambda: not recording())
+        click(414, 308)
+        wait("record after Escape", recording)
         x("key", "ctrl+shift+f")
         wait("Find shortcut conflict", conflict_warning)
         assert not keys.exists()

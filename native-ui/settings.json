@@ -67,9 +67,9 @@
     },
     "font": {
       "title": "Font name", "description": "Choose a font for each part of the window.",
-      "type": "font", "value": "font_family ui_family chat_family composer_family status_family",
+      "type": "font", "value": "font_family ui_family chat_family composer_family status_family font_fallbacks ui_fallbacks chat_fallbacks composer_fallbacks status_fallbacks",
       "options": ["Terminal", "Interface", "Messages", "Composer", "Status line"],
-      "parts": ["Installed", "Live preview"], "keywords": "typeface family monospace 等宽 字体 思源黑体"
+      "parts": ["Primary font", "Second font", "Third font", "Installed", "Live preview"], "keywords": "typeface family monospace fallback fonts 等宽 后备 备用 回退 字体 思源黑体"
     },
     "terminal_size": {
       "title": "Terminal px", "description": "Size of terminal text in pixels.",
@@ -77,7 +77,7 @@
     },
     "interface_size": {
       "title": "Interface px", "description": "Size of interface text in pixels.",
-      "type": "stepper", "value": "ui_size", "range": [13, 17], "step": 1, "keywords": "ui font size interface 界面字号"
+      "type": "stepper", "value": "ui_size", "range": [12, 20], "step": 1, "keywords": "ui font size interface 界面字号"
     },
     "chat_size": {
       "title": "Chat px", "description": "Size of chat messages in pixels.",

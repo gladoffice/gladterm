@@ -309,7 +309,7 @@ impl Render for SettingsWindow {
             .flex()
             .flex_col()
             .overflow_hidden()
-            .font(prefs.face(prefs.ui_family.clone()))
+            .font(crate::fonts::Face::Interface.font(prefs))
             .text_size(px(15.))
             .bg(rgb(ui.panel))
             .text_color(rgb(ui.text))

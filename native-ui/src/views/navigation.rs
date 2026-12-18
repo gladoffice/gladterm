@@ -62,17 +62,17 @@ impl Creation {
             tr("New file")
         }
     }
+}
 
-    fn path(&self, name: &str) -> Result<PathBuf, String> {
-        if name.trim().is_empty()
-            || matches!(name, "." | "..")
-            || name.contains('/')
-            || name.contains(char::is_control)
-        {
-            return Err(tr("Enter a single name without slashes.").into());
-        }
-        Ok(self.parent.join(name))
+fn named_path(parent: &Path, name: &str) -> Result<PathBuf, String> {
+    if name.trim().is_empty()
+        || matches!(name, "." | "..")
+        || name.contains('/')
+        || name.contains(char::is_control)
+    {
+        return Err(tr("Enter a single name without slashes.").into());
     }
+    Ok(parent.join(name))
 }
 
 fn create_entry(root: &Path, path: &Path, is_dir: bool) -> Result<(), String> {
@@ -97,6 +97,7 @@ fn create_entry(root: &Path, path: &Path, is_dir: bool) -> Result<(), String> {
 enum Form {
     Create(Creation),
     Move(Entry),
+    Rename(Entry),
     Trash(Entry),
 }
 
@@ -301,6 +302,38 @@ impl Views {
         self.focus_address(w, cx);
     }
 
+    pub(crate) fn rename_selected(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if let Some((_, entry)) = self
+            .tree
+            .iter()
+            .find(|(_, e)| Some(&e.path) == self.selection.as_ref())
+        {
+            self.start_rename(entry.clone(), w, cx);
+        }
+    }
+
+    pub(super) fn start_rename(&mut self, item: Entry, w: &mut Window, cx: &mut Context<Self>) {
+        if !self.can_remove(&item.path, cx) {
+            return;
+        }
+        let name = item.path.file_name().unwrap().to_string_lossy();
+        let end = if item.is_dir {
+            name.len()
+        } else {
+            Path::new(name.as_ref()).file_stem().unwrap().len()
+        };
+        self.cancel_navigation();
+        self.pin_directory(cx);
+        self.notice = None;
+        self.nav.address.update(cx, |field, cx| {
+            field.composer.as_mut().unwrap().placeholder = tr("Name").into();
+            field.set_text(name.into_owned(), cx);
+            w.focus(&field.focus, cx);
+            field.select_prefix(end, w, cx);
+        });
+        self.nav.form = Some(Form::Rename(item));
+    }
+
     pub(super) fn start_move(&mut self, item: Entry, w: &mut Window, cx: &mut Context<Self>) {
         if !self.can_remove(&item.path, cx) {
             return;
@@ -341,6 +374,17 @@ impl Views {
         }
         let creation = match self.nav.form.as_ref() {
             Some(Form::Create(c)) => c,
+            Some(Form::Rename(item)) => {
+                match named_path(item.path.parent().unwrap(), field.text()) {
+                    Ok(path) if path == item.path => self.cancel_address(cx),
+                    Ok(path) => self.change_entry(item.clone(), Change::Rename(path), cx),
+                    Err(message) => {
+                        self.notice = Some(message);
+                        cx.notify();
+                    }
+                }
+                return;
+            }
             Some(Form::Move(item)) => {
                 match resolve(&self.root, Path::new(field.text())) {
                     Ok(folder) => self.change_entry(
@@ -357,7 +401,7 @@ impl Views {
             }
             _ => return,
         };
-        let path = match creation.path(field.text()) {
+        let path = match named_path(&creation.parent, field.text()) {
             Ok(path) => path,
             Err(error) => {
                 self.notice = Some(error);
@@ -397,6 +441,7 @@ impl Views {
     pub(super) fn operation_bar(&self, ui: UiColors, cx: &Context<Self>) -> Option<Div> {
         let (label, path, action) = match self.nav.form.as_ref()? {
             Form::Create(c) => (c.label(), &c.parent, "Create"),
+            Form::Rename(item) => (tr("Rename"), &item.path, "Rename"),
             Form::Move(item) => (tr("Move to…"), &item.path, "Move"),
             Form::Trash(item) => {
                 let path = super::display_path(&item.path);
@@ -503,7 +548,8 @@ impl Views {
     }
 
     pub(super) fn finish_move(&mut self, item: &Entry, cx: &mut Context<Self>) {
-        if matches!(&self.nav.form, Some(Form::Move(source)) if source == item) {
+        if matches!(&self.nav.form, Some(Form::Move(source) | Form::Rename(source)) if source == item)
+        {
             self.restore_address(cx);
         }
     }

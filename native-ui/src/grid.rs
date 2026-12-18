@@ -451,7 +451,7 @@ impl Grid {
         cx: &mut App,
     ) -> anyhow::Result<()> {
         let prefs = cx.global::<Preferences>();
-        let family = prefs.face(prefs.font_family.clone());
+        let family = crate::fonts::Face::Terminal.font(prefs);
         let theme = *Theme::get(cx);
         let m = self.metrics;
         let rect = |x: usize, y: usize, width: usize| {

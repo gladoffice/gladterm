@@ -19,12 +19,12 @@ def text_at(bounds):
 
 def file_row(index):
     # Row centers below the dock tabs, navigation controls and address field.
-    return 181 + index * 27
+    return 178 + index * 21
 
 
 def file_visible(index):
     y = file_row(index)
-    return text_at((49, y - 10, 124, y + 10))
+    return text_at((49, y - 8, 124, y + 8))
 
 
 def src_folder(offset=0):

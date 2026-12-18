@@ -399,7 +399,7 @@ impl Views {
             .when(label.width() + depth * 2 > 18, |row| {
                 row.tooltip(tip(display_path(relative)))
             })
-            .h(px(27.))
+            .h(px(21.))
             .w_full()
             .flex()
             .items_center()

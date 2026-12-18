@@ -82,7 +82,7 @@ class FileEdit(ProjectDesktop):
 
         def has_strokes(on_left):
             image = screen()
-            for x0, y0 in [(61, 255), (277, 122), (626, 147)]:
+            for x0, y0 in [(61, 234), (277, 122), (626, 147)]:
                 glyph = image.crop((x0, y0, x0 + 17, y0 + 19)).getchannel("G")
                 ink = glyph.point(lambda g: 255 if g > 110 else 0)
                 if not (bounds := ink.getbbox()):
@@ -160,12 +160,47 @@ class FileEdit(ProjectDesktop):
             wait("editor receives input", lambda: self.source.read_text() == "k")
             self.done()
 
+    def test_gutter_and_copy_path_use_logical_lines(self):
+        self.source.write_text("fn a() {}\n// 第二行\n// line 3\n// line 4\nlast")
+        path = self.source.resolve()
+
+        def copy_location(line, suffix):
+            y = 155 + (line - 1) * 21
+            x("mousemove", 665, y, "click", 3)
+            wait("editor menu", lambda: screen().getpixel((673, y + 8)) == (27, 40, 57))
+            click(737, y + 21 + 4 * 32)
+            wait(
+                "full path with line reference",
+                lambda: clipboard() == f"{path}#L{suffix}",
+            )
+
+        with self.project_window():
+            self.edit_code()
+            copy_location(3, "3")
+            click(603, 176)
+            keys("ctrl+c")
+            wait("gutter selected a whole line", lambda: clipboard() == "// 第二行\n")
+            copy_location(4, "4")
+            keys("ctrl+Home", "Down", "shift+Down", "shift+Down")
+            copy_location(5, "2-L3")
+            keys("ctrl+c")
+            wait(
+                "menu kept the selection",
+                lambda: clipboard() == "// 第二行\n// line 3\n",
+            )
+            keys("ctrl+End", "shift+Up", "shift+Up")
+            copy_location(1, "3-L5")
+            click(602, 239)
+            keys("ctrl+c")
+            wait("last line without newline", lambda: clipboard() == "last")
+            self.done()
+
     def test_code_menu_moves_selected_text_and_saves_after_undo_redo(self):
         original = "fn demo() {}\n你好 abc\n"
         self.source.write_text(original)
         with self.project_window():
             self.edit_code()
-            code_menu(7)  # Go to line
+            code_menu(8)  # Go to line
             keys("2", "Return", "shift+Right", "shift+Right")
             code_menu("Home")  # Cut, skipping disabled Undo and Redo
             wait("cut selected characters", lambda: clipboard() == "你好")
@@ -173,7 +208,7 @@ class FileEdit(ProjectDesktop):
             wait("undo restores the saved version", lambda: toolbar() == self.clean)
             code_menu(1)  # Redo
             wait("redo removes the selection again", lambda: toolbar() != self.clean)
-            code_menu(4)  # Paste at the clicked position
+            code_menu(5)  # Paste at the clicked position
             self.assertEqual(self.source.read_text(), original)
             code_menu("End", "Up")  # Save
             expected = "fn demo() {}\n abc\n你好"

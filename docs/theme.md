@@ -37,9 +37,13 @@ Choose a [language](languages.md) by native name, English name or ISO code, or f
 
 **CJK form** chooses a regional Source Han Sans fallback when the selected font lacks a character. **Auto** uses mainland Chinese for Simplified Chinese, Taiwanese for Traditional Chinese, Japanese for Japanese and Korean for Korean. Other interface languages follow the system locale and default to mainland Chinese if it has no CJK preference. Pick **CN**, **TW**, **HK**, **JP** or **KR** to override the default. Chinese, Japanese and Korean interfaces show local region names instead of codes. Compare the first stroke of **门** in the preview. Changing the region leaves the text unchanged. A primary font that already contains the character takes precedence.
 
+When the resolved form is CN, TW or HK, input fields use the matching Source Han Sans family for curly quotes and paired ellipses (……). Apostrophes between ASCII letters or digits retain the input font, as in *don’t*. This affects only the display. The terminal grid and code editor keep their own fonts.
+
 ![Interface language and regional glyph preview](images/native-language.png)
 
 ## Fonts & layout
+
+Each role has one size control and three font fields. **Second font** and **Third font** supply missing glyphs in order. Leave a field on **Auto** to skip it. The regional CJK family and system fallbacks come next. Use the clear button to return an optional field to **Auto**.
 
 Click a role or press **Alt+1** through **Alt+5** in the order shown below. Open the font list with the arrow beside the name or press **↓**. Type part of a name to filter the list. Click a family or use **↑**, **↓** and **Enter**. **Esc** dismisses the list and selects the name for editing.
 
@@ -48,7 +52,7 @@ GladTerm lists bundled and installed fonts together. Inter is the default for th
 | Font role | Where it appears | Size control | Range (px) |
 |---|---|---|---|
 | Terminal | Terminal grid, text editor and Chat code | Terminal px | 10–32 |
-| Interface | Tabs, menus and panel labels | Interface px | 13–17 |
+| Interface | Tabs, menus and panel labels | Interface px | 12–20 |
 | Messages | Chat text, headings and tables | Chat px | 12–24 |
 | Composer | Chat draft text | Input px | 12–24 |
 | Status line | Pane footer and the CLI status shown in Chat | Status px | 10–20 |
@@ -59,7 +63,7 @@ Under **Chat width**, **Full width** uses the entire pane by default. **Reading 
 
 ## Save or cancel
 
-On the Language page, **Reset** restores only **System** and **Auto**. On the Appearance and Fonts & layout pages, **Reset** previews all display defaults, including the system language. Click **Save** or press **Ctrl+S** to apply all three pages to this window and new windows. Other open windows keep their settings. To discard the preview, click **Cancel** or the panel’s **×**, or press **Esc**.
+**Reset** previews the defaults for the current page only. Resetting Fonts & layout covers all five roles, Chat width and line wrapping. It leaves colors and language unchanged. Resetting Language restores **System** and **Auto**. Click **Save** or press **Ctrl+S** to apply all three pages to this window and new windows. Other open windows keep their settings. To discard the preview, click **Cancel** or the panel’s **×**, or press **Esc**.
 
 Changing the terminal family or size resets grid zoom across the window and can resize the active PTY if you have control. Changes to other fonts, colors and Chat width preserve grid zoom.
 
@@ -75,14 +79,19 @@ To use an external editor, edit `~/.config/gladterm/ui.json`. If `XDG_CONFIG_HOM
   "language": "system",
   "cjk": "auto",
   "font_family": "JetBrains Mono",
+  "font_fallbacks": ["", ""],
   "font_size": 15,
   "ui_family": "Inter",
+  "ui_fallbacks": ["", ""],
   "ui_size": 15,
   "chat_family": "Inter",
+  "chat_fallbacks": ["", ""],
   "chat_size": 16,
   "composer_family": "Inter",
+  "composer_fallbacks": ["", ""],
   "composer_size": 16,
   "status_family": "Inter",
+  "status_fallbacks": ["", ""],
   "status_size": 13,
   "full_width": true,
   "wheel_lines": 3,

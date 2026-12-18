@@ -206,14 +206,19 @@ pub struct Preferences {
     pub language: Language,
     pub cjk: crate::fonts::Cjk,
     pub font_family: SharedString,
+    pub font_fallbacks: [SharedString; 2],
     pub font_size: u8,
     pub ui_family: SharedString,
+    pub ui_fallbacks: [SharedString; 2],
     pub ui_size: u8,
     pub chat_family: SharedString,
+    pub chat_fallbacks: [SharedString; 2],
     pub chat_size: u8,
     pub composer_family: SharedString,
+    pub composer_fallbacks: [SharedString; 2],
     pub composer_size: u8,
     pub status_family: SharedString,
+    pub status_fallbacks: [SharedString; 2],
     pub status_size: u8,
     pub full_width: bool,
     pub editor_wrap: bool,
@@ -232,14 +237,19 @@ impl Default for Preferences {
         Self {
             language: Language::default(),
             cjk: Default::default(),
+            font_fallbacks: Default::default(),
             font_family: crate::MONO.into(),
             font_size: 15,
+            ui_fallbacks: Default::default(),
             ui_family: crate::UI_FONT.into(),
             ui_size: 15,
+            chat_fallbacks: Default::default(),
             chat_family: crate::UI_FONT.into(),
             chat_size: 16,
+            composer_fallbacks: Default::default(),
             composer_family: crate::UI_FONT.into(),
             composer_size: 16,
+            status_fallbacks: Default::default(),
             status_family: crate::UI_FONT.into(),
             status_size: 13,
             full_width: true,
@@ -304,7 +314,20 @@ impl Preferences {
             &self.chat_family,
             &self.composer_family,
             &self.status_family,
-        ] {
+        ]
+        .into_iter()
+        .chain(
+            [
+                &self.font_fallbacks,
+                &self.ui_fallbacks,
+                &self.chat_fallbacks,
+                &self.composer_fallbacks,
+                &self.status_fallbacks,
+            ]
+            .into_iter()
+            .flatten()
+            .filter(|s| !s.is_empty()),
+        ) {
             ensure!(
                 !name.trim().is_empty() && !name.contains(char::is_control),
                 tr("Enter a font family on one line.")
@@ -314,9 +337,9 @@ impl Preferences {
             (12..=24).contains(&self.chat_size)
                 && (12..=24).contains(&self.composer_size)
                 && (10..=20).contains(&self.status_size)
-                && (13..=17).contains(&self.ui_size),
+                && (12..=20).contains(&self.ui_size),
             tr(
-                "Choose 12–24 px for messages and input, 10–20 for status and 13–17 for the interface."
+                "Choose 12–24 px for messages and input, 10–20 for status and 12–20 for the interface."
             )
         );
         ensure!(

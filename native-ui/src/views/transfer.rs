@@ -29,6 +29,7 @@ impl Clip {
 
 pub(super) enum Change {
     Transfer(Transfer, PathBuf),
+    Rename(PathBuf),
     Trash,
 }
 
@@ -51,6 +52,9 @@ impl Change {
     fn run(&self, item: &Entry, canceled: &AtomicBool) -> Result<Outcome, String> {
         let path = &item.path;
         let error = |e: io::Error| match e.kind() {
+            io::ErrorKind::AlreadyExists if matches!(self, Self::Rename(_)) => {
+                tr("That name is taken. Choose a different name.").to_owned()
+            }
             io::ErrorKind::AlreadyExists => {
                 tr("That name is taken. Choose a different folder.").to_owned()
             }
@@ -70,6 +74,7 @@ impl Change {
         };
         let dest = match self {
             Self::Trash => None,
+            Self::Rename(path) => Some(path.clone()),
             Self::Transfer(_, folder) => {
                 let folder = folder.canonicalize().map_err(error)?;
                 if item.is_dir && folder.starts_with(path) {
@@ -162,6 +167,7 @@ impl Views {
     }
 
     pub(super) fn change_entry(&mut self, item: Entry, change: Change, cx: &mut Context<Self>) {
+        let rename = matches!(change, Change::Rename(_));
         let remove = !matches!(change, Change::Transfer(Transfer::Copy, _));
         if self.changing.is_some() || remove && !self.can_remove(&item.path, cx) {
             return;
@@ -203,9 +209,26 @@ impl Views {
                     {
                         v.clipboard = None;
                     }
+                    if rename
+                        && item.is_dir
+                        && let Some(target) = dest.as_ref().filter(|d| d.starts_with(&v.root))
+                    {
+                        let expanded: Vec<_> = v
+                            .dirs
+                            .keys()
+                            .filter_map(|dir| {
+                                let suffix = dir.strip_prefix(&item.path).ok()?;
+                                Some(target.join(suffix))
+                            })
+                            .collect();
+                        for dir in expanded {
+                            v.expand(dir, cx);
+                        }
+                    }
                     v.dirs.retain(|d, _| !d.starts_with(&item.path));
                     if let Some(parent) = item.path.parent()
                         && v.dirs.contains_key(parent)
+                        && dest.as_deref().and_then(Path::parent) != Some(parent)
                     {
                         v.expand(parent.to_owned(), cx);
                     }

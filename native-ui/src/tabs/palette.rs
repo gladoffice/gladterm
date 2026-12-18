@@ -299,6 +299,7 @@ pub(super) struct Palette {
     views: Vec<(String, PathBuf)>,
     rows: Vec<Row>,
     selected: usize,
+    keyboard_cursor: bool,
     scroll: ScrollHandle,
     edit: Option<ShortcutEdit>,
     feedback: Option<Result<Cmd, String>>,
@@ -369,6 +370,7 @@ impl Palette {
             commands.chain(views).collect()
         };
         self.selected = 0;
+        self.keyboard_cursor = false;
         self.scroll.scroll_to_item(0);
     }
 }
@@ -420,6 +422,7 @@ impl Tabs {
             disabled,
             rows: Vec::new(),
             selected: 0,
+            keyboard_cursor: false,
             scroll: ScrollHandle::new(),
             edit: None,
             feedback,
@@ -542,6 +545,7 @@ impl Tabs {
 impl Palette {
     fn step(&mut self, key: &str) {
         let n = self.rows.len();
+        self.keyboard_cursor = true;
         self.selected = (self.selected + if key == "up" { n - 1 } else { 1 }) % n;
         self.scroll.scroll_to_item(self.selected);
         self.feedback = None;
@@ -610,7 +614,9 @@ impl Palette {
                     None,
                 ),
             };
-            let active = p.selected == i;
+            let cursor = p.selected == i;
+            let active =
+                cursor && (p.mode != Cmd::Keys || matches!(p.edit, Some(ShortcutEdit::Record(_))));
             let info = div()
                 .flex_1()
                 .min_w_0()
@@ -640,7 +646,9 @@ impl Palette {
                     .mb_1()
                     .rounded_md()
                     .cursor_pointer()
-                    .when(active, |d| d.bg(rgb(ui.selected)))
+                    .when(cursor && (p.mode != Cmd::Keys || p.keyboard_cursor), |d| {
+                        d.bg(rgb(ui.selected))
+                    })
                     .hover(|d| d.bg(rgb(ui.hover)))
                     .child(
                         div()
@@ -757,6 +765,7 @@ impl SettingsWindow {
             views: Vec::new(),
             rows: Vec::new(),
             selected: 0,
+            keyboard_cursor: false,
             scroll: ScrollHandle::new(),
             edit: None,
             feedback: keys.error.clone().map(Err),
@@ -779,6 +788,7 @@ impl SettingsWindow {
             && let Some(Row::Command(cmd)) = p.rows.get(i)
         {
             p.selected = i;
+            p.keyboard_cursor = false;
             p.edit = Some(ShortcutEdit::Record(*cmd));
             p.feedback = None;
             cx.notify();
@@ -888,6 +898,11 @@ impl SettingsWindow {
         let ui = crate::theme::Theme::get(cx).ui();
         let p = &self.shortcuts;
         let button = |label| super::preferences::button(ui, tr(label));
+        let cancel = || {
+            button("Cancel")
+                .tooltip(super::toolbar::tip("Esc"))
+                .on_click(cx.listener(|t, _, _, cx| t.cancel_edit(cx)))
+        };
         let recording = if let Some(ShortcutEdit::Record(cmd)) = p.edit {
             Some(
                 div()
@@ -906,7 +921,8 @@ impl SettingsWindow {
                         button("Clear")
                             .on_click(cx.listener(|t, _, _, cx| t.bind(Some(String::new()), cx))),
                     )
-                    .child(button("Reset").on_click(cx.listener(|t, _, _, cx| t.bind(None, cx)))),
+                    .child(button("Reset").on_click(cx.listener(|t, _, _, cx| t.bind(None, cx))))
+                    .child(cancel()),
             )
         } else {
             None
@@ -928,11 +944,7 @@ impl SettingsWindow {
         card.child(match p.edit {
             Some(ShortcutEdit::ResetAll) => row
                 .child(div().flex_1().child(tr("Reset all keyboard shortcuts?")))
-                .child(
-                    button("Cancel")
-                        .tooltip(super::toolbar::tip("Esc"))
-                        .on_click(cx.listener(|t, _, _, cx| t.cancel_edit(cx))),
-                )
+                .child(cancel())
                 .child(
                     button("Reset all")
                         .bg(rgb(ui.accent))

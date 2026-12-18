@@ -40,6 +40,16 @@ class FilePreviews(ProjectDesktop):
             wait("preview menu", lambda: screen().getpixel((668, 152)) == (27, 40, 57))
             x("key", "Down", "Down", "Return")
             wait("last segment still belongs to line 1", lambda: clipboard() == "1")
+            x("mousemove", 660, 144, "click", 3)
+            wait(
+                "reopened page menu",
+                lambda: screen().getpixel((668, 152)) == (27, 40, 57),
+            )
+            x("key", "End", "Up", "Up", "Return")
+            wait(
+                "copy original path and line on the last page",
+                lambda: clipboard() == f"{path.resolve()}#L1",
+            )
             x("mousemove", 704, 430, "click", 4)
             wait(
                 "scroll back from a short last page",
@@ -75,14 +85,18 @@ class FilePreviews(ProjectDesktop):
             wait("back on first page", lambda: dominant(0))
             x("mousemove", 760, 440, "click", "--repeat", 5, "--delay", 90, 5)
             sleep(0.7)
-            self.assertTrue(dominant(0), "scrolling stops at the foot of the first page")
+            self.assertTrue(
+                dominant(0), "scrolling stops at the foot of the first page"
+            )
             click(759, 160)
             keys("2", "Return")
             wait("jump by page number", lambda: dominant(2))
             x("mousemove", 760, 440)
             x("click", "--repeat", 5, "--delay", 90, 4)
             sleep(0.7)
-            self.assertTrue(dominant(2), "scrolling stops at the top of the second page")
+            self.assertTrue(
+                dominant(2), "scrolling stops at the top of the second page"
+            )
             click(759, 160)
             keys("1", "Escape")
             sleep(0.3)

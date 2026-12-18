@@ -93,7 +93,7 @@ impl Render for Tip {
             .max_w(px(400.))
             .rounded_md()
             .shadow_md()
-            .font(prefs.face(prefs.ui_family.clone()))
+            .font(crate::fonts::Face::Interface.font(prefs))
             .text_size(ui_text(cx, 13.))
             .line_height(px(18.))
             .bg(rgb(base.0))

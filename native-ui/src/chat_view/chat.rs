@@ -223,7 +223,7 @@ impl ChatView {
             theme.status
         };
         let mut cells = div()
-            .font_family(prefs.chat_family.clone())
+            .font(crate::fonts::Face::Messages.font(prefs))
             .flex()
             .w_full()
             .bg(rgb(surface.0))
@@ -283,7 +283,7 @@ impl ChatView {
         let body = f32::from(prefs.chat_size);
         let s = &self.layout.sections[section];
         let row = div()
-            .font_family(prefs.chat_family.clone())
+            .font(crate::fonts::Face::Messages.font(prefs))
             .flex()
             .flex_wrap()
             .items_center()
@@ -307,7 +307,7 @@ impl ChatView {
                 .bg(rgb(theme.composer.0))
                 .rounded_b_md()
                 .py_2()
-                .font_family(prefs.font_family.clone())
+                .font(crate::fonts::Face::Terminal.font(prefs))
                 .text_size(px(body - 2.))
                 .text_color(rgb(theme.composer.ink(0xb4c7df)));
         }
@@ -319,7 +319,7 @@ impl ChatView {
                 .text_color(rgb(0xdce3ee))
                 .text_size(px(body - 2.))
                 .line_height(px(body + 5.))
-                .font_family(prefs.font_family.clone())
+                .font(crate::fonts::Face::Terminal.font(prefs))
                 .min_h(px(24.));
         }
         // The parser hides the closing line of a fence, however it is written.
@@ -695,7 +695,7 @@ impl Client {
                     .px(pad + side)
                     .py_1()
                     .bg(rgb(theme.status.0))
-                    .font_family(prefs.status_family.clone())
+                    .font(crate::fonts::Face::Status.font(prefs))
                     .line_height(px(font + 6.))
                     .text_size(px(font))
                     .text_color(rgb(theme.status.ink(0xa6b9cf)))

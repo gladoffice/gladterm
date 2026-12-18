@@ -13,6 +13,7 @@ enum Action {
     Create(PathBuf, bool),
     Copy(PathBuf),
     Move(Entry),
+    Rename(Entry),
     Trash(Entry),
     Store(Clip),
     Paste(PathBuf),
@@ -150,6 +151,7 @@ impl Views {
                 }),
             ),
             ("Paste", Action::Paste(parent.into())),
+            ("Rename…", Action::Rename(entry.clone())),
             ("Move to Trash…", Action::Trash(entry)),
         ]);
         self.menu = Some(Menu {
@@ -199,6 +201,7 @@ impl Views {
                 None => self.notice = Some(tr("Cannot copy a non-UTF-8 path.").into()),
             },
             Action::Move(item) => self.start_move(item, w, cx),
+            Action::Rename(item) => self.start_rename(item, w, cx),
             Action::Trash(item) => self.start_trash(item, cx),
             Action::Store(clip) => self.clipboard = Some(clip),
             Action::Paste(folder) => {

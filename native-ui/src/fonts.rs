@@ -77,17 +77,19 @@ impl Cjk {
 pub(crate) enum Face {
     Terminal,
     Interface,
-    Messages,
-    Composer,
+    Chat,
+    Input,
+    Editor,
     Status,
 }
 
 impl Face {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Terminal,
         Self::Interface,
-        Self::Messages,
-        Self::Composer,
+        Self::Chat,
+        Self::Input,
+        Self::Editor,
         Self::Status,
     ];
 
@@ -95,22 +97,40 @@ impl Face {
         let (primary, [second, third]) = match self {
             Self::Terminal => (&mut p.font_family, &mut p.font_fallbacks),
             Self::Interface => (&mut p.ui_family, &mut p.ui_fallbacks),
-            Self::Messages => (&mut p.chat_family, &mut p.chat_fallbacks),
-            Self::Composer => (&mut p.composer_family, &mut p.composer_fallbacks),
+            Self::Chat => (&mut p.chat_family, &mut p.chat_fallbacks),
+            Self::Input => (&mut p.composer_family, &mut p.composer_fallbacks),
+            Self::Editor => (&mut p.editor_family, &mut p.editor_fallbacks),
             Self::Status => (&mut p.status_family, &mut p.status_fallbacks),
         };
         [primary, second, third]
     }
 
     pub fn font(self, p: &Preferences) -> Font {
-        let (primary, extra) = match self {
-            Self::Terminal => (&p.font_family, &p.font_fallbacks),
-            Self::Interface => (&p.ui_family, &p.ui_fallbacks),
-            Self::Messages => (&p.chat_family, &p.chat_fallbacks),
-            Self::Composer => (&p.composer_family, &p.composer_fallbacks),
-            Self::Status => (&p.status_family, &p.status_fallbacks),
+        let (primary, extra, ligatures) = match self {
+            Self::Terminal => (&p.font_family, &p.font_fallbacks, p.font_ligatures),
+            Self::Interface => (&p.ui_family, &p.ui_fallbacks, p.ui_ligatures),
+            Self::Chat => (&p.chat_family, &p.chat_fallbacks, p.chat_ligatures),
+            Self::Input => (
+                &p.composer_family,
+                &p.composer_fallbacks,
+                p.composer_ligatures,
+            ),
+            Self::Editor => (&p.editor_family, &p.editor_fallbacks, p.editor_ligatures),
+            Self::Status => (&p.status_family, &p.status_fallbacks, p.status_ligatures),
         };
-        p.with_fallbacks(primary.clone(), extra)
+        let mut font = p.with_fallbacks(primary.clone(), extra);
+        if !ligatures {
+            // Programming fonts often use contextual alternates for operators.
+            static OFF: std::sync::LazyLock<gpui::FontFeatures> = std::sync::LazyLock::new(|| {
+                gpui::FontFeatures(std::sync::Arc::new(vec![
+                    ("calt".into(), 0),
+                    ("liga".into(), 0),
+                    ("clig".into(), 0),
+                ]))
+            });
+            font.features = OFF.clone();
+        }
+        font
     }
 }
 
@@ -213,7 +233,7 @@ mod tests {
             ["Source Han Sans SC", "DejaVu Sans", "Source Han Sans"]
         );
         assert_eq!(*names(Face::Status), ["DejaVu Serif", "Source Han Sans"]);
-        assert_eq!(*names(Face::Messages), ["Source Han Sans"]);
+        assert_eq!(*names(Face::Chat), ["Source Han Sans"]);
     }
 
     #[test]

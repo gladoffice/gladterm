@@ -68,7 +68,8 @@ def keyboard_only(wid):
     wait("font list", lambda: screen().crop(fonts_area) != closed)
     x("key", "Escape")  # Back to the font name.
     x("key", *(["Tab"] * 6), "Right")  # Terminal size
-    x("key", "alt+5", *(["Tab"] * 6), "Left")  # Status size
+    x("key", "alt+5", *(["Tab"] * 6), "Right", "Tab", "space")  # Editor
+    x("key", "alt+6", *(["Tab"] * 6), "Left", "Tab")  # Status size and ligatures
     x("key", "Tab", "Left")  # Reading width
     x("key", "Tab")  # Editor wrap
     x("key", "Tab", "Tab", "Tab", "Return")  # Reset, Cancel, Save
@@ -81,6 +82,8 @@ def keyboard_only(wid):
         "wheel_lines": before["wheel_lines"] + 2,
         "appearance": "light",
         "font_size": before["font_size"] + 1,
+        "editor_size": before["editor_size"] + 1,
+        "editor_ligatures": False,
         "status_size": before["status_size"] - 1,
         "full_width": False,
         "cjk": "cn",
@@ -170,7 +173,7 @@ def exercise(api):
         x("key", "Return")
         x("key", "ctrl+c")
         wait("font completed", lambda: clipboard() == "DejaVu Sans Mono")
-        increase(313, 439)  # Terminal size
+        increase(313, 414)  # Terminal size
         x("key", "ctrl+1")
         wait("preview", lambda: count((27, 40, 57), (227, 265, 916, 303)) > 15000)
         x("key", "alt+1")
@@ -244,9 +247,9 @@ def exercise(api):
         assert count((23, 20, 32), outer_edge) == 0
         settings(wid, (197, 165, 255))
         fonts((69, 57, 94))
-        x("key", "alt+3")  # Messages
+        x("key", "alt+3")  # Chat
         paste("DejaVu Sans")
-        increase(313, 439)  # Chat size
+        increase(313, 414)  # Chat size
         click(484, 488)  # Full width
         x("mousemove", 565, 470)  # Move off the button to see its selected color.
         wait(
@@ -266,7 +269,7 @@ def exercise(api):
         fonts((69, 57, 94))
         x("key", "alt+4")
         for _ in range(4):
-            increase(313, 439)  # Input size
+            increase(313, 414)  # Input size
         x("key", "ctrl+s")
         wait_for_chat()
         assert input_height() >= height + 8

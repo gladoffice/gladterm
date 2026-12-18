@@ -24,8 +24,8 @@
       "id": "fonts", "title": "Fonts & layout", "icon": "type",
       "rows": [
         { "items": ["font"] },
-        { "divider": true, "top": 12 },
-        { "items": ["terminal_size", "interface_size", "chat_size", "input_size", "status_size"], "spread": true, "wrap": true },
+        { "items": ["terminal_size", "interface_size", "chat_size", "input_size", "editor_size", "status_size", "terminal_ligatures", "interface_ligatures", "chat_ligatures", "input_ligatures", "editor_ligatures", "status_ligatures"], "spread": true, "wrap": true, "top": 12 },
+        { "divider": true },
         { "items": ["width", "wrap"], "spread": true, "wrap": true, "top": 12 },
         { "preview": true, "top": 12 }
       ]
@@ -68,29 +68,57 @@
     },
     "font": {
       "title": "Font name", "description": "Choose a font for each part of the window.",
-      "type": "font", "value": "font_family ui_family chat_family composer_family status_family font_fallbacks ui_fallbacks chat_fallbacks composer_fallbacks status_fallbacks",
-      "options": ["Terminal", "Interface", "Messages", "Composer", "Status line"],
+      "type": "font", "value": "font_family ui_family chat_family composer_family editor_family status_family font_fallbacks ui_fallbacks chat_fallbacks composer_fallbacks editor_fallbacks status_fallbacks",
+      "options": ["Terminal", "Interface", "Chat", "Input", "Editor", "Status line"],
       "parts": ["Primary font", "Second font", "Third font", "Installed", "Live preview"], "keywords": "typeface family monospace fallback fonts 等宽 后备 备用 回退 字体 思源黑体"
     },
     "terminal_size": {
-      "title": "Terminal px", "description": "Size of terminal text in pixels.",
+      "title": "Font size", "description": "Size of terminal text in pixels.",
       "type": "stepper", "value": "font_size", "range": [10, 32], "step": 1, "keywords": "terminal font size 终端字号"
     },
     "interface_size": {
-      "title": "Interface px", "description": "Size of interface text in pixels.",
+      "title": "Font size", "description": "Size of interface text in pixels.",
       "type": "stepper", "value": "ui_size", "range": [12, 20], "step": 1, "keywords": "ui font size interface 界面字号"
     },
     "chat_size": {
-      "title": "Chat px", "description": "Size of chat messages in pixels.",
+      "title": "Font size", "description": "Size of chat messages in pixels.",
       "type": "stepper", "value": "chat_size", "range": [12, 24], "step": 1, "keywords": "chat font size message 消息字号 对话字号"
     },
     "input_size": {
-      "title": "Input px", "description": "Size of composer text in pixels.",
+      "title": "Font size", "description": "Size of composer text in pixels.",
       "type": "stepper", "value": "composer_size", "range": [12, 24], "step": 1, "keywords": "composer font size input 输入字号"
     },
+    "editor_size": {
+      "title": "Font size", "description": "Set the text editor font size.",
+      "type": "stepper", "value": "editor_size", "range": [10, 32], "step": 1, "keywords": "text editor code font size 编辑器字号"
+    },
     "status_size": {
-      "title": "Status px", "description": "Size of status text in pixels.",
+      "title": "Font size", "description": "Size of status text in pixels.",
       "type": "stepper", "value": "status_size", "range": [10, 20], "step": 1, "keywords": "status font size 状态栏字号"
+    },
+    "terminal_ligatures": {
+      "title": "Ligatures", "description": "Join characters such as -> when the selected font supports it.",
+      "type": "checkbox", "value": "font_ligatures", "keywords": "font ligature liga calt 连字"
+    },
+    "interface_ligatures": {
+      "title": "Ligatures", "description": "Join characters such as -> when the selected font supports it.",
+      "type": "checkbox", "value": "ui_ligatures", "keywords": "font ligature liga calt 连字"
+    },
+    "chat_ligatures": {
+      "title": "Ligatures", "description": "Join characters such as -> when the selected font supports it.",
+      "type": "checkbox", "value": "chat_ligatures", "keywords": "font ligature liga calt 连字"
+    },
+    "input_ligatures": {
+      "title": "Ligatures", "description": "Join characters such as -> when the selected font supports it.",
+      "type": "checkbox", "value": "composer_ligatures", "keywords": "font ligature liga calt 连字"
+    },
+    "editor_ligatures": {
+      "title": "Ligatures", "description": "Join characters such as -> when the selected font supports it.",
+      "type": "checkbox", "value": "editor_ligatures", "keywords": "font ligature liga calt 连字"
+    },
+    "status_ligatures": {
+      "title": "Ligatures", "description": "Join characters such as -> when the selected font supports it.",
+      "type": "checkbox", "value": "status_ligatures", "keywords": "font ligature liga calt 连字"
     },
     "width": {
       "title": "Chat width", "description": "Limit the width of long replies.",

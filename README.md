@@ -66,7 +66,7 @@ In Settings, press **Ctrl+F** to filter all pages as you type. Search in English
 
 In **Settings → Language** (**Ctrl+2**), follow the system language or search [42 interface languages](docs/languages.md) by native name, English name or two- or three-letter language code. OpenCC generates Traditional Chinese from Simplified Chinese using its Taiwan phrase dictionary.
 
-In **Settings → Fonts & layout**, choose the primary font, up to two fallbacks and the size for each role. Interface text ranges from 12 to 20 px. **Reset** affects only the current page.
+In **Settings → Fonts & layout**, set a primary font, two optional fallbacks, **Font size** and **Ligatures** independently for Terminal, Interface, Chat, Input, Editor and Status line. Interface text ranges from 12 to 20 px. **Reset** affects only the current page.
 
 The interface and Chat default to IBM Plex Sans. Inter remains available. The terminal and text editor default to JetBrains Mono. Source Han Sans supplies missing CJK glyphs. To change the spacing of curly quotes and paired ellipses in input fields, enable **Use Chinese quotes and ellipses** in **Settings → Language**. This option is off by default. In **Settings → Language → CJK form**, preview regional variants of **门** and override the interface language’s default. Chinese, Japanese and Korean interfaces show region names. Other languages show **CN**, **TW**, **HK**, **JP** and **KR**. Simplified Chinese uses mainland glyphs and Traditional Chinese uses Taiwan glyphs.
 

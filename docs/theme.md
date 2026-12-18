@@ -43,19 +43,20 @@ Choose a [language](languages.md) by native name, English name or ISO code, or f
 
 ## Fonts & layout
 
-Each role has one size control and three font fields. **Second font** and **Third font** supply missing glyphs in order. Leave a field on **Auto** to skip it. The regional CJK family and system fallbacks come next. Use the clear button to return an optional field to **Auto**.
+Each role has three font fields, a **Font size** control and a **Ligatures** checkbox. **Second font** and **Third font** supply missing glyphs in order. Leave a field on **Auto** to skip it. All six roles share the regional Source Han Sans family as their last bundled fallback, followed by system fallback. Duplicate families are skipped. On Linux, GPUI checks the primary family first. When a character is missing, it keeps the current fallback if it covers the next character, then searches the list if needed. For example, a Japanese font chosen as the second font can supply **门** even with **CN** selected. Leave both optional slots on **Auto** to try the regional family immediately after the primary font. Use the clear button to return an optional field to **Auto**.
 
-Click a role or press **Alt+1** through **Alt+5** in the order shown below. Open the font list with the arrow beside the name or press **↓**. Type part of a name to filter the list. Click a family or use **↑**, **↓** and **Enter**. **Esc** dismisses the list and selects the name for editing.
+Click a role or press **Alt+1** through **Alt+6** in the order shown below. Open the font list with the arrow beside the name or press **↓**. Type part of a name to filter the list. Click a family or use **↑**, **↓** and **Enter**. **Esc** dismisses the list and selects the name for editing.
 
-GladTerm lists bundled and installed fonts together. IBM Plex Sans is the default for the interface and Chat. Inter remains bundled. Saved font names take precedence over defaults. JetBrains Mono is the default for the terminal and text editor. The list previews each family in its own typeface. **Terminal** favors fixed-width fonts and requires matching advances for `i` and `W`. Other roles favor names containing “Sans”. Chat code blocks use the terminal font and scale with the Chat text. JetBrains Mono can join operators such as `->` within one run of text. Colors, styles or terminal cell boundaries can split a run. Ligatures leave the original text intact. Use the **−** and **+** controls to adjust each size independently.
+GladTerm lists bundled and installed fonts together. IBM Plex Sans is the default for the interface and Chat. Inter remains bundled. Saved font names take precedence over defaults. JetBrains Mono is the default for the terminal and text editor. The list previews each family in its own typeface. **Terminal** favors fixed-width fonts and requires matching advances for `i` and `W`. **Editor** also favors fixed-width fonts but allows proportional fonts. Other roles favor sans serif families. Chat code blocks use the terminal font and scale with the Chat text. Ligatures are on by default for all six roles. JetBrains Mono can join operators such as `->` within one run of text. Turn off **Ligatures** to disable standard and contextual ligatures and contextual alternates for the selected role. Required shaping for scripts such as Arabic stays active. Colors, styles or terminal cell boundaries can split a run. Ligatures leave the original text intact. Use the **−** and **+** controls to adjust each size independently.
 
-| Font role | Where it appears | Size control | Range (px) |
+| Font role | Where it appears | Default (px) | Range (px) |
 |---|---|---|---|
-| Terminal | Terminal grid, text editor and Chat code | Terminal px | 10–32 |
-| Interface | Tabs, menus and panel labels | Interface px | 12–20 |
-| Messages | Chat text, headings and tables | Chat px | 12–24 |
-| Composer | Chat draft text | Input px | 12–24 |
-| Status line | Pane footer and the CLI status shown in Chat | Status px | 10–20 |
+| Terminal | Terminal grid and Chat code | 15 | 10–32 |
+| Interface | Tabs, menus and panel labels | 15 | 12–20 |
+| Chat | Chat text, headings and tables | 16 | 12–24 |
+| Input | Chat draft text | 16 | 12–24 |
+| Editor | Text files and line numbers | 15 | 10–32 |
+| Status line | Pane footer and the CLI status shown in Chat | 13 | 10–20 |
 
 Under **Chat width**, **Full width** uses the entire pane by default. **Reading width** centers messages and the composer in a column up to 840 px wide. The preview illustrates the change in margins.
 
@@ -63,7 +64,7 @@ Under **Chat width**, **Full width** uses the entire pane by default. **Reading 
 
 ## Save or cancel
 
-**Reset** previews the defaults for the current page only. Resetting Fonts & layout covers all five roles, Chat width and line wrapping. It leaves colors and language unchanged. Resetting Language restores **System** and **Auto**. Click **Save** or press **Ctrl+S** to apply all three pages to this window and new windows. Other open windows keep their settings. To discard the preview, click **Cancel** or the panel’s **×**, or press **Esc**.
+**Reset** previews the defaults for the current page only. Resetting Fonts & layout covers all six roles, Chat width and line wrapping. It leaves colors and language unchanged. Resetting Language restores **System** and **Auto** and turns off Chinese punctuation spacing. Click **Save** or press **Ctrl+S** to apply all three pages to this window and new windows. Other open windows keep their settings. To discard the preview, click **Cancel** or the panel’s **×**, or press **Esc**.
 
 Changing the terminal family or size resets grid zoom across the window and can resize the active PTY if you have control. Changes to other fonts, colors and Chat width preserve grid zoom.
 
@@ -81,18 +82,27 @@ To use an external editor, edit `~/.config/gladterm/ui.json`. If `XDG_CONFIG_HOM
   "chinese_punctuation": false,
   "font_family": "JetBrains Mono",
   "font_fallbacks": ["", ""],
+  "font_ligatures": true,
   "font_size": 15,
   "ui_family": "IBM Plex Sans",
   "ui_fallbacks": ["", ""],
+  "ui_ligatures": true,
   "ui_size": 15,
   "chat_family": "IBM Plex Sans",
   "chat_fallbacks": ["", ""],
+  "chat_ligatures": true,
   "chat_size": 16,
   "composer_family": "IBM Plex Sans",
   "composer_fallbacks": ["", ""],
+  "composer_ligatures": true,
   "composer_size": 16,
+  "editor_family": "JetBrains Mono",
+  "editor_fallbacks": ["", ""],
+  "editor_ligatures": true,
+  "editor_size": 15,
   "status_family": "IBM Plex Sans",
   "status_fallbacks": ["", ""],
+  "status_ligatures": true,
   "status_size": 13,
   "full_width": true,
   "wheel_lines": 3,

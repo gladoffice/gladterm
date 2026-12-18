@@ -80,7 +80,7 @@ impl Menu {
             let fixed = name == crate::MONO
                 || mono.contains(name)
                 || (mono.is_empty() && lower.contains("mono"));
-            let preferred = if face == Face::Terminal {
+            let preferred = if matches!(face, Face::Terminal | Face::Editor) {
                 fixed
             } else {
                 !fixed && (name == "Inter" || lower.contains("sans"))

@@ -84,6 +84,10 @@ def exercise(api):
         wait("English search in Chinese UI", lambda: not preview())
         x("key", "Return", "Right")
         wait("jumped to wheel control", preview)
+        filter_by("Editor font size")
+        x("key", "Return", "Right")
+        filter_by("Editor ligatures")
+        x("key", "Return", "space")
         filter_by("界面字号")
         wait(
             "matching localized stepper",
@@ -94,6 +98,8 @@ def exercise(api):
         return_to_main(wid)
         saved = json.loads(config.read_text())
         assert (saved["wheel_lines"], saved["ui_size"]) == (8, 16), saved
+        assert saved["editor_size"] == 16 and not saved["editor_ligatures"]
+        assert saved["font_size"] == 15 and saved["font_ligatures"]
         assert [s["id"] for s in api.call("list")["sessions"]] == [1]
 
 

@@ -666,7 +666,7 @@ impl Render for Draft {
         let font = if single {
             13.
         } else if code {
-            f32::from(prefs.font_size)
+            f32::from(prefs.editor_size)
         } else if chat {
             f32::from(prefs.composer_size)
         } else {
@@ -674,7 +674,7 @@ impl Render for Draft {
         };
         let line = font + 6.;
         let gutter = code
-            .then(|| code::gutter_width(&buf.text, prefs.font_family.clone(), px(font), window));
+            .then(|| code::gutter_width(&buf.text, prefs.editor_family.clone(), px(font), window));
         let space = (viewport.height - px(270.) - menu_height).max(px(24. + line));
         let height = px(24. + line * f32::from(rows)).min(space);
         // A trailing space reserves one caret box on the last (possibly empty) line.
@@ -798,11 +798,11 @@ impl Render for Draft {
                 }
             })
             .when(self.searching(), |s| s.h(px(48.)).border_color(rgb(marker)))
-            .when(chat, |s| s.font(crate::fonts::Face::Composer.font(prefs)))
-            .when(
-                code || (!chat && editor.is_some_and(|c| c.monospace)),
-                |s| s.font(crate::fonts::Face::Terminal.font(prefs)),
-            )
+            .when(chat, |s| s.font(crate::fonts::Face::Input.font(prefs)))
+            .when(code, |s| s.font(crate::fonts::Face::Editor.font(prefs)))
+            .when(!code && !chat && editor.is_some_and(|c| c.monospace), |s| {
+                s.font(crate::fonts::Face::Terminal.font(prefs))
+            })
             .w_full()
             .overflow_y_scroll()
             .text_size(px(font))

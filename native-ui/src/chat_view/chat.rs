@@ -223,7 +223,7 @@ impl ChatView {
             theme.status
         };
         let mut cells = div()
-            .font(crate::fonts::Face::Messages.font(prefs))
+            .font(crate::fonts::Face::Chat.font(prefs))
             .flex()
             .w_full()
             .bg(rgb(surface.0))
@@ -283,7 +283,7 @@ impl ChatView {
         let body = f32::from(prefs.chat_size);
         let s = &self.layout.sections[section];
         let row = div()
-            .font(crate::fonts::Face::Messages.font(prefs))
+            .font(crate::fonts::Face::Chat.font(prefs))
             .flex()
             .flex_wrap()
             .items_center()

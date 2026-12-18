@@ -108,6 +108,49 @@ class FileEdit(ProjectDesktop):
             wait("mainland dots restored", lambda: has_strokes(on_left=True))
             self.assertEqual(self.source.read_text(), "门\n")
 
+    def test_editor_and_terminal_ligatures_switch_independently(self):
+        sample = "// -> != => ===\n"
+        self.source.write_text(sample)
+        Path("src/zz->").touch()
+        config = Path.home() / ".config/gladterm/ui.json"
+        self.addCleanup(config.unlink, missing_ok=True)
+
+        def toggle(role):
+            x("key", "ctrl+comma")
+            title(wid, "Settings")
+            x("key", "ctrl+3", role, *(["Tab"] * 7), "space", "ctrl+s")
+            return_to_main(wid)
+
+        def samples():
+            frame = screen()
+            return (
+                frame.crop((277, 122, 392, 141)).tobytes(),
+                frame.crop(operators).tobytes(),
+            )
+
+        with self.project_window() as wid:
+            # Wait for syntax highlighting and exclude the caret at the start of the line.
+            operators = (646, 146, 768, 165)
+            self.edit(1, lambda: count((145, 163, 186), operators) > 40)
+            click(380, 380)
+            terminal, editor = samples()
+            toggle("alt+5")
+            wait("editor operators split", lambda: samples()[1] != editor)
+            same, separate = samples()
+            self.assertTrue(same == terminal)
+            toggle("alt+1")
+            wait("terminal operators split", lambda: samples()[0] != terminal)
+            self.assertTrue(samples()[1] == separate)
+            toggle("alt+5")
+            wait("editor operators joined", lambda: samples()[1] == editor)
+            self.assertTrue(samples()[0] != terminal)
+            click(655, 149)
+            check_draft(sample)
+            keys("ctrl+Home", "Right", "Right", "Right", "shift+Right", "ctrl+c")
+            wait("select just the first character in ->", lambda: clipboard() == "-")
+            self.assertEqual(self.source.read_text(), sample)
+            click(380, 380)
+
     def test_double_click_copies_identifier_and_replaces_only_that_word(self):
         self.source.write_text("fn example_name2() {}\n// src/other_file.rs\n")
         with self.project_window():

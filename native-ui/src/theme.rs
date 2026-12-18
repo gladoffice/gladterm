@@ -209,18 +209,27 @@ pub struct Preferences {
     pub font_family: SharedString,
     pub font_fallbacks: [SharedString; 2],
     pub font_size: u8,
+    pub font_ligatures: bool,
     pub ui_family: SharedString,
     pub ui_fallbacks: [SharedString; 2],
     pub ui_size: u8,
+    pub ui_ligatures: bool,
     pub chat_family: SharedString,
     pub chat_fallbacks: [SharedString; 2],
     pub chat_size: u8,
+    pub chat_ligatures: bool,
     pub composer_family: SharedString,
     pub composer_fallbacks: [SharedString; 2],
     pub composer_size: u8,
+    pub composer_ligatures: bool,
+    pub editor_family: SharedString,
+    pub editor_fallbacks: [SharedString; 2],
+    pub editor_size: u8,
+    pub editor_ligatures: bool,
     pub status_family: SharedString,
     pub status_fallbacks: [SharedString; 2],
     pub status_size: u8,
+    pub status_ligatures: bool,
     pub full_width: bool,
     pub editor_wrap: bool,
     pub wheel_lines: u8,
@@ -241,18 +250,27 @@ impl Default for Preferences {
             chinese_punctuation: false,
             font_fallbacks: Default::default(),
             font_family: crate::MONO.into(),
+            font_ligatures: true,
             font_size: 15,
             ui_fallbacks: Default::default(),
             ui_family: crate::UI_FONT.into(),
+            ui_ligatures: true,
             ui_size: 15,
             chat_fallbacks: Default::default(),
             chat_family: crate::UI_FONT.into(),
+            chat_ligatures: true,
             chat_size: 16,
             composer_fallbacks: Default::default(),
             composer_family: crate::UI_FONT.into(),
+            composer_ligatures: true,
             composer_size: 16,
+            editor_family: crate::MONO.into(),
+            editor_fallbacks: Default::default(),
+            editor_ligatures: true,
+            editor_size: 15,
             status_fallbacks: Default::default(),
             status_family: crate::UI_FONT.into(),
+            status_ligatures: true,
             status_size: 13,
             full_width: true,
             editor_wrap: true,
@@ -315,6 +333,7 @@ impl Preferences {
             &self.ui_family,
             &self.chat_family,
             &self.composer_family,
+            &self.editor_family,
             &self.status_family,
         ]
         .into_iter()
@@ -324,6 +343,7 @@ impl Preferences {
                 &self.ui_fallbacks,
                 &self.chat_fallbacks,
                 &self.composer_fallbacks,
+                &self.editor_fallbacks,
                 &self.status_fallbacks,
             ]
             .into_iter()
@@ -351,6 +371,10 @@ impl Preferences {
         ensure!(
             Self::BACKGROUND_OPACITY.contains(&self.background_opacity),
             tr("Choose background_opacity from 50 to 100.")
+        );
+        ensure!(
+            (10..=32).contains(&self.editor_size),
+            tr("Choose an editor font size from 10 to 32 px.")
         );
         Ok(())
     }

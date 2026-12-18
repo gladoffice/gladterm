@@ -114,7 +114,7 @@ impl SettingsWindow {
             let heading = &section.title;
             for (control, i) in section.fields() {
                 let spec = control.spec();
-                let context = format!(
+                let mut context = format!(
                     "{} {} {} {} {} {} {} {}",
                     heading,
                     tr(heading),
@@ -125,6 +125,12 @@ impl SettingsWindow {
                     section.rows[i].heading,
                     tr(&section.rows[i].heading)
                 );
+                let role = control
+                    .font_role()
+                    .map(|role| &Control::Font.spec().options[role as usize]);
+                if let Some(role) = role {
+                    context.push_str(&format!(" {role} {}", tr(role)));
+                }
                 let mut add = |name: &str, extra: &str, target: Target| {
                     let local = tr(name);
                     let score = rank(&q, name, extra).max(rank(&q, local, extra));
@@ -133,7 +139,12 @@ impl SettingsWindow {
                             page,
                             score,
                             control,
-                            detail: local.to_owned(),
+                            detail: match role {
+                                Some(role) => {
+                                    format!("{} · {local}", tr(role))
+                                }
+                                _ => local.to_owned(),
+                            },
                             target,
                         });
                     }
@@ -417,7 +428,7 @@ mod tests {
     #[test]
     fn exact_label_beats_partial_and_keyword_matches() {
         assert!(rank("font", "Font", "") > rank("font", "Fonts & layout", ""));
-        assert!(rank("font", "Font name", "") > rank("font", "Terminal px", "font size"));
+        assert!(rank("font", "Font name", "") > rank("font", "Ligatures", "font"));
         assert!(rank("chat width", "Width", "Chat") > 0);
         assert!(rank("cjk kr", "CJK form", "KR") > rank("cjk kr", "Font name", "Noto Sans CJK KR"));
         assert!(rank("字体", "字体与布局", "") > 0);

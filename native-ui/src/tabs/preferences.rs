@@ -63,7 +63,14 @@ pub(super) enum Control {
     InterfaceSize,
     ChatSize,
     InputSize,
+    EditorSize,
     StatusSize,
+    TerminalLigatures,
+    InterfaceLigatures,
+    ChatLigatures,
+    InputLigatures,
+    EditorLigatures,
+    StatusLigatures,
     Width,
     Cjk,
     Punctuation,
@@ -84,19 +91,20 @@ impl Control {
         self == Self::Hex || self.font_slot().is_some()
     }
 
-    fn size_role(self) -> Option<Face> {
+    pub(in crate::tabs) fn font_role(self) -> Option<Face> {
         Some(match self {
-            Self::TerminalSize => Face::Terminal,
-            Self::InterfaceSize => Face::Interface,
-            Self::ChatSize => Face::Messages,
-            Self::InputSize => Face::Composer,
-            Self::StatusSize => Face::Status,
+            Self::TerminalSize | Self::TerminalLigatures => Face::Terminal,
+            Self::InterfaceSize | Self::InterfaceLigatures => Face::Interface,
+            Self::ChatSize | Self::ChatLigatures => Face::Chat,
+            Self::InputSize | Self::InputLigatures => Face::Input,
+            Self::EditorSize | Self::EditorLigatures => Face::Editor,
+            Self::StatusSize | Self::StatusLigatures => Face::Status,
             _ => return None,
         })
     }
 
     fn visible(self, face: Option<Face>) -> bool {
-        self.size_role().is_none_or(|role| Some(role) == face)
+        self.font_role().is_none_or(|role| Some(role) == face)
     }
 
     fn name(self) -> &'static str {
@@ -114,6 +122,7 @@ impl Control {
             Self::InterfaceSize => &mut p.ui_size,
             Self::ChatSize => &mut p.chat_size,
             Self::InputSize => &mut p.composer_size,
+            Self::EditorSize => &mut p.editor_size,
             Self::StatusSize => &mut p.status_size,
             _ => return None,
         };
@@ -418,6 +427,12 @@ impl Editor {
                 Language::ALL.len(),
             ),
             Control::Blur => (p.background_blur.into(), 2),
+            Control::TerminalLigatures => (p.font_ligatures.into(), 2),
+            Control::InterfaceLigatures => (p.ui_ligatures.into(), 2),
+            Control::ChatLigatures => (p.chat_ligatures.into(), 2),
+            Control::InputLigatures => (p.composer_ligatures.into(), 2),
+            Control::EditorLigatures => (p.editor_ligatures.into(), 2),
+            Control::StatusLigatures => (p.status_ligatures.into(), 2),
             Control::Punctuation => (p.chinese_punctuation.into(), 2),
             Control::Scrollbars => (p.vertical_scrollbars.into(), 2),
             Control::Mode => ((!p.is_light()).into(), 2),
@@ -442,6 +457,12 @@ impl Editor {
         match control {
             Control::Language => self.options.language = Language::ALL[i],
             Control::Blur => self.options.background_blur = i == 1,
+            Control::TerminalLigatures => self.options.font_ligatures = i == 1,
+            Control::InterfaceLigatures => self.options.ui_ligatures = i == 1,
+            Control::ChatLigatures => self.options.chat_ligatures = i == 1,
+            Control::InputLigatures => self.options.composer_ligatures = i == 1,
+            Control::EditorLigatures => self.options.editor_ligatures = i == 1,
+            Control::StatusLigatures => self.options.status_ligatures = i == 1,
             Control::Punctuation => self.options.chinese_punctuation = i == 1,
             Control::Scrollbars => self.options.vertical_scrollbars = i == 1,
             Control::Mode => {
@@ -655,6 +676,8 @@ impl SettingsWindow {
                     || old.font_family != p.options.font_family;
                 let reflow = old.cjk != p.options.cjk
                     || old.language != p.options.language
+                    || old.chat_ligatures != p.options.chat_ligatures
+                    || old.font_ligatures != p.options.font_ligatures
                     || old.chat_family != p.options.chat_family
                     || old.chat_fallbacks != p.options.chat_fallbacks
                     || old.font_fallbacks != p.options.font_fallbacks
@@ -709,7 +732,7 @@ impl SettingsWindow {
     ) {
         let p = &mut self.editor;
         p.picker.close();
-        if let Some(role) = control.size_role()
+        if let Some(role) = control.font_role()
             && p.face != Some(role)
         {
             p.select_face(Some(role), w, cx);
@@ -880,7 +903,8 @@ impl SettingsWindow {
             });
         } else if mods == Modifiers::alt()
             && matches!(self.page, Page::Appearance | Page::Fonts)
-            && let [n @ b'1'..=b'5'] = key.as_bytes()
+            && let [n @ b'1'..=b'6'] = key.as_bytes()
+            && (*n != b'6' || self.page == Page::Fonts)
         {
             let index = usize::from(n - b'1');
             if p.face.is_some() {
@@ -1120,7 +1144,7 @@ impl Editor {
             });
         let chat_font = f32::from(self.options.chat_size);
         let chat = div()
-            .font(Face::Messages.font(&self.options))
+            .font(Face::Chat.font(&self.options))
             .text_size(px(chat_font))
             .line_height(px(chat_font + 6.))
             .flex_1()
@@ -1154,7 +1178,7 @@ impl Editor {
                                 .flex_1()
                                 .min_w_0()
                                 .truncate()
-                                .font(Face::Composer.font(&self.options))
+                                .font(Face::Input.font(&self.options))
                                 .text_size(px(f32::from(self.options.composer_size)))
                                 .line_height(px(f32::from(self.options.composer_size) + 6.))
                                 .child(tr("Ask a question")),
@@ -1221,7 +1245,7 @@ impl Editor {
         let step = |up: bool| {
             let limit = if up { *range.end() } else { *range.start() };
             div()
-                .id((control.name(), usize::from(up)))
+                .id(("step", 2 * control as usize + usize::from(up)))
                 .role(Role::Button)
                 .aria_label(msg(
                     if up { "Increase {}" } else { "Decrease {}" },
@@ -1251,7 +1275,7 @@ impl Editor {
                 })
         };
         let group = row()
-            .id(control.name())
+            .id(("stepper", control as usize))
             .role(Role::SpinButton)
             .aria_label(format!("{name} · {text}"))
             .my_2()
@@ -1438,7 +1462,7 @@ impl Editor {
             Widget::Checkbox => {
                 let on = self.choice(c).unwrap().0 == 1;
                 let check = row()
-                    .id(name)
+                    .id(("checkbox", c as usize))
                     .role(Role::CheckBox)
                     .aria_label(name)
                     .aria_toggled(on.into())
@@ -1543,11 +1567,11 @@ impl Editor {
                     })
                     .children(items.clone().map(|id| self.widget(id, cx)));
                 let line = line.when_some(
-                    group
-                        .items
-                        .iter()
-                        .copied()
-                        .find(|id| id.visible(self.face) && id.size_role().is_some()),
+                    group.items.iter().copied().find(|id| {
+                        id.visible(self.face)
+                            && id.spec().widget == Widget::Stepper
+                            && id.font_role().is_some()
+                    }),
                     |line, size| {
                         let mut options = self.options.clone();
                         let px_size = f32::from(*size.level(&mut options).unwrap().0);
@@ -1557,10 +1581,10 @@ impl Editor {
                                 .min_w_0()
                                 .pl_3()
                                 .truncate()
-                                .font(size.size_role().unwrap().font(&self.options))
+                                .font(size.font_role().unwrap().font(&self.options))
                                 .text_size(px(px_size))
                                 .line_height(px(px_size * 1.4))
-                                .child("Aa 0O 1Il  012345  != =>  门骨直令海漢"),
+                                .child("->  !=  =>  fi  Aa 0O 1Il  门骨直令海漢"),
                         )
                     },
                 );

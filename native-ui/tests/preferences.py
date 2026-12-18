@@ -31,7 +31,7 @@ def settings(wid, accent=(56, 189, 248)):
 
 
 def fonts(selected=(28, 62, 84)):
-    x("key", "ctrl+Tab")
+    x("key", "ctrl+3")
     wait("terminal font", lambda: count(selected, (225, 178, 300, 209)) > 800)
 
 
@@ -48,22 +48,18 @@ def keyboard_only(wid):
     before = json.loads(config.read_bytes())
     assert before["language"] == "system" and before["appearance"] == "dark"
 
-    def language_row():
-        return screen().crop((225, 435, 925, 480))
-
     settings(wid, tuple(bytes.fromhex(before["theme"]["accent"][1:])))
     x("key", "Tab", "ctrl+c")
     wait("Tab enters at Hex", lambda: clipboard() == before["theme"]["accent"])
-    unfocused = language_row()
-    x("key", "Tab")
-    wait("visible focus on Language", lambda: language_row() != unfocused)
-    x("key", "Return", "Down", "Return")  # English
+    x("key", "ctrl+Tab", "Return", "Down", "Return")  # Language, English
+    x("key", "Tab", "Right")  # CJK form
+    x("key", "ctrl+1", "Tab")  # Back to Hex
     x("key", "Tab", "space")  # Background blur
     x("key", "Tab", "Left")  # Background opacity
     x("key", "Tab", "Up", "Up")  # Wheel lines
     x("key", "Tab", "Tab", "shift+Tab", "Left")  # Past Color mode and back
     screen().save(ROOT / "native-ui/target/settings-keyboard.png")
-    x("key", "ctrl+Tab", "ctrl+c")  # Starts at the font name.
+    x("key", "ctrl+3", "ctrl+c")  # Starts at the font name.
     wait("Fonts page", lambda: clipboard() == before["font_family"])
     fonts_area = (236, 268, 801, 450)
     closed = screen().crop(fonts_area)
@@ -73,7 +69,7 @@ def keyboard_only(wid):
     x("key", "Tab", "Tab", "Right")  # Terminal size
     x("key", "Tab", "Tab", "Tab", "Tab", "Left")  # Status size
     x("key", "Tab", "Left")  # Reading width
-    x("key", "Tab", "Tab", "Right")  # CJK glyphs
+    x("key", "Tab")  # Editor wrap
     x("key", "Tab", "Tab", "Tab", "Return")  # Reset, Cancel, Save
     title(wid, "Session 1")
     saved = json.loads(config.read_bytes())
@@ -89,6 +85,15 @@ def keyboard_only(wid):
         "cjk": "cn",
     }
     assert saved == before | expected, saved
+
+    x("key", "ctrl+comma")
+    title(wid, "Settings")
+    x("key", "ctrl+2", "Tab", "Tab", "Return", "ctrl+s")
+    title(wid, "Session 1")
+    assert json.loads(config.read_bytes()) == saved | {
+        "language": "system",
+        "cjk": "auto",
+    }
 
     x("key", "ctrl+comma")
     title(wid, "Settings")
@@ -179,7 +184,7 @@ def exercise(api):
         x("key", "Return")
         paste("#11ca87")
         wait("custom swatch", lambda: count((17, 202, 135), (486, 200, 531, 245)) > 90)
-        increase(905, 529)  # Wheel lines
+        increase(905, 497)  # Wheel lines
         assert frame()["lines"] == original["lines"]
         assert frame()["cols"] == original["cols"]
         screen().save(ROOT / "native-ui/target/settings-custom.png")
@@ -288,7 +293,7 @@ def exercise(api):
         x("key", "ctrl+comma")
         child = title(wid, "Settings")
         x("windowmove", child, 0, 0, "windowsize", child, 680, 410)
-        x("key", "ctrl+Tab", "ctrl+c")
+        x("key", "ctrl+3", "ctrl+c")
         wait(
             "font accessible at minimum size", lambda: clipboard() == "DejaVu Sans Mono"
         )

@@ -28,6 +28,7 @@ use std::path::PathBuf;
 #[serde(rename_all = "snake_case")]
 pub(super) enum Page {
     Appearance,
+    Language,
     Fonts,
     Acp,
     Hosts,
@@ -51,6 +52,7 @@ impl Page {
     fn icon(self) -> Div {
         match self.section().icon {
             Icon::Palette => crate::icon!("palette", 18.),
+            Icon::Languages => crate::icon!("languages", 18.),
             Icon::Type => crate::icon!("type", 18.),
             Icon::Bot => crate::icon!("bot", 18.),
             Icon::Server => crate::icon!("server", 18.),
@@ -216,7 +218,7 @@ impl SettingsWindow {
         match page {
             Page::Hosts => self.hosts.focus(w, cx),
             Page::Keys => self.focus_shortcuts(w, cx),
-            Page::Appearance | Page::Plugins => w.focus(&self.focus, cx),
+            Page::Appearance | Page::Language | Page::Plugins => w.focus(&self.focus, cx),
             _ => {}
         }
 

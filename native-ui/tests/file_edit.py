@@ -95,7 +95,7 @@ class FileEdit(ProjectDesktop):
         def change_region(*steps):
             x("key", "ctrl+comma")
             title(wid, "Settings")
-            x("key", "ctrl+Tab", *(["Tab"] * 9), *steps, "ctrl+s")
+            x("key", "ctrl+2", "Tab", *steps, "ctrl+s")
             return_to_main(wid)
 
         with self.project_window() as wid:

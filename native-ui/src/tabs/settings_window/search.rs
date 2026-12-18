@@ -56,8 +56,11 @@ fn rank(query: &str, name: &str, context: &str) -> u8 {
         .split_whitespace()
         .all(|q| words.contains(q) || name.contains(q))
     {
-        // An exact field plus an option outranks a matching installed font name.
-        return if query.split_whitespace().any(|q| q == name) {
+        // A field name plus an option outranks a matching installed font name.
+        return if query
+            .split_whitespace()
+            .any(|q| name.split_whitespace().any(|word| word == q))
+        {
             3
         } else {
             2
@@ -265,7 +268,7 @@ impl SettingsWindow {
             body = body.child(line.py_3().border_b_1().border_color(rgb(ui.border)));
         }
         if editable {
-            self.editor.frame(card, body, cx)
+            self.editor.frame(card, body, None, cx)
         } else {
             card.child(body.flex_1())
                 .children(crate::scrollbar::vertical(self.editor.scroll_handle(), cx))
@@ -416,7 +419,7 @@ mod tests {
         assert!(rank("font", "Font", "") > rank("font", "Fonts & layout", ""));
         assert!(rank("font", "Font name", "") > rank("font", "Terminal px", "font size"));
         assert!(rank("chat width", "Width", "Chat") > 0);
-        assert!(rank("cjk kr", "CJK", "KR") > rank("cjk kr", "Font name", "Noto Sans CJK KR"));
+        assert!(rank("cjk kr", "CJK form", "KR") > rank("cjk kr", "Font name", "Noto Sans CJK KR"));
         assert!(rank("字体", "字体与布局", "") > 0);
         assert_eq!(rank("chat width", "Width", "Terminal"), 0);
     }

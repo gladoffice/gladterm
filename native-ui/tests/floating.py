@@ -68,9 +68,9 @@ class FloatingPanels(Desktop):
             self.assertNotEqual(child, parent)
             x("windowmove", child, 180, 120, "windowsize", child, 1140, 898)
             wait("larger settings", lambda: "1140x898" in x("getwindowgeometry", child))
-            x("key", "alt+4", "ctrl+3")
+            x("key", "alt+4", "ctrl+4")
             x("type", "draft-acp")
-            x("key", "ctrl+5")
+            x("key", "ctrl+6")
             title("Plugins")
             x("windowraise", parent, "windowfocus", parent)
             send("echo $((7*9))")
@@ -79,7 +79,7 @@ class FloatingPanels(Desktop):
             x("key", "ctrl+shift+h")
             self.assertEqual(settings_window(parent, "GladTerm · Hosts"), child)
             self.assertCountEqual(visible_windows(parent), [parent, child])
-            x("key", "ctrl+3", "ctrl+a", "ctrl+c")
+            x("key", "ctrl+4", "ctrl+a", "ctrl+c")
             from editor import clipboard
 
             wait("preserved ACP draft", lambda: clipboard() == "draft-acp")

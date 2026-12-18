@@ -18,7 +18,7 @@ def highlighted():
 def exercise(wid):
     x("key", "ctrl+comma")
     title(wid, "Settings")
-    x("key", "ctrl+Tab", "ctrl+c")
+    x("key", "ctrl+3", "ctrl+c")
     wait("selected terminal family", lambda: clipboard() == "JetBrains Mono")
     x("key", "alt+2", "ctrl+c")
     wait("bundled interface family", lambda: clipboard() == "Inter")

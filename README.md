@@ -43,7 +43,7 @@ Click **+** for a new shell tab. Hover over **+** to [choose what opens where](d
 | Ctrl+Shift+P | Search the [command palette](docs/images/native-commands.png) by name, [action ID](docs/actions.md) or shortcut. |
 | Ctrl+Shift+X | Open Plugins. |
 | Ctrl+Alt+K / Ctrl+Alt+H | Edit shortcuts or open Help. Use **Reset all** in Keyboard shortcuts to restore the default bindings. |
-| Ctrl+, | Open [Settings](docs/theme.md). **Ctrl+Tab** cycles through Appearance, [Fonts & layout](docs/images/native-fonts.png), ACP, Hosts, Plugins and Keyboard shortcuts. |
+| Ctrl+, | Open [Settings](docs/theme.md). **Ctrl+Tab** cycles through Appearance, Language, [Fonts & layout](docs/images/native-fonts.png), ACP, Hosts, Plugins and Keyboard shortcuts. |
 | Ctrl+Shift+T / Ctrl+Shift+W | Open a shell tab or close the selected view. Closing a terminal detaches it and keeps its session running. |
 | Ctrl+Tab / Ctrl+PageUp / Ctrl+PageDown | Cycle tabs or switch to the previous or next tab. **Ctrl+Alt+1** through **Ctrl+Alt+9** jump by position. |
 | Ctrl+Shift+Page Up / Ctrl+Shift+Page Down | Move the active tab left or right. |
@@ -64,9 +64,9 @@ Right-click a tab to rename it or close other tabs. **Close tab and session** [e
 
 In Settings, press **Ctrl+F** to filter all pages as you type. Search in English or the current interface language. Press **Enter** to jump to the best match. The info button shows descriptions. The code button opens the same draft as [editable JSON](docs/theme.md#edit-the-file-by-hand).
 
-In Settings, follow the system language or search [42 interface languages](docs/languages.md) by native name, English name or two- or three-letter language code. OpenCC generates Traditional Chinese from Simplified Chinese using its Taiwan phrase dictionary.
+In **Settings → Language** (**Ctrl+2**), follow the system language or search [42 interface languages](docs/languages.md) by native name, English name or two- or three-letter language code. OpenCC generates Traditional Chinese from Simplified Chinese using its Taiwan phrase dictionary.
 
-The desktop bundles Inter for the interface, JetBrains Mono for the terminal and text editor, and Source Han Sans for missing CJK glyphs. In **Settings → Fonts & layout → CJK**, preview regional variants of **门** and override the interface language’s default. Chinese, Japanese and Korean interfaces show region names. Other languages show **CN**, **TW**, **HK**, **JP** and **KR**. Simplified Chinese uses mainland glyphs and Traditional Chinese uses Taiwan glyphs.
+The desktop bundles Inter for the interface, JetBrains Mono for the terminal and text editor, and Source Han Sans for missing CJK glyphs. In **Settings → Language → CJK form**, preview regional variants of **门** and override the interface language’s default. Chinese, Japanese and Korean interfaces show region names. Other languages show **CN**, **TW**, **HK**, **JP** and **KR**. Simplified Chinese uses mainland glyphs and Traditional Chinese uses Taiwan glyphs.
 
 For a terminal without a header next to a split tool, use the six-dot grip to the left of the PTY number. Drag the grip or a pane header onto another pane’s edge to split it or onto its center to [stack the views](docs/guide/workspace.md#arrange-existing-views). You can drag a tool out of a pinned dock the same way. Use the pin in a tool pane’s header to share the whole stack across tabs or keep it in the current tab. Each tool has one location per window. Choosing it from **New pane** moves it. Its shortcut focuses it where it is or opens it in a dock. Find [custom Lua views](docs/worker.md#add-a-custom-docked-view) by name in the command palette.
 

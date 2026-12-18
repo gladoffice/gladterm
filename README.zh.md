@@ -43,7 +43,7 @@ cargo build --release --locked
 | Ctrl+Shift+P | 打开[命令面板](docs/images/native-commands.png)，按名称、[操作ID](docs/actions.md)或快捷键搜索。 |
 | Ctrl+Shift+X | 打开插件面板。 |
 | Ctrl+Alt+K / Ctrl+Alt+H | 编辑快捷键或打开帮助。点键盘快捷键页左下角的**重置全部**，确认后恢复所有默认快捷键。 |
-| Ctrl+, | 打开[设置](docs/theme.md)。按**Ctrl+Tab**依次切换外观、[字体与布局](docs/images/native-fonts.png)、ACP、主机、插件和键盘快捷键。 |
+| Ctrl+, | 打开[设置](docs/theme.md)。按**Ctrl+Tab**依次切换外观、语言、[字体与布局](docs/images/native-fonts.png)、ACP、主机、插件和键盘快捷键。 |
 | Ctrl+Shift+T / Ctrl+Shift+W | 新建Shell标签页或关闭当前视图。关闭终端只会将其分离，会话仍在后台运行。 |
 | Ctrl+Tab / Ctrl+PageUp / Ctrl+PageDown | 循环切换标签页，或切到上一个、下一个标签页。用**Ctrl+Alt+1**至**Ctrl+Alt+9**按位置直达。 |
 | Ctrl+Shift+Page Up / Ctrl+Shift+Page Down | 向左或向右移动当前标签页。 |
@@ -64,9 +64,9 @@ cargo build --release --locked
 
 在设置里按**Ctrl+F**，用中文等当前界面语言或英语搜索。输入时右侧只保留各页匹配的设置，按**Enter**跳到最匹配的位置。点信息按钮查看说明，点代码按钮以[纯文本JSON](docs/theme.md#edit-the-file-by-hand)编辑同一份草稿。
 
-[42种界面语言](docs/languages.md)可跟随系统，也可在设置中按本名、英文名、两字母或三字母代码搜索。繁体中文由OpenCC使用台湾词汇表从简体中文自动转换而来。
+在**设置→语言**（**Ctrl+2**）中可选择跟随系统，或按本名、英文名、两字母或三字母代码搜索[42种界面语言](docs/languages.md)。繁体中文由OpenCC使用台湾词汇表从简体中文自动转换而来。
 
-桌面版内置Inter作为界面字体，终端和文本编辑器默认使用JetBrains Mono，缺少的中日韩字符由思源黑体补齐。在**设置→字体与布局→CJK**中可预览“门”等字的地区字形，也可手动指定。中日韩界面显示本地化的地区名称，其他语言显示CN、TW、HK、JP、KR。简体中文界面默认使用大陆字形，繁体中文界面默认使用台湾字形。
+桌面版内置Inter作为界面字体，终端和文本编辑器默认使用JetBrains Mono，缺少的中日韩字符由思源黑体补齐。在**设置→语言→CJK中日韩字形**中可预览“门”等字的地区字形，也可手动指定。中日韩界面显示本地化的地区名称，其他语言显示CN、TW、HK、JP、KR。简体中文界面默认使用大陆字形，繁体中文界面默认使用台湾字形。
 
 终端和工具分屏时，如果终端没有标题栏，可拖动底栏PTY编号左侧的六点手柄。将手柄或窗格标题拖到另一窗格的边缘可分屏，拖到中央可[叠放视图](docs/guide/workspace.md#arrange-existing-views)。也可以这样把工具从固定的停靠栏拖到窗格里。点工具窗格标题栏的图钉，可让整组工具在所有标签页中共享，或只留在当前标签页。每种工具在一个窗口内只占一个位置。从新建窗格菜单选择已打开的工具，会把它移到所选位置。快捷键则切换到工具所在的位置，未打开时在停靠栏中打开。要打开[自定义Lua视图](docs/worker.md#add-a-custom-docked-view)，在命令面板中搜索视图名称。
 

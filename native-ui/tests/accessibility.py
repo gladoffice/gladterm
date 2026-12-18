@@ -93,6 +93,7 @@ def exercise(api):
         window = before["GladTerm · Settings"]
         focus_settings(window)
         current = "System" if language == "Français" else "Français"
+        activate(before["Language"], Atspi.Role.PAGE_TAB)
         activate(f"{before['Language']} · {current}")
         option = "Français · French" if language == "Français" else language
         activate(option, Atspi.Role.LIST_ITEM)

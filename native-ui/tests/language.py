@@ -30,9 +30,15 @@ def open_settings(wid):
     return child
 
 
+def language_page():
+    return count((28, 62, 84), (375, 232, 805, 268)) > 500
+
+
 def search(query):
-    click(762, 456)
-    wait("language menu", lambda: count((28, 62, 84), (575, 505, 876, 775)) > 1100)
+    click(97, 288)
+    wait("Language page", language_page)
+    click(762, 194)
+    wait("language menu", lambda: count((28, 62, 84), (629, 268, 930, 478)) > 3000)
     paste(query)
     x("key", "Return")
 
@@ -59,7 +65,7 @@ def choose(api, language, query, next_id, region_label, region):
             lambda: x("getwindowname", child) == words["GladTerm · Settings"],
         )
         screen().save(ROOT / f"native-ui/target/settings-{language}.png")
-        x("key", "ctrl+Tab")
+        x("key", "ctrl+3")
         wait(
             "translated fonts", lambda: count((28, 62, 84), (226, 178, 320, 211)) > 800
         )
@@ -68,12 +74,13 @@ def choose(api, language, query, next_id, region_label, region):
         x("key", "ctrl+f")
         paste(f"CJK {region_label}")
 
-        def font_page():
-            return count((28, 62, 84), (226, 178, 320, 211)) > 800
-
-        wait("filtered region choices", lambda: not font_page())
+        wait(
+            "filtered region choices",
+            lambda: count((28, 62, 84), (226, 178, 320, 211)) < 800,
+        )
         x("key", "Return")
-        wait("focused region choices", font_page)
+        wait("focused region choices", language_page)
+        screen().save(ROOT / f"native-ui/target/settings-language-{language}.png")
         x("key", "space", "ctrl+s")
         return_to_main(wid)
         session(wid, 1)

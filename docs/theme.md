@@ -1,6 +1,6 @@
 # GladTerm appearance and terminal settings
 
-Click the logo or press **Ctrl+,** to open the Settings window. **Ctrl+1** opens **Appearance** and **Ctrl+2** opens **Fonts & layout**. Both pages share a live preview. In a small window, scroll the page with the wheel or **Page Up** and **Page Down**. **Reset**, **Cancel** and **Save** stay in view.
+Click the logo or press **Ctrl+,** to open the Settings window. **Ctrl+1** opens **Appearance**, **Ctrl+2** opens **Language** and **Ctrl+3** opens **Fonts & layout**. In a small window, scroll the page with the wheel or **Page Up** and **Page Down**. **Reset**, **Cancel** and **Save** stay in view.
 
 Press **Ctrl+F** to search across all pages in English or the current language. Results update as you type. Press **Enter** to open the best match. Use the info button to show or hide descriptions.
 
@@ -19,7 +19,7 @@ Light and Dark remember independent color palettes. To prepare both, customize o
 1. Open **Color scheme** with **Alt+1** and choose **Sky** (the default), **Orchid**, **Ember**, **Classic Black** (**Classic White** in light mode), **Forest Green**, **Ruby Red**, **Lagoon** or **Honey Gold**. Choosing a preset replaces all colors in the selected palette, including the 16 ANSI colors.
 2. Open **Color target** with **Alt+2** and select an element or **ANSI 0** through **ANSI 15**. In either menu, use **↑** and **↓** to move, **Enter** to choose or **Esc** to dismiss. To edit an ANSI color directly, click its swatch in the Terminal preview. Hover to see the index and hex value.
 3. Click the **Color** swatch beside the **Hex** field or press **Alt+3**. Drag along the hue strip, then pick a shade in the square. Use the arrow keys to change saturation and brightness, **Alt+←/→** to change hue and **Shift** for smaller steps. **Done** or **Enter** keeps the preview. **Restore** or **Esc** returns to the color you started with. To specify an exact color, press **Tab** after opening the Appearance page and type a hex value such as `#38bdf8`.
-4. Choose a [language](languages.md) by native name, English name or ISO code, or follow your system locale. **Wheel lines** sets the number of lines per wheel step in terminal history (1–20, default 3).
+4. **Wheel lines** sets the number of lines per wheel step in terminal history (1–20, default 3).
 5. Lower **Background opacity** to see behind the terminal after you save. Try 90% first. The buttons adjust opacity by five percentage points from 50% to 100%. The default is 100% (opaque). The effect requires a compositor that supports transparent windows. Desktop compositing can take extra GPU time, especially when windows behind the terminal are moving.
 6. Turn on **Background blur** or press **Alt+5** on the Appearance page. Blur is off by default. Set opacity below 100% and save. At 100%, GladTerm remembers the switch and skips the blur request. A compatible Wayland compositor controls the blur strength. On X11 and desktops without blur support, the background stays translucent. If scrolling or desktop animations feel slower, turn blur off first.
 
@@ -30,6 +30,14 @@ Only the terminal’s default background blends with the desktop. Text, the tool
 **Terminal** sets the grid background and **Text** sets its default foreground. The active tab follows the Terminal or Chat background. **Tab** colors inactive tabs. **Prompt** sets the background of your messages in Chat. **Composer** colors the area around the text box and **Input** colors the box itself.
 
 Settings previews the scheme as you edit. After you save, **Status** also colors panels such as Sessions, **Toolbar** colors menus, **Tab** colors controls and **Accent** marks actions and selections. Plugins, syntax highlighting and warning colors can still use their own palettes. Press **Esc** to discard a hard-to-read preview or **Reset** to start over.
+
+## Language
+
+Choose a [language](languages.md) by native name, English name or ISO code, or follow your system locale. Press **Enter** to open the list and again to choose a language. Press **Tab** to move to **CJK form**.
+
+**CJK form** chooses a regional Source Han Sans fallback when the selected font lacks a character. **Auto** uses mainland Chinese for Simplified Chinese, Taiwanese for Traditional Chinese, Japanese for Japanese and Korean for Korean. Other interface languages follow the system locale and default to mainland Chinese if it has no CJK preference. Pick **CN**, **TW**, **HK**, **JP** or **KR** to override the default. Chinese, Japanese and Korean interfaces show local region names instead of codes. Compare the first stroke of **门** in the preview. Changing the region leaves the text unchanged. A primary font that already contains the character takes precedence.
+
+![Interface language and regional glyph preview](images/native-language.png)
 
 ## Fonts & layout
 
@@ -45,15 +53,13 @@ GladTerm lists bundled and installed fonts together. Inter is the default for th
 | Composer | Chat draft text | Input px | 12–24 |
 | Status line | Pane footer and the CLI status shown in Chat | Status px | 10–20 |
 
-**CJK** chooses a regional Source Han Sans fallback when the selected font lacks a character. **Auto** uses mainland Chinese for Simplified Chinese, Taiwanese for Traditional Chinese, Japanese for Japanese and Korean for Korean. Other interface languages follow the system locale and default to mainland Chinese if it has no CJK preference. Pick **CN**, **TW**, **HK**, **JP** or **KR** to override the default. Chinese, Japanese and Korean interfaces show local region names instead of codes. Compare the first stroke of **门** in the preview. Changing the region leaves the text unchanged. A primary font that already contains the character takes precedence.
-
 Under **Chat width**, **Full width** uses the entire pane by default. **Reading width** centers messages and the composer in a column up to 840 px wide. The preview illustrates the change in margins.
 
 ![Separate font choices, text sizes and Chat width](images/native-fonts.png)
 
 ## Save or cancel
 
-**Reset** previews all defaults on both pages, including the system language. Click **Save** or press **Ctrl+S** to apply both pages to this window and new windows. Other open windows keep their settings. To discard the preview, click **Cancel** or the panel’s **×**, or press **Esc**.
+On the Language page, **Reset** restores only **System** and **Auto**. On the Appearance and Fonts & layout pages, **Reset** previews all display defaults, including the system language. Click **Save** or press **Ctrl+S** to apply all three pages to this window and new windows. Other open windows keep their settings. To discard the preview, click **Cancel** or the panel’s **×**, or press **Esc**.
 
 Changing the terminal family or size resets grid zoom across the window and can resize the active PTY if you have control. Changes to other fonts, colors and Chat width preserve grid zoom.
 

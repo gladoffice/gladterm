@@ -37,6 +37,7 @@ pub struct Section {
 #[serde(rename_all = "snake_case")]
 pub enum Icon {
     Palette,
+    Languages,
     Type,
     Bot,
     Server,

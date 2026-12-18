@@ -134,7 +134,7 @@ class Scrollbars(Desktop):
             keys("ctrl+comma")
             config = Path.home() / ".config/gladterm/ui.json"
             title(wid, "Settings")
-            keys(*(["Tab"] * 7), "Left")
+            keys(*(["Tab"] * 6), "Left")
             keys("ctrl+s")
             title(wid, f"Session {self.sid}")
             self.assertFalse(json.loads(config.read_text())["vertical_scrollbars"])

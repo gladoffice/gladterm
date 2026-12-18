@@ -68,7 +68,7 @@ impl SettingsWindow {
         let p = &mut self.editor;
         let menu = p.languages.as_mut().unwrap();
         if key == "tab" {
-            let next = p.next_control(mods.shift);
+            let next = p.next_control(self.page, mods.shift);
             self.close_languages(None, w, cx);
             self.focus_preference(next, w, cx);
         } else if mods == Modifiers::default() {

@@ -379,19 +379,18 @@ impl Editor {
         field.update(cx, |f, cx| f.edit(TextEdit::SelectAll, w, cx));
     }
 
-    // Enter the page at its text field, then continue in visual order.
-    fn next_control(&self, back: bool) -> (Control, usize) {
-        let (page, field) = if self.face.is_some() {
-            (Page::Fonts, Control::Font)
-        } else {
-            (Page::Appearance, Control::Hex)
+    fn next_control(&self, page: Page, back: bool) -> (Control, usize) {
+        let field = match page {
+            Page::Fonts => Control::Font,
+            Page::Appearance => Control::Hex,
+            _ => Control::Language,
         };
         let order = page.section().tab_order();
         let at = |control: Control| order.iter().position(|&(c, _)| c == control);
         let n = order.len();
         order[match self.cursor.and_then(at) {
             Some(i) => (i + if back { n - 1 } else { 1 }) % n,
-            None => at(field).unwrap(),
+            None => at(field).unwrap_or(0),
         }]
     }
 
@@ -540,7 +539,7 @@ impl SettingsWindow {
         cx: &mut Context<Self>,
     ) -> bool {
         let p = &mut self.editor;
-        if matches!(page, Page::Appearance | Page::Fonts)
+        if matches!(page, Page::Appearance | Page::Language | Page::Fonts)
             && p.face.is_some() != (page == Page::Fonts)
         {
             if let Err(e) = p.sync(cx) {
@@ -556,6 +555,7 @@ impl SettingsWindow {
         p.picker.close();
         p.cursor = None;
         match page {
+            Page::Language => p.cursor = Some(Control::Language),
             Page::Fonts => p.focus_field(Control::Font, w, cx),
             Page::Acp => {
                 if let Some(form) = &p.acp {
@@ -686,6 +686,11 @@ impl SettingsWindow {
             Control::Target => self.open_color_menu(Menu::Color, w, cx),
             Control::Spectrum => self.open_spectrum(w, cx),
             Control::FontList => self.edit_preferences(w, cx, Editor::toggle_fonts),
+            Control::Reset if self.page == Page::Language && !self.filtering(cx) => {
+                self.editor.options.language = Language::System;
+                self.editor.options.cjk = Cjk::Auto;
+                self.focus_preference((Control::Language, 0), w, cx);
+            }
             Control::Reset => self.edit_preferences(w, cx, |p, w, cx| {
                 p.options = Preferences::default();
                 p.selected = 0;
@@ -817,6 +822,7 @@ impl SettingsWindow {
                 p.menu_scroll.scroll_to_item(next);
             });
         } else if mods == Modifiers::alt()
+            && matches!(self.page, Page::Appearance | Page::Fonts)
             && let [n @ b'1'..=b'5'] = key.as_bytes()
         {
             let index = usize::from(n - b'1');
@@ -842,7 +848,7 @@ impl SettingsWindow {
         } else if key == "s" && mods == Modifiers::secondary_key(cx) {
             self.finish_preferences(true, w, cx);
         } else if key == "tab" && (mods == Modifiers::default() || mods == Modifiers::shift()) {
-            let next = p.next_control(mods.shift);
+            let next = p.next_control(self.page, mods.shift);
             self.focus_preference(next, w, cx);
         } else if mods == Modifiers::default() {
             match key {
@@ -1398,7 +1404,7 @@ impl Editor {
                 .flex_1()
                 .flex_wrap()
                 .gap_1()
-                .child(div().flex_1().child(name))
+                .child(div().flex_1().font_weight(FontWeight::SEMIBOLD).child(name))
                 .children(self.choices(c, spec.options.iter().map(|name| tr(name)), cx))
                 .child(
                     div()
@@ -1469,19 +1475,20 @@ impl Editor {
             };
             body = body.child(content.mt(px(group.top)));
         }
-        self.frame(card, body, cx)
+        self.frame(card, body, Some(page), cx)
     }
 
     pub(super) fn frame(
         &self,
         card: Div,
         body: Stateful<Div>,
+        page: Option<Page>,
         cx: &Context<SettingsWindow>,
     ) -> Div {
         let ui = self.options.colors().ui();
         let error = self.error.as_ref().filter(|_| !self.picker.suggesting());
         let status = error.cloned().unwrap_or_else(|| {
-            if self.face.is_none() && self.options.background_blur {
+            if page == Some(Page::Appearance) && self.options.background_blur {
                 if self.options.background_opacity == 100 {
                     tr("Lower background opacity below 100% to see blur.")
                 } else {
@@ -1492,9 +1499,11 @@ impl Editor {
             }
             .to_owned()
         });
-        let reset = button(ui, tr("Reset")).tooltip(tip(tr(
-            "Restore default settings, including the system language",
-        )));
+        let reset = button(ui, tr("Reset")).when(page != Some(Page::Language), |b| {
+            b.tooltip(tip(tr(
+                "Restore default settings, including the system language",
+            )))
+        });
         let save = button(ui, tr("Save"))
             .tooltip(tip("Ctrl+S"))
             .bg(rgb(ui.accent))

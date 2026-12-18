@@ -27,7 +27,7 @@ def settings(wid):
     wait("terminal", terminal_active)
     keys("ctrl+comma")
     title(wid, "Settings")
-    keys("ctrl+3")
+    keys("ctrl+4")
     sleep(0.6)
 
 

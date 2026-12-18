@@ -7,9 +7,16 @@
         { "items": ["scheme"] },
         { "preview": true, "top": 16 },
         { "divider": true, "top": 20 },
-        { "items": ["language"] },
         { "heading": "Terminal", "items": ["blur", "opacity", "wheel_lines"], "wrap": true, "top": 12 },
         { "items": ["mode", "scrollbars"], "spread": true, "wrap": true, "top": 12 }
+      ]
+    },
+    {
+      "id": "language", "title": "Language", "icon": "languages",
+      "rows": [
+        { "items": ["language"] },
+        { "divider": true, "top": 12 },
+        { "items": ["cjk"], "wrap": true }
       ]
     },
     {
@@ -19,7 +26,6 @@
         { "divider": true, "top": 12 },
         { "items": ["terminal_size", "interface_size", "chat_size", "input_size", "status_size"], "spread": true, "wrap": true },
         { "items": ["width", "wrap"], "spread": true, "wrap": true, "top": 12 },
-        { "items": ["cjk"], "wrap": true, "top": 8 },
         { "preview": true, "top": 12 }
       ]
     },
@@ -90,8 +96,8 @@
       "type": "choice", "value": "full_width", "options": ["Reading width", "Full width"], "keywords": "reading 阅读宽度"
     },
     "cjk": {
-      "title": "CJK", "description": "Choose regional CJK glyphs.",
-      "type": "glyphs", "value": "cjk", "keywords": "glyph fallback chinese japanese korean han mainland china taiwan hong kong japan korea 思源黑体 字形 门",
+      "title": "CJK form", "description": "Choose regional CJK glyphs.",
+      "type": "glyphs", "value": "cjk", "keywords": "font fonts glyph fallback 字体 字型 chinese japanese korean han mainland china taiwan hong kong japan korea 思源黑体 字形 门",
       "options": ["Auto", "CN", "TW", "HK", "JP", "KR"]
     },
     "wrap": {

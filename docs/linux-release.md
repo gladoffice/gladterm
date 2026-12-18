@@ -18,13 +18,25 @@ All three packages use the same executables built on Ubuntu 24.04.
 
 ## Verify the download
 
-Under **Assets** on the GitHub release page, find the SHA-256 digest next to the file you downloaded. In the download directory, run `sha256sum` with that filename. For example, to check the Debian package, run
+The original **v1.0.0-alpha.0.dev.1** release predates build attestations. For this release, compare the SHA-256 digest under **Assets** on GitHub with the output of `sha256sum` in your download directory. For example, to check the Debian package, run
 
 ```bash
 sha256sum gladterm-1.0.0-alpha.0.dev.1-linux-amd64.deb
 ```
 
-Compare all 64 hexadecimal characters with the value after `sha256:` on GitHub. If they differ, stop and download the package again. This checks the download against the file on GitHub. The packages have no publisher signature.
+Compare all 64 hexadecimal characters with the value after `sha256:` on GitHub. If they differ, stop and download the package again.
+
+For later releases, verify the signed build provenance before installing. Use the command in the release notes with [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify). You can also run the following for any of the three formats. Enter the tag from the release page, including its initial `v`.
+
+```bash
+read -rp 'Release tag: ' tag
+read -rp 'Downloaded filename: ' file
+gh attestation verify "$file" --repo gladoffice/gladterm \
+  --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml \
+  --source-ref "refs/tags/$tag"
+```
+
+Check that the tag matches the release you chose. If verification fails, stop and check the filename and tag before downloading again. GitHub stores the signed provenance separately. Installing a local package with `apt` or `dnf` does not run this check.
 
 ## Install a system package
 
@@ -77,7 +89,9 @@ scripts/package-formats.sh target/dist/*.tar.gz
 tests/linux-packages.sh target/dist 1.0.0-alpha.0.dev.1
 ```
 
-The [Linux preview packages workflow](../.github/workflows/preview.yml) builds and tests all three packages. A manual run keeps the files under Actions for seven days. To publish, wait for **GladTerm Linux** to pass on `main`, then push the matching `v` tag for an alpha, beta or release candidate. The workflow verifies the version, CI commit and package checksums. The checksum files stay in Actions. GitHub displays a SHA-256 digest for each of the three packages on the release page. Regular branch pushes do not publish downloads.
+The [Linux preview packages workflow](../.github/workflows/preview.yml) builds and tests all three packages. A manual run keeps the files under Actions for seven days. Run it on `main` to test attestation and verification without publishing a release. For these builds, verify with `--source-ref refs/heads/main` and `--source-digest` followed by the full commit ID from the run.
+
+To publish, wait for **GladTerm Linux** to pass on `main`, then push the matching `v` tag for an alpha, beta or release candidate. Publication requires a matching version, successful CI for the commit, valid package checksums and verified build provenance for all three files. The checksum files stay in Actions. Regular branch pushes do not publish downloads.
 
 ## Install from source
 

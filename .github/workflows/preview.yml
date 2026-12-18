@@ -48,7 +48,7 @@ jobs:
           scripts/package-formats.sh target/dist/*.tar.gz
           tests/linux-packages.sh target/dist "$VERSION"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: gladterm-linux-x86_64
           path: target/dist/*
@@ -56,16 +56,57 @@ jobs:
           compression-level: 0
           retention-days: 7
 
+  attest:
+    if: github.event_name == 'push' || github.ref == 'refs/heads/main'
+    needs: preview
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: gladterm-linux-x86_64
+          path: dist
+
+      - name: Check the three tested packages
+        working-directory: dist
+        run: |
+          files=(*.tar.gz *.deb *.rpm)
+          test "${#files[@]}" -eq 3
+          sha256sum -c "${files[@]/%/.sha256}"
+          sha256sum "${files[@]}" > "$RUNNER_TEMP/packages.sha256"
+
+      - name: Sign build provenance
+        id: provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: ${{ runner.temp }}/packages.sha256
+
+      - name: Verify the provenance of each package
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
+        run: |
+          for file in *.tar.gz *.deb *.rpm; do
+            gh attestation verify "$file" --bundle "$BUNDLE" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/preview.yml" \
+              --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
+          done
+
   publish:
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: preview
+    needs: attest
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       actions: read
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: gladterm-linux-x86_64
           path: dist
@@ -101,11 +142,15 @@ jobs:
           | $name-amd64.deb | Ubuntu or Debian with compatible libraries |
           | $name-x86_64.rpm | Fedora or another compatible RPM distribution |
 
-          Run **sha256sum** on the downloaded file and compare the result with the SHA-256 digest shown next to that file under **Assets**. These packages are unsigned.
+          Verify the downloaded package with [GitHub CLI](https://cli.github.com/). Substitute your filename if you chose the archive or RPM.
+
+              gh attestation verify $name-amd64.deb --repo $GH_REPO --signer-workflow $GH_REPO/.github/workflows/preview.yml --source-ref refs/tags/$tag
+
+          GitHub signs the build provenance separately from the packages. You can also compare the output of **sha256sum** with the digest under **Assets**.
 
           Built on Ubuntu 24.04. A graphical session and a working graphics driver are required. Install agent CLIs separately. Save work before upgrading and keep another terminal available.
 
-          [Installation, checksums and removal](https://github.com/$GH_REPO/blob/$tag/docs/linux-release.md) · [Known limitations](https://github.com/$GH_REPO/blob/$tag/docs/alpha-notes.md) · [Linux CI](https://github.com/$GH_REPO/actions/runs/$passed)
+          [Installation, verification and removal](https://github.com/$GH_REPO/blob/$tag/docs/linux-release.md) · [Known limitations](https://github.com/$GH_REPO/blob/$tag/docs/alpha-notes.md) · [Linux CI](https://github.com/$GH_REPO/actions/runs/$passed)
           NOTES
           gh release create "$tag" --verify-tag --prerelease --latest=false \
             --title "GladTerm $tag · Linux x86-64 $stage" --notes-file "$RUNNER_TEMP/notes.md" \

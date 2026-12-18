@@ -4,15 +4,11 @@
 
 Two cases matter. An earlier keystroke can still be in the input method editor (IME) and return late. Or the IME can hold pinyin for an unselected candidate without ever showing it to the control. Ordering the handoff helps with delayed keys. Hidden composition requires cooperation from the IME.
 
-![The terminal echoes `xy你好`. Below it, the local draft contains `ab你好` followed by underlined pinyin, with a candidate window open.](native-inline.png)
+When Fcitx5 XIM uses `UseOnTheSpot=True`, the IME reports the text being composed, and GPUI underlines it. The text enters the draft only when the user presses Space to choose a candidate.
 
-Both screenshots show the interface before the rename. The first uses Fcitx5 XIM with `UseOnTheSpot=True`. The IME reports the text being composed, and GPUI underlines it. The text enters the draft only when the user presses Space to choose a candidate. The URL and **Copy** button above come from the running Lens plugin.
+With the default XIM configuration, the candidate window initially stayed near the grid cursor even after the draft gained focus. Calling [invalidate_character_coordinates](https://docs.rs/crate/gpui/0.3.0/source/src/window.rs#7688) after drawing the draft updated the IME coordinates. The candidate window moved from approximately (74, 131) within the window to (88, 775), just below the draft caret.
 
-![With default XIM settings, the candidate window opens below the draft caret. Only the IME popup shows the pinyin.](native-rime.png)
-
-The second screenshot uses the default XIM configuration. At first, the candidate window stayed near the grid cursor even after the draft gained focus. Calling [invalidate_character_coordinates](https://docs.rs/crate/gpui/0.3.0/source/src/window.rs#7688) after drawing the draft updated the IME coordinates. The candidate window moved from approximately (74, 131) within the window to (88, 775), just below the draft caret.
-
-The screenshots come from different builds. The second includes the positioning fix and a hint about canceling candidates. We verified the fix with a separate binary linked from the current source and release dependencies. Correct placement still leaves the pinyin inside the IME, invisible to the application.
+We verified the fix with a separate binary linked from the current source and release dependencies. Correct placement still leaves the pinyin inside the IME, invisible to the application.
 
 ## How the MVP hands off input
 

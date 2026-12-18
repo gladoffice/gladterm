@@ -128,9 +128,7 @@ Before publishing a build or screenshots, review the [OpenAI brand guidelines](h
 
 ### Screenshots
 
-The [documentation images](docs/images) and [display](research/display), [GUI](research/gui) and [IME](research/ime) examples are captures of GladTerm demonstrations and tests. The [Claude Code](docs/images/native-claude-grid.png) and [Codex](docs/images/native-codex-grid.png) terminal examples show programs running inside GladTerm. The [Chat example](docs/images/native-chat-opencode.png) shows GladTerm's rendering of agent output. The [mobile examples](mobile/README.md) show the companion client.
-
-The captures can include third-party interface elements, text and marks. Their owners retain rights in that material. Review the visible content and permissions before reusing a screenshot. Use disposable sessions without private paths, credentials, invitations or user prompts.
+Keep screenshots outside the source tree. Before sharing a capture, check for third-party interface elements, text and marks. Their owners retain rights in that material. Use disposable sessions without private paths, credentials, pairing invitations or personal prompts.
 
 ## External programs, translations and experiments
 

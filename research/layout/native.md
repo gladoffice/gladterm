@@ -4,7 +4,7 @@
 
 ## Layout and input
 
-[Reader](../../native-ui/src/reader.rs) holds the entire visible document returned by the plugin. Each paragraph has its own line height, spacing, background, and font. Copy ranges split paragraphs into runs. Plain text, links, buttons, and trailing text wrap together in a flex layout. Copying a link copies only its visible text.
+The former Reader view held the entire visible document returned by the plugin. Each paragraph has its own line height, spacing, background, and font. Copy ranges split paragraphs into runs. Plain text, links, buttons, and trailing text wrap together in a flex layout. Copying a link copies only its visible text.
 
 Clicks and drag selections use text coordinates from the current layout. A selection stores paragraph numbers and UTF-8 byte offsets within each paragraph. Copying across paragraphs reads the text from the document, skipping buttons. Even if scrolling unmounts the start of the selection, the original text remains available.
 
@@ -46,6 +46,6 @@ Both builds also ran the [draft interaction test](../../native-ui/tests/editor.p
 
 **Follow-up regression test.** After the comparison, we found that moving the pointer into the draft area during a drag selection and releasing it there could select the existing draft. In one run, the quote overwrote the draft `keep`. Only the focused editor now receives drag selections. The regression test types `keep` before dragging, releases in the other area, then clicks **Quote** and checks that the original draft remains with the quote immediately after it.
 
-The editor also requests candidate window updates when the actual caret coordinates change. An [isolated X11 screenshot with Fcitx5/Rime](../ime/native-rime.png) shows the candidate window aligned with the draft insertion point. We linked the corrected `List` build separately using the main source tree and existing release dependencies. It passed the editor interaction test again. The table reports timings from before these fixes. We did not repeat the timing measurements afterward.
+The editor also requests candidate window updates when the actual caret coordinates change. In an isolated X11 test with Fcitx5 and Rime, the candidate window aligned with the draft insertion point. We linked the corrected `List` build separately using the main source tree and existing release dependencies. It passed the editor interaction test again. The table reports timings from before these fixes. We did not repeat the timing measurements afterward.
 
 **Scope of the decision.** The `List` is a suitable default for this Reader with its 200-paragraph limit. Revisit the comparison with the eager container if on-demand layout repeatedly causes jumps, invalidates selections, or noticeably increases tail latency for interactions. Watch for these problems in short documents, on real hardware, and in projections whose heights change frequently. Separate GPU and long-session tests are needed to estimate resource savings on target machines.

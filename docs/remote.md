@@ -143,7 +143,7 @@ Control a session in GPUI on A, then run this command on B. You can also click *
 ./gladterm --socket "$sock" attach 1 --watch
 ```
 
-1. The [read-only window on B](images/native-watch.png) shows **Watching**. You can select and copy text. The grid follows the controller's scroll position and dimensions. If the screen doesn't fit, reduce the local font size or enlarge the window. Press **F6** to read. Draft editing and pasting are disabled. The window sends no keystrokes, mouse reports, focus events, or resize events to the PTY.
+1. The read-only window on B shows **Watching**. You can select and copy text. The grid follows the controller's scroll position and dimensions. If the screen doesn't fit, reduce the local font size or enlarge the window. Press **F6** to read. Draft editing and pasting are disabled. The window sends no keystrokes, mouse reports, focus events, or resize events to the PTY.
 2. On A, press **Ctrl+Shift+O** and choose **Release** for Session 1. A keeps watching. Only this tab gives up control. Input already submitted may still take effect.
 3. On B, review the screen and click **Take control**. If someone still has control, press **Esc** to keep watching. GladTerm doesn't queue requests or force a takeover. When the new controller enters the grid, it may resize the PTY and trigger a TUI redraw. To hand control back to A, repeat the steps with the roles reversed.
 

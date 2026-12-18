@@ -4,15 +4,11 @@
 
 ## Test draft handoff offline
 
-The [window test](draft.py) requires a built backend and native client, standalone Codex, bubblewrap, and the Xvfb test dependencies. It runs without Node, an inference service, or an account. Run from the repository root.
-
-```bash
-native-ui/tests/run.sh research/codex-live/draft.py "$(command -v codex)"
-```
+This historical test used a standalone Codex binary, bubblewrap and Xvfb. See the [current Chat guide](../../docs/agents.md#read-and-write-in-chat) for draft handling.
 
 The test backend and Bash run together in a separate namespace so the backend can observe process groups and executables. The test starts `codex --no-daemon` with only the specified executable and temporary configuration mounted for Codex. With only the binary mounted, the default launch reports an incomplete local package. The test uses the foreground mode suggested by the CLI. Networking stays off. The test submits no prompts and loads no personal projects or credentials.
 
-The test first checks that the local draft stays out of the original input field. It then uses the mouse to review and paste two lines of Chinese and English, returns to the TUI to append text, and verifies that copying a second draft leaves the edited input intact. A startup animation canceled the first review as expected. The test clicked again once the screen settled. The application never retries on a timer. See the [walkthrough and screenshots](../../docs/agents.md#handing-a-draft-to-the-original-app).
+The test first checks that the local draft stays out of the original input field. It then uses the mouse to review and paste two lines of Chinese and English, returns to the TUI to append text, and verifies that copying a second draft leaves the edited input intact. A startup animation canceled the first review as expected. The test clicked again once the screen settled. The application never retries on a timer.
 
 A second window test loads locally constructed events over a real, empty Codex prompt. An approval request hides the review action. Enter adds a line break only to the draft. The review action returns when the next turn finishes normally. If the original input field already contains text, copying remains the only option. The test involved no live model permission request.
 
@@ -98,7 +94,7 @@ On Linux x86-64, npm provides the binary used in this test. Review [the project]
 
 The first configuration reused `agents.enabled = false` from the Codex CLI. Version 0.16.0 failed to load it, so the experimental client dropped the setting. The second run completed the handshake and created a session but received only a model metadata warning within 180 seconds. With the single-slot configuration above and a longer deadline, the client received `end_turn`. The local server logged about 149 seconds of inference.
 
-The client received one metadata warning and 14 reply chunks, all without message IDs. The warning was excluded from the model's answer. The window test replayed the completed file over a separate Bash session and [copied all 15 chunks verbatim](../../docs/images/native-events-acp.png). Pressing F6 returned to an unchanged terminal screen. This test covered text delivery only. Live ACP session control, user permissions, and recovery remain untested.
+The client received one metadata warning and 14 reply chunks, all without message IDs. The warning was excluded from the model's answer. The window test replayed the completed file over a separate Bash session and copied all 15 chunks verbatim. Pressing F6 returned to an unchanged terminal screen. This test covered text delivery only. Live ACP session control, user permissions, and recovery remain untested.
 
 ## Early tmux experiment
 

@@ -10,7 +10,7 @@ Start by checking the host, session number and whether you control it. Before re
 |---|---|
 | Sessions | Refresh the host's session list |
 | Search in terminal | Refresh the selected terminals and repeat the query |
-| [Disconnected](../images/native-disconnected.png) | Reconnect to the original service instance and session |
+| Disconnected | Reconnect to the original service instance and session |
 
 Use **F6** to switch views in a managed Chat session.
 

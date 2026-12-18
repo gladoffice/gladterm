@@ -2,7 +2,7 @@
 
 [Guide](README.md) · [Terminal and keyboard](terminal.md#scroll-and-find)
 
-Use [Quick Select](../images/native-quick-select.png) to copy a URL, path or commit ID from terminal output. If a build prints `ab37d12 src/main.rs:23:5`, you can copy `src/main.rs` without the line and column numbers.
+Use Quick Select to copy a URL, path or commit ID from terminal output. If a build prints `ab37d12 src/main.rs:23:5`, you can copy `src/main.rs` without the line and column numbers.
 
 1. Press **Ctrl+Shift+F** in Terminal, then **Alt+Q** or click **Quick Select**. To open it directly, choose `terminal.quick_select` in the command palette or bind it with **Ctrl+Alt+K**.
 2. Leave the search empty to see all candidates, or type part of the item you want. **Match case** and **Regex** apply to each item. For example, turn on Regex with **Alt+R** and enter `^https://` to see HTTPS links.

@@ -48,7 +48,7 @@ mkdir -p "$views"
 cp -i plugins/views/snippets.lua "$views/"
 ```
 
-Press **Ctrl+Shift+P**, search for [**snippets**](images/native-dock-plugin.png) and press **Enter**. Click **Show Rust checks** to switch command lists, then click **Copy** on a row to copy that command. Copying a command leaves the terminal unchanged. After editing the installed copy, click **Reload** to reload it and reset the view's temporary state. Click the close button in the view's title bar to release the instance. To uninstall the view, close it and delete the installed copy.
+Press **Ctrl+Shift+P**, search for **snippets** and press **Enter**. Click **Show Rust checks** to switch command lists, then click **Copy** on a row to copy that command. Copying a command leaves the terminal unchanged. After editing the installed copy, click **Reload** to reload it and reset the view's temporary state. Click the close button in the view's title bar to release the instance. To uninstall the view, close it and delete the installed copy.
 
 Use the command palette to open a view.
 

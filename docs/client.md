@@ -17,15 +17,7 @@ research/ime/native.sh --on-the-spot boundaries
 
 ## Interaction and invariants
 
-| Original Claude Code 2.1.346 screen | Read-only view after pressing F6 |
-|---|---|
-| ![Terminal](images/native-claude-grid.png) | ![Theme picker](images/native-claude-reader.png) |
-
-| Live Bash output, inline buttons, and a local draft | Original prompt before the second click |
-|---|---|
-| ![Reader](images/native-reader.png) | ![Review](images/native-review.png) |
-
-- The [end-to-end tests](../native-ui/tests/flow.py) open a session through `./gladterm`, drive the system keyboard and mouse, and check screen pixels, the system clipboard, terminal frames from a second connection, and files Vim saves to disk. We retook all four screenshots after the rename using Alacritty and GPUI under Xvfb with an isolated `HOME`. In Claude Code, we used only the arrow keys to navigate and switched views while the focused option differed from the selected one. We neither signed in nor submitted anything. The example code comes with the application.
+- The [end-to-end tests](../native-ui/tests/flow.py) open a session through `./gladterm`, drive the system keyboard and mouse, and check screen pixels, the system clipboard, terminal frames from a second connection, and files Vim saves to disk.
 - In Bash, the test clicks **Copy** beside a link and checks the full URL. It transforms `/upper echo preview` locally and checks that the grid stays unchanged until review. After confirmation, Bash shows the draft without executing it. The test closes the window, reconnects to the same session, and evaluates an arithmetic expression. When another controller starts Vim, Reader yields the screen and the client blocks keystrokes until the user takes control. The test enters Chinese text and combining marks, saves, and exits Vim. The local draft survives.
 - Separate tests check that stray keystrokes stay out of the shell after a plugin throws an exception, exits, or times out. During review, we suspended the GUI, changed the Bash command line from a second controller, then delivered a stale click and Return. The new command never ran. A [grid test](../native-ui/tests/grid.py) suspended the daemon and pressed Return while an input request was still pending. The key never reached the PTY. These results give no assurance that a client can safely click permission prompts on a user's behalf in an arbitrary TUI.
 - The grid positions each run by PTY column. It shapes non-ASCII text and combining characters separately and clips them to their allotted columns. The pixel width of a line is an unreliable guide to terminal columns. Mouse hits map to cells in the grid and to text or controls in Reader. While the user reads, the client keeps keyboard and mouse events local and leaves the PTY size independent of document height. When the user returns to the grid, the client resizes the PTY to the actual window. Both views use the same shell.
@@ -46,13 +38,13 @@ The [variable-height list comparison](../research/layout/native.md) used 200 par
 | Switch to another workspace | Under Sway with xdg-shell v5, Reader's GUI and plugin still used about 5.75% and 4.5% of one core. Under labwc v6, both fell below the clock's sampling resolution. On return, both compositors showed the final number, 480. | Compositors may omit visibility changes. Manage subscriptions and resources for hidden tabs explicitly. Even complete occlusion may leave rendering unthrottled. |
 | Keep 4 Bash sessions and vary separate GUI processes from 1 → 4 → 1 | Total GUI PSS was about 89 → 224 → 89 MiB. Each process had about 74 MiB resident in i915, including shared allocations. Some memory stayed resident while hidden. | Avoid keeping a window process alive per session. Test sharing a process, device, and fonts next. Integrated GPU residency and PSS overlap and cannot be added together. |
 
-These measurements cover composited frames and device counters. They exclude keyboard hardware, panel scanout, and contention from other desktop applications. A [Wayland screenshot from before the rename](images/native-wayland.png) shows two independent inline **Copy** buttons. On a physical GPU we also tested copying, replacing the plugin subprocess with F5, and pressing F6 to see the latest number on the same PTY. In the first X11 run GTK kept refreshing after an external unmap. After we switched to the underlying `map-event` and `unmap-event`, both the GUI and the plugin used less than one clock tick in 4 seconds. Remapping showed frame 480. The host still needs to cancel subscriptions explicitly for tabs it knows are hidden.
+These measurements cover composited frames and device counters. They exclude keyboard hardware, panel scanout, and contention from other desktop applications. On a physical GPU we also tested copying, replacing the plugin subprocess with F5, and pressing F6 to see the latest number on the same PTY. In the first X11 run GTK kept refreshing after an external unmap. After we switched to the underlying `map-event` and `unmap-event`, both the GUI and the plugin used less than one clock tick in 4 seconds. Remapping showed frame 480. The host still needs to cancel subscriptions explicitly for tabs it knows are hidden.
 
 ## Release blockers for Chinese input and focus
 
 **MVP update.** Manual XIM handoff in GPUI now requires an explicit request and confirmation with Esc. The draft keeps focus during candidate selection and the grid suspends keyboard input. See the [current controls](../native-ui/README.md) and [reproduction steps](../research/ime/native.md). The rest of this section describes the first prototype and its workarounds.
 
-[Tests with Fcitx5 and Rime, screenshots, and counterexamples](../research/ime/native.md) identified two separate issues.
+[Tests with Fcitx5 and Rime](../research/ime/native.md) identified two separate issues.
 
 1. **Delayed keystrokes.** The input method was still handling Enter in the draft when a mouse click moved focus to the terminal. Resuming the input method let Enter reach the PTY. Under XIM we began pausing after a mouse or asynchronous switch back to the terminal and requiring F6 to take control. GTK's fcitx module could even deliver F6 before the older Enter. Rejecting older keys by their original GDK event timestamps fixed this reproduction. GPUI relies on event order along a single keyboard input path.
 2. **Invisible candidates.** Some default Fcitx5 XIM configurations omit preedit information. Typing `nihao` in the draft, pressing F6, then pressing Space could still send `你好` to the terminal. Configurations with inline preedit passed this test. Before switching, select the text in the current field or press Esc to cancel candidate selection. Immediate focus on cold start, reconnecting after focus loss, and input method crashes remain open cases.
@@ -73,8 +65,6 @@ The [GPUI editor test](../native-ui/tests/editor.py) leaves the whole draft sele
 
 ## Disconnections and daemon restarts
 
-[![After the tunnel drops, the installed client keeps the last frame and offers Copy draft and Reconnect in the toolbar](images/native-disconnected.png)](images/native-disconnected.png)
-
 ```sh
 native-ui/tests/run.sh native-ui/tests/crash.py
 # Set up the OpenSSH fixture first. See the remote control guide.
@@ -85,4 +75,4 @@ The [isolated window test](../native-ui/tests/crash.py) starts a dedicated daemo
 
 When only the connection drops, GPUI enters **Disconnected**, keeps the last frame and local draft, and suspends terminal input. Restore the original connection path, then press F5 or click **Reconnect**. Both the service instance and the session must match. Input already sent may have taken effect, so the client never resends it automatically. If the daemon itself crashes, the old PTY is lost. Open a fresh session list.
 
-The [remote control test](remote.md) reconnected the original window to Bash over a temporary SSH tunnel. In another run, we opened the Rust test log in the installed client, clicked the second match in the [search window](images/native-find.png), and checked that the copied text matched the entire log line. We disconnected, re-established the loopback tunnel, clicked **Reconnect**, and evaluated an expression using a variable set before the interruption. The result was 42. The screenshot above shows the disconnected window from that run.
+The [remote control test](remote.md) reconnected the original window to Bash over a temporary SSH tunnel. In another run, we opened the Rust test log in the installed client, clicked the second match in the search window, and checked that the copied text matched the entire log line. We disconnected, re-established the loopback tunnel, clicked **Reconnect**, and evaluated an expression using a variable set before the interruption. The result was 42. During the interruption, the window kept the last frame and offered **Copy draft** and **Reconnect**.

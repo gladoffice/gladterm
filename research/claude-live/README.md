@@ -53,7 +53,6 @@ Each run uses system programs and fresh temporary directories. The CLI environme
 ```sh
 /usr/bin/python3 -I -B research/claude-live/probe.py
 # The window test also requires a GladTerm build and the Xvfb test environment.
-GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh research/claude-live/gui.py
 ```
 
 All three tests passed on Ubuntu 26.04 with Claude Code 2.1.346, Python 3.14.4, bubblewrap 0.11.1, socat 1.8.1.1, and jq 1.8.1. Processes ran on logical CPUs 14 and 15. Two tests launched the CLI and one exercised the forwarding command in isolation.
@@ -66,7 +65,7 @@ All three tests passed on Ubuntu 26.04 with Claude Code 2.1.346, Python 3.14.4, 
 
 The original `claude plugin validate` passed locally. Marketplace review is separate. The example uses the [project license](../../LICENSE) and has no marketplace icon. Strict type checking passed with the [2.1.346 declarations](https://github.com/anthropics/claude-code/blob/v2.1.346/mods/types/claude-code.d.ts) and TypeScript 5.9.3. Follow the [earlier temporary installation steps](../harness/README.md), changing the file to check to `research/claude-live/draft-bridge/hooks/register.ts`.
 
-The [window test](gui.py) used the original `--init-only` invocation to trigger the settings hook. It selected and copied the two lines “Claude Code” and “Session started” in GPUI. Once the CLI exited, Bash resumed in the same PTY. The test checked that no input had slipped through in read-only mode and that commands worked after switching back. It covers only the real startup event. See the [window screenshot](../../docs/images/native-events-claude.png).
+The original window test used the original `--init-only` invocation to trigger the settings hook. It selected and copied the two lines “Claude Code” and “Session started” in GPUI. Once the CLI exited, Bash resumed in the same PTY. The test checked that no input had slipped through in read-only mode and that commands worked after switching back. It covers only the real startup event.
 
 ## Connect to the same terminal process
 

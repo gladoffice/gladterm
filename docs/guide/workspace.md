@@ -12,7 +12,7 @@ A **session** is a program and its terminal on a host. A **tab** holds one or mo
 | Next or previous tab | **Ctrl+Tab** / **Ctrl+Shift+Tab** or **Ctrl+PageDown** / **Ctrl+PageUp** |
 | Go to a tab by position | **Ctrl+Alt+1** through **Ctrl+Alt+9** |
 | Reorder tabs | Drag a tab and release at the highlighted line. Hold near either edge of the strip to scroll. **Esc** cancels the drag. |
-| [Search tabs](../images/native-tab-search.png) by label, session number or SSH destination | **Ctrl+Alt+P** or the magnifying glass beside **New pane**, then **↑** or **↓** and **Enter** |
+| Search tabs by label, session number or SSH destination | **Ctrl+Alt+P** or the magnifying glass beside **New pane**, then **↑** or **↓** and **Enter** |
 | Rename a tab and its split group | **Ctrl+Shift+R** or right-click the tab and choose **Rename tab**. Clear the name to restore the default. |
 | Split the focused pane | Hover over **+** or **New pane**, [choose a direction](#launch-a-tab-or-split), then click a program or tool |
 | Move focus | **Ctrl+Alt+arrow** for direction or **Ctrl+Shift+Space** to cycle |
@@ -26,9 +26,9 @@ Dragging a tab moves its name and all its panes together. You can move a backgro
 
 ### Launch a tab or split
 
-Click **+** for a shell in a new tab. Hover over **+** to open the [launcher](../images/native-launch-menu.png). Hover over an icon to read its name. Press **Ctrl+Shift+Page Up** or **Ctrl+Shift+Page Down** to move the active tab left or right.
+Click **+** for a shell in a new tab. Hover over **+** to open the launcher. Hover over an icon to read its name. Press **Ctrl+Shift+Page Up** or **Ctrl+Shift+Page Down** to move the active tab left or right.
 
-Click [**New pane**](../images/native-new-pane.png) next to **+** to add **Sessions** and **Files** as tabs in the left dock, with Sessions selected. If one is already open anywhere in this window, only the missing tool opens. If both are open, nothing changes. Hover over **New pane** to place a tool yourself. Choose **Fixed left dock**, **Fixed right dock** or **Fixed bottom dock** to keep a tool visible across tabs. Each pin icon sits above its matching split direction. The left dock is selected each time you open the menu. The row below offers four splits in the current tab, followed by **New tab**.
+Click **New pane** next to **+** to add **Sessions** and **Files** as tabs in the left dock, with Sessions selected. If one is already open anywhere in this window, only the missing tool opens. If both are open, nothing changes. Hover over **New pane** to place a tool yourself. Choose **Fixed left dock**, **Fixed right dock** or **Fixed bottom dock** to keep a tool visible across tabs. Each pin icon sits above its matching split direction. The left dock is selected each time you open the menu. The row below offers four splits in the current tab, followed by **New tab**.
 
 1. **Pick a destination.** In the **+** menu, the default **New tab** opens a separate tab on the title bar. **Split left**, **Split right**, **Split below** and **Split above** place the new view beside the focused pane. If a direction is unavailable, enlarge the pane or close another view.
 2. **Click a program or tool.** The command palette stays on the toolbar even when there are no tabs. Use it to run **New tab** or open Settings. At the top, **Terminal** starts a shell. Local windows offer **New Claude Code**, **New Codex**, **New OpenCode** and additional [ACP agents](../acp-agents.md) only when their executables are available. In the **New pane** menu, choose **Sessions**, **Files**, **Editor** or **Git**. If the tool is already open anywhere in this window, it moves to your chosen destination.
@@ -46,7 +46,7 @@ To keep a build visible while you switch between the file tree and Git changes, 
 3. Drag the **Git** header onto the **center** of **Files**. The two tools now share one pane. Click their headers to switch between them. The build stays visible on the left.
 4. To see both tools at once again, drag the **Git** header to the bottom edge of that pane and release.
 
-See [a shell with Files and Editor on its right](../images/native-mixed-panes.png). When a terminal has no header beside a split tool, drag the [six dots to the left of its PTY number](../images/native-terminal-grip.png) in the footer. The same drop targets work for pane headers and tools dragged from a pinned dock. Drop in the center to stack views or at any of the four edges to split the destination. Dragging a terminal keeps its session running. Resizing shows the terminal’s columns and rows for one second. Scrolling back shows the history position until you return to the bottom. Drag the tab on the title bar to reorder the whole layout.
+When a terminal has no header beside a split tool, drag the six dots to the left of its PTY number in the footer. The same drop targets work for pane headers and tools dragged from a pinned dock. Drop in the center to stack views or at any of the four edges to split the destination. Dragging a terminal keeps its session running. Resizing shows the terminal’s columns and rows for one second. Scrolling back shows the history position until you return to the bottom. Drag the tab on the title bar to reorder the whole layout.
 
 Click a pane to focus it, or use the keyboard to avoid sending a click to a TUI. The focused pane has a colored outline. For a terminal, check the session number in its footer. Drag a divider to resize adjacent panes or double-click it to halve that split. Try more commands in **Ctrl+Shift+P**.
 
@@ -94,7 +94,7 @@ Open **Files** with **Ctrl+Shift+B**. The footer shows the selected entry’s Un
 
 - Click the address or press **Ctrl+L** inside Files. Type an absolute path, a path relative to the displayed folder, `~` or `~/src`. Press **Enter** to open it. A file path opens its parent in Files and the file in Editor. **Esc** restores the current address. While the terminal has focus, **Ctrl+L** stays with the running program.
 - Use the arrows for **Back**, **Forward** and **Parent folder**. Click the circular arrow above the address to refresh the tree. The address field also accepts **Alt+Left**, **Alt+Right** and **Alt+Up**. History holds the last 128 locations for this window. A failed navigation leaves the current tree intact.
-- Right-click [a file or folder](../images/native-files-actions.png) to copy its path, relative path or name. Choose **Open containing folder** to see its parent in the desktop file manager, or **Open with default app** to open the entry itself through GIO. Choose **Open in Editor** for a file. Click a folder to expand it or choose **Open folder** to make it the root.
+- Right-click a file or folder to copy its path, relative path or name. Choose **Open containing folder** to see its parent in the desktop file manager, or **Open with default app** to open the entry itself through GIO. Choose **Open in Editor** for a file. Click a folder to expand it or choose **Open folder** to make it the root.
 - Choose **New file** or **New folder** from the context menu. A folder creates the entry inside it. A file creates a sibling. Use the **Create** button above the address for the root folder, even if it is empty. Type a single name and press **Enter** to create it or **Esc** to cancel. An existing name is never overwritten.
 - Right-click an entry and choose **Rename…**, or press **F2** with the selection in Files. Type a name and press **Enter**. For a file, only the stem is selected so the extension stays intact. Press **Ctrl+A** to replace the entire name or **Esc** to cancel. GladTerm keeps the editor on the new path and never replaces an existing entry.
 - Choose **Copy** or **Cut**, then right-click a destination folder and choose **Paste**. On a file, Paste targets its containing folder. The **Create** menu above the address also offers Paste into the current root. The Files clipboard belongs to this window. Cut leaves the original in place until Paste succeeds.
@@ -127,7 +127,7 @@ With no selection, **Ctrl+C** copies the current logical line and **Ctrl+X** cut
 
 Click a line number to select the entire source line, including its line ending. Wrapping keeps a single line number. Choose **Copy path & line #** from the text menu to copy the full path with the right-clicked line, such as `/project/main.rs#L2`. When the selection spans several source lines, the command copies the selected range, such as `/project/main.rs#L2-L18`. Ending the selection at the first column of line 19 leaves that line out. The menu preserves your selection.
 
-The gutter highlights the current line. Right-click [text in the editor](../images/native-code-actions.png) to undo, redo, cut, copy, paste, select all, find, go to a line or save. Use the arrow keys to navigate the menu, **Enter** to apply and **Esc** to dismiss.
+The gutter highlights the current line. Right-click text in the editor to undo, redo, cut, copy, paste, select all, find, go to a line or save. Use the arrow keys to navigate the menu, **Enter** to apply and **Esc** to dismiss.
 
 **Tab** indents and **Enter** carries the current indentation to the next line. The status bar below the text offers these controls.
 
@@ -203,7 +203,7 @@ In a filter menu, use **↑** and **↓** to move. Click an option or press **Sp
 
 ### How groups work
 
-Press **G** and choose a field. Click a group heading to collapse or expand it. See [Sessions grouped by category](../images/native-sessions.png). Sorting applies within each group. Choose **No grouping** for the flat list.
+Press **G** and choose a field. Click a group heading to collapse or expand it. Sorting applies within each group. Choose **No grouping** for the flat list.
 
 - **Directory** uses the full launch path. For example, `/home/sam` identifies where the session started. It tells you nothing about who owns the process. Running `cd` later does not change it. An agent launched through shell integration can report its own launch directory. **Directory unknown** means the host did not record a path.
 - **Workspace** uses the explicit name assigned at launch. For example, `gladterm open --workspace Web --cd "$PWD"` puts the new session in Web. Use the same name in another directory to group the two. Sessions without a name appear under **No workspace**.

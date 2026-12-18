@@ -4,8 +4,6 @@ Connect to an existing GladTerm daemon on Linux to check on running jobs and tak
 
 Both apps follow your phone’s language preferences and support English, French, Simplified Chinese and Traditional Chinese. On Android 13 and later, you can also choose a language for GladTerm in the system’s app language settings. Known connection errors and host messages appear in the same language. Terminal output, system error details and other host messages appear as received.
 
-[Session list with a pending approval](../docs/images/mobile-sessions.png) · [Terminal and navigation keys](../docs/images/mobile-terminal.png)
-
 ## Scan a code on the same Wi-Fi
 
 On the computer, open a local GladTerm window and choose **Ctrl+Shift+H → Share this computer → Wi-Fi / LAN → Create pairing code**. Keep the panel open. On the phone, use GladTerm’s QR scanner or paste the invitation privately within two minutes. Start with **Read only**. Closing the share or disconnecting requires a new code. The app does not save the invitation.

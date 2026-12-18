@@ -12,7 +12,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [x] Test Linux installation in an isolated account, launch a shell, upgrade with a live session, remove the installation without losing data and reinstall the previous build.
 - [x] Review the [security boundaries](SECURITY.md#trust-boundaries) internally against Linux tests for control ownership, sharing, mobile input, automation, clipboard access, plugins and private files.
 - [x] Enable [private vulnerability reporting](https://github.com/gladoffice/gladterm/security/advisories/new) and verify the public entry point and sign-in requirement.
-- [ ] Verify rights for source assets, product marks and screenshots or replace them. Resolve remaining attribution questions in [NOTICE.md](NOTICE.md) and review the public archive for private material.
+- [ ] Verify rights for source assets and product marks or replace them. Resolve remaining attribution questions in [NOTICE.md](NOTICE.md) and review the public archive for private material.
 - [x] Include dependency license texts, source information and credits in the local preview. Check for local builder paths.
 - [x] Verify normal shell behavior with custom startup, aliases and flags. Test Claude Code and Codex with the original programs. Switching back to Terminal must preserve input, approvals and the running process.
 - [x] On X11 and Wayland, type and edit with a CJK input method, paste multiline text, navigate tabs and close panels without a mouse. Check visible focus, contrast and large fonts. Verify the title bar with AT-SPI and Orca.

@@ -4,3 +4,9 @@ __pycache__/
 .venv/
 node_modules/
 .ruff_cache/
+
+# Keep local screenshots out of source control.
+/docs/images/
+/research/display/*.png
+/research/gui/*.png
+/research/ime/*.png

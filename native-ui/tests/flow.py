@@ -138,7 +138,7 @@ def confirm_paste():
 def capture(name):
     if os.getenv("GLADTERM_CAPTURE"):
         sleep(0.2)
-        screen().save(ROOT / "docs/images" / f"native-{name}.png")
+        screen().save(ROOT / "native-ui/target" / f"native-{name}.png")
 
 
 class Desktop(unittest.TestCase):

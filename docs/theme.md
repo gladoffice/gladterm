@@ -14,8 +14,6 @@ Under **Color mode**, choose **Dark** (default) or **Light**. Press **Alt+4** to
 
 Switching modes keeps the current scheme, including an unsaved selection. For example, choose **Ember** in Dark and switch to Light to preview the light version of **Ember**. Editing an individual color makes the scheme **Custom**. Each mode keeps its own custom colors. **Cancel** discards changes to both modes.
 
-![Classic White with a terminal preview](images/native-settings-light.png)
-
 1. Open **Color scheme** with **Alt+1** and choose **Classic Black** (**Classic White** in light mode), **Sky**, **Graphite Gray**, **Orchid**, **Ember**, **Deep Brown**, **Forest Green**, **Ruby Red**, **Lagoon** or **Honey Gold**. Classic is the default in both modes. This controls window and Chat colors. Choose the terminal and editor separately.
 2. Click the pencil next to the palette you want to edit. Open **Color target** with **Alt+2** and select an element or **ANSI 0** through **ANSI 15**. In either menu, use **↑** and **↓** to move, **Enter** to choose or **Esc** to dismiss. To edit an ANSI color directly, click its swatch in the Terminal preview. Hover to see the index and hex value.
 3. Click the **Color** swatch beside the **Hex** field or press **Alt+3**. Drag along the hue strip, then pick a shade in the square. Use the arrow keys to change saturation and brightness, **Alt+←/→** to change hue and **Shift** for smaller steps. **Done** or **Enter** keeps the preview. **Restore** or **Esc** returns to the color you started with. To specify an exact color, press **Tab** after opening the Appearance page and type a hex value such as `#38bdf8`.
@@ -37,8 +35,6 @@ After changing built-in palettes or their credits, run `python3 scripts/color_st
 The 16 pairs are GitHub (default), Catppuccin, VS Code 2026, VS Code +, One Dark Pro, Dracula Official, Night Owl, Gruvbox, Kanagawa, Modus, Monokai, Paraiso, Rosé Pine, Solarized, Tokyo Night and Xcode. See the [credits](../NOTICE.md#editor-and-terminal-palettes) for the sources and adaptations.
 
 **Always use scheme background** is on by default. The terminal and editor share the window color scheme’s background and keep their own text, ANSI and syntax colors. Turn it off to use each theme’s own background. For GitHub, both views use `#0d1117` in Dark and `#f7f7f7` in Light. Export always uses the underlying palettes.
-
-![Appearance with a terminal preview](images/native-settings.png)
 
 ### Save and exchange colors
 
@@ -67,8 +63,6 @@ Choose a [language](languages.md) by native name, English name or ISO code. Glad
 **Automatic spacing between CJK and Latin text** adds a gap of one eighth of a full-width character between CJK text and adjacent letters or decimal digits. It applies to the interface, Chat body, input fields and status line. The editor, terminal and fenced code blocks keep their own spacing.
 
 **Apply automatic spacing to existing spaces between CJK and Latin text or numbers** makes a single ordinary space at the same boundary look like that gap. For example, `第3行` and `第 3 行` look alike. Repeated spaces, tabs, nonbreaking spaces and full-width spaces keep their widths. Both spacing switches default to on. Normalization has no effect when automatic spacing is off. Copying or saving preserves the original text.
-
-![Interface language and regional glyph preview](images/native-language.png)
 
 ## Fonts & layout
 
@@ -102,8 +96,6 @@ Chat statusline defaults to Geist Mono. Each other role defaults to the first fo
 The Files and Editor address bars use **Global UI**, including its fallback order and ligature setting. They scale with the interface size. **Input** controls the Chat draft. The editor text has its own **Editor** font. Compact previews can use a smaller size. Hex bytes and Git commit IDs use the fixed-width **Terminal** family.
 
 Under **Chat width**, **Full width** uses the entire pane by default. **Reading width** centers messages and the composer in a column up to 840 px wide. The preview illustrates the change in margins.
-
-![Separate font choices, text sizes and Chat width](images/native-fonts.png)
 
 ## Save or cancel
 

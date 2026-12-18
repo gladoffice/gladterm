@@ -2,8 +2,6 @@
 
 **Switching views before you choose a candidate can cause the input method to commit the pinyin.** A terminal grid that forwards every GTK `commit` to the PTY can send unconfirmed text to the foreground application. We reproduced and fixed this in [Grid](../../ui/grid.py). Acceptance tests for other UI frameworks should cover focus changes too.
 
-![Fcitx5 candidates and pinyin in Grid, with the local editor below](rime.png)
-
 In this test window, the `你好` to the left of the cursor is a real PTY echo. The `ni hao` on a white background and the candidate window belong to a second composition. Below them is a separate native GTK editor. The widget test used the actual Grid, a release build of `gladtermd`, the system `cat`, and a synchronous test client. It did not cover main window shortcuts, plugins, or queuing on the UI thread.
 
 ## Reproducing the test
@@ -31,7 +29,7 @@ research/ime/isolated.sh /usr/bin/python3 -m research.ime.window
 
 ## Main window and two-step paste
 
-[window.py](window.py) runs [Window](../../ui/app.py), the Reader plugin, and the daemon in the same isolated environment. A small foreground program enables bracketed paste on a real PTY and displays each byte it receives in hexadecimal. This lets the test distinguish keystrokes, raw pinyin, selected text, paste delimiters, and carriage returns, and detect events arriving out of order.
+The original `window.py` test ran [Window](../../ui/app.py), the Reader plugin, and the daemon in the same isolated environment. A small foreground program enables bracketed paste on a real PTY and displays each byte it receives in hexadecimal. This lets the test distinguish keystrokes, raw pinyin, selected text, paste delimiters, and carriage returns, and detect events arriving out of order.
 
 1. Press Ctrl+Shift+V while composing in Grid. Before the fix, the foreground program received `example paste` from the clipboard while the preedit was still visible. Now the window keeps the preedit and asks you to choose a candidate or press Esc. No bytes reach the program, even after you press F6 to switch to Reader. Click the local editor and select the candidate to get `你好`.
 2. Type `nihao` again. Before selecting a candidate, click **Review paste** or **Transform**. In both cases, the main window asks you to finish composing or press Esc. The editor keeps focus, the draft stays unchanged, and the PTY receives no input.

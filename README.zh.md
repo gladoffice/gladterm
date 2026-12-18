@@ -8,8 +8,6 @@ GladTerm是用Rust和GPUI开发的可编程Linux终端。你可以并排查看�
 
 从终端开始。运行受支持的智能体后，点击**对话**即可阅读消息、查看工具调用并撰写回复。
 
-[![GPUI窗口中的四个标签页、Bash输出里的行内链接按钮和独立的本地草稿](docs/images/native-tabs.png)](docs/images/native-tabs.png)
-
 ## 试用Linux预览版
 
 首个公开版本尚未发布。你可以从源码构建，或[安装来源可信的本地压缩包](docs/linux-release.md#install-a-preview-archive)。压缩包未签名，包含桌面端、命令行工具、Shell集成、字体和主题。各代理的CLI需单独安装。升级前请先查看[预览说明和已知限制](docs/alpha-notes.md)。
@@ -27,7 +25,7 @@ cargo build --release --locked
 ```
 
 1. 运行`cat tests/guide.txt`，选中一行，按**Ctrl+Shift+C**复制。
-2. 悬停在**+**上，选择**向右拆分**，点击**终端**。用**Ctrl+Shift+Space**[切换窗格](docs/images/native-panes.png)。
+2. 悬停在**+**上，选择**向右拆分**，点击**终端**。用**Ctrl+Shift+Space**切换窗格。
 3. 关闭窗口，回到原终端运行`./gladterm list --details`查看两个会话。运行`./gladterm`恢复工作区。
 
 ### 安装到当前Linux用户
@@ -46,20 +44,20 @@ cargo build --release --locked
 
 | 默认快捷键 | 用法 |
 |---|---|
-| Ctrl+Shift+P | 打开[命令面板](docs/images/native-commands.png)，按名称、[操作ID](docs/actions.md)或快捷键搜索。 |
+| Ctrl+Shift+P | 打开命令面板，按名称、[操作ID](docs/actions.md)或快捷键搜索。 |
 | Ctrl+Shift+X | 打开插件面板。 |
 | Ctrl+Alt+K / Ctrl+Alt+H | 编辑快捷键或打开帮助。点键盘快捷键页左下角的**重置全部快捷键**，确认后恢复所有默认快捷键。 |
-| Ctrl+, | 打开[设置](docs/theme.md)。按**Ctrl+Tab**依次切换外观、语言、[字体与布局](docs/images/native-fonts.png)、ACP、主机、插件、键盘快捷键和终端。按**Ctrl+1**至**Ctrl+8**可直接跳转。 |
+| Ctrl+, | 打开[设置](docs/theme.md)。按**Ctrl+Tab**依次切换外观、语言、字体与布局、ACP、主机、插件、键盘快捷键和终端。按**Ctrl+1**至**Ctrl+8**可直接跳转。 |
 | Ctrl+Shift+T / Ctrl+Shift+W | 新建Shell标签页或关闭当前视图。关闭终端只会将其分离，会话仍在后台运行。 |
 | Ctrl+Tab / Ctrl+PageUp / Ctrl+PageDown | 循环切换标签页，或切到上一个、下一个标签页。用**Ctrl+Alt+1**至**Ctrl+Alt+9**按位置直达。 |
 | Ctrl+Shift+Page Up / Ctrl+Shift+Page Down | 向左或向右移动当前标签页。 |
-| Ctrl+Shift+R / Ctrl+Alt+P | 重命名当前标签页或[搜索本窗口的标签页](docs/images/native-tab-search.png)。 |
+| Ctrl+Shift+R / Ctrl+Alt+P | 重命名当前标签页或搜索本窗口的标签页。 |
 | Ctrl+Shift+Space | 切换到下一个窗格。也可在命令面板中搜索**切换到下一个窗格**。 |
 | Ctrl+Shift+B / Ctrl+Shift+K | 浏览[文件](docs/guide/workspace.md#browse-local-folders)或打开[编辑器](docs/guide/workspace.md#edit-a-local-file)，查看文本、十六进制数据和图片。 |
 | Ctrl+Shift+G | 查看项目或单个文件的[Git历史和差异](docs/guide/workspace.md#inspect-git-changes)。 |
 | Ctrl+Shift+M | 打开[收件箱](docs/guide/workspace.md#read-notifications)，查看通知并跳转到对应会话。 |
 | Ctrl+Shift+O / Ctrl+Shift+H | 打开[会话面板](docs/guide/workspace.md#sessions-and-inbox)，按工作区或启动目录查找智能体或终端。通过[主机面板](docs/remote.md)配对设备或管理SSH连接。 |
-| Ctrl+Shift+F | [在终端中搜索](docs/images/native-find.png)。按↑或↓选择，用**Ctrl+Shift+C**复制整行，按**Enter**跳转。在[对话](docs/agents.md#long-conversations-and-search)中可搜索最近的回复，按**Enter**复制所选行。在这两个面板中，都可以按**Alt+Q**进入[快速选取](docs/guide/quick-select.md)。 |
+| Ctrl+Shift+F | 在终端中搜索。按↑或↓选择，用**Ctrl+Shift+C**复制整行，按**Enter**跳转。在[对话](docs/agents.md#long-conversations-and-search)中可搜索最近的回复，按**Enter**复制所选行。在这两个面板中，都可以按**Alt+Q**进入[快速选取](docs/guide/quick-select.md)。 |
 | Ctrl+Z / Ctrl+Shift+Z | 在对话的草稿中[撤销或重做](docs/guide/editing.md)。 |
 
 用鼠标左键点击新建窗格旁的放大镜，打开**搜索**。按**Tab**或**Ctrl+Tab**在**搜索标签页**和**在终端中搜索**之间切换。标签页搜索匹配标题和PTY序号。按**Alt+2**可用同一关键词查找本窗口各终端保留的输出。可在当前终端（**Alt+1**）、本窗口全部终端（**Alt+2**）或指定终端（**Alt+3**）中[搜索终端输出](docs/guide/quick-select.md#choose-terminals)。按**F5**刷新。
@@ -92,7 +90,7 @@ cargo build --release --locked
 
 **设置→语言**默认在CJK文字和西文字母或数字之间留出1/8个全角字符的间距，交界处原有的单个普通空格也显示为同样的宽度。复制时保留原文。终端和代码块保留各自的间距。编辑器使用等宽字体时，可勾选**编辑器中CJK字符占两列**。
 
-缺少的中日韩字符由思源黑体补齐。在**设置→语言**中勾选**使用中文引号和省略号**，即可在输入框中使用中文弯引号和成对省略号的间距。此选项默认关闭。选择阿拉伯语、希伯来语或波斯语时会提示从右向左排版的支持仍有限。在[语言页的帮助](docs/images/native-language-help-zh-CN.png)中可查看字体查找顺序。在**设置→语言→CJK中日韩字形**中可预览“门”等字的地区字形，也可手动指定。中日韩界面显示本地化的地区名称，其他语言显示CN、TW、HK、JP、KR。简体中文界面默认使用大陆字形，繁体中文界面默认使用台湾字形。
+缺少的中日韩字符由思源黑体补齐。在**设置→语言**中勾选**使用中文引号和省略号**，即可在输入框中使用中文弯引号和成对省略号的间距。此选项默认关闭。选择阿拉伯语、希伯来语或波斯语时会提示从右向左排版的支持仍有限。在语言页的帮助中可查看字体查找顺序。在**设置→语言→CJK中日韩字形**中可预览“门”等字的地区字形，也可手动指定。中日韩界面显示本地化的地区名称，其他语言显示CN、TW、HK、JP、KR。简体中文界面默认使用大陆字形，繁体中文界面默认使用台湾字形。
 
 终端和工具分屏时，如果终端没有标题栏，可拖动底栏PTY编号左侧的六点手柄。将手柄或窗格标题拖到另一窗格的边缘可分屏，拖到中央可[叠放视图](docs/guide/workspace.md#arrange-existing-views)。也可单独拖出固定栏里的工具页签，或将工具页签拖入固定栏，跨顶部标签页共享。要与终端或对话叠放，请先取消固定。点工具窗格标题栏的图钉，可让整组工具在所有标签页中共享，或只留在当前标签页。每种工具在一个窗口内只占一个位置。从新建窗格菜单选择已打开的工具，会把它移到所选位置。快捷键则切换到工具所在的位置，未打开时在停靠栏中打开。要打开[自定义Lua视图](docs/worker.md#add-a-custom-docked-view)，在命令面板中搜索视图名称。
 
@@ -138,8 +136,8 @@ cargo build --release --locked
 
 | 程序 | 新建标签页 | 新建窗口 |
 |---|---|---|
-| [Codex](docs/images/native-chat-codex.png) | Ctrl+Shift+D | [`./gladterm codex`](docs/agents.md#launching-codex-in-one-step)或`./gladterm codex --cd ~/project` |
-| [Claude Code](docs/images/native-chat-claude.png) | Ctrl+Shift+A | [`./gladterm claude`](docs/agents.md#launching-claude-code-in-one-step)或`./gladterm claude --cd ~/project` |
+| Codex | Ctrl+Shift+D | [`./gladterm codex`](docs/agents.md#launching-codex-in-one-step)或`./gladterm codex --cd ~/project` |
+| Claude Code | Ctrl+Shift+A | [`./gladterm claude`](docs/agents.md#launching-claude-code-in-one-step)或`./gladterm claude --cd ~/project` |
 | [OpenCode](docs/agents.md#two-way-acp) | 将鼠标悬停在＋上→**新建OpenCode** | `./gladterm run opencode --acp` |
 
 按**Ctrl+Shift+O**打开会话面板，按**T**并选择**智能体**，即可查找已有的智能体会话。选中会话后按**Enter**打开。
@@ -148,8 +146,8 @@ Claude Code和Codex的启动器都会接入本机会话事件，Claude Code使�
 
 - 对话输入框会随内容自动增高，长草稿可在输入框内滚动查看。在**字体与布局**中可分别调整消息和输入框的字号，也可选择**全宽**。
 - **搜索回复**可检索最近的对话回复，最多1万行非空文本或1MiB，以先达到的限制为准。**在终端中搜索**可检索屏幕和保留的回滚内容。
-- **发送暂停时**　点击对话顶部的状态标签，打开[适配器面板](docs/images/native-chat-adapter.png)，查看事件来源、前台程序、发送方式、钩子状态和暂停原因。点**复制详情**只复制面板信息。如果发送时连接中断，重新连接后会提示**无法确认是否送达**。请先查看终端，再决定是否重新发送。
-- **复制回复**　[任务列表与表格](docs/images/native-chat-markdown.png)显示勾选状态、列对齐、强调和行内代码。拖选表格后复制得到以制表符分隔的文字，可粘贴到电子表格。点**复制**得到完整Markdown，点**复制代码**只得到代码。超过8列或含链接、图片、HTML的表格保留文本布局。
+- **发送暂停时**　点击对话顶部的状态标签，打开适配器面板，查看事件来源、前台程序、发送方式、钩子状态和暂停原因。点**复制详情**只复制面板信息。如果发送时连接中断，重新连接后会提示**无法确认是否送达**。请先查看终端，再决定是否重新发送。
+- **复制回复**　任务列表与表格显示勾选状态、列对齐、强调和行内代码。拖选表格后复制得到以制表符分隔的文字，可粘贴到电子表格。点**复制**得到完整Markdown，点**复制代码**只得到代码。超过8列或含链接、图片、HTML的表格保留文本布局。
 - Codex、Claude Code和ACP的[工具卡片](docs/agents.md#tool-call-cards)可展开查看参数和结果。
 - 使用[双向ACP](docs/agents.md#two-way-acp)时，运行`./gladterm run opencode --acp`直接提问、查看工具请求、批准一次或拒绝。点**停止**中断生成，按**F6**查看诊断。Claude和Codex的ACP桥为可选项。如需切回原版TUI，请在启动时加上`--native`。
 
@@ -250,10 +248,10 @@ cargo build --release --locked --example startup
 tests/run.sh
 ```
 
-`tests/run.sh`创建隔离的Xvfb和HOME，不向个人桌面注入事件。可选的Claude Code测试需要本机能独立执行的CLI。测试只操作方向键和本地视图，未对CLI做网络封锁。没有Claude时跳过该项。以下捕获选项会更新`docs/images`。
+`tests/run.sh`创建隔离的Xvfb和HOME，不向个人桌面注入事件。构建桌面端后，运行以下命令将快速选择界面的截图保存在本机的`native-ui/target/native-quick-select.png`。
 
 ```sh
-GLADTERM_CLAUDE="$(command -v claude)" GLADTERM_CAPTURE=1 tests/run.sh tests.test_window
+GLADTERM_CAPTURE=1 native-ui/tests/run.sh native-ui/tests/quick_select.py
 ```
 
 [GPUI测试与多标签页资源测量](native-ui/README.md#checks)包括Vim临时文件保存、Claude主题变化、Bash故障恢复和复制粘贴。运行`native-ui/tests/run.sh native-ui/tests/install.py`可在独立HOME和Xvfb中验证安装、升级和卸载。中文输入使用单独的真实输入法实验。项目没有Web客户端或浏览器端到端测试。

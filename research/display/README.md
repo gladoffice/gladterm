@@ -116,8 +116,6 @@ We tested on Intel Iris Xe, Mesa 26.0.8, Sway 1.11, a 940×866 virtual output, F
 
 In the raw terminal, Space committed `你好` and F6 opened Reader. While composing `zhongwen`, Ctrl+Shift+T preserved both the draft and the active tab. Pressing the shortcut again after committing the text opened a Bash tab, where the calculation returned 63. After Ctrl+PageUp switched back, copying the draft yielded `draft\u0020中文` (`U+0020` denotes a literal space). F6 returned to the raw terminal for more input. The terminal program received only `xy你好z`. The input method sent both Chinese words as `commit_string` events over `text-input-v3`. The screenshot shows a temporary session with script-generated test content.
 
-![Chinese text echoed in the raw terminal and Rime candidates in the Reader draft](wayland-rime.png)
-
 `--handoff` tests what happens when a click reaches the window before an earlier keystroke. Even with Fcitx using an English keyboard layout, the compositor sends Return to the input method first. The test pauses its own Fcitx child process, presses Return in the draft, clicks **Terminal**, and resumes Fcitx. In the old version, one `0d` byte reached the raw PTY. The script checks the private compositor log for the exact sequence of events. First the input method receives the key, then the window receives the click, and finally the input method forwards the key to the window. Only the test reads this temporary log.
 
 Allowing all clicks through immediately reproduced the stray carriage return in the raw PTY. Before a mouse-driven switch, the client now checks Fcitx5 asynchronously on the local session bus and waits up to 150 ms. If the input method is unresponsive, the user can still complete the switch manually. A response establishes only that the service can handle requests. Earlier keys may still be pending. Event order needs further testing with other input methods and compositors and without a session bus.
@@ -229,7 +227,7 @@ This test uses a daemon with Ghostty, the native GPUI client, and wtype. Each ta
 /usr/bin/python3 research/display/run.py wayland intel --tabs --screenshot /tmp/gladterm-tabs.png
 ```
 
-[This screenshot shows the calculation in tab 100](../../docs/images/native-100-tabs.png). The table shows one run on a private 60 Hz Sway desktop with Intel Iris Xe and Mesa 26.0.8. Memory figures are in KiB.
+The table shows one run on a private 60 Hz Sway desktop with Intel Iris Xe and Mesa 26.0.8. Memory figures are in KiB.
 
 | Tabs / running Bash processes | GUI threads / FDs | GUI PSS | Daemon PSS | Total Bash PSS | Resident i915 memory for GUI |
 |---|---:|---:|---:|---:|---:|

@@ -8,8 +8,6 @@ GladTerm is a programmable Linux terminal built with Rust and GPUI. Arrange term
 
 Start in Terminal. For a supported agent, click **Chat** to read messages, inspect tool calls and compose a reply.
 
-[![Four GPUI tabs with inline links in Bash output and a separate local draft](docs/images/native-tabs.png)](docs/images/native-tabs.png)
-
 ## Try the Linux preview
 
 The first public release is pending. You can [build from source](#first-launch) or [install a trusted local archive](docs/linux-release.md#install-a-preview-archive). The archive is unsigned. It includes the desktop, command-line tools, shell integration, fonts and themes. Install agent CLIs separately. Read the [preview notes and known limits](docs/alpha-notes.md) before upgrading.
@@ -27,7 +25,7 @@ cargo build --release --locked
 ```
 
 1. Run `cat tests/guide.txt`. Select a line and press **Ctrl+Shift+C** to copy it.
-2. Hover over **+**, choose **Split right**, then click **Terminal**. Use **Ctrl+Shift+Space** to [switch panes](docs/images/native-panes.png).
+2. Hover over **+**, choose **Split right**, then click **Terminal**. Use **Ctrl+Shift+Space** to switch panes.
 3. Close the window and run `./gladterm list --details` in the original terminal to see both sessions. Run `./gladterm` to restore the workspace.
 
 ### Install for your Linux account
@@ -46,20 +44,20 @@ Click **+** for a new shell tab. Hover over **+** to [choose what opens where](d
 
 | Default shortcut | What you can do |
 |---|---|
-| Ctrl+Shift+P | Search the [command palette](docs/images/native-commands.png) by name, [action ID](docs/actions.md) or shortcut. |
+| Ctrl+Shift+P | Search the command palette by name, [action ID](docs/actions.md) or shortcut. |
 | Ctrl+Shift+X | Open Plugins. |
 | Ctrl+Alt+K / Ctrl+Alt+H | Edit shortcuts or open Help. Use **Reset all keys** in Keyboard shortcuts to restore the default bindings. |
-| Ctrl+, | Open [Settings](docs/theme.md). **Ctrl+Tab** cycles through Appearance, Language, [Fonts & layout](docs/images/native-fonts.png), ACP, Hosts, Plugins, Keyboard shortcuts and Terminal. **Ctrl+1** through **Ctrl+8** open these pages directly. |
+| Ctrl+, | Open [Settings](docs/theme.md). **Ctrl+Tab** cycles through Appearance, Language, Fonts & layout, ACP, Hosts, Plugins, Keyboard shortcuts and Terminal. **Ctrl+1** through **Ctrl+8** open these pages directly. |
 | Ctrl+Shift+T / Ctrl+Shift+W | Open a shell tab or close the selected view. Closing a terminal detaches it and keeps its session running. |
 | Ctrl+Tab / Ctrl+PageUp / Ctrl+PageDown | Cycle tabs or switch to the previous or next tab. **Ctrl+Alt+1** through **Ctrl+Alt+9** jump by position. |
 | Ctrl+Shift+Page Up / Ctrl+Shift+Page Down | Move the active tab left or right. |
-| Ctrl+Shift+R / Ctrl+Alt+P | Rename the current tab or [search open tabs](docs/images/native-tab-search.png) in this window. |
+| Ctrl+Shift+R / Ctrl+Alt+P | Rename the current tab or search open tabs in this window. |
 | Ctrl+Shift+Space | Focus the next pane. You can also find **Focus next pane** in the command palette. |
 | Ctrl+Shift+B / Ctrl+Shift+K | Browse [Files](docs/guide/workspace.md#browse-local-folders) or open the [Editor](docs/guide/workspace.md#edit-a-local-file) for text, hex and images. |
 | Ctrl+Shift+G | Review [Git history and diffs](docs/guide/workspace.md#inspect-git-changes) for a project or file. |
 | Ctrl+Shift+M | Open [Inbox](docs/guide/workspace.md#read-notifications) to review notifications and jump to a session. |
 | Ctrl+Shift+O / Ctrl+Shift+H | Open [Sessions](docs/guide/workspace.md#sessions-and-inbox) to find agents or terminals by workspace or launch directory. Use [Hosts](docs/remote.md) for pairing and SSH. |
-| Ctrl+Shift+F | [Search in terminal](docs/images/native-find.png). Select with **↑** or **↓**, copy the line with **Ctrl+Shift+C** or jump with **Enter**. In [Chat](docs/agents.md#long-conversations-and-search), search recent replies and press **Enter** to copy a line. In either panel, press **Alt+Q** for [Quick Select](docs/guide/quick-select.md). |
+| Ctrl+Shift+F | Search in terminal. Select with **↑** or **↓**, copy the line with **Ctrl+Shift+C** or jump with **Enter**. In [Chat](docs/agents.md#long-conversations-and-search), search recent replies and press **Enter** to copy a line. In either panel, press **Alt+Q** for [Quick Select](docs/guide/quick-select.md). |
 | Ctrl+Z / Ctrl+Shift+Z | [Undo or redo](docs/guide/editing.md) in a Chat draft. |
 
 Left-click the magnifying glass beside **New pane** to open **Search**. Press **Tab** or **Ctrl+Tab** to switch between **Search tabs** and **Search in terminal**. Tab search matches titles and PTY numbers. To look for the same query in retained output across the window, press **Alt+2**. [Search terminal output](docs/guide/quick-select.md#choose-terminals) in the current terminal (**Alt+1**), all terminals in this window (**Alt+2**) or selected terminals (**Alt+3**). Press **F5** to refresh.
@@ -92,7 +90,7 @@ Terminal and Editor default to JetBrains Mono. Chat statusline defaults to Geist
 
 **Settings → Language** adds a narrow gap between CJK text and letters or digits by default. A single ordinary space at the same boundary displays at the same width. Copying preserves the original text. Terminal and code blocks keep their own spacing. To align CJK characters in a monospaced editor, enable **Align CJK characters to two columns in Editor**.
 
-Source Han Sans supplies missing CJK glyphs. To change the spacing of curly quotes and paired ellipses in input fields, enable **Use Chinese quotes and ellipses** in **Settings → Language**. This option is off by default. Selecting Arabic, Hebrew or Persian shows a warning about limited right-to-left layout support. See [Language help](docs/images/native-language-help.png) for the font lookup order. In **Settings → Language → CJK form**, preview regional variants of **门** and override the interface language’s default. Chinese, Japanese and Korean interfaces show region names. Other languages show **CN**, **TW**, **HK**, **JP** and **KR**. Simplified Chinese uses mainland glyphs and Traditional Chinese uses Taiwan glyphs.
+Source Han Sans supplies missing CJK glyphs. To change the spacing of curly quotes and paired ellipses in input fields, enable **Use Chinese quotes and ellipses** in **Settings → Language**. This option is off by default. Selecting Arabic, Hebrew or Persian shows a warning about limited right-to-left layout support. See Language help for the font lookup order. In **Settings → Language → CJK form**, preview regional variants of **门** and override the interface language’s default. Chinese, Japanese and Korean interfaces show region names. Other languages show **CN**, **TW**, **HK**, **JP** and **KR**. Simplified Chinese uses mainland glyphs and Traditional Chinese uses Taiwan glyphs.
 
 For a terminal without a header next to a split tool, use the six-dot grip to the left of the PTY number. Drag the grip or a pane header onto another pane’s edge to split it or onto its center to [stack the views](docs/guide/workspace.md#arrange-existing-views). Drag one tool tab out of a pinned dock the same way, or drop it on another dock to share it across tabs. Unpin the dock before stacking a terminal or Chat with its tools. Use the pin in a tool pane’s header to share the whole stack across tabs or keep it in the current tab. Each tool has one location per window. Choosing it from **New pane** moves it. Its shortcut focuses it where it is or opens it in a dock. Find [custom Lua views](docs/worker.md#add-a-custom-docked-view) by name in the command palette.
 
@@ -138,8 +136,8 @@ In Claude Code Chat, type `/mo` and press **Tab** to complete `/model` locally. 
 
 | Program | New tab | New window |
 |---|---|---|
-| [Codex](docs/images/native-chat-codex.png) | Ctrl+Shift+D | [`./gladterm codex`](docs/agents.md#launching-codex-in-one-step) or `./gladterm codex --cd ~/project` |
-| [Claude Code](docs/images/native-chat-claude.png) | Ctrl+Shift+A | [`./gladterm claude`](docs/agents.md#launching-claude-code-in-one-step) or `./gladterm claude --cd ~/project` |
+| Codex | Ctrl+Shift+D | [`./gladterm codex`](docs/agents.md#launching-codex-in-one-step) or `./gladterm codex --cd ~/project` |
+| Claude Code | Ctrl+Shift+A | [`./gladterm claude`](docs/agents.md#launching-claude-code-in-one-step) or `./gladterm claude --cd ~/project` |
 | [OpenCode](docs/agents.md#two-way-acp) | Hover over **+** → **New OpenCode** | `./gladterm run opencode --acp` |
 
 To find an existing agent, open **Sessions** with **Ctrl+Shift+O**, press **T** and choose **Agents**. Select a session and press **Enter**.
@@ -148,8 +146,8 @@ The Claude Code and Codex launchers connect to local session events. Claude Code
 
 - The Chat composer grows as you type and scrolls inside the pane for longer drafts. In **Fonts & layout**, set message and input sizes independently or choose **Full width**.
 - **Find replies** searches recent Chat replies (up to 10,000 nonempty lines or 1 MiB). **Search in terminal** searches the screen and retained scrollback.
-- **Sending paused?** Click the Chat status badge. The [Adapter panel](docs/images/native-chat-adapter.png) shows the event source, foreground app, send method, hook status and reason. **Copy details** copies just the panel information. If the connection drops during a send, look for **Delivery unknown…** after you reconnect and check the terminal before sending again.
-- [Task lists and tables](docs/images/native-chat-markdown.png) show checkboxes, alignment, emphasis and inline code. Copy a table selection as tab-separated text for a spreadsheet. Choose **Copy** for the full Markdown or **Copy code** for just the code. Tables wider than eight columns or containing links, images or HTML keep their text layout.
+- **Sending paused?** Click the Chat status badge. The Adapter panel shows the event source, foreground app, send method, hook status and reason. **Copy details** copies just the panel information. If the connection drops during a send, look for **Delivery unknown…** after you reconnect and check the terminal before sending again.
+- Task lists and tables show checkboxes, alignment, emphasis and inline code. Copy a table selection as tab-separated text for a spreadsheet. Choose **Copy** for the full Markdown or **Copy code** for just the code. Tables wider than eight columns or containing links, images or HTML keep their text layout.
 - Expand a [tool card](docs/agents.md#tool-call-cards) in Codex, Claude Code or ACP Chat to inspect arguments and results.
 - For [two-way ACP](docs/agents.md#two-way-acp), run `./gladterm run opencode --acp` to ask questions, inspect tool requests and approve once or deny. **Stop** interrupts generation. **F6** shows diagnostics. Claude and Codex bridges are optional. Start with `--native` if you need to switch back to the original TUI.
 
@@ -250,10 +248,10 @@ cargo build --release --locked --example startup
 tests/run.sh
 ```
 
-`tests/run.sh` isolates Xvfb and HOME and keeps input off your desktop. The optional Claude Code test requires a standalone local CLI. It uses arrow keys and local views and leaves CLI networking enabled. The test skips if Claude is absent. The capture option below updates `docs/images`.
+`tests/run.sh` isolates Xvfb and HOME and keeps input off your desktop. To save a local screenshot of Quick Select in `native-ui/target/native-quick-select.png`, run the following command after building the desktop.
 
 ```sh
-GLADTERM_CLAUDE="$(command -v claude)" GLADTERM_CAPTURE=1 tests/run.sh tests.test_window
+GLADTERM_CAPTURE=1 native-ui/tests/run.sh native-ui/tests/quick_select.py
 ```
 
 [GPUI tests and resource measurements](native-ui/README.md#checks) include Vim file saves, Claude theme changes, Bash recovery and clipboard use. Run `native-ui/tests/run.sh native-ui/tests/install.py` for install, upgrade and removal in an isolated HOME and Xvfb. Chinese input uses a separate real input method experiment. This project has no web client or browser test suite.

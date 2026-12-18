@@ -29,23 +29,19 @@ Run `gladterm open`. Hover over **+** to [choose a tab or split](guide/workspace
 
 These desktop shortcuts use the source tab's startup directory. After changing directories in the shell, use `gladterm cli chat` to launch in the new directory. Existing processes, chat history and drafts stay in the original tab. A new window can reattach to an existing managed session. Upgrading the program files leaves the running daemon and its sessions unchanged.
 
-| [Claude Code with two Lua scripts](images/native-chat-claude.png) | [A multi-turn Codex conversation](images/native-chat-codex.png) |
-| --- | --- |
-| ![Requesting replies in Chinese and replacing email addresses](images/native-chat-claude.png) | ![Separate message area, input box, and status bar for the original Codex CLI](images/native-chat-codex.png) |
-
-These screenshots show the original Claude Code 2.1.347 and Codex 0.177.4 with fixed streaming responses from a local server. If you add [hooks for sending and displaying messages](worker.md#add-lua-hooks-to-built-in-chat), you must confirm any rewritten input a second time.
+If you add [hooks for sending and displaying messages](worker.md#add-lua-hooks-to-built-in-chat), you must confirm any rewritten input a second time.
 
 ### Read and write in Chat
 
 Click a message or tool heading to fold or reopen its contents. Choose **Source** on a reply to inspect the Markdown after any display hooks, then **Preview** to return to the rendered text. The message's **Copy** and **Quote** actions use the entire message with Markdown intact. Selecting text and copying it uses the visible text in the current view. **Copy code** copies only the contents of a fenced block.
 
-Click the status next to the agent name or **Adapter** to see how GladTerm receives events and whether the agent can accept input. An **SSH** badge identifies a remote session. In a narrow pane the host name stays in the bottom status bar.
+Click the status next to the agent name to see how GladTerm receives events and whether the agent can accept input. An **SSH** badge identifies a remote session. In a narrow pane the host name stays in the bottom status bar.
 
 After scrolling up to earlier replies, click **↓ Latest** at the top of the message area to return to the latest reply. Narrow panes show only **↓**. Press **Shift+Enter** for a line break. The input box grows as text wraps, and you can scroll within it to read long drafts. Editing a draft leaves the original PTY's row and column counts unchanged. If sending pauses, read the reason next to the input box, then press **F6** to see the original program or diagnostics.
 
 ### When both the terminal and Chat have drafts
 
-Chat pauses sending when the original Claude Code or Codex input box contains text. If GladTerm recognizes a single line of input with the cursor at the end, the top bar shows **Draft in Terminal** and a preview appears above the Chat input box. [Before import](images/chat-conflict.png) · [After import](images/chat-import.png)
+Chat pauses sending when the original Claude Code or Codex input box contains text. If GladTerm recognizes a single line of input with the cursor at the end, the top bar shows **Draft in Terminal** and a preview appears above the Chat input box.
 
 1. To combine both drafts in Chat, click **Add to Chat**. GladTerm appends the visible text on a new line without replacing your selection or using the clipboard. It checks the original input and foreground program and sends **Ctrl+U** once to clear that line. If the line already appears in Chat, GladTerm skips the import.
 2. Choose **Edit in Terminal** to keep editing the original. If the terminal changed or the CLI ignored **Ctrl+U**, the copy stays in Chat. Press **F6** to check and clear the original before sending.
@@ -202,11 +198,11 @@ The launcher searches absolute directories on the caller's PATH for the program.
 
 To add OpenCode to an existing Daily window, run `gladterm-daily run opencode --acp --cd "$PWD" --detach` in a local shell on the same host. Note the session number, press **Ctrl+Shift+O** in the window, select that session and press **Enter**. In the development build use `./gladterm` instead of `gladterm-daily` for both the window and the new session.
 
-Click the [Chat status strip](images/native-acp-status.png) or **Adapter** for the full values, including the launch directory. This is the folder passed to the agent at startup. It does not follow directory changes inside a tool. Narrow windows can show fewer fields in the strip. **Copy details** omits the directory and live metrics.
+Click the Chat status strip for the full values, including the launch directory. This is the folder passed to the agent at startup. It does not follow directory changes inside a tool. Narrow windows can show fewer fields in the strip. **Copy details** omits the directory and live metrics.
 
 - [Session configuration](https://agentclientprotocol.com/protocol/v1/session-config-options) can identify the model, mode and reasoning effort. Agents can omit any of these.
 - [OpenCode usage updates](https://opencode.ai/docs/cli/acp/#usage) can supply context tokens used, window size and cost. The percentage is the fraction of context in use. Last-turn token totals can cover multiple model calls. Neither value measures a subscription balance.
-- **Tool calls** counts the running and pending calls the server has reported. **Child sessions seen** counts distinct child sessions observed during the current or last turn, including work carried into the turn. **Running child sessions** requires explicit lifecycle reports such as [OpenCode’s optional extension](https://github.com/anomalyco/opencode/blob/v2.0.32/packages/cli/src/acp/child.ts). A background child can outlive the parent turn. On a narrow strip, child activity takes priority over tool and plan counts. Open **Adapter** for the separate numbers.
+- **Tool calls** counts the running and pending calls the server has reported. **Child sessions seen** counts distinct child sessions observed during the current or last turn, including work carried into the turn. **Running child sessions** requires explicit lifecycle reports such as [OpenCode’s optional extension](https://github.com/anomalyco/opencode/blob/v2.0.32/packages/cli/src/acp/child.ts). A background child can outlive the parent turn. On a narrow strip, child activity takes priority over tool and plan counts. Click the Chat status strip for the separate numbers.
 - Child reply text stays out of the parent answer. Review child requests during an active turn. A new permission request after the parent has stopped is canceled. Run the task in the foreground to review such requests.
 - The [agent plan](https://agentclientprotocol.com/protocol/v1/agent-plan) shows progress on reported checklist entries. A checklist cannot establish how many independent processes or agents are running.
 
@@ -215,8 +211,8 @@ Reattaching restores the latest reported values. Missing data stays absent. Thes
 ### Sending, stopping, and approving
 
 - Press **Enter** to send and **Shift+Enter** for a line break. Each text message can contain up to 64 KiB. Replies stream in as they arrive, and tool cards update by ID. **Stop** requests an interruption. Wait for the agent to end the turn before sending again.
-- When a [permission request](https://agentclientprotocol.com/protocol/v1/tool-calls) arrives, [review the command, directory, and full request](images/native-acp-permission.png) before choosing **Reject** or **Allow once**. Approval requires a clear description of the action and exactly one option for a one-time grant. **Reject** uses a one-time rejection if available and otherwise cancels the request. Stopping cancels all pending approvals. An agent may act without asking GladTerm if it already has permission.
-- Click [**Adapter**](images/native-chat-adapter.png) to see the event source, foreground program, sending method, hooks, and reason for any current pause. **Copy details** omits drafts and chat text. Press **F6** for read-only diagnostics and again to return to Chat. ACP servers communicate over standard streams and have no original TUI. If sign-in fails, resolve it in a regular terminal and reopen the session.
+- When a [permission request](https://agentclientprotocol.com/protocol/v1/tool-calls) arrives, review the command, directory, and full request before choosing **Reject** or **Allow once**. Approval requires a clear description of the action and exactly one option for a one-time grant. **Reject** uses a one-time rejection if available and otherwise cancels the request. Stopping cancels all pending approvals. An agent may act without asking GladTerm if it already has permission.
+- Click the Chat status strip to see the event source, foreground program, sending method, hooks, and reason for any current pause. **Copy details** omits drafts and chat text. Press **F6** for read-only diagnostics and again to return to Chat. ACP servers communicate over standard streams and have no original TUI. If sign-in fails, resolve it in a regular terminal and reopen the session.
 - [Chat hooks](worker.md#add-lua-hooks-to-built-in-chat) can process messages before submission and before display. `event.harness` is the NAME from the launch command. If a hook rewrites your input, submit it again to confirm. **F5** rebuilds the Chat view and hooks without starting a second agent or resending messages.
 - Use `--cd DIR` to set the working directory and `--detach` to start in the background. After closing the window, use `gladterm attach ID` to reattach to the same running session. Resolved approvals never reappear as actionable requests. End the session with `gladterm close ID`. This launch method does not support `--socket` forwarding.
 

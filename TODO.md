@@ -8,7 +8,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 
 - [x] Give the CLI a version that matches the Rust packages. Run `./gladterm --version` without a service.
 - [x] Add [contributing instructions](CONTRIBUTING.md), issue forms, a pull request template, a [security policy](SECURITY.md) and [third-party notices](NOTICE.md).
-- [ ] Run [Linux CI](.github/workflows/ci.yml) from a clean GitHub checkout.
+- [x] Run [Linux CI](.github/workflows/ci.yml) from a clean GitHub checkout.
 - [x] Test Linux installation in an isolated account, launch a shell, upgrade with a live session, remove the installation without losing data and reinstall the previous build.
 - [x] Review the [security boundaries](SECURITY.md#trust-boundaries) internally against Linux tests for control ownership, sharing, mobile input, automation, clipboard access, plugins and private files.
 - [x] Enable [private vulnerability reporting](https://github.com/gladoffice/gladterm/security/advisories/new) and verify the public entry point and sign-in requirement.
@@ -24,6 +24,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 
 ## Before beta
 
+- [ ] Test AppImage session continuity after the window closes and verify Flatpak access to host shells, files, SSH and agent CLIs.
 - [ ] Have an independent third party review session control, remote and mobile consent, automation, clipboard access, plugins, logs and permissions. Review the findings and verify fixes with the reviewer.
 - [ ] Replay sanitized Claude Code and Codex recordings in CI against reviewed expectations. Track missing or duplicate turns, text and tool accuracy, and status transitions by CLI version. Fail on any false permission to send or approve.
 - [ ] Beta terminal protocols include SIXEL, optional OSC 52 with explicit clipboard consent, OSC 99, SGR pixel mouse, Kitty animation and Unicode placeholders.

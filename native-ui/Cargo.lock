@@ -1725,7 +1725,7 @@ dependencies = [
 
 [[package]]
 name = "gladterm-control"
-version = "1.0.0-alpha.0"
+version = "1.0.0-alpha.0.dev.1"
 dependencies = [
  "rustix",
  "serde",
@@ -1735,14 +1735,14 @@ dependencies = [
 
 [[package]]
 name = "gladterm-plugin"
-version = "1.0.0-alpha.0"
+version = "1.0.0-alpha.0.dev.1"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "gladterm-ui"
-version = "1.0.0-alpha.0"
+version = "1.0.0-alpha.0.dev.1"
 dependencies = [
  "anyhow",
  "async-channel",

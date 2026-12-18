@@ -1,6 +1,6 @@
-# GladTerm for Linux · v1.0.0-alpha.0 pre-alpha
+# GladTerm for Linux · v1.0.0-alpha.0.dev.1 pre-alpha
 
-This unsigned pre-alpha is available to build locally. Public release is pending. An independent third-party security review is planned before beta. Keep another terminal installed for recovery.
+[Download the unsigned pre-alpha](https://github.com/gladoffice/gladterm/releases/tag/v1.0.0-alpha.0.dev.1) for x86-64 Linux. Choose one package and its matching `.sha256` file. The GitHub source archives do not include binaries. An independent third-party security review is planned before beta. Keep another terminal installed for recovery.
 
 ## What to try
 
@@ -9,14 +9,41 @@ This unsigned pre-alpha is available to build locally. Public release is pending
 - Press **F6** to switch between the original terminal and Chat. The original CLI still handles sign-in and approvals.
 - Use [SSH](remote.md) to watch or control a session from a second Linux desktop.
 
+## Choose a package
+
+All three packages use the same executables built on Ubuntu 24.04. A checksum detects a damaged download. Anyone who can replace both files can also replace the checksum. These previews are unsigned.
+
+- **tar.gz** installs into your home directory without administrator privileges. It also supports [Daily](daily.md).
+- **deb** and **rpm** install `/usr/bin/gladterm` and a desktop entry for all users. Your package manager checks library versions. An existing `~/.local/bin/gladterm` can take precedence. Check `command -v gladterm` before switching methods. Both methods share the regular profile.
+
+## Install a system package
+
+In the download directory, run the commands for your distribution. Stop if checksum verification fails. Keep another terminal available and save your work before changing versions.
+
+### Ubuntu and Debian
+
+```bash
+deb=gladterm-1.0.0-alpha.0.dev.1-linux-amd64.deb
+sha256sum -c "$deb.sha256" && sudo apt install "./$deb"
+```
+
+### Fedora
+
+```bash
+rpm=gladterm-1.0.0-alpha.0.dev.1-linux-x86_64.rpm
+sha256sum -c "$rpm.sha256" && sudo dnf install "./$rpm"
+```
+
+Start `/usr/bin/gladterm open` as your regular user. For upgrades or removal, [stop the daemon](#switch-the-daemon) first. Install a newer package with the same commands, or remove it with `sudo apt remove gladterm` or `sudo dnf remove gladterm`. User configuration stays in your home directory.
+
 ## Install a preview archive
 
 Use a trusted build for x86-64 Linux. You need Bash, a graphical session, a working graphics driver, system fonts and the XCB and xkbcommon runtime libraries. The desktop runs under X11 or Wayland. The glibc requirement depends on the builder. For example, the Ubuntu 26.04.1 reference desktop uses glibc 2.43 symbols. Run `getconf GNU_LIBC_VERSION` to check your machine. If a binary reports a missing GLIBC version, build from source on that machine or use a compatible build. Do not replace your system libraries for this preview.
 
-Put the archive and its companion checksum in the same directory. Check the digest before extracting anything. A matching checksum detects a damaged download. Anyone who can replace both files can also replace the checksum. These previews are unsigned.
+Put the archive and its companion checksum in the same directory. Check the digest before extracting anything.
 
 ```bash
-bundle=gladterm-1.0.0-alpha.0-linux-x86_64
+bundle=gladterm-1.0.0-alpha.0.dev.1-linux-x86_64
 sha256sum -c "$bundle.tar.gz.sha256" &&
     tar -xzf "$bundle.tar.gz" &&
     "./$bundle/scripts/install.sh" &&
@@ -36,7 +63,14 @@ scripts/package-linux.sh
 tests/linux-preview.sh target/dist/*.tar.gz
 ```
 
-Pass a previous extracted build directory as the second test argument to verify a live upgrade and launch a shell after rollback. For example, run `tests/linux-preview.sh target/dist/*.tar.gz /path/to/previous-build`. The test runs a temporary installation with a private home and X server. Only use archives you trust. The manual **Linux preview archive** workflow creates a short-lived Actions artifact and does not publish a release.
+Pass a previous extracted build directory as the second test argument to verify a live upgrade and launch a shell after rollback. For example, run `tests/linux-preview.sh target/dist/*.tar.gz /path/to/previous-build`. The test runs a temporary installation with a private home and X server. Only use archives you trust. To build both system packages from this archive on Ubuntu, install `dpkg-dev rpm rpm2cpio cpio desktop-file-utils` and run the following.
+
+```bash
+scripts/package-formats.sh target/dist/*.tar.gz
+tests/linux-packages.sh target/dist 1.0.0-alpha.0.dev.1
+```
+
+The [Linux preview packages workflow](../.github/workflows/preview.yml) builds and tests all three packages. A manual run keeps the files under Actions for seven days. To publish, wait for **GladTerm Linux** to pass on `main`, then push the matching `v` tag for an alpha, beta or release candidate. The workflow checks the version and CI commit, then creates a GitHub pre-release with the three packages and their checksums. Regular branch pushes do not publish downloads.
 
 ## Install from source
 
@@ -62,6 +96,8 @@ Extract the new archive in a separate directory or build both components in a se
 
 ### Switch the daemon
 
+For a system package, use `/usr/bin/gladterm` in place of `~/.local/bin/gladterm` below.
+
 1. From another terminal, run `~/.local/bin/gladterm list --details`. Check with anyone using these sessions remotely.
 2. Save your work, exit programs normally and copy any output you need. Remove each finished session from **Sessions**. **Ending a session discards its history and can terminate running programs.**
 3. Close GladTerm windows. Once the list is empty, run `~/.local/bin/gladterm stop`. If it reports remaining sessions, inspect them before continuing.
@@ -69,7 +105,7 @@ Extract the new archive in a separate directory or build both components in a se
 
 ## Remove or roll back
 
-Use the extracted directory or checkout that installed the **current** build. With the daemon stopped, run the following there.
+For a system package, use the [package manager](#install-a-system-package). For a per-user install, use the extracted directory or checkout that installed the **current** build. With the daemon stopped, run the following there.
 
 ```bash
 ./scripts/install.sh --uninstall

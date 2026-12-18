@@ -2,7 +2,7 @@
 
 [简体中文](README.zh.md) · [User guide](docs/guide/README.md) · [CLI and Lua](docs/cli.md) · [Actions](docs/actions.md) · [MCP](docs/mcp.md) · [Extensions](docs/extensions/README.md) · [Coming from WezTerm](docs/wezterm.md)
 
-**Linux x86-64 · `v1.0.0-alpha.0` pre-alpha** · [Release checklist](TODO.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE) · [Notices](NOTICE.md)
+**Linux x86-64 · `v1.0.0-alpha.0.dev.1` pre-alpha** · [Release checklist](TODO.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE) · [Notices](NOTICE.md)
 
 GladTerm is a programmable Linux terminal built with Rust and GPUI. Arrange terminals, files and Git changes side by side, close the window while a build runs, then reconnect to the same shell. A background service keeps each program, its pseudoterminal (PTY) and its screen alive.
 
@@ -10,7 +10,7 @@ Start in Terminal. For a supported agent, click **Chat** to read messages, inspe
 
 ## Try the Linux preview
 
-The first public release is pending. You can [build from source](#first-launch) or [install a trusted local archive](docs/linux-release.md#install-a-preview-archive). The archive is unsigned. It includes the desktop, command-line tools, shell integration, fonts and themes. Install agent CLIs separately. Read the [preview notes and known limits](docs/alpha-notes.md) before upgrading.
+[Download the Linux x86-64 pre-release](https://github.com/gladoffice/gladterm/releases/tag/v1.0.0-alpha.0.dev.1). Choose the **tar.gz** archive for a per-user install, **deb** for Ubuntu or Debian, or **rpm** for Fedora. Download the matching **.sha256** file and follow the [installation instructions](docs/linux-release.md). These unsigned packages include the desktop, command-line tools, shell integration, fonts and themes. You can also [build from source](#first-launch). Install agent CLIs separately. Read the [preview notes and known limits](docs/alpha-notes.md) before upgrading.
 
 Use [private reporting](https://github.com/gladoffice/gladterm/security/advisories/new) for security issues. For other bugs, include the output of `gladterm --version` and steps using sample data.
 

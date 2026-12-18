@@ -1,5 +1,8 @@
-name: Linux preview archive
-on: workflow_dispatch
+name: Linux preview packages
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*-alpha.*', 'v*-beta.*', 'v*-rc.*']
 
 permissions:
   contents: read
@@ -15,6 +18,15 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Check preview version
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')
+          if [[ $GITHUB_REF_TYPE == tag && $GITHUB_REF_NAME != "v$version" ]]; then
+            echo "Expected tag v$version for this checkout." >&2
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
       - name: Install build tools and software rendering
         run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
@@ -22,6 +34,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             build-essential pkg-config libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
             libfontconfig1-dev libfreetype-dev libvulkan1 mesa-vulkan-drivers \
+            dpkg-dev rpm rpm2cpio cpio desktop-file-utils \
             fonts-dejavu-core fonts-noto-cjk fonts-noto-color-emoji xvfb xauth xdotool xclip python3-pil
 
       - name: Build and exercise the installed preview
@@ -30,9 +43,68 @@ jobs:
           native-ui/tests/run.sh native-ui/tests/builtin_views.py BuiltinViews.test_move_and_reopen_docked_files
           tests/linux-preview.sh target/dist/*.tar.gz
 
+      - name: Build and test Debian and RPM packages
+        run: |
+          scripts/package-formats.sh target/dist/*.tar.gz
+          tests/linux-packages.sh target/dist "$VERSION"
+
       - uses: actions/upload-artifact@v4
         with:
           name: gladterm-linux-x86_64
-          path: target/dist/*.tar.gz*
+          path: target/dist/*
           if-no-files-found: error
+          compression-level: 0
           retention-days: 7
+
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: preview
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: gladterm-linux-x86_64
+          path: dist
+
+      - name: Publish the tested Linux pre-release
+        working-directory: dist
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed=$(gh run list --workflow ci.yml --branch main --event push --commit "$GITHUB_SHA" \
+            --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [[ -z $passed ]]; then
+            echo "Wait for GladTerm Linux CI to pass on main at $GITHUB_SHA, then rerun this job." >&2
+            exit 1
+          fi
+          tag=$GITHUB_REF_NAME
+          name=gladterm-${tag#v}-linux
+          stage=preview
+          if [[ $tag == *-alpha.0.* ]]; then stage=pre-alpha; fi
+          files=("$name-x86_64.tar.gz" "$name-amd64.deb" "$name-x86_64.rpm")
+          sha256sum -c "${files[@]/%/.sha256}"
+          cat > "$RUNNER_TEMP/notes.md" <<NOTES
+          **Linux x86-64 $stage for testing** · $tag · unsigned
+
+          GladTerm is a GPU-accelerated terminal with persistent sessions, split panes, a file browser, an editor and Chat views for supported agent CLIs.
+
+          Choose **one** package and its matching **.sha256** file. The source archives do not include binaries.
+
+          | File | Installation |
+          | --- | --- |
+          | $name-x86_64.tar.gz | Per-user installation without sudo |
+          | $name-amd64.deb | Ubuntu or Debian with compatible libraries |
+          | $name-x86_64.rpm | Fedora or another compatible RPM distribution |
+
+          Built on Ubuntu 24.04. A graphical session and a working graphics driver are required. Install agent CLIs separately. Save work before upgrading and keep another terminal available.
+
+          [Installation, checksums and removal](https://github.com/$GH_REPO/blob/$tag/docs/linux-release.md) · [Known limitations](https://github.com/$GH_REPO/blob/$tag/docs/alpha-notes.md) · [Linux CI](https://github.com/$GH_REPO/actions/runs/$passed)
+          NOTES
+          gh release create "$tag" --verify-tag --prerelease --latest=false \
+            --title "GladTerm $tag · Linux x86-64 $stage" --notes-file "$RUNNER_TEMP/notes.md" \
+            "${files[@]}" "${files[@]/%/.sha256}"

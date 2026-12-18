@@ -154,7 +154,10 @@ impl Views {
                 match saved {
                     Ok(()) => cx.set_global(prefs),
                     Err(e) => {
-                        edit.error = Some(msg("Check write access to gladterm/ui.json. {}", &[&e]));
+                        edit.error = Some(msg(
+                            "Check write access to gladterm/settings.json. {}",
+                            &[&e],
+                        ));
                     }
                 }
             }

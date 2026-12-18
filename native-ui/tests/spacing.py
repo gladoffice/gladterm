@@ -13,7 +13,7 @@ from harness import plugin, ready
 from input_punctuation import width
 from workspace import send
 
-CONFIG = Path.home() / ".config/gladterm/ui.json"
+CONFIG = Path.home() / ".config/gladterm/settings.json"
 
 
 def edge(frame, x0, y):

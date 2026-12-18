@@ -13,7 +13,7 @@ from workspace import title
 
 def exercise(api):
     shell(api)
-    config = Path.home() / ".config/gladterm/ui.json"
+    config = Path.home() / ".config/gladterm/settings.json"
     with window(1) as wid:
         title(wid, "Session 1")
         click(28, 26)
@@ -84,6 +84,8 @@ def exercise(api):
         wait("English search in Chinese UI", lambda: not preview())
         x("key", "Return", "Right")
         wait("jumped to wheel control", preview)
+        filter_by("文本编辑器自动换行")
+        x("key", "Return", "Left")
         filter_by("Editor font size")
         x("key", "Return", "Right")
         filter_by("Editor ligatures")
@@ -100,6 +102,7 @@ def exercise(api):
         return_to_main(wid)
         saved = json.loads(config.read_text())
         assert (saved["wheel_lines"], saved["ui_size"]) == (8, 16), saved
+        assert saved["editor_wrap"] is False
         assert saved["editor_size"] == 16 and not saved["editor_ligatures"]
         assert not saved["ui_ligatures"] and saved["chat_ligatures"]
         assert saved["font_size"] == 15 and not saved["font_ligatures"]

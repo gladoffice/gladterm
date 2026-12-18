@@ -60,7 +60,7 @@ class Scrollbars(Desktop):
 
     def test_settings_json_scrolls_by_wheel_and_thumb_without_changing_text(self):
         self.shell()
-        config = Path.home() / ".config/gladterm/ui.json"
+        config = Path.home() / ".config/gladterm/settings.json"
         config.parent.mkdir(parents=True, exist_ok=True)
         self.addCleanup(config.unlink, missing_ok=True)
 
@@ -132,7 +132,7 @@ class Scrollbars(Desktop):
             )
             wid = x("getwindowfocus")
             keys("ctrl+comma")
-            config = Path.home() / ".config/gladterm/ui.json"
+            config = Path.home() / ".config/gladterm/settings.json"
             title(wid, "Settings")
             keys(*(["Tab"] * 6), "Left")
             keys("ctrl+s")

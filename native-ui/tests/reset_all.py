@@ -17,7 +17,7 @@ def exercise(api, wid, config):
     def confirmation():
         return count((56, 189, 248), (490, 400, 720, 590)) > 700
 
-    ui = config / "ui.json"
+    ui = config / "settings.json"
     keys = config / "keys.json"
     saved = [config / f for f in ("hosts.json", "acp.json", "plugins/length.chat.lua")]
     original = {f: f.read_bytes() for f in [ui, keys, *saved]}
@@ -59,7 +59,7 @@ if __name__ == "__main__":
         raise RuntimeError("Run via native-ui/tests/run.sh")
     config = Path.home() / ".config/gladterm"
     plugin("install", ROOT / "plugins/length.chat.lua")
-    (config / "ui.json").write_text(
+    (config / "settings.json").write_text(
         json.dumps(
             {
                 "language": "zh-CN",

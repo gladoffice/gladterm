@@ -163,7 +163,7 @@ def exercise(api):
 
     french = json.loads((ROOT / "native-ui/locales/fr.json").read_text())
     english = {key: key for key in french}
-    config = Path.home() / ".config/gladterm/ui.json"
+    config = Path.home() / ".config/gladterm/settings.json"
     choose_language("Français", english, french)
     assert json.loads(config.read_text())["language"] == "fr"
     choose_language("English", french, english)
@@ -245,7 +245,7 @@ if __name__ == "__main__":
         (name for name in ("dark", "light") if f"--large-{name}" in sys.argv), None
     )
     if mode:
-        config = Path.home() / ".config/gladterm/ui.json"
+        config = Path.home() / ".config/gladterm/settings.json"
         config.parent.mkdir(parents=True)
         config.write_text(
             json.dumps({"ui_size": 17, "font_size": 32, "appearance": mode})

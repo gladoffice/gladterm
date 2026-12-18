@@ -98,6 +98,23 @@ impl Form {
         }
     }
 
+    pub(super) fn can_edit_source(&mut self, cx: &mut Context<SettingsWindow>) -> bool {
+        let saved = self
+            .selected
+            .as_deref()
+            .and_then(acp::resolve)
+            .unwrap_or_default();
+        let args = shlex::try_join(saved.args.iter().map(String::as_str)).unwrap_or_default();
+        if self.values(cx) == [saved.id, saved.name, saved.program, args, saved.svg] {
+            return true;
+        }
+        self.report(Err(anyhow::anyhow!(tr(
+            "Save or discard your edits first."
+        ))));
+        cx.notify();
+        false
+    }
+
     fn values(&self, cx: &App) -> [String; 5] {
         self.fields
             .each_ref()

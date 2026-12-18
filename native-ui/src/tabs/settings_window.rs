@@ -259,7 +259,7 @@ impl SettingsWindow {
                 return;
             }
             if k.modifiers == Modifiers::secondary_key(cx) && k.key == "s" {
-                self.finish_preferences(true, w, cx);
+                self.save_source(w, cx);
                 cx.stop_propagation();
             } else if k.modifiers == Modifiers::default() && k.key == "escape" {
                 self.leave_source(false, w, cx);
@@ -396,9 +396,17 @@ impl Render for SettingsWindow {
                 )
             })
             .child(
-                action("source", "ui.json", self.editor.source.is_some())
-                    .child(crate::icon!("code-xml", 19.))
-                    .on_click(cx.listener(|s, _, w, cx| s.toggle_source(w, cx))),
+                action(
+                    "source",
+                    self.page.source_name(),
+                    self.editor.source.is_some(),
+                )
+                .child(if self.page == Page::Plugins {
+                    crate::icon!("folder-open", 19.)
+                } else {
+                    crate::icon!("code-xml", 19.)
+                })
+                .on_click(cx.listener(|s, _, w, cx| s.toggle_source(w, cx))),
             );
         let title =
             toolbar::window_buttons(title, w, cx, cx.listener(|s, _, w, cx| s.close(w, cx)));
@@ -487,7 +495,7 @@ impl Render for SettingsWindow {
             .p_5()
             .gap_4();
         let content = if self.editor.source.is_some() {
-            self.editor.source_card(card, cx)
+            self.editor.source_card(self.page, card, cx)
         } else if filtering {
             self.results(card, hits, cx)
         } else {

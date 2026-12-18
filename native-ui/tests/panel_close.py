@@ -68,7 +68,7 @@ def exercise(api, wid):
             close(name)
         print(name, flush=True)
         wait("active grid", terminal_active)
-    config = Path.home() / ".config/gladterm/ui.json"
+    config = Path.home() / ".config/gladterm/settings.json"
     assert json.loads(config.read_bytes()) == {"language": "en"}
     send("echo $((n*3))")
     wait(

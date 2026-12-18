@@ -104,9 +104,20 @@ fn load() -> Result<Vec<Agent>> {
     if !path.try_exists()? {
         return Ok(vec![]);
     }
-    let mut entries: Vec<Agent> = serde_json::from_slice(&fs::read(path)?)?;
+    parse(&fs::read(path)?)
+}
+
+fn parse(data: &[u8]) -> Result<Vec<Agent>> {
+    let mut entries: Vec<Agent> = serde_json::from_slice(data)?;
+    let mut ids = std::collections::HashSet::new();
     for a in &mut entries {
         a.validate()?;
+        ensure!(
+            ids.insert(a.id.clone()),
+            "{} · {}",
+            a.id,
+            tr("That name is taken. Choose a different name.")
+        );
     }
     Ok(entries)
 }
@@ -134,6 +145,14 @@ pub fn update(id: &str, entry: Option<Agent>) -> Result<()> {
     if let Some(a) = entry {
         entries.push(a);
     }
+    save(entries)
+}
+
+pub fn save_source(text: &str) -> Result<()> {
+    save(parse(text.as_bytes())?)
+}
+
+fn save(entries: Vec<Agent>) -> Result<()> {
     let dir = crate::plugin_paths::config_dir()?;
     fs::create_dir_all(&dir)?;
     let mut file = tempfile::NamedTempFile::new_in(&dir)?;

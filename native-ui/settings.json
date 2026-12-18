@@ -149,7 +149,7 @@
       "type": "checkbox", "value": "chinese_punctuation", "keywords": "CJK Chinese punctuation quotation marks ellipsis spacing 标点 引号 省略号 “ ” ‘ ’ ……"
     },
     "wrap": {
-      "title": "Wrap lines", "description": "Wrap long lines in the text editor.",
+      "title": "Wrap lines in text editor", "description": "Wrap long lines in the text editor.",
       "type": "toggle", "value": "editor_wrap", "keywords": "editor word wrap soft wrap 编辑器 自动换行"
     },
     "agents": {

@@ -34,7 +34,7 @@ if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run via native-ui/tests/run.sh")
     plugin("install", ROOT / "plugins/length.chat.lua")
-    prefs = Path.home() / ".config/gladterm/ui.json"
+    prefs = Path.home() / ".config/gladterm/settings.json"
     prefs.parent.mkdir(exist_ok=True, parents=True)
 
     def measure(region, enabled=None):

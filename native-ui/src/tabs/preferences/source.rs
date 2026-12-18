@@ -1,11 +1,34 @@
 //! Use the file editor for the same draft as the visual controls.
 use super::*;
+use crate::tabs::remote;
+use std::io::ErrorKind;
+
+pub(in crate::tabs) struct Source {
+    pub(super) field: Entity<Draft>,
+    // Independent files have no shared form draft to keep edits on navigation.
+    original: Option<String>,
+    read_failed: bool,
+}
+
+impl Page {
+    pub(in crate::tabs) fn source_name(self) -> &'static str {
+        match self {
+            Self::Appearance | Self::Language | Self::Fonts => "settings.json",
+            Self::Keys => "keys.json",
+            Self::Hosts => "hosts.json",
+            Self::Acp => "acp.json",
+            Self::Plugins => "plugins/",
+        }
+    }
+}
 
 impl Editor {
     pub(super) fn read_edits(&mut self, cx: &App) -> anyhow::Result<()> {
         if let Some(source) = &self.source {
-            let options: Preferences = serde_json::from_str(source.read(cx).text())
-                .map_err(|e| anyhow::anyhow!("{} · {e}", msg("Fix JSON in {}", &[&"ui.json"])))?;
+            let options: Preferences =
+                serde_json::from_str(source.field.read(cx).text()).map_err(|e| {
+                    anyhow::anyhow!("{} · {e}", msg("Fix JSON in {}", &[&"settings.json"]))
+                })?;
             options.validate()?;
             self.options = options;
             self.error = None;
@@ -16,7 +39,12 @@ impl Editor {
         }
     }
 
-    pub(in crate::tabs) fn source_card(&self, card: Div, cx: &Context<SettingsWindow>) -> Div {
+    pub(in crate::tabs) fn source_card(
+        &self,
+        page: Page,
+        card: Div,
+        cx: &Context<SettingsWindow>,
+    ) -> Div {
         let ui = Theme::get(cx).ui();
         let source = self.source.as_ref().unwrap();
         let buttons = row()
@@ -33,14 +61,18 @@ impl Editor {
                     .tooltip(tip("Ctrl+S"))
                     .bg(rgb(ui.accent))
                     .text_color(rgb(ui.on_accent))
-                    .on_click(cx.listener(|s, _, w, cx| s.finish_preferences(true, w, cx))),
+                    .on_click(cx.listener(|s, _, w, cx| s.save_source(w, cx))),
             );
-        card.child(row().child(crate::icon!("code-xml", 18.)).child("ui.json"))
-            .child(source.clone())
-            .when_some(self.error.clone(), |d, message| {
-                d.child(label(ui, message).text_color(rgb(ui.error)))
-            })
-            .child(buttons)
+        card.child(
+            row()
+                .child(crate::icon!("code-xml", 18.))
+                .child(page.source_name()),
+        )
+        .child(source.field.clone())
+        .when_some(self.error.clone(), |d, message| {
+            d.child(label(ui, message).text_color(rgb(ui.error)))
+        })
+        .child(buttons)
     }
 }
 
@@ -54,21 +86,93 @@ impl SettingsWindow {
             self.leave_source(true, w, cx);
             return;
         }
-        self.select(Page::Appearance, w, cx);
-        if self.page != Page::Appearance {
+        let page = self.page;
+        if page == Page::Plugins {
+            return self.open_plugins_folder(cx);
+        }
+        if page == Page::Hosts && !self.hosts.can_leave(cx) {
+            return;
+        }
+        if page == Page::Acp
+            && let Some(form) = &mut self.editor.acp
+            && !form.can_edit_source(cx)
+        {
             return;
         }
         let editor = &mut self.editor;
-        if let Err(e) = editor.sync(cx) {
-            editor.error = Some(e.to_string());
+        let independent = matches!(page, Page::Keys | Page::Hosts | Page::Acp);
+        let mut error = None;
+        let text = if independent {
+            let file = crate::plugin_paths::config_dir()
+                .and_then(|dir| std::fs::read_to_string(dir.join(page.source_name())));
+            match file {
+                Ok(text) => text,
+                Err(e) if e.kind() == ErrorKind::NotFound => {
+                    if page == Page::Keys { "{}" } else { "[]" }.to_string()
+                }
+                Err(e) => {
+                    error = Some(
+                        msg("Check permissions for {}", &[&page.source_name()])
+                            + " · "
+                            + &e.to_string(),
+                    );
+                    String::new()
+                }
+            }
+        } else {
+            if let Err(e) = editor.sync(cx) {
+                editor.error = Some(e.to_string());
+                cx.notify();
+                return;
+            }
+            serde_json::to_string_pretty(&editor.options).unwrap()
+        };
+        let focus = cx.focus_handle();
+        editor.source = Some(Source {
+            read_failed: error.is_some(),
+            original: independent.then(|| text.clone()),
+            field: cx.new(|cx| Draft::code(text, page.source_name().into(), focus.clone(), cx)),
+        });
+        editor.error = error;
+        w.focus(&focus, cx);
+        cx.notify();
+    }
+
+    pub(in crate::tabs) fn save_source(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if self.editor.composing(cx) {
+            return;
+        }
+        let source = self.editor.source.as_ref().unwrap();
+        if source.read_failed {
+            return;
+        }
+        let text = source.field.read(cx).text();
+        let result: anyhow::Result<()> = match self.page {
+            Page::Keys => self
+                .main
+                .update(cx, |tabs, _, cx| {
+                    tabs.keys.save_source(source.field.read(cx).text())?;
+                    cx.notify();
+                    Ok(())
+                })
+                .and_then(|r| r),
+            Page::Hosts => remote::save_source(text).map_err(Into::into),
+            Page::Acp => crate::agents::save_source(text),
+            _ => return self.finish_preferences(true, w, cx),
+        };
+        if let Err(e) = result {
+            self.editor.error = Some(format!("{} · {e}", self.page.source_name()));
             cx.notify();
             return;
         }
-        let text = serde_json::to_string_pretty(&editor.options).unwrap();
-        let focus = cx.focus_handle();
-        editor.source = Some(cx.new(|cx| Draft::code(text, "ui.json".into(), focus.clone(), cx)));
-        w.focus(&focus, cx);
-        cx.notify();
+        match self.page {
+            Page::Keys => self.shortcuts = Self::shortcuts(self.main, cx),
+            Page::Hosts => self.hosts = remote::Hosts::new(cx),
+            Page::Acp => self.editor.acp = None,
+            _ => unreachable!(),
+        }
+        self.leave_source(false, w, cx);
+        self.select(self.page, w, cx);
     }
 
     pub(in crate::tabs) fn leave_source(
@@ -81,17 +185,33 @@ impl SettingsWindow {
         if p.composing(cx) {
             return false;
         }
-        if apply && let Err(e) = p.read_edits(cx) {
+        let source = p.source.as_ref().unwrap();
+        if let Some(original) = &source.original {
+            if apply && !source.read_failed && original != source.field.read(cx).text() {
+                p.error = Some(tr("Save or discard your edits first.").into());
+                cx.notify();
+                return false;
+            }
+        } else if apply && let Err(e) = p.read_edits(cx) {
             p.error = Some(e.to_string());
             cx.notify();
             return false;
         }
         p.source = None;
         p.error = None;
-        p.selected = 0;
-        p.refresh_hex(cx);
-        p.select_face(None, w, cx);
-        w.focus(&self.focus, cx);
+        match self.page {
+            Page::Appearance | Page::Language | Page::Fonts => {
+                p.selected = 0;
+                p.refresh_hex(cx);
+                p.select_face(p.face, w, cx);
+                if p.face.is_none() {
+                    w.focus(&self.focus, cx);
+                }
+            }
+            Page::Keys => self.focus_shortcuts(w, cx),
+            Page::Hosts => self.hosts.focus(w, cx),
+            _ => w.focus(&self.focus, cx),
+        }
         cx.notify();
         true
     }

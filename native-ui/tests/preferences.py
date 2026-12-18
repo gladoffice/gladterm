@@ -44,7 +44,7 @@ def increase(xpos, ypos):
 
 def keyboard_only(wid):
     """Reach every page through Tab and change settings without the pointer."""
-    config = Path.home() / ".config/gladterm/ui.json"
+    config = Path.home() / ".config/gladterm/settings.json"
     before = json.loads(config.read_bytes())
     assert before["language"] == "en" and before["appearance"] == "dark"
 
@@ -131,7 +131,7 @@ def keyboard_only(wid):
 
 
 def exercise(api):
-    config = Path.home() / ".config/gladterm/ui.json"
+    config = Path.home() / ".config/gladterm/settings.json"
     shell(api)
 
     def frame():

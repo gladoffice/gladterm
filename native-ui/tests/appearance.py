@@ -14,7 +14,7 @@ from tests.test_daemon import visible
 
 
 def exercise(api):
-    config = Path.home() / ".config/gladterm/ui.json"
+    config = Path.home() / ".config/gladterm/settings.json"
     shell(api)
 
     def contents():

@@ -77,7 +77,7 @@ class FileEdit(ProjectDesktop):
         # The same character appears in the tree, ls output and source code.
         self.source.write_text("门\n")
         Path("src/门").touch()
-        config = Path.home() / ".config/gladterm/ui.json"
+        config = Path.home() / ".config/gladterm/settings.json"
         self.addCleanup(config.unlink, missing_ok=True)
 
         def has_strokes(on_left):
@@ -112,7 +112,7 @@ class FileEdit(ProjectDesktop):
         sample = "// -> != => ===\n"
         self.source.write_text(sample)
         Path("src/zz->X").touch()
-        config = Path.home() / ".config/gladterm/ui.json"
+        config = Path.home() / ".config/gladterm/settings.json"
         self.addCleanup(config.unlink, missing_ok=True)
 
         def toggle(role):
@@ -370,7 +370,7 @@ class FileEdit(ProjectDesktop):
             self.done()
 
     def test_interface_font_changes_both_addresses_but_not_editor_text(self):
-        config = Path.home() / ".config/gladterm/ui.json"
+        config = Path.home() / ".config/gladterm/settings.json"
         self.addCleanup(config.unlink, missing_ok=True)
 
         def addresses():

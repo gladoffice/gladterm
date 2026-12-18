@@ -174,7 +174,7 @@ pub(super) struct Editor {
     picker: fonts::Picker,
     languages: Option<language::Picker>,
     acp: Option<acp::Form>,
-    pub(super) source: Option<Entity<Draft>>,
+    pub(super) source: Option<source::Source>,
     wrap_at_open: bool,
     menu_scroll: gpui::ScrollHandle,
     face: Option<Face>,
@@ -332,7 +332,9 @@ impl Editor {
     }
 
     pub(super) fn composing(&self, cx: &App) -> bool {
-        self.source.as_ref().is_some_and(|s| s.read(cx).composing())
+        self.source
+            .as_ref()
+            .is_some_and(|s| s.field.read(cx).composing())
             || self
                 .acp
                 .as_ref()
@@ -729,7 +731,10 @@ impl SettingsWindow {
             }
             if let Err(e) = p.read_edits(cx).and_then(|_| {
                 p.options.save().map_err(|e| {
-                    anyhow::anyhow!(msg("Check write access to gladterm/ui.json. {}", &[&e]))
+                    anyhow::anyhow!(msg(
+                        "Check write access to gladterm/settings.json. {}",
+                        &[&e]
+                    ))
                 })
             }) {
                 p.error = Some(e.to_string());
@@ -1619,7 +1624,7 @@ impl Editor {
                                     [
                                         "Aa 0O 1Il",
                                         "4!=9",
-                                        "-> => fi",
+                                        "-> => fti",
                                         "éü",
                                         "Łč",
                                         "ộđ",
@@ -1632,6 +1637,7 @@ impl Editor {
                                         "门骨直令海漢",
                                         "あア",
                                         "한글",
+                                        "🙂 👩‍💻",
                                     ]
                                     .into_iter()
                                     .map(|sample| div().flex_none().mr_2().child(sample)),

@@ -330,7 +330,7 @@ impl Preferences {
     }
 
     fn path() -> Result<PathBuf> {
-        Ok(crate::plugin_paths::config_dir()?.join("ui.json"))
+        Ok(crate::plugin_paths::config_dir()?.join("settings.json"))
     }
 
     pub fn validate(&self) -> Result<()> {

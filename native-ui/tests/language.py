@@ -45,7 +45,7 @@ def search(query):
 
 
 def choose(api, language, query, next_id, region_label, region):
-    config = Path.home() / ".config/gladterm/ui.json"
+    config = Path.home() / ".config/gladterm/settings.json"
     loc = ROOT / "native-ui/locales"
     words = json.loads((loc / f"{language}.json").read_text())
 
@@ -147,7 +147,7 @@ def rtl_notice():
 
 
 def first_language():
-    config = Path.home() / ".config/gladterm/ui.json"
+    config = Path.home() / ".config/gladterm/settings.json"
     with patch.dict(os.environ, LC_MESSAGES="de_AT.UTF-8"), window(1) as wid:
         title(wid, "Sitzung 1")
         assert json.loads(config.read_text()) == {"language": "de"}

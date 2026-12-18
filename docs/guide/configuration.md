@@ -4,6 +4,18 @@
 
 Configuration lives in `~/.config/gladterm/`. An absolute `XDG_CONFIG_HOME` changes this to `$XDG_CONFIG_HOME/gladterm/`. Appearance, keyboard shortcuts, host profiles and Chat adapters belong to the desktop computer. The startup script belongs to the machine running the terminal service.
 
+| Settings page | Local storage |
+| --- | --- |
+| Appearance, Language, Fonts & layout | `settings.json` |
+| Keyboard shortcuts | `keys.json` |
+| Hosts | `hosts.json` |
+| ACP | `acp.json` |
+| Plugins | `plugins/` |
+
+The code button opens the current page’s JSON. In Keyboard shortcuts, Hosts and ACP, **Ctrl+S** validates and saves that file, then returns to the form. **Esc** discards the JSON edits. Save or cancel before changing pages. The folder button on Plugins opens the installed adapters in your file manager.
+
+The last window layout lives separately in `~/.local/state/gladterm/last-window.json` or under `XDG_STATE_HOME`. See [the workspace guide](workspace.md) for what reopens. GladTerm Daily uses `gladterm-daily` in place of `gladterm` in both directories.
+
 ## ACP agents
 
 Open **Settings → ACP** to [add a launcher or edit a preset](../acp-agents.md#custom-acp-launchers). Check the command, arguments and SVG preview, then use **Check adapter** before saving.
@@ -18,7 +30,7 @@ Click the logo or press **Ctrl+,** to open Settings. You can move and resize thi
 
 - In [Appearance](../images/native-settings.png), choose **Light** or **Dark** under **Color mode** (Alt+4), then pick a **Color scheme**. A preset replaces colors only in the current palette. Choose **Classic Black** in dark mode for a pure black background or **Classic White** in light mode for pure white. Choose a **Color target**, including any of the 16 ANSI colors, then click the swatch to pick a color or enter a value such as `#38bdf8` in **Hex**. Adjust **Wheel lines** for terminal history. Lower **Background opacity** from 100% and save to see through the default terminal background on a composited desktop. **Background blur** (Alt+5) requests blur from supported Wayland desktops when opacity is below 100%.
 - In **Appearance**, turn **Vertical scrollbars** off to hide them throughout the window. Save with **Ctrl+S**. This leaves wheel behavior unchanged.
-- In [Fonts & layout](../images/native-fonts.png), select a role, open the font list and type to search bundled and installed families. Use a fixed-width family for **Terminal**. Add optional second and third families in fallback order. Adjust **Font size (px)** and **Ligatures** separately for Terminal, Editor, Global UI, Chat, Input and Status line. Use **Alt+2** for Editor, **Alt+3** for Global UI and **Alt+6** for Status line on the Fonts page. Chat uses **Full width** by default. Choose **Reading width** for a narrower column.
+- In [Fonts & layout](../images/native-fonts.png), select a role, open the font list and type to search bundled and installed families. Use a fixed-width family for **Terminal**. Add optional second and third families in fallback order. Adjust **Font size (px)** and **Ligatures** separately for Terminal, Editor, Global UI, Chat, Input and Status line. Use **Alt+2** for Editor, **Alt+3** for Global UI and **Alt+6** for Status line on the Fonts page. The **Wrap lines in text editor** switch controls soft wrapping in text files and the Settings JSON editor. Chat uses **Full width** by default. Choose **Reading width** for a narrower column.
 
 **Reset** affects only the current page. In Language it restores the system language and automatic glyph selection. **Save** or **Ctrl+S** applies all three pages to the current window and new windows. **Cancel** discards the preview. Changing the terminal family or size resets grid zoom across this window.
 
@@ -26,11 +38,11 @@ Choose **Reset all** at the bottom of the Settings sidebar or press **Alt+Shift+
 
 Press **Ctrl+F** and type in the sidebar to filter all pages by label, description or keyword. Use English or the current interface language. Press **Enter** or click the magnifying glass to jump to the best match. Clear the query to return to the grouped layout. The info button shows descriptions.
 
-### Edit ui.json
+### Edit settings.json
 
-Click the code button in Settings to edit the same draft as plain JSON. Use the wheel or drag the scrollbar to read long files. Turning off vertical scrollbars keeps wheel and keyboard scrolling available. Click it again to preview your edits in the form. **Ctrl+S** validates the draft and saves it. **Esc** in the text editor discards the text changes and returns to the form.
+In Appearance, Language or Fonts & layout, click the code button to edit the same draft as plain JSON. Use the wheel or drag the scrollbar to read long files. Turning off vertical scrollbars keeps wheel and keyboard scrolling available. Click it again to preview your edits in the form. **Ctrl+S** validates the draft and saves it. **Esc** in the text editor discards the text changes and returns to the form.
 
-For larger draft text and full-width Chat, set these fields in `ui.json` and open a new window.
+For larger draft text and full-width Chat, set these fields in `settings.json` and open a new window.
 
 ```json
 {

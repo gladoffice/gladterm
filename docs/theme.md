@@ -89,9 +89,9 @@ Changing the terminal family or size resets grid zoom across the window and can 
 
 ## Edit the file by hand
 
-Click the code button in Settings to edit the current draft as plain JSON. Click it again to validate and preview the changes, or press **Ctrl+S** to save. Omitted fields use their defaults. Invalid JSON stays in the editor and leaves the saved file untouched. **Esc** in the editor discards the text edits. Host profiles, plugin installation and keyboard shortcuts are managed separately.
+Click the code button in Appearance, Language or Fonts & layout to edit the current preferences as plain JSON. Click it again to validate and preview the changes, or press **Ctrl+S** to save. Omitted fields use their defaults. Invalid JSON stays in the editor and leaves the saved file untouched. **Esc** in the editor discards the text edits. For other pages, see [configuration files](guide/configuration.md).
 
-To use an external editor, edit `~/.config/gladterm/ui.json`. If `XDG_CONFIG_HOME` is an absolute path, use `$XDG_CONFIG_HOME/gladterm/ui.json` instead. Include only the fields you want to override. Open a new window to load manual edits. Saving from Settings writes every field, so the last window to save determines the file contents.
+To use an external editor, edit `~/.config/gladterm/settings.json`. If `XDG_CONFIG_HOME` is an absolute path, use `$XDG_CONFIG_HOME/gladterm/settings.json` instead. Include only the fields you want to override. Open a new window to load manual edits. Saving from Settings writes every field, so the last window to save determines the file contents.
 
 ```json
 {

@@ -33,16 +33,28 @@ fn location() -> io::Result<PathBuf> {
 fn saved() -> io::Result<Vec<Host>> {
     let path = location()?;
     match fs::File::open(path) {
-        Ok(f) => {
-            let hosts: Vec<Host> = serde_json::from_reader(io::BufReader::new(f))?;
-            for host in &hosts {
-                host.validate().map_err(io::Error::other)?;
-            }
-            Ok(hosts)
-        }
+        Ok(f) => parse(io::BufReader::new(f)),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(vec![]),
         Err(e) => Err(e),
     }
+}
+
+fn parse(reader: impl io::Read) -> io::Result<Vec<Host>> {
+    let hosts: Vec<Host> = serde_json::from_reader(reader)?;
+    let mut targets = std::collections::HashSet::new();
+    for host in &hosts {
+        host.validate().map_err(io::Error::other)?;
+        if !targets.insert(&host.target) {
+            return Err(io::Error::other(tr(
+                "That name is taken. Choose a different name.",
+            )));
+        }
+    }
+    Ok(hosts)
+}
+
+pub(super) fn save_source(text: &str) -> io::Result<()> {
+    persist(parse(text.as_bytes())?).map(drop)
 }
 
 fn update_profile(host: &Host, forget: bool) -> io::Result<Vec<Host>> {
@@ -51,6 +63,10 @@ fn update_profile(host: &Host, forget: bool) -> io::Result<Vec<Host>> {
     if !forget {
         list.push(host.clone());
     }
+    persist(list)
+}
+
+fn persist(list: Vec<Host>) -> io::Result<Vec<Host>> {
     let path = location()?;
     let dir = path.parent().unwrap();
     fs::create_dir_all(dir)?;

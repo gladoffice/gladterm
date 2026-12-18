@@ -219,7 +219,7 @@ class Daily(Desktop):
             self.assertEqual(self.frame(), before)
 
     def test_ui_preferences_affect_zoom_new_tabs_and_scroll_not_tui_keys(self):
-        config = HOME / ".config/gladterm/ui.json"
+        config = HOME / ".config/gladterm/settings.json"
         config.parent.mkdir(parents=True, exist_ok=True)
         self.addCleanup(config.unlink)
         config.write_text(

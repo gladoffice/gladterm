@@ -151,6 +151,20 @@ impl Picker {
 }
 
 impl SettingsWindow {
+    pub(super) fn open_plugins_folder(&mut self, cx: &mut Context<Self>) {
+        let result = crate::plugin_paths::directory().and_then(|path| {
+            std::fs::create_dir_all(&path)?;
+            cx.open_with_system(&path);
+            Ok(())
+        });
+        if let Err(e) = result
+            && let Some(p) = self.plugins.as_mut()
+        {
+            p.notice = Some(e.to_string());
+            cx.notify();
+        }
+    }
+
     pub(super) fn pick_plugins(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let local = self.local(cx);
         let files = cx.background_spawn(async { plugins::installed() });

@@ -90,7 +90,7 @@ def exercise(wid):
         x("key", "Tab", "Tab", "Tab", "space")
     x("key", "alt+3", *(["Tab"] * 6), *(["Right"] * 10), "ctrl+s")
     title(wid, "Session 1")
-    config = json.loads((Path.home() / ".config/gladterm/ui.json").read_bytes())
+    config = json.loads((Path.home() / ".config/gladterm/settings.json").read_bytes())
     for role in ["font", "ui", "chat", "composer", "editor", "status"]:
         assert config[f"{role}_ligatures"] == (role == "font"), role
         assert config[f"{role}_fallbacks"] == ["Source Han Sans TC", "Inter"], config
@@ -108,7 +108,7 @@ def exercise(wid):
     wait("default terminal family restored", lambda: clipboard() == "JetBrains Mono")
     x("key", "ctrl+s")
     title(wid, "Session 1")
-    reset = json.loads((Path.home() / ".config/gladterm/ui.json").read_bytes())
+    reset = json.loads((Path.home() / ".config/gladterm/settings.json").read_bytes())
     for role in ["font", "ui", "chat", "composer", "editor", "status"]:
         expected = "JetBrains Mono" if role in ("font", "editor") else "Inter"
         assert reset[f"{role}_family"] == expected, role

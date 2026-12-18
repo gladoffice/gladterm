@@ -11,7 +11,7 @@ from workspace import title
 
 
 def exercise(wid):
-    config = Path.home() / ".config/gladterm/ui.json"
+    config = Path.home() / ".config/gladterm/settings.json"
     sky = (56, 189, 248)
     orchid = (197, 165, 255)
     swatch = (753, 211, 779, 241)

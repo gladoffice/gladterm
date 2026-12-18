@@ -8,7 +8,7 @@ Click [Help](images/native-language-help.png) on the Language page to see how Gl
 
 [French screenshot](images/native-settings-fr.png) · [Simplified Chinese screenshot](images/native-settings-zh-CN.png) · [Traditional Chinese screenshot](images/native-settings-zh-TW.png)
 
-On first launch, GladTerm saves the language from the first nonempty value of `LC_ALL`, `LC_MESSAGES` and `LANG`. Later changes to the system locale leave the saved language unchanged until you reset the Language page and save. Unrecognized languages fall back to English. Chinese locales with Hant, TW, HK or MO select Traditional Chinese. Portuguese locales use Brazilian Portuguese unless the region is Portugal. To edit the `language` field of `ui.json` manually, use a locale tag from this table. The first ten languages appear in the order shown, followed by the remaining languages sorted by two-letter code.
+On first launch, GladTerm saves the language from the first nonempty value of `LC_ALL`, `LC_MESSAGES` and `LANG`. Later changes to the system locale leave the saved language unchanged until you reset the Language page and save. Unrecognized languages fall back to English. Chinese locales with Hant, TW, HK or MO select Traditional Chinese. Portuguese locales use Brazilian Portuguese unless the region is Portugal. To edit the `language` field of `settings.json` manually, use a locale tag from this table. The first ten languages appear in the order shown, followed by the remaining languages sorted by two-letter code.
 
 | Language | Native name | Locale |
 | --- | --- | --- |

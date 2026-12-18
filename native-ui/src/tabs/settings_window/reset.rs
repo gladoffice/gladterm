@@ -70,7 +70,10 @@ impl SettingsWindow {
                 let previous = Preferences::load()?;
                 let defaults = Preferences::default();
                 defaults.save().map_err(|e| {
-                    anyhow::anyhow!(msg("Check write access to gladterm/ui.json. {}", &[&e]))
+                    anyhow::anyhow!(msg(
+                        "Check write access to gladterm/settings.json. {}",
+                        &[&e]
+                    ))
                 })?;
                 if let Err(e) = tabs.keys.reset() {
                     previous.save()?;

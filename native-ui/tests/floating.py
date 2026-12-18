@@ -91,7 +91,7 @@ class FloatingPanels(Desktop):
             )
             send("echo $((3*14))")
             wait("same terminal", lambda: "\n42\n" in self.raw())
-        (Path.home() / ".config/gladterm/ui.json").unlink()
+        (Path.home() / ".config/gladterm/settings.json").unlink()
 
     def test_sessions_preserves_visible_terminal_and_blocks_pty_input(self):
         received = Path.home() / "keypress"

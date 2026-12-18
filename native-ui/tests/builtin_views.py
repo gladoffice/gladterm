@@ -154,7 +154,7 @@ class BuiltinViews(ProjectDesktop):
             click(450, 380)
 
     def test_theme_follows_docks_and_context_menu(self):
-        config = Path.home() / ".config/gladterm/ui.json"
+        config = Path.home() / ".config/gladterm/settings.json"
         config.parent.mkdir(parents=True, exist_ok=True)
         theme = {
             "accent": "#c5a5ff",

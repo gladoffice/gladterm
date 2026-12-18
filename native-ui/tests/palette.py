@@ -147,7 +147,7 @@ def exercise(api):
         title(wid, "Session 6")
 
         # Reset includes overrides outside the filter. Cancel must keep them all.
-        prefs = Path.home() / ".config/gladterm/ui.json"
+        prefs = Path.home() / ".config/gladterm/settings.json"
         appearance = prefs.read_bytes()
         x("key", "ctrl+alt+k")
         title(wid, "Keyboard shortcuts")

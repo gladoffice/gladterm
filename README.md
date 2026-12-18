@@ -68,6 +68,8 @@ In **Settings → Language** (**Ctrl+2**), search [42 interface languages](docs/
 
 In **Settings → Fonts & layout**, set a primary font, two optional fallbacks, **Font size (px)** and **Ligatures** independently for Terminal, Editor, Global UI, Chat, Input and Status line. Compare scripts and operators such as `4!=9` in the preview. Global UI text ranges from 12 to 20 px. **Reset** affects only the current page.
 
+The code button opens the current page’s [configuration file](docs/guide/configuration.md). Appearance, Language and Fonts & layout share `settings.json`. Shortcuts, hosts and custom ACP launchers use `keys.json`, `hosts.json` and `acp.json`. On Plugins, the folder button opens `plugins/`.
+
 Choose **Reset all** at the bottom of the Settings sidebar or press **Alt+Shift+R**. Confirming restores all preferences and keyboard shortcuts, discards unsaved edits and keeps hosts, custom ACP agents, installed plugins and sessions.
 
 Terminal and Editor default to JetBrains Mono. Their font lists start with JetBrains Mono, Geist Mono and Cascadia Code, followed by installed monospaced fonts. Global UI, Chat, Input and Status line default to Inter and list Inter, IBM Plex Sans and Geist first. The Files and Editor address bars follow the Global UI font and size. Ligatures are off by default in Terminal and on in the other five roles.

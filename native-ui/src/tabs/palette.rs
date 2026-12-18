@@ -208,6 +208,14 @@ impl Bindings {
         self.persist(updated)
     }
 
+    pub(super) fn save_source(&mut self, text: &str) -> Result<()> {
+        let keys = Self::build(serde_json::from_str(text)?, self.os);
+        if let Some(error) = keys.error {
+            anyhow::bail!(error);
+        }
+        self.persist(keys)
+    }
+
     pub(super) fn reset(&mut self) -> Result<()> {
         self.persist(Self::build(Entries::new(), self.os))
             .map_err(|e| anyhow::anyhow!(msg("Check keys.json. {}", &[&e])))

@@ -200,8 +200,8 @@ impl Preferences {
             .unwrap()
     }
     fn background(&self, color: Color) -> Color {
-        if self.pure_background {
-            Color(if self.is_light() { 0xffffff } else { 0 })
+        if self.use_scheme_background {
+            self.colors().background
         } else {
             color
         }
@@ -401,12 +401,13 @@ mod tests {
         let syntax = p.code();
         p.select_family(Layer::Terminal, "github", &lib)?;
         assert_eq!(p.code(), syntax);
-        let original = p.terminal();
-        p.pure_background = true;
+        assert!(p.use_scheme_background);
+        let original = p.raw();
         assert_eq!(p.code().background, Color(0));
-        assert_eq!(p.terminal().ansi, original.ansi);
-        p.pure_background = false;
-        assert_eq!(p.terminal(), original);
+        assert_eq!(p.terminal().ansi, original.terminal.unwrap().ansi);
+        p.use_scheme_background = false;
+        assert_eq!(p.terminal(), original.terminal.unwrap());
+        assert_eq!(p.code(), original.editor.unwrap());
         Ok(())
     }
 

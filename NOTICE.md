@@ -34,7 +34,7 @@ The [license collector](scripts/license_texts.py) reads downloaded Cargo sources
 | Themes | Source and license |
 |---|---|
 | GitHub, Catppuccin, Gruvbox, Kanagawa, Modus, Monokai, Paraiso, Rosé Pine, Solarized, Tokyo Night and Xcode | Editor colors from [Chroma](https://github.com/alecthomas/chroma/tree/master/styles), MIT, Alec Thomas. |
-| GitHub and Catppuccin | Terminal colors from [Primer](https://github.com/primer/github-vscode-theme) and [Catppuccin for Alacritty](https://github.com/catppuccin/alacritty), MIT. |
+| GitHub and Catppuccin | Terminal colors from [Primer](https://github.com/primer/github-vscode-theme) and [Catppuccin for Alacritty](https://github.com/catppuccin/alacritty), MIT. GladTerm uses GitHub’s editor background in the terminal. |
 | VS Code 2026 and VS Code + | [VS Code default themes](https://github.com/microsoft/vscode/tree/main/extensions/theme-defaults) and terminal color registry, MIT, Microsoft. |
 | One Dark Pro | [One Dark Pro](https://github.com/Binaryify/OneDark-Pro) and [Atom One Light](https://github.com/akamud/vscode-theme-onelight), MIT. The light terminal uses the Alacritty collection below. |
 | Dracula Official and Night Owl | [Dracula for VS Code](https://github.com/dracula/visual-studio-code), [Alucard for Cursor](https://github.com/dracula/cursor), and [Night Owl and Light Owl](https://github.com/sdras/night-owl-vscode-theme), MIT. |

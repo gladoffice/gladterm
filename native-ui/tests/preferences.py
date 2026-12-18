@@ -374,7 +374,6 @@ def exercise(api):
             x("key", "alt+2", "Home", *(["Down"] * 5), "Return")
             wait(name, lambda rgb=rgb: count(rgb, (590, 315, 625, 349)) > 500)
         x("key", "alt+1", "Home", "Return")
-        click(659, 193)
         wait(
             "pure black preview", lambda: count((0, 0, 0), (230, 405, 566, 452)) > 5000
         )
@@ -384,7 +383,7 @@ def exercise(api):
             "pure black shell", lambda: count((0, 0, 0), (110, 300, 740, 670)) > 200000
         )
         colors = json.loads(config.read_bytes())
-        assert colors["color_scheme"] == "classic" and colors["pure_background"]
+        assert colors["color_scheme"] == "classic" and colors["use_scheme_background"]
         send("echo $((11*13))")
         wait("same shell after preset", lambda: "\n143\n" in visible(frame()))
         keyboard_only(wid)

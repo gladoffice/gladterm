@@ -190,7 +190,7 @@ pub struct Preferences {
     pub color_scheme: String,
     pub terminal_theme: String,
     pub editor_theme: String,
-    pub pure_background: bool,
+    pub use_scheme_background: bool,
     #[serde(skip, default = "library::defaults")]
     pub paint: [library::Parts; 2],
 }
@@ -243,7 +243,7 @@ impl Default for Preferences {
             color_scheme: "classic".into(),
             terminal_theme: "github".into(),
             editor_theme: library::FOLLOW.into(),
-            pure_background: false,
+            use_scheme_background: true,
             paint: library::defaults(),
         }
     }
@@ -406,8 +406,23 @@ mod tests {
     }
 
     #[test]
+    fn github_matches_the_editor_background_in_both_modes() {
+        let mut p = Preferences {
+            use_scheme_background: false,
+            ..Preferences::default()
+        };
+        for mode in [Appearance::Dark, Appearance::Light] {
+            p.appearance = mode;
+            assert_eq!(p.terminal().background, p.code().background);
+        }
+    }
+
+    #[test]
     fn switching_modes_preserves_editor_choice_and_terminal_ink() {
-        let mut p = Preferences::default();
+        let mut p = Preferences {
+            use_scheme_background: false,
+            ..Preferences::default()
+        };
         p.select_family(
             library::Layer::Editor,
             "catppuccin",
@@ -417,12 +432,16 @@ mod tests {
         assert_eq!(p.code().background, Color(0x1e1e2e));
         p.appearance = Appearance::Light;
         assert_eq!(p.code().background, Color(0xeff1f5));
-        assert_eq!(p.terminal().background, Color(0xffffff));
-        p.pure_background = true;
-        assert_eq!(p.code().background, Color(0xffffff));
-        p.appearance = Appearance::Dark;
-        assert_eq!(p.code().background, Color(0));
-        p.pure_background = false;
+        assert_eq!(p.terminal().background, Color(0xf7f7f7));
+        p.select_family(library::Layer::Ui, "sky", &library::Library::default())
+            .unwrap();
+        p.use_scheme_background = true;
+        for mode in [Appearance::Light, Appearance::Dark] {
+            p.appearance = mode;
+            assert_eq!(p.code().background, p.colors().background);
+            assert_eq!(p.terminal().background, p.colors().background);
+        }
+        p.use_scheme_background = false;
         assert_eq!(p.code().background, Color(0x1e1e2e));
     }
     #[test]

@@ -25,7 +25,7 @@ def exercise(api):
             paste(text)
 
         def preview():
-            return count(classic.TERMINAL, (232, 408, 567, 456)) > 5100
+            return count(classic.BACKGROUND, (232, 408, 567, 456)) > 5100
 
         wait("unfiltered live preview", preview)
         filter_by("wheel")

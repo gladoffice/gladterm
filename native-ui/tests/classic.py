@@ -10,7 +10,7 @@ PANEL = (17, 17, 17)
 COMPOSER = (24, 24, 24)
 
 # The GitHub terminal and editor are independent of the window colors.
-TERMINAL = (36, 41, 46)
+TERMINAL = (13, 17, 23)
 RED = (234, 74, 90)
 CURSOR = (209, 213, 218)
 FUNCTION = (210, 168, 255)

@@ -16,7 +16,7 @@ from workspace import send, title
 
 
 def exercise(api, backdrop):
-    default = classic.TERMINAL
+    default = classic.BACKGROUND
     orange = (236, 114, 54)
     blue = (66, 212, 240)
 
@@ -45,7 +45,7 @@ def exercise(api, backdrop):
     shell(api)
     with window(1) as wid:
         title(wid, "Session 1")
-        send(r"printf '\e[41m     \e[48;2;36;41;46m     \e[0m\n'")
+        send(r"printf '\e[41m     \e[48;2;0;0;0m     \e[0m\n'")
         check(orange, 1)
         settings(wid)
         assert not blur_enabled()
@@ -138,7 +138,11 @@ def panes(backdrop):
         click(65, 178)
         check(
             wid,
-            {(200, 595): "background", (480, 595): "background", (800, 595): "input"},
+            {
+                (200, 595): "background",
+                (480, 595): "background",
+                (800, 595): "background",
+            },
         )
         click(480, 380)
         x("key", "ctrl+shift+g")

@@ -51,7 +51,7 @@ enum Menu {
 pub(super) enum Control {
     TerminalTheme,
     EditorTheme,
-    PureBackground,
+    UseSchemeBackground,
     ThemeActions,
     Scheme,
     Target,
@@ -326,7 +326,7 @@ impl Editor {
                 Language::ALL.iter().position(|&l| l == p.language).unwrap(),
                 Language::ALL.len(),
             ),
-            Control::PureBackground => (p.pure_background.into(), 2),
+            Control::UseSchemeBackground => (p.use_scheme_background.into(), 2),
             Control::Blur => (p.background_blur.into(), 2),
             Control::TerminalLigatures => (p.font_ligatures.into(), 2),
             Control::InterfaceLigatures => (p.ui_ligatures.into(), 2),
@@ -362,7 +362,7 @@ impl Editor {
     ) {
         match control {
             Control::Language => self.options.language = Language::ALL[i],
-            Control::PureBackground => self.options.pure_background = i == 1,
+            Control::UseSchemeBackground => self.options.use_scheme_background = i == 1,
             Control::Blur => self.options.background_blur = i == 1,
             Control::TerminalLigatures => self.options.font_ligatures = i == 1,
             Control::InterfaceLigatures => self.options.ui_ligatures = i == 1,

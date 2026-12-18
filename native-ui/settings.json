@@ -4,7 +4,7 @@
     {
       "id": "appearance", "title": "Appearance", "icon": "palette",
       "rows": [
-        { "items": ["mode", "pure_background"], "wrap": true, "spread": true },
+        { "items": ["mode", "use_scheme_background"], "wrap": true, "spread": true },
         { "items": ["scheme", "terminal_theme", "editor_theme"], "top": 8 },
         { "preview": true, "top": 8 },
         { "divider": true, "top": 14 },
@@ -66,9 +66,9 @@
       "type": "colors", "value": "editor_theme", "keywords": "syntax theme editor colors tokens code preview highlighting 代码 高亮 编辑器 语法",
       "parts": ["Follow terminal"]
     },
-    "pure_background": {
-      "title": "Pure black and white backgrounds", "description": "Use black in dark mode and white in light mode for the terminal and editor.",
-      "type": "checkbox", "value": "pure_background", "keywords": "pure black white 黑白"
+    "use_scheme_background": {
+      "title": "Always use scheme background", "description": "Use the current color scheme’s background for the terminal and editor. Keep their text and syntax colors.",
+      "type": "checkbox", "value": "use_scheme_background", "keywords": "match background terminal editor 终端 编辑器 背景 跟随配色"
     },
     "language": {
       "title": "Language", "description": "Choose the interface language.",

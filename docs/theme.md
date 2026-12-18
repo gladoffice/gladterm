@@ -32,7 +32,7 @@ Choose a **Terminal theme** (**Alt+7**) for the default foreground, background, 
 
 The 16 pairs are GitHub (default), Catppuccin, VS Code 2026, VS Code +, One Dark Pro, Dracula Official, Night Owl, Gruvbox, Kanagawa, Modus, Monokai, Paraiso, Rosé Pine, Solarized, Tokyo Night and Xcode. See the [credits](../NOTICE.md#editor-and-terminal-palettes) for the sources and adaptations.
 
-**Pure black and white backgrounds** is off by default. Turn it on to override just the terminal and editor backgrounds with black in Dark or white in Light. Switching it off reveals the original colors. Export always uses the underlying palettes.
+**Always use scheme background** is on by default. The terminal and editor share the window color scheme’s background and keep their own text, ANSI and syntax colors. Turn it off to use each theme’s own background. For GitHub, both views use `#0d1117` in Dark and `#f7f7f7` in Light. Export always uses the underlying palettes.
 
 ![Appearance with a terminal preview](images/native-settings.png)
 
@@ -121,7 +121,7 @@ To use an external editor, edit `~/.config/gladterm/settings.json`. If `XDG_CONF
   "color_scheme": "classic",
   "terminal_theme": "github",
   "editor_theme": "follow_terminal",
-  "pure_background": false,
+  "use_scheme_background": true,
   "right_click_copy_paste": false,
   "language": "en",
   "cjk": "auto",

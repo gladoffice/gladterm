@@ -356,7 +356,7 @@
       "name": "GitHub",
       "light": {
         "terminal": {
-          "background": "#ffffff",
+          "background": "#f7f7f7",
           "foreground": "#586069",
           "cursor": "#586069",
           "cursor_text": "#ffffff",
@@ -386,7 +386,7 @@
       },
       "dark": {
         "terminal": {
-          "background": "#24292e",
+          "background": "#0d1117",
           "foreground": "#d1d5da",
           "cursor": "#d1d5da",
           "cursor_text": "#24292e",

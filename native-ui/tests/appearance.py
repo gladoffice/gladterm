@@ -25,10 +25,20 @@ def exercise(api):
     def preview(rgb):
         wait("preview changed", lambda: count(rgb, (230, 410, 560, 459)) > 5000)
 
+    def paired_preview(background, function, red):
+        sample = (232, 402, 686, 480)
+        click(411, 387)
+        wait("GitHub editor preview", lambda: count(function, sample) > 1)
+        assert screen().getpixel((780, 430)) == background
+        click(275, 387)
+        wait("GitHub terminal preview", lambda: count(red, sample) > 100)
+        assert screen().getpixel((780, 430)) == background
+        x("mousemove", 1200, 980)
+
     def grid(rgb):
         wait("terminal repainted", lambda: count(rgb, (60, 200, 860, 620)) > 300000)
 
-    dark, light = classic.TERMINAL, (255, 255, 255)
+    dark, light = classic.TERMINAL, (247, 247, 247)
     custom = (118, 47, 156)
     with window(1) as wid:
         title(wid, "Session 1")
@@ -36,6 +46,10 @@ def exercise(api):
         wait("shell ready", lambda: "COLOR_TEST=preserved" in contents())
         original = contents()
         settings(wid)
+        paired_preview(classic.BACKGROUND, classic.FUNCTION, classic.RED)
+        click(840, 193)
+        preview(dark)
+        paired_preview(dark, classic.FUNCTION, classic.RED)
         screen().save(ROOT / "native-ui/target/settings-dark.png")
         x("key", "alt+4")
         preview(light)
@@ -43,12 +57,14 @@ def exercise(api):
             "Classic White toolbar",
             lambda: count((238, 238, 238), (470, 370, 666, 399)) > 2500,
         )
+        paired_preview(light, (102, 57, 186), (215, 58, 73))
         screen().save(ROOT / "native-ui/target/settings-light.png")
         x("key", "Escape")
         title(wid, "Session 1")
-        grid(dark)
+        grid(classic.BACKGROUND)
         assert json.loads(config.read_bytes()) == {"language": "en"}
         settings(wid)
+        click(840, 193)
         click(340, 193)
         preview(light)
         click(714, 329)
@@ -121,6 +137,17 @@ def switch_presets():
         settings(wid)
         x("key", "alt+1", "Home", *(["Down"] * 4), "Return")
         scheme("Ember", (255, 175, 123))
+        wait(
+            "Ember terminal background",
+            lambda: screen().getpixel((780, 430)) == (35, 28, 26),
+        )
+        click(411, 387)
+        wait(
+            "GitHub syntax on Ember",
+            lambda: count(classic.FUNCTION, (232, 402, 686, 480)) > 1,
+        )
+        assert screen().getpixel((780, 430)) == (35, 28, 26)
+        click(275, 387)
         screen().save(ROOT / "native-ui/target/ember-dark.png")
         click(340, 193)
         scheme("unsaved Ember in Light", (161, 65, 21))
@@ -172,6 +199,7 @@ def transfer_themes():
         keys("alt+8", "Down", "Return", "ctrl+a")
         paste(str(exported))
         keys("Return", "Return")
+        click(840, 193)
         wait(
             "imported terminal preview",
             lambda: count((30, 30, 46), (230, 405, 565, 459)) > 7000,
@@ -185,19 +213,19 @@ def transfer_themes():
             saved[k] == "user:Project"
             for k in ("terminal_theme", "editor_theme", "color_scheme")
         )
-        assert not saved["pure_background"]
+        assert not saved["use_scheme_background"]
         wait("new terminal", lambda: count((30, 30, 46), (120, 200, 810, 620)) > 260000)
     with window(1) as wid:
         title(wid, "Session 1")
         settings(wid)
-        click(658, 193)
+        click(840, 193)
         keys("ctrl+s")
         title(wid, "Session 1")
         wait(
             "pure black background",
             lambda: count(classic.BACKGROUND, (120, 200, 810, 620)) > 260000,
         )
-        assert json.loads(config.read_text())["pure_background"]
+        assert json.loads(config.read_text())["use_scheme_background"]
         assert json.loads(installed.read_text()) == data
 
 

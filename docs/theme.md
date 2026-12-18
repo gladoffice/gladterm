@@ -39,6 +39,12 @@ Choose a [language](languages.md) by native name, English name or ISO code. Glad
 
 **Use Chinese quotes and ellipses** is off by default in every region. Turn it on to use Source Han Sans for curly quotes and paired ellipses (……) in input fields. TW and HK use their regional forms. All other regions use mainland Chinese punctuation. Apostrophes between ASCII letters or digits retain the input font, as in *don’t*. This affects only the display. The terminal grid and code editor keep their own fonts.
 
+**Align CJK characters to two columns in Editor** is off by default. When enabled with a monospaced font, the editor centers each wide CJK character in two columns. Proportional fonts keep their natural widths. The terminal always uses its grid.
+
+**Automatic spacing between CJK and Latin text** adds a gap of one eighth of a full-width character between CJK text and adjacent letters or decimal digits. It applies to the interface, Chat body, input fields and status line. The editor, terminal and fenced code blocks keep their own spacing.
+
+**Normalize existing spaces to automatic spacing** makes a single ordinary space at the same boundary look like that gap. For example, `第3行` and `第 3 行` look alike. Repeated spaces, tabs, nonbreaking spaces and full-width spaces keep their widths. Both spacing switches default to on. Normalization has no effect when automatic spacing is off. Copying or saving preserves the original text.
+
 ![Interface language and regional glyph preview](images/native-language.png)
 
 ## Fonts & layout
@@ -49,25 +55,25 @@ The sample beside **Ligatures** shows `4!=9`, other operators and a mix of writi
 
 Click a role or press **Alt+1** through **Alt+6** in the order shown below. Open the font list with the arrow beside the name or press **↓**. Type part of a name to filter the list. Click a family or use **↑**, **↓** and **Enter**. **Esc** dismisses the list and selects the name for editing.
 
-All three font menus group families by spacing. **Terminal** and **Editor** show monospaced families first. **Interface**, **Chat**, **Input** and **Status line** reverse the groups. Search keeps the same groups and order for matching families.
+All three font menus group families by spacing. **Terminal** and **Editor** show monospaced families first. **Global UI**, **Chat**, **Input** and **Status line** reverse the groups. Search keeps the same groups and order for matching families.
 
-- The monospaced group starts with **Geist Mono**, **JetBrains Mono** and **Cascadia Code**, followed by installed monospaced families.
+- The monospaced group starts with **JetBrains Mono**, **Geist Mono** and **Cascadia Code**, followed by installed monospaced families.
 - The other group starts with **Inter**, **IBM Plex Sans** and **Geist**, followed by the remaining families.
 
 Each group defaults to its first font. Saved choices take precedence. Each row previews its family. Terminal requires matching advances for `i` and `W` in the primary font. Editor also allows proportional fonts. Chat code blocks use the terminal font and scale with the Chat text.
 
-**Ligatures** is off by default for Terminal and on for the other five roles. Turning it off disables standard ligatures (`liga`), contextual ligatures (`clig`) and contextual alternates (`calt`). This can affect both `fi` and operators such as `->`. Turning it on restores the font’s defaults. Required shaping for scripts such as Arabic stays active. Colors, styles or terminal cell boundaries can split a run. Ligatures leave the original text intact. Use the **−** and **+** controls to adjust each size independently.
+**Ligatures** is off by default for Terminal and on for the other five roles. Turning it off disables standard ligatures (`liga`), contextual ligatures (`clig`) and contextual alternates (`calt`). This can affect both `fi` and operators such as `->`. Turning it on uses the font’s defaults except for Geist Mono. For that family, GladTerm selects its programming ligatures (OpenType `ss11`) and disables the standard ligatures that can overlap neighboring characters. Required shaping for scripts such as Arabic stays active. Colors, styles or terminal cell boundaries can split a run. Ligatures leave the original text intact. Use the **−** and **+** controls to adjust each size independently.
 
 | Font role | Where it appears | Default (px) | Range (px) |
 |---|---|---|---|
 | Terminal | Terminal grid and Chat code | 15 | 10–32 |
-| Interface | Tabs, menus, panel labels and address bars | 15 | 12–20 |
+| Editor | Text files and line numbers | 15 | 10–32 |
+| Global UI | Tabs, menus, panel labels and address bars | 15 | 12–20 |
 | Chat | Chat text, headings and tables | 16 | 12–24 |
 | Input | Chat draft text | 16 | 12–24 |
-| Editor | Text files and line numbers | 15 | 10–32 |
 | Status line | Pane footers, file permissions and size, and CLI status in Chat | 13 | 10–20 |
 
-The Files and Editor address bars use **Interface**, including its fallback order and ligature setting. They scale with the interface size. **Input** controls the Chat draft. The editor text has its own **Editor** font. Compact previews can use a smaller size. Hex bytes and Git commit IDs use the fixed-width **Terminal** family.
+The Files and Editor address bars use **Global UI**, including its fallback order and ligature setting. They scale with the interface size. **Input** controls the Chat draft. The editor text has its own **Editor** font. Compact previews can use a smaller size. Hex bytes and Git commit IDs use the fixed-width **Terminal** family.
 
 Under **Chat width**, **Full width** uses the entire pane by default. **Reading width** centers messages and the composer in a column up to 840 px wide. The preview illustrates the change in margins.
 
@@ -75,7 +81,7 @@ Under **Chat width**, **Full width** uses the entire pane by default. **Reading 
 
 ## Save or cancel
 
-**Reset** previews the defaults for the current page only. Resetting Fonts & layout covers all six roles, Chat width and line wrapping. It leaves colors and language unchanged. Resetting Language selects the current system language and restores **Auto** for CJK form and turns off Chinese punctuation spacing. Click **Save** or press **Ctrl+S** to apply all three pages to this window and new windows. Other open windows keep their settings. To discard the preview, click **Cancel** or the panel’s **×**, or press **Esc**.
+**Reset** previews the defaults for the current page only. Resetting Fonts & layout covers all six roles, Chat width and line wrapping. It leaves colors and language unchanged. Resetting Language selects the system language and **Auto** for CJK form. It turns off Chinese punctuation and two-column alignment, and turns on both automatic spacing options. Click **Save** or press **Ctrl+S** to apply all three pages to this window and new windows. Other open windows keep their settings. To discard the preview, click **Cancel** or the panel’s **×**, or press **Esc**.
 
 Choose **Reset all** at the bottom of the Settings sidebar or press **Alt+Shift+R**. Confirming restores all preferences and keyboard shortcuts, discards unsaved edits and keeps hosts, custom ACP agents, installed plugins and sessions. The dialog selects **Cancel** first. Press **Esc** to cancel or **Tab** then **Enter** to confirm.
 
@@ -93,7 +99,10 @@ To use an external editor, edit `~/.config/gladterm/ui.json`. If `XDG_CONFIG_HOM
   "language": "en",
   "cjk": "auto",
   "chinese_punctuation": false,
-  "font_family": "Geist Mono",
+  "editor_cjk_columns": false,
+  "auto_spacing": true,
+  "normalize_spaces": true,
+  "font_family": "JetBrains Mono",
   "font_fallbacks": ["", ""],
   "font_ligatures": false,
   "font_size": 15,
@@ -109,7 +118,7 @@ To use an external editor, edit `~/.config/gladterm/ui.json`. If `XDG_CONFIG_HOM
   "composer_fallbacks": ["", ""],
   "composer_ligatures": true,
   "composer_size": 16,
-  "editor_family": "Geist Mono",
+  "editor_family": "JetBrains Mono",
   "editor_fallbacks": ["", ""],
   "editor_ligatures": true,
   "editor_size": 15,

@@ -120,11 +120,11 @@ def rtl_notice():
 
         def help_text():
             # The expanded font order and punctuation exception both wrap.
-            ink = screen().crop((228, 323, 908, 526)).getchannel("G")
+            ink = screen().crop((650, 323, 908, 526)).getchannel("G")
             return sum(ink.histogram()[100:])
 
         click(761, 132)
-        wait("expanded language descriptions", lambda: help_text() > 900)
+        wait("expanded language descriptions", lambda: help_text() > 400)
         click(761, 132)
         wait("compact language controls", lambda: help_text() < 50)
         for code in ("ar", "fa", "he"):
@@ -156,7 +156,7 @@ def first_language():
     with window(1) as wid:
         title(wid, "Sitzung 1")
         open_settings(wid)
-        x("key", "ctrl+2", "Tab", "Tab", "Tab", "Return", "ctrl+s")
+        x("key", "ctrl+2", *(["Tab"] * 6), "Return", "ctrl+s")
         title(wid, "Session 1")
         assert json.loads(config.read_text())["language"] == "en"
 

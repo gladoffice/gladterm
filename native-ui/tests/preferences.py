@@ -54,6 +54,7 @@ def keyboard_only(wid):
     x("key", "ctrl+Tab", "Return", "Return")  # Language, English
     x("key", "Tab", "Right")  # CJK form
     x("key", "Tab", "space")  # Chinese punctuation
+    x("key", "Tab", "space", "Tab", "space", "Tab", "space")  # CJK spacing
     x("key", "ctrl+1", "Tab")  # Back to Hex
     x("key", "Tab", "space")  # Background blur
     x("key", "Tab", "Left")  # Background opacity
@@ -68,7 +69,7 @@ def keyboard_only(wid):
     wait("font list", lambda: screen().crop(fonts_area) != closed)
     x("key", "Escape")  # Back to the font name.
     x("key", *(["Tab"] * 6), "Right")  # Terminal size
-    x("key", "alt+5", *(["Tab"] * 6), "Right", "Tab", "space")  # Editor
+    x("key", "alt+2", *(["Tab"] * 6), "Right", "Tab", "space")  # Editor
     x("key", "alt+6", *(["Tab"] * 6), "Left", "Tab")  # Status size and ligatures
     x("key", "Tab", "Left")  # Reading width
     x("key", "Tab")  # Editor wrap
@@ -88,17 +89,23 @@ def keyboard_only(wid):
         "full_width": False,
         "cjk": "cn",
         "chinese_punctuation": True,
+        "editor_cjk_columns": True,
+        "auto_spacing": False,
+        "normalize_spaces": False,
     }
     assert saved == before | expected, saved
 
     x("key", "ctrl+comma")
     title(wid, "Settings")
-    x("key", "ctrl+2", "Tab", "Tab", "Tab", "Return", "ctrl+s")
+    x("key", "ctrl+2", *(["Tab"] * 6), "Return", "ctrl+s")
     title(wid, "Session 1")
     assert json.loads(config.read_bytes()) == saved | {
         "language": "en",
         "cjk": "auto",
         "chinese_punctuation": False,
+        "editor_cjk_columns": False,
+        "auto_spacing": True,
+        "normalize_spaces": True,
     }
 
     x("key", "ctrl+comma")
@@ -247,7 +254,7 @@ def exercise(api):
         assert count((23, 20, 32), outer_edge) == 0
         settings(wid, (197, 165, 255))
         fonts((69, 57, 94))
-        x("key", "alt+3")  # Chat
+        x("key", "alt+4")  # Chat
         paste("DejaVu Sans")
         increase(313, 414)  # Chat size
         click(484, 488)  # Full width
@@ -267,7 +274,7 @@ def exercise(api):
 
         settings(wid, (197, 165, 255))
         fonts((69, 57, 94))
-        x("key", "alt+4")
+        x("key", "alt+5")
         for _ in range(4):
             increase(313, 414)  # Input size
         x("key", "ctrl+s")

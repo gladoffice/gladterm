@@ -88,7 +88,9 @@ def exercise(api):
         x("key", "Return", "Right")
         filter_by("Editor ligatures")
         x("key", "Return", "space")
-        filter_by("界面字号")
+        filter_by("Global UI ligatures")
+        x("key", "Return", "space")
+        filter_by("全局界面 字号")
         wait(
             "matching localized stepper",
             lambda: count((34, 49, 70), (229, 252, 340, 310)) > 850,
@@ -99,11 +101,12 @@ def exercise(api):
         saved = json.loads(config.read_text())
         assert (saved["wheel_lines"], saved["ui_size"]) == (8, 16), saved
         assert saved["editor_size"] == 16 and not saved["editor_ligatures"]
+        assert not saved["ui_ligatures"] and saved["chat_ligatures"]
         assert saved["font_size"] == 15 and not saved["font_ligatures"]
         x("key", "ctrl+comma")
         settings_window(wid)
         filter_by("Font size (px)")
-        x("key", "Escape", "ctrl+3", "alt+5", *(["Tab"] * 6), "Right")
+        x("key", "Escape", "ctrl+3", "alt+2", *(["Tab"] * 6), "Right")
         filter_by("Ligatures")
         x("key", "Escape", "ctrl+s")
         return_to_main(wid)

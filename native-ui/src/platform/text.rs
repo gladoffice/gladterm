@@ -1,0 +1,157 @@
+//! GPUI installs the text backend through Platform. Intercept shaping before
+//! its line cache and wrapping, leaving the Linux window system unchanged.
+use crate::spacing::Spacing;
+use futures_channel::oneshot;
+use gpui::*;
+use std::{
+    borrow::Cow,
+    collections::HashMap,
+    ffi::OsString,
+    path::{Path, PathBuf},
+    rc::Rc,
+    sync::{Arc, RwLock},
+};
+
+pub fn application() -> Application {
+    Application::with_platform(Rc::new(Desktop(gpui_platform::current_platform(false))))
+}
+
+struct Desktop(Rc<dyn Platform>);
+struct Text {
+    inner: Arc<dyn PlatformTextSystem>,
+    spacing: RwLock<HashMap<FontId, Spacing>>,
+}
+
+macro_rules! forward {
+    ($field:tt; $($method:ident($($param:ident: $ty:ty),*) $(-> $result:ty)?;)*) => {
+        $(fn $method(&self, $($param: $ty),*) $(-> $result)? {
+            self.$field.$method($($param),*)
+        })*
+    }
+}
+
+impl Platform for Desktop {
+    fn text_system(&self) -> Arc<dyn PlatformTextSystem> {
+        Arc::new(Text {
+            inner: self.0.text_system(),
+            spacing: Default::default(),
+        })
+    }
+
+    forward! { 0;
+        platform_info() -> PlatformInfo;
+        background_executor() -> BackgroundExecutor;
+        foreground_executor() -> ForegroundExecutor;
+        run(on_finish_launching: Box<dyn 'static + FnOnce()>);
+        quit();
+        set_initial_windowing(request: WindowingRequest);
+        request_windowing(request: WindowingRequest) -> Task<Result<()>>;
+        restart(binary_path: Option<PathBuf>, arguments: Vec<OsString>);
+        activate(ignoring_other_apps: bool);
+        set_activation_policy(policy: ActivationPolicy);
+        hide();
+        hide_other_apps();
+        unhide_other_apps();
+        displays() -> Vec<Rc<dyn PlatformDisplay>>;
+        primary_display() -> Option<Rc<dyn PlatformDisplay>>;
+        on_displays_changed(callback: Box<dyn FnMut()>);
+        active_window() -> Option<AnyWindowHandle>;
+        window_stack() -> Option<Vec<AnyWindowHandle>>;
+        is_screen_capture_supported() -> bool;
+        screen_capture_sources() -> oneshot::Receiver<Result<Vec<Rc<dyn ScreenCaptureSource>>>>;
+        open_window(handle: AnyWindowHandle, options: WindowParams) -> Result<Box<dyn PlatformWindow>>;
+        window_appearance() -> WindowAppearance;
+        set_window_appearance(appearance: Option<WindowAppearance>);
+        button_layout() -> Option<WindowButtonLayout>;
+        text_scale_factor() -> f32;
+        on_text_scale_factor_change(callback: Box<dyn FnMut()>);
+        open_url(url: &str);
+        on_open_urls(callback: Box<dyn FnMut(Vec<String>)>);
+        register_url_scheme(url: &str) -> Task<Result<()>>;
+        prompt_for_paths(options: PathPromptOptions) -> oneshot::Receiver<Result<Option<Vec<PathBuf>>>>;
+        prompt_for_new_path(directory: &Path, suggested_name: Option<&str>) -> oneshot::Receiver<Result<Option<PathBuf>>>;
+        can_select_mixed_files_and_dirs() -> bool;
+        reveal_path(path: &Path);
+        open_with_system(path: &Path);
+        on_quit(callback: Box<dyn FnMut() -> bool>);
+        on_reopen(callback: Box<dyn FnMut()>);
+        on_system_sleep(callback: Box<dyn FnMut()>);
+        on_system_wake(callback: Box<dyn FnMut()>);
+        on_app_lifecycle(callback: Box<dyn FnMut(AppLifecyclePhase)>);
+        on_memory_warning(callback: Box<dyn FnMut()>);
+        gestures() -> Option<Rc<dyn PlatformGestures>>;
+        set_menus(menus: Vec<Menu>, keymap: &Keymap);
+        get_menus() -> Option<Vec<OwnedMenu>>;
+        set_dock_menu(menu: Vec<MenuItem>, keymap: &Keymap);
+        perform_dock_menu_action(action: usize);
+        add_recent_document(path: &Path);
+        on_app_menu_action(callback: Box<dyn FnMut(&dyn Action)>);
+        on_will_open_app_menu(callback: Box<dyn FnMut()>);
+        on_validate_app_menu_command(callback: Box<dyn FnMut(&dyn Action) -> bool>);
+        debug_state() -> serde_json::Value;
+        thermal_state() -> ThermalState;
+        on_thermal_state_change(callback: Box<dyn FnMut()>);
+        prevent_idle_sleep(reason: &str) -> Task<Result<ActivityGuard>>;
+        power_mode() -> PowerMode;
+        on_power_mode_change(callback: Box<dyn FnMut()>);
+        set_app_identity(identifier: &str, name: &str);
+        show_system_notification(notification: SystemNotification);
+        dismiss_system_notification(tag: &str) -> Task<()>;
+        on_system_notification_response(callback: Box<dyn FnMut(SystemNotificationResponse)>);
+        compositor_name() -> &'static str;
+        graphical_environment() -> Option<GraphicalEnvironment>;
+        app_path() -> Result<PathBuf>;
+        path_for_auxiliary_executable(name: &str) -> Result<PathBuf>;
+        set_cursor_style(style: CursorStyle);
+        hide_cursor_until_mouse_moves();
+        is_cursor_visible() -> bool;
+        should_auto_hide_scrollbars() -> bool;
+        read_from_clipboard() -> Option<ClipboardItem>;
+        write_to_clipboard(item: ClipboardItem);
+        read_from_clipboard_async() -> Task<Result<Option<ClipboardItem>, ClipboardReadError>>;
+        read_from_primary() -> Option<ClipboardItem>;
+        write_to_primary(item: ClipboardItem);
+        write_credentials(url: &str, username: &str, password: &[u8]) -> Task<Result<()>>;
+        read_credentials(url: &str) -> Task<Result<Option<(String, Vec<u8>)>>>;
+        delete_credentials(url: &str) -> Task<Result<()>>;
+        keyboard_layout() -> Box<dyn PlatformKeyboardLayout>;
+        keyboard_mapper() -> Rc<dyn PlatformKeyboardMapper>;
+        on_keyboard_layout_change(callback: Box<dyn FnMut()>);
+    }
+}
+
+impl PlatformTextSystem for Text {
+    fn font_id(&self, font: &Font) -> Result<FontId> {
+        let id = self.inner.font_id(font)?;
+        if let Some(mode) = Spacing::resolve(font, id, self.inner.as_ref()) {
+            self.spacing.write().unwrap().insert(id, mode);
+        }
+        Ok(id)
+    }
+
+    fn layout_line(&self, text: &str, size: Pixels, runs: &[FontRun]) -> LineLayout {
+        let mut line = self.inner.layout_line(text, size, runs);
+        if !text.is_ascii()
+            && let Some(run) = runs.first()
+            && let Some(mode) = self.spacing.read().unwrap().get(&run.font_id).copied()
+        {
+            mode.apply(text, &mut line);
+        }
+        line
+    }
+
+    forward! { inner;
+        add_fonts(fonts: Vec<Cow<'static, [u8]>>) -> Result<()>;
+        set_missing_glyph_sink(sink: Option<Arc<dyn MissingGlyphSink>>);
+        all_font_names() -> Vec<String>;
+        prewarm_fonts(font_ids: &[FontId]);
+        font_metrics(font_id: FontId) -> FontMetrics;
+        typographic_bounds(font_id: FontId, glyph_id: GlyphId) -> Result<Bounds<f32>>;
+        advance(font_id: FontId, glyph_id: GlyphId) -> Result<Size<f32>>;
+        glyph_for_char(font_id: FontId, ch: char) -> Option<GlyphId>;
+        glyph_raster_bounds(params: &RenderGlyphParams) -> Result<Bounds<DevicePixels>>;
+        rasterize_glyph(params: &RenderGlyphParams, raster_bounds: Bounds<DevicePixels>) -> Result<(Size<DevicePixels>, Vec<u8>)>;
+        recommended_rendering_mode(font_id: FontId, font_size: Pixels) -> TextRenderingMode;
+        glyph_dilation_for_color(color: Hsla) -> u8;
+    }
+}

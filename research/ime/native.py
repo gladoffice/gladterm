@@ -146,7 +146,7 @@ def exercise(client, sid, win, case, screenshot):
 
     if case == "chat-send":
         def button_color(rgb):
-            area = image().crop((w - 170, h - 100, w - 70, h - 38))
+            area = image().crop((w - 170, h - 100, w - 38, h - 38))
             return sum(n for n, color in area.getcolors(10000) if color == rgb) > 400
 
         until("Chat ready", lambda: button_color((56, 189, 248)))
@@ -157,7 +157,7 @@ def exercise(client, sid, win, case, screenshot):
         until("Send paused during composition", lambda: button_color(paused))
         # X11 cancels preedit on press. Keep the button down until the
         # restored draft has been painted with Send enabled again.
-        send = (w - 128, h - 67)
+        send = (w - 88, h - 67)
         xdo("mousemove", "--window", win, *send, "mousedown", 1)
         try:
             until("preedit cancelled", lambda: not button_color(paused))
@@ -166,16 +166,16 @@ def exercise(client, sid, win, case, screenshot):
         activate("keyboard-us")
         draft = copy_draft()
         assert draft == "before", repr(draft)
-        key("ctrl+a")
+        key("ctrl+a", "A", "1")
         activate("rime")
         key(*"nihao", "space")
         activate("keyboard-us")
-        assert copy_draft() == "你好"
+        assert copy_draft() == "A1你好"
         click(*send)
-        frame = client.see(sid, "2 characters")
+        frame = client.see(sid, "4 characters")
         text = "\n".join("".join(run[1] for run in row) for row in frame["lines"])
         assert text.count("characters") == 1 and "before" not in text, text
-        print("Only the committed Chinese message reached the Chat program.")
+        print("Only the committed mixed-language message reached the Chat program.")
         return
 
     key("x", "y")
@@ -573,8 +573,6 @@ def check(client, path, case, screenshot):
     # immediately, even before an explicit windowfocus request.
     xdo("mousemove", *(("640", "512") if early else ("0", "0")))
     plugin = "plugins/lens.py" if case.startswith(("gtk", "reset")) else "builtin"
-    if case == "chat-send":
-        plugin = "auto"
     if case == "split":
         plugin = "plugins/commands.lua"
     if case == "form":
@@ -593,7 +591,8 @@ def check(client, path, case, screenshot):
             app = ["env", "GTK_IM_MODULE=xim", *app]
         if case.startswith("gtk-sync-"):
             app = ["env", "FCITX_ENABLE_SYNC_MODE=1", *app]
-    with sp.Popen([*app, path, str(sid), "--plugin", plugin]) as process:
+    args = [] if case == "chat-send" else ["--plugin", plugin]
+    with sp.Popen([*app, path, str(sid), *args]) as process:
         try:
 
             def find_window():

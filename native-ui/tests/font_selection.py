@@ -19,12 +19,12 @@ def exercise(wid):
     x("key", "ctrl+comma")
     title(wid, "Settings")
     x("key", "ctrl+3", "ctrl+c")
-    wait("selected terminal family", lambda: clipboard() == "Geist Mono")
-    x("key", "alt+2", "ctrl+c")
+    wait("selected terminal family", lambda: clipboard() == "JetBrains Mono")
+    x("key", "alt+3", "ctrl+c")
     wait("bundled interface family", lambda: clipboard() == "Inter")
     for role, families in [
-        ("alt+1", ["Geist Mono", "JetBrains Mono", "Cascadia Code"]),
-        ("alt+2", ["Inter", "IBM Plex Sans", "Geist"]),
+        ("alt+1", ["JetBrains Mono", "Geist Mono", "Cascadia Code"]),
+        ("alt+3", ["Inter", "IBM Plex Sans", "Geist"]),
     ]:
         x("key", role)
         for index, name in enumerate(families):
@@ -40,12 +40,12 @@ def exercise(wid):
     x("key", "alt+1")
 
     # The same partial query offers a grid font first for Terminal and a
-    # proportional face first for Interface. Copy reads the actual field.
+    # proportional face first for Global UI. Copy reads the actual field.
     paste("dejavu sans")
     wait("terminal results", highlighted)
     x("key", "Return", "ctrl+c")
     wait("keyboard choice", lambda: clipboard() == "DejaVu Sans Mono")
-    x("key", "alt+2")
+    x("key", "alt+3")
     paste("DEJAVU SANS")
     wait("interface results", highlighted)
     screen().save(ROOT / "native-ui/target/font-results.png")
@@ -73,7 +73,7 @@ def exercise(wid):
 
     child = x("getwindowfocus")
     x("windowmove", child, 0, 0, "windowsize", child, 680, 410)
-    x("key", "alt+3")
+    x("key", "alt+4")
     paste("DejaVu Ser")
     wait(
         "compact search results",
@@ -88,13 +88,13 @@ def exercise(wid):
         x("key", "Tab", "Tab")
         paste("Inter")
         x("key", "Tab", "Tab", "Tab", "space")
-    x("key", "alt+2", *(["Tab"] * 6), *(["Right"] * 10), "ctrl+s")
+    x("key", "alt+3", *(["Tab"] * 6), *(["Right"] * 10), "ctrl+s")
     title(wid, "Session 1")
     config = json.loads((Path.home() / ".config/gladterm/ui.json").read_bytes())
     for role in ["font", "ui", "chat", "composer", "editor", "status"]:
         assert config[f"{role}_ligatures"] == (role == "font"), role
         assert config[f"{role}_fallbacks"] == ["Source Han Sans TC", "Inter"], config
-    assert config["editor_family"] == "Geist Mono"
+    assert config["editor_family"] == "JetBrains Mono"
     assert config["ui_size"] == 20
     assert config["chat_family"] == "DejaVu Serif"
     assert config["ui_family"] == "DejaVu Sans"
@@ -105,12 +105,12 @@ def exercise(wid):
     x("key", "ctrl+3")
     click(255, 725)  # Reset only Fonts & layout.
     x("key", "ctrl+c")
-    wait("default terminal family restored", lambda: clipboard() == "Geist Mono")
+    wait("default terminal family restored", lambda: clipboard() == "JetBrains Mono")
     x("key", "ctrl+s")
     title(wid, "Session 1")
     reset = json.loads((Path.home() / ".config/gladterm/ui.json").read_bytes())
     for role in ["font", "ui", "chat", "composer", "editor", "status"]:
-        expected = "Geist Mono" if role in ("font", "editor") else "Inter"
+        expected = "JetBrains Mono" if role in ("font", "editor") else "Inter"
         assert reset[f"{role}_family"] == expected, role
         assert reset[f"{role}_ligatures"] == (role != "font"), role
 

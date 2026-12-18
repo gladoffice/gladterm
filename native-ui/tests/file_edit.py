@@ -134,12 +134,12 @@ class FileEdit(ProjectDesktop):
             self.edit(1, lambda: count((145, 163, 186), operators) > 40)
             click(380, 380)
             terminal, editor = samples()
-            toggle("alt+5")
+            toggle("alt+2")
             wait("editor operators split", lambda: samples()[1] != editor)
             same, separate = samples()
             self.assertTrue(same == terminal)
             # ls may quote the path. The X must stay in its original cell.
-            left = 277 + self.raw().splitlines()[3].index("X") * 9
+            left = 278 + self.raw().splitlines()[3].index("X") * 9
             suffix = (left, 122, left + 9, 141)
             final_x = screen().crop(suffix)
             self.assertTrue(text_at(suffix))
@@ -147,7 +147,7 @@ class FileEdit(ProjectDesktop):
             wait("terminal operators joined", lambda: samples()[0] != terminal)
             self.assertEqual(screen().crop(suffix), final_x)
             self.assertTrue(samples()[1] == separate)
-            toggle("alt+5")
+            toggle("alt+2")
             wait("editor operators joined", lambda: samples()[1] == editor)
             self.assertTrue(samples()[0] != terminal)
             click(655, 149)
@@ -398,7 +398,7 @@ class FileEdit(ProjectDesktop):
             def change_interface(*steps):
                 x("key", "ctrl+comma")
                 title(wid, "Settings")
-                x("key", "ctrl+3", "alt+2")
+                x("key", "ctrl+3", "alt+3")
                 if steps:
                     x("key", *(["Tab"] * 6), *steps)
                 else:
@@ -418,7 +418,7 @@ class FileEdit(ProjectDesktop):
             changed = addresses()
             change_interface(*["Right"] * 5)
             wait(
-                "both paths grow with Interface",
+                "both paths grow with Global UI",
                 lambda: all(
                     new > old
                     for (_, old), (_, new) in zip(changed, addresses(), strict=True)

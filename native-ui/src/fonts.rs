@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::{borrow::Cow, ops::Range};
 
 // The first family in each picker is also the default for those roles.
-pub(crate) const MONO: [&str; 3] = ["Geist Mono", "JetBrains Mono", "Cascadia Code"];
+pub(crate) const MONO: [&str; 3] = ["JetBrains Mono", "Geist Mono", "Cascadia Code"];
 pub(crate) const SANS: [&str; 3] = ["Inter", "IBM Plex Sans", "Geist"];
 
 pub fn register(system: &TextSystem) -> anyhow::Result<()> {
@@ -15,14 +15,14 @@ pub fn register(system: &TextSystem) -> anyhow::Result<()> {
         };
     }
     system.add_fonts(vec![
-        face!("GeistMono-Regular.ttf"),
-        face!("GeistMono-Italic.ttf"),
-        face!("GeistMono-Bold.ttf"),
-        face!("GeistMono-BoldItalic.ttf"),
         face!("JetBrainsMono-Regular.ttf"),
         face!("JetBrainsMono-Italic.ttf"),
         face!("JetBrainsMono-Bold.ttf"),
         face!("JetBrainsMono-BoldItalic.ttf"),
+        face!("GeistMono-Regular.ttf"),
+        face!("GeistMono-Italic.ttf"),
+        face!("GeistMono-Bold.ttf"),
+        face!("GeistMono-BoldItalic.ttf"),
         face!("CascadiaCode-Regular.ttf"),
         face!("CascadiaCode-Italic.ttf"),
         face!("CascadiaCode-Bold.ttf"),
@@ -93,20 +93,20 @@ impl Cjk {
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Face {
     Terminal,
+    Editor,
     Interface,
     Chat,
     Input,
-    Editor,
     Status,
 }
 
 impl Face {
     pub const ALL: [Self; 6] = [
         Self::Terminal,
+        Self::Editor,
         Self::Interface,
         Self::Chat,
         Self::Input,
-        Self::Editor,
         Self::Status,
     ];
 
@@ -140,17 +140,7 @@ impl Face {
             Self::Status => (&p.status_family, &p.status_fallbacks, p.status_ligatures),
         };
         let mut font = p.with_fallbacks(primary.clone(), extra);
-        if !ligatures {
-            // Programming fonts often use contextual alternates for operators.
-            static OFF: std::sync::LazyLock<gpui::FontFeatures> = std::sync::LazyLock::new(|| {
-                gpui::FontFeatures(std::sync::Arc::new(vec![
-                    ("calt".into(), 0),
-                    ("liga".into(), 0),
-                    ("clig".into(), 0),
-                ]))
-            });
-            font.features = OFF.clone();
-        }
+        font.features = crate::spacing::features(self, p, primary, ligatures);
         font
     }
 }

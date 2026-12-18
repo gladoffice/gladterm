@@ -10,10 +10,13 @@ The GPUI client owns tabs, splits, Chat, drafts and the session protocol. Operat
 
 | Area | Shared client | Linux implementation |
 |---|---|---|
+| Text layout | [Space mixed scripts and align wide editor characters](src/spacing.rs) before GPUI wraps or caches the line | [Wrap the GPUI text backend](src/platform/text.rs) |
 | Input and focus | Pick the next target, check composition, wait for confirmation or cancellation | [Detect input methods and query Fcitx5](src/platform/input.rs), [restore Wayland windows](src/platform/window.rs) |
 | Host connections | Route sessions, format messages, verify the ACP process before handing over a draft | [Check local peer PID](src/platform/local.rs), [manage SSH processes and forwarded sockets](src/platform/ssh.rs) |
 | Chat events | Parse JSONL, follow new records, check log revision before sending | [Track open files and replacements](src/platform/log.rs), [check permissions and links](src/platform/files.rs) |
 | Plugins and Git | Implement plugin requests, Git queries and timeouts | [Manage child processes, process groups and pipes](src/platform/process.rs) |
+
+[East Asian spacing](https://www.unicode.org/reports/tr59/) uses a checked-in lookup table. Only Unicode updates require running `python3 scripts/east_asian_spacing.py` with the Python `regex` version listed in the script. The desktop uses the table directly.
 
 The [action catalog](../control/src/lib.rs) supplies command names, identifiers and defaults. [Window commands](src/tabs/commands.rs) determine availability and [the palette](src/tabs/palette.rs) resolves key overrides. [Grid input](src/grid.rs) encodes actual modifiers for the PTY. When changing a shortcut, check how the operating system maps GPUI's `secondary_key` and `secondary` and which Ctrl combinations reach shells and TUIs.
 
@@ -179,6 +182,7 @@ X11 interaction tests require Xvfb, xauth, xdotool, xclip, python3-gi, gir1.2-gt
 export LIBRARY_PATH="$PWD/native-ui/target/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
 cargo test --release --locked -j4 --manifest-path native-ui/Cargo.toml --workspace
 cargo clippy --release --locked -j4 --manifest-path native-ui/Cargo.toml --workspace --all-targets --no-deps -- -D warnings
+native-ui/tests/run.sh native-ui/tests/spacing.py
 native-ui/tests/run.sh native-ui/tests/acp_tui.py
 native-ui/tests/run.sh native-ui/tests/launch_acp.py --dsh
 native-ui/tests/run.sh native-ui/tests/daily.py

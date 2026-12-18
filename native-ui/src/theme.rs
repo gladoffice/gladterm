@@ -205,6 +205,9 @@ pub enum Appearance {
 pub struct Preferences {
     pub language: Language,
     pub cjk: crate::fonts::Cjk,
+    pub editor_cjk_columns: bool,
+    pub auto_spacing: bool,
+    pub normalize_spaces: bool,
     pub chinese_punctuation: bool,
     pub font_family: SharedString,
     pub font_fallbacks: [SharedString; 2],
@@ -247,6 +250,9 @@ impl Default for Preferences {
         Self {
             language: Language::default(),
             cjk: Default::default(),
+            editor_cjk_columns: false,
+            auto_spacing: true,
+            normalize_spaces: true,
             chinese_punctuation: false,
             font_fallbacks: Default::default(),
             font_family: crate::fonts::MONO[0].into(),

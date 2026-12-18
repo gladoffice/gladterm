@@ -4,7 +4,7 @@ Open **Settings** with **Ctrl+,**. Select **Language** (**Ctrl+2**) and choose o
 
 Selecting Arabic, Hebrew or Persian shows a [notice before saving](images/native-language-rtl.png). Right-to-left layout is still limited, and text or controls can appear out of order.
 
-Click [Help](images/native-language-help.png) on the Language page to see how GladTerm chooses a font for each character and when Chinese punctuation bypasses that order. Use [CJK form](theme.md#language) on the same page to preview regional character forms and override automatic selection. **Use Chinese quotes and ellipses** controls spacing in input fields independently of the region. **Reset** on this page turns it off, selects the current system language and restores **Auto** for CJK form without changing fonts or colors.
+Click [Help](images/native-language-help.png) on the Language page to see how GladTerm chooses a font for each character and when Chinese punctuation bypasses that order. Use [CJK form](theme.md#language) on the same page to preview regional character forms and override automatic selection. **Use Chinese quotes and ellipses** controls spacing in input fields independently of the region. Set [mixed-script spacing and editor columns](theme.md#language) on the same page. **Reset** selects the system language and **Auto** for CJK form, turns off Chinese punctuation and two-column alignment, and enables both automatic spacing options. Fonts and colors stay unchanged.
 
 [French screenshot](images/native-settings-fr.png) · [Simplified Chinese screenshot](images/native-settings-zh-CN.png) · [Traditional Chinese screenshot](images/native-settings-zh-TW.png)
 

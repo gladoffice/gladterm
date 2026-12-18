@@ -73,6 +73,9 @@ pub(super) enum Control {
     StatusLigatures,
     Width,
     Cjk,
+    EditorCjkColumns,
+    AutoSpacing,
+    NormalizeSpaces,
     Punctuation,
     Reset,
     Cancel,
@@ -433,6 +436,9 @@ impl Editor {
             Control::InputLigatures => (p.composer_ligatures.into(), 2),
             Control::EditorLigatures => (p.editor_ligatures.into(), 2),
             Control::StatusLigatures => (p.status_ligatures.into(), 2),
+            Control::EditorCjkColumns => (p.editor_cjk_columns.into(), 2),
+            Control::AutoSpacing => (p.auto_spacing.into(), 2),
+            Control::NormalizeSpaces => (p.normalize_spaces.into(), 2),
             Control::Punctuation => (p.chinese_punctuation.into(), 2),
             Control::Scrollbars => (p.vertical_scrollbars.into(), 2),
             Control::Mode => ((!p.is_light()).into(), 2),
@@ -463,6 +469,9 @@ impl Editor {
             Control::InputLigatures => self.options.composer_ligatures = i == 1,
             Control::EditorLigatures => self.options.editor_ligatures = i == 1,
             Control::StatusLigatures => self.options.status_ligatures = i == 1,
+            Control::EditorCjkColumns => self.options.editor_cjk_columns = i == 1,
+            Control::AutoSpacing => self.options.auto_spacing = i == 1,
+            Control::NormalizeSpaces => self.options.normalize_spaces = i == 1,
             Control::Punctuation => self.options.chinese_punctuation = i == 1,
             Control::Scrollbars => self.options.vertical_scrollbars = i == 1,
             Control::Mode => {
@@ -542,6 +551,8 @@ impl super::Tabs {
         let resize = old.font_size != options.font_size || old.font_family != options.font_family;
         let reflow = old.cjk != options.cjk
             || old.language != options.language
+            || old.auto_spacing != options.auto_spacing
+            || old.normalize_spaces != options.normalize_spaces
             || old.chat_ligatures != options.chat_ligatures
             || old.font_ligatures != options.font_ligatures
             || old.chat_family != options.chat_family

@@ -10,5 +10,6 @@ pub mod log;
 pub mod preview;
 pub mod process;
 pub mod ssh;
+pub mod text;
 pub mod transcript;
 pub mod window;

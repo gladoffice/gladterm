@@ -409,8 +409,8 @@ mod tests {
         .map(String::from);
         let installed = HashSet::from(["Courier".to_owned(), "Ubuntu Mono".to_owned()]);
         let mono = [
-            "Geist Mono",
             "JetBrains Mono",
+            "Geist Mono",
             "Cascadia Code",
             "Courier",
             "Ubuntu Mono",

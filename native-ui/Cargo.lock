@@ -1750,6 +1750,7 @@ dependencies = [
  "base64",
  "chardetng",
  "encoding_rs",
+ "futures-channel",
  "futures-lite",
  "futures-util",
  "gladterm-control",

@@ -40,7 +40,7 @@ def exercise(api, wid, config):
     title(wid, "Session 1")
     defaults = json.loads(ui.read_bytes())
     assert defaults["language"] == "en"
-    assert defaults["font_family"] == "Geist Mono"
+    assert defaults["font_family"] == "JetBrains Mono"
     assert defaults["ui_family"] == "Inter"
     assert not defaults["font_ligatures"] and not defaults["chinese_punctuation"]
     assert defaults["wheel_lines"] == 3
@@ -63,7 +63,7 @@ if __name__ == "__main__":
         json.dumps(
             {
                 "language": "zh-CN",
-                "font_family": "JetBrains Mono",
+                "font_family": "Geist Mono",
                 "font_ligatures": True,
                 "ui_family": "IBM Plex Sans",
                 "chinese_punctuation": True,

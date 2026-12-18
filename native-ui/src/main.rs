@@ -23,6 +23,7 @@ mod platform;
 mod plugin_paths;
 mod plugins;
 mod rules;
+mod spacing;
 
 mod scrollbar;
 mod tabs;
@@ -852,7 +853,7 @@ fn main() -> Result<()> {
         })
         .transpose()?;
     let app_id = gladterm_control::app_id()?;
-    gpui_platform::application().run(move |cx: &mut App| {
+    platform::text::application().run(move |cx: &mut App| {
         if let Err(e) = fonts::register(cx.text_system()) {
             eprintln!("Cannot load bundled fonts: {e}");
         }

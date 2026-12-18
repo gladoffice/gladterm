@@ -437,7 +437,7 @@ fn shape(
     let mut line = window
         .text_system()
         .shape_line(text, px(m.font), &[run], fixed);
-    // GPUI forces one cell per glyph. A single Geist Mono arrow can occupy
+    // GPUI forces one cell per glyph. A single arrow can occupy
     // two or three cells. For ASCII, source byte offsets are column numbers.
     if let Some(cell) = fixed
         && line.runs.iter().map(|r| r.glyphs.len()).sum::<usize>() < line.len()

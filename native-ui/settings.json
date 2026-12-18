@@ -17,14 +17,17 @@
         { "items": ["language"] },
         { "divider": true, "top": 12 },
         { "items": ["cjk"], "wrap": true },
-        { "items": ["punctuation"], "top": 12 }
+        { "items": ["punctuation"], "top": 12 },
+        { "items": ["editor_cjk_columns"], "top": 12 },
+        { "items": ["auto_spacing"], "top": 12 },
+        { "items": ["normalize_spaces"], "top": 12 }
       ]
     },
     {
       "id": "fonts", "title": "Fonts & layout", "icon": "type",
       "rows": [
         { "items": ["font"] },
-        { "items": ["terminal_size", "interface_size", "chat_size", "input_size", "editor_size", "status_size", "terminal_ligatures", "interface_ligatures", "chat_ligatures", "input_ligatures", "editor_ligatures", "status_ligatures"], "spread": true, "wrap": true, "top": 12 },
+        { "items": ["terminal_size", "editor_size", "interface_size", "chat_size", "input_size", "status_size", "terminal_ligatures", "editor_ligatures", "interface_ligatures", "chat_ligatures", "input_ligatures", "status_ligatures"], "spread": true, "wrap": true, "top": 12 },
         { "divider": true },
         { "items": ["width", "wrap"], "spread": true, "wrap": true, "top": 12 },
         { "preview": true, "top": 12 }
@@ -68,9 +71,9 @@
     },
     "font": {
       "title": "Font name", "description": "Choose a font for each part of the window.",
-      "type": "font", "value": "font_family ui_family chat_family composer_family editor_family status_family font_fallbacks ui_fallbacks chat_fallbacks composer_fallbacks editor_fallbacks status_fallbacks",
-      "options": ["Terminal", "Interface", "Chat", "Input", "Editor", "Status line"],
-      "parts": ["Primary font", "Second font", "Third font", "Live preview"], "keywords": "typeface family monospace fallback fonts 等宽 后备 备用 回退 字体 思源黑体"
+      "type": "font", "value": "font_family editor_family ui_family chat_family composer_family status_family font_fallbacks editor_fallbacks ui_fallbacks chat_fallbacks composer_fallbacks status_fallbacks",
+      "options": ["Terminal", "Editor", "Global UI", "Chat", "Input", "Status line"],
+      "parts": ["Primary font", "Second font", "Third font", "Live preview"], "keywords": "typeface family monospace fallback fonts interface 等宽 后备 备用 回退 字体 思源黑体"
     },
     "terminal_size": {
       "title": "Font size (px)", "description": "Size of terminal text in pixels.",
@@ -128,6 +131,18 @@
       "title": "CJK form", "description": "Glyph lookup order: primary font → second font → third font → regional Source Han Sans → system fallback. If an earlier font has the glyph, changing the region may have no effect.",
       "type": "glyphs", "value": "cjk", "keywords": "font fonts glyph fallback 字体 字型 chinese japanese korean han mainland china taiwan hong kong japan korea 思源黑体 字形 门",
       "options": ["Auto", "CN", "TW", "HK", "JP", "KR"]
+    },
+    "editor_cjk_columns": {
+      "title": "Align CJK characters to two columns in Editor", "description": "With a monospaced font, each wide CJK character occupies two columns. Terminal always uses its own grid.",
+      "type": "checkbox", "value": "editor_cjk_columns", "keywords": "double width monospace alignment 汉字 双列 对齐 等宽"
+    },
+    "auto_spacing": {
+      "title": "Automatic spacing between CJK and Latin text", "description": "Add a gap of 1/8 of a full-width character between CJK text and letters or digits in the interface, Chat, input fields and status line. Code blocks keep their spacing.",
+      "type": "checkbox", "value": "auto_spacing", "keywords": "text-autospace digits ideographic spacing 混排 间距 数字"
+    },
+    "normalize_spaces": {
+      "title": "Normalize existing spaces to automatic spacing", "description": "With automatic spacing on, display a single ordinary space at these boundaries as the same narrow gap. Copied text stays unchanged.",
+      "type": "checkbox", "value": "normalize_spaces", "keywords": "text-autospace replace CJK spacing 空格 压缩 间距"
     },
     "punctuation": {
       "title": "Use Chinese quotes and ellipses", "description": "When enabled, input fields use Source Han Sans for curly quotes (“ ” ‘ ’) and paired ellipses (……), overriding the font order above. The text itself stays unchanged.",

@@ -242,7 +242,7 @@ mod tests {
         assert_eq!(Auto.resolve(Language::ZhCn, "ja_JP"), Cn);
         assert_eq!(Auto.resolve(Language::ZhTw, "en_US"), Tw);
         assert_eq!(Auto.resolve(Language::ZhTw, "zh_HK.UTF-8"), Tw);
-        assert_eq!(Auto.resolve(Language::System, "zh-Hant-MO"), Tw);
+        assert_eq!(Auto.resolve(Language::En, "zh-Hant-MO"), Tw);
         assert_eq!(Hk.resolve(Language::ZhTw, "zh_MO"), Hk);
         assert_eq!(Auto.resolve(Language::En, "en_US"), Cn);
         assert_eq!(Auto.resolve(Language::En, "ja_JP"), Jp);

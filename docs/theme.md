@@ -33,7 +33,7 @@ Settings previews the scheme as you edit. After you save, **Status** also colors
 
 ## Language
 
-Choose a [language](languages.md) by native name, English name or ISO code, or follow your system locale. Press **Enter** to open the list and again to choose a language. Press **Tab** to move to **CJK form**.
+Choose a [language](languages.md) by native name, English name or ISO code. GladTerm saves the system language on first launch. Press **Enter** to open the list and again to choose a language. Press **Tab** to move to **CJK form**.
 
 **CJK form** chooses a regional Source Han Sans fallback when the selected font lacks a character. **Auto** uses mainland Chinese for Simplified Chinese, Taiwanese for Traditional Chinese, Japanese for Japanese and Korean for Korean. Other interface languages follow the system locale and default to mainland Chinese if it has no CJK preference. Pick **CN**, **TW**, **HK**, **JP** or **KR** to override the default. Chinese, Japanese and Korean interfaces show local region names instead of codes. Compare the first stroke of **门** in the preview. Changing the region leaves the text unchanged. A primary font that already contains the character takes precedence.
 
@@ -66,7 +66,7 @@ Under **Chat width**, **Full width** uses the entire pane by default. **Reading 
 
 ## Save or cancel
 
-**Reset** previews the defaults for the current page only. Resetting Fonts & layout covers all six roles, Chat width and line wrapping. It leaves colors and language unchanged. Resetting Language restores **System** and **Auto** and turns off Chinese punctuation spacing. Click **Save** or press **Ctrl+S** to apply all three pages to this window and new windows. Other open windows keep their settings. To discard the preview, click **Cancel** or the panel’s **×**, or press **Esc**.
+**Reset** previews the defaults for the current page only. Resetting Fonts & layout covers all six roles, Chat width and line wrapping. It leaves colors and language unchanged. Resetting Language selects the current system language and restores **Auto** for CJK form and turns off Chinese punctuation spacing. Click **Save** or press **Ctrl+S** to apply all three pages to this window and new windows. Other open windows keep their settings. To discard the preview, click **Cancel** or the panel’s **×**, or press **Esc**.
 
 Changing the terminal family or size resets grid zoom across the window and can resize the active PTY if you have control. Changes to other fonts, colors and Chat width preserve grid zoom.
 
@@ -79,7 +79,7 @@ To use an external editor, edit `~/.config/gladterm/ui.json`. If `XDG_CONFIG_HOM
 ```json
 {
   "appearance": "dark",
-  "language": "system",
+  "language": "en",
   "cjk": "auto",
   "chinese_punctuation": false,
   "font_family": "JetBrains Mono",

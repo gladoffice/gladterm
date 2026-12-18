@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+from unittest.mock import patch
 
 from crash import serve, shell, window
 from flow import (
@@ -145,8 +146,24 @@ def rtl_notice():
         return_to_main(wid)
 
 
+def first_language():
+    config = Path.home() / ".config/gladterm/ui.json"
+    with patch.dict(os.environ, LC_MESSAGES="de_AT.UTF-8"), window(1) as wid:
+        title(wid, "Sitzung 1")
+        assert json.loads(config.read_text()) == {"language": "de"}
+
+    # A new system locale takes effect only after resetting the Language page.
+    with window(1) as wid:
+        title(wid, "Sitzung 1")
+        open_settings(wid)
+        x("key", "ctrl+2", "Tab", "Tab", "Tab", "Return", "ctrl+s")
+        title(wid, "Session 1")
+        assert json.loads(config.read_text())["language"] == "en"
+
+
 def exercise(api):
     shell(api)
+    first_language()
     rtl_notice()
     choose(api, "fr", "fra", 2, "CN", "cn")
     choose(api, "zh-CN", "简体中文", 3, "台湾", "tw")

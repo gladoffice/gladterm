@@ -1,5 +1,6 @@
 """Dismiss GPUI panels with the pointer and continue typing in the same shell."""
 
+import json
 import os
 from pathlib import Path
 
@@ -67,7 +68,8 @@ def exercise(api, wid):
             close(name)
         print(name, flush=True)
         wait("active grid", terminal_active)
-    assert not (Path.home() / ".config/gladterm/ui.json").exists()
+    config = Path.home() / ".config/gladterm/ui.json"
+    assert json.loads(config.read_bytes()) == {"language": "en"}
     send("echo $((n*3))")
     wait(
         "focus in the original Bash",

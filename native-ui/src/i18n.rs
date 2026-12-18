@@ -15,42 +15,36 @@ type Catalog = HashMap<String, String>;
 
 macro_rules! languages {
     ($($id:ident $tag:literal $native:expr, $english:literal, $aliases:literal;)+) => {
-        #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
         #[repr(u8)]
         pub enum Language {
-            #[default]
-            #[serde(rename = "system")]
-            System,
             #[serde(rename = "en")]
             En,
             $(#[serde(rename = $tag)] $id,)+
         }
         impl Language {
-            pub const ALL: &'static [Self] = &[Self::System, Self::En, $(Self::$id,)+];
+            pub const ALL: &'static [Self] = &[Self::En, $(Self::$id,)+];
             pub fn name(self) -> &'static str {
                 match self {
-                    Self::System => tr("System"),
                     Self::En => "English",
                     $(Self::$id => $native,)+
                 }
             }
             pub fn english(self) -> &'static str {
                 match self {
-                    Self::System => "System",
                     Self::En => "English",
                     $(Self::$id => $english,)+
                 }
             }
             fn codes(self) -> &'static str {
                 match self {
-                    Self::System => "",
                     Self::En => "en eng",
                     $(Self::$id => concat!($tag, " ", $aliases),)+
                 }
             }
             fn catalog(self) -> Option<&'static Catalog> {
                 match self {
-                    Self::System | Self::En => None,
+                    Self::En => None,
                     $(Self::$id => {
                         static DATA: LazyLock<Catalog> = LazyLock::new(||
                             serde_json::from_str(include_str!(concat!("../locales/", $tag, ".json"))).unwrap());
@@ -63,42 +57,42 @@ macro_rules! languages {
 }
 
 languages! {
+    Fr "fr" "Français", "French", "fra fre";
+    De "de" "Deutsch", "German", "deu ger";
+    Es "es" "Español", "Spanish", "spa";
     ZhCn "zh-CN" "简体中文", "Simplified Chinese", "zh zho chi zh-hans";
     ZhTw "zh-TW" &Self::ZhTw.catalog().unwrap()["Traditional Chinese"], "Traditional Chinese", "zh zho chi zh-hant";
-    Fr "fr" "Français", "French", "fra fre";
+    Ja "ja" "日本語", "Japanese", "jpn";
+    Ko "ko" "한국어", "Korean", "kor";
+    PtBr "pt-BR" "Português (Brasil)", "Portuguese (Brazil)", "pt por";
+    PtPt "pt-PT" "Português (Portugal)", "Portuguese (Portugal)", "pt por";
     Ar "ar" "العربية", "Arabic", "ara";
-    Bn "bn" "বাংলা", "Bengali", "ben";
     Bg "bg" "Български", "Bulgarian", "bul";
+    Bn "bn" "বাংলা", "Bengali", "ben";
     Ca "ca" "Català", "Catalan", "cat";
-    Hr "hr" "Hrvatski", "Croatian", "hrv";
     Cs "cs" "Čeština", "Czech", "ces cze";
     Da "da" "Dansk", "Danish", "dan";
-    Nl "nl" "Nederlands", "Dutch", "nld dut";
-    Et "et" "Eesti", "Estonian", "est";
-    Fi "fi" "Suomi", "Finnish", "fin";
-    De "de" "Deutsch", "German", "deu ger";
     El "el" "Ελληνικά", "Greek", "ell gre";
+    Et "et" "Eesti", "Estonian", "est";
+    Fa "fa" "فارسی", "Persian", "fas per";
+    Fi "fi" "Suomi", "Finnish", "fin";
     He "he" "עברית", "Hebrew", "heb";
     Hi "hi" "हिन्दी", "Hindi", "hin";
+    Hr "hr" "Hrvatski", "Croatian", "hrv";
     Hu "hu" "Magyar", "Hungarian", "hun";
     Id "id" "Bahasa Indonesia", "Indonesian", "ind";
     It "it" "Italiano", "Italian", "ita";
-    Ja "ja" "日本語", "Japanese", "jpn";
-    Ko "ko" "한국어", "Korean", "kor";
-    Lv "lv" "Latviešu", "Latvian", "lav";
     Lt "lt" "Lietuvių", "Lithuanian", "lit";
+    Lv "lv" "Latviešu", "Latvian", "lav";
     Ms "ms" "Bahasa Melayu", "Malay", "msa may";
     Nb "nb" "Norsk bokmål", "Norwegian Bokmål", "nob nor no";
-    Fa "fa" "فارسی", "Persian", "fas per";
+    Nl "nl" "Nederlands", "Dutch", "nld dut";
     Pl "pl" "Polski", "Polish", "pol";
-    PtBr "pt-BR" "Português (Brasil)", "Portuguese (Brazil)", "pt por";
-    PtPt "pt-PT" "Português (Portugal)", "Portuguese (Portugal)", "pt por";
     Ro "ro" "Română", "Romanian", "ron rum";
     Ru "ru" "Русский", "Russian", "rus";
-    Sr "sr" "Српски", "Serbian (Cyrillic)", "srp";
     Sk "sk" "Slovenčina", "Slovak", "slk slo";
     Sl "sl" "Slovenščina", "Slovenian", "slv";
-    Es "es" "Español", "Spanish", "spa";
+    Sr "sr" "Српски", "Serbian (Cyrillic)", "srp";
     Sv "sv" "Svenska", "Swedish", "swe";
     Th "th" "ไทย", "Thai", "tha";
     Tr "tr" "Türkçe", "Turkish", "tur";
@@ -106,15 +100,15 @@ languages! {
     Vi "vi" "Tiếng Việt", "Vietnamese", "vie";
 }
 
-impl Language {
-    pub(crate) fn resolved(self) -> Self {
-        if self == Self::System {
-            Self::from_locale(system_locale())
-        } else {
-            self
-        }
+impl Default for Language {
+    fn default() -> Self {
+        static DEFAULT: LazyLock<Language> =
+            LazyLock::new(|| Language::from_locale(system_locale()));
+        *DEFAULT
     }
+}
 
+impl Language {
     pub fn search(input: &str) -> Vec<Self> {
         let query = input.trim().to_lowercase();
         let mut hits = Vec::new();
@@ -167,7 +161,7 @@ pub(crate) fn system_locale() -> &'static str {
 }
 
 pub fn set_language(lang: Language) {
-    CURRENT.store(lang.resolved() as u8, Ordering::Relaxed);
+    CURRENT.store(lang as u8, Ordering::Relaxed);
 }
 
 pub fn tr(key: &str) -> &str {
@@ -204,6 +198,22 @@ mod tests {
         assert_eq!(Language::from_locale("C.UTF-8"), Language::En);
     }
     #[test]
+    fn picker_starts_with_preferred_languages_then_sorts_by_code() {
+        let options = Language::search("");
+        let tags = options
+            .iter()
+            .map(|lang| lang.codes().split_whitespace().next().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            &tags[..10],
+            &[
+                "en", "fr", "de", "es", "zh-CN", "zh-TW", "ja", "ko", "pt-BR", "pt-PT"
+            ]
+        );
+        assert!(tags[10..].windows(2).all(|pair| pair[0] < pair[1]));
+        assert!(Language::search("system").is_empty());
+    }
+    #[test]
     fn language_search_finds_names_and_iso_codes() {
         for query in ["Français", "FRENCH", " fr ", "fra", "fre"] {
             assert_eq!(Language::search(query)[0], Language::Fr);
@@ -213,7 +223,7 @@ mod tests {
         }
         assert_eq!(Language::search("zh-TW"), [Language::ZhTw]);
         assert!(Language::search("xyzzy").is_empty());
-        for &language in &Language::ALL[1..] {
+        for &language in Language::ALL {
             for query in [language.english(), language.name()] {
                 assert!(Language::search(query).contains(&language), "{query}");
             }

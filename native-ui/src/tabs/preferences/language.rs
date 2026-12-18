@@ -202,10 +202,7 @@ impl Editor {
                     .child(tr("Language")),
             )
             .child(field);
-        if !matches!(
-            selected.resolved(),
-            Language::Ar | Language::Fa | Language::He
-        ) {
+        if !matches!(selected, Language::Ar | Language::Fa | Language::He) {
             return picker;
         }
         div().min_w_0().flex().flex_col().gap_2().child(picker).child(

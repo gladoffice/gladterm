@@ -62,7 +62,7 @@ def exercise(wid):
     picked = wait("green accent preview", green)
     x("key", "Return")
     wait("close picker and keep shade", lambda: not spectrum() and shown(picked))
-    assert not config.exists()
+    assert json.loads(config.read_bytes()) == {"language": "en"}
     x("key", "ctrl+s")
     title(wid, "Session 1")
     assert (

@@ -383,7 +383,15 @@ impl Preferences {
         let path = Self::path()?;
         let bytes = match fs::read(&path) {
             Ok(bytes) => bytes,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Self::default()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                let settings = Self::default();
+                // Pin only the initial language. Read-only profiles can still open a terminal.
+                let initial = serde_json::json!({ "language": settings.language });
+                if let Ok(file) = Self::stage(&path, &serde_json::to_vec_pretty(&initial)?) {
+                    let _ = file.persist_noclobber(path);
+                }
+                return Ok(settings);
+            }
             Err(e) => {
                 return Err(e).with_context(|| msg("Check permissions for {}", &[&path.display()]));
             }
@@ -396,13 +404,17 @@ impl Preferences {
         Ok(settings)
     }
 
-    pub fn save(&self) -> Result<()> {
-        let path = Self::path()?;
+    fn stage(path: &std::path::Path, bytes: &[u8]) -> Result<NamedTempFile> {
         let dir = path.parent().unwrap();
         fs::create_dir_all(dir)?;
         let mut file = NamedTempFile::new_in(dir)?;
-        file.write_all(&serde_json::to_vec_pretty(self)?)?;
-        file.persist(path)?;
+        file.write_all(bytes)?;
+        Ok(file)
+    }
+
+    pub fn save(&self) -> Result<()> {
+        let path = Self::path()?;
+        Self::stage(&path, &serde_json::to_vec_pretty(self)?)?.persist(path)?;
         Ok(())
     }
 }

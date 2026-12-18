@@ -46,12 +46,12 @@ def keyboard_only(wid):
     """Reach every page through Tab and change settings without the pointer."""
     config = Path.home() / ".config/gladterm/ui.json"
     before = json.loads(config.read_bytes())
-    assert before["language"] == "system" and before["appearance"] == "dark"
+    assert before["language"] == "en" and before["appearance"] == "dark"
 
     settings(wid, tuple(bytes.fromhex(before["theme"]["accent"][1:])))
     x("key", "Tab", "ctrl+c")
     wait("Tab enters at Hex", lambda: clipboard() == before["theme"]["accent"])
-    x("key", "ctrl+Tab", "Return", "Down", "Return")  # Language, English
+    x("key", "ctrl+Tab", "Return", "Return")  # Language, English
     x("key", "Tab", "Right")  # CJK form
     x("key", "Tab", "space")  # Chinese punctuation
     x("key", "ctrl+1", "Tab")  # Back to Hex
@@ -96,7 +96,7 @@ def keyboard_only(wid):
     x("key", "ctrl+2", "Tab", "Tab", "Tab", "Return", "ctrl+s")
     title(wid, "Session 1")
     assert json.loads(config.read_bytes()) == saved | {
-        "language": "system",
+        "language": "en",
         "cjk": "auto",
         "chinese_punctuation": False,
     }
@@ -113,7 +113,7 @@ def keyboard_only(wid):
     x("key", "ctrl+s")
     title(wid, "Session 1")
     saved = json.loads(config.read_bytes())
-    assert saved["language"] == "system" and saved["appearance"] == "dark", saved
+    assert saved["language"] == "en" and saved["appearance"] == "dark", saved
     assert saved["cjk"] == "auto"
     assert saved["wheel_lines"] == 3 and saved["background_opacity"] == 100
     assert not saved["background_blur"] and not saved["full_width"]
@@ -156,7 +156,7 @@ def exercise(api):
             )
 
         wait("reject invalid color", correction_hint)
-        assert not config.exists()
+        assert json.loads(config.read_bytes()) == {"language": "en"}
         x("key", "Escape")
         title(wid, "Session 1")
         assert frame()["lines"] == original["lines"]
@@ -166,7 +166,7 @@ def exercise(api):
         paste("DejaVu Sans")
         x("key", "Return")
         wait("reject proportional font", correction_hint)
-        assert not config.exists()
+        assert json.loads(config.read_bytes()) == {"language": "en"}
         x("key", "ctrl+a")
         paste("DejaVu Sans Mo")
         wait("suggested font", lambda: count((28, 62, 84), (234, 269, 792, 294)) > 1600)

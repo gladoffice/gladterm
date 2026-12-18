@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 
+import classic
 from crash import serve, shell, window
 from editor import clipboard
 from flow import (
@@ -24,13 +25,13 @@ from workspace import send, title
 from tests.test_daemon import visible
 
 
-def settings(wid, accent=(56, 189, 248)):
+def settings(wid, accent=classic.ACCENT):
     x("key", "ctrl+comma")
     title(wid, "Settings")
     wait("appearance", lambda: count(accent, (860, 708, 918, 742)) > 800)
 
 
-def fonts(selected=(28, 62, 84)):
+def fonts(selected=classic.SELECTED):
     x("key", "ctrl+3")
     wait("terminal font", lambda: count(selected, (225, 178, 300, 209)) > 800)
 
@@ -59,7 +60,7 @@ def keyboard_only(wid):
     x("key", "Tab", "space")  # Background blur
     x("key", "Tab", "Left")  # Background opacity
     x("key", "Tab", "Up", "Up")  # Wheel lines
-    x("key", "Tab", "Tab", "shift+Tab", "Left")  # Past Color mode and back
+    x("key", "alt+4")  # Switch to Light
     screen().save(ROOT / "native-ui/target/settings-keyboard.png")
     x("key", "ctrl+3", "ctrl+c")  # Starts at the font name.
     wait("Fonts page", lambda: clipboard() == before["font_family"])
@@ -70,8 +71,9 @@ def keyboard_only(wid):
     x("key", "Escape")  # Back to the font name.
     x("key", *(["Tab"] * 6), "Right")  # Terminal size
     x("key", "alt+2", *(["Tab"] * 6), "Right", "Tab", "space")  # Editor
-    assert before["status_size"] == 15
-    x("key", "alt+6", *(["Tab"] * 6), "Left", "Tab")  # Status size and ligatures
+    assert before["bar_size"] == 13 and before["status_size"] == 15
+    x("key", "alt+6", *(["Tab"] * 6), "Right", "Tab", "space")  # Status bar
+    x("key", "alt+7", *(["Tab"] * 6), "Left", "Tab")  # Chat statusline
     x("key", "Tab", "Left")  # Reading width
     x("key", "Tab")  # Editor wrap
     x("key", "Tab", "Tab", "Tab", "Return")  # Reset, Cancel, Save
@@ -86,6 +88,8 @@ def keyboard_only(wid):
         "font_size": before["font_size"] + 1,
         "editor_size": before["editor_size"] + 1,
         "editor_ligatures": False,
+        "bar_size": 14,
+        "bar_ligatures": False,
         "status_size": before["status_size"] - 1,
         "full_width": False,
         "cjk": "cn",
@@ -112,7 +116,7 @@ def keyboard_only(wid):
     x("key", "ctrl+comma")
     title(wid, "Settings")
     # Wrap backwards from Hex past the first controls to Reset, then save.
-    x("key", "Tab", *(["shift+Tab"] * 6))
+    x("key", "Tab", *(["shift+Tab"] * 7))
     # Reset moves focus to Hex. The same Enter must not save as well.
     unsaved = config.read_bytes()
     x("key", "Return", "sleep", 0.5)
@@ -145,14 +149,14 @@ def exercise(api):
         title(wid, "Session 1")
         wait("toolbar", terminal_active)
         # Indexed red and an explicit RGB of exactly the same color.
-        send(r"printf '\e[41m     \e[48;2;247;125;135m     \e[0m\n'")
-        wait("color blocks", lambda: visible_color((247, 125, 135)))
+        send(r"printf '\e[41m     \e[48;2;205;49;49m     \e[0m\n'")
+        wait("color blocks", lambda: visible_color((205, 49, 49)))
         original = frame()
         settings(wid)
         screen().save(ROOT / "native-ui/target/settings.png")
-        click(268, 367)  # ANSI 1 in the Terminal preview.
+        click(268, 410)  # ANSI 1 in the Terminal preview.
         x("key", "ctrl+c")
-        wait("red swatch selected for editing", lambda: clipboard() == "#f77d87")
+        wait("red swatch selected for editing", lambda: clipboard() == "#cd3131")
         paste("invalid")
         x("key", "Return")
 
@@ -177,32 +181,35 @@ def exercise(api):
         assert json.loads(config.read_bytes()) == {"language": "en"}
         x("key", "ctrl+a")
         paste("DejaVu Sans Mo")
-        wait("suggested font", lambda: count((28, 62, 84), (234, 269, 792, 294)) > 1600)
+        wait(
+            "suggested font",
+            lambda: count(classic.SELECTED, (234, 269, 792, 294)) > 1600,
+        )
         x("key", "Return")
         x("key", "ctrl+c")
         wait("font completed", lambda: clipboard() == "DejaVu Sans Mono")
         increase(313, 414)  # Terminal size
         x("key", "ctrl+1")
-        wait("preview", lambda: count((27, 40, 57), (227, 265, 916, 303)) > 15000)
+        wait("preview", lambda: count(classic.TOOLBAR, (227, 308, 916, 346)) > 15000)
         x("key", "alt+1")
-        wait("Orchid option", lambda: count((197, 165, 255), (228, 284, 264, 321)) > 90)
-        click(290, 302)
-        wait("Orchid preview", lambda: count((23, 20, 32), (230, 304, 566, 379)) > 5000)
-        click(583, 226)
-        wait("color targets", lambda: count((48, 42, 67), (488, 250, 685, 486)) > 30000)
+        wait("Orchid option", lambda: count((197, 165, 255), (228, 327, 264, 364)) > 90)
+        click(290, 345)
+        wait("Orchid preview", lambda: count((23, 20, 32), (230, 347, 566, 422)) > 5000)
+        click(583, 269)
+        wait("color targets", lambda: count((48, 42, 67), (488, 293, 685, 529)) > 30000)
         x("key", "End")
         wait(
-            "ANSI 15 visible", lambda: count((255, 255, 255), (485, 446, 530, 488)) > 90
+            "ANSI 15 visible", lambda: count((255, 255, 255), (485, 489, 530, 531)) > 90
         )
         x("key", "Home", *(["Down"] * 11))
         wait(
-            "ANSI 1 visible", lambda: count((247, 125, 135), (485, 446, 530, 488)) > 90
+            "ANSI 1 visible", lambda: count((247, 125, 135), (485, 489, 530, 531)) > 90
         )
         screen().save(ROOT / "native-ui/target/settings-targets.png")
         x("key", "Return")
         paste("#11ca87")
-        wait("custom swatch", lambda: count((17, 202, 135), (486, 200, 531, 245)) > 90)
-        increase(905, 497)  # Wheel lines
+        wait("custom swatch", lambda: count((17, 202, 135), (486, 243, 531, 288)) > 90)
+        increase(905, 540)  # Wheel lines
         assert frame()["lines"] == original["lines"]
         assert frame()["cols"] == original["cols"]
         screen().save(ROOT / "native-ui/target/settings-custom.png")
@@ -214,7 +221,7 @@ def exercise(api):
         assert config.stat().st_mode & 0o077 == 0
         wait(
             "only indexed red is repainted",
-            lambda: visible_color((17, 202, 135)) and visible_color((247, 125, 135)),
+            lambda: visible_color((17, 202, 135)) and visible_color((205, 49, 49)),
         )
         wait("resized PTY", lambda: frame()["cols"] == 90)
         assert frame()["lines"][1] == original["lines"][1]
@@ -301,9 +308,12 @@ def exercise(api):
         )
         screen().save(ROOT / "native-ui/target/settings-chat.png")
         settings(wid, (197, 165, 255))
-        assert count((23, 20, 32), (230, 304, 566, 379)) > 5000
+        assert count((23, 20, 32), (230, 347, 566, 422)) > 5000
         click(256, 724)
-        wait("reset preview", lambda: count((16, 21, 30), (230, 304, 566, 379)) > 5000)
+        wait(
+            "reset preview",
+            lambda: count(classic.BACKGROUND, (230, 347, 566, 422)) > 5000,
+        )
         x("key", "Escape")
         wait_for_chat()
         assert count((30, 25, 44), (25, 125, 890, 525)) > 10000
@@ -344,14 +354,16 @@ def exercise(api):
                 ("Ruby Red", (27, 12, 17)),
                 ("Lagoon", (8, 23, 28)),
                 ("Honey Gold", (25, 20, 8)),
+                ("Walnut Brown", (36, 27, 22)),
+                ("Graphite Gray", (57, 58, 61)),
             ],
             start=4,
         ):
             x("key", "alt+1", "Home", *(["Down"] * index), "Return")
-            wait(name, lambda rgb=rgb: count(rgb, (230, 304, 566, 379)) > 5000)
+            wait(name, lambda rgb=rgb: count(rgb, (230, 347, 566, 422)) > 5000)
         x("key", "alt+1", "Home", "Down", "Down", "Down", "Return")
         wait(
-            "pure black preview", lambda: count((0, 0, 0), (230, 304, 566, 379)) > 5000
+            "pure black preview", lambda: count((0, 0, 0), (230, 347, 566, 422)) > 5000
         )
         x("key", "ctrl+s")
         title(wid, "Session 1")

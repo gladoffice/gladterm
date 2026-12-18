@@ -4,6 +4,7 @@ import os
 from contextlib import closing
 from pathlib import Path
 
+import classic
 from crash import detached_window, serve, shell, window
 from flow import SOCKET, Connection, click, count, screen, wait, x
 from workspace import send, title
@@ -13,7 +14,7 @@ from tests.test_daemon import visible
 
 def footer():
     image = screen()
-    control = (34, 49, 70)
+    control = classic.CONTROL
     for y in range(865, 720, -2):
         if all(image.getpixel((col, y)) == control for col in (196, 339)):
             return y - 10
@@ -60,7 +61,7 @@ def exercise(api):
         assert owners() == {1, 7}
         x("key", "alt+a")
         title(wid, "Attach available")
-        confirm((56, 189, 248))
+        confirm(classic.ACCENT)
         title(wid, "Session 2")
         assert owners() == set(range(1, 8))
         send("echo $((7*9))")

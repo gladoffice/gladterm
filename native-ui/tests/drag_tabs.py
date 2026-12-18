@@ -2,6 +2,7 @@
 
 import os
 
+import classic
 from crash import serve, shell, window
 from flow import count, screen, wait, x
 from workspace import palette, send, title
@@ -24,7 +25,7 @@ def exercise(api, wid):
 
     def drag(start, end, line, cancel=False):
         def marker():
-            return count((56, 189, 248), (line - 3, 12, line + 6, 39)) > 40
+            return count(classic.ACCENT, (line - 3, 12, line + 6, 39)) > 40
 
         x("mousemove", start, 28, "mousedown", 1, "mousemove", end, 28)
         wait("insertion line", marker)
@@ -42,7 +43,9 @@ def exercise(api, wid):
     title(wid, "Session 2 · Build")
     key("ctrl+shift+t", "Session 3")
     key("ctrl+shift+t", "Session 4")
-    wait("three tabs painted", lambda: screen().getpixel((460, 45)) == (16, 21, 30))
+    wait(
+        "three tabs painted", lambda: screen().getpixel((460, 45)) == classic.BACKGROUND
+    )
 
     # Moving Build past both neighbours must keep their relative order.
     drag(110, 510, 543)
@@ -66,7 +69,9 @@ def exercise(api, wid):
         key("ctrl+shift+t", f"Session {sid}")
     key("ctrl+alt+1", "Session 1 · Build")
     key("ctrl+alt+2", "Session 3")
-    wait("second tab active", lambda: screen().getpixel((260, 45)) == (16, 21, 30))
+    wait(
+        "second tab active", lambda: screen().getpixel((260, 45)) == classic.BACKGROUND
+    )
 
     # Build is the only split. Compare the strokes of its icon, which stay
     # visible under the floating preview shadow while the strip scrolls.
@@ -76,7 +81,7 @@ def exercise(api, wid):
 
     wait("Build at the start", split_at_start)
     key("ctrl+alt+7", "Session 8")
-    wait("last tab active", lambda: screen().getpixel((570, 45)) == (16, 21, 30))
+    wait("last tab active", lambda: screen().getpixel((570, 45)) == classic.BACKGROUND)
     x("mousemove", 570, 28, "mousedown", 1, "mousemove", 60, 28)
     wait("scrolled to Build", split_at_start)
     x("mouseup", 1, "mousemove", 1200, 980)

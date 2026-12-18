@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 
+import classic
 from crash import serve, shell, window
 from flow import ROOT, click, count, screen, wait, x
 from preferences import settings
@@ -21,12 +22,12 @@ def exercise(api):
         return visible(api.call("poll", id=1, after=0, wait=0))
 
     def preview(rgb):
-        wait("preview changed", lambda: count(rgb, (116, 345, 460, 420)) > 5000)
+        wait("preview changed", lambda: count(rgb, (230, 368, 460, 436)) > 5000)
 
     def grid(rgb):
         wait("terminal repainted", lambda: count(rgb, (60, 200, 860, 620)) > 300000)
 
-    dark, light = (16, 21, 30), (255, 255, 255)
+    dark, light = classic.BACKGROUND, (255, 255, 255)
     custom = (118, 47, 156)
     with window(1) as wid:
         title(wid, "Session 1")
@@ -43,19 +44,19 @@ def exercise(api):
         grid(dark)
         assert json.loads(config.read_bytes()) == {"language": "en"}
         settings(wid)
-        click(340, 537)
+        click(340, 193)
         preview(light)
-        click(848, 225)
+        click(848, 268)
         x("key", "ctrl+a")
         paste("#762f9c")
-        wait("custom accent", lambda: count(custom, (753, 211, 779, 241)) > 650)
+        wait("custom accent", lambda: count(custom, (753, 254, 779, 284)) > 650)
         x("key", "ctrl+s")
         title(wid, "Session 1")
         grid(light)
         saved = json.loads(config.read_bytes())
         assert saved["appearance"] == "light"
         assert saved["light_theme"]["accent"] == "#762f9c"
-        assert saved["theme"]["accent"] == "#38bdf8"
+        assert saved["theme"]["accent"] == "#66ccff"
         assert contents() == original
     with window(1) as wid:
         title(wid, "Session 1")
@@ -77,7 +78,7 @@ def exercise(api):
         title(wid, "Session 1")
         grid(light)
         settings(wid, custom)
-        click(400, 537)
+        click(400, 193)
         preview(dark)
         x("key", "ctrl+s")
         title(wid, "Session 1")

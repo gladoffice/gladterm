@@ -6,6 +6,7 @@ import subprocess as sp
 from contextlib import closing, contextmanager
 from pathlib import Path
 
+import classic
 from crash import window
 from flow import CLI, Connection, chat_active, count, screen, terminal_active, wait
 
@@ -50,7 +51,7 @@ def desktop(name):
 
 def chat():
     # The composer keeps its place when Sessions narrows the pane.
-    return chat_active() and count((56, 189, 248), (700, 700, 930, 855)) > 440
+    return chat_active() and count(classic.ACCENT, (700, 700, 930, 855)) > 440
 
 
 def frame(api):

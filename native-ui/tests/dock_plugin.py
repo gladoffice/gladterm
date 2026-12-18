@@ -5,6 +5,7 @@ import shutil
 import subprocess as sp
 from pathlib import Path
 
+import classic
 from crash import serve, shell, window
 from editor import clipboard
 from flow import ROOT, capture, click, screen, wait, x
@@ -13,9 +14,9 @@ from workspace import title
 
 from tests.test_daemon import visible
 
-COPY = (28, 62, 84)
-SWITCH = (56, 189, 248)
-RELOAD = (34, 49, 70)
+COPY = classic.SELECTED
+SWITCH = classic.ACCENT
+RELOAD = classic.CONTROL
 
 
 def button(color, xpos=910):

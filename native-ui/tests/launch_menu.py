@@ -4,6 +4,7 @@ import os
 import subprocess as sp
 from contextlib import closing
 
+import classic
 from automation import APP, BASH, HOME
 from crash import window
 from flow import Connection, click, count, screen, terminal_active, wait, x
@@ -13,7 +14,7 @@ from tests.test_daemon import visible
 
 
 def launcher_visible():
-    return count((56, 189, 248), (116, 105, 332, 310)) > 80
+    return count(classic.ACCENT, (116, 105, 332, 310)) > 80
 
 
 def hover_plus(button_x=224):
@@ -24,7 +25,7 @@ def hover_plus(button_x=224):
 
 def hover_panes():
     x("mousemove", 260, 26)
-    wait("Left dock selected", lambda: count((56, 189, 248), (160, 101, 200, 145)) > 65)
+    wait("Left dock selected", lambda: count(classic.ACCENT, (160, 101, 200, 145)) > 65)
 
 
 def exercise(api, wid):

@@ -7,6 +7,7 @@ from contextlib import closing
 from pathlib import Path
 from time import sleep
 
+import classic
 from flow import (
     CLI,
     SOCKET,
@@ -86,7 +87,7 @@ def exercise(api, app):
                 (
                     y
                     for y in range(start, end)
-                    if img.getpixel((210, y)) == (28, 62, 84)
+                    if img.getpixel((210, y)) == classic.SELECTED
                 ),
                 None,
             )

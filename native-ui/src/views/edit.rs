@@ -124,7 +124,7 @@ impl Edit {
                 }));
         let pane = match &self.buffer {
             Buffer::Code(e) => {
-                let status = strip(ui, cx).h(px(28.)).border_t_1();
+                let status = super::status_bar(ui, 28., cx);
                 let wrapping = cx.global::<crate::theme::Preferences>().editor_wrap;
                 let status = self
                     .navigation_buttons(status, ui, cx)

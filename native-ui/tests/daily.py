@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 from time import sleep
 
+import classic
 from editor import clipboard
 from flow import CLI, Desktop, capture, count, paste, wait, x
 
@@ -132,7 +133,7 @@ class Daily(Desktop):
 
     def test_find_case_regex_refresh_and_recover_from_invalid_pattern(self):
         def selected():
-            return count((28, 62, 84), (40, 100, 905, 740)) > 10000
+            return count(classic.SELECTED, (40, 100, 905, 740)) > 10000
 
         self.log()
         with self.window():

@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from time import monotonic, sleep
 
+import classic
 from PIL import ImageGrab
 
 from ui.wire import Connection
@@ -107,7 +108,7 @@ def _mode_active(button, other, left, top):
     def selected(center):
         x0 = center - CHAT_X
         tile = image.crop((x0, 0, x0 + 32, 32))
-        return sum(n for n, rgb in tile.getcolors(1024) if rgb == (56, 189, 248)) > 500
+        return sum(n for n, rgb in tile.getcolors(1024) if rgb == classic.ACCENT) > 500
 
     # Paste once covers both segments during review.
     return selected(button) and not selected(other)
@@ -127,7 +128,7 @@ def take_control():
 
 def review():
     image = screen()
-    return all(image.getpixel((x, 24)) == (56, 189, 248) for x in (710, 805))
+    return all(image.getpixel((x, 24)) == classic.ACCENT for x in (710, 805))
 
 
 def confirm_paste():

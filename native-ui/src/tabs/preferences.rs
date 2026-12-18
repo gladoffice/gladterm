@@ -64,12 +64,14 @@ pub(super) enum Control {
     ChatSize,
     InputSize,
     EditorSize,
+    BarSize,
     StatusSize,
     TerminalLigatures,
     InterfaceLigatures,
     ChatLigatures,
     InputLigatures,
     EditorLigatures,
+    BarLigatures,
     StatusLigatures,
     Width,
     Cjk,
@@ -101,6 +103,7 @@ impl Control {
             Self::ChatSize | Self::ChatLigatures => Face::Chat,
             Self::InputSize | Self::InputLigatures => Face::Input,
             Self::EditorSize | Self::EditorLigatures => Face::Editor,
+            Self::BarSize | Self::BarLigatures => Face::Bar,
             Self::StatusSize | Self::StatusLigatures => Face::Status,
             _ => return None,
         })
@@ -126,6 +129,7 @@ impl Control {
             Self::ChatSize => &mut p.chat_size,
             Self::InputSize => &mut p.composer_size,
             Self::EditorSize => &mut p.editor_size,
+            Self::BarSize => &mut p.bar_size,
             Self::StatusSize => &mut p.status_size,
             _ => return None,
         };
@@ -189,29 +193,33 @@ pub(super) struct Editor {
 }
 
 fn preset(name: &str, light: bool) -> Theme {
-    let tinted = |dark, day, base, text| {
-        let accent = Color(if light { day } else { dark });
-        let background = Color(if light { 0xffffff } else { base });
-        Theme {
+    let palette = |accent: Color, background: Color, foreground: Color, base: Theme| Theme {
+        accent,
+        background,
+        input: background,
+        foreground,
+        chat: background.mix(accent, 3),
+        status: background.mix(accent, 6),
+        toolbar: background.mix(accent, 11),
+        tab: background.mix(accent, 18),
+        message: background.mix(accent, 15),
+        composer: background.mix(accent, 9),
+        ..base
+    };
+    let day_palette = |day| {
+        let accent = Color(day);
+        palette(
             accent,
-            background,
-            input: background,
-            foreground: if light {
-                Color(0x151515).mix(accent, 28)
-            } else {
-                Color(text)
-            },
-            chat: background.mix(accent, 3),
-            status: background.mix(accent, 6),
-            toolbar: background.mix(accent, 11),
-            tab: background.mix(accent, 18),
-            message: background.mix(accent, 15),
-            composer: background.mix(accent, 9),
-            ..if light {
-                Theme::light()
-            } else {
-                Theme::default()
-            }
+            Color(0xffffff),
+            Color(0x151515).mix(accent, 28),
+            Theme::light(),
+        )
+    };
+    let tinted = |dark, day, base, text| {
+        if light {
+            day_palette(day)
+        } else {
+            palette(Color(dark), Color(base), Color(text), Theme::sky())
         }
     };
     match (name, light) {
@@ -219,23 +227,43 @@ fn preset(name: &str, light: bool) -> Theme {
         ("Ruby Red", _) => tinted(0xff727c, 0xab1834, 0x1b0c11, 0xffe6e9),
         ("Lagoon", _) => tinted(0x4fe0dd, 0x006a70, 0x08171c, 0xd9f7f6),
         ("Honey Gold", _) => tinted(0xffcf5a, 0x805600, 0x191408, 0xfff0cc),
-        ("Classic", false) => Theme {
-            accent: Color(0x66ccff),
-            toolbar: Color(0x181818),
-            tab: Color(0x292929),
-            status: Color(0x111111),
-            foreground: Color(0xeeeeee),
-            background: Color(0),
-            chat: Color(0),
-            message: Color(0x242424),
-            composer: Color(0x181818),
-            input: Color(0),
+        ("Walnut Brown", true) => day_palette(0x85532e),
+        ("Graphite Gray", true) => day_palette(0x405773),
+        ("Walnut Brown", false) => Theme {
+            accent: Color(0xe9b579),
+            toolbar: Color(0x392c25),
+            tab: Color(0x503d31),
+            status: Color(0x30251f),
+            foreground: Color(0xf1e3cf),
+            background: Color(0x241b16),
+            chat: Color(0x291f19),
+            message: Color(0x48362b),
+            composer: Color(0x352820),
+            input: Color(0x211914),
             ansi: [
-                0x000000, 0xcd3131, 0x0dbc79, 0xe5e510, 0x3b8eea, 0xbc3fbc, 0x11a8cd, 0xe5e5e5,
-                0x808080, 0xf14c4c, 0x23d18b, 0xf5f543, 0x6daaff, 0xd670d6, 0x29b8db, 0xffffff,
+                0x362a23, 0xfa8275, 0xabc77b, 0xe7bd68, 0x8db8e1, 0xd7a0c8, 0x7ccdc0, 0xe8dbc9,
+                0xa18b7e, 0xffa198, 0xc3e194, 0xffd989, 0xa9d0fa, 0xf1badf, 0x98e7d9, 0xfff5df,
             ]
             .map(Color),
         },
+        ("Graphite Gray", false) => Theme {
+            accent: Color(0xa6c9f5),
+            toolbar: Color(0x292a2d),
+            tab: Color(0x46484d),
+            status: Color(0x303134),
+            foreground: Color(0xeff0f2),
+            background: Color(0x393a3d),
+            chat: Color(0x353639),
+            message: Color(0x474b52),
+            composer: Color(0x2d2e31),
+            input: Color(0x242528),
+            ansi: [
+                0x202124, 0xff928c, 0x94d8a1, 0xf2ce86, 0x97beff, 0xd7a8f4, 0x80d6e4, 0xe1e3e7,
+                0xaaaeb6, 0xffafa9, 0xb4eabf, 0xffe6a1, 0xb9d7ff, 0xeacaff, 0xa6ebf7, 0xffffff,
+            ]
+            .map(Color),
+        },
+        ("Classic", false) => Theme::default(),
         ("Classic", true) => Theme {
             toolbar: Color(0xeeeeee),
             tab: Color(0xe1e1e1),
@@ -282,7 +310,7 @@ fn preset(name: &str, light: bool) -> Theme {
             message: Color(0x3e3253),
             composer: Color(0x2d253d),
             input: Color(0x171420),
-            ..Theme::default()
+            ..Theme::sky()
         },
         ("Ember", false) => Theme {
             accent: Color(0xffaf7b),
@@ -295,9 +323,9 @@ fn preset(name: &str, light: bool) -> Theme {
             message: Color(0x423129),
             composer: Color(0x31231f),
             input: Color(0x1c1513),
-            ..Theme::default()
+            ..Theme::sky()
         },
-        _ => Theme::default(),
+        _ => Theme::sky(),
     }
 }
 
@@ -437,6 +465,7 @@ impl Editor {
             Control::ChatLigatures => (p.chat_ligatures.into(), 2),
             Control::InputLigatures => (p.composer_ligatures.into(), 2),
             Control::EditorLigatures => (p.editor_ligatures.into(), 2),
+            Control::BarLigatures => (p.bar_ligatures.into(), 2),
             Control::StatusLigatures => (p.status_ligatures.into(), 2),
             Control::EditorCjkColumns => (p.editor_cjk_columns.into(), 2),
             Control::AutoSpacing => (p.auto_spacing.into(), 2),
@@ -470,6 +499,7 @@ impl Editor {
             Control::ChatLigatures => self.options.chat_ligatures = i == 1,
             Control::InputLigatures => self.options.composer_ligatures = i == 1,
             Control::EditorLigatures => self.options.editor_ligatures = i == 1,
+            Control::BarLigatures => self.options.bar_ligatures = i == 1,
             Control::StatusLigatures => self.options.status_ligatures = i == 1,
             Control::EditorCjkColumns => self.options.editor_cjk_columns = i == 1,
             Control::AutoSpacing => self.options.auto_spacing = i == 1,
@@ -937,8 +967,8 @@ impl SettingsWindow {
             });
         } else if mods == Modifiers::alt()
             && matches!(self.page, Page::Appearance | Page::Fonts)
-            && let [n @ b'1'..=b'6'] = key.as_bytes()
-            && (*n != b'6' || self.page == Page::Fonts)
+            && let [n @ b'1'..=b'7'] = key.as_bytes()
+            && (*n <= b'5' || self.page == Page::Fonts)
         {
             let index = usize::from(n - b'1');
             if p.face.is_some() {
@@ -1254,14 +1284,25 @@ impl Editor {
                     .px_3()
                     .bg(rgb(t.status.0))
                     .text_color(rgb(t.status.ink(0xa6b8cf)))
-                    .font(Face::Status.font(&self.options))
-                    .text_size(px(f32::from(self.options.status_size)))
-                    .line_height(px(f32::from(self.options.status_size) + 9.))
-                    .child(div().flex_none().child(tr("Live preview")))
-                    .child(div().flex_1().min_w_0().truncate().text_right().child(msg(
-                        "Terminal {} px    ·    Chat {} px",
-                        &[&self.options.font_size, &self.options.chat_size],
-                    ))),
+                    .child(
+                        self.options
+                            .status_bar(div())
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .child(format!("PTY 1   ·   {}", tr("Live preview"))),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .px_2()
+                            .font(Face::Status.font(&self.options))
+                            .text_size(px(f32::from(self.options.status_size)))
+                            .line_height(px(f32::from(self.options.status_size) + 9.))
+                            .child("ACP   ·   1200 / 8192   ·   15%"),
+                    ),
             )
     }
 

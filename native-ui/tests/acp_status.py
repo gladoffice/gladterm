@@ -4,9 +4,20 @@ import os
 import subprocess as sp
 from pathlib import Path
 
+import classic
 from crash import window
 from editor import clipboard
-from flow import CLI, ROOT, click, count, screen, wait, x
+from flow import (
+    CLI,
+    ROOT,
+    click,
+    count,
+    return_to_main,
+    screen,
+    settings_window,
+    wait,
+    x,
+)
 from workspace import send
 
 from tests.opencode_acp import ready
@@ -19,10 +30,10 @@ def exercise(project):
 
     def usage():
         # A 1200/8192 context window fills about 8 px of the 52 px meter.
-        return count((56, 189, 248), (776, 814, 940, 834)) >= 15
+        return count(classic.ACCENT, (776, 814, 940, 834)) >= 15
 
     def details():
-        return count((21, 31, 44), panel) > 160000
+        return count(classic.PANEL, panel) > 160000
 
     with window(
         cli=[
@@ -64,13 +75,32 @@ def exercise(project):
         wait("dismiss details", lambda: not details())
         x("windowsize", x("getwindowfocus"), 520, 460)
         wait(
-            "compact percentage", lambda: count((21, 31, 44), (1, 407, 519, 429)) > 7000
+            "compact percentage",
+            lambda: count(classic.PANEL, (1, 407, 519, 429)) > 7000,
         )
         screen().crop((0, 0, 520, 460)).save(ROOT / "native-ui/target/acp-compact.png")
 
-    with window(sid=1, cli=[CLI[0]]):
+    with window(sid=1, cli=[CLI[0]]) as wid:
         wait("reattached Chat", ready)
         wait("restored meter", usage)
+        # Chat's ACP statusline and the common PTY bar have separate font roles.
+        pty = (8, 838, 126, 862)
+
+        def enlarge(role):
+            x("key", "ctrl+comma")
+            settings_window(wid)
+            x("key", "ctrl+3", role, *(["Tab"] * 6), *(["Right"] * 5), "ctrl+s")
+            return_to_main(wid)
+            wait("Chat visible", usage)
+
+        initial = screen()
+        enlarge("alt+7")
+        wait("ACP statusline enlarged", lambda: screen().crop(bar) != initial.crop(bar))
+        larger = screen()
+        assert larger.crop(pty) == initial.crop(pty)
+        enlarge("alt+6")
+        wait("PTY bar enlarged", lambda: screen().crop(pty) != initial.crop(pty))
+        assert screen().crop(bar) == larger.crop(bar)
         events = next(
             project.parent.glob("gladterm-*/events-*/events.jsonl")
         ).read_text()

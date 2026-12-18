@@ -97,16 +97,18 @@ pub(crate) enum Face {
     Interface,
     Chat,
     Input,
+    Bar,
     Status,
 }
 
 impl Face {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Terminal,
         Self::Editor,
         Self::Interface,
         Self::Chat,
         Self::Input,
+        Self::Bar,
         Self::Status,
     ];
 
@@ -117,6 +119,7 @@ impl Face {
             Self::Chat => (&mut p.chat_family, &mut p.chat_fallbacks),
             Self::Input => (&mut p.composer_family, &mut p.composer_fallbacks),
             Self::Editor => (&mut p.editor_family, &mut p.editor_fallbacks),
+            Self::Bar => (&mut p.bar_family, &mut p.bar_fallbacks),
             Self::Status => (&mut p.status_family, &mut p.status_fallbacks),
         };
         [primary, second, third]
@@ -137,6 +140,7 @@ impl Face {
                 p.composer_ligatures,
             ),
             Self::Editor => (&p.editor_family, &p.editor_fallbacks, p.editor_ligatures),
+            Self::Bar => (&p.bar_family, &p.bar_fallbacks, p.bar_ligatures),
             Self::Status => (&p.status_family, &p.status_fallbacks, p.status_ligatures),
         };
         let mut font = p.with_fallbacks(primary.clone(), extra);
@@ -164,6 +168,14 @@ fn chinese_punctuation(text: &str) -> impl Iterator<Item = Range<usize>> + '_ {
 }
 
 impl Preferences {
+    pub fn status_bar(&self, bar: gpui::Div) -> gpui::Div {
+        use gpui::{Styled, px};
+        let size = f32::from(self.bar_size);
+        bar.font(Face::Bar.font(self))
+            .text_size(px(size))
+            .line_height(px(size + 4.))
+    }
+
     pub fn input_text(
         &self,
         text: String,

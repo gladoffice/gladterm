@@ -5,6 +5,7 @@ import shutil
 import subprocess as sp
 from contextlib import closing
 
+import classic
 from automation import APP, HOME
 from crash import window
 from flow import (
@@ -61,7 +62,7 @@ def exercise(api, wid):
         send("status please")
         wait(
             "agent reported usage",
-            lambda: count((56, 189, 248), (776, 814, 940, 834)) >= 15,
+            lambda: count(classic.ACCENT, (776, 814, 940, 834)) >= 15,
         )
         x("key", "ctrl+alt+1")
         title(wid, "Session 1")

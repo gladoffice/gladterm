@@ -711,7 +711,7 @@ impl Render for Client {
             root.child(self.grid(cx))
         };
         let prefs = cx.global::<theme::Preferences>();
-        let status_size = f32::from(prefs.status_size);
+        let footer_size = f32::from(prefs.bar_size);
         let width = self.area.unwrap().w;
         let compact = width < 560.;
         let meter = {
@@ -732,9 +732,9 @@ impl Render for Client {
                     .flex_none()
                     .items_center()
                     .gap_1()
-                    .text_size(px(status_size - 1.))
+                    .text_size(px(footer_size - 1.))
                     .when(scrolling, |s| {
-                        s.child(crate::icon!("arrow-up", status_size))
+                        s.child(crate::icon!("arrow-up", footer_size))
                     })
                     .child(state)
             })
@@ -756,7 +756,8 @@ impl Render for Client {
             root.child(menu.render(cx))
         })
         .child(
-            div()
+            prefs
+                .status_bar(div())
                 .flex()
                 .flex_none()
                 .items_center()
@@ -767,9 +768,6 @@ impl Render for Client {
                 .border_t_1()
                 .border_color(rgb(0x273546))
                 .bg(rgb(theme.status.0))
-                .font(crate::fonts::Face::Status.font(prefs))
-                .text_size(px(status_size))
-                .line_height(px(status_size + 5.))
                 .text_color(rgb(theme.status.ink(0x9eb3ce)))
                 .when(self.handoff.is_none(), |s| {
                     s.child(
@@ -806,7 +804,7 @@ impl Render for Client {
                     footer.child(hint)
                 })
                 .when(
-                    self.handoff.is_none() && width >= 225. * status_size / 13.,
+                    self.handoff.is_none() && width >= 225. * footer_size / 13.,
                     |s| s.children(meter),
                 ),
         )

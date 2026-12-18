@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from time import sleep
 
+import classic
 from crash import serve
 from flow import CLI, ROOT, count, screen, wait, x
 from toolbar import origin
@@ -90,18 +91,21 @@ exec tee received >/dev/null""",
         wait("second session", lambda: len(api.call("list")["sessions"]) == 2)
         wait("second shell prompt", lambda: "$" in visible(frame(2)))
         wait(
-            "second tab active", lambda: count((56, 189, 248), (210, 8, 350, 14)) > 200
+            "second tab active", lambda: count(classic.ACCENT, (210, 8, 350, 14)) > 200
         )
         x("key", "--delay", 120, "p", "w", "d")
         x("key", "Return")
         wait("input reached the second tab", lambda: str(HOME) in visible(frame(2)))
         x("key", "ctrl+Page_Up")
-        wait("first tab active", lambda: count((56, 189, 248), (54, 8, 200, 14)) > 200)
+        wait("first tab active", lambda: count(classic.ACCENT, (54, 8, 200, 14)) > 200)
         x("key", "ctrl+shift+o")
         wait("Sessions dock opened", lambda: frame(1)["cols"] < cols)
-        wait("selected session", lambda: count((28, 62, 84), (0, 170, 375, 500)) > 2000)
+        wait(
+            "selected session",
+            lambda: count(classic.SELECTED, (0, 170, 375, 500)) > 2000,
+        )
         x("key", "ctrl+f")
-        wait("search caret", lambda: count((56, 189, 248), (52, 130, 65, 160)) >= 30)
+        wait("search caret", lambda: count(classic.ACCENT, (52, 130, 65, 160)) >= 30)
         switch("rime")
         x("key", "--delay", 120, *"nihao", "space")
         switch("keyboard-us")

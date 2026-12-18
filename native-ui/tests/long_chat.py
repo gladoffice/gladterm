@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from time import sleep
 
+import classic
 from codex_chat import copy_last, ready
 from crash import serve, window
 from editor import check_draft, clipboard
@@ -138,7 +139,7 @@ end
             x("key", "ctrl+shift+e")
             wait(
                 "composer collapsed before confirmation",
-                lambda: count((24, 35, 51), (160, 720, 780, 840)) < 500,
+                lambda: count(classic.COMPOSER, (160, 720, 780, 840)) < 500,
             )
             x("key", "ctrl+shift+o")
             title(wid, "Sessions")

@@ -3,6 +3,7 @@
 import os
 import subprocess as sp
 
+import classic
 from acp_fixture import at_prompt, chat, desktop, frame, kill, typing
 from crash import serve, window
 from editor import check_draft, keys
@@ -32,8 +33,8 @@ def keep_button():
             (left + 8, y + 8)
             for y in range(410, 580, 3)
             for left in range(220, 720, 4)
-            if image.getpixel((left, y)) == (56, 189, 248)
-            and image.getpixel((left + 12, y)) == (56, 189, 248)
+            if image.getpixel((left, y)) == classic.ACCENT
+            and image.getpixel((left + 12, y)) == classic.ACCENT
         ),
         None,
     )

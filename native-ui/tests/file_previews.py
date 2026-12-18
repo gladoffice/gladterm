@@ -8,6 +8,7 @@ from pathlib import Path
 from time import sleep
 from zipfile import ZipFile
 
+import classic
 from builtin_views import ProjectDesktop, copy_row, file_row, text_at
 from editor import clipboard, keys
 from flow import click, count, screen, wait, x
@@ -37,13 +38,15 @@ class FilePreviews(ProjectDesktop):
             )
             copy_row(653, 144, text[4 * 1024 * 1024 :])
             x("mousemove", 660, 144, "click", 3)
-            wait("preview menu", lambda: screen().getpixel((668, 152)) == (27, 40, 57))
+            wait(
+                "preview menu", lambda: screen().getpixel((668, 152)) == classic.TOOLBAR
+            )
             x("key", "Down", "Down", "Return")
             wait("last segment still belongs to line 1", lambda: clipboard() == "1")
             x("mousemove", 660, 144, "click", 3)
             wait(
                 "reopened page menu",
-                lambda: screen().getpixel((668, 152)) == (27, 40, 57),
+                lambda: screen().getpixel((668, 152)) == classic.TOOLBAR,
             )
             x("key", "End", "Up", "Up", "Return")
             wait(

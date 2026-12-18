@@ -71,6 +71,28 @@ pub struct Theme {
 impl Default for Theme {
     fn default() -> Self {
         Self {
+            accent: Color(0x66ccff),
+            toolbar: Color(0x181818),
+            tab: Color(0x292929),
+            status: Color(0x111111),
+            foreground: Color(0xeeeeee),
+            background: Color(0),
+            chat: Color(0),
+            message: Color(0x242424),
+            composer: Color(0x181818),
+            input: Color(0),
+            ansi: [
+                0x000000, 0xcd3131, 0x0dbc79, 0xe5e510, 0x3b8eea, 0xbc3fbc, 0x11a8cd, 0xe5e5e5,
+                0x808080, 0xf14c4c, 0x23d18b, 0xf5f543, 0x6daaff, 0xd670d6, 0x29b8db, 0xffffff,
+            ]
+            .map(Color),
+        }
+    }
+}
+
+impl Theme {
+    pub fn sky() -> Self {
+        Self {
             accent: Color(crate::SKY),
             toolbar: Color(0x1b2839),
             tab: Color(0x223146),
@@ -229,6 +251,10 @@ pub struct Preferences {
     pub editor_fallbacks: [SharedString; 2],
     pub editor_size: u8,
     pub editor_ligatures: bool,
+    pub bar_family: SharedString,
+    pub bar_fallbacks: [SharedString; 2],
+    pub bar_size: u8,
+    pub bar_ligatures: bool,
     pub status_family: SharedString,
     pub status_fallbacks: [SharedString; 2],
     pub status_size: u8,
@@ -274,6 +300,10 @@ impl Default for Preferences {
             editor_fallbacks: Default::default(),
             editor_ligatures: true,
             editor_size: 15,
+            bar_fallbacks: Default::default(),
+            bar_family: crate::fonts::SANS[0].into(),
+            bar_ligatures: true,
+            bar_size: 13,
             status_fallbacks: Default::default(),
             status_family: crate::fonts::MONO[1].into(),
             status_ligatures: true,
@@ -340,6 +370,7 @@ impl Preferences {
             &self.chat_family,
             &self.composer_family,
             &self.editor_family,
+            &self.bar_family,
             &self.status_family,
         ]
         .into_iter()
@@ -350,6 +381,7 @@ impl Preferences {
                 &self.chat_fallbacks,
                 &self.composer_fallbacks,
                 &self.editor_fallbacks,
+                &self.bar_fallbacks,
                 &self.status_fallbacks,
             ]
             .into_iter()
@@ -364,6 +396,7 @@ impl Preferences {
         ensure!(
             (12..=24).contains(&self.chat_size)
                 && (12..=24).contains(&self.composer_size)
+                && (10..=20).contains(&self.bar_size)
                 && (10..=20).contains(&self.status_size)
                 && (12..=20).contains(&self.ui_size),
             tr(
@@ -479,7 +512,7 @@ mod tests {
         assert_eq!(t.resolve(0xd9e2ef, None), 0xd9e2ef);
         assert_eq!(t.resolve(0x10151e, Some(17)), 0x010203);
         assert_eq!(t.resolve(0x10151e, None), 0x10151e);
-        assert_eq!(t.accent.0, crate::SKY);
+        assert_eq!(t.accent.0, 0x66ccff);
         for bad in ["#abcdef0", "#+abcde", "red", "123456", "#你好"] {
             assert!(Color::try_from(bad.to_owned()).is_err());
         }

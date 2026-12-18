@@ -2,6 +2,7 @@
 
 import unittest
 
+import classic
 from builtin_views import ProjectDesktop, file_row, text_at
 from editor import check_draft, keys
 from file_edit import code_menu
@@ -25,7 +26,7 @@ class FileGutter(ProjectDesktop):
             # The line and column label before the tools varies in width.
             bar = screen()
             left = next(
-                x for x in range(590, 790) if bar.getpixel((x, 852)) == (28, 62, 84)
+                x for x in range(590, 790) if bar.getpixel((x, 852)) == classic.SELECTED
             )
             click(left + 12, 852)
             wait("line four directly below the comment", lambda: number_width(210, 227))
@@ -35,7 +36,7 @@ class FileGutter(ProjectDesktop):
             keys("ctrl+Home", "Down", "Down", "End")
             wait(
                 "caret at right edge",
-                lambda: count((56, 189, 248), (900, 179, 939, 201)),
+                lambda: count(classic.ACCENT, (900, 179, 939, 201)),
             )
             self.assertTrue(0 < number_width(189, 206) < 10)
             keys("x")

@@ -7,6 +7,7 @@ import time
 from contextlib import closing, contextmanager
 from pathlib import Path
 
+import classic
 from crash import serve, window
 from editor import clipboard
 from flow import (
@@ -28,7 +29,7 @@ def plugin(*args):
 
 
 def ready():
-    return count((56, 189, 248), (700, 580, 930, 840)) > 440
+    return count(classic.ACCENT, (700, 580, 930, 840)) > 440
 
 
 @contextmanager
@@ -41,10 +42,10 @@ def capture_failure():
 
 
 def adapter_details():
-    click(780, 76)  # Adapter
+    click(144, 76)  # Chat status
     wait(
         "adapter status panel",
-        lambda: count((21, 31, 44), (80, 110, 700, 160)) > 20000,
+        lambda: count(classic.PANEL, (80, 110, 700, 160)) > 20000,
     )
     click(844, 120)  # Copy details, to the left of the close button
     wait("copy adapter details", lambda: "length.chat.lua" in clipboard())
@@ -74,7 +75,7 @@ end
         details = adapter_details()
         assert "Ready to send" in details, details
         assert "Enabled" in details and "bash" in details
-        click(780, 76)
+        click(144, 76)
         x("type", "first")
         x("key", "shift+Return")
         x("type", "second")
@@ -110,7 +111,7 @@ end
         details = adapter_details()
         assert "empty prompt" in details and "old" not in details, details
         screen().save(ROOT / "native-ui/target/chat-adapter.png")
-        click(780, 76)
+        click(144, 76)
         x("type", "new")
         x("key", "Return")
         time.sleep(0.25)

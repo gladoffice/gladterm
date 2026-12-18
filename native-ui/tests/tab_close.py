@@ -4,6 +4,7 @@ import os
 import subprocess as sp
 from pathlib import Path
 
+import classic
 from crash import serve, window
 from flow import click, screen, wait, x
 from sessions import close_window
@@ -51,7 +52,7 @@ def exercise(api, wid):
                 (
                     y
                     for y in range(430, 560)
-                    if image.getpixel((720, y)) == (56, 189, 248)
+                    if image.getpixel((720, y)) == classic.ACCENT
                 ),
                 None,
             )

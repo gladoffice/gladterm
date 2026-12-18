@@ -692,7 +692,9 @@ impl Palette {
                     .on_click(cx.listener(move |t, _, w, cx| pick(t, i, w, cx))),
             );
         }
-        let mut footer = div()
+        let mut footer = cx
+            .global::<crate::theme::Preferences>()
+            .status_bar(div())
             .flex_none()
             .flex()
             .flex_col()
@@ -700,7 +702,6 @@ impl Palette {
             .pt_2()
             .border_t_1()
             .border_color(rgb(ui.border))
-            .text_size(px(13.))
             .text_color(rgb(ui.muted));
         footer = footer.children(recording);
         if let Some(result) = &p.feedback {

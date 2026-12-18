@@ -3,6 +3,7 @@
 import unittest
 from pathlib import Path
 
+import classic
 from builtin_views import ProjectDesktop, file_row, file_visible, src_folder, text_at
 from crash import title, window
 from editor import check_draft, clipboard, keys
@@ -175,7 +176,7 @@ class FileMoves(ProjectDesktop):
                 y = file_row(3)
                 wait(
                     "vault highlighted",
-                    lambda: count((56, 189, 248), (5, y - 15, 450, y + 15)) > 400,
+                    lambda: count(classic.ACCENT, (5, y - 15, 450, y + 15)) > 400,
                 )
             finally:
                 x("mouseup", 1)

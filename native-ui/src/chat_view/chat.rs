@@ -468,6 +468,7 @@ impl Client {
             .child(
                 div()
                     .id("chat-status")
+                    .tooltip(crate::tabs::tip(tr("Adapter")))
                     .cursor_pointer()
                     .flex()
                     .items_center()
@@ -561,30 +562,7 @@ impl Client {
                             )
                         })),
                 )
-            })
-            .when(pane.w >= 360., |row| {
-                row.child(
-                    action("Adapter")
-                        .text_color(rgb(theme.chat.ink(0xb6c9df)))
-                        .when(chat.details_open, |el| {
-                            el.bg(rgb(0x203850))
-                                .text_color(rgb(accent_on_dark(theme.accent)))
-                        })
-                        .on_click(cx.listener(|client, _, _, cx| client.toggle_adapter(cx))),
-                )
-            })
-            .child(
-                action(if compact {
-                    "F6"
-                } else if h.is_acp() {
-                    "Diagnostics   F6"
-                } else {
-                    "Terminal   F6"
-                })
-                .bg(rgb(theme.tab.0))
-                .text_color(rgb(theme.tab.ink(0xd0e2f7)))
-                .on_click(cx.listener(|this, _, w, cx| this.request(Handoff::Terminal, w, cx))),
-            );
+            });
         let mut root = div()
             .flex()
             .flex_col()

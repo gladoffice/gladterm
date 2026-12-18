@@ -4,6 +4,7 @@ import json
 import unittest
 from pathlib import Path
 
+import classic
 from builtin_views import ProjectDesktop, file_row, src_folder
 from editor import clipboard, keys
 from flow import Desktop, click, count, screen, title, wait, x
@@ -43,7 +44,7 @@ class Scrollbars(Desktop):
         self.shell()
         with self.window():
             x("mousemove", 300, 300, "click", 3, "mousemove", 1200, 980)
-            popup = (27, 40, 57)
+            popup = classic.TOOLBAR
             wait("copy and paste menu", lambda: screen().getpixel((440, 350)) == popup)
             before = screen()
             # Copy is disabled with an empty selection. Its text must stay put
@@ -134,7 +135,7 @@ class Scrollbars(Desktop):
             keys("ctrl+comma")
             config = Path.home() / ".config/gladterm/settings.json"
             title(wid, "Settings")
-            keys(*(["Tab"] * 6), "Left")
+            keys(*(["Tab"] * 5), "Left")
             keys("ctrl+s")
             title(wid, f"Session {self.sid}")
             self.assertFalse(json.loads(config.read_text())["vertical_scrollbars"])

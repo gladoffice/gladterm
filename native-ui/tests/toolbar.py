@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 from time import monotonic, sleep
 
+import classic
 import numpy as np
 from crash import serve, shell
 from flow import CLI, click, wait, x
@@ -105,7 +106,7 @@ def exercise(api, bounds):
 
     def settings_visible():
         image = pixels()
-        return ((image == (21, 31, 44)).all(axis=-1)).sum() > 80_000
+        return ((image == classic.PANEL).all(axis=-1)).sum() > 80_000
 
     choose(27)
     wait("independent Settings window", settings_visible)

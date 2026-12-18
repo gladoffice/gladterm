@@ -10,6 +10,7 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 from time import sleep
 
+import classic
 from crash import serve, shell, window
 from editor import check_draft
 from flow import (
@@ -207,7 +208,7 @@ def exercise(local, remote, accept, unknown=None):
             x("key", "ctrl+f")
             x("type", "remoteonly")
             bounds = (0, 200, 380, 600)
-            wait("no remote match", lambda: count((28, 62, 84), bounds) < 2000)
+            wait("no remote match", lambda: count(classic.SELECTED, bounds) < 2000)
             with closing(Connection(SOCKET)) as client:
                 client.call(
                     "spawn",
@@ -216,7 +217,10 @@ def exercise(local, remote, accept, unknown=None):
                     cols=100,
                     rows=40,
                 )
-            wait("new SSH session appears", lambda: count((28, 62, 84), bounds) > 2000)
+            wait(
+                "new SSH session appears",
+                lambda: count(classic.SELECTED, bounds) > 2000,
+            )
             x("key", "ctrl+a", "BackSpace", "Escape", "Home", "Return")
             title("Session 1 · workstation")
             _, next_path = forward()

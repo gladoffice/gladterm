@@ -5,6 +5,7 @@ import subprocess as sp
 import unittest
 from pathlib import Path
 
+import classic
 from builtin_views import (
     ProjectDesktop,
     capture_view,
@@ -36,7 +37,7 @@ def paste(text):
 def code_menu(choice, *navigation):
     # Open below the last line to test both retaining a selection and placing a caret.
     def opened():
-        return screen().getpixel((668, 358)) == (27, 40, 57)
+        return screen().getpixel((668, 358)) == classic.TOOLBAR
 
     x("mousemove", 660, 350, "click", 3)
     wait("code menu", opened)
@@ -72,6 +73,35 @@ class FileEdit(ProjectDesktop):
         click(670, 149)
         check_draft(self.source.read_text())
         click(380, 380)
+
+    def test_status_bar_changes_files_terminal_and_editor_together(self):
+        config = Path.home() / ".config/gladterm/settings.json"
+        self.addCleanup(config.unlink, missing_ok=True)
+        with self.project_window() as wid:
+            self.edit_code()
+            click(380, 380)
+            bars = [(5, 838, 120, 862), (265, 838, 405, 862), (745, 838, 928, 862)]
+
+            def samples():
+                image = screen()
+                return [image.crop(box) for box in bars]
+
+            def enlarge(role):
+                x("key", "ctrl+comma")
+                title(wid, "Settings")
+                x("key", "ctrl+3", role, *(["Tab"] * 6), *(["Right"] * 5), "ctrl+s")
+                return_to_main(wid)
+                wait("file permissions visible again", lambda: text_at(bars[0]))
+
+            before = samples()
+            enlarge("alt+7")
+            self.assertEqual(samples(), before)
+            enlarge("alt+6")
+            wait(
+                "all three footers use the new size",
+                lambda: all(a != b for a, b in zip(before, samples())),
+            )
+            click(380, 380)
 
     def test_cjk_preference_changes_files_terminal_and_editor_together(self):
         # The same character appears in the tree, ls output and source code.
@@ -216,7 +246,10 @@ class FileEdit(ProjectDesktop):
         def copy_location(line, suffix):
             y = 155 + (line - 1) * 21
             x("mousemove", 665, y, "click", 3)
-            wait("editor menu", lambda: screen().getpixel((673, y + 8)) == (27, 40, 57))
+            wait(
+                "editor menu",
+                lambda: screen().getpixel((673, y + 8)) == classic.TOOLBAR,
+            )
             click(737, y + 21 + 4 * 32)
             wait(
                 "full path with line reference",
@@ -351,12 +384,12 @@ class FileEdit(ProjectDesktop):
             click(873, 852)  # UTF-8
             wait(
                 "encoding picker",
-                lambda: count((27, 40, 57), (730, 505, 910, 826)) > 10000,
+                lambda: count(classic.TOOLBAR, (730, 505, 910, 826)) > 10000,
             )
             click(876, 465)  # Convert
             wait(
                 "conversion options",
-                lambda: count((28, 62, 84), (826, 357, 927, 381)) > 500,
+                lambda: count(classic.SELECTED, (826, 357, 927, 381)) > 500,
             )
             click(777, 433)  # UTF-8 BOM
             wait("encoding change is pending", lambda: toolbar() != self.clean)

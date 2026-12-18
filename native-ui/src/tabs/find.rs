@@ -454,7 +454,10 @@ impl Find {
         } else {
             msg("{} / {} lines", &[&(self.selected + 1), &self.hits.len()])
         };
-        let footer = div().text_color(rgb(ui.muted)).text_size(px(13.));
+        let footer = cx
+            .global::<crate::theme::Preferences>()
+            .status_bar(div())
+            .text_color(rgb(ui.muted));
         let footer = match &self.notice {
             Notice::Error(error) => footer.rounded_md().px_2().py_1()
                 .bg(rgb(0x482d34)).text_color(rgb(0xffb7a3)).child(error.clone()),

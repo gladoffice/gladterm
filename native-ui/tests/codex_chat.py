@@ -10,6 +10,7 @@ from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import classic
 from conflict import conflict
 from crash import window
 from editor import check_draft, clipboard
@@ -119,7 +120,7 @@ class Responses(BaseHTTPRequestHandler):
 
 
 def ready():
-    return chat_active() and count((56, 189, 248), (700, 580, 930, 840)) > 440
+    return chat_active() and count(classic.ACCENT, (700, 580, 930, 840)) > 440
 
 
 def copy_last(*, watching=False, bottom=629):
@@ -245,7 +246,7 @@ def exercise(api):
         x("type", "/")
         wait(
             "Terminal suggestions offered",
-            lambda: count((28, 62, 84), (200, 540, 780, 815)) > 8_000,
+            lambda: count(classic.SELECTED, (200, 540, 780, 815)) > 8_000,
         )
         assert "› /" not in raw(2)
         x("type", "mo")

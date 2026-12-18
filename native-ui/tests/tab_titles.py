@@ -5,6 +5,7 @@ import subprocess as sp
 from contextlib import contextmanager
 from time import sleep
 
+import classic
 from crash import serve, shell, window
 from flow import click, count, screen, terminal_active, wait, x
 from sessions import close_window
@@ -95,7 +96,7 @@ def exercise(api):
         title(wid, "Session 3 · Build")
         click(518, 26)  # search from the tab strip
         title(wid, "Search tabs")
-        wait("search panel", lambda: count((21, 31, 44), (200, 320, 730, 540)) > 13000)
+        wait("search panel", lambda: count(classic.PANEL, (200, 320, 730, 540)) > 13000)
         click(855, 87)  # Dismiss with × and type into the same Bash.
         title(wid, "Session 3 · Build")
         send("echo $((7*11))")
@@ -135,7 +136,7 @@ def exercise(api):
         x("windowsize", wid, 540, 360)
         wait(
             "active tab visible after shrinking",
-            lambda: count((56, 189, 248), (167, 9, 278, 12)) > 80,
+            lambda: count(classic.ACCENT, (167, 9, 278, 12)) > 80,
         )
         click(213, 28)
         title(wid, "Session 3 · Build")

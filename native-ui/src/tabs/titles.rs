@@ -492,7 +492,9 @@ impl Tabs {
                     .items_center()
                     .gap_2()
                     .child(
-                        hint()
+                        cx.global::<crate::theme::Preferences>()
+                            .status_bar(div())
+                            .text_color(rgb(ui.muted))
                             .flex_1()
                             .min_w_0()
                             .truncate()

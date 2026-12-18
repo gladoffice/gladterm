@@ -4,6 +4,7 @@ import os
 import signal
 from pathlib import Path
 
+import classic
 from acp_fixture import desktop, typing
 from editor import clipboard
 from flow import click, colored_mark, count, wait, x
@@ -36,7 +37,7 @@ def exercise(api, wid):
             wait("brand color in tab and Chat", lambda r=rect: colored_mark(r))
         send("status please")
         wait(
-            "reported usage", lambda: count((56, 189, 248), (776, 814, 940, 834)) >= 15
+            "reported usage", lambda: count(classic.ACCENT, (776, 814, 940, 834)) >= 15
         )
         wait("turn finished", ready)
         click(585, 74)

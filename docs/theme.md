@@ -16,7 +16,7 @@ Light and Dark remember independent color palettes. To prepare both, customize o
 
 ![Light mode with a terminal and Chat preview](images/native-settings-light.png)
 
-1. Open **Color scheme** with **Alt+1** and choose **Sky** (the default), **Orchid**, **Ember**, **Classic Black** (**Classic White** in light mode), **Forest Green**, **Ruby Red**, **Lagoon** or **Honey Gold**. Choosing a preset replaces all colors in the selected palette, including the 16 ANSI colors.
+1. Open **Color scheme** with **Alt+1** and choose **Sky**, **Orchid**, **Ember**, **Classic Black** (**Classic White** in light mode), **Forest Green**, **Ruby Red**, **Lagoon**, **Honey Gold**, **Walnut Brown** or **Graphite Gray**. Dark mode defaults to **Classic Black** and light mode to **Sky**. Choosing a preset replaces all colors in the selected palette, including the 16 ANSI colors.
 2. Open **Color target** with **Alt+2** and select an element or **ANSI 0** through **ANSI 15**. In either menu, use **↑** and **↓** to move, **Enter** to choose or **Esc** to dismiss. To edit an ANSI color directly, click its swatch in the Terminal preview. Hover to see the index and hex value.
 3. Click the **Color** swatch beside the **Hex** field or press **Alt+3**. Drag along the hue strip, then pick a shade in the square. Use the arrow keys to change saturation and brightness, **Alt+←/→** to change hue and **Shift** for smaller steps. **Done** or **Enter** keeps the preview. **Restore** or **Esc** returns to the color you started with. To specify an exact color, press **Tab** after opening the Appearance page and type a hex value such as `#38bdf8`.
 4. **Wheel lines** sets the number of lines per wheel step in terminal history (1–20, default 3).
@@ -49,20 +49,20 @@ Choose a [language](languages.md) by native name, English name or ISO code. Glad
 
 ## Fonts & layout
 
-Each role has three font fields, a **Font size (px)** control and a **Ligatures** checkbox. **Second font** and **Third font** supply missing glyphs in order. Leave a field on **Auto** to skip it. All six roles share the regional Source Han Sans family as their last bundled fallback, followed by system fallback. Duplicate families are skipped. On Linux, GPUI checks the primary family first. When a character is missing, it keeps the current fallback if it covers the next character, then searches the list if needed. For example, a Japanese font chosen as the second font can supply **门** even with **CN** selected. Leave both optional slots on **Auto** to try the regional family immediately after the primary font. Use the clear button to return an optional field to **Auto**.
+Each role has three font fields, a **Font size (px)** control and a **Ligatures** checkbox. **Second font** and **Third font** supply missing glyphs in order. Leave a field on **Auto** to skip it. All seven roles share the regional Source Han Sans family as their last bundled fallback, followed by system fallback. Duplicate families are skipped. On Linux, GPUI checks the primary family first. When a character is missing, it keeps the current fallback if it covers the next character, then searches the list if needed. For example, a Japanese font chosen as the second font can supply **门** even with **CN** selected. Leave both optional slots on **Auto** to try the regional family immediately after the primary font. Use the clear button to return an optional field to **Auto**.
 
 The sample beside **Ligatures** shows `4!=9`, other operators and a mix of writing systems. Change a font or its fallback order to compare characters in the selected role.
 
-Click a role or press **Alt+1** through **Alt+6** in the order shown below. Open the font list with the arrow beside the name or press **↓**. Type part of a name to filter the list. Click a family or use **↑**, **↓** and **Enter**. **Esc** dismisses the list and selects the name for editing.
+Click a role or press **Alt+1** through **Alt+7** in the order shown below. Open the font list with the arrow beside the name or press **↓**. Type part of a name to filter the list. Click a family or use **↑**, **↓** and **Enter**. **Esc** dismisses the list and selects the name for editing.
 
-All three font menus group families by spacing. **Terminal**, **Editor** and **Status line** show monospaced families first. **Global UI**, **Chat** and **Input** reverse the groups. Search keeps the same groups and order for matching families.
+All three font menus group families by spacing. **Terminal**, **Editor** and **Chat statusline** show monospaced families first. **Global UI**, **Chat**, **Input** and **Status bar** reverse the groups. Search keeps the same groups and order for matching families.
 
 - The monospaced group starts with **JetBrains Mono**, **Geist Mono** and **Cascadia Code**, followed by installed monospaced families.
 - The other group starts with **Inter**, **IBM Plex Sans** and **Geist**, followed by the remaining families.
 
-Status line defaults to Geist Mono. Each other role defaults to the first font in its list. Saved choices take precedence. Each row previews its family. Terminal requires matching advances for `i` and `W` in the primary font. Editor also allows proportional fonts. Chat code blocks use the terminal font and scale with the Chat text.
+Chat statusline defaults to Geist Mono. Each other role defaults to the first font in its list. Saved choices take precedence. Each row previews its family. Terminal requires matching advances for `i` and `W` in the primary font. Editor also allows proportional fonts. Chat code blocks use the terminal font and scale with the Chat text.
 
-**Ligatures** is off by default for Terminal and on for the other five roles. Turning it off disables standard ligatures (`liga`), contextual ligatures (`clig`) and contextual alternates (`calt`). This can affect both `fi` and operators such as `->`. Turning it on uses the font’s defaults except for Geist Mono. For that family, GladTerm selects its programming ligatures (OpenType `ss11`) and disables the standard ligatures that can overlap neighboring characters. Required shaping for scripts such as Arabic stays active. Colors, styles or terminal cell boundaries can split a run. Ligatures leave the original text intact. Use the **−** and **+** controls to adjust each size independently.
+**Ligatures** is off by default for Terminal and on for the other six roles. Turning it off disables standard ligatures (`liga`), contextual ligatures (`clig`) and contextual alternates (`calt`). This can affect both `fi` and operators such as `->`. Turning it on uses the font’s defaults except for Geist Mono. For that family, GladTerm selects its programming ligatures (OpenType `ss11`) and disables the standard ligatures that can overlap neighboring characters. Required shaping for scripts such as Arabic stays active. Colors, styles or terminal cell boundaries can split a run. Ligatures leave the original text intact. Use the **−** and **+** controls to adjust each size independently.
 
 | Font role | Where it appears | Default (px) | Range (px) |
 |---|---|---|---|
@@ -71,7 +71,8 @@ Status line defaults to Geist Mono. Each other role defaults to the first font i
 | Global UI | Tabs, menus, panel labels and address bars | 15 | 12–20 |
 | Chat | Chat text, headings and tables | 16 | 12–24 |
 | Input | Chat draft text | 16 | 12–24 |
-| Status line | Pane footers, file permissions and size, and CLI status in Chat | 15 | 10–20 |
+| Status bar | PTY bars in Terminal and Chat, Files details, Editor, Git, preview and search footers | 13 | 10–20 |
+| Chat statusline | CLI status and ACP model and usage information in Chat | 15 | 10–20 |
 
 The Files and Editor address bars use **Global UI**, including its fallback order and ligature setting. They scale with the interface size. **Input** controls the Chat draft. The editor text has its own **Editor** font. Compact previews can use a smaller size. Hex bytes and Git commit IDs use the fixed-width **Terminal** family.
 
@@ -81,7 +82,7 @@ Under **Chat width**, **Full width** uses the entire pane by default. **Reading 
 
 ## Save or cancel
 
-**Reset** previews the defaults for the current page only. Resetting Fonts & layout covers all six roles, Chat width and line wrapping. It leaves colors and language unchanged. Resetting Language selects the system language and **Auto** for CJK form. It turns off Chinese punctuation and two-column alignment, and turns on both automatic spacing options. Click **Save** or press **Ctrl+S** to apply all three pages to this window and new windows. Other open windows keep their settings. To discard the preview, click **Cancel** or the panel’s **×**, or press **Esc**.
+**Reset** previews the defaults for the current page only. Resetting Fonts & layout covers all seven roles, Chat width and line wrapping. It leaves colors and language unchanged. Resetting Language selects the system language and **Auto** for CJK form. It turns off Chinese punctuation and two-column alignment, and turns on both automatic spacing options. Click **Save** or press **Ctrl+S** to apply all three pages to this window and new windows. Other open windows keep their settings. To discard the preview, click **Cancel** or the panel’s **×**, or press **Esc**.
 
 Choose **Reset all** at the bottom of the Settings sidebar or press **Alt+Shift+R**. Confirming restores all preferences and keyboard shortcuts, discards unsaved edits and keeps hosts, custom ACP agents, installed plugins and sessions. The dialog selects **Cancel** first. Press **Esc** to cancel or **Tab** then **Enter** to confirm.
 
@@ -122,6 +123,10 @@ To use an external editor, edit `~/.config/gladterm/settings.json`. If `XDG_CONF
   "editor_fallbacks": ["", ""],
   "editor_ligatures": true,
   "editor_size": 15,
+  "bar_family": "Inter",
+  "bar_fallbacks": ["", ""],
+  "bar_ligatures": true,
+  "bar_size": 13,
   "status_family": "Geist Mono",
   "status_fallbacks": ["", ""],
   "status_ligatures": true,
@@ -153,7 +158,7 @@ To use an external editor, edit `~/.config/gladterm/settings.json`. If `XDG_CONF
 }
 ```
 
-Set `appearance` to `"dark"` or `"light"`. The dark palette is `theme`. Omit `light_theme` for the built-in Sky light palette. To customize it, save once from Settings and edit the generated `light_theme` object.
+This example explicitly selects Sky. Set `appearance` to `"dark"` or `"light"`. Omit `theme` for Classic Black. Omit `light_theme` for the built-in Sky light palette. To customize it, save once from Settings and edit the generated `light_theme` object.
 
 If you include `ansi`, supply all 16 colors in ANSI index order from 0 to 15. GladTerm reports malformed files, unknown fields and out-of-range values at startup. Fix the file in an editor or move it aside and restart with the defaults.
 

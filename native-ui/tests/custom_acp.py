@@ -6,6 +6,7 @@ import subprocess as sp
 from contextlib import closing
 from time import sleep
 
+import classic
 from automation import APP, BASH, HOME
 from crash import window
 from editor import keys
@@ -77,7 +78,7 @@ def exercise(api, wid, command):
     for rect in [(204, 12, 262, 42), (8, 52, 54, 112)]:
         wait("custom logo", lambda rect=rect: count(pink, rect) > 100)
     send("status please")
-    wait("live ACP reply", lambda: count((56, 189, 248), (776, 814, 940, 834)) >= 15)
+    wait("live ACP reply", lambda: count(classic.ACCENT, (776, 814, 940, 834)) >= 15)
 
 
 if __name__ == "__main__":

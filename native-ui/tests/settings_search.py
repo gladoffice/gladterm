@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 
+import classic
 from crash import serve, shell, window
 from editor import clipboard
 from flow import click, count, return_to_main, screen, settings_window, wait, x
@@ -24,14 +25,14 @@ def exercise(api):
             paste(text)
 
         def preview():
-            return count((16, 21, 30), (232, 311, 567, 348)) > 5100
+            return count(classic.BACKGROUND, (232, 355, 567, 392)) > 5100
 
         wait("unfiltered live preview", preview)
         filter_by("wheel")
         wait("filtered out preview", lambda: not preview())
         wait(
             "only wheel stepper",
-            lambda: count((34, 49, 70), (231, 263, 340, 313)) > 850,
+            lambda: count(classic.CONTROL, (231, 263, 340, 313)) > 850,
         )
         screen().save("native-ui/target/settings-wheel.png")
         click(312, 289)
@@ -95,7 +96,7 @@ def exercise(api):
         filter_by("全局界面 字号")
         wait(
             "matching localized stepper",
-            lambda: count((34, 49, 70), (229, 252, 340, 310)) > 850,
+            lambda: count(classic.CONTROL, (229, 252, 340, 310)) > 850,
         )
         click(183, 195)
         x("key", "Right", "ctrl+s")

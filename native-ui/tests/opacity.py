@@ -4,6 +4,7 @@ import os
 import subprocess as sp
 import tkinter as tk
 
+import classic
 from crash import serve, shell, window
 from flow import click, screen, wait, x
 from preferences import settings
@@ -11,13 +12,13 @@ from workspace import send, title
 
 
 def exercise(api, backdrop):
-    default = (16, 21, 30)
+    default = classic.BACKGROUND
     orange = (236, 114, 54)
     blue = (66, 212, 240)
 
     def blur_enabled():
         # The pointer can still hover On. Read the unhovered Off button.
-        return screen().getpixel((567, 498)) == (34, 49, 70)
+        return screen().getpixel((567, 541)) == classic.CONTROL
 
     def check(background, opacity):
         expected = [
@@ -29,29 +30,29 @@ def exercise(api, backdrop):
             actual = image.getpixel((400, 420))
             if all(
                 abs(a - b) <= 2 for a, b in zip(actual, expected)
-            ) and image.getpixel((40, 90)) == (247, 125, 135):
+            ) and image.getpixel((40, 90)) == (205, 49, 49):
                 return image
 
         image = wait(f"terminal background near {expected}", painted)
-        assert image.getpixel((5, 25)) == (27, 40, 57)  # Toolbar
+        assert image.getpixel((5, 25)) == classic.TOOLBAR  # Toolbar
         assert image.getpixel((80, 90)) == default  # Explicit RGB matching the theme
 
     shell(api)
     with window(1) as wid:
         title(wid, "Session 1")
-        send(r"printf '\e[41m     \e[48;2;16;21;30m     \e[0m\n'")
+        send(r"printf '\e[41m     \e[48;2;0;0;0m     \e[0m\n'")
         check(orange, 1)
         settings(wid)
         assert not blur_enabled()
-        click(630, 498)  # On
+        click(630, 541)  # On
         x("mousemove", 346, 565)
         wait("blur selected", blur_enabled)
         for _ in range(6):
-            value = screen().crop((716, 483, 774, 512))
-            click(692, 498)
+            value = screen().crop((716, 526, 774, 555))
+            click(692, 541)
             wait(
                 "opacity changed",
-                lambda value=value: screen().crop((716, 483, 774, 512)) != value,
+                lambda value=value: screen().crop((716, 526, 774, 555)) != value,
             )
         x("key", "ctrl+s")
         title(wid, "Session 1")
@@ -64,7 +65,7 @@ def exercise(api, backdrop):
         wait("blur saved on a desktop without blur support", blur_enabled)
         x("key", "alt+5")
         wait("keyboard disables blur", lambda: not blur_enabled())
-        click(797, 498)
+        click(797, 541)
         x("key", "Escape")
         title(wid, "Session 1")
 

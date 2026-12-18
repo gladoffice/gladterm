@@ -11,6 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path.cwd() / "native-ui/tests"))
+import classic
 from crash import window
 from editor import clipboard
 from flow import CLI, ROOT, Connection, click, count, screen, terminal_active, wait, x
@@ -106,7 +107,7 @@ def configure(home, port):
 
 
 def ready():
-    return count((56, 189, 248), (700, 740, 920, 855)) > 440
+    return count(classic.ACCENT, (700, 740, 920, 855)) > 440
 
 
 def wait_ready():

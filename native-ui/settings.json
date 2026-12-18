@@ -4,11 +4,12 @@
     {
       "id": "appearance", "title": "Appearance", "icon": "palette",
       "rows": [
-        { "items": ["scheme"] },
+        { "items": ["mode"], "wrap": true },
+        { "items": ["scheme"], "top": 12 },
         { "preview": true, "top": 16 },
         { "divider": true, "top": 20 },
         { "heading": "Terminal", "items": ["blur", "opacity", "wheel_lines"], "wrap": true, "top": 12 },
-        { "items": ["mode", "scrollbars"], "spread": true, "wrap": true, "top": 12 }
+        { "items": ["scrollbars"], "wrap": true, "top": 12 }
       ]
     },
     {
@@ -27,7 +28,7 @@
       "id": "fonts", "title": "Fonts & layout", "icon": "type",
       "rows": [
         { "items": ["font"] },
-        { "items": ["terminal_size", "editor_size", "interface_size", "chat_size", "input_size", "status_size", "terminal_ligatures", "editor_ligatures", "interface_ligatures", "chat_ligatures", "input_ligatures", "status_ligatures"], "spread": true, "wrap": true, "top": 12 },
+        { "items": ["terminal_size", "editor_size", "interface_size", "chat_size", "input_size", "bar_size", "status_size", "terminal_ligatures", "editor_ligatures", "interface_ligatures", "chat_ligatures", "input_ligatures", "bar_ligatures", "status_ligatures"], "spread": true, "wrap": true, "top": 12 },
         { "divider": true },
         { "items": ["width", "wrap"], "spread": true, "wrap": true, "top": 12 },
         { "preview": true, "top": 12 }
@@ -46,7 +47,7 @@
     "scheme": {
       "title": "Color scheme", "description": "Apply a palette or edit individual colors.",
       "type": "colors", "value": "theme light_theme", "keywords": "theme palette colors ansi picker rgb hsv hexadecimal # 主题 配色 颜色 拾色",
-      "options": ["Sky", "Orchid", "Ember", "Classic", "Forest Green", "Ruby Red", "Lagoon", "Honey Gold"],
+      "options": ["Sky", "Orchid", "Ember", "Classic", "Forest Green", "Ruby Red", "Lagoon", "Honey Gold", "Walnut Brown", "Graphite Gray"],
       "parts": ["Color target", "Color", "Hex", "Accent", "Toolbar", "Tab", "Status", "Text", "Terminal", "Chat", "Prompt", "Composer", "Input", "Live preview"]
     },
     "language": {
@@ -71,8 +72,8 @@
     },
     "font": {
       "title": "Font name", "description": "Choose a font for each part of the window.",
-      "type": "font", "value": "font_family editor_family ui_family chat_family composer_family status_family font_fallbacks editor_fallbacks ui_fallbacks chat_fallbacks composer_fallbacks status_fallbacks",
-      "options": ["Terminal", "Editor", "Global UI", "Chat", "Input", "Status line"],
+      "type": "font", "value": "font_family editor_family ui_family chat_family composer_family bar_family status_family font_fallbacks editor_fallbacks ui_fallbacks chat_fallbacks composer_fallbacks bar_fallbacks status_fallbacks",
+      "options": ["Terminal", "Editor", "Global UI", "Chat", "Input", "Status bar", "Chat statusline"],
       "parts": ["Primary font", "Second font", "Third font", "Live preview"], "keywords": "typeface family monospace fallback fonts interface 等宽 后备 备用 回退 字体 思源黑体"
     },
     "terminal_size": {
@@ -95,9 +96,13 @@
       "title": "Font size (px)", "description": "Set the text editor font size.",
       "type": "stepper", "value": "editor_size", "range": [10, 32], "step": 1, "keywords": "text editor code font size 编辑器字号"
     },
+    "bar_size": {
+      "title": "Font size (px)", "description": "Set the font size for the bottom bars in Terminal, Chat, Files and Editor.",
+      "type": "stepper", "value": "bar_size", "range": [10, 20], "step": 1, "keywords": "status bar font size footer 底栏 状态栏字号"
+    },
     "status_size": {
-      "title": "Font size (px)", "description": "Size of status text in pixels.",
-      "type": "stepper", "value": "status_size", "range": [10, 20], "step": 1, "keywords": "status font size 状态栏字号"
+      "title": "Font size (px)", "description": "Set the font size for CLI and ACP status lines in Chat.",
+      "type": "stepper", "value": "status_size", "range": [10, 20], "step": 1, "keywords": "status font size chat cli acp 对话状态行"
     },
     "terminal_ligatures": {
       "title": "Ligatures", "description": "Join characters such as -> when the selected font supports it.",
@@ -118,6 +123,10 @@
     "editor_ligatures": {
       "title": "Ligatures", "description": "Join characters such as -> when the selected font supports it.",
       "type": "checkbox", "value": "editor_ligatures", "keywords": "font ligature liga calt 连字"
+    },
+    "bar_ligatures": {
+      "title": "Ligatures", "description": "Join characters such as -> when the selected font supports it.",
+      "type": "checkbox", "value": "bar_ligatures", "keywords": "font ligature liga calt 连字"
     },
     "status_ligatures": {
       "title": "Ligatures", "description": "Join characters such as -> when the selected font supports it.",

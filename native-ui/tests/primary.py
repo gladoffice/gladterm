@@ -4,6 +4,7 @@ import subprocess as sp
 import unittest
 from pathlib import Path
 
+import classic
 from flow import Desktop, count, wait, x
 
 
@@ -128,7 +129,7 @@ class Primary(Desktop):
             # Wait for the echoed text to move the visible cursor by 7 cells.
             wait(
                 "first paste on screen",
-                lambda: count((56, 189, 248), (199, 64, 210, 83)) > 20,
+                lambda: count(classic.ACCENT, (199, 64, 210, 83)) > 20,
             )
             put("primary", "second")
             x("click", 2)
@@ -136,7 +137,7 @@ class Primary(Desktop):
             wait("middle button", lambda: path.read_bytes() == both)
             wait(
                 "second paste on screen",
-                lambda: count((56, 189, 248), (253, 64, 264, 83)) > 20,
+                lambda: count(classic.ACCENT, (253, 64, 264, 83)) > 20,
             )
             self.assertEqual(
                 sp.check_output(["xclip", "-selection", "clipboard", "-o"]), b"private"

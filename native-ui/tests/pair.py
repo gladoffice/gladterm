@@ -5,6 +5,7 @@ import subprocess as sp
 from io import BytesIO
 from time import sleep
 
+import classic
 from crash import shell, title, window
 from editor import clipboard
 from flow import CLI, click, count, screen, wait, x
@@ -17,7 +18,7 @@ def open_hosts(wid, sid):
     child = title(wid, "Hosts")
     wait(
         "local connection options",
-        lambda: count((34, 49, 70), (226, 230, 530, 257)) > 3000,
+        lambda: count(classic.CONTROL, (226, 230, 530, 257)) > 3000,
     )
 
     return child
@@ -34,7 +35,7 @@ def exercise():
                 image = screen()
                 for y in range(600, 380, -2):
                     if all(
-                        image.getpixel((x, y)) == (56, 189, 248) for x in (239, 380)
+                        image.getpixel((x, y)) == classic.ACCENT for x in (239, 380)
                     ):
                         return y - 10
 
@@ -68,19 +69,19 @@ def exercise():
                 wait(
                     "paste",
                     lambda: (
-                        count((34, 49, 70), (226, 228, 450, 260)) > 4000
-                        and count((34, 49, 70), (448, 228, 530, 260)) < 300
+                        count(classic.CONTROL, (226, 228, 450, 260)) > 4000
+                        and count(classic.CONTROL, (448, 228, 530, 260)) < 300
                     ),
                 )
                 click(298, 244)
                 wait(
                     "two sessions",
-                    lambda: count((34, 49, 70), (846, 264, 920, 345)) > 2000,
+                    lambda: count(classic.CONTROL, (846, 264, 920, 345)) > 2000,
                 )
                 click(888, 284)
                 wait(
                     "terminal preview",
-                    lambda: count((34, 49, 70), (227, 268, 870, 368)) > 34000,
+                    lambda: count(classic.CONTROL, (227, 268, 870, 368)) > 34000,
                 )
                 assert all(s["controlled"] for s in api.call("list")["sessions"])
                 # Closing the share invalidates an already connected viewer.
@@ -98,7 +99,7 @@ def exercise():
                 sleep(0.3)
                 wait(
                     "disconnected viewer",
-                    lambda: count((34, 49, 70), (227, 268, 870, 368)) < 10000,
+                    lambda: count(classic.CONTROL, (227, 268, 870, 368)) < 10000,
                 )
                 print(
                     "Decoded QR, matched invitation, viewed one of two sessions and revoked sharing."

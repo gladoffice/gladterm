@@ -11,6 +11,7 @@ from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import classic
 from conflict import conflict
 from crash import window
 from editor import clipboard
@@ -156,7 +157,7 @@ def shot(name):
     screen().save(ROOT / "native-ui/target" / ("chat-" + name + ".png"))
 
 
-SEND_COLORS = ((56, 189, 248), (79, 196, 248))  # normal and hover
+SEND_COLORS = (classic.ACCENT, (120, 210, 255))  # normal and hover
 
 
 def ready():
@@ -168,7 +169,7 @@ def edit_long_draft(poll):
     def top():
         img = screen()
         return next(
-            y for y in range(480, 738) if img.getpixel((851, y)) == (16, 21, 30)
+            y for y in range(480, 738) if img.getpixel((851, y)) == classic.BACKGROUND
         )
 
     original = poll()
@@ -225,7 +226,7 @@ def measure_input(poll):
 
 def menu(xpos, ypos, row):
     def opened():
-        return screen().getpixel((xpos + 8, ypos + 8)) == (27, 40, 57)
+        return screen().getpixel((xpos + 8, ypos + 8)) == classic.TOOLBAR
 
     x("mousemove", xpos, ypos, "click", 3)
     wait("context menu", opened)

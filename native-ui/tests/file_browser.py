@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import classic
 from builtin_views import (
     ProjectDesktop,
     check_hex,
@@ -27,7 +28,7 @@ def choose(row, action):
     y = file_row(row)
 
     def opened():
-        return screen().getpixel((160, y + 8)) == (27, 40, 57)
+        return screen().getpixel((160, y + 8)) == classic.TOOLBAR
 
     x("mousemove", 152, y, "click", 3, "mousemove", 450, y)
     wait("file menu", opened)

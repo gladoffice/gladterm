@@ -10,6 +10,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from time import sleep
 
+import classic
 import claude_chat
 import codex_chat
 from automation import APP, BASH, HOME
@@ -144,7 +145,7 @@ def exercise(api, daemon, wid, name, project, fixture):
     x("key", "End")
     wait(
         "detached agent selected in Sessions",
-        lambda: count((28, 62, 84), (8, 285, 372, 333)) > 8000,
+        lambda: count(classic.SELECTED, (8, 285, 372, 333)) > 8000,
     )
     screen().save(ROOT / f"native-ui/target/sessions-{name}.png")
     x("key", "Return")

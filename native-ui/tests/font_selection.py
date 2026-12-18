@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 
+import classic
 from crash import serve, shell, window
 from editor import clipboard
 from flow import ROOT, click, count, screen, wait, x
@@ -12,7 +13,7 @@ from workspace import title
 
 
 def highlighted():
-    return count((28, 62, 84), (234, 269, 792, 294)) > 1600
+    return count(classic.SELECTED, (234, 269, 792, 294)) > 1600
 
 
 def exercise(wid):
@@ -23,10 +24,13 @@ def exercise(wid):
     x("key", "alt+3", "ctrl+c")
     wait("bundled interface family", lambda: clipboard() == "Inter")
     x("key", "alt+6", "ctrl+c")
+    wait("status bar defaults to Inter", lambda: clipboard() == "Inter")
+    x("key", "alt+7", "ctrl+c")
     wait("status line defaults to Geist Mono", lambda: clipboard() == "Geist Mono")
     for role, families in [
         ("alt+1", ["JetBrains Mono", "Geist Mono", "Cascadia Code"]),
-        ("alt+6", ["JetBrains Mono", "Geist Mono", "Cascadia Code"]),
+        ("alt+7", ["JetBrains Mono", "Geist Mono", "Cascadia Code"]),
+        ("alt+6", ["Inter", "IBM Plex Sans", "Geist"]),
         ("alt+3", ["Inter", "IBM Plex Sans", "Geist"]),
     ]:
         x("key", role)
@@ -80,12 +84,12 @@ def exercise(wid):
     paste("DejaVu Ser")
     wait(
         "compact search results",
-        lambda: count((28, 62, 84), (185, 160, 543, 198)) > 1600,
+        lambda: count(classic.SELECTED, (185, 160, 543, 242)) > 1600,
     )
     screen().crop((0, 0, 680, 410)).save(ROOT / "native-ui/target/font-compact.png")
     x("key", "Return", "ctrl+c")
     wait("compact choice", lambda: clipboard() == "DejaVu Serif")
-    for index in range(1, 7):
+    for index in range(1, 8):
         x("key", f"alt+{index}", "Tab", "Tab")
         paste("Source Han Sans TC")
         x("key", "Tab", "Tab")
@@ -94,7 +98,7 @@ def exercise(wid):
     x("key", "alt+3", *(["Tab"] * 6), *(["Right"] * 10), "ctrl+s")
     title(wid, "Session 1")
     config = json.loads((Path.home() / ".config/gladterm/settings.json").read_bytes())
-    for role in ["font", "ui", "chat", "composer", "editor", "status"]:
+    for role in ["font", "ui", "chat", "composer", "editor", "bar", "status"]:
         assert config[f"{role}_ligatures"] == (role == "font"), role
         assert config[f"{role}_fallbacks"] == ["Source Han Sans TC", "Inter"], config
     assert config["editor_family"] == "JetBrains Mono"
@@ -112,13 +116,14 @@ def exercise(wid):
     x("key", "ctrl+s")
     title(wid, "Session 1")
     reset = json.loads((Path.home() / ".config/gladterm/settings.json").read_bytes())
-    assert reset["status_size"] == 15
+    assert reset["bar_size"] == 13 and reset["status_size"] == 15
     for role, expected in {
         "font": "JetBrains Mono",
         "editor": "JetBrains Mono",
         "ui": "Inter",
         "chat": "Inter",
         "composer": "Inter",
+        "bar": "Inter",
         "status": "Geist Mono",
     }.items():
         assert reset[f"{role}_family"] == expected, role

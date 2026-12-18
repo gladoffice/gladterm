@@ -2,6 +2,7 @@
 
 import os
 
+import classic
 from board import ROWS
 from crash import serve, window
 from flow import capture, count, paste, screen, wait, x
@@ -34,7 +35,7 @@ def exercise(api, wid):
     browse()
     # Alphabetic project grouping puts Alpha 2, 4, 5 and 6 before Delta 1 and 3.
     x("key", "g", "Up", "Return", "Home", "Down")
-    wait("selected grouped row", lambda: count((28, 62, 84), ROWS) > 2000)
+    wait("selected grouped row", lambda: count(classic.SELECTED, ROWS) > 2000)
 
     # The grouped row for PTY 4 uses one digit, leaving room before the actions.
     def compact_name():
@@ -82,12 +83,12 @@ def exercise(api, wid):
     # names, keep the query and attach only the visible marked rows.
     x("key", "ctrl+f")
     paste("filtered")
-    wait("empty query result", lambda: count((28, 62, 84), ROWS) < 2000)
+    wait("empty query result", lambda: count(classic.SELECTED, ROWS) < 2000)
     instance = api.call("list")["instance"]
     for sid in (2, 4, 5):
         api.call("rename", instance=instance, id=sid, name=f"filtered-{sid}")
     x("key", 71)  # Plain F5 on Xvfb.
-    wait("refreshed result", lambda: count((28, 62, 84), ROWS) > 2000)
+    wait("refreshed result", lambda: count(classic.SELECTED, ROWS) > 2000)
     x("key", "Escape", "alt+a")
     title(wid, "Session 2")
     assert owners() == {1, 2, 4}

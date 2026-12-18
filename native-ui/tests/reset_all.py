@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 
+import classic
 from crash import serve, shell, window
 from flow import ROOT, click, count, return_to_main, screen, wait, x
 from harness import plugin
@@ -15,7 +16,7 @@ from tests.test_daemon import visible
 
 def exercise(api, wid, config):
     def confirmation():
-        return count((56, 189, 248), (490, 400, 720, 590)) > 700
+        return count(classic.ACCENT, (490, 400, 720, 590)) > 700
 
     ui = config / "settings.json"
     keys = config / "keys.json"

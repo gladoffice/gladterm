@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 
+import classic
 from crash import serve, window
 from editor import check_draft, keys
 from flow import CLI, ROOT, screen, wait
@@ -19,7 +20,7 @@ def width(sample):
         def caret():
             row = screen()
             return next(
-                (x for x in range(50, 900) if row.getpixel((x, 728)) == (56, 189, 248)),
+                (x for x in range(50, 900) if row.getpixel((x, 728)) == classic.ACCENT),
                 None,
             )
 

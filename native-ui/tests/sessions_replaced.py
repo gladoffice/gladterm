@@ -3,13 +3,14 @@
 import os
 from pathlib import Path
 
+import classic
 from crash import detached_window, serve, shell
 from flow import SOCKET, click, screen, wait, x
 from workspace import send, title
 
 from tests.test_daemon import visible
 
-SELECTED = (28, 62, 84)
+SELECTED = classic.SELECTED
 
 
 def selected_row():

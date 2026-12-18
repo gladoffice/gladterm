@@ -5,6 +5,7 @@ import subprocess as sp
 import sys
 from contextlib import closing
 
+import classic
 from automation import APP, BASH, HOME
 from crash import window
 from flow import (
@@ -54,7 +55,7 @@ def exercise(api, wid):
     send("status please")
     wait(
         "agent reported usage",
-        lambda: count((56, 189, 248), (776, 814, 940, 834)) >= 15,
+        lambda: count(classic.ACCENT, (776, 814, 940, 834)) >= 15,
     )
 
 

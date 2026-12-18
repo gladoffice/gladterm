@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 from unittest.mock import patch
 
+import classic
 from crash import serve, shell, window
 from flow import (
     ROOT,
@@ -27,19 +28,19 @@ def open_settings(wid):
     wait("terminal toolbar", terminal_active)
     x("key", "ctrl+comma")
     child = settings_window(wid)
-    wait("settings form", lambda: count((56, 189, 248), (752, 698, 928, 746)) > 800)
+    wait("settings form", lambda: count(classic.ACCENT, (752, 698, 928, 746)) > 800)
     return child
 
 
 def language_page():
-    return count((28, 62, 84), (375, 232, 805, 268)) > 500
+    return count(classic.SELECTED, (375, 232, 805, 268)) > 500
 
 
 def search(query):
     click(97, 288)
     wait("Language page", language_page)
     click(762, 194)
-    wait("language menu", lambda: count((28, 62, 84), (629, 268, 930, 478)) > 3000)
+    wait("language menu", lambda: count(classic.SELECTED, (629, 268, 930, 478)) > 3000)
     paste(query)
     x("key", "Return")
 
@@ -68,7 +69,8 @@ def choose(api, language, query, next_id, region_label, region):
         screen().save(ROOT / f"native-ui/target/settings-{language}.png")
         x("key", "ctrl+3")
         wait(
-            "translated fonts", lambda: count((28, 62, 84), (226, 178, 320, 211)) > 800
+            "translated fonts",
+            lambda: count(classic.SELECTED, (226, 178, 320, 211)) > 800,
         )
         screen().save(ROOT / f"native-ui/target/settings-fonts-{language}.png")
         # Find the localized region and advance the same setting across languages.
@@ -77,7 +79,7 @@ def choose(api, language, query, next_id, region_label, region):
 
         wait(
             "filtered region choices",
-            lambda: count((28, 62, 84), (226, 178, 320, 211)) < 800,
+            lambda: count(classic.SELECTED, (226, 178, 320, 211)) < 800,
         )
         x("key", "Return")
         wait("focused region choices", language_page)
@@ -93,7 +95,7 @@ def choose(api, language, query, next_id, region_label, region):
         )
         paste(words["New tab"])
         wait(
-            "localized query", lambda: count((56, 189, 248), (205, 223, 400, 265)) > 20
+            "localized query", lambda: count(classic.ACCENT, (205, 223, 400, 265)) > 20
         )
         screen().save(ROOT / f"native-ui/target/commands-{language}.png")
         x("key", "Return")
@@ -132,7 +134,7 @@ def rtl_notice():
                 x("key", "Return")
                 wait(
                     "language options",
-                    lambda: count((28, 62, 84), (629, 268, 930, 478)) > 3000,
+                    lambda: count(classic.SELECTED, (629, 268, 930, 478)) > 3000,
                 )
                 paste(query)
                 x("key", "Return")

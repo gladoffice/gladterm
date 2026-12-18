@@ -2,6 +2,7 @@
 
 import os
 
+import classic
 from board import FIRST_ROW
 from crash import serve, window
 from flow import click, count, wait, x
@@ -14,7 +15,7 @@ def exercise(api, wid):
     title(wid, "Sessions")
     # A different client closes the only marked session. The user must
     # explicitly select the remaining sessions before a batch can reach them.
-    selected = (28, 62, 84)
+    selected = classic.SELECTED
     x("key", "End", "space")
     wait(
         "last row selected",
@@ -34,7 +35,7 @@ def exercise(api, wid):
     x("key", "g", "Up", "Return")
     wait(
         "first session under workspace heading",
-        lambda: count((56, 189, 248), (0, FIRST_ROW, 85, FIRST_ROW + 30)) > 10,
+        lambda: count(classic.ACCENT, (0, FIRST_ROW, 85, FIRST_ROW + 30)) > 10,
     )
     click(58, FIRST_ROW + 16)  # Collapse Alpha.
     x("key", "Home", "68")  # Physical F2 on the remaining Beta session.

@@ -7,6 +7,7 @@ from contextlib import chdir, contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import classic
 from crash import title, window
 from editor import check_draft, clipboard, keys
 from flow import ROOT, Desktop, capture, click, count, screen, wait, x
@@ -38,7 +39,7 @@ def src_folder(offset=0):
 
 def hex_address():
     # The first byte is selected in a newly opened Hex editor.
-    return count((56, 189, 248), (640, 136, 675, 161)) > 150
+    return count(classic.ACCENT, (640, 136, 675, 161)) > 150
 
 
 def check_hex(expected):
@@ -255,7 +256,9 @@ class BuiltinViews(ProjectDesktop):
             x("mousemove", 450, 470)  # Keep the hover tooltip off the patch.
             wait(
                 "working diff",
-                lambda: count((28, 62, 84), (70, 647, 129, 668)) > 300 and added_row(),
+                lambda: (
+                    count(classic.SELECTED, (70, 647, 129, 668)) > 300 and added_row()
+                ),
             )
             copy_row(52, added_row(), "+fn working() {}")
             click(30, 658)  # History

@@ -5,6 +5,7 @@ import subprocess as sp
 from contextlib import closing
 from pathlib import Path
 
+import classic
 from board import ROWS
 from builtin_views import file_row, file_visible, text_at
 from crash import window
@@ -37,7 +38,7 @@ argv = {"/bin/bash", "--noprofile", "--norc", "-i"}
     def retry():
         shot = screen()
         return next(
-            (y for y in range(430, 550) if shot.getpixel((660, y)) == (34, 49, 70)),
+            (y for y in range(430, 550) if shot.getpixel((660, y)) == classic.CONTROL),
             None,
         )
 
@@ -74,13 +75,14 @@ argv = {"/bin/bash", "--noprofile", "--norc", "-i"}
                         wait("startup", lambda: "ready>" in raw())
                         wait(
                             "left Sessions row",
-                            lambda: count((28, 62, 84), ROWS) > 2000,
+                            lambda: count(classic.SELECTED, ROWS) > 2000,
                         )
                         click(100, 67)  # Files follows Sessions in the default dock.
                         wait("project tree", lambda: file_visible(0))
                         click(38, 67)
                         wait(
-                            "back to Sessions", lambda: count((28, 62, 84), ROWS) > 2000
+                            "back to Sessions",
+                            lambda: count(classic.SELECTED, ROWS) > 2000,
                         )
                         click(650, 310)
                         before = frame()["cols"]
@@ -99,7 +101,7 @@ argv = {"/bin/bash", "--noprofile", "--norc", "-i"}
                         title("Session 1 · Fresh")
                         wait(
                             "restored Sessions row",
-                            lambda: count((28, 62, 84), ROWS) > 2000,
+                            lambda: count(classic.SELECTED, ROWS) > 2000,
                         )
                         assert frame()["cols"] == columns
                         x("type", "echo $((n*7))")

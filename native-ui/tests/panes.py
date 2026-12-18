@@ -7,6 +7,7 @@ from contextlib import chdir, closing
 from pathlib import Path
 from time import sleep
 
+import classic
 from builtin_views import file_row, src_folder
 from crash import serve, shell, window
 from editor import check_draft, keys
@@ -464,7 +465,7 @@ class Panes(unittest.TestCase):
             title(wid, "Session 1")
             wait(
                 "left shell has the focus outline",
-                lambda: count((56, 189, 248), (465, 135, 468, 700)) > 500,
+                lambda: count(classic.ACCENT, (465, 135, 468, 700)) > 500,
             )
             drag(470, 211, 555, 211)
             wait(

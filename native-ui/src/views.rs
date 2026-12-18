@@ -502,16 +502,9 @@ impl Views {
                 label.push_str(&format!("   {bytes} B"));
             }
             pane = pane.child(
-                strip(ui, cx)
+                status_bar(ui, 26., cx)
                     .id("file-details")
-                    .h(px(26.))
-                    .border_t_1()
                     .justify_between()
-                    .font(crate::fonts::Face::Status.current(cx))
-                    .text_size(px(cx
-                        .global::<crate::theme::Preferences>()
-                        .status_size
-                        .into()))
                     .tooltip(tip(label))
                     .child(div().truncate().child(mode))
                     .children(info.size().map(|size| div().flex_none().child(size))),
@@ -659,11 +652,11 @@ impl Views {
                 .with_width_from_item(page.widest)
                 .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
         });
-        let footer = strip(ui, cx)
-            .h(px(30.))
-            .border_t_1()
-            .text_size(px(11.))
-            .text_color(rgb(if doc.truncated { ui.warning } else { ui.muted }));
+        let footer = status_bar(ui, 30., cx).text_color(rgb(if doc.truncated {
+            ui.warning
+        } else {
+            ui.muted
+        }));
         if let Some(from) = page.doc.text_part {
             let (part, count) = (from.index, from.count);
             let scroll = page.scroll.0.borrow().base_handle.clone();
@@ -803,6 +796,13 @@ fn filename(path: &Path) -> String {
 
 fn display_path(path: &Path) -> String {
     path.to_string_lossy().replace(char::is_control, "�")
+}
+
+fn status_bar(ui: UiColors, height: f32, cx: &gpui::App) -> Div {
+    cx.global::<crate::theme::Preferences>()
+        .status_bar(strip(ui, cx))
+        .h(px(height))
+        .border_t_1()
 }
 
 fn strip(ui: UiColors, cx: &gpui::App) -> Div {

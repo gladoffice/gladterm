@@ -9,6 +9,7 @@ from contextlib import closing
 from pathlib import Path
 from time import monotonic, sleep
 
+import classic
 from crash import serve, shell, window
 from flow import (
     CLI,
@@ -197,7 +198,7 @@ def failures(api, saved):
     with window() as wid:
         wait(
             "empty window with Sessions on the left",
-            lambda: count((28, 62, 84), (0, 237, 375, 540)) > 2000,
+            lambda: count(classic.SELECTED, (0, 237, 375, 540)) > 2000,
         )
         sessions = api.call("list")["sessions"]
         assert len(sessions) == 2 and not any(s["controlled"] for s in sessions)

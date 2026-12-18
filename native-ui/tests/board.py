@@ -4,6 +4,7 @@ import json
 import subprocess as sp
 from pathlib import Path
 
+import classic
 from crash import serve, shell, window
 from flow import CLI, click, count, screen, terminal_active, wait, x
 from workspace import send, title
@@ -94,7 +95,7 @@ def exercise(api):
 
             # Keep Inbox monitoring the host after switching back to Sessions.
             x("key", "ctrl+shift+m")
-            wait("Inbox open", lambda: count((28, 62, 84), ROWS) == 0)
+            wait("Inbox open", lambda: count(classic.SELECTED, ROWS) == 0)
             x("key", "ctrl+shift+o")
             title(wid, "Sessions")
             x("key", "t", "Down", "Return")

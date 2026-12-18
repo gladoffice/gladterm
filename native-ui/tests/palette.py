@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 
+import classic
 from crash import serve, shell, window
 from flow import click, count, screen, wait, x
 from workspace import send, title
@@ -11,7 +12,7 @@ from workspace import send, title
 from tests.test_daemon import visible
 
 
-def selected_row(color=(28, 62, 84)):
+def selected_row(color=classic.SELECTED):
     return count(color, (160, 240, 780, 640)) > 8000
 
 
@@ -47,20 +48,20 @@ def exercise(api):
             edges = [
                 y
                 for y in range(box.height)
-                if sum(box.getpixel((x, y)) == (56, 189, 248) for x in range(box.width))
+                if sum(box.getpixel((x, y)) == classic.ACCENT for x in range(box.width))
                 > 55
             ]
             return len(edges) == 4 and edges[-1] - edges[0] > 15
 
         wait("recording shortcut", recording)
-        assert count((56, 189, 248), (235, 295, 245, 325)) == 0
+        assert count(classic.ACCENT, (235, 295, 245, 325)) == 0
         screen().save("native-ui/target/shortcut-recording.png")
         click(884, 651)
         wait("Cancel restored the normal keycap", lambda: not recording())
         x("mousemove", 414, 308)
         wait(
             "row highlighted on hover",
-            lambda: screen().getpixel((500, 310)) == (25, 51, 70),
+            lambda: screen().getpixel((500, 310)) == classic.HOVER,
         )
         assert not recording() and not keys.exists()
         click(414, 308)
@@ -112,7 +113,7 @@ def exercise(api):
 
         x("key", "ctrl+comma")
         title(wid, "Settings")
-        x("key", "alt+1", "Down", "Return", "ctrl+s")
+        x("key", "alt+1", "Home", "Down", "Return", "ctrl+s")
         title(wid, "Session 4")
         x("key", "ctrl+shift+p")
         title(wid, "Command palette")

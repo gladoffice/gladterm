@@ -514,7 +514,6 @@
   "Install plugin": "プラグインをインストール",
   "Install {} and add its directory to PATH, then reopen GladTerm.": "{}をインストールしてそのディレクトリをPATHに追加し、GladTermを開き直してください。",
   "Install {} to preview this file.": "このファイルをプレビューするには{}をインストールしてください。",
-  "Installed": "インストール済み",
   "Installed {}. {}": "{}をインストールしました。{}",
   "Interactive screen. Use Terminal.": "対話画面です。端末を使ってください。",
   "Interface": "インターフェース",

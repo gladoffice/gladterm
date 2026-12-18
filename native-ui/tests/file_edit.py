@@ -111,7 +111,7 @@ class FileEdit(ProjectDesktop):
     def test_editor_and_terminal_ligatures_switch_independently(self):
         sample = "// -> != => ===\n"
         self.source.write_text(sample)
-        Path("src/zz->").touch()
+        Path("src/zz->X").touch()
         config = Path.home() / ".config/gladterm/ui.json"
         self.addCleanup(config.unlink, missing_ok=True)
 
@@ -138,8 +138,14 @@ class FileEdit(ProjectDesktop):
             wait("editor operators split", lambda: samples()[1] != editor)
             same, separate = samples()
             self.assertTrue(same == terminal)
+            # ls may quote the path. The X must stay in its original cell.
+            left = 277 + self.raw().splitlines()[3].index("X") * 9
+            suffix = (left, 122, left + 9, 141)
+            final_x = screen().crop(suffix)
+            self.assertTrue(text_at(suffix))
             toggle("alt+1")
-            wait("terminal operators split", lambda: samples()[0] != terminal)
+            wait("terminal operators joined", lambda: samples()[0] != terminal)
+            self.assertEqual(screen().crop(suffix), final_x)
             self.assertTrue(samples()[1] == separate)
             toggle("alt+5")
             wait("editor operators joined", lambda: samples()[1] == editor)

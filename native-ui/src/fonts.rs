@@ -4,6 +4,10 @@ use gpui::{Font, FontFallbacks, HighlightStyle, SharedString, StyledText, TextSy
 use serde::{Deserialize, Serialize};
 use std::{borrow::Cow, ops::Range};
 
+// The first family in each picker is also the default for those roles.
+pub(crate) const MONO: [&str; 3] = ["Geist Mono", "JetBrains Mono", "Cascadia Code"];
+pub(crate) const SANS: [&str; 3] = ["Inter", "IBM Plex Sans", "Geist"];
+
 pub fn register(system: &TextSystem) -> anyhow::Result<()> {
     macro_rules! face {
         ($name:literal) => {
@@ -11,21 +15,34 @@ pub fn register(system: &TextSystem) -> anyhow::Result<()> {
         };
     }
     system.add_fonts(vec![
+        face!("GeistMono-Regular.ttf"),
+        face!("GeistMono-Italic.ttf"),
+        face!("GeistMono-Bold.ttf"),
+        face!("GeistMono-BoldItalic.ttf"),
+        face!("JetBrainsMono-Regular.ttf"),
+        face!("JetBrainsMono-Italic.ttf"),
+        face!("JetBrainsMono-Bold.ttf"),
+        face!("JetBrainsMono-BoldItalic.ttf"),
+        face!("CascadiaCode-Regular.ttf"),
+        face!("CascadiaCode-Italic.ttf"),
+        face!("CascadiaCode-Bold.ttf"),
+        face!("CascadiaCode-BoldItalic.ttf"),
+        face!("Inter-Regular.ttf"),
+        face!("Inter-Italic.ttf"),
+        face!("Inter-SemiBold.ttf"),
+        face!("Inter-Bold.ttf"),
+        face!("Inter-BoldItalic.ttf"),
         face!("IBMPlexSans-Regular.ttf"),
         face!("IBMPlexSans-Italic.ttf"),
         face!("IBMPlexSans-Medium.ttf"),
         face!("IBMPlexSans-SemiBold.ttf"),
         face!("IBMPlexSans-Bold.ttf"),
         face!("IBMPlexSans-BoldItalic.ttf"),
-        face!("Inter-Regular.ttf"),
-        face!("Inter-Italic.ttf"),
-        face!("Inter-SemiBold.ttf"),
-        face!("Inter-Bold.ttf"),
-        face!("Inter-BoldItalic.ttf"),
-        face!("JetBrainsMono-Regular.ttf"),
-        face!("JetBrainsMono-Italic.ttf"),
-        face!("JetBrainsMono-Bold.ttf"),
-        face!("JetBrainsMono-BoldItalic.ttf"),
+        face!("Geist-Regular.ttf"),
+        face!("Geist-Italic.ttf"),
+        face!("Geist-SemiBold.ttf"),
+        face!("Geist-Bold.ttf"),
+        face!("Geist-BoldItalic.ttf"),
         face!("SourceHanSans-Regular.ttc"),
     ])
 }
@@ -210,7 +227,7 @@ impl Preferences {
     }
 
     pub fn region_preview(&self) -> Font {
-        self.with_fallbacks(crate::UI_FONT.into(), &[])
+        self.with_fallbacks(SANS[0].into(), &[])
     }
 }
 

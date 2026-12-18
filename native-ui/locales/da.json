@@ -514,7 +514,6 @@
   "Install plugin": "Installer plugin",
   "Install {} and add its directory to PATH, then reopen GladTerm.": "Installer {}, og føj programmets mappe til PATH. Åbn derefter GladTerm igen.",
   "Install {} to preview this file.": "Installer {} for at se en forhåndsvisning af denne fil.",
-  "Installed": "Installeret",
   "Installed {}. {}": "{} installeret. {}",
   "Interactive screen. Use Terminal.": "Interaktiv skærm. Brug terminalen.",
   "Interface": "Brugerflade",

@@ -514,7 +514,6 @@
   "Install plugin": "安裝外掛",
   "Install {} and add its directory to PATH, then reopen GladTerm.": "安裝{}並將其目錄新增到PATH，然後重新開啟GladTerm。",
   "Install {} to preview this file.": "請安裝{}以預覽此檔案。",
-  "Installed": "已安裝",
   "Installed {}. {}": "已安裝{}。{}",
   "Interactive screen. Use Terminal.": "請在終端操作互動介面。",
   "Interface": "介面",

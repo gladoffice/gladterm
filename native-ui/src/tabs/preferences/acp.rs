@@ -118,9 +118,9 @@ impl Form {
         );
         ensure!(
             self.selected.is_some() || !acp::known(&id),
-            "{} · {}",
-            tr("Installed"),
-            id
+            "ID · {} · {}",
+            id,
+            tr("That name is taken. Choose a different name.")
         );
         let args = shlex::split(&args)
             .ok_or_else(|| anyhow::anyhow!("argv · {}", tr("Invalid pattern")))?;

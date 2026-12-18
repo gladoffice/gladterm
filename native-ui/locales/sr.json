@@ -514,7 +514,6 @@
   "Install plugin": "Инсталирај додатак",
   "Install {} and add its directory to PATH, then reopen GladTerm.": "Инсталирајте {}, додајте директоријум програма у PATH и поново отворите GladTerm.",
   "Install {} to preview this file.": "Инсталирајте {} да бисте прегледали датотеку.",
-  "Installed": "Инсталирано",
   "Installed {}. {}": "Инсталирано: {}. {}",
   "Interactive screen. Use Terminal.": "Интерактивни екран. Користите терминал.",
   "Interface": "Интерфејс",

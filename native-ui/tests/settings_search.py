@@ -99,7 +99,7 @@ def exercise(api):
         saved = json.loads(config.read_text())
         assert (saved["wheel_lines"], saved["ui_size"]) == (8, 16), saved
         assert saved["editor_size"] == 16 and not saved["editor_ligatures"]
-        assert saved["font_size"] == 15 and saved["font_ligatures"]
+        assert saved["font_size"] == 15 and not saved["font_ligatures"]
         x("key", "ctrl+comma")
         settings_window(wid)
         filter_by("Font size (px)")

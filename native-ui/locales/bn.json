@@ -514,7 +514,6 @@
   "Install plugin": "প্লাগইন ইনস্টল করুন",
   "Install {} and add its directory to PATH, then reopen GladTerm.": "{} ইনস্টল করে তার ডিরেক্টরি PATH-এ যোগ করুন, তারপর GladTerm আবার খুলুন।",
   "Install {} to preview this file.": "ফাইলটির পূর্বরূপ দেখতে {} ইনস্টল করুন।",
-  "Installed": "ইনস্টল করা",
   "Installed {}. {}": "{} ইনস্টল হয়েছে। {}",
   "Interactive screen. Use Terminal.": "ইন্টারঅ্যাক্টিভ স্ক্রিন। টার্মিনাল ব্যবহার করুন।",
   "Interface": "ইন্টারফেস",

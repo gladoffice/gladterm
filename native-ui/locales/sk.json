@@ -514,7 +514,6 @@
   "Install plugin": "Nainštalovať doplnok",
   "Install {} and add its directory to PATH, then reopen GladTerm.": "Nainštalujte {}, pridajte príslušný adresár do PATH a znova otvorte GladTerm.",
   "Install {} to preview this file.": "Na zobrazenie ukážky tohto súboru nainštalujte {}.",
-  "Installed": "Nainštalované",
   "Installed {}. {}": "Nainštalované: {}. {}",
   "Interactive screen. Use Terminal.": "Interaktívna obrazovka. Použite terminál.",
   "Interface": "Rozhranie",

@@ -514,7 +514,6 @@
   "Install plugin": "Namesti vtičnik",
   "Install {} and add its directory to PATH, then reopen GladTerm.": "Namestite {} in dodajte njegovo mapo v PATH, nato znova odprite GladTerm.",
   "Install {} to preview this file.": "Za predogled datoteke namestite {}.",
-  "Installed": "Nameščeno",
   "Installed {}. {}": "Nameščeno: {}. {}",
   "Interactive screen. Use Terminal.": "Interaktivni zaslon. Uporabite terminal.",
   "Interface": "Vmesnik",

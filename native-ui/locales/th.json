@@ -514,7 +514,6 @@
   "Install plugin": "ติดตั้งปลั๊กอิน",
   "Install {} and add its directory to PATH, then reopen GladTerm.": "ติดตั้ง {} และเพิ่มไดเรกทอรีของโปรแกรมลงใน PATH แล้วเปิด GladTerm ใหม่",
   "Install {} to preview this file.": "ติดตั้ง {} เพื่อดูตัวอย่างไฟล์นี้",
-  "Installed": "ติดตั้งแล้ว",
   "Installed {}. {}": "ติดตั้ง {} แล้ว {}",
   "Interactive screen. Use Terminal.": "หน้าจอนี้เป็นแบบโต้ตอบ ให้ใช้เทอร์มินัล",
   "Interface": "ส่วนติดต่อผู้ใช้",

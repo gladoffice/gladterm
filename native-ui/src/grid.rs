@@ -434,9 +434,32 @@ fn shape(
         strikethrough: None,
     };
     let fixed = text.is_ascii().then_some(px(m.cw));
-    window
+    let mut line = window
         .text_system()
-        .shape_line(text, px(m.font), &[run], fixed)
+        .shape_line(text, px(m.font), &[run], fixed);
+    // GPUI forces one cell per glyph. A single Geist Mono arrow can occupy
+    // two or three cells. For ASCII, source byte offsets are column numbers.
+    if let Some(cell) = fixed
+        && line.runs.iter().map(|r| r.glyphs.len()).sum::<usize>() < line.len()
+    {
+        let mut runs = line.runs.clone();
+        for run in &mut runs {
+            let mut glyphs = std::mem::take(&mut run.glyphs).into_vec();
+            for glyph in &mut glyphs {
+                glyph.position.x = cell * glyph.index as f32;
+            }
+            run.glyphs = gpui::ShapedGlyphs::from_vec(glyphs);
+        }
+        *line = std::sync::Arc::new(gpui::LineLayout {
+            font_size: line.font_size,
+            width: cell * line.len() as f32,
+            ascent: line.ascent,
+            descent: line.descent,
+            runs,
+            len: line.len(),
+        });
+    }
+    line
 }
 
 impl Grid {

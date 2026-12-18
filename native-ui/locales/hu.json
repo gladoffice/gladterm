@@ -514,7 +514,6 @@
   "Install plugin": "Bővítmény telepítése",
   "Install {} and add its directory to PATH, then reopen GladTerm.": "Telepítse ezt: {}. Adja a könyvtárát a PATH-hoz, majd nyissa meg újra a GladTermet.",
   "Install {} to preview this file.": "A fájl előnézetéhez telepítse ezt: {}.",
-  "Installed": "Telepítve",
   "Installed {}. {}": "Telepítve: {}. {}",
   "Interactive screen. Use Terminal.": "Interaktív képernyő. Használja a Terminált.",
   "Interface": "Felület",

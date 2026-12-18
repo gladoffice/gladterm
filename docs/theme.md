@@ -49,7 +49,14 @@ The sample beside **Ligatures** shows `4!=9`, other operators and a mix of writi
 
 Click a role or press **Alt+1** through **Alt+6** in the order shown below. Open the font list with the arrow beside the name or press **↓**. Type part of a name to filter the list. Click a family or use **↑**, **↓** and **Enter**. **Esc** dismisses the list and selects the name for editing.
 
-GladTerm lists bundled and installed fonts together. Inter is the default for Interface, Chat, Input and Status line. IBM Plex Sans remains bundled. Saved font names take precedence over defaults. JetBrains Mono is the default for the terminal and text editor. The list previews each family in its own typeface. **Terminal** favors fixed-width fonts and requires matching advances for `i` and `W`. **Editor** also favors fixed-width fonts but allows proportional fonts. Other roles favor sans serif families. Chat code blocks use the terminal font and scale with the Chat text. Ligatures are on by default for all six roles. JetBrains Mono can join operators such as `->` within one run of text. Turn off **Ligatures** to disable standard and contextual ligatures and contextual alternates for the selected role. Required shaping for scripts such as Arabic stays active. Colors, styles or terminal cell boundaries can split a run. Ligatures leave the original text intact. Use the **−** and **+** controls to adjust each size independently.
+All three font menus group families by spacing. **Terminal** and **Editor** show monospaced families first. **Interface**, **Chat**, **Input** and **Status line** reverse the groups. Search keeps the same groups and order for matching families.
+
+- The monospaced group starts with **Geist Mono**, **JetBrains Mono** and **Cascadia Code**, followed by installed monospaced families.
+- The other group starts with **Inter**, **IBM Plex Sans** and **Geist**, followed by the remaining families.
+
+Each group defaults to its first font. Saved choices take precedence. Each row previews its family. Terminal requires matching advances for `i` and `W` in the primary font. Editor also allows proportional fonts. Chat code blocks use the terminal font and scale with the Chat text.
+
+**Ligatures** is off by default for Terminal and on for the other five roles. Turning it off disables standard ligatures (`liga`), contextual ligatures (`clig`) and contextual alternates (`calt`). This can affect both `fi` and operators such as `->`. Turning it on restores the font’s defaults. Required shaping for scripts such as Arabic stays active. Colors, styles or terminal cell boundaries can split a run. Ligatures leave the original text intact. Use the **−** and **+** controls to adjust each size independently.
 
 | Font role | Where it appears | Default (px) | Range (px) |
 |---|---|---|---|
@@ -84,9 +91,9 @@ To use an external editor, edit `~/.config/gladterm/ui.json`. If `XDG_CONFIG_HOM
   "language": "en",
   "cjk": "auto",
   "chinese_punctuation": false,
-  "font_family": "JetBrains Mono",
+  "font_family": "Geist Mono",
   "font_fallbacks": ["", ""],
-  "font_ligatures": true,
+  "font_ligatures": false,
   "font_size": 15,
   "ui_family": "Inter",
   "ui_fallbacks": ["", ""],
@@ -100,7 +107,7 @@ To use an external editor, edit `~/.config/gladterm/ui.json`. If `XDG_CONFIG_HOM
   "composer_fallbacks": ["", ""],
   "composer_ligatures": true,
   "composer_size": 16,
-  "editor_family": "JetBrains Mono",
+  "editor_family": "Geist Mono",
   "editor_fallbacks": ["", ""],
   "editor_ligatures": true,
   "editor_size": 15,

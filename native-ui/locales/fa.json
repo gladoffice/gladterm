@@ -514,7 +514,6 @@
   "Install plugin": "نصب افزونه",
   "Install {} and add its directory to PATH, then reopen GladTerm.": "{} را نصب کنید و پوشهٔ آن را به PATH بیفزایید، سپس GladTerm را دوباره باز کنید.",
   "Install {} to preview this file.": "برای پیش‌نمایش این پرونده، {} را نصب کنید.",
-  "Installed": "نصب‌شده",
   "Installed {}. {}": "{} نصب شد. {}",
   "Interactive screen. Use Terminal.": "صفحه تعاملی است. از پایانه استفاده کنید.",
   "Interface": "رابط کاربری",

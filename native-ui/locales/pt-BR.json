@@ -514,7 +514,6 @@
   "Install plugin": "Instalar plugin",
   "Install {} and add its directory to PATH, then reopen GladTerm.": "Instale {}, adicione o diretório de instalação à variável PATH e reabra o GladTerm.",
   "Install {} to preview this file.": "Instale {} para ver a prévia deste arquivo.",
-  "Installed": "Instalado",
   "Installed {}. {}": "{} instalado. {}",
   "Interactive screen. Use Terminal.": "Tela interativa. Use o terminal.",
   "Interface": "Interface",

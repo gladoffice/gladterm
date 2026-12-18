@@ -514,7 +514,6 @@
   "Install plugin": "Instal·la el connector",
   "Install {} and add its directory to PATH, then reopen GladTerm.": "Instal·la {}, afegeix-ne la carpeta a PATH i torna a obrir GladTerm.",
   "Install {} to preview this file.": "Instal·la {} per previsualitzar aquest fitxer.",
-  "Installed": "Instal·lat",
   "Installed {}. {}": "S’ha instal·lat {}. {}",
   "Interactive screen. Use Terminal.": "Pantalla interactiva. Fes servir el terminal.",
   "Interface": "Interfície",

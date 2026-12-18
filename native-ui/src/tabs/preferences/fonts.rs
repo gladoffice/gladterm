@@ -1,7 +1,10 @@
 //! Keep font discovery off the render path. Only visible rows ask GPUI to
 //! shape a sample, even on systems with thousands of installed families.
 use super::{Control, Editor, Face, SettingsWindow, tip};
-use crate::i18n::tr;
+use crate::{
+    fonts::{MONO, SANS},
+    i18n::tr,
+};
 use gpui::{
     App, Context, Div, Modifiers, MouseButton, Role, ScrollStrategy, UniformListScrollHandle,
     Window, deferred, div, prelude::*, px, rgb, uniform_list,
@@ -25,7 +28,7 @@ pub(super) fn load(cx: &mut Context<SettingsWindow>) {
             if let Some(face) = p.face
                 && let Some(menu) = &mut p.picker.menu
             {
-                menu.rank(&p.families, face, cx);
+                menu.rank(&p.families, face, &cx.global::<Monospace>().0);
                 cx.notify();
             }
         });
@@ -59,9 +62,9 @@ struct Menu {
 }
 
 impl Menu {
-    fn rank(&mut self, families: &[String], face: Face, cx: &App) {
+    fn rank(&mut self, families: &[String], face: Face, mono: &HashSet<String>) {
         let selected = self.hits.get(self.at).copied();
-        let mono = &cx.global::<Monospace>().0;
+        let fixed_first = matches!(face, Face::Terminal | Face::Editor);
         // GPUI supplies sorted, unique names. Preserve that order within groups.
         let mut matches = Vec::new();
         for (i, name) in families.iter().enumerate() {
@@ -77,18 +80,23 @@ impl Menu {
             if !lower.contains(&self.query) && !aliases.contains(&self.query) {
                 continue;
             }
-            let fixed = name == crate::MONO
+            let fixed = MONO.contains(&name.as_str())
                 || mono.contains(name)
                 || (mono.is_empty() && lower.contains("mono"));
-            let preferred = if matches!(face, Face::Terminal | Face::Editor) {
-                fixed
-            } else {
-                !fixed && (name == "Inter" || lower.contains("sans"))
-            };
-            matches.push((!preferred, !lower.starts_with(&self.query), i));
+            let bundled = if fixed { MONO } else { SANS };
+            let rank = bundled
+                .iter()
+                .position(|&family| name == family)
+                .unwrap_or(bundled.len());
+            matches.push((
+                fixed != fixed_first,
+                rank,
+                !lower.starts_with(&self.query),
+                i,
+            ));
         }
         matches.sort_unstable();
-        self.hits = matches.into_iter().map(|(_, _, i)| i).collect();
+        self.hits = matches.into_iter().map(|(_, _, _, i)| i).collect();
         self.at = selected
             .and_then(|id| self.hits.iter().position(|&i| i == id))
             .unwrap_or(0);
@@ -105,7 +113,7 @@ impl Editor {
             query,
             ..Menu::default()
         };
-        menu.rank(&self.families, face, cx);
+        menu.rank(&self.families, face, &cx.global::<Monospace>().0);
         self.picker.menu = Some(menu);
         self.scroll.scroll_to_item(0);
     }
@@ -304,20 +312,18 @@ impl Editor {
         let control = div()
             .id(("font-open", slot))
             .role(Role::Button)
-            .aria_label(format!("{} · {}", title, tr("Installed")))
+            .aria_label(title)
             .aria_expanded(menu.is_some())
-            .h(px(46.))
-            .px_3()
+            .size(px(46.))
+            .flex_none()
             .flex()
             .items_center()
-            .gap_2()
-            .text_size(px(13.))
+            .justify_center()
             .rounded_md()
             .cursor_pointer()
             .bg(rgb(ui.control))
             .text_color(rgb(ui.text))
             .hover(|s| s.bg(rgb(ui.hover)))
-            .child(tr("Installed"))
             .child(if menu.is_some() {
                 crate::icon!("chevron-up", 15.)
             } else {
@@ -378,6 +384,52 @@ impl Editor {
             )
         } else {
             field
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_font_group_starts_with_its_own_bundled_families() {
+        let names = [
+            "Arial",
+            "Cascadia Code",
+            "Courier",
+            "Geist",
+            "Geist Mono",
+            "IBM Plex Sans",
+            "Inter",
+            "JetBrains Mono",
+            "Noto Serif",
+            "Ubuntu Mono",
+        ]
+        .map(String::from);
+        let installed = HashSet::from(["Courier".to_owned(), "Ubuntu Mono".to_owned()]);
+        let mono = [
+            "Geist Mono",
+            "JetBrains Mono",
+            "Cascadia Code",
+            "Courier",
+            "Ubuntu Mono",
+        ];
+        let sans = ["Inter", "IBM Plex Sans", "Geist", "Arial", "Noto Serif"];
+        for face in Face::ALL {
+            let mut menu = Menu::default();
+            menu.rank(&names, face, &installed);
+            let choices = menu
+                .hits
+                .iter()
+                .map(|&i| names[i].as_str())
+                .collect::<Vec<_>>();
+            let groups = if matches!(face, Face::Terminal | Face::Editor) {
+                [mono, sans]
+            } else {
+                [sans, mono]
+            };
+            assert_eq!(choices, groups.concat());
         }
     }
 }

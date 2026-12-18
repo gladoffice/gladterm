@@ -56,7 +56,7 @@ def exercise(api):
         wait("recording shortcut", recording)
         assert count(classic.ACCENT, (235, 295, 245, 325)) == 0
         screen().save("native-ui/target/shortcut-recording.png")
-        click(884, 651)
+        click(884, 667)
         wait("Cancel restored the normal keycap", lambda: not recording())
         x("mousemove", 414, 308)
         wait(

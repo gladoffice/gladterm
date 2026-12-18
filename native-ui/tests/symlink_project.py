@@ -20,7 +20,7 @@ def exercise(api, source):
     wait("file in the linked project", lambda: file_visible(0))
     click(92, file_row(0))
     wait("opened source", lambda: text_at((611, 137, 766, 165)))
-    review_trash(0, 12)
+    review_trash(0, 13)
     click(194, 142)  # Move to Trash
     wait("file in Trash", lambda: not source.exists())
     trashed = Path.home() / ".local/share/Trash/files" / source.name

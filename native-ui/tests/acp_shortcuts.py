@@ -40,7 +40,7 @@ def exercise(api, wid):
             "reported usage", lambda: count(classic.ACCENT, (776, 814, 940, 834)) >= 15
         )
         wait("turn finished", ready)
-        click(585, 74)
+        click(786, 74)  # Exit ACP
         wait("return to same shell", shell)
     send("echo $((23*17))")
     wait(

@@ -140,8 +140,10 @@ def rtl_notice():
                 paste(query)
                 x("key", "Return")
                 if query == "en":
-                    wait("warning removed on returning to English", language_page)
-                    assert not warning()
+                    wait(
+                        "warning removed on returning to English",
+                        lambda: language_page() and not warning(),
+                    )
                 else:
                     wait(f"RTL notice for {query} before saving", warning)
                     screen().save(ROOT / f"native-ui/target/settings-rtl-{query}.png")

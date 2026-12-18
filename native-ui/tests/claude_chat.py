@@ -165,11 +165,11 @@ def ready():
 
 
 def edit_long_draft(poll):
-    # Measure the actual input background at its right edge, outside the text.
+    # Locate the strip above the input. The field and Chat can share a background.
     def top():
         img = screen()
         return next(
-            y for y in range(480, 738) if img.getpixel((851, y)) == classic.BACKGROUND
+            y for y in range(480, 738) if img.getpixel((851, y)) == classic.COMPOSER
         )
 
     original = poll()

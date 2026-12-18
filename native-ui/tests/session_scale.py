@@ -54,6 +54,16 @@ def exercise(daemon, api):
         title(wid, "Sessions")
         search("项目07")
 
+        def ten_rows():
+            image = screen()
+            # Wait for the tenth row and empty space below it before marking.
+            return (
+                len(image.crop((48, 667, 260, 710)).getcolors(10000)) > 20
+                and len(image.crop((48, 720, 260, 759)).getcolors(10000)) == 1
+            )
+
+        wait("ten matching sessions", ten_rows)
+
     selected = set(range(71, 81))
     with window(1) as wid:
         gui = x("getwindowpid", wid)

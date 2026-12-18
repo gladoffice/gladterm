@@ -91,9 +91,9 @@ def exercise(wid):
     wait("compact choice", lambda: clipboard() == "DejaVu Serif")
     for index in range(1, 8):
         x("key", f"alt+{index}", "Tab", "Tab")
-        paste("Source Han Sans TC")
+        x("type", "Source Han Sans TC")
         x("key", "Tab", "Tab")
-        paste("Inter")
+        x("type", "Inter")
         x("key", "Tab", "Tab", "Tab", "space")
     x("key", "alt+3", *(["Tab"] * 6), *(["Right"] * 10), "ctrl+s")
     title(wid, "Session 1")
@@ -110,7 +110,15 @@ def exercise(wid):
     x("key", "ctrl+comma")
     title(wid, "Settings")
     x("key", "ctrl+3")
-    click(255, 725)  # Reset only Fonts & layout.
+
+    # At 20 px, both digits of the terminal size must fit on one line.
+    def single_line_size():
+        ink = screen().crop((308, 380, 344, 435)).getchannel("G")
+        bounds = ink.point(lambda n: 255 if n > 160 else 0).getbbox()
+        return bounds and bounds[2] - bounds[0] >= 16 and bounds[3] - bounds[1] <= 20
+
+    wait("two-digit font size on one line", single_line_size)
+    click(304, 756)  # Reset Fonts & layout at the new 20 px UI size.
     x("key", "ctrl+c")
     wait("default terminal family restored", lambda: clipboard() == "JetBrains Mono")
     x("key", "ctrl+s")

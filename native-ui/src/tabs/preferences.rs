@@ -1328,7 +1328,13 @@ impl Editor {
             .aria_label(format!("{name} · {text}"))
             .my_2()
             .child(step(false))
-            .child(div().w(px(width)).text_center().child(text))
+            .child(
+                div()
+                    .min_w(px(width))
+                    .whitespace_nowrap()
+                    .text_center()
+                    .child(text),
+            )
             .child(step(true));
         div()
             .flex_none()

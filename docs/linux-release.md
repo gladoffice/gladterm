@@ -1,6 +1,6 @@
 # GladTerm for Linux · 0.1.0-alpha.1 preview
 
-This unsigned candidate is available to build locally. Public release and independent review are pending. Keep another terminal installed for recovery.
+This unsigned candidate is available to build locally. Public release is pending. An independent third-party security review is planned before beta. Keep another terminal installed for recovery.
 
 ## What to try
 

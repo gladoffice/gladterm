@@ -10,8 +10,19 @@ Describe the affected component, expected behavior, observed impact and a minima
 
 ## Trust boundaries
 
-- A session can outlive its window. Closing a tab normally detaches it. End the session explicitly when the program should stop.
-- Review who controls a session before entering input. Keep remote access and mobile control disabled unless needed. Use the [remote guide](docs/remote.md) and [mobile guide](mobile/README.md).
-- Run only trusted startup scripts, plugins and automation clients. They may read terminal content, modify drafts or perform actions with the user's permissions.
-- Managed Chat may retain plaintext events on the host. Review terminal output, screenshots and logs before sharing them.
-- Use the original CLI for sign-in and permission prompts. Never put provider credentials in GladTerm reports or test fixtures.
+### Who can see and control a session?
+
+Closing a tab normally detaches it. End the session explicitly to stop the program. Multiple viewers can see the screen, but only one controller at a time can type into a PTY. Check the original terminal before retrying an interrupted action. Sign in and review permission requests in the original CLI. A Chat status or notification cannot authorize a reply.
+
+- **Pairing.** Even **Read only** exposes the screens of all sessions on the shared service. **Allow control** can give the other device a shell with your account's permissions. Each invitation is valid for one connection within two minutes. Keep it out of screenshots and shared clipboard histories. Choose **Stop sharing** to disconnect the device.
+- **SSH.** A forwarded daemon socket provides full access to the service. Keep both ends in private directories. For [mobile SSH](mobile/README.md), preserve the entire restricted authorization line. Remove it from `authorized_keys` to revoke future access and end active connections separately. Stopping [pairing](docs/remote.md#pair-without-ssh) does not revoke SSH access.
+
+### What can local code do?
+
+- Treat processes running as your user as trusted. [Window automation](docs/automation.md) can read visible terminal data and send input. Even a single printable character can confirm an action. MCP restrictions apply only to calls through MCP.
+- Review startup scripts, [plugins](docs/worker.md) and custom ACP commands before enabling them. Restricted Lua hooks and external executables have different permissions. Checking a custom adapter runs it as your user. Keep secrets out of its arguments and tooltips.
+- Clipboard actions in window automation require desktop interaction. The preview does not answer terminal OSC 52 clipboard queries. Check the destination and the text before pasting, especially at an interactive prompt.
+
+### What stays on the host?
+
+Managed Chat events can contain plaintext prompts, responses and tool output. On Linux the daemon creates the event directory with mode `0700` and its journal with mode `0600`. These permissions do not isolate programs running under the same account. Original CLIs may keep their own history. Review logs, screenshots and recordings before sharing them.

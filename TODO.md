@@ -10,7 +10,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [x] Add [contributing instructions](CONTRIBUTING.md), issue forms, a pull request template, a [security policy](SECURITY.md) and [third-party notices](NOTICE.md).
 - [ ] Run [Linux CI](.github/workflows/ci.yml) from a clean GitHub checkout.
 - [x] Test Linux installation in an isolated account, launch a shell, upgrade with a live session, remove the installation without losing data and reinstall the previous build.
-- [ ] Complete an independent review of control ownership, remote and mobile consent, automation, clipboard, plugins, logs and permissions.
+- [x] Review the [security boundaries](SECURITY.md#trust-boundaries) internally against Linux tests for control ownership, sharing, mobile input, automation, clipboard access, plugins and private files.
 - [x] Enable [private vulnerability reporting](https://github.com/gladoffice/gladterm/security/advisories/new) and verify the public entry point and sign-in requirement.
 - [ ] Verify rights for source assets, product marks and screenshots or replace them. Resolve remaining attribution questions in [NOTICE.md](NOTICE.md) and review the public archive for private material.
 - [x] Include dependency license texts, source information and credits in the local preview. Check for local builder paths.
@@ -24,6 +24,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 
 ## Before beta
 
+- [ ] Have an independent third party review session control, remote and mobile consent, automation, clipboard access, plugins, logs and permissions. Review the findings and verify fixes with the reviewer.
 - [ ] Replay sanitized Claude Code and Codex recordings in CI against reviewed expectations. Track missing or duplicate turns, text and tool accuracy, and status transitions by CLI version. Fail on any false permission to send or approve.
 - [ ] Beta terminal protocols include SIXEL, optional OSC 52 with explicit clipboard consent, OSC 99, SGR pixel mouse, Kitty animation and Unicode placeholders.
 - [ ] Allow multi-selection within one parent folder in Files. Show shared actions, mixed permissions and the total size of selected regular files. Handle move conflicts and partial failures before enabling selection across folders.

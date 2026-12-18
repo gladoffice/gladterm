@@ -295,4 +295,6 @@ export PATH="$tools/usr/bin:$PATH"
 
 </details>
 
-GladTerm采用[Apache-2.0许可证](LICENSE)。外部依赖、工具和素材各自的许可见[第三方声明](NOTICE.md)。运行`./gladterm --version`查看构建版本。从Git仓库构建时，还会显示对应的提交。
+GladTerm采用[Apache-2.0许可证](LICENSE)。外部依赖、工具和素材各自的许可见[第三方声明](NOTICE.md)。开发版使用的第三方标志见[启动器图标清单](NOTICE.md#product-names-trademarks-and-fair-use)。Linux预览版安装包使用通用图标，不含截图。
+
+运行`./gladterm --version`查看构建版本。从Git仓库构建时，还会显示对应的提交。

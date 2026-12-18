@@ -123,6 +123,8 @@ Editor opens text in **Text**, binary data in **Hex** and supported pictures in 
 
 Double-click an identifier to select it, including digits and underscores. In `src/main.rs`, double-clicking `main` selects just that name. Spaces, slashes and punctuation separate words.
 
+With no selection, **Ctrl+C** copies the current logical line and **Ctrl+X** cuts it. Both work across soft wraps. Use **Ctrl+Z** to undo a cut. With a selection, the commands affect only the selected characters.
+
 Click a line number to select the entire source line, including its line ending. Wrapping keeps a single line number. Choose **Copy path & line #** from the text menu to copy the full path with the right-clicked line, such as `/project/main.rs#L2`. When the selection spans several source lines, the command copies the selected range, such as `/project/main.rs#L2-L18`. Ending the selection at the first column of line 19 leaves that line out. The menu preserves your selection.
 
 The gutter highlights the current line. Right-click [text in the editor](../images/native-code-actions.png) to undo, redo, cut, copy, paste, select all, find, go to a line or save. Use the arrow keys to navigate the menu, **Enter** to apply and **Esc** to dismiss.

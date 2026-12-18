@@ -298,6 +298,32 @@ class FileEdit(ProjectDesktop):
             wait("moved text saved", lambda: self.source.read_text() == expected)
             self.done()
 
+    def test_copy_cut_logical_lines_without_a_selection(self):
+        first = "fn greeting() {} // " + "长文本" * 25 + "\r\n"
+        source = first + "\r\n最后一行"
+        self.source.write_bytes(source.encode())
+        with self.project_window():
+            self.edit_code()
+            keys("ctrl+Home", "Right", "Right", "ctrl+c")
+            wait("copy entire wrapped line", lambda: clipboard() == first)
+            keys("shift+Right", "ctrl+c")
+            wait("only selected character", lambda: clipboard() == " ")
+            keys("ctrl+Home", "ctrl+x")
+            wait("cut first logical line", lambda: clipboard() == first)
+            check_draft("\r\n最后一行")
+            keys("ctrl+Home", "ctrl+x")
+            wait("cut blank line", lambda: clipboard() == "\r\n")
+            check_draft("最后一行")
+            keys("ctrl+z", "ctrl+z", "ctrl+End", "Left", "ctrl+x")
+            wait(
+                "cut final line without a trailing newline",
+                lambda: clipboard() == "最后一行",
+            )
+            check_draft(first)
+            keys("ctrl+z")
+            check_draft(source)
+            click(380, 380)
+
     def test_code_colors_in_both_previews_and_editable_and_paged_source(self):
         config = Path.home() / ".config/gladterm/settings.json"
         self.addCleanup(config.unlink, missing_ok=True)

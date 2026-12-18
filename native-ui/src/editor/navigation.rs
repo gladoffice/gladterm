@@ -32,6 +32,20 @@ impl Buffer {
         start..end
     }
 
+    pub(super) fn clipboard_line(&self) -> (String, Range<usize>) {
+        let mut line = self.whole_line(self.head);
+        let mut text = self.text[line.clone()].to_owned();
+        if !text.ends_with('\n') && line.start > 0 {
+            // The final line shares its separator with the preceding line.
+            let prefix = &self.text[..line.start];
+            line.start -= if prefix.ends_with("\r\n") { 2 } else { 1 };
+            if text.is_empty() {
+                text.push_str(&prefix[line.start..]);
+            }
+        }
+        (text, line)
+    }
+
     fn line_reference(&self, hit: usize) -> (usize, usize) {
         let range = self.selection();
         let selection = &self.text[range.clone()];

@@ -48,7 +48,7 @@ impl Views {
         if draft.canceling_composition() {
             return;
         }
-        let selected = draft.has_selection();
+        let has_text = !draft.text().is_empty();
         let wrapping = cx.global::<Preferences>().editor_wrap;
         let can_save = edit.saving.is_none() && edit.dirty(cx);
         let action = |enabled: bool, cmd| enabled.then_some(Command::Edit(cmd));
@@ -61,8 +61,8 @@ impl Views {
                     "Ctrl+Shift+Z",
                     action(draft.can_redo(), TextEdit::Redo),
                 ),
-                ("Cut", "Ctrl+X", action(selected, TextEdit::Cut)),
-                ("Copy", "Ctrl+C", action(selected, TextEdit::Copy)),
+                ("Cut", "Ctrl+X", action(has_text, TextEdit::Cut)),
+                ("Copy", "Ctrl+C", action(has_text, TextEdit::Copy)),
                 (
                     "Copy path & line #",
                     "",
@@ -75,7 +75,7 @@ impl Views {
                 (
                     "Select all",
                     "Ctrl+A",
-                    action(!draft.text().is_empty(), TextEdit::SelectAll),
+                    action(has_text, TextEdit::SelectAll),
                 ),
                 ("Find", "Ctrl+F", Some(Command::Prompt(Mode::Find))),
                 ("Go to line", "Ctrl+G", Some(Command::Prompt(Mode::Line))),

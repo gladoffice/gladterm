@@ -417,13 +417,17 @@ impl Draft {
             }
             TextEdit::Copy | TextEdit::Cut => {
                 let range = self.buffer.selection();
-                if !range.is_empty() {
-                    cx.write_to_clipboard(ClipboardItem::new_string(
-                        self.buffer.text[range].to_owned(),
-                    ));
-                    if matches!(command, TextEdit::Cut) {
-                        self.insert("", cx);
-                    }
+                let (text, range) = if !range.is_empty() {
+                    (self.buffer.text[range.clone()].to_owned(), range)
+                } else if self.code.is_some() && !self.buffer.text.is_empty() {
+                    self.buffer.clipboard_line()
+                } else {
+                    return;
+                };
+                cx.write_to_clipboard(ClipboardItem::new_string(text));
+                if matches!(command, TextEdit::Cut) {
+                    self.buffer.replace(Some(range), "");
+                    self.changed(cx);
                 }
             }
         }

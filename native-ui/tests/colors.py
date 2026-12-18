@@ -33,7 +33,7 @@ def exercise(wid):
         "restore the original accent", lambda: shown(classic.ACCENT) and not spectrum()
     )
     title(wid, "Settings")
-    x("key", "alt+1", "Home", "Down", "Return")
+    x("key", "alt+1", "Home", "Down", "Down", "Down", "Return")
     wait("Orchid accent", lambda: shown(orchid))
     x("key", "alt+3")
     wait("open the spectrum by keyboard", spectrum)

@@ -64,7 +64,7 @@ Right-click a tab to rename it or close other tabs. **Close tab and session** [e
 
 In Settings, press **Ctrl+F** to filter all pages as you type. Search in English or the current interface language. Press **Enter** to jump to the best match. The info button shows descriptions. The code button opens the same draft as [editable JSON](docs/theme.md#edit-the-file-by-hand).
 
-In **Settings → Appearance**, choose a color scheme. Dark mode defaults to **Classic Black**. Try **Walnut Brown** for warm tones or **Graphite Gray** for a lighter background. Saved palettes take precedence.
+In **Settings → Appearance**, choose a color scheme. Dark mode defaults to **Classic Black**. Try **Deep Brown** for a warm, near-black background or **Graphite Gray** for a neutral dark gray. Saved palettes take precedence.
 
 In **Settings → Language** (**Ctrl+2**), search [42 interface languages](docs/languages.md) by native name, English name or two- or three-letter language code. GladTerm saves the system language on first launch and selects it again when you reset the Language page. OpenCC generates Traditional Chinese from Simplified Chinese using its Taiwan phrase dictionary.
 

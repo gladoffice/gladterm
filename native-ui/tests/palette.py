@@ -113,7 +113,7 @@ def exercise(api):
 
         x("key", "ctrl+comma")
         title(wid, "Settings")
-        x("key", "alt+1", "Home", "Down", "Return", "ctrl+s")
+        x("key", "alt+1", "Home", "Down", "Down", "Down", "Return", "ctrl+s")
         title(wid, "Session 4")
         x("key", "ctrl+shift+p")
         title(wid, "Command palette")

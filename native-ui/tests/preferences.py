@@ -192,8 +192,8 @@ def exercise(api):
         x("key", "ctrl+1")
         wait("preview", lambda: count(classic.TOOLBAR, (227, 308, 916, 346)) > 15000)
         x("key", "alt+1")
-        wait("Orchid option", lambda: count((197, 165, 255), (228, 327, 264, 364)) > 90)
-        click(290, 345)
+        wait("Orchid option", lambda: count((197, 165, 255), (228, 391, 264, 428)) > 90)
+        click(290, 409)
         wait("Orchid preview", lambda: count((23, 20, 32), (230, 347, 566, 422)) > 5000)
         click(583, 269)
         wait("color targets", lambda: count((48, 42, 67), (488, 293, 685, 529)) > 30000)
@@ -350,18 +350,21 @@ def exercise(api):
         click(256, 724)
         for index, (name, rgb) in enumerate(
             [
+                ("Sky", (16, 21, 30)),
+                ("Graphite Gray", (30, 30, 30)),
+                ("Orchid", (23, 20, 32)),
+                ("Ember", (28, 21, 19)),
+                ("Deep Brown", (20, 11, 6)),
                 ("Forest Green", (8, 23, 16)),
                 ("Ruby Red", (27, 12, 17)),
                 ("Lagoon", (8, 23, 28)),
                 ("Honey Gold", (25, 20, 8)),
-                ("Walnut Brown", (36, 27, 22)),
-                ("Graphite Gray", (57, 58, 61)),
             ],
-            start=4,
+            start=1,
         ):
             x("key", "alt+1", "Home", *(["Down"] * index), "Return")
             wait(name, lambda rgb=rgb: count(rgb, (230, 347, 566, 422)) > 5000)
-        x("key", "alt+1", "Home", "Down", "Down", "Down", "Return")
+        x("key", "alt+1", "Home", "Return")
         wait(
             "pure black preview", lambda: count((0, 0, 0), (230, 347, 566, 422)) > 5000
         )

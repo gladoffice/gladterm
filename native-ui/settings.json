@@ -47,7 +47,7 @@
     "scheme": {
       "title": "Color scheme", "description": "Apply a palette or edit individual colors.",
       "type": "colors", "value": "theme light_theme", "keywords": "theme palette colors ansi picker rgb hsv hexadecimal # 主题 配色 颜色 拾色",
-      "options": ["Sky", "Orchid", "Ember", "Classic", "Forest Green", "Ruby Red", "Lagoon", "Honey Gold", "Walnut Brown", "Graphite Gray"],
+      "options": ["Classic", "Sky", "Graphite Gray", "Orchid", "Ember", "Deep Brown", "Forest Green", "Ruby Red", "Lagoon", "Honey Gold"],
       "parts": ["Color target", "Color", "Hex", "Accent", "Toolbar", "Tab", "Status", "Text", "Terminal", "Chat", "Prompt", "Composer", "Input", "Live preview"]
     },
     "language": {

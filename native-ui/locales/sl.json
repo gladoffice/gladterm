@@ -816,6 +816,7 @@
   "Review the latest screen before trying again.": "Pred novim poskusom preglejte zadnji prikaz zaslona.",
   "Review the tool request above.": "Preglejte zgornjo zahtevo orodja.",
   "Right": "Desno",
+  "Right-to-left (RTL) support is still limited. Some text and controls may appear out of order.": "Podpora za prikaz od desne proti levi (RTL) je še omejena. Nekatera besedila in kontrolniki so lahko prikazani v napačnem vrstnem redu.",
   "Rotate panes": "Zamakni podokna v krogu",
   "Ruby Red": "Rubinasto rdeča",
   "Rules": "Pravila",

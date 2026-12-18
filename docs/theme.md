@@ -2,7 +2,7 @@
 
 Click the logo or press **Ctrl+,** to open the Settings window. **Ctrl+1** opens **Appearance**, **Ctrl+2** opens **Language** and **Ctrl+3** opens **Fonts & layout**. In a small window, scroll the page with the wheel or **Page Up** and **Page Down**. **Reset**, **Cancel** and **Save** stay in view.
 
-Press **Ctrl+F** to search across all pages in English or the current language. Results update as you type. Press **Enter** to open the best match. Use the info button to show or hide descriptions.
+Press **Ctrl+F** to search across all pages in English or the current language. Results update as you type. Press **Enter** to open the best match. **Esc** clears a search. You can still use **Ctrl+1** through **Ctrl+7** to change pages or **Ctrl+S** to save while the search box has focus. Use the info button to show or hide descriptions.
 
 On the appearance and font pages, **Tab** starts at the **Hex** field or the font name, then moves through the controls in order. **Shift+Tab** moves back. An outline marks the current control. **←/→** or **↑/↓** change a choice or a number. **Enter** or **Space** presses a button, opens a list or moves to the next choice. On a number or in a text field, **Enter** saves.
 
@@ -44,6 +44,8 @@ Choose a [language](languages.md) by native name, English name or ISO code, or f
 ## Fonts & layout
 
 Each role has three font fields, a **Font size** control and a **Ligatures** checkbox. **Second font** and **Third font** supply missing glyphs in order. Leave a field on **Auto** to skip it. All six roles share the regional Source Han Sans family as their last bundled fallback, followed by system fallback. Duplicate families are skipped. On Linux, GPUI checks the primary family first. When a character is missing, it keeps the current fallback if it covers the next character, then searches the list if needed. For example, a Japanese font chosen as the second font can supply **门** even with **CN** selected. Leave both optional slots on **Auto** to try the regional family immediately after the primary font. Use the clear button to return an optional field to **Auto**.
+
+The sample beside **Ligatures** shows `4!=9`, other operators and a mix of writing systems. Change a font or its fallback order to compare characters in the selected role.
 
 Click a role or press **Alt+1** through **Alt+6** in the order shown below. Open the font list with the arrow beside the name or press **↓**. Type part of a name to filter the list. Click a family or use **↑**, **↓** and **Enter**. **Esc** dismisses the list and selects the name for editing.
 

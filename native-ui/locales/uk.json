@@ -816,6 +816,7 @@
   "Review the latest screen before trying again.": "Перед новою спробою перевірте останній стан екрана.",
   "Review the tool request above.": "Перевірте запит інструмента вище.",
   "Right": "Праворуч",
+  "Right-to-left (RTL) support is still limited. Some text and controls may appear out of order.": "Підтримка відображення справа наліво (RTL) поки що обмежена. Деякі тексти й елементи керування можуть відображатися в неправильному порядку.",
   "Rotate panes": "Циклічно зсунути панелі",
   "Ruby Red": "Рубіновий",
   "Rules": "Правила",

@@ -107,8 +107,37 @@ def choose(api, language, query, next_id, region_label, region):
     return session
 
 
+def rtl_notice():
+    def warning():
+        return count((255, 214, 154), (225, 214, 918, 282)) > 40
+
+    with window(1) as wid:
+        open_settings(wid)
+        x("key", "ctrl+2")
+        wait("Language page", language_page)
+        assert not warning()
+        for code in ("ar", "fa", "he"):
+            for query in (code, "en"):
+                x("key", "Return")
+                wait(
+                    "language options",
+                    lambda: count((28, 62, 84), (629, 268, 930, 478)) > 3000,
+                )
+                paste(query)
+                x("key", "Return")
+                if query == "en":
+                    wait("warning removed on returning to English", language_page)
+                    assert not warning()
+                else:
+                    wait(f"RTL notice for {query} before saving", warning)
+                    screen().save(ROOT / f"native-ui/target/settings-rtl-{query}.png")
+        x("key", "Escape")
+        return_to_main(wid)
+
+
 def exercise(api):
     shell(api)
+    rtl_notice()
     choose(api, "fr", "fra", 2, "CN", "cn")
     choose(api, "zh-CN", "简体中文", 3, "台湾", "tw")
     choose(api, "zh-TW", "Traditional Chinese", 4, "香港", "hk")

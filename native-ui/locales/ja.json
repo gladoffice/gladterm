@@ -816,6 +816,7 @@
   "Review the latest screen before trying again.": "再試行の前に最新の画面を確認してください。",
   "Review the tool request above.": "上のツール使用要求を確認してください。",
   "Right": "右",
+  "Right-to-left (RTL) support is still limited. Some text and controls may appear out of order.": "右から左へのレイアウト（RTL）のサポートはまだ限定的です。一部のテキストや操作項目が正しい順序で表示されないことがあります。",
   "Rotate panes": "ペインを順に入れ替える",
   "Ruby Red": "ルビーレッド",
   "Rules": "ルール",

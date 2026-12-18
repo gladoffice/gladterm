@@ -816,6 +816,7 @@
   "Review the latest screen before trying again.": "ตรวจหน้าจอล่าสุดก่อนลองอีกครั้ง",
   "Review the tool request above.": "ตรวจคำขอใช้เครื่องมือด้านบน",
   "Right": "ขวา",
+  "Right-to-left (RTL) support is still limited. Some text and controls may appear out of order.": "การรองรับการจัดวางจากขวาไปซ้าย (RTL) ยังมีข้อจำกัด ข้อความและตัวควบคุมบางส่วนอาจแสดงผิดลำดับ",
   "Rotate panes": "หมุนสลับช่อง",
   "Ruby Red": "แดงทับทิม",
   "Rules": "กฎ",

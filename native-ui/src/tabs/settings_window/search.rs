@@ -341,12 +341,19 @@ impl SettingsWindow {
         if input.composing() {
             return true;
         }
-        if self.filtering(cx) && k.modifiers == Modifiers::secondary_key(cx) && k.key == "s" {
+        if k.modifiers == Modifiers::secondary_key(cx) && k.key == "s" {
+            if !self.filtering(cx) {
+                return false;
+            }
             self.finish_preferences(true, w, cx);
             cx.stop_propagation();
             return true;
         }
-        if !input.focus.is_focused(w) || (k.modifiers.control && k.key == "tab") {
+        // Keep page navigation available while the search field has focus.
+        if !input.focus.is_focused(w)
+            || (k.modifiers.control && k.key == "tab")
+            || (k.modifiers == Modifiers::control() && matches!(k.key.as_bytes(), [b'1'..=b'9']))
+        {
             return false;
         }
         if !e.prefer_character_input && k.modifiers == Modifiers::default() {

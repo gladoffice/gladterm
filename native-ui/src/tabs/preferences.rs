@@ -1580,11 +1580,33 @@ impl Editor {
                                 .flex_1()
                                 .min_w_0()
                                 .pl_3()
-                                .truncate()
+                                .flex()
+                                .flex_wrap()
                                 .font(size.font_role().unwrap().font(&self.options))
                                 .text_size(px(px_size))
                                 .line_height(px(px_size * 1.4))
-                                .child("->  !=  =>  fi  Aa 0O 1Il  门骨直令海漢"),
+                                // Separate runs keep the RTL samples in place.
+                                .children(
+                                    [
+                                        "Aa 0O 1Il",
+                                        "4!=9",
+                                        "-> => fi",
+                                        "éü",
+                                        "Łč",
+                                        "ộđ",
+                                        "Жя",
+                                        "Ωλ",
+                                        "أب",
+                                        "אב",
+                                        "नि",
+                                        "กข",
+                                        "门骨直令海漢",
+                                        "あア",
+                                        "한글",
+                                    ]
+                                    .into_iter()
+                                    .map(|sample| div().flex_none().mr_2().child(sample)),
+                                ),
                         )
                     },
                 );

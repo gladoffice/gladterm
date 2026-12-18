@@ -816,6 +816,7 @@
   "Review the latest screen before trying again.": "请核对最新画面后重试。",
   "Review the tool request above.": "请查看上方的工具请求。",
   "Right": "右",
+  "Right-to-left (RTL) support is still limited. Some text and controls may appear out of order.": "暂时仅部分支持从右向左（RTL）排版，部分文字和控件的顺序可能不正确。",
   "Rotate panes": "轮换窗格位置",
   "Ruby Red": "宝石红",
   "Rules": "规则",

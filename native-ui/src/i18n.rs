@@ -107,6 +107,14 @@ languages! {
 }
 
 impl Language {
+    pub(crate) fn resolved(self) -> Self {
+        if self == Self::System {
+            Self::from_locale(system_locale())
+        } else {
+            self
+        }
+    }
+
     pub fn search(input: &str) -> Vec<Self> {
         let query = input.trim().to_lowercase();
         let mut hits = Vec::new();
@@ -159,12 +167,7 @@ pub(crate) fn system_locale() -> &'static str {
 }
 
 pub fn set_language(lang: Language) {
-    let lang = if lang == Language::System {
-        Language::from_locale(system_locale())
-    } else {
-        lang
-    };
-    CURRENT.store(lang as u8, Ordering::Relaxed);
+    CURRENT.store(lang.resolved() as u8, Ordering::Relaxed);
 }
 
 pub fn tr(key: &str) -> &str {

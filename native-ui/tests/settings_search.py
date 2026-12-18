@@ -100,6 +100,15 @@ def exercise(api):
         assert (saved["wheel_lines"], saved["ui_size"]) == (8, 16), saved
         assert saved["editor_size"] == 16 and not saved["editor_ligatures"]
         assert saved["font_size"] == 15 and saved["font_ligatures"]
+        x("key", "ctrl+comma")
+        settings_window(wid)
+        filter_by("Font size")
+        x("key", "Escape", "ctrl+3", "alt+5", *(["Tab"] * 6), "Right")
+        filter_by("Ligatures")
+        x("key", "Escape", "ctrl+s")
+        return_to_main(wid)
+        saved = json.loads(config.read_text())
+        assert saved["editor_size"] == 17 and saved["font_size"] == 15
         assert [s["id"] for s in api.call("list")["sessions"]] == [1]
 
 

@@ -192,7 +192,7 @@ impl Editor {
                 ),
             );
         }
-        row()
+        let picker = row()
             .gap_2()
             .child(crate::icon!("languages", 18.))
             .child(
@@ -201,6 +201,17 @@ impl Editor {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(tr("Language")),
             )
-            .child(field)
+            .child(field);
+        if !matches!(
+            selected.resolved(),
+            Language::Ar | Language::Fa | Language::He
+        ) {
+            return picker;
+        }
+        div().min_w_0().flex().flex_col().gap_2().child(picker).child(
+            div().flex().gap_2().text_size(px(13.)).text_color(rgb(ui.warning))
+                .child(crate::icon!("info", 16.))
+                .child(div().flex_1().min_w_0().child(tr("Right-to-left (RTL) support is still limited. Some text and controls may appear out of order.")))
+        )
     }
 }

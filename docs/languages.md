@@ -2,6 +2,8 @@
 
 Open **Settings** with **Ctrl+,**. Select **Language** (**Ctrl+2**) and choose **System** or one of 42 interface languages. Open the [Language dropdown](images/native-language-dropdown.png) and search by native name, English name or ISO code. Try `Français`, `French`, `fr` or `fra`. Use the arrow keys and **Enter** to choose, or **Esc** to dismiss the list. After you pick a language, the closed field keeps the same name as the list item, including the English name when it differs. Save with **Ctrl+S**. Cancel leaves the language unchanged. The current window and new windows use the saved choice. Other running windows keep their current language. The [Settings guide](theme.md) covers the other display options.
 
+Selecting Arabic, Hebrew or Persian shows a [notice before saving](images/native-language-rtl.png). This also applies when **System** resolves to one of these languages. Right-to-left layout is still limited, and text or controls can appear out of order.
+
 Use [CJK form](theme.md#language) on the same page to preview regional character forms and override automatic selection. **Use Chinese quotes and ellipses** controls spacing in input fields independently of the region. **Reset** on this page turns it off and restores **System** and **Auto** without changing fonts or colors.
 
 [French screenshot](images/native-settings-fr.png) · [Simplified Chinese screenshot](images/native-settings-zh-CN.png) · [Traditional Chinese screenshot](images/native-settings-zh-TW.png)

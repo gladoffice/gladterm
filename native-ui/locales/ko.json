@@ -816,6 +816,7 @@
   "Review the latest screen before trying again.": "다시 시도하기 전에 최신 화면을 확인하세요.",
   "Review the tool request above.": "위의 도구 사용 요청을 검토하세요.",
   "Right": "오른쪽",
+  "Right-to-left (RTL) support is still limited. Some text and controls may appear out of order.": "오른쪽에서 왼쪽으로 표시하는 레이아웃(RTL)은 아직 일부만 지원됩니다. 일부 텍스트와 조작 요소가 잘못된 순서로 표시될 수 있습니다.",
   "Rotate panes": "창 영역 순환 배치",
   "Ruby Red": "루비 레드",
   "Rules": "규칙",

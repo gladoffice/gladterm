@@ -2,13 +2,19 @@
 
 [English](README.md) · [用户指南](docs/guide/README.md) · [命令行与Lua](docs/cli.md) · [操作一览](docs/actions.md) · [MCP](docs/mcp.md) · [扩展开发](docs/extensions/README.md) · [从WezTerm迁移](docs/wezterm.md)
 
-**Linux预览版·`0.1.0-alpha.1`开发中**·[发布清单](TODO.md)·[参与贡献](CONTRIBUTING.md)·[安全政策](SECURITY.md)·[许可证](LICENSE)·[第三方声明](NOTICE.md)
+**Linux x86-64·`0.1.0-alpha.1`候选版**·[发布清单](TODO.md)·[参与贡献](CONTRIBUTING.md)·[安全政策](SECURITY.md)·[许可证](LICENSE)·[第三方声明](NOTICE.md)
 
 GladTerm是用Rust和GPUI开发的可编程Linux终端。你可以并排查看终端、文件和Git变更，编译时也能关掉窗口，稍后再接回原来的Shell。后台服务会保留每个程序、它的伪终端（PTY）和屏幕状态。
 
 从终端开始。运行受支持的智能体后，点击**对话**即可阅读消息、查看工具调用并撰写回复。
 
 [![GPUI窗口中的四个标签页、Bash输出里的行内链接按钮和独立的本地草稿](docs/images/native-tabs.png)](docs/images/native-tabs.png)
+
+## 试用Linux预览版
+
+首个公开版本尚未发布。你可以从源码构建，或[安装来源可信的本地压缩包](docs/linux-release.md#install-a-preview-archive)。压缩包未签名，包含桌面端、命令行工具、Shell集成、字体和主题。各代理的CLI需单独安装。升级前请先查看[预览说明和已知限制](docs/alpha-notes.md)。
+
+如遇安全问题，请[私密报告](https://github.com/gladoffice/gladterm/security/advisories/new)。反馈其他问题时，请附上`gladterm --version`的输出和使用示例数据复现问题的步骤。
 
 ## 首次启动
 
@@ -43,7 +49,7 @@ cargo build --release --locked
 | Ctrl+Shift+P | 打开[命令面板](docs/images/native-commands.png)，按名称、[操作ID](docs/actions.md)或快捷键搜索。 |
 | Ctrl+Shift+X | 打开插件面板。 |
 | Ctrl+Alt+K / Ctrl+Alt+H | 编辑快捷键或打开帮助。点键盘快捷键页左下角的**重置全部快捷键**，确认后恢复所有默认快捷键。 |
-| Ctrl+, | 打开[设置](docs/theme.md)。按**Ctrl+Tab**依次切换外观、语言、[字体与布局](docs/images/native-fonts.png)、ACP、主机、插件和键盘快捷键。 |
+| Ctrl+, | 打开[设置](docs/theme.md)。按**Ctrl+Tab**依次切换外观、语言、[字体与布局](docs/images/native-fonts.png)、ACP、主机、插件、键盘快捷键和终端。按**Ctrl+1**至**Ctrl+8**可直接跳转。 |
 | Ctrl+Shift+T / Ctrl+Shift+W | 新建Shell标签页或关闭当前视图。关闭终端只会将其分离，会话仍在后台运行。 |
 | Ctrl+Tab / Ctrl+PageUp / Ctrl+PageDown | 循环切换标签页，或切到上一个、下一个标签页。用**Ctrl+Alt+1**至**Ctrl+Alt+9**按位置直达。 |
 | Ctrl+Shift+Page Up / Ctrl+Shift+Page Down | 向左或向右移动当前标签页。 |
@@ -66,13 +72,19 @@ cargo build --release --locked
 
 用浏览器打开[配色对照页](docs/color-study.html#zh)，即可并排预览深浅配色。页面支持离线使用，不会修改设置。
 
-在**设置→外观**中分别选择窗口配色方案、终端主题和编辑器主题。三项默认使用**经典黑**、**GitHub**和**跟随终端**。终端和编辑器的16组主题都提供浅色和深色版本，切换模式即可预览。默认勾选**始终使用配色方案背景**，取消勾选即可恢复终端和编辑器各自的主题背景。在**编辑颜色**中保存、导入或导出[自定义主题](docs/theme.md)。**全局界面**字体控制设置页和对话中的按钮等界面文字。在**设置→终端**中可启用右键复制选区、无选区时粘贴。文本编辑器没有选区时，按**Ctrl+C**复制当前整行，按**Ctrl+X**剪切当前整行。
+| 操作 | 用法 |
+|---|---|
+| 选择颜色 | **设置→外观**默认使用**经典黑**、**GitHub**和**跟随终端**。16组主题都有深浅两种版本，切换模式会保留已选的主题组合。 |
+| 统一背景 | 默认勾选**始终使用配色方案背景**。取消勾选后，终端和编辑器恢复各自的主题背景。GitHub主题下两者的背景在深浅模式中都保持一致。 |
+| 分享配色 | 通过**编辑颜色**保存、导入或导出[自定义主题](docs/theme.md)。 |
+| 右键复制或粘贴 | 在**设置→终端**中启用右键复制或粘贴。右键会复制选区，无选区时粘贴。按住**Shift**点右键可打开菜单。 |
+| 复制或剪切整行 | 文本编辑器没有选区时，按**Ctrl+C**复制当前行，按**Ctrl+X**剪切当前行。 |
 
 在**设置→语言**（**Ctrl+2**）中可按本名、英文名、两字母或三字母代码搜索[42种界面语言](docs/languages.md)。首次启动时会保存系统语言，重置语言页时会重新选择系统语言。繁体中文由OpenCC使用台湾词汇表从简体中文自动转换而来。
 
 在**设置→字体与布局**中，可分别为终端、编辑器、全局界面、对话、输入框、状态栏和对话状态行选择主字体和最多两个后备字体，并独立设置**字号（px）**和**连字**。编辑器的设置同时适用于文本和十六进制视图。预览中可对比多种文字和`4!=9`等运算符的显示效果。全局界面字号可设为12至20像素。**重置**只影响当前分类。
 
-点击代码按钮可编辑当前分类的[配置文件](docs/guide/configuration.md)。外观、语言和字体与布局共用`settings.json`。快捷键、主机和自定义ACP启动器分别使用`keys.json`、`hosts.json`和`acp.json`。插件页的文件夹按钮打开`plugins/`目录。
+点击代码按钮可编辑当前分类的[配置文件](docs/guide/configuration.md)。外观、语言、字体与布局和终端共用`settings.json`。快捷键、主机和自定义ACP启动器分别使用`keys.json`、`hosts.json`和`acp.json`。插件页的文件夹按钮打开`plugins/`目录。
 
 点击设置侧栏底部的**重置全部**或按**Alt+Shift+R**。确认后，所有偏好设置和键盘快捷键将恢复默认值，未保存的更改将被丢弃。主机、自定义ACP代理、已安装的插件和会话都会保留。
 
@@ -196,7 +208,9 @@ print("Starting " .. argv[1])
 
 ### 更新与卸载
 
-重新构建并运行`./scripts/install.sh`。已打开的窗口和服务继续使用各自已加载的版本。切换服务版本前，先用`gladterm list`检查会话，保存工作，再用`gladterm close ID`逐个移除不再需要的会话，例如`./gladterm close 1`。**关闭会话可能终止程序，并会丢弃其历史记录**。已退出的程序仍保留最后一屏。列表清空后才能执行`gladterm stop`，下次启动自动使用新版本。
+请保留旧版安装器并备份设置。更换预览版本时，请按[升级与回滚说明](docs/linux-release.md#upgrade-without-interrupting-work)先移除旧版独有的辅助文件，再安装新版。
+
+重新安装同一版本时，运行`./scripts/install.sh`。已打开的窗口和服务继续使用各自已加载的版本。切换服务版本前，先用`gladterm list`检查会话，保存工作，再用`gladterm close ID`逐个移除不再需要的会话，例如`./gladterm close 1`。**关闭会话可能终止程序，并会丢弃其历史记录**。已退出的程序仍保留最后一屏。列表清空后才能执行`gladterm stop`，下次启动自动使用新版本。
 
 卸载前，请在方便时按上述步骤停止服务。运行`./scripts/install.sh --uninstall`可移除`~/.local/lib/gladterm`中的安装文件、命令入口、图标和`${XDG_DATA_HOME:-~/.local/share}/applications/gladterm.desktop`。运行中的进程、用户配置、插件和窗口记录会保留。
 
@@ -260,7 +274,7 @@ export PATH="$tools/usr/bin:$PATH"
 | 研究问题 | 结果与方法 |
 |---|---|
 | 整个窗口含1或20个Bash会话的内存占用 | [相同显示环境下的GladTerm和WezTerm](bench/window_pss.md) |
-| 单窗口100个标签页、12路后台重绘 | [线程、内存与按键回显](bench/desktop.md#the-cost-of-multiple-tabs-in-one-window) · [显存与截图](research/display/README.md#100-tabs-in-one-window) |
+| 单窗口100个标签页、12路后台重绘 | [Linux预览版的延迟与内存](bench/desktop.md#linux-preview-with-50-and-100-terminals) · [显存与截图](research/display/README.md#100-tabs-in-one-window) |
 | GPUI与GTK、Intel显卡、隐藏和多窗口 | [X11](bench/desktop.md) · [Wayland](research/display/README.md) |
 | 变量行高列表和输入法 | [布局](research/layout/native.md) · [中文输入](research/ime/native.md) |
 | 真实PTY双引擎、增量帧、慢读者 | [50会话对照](bench/engines.md) |

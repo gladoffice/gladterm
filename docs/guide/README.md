@@ -60,7 +60,7 @@ The installer puts a copy in `~/.local/lib/gladterm`, a launcher in `~/.local/bi
 
 ## Update or uninstall
 
-1. Build both projects again and rerun `./scripts/install.sh`. Existing windows and the running service continue using the versions they loaded.
+1. Build both projects. When changing preview versions, follow the [upgrade guide](../linux-release.md#upgrade-without-interrupting-work). To reinstall the same build, rerun `./scripts/install.sh`. Existing windows and the running service continue using the versions they loaded.
 2. To switch the service to the new build, first check `gladterm list --details`. Finish work in every session you intend to remove and save any local drafts. **`gladterm close ID` removes the session and can terminate its running program.** Replace `ID` with a number from the current service. Remove exited sessions too.
 3. When the list is empty, run `gladterm stop`. The next `gladterm open` starts the updated local service. You can defer this step while you still need any of the sessions.
 

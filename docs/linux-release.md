@@ -1,6 +1,6 @@
 # GladTerm for Linux · 0.1.0-alpha.1 preview
 
-This is a development build. No reviewed public archive or checksum is available yet. Keep another terminal installed for recovery.
+This unsigned candidate is available to build locally. Public release and independent review are pending. Keep another terminal installed for recovery.
 
 ## What to try
 
@@ -36,7 +36,7 @@ scripts/package-linux.sh
 tests/linux-preview.sh target/dist/*.tar.gz
 ```
 
-Pass a previous extracted build directory as the second test argument to exercise upgrading that version and restoring its files. The test runs a temporary installation with a private home and X server. Only use archives you trust. The manual **Linux preview archive** workflow creates a short-lived Actions artifact and does not publish a release.
+Pass a previous extracted build directory as the second test argument to verify a live upgrade and launch a shell after rollback. For example, run `tests/linux-preview.sh target/dist/*.tar.gz /path/to/previous-build`. The test runs a temporary installation with a private home and X server. Only use archives you trust. The manual **Linux preview archive** workflow creates a short-lived Actions artifact and does not publish a release.
 
 ## Install from source
 

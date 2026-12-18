@@ -2,13 +2,19 @@
 
 [简体中文](README.zh.md) · [User guide](docs/guide/README.md) · [CLI and Lua](docs/cli.md) · [Actions](docs/actions.md) · [MCP](docs/mcp.md) · [Extensions](docs/extensions/README.md) · [Coming from WezTerm](docs/wezterm.md)
 
-**Linux preview · `0.1.0-alpha.1` in development** · [Release checklist](TODO.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE) · [Notices](NOTICE.md)
+**Linux x86-64 · `0.1.0-alpha.1` candidate** · [Release checklist](TODO.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE) · [Notices](NOTICE.md)
 
 GladTerm is a programmable Linux terminal built with Rust and GPUI. Arrange terminals, files and Git changes side by side, close the window while a build runs, then reconnect to the same shell. A background service keeps each program, its pseudoterminal (PTY) and its screen alive.
 
 Start in Terminal. For a supported agent, click **Chat** to read messages, inspect tool calls and compose a reply.
 
 [![Four GPUI tabs with inline links in Bash output and a separate local draft](docs/images/native-tabs.png)](docs/images/native-tabs.png)
+
+## Try the Linux preview
+
+The first public release is pending. You can [build from source](#first-launch) or [install a trusted local archive](docs/linux-release.md#install-a-preview-archive). The archive is unsigned. It includes the desktop, command-line tools, shell integration, fonts and themes. Install agent CLIs separately. Read the [preview notes and known limits](docs/alpha-notes.md) before upgrading.
+
+Use [private reporting](https://github.com/gladoffice/gladterm/security/advisories/new) for security issues. For other bugs, include the output of `gladterm --version` and steps using sample data.
 
 ## First launch
 
@@ -43,7 +49,7 @@ Click **+** for a new shell tab. Hover over **+** to [choose what opens where](d
 | Ctrl+Shift+P | Search the [command palette](docs/images/native-commands.png) by name, [action ID](docs/actions.md) or shortcut. |
 | Ctrl+Shift+X | Open Plugins. |
 | Ctrl+Alt+K / Ctrl+Alt+H | Edit shortcuts or open Help. Use **Reset all keys** in Keyboard shortcuts to restore the default bindings. |
-| Ctrl+, | Open [Settings](docs/theme.md). **Ctrl+Tab** cycles through Appearance, Language, [Fonts & layout](docs/images/native-fonts.png), ACP, Hosts, Plugins and Keyboard shortcuts. |
+| Ctrl+, | Open [Settings](docs/theme.md). **Ctrl+Tab** cycles through Appearance, Language, [Fonts & layout](docs/images/native-fonts.png), ACP, Hosts, Plugins, Keyboard shortcuts and Terminal. **Ctrl+1** through **Ctrl+8** open these pages directly. |
 | Ctrl+Shift+T / Ctrl+Shift+W | Open a shell tab or close the selected view. Closing a terminal detaches it and keeps its session running. |
 | Ctrl+Tab / Ctrl+PageUp / Ctrl+PageDown | Cycle tabs or switch to the previous or next tab. **Ctrl+Alt+1** through **Ctrl+Alt+9** jump by position. |
 | Ctrl+Shift+Page Up / Ctrl+Shift+Page Down | Move the active tab left or right. |
@@ -66,13 +72,19 @@ In Settings, press **Ctrl+F** to filter all pages as you type. Search in English
 
 Open the [theme comparison](docs/color-study.html) in a browser to preview light and dark colors side by side. The page works offline and leaves your settings unchanged.
 
-In **Settings → Appearance**, pick a window color scheme, a terminal theme and an editor theme. The defaults are **Classic Black**, **GitHub** and **Follow terminal**. All 16 terminal and editor themes pair light and dark colors. **Always use scheme background** is on by default. Turn it off to use each theme’s own background. Use **Edit colors** to save, import or export a [custom palette](docs/theme.md). **Global UI** controls the font for Settings and Chat controls. In **Settings → Terminal**, you can enable right-click to copy a selection or paste when nothing is selected. In the text editor, **Ctrl+C** and **Ctrl+X** copy or cut the current line when there is no selection.
+| Task | Where to start |
+|---|---|
+| Choose colors | **Settings → Appearance** starts with **Classic Black**, **GitHub** and **Follow terminal**. Each of the 16 theme pairs has a light and a dark variant. Switch modes without losing the selected pair. |
+| Match pane backgrounds | **Always use scheme background** is on by default. Turn it off to see each theme’s own background. GitHub keeps the terminal and editor backgrounds identical in both modes. |
+| Share a palette | Use **Edit colors** to save, import or export a [custom palette](docs/theme.md). |
+| Copy or paste by right-clicking | In **Settings → Terminal**, enable **Right-click to copy or paste**. Right-click copies selected text or pastes when nothing is selected. **Shift+right-click** opens the menu. |
+| Copy or cut a line | In the text editor, **Ctrl+C** or **Ctrl+X** acts on the whole line when nothing is selected. |
 
 In **Settings → Language** (**Ctrl+2**), search [42 interface languages](docs/languages.md) by native name, English name or two- or three-letter language code. GladTerm saves the system language on first launch and selects it again when you reset the Language page. OpenCC generates Traditional Chinese from Simplified Chinese using its Taiwan phrase dictionary.
 
 In **Settings → Fonts & layout**, set a primary font, two optional fallbacks, **Font size (px)** and **Ligatures** independently for Terminal, Editor, Global UI, Chat, Input, Status bar and Chat statusline. Editor controls both text and hex views. Compare scripts and operators such as `4!=9` in the preview. Global UI text ranges from 12 to 20 px. **Reset** affects only the current page.
 
-The code button opens the current page’s [configuration file](docs/guide/configuration.md). Appearance, Language and Fonts & layout share `settings.json`. Shortcuts, hosts and custom ACP launchers use `keys.json`, `hosts.json` and `acp.json`. On Plugins, the folder button opens `plugins/`.
+The code button opens the current page’s [configuration file](docs/guide/configuration.md). Appearance, Language, Fonts & layout and Terminal share `settings.json`. Shortcuts, hosts and custom ACP launchers use `keys.json`, `hosts.json` and `acp.json`. On Plugins, the folder button opens `plugins/`.
 
 Choose **Reset all** at the bottom of the Settings sidebar or press **Alt+Shift+R**. Confirming restores all preferences and keyboard shortcuts, discards unsaved edits and keeps hosts, custom ACP agents, installed plugins and sessions.
 
@@ -196,7 +208,9 @@ If the service is busy, detach an unused pane with **Ctrl+Shift+W** and retry. I
 
 ### Update or uninstall
 
-Rebuild and rerun `./scripts/install.sh`. Open windows and the service keep their loaded versions. To switch the service, check `gladterm list`, save your work and remove each unneeded session with `gladterm close ID` (for example, `./gladterm close 1`). **Closing a session can terminate the program and discards its history.** Even an exited program retains its final screen. Once the list is empty, run `gladterm stop`. The next launch uses the new build.
+Keep your previous installer and back up your settings. When changing preview builds, use the [upgrade and rollback instructions](docs/linux-release.md#upgrade-without-interrupting-work) to remove retired helpers before installing the new files.
+
+To reinstall the same build, run `./scripts/install.sh`. Open windows and the service keep their loaded versions. To switch the service, check `gladterm list`, save your work and remove each unneeded session with `gladterm close ID` (for example, `./gladterm close 1`). **Closing a session can terminate the program and discards its history.** Even an exited program retains its final screen. Once the list is empty, run `gladterm stop`. The next launch uses the new build.
 
 To uninstall, stop the service when ready and run `./scripts/install.sh --uninstall`. It removes the installed files under `~/.local/lib/gladterm`, the command, icon and `${XDG_DATA_HOME:-~/.local/share}/applications/gladterm.desktop`. Running processes, configuration, plugins and saved window state remain intact.
 
@@ -260,7 +274,7 @@ export PATH="$tools/usr/bin:$PATH"
 | Question | Results and methods |
 |---|---|
 | Memory for a whole window with 1 or 20 Bash sessions | [GladTerm and WezTerm on the same display](bench/window_pss.md) |
-| 100 tabs with 12 background redraws | [Threads, memory and key echo](bench/desktop.md#the-cost-of-multiple-tabs-in-one-window) · [GPU memory and screenshots](research/display/README.md#100-tabs-in-one-window) |
+| 100 tabs with 12 background redraws | [Linux preview latency and memory](bench/desktop.md#linux-preview-with-50-and-100-terminals) · [GPU memory and screenshots](research/display/README.md#100-tabs-in-one-window) |
 | GPUI and GTK, Intel graphics, hidden and multiple windows | [X11](bench/desktop.md) · [Wayland](research/display/README.md) |
 | Variable-height lists and input methods | [Layout](research/layout/native.md) · [Chinese input](research/ime/native.md) |
 | Two engines on real PTYs, incremental frames and slow readers | [50 sessions](bench/engines.md) |

@@ -193,3 +193,31 @@ Each window kept 32 threads throughout, and the daemon stayed single-threaded. D
 Each typing run injected 100 foreground keystrokes. From key injection to the first sample matching the expected pixels, p50 / p95 latency was 52.89 / 83.55 ms with one tab, 63.39 / 107.20 ms with 100 tabs, and 53.37 / 68.05 ms with 100 tabs and 12 hidden writers. In the last run, each background program produced 229 frames in 7.62 seconds.
 
 CPU frequency was about 400 MHz at the start and end. Frequencies were unlocked, and other daemon experiments and workloads were running. The shorter times with hidden redraws do not establish that redraws improved responsiveness. Physical displays, input methods, and hardware rendering each need separate measurements.
+
+### Linux preview with 50 and 100 terminals
+
+On December 18, 2026, we compared two Linux x86-64 preview builds on a Core i7-12700H using the default Alacritty backend. Both used private Xvfb displays, software Vulkan and the same Bash command. The earlier preview was built on December 17. The new build includes bundled fonts and separate editor and terminal themes. We ran 50 tabs in the order new, earlier, earlier, new, followed by one 100-tab run on the new build.
+
+To run the same workload from a checkout, point `build` at an extracted preview directory. The [driver](tabs.py) times 100 alternating input and Backspace events per phase, from injection to matching screen pixels. Twelve hidden programs redraw at 30 frames per second each in the last phase.
+
+```sh
+for tabs in 50 100; do
+    native-ui/tests/run.sh bench/tabs.py --tabs "$tabs" \
+        --daemon "$build/target/release/gladtermd" \
+        --ui "$build/native-ui/target/release/gladterm-ui"
+done
+```
+
+| Build and run | Tabs | One tab p95 (ms) | Other tabs idle p95 (ms) | 12 redrawing p95 (ms) | Window PSS (MiB) | Daemon PSS (MiB) | Shells PSS (MiB) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| New 1 | 50 | 35.48 | 40.90 | 34.74 | 184.3 | 12.8 | 31.2 |
+| Earlier 1 | 50 | 32.64 | 25.58 | 31.63 | 179.9 | 13.1 | 31.3 |
+| Earlier 2 | 50 | 24.52 | 24.65 | 37.82 | 179.7 | 13.1 | 31.3 |
+| New 2 | 50 | 28.32 | 37.24 | 40.00 | 184.0 | 12.8 | 31.2 |
+| New 3 | 100 | 45.87 | 34.30 | 42.36 | 186.5 | 23.7 | 61.0 |
+
+PSS was sampled after opening the listed number of tabs, before background output started. The window and daemon together used about 210 MiB with 100 idle tabs. Their idle CPU use over two seconds was 0.85% and 0.24% of one logical CPU. During the 12 redraw streams they used 50.4% and 11.5%. The other programs are separate processes.
+
+The new build was slower in both 50-tab runs with idle background tabs. Its window used about 4 MiB more memory. The two builds' latency ranges overlapped during redraws. These short runs include scheduling and software rendering on a shared machine. They do not isolate a cause or measure physical GPU performance.
+
+In a separate startup test, each sample launched a new private daemon, started Bash without profile files and opened a fresh desktop window on that session. We timed the prompt in the PTY and the first screenshot containing its colored background. After discarding one warm-up per build, the medians of five launches were 23.4 ms and 886.0 ms for the earlier preview, compared with 23.7 ms and 798.2 ms for the new build. The second number includes screen capture. Filesystem caches were warm and the individual samples overlapped.

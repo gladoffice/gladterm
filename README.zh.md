@@ -42,7 +42,7 @@ cargo build --release --locked
 |---|---|
 | Ctrl+Shift+P | 打开[命令面板](docs/images/native-commands.png)，按名称、[操作ID](docs/actions.md)或快捷键搜索。 |
 | Ctrl+Shift+X | 打开插件面板。 |
-| Ctrl+Alt+K / Ctrl+Alt+H | 编辑快捷键或打开帮助。点键盘快捷键页左下角的**重置全部**，确认后恢复所有默认快捷键。 |
+| Ctrl+Alt+K / Ctrl+Alt+H | 编辑快捷键或打开帮助。点键盘快捷键页左下角的**重置全部快捷键**，确认后恢复所有默认快捷键。 |
 | Ctrl+, | 打开[设置](docs/theme.md)。按**Ctrl+Tab**依次切换外观、语言、[字体与布局](docs/images/native-fonts.png)、ACP、主机、插件和键盘快捷键。 |
 | Ctrl+Shift+T / Ctrl+Shift+W | 新建Shell标签页或关闭当前视图。关闭终端只会将其分离，会话仍在后台运行。 |
 | Ctrl+Tab / Ctrl+PageUp / Ctrl+PageDown | 循环切换标签页，或切到上一个、下一个标签页。用**Ctrl+Alt+1**至**Ctrl+Alt+9**按位置直达。 |
@@ -67,6 +67,8 @@ cargo build --release --locked
 在**设置→语言**（**Ctrl+2**）中可按本名、英文名、两字母或三字母代码搜索[42种界面语言](docs/languages.md)。首次启动时会保存系统语言，重置语言页时会重新选择系统语言。繁体中文由OpenCC使用台湾词汇表从简体中文自动转换而来。
 
 在**设置→字体与布局**中，可分别为终端、界面、对话、输入框、编辑器和状态栏选择主字体和最多两个后备字体，并独立设置**字号（px）**和**连字**。预览中可对比多种文字和`4!=9`等运算符的显示效果。界面字号可设为12至20像素。**重置**只影响当前分类。
+
+点击设置侧栏底部的**重置全部**或按**Alt+Shift+R**。确认后，所有偏好设置和键盘快捷键将恢复默认值，未保存的更改将被丢弃。主机、自定义ACP代理、已安装的插件和会话都会保留。
 
 终端和编辑器默认使用Geist Mono，字体列表依次列出Geist Mono、JetBrains Mono和Cascadia Code，再列出系统等宽字体。界面、对话、输入框和状态栏默认使用Inter，前三项依次为Inter、IBM Plex Sans和Geist。文件和编辑器的地址栏跟随界面的字体和字号。终端默认关闭连字，其余五项默认开启。
 

@@ -156,7 +156,7 @@
     "bindings": {
       "title": "Keyboard shortcuts", "description": "Find a command and change its shortcut.",
       "type": "shortcuts", "value": "keys.json", "keywords": "keymap keymapping keybindings hotkeys shortcuts 键位 快捷键映射",
-      "parts": ["Search", "Clear", "Reset", "Reset all"]
+      "parts": ["Search", "Clear", "Reset", "Reset all keys"]
     }
   }
 }

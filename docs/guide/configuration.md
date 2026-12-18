@@ -22,6 +22,8 @@ Click the logo or press **Ctrl+,** to open Settings. You can move and resize thi
 
 **Reset** affects only the current page. In Language it restores the system language and automatic glyph selection. **Save** or **Ctrl+S** applies all three pages to the current window and new windows. **Cancel** discards the preview. Changing the terminal family or size resets grid zoom across this window.
 
+Choose **Reset all** at the bottom of the Settings sidebar or press **Alt+Shift+R**. Confirming restores all preferences and keyboard shortcuts, discards unsaved edits and keeps hosts, custom ACP agents, installed plugins and sessions. The dialog selects **Cancel** first. Press **Esc** to cancel or **Tab** then **Enter** to confirm.
+
 Press **Ctrl+F** and type in the sidebar to filter all pages by label, description or keyword. Use English or the current interface language. Press **Enter** or click the magnifying glass to jump to the best match. Clear the query to return to the grouped layout. The info button shows descriptions.
 
 ### Edit ui.json
@@ -46,13 +48,13 @@ Use **Ctrl+Alt+K** and search for an action such as `pane.balance`. Select it wi
 
 In a terminal or Chat, pressing a shortcut that is unavailable shows the reason in the footer. Default shortcuts such as **Ctrl+Shift+Z** do not reach the running program. Keys that programs also use go to the program instead. These are the scrolling and font shortcuts, arrow and page keys, and most custom shortcuts without **Shift**.
 
-To restore every shortcut, click **Reset all** at the bottom left or press **Alt+R**. Press **Enter** to confirm or **Esc** to cancel. Confirmation clears all overrides in `keys.json`, including filtered and invalid entries. It leaves appearance, fonts and other preferences alone.
+To restore every shortcut, click **Reset all keys** at the bottom left or press **Alt+R**. Press **Enter** to confirm or **Esc** to cancel. Confirmation clears all overrides in `keys.json`, including filtered and invalid entries. It leaves appearance, fonts and other preferences alone.
 
 In the command palette, **Ctrl+Tab** switches between Commands and Help. In Commands, a dimmed row explains the missing condition in the footer. For example, split a pane before running **Balance splits**.
 
 To configure by hand, use [action IDs](../actions.md) in `keys.json`. A custom shortcut replaces the entire set of defaults for that action. An empty string clears its bindings. Omitting the entry restores the defaults. Open a new window to load manual edits.
 
-Your shortcut wins when another action uses the same key by default. That action keeps its other defaults. GladTerm skips an unknown action, an invalid key or a second use of the same key, names it once at the bottom of the command palette and leaves the action on its defaults. The entry stays in the file until you change that action. If the file is not valid JSON, all actions use their defaults and you can fix the file or use **Reset all** before saving new shortcuts.
+Your shortcut wins when another action uses the same key by default. That action keeps its other defaults. GladTerm skips an unknown action, an invalid key or a second use of the same key, names it once at the bottom of the command palette and leaves the action on its defaults. The entry stays in the file until you change that action. If the file is not valid JSON, all actions use their defaults and you can fix the file or use **Reset all keys** before saving new shortcuts.
 
 ```json
 {

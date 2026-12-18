@@ -42,7 +42,7 @@ Click **+** for a new shell tab. Hover over **+** to [choose what opens where](d
 |---|---|
 | Ctrl+Shift+P | Search the [command palette](docs/images/native-commands.png) by name, [action ID](docs/actions.md) or shortcut. |
 | Ctrl+Shift+X | Open Plugins. |
-| Ctrl+Alt+K / Ctrl+Alt+H | Edit shortcuts or open Help. Use **Reset all** in Keyboard shortcuts to restore the default bindings. |
+| Ctrl+Alt+K / Ctrl+Alt+H | Edit shortcuts or open Help. Use **Reset all keys** in Keyboard shortcuts to restore the default bindings. |
 | Ctrl+, | Open [Settings](docs/theme.md). **Ctrl+Tab** cycles through Appearance, Language, [Fonts & layout](docs/images/native-fonts.png), ACP, Hosts, Plugins and Keyboard shortcuts. |
 | Ctrl+Shift+T / Ctrl+Shift+W | Open a shell tab or close the selected view. Closing a terminal detaches it and keeps its session running. |
 | Ctrl+Tab / Ctrl+PageUp / Ctrl+PageDown | Cycle tabs or switch to the previous or next tab. **Ctrl+Alt+1** through **Ctrl+Alt+9** jump by position. |
@@ -67,6 +67,8 @@ In Settings, press **Ctrl+F** to filter all pages as you type. Search in English
 In **Settings → Language** (**Ctrl+2**), search [42 interface languages](docs/languages.md) by native name, English name or two- or three-letter language code. GladTerm saves the system language on first launch and selects it again when you reset the Language page. OpenCC generates Traditional Chinese from Simplified Chinese using its Taiwan phrase dictionary.
 
 In **Settings → Fonts & layout**, set a primary font, two optional fallbacks, **Font size (px)** and **Ligatures** independently for Terminal, Interface, Chat, Input, Editor and Status line. Compare scripts and operators such as `4!=9` in the preview. Interface text ranges from 12 to 20 px. **Reset** affects only the current page.
+
+Choose **Reset all** at the bottom of the Settings sidebar or press **Alt+Shift+R**. Confirming restores all preferences and keyboard shortcuts, discards unsaved edits and keeps hosts, custom ACP agents, installed plugins and sessions.
 
 Terminal and Editor default to Geist Mono. Their font lists start with Geist Mono, JetBrains Mono and Cascadia Code, followed by installed monospaced fonts. Interface, Chat, Input and Status line default to Inter and list Inter, IBM Plex Sans and Geist first. The Files and Editor address bars follow the Interface font and size. Ligatures are off by default in Terminal and on in the other five roles.
 

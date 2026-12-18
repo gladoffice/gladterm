@@ -77,6 +77,8 @@ Under **Chat width**, **Full width** uses the entire pane by default. **Reading 
 
 **Reset** previews the defaults for the current page only. Resetting Fonts & layout covers all six roles, Chat width and line wrapping. It leaves colors and language unchanged. Resetting Language selects the current system language and restores **Auto** for CJK form and turns off Chinese punctuation spacing. Click **Save** or press **Ctrl+S** to apply all three pages to this window and new windows. Other open windows keep their settings. To discard the preview, click **Cancel** or the panel’s **×**, or press **Esc**.
 
+Choose **Reset all** at the bottom of the Settings sidebar or press **Alt+Shift+R**. Confirming restores all preferences and keyboard shortcuts, discards unsaved edits and keeps hosts, custom ACP agents, installed plugins and sessions. The dialog selects **Cancel** first. Press **Esc** to cancel or **Tab** then **Enter** to confirm.
+
 Changing the terminal family or size resets grid zoom across the window and can resize the active PTY if you have control. Changes to other fonts, colors and Chat width preserve grid zoom.
 
 ## Edit the file by hand

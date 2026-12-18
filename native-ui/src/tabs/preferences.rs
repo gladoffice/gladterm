@@ -531,6 +531,53 @@ impl Editor {
     }
 }
 
+impl super::Tabs {
+    pub(super) fn apply_preferences(
+        &mut self,
+        options: Preferences,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let old = cx.global::<Preferences>();
+        let resize = old.font_size != options.font_size || old.font_family != options.font_family;
+        let reflow = old.cjk != options.cjk
+            || old.language != options.language
+            || old.chat_ligatures != options.chat_ligatures
+            || old.font_ligatures != options.font_ligatures
+            || old.chat_family != options.chat_family
+            || old.chat_fallbacks != options.chat_fallbacks
+            || old.font_fallbacks != options.font_fallbacks
+            || old.chat_size != options.chat_size
+            || old.full_width != options.full_width
+            || old.font_family != options.font_family;
+        if old.window_background() != options.window_background() {
+            w.set_background_appearance(options.window_background());
+        }
+        set_language(options.language);
+        cx.set_global(options);
+        self.load_window_events("window-config-reloaded", w, cx);
+        let metrics = Metrics::configured(cx, None);
+        for (_, client) in &self.pages {
+            client.update(cx, |page, cx| {
+                if resize {
+                    page.grid.metrics = metrics;
+                    page.resize(w, cx);
+                }
+                if reflow {
+                    page.conversation.remeasure();
+                }
+                page.conversation.editor.update(cx, |_, cx| cx.notify());
+                cx.notify();
+            });
+        }
+        self.refresh_layout(w, cx);
+        if self.panel.is_none() {
+            self.title(w, cx);
+        }
+        cx.notify();
+    }
+}
+
 impl SettingsWindow {
     pub(super) fn preferences(cx: &mut Context<Self>) -> Editor {
         let (mut options, error) = match Preferences::load() {
@@ -679,44 +726,7 @@ impl SettingsWindow {
                 return;
             }
             let _ = self.main.update(cx, |tabs, w, cx| {
-                let old = cx.global::<Preferences>();
-                let resize = old.font_size != p.options.font_size
-                    || old.font_family != p.options.font_family;
-                let reflow = old.cjk != p.options.cjk
-                    || old.language != p.options.language
-                    || old.chat_ligatures != p.options.chat_ligatures
-                    || old.font_ligatures != p.options.font_ligatures
-                    || old.chat_family != p.options.chat_family
-                    || old.chat_fallbacks != p.options.chat_fallbacks
-                    || old.font_fallbacks != p.options.font_fallbacks
-                    || old.chat_size != p.options.chat_size
-                    || old.full_width != p.options.full_width
-                    || old.font_family != p.options.font_family;
-                if old.window_background() != p.options.window_background() {
-                    w.set_background_appearance(p.options.window_background());
-                }
-                set_language(p.options.language);
-                cx.set_global(p.options.clone());
-                tabs.load_window_events("window-config-reloaded", w, cx);
-                let metrics = Metrics::configured(cx, None);
-                for (_, client) in &tabs.pages {
-                    client.update(cx, |page, cx| {
-                        if resize {
-                            page.grid.metrics = metrics;
-                            page.resize(w, cx);
-                        }
-                        if reflow {
-                            page.conversation.remeasure();
-                        }
-                        page.conversation.editor.update(cx, |_, cx| cx.notify());
-                        cx.notify();
-                    });
-                }
-                tabs.refresh_layout(w, cx);
-                if tabs.panel.is_none() {
-                    tabs.title(w, cx);
-                }
-                cx.notify();
+                tabs.apply_preferences(p.options.clone(), w, cx);
             });
         }
         self.close(w, cx);

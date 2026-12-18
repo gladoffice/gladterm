@@ -1,4 +1,5 @@
 //! One settings window per workspace. The main window keeps its own focus and PTYs.
+mod reset;
 mod search;
 use super::{
     Panel, Tabs,
@@ -73,6 +74,7 @@ pub(super) struct SettingsWindow {
     pub(super) launchers: Option<PathBuf>,
     pub(super) focus: FocusHandle,
     help: bool,
+    reset: Option<reset::Confirmation>,
     search: search::Search,
     drag: TitleDrag,
 }
@@ -146,6 +148,7 @@ impl Tabs {
                             plugin_load: None,
                             focus: cx.focus_handle(),
                             help: false,
+                            reset: None,
                             search: search::Search::new(cx),
                             drag: TitleDrag::Idle,
                         };
@@ -198,7 +201,10 @@ impl SettingsWindow {
     }
 
     pub(super) fn select(&mut self, page: Page, w: &mut Window, cx: &mut Context<Self>) {
-        if self.editor.composing(cx) || self.hosts.composing(cx) || !self.shortcuts.can_navigate(cx)
+        if self.reset.is_some()
+            || self.editor.composing(cx)
+            || self.hosts.composing(cx)
+            || !self.shortcuts.can_navigate(cx)
         {
             return;
         }
@@ -231,6 +237,20 @@ impl SettingsWindow {
             return;
         }
         let k = &e.keystroke;
+        if self.reset.is_some() {
+            self.reset_key(e, w, cx);
+            return;
+        }
+        if k.modifiers == (Modifiers::alt() | Modifiers::shift())
+            && k.key == "r"
+            && self.shortcuts.can_navigate(cx)
+        {
+            if !e.is_held {
+                self.ask_reset(w, cx);
+            }
+            cx.stop_propagation();
+            return;
+        }
         if self.page == Page::Keys && !self.shortcuts.can_navigate(cx) {
             return self.shortcut_key(e, w, cx);
         }
@@ -382,10 +402,7 @@ impl Render for SettingsWindow {
             );
         let title =
             toolbar::window_buttons(title, w, cx, cx.listener(|s, _, w, cx| s.close(w, cx)));
-        let mut nav = div()
-            .id("settings-sections")
-            .role(Role::TabList)
-            .aria_label(tr("Settings"))
+        let sidebar = div()
             .w(px(
                 if w.viewport_size().width < px(CATALOG.sidebar.compact_below) {
                     CATALOG.sidebar.compact_width
@@ -405,6 +422,15 @@ impl Render for SettingsWindow {
             .when(self.editor.source.is_none(), |nav| {
                 nav.child(self.search_box(cx))
             });
+        let mut nav = div()
+            .id("settings-sections")
+            .role(Role::TabList)
+            .aria_label(tr("Settings"))
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .gap_1();
         let hits = self.hits(cx);
         let filtering = self.filtering(cx);
         for (i, spec) in CATALOG.pages.iter().enumerate() {
@@ -444,6 +470,13 @@ impl Render for SettingsWindow {
                     .on_click(cx.listener(move |s, _, w, cx| s.select(page, w, cx))),
             );
         }
+        let sidebar = sidebar.child(nav).child(
+            div().flex().flex_none().justify_center().child(
+                super::preferences::button(ui, tr("Reset all"))
+                    .tooltip(toolbar::tip("Alt+Shift+R"))
+                    .on_click(cx.listener(|s, _, w, cx| s.ask_reset(w, cx))),
+            ),
+        );
         let card = div()
             .relative()
             .flex_1()
@@ -479,7 +512,22 @@ impl Render for SettingsWindow {
             }
         };
         root.child(title)
-            .child(div().flex().flex_1().min_h_0().child(nav).child(content))
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_h_0()
+                    .child(sidebar)
+                    .child(content),
+            )
             .children(toolbar::resize_handles(w))
+            .when_some(self.reset.as_ref(), |root, reset| {
+                root.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .child(gpui::deferred(reset.render(cx)).priority(3)),
+                )
+            })
     }
 }

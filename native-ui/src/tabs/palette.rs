@@ -208,6 +208,11 @@ impl Bindings {
         self.persist(updated)
     }
 
+    pub(super) fn reset(&mut self) -> Result<()> {
+        self.persist(Self::build(Entries::new(), self.os))
+            .map_err(|e| anyhow::anyhow!(msg("Check keys.json. {}", &[&e])))
+    }
+
     fn persist(&mut self, updated: Self) -> Result<()> {
         let path = Self::path()?;
         let dir = path.parent().unwrap();
@@ -816,10 +821,7 @@ impl SettingsWindow {
             .update(cx, |tabs, _, cx| {
                 match edit {
                     ShortcutEdit::Record(cmd) => tabs.keys.save(cmd, value)?,
-                    ShortcutEdit::ResetAll => {
-                        let defaults = Bindings::build(Entries::new(), tabs.keys.os);
-                        tabs.keys.persist(defaults)?;
-                    }
+                    ShortcutEdit::ResetAll => tabs.keys.reset()?,
                 }
                 cx.notify();
                 Ok(())
@@ -946,7 +948,7 @@ impl SettingsWindow {
                 .child(div().flex_1().child(tr("Reset all keyboard shortcuts?")))
                 .child(cancel())
                 .child(
-                    button("Reset all")
+                    button("Reset all keys")
                         .bg(rgb(ui.accent))
                         .text_color(rgb(ui.on_accent))
                         .hover(|s| s.bg(rgb(ui.accent_hover)))
@@ -954,7 +956,7 @@ impl SettingsWindow {
                         .on_click(cx.listener(|t, _, _, cx| t.bind(None, cx))),
                 ),
             _ => row.child(
-                button("Reset all")
+                button("Reset all keys")
                     .tooltip(super::toolbar::tip("Alt+R"))
                     .when(p.edit.is_some(), |b| b.opacity(0.5).cursor_default())
                     .on_click(cx.listener(|t, _, _, cx| t.confirm_reset(cx))),

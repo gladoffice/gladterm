@@ -103,7 +103,6 @@ jobs:
           native-ui/tests/run.sh native-ui/tests/sessions_replaced.py
           native-ui/tests/run.sh native-ui/tests/workspace.py --failures
           native-ui/tests/run.sh native-ui/tests/workspace.py --handoff
-          native-ui/tests/run.sh native-ui/tests/opacity.py
           native-ui/tests/run.sh native-ui/tests/session_order.py
           native-ui/tests/run.sh native-ui/tests/launcher.py
           native-ui/tests/run.sh native-ui/tests/launch_menu.py

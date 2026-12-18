@@ -6,11 +6,12 @@ In a local desktop window, hover over **+**. Each time the launcher opens, it ch
 
 GladTerm checks absolute directories on the desktop PATH, then `~/.local/bin`, then the default NVM Node.js installation under `$NVM_DIR` or `~/.nvm`. Numeric defaults such as `24`, `24.21` and `v24.21.0` select the newest matching installation. The aliases `node` and `stable` select the newest installed version. For other aliases, start GladTerm from a shell with the desired version on PATH. The search continues in `~/.cargo/bin`, `~/.bun/bin`, `~/.local/share/pnpm` and `~/.npm-global/bin`. OpenCode, Kimi Code and Grok also check their own `~/.opencode/bin`, `~/.kimi-code/bin` and `~/.grok/bin` directories, respectively. A menu launch passes the program's absolute path to the service, so an npm launcher such as `codebuddy --acp` can use its own Node.js installation.
 
-The [desktop presets](../native-ui/src/tabs/launcher/acp.rs) cover 46 distinct executable names, combining duplicate registry entries for Kimi and OpenCode. If both Antigravity names are installed, only `agy` appears. OpenCode appears in the first row and uses ACP. Hover over it to see `OpenCode · ACP    opencode acp`. Claude Agent and Codex ACP shortcuts require their separate adapters. The regular Claude Code and Codex shortcuts still run the native TUIs. If you install a program into a directory already on PATH, reopen the launcher. If you change PATH, restart the desktop from that environment. Shell aliases and functions are local to the shell. Use the command line for a custom executable or different arguments.
+The [desktop presets](../native-ui/src/tabs/launcher/acp.rs) cover 46 distinct executable names, combining duplicate registry entries for Kimi and OpenCode. Google Antigravity uses the [official `agy acp` command](https://antigravity.google/docs/cli/acp/). OpenCode appears in the first row and uses ACP. Hover over it to see `OpenCode · ACP    opencode acp`. Claude Agent and Codex ACP shortcuts require their separate adapters. The regular Claude Code and Codex shortcuts still run the native TUIs. If you install a program into a directory already on PATH, reopen the launcher. If you change PATH, restart the desktop from that environment. Shell aliases and functions are local to the shell. Use the command line for a custom executable or different arguments.
 
 First install and sign in to a trusted agent using its own instructions. In a project directory, start a new conversation with the installed executable. Put its ACP arguments after the second `--` separator.
 
 ```sh
+gladterm run freehand --acp -- acp
 gladterm run kimi --acp -- acp
 gladterm run qodercli --acp -- --acp
 gladterm run gemini --acp -- --acp
@@ -19,9 +20,11 @@ gladterm run qwen --acp -- --acp --experimental-skills
 
 For OpenCode, Claude Agent and Codex, use the [built-in commands](agents.md#two-way-acp). These three have integration tests. A running TUI cannot be transferred into a new ACP session by launching another program.
 
+[Freehand 0.1.4 or newer](https://github.com/microsoft/FreeHand/blob/main/docs/acp.md) uses `freehand acp`. Sign in first with `freehand login`. Freehand can execute local commands without asking for permission through ACP. Use it only in a trusted environment. To isolate a project, use a container or VM.
+
 ## Custom ACP launchers
 
-Open **Settings → ACP** or press **Ctrl+,** followed by **Ctrl+3**. The list includes presets for programs you have not installed. Use **Create** for another command, or select a preset to override its command and branding. Only configure programs you trust. Checking an adapter runs the selected executable with your account's permissions.
+Open **Settings → ACP** or press **Ctrl+,** followed by **Ctrl+4**. The list includes presets for programs you have not installed. Use **Create** for another command, or select a preset to override its command and branding. Only configure programs you trust. Checking an adapter runs the selected executable with your account's permissions.
 
 | Field | Example | Behavior |
 |---|---|---|
@@ -44,7 +47,7 @@ Agent names link to the registry artwork for identification. The [registry requi
 | Agent | Registry ID | Executable or package | Arguments |
 |---|---|---|---|
 | [Amp](https://cdn.agentclientprotocol.com/registry/v1/latest/amp-acp.svg) | `amp-acp` | `amp-acp` | — |
-| [Google Antigravity](https://cdn.agentclientprotocol.com/registry/v1/latest/antigravity-acp.svg) | `antigravity-acp` | `agy` or `antigravity` | `acp --process-per-session` |
+| [Google Antigravity](https://cdn.agentclientprotocol.com/registry/v1/latest/antigravity-acp.svg) | `antigravity-acp` | `agy` | `acp --process-per-session` |
 | [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/cli-help.md) | local preset | `dsh` | `--profile acp` |
 | [Auggie CLI](https://cdn.agentclientprotocol.com/registry/v1/latest/auggie.svg) | `auggie` | `@augmentcode/auggie` (package) | `--acp` |
 | [Autohand Code](https://cdn.agentclientprotocol.com/registry/v1/latest/autohand.svg) | `autohand` | `autohand` | `--acp` |
@@ -63,6 +66,7 @@ Agent names link to the registry artwork for identification. The [registry requi
 | [Dirac](https://cdn.agentclientprotocol.com/registry/v1/latest/dirac.svg) | `dirac` | `dirac-cli` (package) | `--acp` |
 | [Factory Droid](https://cdn.agentclientprotocol.com/registry/v1/latest/factory-droid.svg) | `factory-droid` | `droid` (package) | `exec --output-format acp-daemon` |
 | [fast-agent](https://cdn.agentclientprotocol.com/registry/v1/latest/fast-agent.svg) | `fast-agent` | `fast-agent-acp` (package) | `-x` |
+| [Freehand](https://github.com/microsoft/FreeHand/blob/main/docs/acp.md) | local preset | `freehand` | `acp` |
 | [Gemini CLI](https://cdn.agentclientprotocol.com/registry/v1/latest/gemini.svg) | `gemini` | `@google/gemini-cli` (package) | `--acp` |
 | [GitHub Copilot](https://cdn.agentclientprotocol.com/registry/v1/latest/github-copilot-cli.svg) | `github-copilot-cli` | `@github/copilot` (package) | `--acp` |
 | [GitLab Duo](https://cdn.agentclientprotocol.com/registry/v1/latest/gitlab-duo.svg) | `gitlab-duo` | `duo-linux-x64` | `acp` |

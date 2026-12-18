@@ -56,11 +56,6 @@ pub const AGENTS: &[Preset] = &[
         "Google Antigravity",
         ["acp", "--process-per-session"]
     ),
-    preset!(
-        "antigravity",
-        "Google Antigravity",
-        ["acp", "--process-per-session"]
-    ),
     preset!("auggie", "Auggie CLI", ["--acp"]),
     preset!("autohand", "Autohand Code", ["--acp"]),
     preset!("bob", "Bob", ["acp"]),
@@ -83,6 +78,7 @@ pub const AGENTS: &[Preset] = &[
         ["exec", "--output-format", "acp-daemon"]
     ),
     preset!("fast-agent-acp", "fast-agent", ["-x"]),
+    preset!("freehand", "Freehand", ["acp"]),
     preset!("gemini", "Gemini CLI", ["--acp"]),
     preset!("copilot", "GitHub Copilot", ["--acp"]),
     preset!("duo-linux-x64", "GitLab Duo", ["acp"]),
@@ -132,9 +128,6 @@ fn discover(paths: &AgentPath) -> Installed {
         programs.push(Action::OpenCode);
         agents.retain(|a| a.id != "opencode");
     }
-    if agents.iter().any(|a| a.id == "agy") {
-        agents.retain(|a| a.id != "antigravity");
-    }
     Installed { programs, agents }
 }
 
@@ -149,11 +142,19 @@ mod tests {
             dsh.agent().hint(),
             "DeepSeek Harness · ACP    dsh --profile acp"
         );
-        let agy = AGENTS.iter().find(|a| a.program == "agy").unwrap();
+        let agents = entries();
+        let google: Vec<_> = agents
+            .iter()
+            .filter(|a| a.name == "Google Antigravity")
+            .collect();
+        assert_eq!(google.len(), 1);
+        assert_eq!(google[0].id, "agy");
         assert_eq!(
-            agy.agent().hint(),
+            google[0].hint(),
             "Google Antigravity · ACP    agy acp --process-per-session"
         );
+        let freehand = resolve("freehand").unwrap();
+        assert_eq!(freehand.hint(), "Freehand · ACP    freehand acp");
         let qoder = AGENTS.iter().find(|a| a.program == "qodercli").unwrap();
         assert_eq!(qoder.agent().hint(), "Qoder CLI · ACP    qodercli --acp");
     }

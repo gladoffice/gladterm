@@ -40,7 +40,7 @@ def exercise(api, wid):
     )
     send("cd project")
     for sid, name in enumerate(
-        ("opencode", "codebuddy", "qodercli", "qwen", "agy", "dsh"), 2
+        ("opencode", "codebuddy", "qodercli", "qwen", "agy", "dsh", "freehand"), 2
     ):
         send(name)
         wait("original TUI", lambda name=name: f"original {name}" in output())
@@ -48,7 +48,7 @@ def exercise(api, wid):
         wait("original input", lambda name=name: f"{name} 1 FIRST" in output())
         wait(
             "new Chat action",
-            lambda: count((217, 226, 239), (CHAT_X - 15, 10, CHAT_X + 15, 42)) > 8,
+            lambda: count((238, 238, 238), (CHAT_X - 15, 10, CHAT_X + 15, 42)) > 8,
         )
         assert terminal_active() and len(api.call("list")["sessions"]) == sid - 1
         click(CHAT_X, 26)
@@ -76,7 +76,7 @@ def exercise(api, wid):
         )
         wait(
             "Chat action gone",
-            lambda: count((217, 226, 239), (CHAT_X - 15, 10, CHAT_X + 15, 42)) <= 8,
+            lambda: count((238, 238, 238), (CHAT_X - 15, 10, CHAT_X + 15, 42)) <= 8,
         )
 
     # Native installers symlink the command to a versioned ELF file.
@@ -86,12 +86,12 @@ def exercise(api, wid):
     send("grok")
     wait(
         "versioned native launcher",
-        lambda: count((217, 226, 239), (CHAT_X - 15, 10, CHAT_X + 15, 42)) > 8,
+        lambda: count((238, 238, 238), (CHAT_X - 15, 10, CHAT_X + 15, 42)) > 8,
     )
     x("key", "ctrl+d")
     wait(
         "versioned launcher exited",
-        lambda: count((217, 226, 239), (CHAT_X - 15, 10, CHAT_X + 15, 42)) <= 8,
+        lambda: count((238, 238, 238), (CHAT_X - 15, 10, CHAT_X + 15, 42)) <= 8,
     )
 
 
@@ -99,10 +99,11 @@ if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run via native-ui/tests/run.sh")
     (HOME / "project").mkdir()
-    for name in ("codebuddy", "qwen", "qodercli", "opencode", "agy", "dsh"):
+    for name in ("codebuddy", "qwen", "qodercli", "opencode", "agy", "dsh", "freehand"):
         program = HOME / name
         flags = {
             "opencode": ["acp"],
+            "freehand": ["acp"],
             "dsh": ["--profile", "acp"],
             "agy": ["acp", "--process-per-session"],
             "qwen": ["--acp", "--experimental-skills"],

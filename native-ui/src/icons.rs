@@ -144,7 +144,7 @@ mod brands {
         }
         Some(match program {
             "amp-acp" => icon!("amp-acp"),
-            "agy" | "antigravity" => icon!("antigravity-acp"),
+            "agy" => icon!("antigravity-acp"),
             "auggie" => icon!("auggie"),
             "autohand" => icon!("autohand"),
             "bob" => icon!("bob"),
@@ -161,6 +161,7 @@ mod brands {
             "dirac" => icon!("dirac"),
             "droid" => icon!("factory-droid"),
             "fast-agent-acp" => icon!("fast-agent"),
+            "freehand" => icon!("freehand"),
             "gemini" => icon!("gemini"),
             "copilot" => icon!("github-copilot-cli"),
             "duo-linux-x64" => icon!("gitlab-duo"),

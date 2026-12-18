@@ -433,7 +433,8 @@ impl Chat {
                     "claude" => "Claude Agent",
                     "opencode" => "OpenCode",
                     "dsh" => "DeepSeek Harness",
-                    "agy" | "antigravity" => "Google Antigravity",
+                    "agy" => "Google Antigravity",
+                    "freehand" => "Freehand",
                     other => other,
                 });
             Profile {

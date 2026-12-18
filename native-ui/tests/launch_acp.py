@@ -8,6 +8,7 @@ from contextlib import closing
 import classic
 from automation import APP, BASH, HOME
 from crash import window
+from editor import clipboard
 from flow import (
     ROOT,
     Connection,
@@ -26,6 +27,8 @@ from tests.test_acp import STATUS_AGENT
 
 if "--kimi" in sys.argv:
     commands = {"kimi": ["acp"]}
+elif "--freehand" in sys.argv:
+    commands = {"freehand": ["acp"]}
 elif "--agy" in sys.argv or "--dsh" in sys.argv:
     commands = {"agy": ["acp", "--process-per-session"], "dsh": ["--profile", "acp"]}
 else:
@@ -37,6 +40,21 @@ centers = (224,) if len(commands) == 1 else (204, 244)
 def exercise(api, wid):
     title(wid, "Session 1")
     wait("terminal", terminal_active)
+    if "--agy" in sys.argv:
+        x("key", "ctrl+comma")
+        title(wid, "Settings")
+        x("key", "ctrl+4")
+        wait("Antigravity in ACP settings", lambda: colored_mark((233, 299, 253, 319)))
+        click(302, 307)
+        x("key", "ctrl+a", "ctrl+c")
+        wait("preset name", lambda: clipboard() == "Google Antigravity")
+        x("key", "Tab", "ctrl+a", "ctrl+c")
+        wait("official CLI", lambda: clipboard() == "agy")
+        click(305, 344)
+        x("key", "ctrl+a", "ctrl+c")
+        wait("next preset is distinct", lambda: clipboard() == "Auggie CLI")
+        x("key", "Escape")
+        title(wid, "Session 1")
     x("mousemove", 224, 26)
     for center in centers:
         wait(

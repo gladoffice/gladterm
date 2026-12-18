@@ -110,7 +110,7 @@ The [MCP server](docs/mcp.md) exposes window metadata by default. An explicit `-
 
 ## Chat and agent tools
 
-Sign in with the original CLI first. In a new default Linux Bash or Zsh pane, type `claude` or `codex`. The original TUI opens first. Click **Chat** or press **F6** to switch views in that session. For `opencode`, `agy`, `dsh` and other recognized ACP programs, **Chat** starts a separate conversation in a new tab in the foreground program’s directory. Return to the original tab to continue the TUI. [Shell details](docs/agents.md#bash-and-zsh-shortcuts).
+Sign in with the original CLI first. In **Settings → ACP**, Google Antigravity uses the `agy` executable. [Freehand](docs/acp-agents.md) uses `freehand acp` and runs commands without requesting ACP approval. In a new default Linux Bash or Zsh pane, type `claude` or `codex`. The original TUI opens first. Click **Chat** or press **F6** to switch views in that session. For `opencode`, `agy`, `dsh` and other recognized ACP programs, **Chat** starts a separate conversation in a new tab in the foreground program’s directory. Return to the original tab to continue the TUI. [Shell details](docs/agents.md#bash-and-zsh-shortcuts).
 
 The left **Chat** button and right **Terminal** button switch views of the same running Claude Code or Codex process. The Bash and Zsh shortcuts isolate agent input from shell input at launch. Switching views creates no PTY. Without the shortcuts, Chat uses a verified local Claude transcript when available. Otherwise it shows the current TUI output and keeps the original input target.
 

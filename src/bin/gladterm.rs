@@ -256,7 +256,7 @@ fn acp_arguments(name: &str) -> Result<Vec<PathBuf>> {
     match name {
         "opencode" => args.push("acp".into()),
         "dsh" => args.extend(["--profile".into(), "acp".into()]),
-        "agy" | "antigravity" => args.extend(["acp".into(), "--process-per-session".into()]),
+        "agy" => args.extend(["acp".into(), "--process-per-session".into()]),
         _ => {}
     }
     Ok(args)

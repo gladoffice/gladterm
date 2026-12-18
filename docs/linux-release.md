@@ -25,7 +25,7 @@ sha256sum -c "$bundle.tar.gz.sha256" &&
 
 If the checksum fails, stop and obtain a fresh archive and checksum from the same trusted source. After a successful install, type `pwd` in the new shell. Close its tab. In **Sessions**, select that shell and press **Enter** to return to the same process.
 
-Install as your own user. Keep the extracted directory for uninstalling or rolling back. The archive includes [preview notes](alpha-notes.md), LICENSE, NOTICE.md, SECURITY.md and THIRD-PARTY-LICENSES.txt. Source and development guide links in these documents refer to the full repository.
+Install as your own user. Keep the extracted directory for uninstalling or rolling back. The archive includes [preview notes](alpha-notes.md), LICENSE, NOTICE.md, SECURITY.md, THIRD-PARTY-LICENSES.txt, [theme credits](../licenses/theme-licenses.txt) and font licenses in `assets/fonts/`. Source and development guide links in these documents refer to the full repository.
 
 ## Build a preview archive
 
@@ -58,7 +58,7 @@ The regular install shares sessions and settings with the source checkout. To ke
 
 Keep the previous extracted directory or working checkout and its built files. If you have no earlier build, uninstalling is your recovery option. Before updating, privately back up the `gladterm` directories under `${XDG_CONFIG_HOME:-$HOME/.config}` and `${XDG_STATE_HOME:-$HOME/.local/state}` if present. They can contain sensitive data. This backup cannot restore running processes.
 
-Extract the new archive in a separate directory or build both components in a separate checkout. Run its installer. Existing windows and the daemon keep their loaded code. The CLI version identifies the installed launcher only. If you still need an active session, keep the old window open and postpone switching the daemon.
+Extract the new archive in a separate directory or build both components in a separate checkout. When switching between different preview builds, first run `./scripts/install.sh --uninstall` from the previous directory to remove retired helpers. This leaves running programs, settings and saved layouts in place. If it reports extra files, inspect them before continuing. Then run `./scripts/install.sh` from the new directory. You can reinstall the same build directly. Existing windows and the daemon keep their loaded code. The CLI version identifies the installed launcher only. If you still need an active session, keep the old window open and postpone switching the daemon.
 
 ### Switch the daemon
 
@@ -77,7 +77,7 @@ Use the extracted directory or checkout that installed the **current** build. Wi
 
 This removes the installed application, menu entry and icon. Configuration, plugins and saved layouts remain. If the installer reports extra files in its install directory, inspect and move the files you want to keep before continuing.
 
-For rollback, now run `./scripts/install.sh` from the saved **previous** directory. Installing old files directly over a newer build can leave helpers that the old uninstaller does not recognize. If the older version cannot read your settings, move the new configuration and state directories aside and restore your private copies. Launch `~/.local/bin/gladterm open` and check a new shell.
+For rollback, now run `./scripts/install.sh` from the saved **previous** directory. Installing old files directly over a newer build can leave helpers that the old uninstaller does not recognize. Restore your private configuration and state copies if the older build cannot read the new settings. Keep the newer files separately. Launch `~/.local/bin/gladterm open` and check a new shell.
 
 ## Known limits
 

@@ -5,7 +5,7 @@ body:
     attributes:
       value: |
         Issues are public. Use sample data and remove private paths, hostnames, tokens, pairing codes and conversations from text and screenshots.
-        For a possible vulnerability, follow the repository’s security policy in `SECURITY.md`.
+        For a possible vulnerability, [send a private report](https://github.com/gladoffice/gladterm/security/advisories/new).
   - type: textarea
     id: steps
     attributes:

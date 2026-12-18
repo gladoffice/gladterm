@@ -41,7 +41,7 @@ from pathlib import Path
 import sys
 
 desktop = Path(sys.argv[1]).read_bytes()
-for asset in [Path("assets/files/material.tsv"), *Path("assets/harness").rglob("*.svg")]:
+for asset in [*Path("assets/files").glob("*.tsv"), *Path("assets/harness").rglob("*.svg")]:
     if asset.read_bytes() in desktop:
         raise SystemExit(f"Remove development artwork from the preview build: {asset}")
 PY

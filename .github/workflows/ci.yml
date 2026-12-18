@@ -33,6 +33,7 @@ jobs:
           ruff check --no-cache .
           shellcheck --norc gladterm scripts/*.sh mobile/*.sh mobile/ios/*.sh native-ui/tests/run.sh native-ui/build.sh
           python3 scripts/localize.py --check
+          python3 scripts/color_study.py --check
 
       - name: Install desktop and X11 test dependencies
         run: |
@@ -110,6 +111,14 @@ jobs:
           native-ui/tests/run.sh native-ui/tests/launch_acp.py --agy
           native-ui/tests/run.sh native-ui/tests/launch_acp.py --dsh
           native-ui/tests/run.sh native-ui/tests/launch_acp.py --kimi
+          native-ui/tests/run.sh native-ui/tests/preferences.py
+          native-ui/tests/run.sh native-ui/tests/settings_search.py
+          native-ui/tests/run.sh native-ui/tests/settings_files.py
+          native-ui/tests/run.sh native-ui/tests/font_selection.py
+          native-ui/tests/run.sh native-ui/tests/palette.py
+          native-ui/tests/run.sh native-ui/tests/appearance.py
+          native-ui/tests/run.sh native-ui/tests/opacity.py
+          native-ui/tests/run.sh native-ui/tests/drag_tabs.py
           native-ui/tests/run.sh native-ui/tests/language.py
           native-ui/tests/run.sh native-ui/tests/builtin_views.py
           native-ui/tests/run.sh native-ui/tests/image_view.py

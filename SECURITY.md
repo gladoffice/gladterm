@@ -4,7 +4,7 @@ GladTerm is in pre-release development. There is no supported stable release bra
 
 ## Reporting privately
 
-Use **Security → Report a vulnerability** on the project's GitHub repository when private reporting is enabled. If it is unavailable, ask the maintainers for a private channel without disclosing details publicly. Do not post sensitive reports in a public issue or pull request.
+Sign in to GitHub and [report a vulnerability privately](https://github.com/gladoffice/gladterm/security/advisories/new). You can also choose **Security → Report a vulnerability** in the GladTerm repository. If the form is unavailable, ask the maintainers for a private channel without disclosing details publicly. Do not post sensitive reports in a public issue or pull request.
 
 Describe the affected component, expected behavior, observed impact and a minimal example using disposable data. Omit credentials, session logs, private prompts, socket paths, machine names and pairing codes. Use only systems and test accounts you control.
 

@@ -57,10 +57,19 @@ start
 xdotool type --delay 25 'n=113; echo $((n*3))'
 xdotool key Return
 check_shell 339
+if [[ $old != "$preview" ]]; then
+    # The old installer owns any helpers removed from the new payload.
+    "$old/scripts/install.sh" --uninstall
+    test ! -e "$lib"
+fi
 "$preview/scripts/install.sh"
 "$cli" --version | grep -E '^GladTerm [^ ]+ \(.+\)$'
 test -x "$lib/gladterm-ui"
 test -s "$lib/gladterm-zsh/.zshenv"
+cmp "$preview/licenses/theme-licenses.txt" "$lib/theme-licenses.txt"
+for license in "$preview"/assets/fonts/*-OFL.txt; do
+    cmp "$license" "$lib/${license##*/}"
+done
 test -L .local/share/applications/gladterm.desktop
 if "$cli" stop; then echo 'Stopped a busy service.' >&2; exit 1; fi
 xdotool type --delay 25 'echo $((n*7))'
@@ -82,8 +91,13 @@ grep -qx saved .local/state/gladterm/example.txt
 if [[ $old != "$preview" ]]; then
     "$old/scripts/install.sh"
     cmp "$lib/gladterm-ui" "$old/native-ui/target/release/gladterm-ui"
+    start
+    xdotool type --delay 25 'echo $((19*29))'
+    xdotool key Return
+    check_shell 551
+    stop
     "$old/scripts/install.sh" --uninstall
-    echo 'Prior build restored and uninstalled.'
+    echo 'Prior build restored, launched and uninstalled.'
 fi
 echo 'Live upgrade, original shell, safe stop, new shell, removal and retained data passed.'
 SCRIPT

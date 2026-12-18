@@ -1,6 +1,6 @@
 # Release checklist
 
-GladTerm follows [Semantic Versioning](https://semver.org/). The first planned Linux preview is `0.1.0-alpha.1`. Its version is in the source tree. A release needs a reviewed tag and a published artifact. Development builds are not releases.
+GladTerm follows [Semantic Versioning](https://semver.org/). The first public source snapshot is `v1.0.0-alpha.0` (pre-alpha). Subsequent development builds use `v1.0.0-alpha.0.dev.1`, `v1.0.0-alpha.0.dev.2` and so on. The first planned Linux alpha release is `v1.0.0-alpha.1`. Omit the `v` in package versions. A release needs a reviewed tag and a published artifact.
 
 Use this list for release decisions and issues for individual bugs. Check an item only after a maintainer verifies the outcome on the release candidate. Keep one item per outcome. Windows and macOS desktop releases have separate schedules.
 

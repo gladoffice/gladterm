@@ -1,6 +1,6 @@
-# GladTerm for Linux · 0.1.0-alpha.1 preview
+# GladTerm for Linux · v1.0.0-alpha.0 pre-alpha
 
-This unsigned candidate is available to build locally. Public release is pending. An independent third-party security review is planned before beta. Keep another terminal installed for recovery.
+This unsigned pre-alpha is available to build locally. Public release is pending. An independent third-party security review is planned before beta. Keep another terminal installed for recovery.
 
 ## What to try
 
@@ -16,7 +16,7 @@ Use a trusted build for x86-64 Linux. You need Bash, a graphical session, a work
 Put the archive and its companion checksum in the same directory. Check the digest before extracting anything. A matching checksum detects a damaged download. Anyone who can replace both files can also replace the checksum. These previews are unsigned.
 
 ```bash
-bundle=gladterm-0.1.0-alpha.1-linux-x86_64
+bundle=gladterm-1.0.0-alpha.0-linux-x86_64
 sha256sum -c "$bundle.tar.gz.sha256" &&
     tar -xzf "$bundle.tar.gz" &&
     "./$bundle/scripts/install.sh" &&

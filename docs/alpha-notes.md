@@ -1,4 +1,4 @@
-# GladTerm 0.1.0-alpha.1 for Linux
+# GladTerm v1.0.0-alpha.0 pre-alpha for Linux
 
 This unsigned x86-64 build is for testing. Keep a working terminal available. Read the [installation and rollback instructions](linux-release.md) before upgrading. Save your work outside GladTerm before switching daemon versions.
 

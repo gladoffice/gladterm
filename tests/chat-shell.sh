@@ -126,16 +126,18 @@ done
 # over a PTY so Zsh runs the normal startup sequence and precmd hooks.
 bundle="$home/GladTerm's copy ; \$HOME"
 mkdir "$bundle" "$home/project dir" "$home/zsh config"
-cp -r shell/gladterm-{chat.sh,bashrc,zsh} "$bundle/"
+cp -R shell/gladterm-{chat.sh,bashrc,zsh} "$bundle/"
 ln -s "$home/gladterm" "$bundle/bound"
 
 default_shell() {
     local launch args=()
     if [[ $shell == bash ]]; then
+        # shellcheck disable=SC2016 # The child shell expands BUNDLE inside the PTY.
         launch='exec bash --rcfile "$BUNDLE/gladterm-bashrc" -i'
     else
         launch='exec zsh -i'
-        args+=("ZDOTDIR=$bundle/gladterm-zsh")
+        # Ubuntu's global completion setup can prompt before the first command.
+        args+=("ZDOTDIR=$bundle/gladterm-zsh" skip_global_compinit=1)
     fi
     env -i HOME="$home" TERM=dumb PATH="$home:$PATH" GLADTERM_SESSION=test:2 \
         GLADTERM_PROFILE=gladterm-daily GLADTERM_CHAT_CLI="$bundle/bound" BUNDLE="$bundle" \

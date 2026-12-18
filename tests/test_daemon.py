@@ -459,7 +459,7 @@ os.write(1, b'\x1b[?1049l')
     def test_scrollback_evicts_oldest_rows_and_typing_returns_to_live_view(self):
         self.spawn(
             """
-for i in range(1200):
+for i in range(4200):
     print(f"row-{i:04d}")
 print("ready", flush=True)
 print("received", input())
@@ -467,10 +467,10 @@ print("received", input())
             rows=5,
         )
         first = self.wait_for("ready")
-        self.assertEqual(first["history"], 1000)
-        self.rpc("scroll", id=self.sid, delta=1200)
+        self.assertEqual(first["history"], 4000)
+        self.rpc("scroll", id=self.sid, delta=4200)
         history = self.wait_for("row-")
-        self.assertEqual(history["offset"], 1000)
+        self.assertEqual(history["offset"], 4000)
         self.assertIsNone(history["cursor"])
         self.assertNotIn("row-0000", visible(history))
         self.type_bytes(b"now\r")

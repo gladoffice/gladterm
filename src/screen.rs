@@ -14,7 +14,7 @@ use alacritty_terminal::{
         Config, Osc52, TermMode as M,
         cell::{Cell as Glyph, Flags as F},
     },
-    vte::ansi::{ClearMode, Color, Handler, Processor, Rgb},
+    vte::ansi::{ClearMode, Color, CursorShape, CursorStyle, Handler, Processor, Rgb},
 };
 use serde::Serialize;
 use std::{
@@ -145,7 +145,7 @@ pub trait Screen {
     fn frame(&mut self, seq: u64, exit: Option<String>) -> io::Result<Frame>;
 }
 
-const HISTORY_LIMIT: usize = 1000;
+pub const HISTORY_LIMIT: usize = 4000;
 const RESUME_ROWS: usize = 32;
 
 /// vte keeps a whole OSC in memory. Without this limit, one that never ends
@@ -208,12 +208,17 @@ struct Alacritty {
     graphics: graphics::Graphics,
     sampled_seq: u64,
     compacted_lines: usize,
+    history_reserve: usize,
 }
 
 impl Alacritty {
     fn new(size: Size, replies: Replies) -> Self {
         let config = Config {
             scrolling_history: HISTORY_LIMIT,
+            default_cursor_style: CursorStyle {
+                shape: CursorShape::HollowBlock,
+                blinking: false,
+            },
             osc52: Osc52::Disabled,
             kitty_keyboard: true,
             ..Default::default()
@@ -229,6 +234,7 @@ impl Alacritty {
             osc: OscLimit::default(),
             sampled_seq: 0,
             compacted_lines: size.1.into(),
+            history_reserve: 0,
         }
     }
 
@@ -281,6 +287,28 @@ fn glyph(row: &Row<Glyph>, x: usize, cols: usize) -> Option<(char, &[char], usiz
     Some((ch, marks, if wide { 2 } else { 1 }))
 }
 
+// Alacritty grows an empty ring by 1,000 rows on the first scroll. Shrink
+// a blank grid to leave room for a shorter history, then move whole rows.
+// Never resize or scroll the live terminal or its alternate screen.
+fn reserve_history(grid: &mut Grid<Glyph>, capacity: usize) {
+    let rows = grid.screen_lines();
+    let mut next = Grid::new(rows + capacity, grid.columns(), HISTORY_LIMIT);
+    next.resize(false, rows, grid.columns());
+    for start in (0..grid.history_size()).step_by(rows) {
+        next.scroll_up(
+            &(Line(0)..Line(rows as i32)),
+            rows.min(grid.history_size() - start),
+        );
+    }
+    next.scroll_display(Scroll::Delta(grid.display_offset() as i32));
+    for y in grid.topmost_line().0..rows as i32 {
+        std::mem::swap(&mut next[Line(y)], &mut grid[Line(y)]);
+    }
+    next.cursor = std::mem::take(&mut grid.cursor);
+    next.saved_cursor = std::mem::take(&mut grid.saved_cursor);
+    *grid = next;
+}
+
 impl Screen for Alacritty {
     fn compact_if_idle(&mut self, seq: u64) -> bool {
         // Two matching samples mean a whole interval without changes.
@@ -299,23 +327,8 @@ impl Screen for Alacritty {
             // A full grid rotates without growing.
             grid.truncate();
         } else if history <= rows {
-            // truncate() alone makes the next newline allocate 1,000 rows.
-            // Shrink a blank grid to leave a small reserve, then move whole
-            // rows and cursors. Never resize or scroll the live terminal.
-            let mut next = Grid::new(
-                grid.total_lines() + RESUME_ROWS,
-                grid.columns(),
-                HISTORY_LIMIT,
-            );
-            next.resize(false, rows, grid.columns());
-            next.scroll_up(&(Line(0)..Line(rows as i32)), history);
-            next.scroll_display(Scroll::Delta(grid.display_offset() as i32));
-            for y in grid.topmost_line().0..rows as i32 {
-                std::mem::swap(&mut next[Line(y)], &mut grid[Line(y)]);
-            }
-            next.cursor = std::mem::take(&mut grid.cursor);
-            next.saved_cursor = std::mem::take(&mut grid.saved_cursor);
-            *grid = next;
+            self.history_reserve = history + RESUME_ROWS;
+            reserve_history(grid, self.history_reserve);
         } else {
             return false;
         }
@@ -363,6 +376,10 @@ impl Screen for Alacritty {
 
     fn resize(&mut self, size: Size) -> io::Result<()> {
         let old = self.vt.grid().history_size();
+        if self.vt.grid().columns() != size.columns() {
+            // Column reflow replaces the ring.
+            self.history_reserve = 0;
+        }
         self.vt.resize(size);
         let new = self.vt.grid().history_size();
         self.shift(new as i32 - old as i32, new);
@@ -380,8 +397,10 @@ impl Screen for Alacritty {
             self.vt.clear_screen(ClearMode::Saved);
             self.info.prompts.retain(|y| *y >= 0);
             self.graphics.clear(false, true);
-            // The grid can be back at its original size but still own spare rows.
-            self.compacted_lines = 0;
+            let grid = self.vt.grid_mut();
+            grid.truncate();
+            self.compacted_lines = grid.total_lines();
+            self.history_reserve = 0;
         }
         Ok(())
     }
@@ -389,6 +408,31 @@ impl Screen for Alacritty {
         self.vt.grid().display_offset()
     }
     fn advance(&mut self, data: &[u8]) {
+        // This is only an allocation hint. Wraps, cursor motion and partial
+        // escape sequences still go through the terminal's own scroll logic.
+        if self.history_reserve < 1000 && !self.vt.mode().contains(M::ALT_SCREEN) {
+            let grid = self.vt.grid();
+            let history = grid.history_size();
+            if history > self.history_reserve {
+                // A wrap or resize already grew the ring.
+                self.history_reserve = HISTORY_LIMIT;
+            } else {
+                let left = self.history_reserve - history + grid.screen_lines()
+                    - grid.cursor.point.line.0 as usize;
+                if data.len() >= left
+                    && let count = memchr::memchr_iter(b'\n', data).count()
+                    && count >= left
+                {
+                    let needed = self.history_reserve + count - left + 1;
+                    self.history_reserve = match needed {
+                        ..=64 => 64,
+                        65..=256 => 256,
+                        _ => 1000,
+                    };
+                    reserve_history(self.vt.grid_mut(), self.history_reserve);
+                }
+            }
+        }
         self.parse(data);
     }
     fn activity(&self) -> (Option<State>, Option<(u64, State)>) {
@@ -418,7 +462,7 @@ impl Screen for Alacritty {
     fn frame(&mut self, seq: u64, exit: Option<String>) -> io::Result<Frame> {
         let grid = self.vt.grid();
         let m = self.vt.mode();
-        let modes = [
+        let mut modes: Vec<_> = [
             (M::APP_CURSOR, "app_cursor"),
             (M::ALT_SCREEN, "alt"),
             (M::BRACKETED_PASTE, "bracketed"),
@@ -432,6 +476,12 @@ impl Screen for Alacritty {
         .into_iter()
         .filter_map(|(flag, name)| m.contains(flag).then_some(name))
         .collect();
+        match self.vt.cursor_style().shape {
+            CursorShape::Beam => modes.push("cursor_beam"),
+            CursorShape::Underline => modes.push("cursor_underline"),
+            CursorShape::Block => modes.push("cursor_block"),
+            CursorShape::HollowBlock | CursorShape::Hidden => {}
+        }
         let p = grid.cursor.point;
         let offset = grid.display_offset();
         let cols = grid.columns();
@@ -453,8 +503,34 @@ impl Screen for Alacritty {
             rows,
             &mut terminal.images,
         );
+        let plain = Glyph::default();
+        let fg = self.color(plain.fg);
+        let bg = self.color(plain.bg);
         for y in 0..rows {
             let row = &grid[Line(y as i32 - offset as i32)];
+            if row[..].iter().all(|c| {
+                c.flags.is_empty()
+                    && c.extra.is_none()
+                    && c.fg == plain.fg
+                    && c.bg == plain.bg
+                    && (' '..='~').contains(&c.c)
+            }) {
+                let end = if bg.1 == Some(17) {
+                    row[..]
+                        .iter()
+                        .rposition(|c| c.c != ' ')
+                        .map_or(0, |i| i + 1)
+                } else {
+                    cols
+                };
+                if end == 0 {
+                    lines.push(Vec::new());
+                } else {
+                    let text = row[..].iter().take(end).map(|c| c.c).collect();
+                    lines.push(vec![(0, text, fg, bg, 0, end)]);
+                }
+                continue;
+            }
             if row[Column(cols - 1)].flags.contains(F::WRAPLINE) {
                 wraps.push(y);
             }
@@ -770,6 +846,31 @@ mod tests {
     }
 
     #[test]
+    fn short_history_grows_without_losing_scrolled_text_or_saved_cursor() {
+        let open = || Engine::Alacritty.open(Size(10, 3)).unwrap().0;
+        let (mut lines, mut batch) = (open(), open());
+        for screen in [&mut lines, &mut batch] {
+            screen.advance(b"abc\x1b7\r\nnext\r\nlast");
+        }
+        for i in [3, 60, 12, 190, 800] {
+            let data = "中e\u{301}\x1b[1;32mtext\x1b[0m\r\n".repeat(i);
+            batch.advance(data.as_bytes());
+            for byte in data.as_bytes() {
+                lines.advance(&[*byte]);
+            }
+            lines.scroll(2);
+            batch.scroll(2);
+            assert_eq!(lines.frame(1, None).unwrap(), batch.frame(1, None).unwrap());
+            assert_eq!(lines.transcript().unwrap(), batch.transcript().unwrap());
+        }
+        for screen in [&mut lines, &mut batch] {
+            screen.scroll(i32::MIN);
+            screen.advance(b"\x1b8!");
+            assert_eq!(screen.frame(1, None).unwrap().cursor, Some((4, 0)));
+        }
+    }
+
+    #[test]
     fn idle_compaction_preserves_scrollback_reflow_and_pending_input() {
         let open = || Engine::Alacritty.open(Size(8, 3)).unwrap().0;
         let (mut original, mut compact) = (open(), open());
@@ -811,7 +912,7 @@ mod tests {
                 }
                 // Save a styled cursor, then stop on the right margin with wrap pending.
                 screen.advance(b"\x1b[32mab\x1b7\x1b[0m123456");
-                screen.scroll(1200);
+                screen.scroll(i32::MAX);
             }
             assert_eq!(compact.offset(), usize::from(rows));
             assert!(!compact.compact_if_idle(1));
@@ -853,7 +954,7 @@ mod tests {
         screen.advance(b"\n");
         assert!(!screen.compact_if_idle(4));
         assert!(screen.compact_if_idle(4));
-        screen.scroll(1200);
+        screen.scroll(i32::MAX);
         assert_eq!(screen.offset(), HISTORY_LIMIT);
     }
 
@@ -955,6 +1056,22 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn cursor_shape_follows_the_program_and_resets_to_the_default() {
+        let (mut screen, _) = Engine::Alacritty.open(Size(20, 2)).unwrap();
+        let defaults = screen.frame(0, None).unwrap().modes;
+        for (id, mode) in [
+            (2, "cursor_block"),
+            (3, "cursor_underline"),
+            (6, "cursor_beam"),
+        ] {
+            screen.advance(format!("\x1b[{id} q").as_bytes());
+            assert!(screen.frame(1, None).unwrap().modes.contains(&mode));
+        }
+        screen.advance(b"\x1b[0 q");
+        assert_eq!(screen.frame(1, None).unwrap().modes, defaults);
+    }
+
     #[test]
     fn disabled_focus_reporting_takes_effect_before_publishing_a_frame() {
         for &engine in ENGINES {

@@ -327,8 +327,8 @@ def cycles(path, daemon):
         for i in range(10):
             sessions = spawn(c, daemon, 50, idle=False)
             for sid in list(sessions)[:5]:
-                c.send(sid, "printf '%080d\\n' {1..2000}; printf 'filled-%d\\n' 7")
-                if c.see(sid, "filled-7")["history"] != 1000:
+                c.send(sid, "printf '%080d\\n' {1..4200}; printf 'filled-%d\\n' 7")
+                if c.see(sid, "filled-7")["history"] != 4000:
                     raise AssertionError("Scrollback limit changed")
             report(f"cycle-{i}", **resources(daemon, sessions))
             reap(c, daemon, sessions)

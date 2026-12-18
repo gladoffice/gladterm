@@ -6,7 +6,13 @@ This machine handled 50 idle Bash sessions easily. The first place to optimize i
 
 ## Quiet scrollback
 
-Run `python3 bench/quiet_history.py target/release/gladtermd` on Linux. For a comparison, run the script again with the previous daemon binary. Each run starts a private daemon and 20 Bash PTYs at 100×40. The driver uses different numbered lines in each session, including colored Chinese text and combining marks. It waits for cursor position replies before sampling, then checks the transcript and both ends of each viewport. The full case adds a 1,001st history line and checks eviction.
+Run `python3 bench/quiet_history.py target/release/gladtermd --sessions 50 --idle 0` on Linux. Each private 100×40 Bash PTY prints different numbered rows with styled Chinese and combining marks. The driver waits for cursor replies, checks the transcript and both ends of each viewport, verifies eviction on row 4,001 and clears history while the shells are still running.
+
+In one release run on December 18, 2026, the daemon alone used 11.1 MiB PSS before scrolling, 18.7 MiB with one history row per PTY, 128.1 MiB with 1,000 and 478.5 MiB with 4,000. Four seconds after clearing all 50 histories, PSS was 17.7 MiB. Four seconds after closing all sessions, it was 1.6 MiB. A run with the previous build and its 1,000-row cap measured 11.8 MiB before scrolling and 128.6 MiB immediately after the first scroll. Shared pages and allocator behavior vary across runs.
+
+### Earlier idle compaction experiment
+
+The following measurements used 20 sessions with a 1,000-row limit and 125-second pauses, before staged allocation on line feeds.
 
 | Daemon PSS in KiB | Release every spare row | Keep 32 spare rows |
 |---|---:|---:|

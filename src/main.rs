@@ -167,6 +167,19 @@ impl Server {
         }
     }
 
+    // Batch clears and closes. Let pending frames and child processes go
+    // first, then return free pages without blocking the PTY reactor.
+    fn schedule_trim(&self) {
+        #[cfg(all(target_os = "linux", target_env = "gnu"))]
+        {
+            self.cancel_idle_trim();
+            self.idle_trim.set(Some(tokio::task::spawn_local(async {
+                tokio::time::sleep(Duration::from_secs(3)).await;
+                tokio::task::spawn_blocking(trim_heap).await.unwrap();
+            })));
+        }
+    }
+
     fn cancel_idle_trim(&self) {
         #[cfg(all(target_os = "linux", target_env = "gnu"))]
         if let Some(trim) = self.idle_trim.take() {
@@ -328,7 +341,6 @@ impl Server {
                     events.map(|reader| (self.socket.parent().unwrap(), reader)),
                     (&self.socket, &format!("{}:{id}", self.instance)),
                 )?;
-                self.cancel_idle_trim();
                 self.next.set(id);
                 let pid = s.pid;
                 self.sessions.borrow_mut().insert(id, s);
@@ -502,6 +514,7 @@ impl Server {
                     return Err(io::Error::other("Take control before clearing scrollback."));
                 }
                 session.control(client, Session::clear_scrollback)?;
+                self.schedule_trim();
             }
             Request::Scroll {
                 id,
@@ -517,15 +530,7 @@ impl Server {
                 }
                 self.session(id)?.close();
                 self.sessions.borrow_mut().remove(&id);
-                // Give child reaping and idle delta bases time to release their
-                // buffers before asking glibc to release the empty daemon's heap.
-                #[cfg(all(target_os = "linux", target_env = "gnu"))]
-                if self.sessions.borrow().is_empty() {
-                    self.idle_trim.set(Some(tokio::task::spawn_local(async {
-                        tokio::time::sleep(Duration::from_secs(3)).await;
-                        trim_heap();
-                    })));
-                }
+                self.schedule_trim();
             }
         }
         Ok(b"{\"ok\":true}".to_vec())

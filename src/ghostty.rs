@@ -317,19 +317,19 @@ mod tests {
     #[test]
     fn viewport_is_limited_even_between_whole_page_evictions() {
         let (mut screen, _) = Engine::Ghostty.open(Size(80, 5)).unwrap();
-        for n in 0..1200 {
+        for n in 0..4200 {
             screen.advance(format!("row-{n:04}\r\n").as_bytes());
         }
-        screen.scroll(1200);
+        screen.scroll(4200);
         let oldest = screen.frame(1, None).unwrap();
-        assert_eq!((oldest.history, oldest.offset), (1000, 1000));
+        assert_eq!((oldest.history, oldest.offset), (4000, 4000));
         assert_eq!(oldest.lines[0][0].1, "row-0196");
         assert!(oldest.cursor.is_none());
         screen.advance(b"live\r\n");
         assert_eq!(screen.frame(2, None).unwrap().lines[0][0].1, "row-0197");
         screen.advance(b"more\r\n\x1b[?2026hpartial");
         let held = screen.frame(3, None).unwrap();
-        assert_eq!((held.history, held.offset), (1000, 1000));
+        assert_eq!((held.history, held.offset), (4000, 4000));
         assert_eq!(held.lines[0][0].1, "row-0198");
         screen.advance(b"\x1b[?2026l");
         screen.scroll(i32::MIN);

@@ -5,7 +5,7 @@
 #include <stdlib.h>
 
 #define TRY(call) do { GhosttyResult r = (call); if (r != GHOSTTY_SUCCESS) return r; } while (0)
-enum { HISTORY = 1000 };
+enum { HISTORY = 4000 };
 
 typedef struct {
     size_t history, offset;

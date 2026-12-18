@@ -4,6 +4,8 @@
 
 Select **Terminal** to work directly with the program. Supported agents also have a **Chat** action.
 
+In the native window with the default engine, programs can request a block, underline or vertical bar cursor with DECSCUSR. Unfocused panes show an outline. Blink variants use the same steady shape. The default engine keeps scrollback in memory and discards the oldest rows as the limit is reached. The shell maintains its own command history separately.
+
 ## Find a command
 
 Click the GladTerm logo at the top left to open **Settings**. Select **Hosts** to connect to another computer. The button just to the right of **Search** opens the command palette in the workspace. Drag the empty part of the title bar to move the window. Double-click that area to toggle maximization. The buttons at the right minimize, maximize or restore, and close the window. Choose **Toggle fullscreen** from the command palette for full screen.
@@ -40,7 +42,7 @@ Left-click the magnifying glass to open **Search**. Use **Tab** or **Ctrl+Tab** 
 4. **Ctrl+Shift+C** copies the entire line. **Enter** jumps to the matching pane and line if you control that session. A watcher can search and copy. **Esc** closes Search.
 5. Results stay still as output arrives. If the screen has changed or a jump is refused, use **F5** for a fresh snapshot with the same query and options.
 
-Terminal search reads each selected screen and its retained history. The default Alacritty backend keeps up to 1,000 history rows and limits each snapshot to 4 MiB. Overwritten TUI frames and external log files fall outside the search. The experimental Ghostty backend lacks this search. In Chat, **Ctrl+Shift+F** searches [recent replies](../agents.md#long-conversations-and-search) after display hooks run.
+Terminal search reads each selected screen and its retained history. The default Alacritty backend keeps up to 4,000 history rows and limits each snapshot to 4 MiB. Overwritten TUI frames and external log files fall outside the search. The experimental Ghostty backend lacks this search. In Chat, **Ctrl+Shift+F** searches [recent replies](../agents.md#long-conversations-and-search) after display hooks run.
 
 To discard earlier rows, return to **Terminal**, press **Ctrl+Shift+P**, search for **Clear scrollback** and press **Enter**. This immediately removes the session’s retained rows for all viewers and returns the viewport to the live screen. The current screen, shell command history, Chat events and any copies already made in Search or the clipboard stay intact. The action sends no keystrokes to the running program. You need control of the session and the normal screen. You can bind `terminal.clear_scrollback` in Keyboard shortcuts.
 

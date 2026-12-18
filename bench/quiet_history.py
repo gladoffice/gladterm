@@ -51,13 +51,13 @@ def sample(pid, phase, before):
 
 
 def check(c, sessions, instance, end):
-    history = min(end - 40, 1000)
+    history = min(end - 40, 4000)
     for sid in sessions:
         expected = [row(sid, i) for i in range(end - 40 - history, end)]
         result = c.call(op="transcript", instance=instance, id=sid)
         assert result["offset"] == 0, sid
         assert result["lines"] == [[max(0, history - i), s] for i, s in enumerate(expected)], sid
-        for delta, offset, page in [(1200, history, expected[:40]), (-1200, 0, expected[-40:])]:
+        for delta, offset, page in [(4200, history, expected[:40]), (-4200, 0, expected[-40:])]:
             c.call(op="scroll", id=sid, delta=delta)
             frame = c.poll(sid)
             assert (frame["history"], frame["offset"]) == (history, offset), sid
@@ -80,8 +80,9 @@ def run(binary, count, idle):
             ("append", 42),
             ("resume-32", 73),
             ("resume-33", 74),
-            ("full", 1040),
-            ("evict", 1041),
+            ("thousand", 1040),
+            ("full", 4040),
+            ("evict", 4041),
         ]
         for phase, end in phases:
             for sid in sessions:
@@ -108,7 +109,17 @@ def run(binary, count, idle):
                 sample(pid, f"{phase}-quiet", before)
                 check(c, sessions, instance, end)
             start = end
+        before = cpu_ms(pid)
+        for sid in sessions:
+            c.call(op="claim", id=sid)
+            c.call(op="clear_scrollback", id=sid)
+            assert c.poll(sid)["history"] == 0
+        sample(pid, "clear", before)
+        sleep(4)
+        sample(pid, "clear-settled", before)
         bench.reap(c, pid, sessions)
+        sleep(4)
+        sample(pid, "closed-settled", before)
 
 
 if __name__ == "__main__":

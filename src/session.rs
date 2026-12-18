@@ -522,7 +522,8 @@ impl Session {
                 "Output changed. Search again with Ctrl Shift F.",
             ));
         }
-        self.screen.borrow_mut().scroll(delta.clamp(-1200, 1200));
+        let limit = crate::screen::HISTORY_LIMIT as i32;
+        self.screen.borrow_mut().scroll(delta.clamp(-limit, limit));
         self.bump();
         Ok(())
     }

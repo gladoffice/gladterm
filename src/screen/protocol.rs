@@ -10,6 +10,31 @@ pub(super) struct Scanner {
     st: bool,
 }
 
+// Let vte consume ordinary styling together with its text. Stop at
+// fragmented or private sequences (including modifyOtherKeys) and keep
+// the scanner's length limit for malformed input.
+fn styled_prefix(data: &[u8]) -> usize {
+    let mut start = 0;
+    while let Some(i) = memchr::memchr(27, &data[start..]) {
+        start += i;
+        let Some(params) = data[start..].strip_prefix(b"\x1b[") else {
+            return start;
+        };
+        let Some(n) = params
+            .iter()
+            .take(255)
+            .position(|b| !matches!(b, b'0'..=b'9' | b';' | b':'))
+        else {
+            return start;
+        };
+        if params[n] != b'm' {
+            return start;
+        }
+        start += 3 + n;
+    }
+    data.len()
+}
+
 impl Alacritty {
     pub(super) fn shift(&mut self, delta: i32, history: usize) {
         let alt = self.vt.mode().contains(M::ALT_SCREEN);
@@ -68,7 +93,11 @@ impl Alacritty {
                 scanner.escape.push(27);
             }
             if scanner.escape.is_empty() {
-                let n = memchr::memchr(27, data).unwrap_or(data.len());
+                let n = if self.info.prompts.is_empty() && !self.graphics.active() {
+                    styled_prefix(data)
+                } else {
+                    memchr::memchr(27, data).unwrap_or(data.len())
+                };
                 self.ansi(&data[..n]);
                 if n == data.len() {
                     break;
@@ -136,7 +165,7 @@ impl Alacritty {
                         buf.push(end);
                         self.csi(buf)
                     }
-                    b']' => self.osc_command(buf),
+                    b']' => self.osc_command(buf, end),
                     b'_' if end == 27 && buf.get(2) == Some(&b'G') => {
                         let body = &buf[3..];
                         let k = memchr::memchr(b';', body).unwrap_or(body.len());
@@ -198,12 +227,50 @@ impl Alacritty {
         })
     }
 
-    fn osc_command(&mut self, buf: &[u8]) {
+    // ColorRequest callbacks cannot borrow Term during parser.advance.
+    // Read overrides between commands, before a later OSC can reset them.
+    fn query_colors(&mut self, key: &str, value: &str, end: u8) {
+        let term = if end == 7 { "\x07" } else { "\x1b\\" };
+        let mut fields = value.split(';');
+        let mut code = key.parse::<usize>().unwrap();
+        while let Some(field) = fields.next() {
+            let (index, prefix, color) = if key == "4" {
+                let Some(i) = field.parse::<u8>().ok() else {
+                    break;
+                };
+                let Some(color) = fields.next() else { break };
+                (usize::from(i), format!("4;{i}"), color)
+            } else {
+                if code > 12 {
+                    break;
+                }
+                let index = 256 + code - 10;
+                let prefix = code.to_string();
+                code += 1;
+                (index, prefix, field)
+            };
+            if color == "?" {
+                let c = self.vt.colors()[index].unwrap_or_else(|| super::palette(index));
+                self.replies.push(
+                    format!(
+                        "\x1b]{prefix};rgb:{0:02x}{0:02x}/{1:02x}{1:02x}/{2:02x}{2:02x}{term}",
+                        c.r, c.g, c.b
+                    )
+                    .as_bytes(),
+                );
+            } else {
+                self.ansi(format!("\x1b]{prefix};{color}\x07").as_bytes());
+            }
+        }
+    }
+
+    fn osc_command(&mut self, buf: &[u8], end: u8) {
         let Ok(body) = std::str::from_utf8(&buf[2..]) else {
             return;
         };
         let (key, value) = body.split_once(';').unwrap_or((body, ""));
         match key{
+            "4"|"10"|"11"|"12" if value.split(';').any(|p| p == "?") => self.query_colors(key, value, end),
             "7"=>self.info.directory=reports::cwd(value),
             "133"=>{
                 if self.vt.mode().contains(M::ALT_SCREEN){return}
@@ -260,6 +327,17 @@ impl Alacritty {
 mod tests {
     use super::super::{Engine, Size};
     use super::State;
+
+    #[test]
+    fn color_queries_see_overrides_in_order_across_reads() {
+        let (mut screen, replies) = Engine::Alacritty.open(Size(20, 4)).unwrap();
+        for b in
+            b"\x1b]11;#abcdef\x07\x1b]11;?\x1b\\\x1b]111\x07\x1b]11;?\x07\x1b]4;5;#123456;5;?\x07"
+        {
+            screen.advance(&[*b]);
+        }
+        assert_eq!(replies.queue.borrow_mut().make_contiguous(), b"\x1b]11;rgb:abab/cdcd/efef\x1b\\\x1b]11;rgb:1010/1515/1e1e\x07\x1b]4;5;rgb:1212/3434/5656\x07");
+    }
 
     #[test]
     fn fragmented_keyboard_queries_and_graphics() {

@@ -67,7 +67,7 @@ Chat statusline defaults to Geist Mono. Each other role defaults to the first fo
 | Font role | Where it appears | Default (px) | Range (px) |
 |---|---|---|---|
 | Terminal | Terminal grid and Chat code | 15 | 10–32 |
-| Editor | Text files and line numbers | 15 | 10–32 |
+| Editor | Text files, line numbers, hex editing and read-only file previews | 15 | 10–32 |
 | Global UI | Tabs, menus, panel labels and address bars | 15 | 12–20 |
 | Chat | Chat text, headings and tables | 16 | 12–24 |
 | Input | Chat draft text | 16 | 12–24 |

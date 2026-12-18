@@ -531,11 +531,17 @@ impl Views {
             return self.commit_row(item, row, commit, ui, cx);
         }
         let light = Color(ui.field).is_light();
+        let size = if kind == Kind::Editor {
+            f32::from(cx.global::<crate::theme::Preferences>().editor_size)
+        } else {
+            12.
+        };
         let mut item = item
-            .h(px(21.))
+            .h(px((size + 6.).max(21.)))
             .items_center()
             .px_2()
-            .text_size(px(12.))
+            .text_size(px(size))
+            .line_height(px(size + 6.))
             .whitespace_nowrap();
         if kind == Kind::Editor && !page.doc.binary {
             let number = page.line_number(index);
@@ -551,7 +557,7 @@ impl Views {
                 .child(
                     div()
                         .flex_none()
-                        .w(px(43_f32.max((digits as f32 + 1.) * 8.)))
+                        .w(px(43_f32.max((digits as f32 + 1.) * size * 0.6)))
                         .pr_2()
                         .text_right()
                         .text_color(rgb(ui.muted))

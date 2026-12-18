@@ -157,12 +157,21 @@ impl HexEditor {
         cx.stop_propagation();
     }
 
-    fn row(&self, row: usize, ui: UiColors, cx: &Context<Self>) -> Div {
+    fn row(
+        &self,
+        row: usize,
+        ui: UiColors,
+        digit: gpui::Pixels,
+        height: gpui::Pixels,
+        cx: &Context<Self>,
+    ) -> Div {
         let start = row * HEX_WIDTH;
         let end = (start + HEX_WIDTH).min(self.bytes().len());
-        let mut line = div().flex().items_center().h(px(23.)).px_1().child(
+        let byte_width = (digit * 2.65).ceil();
+        let mut line = div().flex().items_center().h(height).px_1().child(
             div()
-                .w(px(60.))
+                .w(digit * 7.)
+                .flex_none()
                 .text_color(rgb(ui.muted))
                 .child(format!("{start:06X}")),
         );
@@ -181,7 +190,7 @@ impl HexEditor {
                 line = line.child(
                     div()
                         .id((id, at))
-                        .w(px(if ascii { 10. } else { 23. }))
+                        .w(if ascii { digit + px(1.) } else { byte_width })
                         .flex_none()
                         .text_center()
                         .rounded_sm()
@@ -210,8 +219,11 @@ impl HexEditor {
                                 div()
                                     .absolute()
                                     .bottom_0()
-                                    .left(px(if self.buffer.low { 12. } else { 4. }))
-                                    .w(px(7.))
+                                    .left(
+                                        byte_width / 2.
+                                            - if self.buffer.low { px(0.) } else { digit },
+                                    )
+                                    .w(digit)
                                     .h(px(2.))
                                     .bg(rgb(ui.on_accent)),
                             )
@@ -222,7 +234,7 @@ impl HexEditor {
                 line = line.child(
                     div()
                         .flex_none()
-                        .w(px(((start + HEX_WIDTH - end) * 23 + 8) as f32)),
+                        .w(byte_width * (start + HEX_WIDTH - end) as f32 + digit),
                 );
             }
         }
@@ -242,9 +254,18 @@ impl Render for HexEditor {
         if self.bytes().is_empty() {
             return pane.child(note(ui, tr("This file is empty.")));
         }
-        pane.font(crate::fonts::Face::Terminal.current(cx))
-            .text_size(px(12.))
-            .line_height(px(20.))
+        let prefs = cx.global::<crate::theme::Preferences>();
+        let font = crate::fonts::Face::Editor.font(prefs);
+        let size = px(f32::from(prefs.editor_size));
+        let height = size + px(6.);
+        let system = cx.text_system();
+        let digit = system
+            .ch_advance(system.resolve_font(&font), size)
+            .unwrap_or(size * 0.6);
+        pane.font(font)
+            .text_size(size)
+            .line_height(height)
+            .whitespace_nowrap()
             .text_color(rgb(ui.text))
             .tooltip(tip(tr(
                 "Type hex digits to overwrite · Shift+arrows to select",
@@ -254,7 +275,9 @@ impl Render for HexEditor {
                     "hex-rows",
                     self.bytes().len().div_ceil(HEX_WIDTH),
                     cx.processor(move |editor, range: std::ops::Range<usize>, _, cx| {
-                        range.map(|i| editor.row(i, ui, cx)).collect::<Vec<_>>()
+                        range
+                            .map(|i| editor.row(i, ui, digit, height, cx))
+                            .collect::<Vec<_>>()
                     }),
                 )
                 .track_scroll(&self.scroll)

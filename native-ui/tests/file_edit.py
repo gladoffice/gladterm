@@ -297,6 +297,42 @@ class FileEdit(ProjectDesktop):
             wait("moved text saved", lambda: self.source.read_text() == expected)
             self.done()
 
+    def test_hex_uses_editor_font_and_size_for_byte_selection(self):
+        config = Path.home() / ".config/gladterm/settings.json"
+        self.addCleanup(config.unlink, missing_ok=True)
+        with self.project_window() as wid:
+            self.edit(2, hex_address)
+            click(380, 380)
+
+            def change(role, *steps):
+                x("key", "ctrl+comma")
+                title(wid, "Settings")
+                x("key", "ctrl+3", role, *steps, "ctrl+s")
+                return_to_main(wid)
+                wait(
+                    "hex editor repainted",
+                    lambda: count(classic.ACCENT, (620, 125, 750, 186)) > 130,
+                )
+
+            def address():
+                return screen().crop((590, 130, 643, 175))
+
+            before = address()
+            family = ("Down", "Down", "Return")
+            change("alt+1", *family)
+            self.assertEqual(address(), before)
+            change("alt+2", *family)
+            wait("Editor family changes hex offsets", lambda: address() != before)
+            change("alt+2", *(["Tab"] * 6), *(["Right"] * 7))
+            wait(
+                "larger offset and first byte",
+                lambda: count(classic.ACCENT, (678, 128, 718, 170)) > 475,
+            )
+            click(731, 147)
+            keys("ctrl+c")
+            wait("second byte after resizing", lambda: clipboard() == "FF")
+            click(380, 380)
+
     def test_hex_overwrite_undo_save(self):
         path = Path("src/z.bin")
         original = path.read_bytes()

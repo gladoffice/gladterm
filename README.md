@@ -68,7 +68,7 @@ In **Settings → Appearance**, choose a color scheme. Dark mode defaults to **C
 
 In **Settings → Language** (**Ctrl+2**), search [42 interface languages](docs/languages.md) by native name, English name or two- or three-letter language code. GladTerm saves the system language on first launch and selects it again when you reset the Language page. OpenCC generates Traditional Chinese from Simplified Chinese using its Taiwan phrase dictionary.
 
-In **Settings → Fonts & layout**, set a primary font, two optional fallbacks, **Font size (px)** and **Ligatures** independently for Terminal, Editor, Global UI, Chat, Input, Status bar and Chat statusline. Compare scripts and operators such as `4!=9` in the preview. Global UI text ranges from 12 to 20 px. **Reset** affects only the current page.
+In **Settings → Fonts & layout**, set a primary font, two optional fallbacks, **Font size (px)** and **Ligatures** independently for Terminal, Editor, Global UI, Chat, Input, Status bar and Chat statusline. Editor controls both text and hex views. Compare scripts and operators such as `4!=9` in the preview. Global UI text ranges from 12 to 20 px. **Reset** affects only the current page.
 
 The code button opens the current page’s [configuration file](docs/guide/configuration.md). Appearance, Language and Fonts & layout share `settings.json`. Shortcuts, hosts and custom ACP launchers use `keys.json`, `hosts.json` and `acp.json`. On Plugins, the folder button opens `plugins/`.
 

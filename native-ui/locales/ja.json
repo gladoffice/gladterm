@@ -784,6 +784,8 @@
   "Requires a local launcher": "ローカルのランチャーが必要です",
   "Reserved shortcut. Choose another combination.": "予約済みのショートカットです。別の組み合わせを選んでください。",
   "Reset": "リセット",
+  "Reset all": "すべてリセット",
+  "Reset all keyboard shortcuts?": "すべてのキーボードショートカットをリセットしますか？",
   "Reset font size": "フォントサイズをリセット",
   "Restore": "復元",
   "Restore a half and half ratio at every divider in this tab.": "このタブのすべての仕切りで分割比率を1対1に戻します。",

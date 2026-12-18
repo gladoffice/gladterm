@@ -784,6 +784,8 @@
   "Requires a local launcher": "로컬 실행기 필요",
   "Reserved shortcut. Choose another combination.": "예약된 단축키입니다. 다른 조합을 선택하세요.",
   "Reset": "초기화",
+  "Reset all": "모두 초기화",
+  "Reset all keyboard shortcuts?": "모든 키보드 단축키를 초기화할까요?",
   "Reset font size": "글꼴 크기 초기화",
   "Restore": "복원",
   "Restore a half and half ratio at every divider in this tab.": "이 탭의 모든 구분선을 기준으로 분할 비율을 반반으로 복원합니다.",

@@ -784,6 +784,8 @@
   "Requires a local launcher": "Yerel başlatıcı gerekli",
   "Reserved shortcut. Choose another combination.": "Ayrılmış kısayol. Başka bir bileşim seçin.",
   "Reset": "Sıfırla",
+  "Reset all": "Tümünü sıfırla",
+  "Reset all keyboard shortcuts?": "Tüm klavye kısayolları sıfırlansın mı?",
   "Reset font size": "Yazı boyutunu sıfırla",
   "Restore": "Geri yükle",
   "Restore a half and half ratio at every divider in this tab.": "Bu sekmedeki her ayırıcıda yarı yarıya bölünmeyi geri yükle.",

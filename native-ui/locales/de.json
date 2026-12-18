@@ -784,6 +784,8 @@
   "Requires a local launcher": "Lokaler Anwendungsstarter erforderlich",
   "Reserved shortcut. Choose another combination.": "Reserviertes Tastenkürzel. Wähle eine andere Kombination.",
   "Reset": "Zurücksetzen",
+  "Reset all": "Alle zurücksetzen",
+  "Reset all keyboard shortcuts?": "Alle Tastenkürzel zurücksetzen?",
   "Reset font size": "Schriftgröße zurücksetzen",
   "Restore": "Wiederherstellen",
   "Restore a half and half ratio at every divider in this tab.": "An allen Trennern dieses Tabs das Verhältnis 1:1 wiederherstellen.",

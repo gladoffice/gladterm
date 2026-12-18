@@ -784,6 +784,8 @@
   "Requires a local launcher": "Krever en lokal programstarter",
   "Reserved shortcut. Choose another combination.": "Reservert snarvei. Velg en annen kombinasjon.",
   "Reset": "Nullstill",
+  "Reset all": "Nullstill alle",
+  "Reset all keyboard shortcuts?": "Vil du nullstille alle tastatursnarveier?",
   "Reset font size": "Nullstill skriftstørrelse",
   "Restore": "Gjenopprett",
   "Restore a half and half ratio at every divider in this tab.": "Gjenopprett lik fordeling ved hver skillelinje i denne fanen.",

@@ -784,6 +784,8 @@
   "Requires a local launcher": "Helyi alkalmazásindító szükséges",
   "Reserved shortcut. Choose another combination.": "Foglalt billentyűparancs. Válasszon másik kombinációt.",
   "Reset": "Alaphelyzet",
+  "Reset all": "Összes visszaállítása",
+  "Reset all keyboard shortcuts?": "Visszaállítja az összes billentyűparancsot alaphelyzetbe?",
   "Reset font size": "Alapértelmezett betűméret",
   "Restore": "Visszaállítás",
   "Restore a half and half ratio at every divider in this tab.": "Az 1:1 arány visszaállítása a lap összes elválasztójánál.",

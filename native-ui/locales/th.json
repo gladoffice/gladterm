@@ -784,6 +784,8 @@
   "Requires a local launcher": "ต้องใช้ตัวเรียกใช้ในเครื่อง",
   "Reserved shortcut. Choose another combination.": "แป้นพิมพ์ลัดนี้ถูกสงวนไว้ เลือกชุดแป้นอื่น",
   "Reset": "รีเซ็ต",
+  "Reset all": "รีเซ็ตทั้งหมด",
+  "Reset all keyboard shortcuts?": "รีเซ็ตแป้นพิมพ์ลัดทั้งหมดหรือไม่",
   "Reset font size": "คืนค่าขนาดแบบอักษร",
   "Restore": "คืนค่าเดิม",
   "Restore a half and half ratio at every divider in this tab.": "ปรับตัวแบ่งทุกตัวในแท็บนี้ให้แบ่งครึ่งเท่ากัน",

@@ -26,7 +26,7 @@ Press **Ctrl+F** and type in the sidebar to filter all pages by label, descripti
 
 ### Edit ui.json
 
-Click the code button in Settings to edit the same draft as plain JSON. Click it again to preview your edits in the form. **Ctrl+S** validates the draft and saves it. **Esc** in the text editor discards the text changes and returns to the form.
+Click the code button in Settings to edit the same draft as plain JSON. Use the wheel or drag the scrollbar to read long files. Turning off vertical scrollbars keeps wheel and keyboard scrolling available. Click it again to preview your edits in the form. **Ctrl+S** validates the draft and saves it. **Esc** in the text editor discards the text changes and returns to the form.
 
 For larger draft text and full-width Chat, set these fields in `ui.json` and open a new window.
 
@@ -46,11 +46,13 @@ Use **Ctrl+Alt+K** and search for an action such as `pane.balance`. Select it wi
 
 In a terminal or Chat, pressing a shortcut that is unavailable shows the reason in the footer. Default shortcuts such as **Ctrl+Shift+Z** do not reach the running program. Keys that programs also use go to the program instead. These are the scrolling and font shortcuts, arrow and page keys, and most custom shortcuts without **Shift**.
 
-Inside the panel, **Ctrl+Tab** cycles through Commands, Shortcuts and Help. In Commands, a dimmed row explains the missing condition in the footer. For example, split a pane before running **Balance splits**.
+To restore every shortcut, click **Reset all** at the bottom left or press **Alt+R**. Press **Enter** to confirm or **Esc** to cancel. Confirmation clears all overrides in `keys.json`, including filtered and invalid entries. It leaves appearance, fonts and other preferences alone.
+
+In the command palette, **Ctrl+Tab** switches between Commands and Help. In Commands, a dimmed row explains the missing condition in the footer. For example, split a pane before running **Balance splits**.
 
 To configure by hand, use [action IDs](../actions.md) in `keys.json`. A custom shortcut replaces the entire set of defaults for that action. An empty string clears its bindings. Omitting the entry restores the defaults. Open a new window to load manual edits.
 
-Your shortcut wins when another action uses the same key by default. That action keeps its other defaults. GladTerm skips an unknown action, an invalid key or a second use of the same key, names it once at the bottom of the command palette and leaves the action on its defaults. The entry stays in the file until you change that action. If the file is not valid JSON, all actions use their defaults and you cannot save shortcuts until you fix it.
+Your shortcut wins when another action uses the same key by default. That action keeps its other defaults. GladTerm skips an unknown action, an invalid key or a second use of the same key, names it once at the bottom of the command palette and leaves the action on its defaults. The entry stays in the file until you change that action. If the file is not valid JSON, all actions use their defaults and you can fix the file or use **Reset all** before saving new shortcuts.
 
 ```json
 {

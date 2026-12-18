@@ -784,6 +784,8 @@
   "Requires a local launcher": "Vajab kohalikku käivitajat",
   "Reserved shortcut. Choose another combination.": "Kiirklahv on reserveeritud. Vali muu kombinatsioon.",
   "Reset": "Lähtesta",
+  "Reset all": "Lähtesta kõik",
+  "Reset all keyboard shortcuts?": "Kas lähtestada kõik kiirklahvid?",
   "Reset font size": "Lähtesta kirjasuurus",
   "Restore": "Taasta",
   "Restore a half and half ratio at every divider in this tab.": "Taasta kaardi kõigi eraldajate juures võrdne jaotus.",

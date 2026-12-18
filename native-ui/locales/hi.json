@@ -784,6 +784,8 @@
   "Requires a local launcher": "स्थानीय लॉन्चर ज़रूरी है",
   "Reserved shortcut. Choose another combination.": "शॉर्टकट आरक्षित है। दूसरा संयोजन चुनें।",
   "Reset": "रीसेट करें",
+  "Reset all": "सभी रीसेट करें",
+  "Reset all keyboard shortcuts?": "सभी कीबोर्ड शॉर्टकट रीसेट करें?",
   "Reset font size": "फ़ॉन्ट का आकार रीसेट करें",
   "Restore": "बहाल करें",
   "Restore a half and half ratio at every divider in this tab.": "इस टैब के हर विभाजक पर आधे-आधे का अनुपात बहाल करें।",

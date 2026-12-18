@@ -784,6 +784,8 @@
   "Requires a local launcher": "Se necesita un lanzador local",
   "Reserved shortcut. Choose another combination.": "Atajo reservado. Elige otra combinación.",
   "Reset": "Restablecer",
+  "Reset all": "Restablecer todo",
+  "Reset all keyboard shortcuts?": "¿Restablecer todos los atajos de teclado?",
   "Reset font size": "Restablecer el tamaño de fuente",
   "Restore": "Restaurar",
   "Restore a half and half ratio at every divider in this tab.": "Vuelve a dividir el espacio a partes iguales en cada separador de esta pestaña.",

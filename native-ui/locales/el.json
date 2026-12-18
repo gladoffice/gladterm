@@ -784,6 +784,8 @@
   "Requires a local launcher": "Απαιτείται τοπικό πρόγραμμα εκκίνησης",
   "Reserved shortcut. Choose another combination.": "Δεσμευμένη συντόμευση. Επιλέξτε άλλον συνδυασμό.",
   "Reset": "Επαναφορά",
+  "Reset all": "Επαναφορά όλων",
+  "Reset all keyboard shortcuts?": "Να γίνει επαναφορά όλων των συντομεύσεων πληκτρολογίου;",
   "Reset font size": "Επαναφορά μεγέθους γραμματοσειράς",
   "Restore": "Επαναφορά",
   "Restore a half and half ratio at every divider in this tab.": "Επαναφορά ίσης διαίρεσης σε κάθε διαχωριστικό της καρτέλας.",

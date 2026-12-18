@@ -866,7 +866,7 @@ impl SettingsWindow {
     }
 }
 
-fn button(ui: UiColors, label: &'static str) -> Stateful<Div> {
+pub(super) fn button(ui: UiColors, label: &'static str) -> Stateful<Div> {
     div()
         .id(label)
         .role(Role::Button)

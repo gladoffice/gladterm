@@ -784,6 +784,8 @@
   "Requires a local launcher": "يتطلب مشغّلًا محليًا",
   "Reserved shortcut. Choose another combination.": "الاختصار محجوز. اختر تركيبة أخرى.",
   "Reset": "إعادة ضبط",
+  "Reset all": "إعادة ضبط الكل",
+  "Reset all keyboard shortcuts?": "هل تريد إعادة ضبط جميع اختصارات لوحة المفاتيح؟",
   "Reset font size": "استعادة حجم الخط الافتراضي",
   "Restore": "استعادة",
   "Restore a half and half ratio at every divider in this tab.": "أعد النسبة إلى نصفين متساويين عند كل فاصل في علامة التبويب هذه.",

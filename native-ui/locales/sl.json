@@ -784,6 +784,8 @@
   "Requires a local launcher": "Potreben je krajevni zaganjalnik",
   "Reserved shortcut. Choose another combination.": "Bližnjica je rezervirana. Izberite drugo kombinacijo.",
   "Reset": "Ponastavi",
+  "Reset all": "Ponastavi vse",
+  "Reset all keyboard shortcuts?": "Želite ponastaviti vse tipkovne bližnjice?",
   "Reset font size": "Ponastavi velikost pisave",
   "Restore": "Obnovi",
   "Restore a half and half ratio at every divider in this tab.": "Pri vsaki ločnici tega zavihka znova enakomerno razdelite prostor.",

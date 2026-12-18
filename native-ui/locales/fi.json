@@ -784,6 +784,8 @@
   "Requires a local launcher": "Vaatii paikallisen käynnistimen",
   "Reserved shortcut. Choose another combination.": "Pikanäppäin on varattu. Valitse toinen yhdistelmä.",
   "Reset": "Nollaa",
+  "Reset all": "Nollaa kaikki",
+  "Reset all keyboard shortcuts?": "Nollataanko kaikki pikanäppäimet?",
   "Reset font size": "Palauta fonttikoko",
   "Restore": "Palauta",
   "Restore a half and half ratio at every divider in this tab.": "Palauta tasajako välilehden kaikkien jakajien kohdalle.",

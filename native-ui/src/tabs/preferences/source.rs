@@ -36,13 +36,7 @@ impl Editor {
                     .on_click(cx.listener(|s, _, w, cx| s.finish_preferences(true, w, cx))),
             );
         card.child(row().child(crate::icon!("code-xml", 18.)).child("ui.json"))
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_hidden()
-                    .child(source.clone()),
-            )
+            .child(source.clone())
             .when_some(self.error.clone(), |d, message| {
                 d.child(label(ui, message).text_color(rgb(ui.error)))
             })

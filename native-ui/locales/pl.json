@@ -784,6 +784,8 @@
   "Requires a local launcher": "Wymaga lokalnego programu uruchamiającego",
   "Reserved shortcut. Choose another combination.": "Skrót zastrzeżony. Wybierz inną kombinację.",
   "Reset": "Resetuj",
+  "Reset all": "Resetuj wszystkie",
+  "Reset all keyboard shortcuts?": "Zresetować wszystkie skróty klawiszowe?",
   "Reset font size": "Przywróć domyślny rozmiar czcionki",
   "Restore": "Przywróć",
   "Restore a half and half ratio at every divider in this tab.": "Przywróć równy podział po obu stronach każdego separatora na tej karcie.",

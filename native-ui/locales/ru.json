@@ -784,6 +784,8 @@
   "Requires a local launcher": "Требуется локальная программа запуска",
   "Reserved shortcut. Choose another combination.": "Сочетание клавиш зарезервировано. Выберите другое.",
   "Reset": "Сбросить",
+  "Reset all": "Сбросить все",
+  "Reset all keyboard shortcuts?": "Сбросить все сочетания клавиш?",
   "Reset font size": "Сбросить размер шрифта",
   "Restore": "Восстановить",
   "Restore a half and half ratio at every divider in this tab.": "Разделить панели поровну по обе стороны каждого разделителя на вкладке.",

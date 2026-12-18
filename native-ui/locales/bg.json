@@ -784,6 +784,8 @@
   "Requires a local launcher": "Изисква локален стартер",
   "Reserved shortcut. Choose another combination.": "Тази клавишна комбинация е резервирана. Изберете друга.",
   "Reset": "Нулиране",
+  "Reset all": "Нулиране на всички",
+  "Reset all keyboard shortcuts?": "Да се нулират ли всички клавишни комбинации?",
   "Reset font size": "Връщане на стандартния размер на шрифта",
   "Restore": "Възстановяване",
   "Restore a half and half ratio at every divider in this tab.": "Възстановяване на равните размери от двете страни на всеки разделител в този раздел.",

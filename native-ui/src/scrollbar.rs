@@ -147,6 +147,7 @@ pub fn vertical(area: impl Into<Area>, cx: &App) -> Option<gpui::AnyElement> {
         return None;
     }
     let area = area.into();
+    let use_grid_bounds = matches!(area, Area::History { .. });
     let ink = Theme::get(cx).ui().muted;
     let previous_width = match &area {
         Area::Transcript(list) => list.viewport_bounds().size.width,
@@ -250,8 +251,11 @@ pub fn vertical(area: impl Into<Area>, cx: &App) -> Option<gpui::AnyElement> {
                 });
             },
         )
+        // GPUI measures absolute children too. A full-size overlay includes
+        // the padding, which the scroll container then adds a second time.
+        // Only the terminal grid needs the canvas itself to supply bounds.
         .absolute()
-        .inset_0()
+        .when(use_grid_bounds, |s| s.inset_0())
         .into_any_element(),
     )
 }

@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 
 from crash import serve, shell, window
-from flow import count, screen, wait, x
+from flow import click, count, screen, wait, x
 from workspace import send, title
 
 from tests.test_daemon import visible
@@ -112,6 +112,33 @@ def exercise(api):
         title(wid, "Session 1")
         x("key", "ctrl+shift+f")
         title(wid, "Session 6")
+
+        # Reset includes overrides outside the filter. Cancel must keep them all.
+        prefs = Path.home() / ".config/gladterm/ui.json"
+        appearance = prefs.read_bytes()
+        x("key", "ctrl+alt+k")
+        title(wid, "Keyboard shortcuts")
+        x("type", "pane.balance")
+
+        def confirming():
+            return count((197, 165, 255), (812, 706, 920, 744)) > 700
+
+        click(260, 725)
+        wait("confirm resetting all bindings", confirming)
+        x("key", "Escape")
+        wait("cancel kept custom shortcuts", lambda: not confirming())
+        assert json.loads(keys.read_text()) == saved
+        x("key", "alt+r")
+        wait("confirm by keyboard", confirming)
+        click(871, 725)
+        wait("all overrides removed", lambda: json.loads(keys.read_text()) == {})
+        assert prefs.read_bytes() == appearance
+        x("key", "Escape")
+        title(wid, "Session 6")
+        x("key", "ctrl+shift+f")
+        title(wid, "Find")
+        x("key", "Escape", "ctrl+shift+t")
+        title(wid, "Session 7")
     print("Themed command search, shortcut conflict, rebind, reset and Help passed.")
 
 

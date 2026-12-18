@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from builtin_views import ProjectDesktop, file_row, src_folder
-from editor import keys
+from editor import clipboard, keys
 from flow import Desktop, click, count, screen, title, wait, x
 
 
@@ -39,6 +39,81 @@ def drag(xpos, start, end):
 
 
 class Scrollbars(Desktop):
+    def test_short_context_menu_stays_still_while_scrolling(self):
+        self.shell()
+        with self.window():
+            x("mousemove", 300, 300, "click", 3, "mousemove", 1200, 980)
+            popup = (27, 40, 57)
+            wait("copy and paste menu", lambda: screen().getpixel((440, 350)) == popup)
+            before = screen()
+            # Copy is disabled with an empty selection. Its text must stay put
+            # while the wheel moves over Paste in the same two-row popup.
+            x("mousemove", 440, 353, "click", 5)
+            wait("hovered Paste", lambda: screen().getpixel((440, 350)) != popup)
+            after = screen()
+            copy = (315, 304, 400, 333)
+            self.assertEqual(before.crop(copy), after.crop(copy))
+            self.assertEqual(after.getpixel((546, 328)), popup)
+            keys("Escape")
+            keys("e", "c", "h", "o", "space", "4", "2", "Return")
+            wait("menu dismissed", lambda: "42" in self.raw().splitlines())
+
+    def test_settings_json_scrolls_by_wheel_and_thumb_without_changing_text(self):
+        self.shell()
+        config = Path.home() / ".config/gladterm/ui.json"
+        config.parent.mkdir(parents=True, exist_ok=True)
+        self.addCleanup(config.unlink, missing_ok=True)
+
+        def exercise(enabled):
+            config.write_text(json.dumps({"vertical_scrollbars": enabled}))
+            original = config.read_bytes()
+            with self.window():
+                wid = x("getwindowfocus")
+                keys("ctrl+comma")
+                title(wid, "Settings")
+                click(801, 131)
+
+                def thumb(y):
+                    return screen().getpixel((916, y))[1] > 80
+
+                def contents():
+                    return (
+                        screen()
+                        .crop((295, 250, 698, 607))
+                        .convert("L")
+                        .point(lambda p: 255 if p > 64 else 0)
+                    )
+
+                wait(
+                    "JSON editor",
+                    lambda: count((185, 223, 145), (295, 250, 650, 607)) > 200,
+                )
+                if enabled:
+                    wait("JSON thumb at the top", lambda: thumb(234) and not thumb(680))
+                start = contents()
+                x("mousemove", 538, 398, "click", "--repeat", 5, 5)
+                wait("wheel moves the JSON text", lambda: contents() != start)
+                keys("ctrl+End")
+                if enabled:
+                    wait("last JSON lines", lambda: thumb(680) and not thumb(234))
+                    drag(916, 680, 198)
+                    wait(
+                        "drag to first lines",
+                        lambda: thumb(234) and contents() == start,
+                    )
+                else:
+                    self.assertFalse(thumb(680))
+                    x("click", "--repeat", 50, "--delay", 15, 4)
+                    wait("wheel returns to first lines", lambda: contents() == start)
+                    keys("ctrl+End", "ctrl+Home", "shift+Right", "ctrl+c")
+                    self.assertEqual(clipboard(), "{")
+                keys("Escape", "Escape")
+                title(wid, f"Session {self.sid}")
+                self.assertEqual(config.read_bytes(), original)
+
+        exercise(True)
+        exercise(False)
+
     def test_drag_history_then_disable_the_bar_and_keep_wheel_input(self):
         self.start("sh", "-ec", "echo first-line; seq 350; echo last-line; exec cat")
         wait("scrollback", lambda: self.frame()["history"] > 280)

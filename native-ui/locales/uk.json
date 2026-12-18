@@ -784,6 +784,8 @@
   "Requires a local launcher": "Потрібен локальний засіб запуску",
   "Reserved shortcut. Choose another combination.": "Сполучення клавіш зарезервовано. Виберіть інше.",
   "Reset": "Скинути",
+  "Reset all": "Скинути всі",
+  "Reset all keyboard shortcuts?": "Скинути всі сполучення клавіш?",
   "Reset font size": "Скинути розмір шрифту",
   "Restore": "Відновити",
   "Restore a half and half ratio at every divider in this tab.": "Поділити панелі порівну з обох боків кожного роздільника на вкладці.",

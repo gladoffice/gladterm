@@ -784,6 +784,8 @@
   "Requires a local launcher": "Kræver en lokal programstarter",
   "Reserved shortcut. Choose another combination.": "Genvejen er reserveret. Vælg en anden kombination.",
   "Reset": "Nulstil",
+  "Reset all": "Nulstil alle",
+  "Reset all keyboard shortcuts?": "Vil du nulstille alle tastaturgenveje?",
   "Reset font size": "Nulstil skriftstørrelse",
   "Restore": "Gendan",
   "Restore a half and half ratio at every divider in this tab.": "Gendan lige fordeling ved hver skillelinje i denne fane.",

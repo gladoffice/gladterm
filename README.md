@@ -42,7 +42,7 @@ Click **+** for a new shell tab. Hover over **+** to [choose what opens where](d
 |---|---|
 | Ctrl+Shift+P | Search the [command palette](docs/images/native-commands.png) by name, [action ID](docs/actions.md) or shortcut. |
 | Ctrl+Shift+X | Open Plugins. |
-| Ctrl+Alt+K / Ctrl+Alt+H | Edit shortcuts or open Help. |
+| Ctrl+Alt+K / Ctrl+Alt+H | Edit shortcuts or open Help. Use **Reset all** in Keyboard shortcuts to restore the default bindings. |
 | Ctrl+, | Open [Settings](docs/theme.md). **Ctrl+Tab** cycles through Appearance, [Fonts & layout](docs/images/native-fonts.png), ACP, Hosts, Plugins and Keyboard shortcuts. |
 | Ctrl+Shift+T / Ctrl+Shift+W | Open a shell tab or close the selected view. Closing a terminal detaches it and keeps its session running. |
 | Ctrl+Tab / Ctrl+PageUp / Ctrl+PageDown | Cycle tabs or switch to the previous or next tab. **Ctrl+Alt+1** through **Ctrl+Alt+9** jump by position. |

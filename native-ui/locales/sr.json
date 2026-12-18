@@ -784,6 +784,8 @@
   "Requires a local launcher": "Потребан је локални покретач",
   "Reserved shortcut. Choose another combination.": "Пречица је резервисана. Изаберите другу комбинацију.",
   "Reset": "Врати подразумевано",
+  "Reset all": "Врати све на подразумевано",
+  "Reset all keyboard shortcuts?": "Вратити све пречице на тастатури на подразумеване вредности?",
   "Reset font size": "Врати почетну величину фонта",
   "Restore": "Врати",
   "Restore a half and half ratio at every divider in this tab.": "Вратите поделу на једнаке делове код сваког разделника на овој картици.",

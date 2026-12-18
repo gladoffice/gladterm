@@ -784,6 +784,8 @@
   "Requires a local launcher": "Kräver en lokal programstartare",
   "Reserved shortcut. Choose another combination.": "Reserverat kortkommando. Välj en annan kombination.",
   "Reset": "Återställ",
+  "Reset all": "Återställ alla",
+  "Reset all keyboard shortcuts?": "Vill du återställa alla kortkommandon?",
   "Reset font size": "Återställ teckenstorlek",
   "Restore": "Återställ",
   "Restore a half and half ratio at every divider in this tab.": "Återställ fördelningen till lika delar vid alla avdelare på den här fliken.",

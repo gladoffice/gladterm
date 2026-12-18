@@ -784,6 +784,8 @@
   "Requires a local launcher": "需要本地啟動器",
   "Reserved shortcut. Choose another combination.": "這是保留快捷鍵，請換一個組合。",
   "Reset": "重置",
+  "Reset all": "重置全部",
+  "Reset all keyboard shortcuts?": "重置全部鍵盤快捷鍵？",
   "Reset font size": "重置字號",
   "Restore": "還原",
   "Restore a half and half ratio at every divider in this tab.": "讓當前標籤頁中每條分隔線兩側的空間各佔一半。",

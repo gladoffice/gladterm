@@ -784,6 +784,8 @@
   "Requires a local launcher": "Vyžaduje místní spouštěč",
   "Reserved shortcut. Choose another combination.": "Tato zkratka je rezervovaná. Zvolte jinou kombinaci.",
   "Reset": "Obnovit výchozí",
+  "Reset all": "Obnovit vše",
+  "Reset all keyboard shortcuts?": "Obnovit výchozí nastavení všech klávesových zkratek?",
   "Reset font size": "Obnovit výchozí velikost písma",
   "Restore": "Obnovit",
   "Restore a half and half ratio at every divider in this tab.": "Nastavit na této kartě každý předěl na poměr jedna ku jedné.",

@@ -784,6 +784,8 @@
   "Requires a local launcher": "نیازمند راه‌انداز محلی",
   "Reserved shortcut. Choose another combination.": "میانبر رزرو شده است. ترکیب دیگری انتخاب کنید.",
   "Reset": "بازنشانی",
+  "Reset all": "بازنشانی همه",
+  "Reset all keyboard shortcuts?": "همهٔ میانبرهای صفحه‌کلید بازنشانی شوند؟",
   "Reset font size": "بازنشانی اندازهٔ قلم",
   "Restore": "بازیابی",
   "Restore a half and half ratio at every divider in this tab.": "نسبت دو نیمه را در همهٔ جداکننده‌های این زبانه برابر کنید.",

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import classic
 from crash import serve, window
-from flow import click, keep_sessions, screen, wait, x
+from flow import click, count, keep_sessions, screen, wait, x
 from sessions import close_window
 from workspace import palette, send, title
 
@@ -36,7 +36,10 @@ def exercise(api, wid):
 
     def empty_workspace():
         wait("empty window", lambda: x("getwindowname", wid) == "GladTerm")
-        wait("blank workspace", lambda: screen().crop((15, 95, 900, 815)).getcolors(1))
+        wait(
+            "GladTerm smile in the empty workspace",
+            lambda: count((255, 90, 95), (320, 390, 390, 465)) > 60,
+        )
         attached()
 
     def tab_menu(left, *keys):
@@ -162,6 +165,31 @@ def exercise(api, wid):
     x("key", "Escape")
     empty_workspace()
 
+    click(390, 507)  # New terminal
+    title(wid, "Session 13")
+    attached(13)
+    send("echo $((4*11))")
+    wait("new terminal accepts input", lambda: "\n44\n" in visible(frame(13)))
+    x("key", "ctrl+shift+w")
+    empty_workspace()
+    click(545, 507)  # Show sidebar
+    title(wid, "Sessions")
+    wait("sidebar hides the welcome screen", sessions_beside_blank_workspace)
+    click(103, 68)
+    wait("Files tab selected", lambda: screen().getpixel((96, 85))[2] > 220)
+    click(362, 68)
+    x("mousemove", 1200, 980)
+    wait(
+        "Files tab removed from the sidebar",
+        lambda: screen().crop((82, 56, 128, 86)).getcolors(1),
+    )
+    wait(
+        "one pinned tool still hides the welcome screen",
+        sessions_beside_blank_workspace,
+    )
+    click(362, 68)
+    empty_workspace()
+
     pid = x("getwindowpid", wid)
     close_window(wid)
     wait(
@@ -177,7 +205,7 @@ def exercise(api, wid):
         ),
     )
     sessions = api.call("list")["sessions"]
-    assert len(sessions) == 12 and all(s["exit"] is None for s in sessions)
+    assert len(sessions) == 13 and all(s["exit"] is None for s in sessions)
 
 
 if __name__ == "__main__":
@@ -206,6 +234,6 @@ if __name__ == "__main__":
                 screen().save("native-ui/target/failed-tab-close.png")
                 raise
         print(
-            "Pane, tab and batch closes preserved 12 sessions. Last-pane detach, "
+            "Pane, tab and batch closes preserved 13 sessions. Welcome actions, "
             "reattach, pane detach and window close passed."
         )

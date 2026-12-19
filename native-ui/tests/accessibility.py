@@ -148,7 +148,7 @@ def exercise(api):
     title("Command palette")
     x("key", "Escape")
     selected(2)
-    activate("Settings")
+    activate("GladTerm settings")
     focus_settings("GladTerm · Settings")
     activate("Plugins", Atspi.Role.PAGE_TAB)
     title("Plugins")

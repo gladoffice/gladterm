@@ -62,7 +62,7 @@ Click **+** for a new shell tab. Hover over **+** to [choose what opens where](d
 
 Left-click the magnifying glass beside **New pane** to open **Search**. Press **Tab** or **Ctrl+Tab** to switch between **Search tabs** and **Search in terminal**. Tab search matches titles and PTY numbers. To look for the same query in retained output across the window, press **Alt+2**. [Search terminal output](docs/guide/quick-select.md#choose-terminals) in the current terminal (**Alt+1**), all terminals in this window (**Alt+2**) or selected terminals (**Alt+3**). Press **F5** to refresh.
 
-Drag a tab to reorder its panes as a group. Middle-click a tab or click its **×** to close all its panes. By default, GladTerm asks whether to keep the terminal sessions running or end them. Closing the last tab leaves an empty workspace and keeps your pinned docks. Press **Ctrl+Shift+O** to open **Sessions**. Select a row and press **Enter** to reconnect.
+Drag a tab to reorder its panes as a group. Middle-click a tab or click its **×** to close all its panes. By default, GladTerm asks whether to keep the terminal sessions running or end them. Closing the last tab keeps your pinned docks. When all tabs and docks are closed, choose **New terminal** to start a shell or **Show sidebar** to open **Sessions** and **Files** on the left. Press **Ctrl+Shift+O** to open **Sessions**. Select a row and press **Enter** to reconnect.
 
 Right-click a tab to rename it or close other tabs. **Close tab and session** [ends the programs](docs/guide/workspace.md#close-panes-and-tabs) in that tab and removes their terminal history after confirmation. You need control of every terminal session in that tab. Press **Esc** to cancel.
 

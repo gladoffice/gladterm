@@ -210,7 +210,7 @@ impl Tabs {
                 cx.listener(|tabs, event, w, cx| tabs.title_drag.press(event, w, cx)),
             );
         let logo = || {
-            let label = tr("Settings");
+            let label = tr("GladTerm settings");
             div()
                 .id("settings")
                 .role(Role::Button)

@@ -51,7 +51,7 @@ GladTerm supplies its own terminal palettes for Kanagawa Lotus, Monokai Light, P
 
 The window button labels follow the [Mozilla Firefox localization catalogs](https://github.com/mozilla-l10n/firefox-l10n) in `browser/browser/browser.ftl` ([MPL 2.0](https://www.mozilla.org/MPL/2.0/)). The Chinese restore label uses GladTerm’s shorter wording.
 
-The [GladTerm logo](assets/gladterm.svg), its [Android rendition](mobile/android/app/src/main/res/drawable/gladterm.xml), the [plus](assets/plus.svg), [search](assets/search.svg), [terminal](assets/terminal.svg) and [chat](assets/chat.svg) symbols and [filled status dot](assets/circle-fill.svg) are project artwork.
+The [GladTerm logo](assets/gladterm.svg), its [horizontal lockup with outlined Geist Bold lettering](assets/gladterm-horizontal.svg), its [Android rendition](mobile/android/app/src/main/res/drawable/gladterm.xml), the [plus](assets/plus.svg), [search](assets/search.svg), [terminal](assets/terminal.svg) and [chat](assets/chat.svg) symbols and [filled status dot](assets/circle-fill.svg) are project artwork.
 
 The GPUI desktop embeds unmodified fonts under the SIL Open Font License 1.1. The installer places each copyright and license file beside the executable.
 

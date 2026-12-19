@@ -21,9 +21,7 @@ lib=$HOME/.local/lib/gladterm
 mkdir -p .config/gladterm .local/state/gladterm
 echo keep > .config/gladterm/example.lua
 echo saved > .local/state/gladterm/example.txt
-test -s "$preview/THIRD-PARTY-LICENSES.txt"
-test -s "$preview/NOTICE.md"
-test -s "$preview/LICENSE"
+grep -Fq 'Syntax definitions curated by bat' "$preview/THIRD-PARTY-LICENSES.txt"
 "$old/scripts/install.sh"
 check_shell() {
     for _ in {1..150}; do
@@ -67,6 +65,11 @@ fi
 "$cli" --version | grep -E '^GladTerm [^ ]+ \(.+\)$'
 test -x "$lib/gladterm-ui"
 test -s "$lib/gladterm-zsh/.zshenv"
+for notice in LICENSE NOTICE.md THIRD-PARTY-LICENSES.txt; do
+    test -s "$lib/$notice"
+    cmp "$preview/$notice" "$lib/$notice"
+done
+cmp "$preview/assets/lucide/LICENSE" "$lib/lucide-license"
 cmp "$preview/licenses/theme-licenses.txt" "$lib/theme-licenses.txt"
 for license in "$preview"/assets/fonts/*-OFL.txt; do
     cmp "$license" "$lib/${license##*/}"

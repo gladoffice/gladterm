@@ -12,19 +12,22 @@ src=$work/$(basename "$archive" .tar.gz)
 read -r _ version _ < <("$src/target/release/gladterm" --version)
 [[ $src == "$work/gladterm-$version-linux-x86_64" && $(dpkg --print-architecture) == amd64 ]]
 pkg=debian/gladterm
-lib=$pkg/usr/lib/gladterm
+lib=$pkg/usr/libexec/gladterm
 docs=$pkg/usr/share/doc/gladterm
 HOME="$work/home" XDG_DATA_HOME="$work/home/.local/share" "$src/scripts/install.sh"
-mkdir -p "$pkg"/{DEBIAN,usr/{bin,lib,share/applications,share/icons/hicolor/scalable/apps}} "$docs"
+mkdir -p "$pkg"/{DEBIAN,usr/{bin,libexec,share/applications,share/icons/hicolor/scalable/apps}} "$docs"
+# The user installer stages a private directory. Use a fresh system path
+# because dpkg preserves the mode of an existing directory on upgrade.
 mv home/.local/lib/gladterm "$lib"
-ln -s ../lib/gladterm/gladterm "$pkg/usr/bin/gladterm"
+chmod 755 "$lib"
+ln -s ../libexec/gladterm/gladterm "$pkg/usr/bin/gladterm"
 sed -i 's|^Exec=".*"|Exec=/usr/bin/gladterm|' "$lib/gladterm.desktop"
 mv "$lib/gladterm.desktop" "$pkg/usr/share/applications/"
 install -m644 "$lib/gladterm.svg" "$pkg/usr/share/icons/hicolor/scalable/apps/"
-cp -R "$src"/{NOTICE.md,SECURITY.md,THIRD-PARTY-LICENSES.txt,docs,licenses} "$docs/"
-cp "$src/LICENSE" "$docs/copyright"
-cp "$src"/assets/fonts/*-OFL.txt "$docs/"
-cp "$src/assets/lucide/LICENSE" "$docs/lucide-license"
+cp -R "$src"/{SECURITY.md,docs,licenses} "$docs/"
+mv "$lib/LICENSE" "$docs/copyright"
+mv "$lib"/{NOTICE.md,THIRD-PARTY-LICENSES.txt,lucide-license,*-OFL.txt} "$docs/"
+rm "$lib/theme-licenses.txt"
 cat > debian/control <<'CONTROL'
 Source: gladterm
 Section: utils
@@ -78,7 +81,7 @@ cp -a "%{_topdir}/$pkg/usr" "%{buildroot}/"
 
 %files
 /usr/bin/gladterm
-/usr/lib/gladterm
+/usr/libexec/gladterm
 /usr/share/applications/gladterm.desktop
 /usr/share/icons/hicolor/scalable/apps/gladterm.svg
 /usr/share/doc/gladterm

@@ -8,13 +8,21 @@ bins=(gladterm gladtermd gladterm-adapter gladterm-acp gladterm-codex gladterm-c
 shell_files=(gladterm-chat.sh gladterm-bashrc gladterm-zsh/.zshenv)
 font_licenses=(CascadiaCode-OFL.txt Geist-OFL.txt IBMPlexSans-OFL.txt Inter-OFL.txt JetBrainsMono-OFL.txt SourceHanSans-OFL.txt)
 gtk_files=(ui/{app.py,grid.py,style.css,wire.py})
+notices=(LICENSE NOTICE.md)
 if [[ $# == 1 && $1 == --payload ]]; then
     printf 'target/release/%s\n' "${bins[@]}"
-    printf '%s\n' licenses/theme-licenses.txt
+    printf '%s\n' "${notices[@]}" assets/lucide/LICENSE licenses/theme-licenses.txt
     printf 'assets/fonts/%s\n' "${font_licenses[@]}"
     printf 'shell/%s\n' "${shell_files[@]}"
     printf '%s\n' native-ui/target/release/gladterm-ui assets/gladterm.svg "${gtk_files[@]}"
     exit 0
+fi
+# Only source builds embed the development artwork. Archives contain
+# the generated dependency and syntax notices alongside the binaries.
+if [[ -f Cargo.toml ]]; then
+    notices+=(assets/harness/*-LICENSE assets/files/MATERIAL-LICENSE licenses/OpenCode-MIT.txt)
+else
+    notices+=(THIRD-PARTY-LICENSES.txt)
 fi
 profile=gladterm
 title=GladTerm
@@ -30,7 +38,8 @@ dir=$HOME/.local/lib/$profile
 cli=$HOME/.local/bin/$profile
 desktop=$data/applications/$profile.desktop
 icon=$data/icons/hicolor/scalable/apps/$profile.svg
-files=("${bins[@]}" gladterm-ui gladterm.desktop gladterm.svg theme-licenses.txt "${font_licenses[@]}" "${shell_files[@]}" "${gtk_files[@]}")
+files=("${bins[@]}" gladterm-ui gladterm.desktop gladterm.svg "${notices[@]##*/}" lucide-license
+       theme-licenses.txt "${font_licenses[@]}" "${shell_files[@]}" "${gtk_files[@]}")
 
 check_link() {
     if [[ -e $1 || -L $1 ]]; then
@@ -65,7 +74,8 @@ install -m755 native-ui/target/release/gladterm-ui "$stage/"
 for file in "${shell_files[@]}"; do
     install -Dm644 "shell/$file" "$stage/$file"
 done
-install -m644 assets/gladterm.svg licenses/theme-licenses.txt "$stage/"
+install -m644 assets/gladterm.svg "${notices[@]}" licenses/theme-licenses.txt "$stage/"
+install -m644 assets/lucide/LICENSE "$stage/lucide-license"
 for file in "${font_licenses[@]}"; do
     install -m644 "assets/fonts/$file" "$stage/$file"
 done

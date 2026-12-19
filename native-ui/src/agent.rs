@@ -870,6 +870,27 @@ mod tests {
     }
 
     #[test]
+    fn late_tool_results_do_not_reopen_a_stopped_claude_turn() {
+        for phase in ["PostToolUse", "PostToolUseFailure", "PermissionDenied"] {
+            let mut reader = EventLog::default();
+            let doc = reader
+                .update(vec![
+                    claude("submitted", json!({})),
+                    batch(0, "partial", false),
+                    claude("hook", json!({"name":"Stop"})),
+                    claude("tool", json!({"phase":phase,"name":"Read"})),
+                    claude("hook", json!({"name":"PostToolBatch"})),
+                ])
+                .unwrap();
+            assert!(!doc.readonly);
+            assert_eq!(reader.conversation.status, "Stopped");
+            assert!(doc.blocks.last().unwrap().text.contains(phase));
+            let started = claude("tool", json!({"phase":"PreToolUse","name":"Read"}));
+            assert!(reader.update(vec![started]).unwrap().readonly);
+        }
+    }
+
+    #[test]
     fn every_new_approval_request_is_reported_once() {
         let tool = |phase: &str| claude("tool", json!({"phase":phase,"name":"Bash"}));
         let request = || tool("PermissionRequest");
@@ -950,20 +971,31 @@ mod tests {
     }
 
     #[test]
-    fn claude_approvals_are_counted_and_keep_subagents_apart() {
+    fn claude_approvals_wait_for_the_matching_agent_batch() {
         let tool = |phase: &str, name: &str| claude("tool", json!({"phase":phase,"name":name}));
         let child =
             |phase: &str| claude("tool", json!({"phase":phase,"name":"Bash","agent":"child"}));
         let request = || tool("PermissionRequest", "Bash");
         let done = || tool("PostToolUse", "Bash");
         let stop = || claude("hook", json!({"name":"Stop"}));
+        let batch = || claude("hook", json!({"name":"PostToolBatch"}));
+        let child_batch = || claude("hook", json!({"name":"PostToolBatch","agent":"child"}));
         let ended = |agent: &str| claude("hook", json!({"name":"SubagentStop","agent":agent}));
         // Events, approval pending, parent idle, transcript entries.
         for (events, permission, idle, entries) in [
             (vec![request(), tool("PreToolUse", "Bash")], true, false, 2),
             (vec![request(), tool("PostToolUse", "Read")], true, false, 2),
             (vec![request(), request(), done()], true, false, 3),
-            (vec![request(), request(), done(), done()], false, false, 4),
+            (vec![request(), request(), done(), done()], true, false, 4),
+            (vec![request(), done(), batch()], false, false, 2),
+            (vec![request(), child_batch()], true, false, 1),
+            (vec![child("PermissionRequest"), batch()], true, false, 1),
+            (
+                vec![child("PermissionRequest"), stop(), child_batch()],
+                false,
+                true,
+                1,
+            ),
             (
                 vec![request(), claude("submitted", json!({}))],
                 false,
@@ -981,7 +1013,7 @@ mod tests {
             (vec![child("PermissionRequest"), stop()], true, true, 1),
             (
                 vec![child("PermissionRequest"), stop(), child("PostToolUse")],
-                false,
+                true,
                 true,
                 1,
             ),

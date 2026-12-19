@@ -203,6 +203,17 @@ impl EventLog {
                     }
                     return Ok(());
                 }
+                // A completion can reach the journal after Stop. Display it
+                // without reopening the turn or changing its terminal status.
+                if self.conversation.idle
+                    && matches!(
+                        phase,
+                        "PostToolUse" | "PostToolUseFailure" | "PermissionDenied"
+                    )
+                {
+                    self.tool("", Some(name), Some(phase));
+                    return Ok(());
+                }
                 self.apply(Event::Tool {
                     id: String::new(),
                     name: name.into(),
@@ -216,8 +227,8 @@ impl EventLog {
                 self.apply(Event::Idle)?;
                 self.status = "Interrupted";
             }
-            // A subagent stopped. Its parent can still be working.
-            "hook" if r["agent"].is_string() => {}
+            // An agent finishing a batch settles its requests, not the turn.
+            "hook" if r["agent"].is_string() || r["name"] == "PostToolBatch" => {}
             "hook" => {
                 self.apply(
                     if matches!(r["name"].as_str(), Some("Stop" | "StopFailure")) {

@@ -102,8 +102,29 @@ def exercise(daemon, api):
         sleep(1)
         hook("PostToolUse", tool_name="Bash")
         blocked()
+        # A parallel Bash call can finish without ever asking for permission.
+        hook("PostToolUse", tool_name="Bash")
+        wait(
+            "Sessions keeps the unresolved approval",
+            lambda: api.call("overview")["sessions"][0]["state"] == "approval",
+        )
+        blocked()
+        hook("PostToolBatch")
+        wait(
+            "batch settled, model still working",
+            lambda: api.call("overview")["sessions"][0]["state"] == "working",
+        )
+        blocked()
+        # Lose a middle display batch. A delayed tool result after Stop must
+        # neither start a new turn nor consume the draft.
+        hook("MessageDisplay", message_id="gap", index=0, delta="start", final=False)
+        hook("MessageDisplay", message_id="gap", index=2, delta="end", final=True)
         finish()
         wait("ready after the live request", ready)
+        hook("PostToolUse", tool_name="Read")
+        hook("MessageDisplay", message_id="gap", index=1, delta=" middle ", final=False)
+        sleep(0.4)
+        wait("ready after late tool and display hooks", ready)
         check_draft(DRAFT)
 
         def reconnect(send=False):

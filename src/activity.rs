@@ -401,12 +401,14 @@ mod tests {
     }
 
     #[test]
-    fn claude_approvals_are_counted_by_tool_and_subagent() {
+    fn claude_approvals_wait_for_their_own_batch_or_turn_to_finish() {
         let request = r#"{"event":"tool","phase":"PermissionRequest","name":"Bash"}"#;
         let child = r#"{"event":"tool","phase":"PermissionRequest","name":"Bash","agent":"a"}"#;
         let done = r#"{"event":"tool","phase":"PostToolUse","name":"Bash"}"#;
         let failed = r#"{"event":"tool","phase":"PostToolUseFailure","name":"Bash"}"#;
         let denied = r#"{"event":"tool","phase":"PermissionDenied","name":"Bash","agent":"a"}"#;
+        let batch = r#"{"event":"hook","name":"PostToolBatch"}"#;
+        let child_batch = r#"{"event":"hook","name":"PostToolBatch","agent":"a"}"#;
         let pre = r#"{"event":"tool","phase":"PreToolUse","name":"Bash"}"#;
         let other = r#"{"event":"tool","phase":"PostToolUse","name":"Read"}"#;
         let submitted = r#"{"event":"submitted"}"#;
@@ -417,9 +419,13 @@ mod tests {
         let another = r#"{"event":"hook","name":"SubagentStop","agent":"b"}"#;
         for (events, expected) in [
             (&[request, pre, other][..], Approval),
-            (&[request, done], Working),
+            (&[request, done], Approval),
+            (&[pre, pre, request, done], Approval),
+            (&[pre, pre, request, done, failed, batch], Working),
+            (&[request, child, batch], Approval),
+            (&[request, child, child_batch], Approval),
             (&[request, request, done], Approval),
-            (&[request, request, done, failed], Working),
+            (&[request, request, done, failed], Approval),
             (&[done, request], Approval),
             (&[request, submitted], Working),
             (&[request, interrupt], Interrupted),
@@ -427,9 +433,9 @@ mod tests {
             (&[request, failure], Failed),
             (&[request, denied], Approval),
             (&[child, done], Approval),
-            (&[child, denied], Working),
+            (&[child, denied], Approval),
             (&[child, stop], Approval),
-            (&[child, stop, denied], Ready),
+            (&[child, stop, denied, child_batch], Ready),
             (&[child, child, ended], Working),
             (&[child, stop, ended], Ready),
             (&[child, another], Approval),
@@ -456,6 +462,7 @@ mod tests {
         assert_eq!(tracker.read().0, Approval);
         file.write_all(
             br#"{"event":"tool","phase":"PermissionDenied","name":"Read"}
+{"event":"hook","name":"PostToolBatch"}
 "#,
         )
         .unwrap();

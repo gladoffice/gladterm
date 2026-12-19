@@ -37,6 +37,7 @@ fn settings(exe: &Path, log: &Path) -> Result<Value> {
         "PreToolUse",
         "PostToolUse",
         "PostToolUseFailure",
+        "PostToolBatch",
         "PermissionRequest",
         "PermissionDenied",
         "SubagentStop",
@@ -92,11 +93,7 @@ fn project(input: impl Read) -> Result<Option<Value>> {
     if agent.is_some()
         && !matches!(
             h.hook_event_name.as_str(),
-            "PermissionRequest"
-                | "PostToolUse"
-                | "PostToolUseFailure"
-                | "PermissionDenied"
-                | "SubagentStop"
+            "PermissionRequest" | "PostToolBatch" | "SubagentStop"
         )
     {
         return Ok(None);
@@ -116,7 +113,9 @@ fn project(input: impl Read) -> Result<Option<Value>> {
         }),
         "Interrupt" => json!({"event":"interrupt"}),
         "SubagentStop" if agent.is_none() => return Ok(None),
-        name @ ("Stop" | "StopFailure" | "SubagentStop") => json!({"event":"hook","name":name}),
+        name @ ("Stop" | "StopFailure" | "PostToolBatch" | "SubagentStop") => {
+            json!({"event":"hook","name":name})
+        }
         phase @ ("PreToolUse" | "PostToolUse" | "PostToolUseFailure" | "PermissionRequest"
         | "PermissionDenied") => {
             json!({"event":"tool","phase":phase,"name":h.tool_name.ok_or("Missing tool name")?})
@@ -130,8 +129,8 @@ fn project(input: impl Read) -> Result<Option<Value>> {
     Ok(Some(event))
 }
 
-// A subagent can run thousands of tools. Record their results only after it has
-// asked for approval. An empty file next to the log marks such a subagent.
+// Keep subagent batches out of the parent log unless they settle a request.
+// An empty file next to the log marks a subagent waiting for approval.
 fn marker(log: &Path, agent: &str) -> PathBuf {
     let mut hash = DefaultHasher::new();
     agent.hash(&mut hash);
@@ -220,6 +219,7 @@ mod tests {
                 "session_id":"one", "hook_event_name":name, "tool_name":"Read",
                 "tool_input":{"path":"private"}, "tool_response":"private", "cwd":"private",
                 "last_assistant_message":"private", "prompt":"private", "reason":"private",
+                "tool_calls":[{"tool_input":"private","tool_response":"private"}],
                 "message_id":"m", "index":1, "delta":"", "final":true
             });
             let event = project(input.to_string().as_bytes()).unwrap();
@@ -237,7 +237,8 @@ mod tests {
                         json!({"event":"message","message_id":"m","index":1,"delta":"","final":true,"session_id":"one"})
                     );
                 }
-                "SessionStart" | "UserPromptSubmit" | "Stop" | "StopFailure" | "Interrupt" => {}
+                "SessionStart" | "UserPromptSubmit" | "Stop" | "StopFailure" | "Interrupt"
+                | "PostToolBatch" => {}
                 _ => assert_eq!(
                     event,
                     json!({"event":"tool","phase":name,"name":"Read","session_id":"one"})
@@ -251,11 +252,9 @@ mod tests {
                 "delta":"private", "final":true
             });
             let expected = match name.as_str() {
-                "PermissionRequest" | "PostToolUse" | "PostToolUseFailure" | "PermissionDenied" => {
-                    Some(json!({"event":"tool","phase":name,"name":"Read",
-                        "session_id":"one","agent":"child"}))
-                }
-                "SubagentStop" => {
+                "PermissionRequest" => Some(json!({"event":"tool","phase":name,"name":"Read",
+                        "session_id":"one","agent":"child"})),
+                "SubagentStop" | "PostToolBatch" => {
                     Some(json!({"event":"hook","name":name,"session_id":"one","agent":"child"}))
                 }
                 _ => None,
@@ -265,7 +264,7 @@ mod tests {
     }
 
     #[test]
-    fn only_subagents_that_asked_for_approval_log_their_tool_results() {
+    fn only_subagents_that_asked_for_approval_log_their_batch_end() {
         let dir = tempfile::tempdir().unwrap();
         let log = dir.path().join("events.jsonl");
         File::create(&log).unwrap();
@@ -286,9 +285,12 @@ mod tests {
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
         assert_eq!(hook("b", "PostToolUse"), 2);
         assert_eq!(hook(a, "PreToolUse"), 2);
-        assert_eq!(hook(a, "PostToolUse"), 3);
-        assert_eq!(hook(a, "SubagentStop"), 4);
-        assert_eq!(hook(a, "PostToolUse"), 4);
+        assert_eq!(hook(a, "PostToolUse"), 2);
+        assert_eq!(hook("b", "PostToolBatch"), 2);
+        assert_eq!(hook(a, "PostToolBatch"), 3);
+        assert_eq!(hook(a, "SubagentStop"), 3);
+        assert_eq!(hook(a, "PermissionRequest"), 4);
+        assert_eq!(hook(a, "SubagentStop"), 5);
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 

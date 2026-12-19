@@ -17,6 +17,7 @@ from automation import APP, BASH, HOME
 from crash import window
 from editor import check_draft
 from flow import (
+    CHAT_X,
     ROOT,
     Connection,
     chat_active,
@@ -205,6 +206,18 @@ def main(name, binary, mode=None):
             if approval:
                 wait("shell", terminal_active)
                 send(name)
+
+                def agent_started():
+                    frame = api.call("poll", id=1, after=0, wait=0)
+                    return (
+                        frame.get("inline")
+                        and "bracketed" in frame["modes"]
+                        and terminal_active()
+                    )
+
+                wait("original agent TUI", agent_started, timeout=45)
+                click(CHAT_X, 26)
+                x("mousemove", 500, 300)
                 wait("ready", lambda: chat_active() and fixture.ready(), timeout=60)
                 x("type", "Request fixture write")
 

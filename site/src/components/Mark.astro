@@ -1,0 +1,11 @@
+---
+import svg from '../../../assets/gladterm.svg?raw';
+const { size = 34 } = Astro.props;
+const symbol = svg
+  .replace('width="128" height="128"', `width="${size}" height="${size}" class="mark"`)
+  .replace('role="img" aria-label="GladTerm"', 'aria-hidden="true"')
+  .replace('<title>GladTerm</title>', '')
+  .replace('<path d=', '<path class="smile" pathLength="1" d=');
+---
+
+<Fragment set:html={symbol} />

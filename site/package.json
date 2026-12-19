@@ -1,0 +1,25 @@
+{
+  "name": "gladterm-site",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "test": "playwright test"
+  },
+  "dependencies": {
+    "astro": "7.4.2",
+    "github-slugger": "2.0.0",
+    "lucide": "1.53.0",
+    "marked": "17.0.6",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.62.1",
+    "fontkit": "2.0.4",
+    "sharp": "0.35.6",
+    "woff2-encoder": "2.0.0",
+    "wrangler": "4.176.0"
+  }
+}

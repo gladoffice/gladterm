@@ -1,0 +1,262 @@
+---
+import { ArrowUpRight } from 'lucide';
+import { repo } from '../lib/links';
+import { translator } from '../lib/locales';
+import Icon from './Icon.astro';
+
+const t = translator(Astro.props.locale);
+const tests = [
+  [
+    '3.2×',
+    'faster Chat layout',
+    'When the last line of a 24-message chat changed, reusing earlier messages cut layout time from 1.065 to 0.329 ms at the 95th percentile.',
+    'See the benchmark for faster Chat layout',
+    'research/display/README.md#markdown-layout-during-streaming-replies',
+  ],
+  [
+    '85%',
+    'less memory on first scroll',
+    'With one line of scrollback in each of 50 terminals, the session service used 18.7 MiB of memory (PSS), down from 128.6 MiB in the previous build.',
+    'See the benchmark for less memory on first scroll',
+    'bench/daemon.md#quiet-scrollback',
+  ],
+];
+---
+
+<section id="performance">
+  <div class="wrap">
+    <h2>{t('Built for busy terminals.')}</h2>
+    <div class="results">
+      {tests.map(([number, heading, summary, label, path]) => (
+        <div>
+          <h3>
+            <span>{t(number)}</span>
+            {t(heading)}
+          </h3>
+          <p>{t(summary)}</p>
+          <a
+            class="textlink"
+            aria-label={t(label)}
+            href={repo + '/blob/main/' + path}
+          >
+            {t('See the benchmark')} <Icon icon={ArrowUpRight} size={17} />
+          </a>
+        </div>
+      ))}
+    </div>
+  </div>
+  <svg class="speed" viewBox="0 0 640 500" fill="none" aria-hidden="true">
+    <defs>
+      <linearGradient id="tail">
+        <stop stop-color="#0084ff" stop-opacity="0" />
+        <stop offset="1" stop-color="#69f0ff" />
+      </linearGradient>
+      <linearGradient id="bolt" x1="0" x2=".65" y1=".9" y2=".2">
+        <stop stop-color="#006bfa" />
+        <stop offset=".54" stop-color="#4deaff" />
+        <stop offset="1" stop-color="white" />
+      </linearGradient>
+      <pattern id="cells" width="36" height="36" patternUnits="userSpaceOnUse">
+        <path d="M1 1h32v32H1z" stroke="#52caff" stroke-opacity=".14" />
+      </pattern>
+    </defs>
+    <g transform="skewX(-19) translate(215 70)">
+      <path d="M0 0h360v360H0z" fill="url(#cells)" />
+      {Array.from({ length: 12 }, (_, i) => (
+        <rect
+          x={((i * 3) % 10) * 36 + 1}
+          y={((i * 7 + Math.floor(i / 4)) % 10) * 36 + 1}
+          width="32"
+          height="32"
+          fill="#1482f6"
+          opacity=".22"
+        />
+      ))}
+    </g>
+    {Array.from({ length: 4 }, (_, group) => (
+      <g class="trail" stroke="url(#tail)">
+        {Array.from({ length: 8 }, (_, n) => {
+          const i = group * 8 + n;
+          const y = 70 + ((i * 83) % 360),
+            x = 50 + ((i * 137) % 395);
+          return (
+            <path
+              d={'M' + x + ' ' + y + 'h' + (80 + ((i * 47) % 216))}
+              stroke-width={i % 4 === 0 ? 2 : 1}
+            />
+          );
+        })}
+      </g>
+    ))}
+    <g class="flash">
+      <path d="M438 40 170 273h152L194 470l286-251H327Z" fill="url(#bolt)" />
+      <path d="M438 40 170 273h152L194 470l286-251H327Z" stroke="#d3fcff" stroke-width="2" />
+      <path d="M212 263 361 124l-58 105h142L280 372l64-109Z" fill="#f3ffff" />
+    </g>
+    <path
+      class="arc"
+      stroke="#a9faff"
+      stroke-width="2"
+      d="M0 259h85l42-24-14 16h74l48-25 43 23h133l73 18-21-19h47l44-23-14 16h100"
+    />
+  </svg>
+</section>
+<script>
+  const graphic = document.querySelector<SVGElement>('.speed')!;
+  new IntersectionObserver(([entry]) =>
+    graphic.classList.toggle('moving', entry.isIntersecting),
+  ).observe(graphic);
+</script>
+<style>
+  #performance {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    padding: clamp(62px, 7vw, 116px) 0;
+    color: white;
+    background: #061329;
+  }
+  .results {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 7%;
+    margin-top: 42px;
+    width: 62%;
+  }
+  h3 {
+    margin: 0;
+    font-size: clamp(18px, 1.52vw, 24px);
+    letter-spacing: -0.03em;
+  }
+  h3 span {
+    display: block;
+    color: #78d8ff;
+    font-size: clamp(48px, 5vw, 80px);
+    letter-spacing: -0.055em;
+    font-weight: 600;
+    line-height: 1.28;
+  }
+  p {
+    margin: 14px 0 8px;
+    color: #cadbf1;
+    font-size: 17px;
+  }
+  .textlink {
+    color: #86caff;
+  }
+  .speed {
+    position: absolute;
+    z-index: -1;
+    top: 50%;
+    left: calc(50% + min(9vw, 145px));
+    transform: translateY(-50%);
+    width: min(48vw, 740px);
+    background: radial-gradient(ellipse, #0066f866, transparent 70%);
+    mask-image: linear-gradient(to right, transparent, #000 22%, #000 85%, transparent);
+  }
+  .flash {
+    filter: drop-shadow(0 0 8px #00bdff) drop-shadow(0 0 28px #007bff);
+  }
+  .trail {
+    opacity: 0.55;
+  }
+  .arc {
+    filter: drop-shadow(0 0 5px #00edff);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .moving .trail {
+      animation: dash 2.4s linear infinite;
+    }
+    .moving .trail:nth-child(3) {
+      animation-delay: -0.86s;
+    }
+    .moving .trail:nth-child(4) {
+      animation-delay: -1.55s;
+    }
+    .moving .trail:nth-child(5) {
+      animation-delay: -1.95s;
+    }
+    .moving .flash {
+      animation: charge 2.4s ease-out infinite;
+    }
+    .moving .arc {
+      stroke-dasharray: 240 760;
+      animation: cross 2.4s linear infinite;
+    }
+  }
+  @keyframes dash {
+    0%,
+    55% {
+      opacity: 0;
+      transform: translateX(-280px);
+    }
+    78% {
+      opacity: 0.8;
+    }
+    100% {
+      opacity: 0;
+      transform: translateX(350px);
+    }
+  }
+  @keyframes charge {
+    0%,
+    72%,
+    100% {
+      transform: translateX(0);
+      opacity: 0.86;
+    }
+    82% {
+      transform: translateX(10px);
+      opacity: 1;
+    }
+  }
+  @keyframes cross {
+    0%,
+    60% {
+      stroke-dashoffset: 240;
+    }
+    100% {
+      stroke-dashoffset: -760;
+    }
+  }
+  @media (max-width: 980px) {
+    .results {
+      width: 69%;
+      gap: 5%;
+    }
+    .speed {
+      left: 64%;
+      width: 43vw;
+    }
+    p {
+      font-size: 16px;
+    }
+  }
+  @media (max-width: 760px) {
+    #performance {
+      padding-top: 36px;
+    }
+    .speed {
+      position: relative;
+      left: 0;
+      top: auto;
+      transform: none;
+      width: min(78vw, 340px);
+      margin: 0 auto 15px;
+    }
+    #performance {
+      display: flex;
+      flex-direction: column-reverse;
+    }
+    .results {
+      width: 100%;
+      margin-top: 22px;
+      gap: 24px;
+    }
+  }
+  @media (max-width: 550px) {
+    .results {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

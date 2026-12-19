@@ -1,0 +1,599 @@
+---
+import {
+  Terminal,
+  Type,
+  Palette,
+  CodeXml,
+  MessageSquareText,
+  Columns2,
+  X,
+  RotateCcw,
+  ArrowRight,
+  ArrowLeft,
+  ArrowUp,
+  Plus,
+  Search,
+  Bot,
+  Sun,
+  Moon,
+  Square,
+  Copy,
+  Minus,
+  Pin,
+  RefreshCw,
+  ChevronDown,
+  ChevronsDownUp,
+  WrapText,
+  GripVertical,
+  Sparkles,
+  ChevronRight,
+  Folder,
+  GitBranch,
+} from 'lucide';
+import Button from './DemoButton.astro';
+import Files from './DemoFiles.astro';
+import Icon from './Icon.astro';
+import Mark from './Mark.astro';
+import palette from '../../../assets/command-palette.svg?raw';
+import { url } from '../lib/links';
+import { translator } from '../lib/locales';
+import '../styles/demo.css';
+
+const { locale } = Astro.props;
+const t = translator(locale);
+const messages = {
+  useLightColors: t('Use light demo colors'),
+  useDarkColors: t('Use dark demo colors'),
+  noMatches: t('No matches'),
+  explainFile: t('Explain this file'),
+  projectStart: t('How does this project start?'),
+  listFiles: t('List the project files'),
+  agentPrompt: t('Try “Explain this file”'),
+  projectStartReply: t(
+    'Cargo runs main() in src/main.rs. It creates three cities and prints their coordinates. Open src/city.rs to see how City stores each location.',
+  ),
+  fallbackReply: t(
+    'This demo works offline. Try “Explain this file” or “How does this project start?”',
+  ),
+  sampleQuestion: t('Try a sample question'),
+  messageHistory: t('Message history'),
+  copied: t('Copied'),
+  copy: t('Copy'),
+  findReplies: t('Find replies'),
+  agentInfo: t('Claude Code · Offline demo'),
+  showTerminal: t('Show original terminal'),
+  tryQuestion: t('Try a question'),
+  restoreDown: t('Restore down'),
+  maximizeWindow: t('Maximize demo window'),
+  sessionRunning: t('Session {number} is still running.'),
+  restoreWindow: t('Restore demo window'),
+  minimizeWindow: t('Minimize demo window'),
+  zoom: t('Zoom'),
+  settings: t('Demo settings'),
+  switchColors: t('Switch light and dark colors'),
+  wordWrap: t('Word wrap'),
+  restoreLayout: t('Restore layout'),
+  commandPalette: t('Command palette'),
+  findFile: t('Find a file'),
+  showSplitPanes: t('Show split panes'),
+  showSessions: t('Show sessions'),
+  openBash: t('Open Bash'),
+  chatWithClaude: t('Chat with Claude Code'),
+  chooseFolder: t('Choose project folder'),
+  editorFolder: t('Editor folder'),
+  fixedFolder: t('Fixed folder'),
+  newFileName: t('New file name'),
+  enterFileName: t('Enter a file name'),
+  nameInUse: t('That name is already in use'),
+  createFile: t('Create {path}'),
+  caret: t('Ln {line}, Col {column}'),
+  hex: t('Hex'),
+  text: t('Text'),
+  reloadFile: t('Reload original file'),
+  discardEdits: t('Discard edits to {path}'),
+  findProjectFile: t('Find a project file'),
+  findInFile: t('Find in {path}'),
+  mainFileDescription: t(
+    'The main function loops over Paris, Tokyo and Oslo and prints each city’s latitude and longitude.',
+  ),
+  cityFileDescription: t(
+    'City stores a name and a pair of coordinates. City::new builds each entry used in main.rs.',
+  ),
+  filePreview: t('{number} lines. The file starts with:'),
+};
+const demos = [
+  {
+    mode: 'chat',
+    icon: MessageSquareText,
+    title: 'AI agents',
+    summary: 'Switch from CLI to Chat and back.',
+    hint: 'Try a suggested question. With Claude Code or Codex, switching views keeps your session intact.',
+    guide: 'agents/',
+  },
+  {
+    mode: 'session',
+    icon: RotateCcw,
+    title: 'Persistent sessions',
+    summary: 'Close the window. Keep the shell.',
+    hint: 'Type ls, close the demo window, then reopen it. Your shell output stays put.',
+    guide: 'guide/workspace/#reattach-and-restore',
+  },
+  {
+    mode: 'split',
+    icon: Columns2,
+    title: 'Split panes',
+    summary: 'Edit files alongside your shell.',
+    hint: 'Open a folder, choose a file and try editing it. Your changes stay in this demo.',
+    guide: 'guide/workspace/',
+  },
+];
+const previews = [
+  {
+    icon: Type,
+    title: 'Typography',
+    summary: 'Fine-tune fonts, ligatures and CJK forms.',
+    href: '#fonts',
+  },
+  { icon: Palette, title: 'Themes', summary: 'Mix, match and share your colors.', href: '#themes' },
+  {
+    icon: CodeXml,
+    title: 'Lua scripting',
+    summary: 'Launch a workspace with one script.',
+    href: '#customize',
+  },
+];
+---
+
+<section
+  id="tour"
+  class="wrap tour"
+  aria-label={t('Interactive product tour')}
+  data-messages={JSON.stringify(messages)}
+>
+  <div
+    class="screen"
+    data-view="terminal"
+    data-pane="running"
+    data-session="agent"
+    data-color="dark"
+  >
+    <div class="window">
+      <div class="bar">
+        <Button label={messages.settings} id="demo-settings">
+          <Mark size={22} />
+        </Button>
+        <div class="tab agent-tab">
+          <button data-session="agent">
+            <Icon icon={Bot} size={19} />
+            <span>Claude Code 1</span>
+          </button>
+          <Button icon={X} size={14} label={t('Detach Claude Code')} data-detach="agent" />
+        </div>
+        <div class="tab bash-tab" hidden>
+          <button data-session="bash">
+            <Icon icon={Terminal} size={17} />
+            Bash 2
+          </button>
+          <Button icon={X} size={14} label={t('Detach Bash')} data-detach="bash" />
+        </div>
+        <Button label={t('Open Bash session')} icon={Plus} size={21} id="demo-new" />
+        <Button label={t('Show or hide split panes')} icon={Columns2} size={19} id="demo-split" />
+        <Button label={messages.findProjectFile} icon={Search} size={19} id="demo-find" />
+        <Button label={messages.commandPalette} id="demo-commands">
+          <Fragment set:html={palette.replace('#C5D5E9', 'currentColor')} />
+        </Button>
+        <span class="space"></span>
+        <button id="demo-zoom">{messages.zoom}</button>
+        <Button label={messages.useLightColors} id="demo-colors">
+          <Icon icon={Sun} size={18} />
+          <Icon icon={Moon} size={18} />
+        </Button>
+        <div class="modes">
+          <Button
+            label={t('Chat mode')}
+            data-mode="chat"
+            icon={MessageSquareText}
+            aria-pressed="false"
+          >
+            <span>{t('Chat')}</span>
+          </Button>
+          <Button
+            label={t('Terminal mode')}
+            data-mode="terminal"
+            icon={Terminal}
+            aria-pressed="true"
+          >
+            <span>{t('Terminal')}</span>
+          </Button>
+        </div>
+        <Button label={messages.minimizeWindow} id="demo-min" icon={Minus} />
+        <Button label={messages.maximizeWindow} id="demo-max">
+          <Icon icon={Square} size={14} />
+          <Icon icon={Copy} size={14} />
+        </Button>
+        <Button label={t('Close demo window')} id="demo-close" icon={X} size={18} />
+      </div>
+      <div class="switch-pane">
+        <button data-pane="files">{t('Files')}</button>
+        <button data-pane="editor">{t('Editor')}</button>
+        <button data-pane="running">{t('Session')}</button>
+      </div>
+      <div class="panes">
+        <div class="files pane">
+          <div class="pane-head">
+            <button data-side="sessions" aria-pressed="false">
+              {t('Sessions')}
+            </button>
+            <button data-side="files" aria-pressed="true">
+              {t('Files')}
+            </button>
+            <span class="space"></span>
+            <Button
+              label={t('Pin Files across sessions')}
+              icon={Pin}
+              data-pin="files"
+              aria-pressed="true"
+            />
+            <Button label={t('Close left pane')} icon={X} data-hide="files" />
+          </div>
+          <div class="sessions" hidden>
+            <button data-session="agent">
+              <Icon icon={Bot} />1 <span>Claude Code</span>
+              <small>{t('Ready')}</small>
+            </button>
+            <button data-session="bash">
+              <Icon icon={Terminal} />2 <span>Bash</span>
+              <small>{t('Open')}</small>
+            </button>
+          </div>
+          <div class="explorer">
+            <div class="tools">
+              <button id="folder-mode">
+                <span>{messages.fixedFolder}</span>
+                <Icon icon={ChevronDown} size={14} />
+              </button>
+              <Button icon={Plus} label={t('New demo file')} id="create-file" />
+              <Button icon={ChevronsDownUp} label={t('Collapse folders')} id="collapse" />
+              <Button icon={RefreshCw} label={t('Refresh file tree')} id="refresh-tree" />
+            </div>
+            <div class="tools path">
+              <Button label={t('Back')} icon={ArrowLeft} id="tree-back" />
+              <Button label={t('Forward')} icon={ArrowRight} id="tree-forward" />
+              <Button label={t('Parent folder')} icon={ArrowUp} id="tree-up" />
+              <button class="address" id="tree-root" title={messages.chooseFolder}>
+                ~/atlas
+              </button>
+            </div>
+            <Files locale={locale} />
+            <div class="foot">
+              <span id="permissions"></span>
+              <span class="space"></span>
+              <span id="file-size"></span>
+            </div>
+          </div>
+        </div>
+        <div
+          class="divider"
+          data-resize="files"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={t('Resize Files')}
+          tabindex="0"
+        ></div>
+        <div class="editor pane">
+          <div class="pane-head">
+            <span>{t('Editor')}</span>
+            <span class="space"></span>
+            <Button
+              label={t('Pin Editor across sessions')}
+              icon={Pin}
+              data-pin="editor"
+              aria-pressed="false"
+            />
+            <Button label={t('Close Editor')} icon={X} data-hide="editor" />
+          </div>
+          <div class="tools">
+            <button class="address" id="edit-path" title={messages.findProjectFile}>
+              ~/atlas/src/main.rs
+            </button>
+            <button id="hex" title={t('Switch between text and hex')}>
+              {messages.text}
+            </button>
+            <Button icon={RefreshCw} label={messages.reloadFile} id="reload-file" />
+          </div>
+          <div class="code">
+            <div class="lines" aria-hidden="true"></div>
+            <textarea
+              autocapitalize="off"
+              autocomplete="off"
+              spellcheck="false"
+              aria-label={t('Demo editor')}
+            ></textarea>
+          </div>
+          <div class="foot">
+            <span id="caret"></span>
+            <Button label={t('Find in editor')} id="find-code" icon={Search} size={14} />
+            <Button label={messages.wordWrap} icon={WrapText} id="wrap" aria-pressed="true" />
+            <span class="space"></span>
+            <span>UTF-8</span>
+            <span id="language"></span>
+          </div>
+        </div>
+        <div
+          class="divider"
+          data-resize="editor"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={t('Resize Editor')}
+          tabindex="0"
+        ></div>
+        <div class="running pane">
+          <div class="terminal">
+            <div class="scrollback">
+              <div class="history" role="log">
+                <div class="banner">
+                  <Icon icon={Bot} size={54} />
+                  <div>
+                    <strong>Claude Code</strong>
+                    <br />
+                    Opus 5.5 · medium effort
+                    <br />
+                    ~/atlas
+                  </div>
+                </div>
+                <div class="notice">{t('Interactive demo · Type help for commands')}</div>
+              </div>
+              <div class="bash-log" hidden></div>
+            </div>
+            <form class="command" autocomplete="off">
+              <span class="bash-prompt"><b>tom@my-computer</b>:<span>~</span>$ </span>
+              <Icon icon={ChevronRight} size={18} />
+              <input
+                aria-label={t('Demo command')}
+                placeholder={messages.agentPrompt}
+                spellcheck="false"
+                autocapitalize="off"
+              />
+            </form>
+          </div>
+          <div class="chat" hidden>
+            <div class="chat-head">
+              <Icon icon={Bot} size={21} />
+              <strong>Claude Code</strong>
+              <button class="ready">{t('Ready')}</button>
+              <span class="space"></span>
+              <button id="find-replies">{messages.findReplies}</button>
+            </div>
+            <div class="messages">
+              <div class="welcome">
+                <Icon icon={Bot} size={52} />
+                <strong>{messages.chatWithClaude}</strong>
+                {t('Write a message below to get started.')}
+              </div>
+            </div>
+            <div class="composer">
+              <button id="suggest">
+                <Icon icon={Sparkles} size={15} />
+                {t('Terminal suggestions')} <span>Tab</span>
+              </button>
+              <textarea
+                aria-label={t('Chat message')}
+                placeholder={messages.explainFile}
+                rows="3"
+              ></textarea>
+              <div class="compose-tools">
+                <button id="quote">{t('Quote')}</button>
+                <button id="copy">{messages.copy}</button>
+                <button id="history">{t('History')}</button>
+                <small>{t('Enter to send')}</small>
+                <span class="space"></span>
+                <button id="send">
+                  {t('Send')} <Icon icon={ArrowUp} size={15} />
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="agent-status">
+            <div>
+              Opus 5.5 medium <i>|</i> <b>$0.00</b> <i>|</i> 41s <i>|</i> ctx:0%
+            </div>
+            <div>
+              <span class="meter"></span> 5h:0% <i>|</i> <span class="meter week"></span> 1w:47%{' '}
+              <i>|</i> 5d 8h
+            </div>
+            <div>
+              <Icon icon={Folder} size={14} /> atlas <i>|</i> <Icon icon={GitBranch} size={14} />{' '}
+              main
+            </div>
+            <div>
+              <b>auto mode on</b> (shift+tab to cycle)
+            </div>
+          </div>
+          <div class="foot">
+            <Button label={t('Move session pane')} icon={GripVertical} id="move-pane" />
+            <button id="pty" title={messages.showSessions}>
+              PTY 1
+            </button>
+            <span class="hints">
+              <kbd>F6</kbd> {t('Original terminal')}
+            </span>
+            <span class="space"></span>
+            <small>{t('Offline demo')}</small>
+          </div>
+        </div>
+      </div>
+      <div class="picker" hidden>
+        <div>
+          <input aria-label={t('Demo action')} autocomplete="off" spellcheck="false" />
+          <Button label={t('Dismiss')} icon={X} />
+        </div>
+        <div class="matches"></div>
+      </div>
+    </div>
+    <div class="restore" hidden>
+      <p>{messages.sessionRunning.replace('{number}', '1')}</p>
+      <button class="btn">
+        <Icon icon={RotateCcw} size={18} />
+        {t('Reopen window')}
+      </button>
+    </div>
+  </div>
+  <div class="explore" aria-label={t('Explore GladTerm')} role="group">
+    <div class="caption">
+      {demos.map(({ mode, hint, guide }) => (
+        <div class="details" data-details={mode} hidden={mode !== 'split'}>
+          <p>{t(hint)}</p>
+          <a class="textlink" href={url('docs/' + guide)}>
+            {t('Read the guide')} <Icon icon={ArrowRight} size={17} />
+          </a>
+        </div>
+      ))}
+      <button
+        id="restore-layout"
+        title={t('Restore the original layout and keep your edits and conversations')}
+      >
+        <Icon icon={RotateCcw} size={16} /> {messages.restoreLayout}
+      </button>
+      <small>{t('This demo is simplified. The desktop app offers more features and controls.')}</small>
+    </div>
+    <div class="choices">
+      {demos.map(({ mode, icon, title, summary }) => (
+        <button data-show={mode} aria-pressed={mode === 'split'}>
+          <Icon icon={icon} size={24} />
+          <strong>{t(title)}</strong>
+          <span>{t(summary)}</span>
+        </button>
+      ))}
+      {previews.map(({ icon, title, summary, href }) => (
+        <a href={href}>
+          <Icon icon={icon} size={24} />
+          <strong>{t(title)}</strong>
+          <span>{t(summary)}</span>
+        </a>
+      ))}
+    </div>
+  </div>
+</section>
+<script>
+  import '../lib/demo.js';
+</script>
+
+<style>
+  .explore {
+    margin: 24px auto 70px;
+    width: min(94%, 1240px);
+  }
+  .caption {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    column-gap: 24px;
+    align-items: center;
+    margin-bottom: 32px;
+  }
+  .details:not([hidden]) {
+    display: contents;
+  }
+  .caption small {
+    grid-area: 2 / 1;
+    color: var(--muted);
+    font-size: 14px;
+  }
+  #restore-layout {
+    grid-area: 1 / 2;
+    display: flex;
+    gap: 7px;
+    align-items: center;
+    justify-self: end;
+    min-height: 38px;
+    padding: 0 12px;
+    font-size: 14px;
+    font-weight: 600;
+    border: 1px solid var(--control);
+    border-radius: 8px;
+    background: var(--surface);
+  }
+  #restore-layout:hover {
+    color: var(--blue);
+    border-color: currentColor;
+  }
+  .textlink {
+    grid-area: 2 / 2;
+    justify-self: end;
+    margin: 0;
+    font-size: 14px;
+  }
+  .choices {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 4%;
+  }
+  .choices > * {
+    display: grid;
+    grid-template-columns: 24px auto;
+    gap: 5px 15px;
+    text-align: left;
+    border-top: 1px solid var(--line);
+    padding: 23px 0 26px;
+    align-content: start;
+  }
+  .choices :global(svg) {
+    margin-top: 3px;
+    color: var(--blue);
+    grid-row: span 2;
+  }
+  strong {
+    font-size: clamp(20px, 1.58vw, 24px);
+    font-weight: 600;
+    letter-spacing: -0.03em;
+  }
+  .choices span {
+    color: var(--muted);
+  }
+  .choices > :is(:hover, [aria-pressed='true'], :focus-visible) {
+    color: var(--blue);
+    border-color: currentColor;
+    box-shadow: inset 0 1px currentColor;
+  }
+  @media (max-width: 980px) {
+    .choices {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 700px) {
+    .caption {
+      grid-template-columns: auto 1fr;
+      gap: 8px;
+      margin-bottom: 22px;
+    }
+    .caption p,
+    .caption small {
+      grid-column: 1 / -1;
+    }
+    #restore-layout {
+      grid-area: 3 / 1;
+    }
+    .textlink {
+      grid-area: 3 / 2;
+      text-align: right;
+      gap: 4px;
+    }
+    .explore {
+      margin-bottom: 40px;
+    }
+    .choices > * {
+      display: block;
+      padding: 18px 0;
+    }
+    .choices :global(svg) {
+      margin: 0 0 9px;
+    }
+    .choices span {
+      display: block;
+      font-size: 14px;
+      margin-top: 3px;
+    }
+    strong {
+      font-size: 17px;
+    }
+  }
+</style>

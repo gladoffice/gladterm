@@ -1,0 +1,715 @@
+---
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Copy,
+  CodeXml,
+  PanelsTopLeft,
+  MessagesSquare,
+  Sun,
+  Moon,
+  Search,
+  GitBranch,
+  Languages,
+  Cable,
+  Network,
+  Keyboard,
+} from 'lucide';
+import Icon from './Icon.astro';
+import TypeSpecimen from './TypeSpecimen.astro';
+import Performance from './Performance.astro';
+import { url } from '../lib/links';
+import { translator } from '../lib/locales';
+import library from '../../../native-ui/src/theme/builtins.json';
+import example from '../../../examples/window.lua?raw';
+
+const t = translator(Astro.props.locale);
+const schemes = library.filter(([, family]) => family.dark.ui).map(([, family]) => family);
+const themes = library.filter(([, family]) => family.dark.editor).map(([, family]) => family);
+const lines = example
+  .trim()
+  .split('\n')
+  .filter((line) => !line.startsWith('--'));
+const links = [
+  [
+    Search,
+    'Search across terminals',
+    'Find a build error across tabs and splits. Copy a path or commit ID with Quick Select.',
+    'guide/quick-select/#choose-terminals',
+  ],
+  [
+    GitBranch,
+    'Review changes in place',
+    'Browse files, edit text or hex, and compare Git revisions alongside your shell.',
+    'guide/workspace/#inspect-git-changes',
+  ],
+  [
+    Network,
+    'Reconnect over SSH',
+    'Leave a task running on a Linux host and pick it up from another Linux desktop.',
+    'guide/remote/',
+  ],
+  [
+    Cable,
+    'Bring your own agent',
+    'Register an ACP command or write a Chat adapter. Your CLI handles sign-in and approvals.',
+    'acp-agents/',
+  ],
+  [
+    Keyboard,
+    'Remap your shortcuts',
+    'Look up commands by name or shortcut, then change their bindings in Settings or keys.json.',
+    'guide/configuration/#keyboard-shortcuts',
+  ],
+  [
+    Languages,
+    'Choose from 42 interface languages',
+    'Search Settings in English or your interface language. Find languages by name or ISO code.',
+    'languages/',
+  ],
+];
+function token(text) {
+  if (text.startsWith('"')) return 'quoted';
+  if (text === 'local') return 'keyword';
+  if (text.startsWith('.')) return 'function';
+  if (text === '1') return 'number';
+  return '';
+}
+---
+
+<section class="workshop" id="customize">
+  <div class="wrap studio">
+    <div class="summary">
+      <h2>
+        {t('One script.')}
+        <br />
+        {t('Three shells.')}
+      </h2>
+      <p>
+        {t('Open a project tab and split it into three working shells with Lua. Preview the layout or copy the example to make it your own.')}
+      </p>
+      <a class="textlink" href={url('docs/cli/#trusted-lua-scripts')}>
+        {t('Script GladTerm')} <Icon icon={ArrowRight} size={18} />
+      </a>
+      <div class="themes" id="themes">
+        <h3>
+          {t('{schemes} UI schemes. {themes} theme pairs.')
+            .replace('{schemes}', String(schemes.length))
+            .replace('{themes}', String(themes.length))}
+        </h3>
+        <p>
+          {t('Choose colors for the window and Chat. Mix and match light and dark themes for the terminal and editor. Save or share the whole set as one file.')}
+        </p>
+        <div class="switches">
+          <label>
+            {t('UI scheme')}
+            <select id="scheme">
+              {schemes.map((t) => (
+                <option value={t.name}>{t.name === 'Classic' ? 'Classic Black' : t.name}</option>
+              ))}
+            </select>
+          </label>
+          <div class="modes">
+            <button
+              aria-pressed="false"
+              aria-label={t('Light theme')}
+              title={t('Light')}
+              data-mode="light"
+            >
+              <Icon icon={Sun} size={19} />
+            </button>
+            <button
+              aria-pressed="true"
+              aria-label={t('Dark theme')}
+              title={t('Dark')}
+              data-mode="dark"
+            >
+              <Icon icon={Moon} size={19} />
+            </button>
+          </div>
+        </div>
+        <div class="pickers">
+          <label>
+            {t('Terminal theme')}
+            <select id="term">
+              {themes.map((t) => (
+                <option>{t.name}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {t('Editor theme')}
+            <select id="edit">
+              <option value="">{t('Follow terminal')}</option>
+              {themes.map((t) => (
+                <option>{t.name}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <label class="check">
+          <input id="same" type="checkbox" checked />
+          {t('Always use scheme background')}
+        </label>
+      </div>
+    </div>
+    <div class="sample">
+      <div class="samplebar">
+        <button data-panel="code" aria-pressed="true">
+          <Icon icon={CodeXml} size={17} />
+          window.lua
+        </button>
+        <button data-panel="layout" aria-pressed="false">
+          <Icon icon={PanelsTopLeft} size={17} />
+          {t('Layout')}
+        </button>
+        <button data-panel="chat" aria-pressed="false">
+          <Icon icon={MessagesSquare} size={17} /> {t('Chat')}
+        </button>
+        <button id="copy-script" title={t('Copy Lua script')} aria-label={t('Copy Lua script')}>
+          <Icon icon={Copy} size={17} />
+        </button>
+      </div>
+      <div class="editor" tabindex="0" role="region" aria-label={t('Lua source')}>
+        <pre><code>{lines.map(line=><span class="line">{line.split(/("[^"]*"|\.[a-z_]+|local|1)/g).map(word=><span class={token(word)}>{word}</span>)}</span>)}</code></pre>
+      </div>
+      <div class="layout" hidden>
+        {[1, 2, 3].map((n) => (
+          <div>
+            <span>PTY {n}</span>
+            <div>
+              ~/atlas <i></i>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div class="sample-chat" hidden>
+        <div class="question">{t('How does window.lua split the tab?')}</div>
+        <div class="answer">
+          {t('One shell fills the left side. Two more share the right, with one above the other. All three start in the same folder.')}
+        </div>
+        <div class="compose">
+          <div>{t('What if I want four shells?')}</div>
+        </div>
+      </div>
+      <div class="command-line">
+        <b>~/atlas</b> <span>gladterm</span> lua window.lua <em>"$PWD"</em>
+      </div>
+      <div class="bottom">
+        <span class="swatches" aria-hidden="true">
+          {Array.from({ length: 8 }, () => (
+            <i />
+          ))}
+        </span>
+        <span
+          class="feedback"
+          aria-live="polite"
+          data-copied={t('Copied')}
+          data-copy-error={t('Select the code to copy it.')}
+        ></span>
+        <a href={url('docs/theme/#appearance')}>
+          {t('Theme guide')} <Icon icon={ArrowUpRight} size={15} />
+        </a>
+      </div>
+    </div>
+  </div>
+</section>
+<TypeSpecimen locale={Astro.props.locale} />
+<section class="wrap everyday">
+  <h2>{t('More than a shell.')}</h2>
+  <div class="links">
+    {links.map(([icon, title, text, path]) => (
+      <a href={url('docs/' + path)}>
+        <Icon icon={icon} size={24} />
+        <div>
+          <h3>
+            {t(title)}
+            <Icon icon={ArrowUpRight} size={17} />
+          </h3>
+          <p>{t(text)}</p>
+        </div>
+      </a>
+    ))}
+  </div>
+</section>
+<Performance locale={Astro.props.locale} />
+<script>
+  import library from '../../../native-ui/src/theme/builtins.json';
+  const palette = new Map(library.map(([, family]) => [family.name, family]));
+  const studio = document.querySelector<HTMLElement>('.studio')!;
+  const sample = studio.querySelector<HTMLElement>('.sample')!;
+  const scheme = studio.querySelector<HTMLSelectElement>('#scheme')!;
+  const term = studio.querySelector<HTMLSelectElement>('#term')!;
+  const edit = studio.querySelector<HTMLSelectElement>('#edit')!;
+  const same = studio.querySelector<HTMLInputElement>('#same')!;
+  const modes = studio.querySelectorAll<HTMLButtonElement>('.modes button');
+  let mode = 'dark';
+  function paint() {
+    scheme.options[0].textContent = mode === 'light' ? 'Classic White' : 'Classic Black';
+    const { ui } = palette.get(scheme.value)[mode];
+    const { terminal } = palette.get(term.value)[mode];
+    const { editor } = palette.get(edit.value || term.value)[mode];
+    const colors = {
+      paper: same.checked ? ui.background : editor.background,
+      chat: ui.chat,
+      message: ui.message,
+      composer: ui.composer,
+      input: ui.input,
+      toolbar: ui.toolbar,
+      tab: ui.tab,
+      status: ui.status,
+      accent: ui.accent,
+      ui: ui.foreground,
+      prompt: terminal.ansi[12],
+      command: terminal.ansi[10],
+      arg: terminal.ansi[13],
+      ink: editor.foreground,
+      muted: editor.line_number,
+      ...editor.syntax,
+      pane: same.checked ? ui.background : terminal.background,
+      text: terminal.foreground,
+      cursor: terminal.cursor,
+    };
+    Object.entries(colors).forEach(([key, value]) =>
+      sample.style.setProperty('--' + key, String(value)),
+    );
+    sample
+      .querySelectorAll<HTMLElement>('.swatches i')
+      .forEach((el, i) => (el.style.backgroundColor = terminal.ansi[i]));
+  }
+  studio.addEventListener('change', paint);
+  for (const button of modes)
+    button.onclick = () => {
+      mode = button.dataset.mode!;
+      modes.forEach((b) => b.setAttribute('aria-pressed', String(b === button)));
+      paint();
+    };
+  paint();
+  const tabs = sample.querySelectorAll<HTMLButtonElement>('[data-panel]');
+  document.querySelector<HTMLAnchorElement>('.explore a[href="#customize"]')!.onclick = () => {
+    sample.querySelector<HTMLButtonElement>('[data-panel="code"]')!.click();
+  };
+  const editor = sample.querySelector<HTMLElement>('.editor')!;
+  const panels = {
+    code: editor,
+    layout: sample.querySelector<HTMLElement>('.layout')!,
+    chat: sample.querySelector<HTMLElement>('.sample-chat')!,
+  };
+  for (const button of tabs)
+    button.onclick = () => {
+      tabs.forEach((b) => b.setAttribute('aria-pressed', String(b === button)));
+      for (const [key, panel] of Object.entries(panels))
+        panel.hidden = key !== button.dataset.panel;
+    };
+  const feedback = sample.querySelector<HTMLElement>('.feedback')!;
+  sample.querySelector<HTMLButtonElement>('#copy-script')!.onclick = async () => {
+    const script = Array.from(editor.querySelectorAll('.line'), (el) => el.textContent).join('\n');
+    try {
+      await navigator.clipboard.writeText(script + '\n');
+      feedback.textContent = feedback.dataset.copied!;
+      setTimeout(() => (feedback.textContent = ''), 1800);
+    } catch {
+      feedback.textContent = feedback.dataset.copyError!;
+    }
+  };
+</script>
+<style>
+  .workshop {
+    background: var(--soft);
+    padding: 90px 0;
+  }
+  .studio {
+    display: grid;
+    grid-template-columns: 37% minmax(0, 1fr);
+    align-items: center;
+    gap: 7%;
+  }
+  h3 {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    letter-spacing: -0.03em;
+    font-size: 21px;
+    line-height: 1.26;
+    font-weight: 600;
+  }
+  p {
+    color: var(--muted);
+    font-size: 17px;
+    line-height: 1.55;
+    margin-top: 12px;
+  }
+  .summary > p {
+    margin-top: 22px;
+    font-size: 18px;
+  }
+  .themes {
+    margin-top: 26px;
+    padding-top: 30px;
+    border-top: 1px solid var(--control);
+  }
+  @media (min-width: 981px) {
+    .themes {
+      scroll-margin-top: 240px;
+    }
+  }
+  .switches,
+  .modes,
+  .samplebar,
+  .bottom,
+  button,
+  .bottom a,
+  .swatches {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .switches {
+    margin-top: 22px;
+    align-items: end;
+  }
+  .themes label {
+    display: grid;
+    font-size: 14px;
+    gap: 6px;
+    min-width: 0;
+    flex: 1;
+  }
+  .themes .check {
+    display: flex;
+    align-items: center;
+    margin-top: 12px;
+    gap: 8px;
+    cursor: pointer;
+  }
+  .check input {
+    width: 17px;
+    height: 17px;
+    margin: 0;
+    accent-color: var(--blue);
+  }
+  .pickers {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 12px;
+  }
+  select,
+  .modes {
+    border: 1px solid var(--control);
+    border-radius: 8px;
+    background: var(--sky);
+    height: 46px;
+    color: var(--ink);
+    font: inherit;
+  }
+  select {
+    padding: 0 12px;
+    width: 100%;
+    min-width: 0;
+    cursor: pointer;
+  }
+  button {
+    justify-content: center;
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .modes {
+    gap: 0;
+    overflow: hidden;
+  }
+  .modes button:focus-visible {
+    outline-offset: -3px;
+  }
+  button[aria-pressed='true'] {
+    background: var(--blue);
+    color: var(--on-blue);
+  }
+  .sample {
+    --paper: #0d1117;
+    --ink: #e6edf3;
+    --muted: #94999f;
+    background: var(--paper);
+    color: var(--ink);
+    border: 1px solid #7e94ac55;
+    border-radius: 16px;
+    box-shadow: 0 18px 38px #1237621a;
+    overflow: hidden;
+  }
+  .samplebar,
+  .bottom {
+    font: 14px var(--mono);
+    padding: 0 18px;
+    border-color: #94a3b84d;
+    min-height: 59px;
+  }
+  .samplebar {
+    background: var(--toolbar);
+    color: var(--ui);
+    border-bottom: 1px solid #94a3b84d;
+    gap: 3px;
+  }
+  .samplebar button {
+    color: inherit;
+    background: none;
+    padding: 0 12px;
+    gap: 7px;
+    border-radius: 6px;
+    opacity: 0.76;
+  }
+  .samplebar button:hover,
+  .samplebar button[aria-pressed='true'] {
+    opacity: 1;
+    background: var(--tab);
+    color: var(--accent);
+  }
+  #copy-script {
+    margin-left: auto;
+  }
+  .editor,
+  .sample-chat,
+  .layout {
+    height: 310px;
+    overflow: auto;
+  }
+  .editor {
+    display: flex;
+    align-items: center;
+    padding: 0 22px;
+  }
+  [hidden] {
+    display: none;
+  }
+  .editor pre {
+    font: clamp(13px, 1.08vw, 17px)/2 var(--mono);
+    counter-reset: line;
+  }
+  .line {
+    display: block;
+  }
+  .line:before {
+    display: inline-block;
+    counter-increment: line;
+    content: counter(line);
+    color: var(--muted);
+    width: 2.2em;
+    user-select: none;
+  }
+  .function {
+    color: var(--function);
+  }
+  .quoted {
+    color: var(--string);
+  }
+  .keyword {
+    color: var(--keyword);
+  }
+  .number {
+    color: var(--number);
+  }
+  .layout:not([hidden]) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    gap: 2px;
+    background: #94a3b861;
+  }
+  .layout > div {
+    background: var(--pane);
+    color: var(--text);
+    font: 15px var(--mono);
+    padding: 20px;
+  }
+  .layout > div:first-child {
+    grid-row: span 2;
+  }
+  .layout span {
+    display: block;
+    font-size: 13px;
+    margin-bottom: 12px;
+    opacity: 0.8;
+  }
+  .layout i {
+    display: inline-block;
+    height: 1em;
+    width: 0.6em;
+    vertical-align: middle;
+    background: var(--cursor);
+  }
+  .sample-chat:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    background: var(--chat);
+    color: var(--ui);
+    font-size: 16px;
+    padding: 24px;
+  }
+  .question {
+    align-self: flex-end;
+    background: var(--message);
+    padding: 10px 16px;
+    border-radius: 12px;
+  }
+  .answer {
+    max-width: 48ch;
+  }
+  .compose {
+    margin-top: auto;
+    background: var(--composer);
+    padding: 10px;
+    border-radius: 10px;
+  }
+  .compose div {
+    background: var(--input);
+    padding: 10px 12px;
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+  }
+  .command-line {
+    background: var(--pane);
+    color: var(--text);
+    border-top: 1px solid #94a3b84d;
+    padding: 22px;
+    font: 14px/1.6 var(--mono);
+    white-space: pre-wrap;
+  }
+  .command-line b {
+    color: var(--prompt);
+    font-weight: 400;
+  }
+  .command-line span {
+    color: var(--command);
+  }
+  .command-line em {
+    color: var(--arg);
+    font-style: normal;
+  }
+  .bottom {
+    background: var(--status);
+    color: var(--ui);
+    border-top: 1px solid #94a3b84d;
+    font-size: 13px;
+    min-height: 54px;
+  }
+  .bottom a {
+    margin-left: auto;
+    gap: 3px;
+  }
+  .swatches {
+    gap: 0;
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .swatches i {
+    width: 17px;
+    height: 17px;
+  }
+  .everyday {
+    padding: 96px 0;
+  }
+  .links {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 38px 8%;
+    margin-top: 48px;
+  }
+  .links a {
+    display: flex;
+    gap: 18px;
+    align-items: flex-start;
+  }
+  .links a > svg,
+  .links a:hover h3 {
+    color: var(--blue);
+  }
+  .links h3 svg {
+    color: var(--muted);
+  }
+  .links p {
+    margin-top: 6px;
+    font-size: 16px;
+    max-width: 45ch;
+  }
+  @media (max-width: 980px) {
+    .workshop,
+    .everyday {
+      padding: 56px 0;
+    }
+    .studio {
+      display: block;
+    }
+    .sample {
+      margin-top: 26px;
+    }
+    .editor,
+    .sample-chat,
+    .layout {
+      height: 250px;
+    }
+    .links {
+      grid-template-columns: 1fr;
+      gap: 25px;
+      margin-top: 34px;
+    }
+    h3 {
+      font-size: 19px;
+    }
+  }
+  @media (max-width: 500px) {
+    .samplebar,
+    .bottom {
+      padding: 0 9px;
+      font-size: 12px;
+    }
+    .samplebar button {
+      padding: 0 clamp(2px, calc(6vw - 17px), 6px);
+    }
+    .samplebar {
+      gap: 0;
+    }
+    .samplebar button[data-panel] svg {
+      display: none;
+    }
+    .sample-chat:not([hidden]) {
+      padding: 14px;
+      gap: 12px;
+      font-size: 14px;
+      height: auto;
+    }
+    .command-line {
+      padding: 14px;
+      font-size: 12px;
+    }
+    .editor {
+      padding: 18px 14px;
+      height: auto;
+      min-height: 250px;
+    }
+    .editor pre {
+      font-size: 13px;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      line-height: 1.75;
+    }
+    .line {
+      padding-left: 2em;
+      position: relative;
+    }
+    .line:before {
+      position: absolute;
+      left: 0;
+    }
+    .swatches i {
+      width: 10px;
+      height: 13px;
+    }
+    .bottom {
+      flex-wrap: wrap;
+    }
+    .layout > div {
+      font-size: 13px;
+      padding: 13px;
+    }
+  }
+</style>

@@ -1,0 +1,12 @@
+---
+import Home from '../../components/Home.astro';
+import { homes } from '../../lib/pages';
+
+export function getStaticPaths() {
+  return homes.slice(1).map((page) => ({
+    params: { lang: page.locale.toLowerCase() },
+    props: { page },
+  }));
+}
+---
+<Home page={Astro.props.page} />

@@ -1,0 +1,203 @@
+{
+  "Customizable terminal": [
+    "Terminal personnalisable",
+    "Terminal personalizable",
+    "为AI时代打造的",
+    "AI時代のための",
+    "AI 시대를 위한"
+  ],
+  "for the AI era": [
+    "pour l’ère de l’IA",
+    "para la era de la IA",
+    "可定制终端",
+    "カスタム自在な端末",
+    "맞춤형 터미널"
+  ],
+  "Customize your Linux terminal with Lua, themes and fonts. Keep shells running across windows and switch between Terminal and Chat for Claude Code and Codex.": [
+    "Personnalisez votre terminal Linux avec Lua, des thèmes et des polices. Gardez vos shells actifs d’une fenêtre à l’autre et passez du terminal au chat pour Claude Code et Codex.",
+    "Personaliza tu terminal Linux con Lua, temas y fuentes. Mantén tus shells en ejecución al cambiar de ventana y alterna entre Terminal y Chat con Claude Code y Codex.",
+    "用Lua、主题和字体定制Linux终端。在不同窗口中继续使用运行中的Shell，并为Claude Code和Codex切换终端与聊天视图。",
+    "Lua、テーマ、フォントでLinuxターミナルをカスタマイズ。ウィンドウを切り替えてもシェルを動かし続け、Claude CodeとCodexをターミナルとチャットの両方で使えます。",
+    "Lua, 테마, 글꼴로 Linux 터미널을 꾸며 보세요. 창을 바꿔도 셸을 계속 실행하고 Claude Code와 Codex를 터미널과 채팅에서 번갈아 사용할 수 있습니다."
+  ],
+  "GladTerm’s square-faced robot with a red smile": [
+    "Le robot de GladTerm au visage carré et au sourire rouge",
+    "El robot de GladTerm con cara cuadrada y sonrisa roja",
+    "GladTerm的方脸红嘴机器人",
+    "四角い顔で赤い口を開けてほほ笑むGladTermのロボット",
+    "네모난 얼굴에 빨간 미소를 띤 GladTerm 로봇"
+  ],
+  "Pre-alpha": ["Pré-alpha", "Prealfa", "预览版（Pre-alpha）", "プレアルファ", "프리알파"],
+  "GPU-accelerated, scriptable with Lua, and built for both traditional shells and AI coding agents.": [
+    "Accéléré par le GPU et programmable en Lua, pour les shells classiques et les agents de programmation IA.",
+    "Con aceleración por GPU y scripts de Lua, pensado para shells tradicionales y agentes de programación con IA.",
+    "支持GPU加速和Lua脚本，适用于传统Shell和AI编程代理。",
+    "GPUアクセラレーションとLuaスクリプトに対応し、従来のシェルとAIコーディングエージェントの両方に使えます。",
+    "GPU 가속과 Lua 스크립트를 지원하며, 기존 셸과 AI 코딩 에이전트를 모두 사용할 수 있습니다."
+  ],
+  "Download for Linux": [
+    "Télécharger pour Linux",
+    "Descargar para Linux",
+    "下载Linux版",
+    "Linux版をダウンロード",
+    "Linux용 다운로드"
+  ],
+  "Read docs": [
+    "Voir la doc (EN)",
+    "Ver docs (EN)",
+    "阅读文档（EN）",
+    "ドキュメント（英語）",
+    "문서 읽기 (영어)"
+  ],
+  "Get GladTerm.": [
+    "Obtenir GladTerm.",
+    "Descarga GladTerm.",
+    "获取GladTerm。",
+    "GladTermを入手。",
+    "GladTerm을 받아 보세요."
+  ],
+  "Linux x86-64 · Pre-alpha": [
+    "Linux x86-64 · Pré-alpha",
+    "Linux x86-64 · Prealfa",
+    "Linux x86-64·预览版（Pre-alpha）",
+    "Linux x86-64・プレアルファ",
+    "Linux x86-64 · 프리알파"
+  ],
+  "Pick one package. The archive installs in your home directory without sudo.": [
+    "Choisissez un paquet. L’archive s’installe dans votre dossier personnel sans sudo.",
+    "Elige un paquete. El archivo comprimido se instala en tu carpeta personal sin sudo.",
+    "任选一个安装包。压缩包可安装到主目录，无需sudo。",
+    "パッケージを1つ選んでください。アーカイブ版はsudoなしでホームディレクトリにインストールできます。",
+    "패키지 하나를 선택하세요. 압축 파일은 sudo 없이 홈 디렉터리에 설치할 수 있습니다."
+  ],
+  "Verify and install": [
+    "Vérifier et installer",
+    "Verificar e instalar",
+    "验证并安装",
+    "検証してインストール",
+    "검증 및 설치"
+  ],
+  "Portable archive": [
+    "Archive portable",
+    "Archivo portátil",
+    "便携版压缩包",
+    "ポータブル版",
+    "휴대용 압축 파일"
+  ],
+  "Build from source": [
+    "Compiler depuis les sources",
+    "Compilar desde el código fuente",
+    "从源码构建",
+    "ソースからビルド",
+    "소스에서 빌드"
+  ],
+  "Language": ["Langue", "Idioma", "语言", "言語", "언어"],
+  "Skip to content": [
+    "Aller au contenu",
+    "Ir al contenido",
+    "跳到正文",
+    "本文へ移動",
+    "본문으로 건너뛰기"
+  ],
+  "Toggle navigation": [
+    "Afficher ou masquer la navigation",
+    "Mostrar u ocultar la navegación",
+    "展开或收起导航",
+    "ナビゲーションの表示を切り替える",
+    "탐색 메뉴 열기 또는 닫기"
+  ],
+  "Main": ["Principale", "Principal", "主导航", "メイン", "기본 탐색"],
+  "Features": ["Fonctions", "Funciones", "功能", "機能", "기능"],
+  "Customize": ["Personnaliser", "Personalizar", "定制", "カスタマイズ", "맞춤 설정"],
+  "Docs": ["Docs (EN)", "Docs (EN)", "文档（EN）", "文書（英語）", "문서 (영어)"],
+  "Releases": ["Versions", "Versiones", "版本", "リリース", "릴리스"],
+  "Switch to dark mode": [
+    "Passer au mode sombre",
+    "Cambiar al modo oscuro",
+    "切换到深色模式",
+    "ダークモードに切り替える",
+    "다크 모드로 전환"
+  ],
+  "Switch to light mode": [
+    "Passer au mode clair",
+    "Cambiar al modo claro",
+    "切换到浅色模式",
+    "ライトモードに切り替える",
+    "라이트 모드로 전환"
+  ],
+  "Issues": ["Tickets", "Incidencias", "问题反馈", "イシュー", "이슈"],
+  "Security": ["Sécurité", "Seguridad", "安全", "セキュリティ", "보안"],
+  "Site licenses": [
+    "Licences du site",
+    "Licencias del sitio",
+    "网站许可证",
+    "サイトのライセンス",
+    "사이트 라이선스"
+  ],
+  "An open-source Linux terminal": [
+    "Un terminal Linux open source",
+    "Un terminal de código abierto para Linux",
+    "开源Linux终端",
+    "オープンソースのLinuxターミナル",
+    "오픈 소스 Linux 터미널"
+  ],
+  "GladTerm’s blue robot beside the words “{title}”": [
+    "Le robot bleu de GladTerm à côté du texte « {title} »",
+    "El robot azul de GladTerm junto al texto «{title}»",
+    "GladTerm的蓝色机器人，旁边写着“{title}”",
+    "「{title}」の文字の横にいるGladTermの青いロボット",
+    "‘{title}’ 문구 옆에 있는 GladTerm의 파란 로봇"
+  ],
+  "GladTerm is a Linux terminal emulator built with Rust and GPUI. A background service keeps sessions alive when you close a window. Stopping the service ends those sessions.": [
+    "GladTerm est un émulateur de terminal Linux développé avec Rust et GPUI. Un service en arrière-plan maintient les sessions actives lorsque vous fermez une fenêtre. L’arrêt du service met fin à ces sessions.",
+    "GladTerm es un emulador de terminal para Linux hecho con Rust y GPUI. Un servicio en segundo plano mantiene las sesiones activas cuando cierras una ventana. Si detienes el servicio, esas sesiones terminan.",
+    "GladTerm是用Rust和GPUI开发的Linux终端模拟器。关闭窗口后，后台服务会让会话继续运行。停止服务会结束这些会话。",
+    "GladTermはRustとGPUIで開発されたLinux向けターミナルエミュレーターです。ウィンドウを閉じても、バックグラウンドサービスがセッションを維持します。サービスを停止すると、それらのセッションは終了します。",
+    "GladTerm은 Rust와 GPUI로 만든 Linux 터미널 에뮬레이터입니다. 창을 닫아도 백그라운드 서비스가 세션을 유지합니다. 서비스를 중지하면 해당 세션이 종료됩니다."
+  ],
+  "The current Linux x86-64 preview is v{version}. Choose one package from the release page. Install agent CLIs separately. Claude Code and Codex can use the same running session in Terminal and Chat. An ACP launch can open a separate session.": [
+    "La version de prévisualisation actuelle pour Linux x86-64 est la v{version}. Choisissez un paquet sur la page de publication. Installez séparément les outils en ligne de commande des agents. Claude Code et Codex peuvent utiliser la même session active dans le terminal et le chat. Un lancement via ACP peut ouvrir une session distincte.",
+    "La versión preliminar actual para Linux x86-64 es la v{version}. Elige un paquete en la página de la versión. Instala por separado las herramientas de línea de comandos de los agentes. Claude Code y Codex pueden usar la misma sesión activa en Terminal y Chat. Al iniciar un agente mediante ACP, se puede abrir una sesión independiente.",
+    "当前Linux x86-64预览版为v{version}。请从发布页面任选一个安装包。编程代理的命令行工具需单独安装。Claude Code和Codex各自可以在终端和聊天视图中使用同一个运行中的会话。通过ACP启动可以打开单独的会话。",
+    "現在のLinux x86-64向けプレビュー版はv{version}です。リリースページからパッケージを1つ選んでください。エージェントのCLIは別途インストールしてください。Claude CodeとCodexは、それぞれ実行中の同じセッションをターミナルとチャットで使えます。ACP経由で起動すると、別のセッションを開くこともできます。",
+    "현재 Linux x86-64 미리 보기 버전은 v{version}입니다. 릴리스 페이지에서 패키지 하나를 선택하세요. 에이전트 CLI는 별도로 설치하세요. Claude Code와 Codex는 각각 실행 중인 같은 세션을 터미널과 채팅에서 사용할 수 있습니다. ACP로 실행하면 별도 세션을 열 수 있습니다."
+  ],
+  "Project": ["Projet", "Proyecto", "项目", "プロジェクト", "프로젝트"],
+  "Homepage": ["Accueil", "Inicio", "首页", "ホーム", "홈"],
+  "Download the Linux preview": [
+    "Télécharger l’aperçu Linux",
+    "Descargar la versión preliminar para Linux",
+    "下载Linux预览版",
+    "Linuxプレビュー版をダウンロード",
+    "Linux 미리 보기 다운로드"
+  ],
+  "Source code": ["Code source", "Código fuente", "源代码", "ソースコード", "소스 코드"],
+  "Apache 2.0 license": [
+    "Licence Apache 2.0",
+    "Licencia Apache 2.0",
+    "Apache 2.0许可证",
+    "Apache 2.0ライセンス",
+    "Apache 2.0 라이선스"
+  ],
+  "Documentation": [
+    "Documentation (EN)",
+    "Documentación (EN)",
+    "文档（EN）",
+    "ドキュメント（英語）",
+    "문서 (영어)"
+  ],
+  "User guide": [
+    "Guide utilisateur (EN)",
+    "Guía de usuario (EN)",
+    "用户指南（EN）",
+    "ユーザーガイド（英語）",
+    "사용자 가이드 (영어)"
+  ],
+  "All guides": [
+    "Tous les guides (EN)",
+    "Todas las guías (EN)",
+    "所有指南（EN）",
+    "すべてのガイド（英語）",
+    "모든 가이드 (영어)"
+  ]
+}

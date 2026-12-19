@@ -1,0 +1,184 @@
+---
+import { createHash } from 'node:crypto';
+import themeScript from '../lib/theme.js?raw';
+import Mark from './Mark.astro';
+import Icon from './Icon.astro';
+import github from '../assets/mark-github.svg?raw';
+import { Menu, X, Moon, Sun, Languages, Check, PanelsTopLeft, SlidersHorizontal, BookOpen, Tag, ArrowUpRight, Download } from 'lucide';
+import { translator } from '../lib/locales';
+import { defaultLocale, homePath, languages } from '../lib/languages';
+import { url, repo } from '../lib/links';
+import Metadata from './Metadata.astro';
+import '../styles/global.css';
+Astro.csp?.insertScriptHash('sha256-' + createHash('sha256').update(themeScript).digest('base64'));
+const { page } = Astro.props;
+const locale = page?.locale ?? defaultLocale;
+const t = translator(locale);
+const languageLabel = t('Language') + ' · ' + languages[locale];
+const root = homePath(locale);
+const docs = Boolean(page?.group);
+---
+
+<!doctype html>
+<html lang={locale}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script is:inline set:html={themeScript} />
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" href="/favicon-96.png" type="image/png" sizes="96x96" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" sizes="any" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <meta name="theme-color" content="#fafbf9" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0c131e" media="(prefers-color-scheme: dark)" />
+    {page ? (
+      <Metadata page={page} locale={locale} />
+    ) : (
+      <>
+        <title>Page not found · GladTerm</title>
+        <meta name="robots" content="noindex" />
+      </>
+    )}
+  </head>
+  <body>
+    <a class="skip" href="#main">
+      {t('Skip to content')}
+    </a>
+    <header class="mast">
+      <div class="wrap row">
+        <a class="brand" href={root}>
+          <Mark size={34} />
+          GladTerm
+        </a>
+        <button
+          class="menu"
+          aria-label={t('Toggle navigation')}
+          aria-expanded="false"
+          aria-controls="primary"
+        >
+          <Icon icon={Menu} />
+          <Icon icon={X} />
+        </button>
+        <nav id="primary" aria-label={t('Main')}>
+          <a href={root + '#tour'}><Icon icon={PanelsTopLeft} />{t('Features')}</a>
+          <a href={root + '#customize'}><Icon icon={SlidersHorizontal} />{t('Customize')}</a>
+          <a href={url('docs/')} aria-current={docs ? 'true' : undefined}>
+            <Icon icon={BookOpen} />{t('Docs')}
+          </a>
+          <a href={repo + '/releases'} target="_blank" rel="noopener">
+            <Icon icon={Tag} />{t('Releases')}<Icon icon={ArrowUpRight} size={16} />
+          </a>
+          <a class="menu-download" href={root + '#download'}>
+            <Icon icon={Download} />{t('Download for Linux')}
+          </a>
+        </nav>
+        <div class="tools">
+          <details class="language">
+            <summary title={languageLabel} aria-label={languageLabel}>
+              <Icon icon={Languages} size={21} />
+            </summary>
+            <div class="language-list">
+              {Object.entries(languages).map(([code, name]) => (
+                <a
+                  tabindex="-1"
+                  lang={code}
+                  hreflang={code}
+                  href={docs && code === defaultLocale ? page.href : homePath(code)}
+                  aria-current={code === locale ? 'true' : undefined}
+                >
+                  {name}
+                  {code === locale && <Icon icon={Check} size={17} />}
+                </a>
+              ))}
+            </div>
+          </details>
+          <button id="theme" type="button" data-light={t('Switch to light mode')} data-dark={t('Switch to dark mode')} aria-label={t('Switch to dark mode')}>
+            <Icon icon={Moon} size={21} />
+            <Icon icon={Sun} size={21} />
+          </button>
+          <a class="github" href={repo} target="_blank" rel="noopener" title="GitHub" aria-label="GitHub">
+            <Fragment set:html={github} />
+          </a>
+        </div>
+      </div>
+    </header>
+    <main id="main">
+      <slot />
+    </main>
+    <footer class="wrap row">
+      <a class="brand" href={root}>
+        <Mark size={25} />
+        GladTerm
+      </a>
+      <a href={repo + '/blob/main/LICENSE'}>Apache 2.0</a>
+      <a href={repo + '/issues'}>{t('Issues')}</a>
+      <a href={repo + '/security/policy'}>{t('Security')}</a>
+      <a href={url('licenses.txt')}>{t('Site licenses')}</a>
+    </footer>
+
+    <script>
+      const language = document.querySelector<HTMLDetailsElement>('.language')!;
+      const menu = document.querySelector<HTMLButtonElement>('.menu')!;
+      const setOpen = (open: boolean) => menu.setAttribute('aria-expanded', String(open));
+      menu.addEventListener('click', () => setOpen(menu.getAttribute('aria-expanded') !== 'true'));
+      const trigger = language.querySelector('summary')!;
+      const showLanguage = () => {
+        setOpen(false);
+        language.open = true;
+      };
+      const options = [...language.querySelectorAll('a')];
+      const closeLanguage = () => {
+        if (language.contains(document.activeElement)) trigger.focus();
+        language.open = false;
+      };
+      language.addEventListener('pointerenter', (e) => {
+        if (e.pointerType === 'mouse') showLanguage();
+      });
+      language.addEventListener('pointerleave', (e) => {
+        if (e.pointerType === 'mouse' && !language.querySelector('a:focus-visible')) language.open = false;
+      });
+      trigger.addEventListener('focus', () => {
+        if (trigger.matches(':focus-visible')) showLanguage();
+      });
+      trigger.addEventListener('click', (e) => {
+        // A mouse click follows hover. Keep the menu open for the selection.
+        if (e.pointerType === 'mouse') {
+          e.preventDefault();
+          language.open = true;
+        }
+      });
+      language.addEventListener('focusout', (e) => {
+        if (!language.contains(e.relatedTarget as Node)) language.open = false;
+      });
+      language.addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+        e.preventDefault();
+        language.open = true;
+        const down = e.key === 'ArrowDown';
+        const i = options.indexOf(document.activeElement as HTMLAnchorElement);
+        const next = i < 0 ? (down ? 0 : options.length - 1) : i + (down ? 1 : -1);
+        options[(next + options.length) % options.length].focus();
+      });
+      language.querySelector('[aria-current]')!.addEventListener('click', (e) => {
+        e.preventDefault();
+        closeLanguage();
+      });
+      document.addEventListener('focusin', (e) => {
+        if (!(e.target as Element).closest('.menu, #primary')) setOpen(false);
+      });
+      document.addEventListener('click', (e) => {
+        if (!language.contains(e.target as Node)) language.open = false;
+        if (!menu.contains(e.target as Node)) setOpen(false);
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        if (language.open) closeLanguage();
+        if (menu.getAttribute('aria-expanded') === 'true') {
+          setOpen(false);
+          menu.focus();
+        }
+      });
+    </script>
+  </body>
+</html>

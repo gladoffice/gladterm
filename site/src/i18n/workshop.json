@@ -1,0 +1,334 @@
+{
+  "One script.": ["Un script.", "Un script.", "一份脚本。", "スクリプト1本。", "스크립트 하나."],
+  "Three shells.": ["Trois shells.", "Tres shells.", "三个Shell。", "シェル3つ。", "셸 세 개."],
+  "Open a project tab and split it into three working shells with Lua. Preview the layout or copy the example to make it your own.": [
+    "Ouvrez un onglet de projet et divisez-le en trois shells avec Lua. Affichez un aperçu de la disposition ou copiez l’exemple pour l’adapter à vos besoins.",
+    "Abre una pestaña de proyecto y divídela en tres shells con Lua. Previsualiza la disposición o copia el ejemplo para adaptarlo a tus necesidades.",
+    "用Lua打开项目标签页，将它拆成三个可用的Shell。你可以预览布局，也可以复制示例并按需修改。",
+    "Luaでプロジェクトのタブを開き、3つのシェルに分割できます。レイアウトをプレビューしたり、サンプルをコピーして自分用にアレンジしたりできます。",
+    "Lua로 프로젝트 탭을 열고 세 개의 셸로 나눠 보세요. 레이아웃을 미리 보거나 예제 코드를 복사해 원하는 대로 바꿀 수 있습니다."
+  ],
+  "Script GladTerm": [
+    "Automatiser GladTerm avec Lua",
+    "Automatizar GladTerm con Lua",
+    "用Lua编写GladTerm脚本",
+    "LuaでGladTermを操作",
+    "Lua로 GladTerm 자동화"
+  ],
+  "{schemes} UI schemes. {themes} theme pairs.": [
+    "{schemes} palettes d’interface. {themes} paires de thèmes.",
+    "{schemes} esquemas de interfaz. {themes} pares de temas.",
+    "{schemes}套界面配色，{themes}组主题。",
+    "{schemes}種類のUI配色と{themes}組のテーマ。",
+    "UI 색 구성표 {schemes}개, 테마 {themes}쌍."
+  ],
+  "Choose colors for the window and Chat. Mix and match light and dark themes for the terminal and editor. Save or share the whole set as one file.": [
+    "Choisissez les couleurs de la fenêtre et du Chat. Associez les thèmes clairs et sombres de votre choix pour le terminal et l’éditeur. Enregistrez ou partagez l’ensemble dans un seul fichier.",
+    "Elige los colores de la ventana y de Chat. Combina temas claros y oscuros para el terminal y el editor. Guarda o comparte toda la configuración en un solo archivo.",
+    "为窗口和对话选择配色，自由搭配终端和编辑器的浅色与深色主题，再将整套配置保存为一个文件或分享给他人。",
+    "ウィンドウとチャットの配色を選び、端末とエディターのライトテーマとダークテーマを自由に組み合わせます。設定一式を1つのファイルで保存・共有できます。",
+    "창과 채팅의 색을 고르고 터미널과 편집기의 밝은 테마와 어두운 테마를 자유롭게 조합하세요. 전체 설정을 파일 하나로 저장하거나 공유할 수 있습니다."
+  ],
+  "UI scheme": [
+    "Palette d’interface",
+    "Esquema de la interfaz",
+    "界面配色方案",
+    "UI配色",
+    "UI 색 구성표"
+  ],
+  "Light theme": ["Thème clair", "Tema claro", "浅色主题", "ライトテーマ", "밝은 테마"],
+  "Dark theme": ["Thème sombre", "Tema oscuro", "深色主题", "ダークテーマ", "어두운 테마"],
+  "Light": ["Clair", "Claro", "浅色", "ライト", "밝게"],
+  "Dark": ["Sombre", "Oscuro", "深色", "ダーク", "어둡게"],
+  "Terminal theme": [
+    "Thème du terminal",
+    "Tema del terminal",
+    "终端主题",
+    "端末のテーマ",
+    "터미널 테마"
+  ],
+  "Editor theme": [
+    "Thème de l’éditeur",
+    "Tema del editor",
+    "编辑器主题",
+    "エディターのテーマ",
+    "편집기 테마"
+  ],
+  "Follow terminal": [
+    "Suivre le terminal",
+    "Seguir el terminal",
+    "跟随终端",
+    "端末に合わせる",
+    "터미널 설정 따르기"
+  ],
+  "Always use scheme background": [
+    "Toujours utiliser l’arrière-plan de la palette",
+    "Usar siempre el fondo del esquema de colores",
+    "始终使用配色方案背景",
+    "常に配色の背景色を使う",
+    "항상 색 구성표의 배경 사용"
+  ],
+  "Layout": ["Disposition", "Disposición", "布局", "レイアウト", "레이아웃"],
+  "Chat": ["Chat", "Chat", "对话", "チャット", "채팅"],
+  "Copy Lua script": [
+    "Copier le script Lua",
+    "Copiar el script Lua",
+    "复制Lua脚本",
+    "Luaスクリプトをコピー",
+    "Lua 스크립트 복사"
+  ],
+  "Lua source": [
+    "Code source Lua",
+    "Código fuente Lua",
+    "Lua源代码",
+    "Luaソースコード",
+    "Lua 소스 코드"
+  ],
+  "How does window.lua split the tab?": [
+    "Comment window.lua divise-t-il l’onglet ?",
+    "¿Cómo divide window.lua la pestaña?",
+    "window.lua是怎么拆分标签页的？",
+    "window.luaはタブをどう分割しますか？",
+    "window.lua는 탭을 어떻게 나누나요?"
+  ],
+  "One shell fills the left side. Two more share the right, with one above the other. All three start in the same folder.": [
+    "Un shell occupe la partie gauche. Les deux autres se partagent la partie droite, l’un au-dessus de l’autre. Les trois démarrent dans le même dossier.",
+    "Un shell ocupa la parte izquierda. Los otros dos se reparten la parte derecha, uno encima del otro. Los tres se inician en la misma carpeta.",
+    "一个Shell占据左侧，另外两个上下排列在右侧。三个Shell都在同一个目录中启动。",
+    "左側全体を1つのシェルが使い、右側には2つのシェルが上下に並びます。3つとも同じフォルダーで起動します。",
+    "왼쪽은 셸 하나가 채우고, 오른쪽에는 두 셸이 위아래로 배치됩니다. 세 셸은 모두 같은 폴더에서 시작합니다."
+  ],
+  "What if I want four shells?": [
+    "Et si je veux quatre shells ?",
+    "¿Y si quiero cuatro shells?",
+    "如果我想要四个Shell呢？",
+    "シェルを4つにするには？",
+    "셸을 네 개로 늘리려면 어떻게 하나요?"
+  ],
+  "Copied": ["Copié", "Copiado", "已复制", "コピーしました", "복사됨"],
+  "Select the code to copy it.": [
+    "Sélectionnez le code pour le copier.",
+    "Selecciona el código para copiarlo.",
+    "请选中代码后复制。",
+    "コードを選択してコピーしてください。",
+    "코드를 선택한 뒤 복사하세요."
+  ],
+  "Theme guide": ["Guide des thèmes", "Guía de temas", "主题指南", "テーマガイド", "테마 가이드"],
+  "Sample font": [
+    "Police de l’exemple",
+    "Fuente de muestra",
+    "示例字体",
+    "サンプルのフォント",
+    "예제 글꼴"
+  ],
+  "Ligatures": ["Ligatures", "Ligaduras", "连字", "合字", "합자"],
+  "Mainland China": [
+    "Chine continentale",
+    "China continental",
+    "中国大陆",
+    "中国本土",
+    "중국 본토"
+  ],
+  "Taiwan": ["Taïwan", "Taiwán", "台湾", "台湾", "대만"],
+  "Hong Kong": ["Hong Kong", "Hong Kong", "香港", "香港", "홍콩"],
+  "Japan": ["Japon", "Japón", "日本", "日本", "일본"],
+  "Korea": ["Corée", "Corea", "韩国", "韓国", "한국"],
+  "Regional CJK form": [
+    "Variante régionale CJK",
+    "Variante regional CJK",
+    "中日韩地区字形",
+    "CJKの地域別字形",
+    "한중일 지역별 글자 형태"
+  ],
+  "Ligatures where\nyou want them.": [
+    "Des ligatures\nlà où vous les voulez.",
+    "Ligaduras justo\ndonde las quieres.",
+    "在哪些地方使用连字，\n由你决定。",
+    "使いたい場所だけ、\n合字をオンに。",
+    "원하는 곳에서만\n쓰는 합자."
+  ],
+  "Keep operators separate in the terminal and join them in the editor. Toggle ligatures here to see how each font draws != and =>. Copying preserves the original characters.": [
+    "Affichez les opérateurs séparément dans le terminal et joignez-les dans l’éditeur. Activez ou désactivez les ligatures ici pour voir comment chaque police affiche != et =>. La copie conserve les caractères d’origine.",
+    "Mantén separados los caracteres de los operadores en el terminal y únelos en el editor. Activa o desactiva las ligaduras aquí para ver cómo representa cada fuente != y =>. Al copiar se conservan los caracteres originales.",
+    "在终端中分开显示运算符的字符，在编辑器里将它们连起来。切换此处的连字开关，看看每种字体如何显示!=和=>。复制时保留原始字符。",
+    "端末では演算子の文字を分けて表示し、エディターではつなげて表示できます。合字を切り替えて、各フォントで!=と=>がどう見えるか確認できます。コピーすると元の文字が保たれます。",
+    "터미널에서는 연산자 문자를 따로 표시하고 편집기에서는 연결해 표시할 수 있습니다. 합자를 켜고 끄면서 글꼴마다 !=와 =>가 어떻게 보이는지 확인하세요. 복사하면 원래 문자가 그대로 유지됩니다."
+  ],
+  "Choose a font, two ordered fallbacks, size and ligatures independently for seven parts of GladTerm, from Chat to the status bar.": [
+    "Du Chat à la barre d’état, réglez séparément la police, les deux polices de secours dans l’ordre souhaité, la taille et les ligatures pour sept zones de GladTerm.",
+    "Elige la fuente, dos fuentes alternativas en orden de preferencia, el tamaño y las ligaduras para cada una de las siete áreas de GladTerm, desde Chat hasta la barra de estado.",
+    "从对话到状态栏，GladTerm的七个区域都可以单独设置字体、两种依次使用的备用字体、字号和连字。",
+    "チャットからステータスバーまで、GladTermの7つの領域ごとに、フォント、優先順を指定した2つの代替フォント、文字サイズ、合字を設定できます。",
+    "채팅부터 상태 표시줄까지 GladTerm의 일곱 영역에서 글꼴, 두 대체 글꼴의 우선순위, 글자 크기, 합자 사용 여부를 각각 설정할 수 있습니다."
+  ],
+  "For CJK text, choose from five regional forms of Source Han Sans and fine-tune spacing and two-column alignment.": [
+    "Pour les textes en chinois, japonais et coréen, choisissez l’une des cinq variantes régionales de Source Han Sans et ajustez l’espacement et l’alignement sur deux colonnes.",
+    "Para texto en chino, japonés y coreano, elige entre cinco variantes regionales de Source Han Sans y ajusta el espaciado y la alineación en dos columnas.",
+    "显示中日韩文本时，可以从Source Han Sans的五种地区字形中选择，并微调字距和双列对齐。",
+    "CJKテキストにはSource Han Sansの5つの地域別字形から選び、字間と2カラム分の幅での配置を細かく調整できます。",
+    "한중일 텍스트는 Source Han Sans의 다섯 지역별 글자 형태 중에서 고르고, 글자 간격과 두 칸 정렬을 세밀하게 조정할 수 있습니다."
+  ],
+  "CJK settings": [
+    "Paramètres CJK",
+    "Ajustes de CJK",
+    "中日韩文字设置",
+    "CJKの設定",
+    "한중일 문자 설정"
+  ],
+  "Explore typography settings": [
+    "Découvrir les réglages typographiques",
+    "Explorar los ajustes de tipografía",
+    "查看字体排版设置",
+    "フォントと文字組みの設定を見る",
+    "글꼴 및 조판 설정 살펴보기"
+  ],
+  "More than a shell.": [
+    "Plus qu’un shell.",
+    "Más que un shell.",
+    "不止是Shell。",
+    "シェルだけじゃない。",
+    "셸 그 이상."
+  ],
+  "Search across terminals": [
+    "Rechercher dans plusieurs terminaux",
+    "Buscar en varios terminales",
+    "跨终端搜索",
+    "端末を横断して検索",
+    "여러 터미널에서 검색"
+  ],
+  "Find a build error across tabs and splits. Copy a path or commit ID with Quick Select.": [
+    "Retrouvez une erreur de compilation dans vos onglets et volets. Copiez un chemin ou un identifiant de commit avec la sélection rapide.",
+    "Encuentra un error de compilación entre pestañas y paneles divididos. Copia una ruta o el ID de un commit con Selección rápida.",
+    "在多个标签页和分屏中查找构建错误，用快速选取复制路径或提交ID。",
+    "タブや分割ペインをまたいでビルドエラーを探せます。クイック選択でパスやコミットIDをコピーできます。",
+    "여러 탭과 분할 창에서 빌드 오류를 찾고, 빠른 선택으로 경로나 커밋 ID를 복사하세요."
+  ],
+  "Review changes in place": [
+    "Examiner les modifications sur place",
+    "Revisar cambios en el mismo sitio",
+    "在终端旁审查改动",
+    "その場で変更を確認",
+    "같은 창에서 변경 사항 검토"
+  ],
+  "Browse files, edit text or hex, and compare Git revisions alongside your shell.": [
+    "Parcourez vos fichiers, modifiez du texte ou des données hexadécimales et comparez des révisions Git à côté de votre shell.",
+    "Explora archivos, edita texto o datos hexadecimales y compara revisiones de Git junto a tu shell.",
+    "在Shell旁浏览文件、编辑文本或十六进制数据，并比较Git版本。",
+    "シェルの隣でファイルを閲覧し、テキストの編集や16進数での編集、Gitリビジョンの比較ができます。",
+    "셸 옆에서 파일을 탐색하고, 텍스트나 16진수 데이터를 편집하고, Git 리비전을 비교하세요."
+  ],
+  "Reconnect over SSH": [
+    "Se reconnecter en SSH",
+    "Volver a conectarte por SSH",
+    "通过SSH重新连接",
+    "SSHで再接続",
+    "SSH로 다시 연결"
+  ],
+  "Leave a task running on a Linux host and pick it up from another Linux desktop.": [
+    "Laissez une tâche tourner sur un hôte Linux et reprenez-la depuis un autre poste Linux.",
+    "Deja una tarea ejecutándose en un equipo Linux y retómala desde otro escritorio Linux.",
+    "让任务留在Linux主机上运行，再从另一台Linux桌面电脑接着操作。",
+    "Linuxホストでタスクを動かしたまま、別のLinuxデスクトップから作業を再開できます。",
+    "Linux 호스트에서 작업을 계속 실행해 두고 다른 Linux 데스크톱에서 이어서 작업하세요."
+  ],
+  "Bring your own agent": [
+    "Utiliser votre propre agent",
+    "Usar tu propio agente",
+    "接入自己的代理",
+    "自分のエージェントを使う",
+    "내 에이전트 연결"
+  ],
+  "Register an ACP command or write a Chat adapter. Your CLI handles sign-in and approvals.": [
+    "Enregistrez une commande ACP ou écrivez un adaptateur pour le Chat. Votre CLI gère la connexion et les approbations.",
+    "Registra un comando de ACP o escribe un adaptador para Chat. Tu CLI gestiona el inicio de sesión y las aprobaciones.",
+    "注册ACP命令或编写对话适配器。登录与审批由原CLI处理。",
+    "ACPコマンドを登録するか、チャットアダプターを作成できます。ログインと承認はお使いのCLIが処理します。",
+    "ACP 명령을 등록하거나 채팅 어댑터를 작성하세요. 로그인과 승인은 기존 CLI가 처리합니다."
+  ],
+  "Remap your shortcuts": [
+    "Redéfinir vos raccourcis",
+    "Cambiar tus atajos",
+    "重新设置快捷键",
+    "ショートカットを変更",
+    "단축키 다시 지정"
+  ],
+  "Look up commands by name or shortcut, then change their bindings in Settings or keys.json.": [
+    "Trouvez une commande par son nom ou son raccourci, puis modifiez le raccourci dans les paramètres ou dans keys.json.",
+    "Busca comandos por nombre o atajo y cambia las teclas asignadas en Ajustes o en keys.json.",
+    "按名称或快捷键查找命令，再到设置或keys.json中修改键位绑定。",
+    "名前やショートカットでコマンドを探し、設定画面やkeys.jsonでキー割り当てを変更できます。",
+    "이름이나 단축키로 명령을 찾은 뒤 설정이나 keys.json에서 키 할당을 변경하세요."
+  ],
+  "Choose from 42 interface languages": [
+    "Choisir parmi 42 langues d’interface",
+    "Elegir entre 42 idiomas de interfaz",
+    "42种界面语言可选",
+    "UI言語を42言語から選択",
+    "42개 인터페이스 언어 중 선택"
+  ],
+  "Search Settings in English or your interface language. Find languages by name or ISO code.": [
+    "Effectuez des recherches dans les paramètres en anglais ou dans la langue de l’interface. Retrouvez une langue par son nom ou son code ISO.",
+    "Busca en Ajustes en inglés o en el idioma de la interfaz. Encuentra idiomas por nombre o código ISO.",
+    "可以用英语或当前界面语言搜索设置，也可以按名称或ISO代码查找语言。",
+    "設定は英語でも表示言語でも検索できます。言語は名前やISOコードから探せます。",
+    "영어나 현재 인터페이스 언어로 설정을 검색하세요. 언어는 이름이나 ISO 코드로 찾을 수 있습니다."
+  ],
+  "Built for busy terminals.": [
+    "Conçu pour les terminaux très sollicités.",
+    "Diseñado para terminales con mucha actividad.",
+    "为高负载终端而生。",
+    "負荷の高い端末でも快適に。",
+    "작업이 몰리는 터미널을 위해."
+  ],
+  "3.2×": ["3,2×", "3,2×", "3.2×", "3.2×", "3.2×"],
+  "faster Chat layout": [
+    "plus rapide pour la mise en page du Chat",
+    "más rápido al maquetar Chat",
+    "对话布局速度",
+    "チャットのレイアウト処理が高速に",
+    "더 빠른 채팅 레이아웃"
+  ],
+  "When the last line of a 24-message chat changed, reusing earlier messages cut layout time from 1.065 to 0.329 ms at the 95th percentile.": [
+    "Quand la dernière ligne d’une conversation de 24 messages a changé, la réutilisation des messages précédents a fait passer le temps de mise en page de 1,065 à 0,329 ms au 95e percentile.",
+    "Al cambiar la última línea de una conversación de 24 mensajes, reutilizar los mensajes anteriores redujo el tiempo de maquetación de 1,065 a 0,329 ms en el percentil 95.",
+    "在包含24条消息的对话中，最后一行发生变化时，复用前面消息的布局让布局耗时的第95百分位从1.065毫秒降到0.329毫秒。",
+    "24件のメッセージがあるチャットで最終行が変わった際、先行メッセージのレイアウトを再利用することで、処理時間の95パーセンタイルが1.065msから0.329msに短縮されました。",
+    "메시지 24개가 있는 채팅에서 마지막 줄이 바뀌었을 때, 이전 메시지의 레이아웃을 재사용해 95번째 백분위 레이아웃 시간이 1.065ms에서 0.329ms로 줄었습니다."
+  ],
+  "See the benchmark for faster Chat layout": [
+    "Consulter le test de performance de mise en page du Chat",
+    "Ver la prueba de rendimiento de maquetación de Chat",
+    "查看对话布局加速的基准测试",
+    "チャットのレイアウト処理のベンチマークを見る",
+    "채팅 레이아웃 속도 벤치마크 보기"
+  ],
+  "85%": ["85 %", "85 %", "85%", "85%", "85%"],
+  "less memory on first scroll": [
+    "de mémoire en moins au premier défilement",
+    "menos memoria al primer desplazamiento",
+    "首次滚动的内存用量降幅",
+    "初回スクロール時のメモリ使用量を削減",
+    "첫 스크롤 시 메모리 사용량 절감"
+  ],
+  "With one line of scrollback in each of 50 terminals, the session service used 18.7 MiB of memory (PSS), down from 128.6 MiB in the previous build.": [
+    "Avec une ligne d’historique dans chacun des 50 terminaux, le service de session a utilisé 18,7 Mio de mémoire (PSS), contre 128,6 Mio dans la version précédente.",
+    "Con una línea de historial de desplazamiento en cada uno de los 50 terminales, el servicio de sesiones usó 18,7 MiB de memoria (PSS), frente a los 128,6 MiB de la compilación anterior.",
+    "50个终端各有一行回滚历史时，会话服务的内存用量（PSS）从上一版构建的128.6 MiB降到18.7 MiB。",
+    "50個の端末それぞれに1行のスクロールバックがある状態で、セッションサービスのメモリ使用量（PSS）は前回のビルドの128.6MiBから18.7MiBに減りました。",
+    "터미널 50개에 스크롤백이 한 줄씩 있을 때 세션 서비스의 메모리 사용량(PSS)은 이전 빌드의 128.6 MiB에서 18.7 MiB로 줄었습니다."
+  ],
+  "See the benchmark for less memory on first scroll": [
+    "Consulter le test de consommation mémoire au premier défilement",
+    "Ver la prueba de uso de memoria al primer desplazamiento",
+    "查看首次滚动内存用量的基准测试",
+    "初回スクロール時のメモリ使用量のベンチマークを見る",
+    "첫 스크롤 시 메모리 사용량 벤치마크 보기"
+  ],
+  "See the benchmark": [
+    "Voir le test de performance",
+    "Ver la prueba de rendimiento",
+    "查看基准测试",
+    "ベンチマークを見る",
+    "벤치마크 보기"
+  ]
+}

@@ -1,0 +1,9 @@
+---
+import Icon from './Icon.astro';
+const { icon, label, size = 16, ...attrs } = Astro.props;
+---
+
+<button aria-label={label} title={label} {...attrs}>
+  {icon && <Icon icon={icon} size={size} />}
+  <slot />
+</button>

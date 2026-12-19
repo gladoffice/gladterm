@@ -1,0 +1,279 @@
+---
+import { openSync } from 'fontkit';
+import { resolve } from 'node:path';
+import { ArrowRight } from 'lucide';
+import Icon from './Icon.astro';
+import { url } from '../lib/links';
+import { translator } from '../lib/locales';
+
+const t = translator(Astro.props.locale);
+// Render just the sample glyphs at build time. Visitors never need the full font collection.
+const faces = openSync(resolve('../assets/fonts/SourceHanSans-Regular.ttc')).fonts;
+const text = '门骨直返';
+const regions = [
+  ['CN', 'Mainland China', 'SC'],
+  ['TW', 'Taiwan', 'TC'],
+  ['HK', 'Hong Kong', 'HC'],
+  ['JP', 'Japan', ''],
+  ['KR', 'Korea', 'K'],
+].map(([code, name, suffix]) => {
+  const face = faces.find((f) => f.postscriptName === 'SourceHanSans' + suffix + '-Regular');
+  return {
+    code,
+    name: t(name),
+    paths: Array.from(text, (c) => face.glyphForCodePoint(c.codePointAt(0)).path.toSVG()),
+  };
+});
+const [heading, headingTail] = t('Ligatures where\nyou want them.').split('\n');
+const description = t('Keep operators separate in the terminal and join them in the editor. Toggle ligatures here to see how each font draws != and =>. Copying preserves the original characters.');
+---
+
+<section class="wrap specimen" id="fonts">
+  <div class="type">
+    <div class="controls">
+      <select aria-label={t('Sample font')}>
+        <option value="JetBrainsMono">JetBrains Mono</option>
+        <option value="GeistMono">Geist Mono</option>
+        <option value="CascadiaCode">Cascadia Code</option>
+      </select>
+      <label>
+        <input type="checkbox" checked />
+        {t('Ligatures')}
+      </label>
+    </div>
+    <div class="operators">
+      4!=9 -> => ===<small>if (a &lt;= b &amp;&amp; b != c)</small>
+    </div>
+    <div class="region-sample">
+      <div>
+        <div class="regions" role="group" aria-label={t('Regional CJK form')}>
+          {regions.map(({ code, name }, i) => (
+            <button aria-pressed={i === 0} title={name} data-code={code}>
+              {code}
+            </button>
+          ))}
+        </div>
+        <div class="caption">
+          Source Han Sans · <span aria-live="polite">{regions[0].name}</span>
+        </div>
+      </div>
+      <svg viewBox="0 0 4000 1020" fill="currentColor" role="img" aria-label={text}>
+        {regions.map(({ code, paths }, i) => (
+          <g
+            transform="translate(0 880) scale(1 -1)"
+            data-region={code}
+            class:list={{ active: i === 0 }}
+          >
+            {paths.map((d, i) => (
+              <path d={d} transform={'translate(' + i * 1000 + ' 0)'} />
+            ))}
+          </g>
+        ))}
+      </svg>
+    </div>
+  </div>
+  <div>
+    <h2>
+      {heading}
+      <br />
+      {headingTail}
+    </h2>
+    <p>
+      {description.split(/(!=|=>)/).map((part) =>
+        part === '!=' || part === '=>' ? <code>{part}</code> : part
+      )}
+    </p>
+    <p>
+      {t('Choose a font, two ordered fallbacks, size and ligatures independently for seven parts of GladTerm, from Chat to the status bar.')}
+    </p>
+    <p class="cjk">
+      {t('For CJK text, choose from five regional forms of Source Han Sans and fine-tune spacing and two-column alignment.')}
+      <a href={url('docs/theme/#language')}>{t('CJK settings')}</a>
+    </p>
+    <a class="textlink" href={url('docs/theme/#fonts--layout')}>
+      {t('Explore typography settings')} <Icon icon={ArrowRight} size={18} />
+    </a>
+  </div>
+</section>
+<script>
+  const specimen = document.querySelector<HTMLElement>('.specimen')!;
+  const regions = specimen.querySelectorAll<HTMLButtonElement>('[data-code]');
+  for (const button of regions)
+    button.onclick = () => {
+      for (const choice of regions) choice.setAttribute('aria-pressed', String(choice === button));
+      for (const glyphs of specimen.querySelectorAll<SVGGElement>('[data-region]'))
+        glyphs.classList.toggle('active', glyphs.dataset.region === button.dataset.code);
+      specimen.querySelector('.caption span')!.textContent = button.title;
+    };
+  const select = specimen.querySelector('select')!;
+  const sample = specimen.querySelector<HTMLElement>('.operators')!;
+  const ligatures = specimen.querySelector('input')!;
+  function updateType() {
+    sample.style.fontFamily = select.value;
+    sample.style.fontFeatureSettings = !ligatures.checked
+      ? '"liga" 0, "clig" 0, "calt" 0'
+      : select.value === 'GeistMono'
+        ? '"liga" 0, "ss11" 1'
+        : 'normal';
+  }
+  select.onchange = ligatures.onchange = updateType;
+</script>
+<style>
+  @font-face {
+    font-family: JetBrainsMono;
+    src: url(../../.astro/webfonts/JetBrainsMono-Regular.woff2);
+    font-display: swap;
+  }
+  @font-face {
+    font-family: CascadiaCode;
+    src: url(../../../assets/fonts/CascadiaCode-Regular.ttf);
+    font-display: swap;
+  }
+  .specimen {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8%;
+    align-items: center;
+    padding: 96px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  p {
+    margin-top: 18px;
+    color: var(--muted);
+    font-size: 18px;
+    line-height: 1.55;
+  }
+  .type {
+    min-width: 0;
+  }
+  .controls,
+  label,
+  .regions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 15px;
+  }
+  .controls {
+    justify-content: space-between;
+  }
+  select,
+  button {
+    cursor: pointer;
+    background: var(--sky);
+    font: inherit;
+    color: inherit;
+    height: 44px;
+    border: 1px solid var(--control);
+    border-radius: 8px;
+    padding: 0 12px;
+  }
+  label {
+    cursor: pointer;
+  }
+  input {
+    width: 17px;
+    height: 17px;
+    accent-color: var(--blue);
+    margin: 0;
+  }
+  .operators {
+    font:
+      clamp(26px, 4vw, 60px)/1.45 JetBrainsMono,
+      monospace;
+    text-align: center;
+    padding: 32px 0 42px;
+    color: var(--blue);
+    border-bottom: 1px solid var(--line);
+  }
+  .operators small {
+    display: block;
+    color: var(--ink);
+    font-size: 0.52em;
+    margin-top: 8px;
+  }
+  .cjk a {
+    color: var(--blue);
+  }
+  .region-sample {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 30px;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .regions {
+    gap: 4px;
+    font-size: 14px;
+  }
+  button {
+    height: 38px;
+    width: 42px;
+    padding: 0;
+    font-family: var(--mono);
+  }
+  button:hover {
+    border-color: var(--blue);
+  }
+  button[aria-pressed='true'] {
+    color: var(--on-blue);
+    background: var(--blue);
+    border-color: var(--blue);
+  }
+  .type svg {
+    width: min(38%, 180px);
+    color: var(--muted);
+    background:
+      linear-gradient(to right, var(--line) 1px, transparent 1px) left center / 25% 100%,
+      linear-gradient(to bottom, var(--line) 1px, transparent 1px) left center / 100% 50%;
+    border: 1px solid var(--line);
+  }
+  g:not(.active) {
+    display: none;
+  }
+  .caption {
+    margin-top: 8px;
+    font-size: 14px;
+    color: var(--muted);
+  }
+  @media (max-width: 900px) {
+    .specimen {
+      display: flex;
+      flex-direction: column-reverse;
+      align-items: stretch;
+      gap: 28px;
+      padding: 56px 0;
+    }
+    .type {
+      width: min(100%, 520px);
+      margin: auto;
+    }
+    .operators {
+      font-size: clamp(26px, 9.3vw, 52px);
+    }
+    p {
+      font-size: 16px;
+    }
+  }
+  @media (max-width: 500px), (min-width: 901px) and (max-width: 980px) {
+    .region-sample {
+      justify-content: center;
+      text-align: center;
+    }
+    .type svg {
+      width: 148px;
+    }
+  }
+  @media (max-width: 500px) {
+    .controls,
+    label,
+    .regions {
+      font-size: 14px;
+    }
+    select,
+    button {
+      padding: 0 6px;
+    }
+  }
+</style>

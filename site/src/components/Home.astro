@@ -1,0 +1,94 @@
+---
+import Shell from './Shell.astro';
+import Icon from './Icon.astro';
+import { Image } from 'astro:assets';
+import poster from '../assets/robot.webp';
+import Demo from './Demo.astro';
+import Workshop from './Workshop.astro';
+import { Download, ArrowRight, BookOpen, ArrowUpRight, ChevronRight } from 'lucide';
+import { url, release, version } from '../lib/links';
+import { translator } from '../lib/locales';
+const { page: home } = Astro.props;
+const { locale } = home;
+const t = translator(locale);
+import '../styles/landing.css';
+const packages = [
+  ['Debian / Ubuntu', 'amd64.deb', '.deb'],
+  ['Fedora / RPM', 'x86_64.rpm', '.rpm'],
+  [t('Portable archive'), 'x86_64.tar.gz', '.tar.gz'],
+];
+---
+
+<Shell page={home}>
+  <section class="intro">
+    <div class="mascot">
+      <div class="pattern"></div>
+      <Image
+        src={poster}
+        widths={[620, 1116]}
+        sizes="(max-width: 800px) min(94vw, 480px), min(41vw, 555px)"
+        loading="eager"
+        fetchpriority="high"
+        quality={90}
+        alt={t('GladTerm’s square-faced robot with a red smile')}
+      />
+      <canvas aria-hidden="true"></canvas>
+    </div>
+    <div class="wrap pitch">
+      <a class="version" href={release}>
+        v{version} <span>{t('Pre-alpha')}</span>
+        <Icon icon={ChevronRight} size={16} />
+      </a>
+      <h1>
+        {home.headline[0]} <br />
+        <span>{home.headline[1]}</span>
+        <i aria-hidden="true"></i>
+      </h1>
+      <p>
+        {t('GPU-accelerated, scriptable with Lua, and built for both traditional shells and AI coding agents.')}
+      </p>
+      <div class="actions">
+        <a class="btn" href="#download">
+          <Icon icon={Download} />
+          {t('Download for Linux')}
+        </a>
+        <a class="btn plain" href={url('docs/')}>
+          <Icon icon={BookOpen} />
+          {t('Read docs')}
+        </a>
+      </div>
+    </div>
+  </section>
+  <Demo locale={locale} />
+  <Workshop locale={locale} />
+  <section class="wrap downloads" id="download">
+    <div>
+      <h2>{t('Get GladTerm.')}</h2>
+      <p>{t('Linux x86-64 · Pre-alpha')}</p>
+      <p class="muted">
+        {t('Pick one package. The archive installs in your home directory without sudo.')}
+      </p>
+      <a class="textlink" href={url('docs/linux-release/#verify-the-download')}>
+        {t('Verify and install')} <Icon icon={ArrowRight} size={18} />
+      </a>
+    </div>
+    <div class="packages">
+      {packages.map(([label, suffix, type]) => (
+        <a
+          href={
+            release.replace('/tag/', '/download/') + '/gladterm-' + version + '-linux-' + suffix
+          }
+        >
+          {label} <code>{type}</code>
+          <Icon icon={Download} />
+        </a>
+      ))}
+      <a href={url('docs/#build-and-install')}>
+        {t('Build from source')} <Icon icon={ArrowUpRight} />
+      </a>
+    </div>
+  </section>
+</Shell>
+<script>
+  import '../lib/mascot.js';
+</script>

@@ -1,0 +1,731 @@
+import { test, expect } from '@playwright/test';
+import { readdirSync, readFileSync } from 'node:fs';
+import sharp from 'sharp';
+
+test.beforeEach(async ({ page, baseURL }) => {
+  const origin = new URL(baseURL).origin;
+  page.on('request', (request) => {
+    expect(new URL(request.url()).origin, request.url()).toBe(origin);
+  });
+  page.on('console', (message) => {
+    if (message.type() === 'error') {
+      expect(message.text()).not.toMatch(/Content Security Policy/i);
+    }
+  });
+});
+
+// Measure the red smile in the rendered image, excluding the antenna above it.
+async function smilePosition(page) {
+  const { data, info } = await sharp(await page.locator('.mascot').screenshot())
+    .removeAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  let x = 0,
+    y = 0,
+    count = 0;
+  for (let row = Math.ceil(info.height * 0.25); row < info.height; row++) {
+    for (let col = 0; col < info.width; col++) {
+      const i = (row * info.width + col) * 3;
+      if (data[i] > 180 && data[i + 1] < 130 && data[i + 2] < 150) {
+        x += col;
+        y += row;
+        count++;
+      }
+    }
+  }
+  return { x: x / count, y: y / count };
+}
+
+test('the robot follows the pointer across the intro and demo and returns at both edges', async ({
+  page,
+}) => {
+  test.setTimeout(60000);
+  await page.setViewportSize({ width: 1360, height: 1460 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/');
+  const poster = page.getByRole('img', { name: 'GladTerm’s square-faced robot with a red smile' });
+  await expect(poster).toBeVisible();
+  await page.mouse.move(600, 30);
+  expect(
+    await page.evaluate(() =>
+      performance.getEntriesByType('resource').some(({ name }) => /\/robot\.[^/]+\.js$/.test(name)),
+    ),
+  ).toBe(false);
+  const face = page.locator('.mascot canvas.ready');
+  const box = await page.locator('#tour .screen').boundingBox();
+  const smile = () => smilePosition(page);
+  const start = await smile();
+  await page.mouse.move(25, 145);
+  await expect(face).toBeVisible({ timeout: 15000 });
+  await expect(poster).toBeHidden();
+  await expect.poll(async () => (await smile()).x, { timeout: 10000 }).toBeLessThan(start.x - 10);
+  await page.mouse.move(box.x + box.width - 45, box.y + box.height - 80);
+  await expect
+    .poll(
+      async () => {
+        const pos = await smile();
+        return pos.x > start.x + 40 && pos.y > start.y + 10;
+      },
+      { timeout: 10000 },
+    )
+    .toBe(true);
+  await page.mouse.move(600, box.y + box.height + 12);
+  async function distanceFromRest() {
+    const pos = await smile();
+    return Math.hypot(pos.x - start.x, pos.y - start.y);
+  }
+  await expect.poll(distanceFromRest, { timeout: 10000 }).toBeLessThan(2);
+  await page.mouse.move(1320, 260);
+  await expect
+    .poll(async () => (await smile()).x, { timeout: 10000 })
+    .toBeGreaterThan(start.x + 40);
+  await page.mouse.move(600, 30);
+  await expect.poll(distanceFromRest, { timeout: 10000 }).toBeLessThan(2);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.mouse.move(1320, 260);
+  await expect(poster).toBeVisible();
+});
+
+test('scroll past the robot without loading 3D, then tap to look and return on a phone', async ({
+  browser,
+}) => {
+  const page = await browser.newPage({
+    hasTouch: true,
+    viewport: { width: 390, height: 844 },
+    reducedMotion: 'no-preference',
+  });
+  const requests = [];
+  page.on('request', (req) => requests.push(new URL(req.url()).pathname));
+  await page.goto('/');
+  await page.locator('.mascot img').evaluate((img) => img.decode());
+  const touch = await page.context().newCDPSession(page);
+  for (const y of [540, 510, 480, 450, 420, 390]) {
+    await touch.send('Input.dispatchTouchEvent', {
+      type: y === 540 ? 'touchStart' : 'touchMove',
+      touchPoints: [{ x: 200, y }],
+    });
+  }
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(50);
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+  const start = await smilePosition(page);
+  const renderer = () => requests.filter((path) => /\/robot\.[^/]+\.js$/.test(path));
+  expect(renderer()).toEqual([]);
+  const box = await page.locator('.mascot').boundingBox();
+  const tap = (fraction) =>
+    page.touchscreen.tap(box.x + box.width * fraction, box.y + box.height * 0.4);
+  await tap(0.95);
+  await expect
+    .poll(async () => (await smilePosition(page)).x, { timeout: 15000 })
+    .toBeGreaterThan(start.x + 25);
+  await tap(0.05);
+  await expect.poll(async () => (await smilePosition(page)).x).toBeLessThan(start.x - 6);
+  await expect.poll(async () => Math.abs((await smilePosition(page)).x - start.x)).toBeLessThan(2);
+  expect(renderer()).toHaveLength(1);
+  await page.close();
+});
+
+test('tap through the demo with reduced motion without loading 3D or unused fonts', async ({
+  browser,
+}) => {
+  const page = await browser.newPage({
+    hasTouch: true,
+    viewport: { width: 390, height: 844 },
+    reducedMotion: 'reduce',
+  });
+  const requests = [];
+  page.on('request', (req) => requests.push(new URL(req.url()).pathname));
+  await page.goto('/');
+  await page.locator('.mascot canvas').tap();
+  await page.locator('.switch-pane [data-pane=files]').tap();
+  await page.locator('.tree [data-path="src/city.rs"]').tap();
+  await expect(page.getByLabel('Demo editor')).toHaveValue(/struct City/);
+  await page.evaluate(() => document.fonts.ready);
+  expect(requests.some((path) => path.endsWith('.woff2'))).toBe(true);
+  expect(
+    requests.filter((path) => path.endsWith('.ttf') || /\/robot\.[^/]+\.js$/.test(path)),
+  ).toEqual([]);
+  await page.close();
+});
+
+test('try all six features from the homepage and return to the Lua source', async ({ page }) => {
+  await page.goto('/');
+  const headline = 'Customizable terminal for the AI era';
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(headline);
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
+    'content',
+    'GladTerm · ' + headline,
+  );
+  await expect(page.locator('meta[property="og:image:alt"]')).toHaveAttribute(
+    'content',
+    'GladTerm’s blue robot beside the words “' + headline + '”',
+  );
+  const features = page.locator('.choices');
+  await features.getByText('AI agents').click();
+  await expect(page.getByLabel('Chat message')).toBeInViewport();
+  await features.getByText('Persistent sessions').click();
+  await expect(page.locator('.command .bash-prompt')).toBeInViewport();
+  await features.getByText('Split panes').click();
+  await expect(page.getByLabel('Demo editor')).toBeInViewport();
+  await features.getByText('Typography').click();
+  await expect(page.getByLabel('Sample font')).toBeInViewport();
+  await features.getByText('Themes', { exact: true }).click();
+  await expect(page.getByLabel('UI scheme')).toBeInViewport();
+  await page.locator('.samplebar').getByText('Layout').click();
+  await expect(page.locator('.studio .layout')).toBeVisible();
+  await features.getByText('Lua scripting').click();
+  await expect(page.getByLabel('Lua source')).toBeInViewport();
+});
+
+test('restore the original demo layout without losing edits or session drafts', async ({
+  page,
+}) => {
+  await page.goto('/#tour');
+  const demo = page.locator('.screen');
+  const restore = page.locator('#restore-layout');
+  const files = demo.locator('.files');
+  const editor = demo.getByLabel('Demo editor');
+  const initial = await files.boundingBox();
+  await editor.fill('fn main() {}');
+  await demo.getByLabel('Resize Files').press('ArrowRight');
+  const grip = demo.getByLabel('Move session pane');
+  await grip.dragTo(files);
+  expect((await demo.locator('.running').boundingBox()).x).toBeLessThan(
+    (await files.boundingBox()).x,
+  );
+  await grip.click();
+  expect((await demo.locator('.running').boundingBox()).x).toBeGreaterThan(
+    (await files.boundingBox()).x,
+  );
+  await grip.click();
+  await demo.getByLabel('Pin Editor across sessions').click();
+  await demo.getByLabel('Chat mode').click();
+  await demo.getByLabel('Chat message').fill('Explain my edits');
+  await demo.getByLabel('Open Bash session').click();
+  await demo.getByLabel('Demo command').fill('ls src');
+  await demo.getByLabel('Close Editor').click();
+  await demo.getByLabel('Close left pane').click();
+  await demo.getByLabel('Close demo window').click();
+  await restore.click();
+  await expect(editor).toBeVisible();
+  await expect(editor).toHaveValue('fn main() {}');
+  const restored = await files.boundingBox();
+  expect(restored.x).toBe(initial.x);
+  expect(restored.width).toBe(initial.width);
+  await expect(demo.getByLabel('Pin Editor across sessions')).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+  await expect(demo.getByLabel('Terminal mode')).toHaveAttribute('aria-pressed', 'true');
+  await demo.getByLabel('Chat mode').click();
+  await expect(demo.getByLabel('Chat message')).toHaveValue('Explain my edits');
+  await demo.getByLabel('Open Bash session').click();
+  await expect(demo.getByLabel('Demo command')).toHaveValue('ls src');
+  await demo.getByLabel('Minimize demo window').click();
+  await restore.click();
+  await expect(editor).toBeInViewport();
+});
+
+test('edit files from the split view and keep their drafts when the window reopens', async ({
+  page,
+}) => {
+  await page.goto('/#tour');
+  const demo = page.locator('.screen');
+  const edit = demo.getByLabel('Demo editor');
+  await expect(edit).toHaveValue(/fn main/);
+  await edit.click({ position: { x: 12, y: 13 } });
+  expect(await edit.evaluate((el) => el.value.slice(el.selectionStart, el.selectionEnd))).toBe(
+    'mod city;\n',
+  );
+  const file = (name) => demo.getByRole('button', { name, exact: true });
+  await file('config').click();
+  await expect(file('atlas.json')).toBeHidden();
+  await expect(demo.locator('#permissions')).toHaveText(/0755/);
+  await file('config').click();
+  await file('atlas.json').click();
+  await expect(edit).toHaveValue(/"projection": "mercator"/);
+  await expect(demo.locator('#edit-path')).toHaveText('~/atlas/config/atlas.json');
+  await expect(demo.locator('#language')).toHaveText('JSON');
+  await expect(demo.locator('#permissions')).toContainText('0644');
+  await edit.fill('{"city":"東京"}');
+  await expect(demo.locator('#file-size')).toHaveText('17 B');
+  await file('build.sh').click();
+  await expect(edit).toHaveValue(/cargo test/);
+  await expect(demo.locator('#permissions')).toContainText('0755');
+  await file('README.md').click();
+  await expect(edit).toHaveValue(/^# Atlas/);
+  expect(await demo.locator('.tree').evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  await file('atlas.json').click();
+  await demo.getByLabel('Close demo window').click();
+  await expect(demo.getByText('Session 1 is still running.')).toBeVisible();
+  await demo.getByText('Reopen window').click();
+  await expect(edit).toHaveValue('{"city":"東京"}');
+  await demo.getByLabel('Reload original file').click();
+  await demo.getByText('Discard edits to config/atlas.json').click();
+  await expect(edit).toHaveValue(/"projection": "mercator"/);
+});
+
+test('share a conversation between Terminal and Chat while keeping Bash separate', async ({
+  page,
+}) => {
+  await page.goto('/#tour');
+  const demo = page.locator('.screen');
+  await demo.getByLabel('Chat mode').click();
+  await demo.getByText('Terminal suggestions').click();
+  await demo.getByText('How does this project start?', { exact: true }).click();
+  await demo.getByLabel('Chat message').press('Enter');
+  await expect(demo.locator('.messages')).toContainText('Cargo runs main()');
+  await demo.getByLabel('Terminal mode').click();
+  await expect(demo.getByRole('log')).toContainText('Cargo runs main()');
+  await demo.getByLabel('Open Bash session').click();
+  const input = demo.getByLabel('Demo command');
+  await expect(demo.locator('.terminal')).toHaveText('tom@my-computer:~$', { useInnerText: true });
+  await expect(demo.locator('.agent-status')).toBeHidden();
+  await expect(input).toBeFocused();
+  const prompt = await demo.locator('.command .bash-prompt').boundingBox();
+  const field = await input.boundingBox();
+  expect(Math.abs(prompt.y - field.y)).toBeLessThan(3);
+  expect(field.y - (await demo.locator('.terminal').boundingBox()).y).toBeLessThan(24);
+  await input.fill('pwd');
+  await input.press('Enter');
+  await expect(demo.locator('.bash-log')).toContainText('tom@my-computer:~$ pwd /home/tom', {
+    useInnerText: true,
+  });
+  await input.fill('cat src/main.rs');
+  await input.press('Enter');
+  await expect(demo.locator('.bash-log')).toContainText('fn main');
+  await demo.getByRole('button', { name: 'Sessions', exact: true }).click();
+  await demo.locator('.sessions [data-session=agent]').click();
+  await demo.getByLabel('Chat mode').click();
+  await expect(demo.locator('.messages')).toContainText('Cargo runs main()');
+  await expect(demo.locator('.messages')).not.toContainText('cat src/main.rs');
+});
+
+test('find a file, resize panes and switch to hex in a maximized demo', async ({ page }) => {
+  await page.goto('/#tour');
+  const demo = page.locator('.screen');
+  await demo.getByLabel('Maximize demo window').click();
+  const files = demo.locator('.files');
+  const width = (await files.boundingBox()).width;
+  await demo.getByLabel('Resize Files').press('ArrowRight');
+  expect((await files.boundingBox()).width).toBeGreaterThan(width);
+  await demo.locator('#demo-find').click();
+  await demo.getByRole('textbox', { name: 'Find a project file' }).fill('cities');
+  await page.keyboard.press('Enter');
+  await expect(demo.getByLabel('Demo editor')).toHaveValue(/^name,latitude/);
+  await demo.locator('#hex').click();
+  await expect(demo.getByLabel('Demo editor')).toHaveValue(/^0000  6e 61 6d 65/);
+  await page.keyboard.press('Escape');
+  await expect(demo).not.toHaveClass(/maximized/);
+});
+
+test('open a file from a phone, then return to the same session', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 780 });
+  await page.goto('/#tour');
+  const demo = page.locator('.screen');
+  await demo.locator('[data-pane=files]').click();
+  await demo.getByText('city.rs', { exact: true }).click();
+  await expect(demo.getByLabel('Demo editor')).toBeVisible();
+  await expect(demo.getByLabel('Demo editor')).toHaveValue(/struct City/);
+  await demo.getByLabel('Chat mode').click();
+  await expect(demo.getByLabel('Chat message')).toBeVisible();
+});
+
+test('show the two specific performance measurements and respect reduced motion', async ({
+  page,
+}) => {
+  await page.goto('/#performance');
+  const section = page.locator('#performance');
+  await expect(section).toContainText('0.329 ms');
+  await expect(section).toContainText('18.7 MiB');
+  await expect(section.getByRole('link', { name: /Chat layout/ })).toHaveAttribute(
+    'href',
+    /markdown-layout-during-streaming-replies/,
+  );
+  const bolt = section.locator('.flash');
+  await expect(bolt).toHaveCSS('animation-name', 'none');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await expect(bolt).not.toHaveCSS('animation-name', 'none');
+  await page.locator('#tour').scrollIntoViewIfNeeded();
+  await expect(bolt).toHaveCSS('animation-name', 'none');
+});
+
+test('choose the current Linux packages and open their verification guide', async ({ page }) => {
+  await page.goto('/');
+  const release = await page.locator('.version').getAttribute('href');
+  const tag = release.split('/').pop();
+  await page.getByRole('link', { name: 'Download for Linux' }).click();
+  for (const suffix of ['amd64.deb', 'x86_64.rpm', 'x86_64.tar.gz']) {
+    await expect(page.locator('.packages a[href$="' + suffix + '"]')).toHaveAttribute(
+      'href',
+      release.replace('/tag/', '/download/') + '/gladterm-' + tag.slice(1) + '-linux-' + suffix,
+    );
+  }
+  await page.getByText('Verify and install').click();
+  await expect(page.locator('article')).toContainText('refs/tags/' + tag);
+});
+
+test('search the guides from a phone and jump to a specific heading', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/');
+  await page.getByLabel('Toggle navigation').click();
+  await page.getByRole('link', { name: 'Docs', exact: true }).click();
+  await page.waitForURL('**/docs/', { waitUntil: 'load' });
+  await page.keyboard.press('/');
+  const search = page.getByRole('searchbox');
+  await expect(search).toBeFocused();
+  await search.fill('reattach and restore');
+  await search.press('Enter');
+  await expect(page).toHaveURL(/workspace\/#reattach-and-restore$/);
+  await expect(page.locator('#reattach-and-restore')).toBeInViewport();
+  await expect(page.getByText('Attach available sessions', { exact: true }).first()).toBeVisible();
+});
+
+test('all generated pages and section links resolve on narrow screens', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  const pages = readdirSync('dist', { recursive: true })
+    .filter((s) => s.endsWith('index.html'))
+    .map((s) => '/' + s.slice(0, -10));
+  const targets = new Set(),
+    links = new Set();
+  targets.add('/licenses.txt');
+  for (const url of pages) {
+    const res = await page.goto(url);
+    expect(res.status()).toBe(200);
+    expect(await page.evaluate(() => document.body.scrollWidth), url).toBeLessThanOrEqual(320);
+    targets.add(url);
+    for (const id of await page.locator('[id]').evaluateAll((nodes) => nodes.map((el) => el.id)))
+      targets.add(url + '#' + id);
+    for (const path of await page
+      .locator('a')
+      .evaluateAll((nodes) =>
+        nodes.filter((a) => a.origin === location.origin).map((a) => a.pathname + a.hash),
+      ))
+      links.add(decodeURI(path));
+  }
+  expect([...links].filter((path) => !targets.has(path))).toEqual([]);
+});
+
+test('keep command output across closing the demo and allow clearing it', async ({ page }) => {
+  await page.goto('/');
+  const input = page.getByLabel('Demo command');
+  await input.fill('ls');
+  await input.press('Enter');
+  await page.getByLabel('Close demo window').click();
+  await page.getByText('Reopen window').click();
+  const log = page.getByRole('log');
+  await expect(log).toContainText('Cargo.toml');
+  await input.fill('clear');
+  await input.press('Enter');
+  await expect(log).toBeEmpty();
+});
+
+test('redraw the smile on hover while keeping the blue outline still', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/');
+  const brand = page.locator('header .brand');
+  const mouth = brand.locator('.smile');
+  await brand.hover();
+  const frames = await mouth.evaluate((node) => {
+    const a = node.getAnimations()[0];
+    a.pause();
+    const frame = (ms) => {
+      a.currentTime = ms;
+      const style = getComputedStyle(node);
+      return [Number(style.opacity), parseFloat(style.strokeDashoffset)];
+    };
+    return [frame(0), frame(180), frame(550)];
+  });
+  expect(frames[0][0]).toBe(0);
+  expect(frames[1][1]).toBeGreaterThan(0);
+  expect(frames[1][1]).toBeLessThan(1);
+  expect(frames[2]).toEqual([1, 0]);
+  expect(
+    await brand
+      .locator('path')
+      .first()
+      .evaluate((path) => path.getAnimations().length),
+  ).toBe(0);
+});
+
+test('preview the real editor and terminal palettes, then copy the three-pane Lua example', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/#customize');
+  const studio = page.locator('.studio');
+  const scheme = studio.getByLabel('UI scheme');
+  const term = studio.getByLabel('Terminal theme');
+  const edit = studio.getByLabel('Editor theme');
+  const shared = studio.getByLabel('Always use scheme background');
+  const sample = studio.locator('.sample');
+  await expect(scheme.locator('option')).toHaveCount(10);
+  await expect(term.locator('option')).toHaveCount(17);
+  await expect(edit.locator('option')).toHaveCount(18);
+  await expect(term).toHaveValue('GladTerm');
+  await expect(term.locator('option').first()).toHaveText('GladTerm');
+  await expect(edit).toHaveValue('');
+  await expect(edit.locator('option').nth(1)).toHaveText('GladTerm');
+  await expect(sample.locator('.keyword').first()).toHaveCSS('color', 'rgb(250, 132, 144)');
+  await studio.getByLabel('Light theme').click();
+  await expect(scheme.locator('option:checked')).toHaveText('Classic White');
+  await expect(sample).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await shared.uncheck();
+  await expect(sample).toHaveCSS('background-color', 'rgb(248, 251, 255)');
+  await expect(sample.locator('.keyword').first()).toHaveCSS('color', 'rgb(188, 39, 64)');
+  await term.selectOption({ label: 'GitHub' });
+  await expect(sample).toHaveCSS('background-color', 'rgb(247, 247, 247)');
+  await term.selectOption({ label: 'Catppuccin' });
+  await studio.getByLabel('Dark theme').click();
+  await expect(sample).toHaveCSS('background-color', 'rgb(30, 30, 46)');
+  await edit.selectOption({ label: 'GitHub' });
+  await scheme.selectOption({ label: 'Sky' });
+  await expect(sample).toHaveCSS('background-color', 'rgb(13, 17, 23)');
+  await expect(sample.locator('.command-line')).toHaveCSS('background-color', 'rgb(30, 30, 46)');
+  await expect(sample.locator('.samplebar')).toHaveCSS('background-color', 'rgb(27, 40, 57)');
+  await shared.check();
+  await expect(sample).toHaveCSS('background-color', 'rgb(16, 21, 30)');
+  await expect(sample.locator('.command-line')).toHaveCSS('background-color', 'rgb(16, 21, 30)');
+  await studio.getByRole('button', { name: 'Chat' }).click();
+  await expect(sample.locator('.question')).toBeVisible();
+  await expect(sample.locator('.question')).toHaveCSS('background-color', 'rgb(33, 49, 73)');
+  await shared.uncheck();
+  await studio.getByText('Layout', { exact: true }).click();
+  await expect(sample.getByText('PTY 3')).toBeVisible();
+  await expect(sample.locator('.layout>div').first()).toHaveCSS(
+    'background-color',
+    'rgb(30, 30, 46)',
+  );
+  await studio.getByLabel('Copy Lua script').click();
+  const example = readFileSync('../examples/window.lua', 'utf8')
+    .trim()
+    .split('\n')
+    .filter((line) => !line.startsWith('--'))
+    .join('\n');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(example + '\n');
+});
+
+test('compare regional glyphs and toggle programming ligatures on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/#fonts');
+  const specimen = page.locator('#fonts');
+  const first = specimen.locator('g.active path').first();
+  const cn = await first.getAttribute('d');
+  await specimen.getByRole('button', { name: 'JP', exact: true }).click();
+  await expect(specimen.locator('.caption')).toContainText('Japan');
+  await expect(first).not.toHaveAttribute('d', cn);
+  await specimen.getByLabel('Sample font').selectOption({ label: 'Geist Mono' });
+  const operators = specimen.locator('.operators');
+  await expect(operators).toHaveCSS('font-family', 'GeistMono');
+  await expect(operators).toHaveCSS('font-feature-settings', /ss11/);
+  await specimen.getByLabel('Ligatures').uncheck();
+  await expect(operators).toHaveCSS('font-feature-settings', /calt.*0/);
+  await specimen.getByRole('link', { name: 'Explore typography settings' }).click();
+  await expect(page.locator('article #fonts--layout')).toBeInViewport();
+});
+
+test('follow the system until a visitor chooses a site theme, independently of the palette demo', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/');
+  const root = page.locator('html');
+  await expect(root).toHaveCSS('color-scheme', 'dark');
+  await expect(page.locator('.screen')).toHaveCSS('background-color', 'rgb(0, 0, 0)');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(root).toHaveCSS('color-scheme', 'light');
+  await expect(page.locator('.screen')).toHaveCSS('background-color', 'rgb(0, 0, 0)');
+  await page.getByLabel('Use light demo colors').click();
+  await expect(page.locator('.screen')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(page.locator('#fonts .cjk')).toHaveCSS(
+    'font-size',
+    await page
+      .locator('#fonts p')
+      .first()
+      .evaluate((p) => getComputedStyle(p).fontSize),
+  );
+  const studio = page.locator('.studio');
+  await studio.getByLabel('Light theme').click();
+  await page.getByRole('button', { name: 'Switch to dark mode' }).click();
+  await expect(root).toHaveCSS('background-color', 'rgb(12, 19, 30)');
+  await expect(studio.locator('.sample')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await page.getByRole('link', { name: 'Read docs' }).click();
+  await page.locator('#chapters').getByText('Appearance and themes', { exact: true }).click();
+  await expect(page.locator('article')).toHaveCSS('color', 'rgb(201, 214, 232)');
+  await page.reload();
+  await expect(root).toHaveCSS('color-scheme', 'dark');
+  await page.getByRole('button', { name: 'Switch to light mode' }).click();
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.locator('header .brand').click();
+  await expect(root).toHaveCSS('color-scheme', 'light');
+});
+
+test('open the English menu from mobile docs and keep the current section and theme', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.goto('/docs/theme/#language');
+  const language = page.locator('header summary');
+  await language.click();
+  const english = page.getByRole('link', { name: 'English', exact: true });
+  await expect(english).toBeInViewport();
+  await expect(english).toHaveAttribute('href', '/docs/theme/');
+  await english.click();
+  await expect(page).toHaveURL(/theme\/#language$/);
+  await expect(language).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(english).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(english).toBeHidden();
+  await page.getByLabel('Toggle navigation').click();
+  await expect(page.locator('header nav')).toBeVisible();
+  await page.getByRole('button', { name: 'Switch to dark mode' }).click();
+  await expect(page.locator('header nav')).toBeHidden();
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
+  await expect(page.locator('article code').first()).toHaveCSS(
+    'background-color',
+    'rgb(29, 43, 62)',
+  );
+});
+
+test('open the site credits and find the font, icon, renderer and theme notices', async ({
+  page,
+}) => {
+  await page.goto('/docs/');
+  await page.getByRole('link', { name: 'Site licenses' }).click();
+  const text = await page.locator('body').innerText();
+  const index = text.split('\n\n')[1];
+  for (const name of [
+    'Geist',
+    'Source Han Sans',
+    'JetBrains Mono',
+    'Cascadia Code',
+    'Lucide',
+    'Material Icon Theme',
+    'Three.js',
+    'Terminal and editor palettes',
+  ])
+    expect(index).toContain(name);
+  for (const entry of [
+    'The Geist Project Authors',
+    'Lucide Icons and Contributors',
+    'three.js authors',
+    'GladTerm terminal and editor palette credits',
+  ])
+    expect(text).toContain(entry);
+});
+
+test('change the homepage language while keeping documentation in English', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  const languages = page.locator('.language-list a');
+  await page.locator('header summary').click();
+  await expect(languages).toHaveText([
+    'English',
+    'Français',
+    'Español',
+    '简体中文',
+    '繁體中文',
+    '日本語',
+    '한국어',
+  ]);
+  const headings = new Set();
+  for (const locale of ['fr', 'es', 'zh-CN', 'zh-TW', 'ja', 'ko', 'en']) {
+    if (locale !== 'fr') await page.locator('header summary').click();
+    await page.locator('.language-list a[lang="' + locale + '"]').click();
+    await expect(page.locator('html')).toHaveAttribute('lang', locale);
+    const heading = await page.locator('h1').innerText();
+    expect(headings.has(heading)).toBe(false);
+    headings.add(heading);
+    await expect(page.locator('.language-list [aria-current]')).toHaveAttribute('lang', locale);
+    await expect(page.locator('link[hreflang]')).toHaveCount(8);
+    await expect(page.locator('.actions .plain')).toHaveAttribute('href', '/docs/');
+    await page.locator('#theme').click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await page.locator('#theme').click();
+    if (locale === 'zh-TW') {
+      await expect(page.locator('h1')).toContainText('終端');
+      await expect(page.locator('#fonts')).toContainText('字型');
+    }
+  }
+  await page.locator('header summary').click();
+  await page.locator('.language-list a[lang="es"]').click();
+  await page.locator('.actions .plain').click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(page.locator('article h1')).toBeVisible();
+});
+
+test('open languages by hover or Tab and browse them with arrow keys', async ({ page }) => {
+  await page.goto('/');
+  const trigger = page.locator('.language summary');
+  const menu = page.locator('.language-list');
+  const theme = page.locator('#theme');
+  const repo = page.getByRole('link', { name: 'GitHub', exact: true });
+  await trigger.hover();
+  await expect(menu).toBeVisible();
+  await menu.locator('[lang=fr]').hover();
+  await expect(menu).toBeVisible();
+  await theme.hover();
+  await expect(menu).toBeHidden();
+  await theme.focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(trigger).toBeFocused();
+  await expect(menu).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(theme).toBeFocused();
+  await expect(menu).toBeHidden();
+  await page.keyboard.press('Tab');
+  await expect(repo).toBeFocused();
+  await expect(repo).toHaveAttribute('href', 'https://github.com/gladoffice/gladterm');
+  await expect(repo.locator('svg')).toBeVisible();
+  expect((await repo.boundingBox()).x).toBeGreaterThan((await theme.boundingBox()).x);
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('ArrowUp');
+  await expect(menu.locator('[lang=ko]')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(menu.locator('[lang=en]')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
+});
+
+test('tap the language icon on a phone and read the selected homepage', async ({ browser }) => {
+  const page = await browser.newPage({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 320, height: 680 },
+  });
+  await page.goto('/');
+  await page.locator('.language summary').tap();
+  await page.locator('.language-list [lang=ja]').tap();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
+  await expect(page.locator('h1')).toContainText('AI時代');
+  await page.close();
+});
+
+test('navigate the compact menu without covering the language picker or losing the locale', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.goto('/fr/');
+  const nav = page.locator('#primary');
+  const menu = page.locator('.menu');
+  await menu.click();
+  await expect(nav.getByRole('link')).toHaveCount(5);
+  await expect(nav.locator('a').last()).toBeInViewport();
+  await page.locator('.language summary').hover();
+  await expect(nav).toBeHidden();
+  await expect(page.locator('.language-list')).toBeInViewport();
+  await menu.click();
+  await expect(page.locator('.language-list')).toBeHidden();
+  await nav.locator('.menu-download').click();
+  await expect(page).toHaveURL(/fr\/#download$/);
+  await expect(page.locator('#download')).toBeInViewport();
+  await expect(nav).toBeHidden();
+});

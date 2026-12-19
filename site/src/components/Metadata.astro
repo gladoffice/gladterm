@@ -1,0 +1,117 @@
+---
+import { shareId } from '../lib/pages';
+import { repo, release, version } from '../lib/links';
+import { languages, homePath } from '../lib/languages';
+import { translator } from '../lib/locales';
+
+const { page, locale } = Astro.props;
+const t = translator(locale);
+const ogLocales = { en:'en_US', fr:'fr_FR', es:'es_ES', 'zh-CN':'zh_CN', 'zh-TW':'zh_TW', ja:'ja_JP', ko:'ko_KR' };
+const absolute = (path) => new URL(path, Astro.site).href;
+const canonical = absolute(page.href);
+const isDoc = Boolean(page.group);
+const title = isDoc ? page.title + ' · GladTerm Docs' : page.title;
+const image = absolute('/share/' + shareId(page) + '.png');
+const alt = isDoc
+  ? page.title + ' · GladTerm Docs'
+  : t('GladTerm’s blue robot beside the words “{title}”').replace('{title}', title.slice('GladTerm · '.length));
+const site = {
+  '@type': 'WebSite',
+  '@id': absolute('/#website'),
+  name: 'GladTerm',
+  url: absolute('/'),
+  inLanguage: locale,
+};
+const software = {
+  '@type': 'SoftwareApplication',
+  '@id': absolute('/#app'),
+  name: 'GladTerm',
+  url: absolute('/'),
+  operatingSystem: 'Linux',
+  applicationCategory: 'DeveloperApplication',
+  softwareVersion: version,
+  downloadUrl: release,
+  license: repo + '/blob/main/LICENSE',
+  isAccessibleForFree: true,
+  description: page.description,
+  image,
+  sameAs: repo,
+  offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD', url: release },
+};
+const crumbs = [
+  ['GladTerm', '/'],
+  ['Docs', '/docs/'],
+];
+if (page.href !== '/docs/') crumbs.push([page.title, page.href]);
+const pageNode = {
+  '@type': 'WebPage',
+  '@id': canonical + '#page',
+  url: canonical,
+  name: title,
+  description: page.description,
+  inLanguage: locale,
+  isPartOf: { '@id': site['@id'] },
+  primaryImageOfPage: { '@type': 'ImageObject', url: image, width: 1200, height: 630 },
+  mainEntity: isDoc
+    ? {
+        '@type': 'TechArticle',
+        headline: page.title,
+        description: page.description,
+        inLanguage: locale,
+        articleSection: page.group,
+        mainEntityOfPage: canonical,
+        image,
+        about: { '@id': absolute('/#app') },
+      }
+    : { '@id': software['@id'] },
+  breadcrumb: isDoc
+    ? {
+        '@type': 'BreadcrumbList',
+        itemListElement: crumbs.map(([name, path], i) => ({
+          '@type': 'ListItem',
+          position: i + 1,
+          name,
+          item: absolute(path),
+        })),
+      }
+    : undefined,
+};
+const graph = {
+  '@context': 'https://schema.org',
+  '@graph': isDoc ? [site, pageNode] : [site, software, pageNode],
+};
+---
+
+<title>{title}</title>
+<meta name="description" content={page.description} />
+<meta name="robots" content="index, follow, max-image-preview:large" />
+<link rel="canonical" href={canonical} />
+{!isDoc && Object.keys(languages).map((code) => <link rel="alternate" hreflang={code} href={absolute(homePath(code))} />)}
+{!isDoc && <link rel="alternate" hreflang="x-default" href={absolute('/')} />}
+<link rel="alternate" type="text/markdown" href={absolute(page.href + 'index.md')} />
+<link rel="describedby" type="text/plain" href={absolute('/llms.txt')} />
+<link rel="sitemap" type="application/xml" href={absolute('/sitemap.xml')} />
+<meta property="og:site_name" content="GladTerm" />
+<meta property="og:type" content={isDoc ? 'article' : 'website'} />
+<meta
+  property="og:locale"
+  content={ogLocales[locale]}
+/>
+<meta property="og:title" content={title} />
+<meta property="og:description" content={page.description} />
+<meta property="og:url" content={canonical} />
+<meta property="og:image" content={image} />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:type" content="image/png" />
+<meta property="og:image:alt" content={alt} />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content={title} />
+<meta name="twitter:description" content={page.description} />
+<meta name="twitter:image" content={image} />
+<meta name="twitter:image:alt" content={alt} />
+<script
+  type="application/ld+json"
+  is:inline
+  set:html={JSON.stringify(graph).replaceAll('<', '\\u003c')}
+/>

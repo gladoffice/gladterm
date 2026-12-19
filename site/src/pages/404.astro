@@ -1,0 +1,44 @@
+---
+import Shell from '../components/Shell.astro';
+---
+
+<Shell>
+  <div class="wrap missing">
+    <strong>404</strong>
+    <h1>Page not found</h1>
+    <p>Check the address or search the GladTerm documentation.</p>
+    <div>
+      <a class="btn" href="/docs/">
+        Find a guide
+      </a>
+      <a href="/">Go to the homepage</a>
+    </div>
+  </div>
+</Shell>
+<style>
+  .missing {
+    padding: 14vh 0 23vh;
+  }
+  strong {
+    font: 24px var(--mono);
+    color: var(--blue);
+  }
+  h1 {
+    font-size: clamp(38px, 6vw, 80px);
+    letter-spacing: -0.05em;
+  }
+  p {
+    color: var(--muted);
+    font-size: 18px;
+  }
+  .missing div {
+    margin-top: 32px;
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    flex-wrap: wrap;
+  }
+  .missing a:last-child {
+    color: var(--blue);
+  }
+</style>

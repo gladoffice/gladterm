@@ -1,0 +1,9 @@
+/_astro/*
+  Cache-Control: public, max-age=31536000, immutable
+/*.md
+  Content-Type: text/markdown; charset=utf-8
+  X-Robots-Tag: noindex
+/docs/search.json
+  X-Robots-Tag: noindex
+/llms-full.txt
+  X-Robots-Tag: noindex

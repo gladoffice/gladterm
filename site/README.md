@@ -1,0 +1,40 @@
+# GladTerm website
+
+Run the following commands in `site/` with Node.js 24, Bun and upstream OpenCC 1.4.1 (install with `pipx install OpenCC==1.4.1`). The Astro site reads the project’s Markdown, desktop theme library, bundled fonts, logo, Lua example and release version directly from this checkout.
+
+```sh
+bun install --frozen-lockfile
+bun run dev --host 127.0.0.1 --port 4391
+```
+
+## Translate the homepage
+
+The homepage has English, French, Spanish, Simplified Chinese, Traditional Chinese, Japanese and Korean versions. English lives at `/`. The other editions use `/fr/`, `/es/`, `/zh-cn/`, `/zh-tw/`, `/ja/` and `/ko/`. All documentation links open the English guides.
+
+Use Sol for bulk translations. The catalogs in `src/i18n/` map English text to French, Spanish, Simplified Chinese, Japanese and Korean, in that order. Keep placeholders unchanged. The build generates Traditional Chinese from Simplified Chinese with OpenCC’s `s2twp.json` Taiwan phrase dictionary. Each locale has its own HTML, Markdown and social preview image.
+
+## Publish a guide
+
+Add the English Markdown file under `docs/` at the repository root. Add its source ID without the extension, a short page title and a one-sentence summary to the appropriate section in [guides.js](src/lib/guides.js). Use relative Markdown links between guides. The build generates the sidebar, search index, HTML, Markdown, social preview, sitemap and AI reference files from that entry.
+
+A guide published at `/docs/theme/` has a text version at `/docs/theme/index.md` and a sharing image at `/share/docs/theme.png`. Only the canonical HTML pages belong in the sitemap. The homepage uses `/share/gladterm.png`. The images use the bundled Geist fonts and a transparent render of the homepage robot in `src/assets/robot.webp`. This image is also the homepage poster. Update it when changing the model in `src/lib/robot.js`.
+
+The homepage loads Three.js on the first tap or mouse or pen movement over the intro or demo while the robot is visible. The robot looks toward a tap for 1.2 seconds, then returns to its resting pose. Scrolling alone leaves the poster in place. Visitors who prefer reduced motion always see the poster. Astro generates responsive images and packs the main desktop fonts as WOFF2 in `.astro/webfonts/`. The generated files stay out of version control. Only content-hashed assets under `/_astro/` receive a year of immutable caching.
+
+## Check the static site
+
+```sh
+bun run playwright install --only-shell chromium
+bun run build
+bun run test
+```
+
+The tests serve `dist/` locally on port 4392. They check navigation, keyboard controls, offline assets, the interactive previews and the metadata and links that readers and crawlers receive. Check the home and guide sharing images at thumbnail size when editing the layout.
+
+The [website workflow](../.github/workflows/site.yml) tests pull requests and deploys a passing main build to the GladTerm Cloudflare Pages project. It reads the repository variable `CLOUDFLARE_ACCOUNT_ID` and the Actions secret `CLOUDFLARE_API_TOKEN`. Set the public origin in `astro.config.mjs` so previews and production use the same canonical URLs.
+
+## Update the interactive workspace
+
+The homepage opens in a dark split view independently of the site theme. Edit the sample project in [atlas.js](src/lib/atlas.js). Astro resolves file and folder icons from the desktop Material Icon Theme tables at build time. Keep real screenshots, shell history, credentials and personal paths out of the examples. The demo runs entirely in the browser. Terminal commands and Chat replies are local simulations, and reloading clears edits.
+
+The [performance section](src/components/Performance.astro) links each measurement to its workload. Keep the scope of each comparison visible next to the result.

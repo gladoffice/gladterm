@@ -1,0 +1,224 @@
+.documentation {
+  display: grid;
+  grid-template-columns: 215px minmax(0, 1fr) 175px;
+  gap: 4vw;
+  padding: 40px 0 90px;
+  border-top: 1px solid var(--line);
+  align-items: start;
+}
+.documentation aside {
+  position: sticky;
+  top: 24px;
+  max-height: calc(100dvh - 60px);
+  overflow: auto;
+  font-size: 14px;
+  scrollbar-width: thin;
+  padding-right: 8px;
+  color: var(--muted);
+}
+.documentation aside h2 {
+  color: var(--ink);
+  font-size: 15px;
+  letter-spacing: -0.02em;
+  margin: 0 0 7px;
+}
+.documentation aside a {
+  display: flex;
+  align-items: center;
+  padding: 6px 8px;
+  line-height: 1.35;
+  border-radius: 6px;
+}
+.documentation aside a:hover,
+.documentation aside a[aria-current] {
+  background: var(--active);
+  color: var(--blue);
+}
+#chapters > div {
+  margin: 23px 0;
+}
+#browse {
+  display: none;
+}
+.find {
+  border: 1px solid var(--control);
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 11px;
+  background: var(--surface);
+  height: 44px;
+}
+.find:focus-within {
+  border-color: var(--blue);
+}
+.find input {
+  min-width: 0;
+  flex: 1;
+  background: none;
+  border: 0;
+  outline: none;
+}
+.find input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.find kbd {
+  font: 13px var(--mono);
+  color: var(--muted);
+}
+#results {
+  margin: 16px 0;
+  overflow-wrap: anywhere;
+}
+.documentation .outline a {
+  padding-left: 0;
+}
+.documentation .outline a:hover {
+  background: none;
+}
+.outline .source {
+  margin-top: 24px;
+  gap: 6px;
+  color: var(--blue);
+}
+.context {
+  color: var(--muted);
+  font-size: 14px;
+  margin-bottom: 12px;
+}
+article {
+  overflow-wrap: anywhere;
+  line-height: 1.68;
+  color: var(--prose);
+  font-size: 17px;
+}
+article :is(h1, h2, h3, h4) {
+  line-height: 1.16;
+  letter-spacing: -0.036em;
+  font-weight: 600;
+  color: var(--ink);
+  margin: 1.65em 0 0.58em;
+}
+article h1 {
+  font-size: clamp(34px, 3.2vw, 55px);
+  margin-top: 0;
+  letter-spacing: -0.05em;
+}
+article h2 {
+  font-size: 29px;
+}
+article h3 {
+  font-size: 22px;
+}
+article p,
+article pre,
+article table {
+  margin: 0 0 1.15em;
+}
+article li {
+  margin-bottom: 6px;
+}
+article :is(ul, ol) {
+  padding-left: 1.3em;
+}
+article a,
+.context a,
+.next {
+  color: var(--blue);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+article a:hover {
+  text-decoration-thickness: 2px;
+}
+article table {
+  border-collapse: collapse;
+  display: block;
+  max-width: 100%;
+  overflow: auto;
+  font-size: 15px;
+}
+article th,
+article td {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  vertical-align: top;
+  text-align: left;
+  min-width: 100px;
+  overflow-wrap: normal;
+}
+article th {
+  background: var(--soft);
+}
+article code {
+  font: 0.88em/1.6 var(--mono);
+  background: var(--inline);
+  color: var(--code);
+  padding: 0.06em 0.26em;
+  border-radius: 4px;
+}
+article pre {
+  padding: 20px;
+  overflow: auto;
+  background: var(--block);
+  border-radius: 10px;
+}
+article pre code {
+  padding: 0;
+  background: none;
+  color: #dcecff;
+  font-size: 14px;
+}
+article blockquote {
+  margin: 20px 0;
+  border-left: 3px solid var(--blue);
+  padding-left: 20px;
+}
+.next {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: end;
+  margin-top: 38px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 1140px) {
+  .outline {
+    display: none;
+  }
+  .documentation {
+    grid-template-columns: 215px minmax(0, 1fr);
+  }
+}
+@media (max-width: 800px) {
+  .documentation {
+    display: block;
+    padding: 18px 0 60px;
+  }
+  .documentation aside {
+    position: static;
+    padding: 0;
+    margin-bottom: 22px;
+    max-height: 55vh;
+  }
+  #browse {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    float: right;
+    min-height: 44px;
+    margin-left: 12px;
+  }
+  #browse[aria-expanded='false'] ~ #chapters {
+    display: none;
+  }
+  article {
+    font-size: 16px;
+  }
+  article h2 {
+    font-size: 24px;
+  }
+}

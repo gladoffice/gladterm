@@ -1,0 +1,83 @@
+---
+import { ChevronRight } from 'lucide';
+import Icon from './Icon.astro';
+import { project, initial } from '../lib/atlas';
+import { translator } from '../lib/locales';
+import index from '../../../assets/files/index.tsv?raw';
+import material from '../../../assets/files/material.tsv?raw';
+
+const t = translator(Astro.props.locale);
+
+// Resolve the desktop's icon associations at build time. Send only the SVGs in this tree.
+const [names, extensions, folders, open] = index
+  .trim()
+  .split('\n\n')
+  .map(
+    (section) =>
+      new Map(
+        section.split('\n').map((line) => {
+          const [key, dark, light] = line.split('\t');
+          return [key, [dark, light]];
+        }),
+      ),
+  );
+const svg = new Map(
+  material
+    .trim()
+    .split('\n')
+    .map((line) => line.split('\t')),
+);
+const paths = new Set<string>();
+for (const path of Object.keys(project)) {
+  const parts = path.split('/');
+  for (let i = 1; i <= parts.length; i++) paths.add(parts.slice(0, i).join('/'));
+}
+const expanded = ['src', 'config', 'assets', 'scripts'];
+const rows = Array.from(paths, (path) => {
+  const parts = path.split('/');
+  const name = parts.at(-1)!;
+  const key = name.toLowerCase();
+  const directory = !Object.hasOwn(project, path);
+  const icons = directory
+    ? [folders.get(key) ?? ['folder'], open.get(key) ?? ['folder-open']]
+    : [names.get(key) ?? extensions.get(key.split('.').at(-1)) ?? ['file']];
+  return {
+    path,
+    name,
+    directory,
+    icons,
+    expanded: expanded.includes(path),
+    hidden: parts.length > 1 && (!expanded.includes(parts[0]) || parts.length > 2),
+  };
+});
+---
+
+<div class="tree" aria-label={t('Project files')} role="group">
+  {rows.map(({ path, name, directory, icons, expanded, hidden }) => (
+    <button
+      hidden={hidden}
+      data-path={path}
+      data-source={project[path]}
+      aria-expanded={directory ? String(expanded) : undefined}
+      aria-current={path === initial ? 'true' : undefined}
+      title={path}
+    >
+      <Icon icon={ChevronRight} size={13} />
+      {icons.map(([dark, light]) => (
+        <span class:list={['material', { variant: light && light !== dark }]} aria-hidden="true">
+          <Fragment set:html={svg.get(dark)} />
+          {light && light !== dark && <Fragment set:html={svg.get(light)} />}
+        </span>
+      ))}
+      {name}
+    </button>
+  ))}
+</div>
+<template id="new-file">
+  <button data-source="">
+    <Icon icon={ChevronRight} size={13} />
+    <span class="material" aria-hidden="true">
+      <Fragment set:html={svg.get('file')} />
+    </span>
+  </button>
+</template>

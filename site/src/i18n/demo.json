@@ -1,0 +1,626 @@
+{
+  "AI agents": ["Agents IA", "Agentes de IA", "AI智能体", "AIエージェント", "AI 에이전트"],
+  "Switch from CLI to Chat and back.": [
+    "Passez de la CLI au chat et inversement.",
+    "Cambie de la CLI al chat y viceversa.",
+    "在CLI与聊天之间切换。",
+    "CLIとチャットを切り替えてみてください。",
+    "CLI와 채팅을 자유롭게 전환하세요."
+  ],
+  "Try a suggested question. With Claude Code or Codex, switching views keeps your session intact.": [
+    "Essayez une question suggérée. Avec Claude Code ou Codex, changer de vue préserve votre session.",
+    "Pruebe una pregunta sugerida. Con Claude Code o Codex, la sesión se conserva al cambiar de vista.",
+    "请试试推荐问题。使用Claude Code或Codex时，切换视图不会中断会话。",
+    "おすすめの質問を試してみてください。Claude CodeやCodexでは、表示を切り替えてもセッションはそのままです。",
+    "추천 질문을 해 보세요. Claude Code나 Codex에서는 화면을 전환해도 세션이 유지됩니다."
+  ],
+  "Persistent sessions": [
+    "Sessions persistantes",
+    "Sesiones persistentes",
+    "持久会话",
+    "セッションの保持",
+    "세션 유지"
+  ],
+  "Close the window. Keep the shell.": [
+    "Fermez la fenêtre. Gardez le shell.",
+    "Cierre la ventana. Mantenga el shell.",
+    "关闭窗口，Shell继续运行。",
+    "ウィンドウを閉じても、シェルは動き続けます。",
+    "창을 닫아도 셸은 계속 실행됩니다."
+  ],
+  "Type ls, close the demo window, then reopen it. Your shell output stays put.": [
+    "Tapez ls, fermez la fenêtre de démo, puis rouvrez-la. La sortie du shell est conservée.",
+    "Escriba ls, cierre la ventana de la demo y vuelva a abrirla. La salida del shell se conserva.",
+    "请输入ls，关闭演示窗口后再重新打开。Shell输出仍会保留。",
+    "lsを入力し、デモウィンドウを閉じてから開き直してください。シェルの出力は残ります。",
+    "ls를 입력하고 데모 창을 닫은 뒤 다시 열어 보세요. 셸 출력은 그대로 남습니다."
+  ],
+  "Split panes": ["Volets fractionnés", "Paneles divididos", "分屏", "分割ペイン", "분할 창"],
+  "Edit files alongside your shell.": [
+    "Modifiez vos fichiers à côté du shell.",
+    "Edite archivos junto al shell.",
+    "在Shell旁编辑文件。",
+    "シェルの隣でファイルを編集できます。",
+    "셸 옆에서 파일을 편집하세요."
+  ],
+  "Open a folder, choose a file and try editing it. Your changes stay in this demo.": [
+    "Ouvrez un dossier, choisissez un fichier et essayez de le modifier. Vos modifications restent dans cette démo.",
+    "Abra una carpeta, elija un archivo y pruebe a editarlo. Los cambios se guardan en esta demo.",
+    "请打开文件夹，选择文件并尝试编辑。更改会保留在此演示中。",
+    "フォルダーを開き、ファイルを選んで編集してみてください。変更はこのデモ内に保存されます。",
+    "폴더를 열고 파일을 선택해 편집해 보세요. 변경 사항은 이 데모에 보관됩니다."
+  ],
+  "Typography": ["Typographie", "Tipografía", "字体排印", "タイポグラフィ", "타이포그래피"],
+  "Fine-tune fonts, ligatures and CJK forms.": [
+    "Ajustez les polices, les ligatures et les formes des caractères CJK.",
+    "Ajuste las fuentes, las ligaduras y las formas de caracteres CJK.",
+    "微调字体、连字和中日韩字形。",
+    "フォント、合字、CJK字形を細かく調整できます。",
+    "글꼴, 합자, CJK 글자 모양을 세밀하게 조정하세요."
+  ],
+  "Themes": ["Thèmes", "Temas", "主题", "テーマ", "테마"],
+  "Mix, match and share your colors.": [
+    "Combinez vos couleurs et partagez-les.",
+    "Combine sus colores y compártalos.",
+    "自由搭配并分享配色。",
+    "配色を自由に組み合わせて共有できます。",
+    "색상을 조합하고 공유하세요."
+  ],
+  "Lua scripting": ["Scripts Lua", "Scripts de Lua", "Lua脚本", "Luaスクリプト", "Lua 스크립트"],
+  "Launch a workspace with one script.": [
+    "Lancez un espace de travail avec un seul script.",
+    "Inicie un espacio de trabajo con un solo script.",
+    "用一个脚本启动工作区。",
+    "1つのスクリプトでワークスペースを起動できます。",
+    "스크립트 하나로 작업 공간을 시작하세요."
+  ],
+  "Interactive product tour": [
+    "Visite interactive du produit",
+    "Recorrido interactivo del producto",
+    "交互式产品导览",
+    "操作して試せる製品ツアー",
+    "직접 체험하는 제품 투어"
+  ],
+  "Demo settings": [
+    "Réglages de la démo",
+    "Ajustes de la demo",
+    "演示设置",
+    "デモ設定",
+    "데모 설정"
+  ],
+  "Detach Claude Code": [
+    "Détacher Claude Code",
+    "Desacoplar Claude Code",
+    "分离Claude Code会话",
+    "Claude Codeセッションをデタッチ",
+    "Claude Code 세션 분리"
+  ],
+  "Detach Bash": [
+    "Détacher Bash",
+    "Desacoplar Bash",
+    "分离Bash会话",
+    "Bashセッションをデタッチ",
+    "Bash 세션 분리"
+  ],
+  "Open Bash session": [
+    "Ouvrir une session Bash",
+    "Abrir sesión de Bash",
+    "打开Bash会话",
+    "Bashセッションを開く",
+    "Bash 세션 열기"
+  ],
+  "Show or hide split panes": [
+    "Afficher ou masquer les volets fractionnés",
+    "Mostrar u ocultar paneles divididos",
+    "显示或隐藏分屏",
+    "分割ペインの表示を切り替える",
+    "분할 창 표시 또는 숨기기"
+  ],
+  "Find a project file": [
+    "Rechercher un fichier du projet",
+    "Buscar un archivo del proyecto",
+    "查找项目文件",
+    "プロジェクトのファイルを検索",
+    "프로젝트 파일 찾기"
+  ],
+  "Command palette": [
+    "Palette de commandes",
+    "Paleta de comandos",
+    "命令面板",
+    "コマンドパレット",
+    "명령 팔레트"
+  ],
+  "Zoom": ["Zoom", "Zoom", "缩放", "ズーム", "확대/축소"],
+  "Use light demo colors": [
+    "Utiliser les couleurs claires de la démo",
+    "Usar colores claros en la demo",
+    "使用浅色演示配色",
+    "デモを明るい配色にする",
+    "데모에 밝은 색상 사용"
+  ],
+  "Use dark demo colors": [
+    "Utiliser les couleurs sombres de la démo",
+    "Usar colores oscuros en la demo",
+    "使用深色演示配色",
+    "デモを暗い配色にする",
+    "데모에 어두운 색상 사용"
+  ],
+  "Chat mode": ["Mode chat", "Modo chat", "聊天模式", "チャットモード", "채팅 모드"],
+  "Terminal mode": [
+    "Mode terminal",
+    "Modo terminal",
+    "终端模式",
+    "ターミナルモード",
+    "터미널 모드"
+  ],
+  "Terminal": ["Terminal", "Terminal", "终端", "ターミナル", "터미널"],
+  "Minimize demo window": [
+    "Réduire la fenêtre de démo",
+    "Minimizar la ventana de la demo",
+    "最小化演示窗口",
+    "デモウィンドウを最小化",
+    "데모 창 최소화"
+  ],
+  "Maximize demo window": [
+    "Agrandir la fenêtre de démo",
+    "Maximizar la ventana de la demo",
+    "最大化演示窗口",
+    "デモウィンドウを最大化",
+    "데모 창 최대화"
+  ],
+  "Close demo window": [
+    "Fermer la fenêtre de démo",
+    "Cerrar la ventana de la demo",
+    "关闭演示窗口",
+    "デモウィンドウを閉じる",
+    "데모 창 닫기"
+  ],
+  "Files": ["Fichiers", "Archivos", "文件", "ファイル", "파일"],
+  "Editor": ["Éditeur", "Editor", "编辑器", "エディター", "편집기"],
+  "Session": ["Session", "Sesión", "会话", "セッション", "세션"],
+  "Sessions": ["Sessions", "Sesiones", "会话", "セッション", "세션"],
+  "Pin Files across sessions": [
+    "Épingler le volet Fichiers dans toutes les sessions",
+    "Fijar el panel Archivos en todas las sesiones",
+    "跨会话固定文件面板",
+    "ファイルペインを全セッションで固定",
+    "모든 세션에서 파일 창 고정"
+  ],
+  "Close left pane": [
+    "Fermer le volet gauche",
+    "Cerrar el panel izquierdo",
+    "关闭左侧面板",
+    "左ペインを閉じる",
+    "왼쪽 창 닫기"
+  ],
+  "Ready": ["Prêt", "Listo", "就绪", "準備完了", "준비됨"],
+  "Open": ["Ouverte", "Abierta", "已打开", "開いています", "열림"],
+  "Fixed folder": ["Dossier fixe", "Carpeta fija", "固定文件夹", "固定フォルダー", "고정 폴더"],
+  "Editor folder": [
+    "Dossier du fichier actif",
+    "Carpeta del archivo activo",
+    "跟随当前文件目录",
+    "開いているファイルの場所",
+    "현재 파일 위치 따름"
+  ],
+  "New demo file": [
+    "Nouveau fichier de démo",
+    "Nuevo archivo de la demo",
+    "新建演示文件",
+    "デモファイルを新規作成",
+    "새 데모 파일"
+  ],
+  "Collapse folders": [
+    "Replier les dossiers",
+    "Contraer carpetas",
+    "折叠文件夹",
+    "フォルダーを折りたたむ",
+    "폴더 접기"
+  ],
+  "Refresh file tree": [
+    "Actualiser l’arborescence",
+    "Actualizar árbol de archivos",
+    "刷新文件树",
+    "ファイルツリーを更新",
+    "파일 트리 새로 고침"
+  ],
+  "Back": ["Précédent", "Atrás", "后退", "戻る", "뒤로"],
+  "Forward": ["Suivant", "Adelante", "前进", "進む", "앞으로"],
+  "Parent folder": [
+    "Dossier parent",
+    "Carpeta superior",
+    "上级文件夹",
+    "親フォルダー",
+    "상위 폴더"
+  ],
+  "Choose project folder": [
+    "Choisir le dossier du projet",
+    "Elegir carpeta del proyecto",
+    "选择项目文件夹",
+    "プロジェクトのフォルダーを選択",
+    "프로젝트 폴더 선택"
+  ],
+  "Resize Files": [
+    "Redimensionner le volet Fichiers",
+    "Cambiar tamaño del panel Archivos",
+    "调整文件面板大小",
+    "ファイルペインのサイズを変更",
+    "파일 창 크기 조절"
+  ],
+  "Pin Editor across sessions": [
+    "Épingler l’éditeur dans toutes les sessions",
+    "Fijar el editor en todas las sesiones",
+    "跨会话固定编辑器",
+    "エディターを全セッションで固定",
+    "모든 세션에서 편집기 고정"
+  ],
+  "Close Editor": [
+    "Fermer l’éditeur",
+    "Cerrar editor",
+    "关闭编辑器",
+    "エディターを閉じる",
+    "편집기 닫기"
+  ],
+  "Switch between text and hex": [
+    "Basculer entre texte et hexadécimal",
+    "Alternar entre texto y hexadecimal",
+    "切换文本和十六进制视图",
+    "テキスト表示と16進表示を切り替える",
+    "텍스트와 16진수 보기 전환"
+  ],
+  "Text": ["Texte", "Texto", "文本", "テキスト", "텍스트"],
+  "Hex": ["Hexa", "Hex", "十六进制", "16進", "16진수"],
+  "Reload original file": [
+    "Recharger le fichier d’origine",
+    "Volver a cargar el archivo original",
+    "重新加载原始文件",
+    "元のファイルを再読み込み",
+    "원본 파일 다시 불러오기"
+  ],
+  "Demo editor": [
+    "Éditeur de démo",
+    "Editor de la demo",
+    "演示编辑器",
+    "デモエディター",
+    "데모 편집기"
+  ],
+  "Find in editor": [
+    "Rechercher dans l’éditeur",
+    "Buscar en el editor",
+    "在编辑器中查找",
+    "エディター内を検索",
+    "편집기에서 찾기"
+  ],
+  "Word wrap": ["Retour à la ligne", "Ajuste de línea", "自动换行", "折り返し", "자동 줄 바꿈"],
+  "Resize Editor": [
+    "Redimensionner l’éditeur",
+    "Cambiar tamaño del editor",
+    "调整编辑器大小",
+    "エディターのサイズを変更",
+    "편집기 크기 조절"
+  ],
+  "Interactive demo · Type help for commands": [
+    "Démo interactive · Tapez help pour voir les commandes",
+    "Demo interactiva · Escriba help para ver los comandos",
+    "交互式演示·输入help查看命令",
+    "体験デモ・helpでコマンドを表示",
+    "대화형 데모 · 명령어를 보려면 help를 입력하세요"
+  ],
+  "Demo command": [
+    "Commande de démo",
+    "Comando de la demo",
+    "演示命令",
+    "デモコマンド",
+    "데모 명령어"
+  ],
+  "Try “Explain this file”": [
+    "Essayez « Expliquez ce fichier »",
+    "Pruebe «Explique este archivo»",
+    "试试“请解释这个文件”",
+    "「このファイルを説明してください」を試してみてください",
+    "“이 파일을 설명해 주세요”라고 물어보세요"
+  ],
+  "Find replies": [
+    "Rechercher dans les réponses",
+    "Buscar en las respuestas",
+    "查找回复",
+    "回答を検索",
+    "답변 찾기"
+  ],
+  "Chat with Claude Code": [
+    "Discuter avec Claude Code",
+    "Chatear con Claude Code",
+    "与Claude Code聊天",
+    "Claude Codeとチャット",
+    "Claude Code와 채팅"
+  ],
+  "Write a message below to get started.": [
+    "Écrivez un message ci-dessous pour commencer.",
+    "Escriba un mensaje abajo para empezar.",
+    "请在下方输入消息，开始对话。",
+    "下にメッセージを入力して、会話を始めましょう。",
+    "아래에 메시지를 입력해 대화를 시작하세요."
+  ],
+  "Terminal suggestions": [
+    "Suggestions du terminal",
+    "Sugerencias del terminal",
+    "来自终端的建议",
+    "ターミナルからの提案",
+    "터미널의 제안"
+  ],
+  "Chat message": [
+    "Message de chat",
+    "Mensaje de chat",
+    "聊天消息",
+    "チャットメッセージ",
+    "채팅 메시지"
+  ],
+  "Explain this file": [
+    "Expliquez ce fichier",
+    "Explique este archivo",
+    "请解释这个文件",
+    "このファイルを説明してください",
+    "이 파일을 설명해 주세요"
+  ],
+  "Quote": ["Citer", "Citar", "引用", "引用", "인용"],
+  "Copy": ["Copier", "Copiar", "复制", "コピー", "복사"],
+  "History": ["Historique", "Historial", "历史记录", "履歴", "기록"],
+  "Enter to send": [
+    "Enter pour envoyer",
+    "Enter para enviar",
+    "按Enter发送",
+    "Enterで送信",
+    "Enter로 전송"
+  ],
+  "Send": ["Envoyer", "Enviar", "发送", "送信", "보내기"],
+  "Move session pane": [
+    "Déplacer le volet de session",
+    "Mover panel de sesión",
+    "移动会话面板",
+    "セッションペインを移動",
+    "세션 창 이동"
+  ],
+  "Show sessions": [
+    "Afficher les sessions",
+    "Mostrar sesiones",
+    "显示会话",
+    "セッションを表示",
+    "세션 표시"
+  ],
+  "Original terminal": [
+    "Terminal d’origine",
+    "Terminal original",
+    "原始终端",
+    "元のターミナル",
+    "원래 터미널"
+  ],
+  "Offline demo": [
+    "Démo hors ligne",
+    "Demo sin conexión",
+    "离线演示",
+    "オフラインデモ",
+    "오프라인 데모"
+  ],
+  "Demo action": ["Action de démo", "Acción de la demo", "演示操作", "デモ操作", "데모 동작"],
+  "Dismiss": ["Fermer", "Cerrar", "关闭", "閉じる", "닫기"],
+  "Session {number} is still running.": [
+    "La session {number} est toujours active.",
+    "La sesión {number} sigue en ejecución.",
+    "会话{number}仍在运行。",
+    "セッション{number}は引き続き実行中です。",
+    "{number}번 세션이 계속 실행 중입니다."
+  ],
+  "Reopen window": [
+    "Rouvrir la fenêtre",
+    "Volver a abrir la ventana",
+    "重新打开窗口",
+    "ウィンドウを開き直す",
+    "창 다시 열기"
+  ],
+  "Explore GladTerm": [
+    "Découvrir GladTerm",
+    "Descubrir GladTerm",
+    "探索GladTerm",
+    "GladTermを詳しく見る",
+    "GladTerm 둘러보기"
+  ],
+  "Read the guide": ["Lire le guide", "Leer la guía", "阅读指南", "ガイドを読む", "가이드 읽기"],
+  "Restore the original layout and keep your edits and conversations": [
+    "Rétablir la disposition d’origine en conservant vos modifications et conversations",
+    "Restaurar la distribución original y conservar sus cambios y conversaciones",
+    "恢复原始布局，并保留编辑内容和对话",
+    "編集内容と会話を残して元のレイアウトに戻す",
+    "편집 내용과 대화를 유지하며 원래 레이아웃으로 복원"
+  ],
+  "Restore layout": [
+    "Rétablir la disposition",
+    "Restaurar distribución",
+    "恢复布局",
+    "レイアウトを元に戻す",
+    "레이아웃 복원"
+  ],
+  "This demo is simplified. The desktop app offers more features and controls.": [
+    "Cette démo est simplifiée. L’application de bureau offre plus de fonctions et de réglages.",
+    "Esta demo está simplificada. La aplicación de escritorio ofrece más funciones y controles.",
+    "此演示为简化版。桌面应用提供更多功能和控制选项。",
+    "このデモは簡易版です。デスクトップアプリでは、より多くの機能や設定を利用できます。",
+    "이 데모는 간소화된 버전입니다. 데스크톱 앱에서는 더 많은 기능과 제어 옵션을 사용할 수 있습니다."
+  ],
+  "Project files": [
+    "Fichiers du projet",
+    "Archivos del proyecto",
+    "项目文件",
+    "プロジェクトのファイル",
+    "프로젝트 파일"
+  ],
+  "No matches": [
+    "Aucun résultat",
+    "Sin coincidencias",
+    "无匹配结果",
+    "一致する項目がありません",
+    "일치하는 결과 없음"
+  ],
+  "How does this project start?": [
+    "Comment ce projet démarre-t-il ?",
+    "¿Cómo se inicia este proyecto?",
+    "这个项目是怎么启动的？",
+    "このプロジェクトはどう起動しますか？",
+    "이 프로젝트는 어떻게 시작되나요?"
+  ],
+  "List the project files": [
+    "Listez les fichiers du projet",
+    "Enumere los archivos del proyecto",
+    "请列出项目文件",
+    "プロジェクトのファイルを一覧表示してください",
+    "프로젝트 파일을 나열해 주세요"
+  ],
+  "Cargo runs main() in src/main.rs. It creates three cities and prints their coordinates. Open src/city.rs to see how City stores each location.": [
+    "Cargo exécute main() dans src/main.rs. Cette fonction crée trois villes et affiche leurs coordonnées. Ouvrez src/city.rs pour voir comment City stocke chaque lieu.",
+    "Cargo ejecuta main() en src/main.rs. Esta función crea tres ciudades e imprime sus coordenadas. Abra src/city.rs para ver cómo City guarda cada ubicación.",
+    "Cargo运行src/main.rs中的main()。该函数创建三个城市并输出其坐标。请打开src/city.rs，查看City如何存储每个地点。",
+    "Cargoはsrc/main.rsのmain()を実行します。この関数は3つの都市を作成し、座標を出力します。src/city.rsを開いて、Cityが各地点をどう保存するか確認してください。",
+    "Cargo는 src/main.rs의 main()을 실행합니다. 이 함수는 세 도시를 만들고 좌표를 출력합니다. src/city.rs를 열어 City가 각 위치를 어떻게 저장하는지 확인해 보세요."
+  ],
+  "This demo works offline. Try “Explain this file” or “How does this project start?”": [
+    "Cette démo fonctionne hors ligne. Essayez « Expliquez ce fichier » ou « Comment ce projet démarre-t-il ? »",
+    "Esta demo funciona sin conexión. Pruebe «Explique este archivo» o «¿Cómo se inicia este proyecto?»",
+    "此演示可离线使用。试试“请解释这个文件”或“这个项目是怎么启动的？”",
+    "このデモはオフラインで使えます。「このファイルを説明してください」や「このプロジェクトはどう起動しますか？」を試してみてください。",
+    "이 데모는 오프라인으로 작동합니다. “이 파일을 설명해 주세요” 또는 “이 프로젝트는 어떻게 시작되나요?”라고 물어보세요."
+  ],
+  "Try a sample question": [
+    "Essayez une question d’exemple",
+    "Pruebe una pregunta de ejemplo",
+    "试试示例问题",
+    "質問の例を試してみてください",
+    "예시 질문을 해 보세요"
+  ],
+  "Message history": [
+    "Historique des messages",
+    "Historial de mensajes",
+    "消息历史",
+    "メッセージ履歴",
+    "메시지 기록"
+  ],
+  "Claude Code · Offline demo": [
+    "Claude Code · Démo hors ligne",
+    "Claude Code · Demo sin conexión",
+    "Claude Code·离线演示",
+    "Claude Code・オフラインデモ",
+    "Claude Code · 오프라인 데모"
+  ],
+  "Show original terminal": [
+    "Afficher le terminal d’origine",
+    "Mostrar terminal original",
+    "显示原始终端",
+    "元のターミナルを表示",
+    "원래 터미널 표시"
+  ],
+  "Try a question": [
+    "Essayez une question",
+    "Pruebe una pregunta",
+    "试着提问",
+    "質問してみてください",
+    "질문해 보세요"
+  ],
+  "Restore down": [
+    "Quitter le mode agrandi",
+    "Restaurar tamaño",
+    "还原窗口大小",
+    "元のサイズに戻す",
+    "이전 크기로 복원"
+  ],
+  "Restore demo window": [
+    "Restaurer la fenêtre de démo",
+    "Restaurar la ventana de la demo",
+    "还原演示窗口",
+    "デモウィンドウを元に戻す",
+    "데모 창 복원"
+  ],
+  "Switch light and dark colors": [
+    "Basculer entre couleurs claires et sombres",
+    "Alternar entre colores claros y oscuros",
+    "切换浅色和深色配色",
+    "明るい配色と暗い配色を切り替える",
+    "밝은 색상과 어두운 색상 전환"
+  ],
+  "Find a file": [
+    "Rechercher un fichier",
+    "Buscar un archivo",
+    "查找文件",
+    "ファイルを検索",
+    "파일 찾기"
+  ],
+  "Show split panes": [
+    "Afficher les volets fractionnés",
+    "Mostrar paneles divididos",
+    "显示分屏",
+    "分割ペインを表示",
+    "분할 창 표시"
+  ],
+  "Open Bash": ["Ouvrir Bash", "Abrir Bash", "打开Bash", "Bashを開く", "Bash 열기"],
+  "New file name": [
+    "Nom du nouveau fichier",
+    "Nombre del nuevo archivo",
+    "新文件名",
+    "新しいファイル名",
+    "새 파일 이름"
+  ],
+  "Enter a file name": [
+    "Saisissez un nom de fichier",
+    "Introduzca un nombre de archivo",
+    "请输入文件名",
+    "ファイル名を入力してください",
+    "파일 이름을 입력하세요"
+  ],
+  "That name is already in use": [
+    "Ce nom est déjà utilisé",
+    "Ese nombre ya está en uso",
+    "此名称已被使用",
+    "その名前はすでに使われています",
+    "이미 사용 중인 이름입니다"
+  ],
+  "Create {path}": ["Créer {path}", "Crear {path}", "创建{path}", "{path}を作成", "{path} 만들기"],
+  "Ln {line}, Col {column}": [
+    "L {line}, Col {column}",
+    "Lín. {line}, col. {column}",
+    "第{line}行，第{column}列",
+    "{line}行、{column}列",
+    "{line}행, {column}열"
+  ],
+  "Discard edits to {path}": [
+    "Annuler les modifications de {path}",
+    "Descartar cambios en {path}",
+    "放弃对{path}的修改",
+    "{path}の編集内容を破棄",
+    "{path}의 편집 내용 버리기"
+  ],
+  "Find in {path}": [
+    "Rechercher dans {path}",
+    "Buscar en {path}",
+    "在{path}中查找",
+    "{path}内を検索",
+    "{path}에서 찾기"
+  ],
+  "The main function loops over Paris, Tokyo and Oslo and prints each city’s latitude and longitude.": [
+    "La fonction main parcourt Paris, Tokyo et Oslo et affiche la latitude et la longitude de chaque ville.",
+    "La función main recorre París, Tokio y Oslo e imprime la latitud y la longitud de cada ciudad.",
+    "main函数遍历巴黎、东京和奥斯陆，并输出每座城市的纬度和经度。",
+    "main関数はパリ、東京、オスロを順に処理し、各都市の緯度と経度を出力します。",
+    "main 함수는 파리, 도쿄, 오슬로를 순회하며 각 도시의 위도와 경도를 출력합니다."
+  ],
+  "City stores a name and a pair of coordinates. City::new builds each entry used in main.rs.": [
+    "City stocke un nom et une paire de coordonnées. City::new crée chaque entrée utilisée dans main.rs.",
+    "City guarda un nombre y un par de coordenadas. City::new crea cada entrada usada en main.rs.",
+    "City存储名称和一对坐标。City::new创建main.rs中使用的各个条目。",
+    "Cityは名前と座標のペアを保存します。City::newはmain.rsで使う各項目を生成します。",
+    "City는 이름과 좌표 쌍을 저장합니다. City::new는 main.rs에서 사용하는 각 항목을 생성합니다."
+  ],
+  "{number} lines. The file starts with:": [
+    "{number} lignes. Le fichier commence par :",
+    "{number} líneas. El archivo empieza con:",
+    "共{number}行。文件开头为：",
+    "{number}行です。ファイルの冒頭：",
+    "{number}줄입니다. 파일은 다음과 같이 시작합니다:"
+  ]
+}

@@ -179,7 +179,7 @@ def exercise(local, remote, accept, unknown=None):
         x("key", "ctrl+shift+h")
         title("Hosts")
         x("type", "unfinished-host")
-        click(873, 337)  # Connect to the saved host while editing another.
+        click(873, 321)  # Connect to the saved host while editing another.
 
         # Subpixel antialiasing can leave no pixels at the exact text color.
         def warning_visible():
@@ -201,7 +201,7 @@ def exercise(local, remote, accept, unknown=None):
         title("Hosts")
         sleep(0.2)
         capture("hosts")
-        click(873, 337)
+        click(873, 321)
         with accept():
             title("Sessions")
             # A local tab is still current. Only the remote list changes.
@@ -226,7 +226,7 @@ def exercise(local, remote, accept, unknown=None):
             _, next_path = forward()
             x("key", "ctrl+shift+h")
             title("Hosts")
-            click(708, 337)
+            click(740, 321)
             wait("profile forgotten", lambda: not profile())
             x("key", "Escape")
             title("Session 1 · workstation")

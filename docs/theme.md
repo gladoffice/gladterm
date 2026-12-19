@@ -88,7 +88,7 @@ Chat statusline defaults to Geist Mono. Each other role defaults to the first fo
 | Terminal | Terminal grid and Chat code | 14 | 10–32 |
 | Editor | Text files, line numbers, hex editing and read-only file previews | 14 | 10–32 |
 | Global UI | Top tabs, Settings, menus and Chat controls | 14 | 10–24 |
-| Tool panes | Pane titles, lists, address bars and controls | 15 | 10–24 |
+| Tool panes | Pane titles, lists, address bars and controls | 14 | 10–24 |
 | Chat | Chat text, headings and tables | 14 | 10–24 |
 | Input | Chat draft text | 14 | 10–24 |
 | Status bar | PTY bars in Terminal and Chat, Files details, Editor, Git, preview and search footers | 12 | 10–24 |
@@ -141,7 +141,7 @@ To use an external editor, edit `~/.config/gladterm/settings.json`. If `XDG_CONF
   "pane_family": "Inter",
   "pane_fallbacks": ["", ""],
   "pane_ligatures": true,
-  "pane_size": 15,
+  "pane_size": 14,
   "chat_family": "Inter",
   "chat_fallbacks": ["", ""],
   "chat_ligatures": true,

@@ -238,7 +238,7 @@ impl Default for Preferences {
             pane_fallbacks: Default::default(),
             pane_family: crate::fonts::SANS[0].into(),
             pane_ligatures: true,
-            pane_size: 15,
+            pane_size: 14,
             chat_fallbacks: Default::default(),
             chat_family: crate::fonts::SANS[0].into(),
             chat_ligatures: true,

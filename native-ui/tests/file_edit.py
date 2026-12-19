@@ -686,7 +686,7 @@ class FileEdit(ProjectDesktop):
                 ),
             )
             changed = addresses()
-            change_panes(*["Right"] * 5)
+            change_panes(*["Right"] * 6)
             wait(
                 "both paths grow with Tool panes",
                 lambda: all(

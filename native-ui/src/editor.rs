@@ -212,7 +212,7 @@ pub(crate) enum TextEdit {
 }
 
 impl Draft {
-    const FIELD_PADDING: f32 = 10.;
+    const FIELD_PADDING: f32 = 8.;
 
     pub(crate) fn field_height(cx: &App) -> Pixels {
         crate::theme::ui_text(cx) + px(6. + 2. * (Self::FIELD_PADDING + 1.))
@@ -809,7 +809,13 @@ impl Render for Draft {
         }
         self.viewport = None;
         // The outer height includes both borders and both padding edges.
-        let padding = if code { 8. } else { Self::FIELD_PADDING };
+        let padding = if code {
+            8.
+        } else if rows == 1 {
+            Self::FIELD_PADDING
+        } else {
+            9.
+        };
         let inset = 2. * (padding + 1.);
         let space = (viewport.height - px(270.) - menu_height).max(px(inset + line));
         let height = px(inset + line * f32::from(rows)).min(space);

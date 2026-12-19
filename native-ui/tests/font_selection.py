@@ -134,7 +134,7 @@ def exercise(wid):
         "bar": "Inter",
         "status": "Geist Mono",
     }.items():
-        assert reset[f"{role}_size"] == {"bar": 12, "pane": 15}.get(role, 14), role
+        assert reset[f"{role}_size"] == (12 if role == "bar" else 14), role
         assert reset[f"{role}_family"] == expected, role
         assert reset[f"{role}_ligatures"] == (role != "font"), role
 

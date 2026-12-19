@@ -19,6 +19,7 @@ pub(super) enum Panel {
     Closing,
     SaveFailed(String),
     ConfirmSessions(Confirm, &'static str),
+    CheckingClose { _task: gpui::Task<()> },
     ChooseClose(super::close::Choice),
     Unsaved(edits::Unsaved),
     DiscardWindow(usize),
@@ -36,7 +37,7 @@ impl Panel {
             Self::Titles(t) if t.rename.is_some() => "GladTerm · Rename tab",
             Self::Titles(_) => "GladTerm · Search tabs",
             Self::Busy => "GladTerm · Connecting",
-            Self::Closing => "GladTerm · Closing",
+            Self::Closing | Self::CheckingClose { .. } => "GladTerm · Closing",
             Self::SaveFailed(_) => "GladTerm · Save failed",
             Self::ConfirmSessions(_, title) => title,
             Self::ChooseClose(choice) => choice.title(),
@@ -106,7 +107,10 @@ impl Tabs {
 
     pub(super) fn should_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.dialog.is_some()
-            || matches!(self.panel, Some(Panel::ChooseClose(_) | Panel::Unsaved(_)))
+            || matches!(
+                self.panel,
+                Some(Panel::CheckingClose { .. } | Panel::ChooseClose(_) | Panel::Unsaved(_))
+            )
         {
             return false;
         }
@@ -688,6 +692,9 @@ impl Tabs {
                 .child(actions().child(
                     button("Retry list").on_click(cx.listener(|this, _, w, cx| this.browse(w, cx))),
                 )),
+            Panel::CheckingClose { .. } => {
+                card.child(title("Checking the foreground application…"))
+            }
             Panel::ChooseClose(choice) => self.render_close_choice(choice, card, cx),
             Panel::Unsaved(prompt) => self.render_unsaved(prompt, card, cx),
             Panel::EndTab(keys) => self.render_end_tab(keys, card, cx),

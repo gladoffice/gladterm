@@ -6,11 +6,78 @@ from pathlib import Path
 
 from crash import serve, shell, window
 from editor import keys
-from flow import CLI, click, return_to_main, title, wait, x
+from flow import CLI, click, return_to_main, screen, title, wait, x
 from sessions import close_window
 from workspace import palette, send
 
 from tests.test_daemon import visible
+
+
+def warning_visible():
+    pixels = screen().crop((210, 235, 730, 575)).getcolors(180000)
+    return sum(n for n, (r, g, b) in pixels if r > 215 and r - b > 65 and g > 155) > 20
+
+
+def click_end():
+    # The button moves with the length of the list of busy sessions.
+    def red_button():
+        pixels = screen().load()
+        for y in range(430, 730, 3):
+            for left in range(220, 705, 4):
+                if pixels[left, y] == pixels[left + 15, y] == (67, 39, 51):
+                    return left + 10, y + 10
+
+    click(*wait("red End button", red_button))
+
+
+def grouped(api):
+    def sessions():
+        return {s["id"] for s in api.call("list")["sessions"]}
+
+    def busy(sid):
+        send("sleep 120")
+        wait(
+            "foreground job",
+            lambda: api.call("foreground", id=sid)["target"]["program"] == "sleep",
+        )
+
+    shell(api)
+    with window(1) as wid:
+        title(wid, "Session 1")
+        palette(wid, "pane.split_right", "Session 2")
+        busy(2)
+        keys("ctrl+shift+w")
+        title(wid, "Close pane")
+        wait("pane warning", warning_visible)
+        click_end()
+        title(wid, "Session 1")
+        assert sessions() == {1}
+
+        for sid in (3, 4, 5):
+            keys("ctrl+shift+t")
+            title(wid, f"Session {sid}")
+            if sid != 4:
+                busy(sid)
+        wait(
+            "idle middle tab",
+            lambda: api.call("foreground", id=4, check_idle=True)["idle_shell"],
+        )
+        x("mousemove", 112, 28, "click", 3, "mousemove", 1200, 980)
+        keys("End", "Return")  # Close tabs to the right.
+        title(wid, "Close tabs")
+        wait("group warning", warning_visible)
+        click_end()
+        title(wid, "Session 1")
+        assert sessions() == {1}
+
+        keys("ctrl+shift+t")
+        title(wid, "Session 6")
+        busy(6)
+        close_window(wid)
+        title(wid, "Close window")
+        wait("window warning", warning_visible)
+        click_end()
+        wait("idle and busy sessions ended together", lambda: not sessions())
 
 
 def exercise(api):
@@ -49,18 +116,14 @@ def exercise(api):
         assert not idle(3)
         keys("ctrl+shift+w")
         title(wid, "Close tab")
-        click(224, 458)
-        click(546, 508)
-        title(wid, "End session")
-        keys("Return")
+        wait("job warning in the first prompt", warning_visible)
+        keys("Tab", "space", "Escape")
         title(wid, "Session 3")
         assert saved().get("close_tab", "ask") == "ask"
         assert sessions()[3]
         keys("ctrl+shift+w")
         title(wid, "Close tab")
         keys("Tab", "space", "Tab", "Tab", "Return")
-        title(wid, "End session")
-        keys("Tab", "Return")
         title(wid, "Session 1")
         assert saved()["close_tab"] == "end"
         assert sessions() == {1: True, 2: False}
@@ -95,6 +158,11 @@ def exercise(api):
                 "foreground job",
                 lambda: api.call("foreground", id=5)["target"]["program"] == "sleep",
             )
+            close_window(observer)
+            title(observer, "End session")
+            keys("Return")
+            title(observer, "Session 5")
+            assert sessions()[5]
             close_window(observer)
             title(observer, "End session")
             keys("Tab", "Return")
@@ -136,6 +204,8 @@ if __name__ == "__main__":
         raise RuntimeError("Run via native-ui/tests/run.sh")
     os.environ["SHELL"] = "/bin/bash"
     os.chdir(Path.home())
+    with serve() as (_, api):
+        grouped(api)
     with serve() as (_, api):
         exercise(api)
     print("Pane and window policy, job protection, cancellation and ownership passed.")

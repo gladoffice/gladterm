@@ -2,7 +2,7 @@
 use super::{HashSet, Mode, Panel, Tabs, session_label, tr};
 use crate::{
     i18n::msg,
-    tabs::picker::button,
+    tabs::picker,
     theme::{ClosePolicy, Preferences, Theme},
 };
 use gpui::{Context, Div, FontWeight, KeyDownEvent, Role, Window, div, prelude::*, rgb};
@@ -46,13 +46,14 @@ pub(in crate::tabs) struct Choice {
     keys: HashSet<u64>,
     live: HashSet<u64>,
     remember: bool,
-    warning: bool,
+    automatic: bool,
+    risks: Vec<String>,
     focus: Action,
 }
 
 impl Choice {
     pub(in crate::tabs) fn title(&self) -> &'static str {
-        if self.warning {
+        if self.automatic {
             return "GladTerm · End session";
         }
         match self.scope {
@@ -101,18 +102,24 @@ impl Tabs {
             self.detach_pages(&keys, w, cx);
             return false;
         }
+        let automatic = policy == ClosePolicy::End;
         let choice = Choice {
             scope,
             keys,
             live,
             remember: false,
-            warning: false,
-            focus: Action::Keep,
+            automatic,
+            risks: Vec::new(),
+            focus: if automatic {
+                Action::Cancel
+            } else {
+                Action::Keep
+            },
         };
-        if policy == ClosePolicy::End {
-            self.check_running(choice, w, cx);
+        if automatic && !cx.global::<Preferences>().confirm_running {
+            self.commit_close(choice, ClosePolicy::End, w, cx);
         } else {
-            self.present(Panel::ChooseClose(choice), w, cx);
+            self.check_running(choice, w, cx);
         }
         false
     }
@@ -127,37 +134,43 @@ impl Tabs {
     }
 
     fn check_running(&mut self, mut choice: Choice, w: &mut Window, cx: &mut Context<Self>) {
-        if !cx.global::<Preferences>().confirm_running {
-            return self.commit_close(choice, ClosePolicy::End, w, cx);
-        }
-        // Queue checks together, only when ending sessions. An unavailable status
-        // (including a disconnected service) never counts as an idle shell.
+        // Start all checks together. Only a confirmed idle shell can be omitted.
         let checks: Vec<_> = self
             .closing_sessions(&choice.live)
-            .map(|(_, page)| page.read(cx).view.check_idle())
+            .map(|(_, page)| {
+                let page = page.read(cx);
+                let agent = page.chat.as_ref().map(|chat| chat.harness.title.clone());
+                (session_label(page), agent, page.view.check_idle())
+            })
             .collect();
-        self.present(Panel::Busy, w, cx);
-        cx.spawn_in(w, async move |this, cx| {
-            for check in checks {
-                if let Ok(rx) = check
-                    && let Ok(Ok(reply)) = rx.recv().await
-                    && reply.idle_shell
-                {
+        let task = cx.spawn_in(w, async move |this, cx| {
+            for (label, agent, check) in checks {
+                let reply = match check {
+                    Ok(rx) => rx.recv().await.ok().and_then(Result::ok),
+                    Err(_) => None,
+                };
+                if reply.as_ref().is_some_and(|r| r.idle_shell) {
                     continue;
                 }
-                choice.warning = true;
-                choice.focus = Action::Cancel;
-                break;
+                let target = reply.and_then(|r| r.target);
+                let program = match target.as_ref() {
+                    None => tr("Status unknown"),
+                    Some(t) if t.acp_helper() => agent.as_deref().unwrap_or(&t.program),
+                    Some(t) => crate::chat::Harness::lookup(&t.program)
+                        .map_or(t.program.as_str(), |h| h.title()),
+                };
+                choice.risks.push(format!("{label} · {program}"));
             }
             let _ = this.update_in(cx, |tabs, w, cx| {
-                if choice.warning {
-                    tabs.present(Panel::ChooseClose(choice), w, cx);
-                } else {
+                if choice.automatic && choice.risks.is_empty() {
                     tabs.commit_close(choice, ClosePolicy::End, w, cx);
+                } else {
+                    tabs.present(Panel::ChooseClose(choice), w, cx);
                 }
             });
-        })
-        .detach();
+        });
+        // Dismissing a pending remote check must also cancel any automatic close.
+        self.present(Panel::CheckingClose { _task: task }, w, cx);
     }
 
     fn commit_close(
@@ -206,8 +219,7 @@ impl Tabs {
             }
             Action::Cancel => self.show(w, cx),
             Action::Keep => self.commit_close(choice, ClosePolicy::Keep, w, cx),
-            Action::End if choice.warning => self.commit_close(choice, ClosePolicy::End, w, cx),
-            Action::End => self.check_running(choice, w, cx),
+            Action::End => self.commit_close(choice, ClosePolicy::End, w, cx),
         }
     }
 
@@ -231,7 +243,7 @@ impl Tabs {
             "escape" => Action::Cancel,
             "enter" | "space" => choice.focus,
             "tab" | "left" | "right" => {
-                let items: &[Action] = if choice.warning {
+                let items: &[Action] = if choice.automatic {
                     &[Action::Cancel, Action::End]
                 } else {
                     &[Action::Remember, Action::Cancel, Action::End, Action::Keep]
@@ -259,7 +271,7 @@ impl Tabs {
     ) -> Div {
         let ui = Theme::get(cx).ui();
         let single = choice.live.len() == 1;
-        let heading = if choice.warning {
+        let heading = if choice.automatic {
             if single {
                 "End session?"
             } else {
@@ -273,19 +285,19 @@ impl Tabs {
                 Scope::Tabs => "Close tabs",
             }
         };
-        let pages = || self.closing_sessions(&choice.live).map(|(_, p)| p.read(cx));
-        let content = div().id("close-details").min_h_0().overflow_y_scroll();
-        let content = if choice.warning {
-            let labels = pages().map(session_label).collect::<Vec<_>>().join(", ");
-            content.child(div().text_color(rgb(ui.warning)).child(labels))
-                .child(tr(if single {
-                    "This stops the program and deletes its terminal history for everyone. Unsaved work may be lost."
-                } else {
-                    "This stops running programs and deletes the terminal history of these sessions for everyone. Unsaved work may be lost."
-                }))
-        } else {
+        let mut content = div()
+            .id("close-details")
+            .min_h_0()
+            .overflow_y_scroll()
+            .pr_3();
+        if !choice.automatic {
             let text = if single {
-                let page = pages().next().unwrap();
+                let page = self
+                    .closing_sessions(&choice.live)
+                    .next()
+                    .unwrap()
+                    .1
+                    .read(cx);
                 msg(
                     "Session {} will continue running in the background. You can reconnect to it from the Sessions pane.",
                     &[&page.view.id],
@@ -297,14 +309,43 @@ impl Tabs {
                 )
             };
             let shortcut = self.keys.label(gladterm_control::Action::Sessions);
-            content.child(if shortcut.is_empty() {
+            content = content.child(div().mb_2().child(if shortcut.is_empty() {
                 text
             } else {
                 format!("{text} ({shortcut})")
-            })
-        };
+            }));
+        }
+        content = content.child(div().text_color(rgb(ui.muted)).child(tr(
+            "Ending a session deletes its terminal history for everyone.",
+        )));
+        if !choice.risks.is_empty() {
+            let warning = if choice.risks.len() == 1 {
+                tr("A program may still be running. Unsaved work may be lost.").to_owned()
+            } else {
+                msg(
+                    "Programs may still be running in {} sessions. Unsaved work may be lost.",
+                    &[&choice.risks.len()],
+                )
+            };
+            content = content
+                .child(
+                    div()
+                        .mt_3()
+                        .mb_1()
+                        .text_color(rgb(ui.warning))
+                        .child(warning),
+                )
+                .children(choice.risks.iter().map(|label| div().child(label.clone())));
+        }
         let control = |action, label| {
-            button(ui, label)
+            let text = if action == Action::End && !single {
+                msg("End {} sessions", &[&choice.live.len()])
+            } else {
+                tr(label).to_owned()
+            };
+            picker::control(ui, label)
+                .aria_label(text.clone())
+                .child(text)
                 .border_2()
                 .border_color(if choice.focus == action {
                     rgb(ui.accent)
@@ -327,8 +368,8 @@ impl Tabs {
                 )
                 .child(Self::panel_close(cx)),
         )
-        .child(content)
-        .when(!choice.warning, |card| {
+        .child(crate::scrollbar::Panel(content))
+        .when(!choice.automatic, |card| {
             card.child(
                 div().flex().child(
                     div()
@@ -367,19 +408,12 @@ impl Tabs {
                 .gap_2()
                 .child(control(Action::Cancel, "Cancel"))
                 .child(
-                    control(
-                        Action::End,
-                        if single {
-                            "End session"
-                        } else {
-                            "End sessions"
-                        },
-                    )
-                    .bg(rgb(0x432733))
-                    .text_color(rgb(0xffb2b5))
-                    .hover(|s| s.bg(rgb(0x61313a))),
+                    control(Action::End, "End session")
+                        .bg(rgb(0x432733))
+                        .text_color(rgb(0xffb2b5))
+                        .hover(|s| s.bg(rgb(0x61313a))),
                 )
-                .when(!choice.warning, |row| {
+                .when(!choice.automatic, |row| {
                     row.child(
                         control(Action::Keep, "Keep running")
                             .bg(rgb(ui.accent))

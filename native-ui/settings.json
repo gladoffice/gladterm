@@ -115,7 +115,7 @@
       "keywords": "quit close detach PTY background 关闭 窗口 退出 后台"
     },
     "confirm_running": {
-      "title": "Confirm before ending sessions with running programs", "description": "Ask again if a program may still be running, even when End sessions is selected.",
+      "title": "Confirm before automatically ending sessions", "description": "When End sessions is the default, ask first if a program may still be running.",
       "type": "checkbox", "value": "confirm_running", "keywords": "close protect active jobs processes 关闭 程序 确认 会话"
     },
     "restore_layout": {

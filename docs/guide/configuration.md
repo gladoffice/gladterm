@@ -41,11 +41,15 @@ In **Settings → Terminal → Closing**, choose the behavior for **When closing
 | --- | --- | --- |
 | When closing a tab or pane | `close_tab` | `"ask"`, `"keep"`, `"end"` |
 | When closing a window | `close_window` | `"ask"`, `"keep"`, `"end"` |
-| Confirm before ending sessions with running programs | `confirm_running` | `true` (default), `false` |
+| Confirm before automatically ending sessions | `confirm_running` | `true` (default), `false` |
 
 **Keep sessions running** detaches the affected views. Reconnect from the [Sessions pane](workspace.md#reattach-and-restore). **End sessions** stops the programs and deletes their terminal history for everyone. Only live sessions controlled by the affected panes are eligible. Other windows' sessions, detached sessions and read-only views are excluded.
 
-The extra confirmation applies even if you remember **End sessions**. The Linux service checks for an idle interactive shell and looks for child processes, including background jobs. If it cannot establish that the shell is idle, GladTerm asks for confirmation with **Cancel** selected. This check is a precaution. Save your work before ending sessions.
+With **Ask every time**, the close prompt lists sessions that may still have running programs. The red button ends all affected sessions immediately. For example, **End 5 sessions** ends all five even if the warning lists only two. Save your work first.
+
+The Linux service checks for an idle interactive shell and looks for child processes, including background jobs. The list shows the foreground program, which may be the shell for a background job. **Status unknown** means the service could not identify the program.
+
+With **End sessions** as the default, GladTerm asks once with **Cancel** selected if any affected session might still be busy. Confirmed idle shells close without a prompt. Turning off **Confirm before automatically ending sessions** skips this protection for automatic closes.
 
 ## ACP agents
 

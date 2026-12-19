@@ -22,7 +22,7 @@ pub(super) fn button(ui: crate::theme::UiColors, label: &'static str) -> gpui::S
     control(ui, label).aria_label(tr(label)).child(tr(label))
 }
 
-fn control(ui: crate::theme::UiColors, label: &'static str) -> gpui::Stateful<Div> {
+pub(super) fn control(ui: crate::theme::UiColors, label: &'static str) -> gpui::Stateful<Div> {
     div()
         .id(label)
         .role(Role::Button)

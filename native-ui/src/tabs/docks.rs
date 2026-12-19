@@ -145,6 +145,21 @@ impl Docks {
             plugins: HashMap::new(),
         }
     }
+    pub(super) fn check_reset(&self, cx: &gpui::App) -> anyhow::Result<()> {
+        if let Some(views) = &self.views {
+            let views = views.read(cx);
+            anyhow::ensure!(
+                !views.busy(),
+                tr("Finish the current operation before resetting the layout.")
+            );
+            anyhow::ensure!(
+                !views.editor_protected(cx),
+                tr("Save or discard your edits first.")
+            );
+        }
+        Ok(())
+    }
+
     pub fn edge(&self, item: &Item) -> Option<Side> {
         EDGES
             .into_iter()

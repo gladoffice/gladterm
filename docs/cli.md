@@ -184,7 +184,7 @@ Local `gladterm open` starts this script once for its GPUI window, including whe
 
 ## Manage host sessions
 
-Run `gladterm [--socket PATH] COMMAND`. With no command, GladTerm [restores the last window](guide/workspace.md#restore-a-window) or starts a shell with Sessions on the left. The default launcher and local program launches start the service when needed. Supplying `--socket PATH` selects an explicit service socket and disables auto-start. See [remote access](remote.md) for SSH forwarding and host paths.
+Run `gladterm [--socket PATH] COMMAND`. With no command, GladTerm [restores the last window](guide/workspace.md#restore-a-window) or starts a single shell. An explicit `gladterm open` starts fresh and leaves the saved layout and window geometry untouched. The default launcher and local program launches start the service when needed. Supplying `--socket PATH` selects an explicit service socket and disables auto-start. See [remote access](remote.md) for SSH forwarding and host paths.
 
 | Command | Effect |
 |---|---|

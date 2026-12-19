@@ -87,6 +87,7 @@ class Panes(unittest.TestCase):
             title(wid, "Session 2")
             x("windowsize", wid, 1190, 805)
             wait("larger window", lambda: "1190x805" in x("getwindowgeometry", wid))
+            click(260, 26)
             click(99, 68)
             wait("pinned Files", src_folder)
             click(610, 415)

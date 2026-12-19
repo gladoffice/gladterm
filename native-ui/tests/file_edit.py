@@ -17,7 +17,7 @@ from builtin_views import (
 )
 from crash import title
 from editor import check_draft, clipboard, keys
-from flow import click, count, return_to_main, screen, wait, x
+from flow import click, count, return_to_main, screen, settings_window, wait, x
 
 
 def toolbar():
@@ -228,6 +228,26 @@ class FileEdit(ProjectDesktop):
                 "basename without slash or extension",
                 lambda: clipboard() == "other_file",
             )
+            self.done()
+
+    def test_reset_layout_preserves_unsaved_edits(self):
+        original = self.source.read_text()
+        updated = "fn changed() {}\n"
+        with self.project_window() as wid:
+            self.edit_code()
+            paste(updated)
+            click(380, 380)
+            keys("ctrl+comma")
+            settings_window(wid, "GladTerm · Settings")
+            keys("ctrl+8")
+            click(272, 566)
+            keys("Tab", "Return", "Escape", "Escape")
+            return_to_main(wid)
+            self.assertEqual(self.source.read_text(), original)
+            click(670, 149)
+            check_draft(updated)
+            keys("ctrl+s")
+            wait("editor can still save", lambda: self.source.read_text() == updated)
             self.done()
 
     def test_code_paste_undo_save(self):

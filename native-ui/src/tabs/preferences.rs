@@ -64,6 +64,10 @@ pub(super) enum Control {
     WheelLines,
     CursorShape,
     AlwaysBlink,
+    RestoreLayout,
+    RememberWindow,
+    DefaultSidebar,
+    ResetLayout,
     RightClickCopyPaste,
     Mode,
     Scrollbars,
@@ -351,6 +355,9 @@ impl Editor {
             Control::AutoSpacing => (p.auto_spacing.into(), 2),
             Control::NormalizeSpaces => (p.normalize_spaces.into(), 2),
             Control::Punctuation => (p.chinese_punctuation.into(), 2),
+            Control::RestoreLayout => (p.restore_layout.into(), 2),
+            Control::RememberWindow => (p.remember_window.into(), 2),
+            Control::DefaultSidebar => (p.default_sidebar.into(), 2),
             Control::AlwaysBlink => (p.always_blink.into(), 2),
             Control::RightClickCopyPaste => (p.right_click_copy_paste.into(), 2),
             Control::Scrollbars => (p.vertical_scrollbars.into(), 2),
@@ -389,6 +396,9 @@ impl Editor {
             Control::AutoSpacing => self.options.auto_spacing = i == 1,
             Control::NormalizeSpaces => self.options.normalize_spaces = i == 1,
             Control::Punctuation => self.options.chinese_punctuation = i == 1,
+            Control::RestoreLayout => self.options.restore_layout = i == 1,
+            Control::RememberWindow => self.options.remember_window = i == 1,
+            Control::DefaultSidebar => self.options.default_sidebar = i == 1,
             Control::AlwaysBlink => self.options.always_blink = i == 1,
             Control::RightClickCopyPaste => self.options.right_click_copy_paste = i == 1,
             Control::Scrollbars => self.options.vertical_scrollbars = i == 1,
@@ -717,6 +727,9 @@ impl SettingsWindow {
 
     fn activate_preference(&mut self, control: Control, w: &mut Window, cx: &mut Context<Self>) {
         match control {
+            Control::ResetLayout => {
+                self.ask_reset_layout(self.editor.options.default_sidebar, w, cx)
+            }
             Control::Cancel => self.finish_preferences(false, w, cx),
             Control::Save => self.finish_preferences(true, w, cx),
             Control::CursorShape => self.open_dropdown(Menu::Cursor, w, cx),
@@ -1562,6 +1575,7 @@ impl Editor {
                 .max_w(crate::theme::ui_width(cx, 260.)),
             Widget::Language => self.language_choices(cx).flex_1(),
             Widget::Stepper => self.stepper(c, cx),
+            Widget::Button => div().child(self.command(c, button(cx, ui, name), cx)),
             Widget::Checkbox => {
                 let on = self.choice(c).unwrap().0 == 1;
                 let check = row()

@@ -19,8 +19,8 @@ cargo build --release --locked
 ```
 
 Open **GladTerm Daily** to resume your last window.
-On first launch, a shell opens with Sessions selected and Files next to it in the left dock. Right-click the
-launcher and choose **New terminal window** for a fresh shell. You can also
+The first launch opens one terminal. Choose [Startup settings](guide/configuration.md#startup) separately for each installation. Right-click the
+launcher and choose **New terminal window** for a fresh shell that leaves the saved layout untouched. You can also
 use these commands if `~/.local/bin` is on your `PATH`.
 
 | What you want | Daily | Development checkout |

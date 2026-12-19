@@ -260,9 +260,15 @@ impl Views {
         }
     }
 
+    pub(crate) fn editor_protected(&self, cx: &App) -> bool {
+        self.pages
+            .get(&Kind::Editor)
+            .is_some_and(|page| page.protected(cx))
+    }
+
     pub(crate) fn guard_edit(&mut self, cx: &mut Context<Self>) -> Option<Kind> {
         let kind = Kind::Editor;
-        if !self.pages.get(&kind)?.protected(cx) {
+        if !self.editor_protected(cx) {
             return None;
         }
         self.restore_file_address(cx);

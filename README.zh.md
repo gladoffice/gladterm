@@ -30,7 +30,7 @@ cargo build --release --locked
 
 ### 安装到当前Linux用户
 
-构建后运行`./scripts/install.sh`。从应用菜单点**GladTerm**或运行`~/.local/bin/gladterm`。首次启动会打开一个Shell，左栏依次显示**会话**和**文件**，默认选中**会话**。以后启动时会尽可能恢复上次的窗口。要新开Shell，可右键点击启动图标，选择**新建终端窗口**，或运行`gladterm open`。安装时会保留原有的`PATH`和Shell配置。
+构建后运行`./scripts/install.sh`。从应用菜单点**GladTerm**或运行`~/.local/bin/gladterm`。首次启动默认只打开一个终端。以后启动时会尽可能恢复上次的布局。点击**新建窗格**可在左栏打开**会话**和**文件**。要新开一个窗口并保留主窗口的布局，可右键点击启动图标，选择**新建终端窗口**，或运行`gladterm open`。安装时会保留原有的`PATH`和Shell配置。
 
 要把日常工作和开发测试分开，可运行`./scripts/install.sh --daily`安装[GladTerm Daily](docs/daily.md)（参见[Linux预览版与回滚指南](docs/linux-release.md)）。从应用菜单启动**GladTerm Daily**或运行`~/.local/bin/gladterm-daily`。它有独立的程序、设置、插件、窗口布局和会话。跟着[Daily自定义入门指南](docs/customize.md)，你可以用一个脚本打开三个Shell，或把常用命令放到面板里。
 
@@ -186,7 +186,9 @@ print("Starting " .. argv[1])
 
 在本机运行`gladterm`或使用`open`、`codex`、`claude`、`run`新建会话时，会按需启动服务。程序继承服务启动时的环境。本机`gladterm open`默认使用当前目录，可用`gladterm open --cd ~/project`另选目录。新标签页沿用原标签页的启动目录，之后在Shell中执行的`cd`不影响它。
 
-保留标签页，关闭整个窗口。运行`./gladterm`即可[恢复上次窗口](native-ui/README.md#restore-the-last-window)，包括标签页、分屏、叠放的视图、焦点所在的窗格和内置停靠栏。窗口会恢复上次的大小和最大化状态。在Wayland下，窗口位置由合成器决定。只有内置工具的标签页也能恢复。只要原服务仍在运行，就能接回原来的终端会话。如果原会话已全部移除，且没有可恢复的工具窗格，则新开Shell。如果关窗前已关闭所有标签页，且原服务仍在运行，重新启动时会恢复停靠栏和空白工作区。要接回其他会话，按**Ctrl+Shift+O**。
+在**设置→终端→启动**中，可以分别选择是否恢复上次布局、记住窗口大小和位置，以及默认显示会话和文件。**恢复默认布局**会保留一个终端，其他会话继续在后台运行。
+
+使用默认设置时，保留标签页并关闭整个窗口。运行`./gladterm`即可[恢复上次窗口](native-ui/README.md#restore-the-last-window)，包括标签页、分屏、叠放的视图、焦点所在的窗格和内置停靠栏。窗口会恢复上次的大小和最大化状态。在Wayland下，窗口位置由合成器决定。只有内置工具的标签页也能恢复。只要原服务仍在运行，就能接回原来的终端会话。如果原会话已全部移除，且没有可恢复的工具窗格，则新开Shell。如果关窗前已关闭所有标签页，且原服务仍在运行，重新启动时会恢复停靠栏和空白工作区。要接回其他会话，按**Ctrl+Shift+O**。
 
 在脚本中可用`./gladterm list --json`。每个编号只在所属服务实例内有效，以下示例中的`1`请替换为实际编号。
 

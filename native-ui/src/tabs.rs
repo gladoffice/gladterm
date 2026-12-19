@@ -35,7 +35,7 @@ use super::{Access, ChatView, Client, Grid, Mode, grid, plugins, wire};
 use gpui::{App, Context, Entity, EventEmitter, ScrollHandle, Window, prelude::*};
 use panel::Panel;
 pub(super) use remote::Route;
-pub(crate) use workspace::Workspace;
+pub(crate) use workspace::SavedWindow;
 
 #[derive(Clone)]
 pub enum Action {
@@ -101,6 +101,7 @@ pub struct Tabs {
     logo: std::sync::Arc<gpui::Image>,
     launchers: Option<PathBuf>,
     primary: Route,
+    temporary: bool,
     // Empty windows still belong to the service that owned their panes.
     primary_instance: Option<String>,
     // At most one draft per local session. Never part of a saved workspace.
@@ -145,8 +146,8 @@ impl Tabs {
         path: String,
         project: PathBuf,
         first: Option<wire::Session>,
-        saved: std::io::Result<Option<Workspace>>,
-        options: Settings,
+        saved: std::io::Result<Option<SavedWindow>>,
+        temporary: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -157,6 +158,7 @@ impl Tabs {
             )),
             launchers: std::env::var_os("GLADTERM_LAUNCHERS").map(PathBuf::from),
             primary: Route::Primary(path),
+            temporary,
             primary_instance: None,
             kept_drafts: Default::default(),
             control: None,
@@ -222,10 +224,16 @@ impl Tabs {
         }
         match first {
             Some(session) => {
+                if temporary && cx.global::<crate::theme::Preferences>().default_sidebar {
+                    tabs.default_sidebar();
+                }
                 tabs.add(
                     tabs.primary.clone(),
                     session,
-                    options,
+                    Settings {
+                        rich: false,
+                        metrics: grid::Metrics::configured(cx, None),
+                    },
                     Placement::Tab,
                     window,
                     cx,

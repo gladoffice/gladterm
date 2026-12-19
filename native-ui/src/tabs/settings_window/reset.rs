@@ -1,4 +1,4 @@
-//! Reset only the two preference files owned by this profile.
+//! Confirm live window layout changes separately from resetting saved preferences.
 use super::{
     super::dialog::{Dialog, Outcome, Prompt},
     SettingsWindow,
@@ -10,6 +10,31 @@ use crate::{
 use gpui::{Context, Window};
 
 impl SettingsWindow {
+    pub(in crate::tabs) fn ask_reset_layout(
+        &mut self,
+        sidebar: bool,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let main = self.main;
+        Dialog::open(
+            tr("Reset this window’s layout?"),
+            tr(
+                "Keep one terminal and remove splits and tool panes. Other sessions will keep running and can be reopened from Sessions.",
+            ),
+            Prompt::Confirm {
+                action: tr("Reset layout"),
+                warning: None,
+            },
+            w,
+            cx,
+            move |_, _, _, cx| {
+                main.update(cx, |tabs, w, cx| tabs.reset_layout(sidebar, w, cx))??;
+                Ok(Outcome::Done)
+            },
+        );
+    }
+
     pub(super) fn ask_reset(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         if self.editor.composing(cx) || self.hosts.composing(cx) || !self.shortcuts.can_navigate(cx)
         {

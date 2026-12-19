@@ -2,7 +2,7 @@
 
 import os
 import subprocess as sp
-from contextlib import closing
+from contextlib import chdir, closing
 from pathlib import Path
 
 import classic
@@ -74,10 +74,15 @@ argv = {"/bin/bash", "--noprofile", "--norc", "-i"}
                         title("Session 1 · Fresh")
                         wait("startup", lambda: "ready>" in raw())
                         wait(
+                            "first launch uses the full width",
+                            lambda: frame()["cols"] == 112,
+                        )
+                        click(296, 26)
+                        wait(
                             "left Sessions row",
                             lambda: count(classic.SELECTED, ROWS) > 2000,
                         )
-                        click(100, 67)  # Files follows Sessions in the default dock.
+                        click(100, 67)  # New pane adds both tools.
                         wait("project tree", lambda: file_visible(0))
                         click(38, 67)
                         wait(
@@ -168,7 +173,9 @@ argv = {"/bin/bash", "--noprofile", "--norc", "-i"}
                             (629, y - 10, 704, y + 10)
                         )
 
-                    with window(cli=[CLI[0], "open", "--cd", project]) as wid:
+                    saved = home / ".local/state/gladterm/last-window.json"
+                    saved.unlink()
+                    with chdir(project), window(cli=[CLI[0]]) as wid:
                         title("Session 3")
                         x("key", "ctrl+shift+b")
                         wait("project tree", lambda: file_visible(0))
@@ -215,7 +222,7 @@ argv = {"/bin/bash", "--noprofile", "--norc", "-i"}
             finally:
                 server.terminate()
     print(
-        "No-command launch, retry, empty list, Bash resume, new shell and --cd file passed."
+        "No-command launch, retry, empty list, Bash resume, new shell and project file passed."
     )
 
 

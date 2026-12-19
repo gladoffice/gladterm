@@ -44,7 +44,13 @@
         { "items": ["right_click_copy_paste"] },
         { "items": ["wheel_lines"], "top": 8 },
         { "items": ["cursor_shape"], "top": 8 },
-        { "items": ["always_blink"], "top": 8 }
+        { "items": ["always_blink"], "top": 8 },
+        { "divider": true, "top": 10 },
+        { "heading": "Startup", "top": 4 },
+        { "items": ["restore_layout"], "top": 8 },
+        { "items": ["remember_window"], "top": 8 },
+        { "items": ["default_sidebar"], "top": 8 },
+        { "items": ["reset_layout"], "top": 12 }
       ]
     }
   ],
@@ -92,6 +98,22 @@
       "title": "Cursor shape", "description": "Choose the default terminal cursor. Programs can override its shape.",
       "type": "dropdown", "value": "cursor_shape", "options": ["Solid block", "Hollow block", "Vertical bar"],
       "keywords": "caret beam hollow solid block vertical bar cursor 光标 竖线 方块 空心 实心"
+    },
+    "restore_layout": {
+      "title": "Restore previous layout", "description": "Save and reopen tabs, splits and pinned panes when you close the main window. Detached sessions keep running.",
+      "type": "checkbox", "value": "restore_layout", "keywords": "startup restore workspace tabs restart resume 启动 布局 会话 分屏 恢复"
+    },
+    "remember_window": {
+      "title": "Remember window size and position", "description": "Restore the window size and maximized state. The desktop may choose the position.",
+      "type": "checkbox", "value": "remember_window", "keywords": "startup geometry monitor screen maximize 启动 窗口 位置 大小 最大化"
+    },
+    "default_sidebar": {
+      "title": "Show Sessions and Files by default", "description": "Open both tools on the left when starting without a saved layout or resetting the layout.",
+      "type": "checkbox", "value": "default_sidebar", "keywords": "startup sidebar dock panes 启动 左栏 边栏 会话 文件"
+    },
+    "reset_layout": {
+      "title": "Reset layout", "description": "Return this window to the default layout without changing other settings.",
+      "type": "button", "value": "", "keywords": "startup restore defaults workspace panes 重置 恢复 默认 布局"
     },
     "always_blink": {
       "title": "Always blink", "description": "Blink while the terminal has focus. Programs can still hide the cursor.",

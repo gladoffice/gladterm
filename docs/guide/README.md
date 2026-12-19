@@ -17,7 +17,7 @@ GladTerm runs your shell or program in a terminal session on a Linux host. The d
 
 ## First launch
 
-After [installation](#build-and-install), choose **GladTerm** in the desktop launcher or run `gladterm`. On first launch the shell has keyboard focus and the left dock opens with **Sessions** selected and **Files** next to it. Later launches [restore your last window](workspace.md#restore-a-window) when possible. To start fresh, right-click the launcher and choose **New terminal window** or run `gladterm open`.
+After [installation](#build-and-install), choose **GladTerm** in the desktop launcher or run `gladterm`. The first launch opens a single terminal. Click **New pane** for **Sessions** and **Files**, or enable the left dock in [Startup](configuration.md#startup). Later launches [restore your last window](workspace.md#restore-a-window) when possible. To start fresh, right-click the launcher and choose **New terminal window** or run `gladterm open`.
 
 For a quick tour, use a project with an ordinary shell and no custom startup scripts.
 

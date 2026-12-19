@@ -17,6 +17,22 @@ The code button opens the current page’s JSON. In Keyboard shortcuts, Hosts an
 
 The last window layout lives separately in `~/.local/state/gladterm/last-window.json` or under `XDG_STATE_HOME`. See [the workspace guide](workspace.md) for what reopens. GladTerm Daily uses `gladterm-daily` in place of `gladterm` in both directories.
 
+## Startup
+
+Open **Settings → Terminal → Startup** (**Ctrl+,** then **Ctrl+8**). Save your changes with **Ctrl+S**.
+
+| Option | Default | Key in `settings.json` |
+| --- | --- | --- |
+| Restore previous layout | On | `restore_layout` |
+| Remember window size and position | On | `remember_window` |
+| Show Sessions and Files by default | Off | `default_sidebar` |
+
+By default, the first launch opens one terminal. Enable the sidebar to add Sessions and Files on the left when starting fresh. A [restored layout](workspace.md#restore-a-window) takes precedence. Window geometry includes the maximized state. On Wayland, the compositor chooses the position.
+
+Turn off layout restoration to start fresh each time. You can still remember the window size. With both restore options off, closing the main window removes the saved state. An explicit `gladterm open` or **New terminal window** always leaves this state untouched.
+
+**Reset layout** asks for confirmation, then immediately returns the current window to one terminal and the optional sidebar. It keeps the active terminal when possible. Other sessions keep running and can be reopened from **Sessions**. Save editor changes and drafts in other tabs first. Resetting the layout leaves your preferences unchanged.
+
 ## ACP agents
 
 Open **Settings → ACP** to [add a launcher or edit a preset](../acp-agents.md#custom-acp-launchers). Check the command, arguments and SVG preview, then use **Check adapter** before saving.

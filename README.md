@@ -30,7 +30,7 @@ cargo build --release --locked
 
 ### Install for your Linux account
 
-Run `./scripts/install.sh` after building. Open **GladTerm** from the desktop menu or run `~/.local/bin/gladterm`. On first launch you get a shell with **Sessions** selected and **Files** next to it in the left dock. Later launches restore your last window when possible. For a fresh shell, right-click the launcher and choose **New terminal window** or run `gladterm open`. The installer leaves your `PATH` and shell settings alone.
+Run `./scripts/install.sh` after building. Open **GladTerm** from the desktop menu or run `~/.local/bin/gladterm`. GladTerm starts with one terminal. Later launches restore your last layout when possible. Click **New pane** to add **Sessions** and **Files** on the left. To open a fresh shell without replacing the saved layout, right-click the launcher and choose **New terminal window** or run `gladterm open`. The installer leaves your `PATH` and shell settings alone.
 
 See the [Linux preview and rollback guide](docs/linux-release.md). To keep work separate from development, install [GladTerm Daily](docs/daily.md) with `./scripts/install.sh --daily`. Start **GladTerm Daily** from the app menu or run `~/.local/bin/gladterm-daily`. It keeps its own binaries, settings, plugins, layouts and sessions. Try the [beginner’s guide to customizing Daily](docs/customize.md) to open three shells with one script or build a panel of favorite commands.
 
@@ -186,7 +186,9 @@ In [Sessions](docs/guide/workspace.md#find-and-organize-sessions), press **Ctrl+
 
 Local `gladterm`, `open`, `codex`, `claude` and `run` start the service on demand. Programs inherit the service's launch environment. Local `gladterm open` starts in your current directory. Use `gladterm open --cd ~/project` to pick another. New tabs inherit the launch directory even after a later `cd` in the shell.
 
-Close the whole window with your tabs open. Run `./gladterm` to [restore your tabs](native-ui/README.md#restore-the-last-window), including splits, stacks, the focused pane and built-in docks. The window keeps its size and maximized state. On Wayland, the compositor chooses the position. Tabs containing only built-in tools also reopen. Terminals reconnect to the same running service. If the saved sessions are gone and there are no tool panes to restore, you get a new shell. With the same service, a window you left empty reopens with its docks and no tabs. Use **Ctrl+Shift+O** to attach other sessions.
+In **Settings → Terminal → Startup**, choose whether to restore the previous layout, remember the window size and position, or open Sessions and Files by default. **Reset layout** keeps one terminal and leaves the other sessions running.
+
+To resume your work with the default settings, close the whole window with your tabs open. Run `./gladterm` to [restore your tabs](native-ui/README.md#restore-the-last-window), including splits, stacks, the focused pane and built-in docks. The window keeps its size and maximized state. On Wayland, the compositor chooses the position. Tabs containing only built-in tools also reopen. Terminals reconnect to the same running service. If the saved sessions are gone and there are no tool panes to restore, you get a new shell. With the same service, a window you left empty reopens with its docks and no tabs. Use **Ctrl+Shift+O** to attach other sessions.
 
 Use `./gladterm list --json` in scripts. Each ID belongs to one service instance. Replace `1` below with the ID from your list.
 

@@ -4,7 +4,7 @@ import json
 import os
 import shlex
 import subprocess as sp
-from contextlib import ExitStack
+from contextlib import ExitStack, chdir
 from pathlib import Path
 
 from crash import window
@@ -48,7 +48,7 @@ def exercise():
         stack.callback(daemon.terminate)
         socket = home / f"{client.name}-{os.getuid()}/control"
         wait("private profile socket", socket.is_socket)
-        wid = stack.enter_context(window(cli=[client, "open", "--cd", home]))
+        wid = stack.enter_context(window(cli=[client]))
         title(wid, f"Session 1 · {name}")
         wait("profile prompt", lambda: f"{name}>" in run(client, "cli", "get-text"))
         return wid
@@ -69,7 +69,7 @@ def exercise():
         "Name=GladTerm Daily" in desktop.read_text()
         and str(daily) in desktop.read_text()
     )
-    with ExitStack() as stack:
+    with chdir(home), ExitStack() as stack:
         other = start(stack, dev, "Build")
         primary = start(stack, daily, "Daily")
         for client, wid in [(dev, other), (daily, primary)]:

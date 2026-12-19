@@ -1,7 +1,11 @@
 //! Only the last window layout lives here. Terminal state belongs to the
 //! running service. Never persist PTY text, drafts, arguments or plugin paths.
 use super::{Access, Group, Mode, Panel, Placement, Settings, Tabs, docks, grid, wire};
-use crate::i18n::msg;
+use crate::{
+    i18n::{msg, tr},
+    platform::window::Placement as WindowPlacement,
+    theme::Preferences,
+};
 use futures_util::{StreamExt, TryStreamExt, stream};
 use gpui::{App, AppContext, Context, Window};
 use serde::{Deserialize, Serialize};
@@ -23,8 +27,16 @@ struct Tab {
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+pub(crate) enum SavedWindow {
+    Layout(Box<Workspace>),
+    Geometry { window: WindowPlacement },
+}
+
+#[derive(Serialize, Deserialize)]
 pub(crate) struct Workspace {
-    pub(crate) window: Option<crate::platform::window::Placement>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    window: Option<WindowPlacement>,
     instance: String,
     active: Option<u64>,
     tabs: Vec<Tab>,
@@ -38,7 +50,14 @@ fn location() -> io::Result<PathBuf> {
     Ok(crate::platform::files::state_dir()?.join("last-window.json"))
 }
 
-impl Workspace {
+impl SavedWindow {
+    pub(crate) fn placement(&self) -> Option<WindowPlacement> {
+        match self {
+            Self::Layout(layout) => layout.window,
+            Self::Geometry { window } => Some(*window),
+        }
+    }
+
     pub(crate) fn read() -> io::Result<Option<Self>> {
         let path = location()?;
         let file = match fs::File::open(&path) {
@@ -49,6 +68,17 @@ impl Workspace {
         Ok(Some(serde_json::from_reader(io::BufReader::new(file))?))
     }
 
+    fn save(&self) -> io::Result<()> {
+        let path = location()?;
+        let dir = path.parent().unwrap();
+        fs::create_dir_all(dir)?;
+        let mut file = NamedTempFile::new_in(dir)?;
+        file.write_all(&serde_json::to_vec(self)?)?;
+        file.persist(path)?;
+        Ok(())
+    }
+}
+impl Workspace {
     fn retain_sessions(&mut self, list: &wire::SessionList) -> bool {
         // Built-in tools are local. A replacement daemon may reuse PTY numbers.
         let same_service = self.instance == list.instance;
@@ -69,16 +99,6 @@ impl Workspace {
             seen.insert(tab.id)
         });
         had_sessions && self.tabs.is_empty() && self.tools.is_empty()
-    }
-
-    fn save(&self) -> io::Result<()> {
-        let path = location()?;
-        let dir = path.parent().unwrap();
-        fs::create_dir_all(dir)?;
-        let mut file = NamedTempFile::new_in(dir)?;
-        file.write_all(&serde_json::to_vec(self)?)?;
-        file.persist(path)?;
-        Ok(())
     }
 
     async fn connect(&self, path: &str) -> io::Result<Vec<wire::Session>> {
@@ -143,8 +163,7 @@ fn mapped_groups(
 }
 
 impl Tabs {
-    fn layout(&self, window: &Window, cx: &App) -> Option<Workspace> {
-        let instance = self.primary_instance.clone()?;
+    fn layout(&self, instance: &str, window: Option<WindowPlacement>, cx: &App) -> Workspace {
         let local: Vec<_> = self
             .pages
             .iter()
@@ -166,9 +185,9 @@ impl Tabs {
             self.groups.get(self.group).map(|g| g.selected),
             &ids,
         );
-        Some(Workspace {
-            window: Some(crate::platform::window::Placement::capture(window, cx)),
-            instance,
+        Workspace {
+            window,
+            instance: instance.to_owned(),
             active,
             groups,
             tools,
@@ -182,7 +201,87 @@ impl Tabs {
                     chat: matches!(page.mode, Mode::Chat(_) | Mode::Sleeping),
                 })
                 .collect(),
-        })
+        }
+    }
+
+    pub(super) fn reset_layout(
+        &mut self,
+        sidebar: bool,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> anyhow::Result<()> {
+        let keep = self
+            .active_page()
+            .or_else(|| {
+                self.pages
+                    .iter()
+                    .find(|(id, _)| Some(*id) == self.last_terminal)
+            })
+            .or_else(|| self.pages.first())
+            .map(|(id, _)| *id);
+        let busy = tr("Finish the current operation before resetting the layout.");
+        anyhow::ensure!(
+            self.dialog.is_none()
+                && self.panel.is_none()
+                && !self.tool_composing(cx)
+                && self.pages.iter().all(|(_, p)| {
+                    let p = p.read(cx);
+                    p.handoff.is_none()
+                        && !p.composing(cx)
+                        && !matches!(p.mode, Mode::Review { .. } | Mode::Sending { .. })
+                }),
+            busy
+        );
+        anyhow::ensure!(
+            self.pages
+                .iter()
+                .all(|(id, p)| Some(*id) == keep || !p.read(cx).conversation.has_draft(cx)),
+            tr("Save or clear drafts in other tabs before resetting the layout.")
+        );
+        self.docks.check_reset(cx)?;
+        let remove = self
+            .pages
+            .iter()
+            .map(|(id, _)| *id)
+            .chain(self.tools.keys().copied())
+            .filter(|id| Some(*id) != keep)
+            .collect();
+        self.dismiss_menu(w, cx);
+        self.input_menu = None;
+        self.drag = None;
+        self.zoomed = None;
+        self.docks = docks::Docks::new(self.docks.project.clone(), cx.focus_handle());
+        self.remove_pages(&remove, w, cx);
+        if sidebar {
+            self.default_sidebar();
+        }
+        if let Some(id) = keep {
+            self.select_view(id, w, cx);
+        } else {
+            self.refresh_layout(w, cx);
+            self.connect(None, Placement::Tab, w, cx);
+        }
+        Ok(())
+    }
+
+    fn save_workspace(&self, w: &Window, cx: &App) -> io::Result<()> {
+        let Some(instance) = self.primary_instance.as_deref().filter(|_| !self.temporary) else {
+            return Ok(());
+        };
+        let preferences = cx.global::<Preferences>();
+        let window = preferences
+            .remember_window
+            .then(|| WindowPlacement::capture(w, cx));
+        if preferences.restore_layout {
+            SavedWindow::Layout(Box::new(self.layout(instance, window, cx))).save()
+        } else if let Some(window) = window {
+            SavedWindow::Geometry { window }.save()
+        } else {
+            match fs::remove_file(location()?) {
+                Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+                result => result,
+            }
+        }
     }
 
     pub(super) fn save_before_close(
@@ -190,9 +289,7 @@ impl Tabs {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if let Some(layout) = self.layout(window, cx)
-            && let Err(e) = layout.save()
-        {
+        if let Err(e) = self.save_workspace(window, cx) {
             self.present(Panel::SaveFailed(e.to_string()), window, cx);
             return false;
         }
@@ -201,12 +298,17 @@ impl Tabs {
 
     pub(super) fn reopen(
         &mut self,
-        saved: io::Result<Option<Workspace>>,
+        saved: io::Result<Option<SavedWindow>>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         self.present(Panel::Busy, window, cx);
         let path = self.primary.path().to_owned();
+        let saved = if cx.global::<Preferences>().restore_layout {
+            saved
+        } else {
+            Ok(None)
+        };
         let job = cx.background_spawn(async move {
             let list = wire::SessionList::load(&path).await?;
             let layout = saved.map_err(|error| {
@@ -215,7 +317,7 @@ impl Tabs {
                     &[&error],
                 ))
             })?;
-            let saved = if let Some(mut layout) = layout {
+            let saved = if let Some(SavedWindow::Layout(mut layout)) = layout {
                 let needs_shell = layout.retain_sessions(&list);
                 let sessions = layout.connect(&path).await?;
                 Some((layout, sessions, needs_shell))
@@ -233,7 +335,9 @@ impl Tabs {
                 let (layout, sessions, needs_shell) = match result {
                     Ok((_, Some(saved))) => saved,
                     Ok((instance, None)) => {
-                        this.default_sidebar();
+                        if cx.global::<Preferences>().default_sidebar {
+                            this.default_sidebar();
+                        }
                         return this.connect(None, Placement::First(instance), window, cx);
                     }
                     Err(e) => {

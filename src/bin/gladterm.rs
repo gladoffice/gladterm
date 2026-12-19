@@ -30,7 +30,7 @@ use std::{
 };
 
 const HELP: &str = "Usage: gladterm [--socket PATH] [COMMAND]
-  Without a command, restore the last window or start a shell with Sessions on the left.
+  Without a command, restore the last window or start a single shell.
   Local launches start the service when needed. --socket disables auto-start.
   --version, -V         Print the GladTerm version
   serve [--engine alacritty|ghostty]
@@ -39,7 +39,7 @@ const HELP: &str = "Usage: gladterm [--socket PATH] [COMMAND]
   list [--details|--json]
   close ID
   open [--cd DIR] [OPTIONS] [--detach] [-- COMMAND ...]
-      Starts in the caller's directory. With --socket, use an absolute host directory or the service default.
+      Opens a fresh window without replacing the saved layout. With --socket, use an absolute host directory or the service default.
   codex [--cd DIR] [--detach]   Start Codex with private local events (Linux)
   claude [--cd DIR] [--detach]  Start Claude Code with private local events (Linux)
   run NAME [--native|--acp] [--cd DIR] [--detach] [-- ARG ...]
@@ -518,6 +518,9 @@ fn window(bin: &Path, socket: &Path, local: bool, action: &str, mut args: &[Stri
         local_window(&mut cmd, bin, action == "open");
     }
     cmd.arg(socket).arg(id.to_string()).args(native);
+    if action == "open" && ui == "gpui" {
+        cmd.arg("--temporary");
+    }
     // A remote server must never choose a path on the control machine.
     if local
         && ui == "gpui"

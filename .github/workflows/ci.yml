@@ -110,6 +110,7 @@ jobs:
           native-ui/tests/run.sh native-ui/tests/workspace.py --handoff
           native-ui/tests/run.sh native-ui/tests/session_order.py
           native-ui/tests/run.sh native-ui/tests/launcher.py
+          native-ui/tests/run.sh native-ui/tests/startup.py
           native-ui/tests/run.sh native-ui/tests/launch_menu.py
           native-ui/tests/run.sh native-ui/tests/launch_acp.py
           native-ui/tests/run.sh native-ui/tests/launch_acp.py --agy

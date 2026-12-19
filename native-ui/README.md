@@ -43,7 +43,7 @@ ln -s /usr/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0 native-ui/target/lib/libxk
 ./native-ui/build.sh
 ```
 
-`./gladterm` starts the default local service if needed and [reopens your last window](#restore-the-last-window). On first launch, a new shell has keyboard focus and the left dock opens with **Sessions** selected and **Files** next to it. To open a fresh shell in the calling directory, use `./gladterm open`. Use `./gladterm open --cd "$HOME"` to set the initial directory explicitly.
+`./gladterm` starts the default local service if needed and [reopens your last window](#restore-the-last-window). On first launch, a single shell has keyboard focus. To open a fresh shell in the calling directory without replacing the saved layout, use `./gladterm open`. Use `./gladterm open --cd "$HOME"` to set the initial directory explicitly.
 
 The host records the requested launch directory. A new sibling tab or split inherits it when available, including for a local managed launcher that supplied a directory. Startup scripts can change the child's actual working directory. Running `cd` later in the shell leaves the recorded directory alone. With no parent session or launch directory, the service uses its own directory. An explicit `--socket` requires an existing service or tunnel. Supply an absolute **host** path for `--cd`. If Sessions cannot connect, restore the original connection and choose **Retry list**.
 
@@ -144,6 +144,8 @@ After restoring the [connection](../docs/remote.md), use **F5** or **Reconnect**
 
 ## Restore the last window
 
+Under [Settings → Terminal → Startup](../docs/guide/configuration.md#startup), choose whether to restore the layout and window geometry independently. Both options start enabled. **Show Sessions and Files by default** starts off.
+
 Close the whole window with your tabs open. The next launch restores the window size and maximized state. Window placement depends on the compositor. Run `./gladterm` to [restore tabs, splits, stacks and built-in docks](../docs/guide/workspace.md#restore-a-window). Tabs with only built-in tools reopen even if the service has restarted. Terminal sessions require the same running service. `./gladterm --socket PATH` can use a new tunnel path to the same instance. Additional SSH hosts and custom Lua views must be reopened separately. With the same service, a window closed after removing every tab reopens with its docks and no tabs.
 
 Hidden tabs wait until selected to resize. Earlier read-only tabs retain that access. Sessions controlled elsewhere open read-only. Missing sessions are skipped. The window keeps its saved docks even if all sessions are gone. If the focused view is gone, GladTerm keeps the same tab when possible. If ownership changes during restore, the client releases the batch of connections. Choose **Retry list** to see current ownership.
@@ -221,6 +223,7 @@ native-ui/tests/run.sh native-ui/tests/dock_plugin.py
 native-ui/tests/run.sh native-ui/tests/sessions.py
 native-ui/tests/run.sh native-ui/tests/session_end.py
 native-ui/tests/run.sh native-ui/tests/launcher.py
+native-ui/tests/run.sh native-ui/tests/startup.py
 native-ui/tests/run.sh native-ui/tests/install.py
 native-ui/tests/run.sh native-ui/tests/daily_install.py
 native-ui/tests/run.sh native-ui/tests/preferences.py

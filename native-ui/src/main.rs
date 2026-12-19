@@ -43,7 +43,7 @@ use gpui::{
 use grid::Grid;
 use platform::input::{InputMethod, Switch};
 use std::rc::Rc;
-use tabs::{Action, Settings, Tabs};
+use tabs::{Action, Tabs};
 use wire::{Access, Foreground, Frame, View};
 
 const SKY: u32 = 0x38bdf8;
@@ -826,6 +826,7 @@ fn main() -> Result<()> {
         .context(usage)?;
     let mut project = std::env::current_dir()?;
     let mut access = Access::Control;
+    let mut temporary = false;
     let mut instance = None;
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -835,6 +836,7 @@ fn main() -> Result<()> {
                 project = path.canonicalize().unwrap_or(path);
             }
             "--watch" => access = Access::Watch,
+            "--temporary" => temporary = true,
             "--instance" => instance = Some(args.next().context(usage)?),
             _ => bail!("{usage}"),
         }
@@ -851,8 +853,9 @@ fn main() -> Result<()> {
             ))
         })
         .transpose()?;
-    let saved = if session.is_none() {
-        tabs::Workspace::read()
+    let saved = if session.is_none() && (preferences.restore_layout || preferences.remember_window)
+    {
+        tabs::SavedWindow::read()
     } else {
         Ok(None)
     };
@@ -865,7 +868,8 @@ fn main() -> Result<()> {
         let bounds = saved
             .as_ref()
             .ok()
-            .and_then(|saved| saved.as_ref()?.window)
+            .filter(|_| cx.global::<theme::Preferences>().remember_window)
+            .and_then(|saved| saved.as_ref()?.placement())
             .map_or_else(
                 || WindowBounds::Windowed(Bounds::centered(None, grid::initial_size(), cx)),
                 |placement| placement.restore(cx),
@@ -890,20 +894,7 @@ fn main() -> Result<()> {
                 if std::env::var_os("GLADTERM_GPU").is_some() {
                     window.on_next_frame(|w, _| eprintln!("GPU {:?}", w.gpu_specs()));
                 }
-                cx.new(|cx| {
-                    Tabs::new(
-                        path,
-                        project,
-                        session,
-                        saved,
-                        Settings {
-                            rich: false,
-                            metrics: grid::Metrics::configured(cx, None),
-                        },
-                        window,
-                        cx,
-                    )
-                })
+                cx.new(|cx| Tabs::new(path, project, session, saved, temporary, window, cx))
             },
         )
         .detach_and_log_err(cx);

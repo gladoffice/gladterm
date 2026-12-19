@@ -282,13 +282,15 @@ The batch buttons change to **Attach selected** and **End selected** when you ma
 
 ### Restore a window
 
-Close the entire window normally while your tabs are open. Click the GladTerm icon or run `gladterm` to resume the last window, even if it had only one pane. To start fresh, right-click the launcher and choose **New terminal window** or run `gladterm open`. Closing that new window also saves its layout.
+Close the entire window normally while your tabs are open. Click the GladTerm icon or run `gladterm` to resume the last window, even if it had only one pane. To start fresh, right-click the launcher and choose **New terminal window** or run `gladterm open`. The new window leaves your saved layout and window size untouched, even if you close it last. For example, close a three-tab main window and then a separate `gladterm open` window. The next normal launch reopens the three tabs.
+
+With the default [Startup settings](configuration.md#startup), the following rules apply.
 
 - GladTerm restores the window size and maximized state. On X11 it also requests the saved position. Wayland chooses the position.
 - GladTerm restores tab order, names, splits, stacks and the focused pane. Save drafts before closing a window.
 - Built-in docks keep their positions, sizes, tab order and selection. Files remembers its folder. If Editor was open, it reopens its file from disk. Open custom Lua views again from the command palette.
 - If you close every tab before closing the window and the service is still running, the empty workspace and its docks reopen without starting a shell. Press **Ctrl+Shift+T** to start one.
-- On first launch, you get a new shell with **Sessions** selected and **Files** next to it in the left dock. The terminal has keyboard focus. If the saved sessions are gone and no built-in tool tabs remain, a new shell opens alongside your saved docks.
+- The first launch opens one terminal with keyboard focus. Click **New pane** to add **Sessions** and **Files** on the left. If the saved sessions are gone and no built-in tool tabs remain, a new shell opens alongside your saved docks.
 - If prompted about local drafts, choose **Keep editing** to copy them before closing. The layout file contains local paths and session references. It excludes drafts, terminal output, command arguments and plugin paths. Restoring a session never reruns its command.
 
-Each installation remembers the last window you closed. GladTerm Daily uses its own `gladterm-daily` directory. The regular desktop writes the last layout to `$XDG_STATE_HOME/gladterm/last-window.json`, normally `~/.local/state/gladterm/last-window.json`. A replacement service can reuse session numbers. GladTerm checks the service instance before reattaching.
+Each installation has its own saved layout. GladTerm Daily uses its own `gladterm-daily` directory. The regular desktop writes the last layout to `$XDG_STATE_HOME/gladterm/last-window.json`, normally `~/.local/state/gladterm/last-window.json`. A replacement service can reuse session numbers. GladTerm checks the service instance before reattaching.

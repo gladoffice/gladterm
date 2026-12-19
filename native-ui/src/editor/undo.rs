@@ -9,17 +9,34 @@ use std::{
 const MAX_EDITS: usize = 128;
 const MAX_BYTES: usize = 1024 * 1024;
 
+enum Change {
+    Input {
+        start: usize,
+        removed: String,
+        inserted: String,
+    },
+    // Rope clones share all untouched nodes, even for whole-file undo.
+    File {
+        tree: crop::Rope,
+        revision: u64,
+        touched: usize,
+    },
+}
+
 struct Edit {
-    start: usize,
-    removed: String,
-    inserted: String,
+    change: Change,
     before: (usize, usize),
     caret: usize,
 }
 
 impl Edit {
     fn bytes(&self) -> usize {
-        self.removed.len() + self.inserted.len()
+        match &self.change {
+            Change::Input {
+                removed, inserted, ..
+            } => removed.len() + inserted.len(),
+            Change::File { touched, .. } => *touched,
+        }
     }
 }
 
@@ -29,51 +46,45 @@ pub(super) struct History {
     future: Vec<Edit>,
     bytes: usize,
     pub(super) typing: Option<Instant>,
+    revision: u64,
+    next: u64,
 }
 
 impl History {
-    fn record(
-        &mut self,
-        start: usize,
-        removed: &str,
-        inserted: &str,
-        before: (usize, usize),
-        caret: usize,
-        typing: bool,
-    ) {
+    fn record(&mut self, edit: Edit, typing: bool, append: bool) {
         let last = self.typing.take();
-        if removed == inserted {
-            return;
-        }
-        let bytes = removed.len() + inserted.len();
-        if bytes > MAX_BYTES {
+        let size = edit.bytes();
+        if size > MAX_BYTES && matches!(edit.change, Change::Input { .. }) {
             *self = Self::default();
             return;
         }
-        for edit in self.future.drain(..) {
-            self.bytes -= edit.bytes();
+        for item in self.future.drain(..) {
+            self.bytes -= item.bytes();
         }
-        self.bytes += bytes;
+        self.bytes += size;
+        let mut merged = false;
         if typing
-            && removed.is_empty()
+            && append
             && last.is_some_and(|t| t.elapsed() < Duration::from_secs(1))
-            && let Some(edit) = self.past.back_mut()
-            && edit.caret == start
-            && edit.bytes() + bytes <= MAX_BYTES
+            && let Some(previous) = self.past.back_mut()
+            && previous.caret == edit.before.1
+            && previous.bytes() + size <= MAX_BYTES
         {
-            edit.inserted.push_str(inserted);
-            edit.caret = caret;
-        } else {
-            self.past.push_back(Edit {
-                start,
-                removed: removed.to_owned(),
-                inserted: inserted.to_owned(),
-                before,
-                caret,
-            });
+            match (&mut previous.change, &edit.change) {
+                (Change::Input { inserted, .. }, Change::Input { inserted: new, .. }) => {
+                    inserted.push_str(new)
+                }
+                (Change::File { touched, .. }, Change::File { .. }) => *touched += size,
+                _ => unreachable!(),
+            }
+            previous.caret = edit.caret;
+            merged = true;
+        }
+        if !merged {
+            self.past.push_back(edit);
         }
         self.typing = typing.then(Instant::now);
-        while self.past.len() > MAX_EDITS || self.bytes > MAX_BYTES {
+        while self.past.len() > MAX_EDITS || (self.bytes > MAX_BYTES && self.past.len() > 1) {
             self.bytes -= self.past.pop_front().unwrap().bytes();
         }
     }
@@ -83,46 +94,113 @@ impl Draft {
     pub(crate) fn can_undo(&self) -> bool {
         !self.buffer.history.past.is_empty()
     }
-
     pub(crate) fn can_redo(&self) -> bool {
         !self.buffer.history.future.is_empty()
+    }
+    pub(crate) fn revision(&self) -> u64 {
+        self.buffer.history.revision
+    }
+    pub(crate) fn snapshot(&mut self) -> (crop::Rope, u64) {
+        // A save is a boundary between typing groups, even if it is still running.
+        self.buffer.history.typing = None;
+        (self.file().clone(), self.revision())
     }
 }
 
 impl Buffer {
     pub(super) fn change(&mut self, range: Range<usize>, text: &str, caret: usize, typing: bool) {
         let mark = self.mark.take();
-        // Preedit is temporary. Undo the whole commit back to the original selection.
-        let (removed, before) = match &mark {
-            Some(m) => (m.replaced.as_str(), m.before),
-            None => (&self.text[range.clone()], (self.anchor, self.head)),
+        let before = mark.as_ref().map_or((self.anchor, self.head), |m| m.before);
+        let change = match &self.text {
+            super::Text::Input(s) => {
+                let removed = mark.map_or_else(|| s[range.clone()].to_owned(), |m| m.replaced);
+                if removed == text {
+                    self.text.replace_range(range, text);
+                    self.set_selection(caret..caret);
+                    return;
+                }
+                Change::Input {
+                    start: range.start,
+                    removed,
+                    inserted: text.into(),
+                }
+            }
+            super::Text::File(r) => {
+                let mut tree = r.clone();
+                if let Some(mark) = mark {
+                    tree.replace(mark.range, &mark.replaced);
+                } else if range.len() == text.len() && r.byte_slice(range.clone()) == text {
+                    self.set_selection(caret..caret);
+                    return;
+                }
+                let revision = self.history.revision;
+                self.history.next += 1;
+                self.history.revision = self.history.next;
+                Change::File {
+                    tree,
+                    revision,
+                    touched: range.len() + text.len(),
+                }
+            }
         };
-        self.history
-            .record(range.start, removed, text, before, caret, typing);
+        self.history.record(
+            Edit {
+                change,
+                before,
+                caret,
+            },
+            typing,
+            range.is_empty() && range.start == before.1,
+        );
         self.text.replace_range(range, text);
         self.set_selection(caret..caret);
     }
 
+    fn restore(&mut self, edit: &mut Edit, undo: bool) {
+        match &mut edit.change {
+            Change::File { tree, revision, .. } => {
+                let super::Text::File(current) = &mut self.text else {
+                    unreachable!()
+                };
+                std::mem::swap(current, tree);
+                std::mem::swap(&mut self.history.revision, revision);
+            }
+            Change::Input {
+                start,
+                removed,
+                inserted,
+            } => {
+                let (from, to) = if undo {
+                    (inserted, removed)
+                } else {
+                    (removed, inserted)
+                };
+                self.text.replace_range(*start..*start + from.len(), to);
+            }
+        }
+        (self.anchor, self.head) = if undo {
+            edit.before
+        } else {
+            (edit.caret, edit.caret)
+        };
+    }
+
     pub(super) fn undo(&mut self) -> bool {
         self.history.typing = None;
-        let Some(edit) = self.history.past.pop_back() else {
+        let Some(mut edit) = self.history.past.pop_back() else {
             return false;
         };
-        self.text
-            .replace_range(edit.start..edit.start + edit.inserted.len(), &edit.removed);
-        (self.anchor, self.head) = edit.before;
+        self.restore(&mut edit, true);
         self.history.future.push(edit);
         true
     }
 
     pub(super) fn redo(&mut self) -> bool {
         self.history.typing = None;
-        let Some(edit) = self.history.future.pop() else {
+        let Some(mut edit) = self.history.future.pop() else {
             return false;
         };
-        self.text
-            .replace_range(edit.start..edit.start + edit.removed.len(), &edit.inserted);
-        self.set_selection(edit.caret..edit.caret);
+        self.restore(&mut edit, false);
         self.history.past.push_back(edit);
         true
     }
@@ -142,15 +220,15 @@ mod tests {
         b.preedit(None, "ni", None);
         b.preedit(None, "nihao", None);
         b.input(None, "你好");
-        assert_eq!(b.text, "台🙂你好!");
+        assert_eq!(b.text.input(), "台🙂你好!");
         assert!(b.undo());
-        assert_eq!(b.text, "台🙂abc!");
+        assert_eq!(b.text.input(), "台🙂abc!");
         assert_eq!((b.anchor, b.head), selection);
         b.preedit(None, "x", None);
         b.input(None, "");
         assert_eq!((b.anchor, b.head), selection);
         assert!(b.redo());
-        assert_eq!(b.text, "台🙂你好!");
+        assert_eq!(b.text.input(), "台🙂你好!");
         assert_eq!(b.head, "台🙂你好".len());
     }
 
@@ -164,13 +242,13 @@ mod tests {
         }
         b.replace(None, "!");
         assert!(b.undo());
-        assert_eq!(b.text, "new");
+        assert_eq!(b.text.input(), "new");
         assert!(b.undo());
-        assert_eq!(b.text, "old");
+        assert_eq!(b.text.input(), "old");
         assert_eq!(b.selection(), 0..3);
         b.input(None, "字");
         assert!(!b.redo());
-        assert_eq!(b.text, "字");
+        assert_eq!(b.text.input(), "字");
     }
 
     #[test]
@@ -180,7 +258,7 @@ mod tests {
             b.replace(None, "a");
         }
         while b.undo() {}
-        assert_eq!(b.text, "a");
+        assert_eq!(b.text.input(), "a");
         let page = "x".repeat(MAX_BYTES / 2);
         b.replace(None, &page);
         b.replace(None, &page);
@@ -194,6 +272,6 @@ mod tests {
         assert!(!b.redo());
         b.replace(None, "c");
         assert!(b.undo());
-        assert!(b.text.ends_with('z'));
+        assert!(b.text.input().ends_with('z'));
     }
 }

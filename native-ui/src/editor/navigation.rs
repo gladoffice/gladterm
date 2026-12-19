@@ -6,41 +6,36 @@ use unicode_segmentation::UnicodeSegmentation;
 
 impl Buffer {
     fn line_column(&self) -> (usize, usize) {
-        let before = &self.text[..self.head];
-        let line = before.matches('\n').count() + 1;
-        let column = before.rsplit('\n').next().unwrap().graphemes(true).count() + 1;
-        (line, column)
+        let row = self.text.line(self.head);
+        let start = self.text.line_start(row).unwrap();
+        let size = self.head - start;
+        let width = if self.text.utf16(self.head) - self.text.utf16(start) == size {
+            size
+        } else if let super::Text::File(rope) = &self.text {
+            rope.byte_slice(start..self.head).graphemes().count()
+        } else {
+            self.text.input()[start..self.head].graphemes(true).count()
+        };
+        (row + 1, width + 1)
     }
 
     fn line_start(&self, line: usize) -> Option<usize> {
-        match line {
-            0 => None,
-            1 => Some(0),
-            _ => self
-                .text
-                .match_indices('\n')
-                .nth(line - 2)
-                .map(|(i, _)| i + 1),
-        }
+        self.text.line_start(line.checked_sub(1)?)
     }
 
     pub(super) fn whole_line(&self, hit: usize) -> Range<usize> {
-        let start = self.text[..hit].rfind('\n').map_or(0, |i| i + 1);
-        let end = self.text[hit..]
-            .find('\n')
-            .map_or(self.text.len(), |i| hit + i + 1);
-        start..end
+        self.text.whole_line(hit)
     }
 
     pub(super) fn clipboard_line(&self) -> (String, Range<usize>) {
         let mut line = self.whole_line(self.head);
-        let mut text = self.text[line.clone()].to_owned();
+        let mut text = self.text.slice(line.clone()).into_owned();
         if !text.ends_with('\n') && line.start > 0 {
             // The final line shares its separator with the preceding line.
-            let prefix = &self.text[..line.start];
+            let prefix = self.text.slice(self.text.previous(line.start)..line.start);
             line.start -= if prefix.ends_with("\r\n") { 2 } else { 1 };
             if text.is_empty() {
-                text.push_str(&prefix[line.start..]);
+                text.push_str(&prefix);
             }
         }
         (text, line)
@@ -48,16 +43,18 @@ impl Buffer {
 
     fn line_reference(&self, hit: usize) -> (usize, usize) {
         let range = self.selection();
-        let selection = &self.text[range.clone()];
-        // Ending at column one leaves that line outside the selection.
-        let breaks = selection
-            .strip_suffix('\n')
-            .unwrap_or(selection)
-            .matches('\n')
-            .count();
-        let start = if breaks > 0 { range.start } else { hit };
-        let first = self.text[..start].matches('\n').count() + 1;
-        (first, first + breaks)
+        let start = self.text.line(range.start);
+        let last = if range.is_empty() {
+            start
+        } else {
+            self.text.line(self.text.floor_char_boundary(range.end - 1))
+        };
+        if last == start {
+            let line = self.text.line(hit) + 1;
+            (line, line)
+        } else {
+            (start + 1, last + 1)
+        }
     }
 
     fn find_text(&self, query: &str, previous: bool) -> Option<Range<usize>> {
@@ -65,23 +62,68 @@ impl Buffer {
             return None;
         }
         let range = self.selection();
-        let start = if previous {
-            self.text[..range.start]
-                .rfind(query)
-                .or_else(|| self.text.rfind(query))
+        let find = |span: Range<usize>| {
+            let mut cursor = if previous { span.end } else { span.start };
+            // Overlap by the length of the query so a match can cross a block.
+            while if previous {
+                cursor > span.start
+            } else {
+                cursor < span.end
+            } {
+                let left = if previous {
+                    self.text.floor_char_boundary(
+                        cursor.saturating_sub(65536 + query.len()).max(span.start),
+                    )
+                } else {
+                    cursor
+                };
+                let right = if previous {
+                    cursor
+                } else {
+                    self.text
+                        .floor_char_boundary((cursor + 65536 + query.len()).min(span.end))
+                };
+                let part = self.text.slice(left..right);
+                if let Some(i) = if previous {
+                    part.rfind(query)
+                } else {
+                    part.find(query)
+                } {
+                    return Some(left + i);
+                }
+                if left == span.start && previous || right == span.end && !previous {
+                    break;
+                }
+                cursor = self.text.floor_char_boundary(if previous {
+                    left + query.len() + 3
+                } else {
+                    right - query.len()
+                });
+            }
+            None
+        };
+        let start = find(if previous {
+            0..range.start
         } else {
-            self.text[range.end..]
-                .find(query)
-                .map(|i| range.end + i)
-                .or_else(|| self.text.find(query))
-        }?;
+            range.end..self.text.len()
+        })
+        .or_else(|| find(0..self.text.len()))?;
         Some(start..start + query.len())
     }
 }
 
 impl Draft {
     pub(crate) fn line_column(&self) -> (usize, usize) {
-        self.buffer.line_column()
+        let cache = &self.code.as_ref().unwrap().caret;
+        let head = self.buffer.head;
+        if let Some((at, line, column)) = cache.get()
+            && at == head
+        {
+            return (line, column);
+        }
+        let (line, column) = self.buffer.line_column();
+        cache.set(Some((head, line, column)));
+        (line, column)
     }
 
     pub(crate) fn line_reference_at(
@@ -91,8 +133,21 @@ impl Draft {
         Some(self.buffer.line_reference(self.hit(point)?))
     }
 
-    pub(crate) fn selected(&self) -> &str {
-        &self.buffer.text[self.buffer.selection()]
+    pub(crate) fn find_selection(&self) -> Option<String> {
+        let span = self.buffer.selection();
+        if span.is_empty() || self.buffer.text.line(span.start) != self.buffer.text.line(span.end) {
+            return None;
+        }
+        let selected = self.buffer.text.slice(span).into_owned();
+        (!selected.contains('\r')).then_some(selected)
+    }
+
+    pub(crate) fn line_count(&self) -> usize {
+        self.buffer.text.line(self.buffer.text.len()) + 1
+    }
+
+    pub(crate) fn file(&self) -> &crop::Rope {
+        self.buffer.text.file()
     }
 
     pub(crate) fn go_to_line(&mut self, line: usize, w: &Window, cx: &mut Context<Self>) -> bool {
@@ -129,8 +184,8 @@ mod tests {
         file.replace(None, "首行\r\n\r\n三🙂\nlast");
         let third = file.line_start(3).unwrap();
         let last = file.line_start(4).unwrap();
-        assert_eq!(&file.text[file.whole_line(third)], "三🙂\n");
-        assert_eq!(&file.text[file.whole_line(last)], "last");
+        assert_eq!(&file.text.input()[file.whole_line(third)], "三🙂\n");
+        assert_eq!(&file.text.input()[file.whole_line(last)], "last");
         file.set_selection(file.whole_line(third));
         assert_eq!(file.line_reference(0), (1, 1));
         file.set_selection(file.line_start(2).unwrap()..last);
@@ -149,13 +204,29 @@ mod tests {
         file.set_selection(start..start);
         assert_eq!(file.line_column(), (2, 1));
         file.replace(None, "中");
-        assert_eq!(file.text, "你好\r\n中e\u{301}🙂\r\n");
+        assert_eq!(file.text.input(), "你好\r\n中e\u{301}🙂\r\n");
         let end = file.line_start(3).unwrap();
         file.set_selection(end - 2..end - 2);
         assert_eq!(file.line_column(), (2, 4));
         file.set_selection(end..end);
         file.replace(None, "末");
-        assert_eq!(file.text, "你好\r\n中e\u{301}🙂\r\n末");
+        assert_eq!(file.text.input(), "你好\r\n中e\u{301}🙂\r\n末");
+    }
+
+    #[test]
+    fn find_across_utf8_block_boundaries_in_both_directions() {
+        let pattern = "开始🙂end";
+        let start = 65539;
+        let text = "a".repeat(start) + pattern + &"x".repeat(start);
+        let mut b = Buffer {
+            text: super::super::Text::File(crop::Rope::from(text.as_str())),
+            ..Default::default()
+        };
+        let expected = Some(start..start + pattern.len());
+        assert_eq!(b.find_text(pattern, false), expected);
+        b.set_selection(text.len()..text.len());
+        assert_eq!(b.find_text(pattern, true), expected);
+        assert!(b.find_text("末尾", true).is_none());
     }
 
     #[test]
@@ -168,8 +239,8 @@ mod tests {
         assert_eq!(file.line_column(), (2, 2));
         assert_eq!(file.find_text("不存在", true), None);
         file.replace(None, "好");
-        assert_eq!(file.text, "你🙂\n好🙂");
+        assert_eq!(file.text.input(), "你🙂\n好🙂");
         assert!(file.undo());
-        assert_eq!(&file.text[file.selection()], "你");
+        assert_eq!(&file.text.input()[file.selection()], "你");
     }
 }

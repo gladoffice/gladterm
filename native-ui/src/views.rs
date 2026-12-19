@@ -10,7 +10,6 @@ mod icons;
 mod image;
 mod inspection;
 mod media;
-mod menu;
 mod navigation;
 mod transfer;
 
@@ -72,7 +71,6 @@ struct Preview {
     widest: Option<usize>,
     scroll: UniformListScrollHandle,
     copied: Option<usize>,
-    menu: Option<menu::Menu<menu::ViewerAction>>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -291,7 +289,6 @@ impl Views {
                 self.viewport = Default::default();
             }
         }
-        let backwards = matches!(view,View::TextPart(next,from) if next + 1 == from.index);
         let auto = !matches!(view, View::Encoded(_));
         let file = if kind == Kind::Editor || self.file_scope {
             let Some(path) = self.file.clone() else {
@@ -326,15 +323,11 @@ impl Views {
                             Load::Ready(Page::Editor(Box::new(edit)))
                         } else {
                             let scroll = UniformListScrollHandle::new();
-                            if backwards {
-                                scroll.scroll_to_bottom();
-                            }
                             Load::Ready(Page::Preview(Box::new(Preview {
                                 doc,
                                 widest,
                                 scroll,
                                 copied: None,
-                                menu: None,
                             })))
                         }
                     }
@@ -532,12 +525,7 @@ impl Views {
         }
         let prefs = cx.global::<crate::theme::Preferences>();
         let colors = prefs.code();
-        let code = kind == Kind::Editor && !page.doc.binary;
-        let light = if code {
-            colors.background.is_light()
-        } else {
-            Color(ui.field).is_light()
-        };
+        let light = Color(ui.field).is_light();
         let size = if kind == Kind::Editor {
             f32::from(prefs.editor_size)
         } else {
@@ -550,48 +538,15 @@ impl Views {
             .text_size(px(size))
             .line_height(px(size + 6.))
             .whitespace_nowrap();
-        if kind == Kind::Editor && !page.doc.binary {
-            let number = page.line_number(index);
-            let continuation = index > 0 && page.line_number(index - 1) == number;
-            let digits = page.line_number(page.doc.rows.len() - 1).ilog10() + 1;
-            item = item
-                .on_mouse_down(
-                    MouseButton::Right,
-                    cx.listener(move |v, e: &gpui::MouseDownEvent, w, cx| {
-                        v.open_viewer_menu(index, e, w, cx)
-                    }),
-                )
-                .child(
-                    div()
-                        .flex_none()
-                        .w(px(43_f32.max((digits as f32 + 1.) * size * 0.6)))
-                        .pr_2()
-                        .text_right()
-                        .text_color(rgb(colors.line_number.0))
-                        .when(!continuation, |d| d.child(number.to_string())),
-                );
-        } else if kind == Kind::Git {
+        if kind == Kind::Git {
             if row.text.starts_with('+') && !row.text.starts_with("+++") {
                 item = item.bg(rgb(if light { 0xe0f6ea } else { 0x142d2c }));
             } else if row.text.starts_with('-') && !row.text.starts_with("---") {
                 item = item.bg(rgb(if light { 0xffe6eb } else { 0x35222c }));
             }
         }
-        item.when(code, |s| s.text_color(rgb(colors.foreground.0)))
-            .hover(move |s| {
-                s.bg(rgb(if code {
-                    colors.current_line.0
-                } else {
-                    ui.hover
-                }))
-            })
-            .when(page.copied == Some(index), |s| {
-                s.bg(rgb(if code {
-                    colors.selection.0
-                } else {
-                    ui.selected
-                }))
-            })
+        item.hover(move |s| s.bg(rgb(ui.hover)))
+            .when(page.copied == Some(index), |s| s.bg(rgb(ui.selected)))
             .child(div().flex_none().child(styled(row, light, colors.syntax)))
             .on_click(cx.listener(move |views, _, _, cx| {
                 if let Some(Load::Ready(Page::Preview(page))) = views.pages.get_mut(&kind)
@@ -643,9 +598,6 @@ impl Views {
             Some(Load::Ready(Page::Preview(page))) => page,
         };
         let pane = pane.when_some(self.editor_focus(kind), |p, focus| p.track_focus(&focus));
-        let pane = pane.when_some(page.menu.as_ref(), |p, m| {
-            p.child(m.render(cx, Self::viewer_command))
-        });
         let doc = &page.doc;
         let history = kind == Kind::Git && self.git == git::Mode::History;
         if doc.rows.is_empty() {
@@ -683,69 +635,6 @@ impl Views {
         } else {
             ui.muted
         }));
-        if let Some(from) = page.doc.text_part {
-            let (part, count) = (from.index, from.count);
-            let scroll = page.scroll.0.borrow().base_handle.clone();
-            let list =
-                list.on_scroll(cx.listener(move |views, event: &gpui::ScrollEvent, w, cx| {
-                    let delta = event.delta.pixel_delta(w.line_height());
-                    if event.modifiers.shift || delta.y.abs() <= delta.x.abs() {
-                        return;
-                    }
-                    let y = scroll.offset().y;
-                    let next =
-                        if delta.y < px(0.) && y <= -scroll.max_offset().y && part + 1 < count {
-                            part + 1
-                        } else if delta.y > px(0.) && y >= px(0.) && part > 0 {
-                            part - 1
-                        } else {
-                            return;
-                        };
-                    views.load_page(Kind::Editor, View::TextPart(next, from), cx);
-                    cx.stop_propagation();
-                    cx.notify();
-                }));
-
-            let button = |label, icon, target| {
-                browser::tool(label, icon, ui)
-                    .when(target == part, |b| b.opacity(0.35).cursor_default())
-                    .when(target != part, |b| {
-                        b.on_click(cx.listener(move |views, _, _, cx| {
-                            views.load_page(Kind::Editor, View::TextPart(target, from), cx)
-                        }))
-                    })
-            };
-            let position = msg("Page {} of {}", &[&(part + 1), &count]);
-            return pane
-                .child(list)
-                .children(crate::scrollbar::vertical(&page.scroll, cx))
-                .child(
-                    footer
-                        .child(button("First page", crate::icon!("chevrons-left", 16.), 0))
-                        .child(button(
-                            "Previous page",
-                            crate::icon!("chevron-left", 16.),
-                            part.saturating_sub(1),
-                        ))
-                        .child(
-                            div()
-                                .flex_1()
-                                .text_center()
-                                .truncate()
-                                .child(format!("{position}  ·  {}", tr("Read only"))),
-                        )
-                        .child(button(
-                            "Next page",
-                            crate::icon!("chevron-right", 16.),
-                            (part + 1).min(count - 1),
-                        ))
-                        .child(button(
-                            "Last page",
-                            crate::icon!("chevrons-right", 16.),
-                            count - 1,
-                        )),
-                );
-        }
         let mut status = if let Some(i) = page.copied {
             msg("Copied line {}", &[&(i + 1)])
         } else if history {
@@ -764,10 +653,7 @@ impl Views {
     pub(crate) fn render_view(&self, kind: Kind, cx: &mut Context<Self>) -> AnyElement {
         let prefs = cx.global::<crate::theme::Preferences>();
         let ui = prefs.colors().ui();
-        let background = if kind == Kind::Editor
-            && (self.editing_text()
-                || matches!(self.pages.get(&kind),Some(Load::Ready(Page::Preview(page))) if !page.doc.binary))
-        {
+        let background = if kind == Kind::Editor && self.editing_text() {
             prefs.code().background.0
         } else {
             ui.field
@@ -890,11 +776,10 @@ fn styled(row: &Row, light: bool, palette: crate::theme::syntax::Palette) -> Sty
 
 #[test]
 fn preview_scroll_uses_the_widest_display_row_in_a_multilingual_file() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("notes.txt");
-    let lines = ["e\u{301}".repeat(80), "x".repeat(100), "中".repeat(70)];
-    std::fs::write(&path, lines.join("\n") + &"\n".repeat(256 * 1024)).unwrap();
-    let doc = data::load_view(dir.path(), Some(&path), View::Code).unwrap();
-    assert_eq!(widest_row(&doc.rows[..2]), Some(1));
-    assert_eq!(widest_row(&doc.rows), Some(2));
+    let rows = ["e\u{301}".repeat(80), "x".repeat(100), "中".repeat(70)].map(|text| Row {
+        text,
+        ..Default::default()
+    });
+    assert_eq!(widest_row(&rows[..2]), Some(1));
+    assert_eq!(widest_row(&rows), Some(2));
 }

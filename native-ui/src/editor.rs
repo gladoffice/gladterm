@@ -14,10 +14,15 @@ use super::selection_highlight;
 mod code;
 #[path = "editor/navigation.rs"]
 mod navigation;
+#[path = "editor/storage.rs"]
+mod storage;
 #[path = "editor/suggestions.rs"]
 mod suggestions;
 #[path = "editor/undo.rs"]
 mod undo;
+#[path = "editor/viewport.rs"]
+mod viewport;
+use storage::Text;
 use suggestions::Suggestions;
 
 struct Composition {
@@ -28,7 +33,7 @@ struct Composition {
 
 #[derive(Default)]
 struct Buffer {
-    text: String,
+    text: Text,
     mark: Option<Composition>,
     history: undo::History,
     // Positions within the editor are always UTF-8 byte offsets.
@@ -84,23 +89,15 @@ impl Buffer {
     }
 
     fn previous(&self) -> usize {
-        self.text
-            .grapheme_indices(true)
-            .rev()
-            .find_map(|(i, _)| (i < self.head).then_some(i))
-            .unwrap_or(0)
+        self.text.previous(self.head)
     }
 
     fn next(&self) -> usize {
-        self.text
-            .grapheme_indices(true)
-            .find_map(|(i, _)| (i > self.head).then_some(i))
-            .unwrap_or(self.text.len())
+        self.text.next(self.head)
     }
 
     fn utf16(&self, bytes: Range<usize>) -> Range<usize> {
-        let offset = |i| self.text[..i].encode_utf16().count();
-        offset(bytes.start)..offset(bytes.end)
+        self.text.utf16(bytes.start)..self.text.utf16(bytes.end)
     }
 
     fn replace(&mut self, range: Option<Range<usize>>, new: &str) {
@@ -140,7 +137,7 @@ impl Buffer {
             (range.unwrap_or(mark.range), mark.replaced, mark.before)
         } else {
             let target = range.unwrap_or_else(|| self.selection());
-            let replaced = self.text[target.clone()].to_owned();
+            let replaced = self.text.slice(target.clone()).into_owned();
             (target, replaced, (self.anchor, self.head))
         };
         let inserted = target.start..target.start + new.len();
@@ -193,6 +190,7 @@ pub(crate) struct Draft {
     code: Option<Box<code::Code>>,
     unmarked_since_render: bool,
     layout: Option<TextLayout>,
+    viewport: Option<Box<viewport::Viewport>>,
     last_caret: Rc<Cell<Option<Bounds<Pixels>>>>,
     scroll: ScrollHandle,
     reveal: bool,
@@ -234,6 +232,7 @@ impl Draft {
             code: None,
             unmarked_since_render: false,
             layout: None,
+            viewport: None,
             last_caret: Rc::default(),
             scroll: ScrollHandle::new(),
             reveal: false,
@@ -245,7 +244,7 @@ impl Draft {
 
     pub fn text(&self) -> &str {
         let draft = self.suggestions.original.as_ref().unwrap_or(&self.buffer);
-        &draft.text
+        draft.text.input()
     }
 
     pub fn searching(&self) -> bool {
@@ -259,7 +258,7 @@ impl Draft {
         if self.composing() {
             return Err(crate::COMPOSING);
         }
-        self.suggestions.remember(&self.buffer.text)
+        self.suggestions.remember(self.buffer.text.input())
     }
 
     pub fn set_commands(&mut self, commands: &'static [(&'static str, &'static str)]) {
@@ -301,7 +300,7 @@ impl Draft {
         self.suggestions.cancel(&mut self.buffer);
         self.buffer.reset_selection();
         if let Some(code) = &mut self.code {
-            code.refresh(&self.buffer.text, cx);
+            code.refresh(&self.buffer.text, self.buffer.head, true, cx);
         }
         self.layout = None;
         self.last_caret.set(None);
@@ -315,7 +314,7 @@ impl Draft {
 
     pub fn append(&mut self, text: &str, cx: &mut Context<Self>) {
         let end = self.buffer.text.len();
-        if !self.buffer.text.is_empty() && !self.buffer.text.ends_with('\n') {
+        if !self.buffer.text.is_empty() && self.buffer.text.byte(end - 1) != b'\n' {
             self.buffer.replace(Some(end..end), &format!("\n{text}"));
         } else {
             self.buffer.replace(Some(end..end), text);
@@ -336,7 +335,7 @@ impl Draft {
     pub fn set_text(&mut self, text: String, cx: &mut Context<Self>) {
         let end = text.len();
         self.buffer = Buffer {
-            text,
+            text: Text::Input(text),
             anchor: end,
             head: end,
             ..Buffer::default()
@@ -351,11 +350,14 @@ impl Draft {
 
     fn changed(&mut self, cx: &mut Context<Self>) {
         if let Some(code) = &mut self.code {
-            code.refresh(&self.buffer.text, cx);
+            code.refresh(&self.buffer.text, self.buffer.head, true, cx);
         } else {
             self.suggestions.refresh(&self.buffer);
         }
         self.layout = None;
+        if let Some(viewport) = &mut self.viewport {
+            viewport.edited(&self.buffer);
+        }
         self.reveal = true;
         cx.notify();
     }
@@ -363,7 +365,11 @@ impl Draft {
     // GPUI reports positions in front of LF, including inside a CRLF pair.
     fn caret_boundary(&self, index: usize) -> usize {
         let text = &self.buffer.text;
-        if text[..index].ends_with('\r') && text[index..].starts_with('\n') {
+        if index > 0
+            && index < text.len()
+            && text.byte(index - 1) == b'\r'
+            && text.byte(index) == b'\n'
+        {
             index - 1
         } else {
             index
@@ -371,11 +377,8 @@ impl Draft {
     }
 
     fn hit(&self, p: Point<Pixels>) -> Option<usize> {
-        let index = self
-            .layout
-            .as_ref()?
-            .index_for_position(p)
-            .unwrap_or_else(|i| i);
+        let (base, layout, len) = self.layout_at(p)?;
+        let index = base + layout.index_for_position(p).unwrap_or_else(|i| i).min(len);
         Some(self.caret_boundary(self.buffer.text.floor_char_boundary(index)))
     }
 
@@ -418,7 +421,7 @@ impl Draft {
             TextEdit::Copy | TextEdit::Cut => {
                 let range = self.buffer.selection();
                 let (text, range) = if !range.is_empty() {
-                    (self.buffer.text[range.clone()].to_owned(), range)
+                    (self.buffer.text.slice(range.clone()).into_owned(), range)
                 } else if self.code.is_some() && !self.buffer.text.is_empty() {
                     self.buffer.clipboard_line()
                 } else {
@@ -488,18 +491,22 @@ impl Draft {
                     "right" if !extend && !selection.is_empty() => selection.end,
                     "left" => buf.previous(),
                     "right" => buf.next(),
-                    "home" => buf.text[..buf.head].rfind('\n').map_or(0, |i| i + 1),
-                    _ => buf.text[buf.head..]
-                        .find('\n')
-                        .map_or(buf.text.len(), |i| self.caret_boundary(buf.head + i)),
+                    "home" => buf.whole_line(buf.head).start,
+                    _ => {
+                        let line = buf.whole_line(buf.head);
+                        let end = line.end;
+                        if !line.is_empty() && buf.text.byte(end - 1) == b'\n' {
+                            self.caret_boundary(end - 1)
+                        } else {
+                            end
+                        }
+                    }
                 };
                 self.move_to(index, extend, window, cx);
             }
             (false, "up" | "down") => {
-                if let Some(layout) = &self.layout
-                    && let Some(mut point) = layout.position_for_index(self.buffer.head)
-                {
-                    point.y += layout.line_height() * if key == "up" { -0.5 } else { 1.5 };
+                if let Some((mut point, height)) = self.position(self.buffer.head) {
+                    point.y += height * if key == "up" { -0.5 } else { 1.5 };
                     if let Some(index) = self.hit(point) {
                         self.move_to(index, extend, window, cx);
                     }
@@ -507,7 +514,7 @@ impl Draft {
             }
             _ => return, // Ordinary text comes exclusively through EntityInputHandler.
         }
-        if self.layout.is_none() {
+        if self.layout.is_none() && self.viewport.as_ref().is_none_or(|v| v.needs_layout()) {
             window.notify_text_input_changed(&self.focus);
         }
         cx.stop_propagation();
@@ -522,9 +529,9 @@ impl EntityInputHandler for Draft {
         _: &mut Window,
         _: &mut Context<Self>,
     ) -> Option<String> {
-        let bytes = from_utf16(&self.buffer.text, r);
+        let bytes = self.buffer.text.bytes_for_utf16(r);
         *actual = Some(self.buffer.utf16(bytes.clone()));
-        Some(self.buffer.text[bytes].to_owned())
+        Some(self.buffer.text.slice(bytes).into_owned())
     }
 
     fn selected_text_range(
@@ -547,7 +554,7 @@ impl EntityInputHandler for Draft {
     ) {
         self.buffer.history.typing = None;
         self.buffer
-            .set_selection(from_utf16(&self.buffer.text, range));
+            .set_selection(self.buffer.text.bytes_for_utf16(range));
         if !self.searching() {
             self.suggestions.dismiss();
         }
@@ -556,7 +563,7 @@ impl EntityInputHandler for Draft {
     }
 
     fn text_length_utf16(&mut self, _: &mut Window, _: &mut Context<Self>) -> Option<usize> {
-        Some(self.buffer.text.encode_utf16().count())
+        Some(self.buffer.text.utf16(self.buffer.text.len()))
     }
 
     fn marked_text_range(&self, _: &mut Window, _: &mut Context<Self>) -> Option<Range<usize>> {
@@ -585,7 +592,7 @@ impl EntityInputHandler for Draft {
         if !self.focus.is_focused(window) || (!window.is_window_active() && !text.is_empty()) {
             return;
         }
-        let bytes = range.map(|r| from_utf16(&self.buffer.text, r));
+        let bytes = range.map(|r| self.buffer.text.bytes_for_utf16(r));
         self.buffer.input(bytes, text);
         window.notify_text_input_changed(&self.focus);
         self.changed(cx);
@@ -602,7 +609,7 @@ impl EntityInputHandler for Draft {
         if !self.focus.is_focused(window) || (!window.is_window_active() && !text.is_empty()) {
             return;
         }
-        let bytes = range.map(|r| from_utf16(&self.buffer.text, r));
+        let bytes = range.map(|r| self.buffer.text.bytes_for_utf16(r));
         crate::observe_preedit(text, cx);
         self.buffer.preedit(bytes, text, selected);
         window.notify_text_input_changed(&self.focus);
@@ -616,11 +623,9 @@ impl EntityInputHandler for Draft {
         _: &mut Window,
         _: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
-        let index = from_utf16(&self.buffer.text, r).start;
-        if let Some(layout) = &self.layout
-            && let Some(origin) = layout.position_for_index(index)
-        {
-            return Some(Bounds::new(origin, size(px(2.), layout.line_height())));
+        let index = self.buffer.text.bytes_for_utf16(r).start;
+        if let Some((origin, height)) = self.position(index) {
+            return Some(Bounds::new(origin, size(px(2.), height)));
         }
         // XIM can ask synchronously before the next layout.
         self.last_caret.get().or(Some(bounds))
@@ -634,6 +639,69 @@ impl EntityInputHandler for Draft {
     ) -> Option<usize> {
         let index = self.hit(p)?;
         Some(self.buffer.utf16(0..index).end)
+    }
+}
+
+impl Draft {
+    fn input_events(
+        input: gpui::Stateful<gpui::Div>,
+        cx: &Context<Self>,
+    ) -> gpui::Stateful<gpui::Div> {
+        input
+            .on_key_down(cx.listener(Self::key))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|this, event: &MouseDownEvent, w, cx| {
+                    w.prevent_default();
+                    if !this.canceling_composition() {
+                        w.focus(&this.focus, cx);
+                        if !this.has_selection()
+                            && let Some(i) = this.hit(event.position)
+                        {
+                            this.move_to(i, false, w, cx);
+                        }
+                    }
+                }),
+            )
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                    window.focus(&this.focus, cx);
+                    if this.buffer.mark.is_none()
+                        && let Some(index) = this.hit(event.position)
+                    {
+                        if this.code.is_some()
+                            && let Some((_, layout, _)) = this.layout_at(event.position)
+                            && event.position.x
+                                < layout.bounds().left() - this.scroll.offset().x - px(8.)
+                            && event.position.y >= layout.bounds().top()
+                            && event.position.y < layout.bounds().bottom()
+                        {
+                            let line = this.buffer.whole_line(index);
+                            this.buffer.anchor = line.end;
+                            this.move_to(line.start, true, window, cx);
+                        } else if this.code.is_some()
+                            && event.click_count == 2
+                            && !event.modifiers.shift
+                        {
+                            let word = this.buffer.text.word(index);
+                            this.buffer.anchor = word.start;
+                            this.move_to(word.end, true, window, cx);
+                        } else {
+                            this.move_to(index, event.modifiers.shift, window, cx);
+                        }
+                    }
+                }),
+            )
+            .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, window, cx| {
+                if event.dragging()
+                    && this.focus.is_focused(window)
+                    && this.buffer.mark.is_none()
+                    && let Some(index) = this.hit(event.position)
+                {
+                    this.move_to(index, true, window, cx);
+                }
+            }))
     }
 }
 
@@ -682,16 +750,42 @@ impl Render for Draft {
             (face, f32::from(size))
         };
         let line = font + 6.;
-        let gutter = code
-            .then(|| code::gutter_width(&buf.text, prefs.editor_family.clone(), px(font), window));
+        let gutter = code.then(|| {
+            code::gutter_width(
+                self.line_count(),
+                prefs.editor_family.clone(),
+                px(font),
+                window,
+            )
+        });
+        if let Some(gutter) = gutter
+            && buf.text.len() > viewport::INLINE
+        {
+            let face = face.font(prefs);
+            return self
+                .render_file(
+                    viewport::Style {
+                        gutter,
+                        face,
+                        font: px(font),
+                        line: px(line),
+                        nowrap,
+                        marker,
+                    },
+                    window,
+                    cx,
+                )
+                .into_any_element();
+        }
+        self.viewport = None;
         let space = (viewport.height - px(270.) - menu_height).max(px(24. + line));
         let height = px(24. + line * f32::from(rows)).min(space);
         // A trailing space reserves one caret box on the last (possibly empty) line.
-        let text = format!("{} ", buf.text);
+        let text = format!("{} ", buf.text.slice(0..buf.text.len()));
         let styled = if let Some(code) = &self.code
             && buf.mark.is_none()
         {
-            code.styled(text, buf.selection(), prefs.code())
+            code.styled(text, buf.selection(), 0, prefs.code())
         } else {
             let highlight = if let Some(mark) = &buf.mark {
                 Some((
@@ -742,8 +836,15 @@ impl Render for Draft {
                         window.paint_quad(fill(caret, rgb(marker)));
                     }
                     if code
-                        && let Err(e) =
-                            code::paint_gutter(&layout, view, left, origin.y, window, cx)
+                        && let Err(e) = code::paint_gutter(
+                            &layout,
+                            view,
+                            left,
+                            origin.y,
+                            (0, false),
+                            window,
+                            cx,
+                        )
                     {
                         eprintln!("Cannot draw line numbers: {e}");
                     }
@@ -838,60 +939,7 @@ impl Render for Draft {
                     .whitespace_nowrap()
                     .overflow_x_scroll()
             })
-            .on_key_down(cx.listener(Self::key))
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener(|this, event: &MouseDownEvent, w, cx| {
-                    w.prevent_default();
-                    if !this.canceling_composition() {
-                        w.focus(&this.focus, cx);
-                        if !this.has_selection()
-                            && let Some(i) = this.hit(event.position)
-                        {
-                            this.move_to(i, false, w, cx);
-                        }
-                    }
-                }),
-            )
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, event: &MouseDownEvent, window, cx| {
-                    window.focus(&this.focus, cx);
-                    if this.buffer.mark.is_none()
-                        && let Some(index) = this.hit(event.position)
-                    {
-                        if this.code.is_some()
-                            && let Some(layout) = &this.layout
-                            && event.position.x
-                                < layout.bounds().left() - this.scroll.offset().x - px(8.)
-                            && event.position.y >= layout.bounds().top()
-                            && event.position.y < layout.bounds().bottom()
-                        {
-                            let line = this.buffer.whole_line(index);
-                            this.buffer.anchor = line.end;
-                            this.move_to(line.start, true, window, cx);
-                        } else if this.code.is_some()
-                            && event.click_count == 2
-                            && !event.modifiers.shift
-                        {
-                            let word = word_at(&this.buffer.text, index);
-                            this.buffer.anchor = word.start;
-                            this.move_to(word.end, true, window, cx);
-                        } else {
-                            this.move_to(index, event.modifiers.shift, window, cx);
-                        }
-                    }
-                }),
-            )
-            .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, window, cx| {
-                if event.dragging()
-                    && this.focus.is_focused(window)
-                    && this.buffer.mark.is_none()
-                    && let Some(index) = this.hit(event.position)
-                {
-                    this.move_to(index, true, window, cx);
-                }
-            }))
+            .map(|s| Self::input_events(s, cx))
             .child(
                 div()
                     .relative()
@@ -927,6 +975,7 @@ impl Render for Draft {
             .when_some(self.suggestion_panel(choices, cx), |s, menu| s.child(menu))
             .child(input)
             .children(crate::scrollbar::vertical(&self.scroll, cx))
+            .into_any_element()
     }
 }
 
@@ -963,22 +1012,22 @@ mod tests {
         b.replace_all("");
         assert!(b.text.is_empty());
         assert!(b.undo());
-        assert_eq!(b.text, "/upper ");
+        assert_eq!(b.text.input(), "/upper ");
         assert!(b.undo());
-        assert_eq!(b.text, "original");
+        assert_eq!(b.text.input(), "original");
     }
 
     #[test]
     fn preedit_replaces_selection_after_astral_character() {
         let mut b = Buffer::default();
         b.replace(None, "台🙂abc!");
-        b.set_selection(from_utf16(&b.text, 3..6));
+        b.set_selection(from_utf16(b.text.input(), 3..6));
         b.preedit(None, "ni", Some(2..2));
-        assert_eq!(b.text, "台🙂ni!");
+        assert_eq!(b.text.input(), "台🙂ni!");
         assert_eq!(b.utf16(b.selection()), 5..5);
         b.preedit(None, "nihao", None);
         b.replace(None, "你好");
-        assert_eq!(b.text, "台🙂你好!");
+        assert_eq!(b.text.input(), "台🙂你好!");
         assert_eq!(b.utf16(b.selection()), 5..5);
         assert!(b.mark.is_none());
     }
@@ -991,7 +1040,7 @@ mod tests {
         b.preedit(None, "ni", None);
         b.preedit(None, "nihao", None);
         b.preedit(None, "", None);
-        assert_eq!(b.text, "A🙂Z");
+        assert_eq!(b.text.input(), "A🙂Z");
         assert_eq!(b.selection(), 1..5);
     }
 
@@ -1001,12 +1050,12 @@ mod tests {
         b.replace(None, "Cafe\u{301}👩‍💻");
         b.anchor = b.previous();
         b.replace(None, "");
-        assert_eq!(b.text, "Cafe\u{301}");
+        assert_eq!(b.text.input(), "Cafe\u{301}");
         b.preedit(None, "pin", None);
         b.reset_selection();
-        assert_eq!(b.text, "Cafe\u{301}");
+        assert_eq!(b.text.input(), "Cafe\u{301}");
         b.anchor = b.previous();
         b.replace(None, "");
-        assert_eq!(b.text, "Caf");
+        assert_eq!(b.text.input(), "Caf");
     }
 }

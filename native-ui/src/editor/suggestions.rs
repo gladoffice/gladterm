@@ -65,7 +65,7 @@ impl Suggestions {
         if buffer.mark.is_some() {
             return;
         }
-        let text = &buffer.text;
+        let text = buffer.text.input();
         if self.original.is_some() {
             let query = text.to_lowercase();
             self.items.extend(
@@ -84,7 +84,7 @@ impl Suggestions {
             self.items.extend(
                 self.commands
                     .iter()
-                    .filter(|(name, _)| name.len() > text.len() && name.starts_with(text.as_str()))
+                    .filter(|(name, _)| name.len() > text.len() && name.starts_with(text))
                     .map(|&(name, description)| Choice::Command(name, description)),
             );
         } else if !self.history.is_empty()
@@ -368,10 +368,10 @@ mod tests {
         s.refresh(&query);
         assert_eq!(s.items.len(), 1);
         s.apply(&mut query);
-        assert_eq!(query.text, "中文\nDraft last");
+        assert_eq!(query.text.input(), "中文\nDraft last");
         assert!(s.original.is_none());
         assert!(query.undo());
-        assert_eq!(query.text, "unsaved");
+        assert_eq!(query.text.input(), "unsaved");
     }
 
     #[test]
@@ -386,7 +386,7 @@ mod tests {
         s.refresh(&b);
         assert!(s.items.is_empty());
         s.cancel(&mut b);
-        assert_eq!(b.text, "中a🙂");
+        assert_eq!(b.text.input(), "中a🙂");
         assert_eq!((b.anchor, b.head), (8, 3));
     }
 
@@ -415,10 +415,10 @@ mod tests {
         b.anchor = b.head;
         s.refresh(&b);
         s.apply(&mut b);
-        assert_eq!(b.text, "/model");
+        assert_eq!(b.text.input(), "/model");
         assert!(s.items.is_empty());
         assert!(b.undo());
-        assert_eq!(b.text, "/mo");
+        assert_eq!(b.text.input(), "/mo");
         b.preedit(None, "中", None);
         s.refresh(&b);
         assert!(s.items.is_empty());

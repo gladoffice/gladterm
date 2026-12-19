@@ -12,6 +12,7 @@ use crate::{
     i18n::{msg, tr},
     platform::files,
 };
+use crop::{Rope, RopeBuilder};
 pub use encoding::Encoding;
 use std::{
     fmt::Write,
@@ -21,11 +22,10 @@ use std::{
     os::unix::fs::{DirEntryExt, MetadataExt},
     path::{Component, Path, PathBuf},
 };
-use unicode_segmentation::UnicodeSegmentation;
 
 pub(super) const MAX_ENTRIES: usize = 2048;
+// Limit binary editing and Git output independently of file text.
 pub(crate) const BYTES: usize = 256 * 1024;
-const PART: u64 = 32 * 1024;
 const ROWS: usize = 4096;
 const WIDTH: usize = 4096;
 pub(super) const HEX_WIDTH: usize = 8;
@@ -43,7 +43,6 @@ pub enum View {
     Code,
     Encoded(Encoding),
     Pdf(usize),
-    TextPart(u64, TextPart),
     History,
     Diff(Option<String>),
 }
@@ -51,7 +50,7 @@ pub enum View {
 #[derive(Clone, Debug)]
 pub struct Source {
     pub bytes: Vec<u8>,
-    pub text: Option<String>,
+    pub text: Option<Rope>,
     pub encoding: Encoding,
     metadata: fs::Metadata,
 }
@@ -62,27 +61,16 @@ pub struct Document {
     pub inspection: Option<Inspection>,
     pub rows: Vec<Row>,
     pub truncated: bool,
-    pub text_part: Option<TextPart>,
-    pub page_text: Option<String>,
     pub binary: bool,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct TextPart {
-    pub index: u64,
-    pub count: u64,
-    line: u64,
-    version: (u64, u64, i64, i64),
 }
 
 #[derive(Debug, Default)]
 pub struct Row {
-    pub line: u64,
     pub text: String,
     pub spans: Vec<(Range<usize>, crate::theme::syntax::Ink)>,
     pub commit: Option<String>,
     pub metadata: String,
-    tabbed: Option<Box<str>>,
+    pub(super) tabbed: Option<Box<str>>,
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
@@ -188,7 +176,7 @@ fn relative_file<'a>(root: &Path, path: &'a Path) -> Result<&'a Path, &'static s
 pub fn load_view(root: &Path, file: Option<&Path>, kind: View) -> Result<Document, String> {
     let relative = file.map(|path| relative_file(root, path)).transpose()?;
     match kind {
-        View::Code | View::Encoded(_) | View::Pdf(_) | View::TextPart(..) => {
+        View::Code | View::Encoded(_) | View::Pdf(_) => {
             let path = relative.ok_or_else(|| tr("Choose a file to preview."))?;
             files::with_project_file(root, path, |p| preview(p, kind))
                 .map_err(|e| msg("Cannot preview {}. {}", &[&path.display(), &e]))
@@ -204,200 +192,214 @@ fn preview(path: &Path, kind: View) -> io::Result<Document> {
     if !metadata.is_file() {
         return Err(io::Error::other(tr("Choose a regular file.")));
     }
-    let filename = path.file_name().unwrap().to_string_lossy();
-    if let View::TextPart(index, from) = kind {
-        return text_part(f, &filename, index, &metadata, Some(from));
-    }
     let mut bytes = Vec::new();
     (&mut f).take(BYTES as u64 + 1).read_to_end(&mut bytes)?;
-    let truncated = bytes.len() > BYTES;
-    bytes.truncate(BYTES);
     let raster = image::is_raster(&bytes);
     let mime = inspection::mime(&bytes);
+    let media = raster || mime.is_some_and(|m| media::supports(m) || archive::supports(m));
+    let truncated = bytes.len() > BYTES;
     let page = if let View::Pdf(page) = kind { page } else { 1 };
     let decoded = if let View::Encoded(encoding) = kind {
         let encoding = Encoding::signature(&bytes)
             .filter(|e| e.without_bom() == encoding)
             .unwrap_or(encoding);
-        let text = encoding.decode(&bytes, truncated).ok_or_else(|| {
-            io::Error::other(msg(
-                "Cannot decode as {}. Refresh to restore automatic detection.",
-                &[&encoding.label()],
-            ))
-        })?;
+        let text = encoding
+            .decode(&bytes, truncated)
+            .ok_or_else(|| decode_error(encoding))?;
         Some((encoding, text))
-    } else if raster || mime.is_some_and(|m| media::supports(m) || archive::supports(m)) {
+    } else if media {
         None
     } else {
         Encoding::detect(&bytes, truncated)
     };
-    if !truncated {
-        let (encoding, text) = decoded.map_or((Encoding::UTF8, None), |(e, t)| (e, Some(t)));
+    if let Some((encoding, prefix)) = decoded {
+        let text = if encoding.without_bom() == Encoding::UTF8 {
+            let text = if truncated {
+                // A partial decode may leave the first bytes of a scalar unread.
+                let used = prefix.len() + encoding.signature_bytes().len();
+                read_utf8(&mut f, prefix, &bytes[used..], &metadata)?
+            } else {
+                Rope::from(prefix)
+            };
+            // The rope itself is the exact disk snapshot for UTF-8.
+            bytes = Vec::new();
+            text
+        } else if truncated {
+            f.take(metadata.len().saturating_sub(bytes.len() as u64) + 1)
+                .read_to_end(&mut bytes)?;
+            Rope::from(
+                encoding
+                    .decode(&bytes, false)
+                    .ok_or_else(|| decode_error(encoding))?,
+            )
+        } else {
+            Rope::from(prefix)
+        };
         let source = Source {
             bytes,
             metadata,
             encoding,
-            text,
+            text: Some(text),
         };
         return Ok(Document {
-            binary: source.text.is_none(),
-            inspection: inspection(&source).or_else(|| {
-                source
-                    .text
-                    .is_none()
-                    .then(|| Inspection::binary(&f, mime, page))
-            }),
+            inspection: inspection(&source),
             source: Some(source),
             ..Default::default()
         });
     }
-    let mut doc = if let Some((encoding, text)) = &decoded {
-        if encoding.without_bom() == Encoding::UTF8 && !image::is_svg(text) {
-            return text_part(f, &filename, 0, &metadata, None);
-        }
-        let mut doc = lines(text, true);
-        syntax::preview(&filename, &mut doc.rows);
-        doc
-    } else {
-        hex_dump(&bytes)
-    };
-    if raster || decoded.is_some_and(|(_, text)| image::is_svg(&text)) {
+    let inspection = if raster {
         f.rewind()?;
-        doc.inspection = Some(Inspection::Image(image::load(f)));
-    } else if doc.binary {
-        doc.inspection = Some(Inspection::binary(&f, mime, page));
-    }
+        Inspection::Image(image::load(f))
+    } else {
+        Inspection::binary(&f, mime, page)
+    };
+    let mut doc = if truncated {
+        hex_dump(&bytes)
+    } else {
+        Document {
+            source: Some(Source {
+                bytes,
+                metadata,
+                encoding: Encoding::UTF8,
+                text: None,
+            }),
+            binary: true,
+            ..Default::default()
+        }
+    };
+    doc.inspection = Some(inspection);
     Ok(doc)
 }
 
-// Read one page and only enough overlap to assign a split UTF-8 scalar to
-// the following page. Long lines become copyable rows, never ellipses.
-fn text_part(
-    mut f: fs::File,
-    filename: &str,
-    index: u64,
+fn decode_error(encoding: Encoding) -> io::Error {
+    io::Error::other(msg(
+        "Cannot decode as {}. Refresh to restore automatic detection.",
+        &[&encoding.label()],
+    ))
+}
+
+fn read_utf8(
+    file: &mut fs::File,
+    prefix: String,
+    tail: &[u8],
     meta: &fs::Metadata,
-    from: Option<TextPart>,
-) -> io::Result<Document> {
-    let len = meta.len();
-    let version = (meta.ino(), len, meta.mtime(), meta.mtime_nsec());
-    let count = len.div_ceil(PART);
-    let changed = || io::Error::other(tr("The file changed. Refresh to reopen it."));
-    if index >= count || from.is_some_and(|p| p.version != version) {
-        return Err(changed());
-    }
-    let start = index * PART;
-    // Number source lines, not wrapped rows. Only count the distance from
-    // the nearest known line, so ordinary scrolling never rereads the prefix.
-    let mut line = 1;
-    if index > 0
-        && let Some(previous) = from
-    {
-        let origin = previous.index * PART;
-        let (base, known) = if start.abs_diff(origin) < start {
-            (origin, previous.line)
-        } else {
-            (0, 1)
-        };
-        f.seek(io::SeekFrom::Start(start.min(base)))?;
-        let mut range = (&mut f).take(start.abs_diff(base));
-        let mut buf = [0; 65536];
-        let mut breaks = 0;
-        loop {
-            let n = range.read(&mut buf)?;
-            if n == 0 {
-                break;
-            }
-            breaks += buf[..n].iter().filter(|&&b| b == b'\n').count() as u64;
+) -> io::Result<Rope> {
+    let mut tree = RopeBuilder::new();
+    tree.append(&prefix);
+    let mut buf = vec![0; 64 * 1024];
+    buf[..tail.len()].copy_from_slice(tail);
+    let mut carry = tail.len();
+    let mut remaining = meta.len().saturating_sub(file.stream_position()?);
+    while remaining > 0 {
+        if crate::platform::process::load_canceled() {
+            return Err(io::ErrorKind::Interrupted.into());
         }
-        line = if base <= start {
-            known + breaks
-        } else {
-            known.checked_sub(breaks).ok_or_else(changed)?
-        };
-    }
-    let offset = start.saturating_sub(3);
-    f.seek(io::SeekFrom::Start(offset))?;
-    let mut bytes = vec![0; ((start - offset) + PART.min(len - start)) as usize];
-    f.read_exact(&mut bytes)?;
-    let mut first = (start - offset) as usize;
-    while first > 0 && (0x80..=0xbf).contains(&bytes[first]) {
-        first -= 1;
-    }
-    let data = &bytes[first..];
-    let encoding = if index == 0 {
-        Encoding::signature(data)
-    } else {
-        None
-    }
-    .unwrap_or(Encoding::UTF8);
-    let text = encoding.decode(data, index + 1 < count).ok_or_else(|| {
-        io::Error::other(msg(
-            "Cannot decode as {}. Refresh to restore automatic detection.",
-            &[&"UTF-8"],
-        ))
-    })?;
-    let mut rows = Vec::new();
-    for (number, mut piece_line) in text.lines().enumerate() {
-        loop {
-            let end = piece_line
-                .grapheme_indices(true)
-                .nth(112)
-                .map_or(piece_line.len(), |(i, _)| i);
-            let (piece, rest) = piece_line.split_at(end);
-            let tabbed = piece.contains('\t').then(|| piece.into());
-            rows.push(Row {
-                line: line + number as u64,
-                text: piece.replace('\t', "    ").replace(char::is_control, "�"),
-                tabbed,
-                ..Default::default()
-            });
-            if rest.is_empty() {
-                break;
+        let count = remaining.min((buf.len() - carry) as u64) as usize;
+        let size = count + carry;
+        file.read_exact(&mut buf[carry..size])?;
+        remaining -= count as u64;
+        let part = match std::str::from_utf8(&buf[..size]) {
+            Ok(part) => part,
+            Err(e) if e.error_len().is_none() && remaining > 0 => {
+                std::str::from_utf8(&buf[..e.valid_up_to()]).unwrap()
             }
-            piece_line = rest;
+            Err(_) => return Err(decode_error(Encoding::UTF8)),
+        };
+        if part
+            .chars()
+            .any(|c| c.is_control() && !c.is_ascii_whitespace())
+        {
+            return Err(decode_error(Encoding::UTF8));
         }
+        tree.append(part);
+        let used = part.len();
+        carry = size - used;
+        buf.copy_within(used..size, 0);
     }
-    syntax::preview(filename, &mut rows);
-    Ok(Document {
-        rows,
-        text_part: Some(TextPart {
-            index,
-            count,
-            line,
-            version,
-        }),
-        page_text: Some(text),
-        ..Default::default()
-    })
+    let now = file.metadata()?;
+    if carry != 0 || meta.len() != now.len() || meta.modified()? != now.modified()? {
+        return Err(io::Error::other(tr(
+            "The file changed. Refresh to reopen it.",
+        )));
+    }
+    Ok(tree.build())
 }
 
 pub fn inspection(source: &Source) -> Option<Inspection> {
     match &source.text {
-        Some(text) if image::is_svg(text) => Some(image::from_bytes(text.as_bytes())),
+        Some(text) if image::is_svg(&text.chunks().take(4).collect::<String>()) => {
+            Some(image::from_svg(text))
+        }
         None if image::is_raster(&source.bytes) => Some(image::from_bytes(&source.bytes)),
         _ => None,
     }
     .map(Inspection::Image)
 }
 
+impl Source {
+    // Preserve legacy byte sequences verbatim for the conflict check.
+    fn chunks(&self) -> impl Iterator<Item = &[u8]> {
+        let utf8 = self
+            .text
+            .as_ref()
+            .filter(|_| self.encoding.without_bom() == Encoding::UTF8);
+        let first = if utf8.is_some() {
+            self.encoding.signature_bytes()
+        } else {
+            &self.bytes
+        };
+        std::iter::once(first).chain(utf8.into_iter().flat_map(|t| t.chunks().map(str::as_bytes)))
+    }
+
+    fn unchanged(&self, file: &fs::File) -> io::Result<bool> {
+        let mut reader = io::BufReader::with_capacity(64 * 1024, file);
+        let mut buf = [0; 8192];
+        for chunk in self.chunks() {
+            for part in chunk.chunks(buf.len()) {
+                let read = &mut buf[..part.len()];
+                if let Err(e) = reader.read_exact(read) {
+                    if e.kind() == io::ErrorKind::UnexpectedEof {
+                        return Ok(false);
+                    }
+                    return Err(e);
+                }
+                if read != part {
+                    return Ok(false);
+                }
+            }
+        }
+        Ok(reader.read(&mut buf[..1])? == 0)
+    }
+}
+
 pub fn save_text(
     root: &Path,
     path: &Path,
     original: &Source,
-    text: &str,
+    text: Rope,
     encoding: Encoding,
 ) -> Result<Source, String> {
-    let bytes = encoding.encode(text).ok_or_else(|| {
-        msg(
-            "Cannot save as {} without losing text. Choose UTF-8.",
-            &[&encoding.label()],
-        )
-    })?;
-    let mut saved = save(root, path, original, &bytes)?;
-    saved.encoding = encoding;
-    saved.text = Some(text.into());
-    Ok(saved)
+    let bytes = if encoding.without_bom() == Encoding::UTF8 {
+        Vec::new()
+    } else {
+        encoding.encode(&text.to_string()).ok_or_else(|| {
+            msg(
+                "Cannot save as {} without losing text. Choose UTF-8.",
+                &[&encoding.label()],
+            )
+        })?
+    };
+    persist(
+        root,
+        path,
+        original,
+        Source {
+            bytes,
+            text: Some(text),
+            encoding,
+            metadata: original.metadata.clone(),
+        },
+    )
 }
 
 pub(super) const WAIT: &str = "Wait for Files to finish updating, then save again.";
@@ -408,12 +410,28 @@ pub(super) fn gone() -> &'static str {
 }
 
 pub fn save(root: &Path, path: &Path, original: &Source, bytes: &[u8]) -> Result<Source, String> {
+    persist(
+        root,
+        path,
+        original,
+        Source {
+            bytes: bytes.to_vec(),
+            text: None,
+            encoding: Encoding::UTF8,
+            metadata: original.metadata.clone(),
+        },
+    )
+}
+
+fn persist(
+    root: &Path,
+    path: &Path,
+    original: &Source,
+    mut next: Source,
+) -> Result<Source, String> {
     let relative = relative_file(root, path)?;
-    if bytes.len() > BYTES {
-        return Err(tr("File exceeds the editor limit. Save a smaller file.").into());
-    }
     files::with_project_file(root, relative, |target| {
-        let mut current = files::open_no_follow(target)?;
+        let current = files::open_no_follow(target)?;
         let metadata = current.metadata()?;
         let old = &original.metadata;
         let changed = || {
@@ -435,7 +453,13 @@ pub fn save(root: &Path, path: &Path, original: &Source, bytes: &[u8]) -> Result
                 "Save a writable file you own without hard links or special permissions.",
             )));
         }
-        temp.write_all(bytes)?;
+        {
+            let mut out = io::BufWriter::with_capacity(64 * 1024, &mut temp);
+            for chunk in next.chunks() {
+                out.write_all(chunk)?;
+            }
+            out.flush()?;
+        }
         temp.as_file().set_permissions(metadata.permissions())?;
         temp.as_file().sync_all()?;
         let replacement = temp.as_file().metadata()?;
@@ -453,12 +477,9 @@ pub fn save(root: &Path, path: &Path, original: &Source, bytes: &[u8]) -> Result
             fs::TryLockError::WouldBlock => changed(),
             fs::TryLockError::Error(error) => error,
         })?;
-        let mut disk = Vec::new();
-        (&mut current)
-            .take(original.bytes.len() as u64 + 1)
-            .read_to_end(&mut disk)?;
+        let unchanged = original.unchanged(&current)?;
         let latest = target.symlink_metadata()?;
-        if disk != original.bytes
+        if !unchanged
             || latest.dev() != metadata.dev()
             || latest.ino() != metadata.ino()
             || latest.mode() != metadata.mode()
@@ -472,12 +493,8 @@ pub fn save(root: &Path, path: &Path, original: &Source, bytes: &[u8]) -> Result
             )));
         }
         temp.persist(target)?;
-        Ok(Source {
-            bytes: bytes.to_vec(),
-            text: None,
-            encoding: Encoding::UTF8,
-            metadata: replacement,
-        })
+        next.metadata = replacement;
+        Ok(next)
     })
     .map_err(|error| {
         if error.kind() == io::ErrorKind::NotFound {

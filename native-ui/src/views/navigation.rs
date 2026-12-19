@@ -240,7 +240,7 @@ impl Views {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.viewer_menu_key(event, w, cx) || self.edit_menu_key(event, w, cx) {
+        if self.edit_menu_key(event, w, cx) {
             return;
         }
         let k = &event.keystroke;

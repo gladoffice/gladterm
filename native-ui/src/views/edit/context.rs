@@ -48,7 +48,7 @@ impl Views {
         if draft.canceling_composition() {
             return;
         }
-        let has_text = !draft.text().is_empty();
+        let has_text = !draft.file().is_empty();
         let wrapping = cx.global::<Preferences>().editor_wrap;
         let can_save = edit.saving.is_none() && edit.dirty(cx);
         let action = |enabled: bool, cmd| enabled.then_some(Command::Edit(cmd));

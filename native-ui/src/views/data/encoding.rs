@@ -37,6 +37,10 @@ impl Encoding {
         }
     }
 
+    pub(super) fn signature_bytes(self) -> &'static [u8] {
+        self.1
+    }
+
     pub fn without_bom(self) -> Self {
         Self(self.0, b"")
     }

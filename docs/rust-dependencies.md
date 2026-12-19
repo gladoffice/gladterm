@@ -138,6 +138,7 @@ For a default Linux release, run `python3 scripts/license_texts.py THIRD-PARTY-L
 | [cpufeatures](https://crates.io/crates/cpufeatures/0.2.17) | 0.2.17 | `MIT OR Apache-2.0` | `.`, `mobile/core`, `pair`, `research/engines` |
 | [cpufeatures](https://crates.io/crates/cpufeatures/0.3.2) | 0.3.2 | `MIT OR Apache-2.0` | `.`, `mobile/core`, `native-ui`, `pair`, `research/gui` |
 | [crc32fast](https://crates.io/crates/crc32fast/1.5.6) | 1.5.6 | `MIT OR Apache-2.0` | `.`, `native-ui`, `research/engines`, `research/gui` |
+| [crop](https://crates.io/crates/crop/0.4.3) | 0.4.3 | `MIT` | `native-ui` |
 | [crossbeam-deque](https://crates.io/crates/crossbeam-deque/0.8.8) | 0.8.8 | `MIT OR Apache-2.0` | `native-ui`, `research/engines`, `research/gui` |
 | [crossbeam-epoch](https://crates.io/crates/crossbeam-epoch/0.9.21) | 0.9.21 | `MIT OR Apache-2.0` | `native-ui`, `research/engines`, `research/gui` |
 | [crossbeam-utils](https://crates.io/crates/crossbeam-utils/0.8.23) | 0.8.23 | `MIT OR Apache-2.0` | `.`, `native-ui`, `research/engines`, `research/gui` |
@@ -617,6 +618,7 @@ For a default Linux release, run `python3 scripts/license_texts.py THIRD-PARTY-L
 | [stable_deref_trait](https://crates.io/crates/stable_deref_trait/1.2.1) | 1.2.1 | `MIT OR Apache-2.0` | `native-ui`, `research/engines`, `research/gui` |
 | [stacker](https://crates.io/crates/stacker/0.1.25) | 0.1.25 | `MIT OR Apache-2.0` | `research/engines` |
 | [static_assertions](https://crates.io/crates/static_assertions/1.1.0) | 1.1.0 | `MIT OR Apache-2.0` | `mobile/core`, `native-ui`, `research/gui` |
+| [str_indices](https://crates.io/crates/str_indices/0.4.4) | 0.4.4 | `MIT OR Apache-2.0` | `native-ui` |
 | [streaming-iterator](https://crates.io/crates/streaming-iterator/0.1.9) | 0.1.9 | `MIT OR Apache-2.0` | `native-ui` |
 | [strict-num](https://crates.io/crates/strict-num/0.1.1) | 0.1.1 | `MIT` | `native-ui`, `research/gui` |
 | [string-interner](https://crates.io/crates/string-interner/0.19.0) | 0.19.0 | `MIT/Apache-2.0` | `research/isolation`, `research/runtime` |

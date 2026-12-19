@@ -20,7 +20,13 @@ fn tree_opens_multilingual_source_and_binary_files_without_following_links() {
     assert!(entries[0].is_dir);
     let entry = &load_dir(&entries[0].path).unwrap()[0];
     let code = load_view(root, Some(&entry.path), View::Code).unwrap();
-    let bytes = code.source.unwrap().bytes;
+    let bytes = code
+        .source
+        .unwrap()
+        .chunks()
+        .flatten()
+        .copied()
+        .collect::<Vec<_>>();
     let text = std::str::from_utf8(&bytes).unwrap();
     assert_eq!(text, "fn 示例() -> u8 { 42 }\r\n\t// 保留缩进\r\n");
     let spans = syntax::spans("示例.rs", text);
@@ -44,13 +50,6 @@ fn listing_a_mount_point_records_the_inode_used_by_transfers() {
 fn large_previews_keep_utf8_boundaries_and_limit_rows() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("large");
-    fs::write(&path, "x".repeat(BYTES - 1) + "中").unwrap();
-    let code = load_view(dir.path(), Some(&path), View::Code).unwrap();
-    assert!(!code.truncated && !code.binary && code.source.is_none());
-    let part = code.text_part.unwrap();
-    assert_eq!((part.index, part.count), (0, 9));
-    let last = load_view(dir.path(), Some(&path), View::TextPart(8, part)).unwrap();
-    assert_eq!(last.rows[0].copy_text(), "中");
     fs::write(&path, vec![0; BYTES + 1]).unwrap();
     let hex = load_view(dir.path(), Some(&path), View::Code).unwrap();
     assert!(hex.truncated && hex.source.is_none());
@@ -59,7 +58,10 @@ fn large_previews_keep_utf8_boundaries_and_limit_rows() {
     let code = load_view(dir.path(), Some(&path), View::Code).unwrap();
     assert!(!code.truncated);
     assert!(code.rows.is_empty());
-    assert_eq!(code.source.unwrap().bytes, fs::read(path).unwrap());
+    assert_eq!(
+        code.source.unwrap().text.unwrap().to_string(),
+        fs::read_to_string(path).unwrap()
+    );
 }
 
 fn run_git(root: &Path, args: &[&str]) {
@@ -230,15 +232,18 @@ fn code_and_hex_edits_preserve_exact_bytes_and_file_mode() {
     fs::set_permissions(&path, fs::Permissions::from_mode(0o750)).unwrap();
     let read = |view| load_view(root, Some(&path), view).unwrap().source.unwrap();
     let text = read(View::Code);
-    assert_eq!(text.bytes, before.as_bytes());
+    assert_eq!(
+        text.chunks().collect::<Vec<_>>().concat(),
+        before.as_bytes()
+    );
     let after = before.replace("你好", "世界");
-    let draft = text.text.as_ref().unwrap();
+    let draft = text.text.as_ref().unwrap().to_string();
     assert!(draft.starts_with("def"));
     let updated = save_text(
         root,
         &path,
         &text,
-        &draft.replace("你好", "世界"),
+        draft.replace("你好", "世界").into(),
         text.encoding,
     )
     .unwrap();
@@ -282,8 +287,11 @@ fn utf16_edits_keep_byte_order_line_endings_and_signature() {
             .source
             .unwrap();
         assert_eq!(source.encoding.label(), name);
-        assert_eq!(source.text.as_deref(), Some(before));
-        save_text(root, &path, &source, after, source.encoding).unwrap();
+        assert_eq!(
+            source.text.as_ref().map(ToString::to_string).as_deref(),
+            Some(before)
+        );
+        save_text(root, &path, &source, after.into(), source.encoding).unwrap();
         assert_eq!(fs::read(&path).unwrap(), bytes(after));
     }
 }
@@ -309,18 +317,62 @@ fn reopen_legacy_text_convert_to_utf8_and_reject_lossy_saves() {
         assert!(read(View::Encoded(Encoding::UTF8)).is_err());
         let encoding = *Encoding::ALL.iter().find(|e| e.label() == label).unwrap();
         let source = read(View::Encoded(encoding)).unwrap().source.unwrap();
-        assert_eq!(source.text.as_deref(), Some(decoded));
-        let updated = save_text(root, &path, &source, edited, encoding).unwrap();
+        assert_eq!(
+            source.text.as_ref().map(ToString::to_string).as_deref(),
+            Some(decoded)
+        );
+        let updated = save_text(root, &path, &source, edited.into(), encoding).unwrap();
         assert_eq!(fs::read(&path).unwrap(), expected);
         let draft = format!("{edited}🌎");
-        let err = save_text(root, &path, &updated, &draft, encoding).unwrap_err();
+        let err = save_text(root, &path, &updated, draft.as_str().into(), encoding).unwrap_err();
         assert!(err.contains("UTF-8"));
         assert_eq!(fs::read(&path).unwrap(), expected);
-        save_text(root, &path, &updated, &draft, Encoding::UTF8).unwrap();
+        save_text(root, &path, &updated, draft.as_str().into(), Encoding::UTF8).unwrap();
         assert_eq!(fs::read_to_string(&path).unwrap(), draft);
         assert_eq!(
-            read(View::Code).unwrap().source.unwrap().text.unwrap(),
+            read(View::Code)
+                .unwrap()
+                .source
+                .unwrap()
+                .text
+                .unwrap()
+                .to_string(),
             draft
+        );
+    }
+}
+
+#[test]
+fn large_utf8_backup_round_trips_boundaries_and_detects_external_edits() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let path = root.join("settings.json.backup.123");
+    for signature in ["", "\u{feff}"] {
+        let start = "x".repeat(BYTES - signature.len());
+        let text = start + "中" + &"一二三\t🙂\r\n".repeat(300_000);
+        fs::write(&path, format!("{signature}{text}")).unwrap();
+        let read = || {
+            load_view(root, Some(&path), View::Code)
+                .unwrap()
+                .source
+                .unwrap()
+        };
+        let original = read();
+        assert!(original.bytes.is_empty());
+        let mut draft = original.text.clone().unwrap();
+        assert_eq!(draft.to_string(), text);
+        draft.insert(draft.byte_len(), "末");
+        let updated = save_text(root, &path, &original, draft, original.encoding).unwrap();
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            format!("{signature}{text}末")
+        );
+        assert_eq!(read().text, updated.text);
+        fs::write(&path, format!("{signature}{text}变")).unwrap();
+        assert!(save_text(root, &path, &updated, Rope::from("new"), updated.encoding).is_err());
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            format!("{signature}{text}变")
         );
     }
 }
@@ -340,7 +392,7 @@ fn hex_edits_reach_the_end_of_a_full_binary_file() {
 }
 
 #[test]
-fn conflict_or_oversize_save_keeps_external_edits_and_cleans_up() {
+fn conflicting_save_keeps_external_edits_and_cleans_up() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     let path = root.join("config");
@@ -349,7 +401,6 @@ fn conflict_or_oversize_save_keeps_external_edits_and_cleans_up() {
         .unwrap()
         .source
         .unwrap();
-    assert!(save(root, &path, &source, &vec![b'a'; BYTES + 1]).is_err());
     assert_eq!(fs::read(&path).unwrap(), b"old");
     let writer = fs::File::open(&path).unwrap();
     writer.lock().unwrap();
@@ -399,20 +450,6 @@ fn read_only_files_hard_links_and_redirected_parents_are_never_replaced() {
 }
 
 #[test]
-fn preview_highlights_multiline_comments_and_copies_original_indentation() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("notes.ts");
-    let text = "/* first\r\n\tsecond */ const n = 1;\r\n".to_owned() + &" ".repeat(BYTES);
-    fs::write(&path, text).unwrap();
-    let doc = load_view(dir.path(), Some(&path), View::Code).unwrap();
-    assert!(doc.text_part.is_some() && doc.source.is_none());
-    let row = &doc.rows[1];
-    assert_eq!(row.copy_text(), "\tsecond */ const n = 1;");
-    assert_eq!(&row.text[row.spans[0].0.clone()], "    second */");
-    assert_eq!(&row.text[row.spans[1].0.clone()], "const");
-}
-
-#[test]
 fn language_families_highlight_edited_source_beyond_the_reader_budget() {
     for (name, text, key) in [
         ("main.rs", "fn demo() {}", "fn"),
@@ -450,50 +487,6 @@ fn language_families_highlight_edited_source_beyond_the_reader_budget() {
         );
     }
     assert!(syntax::spans("notes.txt", "const value = 'ok';").is_empty());
-}
-
-#[test]
-fn paged_single_line_text_round_trips_utf8_and_tabs_across_boundaries() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("notes.txt");
-    let text = "a中🦀\t".repeat(40_000);
-    fs::write(&path, &text).unwrap();
-    let first = load_view(dir.path(), Some(&path), View::Code).unwrap();
-    let mut part = first.text_part.unwrap();
-    let count = part.count;
-    let mut copied = String::new();
-    for index in 0..count {
-        let doc = load_view(dir.path(), Some(&path), View::TextPart(index, part)).unwrap();
-        part = doc.text_part.unwrap();
-        for row in doc.rows {
-            copied.push_str(&row.copy_text());
-        }
-    }
-    assert_eq!(copied.len(), text.len());
-    assert_eq!(copied, text);
-    fs::write(&path, "short").unwrap();
-    assert!(load_view(dir.path(), Some(&path), View::TextPart(count - 1, part)).is_err());
-}
-
-#[test]
-fn text_page_jumps_keep_source_line_numbers_in_both_directions() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("notes.txt");
-    let line = "e\u{301}".repeat(130) + "\n";
-    let text = line.repeat(1000);
-    fs::write(&path, &text).unwrap();
-    let doc = load_view(dir.path(), Some(&path), View::Code).unwrap();
-    assert_eq!(doc.rows[0].copy_text(), "e\u{301}".repeat(112));
-    assert_eq!(
-        (doc.rows[0].line, doc.rows[1].line, doc.rows[2].line),
-        (1, 1, 2)
-    );
-    let mut from = doc.text_part.unwrap();
-    for index in [from.count - 1, from.count - 2, 1, 0] {
-        let doc = load_view(dir.path(), Some(&path), View::TextPart(index, from)).unwrap();
-        assert_eq!(doc.rows[0].line, 1 + index * PART / line.len() as u64);
-        from = doc.text_part.unwrap();
-    }
 }
 
 #[test]

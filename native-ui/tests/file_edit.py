@@ -324,11 +324,57 @@ class FileEdit(ProjectDesktop):
             check_draft(source)
             click(380, 380)
 
-    def test_code_colors_in_both_previews_and_editable_and_paged_source(self):
+    def test_edit_undo_and_save_end_of_large_json_backup(self):
+        path = self.source.rename("src/settings.json.backup.123")
+        rows = [f'  "entry{i}": "{"x" * 50}",' for i in range(9800)]
+        prefix = "{\n" + "\n".join(rows) + "\n"
+        original = prefix + '  "value": 1}'
+        self.assertGreater(len(original), 650 * 1024)
+        path.write_text(original)
+        with self.project_window():
+            self.edit(1, lambda: text_at((640, 162, 760, 189)))
+            keys("ctrl+End", "Left", "BackSpace", "2", "ctrl+c")
+            wait("edited last line", lambda: clipboard() == '  "value": 2}')
+            keys("ctrl+z", "ctrl+z", "ctrl+c")
+            wait("restored last line", lambda: clipboard() == '  "value": 1}')
+            clean = toolbar()
+            keys("ctrl+y", "ctrl+y")
+            wait("unsaved change after redo", lambda: toolbar() != clean)
+            keys("ctrl+s")
+            expected = prefix + '  "value": 2}'
+            wait("saved entire JSON backup", lambda: path.read_text() == expected)
+            wait("editor finished saving", lambda: toolbar() == clean)
+            self.edit(2, hex_address)
+            self.edit(1, lambda: not hex_address() and text_at((640, 162, 760, 189)))
+            keys("ctrl+End", "ctrl+c")
+            wait("reopened saved last line", lambda: clipboard() == '  "value": 2}')
+            click(380, 380)
+
+    def test_jump_to_highlighted_function_inside_a_large_file_and_edit_it(self):
+        comments = "// comment\n" * 65536
+        line = "fn middle() {}\n"
+        self.source.write_text(comments + line + comments)
+        with self.project_window():
+            self.edit(1, lambda: count(classic.COMMENT, (640, 136, 850, 185)) > 5)
+            keys("ctrl+g", *"65537", "Return")
+            wait(
+                "function name highlighted after jumping to line 65537",
+                lambda: count(classic.FUNCTION, (640, 136, 922, 835)) > 1,
+            )
+            keys("ctrl+c")
+            wait("current line after jump", lambda: clipboard() == line)
+            keys("End", "space", "x", "ctrl+s")
+            expected = comments + "fn middle() {} x\n" + comments
+            wait(
+                "edit in the middle saved", lambda: self.source.read_text() == expected
+            )
+            self.done()
+
+    def test_code_colors_in_both_previews_and_small_and_large_source(self):
         config = Path.home() / ".config/gladterm/settings.json"
         self.addCleanup(config.unlink, missing_ok=True)
         Path("src/more.rs").write_text(
-            "// read only\nfn greeting() {}\n" + "// large preview\n" * 17000
+            "// large\nfn greeting() {}\n" + "// large preview\n" * 130_000
         )
         with self.project_window() as wid:
             self.edit_code()
@@ -379,7 +425,7 @@ class FileEdit(ProjectDesktop):
             )
             click(58, file_row(2))
             wait(
-                "same palette on a paged file",
+                "same palette on a large file",
                 lambda: count(mocha, (612, 158, 818, 177)) > 1,
             )
             click(400, 400)
@@ -388,7 +434,7 @@ class FileEdit(ProjectDesktop):
             keys("alt+6", "Home", "Return", "ctrl+s")
             return_to_main(wid)
             wait(
-                "paged file follows terminal again",
+                "large file follows terminal again",
                 lambda: count(default, (612, 158, 818, 177)) > 1,
             )
             click(400, 400)

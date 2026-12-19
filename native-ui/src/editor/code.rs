@@ -1,6 +1,6 @@
 //! File editing shares the draft's selection, IME and undo behavior.
 use super::{Buffer, Draft};
-use crate::views::data::{BYTES, syntax};
+use crate::views::data::syntax;
 use gpui::{
     App, AppContext, Bounds, Context, HighlightStyle, Pixels, SharedString, StyledText, Task,
     TextAlign, TextLayout, Window, combine_highlights, fill, font, point, px, rgb, size,
@@ -8,22 +8,24 @@ use gpui::{
 use std::{ops::Range, sync::Arc, time::Duration};
 
 pub(super) struct Code {
+    pub(super) caret: std::cell::Cell<Option<(usize, usize, usize)>>,
     filename: String,
     language: Option<&'static str>,
     active: &'static str,
     source: Arc<str>,
+    base: usize,
+    header: String,
     spans: Vec<(Range<usize>, crate::theme::syntax::Ink)>,
     task: Option<Task<()>>,
     _preferences: gpui::Subscription,
 }
 
 pub(super) fn gutter_width(
-    text: &str,
+    lines: usize,
     family: SharedString,
     font_size: Pixels,
     window: &Window,
 ) -> Pixels {
-    let lines = text.matches('\n').count() + 1;
     let digits = (lines.ilog10() + 1).max(2);
     let system = window.text_system();
     let digit = system
@@ -37,6 +39,7 @@ pub(super) fn paint_gutter(
     view: Bounds<Pixels>,
     left: Pixels,
     caret_y: Pixels,
+    first: (usize, bool),
     window: &mut Window,
     cx: &mut App,
 ) -> anyhow::Result<()> {
@@ -60,8 +63,8 @@ pub(super) fn paint_gutter(
             break;
         }
         let next = y + line.size(height).height;
-        if y + height > view.top() {
-            let label = (i + 1).to_string();
+        if y + height > view.top() && (i != 0 || !first.1) {
+            let label = (first.0 + i + 1).to_string();
             let mut run = style.to_run(label.len());
             let active = (y..next).contains(&caret_y);
             run.color = rgb(if active {
@@ -84,19 +87,22 @@ pub(super) fn paint_gutter(
 
 impl Draft {
     pub fn code(
-        text: String,
+        text: crop::Rope,
         filename: String,
         focus: gpui::FocusHandle,
         cx: &mut Context<Self>,
     ) -> Self {
         let mut draft = Self::new(cx);
         draft.focus = focus;
-        draft.buffer.text = text;
+        draft.buffer.text = super::Text::File(text);
         draft.code = Some(Box::new(Code {
+            caret: Default::default(),
             filename,
             language: None,
             active: syntax::PLAIN,
             source: Arc::default(),
+            base: 0,
+            header: String::new(),
             spans: Vec::new(),
             task: None,
             _preferences: cx.observe_global::<crate::theme::Preferences>(|draft, cx| {
@@ -129,25 +135,51 @@ impl Draft {
 impl Buffer {
     pub(super) fn split_code_line(&mut self) {
         let start = self.selection().start;
-        let prefix = self.text[..start].rsplit('\n').next().unwrap();
-        let indent = &prefix[..prefix.len() - prefix.trim_start_matches([' ', '\t']).len()];
-        let crlf = self
-            .text
-            .split_once('\n')
-            .is_some_and(|(first, _)| first.ends_with('\r'));
+        let rope = self.text.file();
+        let line = rope.byte_of_line(rope.line_of_byte(start));
+        let indent: String = rope
+            .byte_slice(line..start)
+            .chars()
+            .take_while(|c| matches!(c, ' ' | '\t'))
+            .collect();
+        let end = rope.byte_of_line(1.min(rope.line_len()));
+        let crlf = end >= 2 && rope.byte(end - 2) == b'\r' && rope.byte(end - 1) == b'\n';
         let newline = if crlf { "\r\n" } else { "\n" };
         self.replace(None, &format!("{newline}{indent}"));
     }
 }
 
 impl Code {
-    pub(super) fn refresh(&mut self, text: &str, cx: &mut Context<Draft>) {
-        let prefix = &text[..text.floor_char_boundary(BYTES)];
-        if self.task.is_some() && prefix == self.source.as_ref() {
+    pub(super) fn refresh(
+        &mut self,
+        text: &super::Text,
+        at: usize,
+        edited: bool,
+        cx: &mut Context<Draft>,
+    ) {
+        // Keep context on either side of the visible blocks. Move this window
+        // in steps so ordinary scrolling doesn't submit a new parse per frame.
+        if edited {
+            self.caret.set(None);
+        }
+        const STEP: usize = 32 * 1024;
+        let base = text.floor_char_boundary((at / STEP).saturating_sub(1) * STEP);
+        if !edited && self.base == base {
             return;
         }
-        rebase(&mut self.spans, &self.source, prefix);
-        self.source = Arc::from(prefix);
+        let end = text.floor_char_boundary(base + 4 * STEP);
+        let source = text.slice(base..end);
+        let header = text.slice(0..text.floor_char_boundary(1024));
+        if self.base != base {
+            self.spans.clear();
+        } else if self.task.is_some() && self.source.as_ref() == source && self.header == header {
+            return;
+        } else {
+            rebase(&mut self.spans, &self.source, &source);
+        }
+        self.header = header.into_owned();
+        self.base = base;
+        self.source = Arc::from(source.as_ref());
         self.schedule(cx);
     }
 
@@ -156,9 +188,10 @@ impl Code {
         let source = self.source.clone();
         let filename = self.filename.clone();
         let language = self.language;
+        let header = self.header.clone();
         let job = cx.background_spawn(async move {
             async_io::Timer::after(Duration::from_millis(70)).await;
-            let active = language.unwrap_or_else(|| syntax::detect(&filename, &source));
+            let active = language.unwrap_or_else(|| syntax::detect(&filename, &header));
             (active, syntax::highlight(active, &source))
         });
         self.task = Some(cx.spawn(async move |this, cx| {
@@ -176,14 +209,28 @@ impl Code {
         &self,
         text: String,
         selected: Range<usize>,
+        start_byte: usize,
         colors: crate::theme::library::Code,
     ) -> StyledText {
-        let runs = self.spans.iter().map(|(range, ink)| {
-            (
-                range.clone(),
-                HighlightStyle::from(colors.syntax.paint(*ink, colors.background.is_light())),
-            )
-        });
+        let end_byte = start_byte + text.len();
+        let start = self
+            .spans
+            .partition_point(|(range, _)| range.end + self.base <= start_byte);
+        let runs = self.spans[start..]
+            .iter()
+            .take_while(|(range, _)| range.start + self.base < end_byte)
+            .map(|(range, ink)| {
+                (
+                    (range.start + self.base).saturating_sub(start_byte)
+                        ..(range.end + self.base).min(end_byte) - start_byte,
+                    HighlightStyle::from(colors.syntax.paint(*ink, colors.background.is_light())),
+                )
+            });
+        if selected.start >= end_byte || selected.end < start_byte {
+            return StyledText::new(text).with_highlights(runs);
+        }
+        let selected =
+            selected.start.saturating_sub(start_byte)..selected.end.min(end_byte) - start_byte;
         let overlay = if selected.is_empty() {
             let start = text[..selected.start].rfind('\n').map_or(0, |i| i + 1);
             let end = text[selected.start..]
@@ -216,20 +263,30 @@ fn rust_highlights_track_edited_unicode_and_tabs() {
     buffer.replace(None, "fn main() {}");
     buffer.replace(Some(0..0), "// 你好\r\n\t");
     for _ in 0..2 {
-        let spans = syntax::spans("main.rs", &buffer.text);
-        assert!(spans.iter().any(|(r, _)| &buffer.text[r.clone()] == "fn"));
+        let spans = syntax::spans("main.rs", buffer.text.input());
+        assert!(
+            spans
+                .iter()
+                .any(|(r, _)| &buffer.text.input()[r.clone()] == "fn")
+        );
         assert!(buffer.undo());
     }
 }
 
 #[test]
 fn enter_carries_indent_and_line_endings_into_the_new_line() {
-    let mut buffer = Buffer::default();
+    let mut buffer = Buffer {
+        text: super::Text::File(crop::Rope::new()),
+        ..Default::default()
+    };
     buffer.replace(None, "fn main() {\r\n\t// 你好");
     buffer.split_code_line();
-    assert_eq!(buffer.text, "fn main() {\r\n\t// 你好\r\n\t");
+    assert_eq!(
+        buffer.text.file().to_string(),
+        "fn main() {\r\n\t// 你好\r\n\t"
+    );
     assert!(buffer.undo());
-    assert_eq!(buffer.text, "fn main() {\r\n\t// 你好");
+    assert_eq!(buffer.text.file().to_string(), "fn main() {\r\n\t// 你好");
 }
 
 // Keep colors on unchanged text while typing. Discard tokens touched by the edit.

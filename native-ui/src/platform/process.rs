@@ -81,6 +81,13 @@ impl Drop for CancelOnDrop {
     }
 }
 
+pub(crate) fn load_canceled() -> bool {
+    CANCELED.with_borrow(|flag| {
+        flag.as_ref()
+            .is_some_and(|flag| flag.load(Ordering::Relaxed))
+    })
+}
+
 /// Run a blocking job whose helper processes stop once the flag is set.
 pub fn cancelable<T>(canceled: Arc<AtomicBool>, job: impl FnOnce() -> T) -> T {
     CANCELED.set(Some(canceled));

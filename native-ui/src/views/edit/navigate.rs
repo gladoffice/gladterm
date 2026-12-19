@@ -131,13 +131,11 @@ impl Edit {
         if code.canceling_composition() {
             return;
         }
-        let selected = code.selected();
         let initial = match mode {
             Mode::Line => code.line_column().0.to_string(),
-            Mode::Find if !selected.is_empty() && !selected.contains(['\n', '\r']) => {
-                selected.to_owned()
-            }
-            Mode::Find => self.navigation.last_find.clone(),
+            Mode::Find => code
+                .find_selection()
+                .unwrap_or_else(|| self.navigation.last_find.clone()),
         };
         let input = cx.new(|cx| {
             let mut field = Draft::new(cx);
@@ -182,7 +180,7 @@ impl Edit {
                 {
                     return self.close_prompt(w, cx);
                 }
-                let lines = code.read(cx).text().matches('\n').count() + 1;
+                let lines = code.read(cx).line_count();
                 prompt.error = Some(msg("Enter a line number from 1 to {}.", &[&lines]));
             }
             Mode::Find if query.is_empty() => return,

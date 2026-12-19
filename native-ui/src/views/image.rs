@@ -356,8 +356,17 @@ fn animation<'a>(decoder: impl AnimationDecoder<'a> + ImageDecoder) -> Result<Ve
     Ok(frames)
 }
 
+const SVG_LIMIT: usize = 4 * 1024 * 1024;
+
+pub(super) fn from_svg(text: &crop::Rope) -> Picture {
+    if text.byte_len() > SVG_LIMIT {
+        return Picture(Err(Failure::TooLarge));
+    }
+    from_bytes(text.to_string().as_bytes())
+}
+
 fn svg(bytes: &[u8]) -> Result<(Frame, String), Failure> {
-    if bytes.len() > 4 * 1024 * 1024 {
+    if bytes.len() > SVG_LIMIT {
         return Err(Failure::TooLarge);
     }
     let text = std::str::from_utf8(bytes).map_err(|_| Failure::Invalid)?;

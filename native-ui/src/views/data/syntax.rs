@@ -1,5 +1,4 @@
 //! File coloring runs off the UI thread, on UTF-8 bytes before GPUI shapes them.
-use super::Row;
 use crate::worker::rich::{Ink, syntax};
 use regex::Regex;
 use std::{ops::Range, sync::LazyLock};
@@ -80,6 +79,7 @@ pub(crate) fn detect(filename: &str, text: &str) -> &'static str {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn spans(filename: &str, text: &str) -> Vec<(Range<usize>, Token)> {
     highlight(detect(filename, text), text)
 }
@@ -258,30 +258,6 @@ fn rules(tag: &str) -> Option<&'static Rules> {
         }
         _ => return None,
     })
-}
-
-pub(super) fn preview(filename: &str, rows: &mut [Row]) {
-    let text = rows
-        .iter()
-        .map(|row| row.text.as_str())
-        .collect::<Vec<_>>()
-        .join("\n");
-    let (mut row, mut base) = (0, 0);
-    for (span, color) in spans(filename, &text) {
-        while base < span.end {
-            let line = &mut rows[row];
-            let stop = base + line.text.len();
-            let range = span.start.max(base) - base..span.end.min(stop) - base;
-            if !range.is_empty() {
-                line.spans.push((range, color));
-            }
-            if span.end <= stop {
-                break;
-            }
-            base = stop + 1;
-            row += 1;
-        }
-    }
 }
 
 #[test]

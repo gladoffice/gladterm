@@ -46,6 +46,7 @@ unicode-width = "0.2"
 unicode-general-category = "1.1"
 qrcode = { version = "0.14", default-features = false }
 if-addrs = "0.14"
+crop = { version = "0.4.3", features = ["graphemes", "utf16-metric"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 gpui = { version = "=0.3.0", default-features = false, features = ["x11", "wayland"] }

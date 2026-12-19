@@ -15,7 +15,7 @@ The new **GladTerm** light and dark theme pair is the default for new terminal a
 
 ## Known limits
 
-- Text and Hex can edit complete files up to 256 KiB. Hex overwrites bytes without changing file length. Save refuses to replace files with extended attributes it cannot keep, such as `user.*` metadata, capabilities or custom access control lists.
+- In dev.3, Text and Hex can edit files up to 256 KiB. Newer builds remove the Text size cutoff and keep Hex at 256 KiB. Text files must fit in memory. Hex overwrites bytes without changing file length. Save refuses to replace files with extended attributes it cannot keep, such as `user.*` metadata, capabilities or custom access control lists.
 - In dev.3, a move on a filesystem without atomic no-replace rename can lose a concurrent save. Use your file manager on those filesystems. Builds from newer source refuse to move, rename, or copy there and leave the original in place.
 - Existing aliases or functions with the same name take precedence. Options, pipes and redirections bypass the shell integration. Use `command claude`, `command codex` or `command opencode` to run a CLI directly. **F6** cannot recover startup events that were never recorded.
 - In dev.3, a late Claude Code tool result can leave Chat input paused after the turn ends. Continue in Terminal. Newer builds keep input available after a confirmed stop if the original prompt is ready. Missing reply fragments can still leave gaps in Chat.

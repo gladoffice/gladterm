@@ -10,14 +10,15 @@ use super::{
     data::{self, Source},
     hex::HexEditor,
     inspection::Inspection,
-    menu::Menu,
     strip,
 };
+use crate::context_menu::Actions as Menu;
 use crate::{chat_view::Draft, i18n::tr, theme::UiColors};
 use gpui::{
     App, Context, Div, Entity, FocusHandle, KeyDownEvent, MouseButton, Subscription, Task, Window,
     div, prelude::*, px, rgb,
 };
+use std::sync::Arc;
 
 enum Buffer {
     Code(Entity<Draft>),
@@ -26,7 +27,8 @@ enum Buffer {
 
 pub(super) struct Edit {
     buffer: Buffer,
-    original: Source,
+    original: Arc<Source>,
+    saved_revision: u64,
     inspection: Option<Inspection>,
     encoding: data::Encoding,
     encoding_open: bool,
@@ -62,7 +64,7 @@ impl Edit {
             Buffer::Code(e) => {
                 self.composing(cx)
                     || self.encoding != self.original.encoding
-                    || Some(e.read(cx).text()) != self.original.text.as_deref()
+                    || e.read(cx).revision() != self.saved_revision
             }
             Buffer::Hex(e) => e.read(cx).bytes() != self.original.bytes,
         }
@@ -288,7 +290,8 @@ impl Views {
             buffer,
             inspection,
             encoding: original.encoding,
-            original,
+            original: Arc::new(original),
+            saved_revision: 0,
             encoding_open: false,
             reopen_encoding: false,
             language_filter: None,
@@ -326,12 +329,14 @@ impl Views {
             let inspection = data::inspection(&source);
             (source, inspection)
         };
+        let mut revision = 0;
         let job = match &edit.buffer {
             Buffer::Code(e) => {
-                let text = e.read(cx).text().to_owned();
+                let (text, id) = e.update(cx, |draft, _| draft.snapshot());
+                revision = id;
                 let encoding = edit.encoding;
                 cx.background_spawn(async move {
-                    data::save_text(&root, &path, &original, &text, encoding).map(saved)
+                    data::save_text(&root, &path, &original, text, encoding).map(saved)
                 })
             }
             Buffer::Hex(e) => {
@@ -352,7 +357,8 @@ impl Views {
                     Ok((source, inspection)) => {
                         let inode = source.inode();
                         let details = source.details();
-                        edit.original = source;
+                        edit.original = Arc::new(source);
+                        edit.saved_revision = revision;
                         edit.inspection = inspection;
                         views.update_saved_entry(&saved_path, inode, details, cx);
                         views.pages.remove(&Kind::Git);

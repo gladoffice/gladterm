@@ -8,8 +8,7 @@ from pathlib import Path
 from time import sleep
 from zipfile import ZipFile
 
-import classic
-from builtin_views import ProjectDesktop, copy_row, file_row, text_at
+from builtin_views import ProjectDesktop, file_row, text_at
 from editor import clipboard, keys
 from flow import click, count, screen, wait, x
 from PIL import Image
@@ -21,55 +20,26 @@ def dominant(channel):
 
 
 class FilePreviews(ProjectDesktop):
-    def test_large_single_line_json_can_reach_end_and_return(self):
+    def test_large_single_line_json_can_edit_both_ends_and_undo_across_blocks(self):
         path = self.source.with_name("a.json")
         text = json.dumps({"data": "x" * (4 * 1024 * 1024), "end": True})
         path.write_text(text)
         with self.project_window():
             click(58, file_row(1))
-            wait("first text page", lambda: text_at((608, 136, 764, 158)))
-            copy_row(653, 144, text[:112])
-            click(909, 850)
-            wait(
-                "short final page",
-                lambda: (
-                    not text_at((608, 180, 764, 208)) and text_at((608, 136, 764, 158))
-                ),
-            )
-            copy_row(653, 144, text[4 * 1024 * 1024 :])
-            x("mousemove", 660, 144, "click", 3)
-            wait(
-                "preview menu", lambda: screen().getpixel((668, 152)) == classic.TOOLBAR
-            )
-            x("key", "Down", "Down", "Return")
-            wait("last segment still belongs to line 1", lambda: clipboard() == "1")
-            x("mousemove", 660, 144, "click", 3)
-            wait(
-                "reopened page menu",
-                lambda: screen().getpixel((668, 152)) == classic.TOOLBAR,
-            )
-            x("key", "End", "Up", "Up", "Return")
-            wait(
-                "copy original path and line on the last page",
-                lambda: clipboard() == f"{path.resolve()}#L1",
-            )
-            x("mousemove", 704, 430, "click", 4)
-            wait(
-                "scroll back from a short last page",
-                lambda: text_at((608, 180, 764, 208)),
-            )
-            x("click", 5)
-            wait(
-                "return to final page",
-                lambda: (
-                    not text_at((608, 180, 764, 208)) and text_at((608, 136, 764, 158))
-                ),
-            )
-            click(600, 850)
-            wait("first page again", lambda: text_at((608, 180, 764, 208)))
-            copy_row(653, 144, text[:112])
+            wait("first JSON row", lambda: text_at((640, 136, 764, 158)))
+            keys("ctrl+End", "Left", *(["shift+Left"] * 4), "ctrl+c")
+            wait("last property selected", lambda: clipboard() == "true")
+            keys("0", "shift+Left", "ctrl+c")
+            wait("changed property", lambda: clipboard() == "0")
+            keys("ctrl+Home", "Right", "space", "ctrl+z", "ctrl+z")
+            keys("ctrl+c")
+            wait("undo restores the original selection", lambda: clipboard() == "true")
+            keys("ctrl+y", "ctrl+y", "ctrl+s")
+            expected = "{ " + text[1:-5] + "0}"
+            wait("both edits saved", lambda: path.read_text() == expected)
+            keys("ctrl+a", "a", "ctrl+z", "ctrl+Home", *(["shift+Right"] * 8), "ctrl+c")
+            wait("undo whole file replacement", lambda: clipboard() == expected[:8])
             click(380, 380)
-        self.assertEqual(path.read_text(), text)
 
     @unittest.skipUnless(
         shutil.which("pdftoppm") and shutil.which("pdfinfo"), "Poppler"

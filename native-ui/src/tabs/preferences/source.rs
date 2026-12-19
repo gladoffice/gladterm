@@ -25,8 +25,8 @@ impl Page {
 impl Editor {
     pub(super) fn read_edits(&mut self, cx: &App) -> anyhow::Result<()> {
         if let Some(source) = &self.source {
-            let mut options: Preferences = serde_json::from_str(source.field.read(cx).text())
-                .map_err(|e| {
+            let mut options: Preferences =
+                serde_json::from_str(&source.field.read(cx).file().to_string()).map_err(|e| {
                     anyhow::anyhow!("{} · {e}", msg("Fix JSON in {}", &[&"settings.json"]))
                 })?;
             options.hydrate(&self.library)?;
@@ -140,7 +140,8 @@ impl SettingsWindow {
         editor.source = Some(Source {
             read_failed: error.is_some(),
             original: independent.then(|| text.clone()),
-            field: cx.new(|cx| Draft::code(text, page.source_name().into(), focus.clone(), cx)),
+            field: cx
+                .new(|cx| Draft::code(text.into(), page.source_name().into(), focus.clone(), cx)),
         });
         editor.error = error;
         w.focus(&focus, cx);
@@ -155,18 +156,18 @@ impl SettingsWindow {
         if source.read_failed {
             return;
         }
-        let text = source.field.read(cx).text();
+        let text = source.field.read(cx).file().to_string();
         let result: anyhow::Result<()> = match self.page {
             Page::Keys => self
                 .main
                 .update(cx, |tabs, _, cx| {
-                    tabs.keys.save_source(source.field.read(cx).text())?;
+                    tabs.keys.save_source(&text)?;
                     cx.notify();
                     Ok(())
                 })
                 .and_then(|r| r),
-            Page::Hosts => remote::save_source(text).map_err(Into::into),
-            Page::Acp => crate::agents::save_source(text),
+            Page::Hosts => remote::save_source(&text).map_err(Into::into),
+            Page::Acp => crate::agents::save_source(&text),
             _ => return self.finish_preferences(true, w, cx),
         };
         if let Err(e) = result {
@@ -196,7 +197,8 @@ impl SettingsWindow {
         }
         let source = p.source.as_ref().unwrap();
         if let Some(original) = &source.original {
-            if apply && !source.read_failed && original != source.field.read(cx).text() {
+            if apply && !source.read_failed && original != &source.field.read(cx).file().to_string()
+            {
                 p.error = Some(tr("Save or discard your edits first.").into());
                 cx.notify();
                 return false;

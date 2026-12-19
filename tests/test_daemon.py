@@ -92,11 +92,31 @@ class DaemonTests(unittest.TestCase):
         self.addCleanup(owner.close)
         owner.call("claim", id=self.sid)
         self.assertIn("error", self.rpc("close", id=self.sid, require_control=True))
+        self.assertIn("error", self.rpc("close_running", id=self.sid))
         self.assertFalse(
             owner.call("foreground", id=self.sid, check_idle=True)["idle_shell"]
         )
         self.assertIn(
             "ready", visible(owner.call("poll", id=self.sid, after=0, wait=0))
+        )
+        owner.call("close", id=self.sid, require_control=True)
+        self.assertNotIn(self.sid, [s["id"] for s in self.rpc("list")["sessions"]])
+
+    def test_exit_during_close_prompt_keeps_history_until_explicit_deletion(self):
+        self.spawn("print('ready'); input(); print('final result')")
+        self.wait_for("ready")
+        owner = Connection(self.path)
+        self.addCleanup(owner.close)
+        owner.call("claim", id=self.sid)
+        self.assertIsNone(owner.call("foreground", id=self.sid, check_idle=True)["exit"])
+        owner.call("input", id=self.sid, data=[13])
+        final = self.wait_for("final result", exited=True)
+        self.assertEqual(
+            owner.call("foreground", id=self.sid, check_idle=True)["exit"], final["exit"]
+        )
+        owner.call("close_running", id=self.sid)
+        self.assertIn(
+            "final result", visible(owner.call("poll", id=self.sid, after=0, wait=0))
         )
         owner.call("close", id=self.sid, require_control=True)
         self.assertNotIn(self.sid, [s["id"] for s in self.rpc("list")["sessions"]])

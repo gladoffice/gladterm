@@ -137,18 +137,23 @@ impl Tabs {
         // Start all checks together. Only a confirmed idle shell can be omitted.
         let checks: Vec<_> = self
             .closing_sessions(&choice.live)
-            .map(|(_, page)| {
+            .map(|(key, page)| {
                 let page = page.read(cx);
                 let agent = page.chat.as_ref().map(|chat| chat.harness.title.clone());
-                (session_label(page), agent, page.view.check_idle())
+                (*key, session_label(page), agent, page.view.check_idle())
             })
             .collect();
         let task = cx.spawn_in(w, async move |this, cx| {
-            for (label, agent, check) in checks {
+            for (key, label, agent, check) in checks {
                 let reply = match check {
                     Ok(rx) => rx.recv().await.ok().and_then(Result::ok),
                     Err(_) => None,
                 };
+                // A hidden pane stops polling and may still have its last live frame.
+                if reply.as_ref().is_some_and(|r| r.exit.is_some()) {
+                    choice.live.remove(&key);
+                    continue;
+                }
                 if reply.as_ref().is_some_and(|r| r.idle_shell) {
                     continue;
                 }
@@ -162,7 +167,9 @@ impl Tabs {
                 choice.risks.push(format!("{label} · {program}"));
             }
             let _ = this.update_in(cx, |tabs, w, cx| {
-                if choice.automatic && choice.risks.is_empty() {
+                if choice.live.is_empty() {
+                    tabs.commit_close(choice, ClosePolicy::Keep, w, cx);
+                } else if choice.automatic && choice.risks.is_empty() {
                     tabs.commit_close(choice, ClosePolicy::End, w, cx);
                 } else {
                     tabs.present(Panel::ChooseClose(choice), w, cx);

@@ -293,8 +293,13 @@ impl Connection {
         Ok(())
     }
 
-    async fn close_session(&mut self, id: u64) -> io::Result<()> {
-        self.command(&json!({"op":"close","id":id,"require_control":true}))
+    async fn close_session(&mut self, id: u64, mode: End) -> io::Result<()> {
+        let op = match mode {
+            End::Explicit => "close",
+            // Older services ignore extra fields on "close" and would delete history.
+            End::Running => "close_running",
+        };
+        self.command(&json!({"op":op,"id":id,"require_control":true}))
             .await
     }
 }
@@ -481,11 +486,16 @@ impl Foreground {
     }
 }
 
+enum End {
+    Explicit,
+    Running,
+}
+
 #[derive(Serialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 enum Command {
     #[serde(skip)]
-    End,
+    End(End),
     Watch {
         id: u64,
     },
@@ -543,6 +553,7 @@ pub struct Answer {
     pub target: Option<Foreground>,
     #[serde(default)]
     pub idle_shell: bool,
+    pub exit: Option<String>,
     instance: Option<String>,
     chat: Option<String>,
     events: Option<String>,
@@ -617,7 +628,7 @@ impl Session {
         let mut control = Connection::open(path).await?;
         let claim = Access::Control.command(id, Some(instance));
         control.command(&claim).await?;
-        control.close_session(id).await
+        control.close_session(id, End::Explicit).await
     }
 
     pub async fn attach_running(path: &str, instance: &str, id: u64) -> io::Result<Session> {
@@ -719,15 +730,19 @@ impl Session {
             queue.close();
             while queue.try_recv().is_ok() {}
             match result {
-                Ok(Some(done)) => {
+                Ok(Some((mode, done))) => {
                     // Closing wakes a pending poll with an error. Drop that
                     // poll before we send the command on the owner's stream.
-                    let result = control.close_session(id).await;
-                    let _ = done.try_send(
-                        result
-                            .map(|()| Answer::default())
-                            .map_err(|e| e.to_string()),
-                    );
+                    let result = control.close_session(id, mode).await;
+                    let _ = done.try_send(result.map(|()| Answer::default()).map_err(|e| {
+                        let reason = e.to_string();
+                        if reason.starts_with("unknown variant `close_running`") {
+                            "Session service changed. Detach the old tabs or open a new window."
+                                .into()
+                        } else {
+                            reason
+                        }
+                    }));
                 }
                 Err(e) => {
                     let _ = events.send(Err(e.to_string())).await;
@@ -790,7 +805,10 @@ impl View {
         self.request(next.command(self.id, Some(&self.instance)))
     }
     pub fn end(&self) -> Result<Receiver<Response>, String> {
-        self.request(Command::End)
+        self.request(Command::End(End::Explicit))
+    }
+    pub fn end_running(&self) -> Result<Receiver<Response>, String> {
+        self.request(Command::End(End::Running))
     }
     pub fn rename(&self, name: &str) -> Result<Receiver<Response>, String> {
         self.request(Command::Rename {
@@ -902,7 +920,7 @@ async fn write_commands(
     control: &mut Connection,
     queue: &Receiver<Outbound>,
     output: &Sender<Event>,
-) -> io::Result<Option<Sender<Response>>> {
+) -> io::Result<Option<(End, Sender<Response>)>> {
     let mut pending = None;
     let mut batch = 0;
     loop {
@@ -924,8 +942,8 @@ async fn write_commands(
         if queue.is_closed() {
             break;
         }
-        if matches!(request, Command::End) {
-            return Ok(done);
+        if let Command::End(mode) = request {
+            return Ok(done.map(|done| (mode, done)));
         }
         // Only combine keys waiting at the previous input reply. A slow wake
         // must never fold a whole line into the first key. Return stays separate.

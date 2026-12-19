@@ -656,6 +656,7 @@ impl Tabs {
                     Ok(session) => {
                         let (view, frame, updates) = session.start(cx.background_executor());
                         client.view = view;
+                        client.update_pacing(w, cx);
                         client.viewport = None;
                         let unconfirmed = std::mem::take(&mut client.unconfirmed);
                         // The agent may have exited or changed while offline.

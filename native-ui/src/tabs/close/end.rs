@@ -34,7 +34,12 @@ impl Tabs {
             .closing_sessions(targets.unwrap_or(&keys))
             .map(|(key, page)| {
                 let page = page.read(cx);
-                (*key, session_label(page), page.view.end())
+                let request = if targets.is_some() {
+                    page.view.end_running()
+                } else {
+                    page.view.end()
+                };
+                (*key, session_label(page), request)
             })
             .collect();
         self.present(Panel::Busy, w, cx);

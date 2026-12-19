@@ -133,6 +133,9 @@ enum Request {
         #[serde(default)]
         require_control: bool,
     },
+    CloseRunning {
+        id: u64,
+    },
 }
 
 fn valid_label(text: &str) -> bool {
@@ -494,6 +497,7 @@ impl Server {
                 let target = session.foreground();
                 let mut reply = json!({"ok":true, "target":target});
                 if check_idle {
+                    reply["exit"] = json!(session.exit.borrow().as_ref());
                     reply["idle_shell"] = session.idle_shell(target.as_ref()).into();
                 }
                 return Ok(serde_json::to_vec(&reply)?);
@@ -532,14 +536,22 @@ impl Server {
             } => self
                 .session(id)?
                 .control(writer()?, |s| s.scroll(delta, expected))?,
-            Request::Close {
-                id,
-                require_control,
-            } => {
+            Request::Close { id, .. } | Request::CloseRunning { id } => {
                 let client = writer()?;
                 let session = self.session(id)?;
+                let require_control = !matches!(
+                    req,
+                    Request::Close {
+                        require_control: false,
+                        ..
+                    }
+                );
                 if require_control && !session.owns_control(client)? {
                     return Err(io::Error::other("Take control before ending the session."));
+                }
+                // A program can exit while the desktop is showing the close prompt.
+                if matches!(req, Request::CloseRunning { .. }) && session.exit.borrow().is_some() {
+                    return Ok(b"{\"ok\":true}".to_vec());
                 }
                 if base.as_ref().is_some_and(|(sid, _, _)| *sid == id) {
                     *base = None;

@@ -80,6 +80,26 @@ def grouped(api):
         wait("idle and busy sessions ended together", lambda: not sessions())
 
 
+def hidden_exit(api, automatic):
+    shell(api)
+    with window(1) as wid:
+        title(wid, "Session 1")
+        # Let the hidden tab's last one-second poll expire before the shell exits.
+        send("sleep 2; echo $((6*7)); exit")
+        keys("ctrl+shift+t")
+        title(wid, "Session 2")
+        wait("hidden shell exited", lambda: api.call("list")["sessions"][0]["exit"])
+        close_window(wid)
+        if not automatic:
+            title(wid, "Close window")
+            click_end()
+        wait(
+            "live tab ended",
+            lambda: all(s["id"] != 2 for s in api.call("list")["sessions"]),
+        )
+        assert "\n42\n" in visible(api.call("poll", id=1, after=0, wait=0))
+
+
 def exercise(api):
     config = Path.home() / ".config/gladterm/settings.json"
 
@@ -207,5 +227,10 @@ if __name__ == "__main__":
     with serve() as (_, api):
         grouped(api)
     with serve() as (_, api):
+        hidden_exit(api, automatic=False)
+    with serve() as (_, api):
         exercise(api)
+    # exercise saved automatic window closing without confirmation.
+    with serve() as (_, api):
+        hidden_exit(api, automatic=True)
     print("Pane and window policy, job protection, cancellation and ownership passed.")

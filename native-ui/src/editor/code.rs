@@ -263,25 +263,53 @@ impl Code {
             });
         }));
     }
+}
 
-    pub(super) fn styled(
+impl Draft {
+    pub(super) fn styled_code(
         &self,
         text: String,
-        selected: Range<usize>,
         start_byte: usize,
-        colors: crate::theme::library::Code,
+        breaks: &[usize],
+        cx: &App,
     ) -> StyledText {
-        let end_byte = start_byte + text.len();
-        let start = self
+        let code = self.code.as_ref().unwrap();
+        let colors = cx.global::<crate::theme::Preferences>().code();
+        let end_byte = start_byte + text.len() - breaks.len();
+        // Only the paint copy has a newline for each soft wrap.
+        let display = |range: Range<usize>| {
+            let at = |i| i + breaks.partition_point(|&b| b <= i);
+            at(range.start)..at(range.end)
+        };
+        if let Some(mark) = &self.buffer.mark {
+            let range = mark.range.start.max(start_byte)..mark.range.end.min(end_byte);
+            return StyledText::new(text).with_highlights((!range.is_empty()).then(|| {
+                (
+                    display(range.start - start_byte..range.end - start_byte),
+                    HighlightStyle {
+                        color: Some(rgb(colors.cursor.0).into()),
+                        underline: Some(gpui::UnderlineStyle {
+                            thickness: px(1.),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    },
+                )
+            }));
+        }
+        let selected = self.buffer.selection();
+        let start = code
             .spans
-            .partition_point(|(range, _)| range.end + self.base <= start_byte);
-        let runs = self.spans[start..]
+            .partition_point(|(range, _)| range.end + code.base <= start_byte);
+        let runs = code.spans[start..]
             .iter()
-            .take_while(|(range, _)| range.start + self.base < end_byte)
+            .take_while(|(range, _)| range.start + code.base < end_byte)
             .map(|(range, ink)| {
                 (
-                    (range.start + self.base).saturating_sub(start_byte)
-                        ..(range.end + self.base).min(end_byte) - start_byte,
+                    display(
+                        (range.start + code.base).saturating_sub(start_byte)
+                            ..(range.end + code.base).min(end_byte) - start_byte,
+                    ),
                     HighlightStyle::from(colors.syntax.paint(*ink, colors.background.is_light())),
                 )
             });
@@ -290,7 +318,7 @@ impl Code {
             return StyledText::new(text).with_highlights(runs);
         }
         let overlay = (
-            selection.start - start_byte..selection.end - start_byte,
+            display(selection.start - start_byte..selection.end - start_byte),
             HighlightStyle {
                 color: Some(rgb(colors.selected_text.0).into()),
                 background_color: Some(rgb(colors.selection.0).into()),

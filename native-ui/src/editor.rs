@@ -3,8 +3,7 @@ use crate::{fonts::Face, i18n::tr};
 use gpui::{
     App, Bounds, ClipboardItem, Context, ElementInputHandler, EntityInputHandler, FocusHandle,
     HighlightStyle, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Point,
-    ScrollHandle, StyledText, TextLayout, UTF16Selection, Window, canvas, div, fill, prelude::*,
-    px, rgb, size,
+    ScrollHandle, TextLayout, UTF16Selection, Window, canvas, div, fill, prelude::*, px, rgb, size,
 };
 use std::{cell::Cell, ops::Range, rc::Rc};
 use unicode_segmentation::UnicodeSegmentation;
@@ -24,6 +23,8 @@ mod suggestions;
 mod undo;
 #[path = "editor/viewport.rs"]
 mod viewport;
+#[path = "editor/wrap.rs"]
+mod wrap;
 use storage::Text;
 use suggestions::Suggestions;
 
@@ -845,10 +846,8 @@ impl Render for Draft {
         } else {
             format!("{} ", buf.text.slice(0..buf.text.len()))
         };
-        let styled = if let Some(code) = &self.code
-            && buf.mark.is_none()
-        {
-            code.styled(text, buf.selection(), 0, prefs.code())
+        let styled = if code {
+            self.styled_code(text, 0, &[], cx)
         } else {
             let highlight = if let Some(mark) = &buf.mark {
                 Some((
@@ -866,13 +865,14 @@ impl Render for Draft {
                 self.has_selection()
                     .then(|| (buf.selection(), selection_highlight(light)))
             };
-            if code {
-                StyledText::new(text).with_highlights(highlight)
-            } else {
-                prefs.input_text(text, highlight)
-            }
+            prefs.input_text(text, highlight)
         };
         let layout = styled.layout().clone();
+        let styled = if code {
+            wrap::text(styled, 0, cx)
+        } else {
+            styled.into_any_element()
+        };
         let background = self.line_background(&layout, 0..buf.text.len());
         self.layout = Some(layout.clone());
         let index = buf.head;

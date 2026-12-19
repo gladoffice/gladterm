@@ -4,8 +4,7 @@ use super::{Buffer, Draft, code};
 use crop::Rope;
 use gpui::{
     AnyElement, Bounds, Context, ElementInputHandler, Font, ListAlignment, ListOffset, ListState,
-    Pixels, Point, StyledText, TextLayout, Window, canvas, div, fill, list, prelude::*, px, rgb,
-    size,
+    Pixels, Point, TextLayout, Window, canvas, div, fill, list, prelude::*, px, rgb, size,
 };
 use std::{
     cell::{Cell, RefCell},
@@ -290,30 +289,11 @@ impl Draft {
             rope.line_of_byte(base),
             base > 0 && rope.byte(base - 1) != b'\n',
         );
-        let colors = cx.global::<crate::theme::Preferences>().code();
         let style = &view.style;
         let marker = style.marker;
-        let styled = if let Some(mark) = &self.buffer.mark {
-            let range = mark.range.start.max(base)..mark.range.end.min(base + len);
-            StyledText::new(text).with_highlights((!range.is_empty()).then(|| {
-                (
-                    range.start - base..range.end - base,
-                    gpui::HighlightStyle {
-                        underline: Some(gpui::UnderlineStyle {
-                            thickness: px(1.),
-                            ..Default::default()
-                        }),
-                        ..Default::default()
-                    },
-                )
-            }))
-        } else {
-            self.code
-                .as_ref()
-                .unwrap()
-                .styled(text, self.buffer.selection(), base, colors)
-        };
+        let styled = self.styled_code(text, base, &[], cx);
         let layout = styled.layout().clone();
+        let styled = super::wrap::text(styled, base, cx);
         let background = self.line_background(&layout, base..base + len);
         let frames = view.frames.clone();
         let rows = view.rows.clone();

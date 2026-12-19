@@ -56,7 +56,15 @@ class FileEdit(ProjectDesktop):
         self.clean = toolbar()
 
     def edit_code(self):
-        self.edit(1, lambda: count(classic.FUNCTION, (612, 136, 818, 159)))
+        # Small antialiased glyphs need not contain a fully covered pixel.
+        def highlighted_function():
+            colors = screen().crop((612, 136, 818, 159)).getcolors(10000)
+            return any(
+                max(abs(a - b) for a, b in zip(rgb, classic.FUNCTION)) <= 3
+                for _, rgb in colors
+            )
+
+        self.edit(1, highlighted_function)
 
     def done(self):
         wait("editor finished saving", lambda: toolbar() == self.clean)
@@ -157,6 +165,46 @@ class FileEdit(ProjectDesktop):
             change_region(*["Left"] * 3)
             wait("mainland dots restored", lambda: has_strokes(on_left=True))
             self.assertEqual(self.source.read_text(), "门\n")
+
+    def test_resize_across_an_editor_ligature(self):
+        self.check_wrapped_arrow("")
+
+    def test_resize_across_a_virtualized_editor_ligature(self):
+        self.check_wrapped_arrow("//" + "a" * 70000)
+
+    def check_wrapped_arrow(self, suffix):
+        config = Path.home() / ".config/gladterm/settings.json"
+        config.parent.mkdir(parents=True, exist_ok=True)
+        self.addCleanup(config.unlink, missing_ok=True)
+        config.write_text(
+            '{"editor_size":16,"editor_wrap":true,"editor_ligatures":true}'
+        )
+        line = "0" * 30 + "->"
+        self.source.write_text("->@\n" + line + "\n>\n->\n" + suffix)
+        with self.project_window() as wid:
+            self.edit(1, lambda: text_at((629, 146, 658, 165)))
+            click(380, 380)
+            x("windowsize", wid, 760, 866)
+            wait(
+                "joined arrow after the wrapped digits",
+                lambda: text_at((518, 191, 535, 209)),
+            )
+            x("windowsize", wid, 940, 866)
+            wait(
+                "digits at the right edge again", lambda: text_at((898, 168, 916, 186))
+            )
+            # The '>' at the wrap must match a literal '>' on the next line.
+            # Include the 8 px gap before column one to catch a left overhang.
+            frame = screen()
+            wrapped = frame.crop((622, 190, 649, 210))
+            reference = frame.crop((622, 212, 649, 232))
+            self.assertTrue(reference.getextrema()[1][1] > 120)
+            self.assertEqual(wrapped, reference)
+            self.assertTrue(text_at((918, 168, 926, 186)))  # '-' at the end
+            click(633, 199)
+            keys("ctrl+Home", "Down", "Home", "shift+End", "ctrl+c")
+            wait("original unbroken source line", lambda: clipboard() == line)
+            click(380, 380)
 
     def test_editor_and_terminal_ligatures_switch_independently(self):
         sample = "// -> != => ===\n"

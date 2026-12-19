@@ -10,7 +10,7 @@ from contextlib import closing
 from pathlib import Path
 
 from crash import window
-from flow import ROOT, Connection, terminal_active, wait, x
+from flow import ROOT, Connection, keep_sessions, terminal_active, wait, x
 from gi.repository import Gio
 from sessions import close_window
 
@@ -71,7 +71,7 @@ def exercise():
 
     # Start through GIO with a space and non-ASCII characters in Exec.
     config = home / ".config/gladterm"
-    config.mkdir(parents=True, exist_ok=True)
+    keep_sessions(config)
     startup = config / "startup.lua"
     script = """
     if argv[1] == "/bin/bash" then

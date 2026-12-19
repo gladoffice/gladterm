@@ -154,6 +154,18 @@ impl CursorShape {
     pub const ALL: [Self; 3] = [Self::SolidBlock, Self::HollowBlock, Self::VerticalBar];
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ClosePolicy {
+    Ask,
+    Keep,
+    End,
+}
+
+impl ClosePolicy {
+    pub const ALL: [Self; 3] = [Self::Ask, Self::Keep, Self::End];
+}
+
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Preferences {
@@ -199,6 +211,9 @@ pub struct Preferences {
     pub editor_wrap: bool,
     pub cursor_shape: CursorShape,
     pub always_blink: bool,
+    pub close_tab: ClosePolicy,
+    pub close_window: ClosePolicy,
+    pub confirm_running: bool,
     pub restore_layout: bool,
     pub remember_window: bool,
     pub default_sidebar: bool,
@@ -263,6 +278,9 @@ impl Default for Preferences {
             editor_wrap: true,
             cursor_shape: CursorShape::SolidBlock,
             always_blink: false,
+            close_tab: ClosePolicy::Ask,
+            close_window: ClosePolicy::Ask,
+            confirm_running: true,
             restore_layout: true,
             remember_window: true,
             default_sidebar: false,

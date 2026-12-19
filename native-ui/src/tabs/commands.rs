@@ -197,7 +197,8 @@ impl Tabs {
             {
                 return Some("Switch to another tab first");
             }
-            Search | Next | Previous | Last | Detach | CloseTab | CloseOthers | CloseRight => {
+            Search | Next | Previous | Last | Detach | ClosePane | CloseTab | CloseOthers
+            | CloseRight => {
                 return None;
             }
             Reconnect => return (!disconnected).then_some("Available after disconnection"),
@@ -273,7 +274,8 @@ impl Tabs {
                 };
                 self.move_tab(i, to, w, cx);
             }
-            Detach => self.request_close(Close::Pane(self.groups[i].selected), w, cx),
+            Detach => self.request_close(Close::Detach(self.groups[i].selected), w, cx),
+            ClosePane => self.request_close(Close::Pane(self.groups[i].selected), w, cx),
             CloseTab => self.request_close(Close::Tab(i), w, cx),
             CloseOthers => self.request_close(Close::Others(i), w, cx),
             CloseRight => self.request_close(Close::Right(i), w, cx),

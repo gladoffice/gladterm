@@ -12,7 +12,7 @@ import classic
 from codex_chat import copy_last, ready
 from crash import serve, window
 from editor import check_draft, clipboard
-from flow import CLI, ROOT, chat_active, count, screen, wait, x
+from flow import CLI, ROOT, chat_active, count, keep_sessions, screen, wait, x
 from quick_select import highlighted
 from scrollbars import drag
 from sessions import close_window
@@ -230,5 +230,6 @@ end
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run via native-ui/tests/run.sh")
+    keep_sessions()
     with serve() as (_, api):
         exercise(api)

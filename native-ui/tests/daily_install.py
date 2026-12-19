@@ -8,7 +8,7 @@ from contextlib import ExitStack, chdir
 from pathlib import Path
 
 from crash import window
-from flow import ROOT, wait, x
+from flow import ROOT, keep_sessions, wait, x
 from sessions import close_window
 from workspace import send, title
 
@@ -36,7 +36,7 @@ def exercise():
 
     def start(stack, client, name):
         profile = config / client.name
-        profile.mkdir(parents=True)
+        keep_sessions(profile)
         (profile / "window.lua").write_text(f'gladterm.set_tab_title("{name}")\n')
         (profile / "startup.lua").write_text(
             'if argv[1] == "/bin/bash" then\n'

@@ -26,7 +26,7 @@ cargo build --release --locked
 
 1. Run `cat tests/guide.txt`. Select a line and press **Ctrl+Shift+C** to copy it.
 2. Hover over **+**, choose **Split right**, then click **Terminal**. Use **Ctrl+Shift+Space** to switch panes.
-3. Close the window and run `./gladterm list --details` in the original terminal to see both sessions. Run `./gladterm` to restore the workspace.
+3. Close the window, choose **Keep running** and run `./gladterm list --details` in the original terminal to see both sessions. Run `./gladterm` to restore the workspace.
 
 ### Install for your Linux account
 
@@ -48,7 +48,7 @@ Click **+** for a new shell tab. Hover over **+** to [choose what opens where](d
 | Ctrl+Shift+X | Open Plugins. |
 | Ctrl+Alt+K / Ctrl+Alt+H | Edit shortcuts or open Help. Use **Reset all keys** in Keyboard shortcuts to restore the default bindings. |
 | Ctrl+, | Open [Settings](docs/theme.md). **Ctrl+Tab** cycles through Appearance, Language, Fonts & layout, ACP, Hosts, Plugins, Keyboard shortcuts and Terminal. **Ctrl+1** through **Ctrl+8** open these pages directly. |
-| Ctrl+Shift+T / Ctrl+Shift+W | Open a shell tab or close the selected view. Closing a terminal detaches it and keeps its session running. |
+| Ctrl+Shift+T / Ctrl+Shift+W | Open a shell tab or close the selected view. Choose **Keep running** to reconnect later. |
 | Ctrl+Tab / Ctrl+PageUp / Ctrl+PageDown | Cycle tabs or switch to the previous or next tab. **Ctrl+Alt+1** through **Ctrl+Alt+9** jump by position. |
 | Ctrl+Shift+Page Up / Ctrl+Shift+Page Down | Move the active tab left or right. |
 | Ctrl+Shift+R / Ctrl+Alt+P | Rename the current tab or search open tabs in this window. |
@@ -62,7 +62,7 @@ Click **+** for a new shell tab. Hover over **+** to [choose what opens where](d
 
 Left-click the magnifying glass beside **New pane** to open **Search**. Press **Tab** or **Ctrl+Tab** to switch between **Search tabs** and **Search in terminal**. Tab search matches titles and PTY numbers. To look for the same query in retained output across the window, press **Alt+2**. [Search terminal output](docs/guide/quick-select.md#choose-terminals) in the current terminal (**Alt+1**), all terminals in this window (**Alt+2**) or selected terminals (**Alt+3**). Press **F5** to refresh.
 
-Drag a tab to reorder its panes as a group. Middle-click a tab or click its **×** to close its tools and detach its terminals. The sessions keep running. Closing the last tab leaves an empty workspace and keeps your pinned docks. Press **Ctrl+Shift+O** to open **Sessions**. Select a row and press **Enter** to reconnect.
+Drag a tab to reorder its panes as a group. Middle-click a tab or click its **×** to close all its panes. By default, GladTerm asks whether to keep the terminal sessions running or end them. Closing the last tab leaves an empty workspace and keeps your pinned docks. Press **Ctrl+Shift+O** to open **Sessions**. Select a row and press **Enter** to reconnect.
 
 Right-click a tab to rename it or close other tabs. **Close tab and session** [ends the programs](docs/guide/workspace.md#close-panes-and-tabs) in that tab and removes their terminal history after confirmation. You need control of every terminal session in that tab. Press **Esc** to cancel.
 
@@ -188,7 +188,9 @@ Local `gladterm`, `open`, `codex`, `claude` and `run` start the service on deman
 
 In **Settings → Terminal → Startup**, choose whether to restore the previous layout, remember the window size and position, or open Sessions and Files by default. **Reset layout** keeps one terminal and leaves the other sessions running.
 
-To resume your work with the default settings, close the whole window with your tabs open. Run `./gladterm` to [restore your tabs](native-ui/README.md#restore-the-last-window), including splits, stacks, the focused pane and built-in docks. The window keeps its size and maximized state. On Wayland, the compositor chooses the position. Tabs containing only built-in tools also reopen. Terminals reconnect to the same running service. If the saved sessions are gone and there are no tool panes to restore, you get a new shell. With the same service, a window you left empty reopens with its docks and no tabs. Use **Ctrl+Shift+O** to attach other sessions.
+In [Settings → Terminal → Closing](docs/guide/configuration.md#closing), set separate defaults for tabs and windows. **Remember my choice** changes only the corresponding setting. Ending a session stops its program and deletes its history.
+
+To resume your work, close the whole window with your tabs open and choose **Keep running**. Run `./gladterm` to [restore your tabs](native-ui/README.md#restore-the-last-window), including splits, stacks, the focused pane and built-in docks. The window keeps its size and maximized state. On Wayland, the compositor chooses the position. Tabs containing only built-in tools also reopen. Terminals reconnect to the same running service. If the saved sessions are gone and there are no tool panes to restore, you get a new shell. With the same service, a window you left empty reopens with its docks and no tabs. Use **Ctrl+Shift+O** to attach other sessions.
 
 Use `./gladterm list --json` in scripts. Each ID belongs to one service instance. Replace `1` below with the ID from your list.
 
@@ -207,7 +209,7 @@ For [Chat over SSH](docs/remote.md#pick-up-a-running-claude-code-or-codex-sessio
 
 To [end a session](docs/guide/workspace.md#end-a-session), open **Sessions** and choose **End** for a running program or **Remove** for a finished one. **Both delete terminal history for everyone.** Press **Y** to confirm or **Esc** to cancel.
 
-If the service is busy, detach an unused pane with **Ctrl+Shift+W** and retry. If `open` lost its reply, check `gladterm list` before launching again. Keep the same `--socket` option for that check. An explicit socket requires the selected service or tunnel. It disables local auto-start and fallback. The `attach`, `list`, `close` and plugin commands also leave a stopped service alone.
+If the service is busy, choose **Detach pane** in the command palette and retry. If `open` lost its reply, check `gladterm list` before launching again. Keep the same `--socket` option for that check. An explicit socket requires the selected service or tunnel. It disables local auto-start and fallback. The `attach`, `list`, `close` and plugin commands also leave a stopped service alone.
 
 ### Update or uninstall
 

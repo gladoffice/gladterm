@@ -18,6 +18,7 @@ pub(super) enum Panel {
     Closing,
     SaveFailed(String),
     ConfirmSessions(Confirm, &'static str),
+    ChooseClose(super::close::Choice),
     DiscardWindow(usize),
     Detach(super::close::Detach),
     EndTab(std::collections::HashSet<u64>),
@@ -36,6 +37,7 @@ impl Panel {
             Self::Closing => "GladTerm · Closing",
             Self::SaveFailed(_) => "GladTerm · Save failed",
             Self::ConfirmSessions(_, title) => title,
+            Self::ChooseClose(choice) => choice.title(),
             Self::EndTab(_) => "GladTerm · End session",
             Self::Detach(request) if request.drafts == 0 => "GladTerm · Close tabs",
             Self::DiscardWindow(_) | Self::Detach(_) => "GladTerm · Unsaved drafts",
@@ -99,7 +101,7 @@ impl Tabs {
     }
 
     pub(super) fn should_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if self.dialog.is_some() {
+        if self.dialog.is_some() || matches!(self.panel, Some(Panel::ChooseClose(_))) {
             return false;
         }
         // A pending claim, release or new tab can change the layout we're
@@ -124,7 +126,7 @@ impl Tabs {
             .count()
             + self.kept_drafts.len();
         if count == 0 {
-            return self.save_before_close(window, cx);
+            return self.close_main_window(window, cx);
         }
         if !matches!(self.panel, Some(Panel::DiscardWindow(_) | Panel::Detach(_))) {
             self.present(Panel::DiscardWindow(count), window, cx);
@@ -526,6 +528,9 @@ impl Tabs {
     }
 
     fn panel_key(&mut self, key: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if matches!(self.panel, Some(Panel::ChooseClose(_))) {
+            return self.close_choice_key(key, window, cx);
+        }
         if self.search_tab_key(key, window, cx) {
             return;
         }
@@ -665,6 +670,7 @@ impl Tabs {
                 .child(actions().child(
                     button("Retry list").on_click(cx.listener(|this, _, w, cx| this.browse(w, cx))),
                 )),
+            Panel::ChooseClose(choice) => self.render_close_choice(choice, card, cx),
             Panel::EndTab(keys) => self.render_end_tab(keys, card, cx),
             Panel::Detach(_) | Panel::DiscardWindow(_) => self.render_detach(panel, card, cx),
             Panel::ConfirmSessions(kind, _) => {

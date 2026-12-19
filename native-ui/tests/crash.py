@@ -13,6 +13,7 @@ from flow import (
     SOCKET,
     Connection,
     capture,
+    keep_sessions,
     terminal_active,
     title,
     wait,
@@ -222,5 +223,6 @@ def exercise():
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run via native-ui/tests/run.sh with a private X display")
+    keep_sessions()
     stalled_input()
     exercise()

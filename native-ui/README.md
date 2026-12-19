@@ -47,7 +47,7 @@ ln -s /usr/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0 native-ui/target/lib/libxk
 
 The host records the requested launch directory. A new sibling tab or split inherits it when available, including for a local managed launcher that supplied a directory. Startup scripts can change the child's actual working directory. Running `cd` later in the shell leaves the recorded directory alone. With no parent session or launch directory, the service uses its own directory. An explicit `--socket` requires an existing service or tunnel. Supply an absolute **host** path for `--cd`. If Sessions cannot connect, restore the original connection and choose **Retry list**.
 
-To try the raw terminal, launch Bash from a checkout. Run `cat tests/guide.txt` inside that shell. Press **F6** to select text, copy a URL or quote into a local draft. Press **F6** again to return to the same grid. Close the window, list sessions and replace `1` with the actual ID in the final command.
+To try the raw terminal, launch Bash from a checkout. Run `cat tests/guide.txt` inside that shell. Press **F6** to select text, copy a URL or quote into a local draft. Press **F6** again to return to the same grid. Close the window, choose **Keep running**, list sessions and replace `1` with the actual ID in the final command.
 
 ```bash
 ./gladterm open --ui gpui -- /bin/bash --noprofile --norc -i
@@ -120,7 +120,7 @@ Switching away stops polling. The service keeps parsing. The tab keeps control, 
 
 **Ctrl+Shift+O** opens or focuses the [Sessions pane](../docs/guide/workspace.md#sessions-and-inbox). Select with **↑**, **↓**, **Home** or **End**, then **Enter**, or click the row. **Switch** finds an open pane, **Attach** reconnects without rerunning startup, **View** opens a final screen and **Watch** joins read-only. Press **W** on an unopened row to watch deliberately. **F5** refreshes. The host checks ownership again when a client claims control. See [control handoff](../docs/remote.md#hand-off-control-between-machines).
 
-Press **Ctrl+Shift+W** to close the selected view. Terminals detach and keep running. Middle-clicking a tab or clicking its **×** closes the entire group, including hidden views. The window’s **×** detaches all terminals and saves the layout. When prompted to discard drafts, **Esc** or **Keep editing** preserves them. A crash or forced close loses unsaved drafts. `./gladterm attach ID` opens a new window for a running service.
+Press **Ctrl+Shift+W** to close the selected view. Choose **Keep running** to detach or **End session** to stop the program and delete its history. Middle-clicking a tab or clicking its **×** closes the entire group, including hidden views. The window’s **×** follows the separate [window close policy](../docs/guide/configuration.md#closing). Both policies ask by default. When prompted to discard drafts, **Esc** or **Keep editing** preserves them. A crash or forced close loses unsaved drafts. `./gladterm attach ID` opens a new window for a running service.
 
 To end every session in one tab, right-click it and choose [Close tab and session](../docs/guide/workspace.md#close-panes-and-tabs). This requires control of all its terminal sessions and explicit confirmation. It stops the programs and removes their terminal history.
 
@@ -207,6 +207,7 @@ research/ime/native.sh --on-the-spot history
 native-ui/tests/run.sh native-ui/tests/crash.py
 native-ui/tests/run.sh native-ui/tests/tabs.py
 native-ui/tests/run.sh native-ui/tests/tab_close.py
+native-ui/tests/run.sh native-ui/tests/closing.py
 native-ui/tests/run.sh native-ui/tests/drag_tabs.py
 native-ui/tests/run.sh native-ui/tests/window_actions.py
 native-ui/tests/run.sh native-ui/tests/window_title.py

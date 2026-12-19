@@ -23,7 +23,7 @@ For a quick tour, use a project with an ordinary shell and no custom startup scr
 
 1. Run `gladterm open --workspace Lab` in a project directory. Type `pwd` in the new shell.
 2. Hover over **+**, select **Split right**, then click **Terminal** to open a second shell beside it. **Ctrl+Shift+Space** cycles between panes. Press **Ctrl+Shift+P** to find a command by name.
-3. Close the window with the top-right **×**. In the original terminal, run `gladterm list --details`. Both sessions should still be there.
+3. Click the top-right **×** and choose **Keep running**. In the original terminal, run `gladterm list --details`. Both sessions should still be there.
 4. Run `gladterm`. The two shells should reopen side by side. To finish a shell, type `exit` in that shell. GladTerm retains the last screen until you remove the session.
 
 The service starts on demand and inherits its launch environment, including `SHELL` and `PATH`. It falls back to `/bin/sh` if `SHELL` is unset. Sessions depend on that service staying alive. Logging out can stop user processes, and rebooting ends them.

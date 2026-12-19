@@ -23,6 +23,7 @@ from flow import (
     chat_active,
     click,
     count,
+    keep_sessions,
     screen,
     terminal_active,
     wait,
@@ -269,4 +270,5 @@ def main(name, binary, mode=None):
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run via native-ui/tests/run.sh")
+    keep_sessions()
     main(*sys.argv[1:])

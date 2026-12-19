@@ -20,6 +20,7 @@ from flow import (
     capture,
     click,
     count,
+    keep_sessions,
     screen,
     take_control,
     wait,
@@ -252,6 +253,7 @@ def exercise(local, remote, accept, unknown=None):
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run via native-ui/tests/run.sh")
+    keep_sessions()
     with (
         serve() as (_, remote),
         local_service() as local,

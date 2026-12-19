@@ -86,6 +86,8 @@ enum Request {
     },
     Foreground {
         id: u64,
+        #[serde(default)]
+        check_idle: bool,
     },
     Focus {
         id: u64,
@@ -128,6 +130,8 @@ enum Request {
     },
     Close {
         id: u64,
+        #[serde(default)]
+        require_control: bool,
     },
 }
 
@@ -485,9 +489,14 @@ impl Server {
                     s.input(data, Some(expected), Some(target))
                 })?;
             }
-            Request::Foreground { id } => {
-                let target = self.session(id)?.foreground();
-                return Ok(serde_json::to_vec(&json!({"ok":true, "target":target}))?);
+            Request::Foreground { id, check_idle } => {
+                let session = self.session(id)?;
+                let target = session.foreground();
+                let mut reply = json!({"ok":true, "target":target});
+                if check_idle {
+                    reply["idle_shell"] = session.idle_shell(target.as_ref()).into();
+                }
+                return Ok(serde_json::to_vec(&reply)?);
             }
             Request::Focus { id, active } => {
                 self.session(id)?.control(writer()?, |s| s.focus(active))?
@@ -523,12 +532,19 @@ impl Server {
             } => self
                 .session(id)?
                 .control(writer()?, |s| s.scroll(delta, expected))?,
-            Request::Close { id } => {
-                writer()?;
+            Request::Close {
+                id,
+                require_control,
+            } => {
+                let client = writer()?;
+                let session = self.session(id)?;
+                if require_control && !session.owns_control(client)? {
+                    return Err(io::Error::other("Take control before ending the session."));
+                }
                 if base.as_ref().is_some_and(|(sid, _, _)| *sid == id) {
                     *base = None;
                 }
-                self.session(id)?.close();
+                session.close();
                 self.sessions.borrow_mut().remove(&id);
                 self.schedule_trim();
             }

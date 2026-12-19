@@ -7,7 +7,17 @@ from pathlib import Path
 import classic
 from crash import serve, window
 from editor import keys
-from flow import CLI, click, count, return_to_main, settings_window, title, wait, x
+from flow import (
+    CLI,
+    click,
+    count,
+    keep_sessions,
+    return_to_main,
+    settings_window,
+    title,
+    wait,
+    x,
+)
 from sessions import close_window
 from workspace import palette, send
 
@@ -135,6 +145,7 @@ def exercise(api):
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run via native-ui/tests/run.sh")
+    keep_sessions()
     os.environ["SHELL"] = "/bin/bash"
     os.chdir(Path.home())
     with serve() as (_, api):

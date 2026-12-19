@@ -7,7 +7,7 @@ from contextlib import closing
 from pathlib import Path
 
 from crash import window
-from flow import ROOT, Connection, wait, x
+from flow import ROOT, Connection, keep_sessions, wait, x
 from sessions import close_window
 from workspace import send, title
 
@@ -281,6 +281,7 @@ def reattach_after_detach(api):
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run via native-ui/tests/run.sh")
+    keep_sessions()
     control = HOME / f"gladterm-{os.getuid()}/control"
     env = os.environ | {
         "SHELL": "/bin/bash",
@@ -294,7 +295,10 @@ if __name__ == "__main__":
             wait("private service", control.is_socket)
             with (
                 closing(Connection(str(control))) as api,
-                window(cli=[APP, "open", "--cd", HOME, "--", *BASH]) as first_window,
+                window(
+                    api.call("spawn", argv=BASH, cwd=str(HOME), cols=80, rows=24)["id"],
+                    cli=[APP],
+                ) as first_window,
             ):
                 exercise(api, first_window)
                 reattach_after_detach(api)

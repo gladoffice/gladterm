@@ -10,6 +10,7 @@ from flow import (
     SOCKET,
     Connection,
     capture,
+    keep_sessions,
     screen,
     terminal_active,
     wait,
@@ -138,6 +139,7 @@ def exercise(api):
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run via native-ui/tests/run.sh on a private display")
+    keep_sessions()
     with serve() as (_, api):
         try:
             exercise(api)

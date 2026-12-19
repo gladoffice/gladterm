@@ -14,6 +14,7 @@ from flow import (
     Connection,
     capture,
     click,
+    keep_sessions,
     screen,
     wait,
     x,
@@ -165,7 +166,7 @@ def main():
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run via native-ui/tests/run.sh on a private display")
     config = HOME / ".config/gladterm"
-    config.mkdir(parents=True)
+    keep_sessions(config)
     (HOME / "guide").write_bytes(Path("tests/guide.txt").read_bytes())
     (config / "startup.lua").write_text("""
 local f = assert(io.open(os.getenv("HOME") .. "/started", "a"))

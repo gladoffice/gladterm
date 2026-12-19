@@ -33,6 +33,20 @@ Turn off layout restoration to start fresh each time. You can still remember the
 
 **Reset layout** asks for confirmation, then immediately returns the current window to one terminal and the optional sidebar. It keeps the active terminal when possible. Other sessions keep running and can be reopened from **Sessions**. Save editor changes and drafts in other tabs first. Resetting the layout leaves your preferences unchanged.
 
+## Closing
+
+In **Settings → Terminal → Closing**, choose the behavior for **When closing a tab or pane** and **When closing a window** separately. Both start at **Ask every time**. In the prompt, **Enter** keeps sessions running and **Esc** cancels. **Remember my choice** saves just that decision for future closes of the same kind.
+
+| Setting | JSON key | Values |
+| --- | --- | --- |
+| When closing a tab or pane | `close_tab` | `"ask"`, `"keep"`, `"end"` |
+| When closing a window | `close_window` | `"ask"`, `"keep"`, `"end"` |
+| Confirm before ending sessions with running programs | `confirm_running` | `true` (default), `false` |
+
+**Keep sessions running** detaches the affected views. Reconnect from the [Sessions pane](workspace.md#reattach-and-restore). **End sessions** stops the programs and deletes their terminal history for everyone. Only live sessions controlled by the affected panes are eligible. Other windows' sessions, detached sessions and read-only views are excluded.
+
+The extra confirmation applies even if you remember **End sessions**. The Linux service checks for an idle interactive shell and looks for child processes, including background jobs. If it cannot establish that the shell is idle, GladTerm asks for confirmation with **Cancel** selected. This check is a precaution. Save your work before ending sessions.
+
 ## ACP agents
 
 Open **Settings → ACP** to [add a launcher or edit a preset](../acp-agents.md#custom-acp-launchers). Check the command, arguments and SVG preview, then use **Check adapter** before saving.

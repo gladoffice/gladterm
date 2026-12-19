@@ -46,10 +46,11 @@ catalog! {
         Last "tab.last" "Last active tab" "Return to the tab you were using before this one." [];
         MoveLeft "tab.move_left" "Move tab left" "Move this tab one position toward the start." ["ctrl-shift-pageup"];
         MoveRight "tab.move_right" "Move tab right" "Move this tab one position toward the end." ["ctrl-shift-pagedown"];
-        CloseTab "tab.close" "Close tab" "Close this tab and all its panes. Sessions stay on the host." [];
-        CloseOthers "tab.close_others" "Close other tabs" "Close all other tabs. Sessions stay on the host." [];
-        CloseRight "tab.close_right" "Close tabs to the right" "Close all tabs to the right. Sessions stay on the host." [];
-        Detach "pane.detach" "Detach pane" "Close the selected view. Terminal sessions stay on the host." ["ctrl-shift-w"];
+        CloseTab "tab.close" "Close tab" "Close this tab and its panes using your session preferences." [];
+        CloseOthers "tab.close_others" "Close other tabs" "Close all other tabs using your session preferences." [];
+        CloseRight "tab.close_right" "Close tabs to the right" "Close tabs to the right using your session preferences." [];
+        ClosePane "pane.close" "Close pane" "Close the selected pane using your session preferences." ["ctrl-shift-w"];
+        Detach "pane.detach" "Detach pane" "Close the selected view. Terminal sessions stay on the host." [];
     }
     "Panes" => {
         SplitRight "pane.split_right" "Split right" "Open a new shell to the right of this pane." [];

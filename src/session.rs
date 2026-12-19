@@ -454,7 +454,7 @@ impl Session {
     }
 
     // A free session returns false. A conflicting controller is an error.
-    fn owns_control(&self, client: &Rc<()>) -> io::Result<bool> {
+    pub fn owns_control(&self, client: &Rc<()>) -> io::Result<bool> {
         let Some(owner) = self.controller.borrow().upgrade() else {
             return Ok(false);
         };
@@ -581,6 +581,42 @@ impl Session {
         );
         self.latest.replace(Rc::downgrade(&frame));
         Ok(Some(frame))
+    }
+
+    // A shell can own the foreground while a background job or script is running.
+    // Only skip the warning for a sleeping interactive leader with no children.
+    pub fn idle_shell(&self, target: Option<&Foreground>) -> bool {
+        let Some(target) = target else { return false };
+        if target.group != self.pid
+            || !matches!(
+                target.program.as_str(),
+                "bash" | "zsh" | "fish" | "dash" | "sh"
+            )
+            || self.events.borrow().is_some()
+        {
+            return false;
+        }
+        let pid = self.pid;
+        let dir = format!("/proc/{pid}");
+        let Ok(cmd) = std::fs::read(format!("{dir}/cmdline")) else {
+            return false;
+        };
+        let mut args = cmd
+            .strip_suffix(&[0])
+            .unwrap_or(&cmd)
+            .split(|b| *b == 0)
+            .skip(1);
+        while let Some(arg) = args.next() {
+            match arg {
+                b"-i" | b"-l" | b"--norc" | b"--noprofile" | b"--login" => {}
+                b"--rcfile" if args.next().is_some() => {}
+                _ => return false,
+            }
+        }
+        std::fs::read_to_string(format!("{dir}/stat")).is_ok_and(|s| {
+            s.rsplit_once(") ")
+                .is_some_and(|(_, fields)| fields.starts_with("S "))
+        }) && std::fs::read(format!("{dir}/task/{pid}/children")).is_ok_and(|b| b.is_empty())
     }
 
     // Resolve only on a foreground query or a reviewed handoff. Do not query

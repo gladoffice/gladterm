@@ -5,7 +5,7 @@ import os
 from automation import APP, panes, run
 from crash import shell, window
 from editor import clipboard
-from flow import wait, x
+from flow import keep_sessions, wait, x
 from hosts import local_service
 from quick_select import highlighted
 from workspace import palette, send, title
@@ -52,7 +52,7 @@ def exercise(api, wid):
     title(wid, "Session 4")
     cli("activate-tab", "--tab-index", 1)
     title(wid, "Session 3")
-    for action in ("tab.close", "tab.close_right", "tab.close_others"):
+    for action in ("pane.close", "tab.close", "tab.close_right", "tab.close_others"):
         assert "desktop" in cli("perform", action, reject=True)
     assert len(panes(pid)) == 4
     palette(wid, "tab.close_right", "Session 3")
@@ -71,6 +71,7 @@ def exercise(api, wid):
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise SystemExit("Use native-ui/tests/run.sh")
+    keep_sessions()
     with local_service() as api, window(shell(api)["id"], cli=[APP]) as wid:
         exercise(api, wid)
     print(

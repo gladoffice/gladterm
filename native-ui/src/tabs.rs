@@ -59,6 +59,7 @@ pub enum Action {
 
 #[derive(Clone, Copy)]
 pub enum Close {
+    Detach(u64),
     Pane(u64),
     Tab(usize),
     EndTab(usize),

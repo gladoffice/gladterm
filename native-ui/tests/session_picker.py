@@ -5,7 +5,7 @@ import os
 import classic
 from board import ROWS
 from crash import serve, window
-from flow import capture, count, paste, screen, wait, x
+from flow import capture, count, keep_sessions, paste, screen, wait, x
 from workspace import send, title
 
 from tests.test_daemon import visible
@@ -131,6 +131,7 @@ def exercise(api, wid):
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise SystemExit("Run via native-ui/tests/run.sh")
+    keep_sessions()
     with serve() as (_, api):
         for project in ("Delta", "Alpha", "Delta", "Alpha", "Alpha"):
             api.call(

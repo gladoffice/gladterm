@@ -15,6 +15,7 @@ from flow import (
     SOCKET,
     Connection,
     capture,
+    keep_sessions,
     screen,
     terminal_active,
     title,
@@ -303,6 +304,7 @@ def handoff(daemon, api, saved):
 def main():
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run via native-ui/tests/run.sh")
+    keep_sessions()
     os.environ["XDG_STATE_HOME"] = str(Path.home() / "state")
     saved = Path(os.environ["XDG_STATE_HOME"]) / "gladterm/last-window.json"
     with serve() as (daemon, api):

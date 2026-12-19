@@ -1,0 +1,141 @@
+"""Close real panes, tabs and windows through their independent session policies."""
+
+import json
+import os
+from pathlib import Path
+
+from crash import serve, shell, window
+from editor import keys
+from flow import CLI, click, return_to_main, title, wait, x
+from sessions import close_window
+from workspace import palette, send
+
+from tests.test_daemon import visible
+
+
+def exercise(api):
+    config = Path.home() / ".config/gladterm/settings.json"
+
+    def saved():
+        return json.loads(config.read_text())
+
+    def sessions():
+        return {s["id"]: s["controlled"] for s in api.call("list")["sessions"]}
+
+    def idle(sid):
+        return api.call("foreground", id=sid, check_idle=True)["idle_shell"]
+
+    def output(sid):
+        return visible(api.call("poll", id=sid, after=0, wait=0))
+
+    shell(api)
+    with window(1) as wid:
+        title(wid, "Session 1")
+        send("n=14")
+        palette(wid, "pane.split_right", "Session 2")
+        keys("ctrl+shift+w")
+        title(wid, "Close pane")
+        keys("Escape")
+        title(wid, "Session 2")
+        keys("ctrl+shift+w")
+        title(wid, "Close pane")
+        keys("Return")
+        title(wid, "Session 1")
+        wait("split released", lambda: sessions() == {1: True, 2: False})
+        keys("ctrl+shift+t")
+        title(wid, "Session 3")
+        send("sleep 60 & echo $((7*9))")
+        wait("background job", lambda: "\n63\n" in output(3))
+        assert not idle(3)
+        keys("ctrl+shift+w")
+        title(wid, "Close tab")
+        click(224, 458)
+        click(546, 508)
+        title(wid, "End session")
+        keys("Return")
+        title(wid, "Session 3")
+        assert saved().get("close_tab", "ask") == "ask"
+        assert sessions()[3]
+        keys("ctrl+shift+w")
+        title(wid, "Close tab")
+        keys("Tab", "space", "Tab", "Tab", "Return")
+        title(wid, "End session")
+        keys("Tab", "Return")
+        title(wid, "Session 1")
+        assert saved()["close_tab"] == "end"
+        assert sessions() == {1: True, 2: False}
+        keys("ctrl+shift+t")
+        title(wid, "Session 4")
+        wait("idle shell", lambda: idle(4))
+        keys("ctrl+shift+w")
+        title(wid, "Session 1")
+        assert sessions() == {1: True, 2: False}
+        close_window(wid)
+        title(wid, "Close window")
+        keys("Tab", "space", "shift+Tab", "Return")
+        wait("window released", lambda: sessions() == {1: False, 2: False})
+        assert saved()["close_window"] == "keep"
+    with window() as wid:
+        title(wid, "Session 1")
+        send("echo $((n*3))")
+        wait("same shell", lambda: "\n42\n" in output(1))
+        close_window(wid)
+        wait("remembered keep", lambda: not sessions()[1])
+
+    # A detached session and a session controlled elsewhere must survive.
+    config.write_text('{"close_window":"end"}')
+    with window(1) as owner:
+        title(owner, "Session 1")
+        with window(cli=[*CLI, "attach", "--watch", "1"]) as observer:
+            title(observer, "Watching 1")
+            keys("ctrl+shift+t")
+            title(observer, "Session 5")
+            send("sleep 60")
+            wait(
+                "foreground job",
+                lambda: api.call("foreground", id=5)["target"]["program"] == "sleep",
+            )
+            close_window(observer)
+            title(observer, "End session")
+            keys("Tab", "Return")
+            wait(
+                "only controlled live session ended",
+                lambda: sessions() == {1: True, 2: False},
+            )
+        x("windowfocus", owner)
+        send("echo $((n*5))")
+        wait("other window keeps control", lambda: "\n70\n" in output(1))
+
+    with window(2) as wid:
+        title(wid, "Session 2")
+        keys("ctrl+comma")
+        title(wid, "Settings")
+        keys("ctrl+8")
+        x("mousemove", 440, 600, "click", "--repeat", 5, 5)
+        click(350, 645)
+        keys("Home", "Down", "Return")
+        click(546, 645)
+        keys("End", "Return")
+        click(234, 684)
+        keys("ctrl+s")
+        return_to_main(wid)
+        assert saved()["close_tab"] == "keep"
+        assert saved()["close_window"] == "end"
+        assert not saved()["confirm_running"]
+        send("sleep 60")
+        wait(
+            "running command",
+            lambda: api.call("foreground", id=2)["target"]["program"] == "sleep",
+        )
+        close_window(wid)
+        wait("explicit opt-out", lambda: 2 not in sessions())
+
+
+if __name__ == "__main__":
+    if os.getenv("GLADTERM_NATIVE_TEST") != "1":
+        raise RuntimeError("Run via native-ui/tests/run.sh")
+    os.environ["SHELL"] = "/bin/bash"
+    os.chdir(Path.home())
+    with serve() as (_, api):
+        exercise(api)
+    print("Pane and window policy, job protection, cancellation and ownership passed.")

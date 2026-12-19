@@ -1,10 +1,13 @@
-//! Ordinary close releases a view. Ending its sessions requires separate confirmation.
+//! Close preferences apply to live controllers. Explicit detach never ends a session.
+mod choice;
 mod end;
 use super::{Client, Close, Mode, Panel, Route, Tabs, docks::Item, wire};
 use crate::{
     i18n::{msg, tr},
     views::Kind,
 };
+pub(super) use choice::Choice;
+use choice::Scope;
 use gpui::{Context, Div, Entity, FontWeight, Subscription, Window, div, prelude::*, rgb};
 use std::collections::HashSet;
 
@@ -182,13 +185,13 @@ impl Tabs {
 
     pub(super) fn request_close(&mut self, target: Close, w: &mut Window, cx: &mut Context<Self>) {
         let tabs: Vec<_> = match target {
-            Close::Pane(_) => vec![],
+            Close::Pane(_) | Close::Detach(_) => vec![],
             Close::Tab(i) | Close::EndTab(i) => vec![i],
             Close::Others(i) => (0..self.groups.len()).filter(|&j| j != i).collect(),
             Close::Right(i) => (i + 1..self.groups.len()).collect(),
         };
         let mut keys = HashSet::new();
-        if let Close::Pane(key) = target {
+        if let Close::Pane(key) | Close::Detach(key) = target {
             keys.insert(key);
         }
         for &i in &tabs {
@@ -211,11 +214,31 @@ impl Tabs {
             .closing_sessions(&keys)
             .filter(|(_, page)| page.read(cx).conversation.has_draft(cx))
             .count();
-        if drafts == 0 && tabs.len() < 2 {
+        if drafts == 0 && matches!(target, Close::Detach(_)) {
             return self.detach_pages(&keys, w, cx);
         }
+        if drafts == 0
+            && (tabs.len() < 2
+                || cx.global::<crate::theme::Preferences>().close_tab
+                    != crate::theme::ClosePolicy::Keep)
+        {
+            let scope = match target {
+                Close::Pane(key)
+                    if !self
+                        .groups
+                        .iter()
+                        .any(|g| matches!(g.tree, super::layout::Tile::Pane(id) if id == key)) =>
+                {
+                    Scope::Pane
+                }
+                _ if tabs.len() > 1 => Scope::Tabs,
+                _ => Scope::Tab,
+            };
+            self.close_with_policy(scope, keys, w, cx);
+            return;
+        }
         let heading = match target {
-            Close::Pane(key) => {
+            Close::Pane(key) | Close::Detach(key) => {
                 let page = self.pages[self.index(key)].1.read(cx);
                 msg("Close “{}”?", &[&session_label(page)])
             }
@@ -409,7 +432,7 @@ impl Tabs {
                         Some(Panel::Detach(request)) => {
                             this.detach_pages(&request.keys, w, cx);
                         }
-                        Some(Panel::DiscardWindow(_)) if this.save_before_close(w, cx) => {
+                        Some(Panel::DiscardWindow(_)) if this.close_main_window(w, cx) => {
                             w.remove_window();
                         }
                         _ => {}

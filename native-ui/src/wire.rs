@@ -294,7 +294,8 @@ impl Connection {
     }
 
     async fn close_session(&mut self, id: u64) -> io::Result<()> {
-        self.command(&json!({"op":"close","id":id})).await
+        self.command(&json!({"op":"close","id":id,"require_control":true}))
+            .await
     }
 }
 
@@ -511,6 +512,7 @@ enum Command {
     },
     Foreground {
         id: u64,
+        check_idle: bool,
     },
     Input {
         id: u64,
@@ -539,6 +541,8 @@ pub struct Answer {
     ok: Option<bool>,
     error: Option<String>,
     pub target: Option<Foreground>,
+    #[serde(default)]
+    pub idle_shell: bool,
     instance: Option<String>,
     chat: Option<String>,
     events: Option<String>,
@@ -771,7 +775,16 @@ impl View {
         Ok(rx)
     }
     pub fn foreground(&self) -> Result<Receiver<Response>, String> {
-        self.request(Command::Foreground { id: self.id })
+        self.request(Command::Foreground {
+            id: self.id,
+            check_idle: false,
+        })
+    }
+    pub fn check_idle(&self) -> Result<Receiver<Response>, String> {
+        self.request(Command::Foreground {
+            id: self.id,
+            check_idle: true,
+        })
     }
     pub fn change_access(&self, next: Access) -> Result<Receiver<Response>, String> {
         self.request(next.command(self.id, Some(&self.instance)))

@@ -15,7 +15,18 @@ import codex_chat
 from codex_chat import copy_last, ready
 from crash import shell, window
 from editor import clipboard
-from flow import CLI, Connection, chat_active, click, count, screen, title, wait, x
+from flow import (
+    CLI,
+    Connection,
+    chat_active,
+    click,
+    count,
+    keep_sessions,
+    screen,
+    title,
+    wait,
+    x,
+)
 from hosts import local_service
 from sessions import close_window
 
@@ -57,7 +68,7 @@ def desktop(accept, new_host=None):
         x("key", "ctrl+shift+h")
         title(wid, "Hosts")
         if new_host is None:
-            click(873, 337)  # Connect to the saved host
+            click(873, 321)  # Connect to the saved host
         else:
             x("type", "workstation")
             x("key", "Tab")
@@ -141,6 +152,7 @@ end
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run via native-ui/tests/run.sh")
+    keep_sessions()
     harness, binary = sys.argv[1:]
     socket = Path.home() / "remote/control"
     with (

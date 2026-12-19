@@ -17,7 +17,7 @@ A **session** is a program and its terminal on a host. A **tab** holds one or mo
 | Split the focused pane | Hover over **+** or **New pane**, [choose a direction](#launch-a-tab-or-split), then click a program or tool |
 | Move focus | **Ctrl+Alt+arrow** for direction or **Ctrl+Shift+Space** to cycle |
 | Expand a pane temporarily | **Ctrl+Shift+Z**. Repeat or switch to another pane or tab to restore proportions. |
-| Close the selected view | **Ctrl+Shift+W** detaches a terminal or closes a tool. You can also click **×** on a pane tab. |
+| Close the selected view | **Ctrl+Shift+W** closes a terminal view or a tool. Choose **Keep running** to detach. You can also click **×** on a pane tab. |
 | Close a whole tab | Middle-click the tab or click **×** on the tab |
 
 Drag the empty part of the title bar to move the window. Dragging a maximized window restores its normal size. Double-click empty space to toggle maximization.
@@ -57,7 +57,7 @@ Click a pane to focus it, or use the keyboard to avoid sending a click to a TUI.
 
 ## Close panes and tabs
 
-Right-click a tab to act on it, even when another tab is active. **Close tab**, **Close other tabs** and **Close tabs to the right** close the affected tool views and detach the terminals. Their sessions keep running. Bind `tab.close`, `tab.close_others` or `tab.close_right` to act on the current tab. GladTerm asks before closing several tabs at once or discarding a draft. Press **Esc** to cancel. To return to a detached session, open [Sessions](#reattach-and-restore).
+Right-click a tab to act on it, even when another tab is active. **Close tab**, **Close other tabs** and **Close tabs to the right** follow your [Closing settings](configuration.md#closing). Choose **Keep running** to reconnect later or **End sessions** to stop the programs and delete their terminal history. The prompt shows the current shortcut for the Sessions pane. The **Detach pane** command (`pane.detach`) always keeps the session alive. Bind `tab.close`, `tab.close_others` or `tab.close_right` to act on the current tab. GladTerm asks before discarding a draft. Press **Esc** to cancel. To return to a detached session, open [Sessions](#reattach-and-restore).
 
 **Close tab and session** stops the programs in the tab and deletes their terminal history for everyone. This includes every terminal in the tab, even one hidden in a stack. Reconnect any offline panes and take control of each session first. Save your work and copy any drafts. Review the listed sessions, then click **End session** or **End sessions**, or press **Y** to confirm. **Esc** cancels. If a connection fails, check **Sessions** to see which programs are still running.
 
@@ -282,7 +282,7 @@ The batch buttons change to **Attach selected** and **End selected** when you ma
 
 ### Restore a window
 
-Close the entire window normally while your tabs are open. Click the GladTerm icon or run `gladterm` to resume the last window, even if it had only one pane. To start fresh, right-click the launcher and choose **New terminal window** or run `gladterm open`. The new window leaves your saved layout and window size untouched, even if you close it last. For example, close a three-tab main window and then a separate `gladterm open` window. The next normal launch reopens the three tabs.
+Close the entire window while your tabs are open and choose **Keep running**. Click the GladTerm icon or run `gladterm` to resume the last window, even if it had only one pane. To start fresh, right-click the launcher and choose **New terminal window** or run `gladterm open`. The new window leaves your saved layout and window size untouched, even if you close it last. For example, close a three-tab main window and then a separate `gladterm open` window. The next normal launch reopens the three tabs.
 
 With the default [Startup settings](configuration.md#startup), the following rules apply.
 

@@ -7,7 +7,7 @@ from time import sleep
 
 import classic
 from crash import serve, shell, window
-from flow import click, count, screen, terminal_active, wait, x
+from flow import click, count, keep_sessions, screen, terminal_active, wait, x
 from sessions import close_window
 from workspace import palette, send, title
 
@@ -164,5 +164,6 @@ def exercise(api):
 if __name__ == "__main__":
     if not os.getenv("GLADTERM_NATIVE_TEST"):
         raise SystemExit("Use native-ui/tests/run.sh")
+    keep_sessions()
     with serve() as (_, api):
         exercise(api)

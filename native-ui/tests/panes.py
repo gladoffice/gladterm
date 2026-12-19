@@ -49,7 +49,9 @@ class Panes(unittest.TestCase):
         # These drag coordinates and split ratios use 10 × 20 px terminal cells.
         config = Path.home() / ".config/gladterm/settings.json"
         config.parent.mkdir(parents=True, exist_ok=True)
-        config.write_text('{"font_size":16,"bar_size":16}')
+        config.write_text(
+            '{"font_size":16,"bar_size":16,"close_window":"keep","close_tab":"keep"}'
+        )
         self.addCleanup(config.unlink, missing_ok=True)
         project = Path.home() / self._testMethodName
         state = Path.home() / "state" / self._testMethodName

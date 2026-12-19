@@ -7,7 +7,16 @@ from contextlib import closing
 import classic
 from automation import APP, BASH, HOME
 from crash import window
-from flow import Connection, click, count, screen, terminal_active, wait, x
+from flow import (
+    Connection,
+    click,
+    count,
+    keep_sessions,
+    screen,
+    terminal_active,
+    wait,
+    x,
+)
 from workspace import send, title
 
 from tests.test_daemon import visible
@@ -131,4 +140,5 @@ def main():
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise SystemExit("Run via native-ui/tests/run.sh on a private display")
+    keep_sessions()
     main()

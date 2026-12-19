@@ -6,7 +6,7 @@ from pathlib import Path
 
 import classic
 from crash import serve, window
-from flow import click, screen, wait, x
+from flow import click, keep_sessions, screen, wait, x
 from sessions import close_window
 from workspace import palette, send, title
 
@@ -183,6 +183,7 @@ def exercise(api, wid):
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise SystemExit("Use native-ui/tests/run.sh")
+    keep_sessions()
     with serve() as (_, api):
         api.call(
             "spawn",

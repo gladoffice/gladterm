@@ -50,7 +50,11 @@
         { "items": ["restore_layout"], "top": 8 },
         { "items": ["remember_window"], "top": 8 },
         { "items": ["default_sidebar"], "top": 8 },
-        { "items": ["reset_layout"], "top": 12 }
+        { "items": ["reset_layout"], "top": 12 },
+        { "divider": true, "top": 10 },
+        { "heading": "Closing", "top": 4 },
+        { "items": ["close_tab", "close_window"], "top": 8, "wrap": true },
+        { "items": ["confirm_running"], "top": 8 }
       ]
     }
   ],
@@ -98,6 +102,20 @@
       "title": "Cursor shape", "description": "Choose the default terminal cursor. Programs can override its shape.",
       "type": "dropdown", "value": "cursor_shape", "options": ["Solid block", "Hollow block", "Vertical bar"],
       "keywords": "caret beam hollow solid block vertical bar cursor 光标 竖线 方块 空心 实心"
+    },
+    "close_tab": {
+      "title": "When closing a tab or pane", "description": "Choose whether to detach or end running sessions when closing a tab or pane.",
+      "type": "dropdown", "value": "close_tab", "options": ["Ask every time", "Keep sessions running", "End sessions"],
+      "keywords": "close split detach PTY background 关闭 标签页 窗格 分离 后台"
+    },
+    "close_window": {
+      "title": "When closing a window", "description": "Choose what happens to running sessions you control in this window. Ending a session deletes its history.",
+      "type": "dropdown", "value": "close_window", "options": ["Ask every time", "Keep sessions running", "End sessions"],
+      "keywords": "quit close detach PTY background 关闭 窗口 退出 后台"
+    },
+    "confirm_running": {
+      "title": "Confirm before ending sessions with running programs", "description": "Ask again if a program may still be running, even when End sessions is selected.",
+      "type": "checkbox", "value": "confirm_running", "keywords": "close protect active jobs processes 关闭 程序 确认 会话"
     },
     "restore_layout": {
       "title": "Restore previous layout", "description": "Save and reopen tabs, splits and pinned panes when you close the main window. Detached sessions keep running.",

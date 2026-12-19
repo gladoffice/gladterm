@@ -5,7 +5,16 @@ from contextlib import closing
 from pathlib import Path
 
 from crash import serve, shell, window
-from flow import SOCKET, Connection, click, screen, terminal_active, wait, x
+from flow import (
+    SOCKET,
+    Connection,
+    click,
+    keep_sessions,
+    screen,
+    terminal_active,
+    wait,
+    x,
+)
 
 from tests.test_daemon import visible
 
@@ -138,6 +147,7 @@ def exercise(api):
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run via native-ui/tests/run.sh on a private display")
+    keep_sessions()
     with serve() as (_, api):
         try:
             exercise(api)

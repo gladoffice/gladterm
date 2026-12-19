@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 
 from crash import serve, shell, window
-from flow import CLI, ROOT, count, screen, take_control, wait, x
+from flow import CLI, ROOT, count, keep_sessions, screen, take_control, wait, x
 from harness import plugin, ready
 from sessions import close_window
 from workspace import palette, send, title
@@ -91,6 +91,7 @@ def retained_draft():
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise SystemExit("Run via native-ui/tests/run.sh")
+    keep_sessions()
     with serve() as (_, api):
         shell(api)
         with window(1) as wid:

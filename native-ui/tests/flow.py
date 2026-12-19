@@ -21,6 +21,16 @@ CHAT_X = 763
 TERMINAL_X = 795
 
 
+def keep_sessions(profile=None):
+    """Use the noninteractive detach policy for tests that reconnect existing PTYs."""
+    assert os.environ["GLADTERM_NATIVE_TEST"] == "1"
+    directory = profile or Path.home() / ".config/gladterm"
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "settings.json").write_text(
+        '{"close_tab":"keep","close_window":"keep"}'
+    )
+
+
 def x(*args):
     return sp.check_output(["xdotool", *map(str, args)], timeout=15, text=True).strip()
 

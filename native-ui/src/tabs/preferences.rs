@@ -18,7 +18,7 @@ use crate::{
     fonts::Cjk,
     grid::Metrics,
     i18n::{Language, msg, set_language, tr},
-    theme::{Appearance, Color, CursorShape, Preferences, Theme, UiColors},
+    theme::{Appearance, ClosePolicy, Color, CursorShape, Preferences, Theme, UiColors},
 };
 use gpui::{
     App, Context, Div, Entity, FontWeight, KeyDownEvent, Modifiers, MouseButton, Role, Stateful,
@@ -43,6 +43,7 @@ enum Preview {
 enum Menu {
     Theme(Layer),
     Cursor,
+    Closing(Control),
     Color,
 }
 
@@ -64,6 +65,9 @@ pub(super) enum Control {
     WheelLines,
     CursorShape,
     AlwaysBlink,
+    CloseTab,
+    CloseWindow,
+    ConfirmRunning,
     RestoreLayout,
     RememberWindow,
     DefaultSidebar,
@@ -171,6 +175,7 @@ impl Menu {
     fn control(self) -> Control {
         match self {
             Self::Theme(l) => l.control(),
+            Self::Closing(c) => c,
             Self::Cursor => Control::CursorShape,
             Self::Color => Control::Target,
         }
@@ -178,6 +183,7 @@ impl Menu {
     fn len(self, p: &Editor) -> usize {
         match self {
             Self::Theme(l) => p.library.list(l).count() + usize::from(l == Layer::Editor),
+            Self::Closing(_) => ClosePolicy::ALL.len(),
             Self::Cursor => CursorShape::ALL.len(),
             Self::Color => p.layer.len(),
         }
@@ -194,6 +200,8 @@ impl Menu {
                     .position(|(key, _)| key == id)
                     .map(|i| i + usize::from(l == Layer::Editor))
             }
+            Self::Closing(Control::CloseTab) => Some(p.options.close_tab as usize),
+            Self::Closing(_) => Some(p.options.close_window as usize),
             Self::Cursor => Some(p.options.cursor_shape as usize),
             Self::Color => Some(p.selected),
         }
@@ -211,6 +219,7 @@ pub(super) struct Editor {
     acp: Option<acp::Form>,
     pub(super) source: Option<source::Source>,
     wrap_at_open: bool,
+    close_at_open: (ClosePolicy, ClosePolicy),
     menu_scroll: gpui::ScrollHandle,
     face: Option<Face>,
     options: Preferences,
@@ -355,6 +364,7 @@ impl Editor {
             Control::AutoSpacing => (p.auto_spacing.into(), 2),
             Control::NormalizeSpaces => (p.normalize_spaces.into(), 2),
             Control::Punctuation => (p.chinese_punctuation.into(), 2),
+            Control::ConfirmRunning => (p.confirm_running.into(), 2),
             Control::RestoreLayout => (p.restore_layout.into(), 2),
             Control::RememberWindow => (p.remember_window.into(), 2),
             Control::DefaultSidebar => (p.default_sidebar.into(), 2),
@@ -396,6 +406,7 @@ impl Editor {
             Control::AutoSpacing => self.options.auto_spacing = i == 1,
             Control::NormalizeSpaces => self.options.normalize_spaces = i == 1,
             Control::Punctuation => self.options.chinese_punctuation = i == 1,
+            Control::ConfirmRunning => self.options.confirm_running = i == 1,
             Control::RestoreLayout => self.options.restore_layout = i == 1,
             Control::RememberWindow => self.options.remember_window = i == 1,
             Control::DefaultSidebar => self.options.default_sidebar = i == 1,
@@ -580,6 +591,7 @@ impl SettingsWindow {
             acp: None,
             source: None,
             wrap_at_open: options.editor_wrap,
+            close_at_open: (options.close_tab, options.close_window),
             menu: None,
             preview: Preview::Terminal,
             menu_scroll: gpui::ScrollHandle::new(),
@@ -671,11 +683,18 @@ impl SettingsWindow {
         }
         if save {
             p.picker.close();
-            if p.source.is_none()
-                && p.wrap_at_open == p.options.editor_wrap
-                && p.wrap_at_open != cx.global::<Preferences>().editor_wrap
-            {
-                p.options.editor_wrap = cx.global::<Preferences>().editor_wrap;
+            // The main window can remember a choice while Settings is open.
+            if p.source.is_none() {
+                let current = cx.global::<Preferences>();
+                if p.wrap_at_open == p.options.editor_wrap {
+                    p.options.editor_wrap = current.editor_wrap;
+                }
+                if p.close_at_open.0 == p.options.close_tab {
+                    p.options.close_tab = current.close_tab;
+                }
+                if p.close_at_open.1 == p.options.close_window {
+                    p.options.close_window = current.close_window;
+                }
             }
             if let Err(e) = p.read_edits(cx).and_then(|_| {
                 p.stage_colors()?;
@@ -732,6 +751,9 @@ impl SettingsWindow {
             }
             Control::Cancel => self.finish_preferences(false, w, cx),
             Control::Save => self.finish_preferences(true, w, cx),
+            Control::CloseTab | Control::CloseWindow => {
+                self.open_dropdown(Menu::Closing(control), w, cx)
+            }
             Control::CursorShape => self.open_dropdown(Menu::Cursor, w, cx),
             Control::Language => self.open_languages(w, cx),
             Control::EditorTheme => self.open_dropdown(Menu::Theme(Layer::Editor), w, cx),
@@ -822,7 +844,7 @@ impl SettingsWindow {
                 p.edit_layer(l, cx);
             }
             let i = menu.current(p).unwrap_or(0);
-            if menu != Menu::Cursor {
+            if matches!(menu, Menu::Color | Menu::Theme(_)) {
                 p.scroll.scroll_to_item(0);
             }
             p.menu = Some((menu, i));
@@ -1401,6 +1423,8 @@ impl Editor {
                 self.edit_layer(l, cx);
                 self.choose(0, w, cx);
             }
+            Menu::Closing(Control::CloseTab) => self.options.close_tab = ClosePolicy::ALL[index],
+            Menu::Closing(_) => self.options.close_window = ClosePolicy::ALL[index],
             Menu::Cursor => self.options.cursor_shape = CursorShape::ALL[index],
             Menu::Color => {
                 self.preview = self.layer.preview(index);
@@ -1415,6 +1439,7 @@ impl Editor {
             Menu::Theme(Layer::Ui) => ("Color scheme", "Alt+1"),
             Menu::Theme(Layer::Terminal) => ("Terminal theme", "Alt+7"),
             Menu::Theme(Layer::Editor) => ("Editor theme", "Alt+6"),
+            Menu::Closing(c) => (c.name(), ""),
             Menu::Cursor => ("Cursor shape", ""),
             Menu::Color => ("Color target", "Alt+2"),
         };
@@ -1439,13 +1464,13 @@ impl Editor {
                     .bg(rgb(color.0)),
             };
             row()
-                .child(preview)
+                .when(!matches!(menu, Menu::Closing(_)), |r| r.child(preview))
                 .child(div().flex_1().min_w_0().truncate().child(name))
         };
         let option = |i: usize| match menu {
             Menu::Theme(l) => self.theme_option(l, i),
-            Menu::Cursor => (
-                tr(&Control::CursorShape.spec().options[i]).to_owned(),
+            Menu::Closing(_) | Menu::Cursor => (
+                tr(&menu.control().spec().options[i]).to_owned(),
                 Color(ui.text),
             ),
             Menu::Color => {
@@ -1571,7 +1596,14 @@ impl Editor {
         match spec.widget {
             Widget::Colors => self.theme_field(c, cx),
             Widget::Dropdown => self
-                .dropdown(Menu::Cursor, cx)
+                .dropdown(
+                    if c == Control::CursorShape {
+                        Menu::Cursor
+                    } else {
+                        Menu::Closing(c)
+                    },
+                    cx,
+                )
                 .max_w(crate::theme::ui_width(cx, 260.)),
             Widget::Language => self.language_choices(cx).flex_1(),
             Widget::Stepper => self.stepper(c, cx),

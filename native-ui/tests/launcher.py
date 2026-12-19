@@ -10,7 +10,7 @@ from board import ROWS
 from builtin_views import file_row, file_visible, text_at
 from crash import window
 from editor import check_draft
-from flow import CLI, Connection, click, count, screen, wait, x
+from flow import CLI, Connection, click, count, keep_sessions, screen, wait, x
 from panes import drag
 from sessions import close_window
 
@@ -21,7 +21,7 @@ def exercise():
     home = Path.home()
     socket = home / f"gladterm-{os.getuid()}" / "control"
     config = home / ".config/gladterm"
-    config.mkdir(parents=True)
+    keep_sessions(config)
     (config / "startup.lua").write_text("""
 local f = assert(io.open(os.getenv("HOME") .. "/calls", "a"))
 f:write("x")

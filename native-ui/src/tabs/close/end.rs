@@ -18,15 +18,25 @@ impl Tabs {
         if !self.end_tab_allowed(keys, cx) {
             return;
         }
+        self.end_pages(keys.clone(), None, false, w, cx);
+    }
+
+    pub(super) fn end_pages(
+        &mut self,
+        keys: HashSet<u64>,
+        targets: Option<&HashSet<u64>>,
+        window: bool,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         // Keep the original channels. Never reacquire a session by its numeric ID.
         let requests: Vec<_> = self
-            .closing_sessions(keys)
+            .closing_sessions(targets.unwrap_or(&keys))
             .map(|(key, page)| {
                 let page = page.read(cx);
                 (*key, session_label(page), page.view.end())
             })
             .collect();
-        let keys = keys.clone();
         self.present(Panel::Busy, w, cx);
         cx.spawn_in(w, async move |this, cx| {
             let mut ended = HashSet::new();
@@ -56,6 +66,12 @@ impl Tabs {
                         tabs.remove_pages(&ended, w, cx);
                     }
                     tabs.finish_pending(Some(Panel::ViewError(failed.join("\n"))), w, cx);
+                } else if window {
+                    // Preserve the saved split tree until the normal restoration pass
+                    // prunes sessions that were explicitly ended.
+                    if tabs.save_before_close(w, cx) {
+                        w.remove_window();
+                    }
                 } else {
                     tabs.detach_pages(&keys, w, cx);
                 }

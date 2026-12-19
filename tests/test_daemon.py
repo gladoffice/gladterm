@@ -85,6 +85,22 @@ class DaemonTests(unittest.TestCase):
     def type_bytes(self, data, **fields):
         return self.rpc("input", id=self.sid, data=list(data), **fields)
 
+    def test_desktop_close_requires_the_original_controller(self):
+        self.spawn("print('ready'); input()")
+        self.wait_for("ready")
+        owner = Connection(self.path)
+        self.addCleanup(owner.close)
+        owner.call("claim", id=self.sid)
+        self.assertIn("error", self.rpc("close", id=self.sid, require_control=True))
+        self.assertFalse(
+            owner.call("foreground", id=self.sid, check_idle=True)["idle_shell"]
+        )
+        self.assertIn(
+            "ready", visible(owner.call("poll", id=self.sid, after=0, wait=0))
+        )
+        owner.call("close", id=self.sid, require_control=True)
+        self.assertNotIn(self.sid, [s["id"] for s in self.rpc("list")["sessions"]])
+
     def test_inline_chat_follows_exec_then_returns_to_same_shell(self):
         agent = """
 import json, os, socket

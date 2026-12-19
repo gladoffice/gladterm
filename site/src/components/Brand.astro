@@ -1,0 +1,10 @@
+---
+import svg from '../../../assets/gladterm-horizontal.svg?raw';
+
+const { href } = Astro.props;
+const logo = svg
+  .replace('<path d=', '<path class="smile" pathLength="1" d=')
+  .replace('fill="#000000"', 'class="wordmark" fill="#000000"');
+---
+
+<a class="brand" href={href} aria-label="GladTerm" set:html={logo} />

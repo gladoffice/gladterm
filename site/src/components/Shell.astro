@@ -1,7 +1,7 @@
 ---
 import { createHash } from 'node:crypto';
 import themeScript from '../lib/theme.js?raw';
-import Mark from './Mark.astro';
+import Brand from './Brand.astro';
 import Icon from './Icon.astro';
 import github from '../assets/mark-github.svg?raw';
 import { Menu, X, Moon, Sun, Languages, Check, PanelsTopLeft, SlidersHorizontal, BookOpen, Tag, ArrowUpRight, Download } from 'lucide';
@@ -47,10 +47,7 @@ const docs = Boolean(page?.group);
     </a>
     <header class="mast">
       <div class="wrap row">
-        <a class="brand" href={root}>
-          <Mark size={34} />
-          GladTerm
-        </a>
+        <Brand href={root} />
         <button
           class="menu"
           aria-label={t('Toggle navigation')}
@@ -107,10 +104,7 @@ const docs = Boolean(page?.group);
       <slot />
     </main>
     <footer class="wrap row">
-      <a class="brand" href={root}>
-        <Mark size={25} />
-        GladTerm
-      </a>
+      <Brand href={root} />
       <a href={repo + '/blob/main/LICENSE'}>Apache 2.0</a>
       <a href={repo + '/issues'}>{t('Issues')}</a>
       <a href={repo + '/security/policy'}>{t('Security')}</a>

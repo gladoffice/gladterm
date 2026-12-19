@@ -205,11 +205,12 @@ html[data-theme='dark'] #theme svg:first-child,
 html:not([data-theme='dark']) #theme svg:last-child {
   display: none;
 }
-.brand {
-  font-size: 26px;
-  font-weight: 700;
-  letter-spacing: -0.055em;
-  gap: 11px;
+.brand svg {
+  width: auto;
+  height: 34px;
+}
+html[data-theme='dark'] .brand .wordmark {
+  fill: #fff;
 }
 nav {
   gap: 36px;
@@ -274,9 +275,9 @@ footer {
 }
 footer .brand {
   margin-right: auto;
-  color: var(--ink);
-  font-size: 20px;
-  gap: 8px;
+}
+footer .brand svg {
+  height: 25px;
 }
 @media (max-width: 860px) {
   .wrap {
@@ -286,11 +287,7 @@ footer .brand {
     height: 72px;
     gap: 0;
   }
-  .brand {
-    font-size: 23px;
-  }
-  .brand .mark {
-    width: 29px;
+  .mast .brand svg {
     height: 29px;
   }
   .menu {
@@ -298,9 +295,6 @@ footer .brand {
     order: 1;
     justify-content: center;
     width: 44px;
-  }
-  .mast .brand {
-    gap: 7px;
   }
   .tools {
     gap: 0;
@@ -413,9 +407,8 @@ footer .brand {
 }
 
 @media (max-width: 355px) {
-  .mast .brand {
-    font-size: 20px;
-    gap: 6px;
+  .mast .brand svg {
+    height: 26px;
   }
   .tools > a,
   .tools #theme,

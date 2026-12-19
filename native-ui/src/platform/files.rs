@@ -174,32 +174,14 @@ pub fn rename_new(source: &Path, destination: &Path) -> io::Result<()> {
         return Ok(());
     }
     let error = io::Error::last_os_error();
-    if error.raw_os_error() == Some(libc::EINVAL) {
-        rename_new_in_steps(source, destination)
-    } else {
-        Err(error)
-    }
-}
-
-// NFS and some FUSE filesystems reject RENAME_NOREPLACE with EINVAL. Each step
-// here also refuses to replace data at the destination. link() fails if the name
-// exists, and rename() replaces a folder only while it is empty. One race
-// remains: a file saved over the source between link() and unlink() is removed.
-// An interrupted move can leave both names of a file or an empty folder.
-fn rename_new_in_steps(source: &Path, destination: &Path) -> io::Result<()> {
-    if source.symlink_metadata()?.is_dir() {
-        fs::create_dir(destination)?;
-        return fs::rename(source, destination).inspect_err(|_| {
-            let _ = fs::remove_dir(destination);
-        });
-    }
-    fs::hard_link(source, destination).map_err(|error| match error.raw_os_error() {
-        Some(libc::EPERM | libc::EOPNOTSUPP | libc::ENOSYS) => io::Error::other(tr(
+    // A link followed by unlink can delete a concurrent save at the old name.
+    // Refuse the operation if we cannot publish it in one no-replace rename.
+    match error.raw_os_error() {
+        Some(libc::EINVAL | libc::EOPNOTSUPP | libc::ENOSYS) => Err(io::Error::other(tr(
             "This filesystem cannot guarantee that existing files are kept. Use your file manager instead.",
-        )),
-        _ => error,
-    })?;
-    fs::remove_file(source)
+        ))),
+        _ => Err(error),
+    }
 }
 
 /// Run the desktop trash handler from the verified parent. The child cannot
@@ -216,7 +198,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn stepwise_rename_moves_entries_and_never_replaces_one() -> io::Result<()> {
+    fn atomic_rename_moves_entries_and_never_replaces_one() -> io::Result<()> {
         let root = tempfile::tempdir()?;
         let path = |name: &str| root.path().join(name);
         let (file, folder, link) = (path("file"), path("folder"), path("link"));
@@ -231,7 +213,7 @@ mod tests {
 
         for source in [&file, &folder] {
             for taken in [&file, &folder, &link, &empty, &full] {
-                let error = rename_new_in_steps(source, taken).unwrap_err();
+                let error = rename_new(source, taken).unwrap_err();
                 assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
             }
         }
@@ -240,8 +222,8 @@ mod tests {
         assert_eq!(fs::read_link(&link)?, Path::new("missing"));
         assert!(empty.is_dir());
 
-        rename_new_in_steps(&file, &path("moved file"))?;
-        rename_new_in_steps(&folder, &path("moved folder"))?;
+        rename_new(&file, &path("moved file"))?;
+        rename_new(&folder, &path("moved folder"))?;
         assert_eq!(fs::read(path("moved file"))?, b"file");
         assert_eq!(fs::read(path("moved folder/notes"))?, b"notes");
         assert!(!file.exists() && !folder.exists());
@@ -249,13 +231,16 @@ mod tests {
     }
 
     #[test]
-    fn failed_stepwise_rename_removes_its_empty_folder() -> io::Result<()> {
+    fn rejected_atomic_rename_leaves_the_tree_untouched() -> io::Result<()> {
         let root = tempfile::tempdir()?;
         let folder = root.path().join("folder");
         fs::create_dir(&folder)?;
-        // A folder cannot move into itself.
-        assert!(rename_new_in_steps(&folder, &folder.join("inside")).is_err());
-        assert_eq!(folder.read_dir()?.count(), 0);
+        fs::write(folder.join("keep"), "unchanged")?;
+        // Moving into a descendant forces a real EINVAL from renameat2.
+        let error = rename_new(&folder, &folder.join("inside")).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::Other);
+        assert_eq!(fs::read(folder.join("keep"))?, b"unchanged");
+        assert_eq!(folder.read_dir()?.count(), 1);
         Ok(())
     }
 

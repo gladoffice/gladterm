@@ -4,6 +4,7 @@ import json
 import os
 import subprocess as sp
 import sys
+import tomllib
 from pathlib import Path
 from time import sleep
 
@@ -150,6 +151,17 @@ def exercise(api):
     selected(2)
     activate("GladTerm settings")
     focus_settings("GladTerm · Settings")
+    x("key", "ctrl+9")
+    wait(
+        "About selected",
+        lambda: find(Atspi.Role.PAGE_TAB, "About", Atspi.StateType.SELECTED),
+    )
+    manifest = tomllib.loads((ROOT / "native-ui/Cargo.toml").read_text())
+    version = "v" + manifest["package"]["version"]
+    for name in ("Homepage", "Documentation", "GitHub", version):
+        wait(name, lambda name=name: find(Atspi.Role.LINK, name))
+    for name in ("New terminal", "Show sidebar"):
+        assert not find(Atspi.Role.BUTTON, name), name
     activate("Plugins", Atspi.Role.PAGE_TAB)
     title("Plugins")
     wait(

@@ -536,7 +536,7 @@ impl Render for SettingsWindow {
                 crate::theme::Color(ui.panel),
                 w,
                 cx,
-                |settings, w, cx, action| settings.workspace(w, cx, action),
+                None,
             ))
         } else {
             let section = self.page.section();

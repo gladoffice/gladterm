@@ -4,8 +4,6 @@ use crate::{i18n::tr, theme::Color};
 use gpui::{App, Context, Window, div, prelude::*, px, rgb};
 use std::{borrow::Cow, sync::Arc};
 
-type WorkspaceAction = fn(&mut Tabs, &mut Window, &mut Context<Tabs>);
-
 // Scaling a large SVG texture down to a small icon skips edge coverage samples.
 // Rasterize at the display's pixel size and reuse the result across frames.
 #[derive(Default)]
@@ -57,13 +55,14 @@ impl Logo {
         });
         gpui::img(image.clone()).w(px(width)).h(px(height))
     }
-    pub(super) fn welcome<T: 'static>(
+
+    pub(super) fn welcome(
         &mut self,
         rect: Rect,
         background: Color,
         window: &mut Window,
-        cx: &Context<T>,
-        run: fn(&mut T, &mut Window, &mut Context<T>, WorkspaceAction),
+        cx: &App,
+        actions: Option<gpui::Div>,
     ) -> gpui::Div {
         let theme = crate::theme::Theme::get(cx);
         let height = 68_f32.min(rect.w * 0.18).min(rect.h * 0.25);
@@ -74,22 +73,6 @@ impl Logo {
         };
         let logo = self.render(artwork, height, window, cx);
         let ui = theme.ui();
-        let button = |id: &'static str, label: &'static str, icon: gpui::Div| {
-            div()
-                .id(id)
-                .role(gpui::Role::Button)
-                .aria_label(label)
-                .flex()
-                .items_center()
-                .gap_2()
-                .rounded_lg()
-                .px_4()
-                .py_2()
-                .line_height(crate::theme::ui_text(cx) + px(6.))
-                .cursor_pointer()
-                .child(icon)
-                .child(label)
-        };
         let link = |label: &'static str, url: &'static str| {
             div()
                 .id(url)
@@ -111,41 +94,7 @@ impl Logo {
             .justify_center()
             .gap(px(16.))
             .child(logo.mb(px(12.)))
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .justify_center()
-                    .gap_3()
-                    .child(
-                        button(
-                            "welcome-new",
-                            tr("New terminal"),
-                            crate::icon!("terminal", 18.),
-                        )
-                        .bg(rgb(ui.accent))
-                        .text_color(rgb(ui.on_accent))
-                        .hover(|s| s.bg(rgb(ui.accent_hover)))
-                        .on_click(cx.listener(move |host, _, w, cx| {
-                            run(host, w, cx, |tabs, w, cx| {
-                                tabs.choose_action(Action::Open, w, cx)
-                            })
-                        })),
-                    )
-                    .child(
-                        button(
-                            "welcome-sidebar",
-                            tr("Show sidebar"),
-                            crate::icon!("panel-left", 18.),
-                        )
-                        .bg(rgb(ui.control))
-                        .text_color(rgb(ui.text))
-                        .hover(|s| s.bg(rgb(ui.hover)))
-                        .on_click(
-                            cx.listener(move |host, _, w, cx| run(host, w, cx, Tabs::add_sidebar)),
-                        ),
-                    ),
-            )
+            .children(actions)
             .child(
                 div()
                     .flex()
@@ -164,4 +113,51 @@ impl Logo {
                 .text_color(rgb(ui.muted)),
             )
     }
+}
+
+pub(super) fn workspace_actions(cx: &Context<Tabs>) -> gpui::Div {
+    let ui = crate::theme::Theme::get(cx).ui();
+    let button = |id: &'static str, label: &'static str, icon: gpui::Div| {
+        div()
+            .id(id)
+            .role(gpui::Role::Button)
+            .aria_label(label)
+            .flex()
+            .items_center()
+            .gap_2()
+            .rounded_lg()
+            .px_4()
+            .py_2()
+            .line_height(crate::theme::ui_text(cx) + px(6.))
+            .cursor_pointer()
+            .child(icon)
+            .child(label)
+    };
+    div()
+        .flex()
+        .flex_wrap()
+        .justify_center()
+        .gap_3()
+        .child(
+            button(
+                "welcome-new",
+                tr("New terminal"),
+                crate::icon!("terminal", 18.),
+            )
+            .bg(rgb(ui.accent))
+            .text_color(rgb(ui.on_accent))
+            .hover(|s| s.bg(rgb(ui.accent_hover)))
+            .on_click(cx.listener(|tabs, _, w, cx| tabs.choose_action(Action::Open, w, cx))),
+        )
+        .child(
+            button(
+                "welcome-sidebar",
+                tr("Show sidebar"),
+                crate::icon!("panel-left", 18.),
+            )
+            .bg(rgb(ui.control))
+            .text_color(rgb(ui.text))
+            .hover(|s| s.bg(rgb(ui.hover)))
+            .on_click(cx.listener(|tabs, _, w, cx| tabs.add_sidebar(w, cx))),
+        )
 }

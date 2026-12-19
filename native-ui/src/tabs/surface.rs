@@ -466,7 +466,7 @@ impl Render for Tabs {
                                     theme.background,
                                     window,
                                     cx,
-                                    |tabs, w, cx, action| action(tabs, w, cx),
+                                    Some(super::welcome::workspace_actions(cx)),
                                 ))
                             },
                         )

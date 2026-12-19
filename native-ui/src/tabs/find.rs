@@ -416,7 +416,7 @@ impl Find {
                             div()
                                 .w(px(154.))
                                 .truncate()
-                                .text_size(crate::theme::ui_text(cx, 13.))
+                                .text_size(crate::theme::ui_text(cx))
                                 .text_color(rgb(ui.link))
                                 .child(label.clone()),
                         )
@@ -425,7 +425,7 @@ impl Find {
                         div()
                             .w(px(42.))
                             .flex_none()
-                            .text_size(crate::theme::ui_text(cx, 12.))
+                            .text_size(crate::theme::ui_text(cx))
                             .text_color(rgb(ui.link))
                             .child(format!("{}", i + 1)),
                     )
@@ -511,7 +511,7 @@ impl Find {
                     .py_1()
                     .rounded_md()
                     .cursor_pointer()
-                    .text_size(crate::theme::ui_text(cx, 13.))
+                    .text_size(crate::theme::ui_text(cx))
                     .when(enabled, |s| s.bg(rgb(ui.selected)).text_color(rgb(ui.text)))
                     .when(!enabled, |s| {
                         s.bg(rgb(ui.control)).text_color(rgb(ui.muted))
@@ -521,7 +521,7 @@ impl Find {
                     .child(tr(label))
                     .child(
                         div()
-                            .text_size(crate::theme::ui_text(cx, 11.))
+                            .text_size(crate::theme::ui_text(cx))
                             .opacity(0.8)
                             .child(binding),
                     )
@@ -540,13 +540,13 @@ impl Find {
                 .child(
                     div()
                         .flex_1()
-                        .text_size(crate::theme::ui_text(cx, 20.))
+                        .text_size(crate::theme::ui_text(cx))
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(tr("Find in Chat replies")),
                 )
                 .child(
                     div()
-                        .text_size(crate::theme::ui_text(cx, 13.))
+                        .text_size(crate::theme::ui_text(cx))
                         .text_color(rgb(ui.link))
                         .child(count),
                 )
@@ -570,7 +570,7 @@ impl Find {
                     div()
                         .id("unavailable-sources")
                         .text_color(rgb(ui.warning))
-                        .text_size(crate::theme::ui_text(cx, 13.))
+                        .text_size(crate::theme::ui_text(cx))
                         .child(msg(
                             "{} unavailable · F5 to retry",
                             &[&self.unavailable.len()],
@@ -602,7 +602,7 @@ impl Find {
                 .when(watching, |row| {
                     row.child(
                         div()
-                            .text_size(crate::theme::ui_text(cx, 13.))
+                            .text_size(crate::theme::ui_text(cx))
                             .child(tr("Watching")),
                     )
                 })

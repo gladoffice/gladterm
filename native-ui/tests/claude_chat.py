@@ -209,7 +209,7 @@ def measure_input(poll):
                     for i, line in enumerate(poll()["lines"])
                     if line and line[0][1] == "❯"
                 )
-                y = 64 + row * 19
+                y = 64 + row * 20
 
             def grab(top=y):
                 return Gdk.pixbuf_get_from_window(root, 20, top, 170, 19).get_pixels()

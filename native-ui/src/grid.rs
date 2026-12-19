@@ -28,7 +28,7 @@ pub struct Metrics {
 
 impl Default for Metrics {
     fn default() -> Self {
-        Self::new(15.)
+        Self::new(16.)
     }
 }
 
@@ -82,11 +82,8 @@ impl Metrics {
 }
 
 pub fn initial_size() -> Size<Pixels> {
-    let m = Metrics::default();
-    size(
-        px(m.cw * 100. + 2. * X),
-        px(m.ch * 40. + 2. * Y + BAR + FOOTER),
-    )
+    // Keep the starting window footprint independent of the selected font.
+    size(px(940.), px(866.))
 }
 
 // Row first so ordinary tuple ordering is reading order.
@@ -1271,7 +1268,8 @@ mod tests {
         frame.modes = vec!["app_cursor".into(), "sgr_mouse".into()];
         assert_eq!(encode(&frame, "up"), b"\x1bOA");
         assert_eq!(encode(&frame, "ctrl-right"), b"\x1b[1;5C");
-        let p = Metrics::default().cell(&frame, point(px(X + 9.), px(Y + 19.)));
+        let m = Metrics::default();
+        let p = m.cell(&frame, point(px(X + m.cw), px(Y + m.ch)));
         assert_eq!(
             frame.mouse(p, Modifiers::default(), 0, true),
             b"\x1b[<0;2;2m"

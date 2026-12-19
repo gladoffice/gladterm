@@ -124,7 +124,6 @@ def exercise(wid):
     x("key", "ctrl+s")
     title(wid, "Session 1")
     reset = json.loads((Path.home() / ".config/gladterm/settings.json").read_bytes())
-    assert reset["bar_size"] == 13 and reset["status_size"] == 15
     for role, expected in {
         "font": "JetBrains Mono",
         "editor": "JetBrains Mono",
@@ -134,6 +133,7 @@ def exercise(wid):
         "bar": "Inter",
         "status": "Geist Mono",
     }.items():
+        assert reset[f"{role}_size"] == (14 if role == "bar" else 16), role
         assert reset[f"{role}_family"] == expected, role
         assert reset[f"{role}_ligatures"] == (role != "font"), role
 

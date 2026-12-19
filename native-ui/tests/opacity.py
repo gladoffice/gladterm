@@ -22,7 +22,7 @@ def exercise(api, backdrop):
 
     def blur_enabled():
         # The pointer can still hover On. Read the unhovered Off button.
-        return screen().getpixel((681, 570)) == classic.CONTROL
+        return screen().getpixel((632, 594)) == classic.CONTROL
 
     def check(background, opacity):
         expected = [
@@ -49,15 +49,15 @@ def exercise(api, backdrop):
         check(orange, 1)
         settings(wid)
         assert not blur_enabled()
-        click(742, 570)  # On
+        click(706, 594)  # On
         x("mousemove", 346, 565)
         wait("blur selected", blur_enabled)
         for _ in range(6):
-            value = screen().crop((829, 554, 878, 588))
-            click(802, 570)
+            value = screen().crop((811, 579, 864, 610))
+            click(781, 594)
             wait(
                 "opacity changed",
-                lambda value=value: screen().crop((829, 554, 878, 588)) != value,
+                lambda value=value: screen().crop((811, 579, 864, 610)) != value,
             )
         x("key", "ctrl+s")
         title(wid, "Session 1")
@@ -70,7 +70,7 @@ def exercise(api, backdrop):
         wait("blur saved on a desktop without blur support", blur_enabled)
         x("key", "alt+5")
         wait("keyboard disables blur", lambda: not blur_enabled())
-        click(906, 570)
+        click(886, 594)
         x("key", "Escape")
         title(wid, "Session 1")
 
@@ -134,7 +134,7 @@ def panes(backdrop):
         title(wid, "Session 1")
         click(480, 400)
         x("key", "ctrl+shift+b")
-        wait("Files address", lambda: screen().getpixel((325, 142)) == (56, 16, 40))
+        wait("Files address", lambda: count((56, 16, 40), (15, 126, 332, 156)) > 4500)
         click(65, 178)
         check(
             wid,

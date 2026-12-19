@@ -208,7 +208,10 @@ impl Views {
             })
             // Leaving an unsubmitted path must not mislabel the active save target.
             .on_mouse_down_out(cx.listener(|v, _, w, cx| {
-                if v.nav.file_focus.is_focused(w) && v.nav.pending.is_none() {
+                if !crate::tabs::input_menu::active(w, cx)
+                    && v.nav.file_focus.is_focused(w)
+                    && v.nav.pending.is_none()
+                {
                     v.restore_file_address(cx);
                     cx.notify();
                 }
@@ -523,7 +526,11 @@ impl Views {
                     .id("new-entry")
                     .flex()
                     .flex_col()
-                    .on_mouse_down_out(cx.listener(|v, _, _, cx| v.cancel_address(cx)))
+                    .on_mouse_down_out(cx.listener(|v, _, w, cx| {
+                        if !crate::tabs::input_menu::active(w, cx) {
+                            v.cancel_address(cx);
+                        }
+                    }))
                     .child(header)
                     .child(row),
             ),

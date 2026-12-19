@@ -85,15 +85,17 @@ Chat statusline defaults to Geist Mono. Each other role defaults to the first fo
 
 | Font role | Where it appears | Default (px) | Range (px) |
 |---|---|---|---|
-| Terminal | Terminal grid and Chat code | 15 | 10–32 |
-| Editor | Text files, line numbers, hex editing and read-only file previews | 15 | 10–32 |
-| Global UI | Tabs, menus, panel labels and address bars | 15 | 12–20 |
+| Terminal | Terminal grid and Chat code | 16 | 10–32 |
+| Editor | Text files, line numbers, hex editing and read-only file previews | 16 | 10–32 |
+| Global UI | Tabs, menus, panel labels and address bars | 16 | 12–20 |
 | Chat | Chat text, headings and tables | 16 | 12–24 |
 | Input | Chat draft text | 16 | 12–24 |
-| Status bar | PTY bars in Terminal and Chat, Files details, Editor, Git, preview and search footers | 13 | 10–20 |
-| Chat statusline | CLI status and ACP model and usage information in Chat | 15 | 10–20 |
+| Status bar | PTY bars in Terminal and Chat, Files details, Editor, Git, preview and search footers | 14 | 10–20 |
+| Chat statusline | CLI status and ACP model and usage information in Chat | 16 | 10–20 |
 
-The Files and Editor address bars use **Global UI**, including its fallback order and ligature setting. They scale with the interface size. **Input** controls the Chat draft. The editor text has its own **Editor** font. Compact previews can use a smaller size. Hex bytes and Git commit IDs use the fixed-width **Terminal** family.
+The Files and Editor address bars use **Global UI**, including its fallback order and ligature setting. Controls, menus, keyboard hints and form fields use the selected size directly. **Input** controls the Chat draft. **Editor** also covers hex bytes and Git diffs. Git commit IDs, monospaced fields and Chat code use **Terminal**. Chat Markdown headings add 2 or 4 px to the Chat size. The size is the font’s em size, so different families can have different visible letter heights at the same setting.
+
+Right-click a text field to paste at the pointer or replace the selection. Cut and Copy require a selection in a field. In the file editor, Cut and Copy also work on the current line.
 
 Under **Chat width**, **Full width** uses the entire pane by default. **Reading width** centers messages and the composer in a column up to 840 px wide. The preview illustrates the change in margins.
 
@@ -128,11 +130,11 @@ To use an external editor, edit `~/.config/gladterm/settings.json`. If `XDG_CONF
   "font_family": "JetBrains Mono",
   "font_fallbacks": ["", ""],
   "font_ligatures": false,
-  "font_size": 15,
+  "font_size": 16,
   "ui_family": "Inter",
   "ui_fallbacks": ["", ""],
   "ui_ligatures": true,
-  "ui_size": 15,
+  "ui_size": 16,
   "chat_family": "Inter",
   "chat_fallbacks": ["", ""],
   "chat_ligatures": true,
@@ -144,15 +146,15 @@ To use an external editor, edit `~/.config/gladterm/settings.json`. If `XDG_CONF
   "editor_family": "JetBrains Mono",
   "editor_fallbacks": ["", ""],
   "editor_ligatures": true,
-  "editor_size": 15,
+  "editor_size": 16,
   "bar_family": "Inter",
   "bar_fallbacks": ["", ""],
   "bar_ligatures": true,
-  "bar_size": 13,
+  "bar_size": 14,
   "status_family": "Geist Mono",
   "status_fallbacks": ["", ""],
   "status_ligatures": true,
-  "status_size": 15,
+  "status_size": 16,
   "full_width": true,
   "wheel_lines": 3,
   "vertical_scrollbars": true,

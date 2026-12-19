@@ -593,7 +593,7 @@ impl Tabs {
             .track_focus(&self.panel_focus)
             .capture_key_down(cx.listener(Self::panel_key))
             .font(crate::fonts::Face::Interface.current(cx))
-            .text_size(crate::theme::ui_text(cx, 15.))
+            .text_size(crate::theme::ui_text(cx))
             .line_height(px(22.))
             .text_color(rgb(ui.text));
 
@@ -613,7 +613,7 @@ impl Tabs {
         let heading = |label: &'static str| {
             div()
                 .flex_1()
-                .text_size(crate::theme::ui_text(cx, 21.))
+                .text_size(crate::theme::ui_text(cx))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(tr(label))
         };
@@ -769,7 +769,7 @@ impl Tabs {
                             .id("session-details")
                             .min_h_0()
                             .overflow_y_scroll()
-                            .text_size(crate::theme::ui_text(cx, 14.))
+                            .text_size(crate::theme::ui_text(cx))
                             .line_height(px(20.))
                             .flex()
                             .flex_col()
@@ -789,7 +789,7 @@ impl Tabs {
                                     .flex_1()
                                     .min_w_0()
                                     .truncate()
-                                    .text_size(crate::theme::ui_text(cx, 13.))
+                                    .text_size(crate::theme::ui_text(cx))
                                     .text_color(rgb(ui.muted))
                                     .child(tr("Y   Confirm     Esc   Cancel")),
                             )
@@ -840,7 +840,7 @@ impl Tabs {
             .size_full()
             .overflow_hidden()
             .px_2()
-            .text_size(crate::theme::ui_text(cx, 13.))
+            .text_size(crate::theme::ui_text(cx))
             .line_height(px(19.))
             .track_focus(&self.session_focus)
             .capture_key_down(cx.listener(|t, key: &KeyDownEvent, w, cx| {
@@ -934,10 +934,10 @@ impl Tabs {
                     s.child(picker.controls(list,cx)).child(self.session_rows(route, list, picker, cx))
                 })
                 .map(|card| if list.entries.is_empty() {
-                    card.child(div().text_size(crate::theme::ui_text(cx,13.)).text_color(rgb(ui.muted)).child(tr("Ctrl Shift T   New shell")))
+                    card.child(div().text_size(crate::theme::ui_text(cx)).text_color(rgb(ui.muted)).child(tr("Ctrl Shift T   New shell")))
                 } else {
                     if picker.marked.as_ref().is_some_and(|marked| marked.is_empty()) {
-                        return card.child(actions().flex_none().text_size(crate::theme::ui_text(cx,13.))
+                        return card.child(actions().flex_none().text_size(crate::theme::ui_text(cx))
                             .child(msg("{} selected", &[&0]))
                             .child(button("Clear").on_click(cx.listener(|tabs, _, w, cx| {
                                 if let Some(s) = &mut tabs.sessions {
@@ -951,7 +951,7 @@ impl Tabs {
                     let end = available.end.len();
                     let attach = available.attach.len();
                     let hint = "Up/Down   Choose     Enter   Open     W   Watch     F5   Refresh     Esc   Back";
-                    card.child(actions().flex_none().text_size(crate::theme::ui_text(cx,13.))
+                    card.child(actions().flex_none().text_size(crate::theme::ui_text(cx))
                         .child(div().id("session-keys").flex_1().min_w_0().truncate()
                             .text_color(rgb(ui.muted)).tooltip(super::toolbar::tip(tr(hint)))
                             .child(if picker.marked.is_none() {

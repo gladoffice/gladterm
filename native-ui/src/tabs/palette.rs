@@ -531,7 +531,7 @@ impl Tabs {
                     .flex_1()
                     .py_1()
                     .text_center()
-                    .text_size(crate::theme::ui_text(cx, 14.))
+                    .text_size(crate::theme::ui_text(cx))
                     .rounded_md()
                     .cursor_pointer()
                     .text_color(rgb(ui.muted))
@@ -638,8 +638,8 @@ impl Palette {
                 .when_some(detail, |d, line| {
                     d.child(
                         div()
-                            .text_size(crate::theme::ui_text(cx, 12.))
-                            .line_height(crate::theme::ui_text(cx, 17.))
+                            .text_size(crate::theme::ui_text(cx))
+                            .line_height(crate::theme::ui_text(cx) + px(4.))
                             .text_color(rgb(ui.muted))
                             .child(line),
                     )
@@ -677,7 +677,7 @@ impl Palette {
                         d.child(
                             div()
                                 .w(px(82.))
-                                .text_size(crate::theme::ui_text(cx, 12.))
+                                .text_size(crate::theme::ui_text(cx))
                                 .text_color(rgb(ui.muted))
                                 .child(group),
                         )
@@ -946,7 +946,7 @@ impl SettingsWindow {
         let card = card.child(
             div()
                 .font_weight(FontWeight::SEMIBOLD)
-                .text_size(crate::theme::ui_text(cx, 21.))
+                .text_size(crate::theme::ui_text(cx))
                 .child(tr("Keyboard shortcuts")),
         );
         let card = p.results(
@@ -981,7 +981,7 @@ impl SettingsWindow {
 
 fn keycap(cx: &gpui::App, ui: crate::theme::UiColors, text: String, listening: bool) -> Div {
     div()
-        .text_size(crate::theme::ui_text(cx, 12.))
+        .text_size(crate::theme::ui_text(cx))
         .text_color(rgb(ui.text))
         .rounded_md()
         .px_2()

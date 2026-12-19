@@ -1,5 +1,6 @@
 //! One keyboard target, independent visible PTYs, and window-wide docks.
 mod board;
+pub(crate) mod input_menu;
 pub(crate) use board::status as activity_badge;
 mod close;
 mod commands;
@@ -125,6 +126,7 @@ pub struct Tabs {
     title_drag: crate::platform::window::TitleDrag,
     scroll: ScrollHandle,
     launcher: launcher::Launcher,
+    input_menu: Option<Box<input_menu::InputMenu>>,
     view_menu: Option<toolbar::ViewMenu>,
     sessions: Option<panel::Sessions>,
     session_focus: gpui::FocusHandle,
@@ -172,6 +174,7 @@ impl Tabs {
             title_drag: Default::default(),
             scroll: ScrollHandle::new(),
             launcher: Default::default(),
+            input_menu: None,
             view_menu: None,
             sessions: None,
             session_focus: cx.focus_handle(),

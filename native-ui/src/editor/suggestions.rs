@@ -223,7 +223,7 @@ impl Draft {
             .bg(rgb(0x101925))
             .rounded_md()
             .p_1()
-            .text_size(crate::theme::ui_text(cx, 14.))
+            .text_size(crate::theme::ui_text(cx))
             .text_color(rgb(0xc8d7e8))
             .line_height(px(24.))
             .on_scroll(cx.listener(Self::scroll_choices));
@@ -315,7 +315,7 @@ impl Draft {
                         s.child(
                             div()
                                 .flex_none()
-                                .text_size(crate::theme::ui_text(cx, 12.))
+                                .text_size(crate::theme::ui_text(cx))
                                 .text_color(rgb(0xb7cfe0))
                                 .when(count > 1, |s| {
                                     s.flex()

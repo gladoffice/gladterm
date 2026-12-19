@@ -660,6 +660,21 @@ impl Draft {
                         {
                             this.move_to(i, false, w, cx);
                         }
+                        let selected = this.has_selection();
+                        let actions = crate::context_menu::Actions::new(
+                            event.position,
+                            vec![
+                                ("Cut", "Ctrl+X", selected.then_some(TextEdit::Cut)),
+                                ("Copy", "Ctrl+C", selected.then_some(TextEdit::Copy)),
+                                ("Paste", "Ctrl+V", Some(TextEdit::Paste)),
+                                (
+                                    "Select all",
+                                    "Ctrl+A",
+                                    (!this.buffer.text.is_empty()).then_some(TextEdit::SelectAll),
+                                ),
+                            ],
+                        );
+                        crate::tabs::input_menu::open(this.code.is_some(), actions, w, cx);
                     }
                 }),
             )
@@ -721,7 +736,7 @@ impl Render for Draft {
         let code = self.code.is_some();
         let side = code || self.side(viewport.width);
         let single = self.single_line;
-        let rows = if single {
+        let rows = if single || self.searching() {
             1
         } else {
             editor.map_or(3, |c| c.rows)
@@ -736,19 +751,16 @@ impl Render for Draft {
         let marker = if code { prefs.code().cursor.0 } else { marker };
         let nowrap = single || (code && !prefs.editor_wrap);
         let chat = self.grow && !self.searching();
-        let (face, font) = if code {
-            (Face::Editor, f32::from(prefs.editor_size))
+        let face = if code {
+            Face::Editor
         } else if chat {
-            (Face::Input, f32::from(prefs.composer_size))
+            Face::Input
+        } else if editor.is_some_and(|c| c.monospace) {
+            Face::Terminal
         } else {
-            let face = if editor.is_some_and(|c| c.monospace) {
-                Face::Terminal
-            } else {
-                Face::Interface
-            };
-            let size = crate::theme::ui_text(cx, if single { 13. } else { 16. });
-            (face, f32::from(size))
+            Face::Interface
         };
+        let font = face.size(prefs);
         let line = font + 6.;
         let gutter = code.then(|| {
             code::gutter_width(
@@ -778,8 +790,11 @@ impl Render for Draft {
                 .into_any_element();
         }
         self.viewport = None;
-        let space = (viewport.height - px(270.) - menu_height).max(px(24. + line));
-        let height = px(24. + line * f32::from(rows)).min(space);
+        // The outer height includes both borders and both padding edges.
+        let padding = if code { 8. } else { 11. };
+        let inset = 2. * (padding + 1.);
+        let space = (viewport.height - px(270.) - menu_height).max(px(inset + line));
+        let height = px(inset + line * f32::from(rows)).min(space);
         // A trailing space reserves one caret box on the last (possibly empty) line.
         let text = format!("{} ", buf.text.slice(0..buf.text.len()));
         let styled = if let Some(code) = &self.code
@@ -908,7 +923,7 @@ impl Render for Draft {
                     s.h(height)
                 }
             })
-            .when(self.searching(), |s| s.h(px(48.)).border_color(rgb(marker)))
+            .when(self.searching(), |s| s.h(height).border_color(rgb(marker)))
             .font(face.font(prefs))
             .w_full()
             .overflow_y_scroll()
@@ -930,13 +945,15 @@ impl Render for Draft {
             })
             .rounded_md()
             .px_3()
-            .py_2()
+            .py(px(padding))
             .cursor_text()
             .whitespace_normal()
+            .when(chat, |s| s.flex().flex_col())
             .when(nowrap, |s| {
                 s.flex()
                     .flex_row()
                     .when(code, |s| s.items_start())
+                    .when(single, |s| s.py_0().items_center())
                     .whitespace_nowrap()
                     .overflow_x_scroll()
             })
@@ -945,6 +962,9 @@ impl Render for Draft {
                 div()
                     .relative()
                     .map(|s| if nowrap { s.flex_none() } else { s.w_full() })
+                    // Auto margins center a short draft but leave the top
+                    // reachable once wrapped text exceeds the viewport.
+                    .when(chat, |s| s.flex_none().my(gpui::auto()))
                     .when_some(gutter, |s, width| s.pl(width))
                     .children(background)
                     .child(styled)

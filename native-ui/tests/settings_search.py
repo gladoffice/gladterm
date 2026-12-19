@@ -105,11 +105,11 @@ def exercise(api):
         x("key", "Right", "ctrl+s")
         return_to_main(wid)
         saved = json.loads(config.read_text())
-        assert (saved["wheel_lines"], saved["ui_size"]) == (8, 16), saved
+        assert (saved["wheel_lines"], saved["ui_size"]) == (8, 17), saved
         assert saved["editor_wrap"] is False
-        assert saved["editor_size"] == 16 and not saved["editor_ligatures"]
+        assert saved["editor_size"] == 17 and not saved["editor_ligatures"]
         assert not saved["ui_ligatures"] and saved["chat_ligatures"]
-        assert saved["font_size"] == 15 and not saved["font_ligatures"]
+        assert saved["font_size"] == 16 and not saved["font_ligatures"]
         x("key", "ctrl+comma")
         settings_window(wid)
         filter_by("Font size (px)")
@@ -118,7 +118,7 @@ def exercise(api):
         x("key", "Escape", "ctrl+s")
         return_to_main(wid)
         saved = json.loads(config.read_text())
-        assert saved["editor_size"] == 17 and saved["font_size"] == 15
+        assert saved["editor_size"] == 18 and saved["font_size"] == 16
         assert [s["id"] for s in api.call("list")["sessions"]] == [1]
 
 

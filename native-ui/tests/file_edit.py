@@ -155,7 +155,7 @@ class FileEdit(ProjectDesktop):
         def samples():
             frame = screen()
             return (
-                frame.crop((277, 122, 392, 141)).tobytes(),
+                frame.crop((277, 124, 392, 144)).tobytes(),
                 frame.crop(operators).tobytes(),
             )
 
@@ -170,8 +170,8 @@ class FileEdit(ProjectDesktop):
             same, separate = samples()
             self.assertTrue(same == terminal)
             # ls may quote the path. The X must stay in its original cell.
-            left = 278 + self.raw().splitlines()[3].index("X") * 9
-            suffix = (left, 122, left + 9, 141)
+            left = 278 + self.raw().splitlines()[3].index("X") * 10
+            suffix = (left, 124, left + 10, 144)
             final_x = screen().crop(suffix)
             self.assertTrue(text_at(suffix))
             toggle("alt+1")
@@ -396,7 +396,7 @@ class FileEdit(ProjectDesktop):
             click(400, 420)
             x("key", "ctrl+comma")
             title(wid, "Settings")
-            appearance = (232, 402, 686, 480)
+            appearance = (232, 420, 686, 500)
             fonts = (232, 524, 805, 622)
             default = classic.FUNCTION
             mocha = (137, 180, 250)
@@ -404,15 +404,15 @@ class FileEdit(ProjectDesktop):
                 "ANSI colors in Terminal",
                 lambda: count(classic.RED, appearance) > 100,
             )
-            click(347, 387)
+            click(352, 403)
             wait(
                 "Chat composer preview",
                 lambda: count(classic.COMPOSER, appearance) > 1000,
             )
             self.assertEqual(count(classic.RED, appearance), 0)
-            click(411, 387)
+            click(425, 403)
             wait("Editor function name", lambda: count(default, appearance) > 1)
-            click(275, 387)
+            click(275, 403)
             wait(
                 "Terminal preview restored",
                 lambda: count(classic.RED, appearance) > 100,

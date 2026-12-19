@@ -1,5 +1,6 @@
 //! One settings window per workspace. The main window keeps its own focus and PTYs.
 mod reset;
+use super::input_menu::Host as _;
 mod search;
 use super::{
     Panel, Tabs,
@@ -76,6 +77,7 @@ pub(super) struct SettingsWindow {
     pub(super) launchers: Option<PathBuf>,
     pub(super) focus: FocusHandle,
     help: bool,
+    pub(super) input_menu: Option<Box<super::input_menu::InputMenu>>,
     reset: Option<reset::Confirmation>,
     search: search::Search,
     drag: TitleDrag,
@@ -111,7 +113,7 @@ impl Tabs {
         self.dismiss_menu(w, cx);
         cx.notify();
         let main = w.window_handle().downcast::<Tabs>().unwrap();
-        let extra = f32::from(cx.global::<Preferences>().ui_size.saturating_sub(15));
+        let extra = f32::from(cx.global::<Preferences>().ui_size.saturating_sub(16));
         let desired = size(px(936. + 44. * extra), px(654. + 14. * extra));
         let mut bounds = Bounds::centered_at(w.bounds().center(), desired);
         if let Some(display) = w.display(cx) {
@@ -161,6 +163,7 @@ impl Tabs {
                             plugin_load: None,
                             focus: cx.focus_handle(),
                             help: false,
+                            input_menu: None,
                             reset: None,
                             search: search::Search::new(cx),
                             drag: TitleDrag::Idle,
@@ -358,10 +361,12 @@ impl Render for SettingsWindow {
             .flex_col()
             .overflow_hidden()
             .font(crate::fonts::Face::Interface.font(prefs))
-            .text_size(crate::theme::ui_text(cx, 15.))
+            .text_size(crate::theme::ui_text(cx))
             .bg(rgb(ui.panel))
             .text_color(rgb(ui.text))
-            .track_focus(&self.focus)
+            .track_focus(&self.focus);
+        let root = self
+            .with_input_menu(root, cx)
             .capture_key_down(cx.listener(Self::key))
             .on_mouse_move(cx.listener(|s, e, w, _| s.drag.motion(e, w)))
             .capture_any_mouse_up(cx.listener(|s, _, _, _| s.drag = TitleDrag::Idle));
@@ -434,7 +439,7 @@ impl Render for SettingsWindow {
                     CATALOG.sidebar.compact_width
                 } else {
                     CATALOG.sidebar.width
-                        + f32::from(cx.global::<Preferences>().ui_size.saturating_sub(15)) * 9.
+                        + f32::from(cx.global::<Preferences>().ui_size.saturating_sub(16)) * 9.
                 },
             ))
             .flex_none()
@@ -442,10 +447,10 @@ impl Render for SettingsWindow {
             .bg(rgb(ui.field))
             .flex()
             .flex_col()
-            .px_2()
+            .px_1()
             .py_4()
             .gap_1()
-            .text_size(crate::theme::ui_text(cx, 14.))
+            .text_size(crate::theme::ui_text(cx))
             .when(self.editor.source.is_none(), |nav| {
                 nav.child(self.search_box(cx))
             });
@@ -477,8 +482,8 @@ impl Render for SettingsWindow {
                     .aria_selected(active)
                     .flex()
                     .items_center()
-                    .gap_2()
-                    .px_3()
+                    .gap_1()
+                    .px_1()
                     .h(px(35.))
                     .rounded_md()
                     .cursor_pointer()
@@ -523,7 +528,7 @@ impl Render for SettingsWindow {
                 let id = section.fields().next().unwrap().0;
                 card.child(
                     div()
-                        .text_size(crate::theme::ui_text(cx, 13.))
+                        .text_size(crate::theme::ui_text(cx))
                         .text_color(rgb(ui.muted))
                         .child(tr(&id.spec().description)),
                 )

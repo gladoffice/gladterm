@@ -58,11 +58,11 @@ def exercise(conn, sid, gui, daemon):
         if gui.poll() is not None:
             raise RuntimeError(f"gladterm-ui exited with {gui.returncode}")
         # A true-colour run begins at column six after wide and combining cells.
-        pixels = Gdk.pixbuf_get_from_window(root, 20 + 5 * 9, 70, 5 * 9, 1)
+        pixels = Gdk.pixbuf_get_from_window(root, 20 + 5 * 10, 70, 5 * 10, 1)
         stride = pixels.get_n_channels()
         data = pixels.get_pixels()
-        green = [abs(data[i * stride + 1] - 137) <= 2 for i in range(45)]
-        return green == [False] * 9 + [True] * 27 + [False] * 9
+        green = [abs(data[i * stride + 1] - 137) <= 2 for i in range(50)]
+        return green == [False] * 10 + [True] * 30 + [False] * 10
 
     def frame():
         return conn.call("poll", id=sid, after=0, wait=0)
@@ -74,12 +74,12 @@ def exercise(conn, sid, gui, daemon):
         "keydown",
         "Shift_L",
         "mousemove",
-        "51",
+        "52",
         "70",
         "mousedown",
         "1",
         "mousemove",
-        "64",
+        "70",
         "70",
         "mouseup",
         "1",
@@ -123,11 +123,11 @@ def exercise(conn, sid, gui, daemon):
     x("mousemove", "33", "91", "click", "1", "click", "3", "click", "5")
     x("windowsize", wid, "850", "790")
 
-    until(lambda: (f := frame())["cols"] == 90 and f["rows"] == 36)
+    until(lambda: (f := frame())["cols"] == 81 and f["rows"] == 34)
     x("key", "z")
     until(lambda: frame()["exit"] is not None)
     lines = ["".join(run[1] for run in row) for row in frame()["lines"]]
-    assert lines[1] == "90x36", lines[:3]
+    assert lines[1] == "81x34", lines[:3]
     received = bytes.fromhex("".join(lines[2:]))
     expected = (
         b"\x1b[200~" + copied + b"\x1b[201~a\x1bOA\x1b[1;5C\r\x03\x7f\x1bx"
@@ -143,14 +143,14 @@ def exercise(conn, sid, gui, daemon):
         "mousedown",
         "1",
         "mousemove",
-        "64",
+        "70",
         "89",
         "mouseup",
         "1",
         "key",
         "ctrl+shift+c",
     )
-    until(lambda: clipboard() == b"90x36")
+    until(lambda: clipboard() == b"81x34")
     print("GPUI grid: glyph positions, clipboard, keyboard, mouse and resize passed")
 
 

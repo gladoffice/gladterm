@@ -20,7 +20,7 @@ def width(sample):
         def caret():
             row = screen()
             return next(
-                (x for x in range(50, 900) if row.getpixel((x, 728)) == classic.ACCENT),
+                (x for x in range(50, 900) if row.getpixel((x, 742)) == classic.ACCENT),
                 None,
             )
 

@@ -20,6 +20,7 @@ from editor import check_draft, clipboard, keys
 from file_edit import paste
 from flow import CLI, click, confirm_paste, review, screen, terminal_active, wait, x
 from hosts import local_service
+from primary import put
 
 from tests.test_daemon import visible
 
@@ -63,6 +64,44 @@ def address(path):
 
 
 class FileBrowser(ProjectDesktop):
+    def test_address_menu_clipboard_and_rename_preserve_the_field(self):
+        def menu():
+            x("mousemove", 140, 143, "click", 3, "mousemove", 540, 230)
+            wait(
+                "address menu", lambda: screen().getpixel((152, 153)) == classic.TOOLBAR
+            )
+
+        with self.project_window():
+            click(140, 143)
+            paste("one二")
+            keys("ctrl+a")
+            put("clipboard", "old")
+            menu()
+            click(172, 196)
+            wait("copy selected text", lambda: clipboard() == "one二")
+            put("clipboard", "new")
+            menu()
+            click(172, 228)
+            check_draft("new")
+            menu()
+            keys("Home", "Return")
+            wait("cut selected text", lambda: clipboard() == "new")
+            put("clipboard", "clean")
+            menu()
+            keys("Down", "Return")
+            check_draft("clean")
+            keys("Escape")
+            choose(1, "rename")
+            keys("ctrl+a")
+            put("clipboard", "renamed.rs")
+            menu()
+            click(172, 228)
+            check_draft("renamed.rs")
+            self.assertTrue(self.source.exists())
+            keys("Return")
+            wait("renamed using pasted name", Path("src/renamed.rs").exists)
+            click(380, 380)
+
     def test_keyboard_selection_paths_and_menu_shortcuts(self):
         with self.project_window():
             keys("Down", "ctrl+shift+c")

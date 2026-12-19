@@ -90,7 +90,7 @@ class Panes(unittest.TestCase):
             wait("Files in the local stack", lambda: src_folder(386))
             drag(570, 68, 180, 400)  # Drop on the body of Sessions.
             wait(
-                "Files back in the dock", lambda: src_folder() and self.size(1)[1] == 40
+                "Files back in the dock", lambda: src_folder() and self.size(1)[1] == 38
             )
             click(480, 430)
             keys("ctrl+shift+t")
@@ -121,7 +121,7 @@ class Panes(unittest.TestCase):
             x("type", "changed")
             check_draft("changed")
             drag(615, 68, 120, 68)  # Editor from the right dock to the left header.
-            wait("one dock left", lambda: self.size(1)[0] > 65 and not src_folder())
+            wait("one dock left", lambda: self.size(1)[0] == 64 and not src_folder())
             click(30, 68)
             wait("Files remains in the left dock", src_folder)
             drag(85, 68, 920, 420)
@@ -164,12 +164,12 @@ class Panes(unittest.TestCase):
             wait("Files in pinned stack", src_folder)
             click(340, 68)  # Unpin both tools.
             title(wid, "Files")
-            wait("no redundant terminal strip", lambda: self.size(1)[1] == 40)
+            wait("no redundant terminal strip", lambda: self.size(1)[1] == 38)
             x("key", "ctrl+shift+t")
             title(wid, "Session 2")
             wait(
                 "full second tab",
-                lambda: self.size(2) == (100, 40) and not src_folder(),
+                lambda: self.size(2) == (90, 38) and not src_folder(),
             )
             x("key", "ctrl+alt+1")
             wait("Files selected in local stack", src_folder)
@@ -216,10 +216,10 @@ class Panes(unittest.TestCase):
             hover_panes()
             click(260, 122)
             click(220, 73)
-            wait("bottom dock", lambda: self.size(1)[0] == 100 and self.size(1)[1] < 30)
+            wait("bottom dock", lambda: self.size(1)[0] == 90 and self.size(1)[1] < 30)
             hover_panes()
             click(220, 73)
-            wait("left dock by default", lambda: src_folder() and self.size(1)[1] == 40)
+            wait("left dock by default", lambda: src_folder() and self.size(1)[1] == 38)
 
     def test_terminal_footer_grip_stacks_the_same_shell_in_files(self):
         with window(1) as wid:
@@ -231,14 +231,14 @@ class Panes(unittest.TestCase):
             click(220, 73)  # Files
             wait(
                 "Files beside full-height shell",
-                lambda: src_folder() and self.size(1) == (47, 40),
+                lambda: src_folder() and self.size(1) == (42, 38),
             )
             capture("terminal-grip")
             drag(488, 851, 230, 440)
             title(wid, "Session 1")
             wait(
                 "terminal fills the stack",
-                lambda: self.size(1) == (100, 38) and not src_folder(),
+                lambda: self.size(1) == (90, 36) and not src_folder(),
             )
             send("echo $((n*4))")
             wait("same running shell", lambda: "\n56\n" in self.output(1))
@@ -261,7 +261,7 @@ class Panes(unittest.TestCase):
             x("windowsize", wid, 790, 866)
             wait(
                 "resized PTY and size hint",
-                lambda: self.size(1)[0] < 100 and footer_text(694, 781),
+                lambda: self.size(1)[0] < 90 and footer_text(694, 781),
             )
             wait("size hint cleared", lambda: not footer_text(85, 781))
             self.assertTrue(footer_text(14, 67))
@@ -269,7 +269,7 @@ class Panes(unittest.TestCase):
     def test_sidebar_adds_only_missing_tools(self):
         with window(1) as wid:
             title(wid, "Session 1")
-            wait("shell", lambda: self.size(1)[0] == 100)
+            wait("shell", lambda: self.size(1)[0] == 90)
             click(260, 26)
             title(wid, "Sessions")
             wait("left dock", lambda: self.size(1)[0] < 70)
@@ -298,29 +298,29 @@ class Panes(unittest.TestCase):
             x("mousemove", 224, 122, "click", 1)  # Split right
             click(224, 73)  # Explicit sockets only offer the host shell.
             title(wid, "Session 2")
-            wait("two grids", lambda: self.size(1) == self.size(2) == (47, 38))
+            wait("two grids", lambda: self.size(1) == self.size(2) == (42, 36))
             send("n=7")
             drag(470, 200, 555, 200)
-            wait("uneven split", lambda: self.size(2) == (38, 38))
+            wait("uneven split", lambda: self.size(2) == (34, 36))
             x("key", "ctrl+shift+z")
-            wait("zoomed shell", lambda: self.size(2) == (100, 40))
-            self.assertEqual(self.size(1), (56, 38))
+            wait("zoomed shell", lambda: self.size(2) == (90, 38))
+            self.assertEqual(self.size(1), (51, 36))
             send("echo $((n*9))")
             wait("same foreground Bash", lambda: "\n63\n" in self.output(2))
             self.assertNotIn("63", self.output(1))
             x("key", "ctrl+shift+z")
-            wait("restored ratio", lambda: self.size(2) == (38, 38))
+            wait("restored ratio", lambda: self.size(2) == (34, 36))
             x("mousemove", 555, 200, "click", "--repeat", 2, "--delay", 55, 1)
-            wait("balanced", lambda: self.size(1) == self.size(2) == (47, 38))
+            wait("balanced", lambda: self.size(1) == self.size(2) == (42, 36))
             hover_plus()
             x("mousemove", 264, 122, "click", 1)  # Split below
             click(224, 73)
             title(wid, "Session 3")
-            wait("nested split", lambda: self.size(2) == self.size(3) == (47, 16))
+            wait("nested split", lambda: self.size(2) == self.size(3) == (42, 15))
             x("key", "ctrl+shift+z")
-            wait("zoomed third pane", lambda: self.size(3) == (100, 40))
+            wait("zoomed third pane", lambda: self.size(3) == (90, 38))
             palette(wid, "focus next pane", "Session 1")
-            wait("all panes back", lambda: self.size(3) == (47, 16))
+            wait("all panes back", lambda: self.size(3) == (42, 15))
             send("echo $((n*8))")
             wait("focus back in first Bash", lambda: "\n112\n" in self.output(1))
             click(720, 600)
@@ -353,7 +353,7 @@ class Panes(unittest.TestCase):
             click(90, 68)
             title(wid, "Session 1")
             keys("ctrl+shift+z")
-            wait("only the shell visible", lambda: self.size(1) == (100, 40))
+            wait("only the shell visible", lambda: self.size(1) == (90, 38))
             keys("ctrl+shift+z")
             wait("tools restored", lambda: src_folder(473))
             click(924, 480)  # Closing the unsaved Editor returns focus to it.
@@ -400,7 +400,7 @@ class Panes(unittest.TestCase):
             title(wid, "Files")
             self.assertEqual(len(self.api.call("list")["sessions"]), 1)
             palette(wid, "pane.split_right", "Session 2")
-            wait("Files left of Bash", lambda: src_folder() and self.size(2)[0] == 47)
+            wait("Files left of Bash", lambda: src_folder() and self.size(2)[0] == 42)
             x("key", "ctrl+shift+space")
             title(wid, "Files")
             x("mousemove", 100, 26, "click", 3)
@@ -408,7 +408,7 @@ class Panes(unittest.TestCase):
             title(wid, "Session 2")
             wait(
                 "Files pinned on the left",
-                lambda: src_folder() and self.size(2)[0] > 47,
+                lambda: src_folder() and self.size(2)[0] > 42,
             )
             x("key", "ctrl+shift+t")
             title(wid, "Session 3")
@@ -454,7 +454,7 @@ class Panes(unittest.TestCase):
             title(wid, "Project")
             x("key", "ctrl+alt+1")
             title(wid, "Session 1")
-            wait("no dock left behind", lambda: self.size(1) == (100, 40))
+            wait("no dock left behind", lambda: self.size(1) == (90, 38))
             x("key", "ctrl+alt+p")
             title(wid, "Search tabs")
             send("Files")
@@ -471,11 +471,11 @@ class Panes(unittest.TestCase):
             drag(270, 27, 900, 450)
             wait(
                 "Files pulled into the Bash tab",
-                lambda: self.size(1)[0] == 47 and src_folder(473),
+                lambda: self.size(1)[0] == 42 and src_folder(473),
             )
             x("key", "ctrl+shift+w")
             title(wid, "Session 1")
-            wait("one full terminal", lambda: self.size(1) == (100, 40))
+            wait("one full terminal", lambda: self.size(1) == (90, 38))
             send("echo $((n*6))")
             wait("original shell kept its variable", lambda: "\n84\n" in self.output(1))
             self.assertEqual(len(self.api.call("list")["sessions"]), 1)
@@ -490,14 +490,14 @@ class Panes(unittest.TestCase):
             click(220, 73)  # Files
             wait(
                 "Files to the right of Bash",
-                lambda: self.size(1)[0] == 47 and src_folder(473),
+                lambda: self.size(1)[0] == 42 and src_folder(473),
             )
             drag(493, 68, 232, 450)  # Drop Files in the middle of Bash.
             wait("Files covers Bash", lambda: src_folder() and not src_folder(473))
             click(60, 68)
             wait(
                 "Bash fills the pane",
-                lambda: self.size(1)[0] == 100 and not src_folder(),
+                lambda: self.size(1)[0] == 90 and not src_folder(),
             )
             send("echo $((n*4))")
             wait("Bash after stacking", lambda: "\n56\n" in self.output(1))
@@ -514,10 +514,10 @@ class Panes(unittest.TestCase):
             drag(205, 68, 900, 450)  # Drop Files near the right edge to split again.
             wait(
                 "Files split out of the stack",
-                lambda: self.size(1)[0] == 47 and src_folder(473),
+                lambda: self.size(1)[0] == 42 and src_folder(473),
             )
             click(924, 68)  # Close Files.
-            wait("one full terminal", lambda: self.size(1) == (100, 40))
+            wait("one full terminal", lambda: self.size(1) == (90, 38))
             send("echo $((n*5))")
             wait("same Bash after closing Files", lambda: "\n70\n" in self.output(1))
             self.assertEqual(len(self.api.call("list")["sessions"]), 1)
@@ -527,11 +527,11 @@ class Panes(unittest.TestCase):
             title(wid, "Session 1")
             send("ls -1")
             palette(wid, "pane.split_right", "Session 2")
-            wait("two grids", lambda: self.size(1) == self.size(2) == (47, 38))
+            wait("two grids", lambda: self.size(1) == self.size(2) == (42, 36))
             send("n=14; echo $((n*3))")
             wait("second shell", lambda: "\n42\n" in self.output(2))
             palette(wid, "pane.split_down", "Session 3")
-            wait("nested grids", lambda: self.size(2) == self.size(3) == (47, 16))
+            wait("nested grids", lambda: self.size(2) == self.size(3) == (42, 15))
             send("clear; cat src/main.rs")
             wait("third grid", lambda: "GladTerm" in self.output(3))
             self.assertNotIn("GladTerm", self.output(1))
@@ -548,7 +548,7 @@ class Panes(unittest.TestCase):
             drag(470, 211, 555, 211)
             wait(
                 "split divider",
-                lambda: self.size(1) == (56, 38) and self.size(3) == (38, 16),
+                lambda: self.size(1) == (51, 36) and self.size(3) == (34, 15),
             )
             x("key", "ctrl+shift+space")
             title(wid, "Session 2")
@@ -563,7 +563,7 @@ class Panes(unittest.TestCase):
             title(wid, "Session 2")
             x("key", "ctrl+shift+t")
             title(wid, "Session 4")
-            wait("new tab", lambda: self.size(4) == (100, 40))
+            wait("new tab", lambda: self.size(4) == (90, 38))
             x("key", "ctrl+Page_Up")
             title(wid, "Session 2")
             close_window(wid)
@@ -579,10 +579,10 @@ class Panes(unittest.TestCase):
             title(wid, "Session 3")
             x("key", "ctrl+shift+w")
             title(wid, "Session 1")
-            wait("collapse nested split", lambda: self.size(2) == (38, 38))
+            wait("collapse nested split", lambda: self.size(2) == (34, 36))
             x("key", "ctrl+shift+w")
             title(wid, "Session 2")
-            wait("one grid", lambda: self.size(2) == (100, 40))
+            wait("one grid", lambda: self.size(2) == (90, 38))
 
 
 if __name__ == "__main__":

@@ -44,7 +44,7 @@ class FloatingPanels(Desktop):
             palette(x("getwindowfocus"), "pane.split_right", f"Session {self.sid + 2}")
             self.addCleanup(self.api.call, "close", id=self.sid + 2)
             wait(
-                "original shell fills the left pane", lambda: self.frame()["cols"] == 47
+                "original shell fills the left pane", lambda: self.frame()["cols"] == 42
             )
 
             end_new_tab_and_open_palette(self.sid + 3)
@@ -120,7 +120,7 @@ class FloatingPanels(Desktop):
             wait(
                 "Sessions takes space beside the terminal",
                 lambda: (
-                    self.frame()["cols"] < 100
+                    self.frame()["cols"] < 90
                     and stripe() != (240, 54, 74)
                     and screen().getpixel((420, 72)) == (240, 54, 74)
                 ),
@@ -134,14 +134,14 @@ class FloatingPanels(Desktop):
             title("Sessions")
             wait(
                 "terminal returns to the left without hiding Sessions",
-                lambda: self.frame()["cols"] < 100 and stripe() == (240, 54, 74),
+                lambda: self.frame()["cols"] < 90 and stripe() == (240, 54, 74),
             )
             self.assertFalse(received.exists())
             x("key", "Escape")
             title(f"Session {self.sid}")
             wait(
                 "terminal fills window",
-                lambda: self.frame()["cols"] == 100 and stripe() == (240, 54, 74),
+                lambda: self.frame()["cols"] == 90 and stripe() == (240, 54, 74),
             )
             x("key", "a")
             wait("first byte reached Bash", received.exists)

@@ -1,3 +1,4 @@
+use super::input_menu::Host;
 use super::{
     Action, Client, Mode, Tabs,
     docks::Side,
@@ -354,7 +355,7 @@ impl Tabs {
     }
 
     fn pointer(&mut self, e: &MouseDownEvent, w: &mut Window, cx: &mut Context<Self>) {
-        if self.view_menu.is_some() {
+        if self.view_menu.is_some() || self.input_menu.is_some() {
             return;
         }
         let Some((id, rect)) = self
@@ -487,6 +488,7 @@ impl Render for Tabs {
             .on_mouse_move(cx.listener(Self::drag_move))
             .capture_any_mouse_up(cx.listener(Self::end_drag))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::end_drag));
+        let root = self.with_input_menu(root, cx);
         if let Some(panel) = &self.panel {
             // Session actions can remove panes before the next layout.
             // Draw only surviving visible clients, without pane hit testing.
@@ -512,7 +514,7 @@ impl Render for Tabs {
             .when(self.active_page().is_none(), |root| {
                 root.track_focus(&self.panel_focus)
             })
-            .text_size(crate::theme::ui_text(cx, 15.))
+            .text_size(crate::theme::ui_text(cx))
             .line_height(px(22.))
             .text_color(rgb(theme.ui().text))
             .capture_key_down(cx.listener(|tabs, e: &gpui::KeyDownEvent, w, cx| {

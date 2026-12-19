@@ -47,7 +47,7 @@ pub(super) fn drag_preview(title: SharedString, cursor: Point<Pixels>, cx: &App)
             .rounded_md()
             .shadow_md()
             .font(crate::fonts::Face::Interface.current(cx))
-            .text_size(ui_text(cx, 14.))
+            .text_size(ui_text(cx))
             .bg(rgb(accent.0))
             .text_color(rgb(accent.ink(0xffffff)))
             .child(title),
@@ -115,7 +115,7 @@ impl Tabs {
             .size_full()
             .overflow_x_scroll()
             .track_scroll(scroll.read(cx))
-            .text_size(ui_text(cx, 13.));
+            .text_size(ui_text(cx));
         for (index, &id) in members.iter().enumerate() {
             let header = self.view_header(id, cx);
             let title = header.default_title();

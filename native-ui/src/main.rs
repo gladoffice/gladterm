@@ -733,7 +733,6 @@ impl Render for Client {
                     .flex_none()
                     .items_center()
                     .gap_1()
-                    .text_size(px(footer_size - 1.))
                     .when(scrolling, |s| {
                         s.child(crate::icon!("arrow-up", footer_size))
                     })

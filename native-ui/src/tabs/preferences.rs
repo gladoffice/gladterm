@@ -457,7 +457,8 @@ impl super::Tabs {
     ) {
         let old = cx.global::<Preferences>();
         let resize = old.font_size != options.font_size || old.font_family != options.font_family;
-        let reflow = old.cjk != options.cjk
+        let reflow = resize
+            || old.cjk != options.cjk
             || old.ui_family != options.ui_family
             || old.ui_fallbacks != options.ui_fallbacks
             || old.ui_ligatures != options.ui_ligatures
@@ -471,8 +472,7 @@ impl super::Tabs {
             || old.chat_fallbacks != options.chat_fallbacks
             || old.font_fallbacks != options.font_fallbacks
             || old.chat_size != options.chat_size
-            || old.full_width != options.full_width
-            || old.font_family != options.font_family;
+            || old.full_width != options.full_width;
         if old.window_background() != options.window_background() {
             w.set_background_appearance(options.window_background());
         }
@@ -930,7 +930,7 @@ pub(super) fn button(cx: &App, ui: UiColors, label: &'static str) -> Stateful<Di
         .py(px(3.))
         .rounded_md()
         .flex_none()
-        .text_size(crate::theme::ui_text(cx, 14.))
+        .text_size(crate::theme::ui_text(cx))
         .bg(rgb(ui.control))
         .hover(|s| s.bg(rgb(ui.hover)))
         .cursor_pointer()
@@ -973,7 +973,7 @@ fn divider(ui: UiColors) -> Div {
 
 fn label(cx: &App, ui: UiColors, text: impl Into<gpui::SharedString>) -> Div {
     div()
-        .text_size(crate::theme::ui_text(cx, 13.))
+        .text_size(crate::theme::ui_text(cx))
         .text_color(rgb(ui.muted))
         .child(text.into())
 }
@@ -1222,7 +1222,7 @@ impl Editor {
         div()
             .flex_none()
             .font(Face::Interface.font(&self.options))
-            .text_size(px(f32::from(self.options.ui_size) - 2.))
+            .text_size(px(self.options.ui_size.into()))
             .rounded_lg()
             .overflow_hidden()
             .border_1()
@@ -1440,7 +1440,7 @@ impl Editor {
                 .role(Role::ListBox)
                 .aria_label(tr(label_text))
                 .occlude()
-                .w(crate::theme::ui_text(cx, 224.).max(px(208.)))
+                .w(crate::theme::ui_width(cx, 224.).max(px(208.)))
                 .max_h(px(236.))
                 .p_1()
                 .rounded_lg()
@@ -1567,7 +1567,7 @@ impl Editor {
                         .ml_2()
                         .flex_none()
                         .font(self.options.region_preview())
-                        .text_size(crate::theme::ui_text(cx, 18.))
+                        .text_size(crate::theme::ui_text(cx))
                         .child("门骨直令海漢"),
                 ),
             Widget::Font => {
@@ -1631,8 +1631,8 @@ impl Editor {
                             && id.font_role().is_some()
                     }),
                     |line, size| {
-                        let mut options = self.options.clone();
-                        let px_size = f32::from(*size.level(&mut options).unwrap().0);
+                        let face = size.font_role().unwrap();
+                        let px_size = face.size(&self.options);
                         line.child(
                             div()
                                 .flex_1()
@@ -1640,7 +1640,7 @@ impl Editor {
                                 .pl_3()
                                 .flex()
                                 .flex_wrap()
-                                .font(size.font_role().unwrap().font(&self.options))
+                                .font(face.font(&self.options))
                                 .text_size(px(px_size))
                                 .line_height(px(px_size * 1.4))
                                 // Separate runs keep the RTL samples in place.

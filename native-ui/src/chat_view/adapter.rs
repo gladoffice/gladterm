@@ -292,8 +292,8 @@ impl Client {
             .text_color(rgb(ui.text))
             .border_b_1()
             .border_color(rgb(ui.border))
-            .text_size(crate::theme::ui_text(cx, 13.))
-            .line_height(crate::theme::ui_text(cx, 20.))
+            .text_size(crate::theme::ui_text(cx))
+            .line_height(crate::theme::ui_text(cx) + px(6.))
             .child(
                 div()
                     .flex()
@@ -385,8 +385,8 @@ impl Client {
             .overflow_x_scroll()
             .text_color(rgb(0xeee4d9))
             .font(crate::fonts::Face::Terminal.current(cx))
-            .text_size(crate::theme::ui_text(cx, 13.))
-            .line_height(crate::theme::ui_text(cx, 18.))
+            .text_size(crate::theme::terminal_text(cx))
+            .line_height(crate::theme::terminal_text(cx) + px(5.))
             .whitespace_nowrap()
             .child(p.detail.clone());
         div()
@@ -400,7 +400,7 @@ impl Client {
             .bg(rgb(0x241f20))
             .child(
                 div()
-                    .text_size(crate::theme::ui_text(cx, 14.))
+                    .text_size(crate::theme::ui_text(cx))
                     .mb_1()
                     .text_color(rgb(0xffc690))
                     .font_weight(FontWeight::SEMIBOLD)
@@ -419,7 +419,7 @@ impl Client {
                         div()
                             .truncate()
                             .flex_1()
-                            .text_size(crate::theme::ui_text(cx, 12.))
+                            .text_size(crate::theme::ui_text(cx))
                             .text_color(rgb(0xc2b1a3))
                             .child(tr("Scroll to review the full request")),
                     )

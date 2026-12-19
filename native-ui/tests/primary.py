@@ -18,6 +18,28 @@ def primary():
 
 
 class Primary(Desktop):
+    def test_settings_menu_does_not_submit_search_or_close_the_window(self):
+        self.shell()
+        with self.window():
+            parent = x("getwindowfocus")
+            keys("ctrl+comma")
+            settings_window(parent)
+            keys("ctrl+f")
+            put("clipboard", "Fonts")
+            x("mousemove", 57, 196, "click", 3)
+            keys("Home", "Return", "ctrl+a")
+            put("clipboard", "untouched")
+            x("click", 3)
+            keys("Down", "Down", "Return")
+            wait("copy from the search field", lambda: clipboard() == "Fonts")
+            x("click", 3)
+            keys("Escape")
+            put("clipboard", "again")
+            keys("ctrl+c")
+            wait("selection survives dismissal", lambda: clipboard() == "Fonts")
+            keys("Escape", "Escape")
+            return_to_main(parent)
+
     def test_context_menu_navigation_only_pastes_the_chosen_text(self):
         path = Path.home() / "menu-keys"
         self.start(
@@ -58,7 +80,7 @@ class Primary(Desktop):
         )
         wait("motion reporting", lambda: "mouse_motion" in self.frame()["modes"])
         with self.window():
-            # Nine pixels per column. Keep crossing the same two cells.
+            # Ten pixels per column. Keep crossing the same two cells.
             for col in (21, 22, 23, 24, 30, 31, 32, 24):
                 x("mousemove", col, 72, "sleep", "0.035")
             x("key", "z")
@@ -164,7 +186,7 @@ class Primary(Desktop):
             # Wait for the echoed text to move the visible cursor by 7 cells.
             wait(
                 "first paste on screen",
-                lambda: count(classic.CURSOR, (199, 64, 210, 83)) > 20,
+                lambda: count(classic.CURSOR, (219, 64, 231, 84)) > 20,
             )
             put("primary", "second")
             x("click", 2)
@@ -172,7 +194,7 @@ class Primary(Desktop):
             wait("middle button", lambda: path.read_bytes() == both)
             wait(
                 "second paste on screen",
-                lambda: count(classic.CURSOR, (253, 64, 264, 83)) > 20,
+                lambda: count(classic.CURSOR, (279, 64, 291, 84)) > 20,
             )
             self.assertEqual(
                 sp.check_output(["xclip", "-selection", "clipboard", "-o"]), b"private"

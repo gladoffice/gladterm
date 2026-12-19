@@ -261,7 +261,7 @@ impl SettingsWindow {
                 .gap_1()
                 .cursor_pointer()
                 .text_color(rgb(ui.link))
-                .text_size(crate::theme::ui_text(cx, 14.))
+                .text_size(crate::theme::ui_text(cx))
                 .hover(|s| s.underline())
                 .child(div().min_w_0().truncate().child(title))
                 .child(crate::icon!("chevron-right", 15.))
@@ -269,7 +269,7 @@ impl SettingsWindow {
                 .on_click(cx.listener(move |s, _, w, cx| s.reveal(&hit, w, cx)));
             let mut line = div().flex().flex_col().gap_1().child(jump).child(
                 div()
-                    .text_size(crate::theme::ui_text(cx, 13.))
+                    .text_size(crate::theme::ui_text(cx))
                     .text_color(rgb(ui.muted))
                     .child(tr(&spec.description)),
             );
@@ -408,7 +408,7 @@ impl SettingsWindow {
                                 .right_2()
                                 .top(px(12.))
                                 .truncate()
-                                .text_size(crate::theme::ui_text(cx, 13.))
+                                .text_size(crate::theme::ui_text(cx))
                                 .text_color(rgb(ui.muted))
                                 .child(tr("Search settings")),
                         )

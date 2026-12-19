@@ -207,11 +207,11 @@ impl Default for Preferences {
             font_fallbacks: Default::default(),
             font_family: crate::fonts::MONO[0].into(),
             font_ligatures: false,
-            font_size: 15,
+            font_size: 16,
             ui_fallbacks: Default::default(),
             ui_family: crate::fonts::SANS[0].into(),
             ui_ligatures: true,
-            ui_size: 15,
+            ui_size: 16,
             chat_fallbacks: Default::default(),
             chat_family: crate::fonts::SANS[0].into(),
             chat_ligatures: true,
@@ -223,15 +223,15 @@ impl Default for Preferences {
             editor_family: crate::fonts::MONO[0].into(),
             editor_fallbacks: Default::default(),
             editor_ligatures: true,
-            editor_size: 15,
+            editor_size: 16,
             bar_fallbacks: Default::default(),
             bar_family: crate::fonts::SANS[0].into(),
             bar_ligatures: true,
-            bar_size: 13,
+            bar_size: 14,
             status_fallbacks: Default::default(),
             status_family: crate::fonts::MONO[1].into(),
             status_ligatures: true,
-            status_size: 15,
+            status_size: 16,
             full_width: true,
             editor_wrap: true,
             right_click_copy_paste: false,
@@ -249,9 +249,17 @@ impl Default for Preferences {
     }
 }
 
-/// Scale interface labels without changing PTY cell metrics or icon sizes.
-pub fn ui_text(cx: &App, base: f32) -> gpui::Pixels {
-    gpui::px(f32::from(cx.global::<Preferences>().ui_size) * base / 15.)
+pub fn ui_text(cx: &App) -> gpui::Pixels {
+    gpui::px(cx.global::<Preferences>().ui_size.into())
+}
+
+pub fn terminal_text(cx: &App) -> gpui::Pixels {
+    gpui::px(cx.global::<Preferences>().font_size.into())
+}
+
+/// Scale layout widths and breakpoints, never the glyphs inside them.
+pub fn ui_width(cx: &App, width: f32) -> gpui::Pixels {
+    ui_text(cx) * (width / 16.)
 }
 
 impl Preferences {

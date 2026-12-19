@@ -162,7 +162,7 @@ impl Form {
         let header = row()
             .child(
                 div()
-                    .text_size(crate::theme::ui_text(cx, 20.))
+                    .text_size(crate::theme::ui_text(cx))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child("ACP"),
             )

@@ -33,7 +33,7 @@ fn button(cx: &gpui::App, label: &'static str) -> gpui::Stateful<Div> {
         .flex()
         .items_center()
         .rounded_md()
-        .text_size(crate::theme::ui_text(cx, 13.))
+        .text_size(crate::theme::ui_text(cx))
         .font_weight(FontWeight::MEDIUM)
         .text_color(rgb(0x9caec6))
         .hover(|s| s.bg(rgb(0x28374a)).text_color(rgb(0xe6edf7)))
@@ -123,13 +123,13 @@ impl ChatView {
                         .rounded_md()
                         .bg(rgb(bg))
                         .text_color(rgb(fg))
-                        .text_size(crate::theme::ui_text(cx, 11.))
+                        .text_size(crate::theme::ui_text(cx))
                         .line_height(px(19.))
                         .px_2()
                         .child(tr(label)),
                 )
             })
-            .text_size(crate::theme::ui_text(cx, if tool { 13. } else { 15. }))
+            .text_size(crate::theme::ui_text(cx))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(rgb(background.ink(0xeff4fc)))
             .child(div().min_w_0().truncate().child(title))
@@ -216,7 +216,7 @@ impl ChatView {
         cx: &Context<Client>,
     ) -> gpui::AnyElement {
         let prefs = cx.global::<Preferences>();
-        let font = f32::from(prefs.chat_size) - 2.;
+        let font = f32::from(prefs.chat_size);
         let theme = *prefs.colors();
         let surface = if b.style == "table-head" {
             theme.tab
@@ -282,6 +282,7 @@ impl ChatView {
         let prefs = cx.global::<Preferences>();
         let theme = prefs.colors();
         let body = f32::from(prefs.chat_size);
+        let mono = f32::from(prefs.font_size);
         let s = &self.layout.sections[section];
         let row = div()
             .font(crate::fonts::Face::Chat.font(prefs))
@@ -309,7 +310,8 @@ impl ChatView {
                 .rounded_b_md()
                 .py_2()
                 .font(crate::fonts::Face::Terminal.font(prefs))
-                .text_size(px(body - 2.))
+                .text_size(px(mono))
+                .line_height(px(mono + 6.))
                 .text_color(rgb(theme.composer.ink(0xb4c7df)));
         }
         if gutter.is_some() || self.layout.alternate(section) {
@@ -318,8 +320,8 @@ impl ChatView {
                     .and_then(super::sections::diff_background)
                     .unwrap_or(0x0b1018)))
                 .text_color(rgb(0xdce3ee))
-                .text_size(px(body - 2.))
-                .line_height(px(body + 5.))
+                .text_size(px(mono))
+                .line_height(px(mono + 6.))
                 .font(crate::fonts::Face::Terminal.font(prefs))
                 .min_h(px(24.));
         }
@@ -336,15 +338,14 @@ impl ChatView {
                 .rounded_t_md()
                 .bg(rgb(0x202c3c))
                 .line_height(px(body + 4.))
-                .text_color(rgb(0xb3c8e4))
-                .text_size(px(body - 3.)),
+                .text_color(rgb(0xb3c8e4)),
             "title" | "label" => row
+                .text_size(px(body + if style == "title" { 4. } else { 2. }))
                 .pt_3()
                 .pb_1()
                 .font_weight(FontWeight::BOLD)
                 .text_color(rgb(theme.chat.ink(0xf4f7fc)))
-                .line_height(px(body + 14.))
-                .text_size(px(body + if style == "title" { 8. } else { 4. })),
+                .line_height(px(body + 10.)),
             "accent" => row
                 .bg(rgb(theme.composer.0))
                 .text_color(rgb(theme.composer.ink(0xbacde4))),
@@ -370,7 +371,7 @@ impl Client {
         let s = chat.state;
         let pane = self.area.unwrap();
         let theme = *Theme::get(cx);
-        let compact = px(pane.w) < crate::theme::ui_text(cx, 560.);
+        let compact = px(pane.w) < crate::theme::ui_width(cx, 560.);
         let side = px(if compact { 8. } else { 24. });
         let prefs = cx.global::<Preferences>();
         let pad = if prefs.full_width {
@@ -457,7 +458,7 @@ impl Client {
                         .bg(rgb(0x184362))
                         .text_color(rgb(0xbde9ff))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_size(crate::theme::ui_text(cx, 12.))
+                        .text_size(crate::theme::ui_text(cx))
                         .line_height(px(23.))
                         .child(if compact {
                             "SSH".into()
@@ -480,7 +481,7 @@ impl Client {
                     .rounded_full()
                     .bg(rgb(chip.0))
                     .hover(|s| s.bg(rgb(chip.mix(signal, 12).0)))
-                    .text_size(crate::theme::ui_text(cx, 13.))
+                    .text_size(crate::theme::ui_text(cx))
                     .text_color(rgb(chip.ink(0xc3daf4)))
                     .child(crate::icon!("circle-fill", 8.).text_color(rgb(signal.0)))
                     .child(div().min_w_0().truncate().child(status))
@@ -492,7 +493,7 @@ impl Client {
                     div()
                         .min_w_0()
                         .truncate()
-                        .text_size(crate::theme::ui_text(cx, 13.))
+                        .text_size(crate::theme::ui_text(cx))
                         .text_color(rgb(theme.chat.ink(if alert { 0xffce98 } else { 0xc3daf4 })))
                         .child(detail),
                 )
@@ -549,7 +550,7 @@ impl Client {
                     )
                 },
             )
-            .when(px(pane.w) >= crate::theme::ui_text(cx, 590.), |row| {
+            .when(px(pane.w) >= crate::theme::ui_width(cx, 590.), |row| {
                 row.child(
                     action(cx, "Find replies")
                         .text_color(rgb(theme.chat.ink(0xb6c9df)))
@@ -580,7 +581,7 @@ impl Client {
                     .flex_none()
                     .px_5()
                     .py_2()
-                    .text_size(crate::theme::ui_text(cx, 13.))
+                    .text_size(crate::theme::ui_text(cx))
                     .bg(rgb(0x382629))
                     .text_color(rgb(0xffc4b8))
                     .child(message.clone()),
@@ -598,11 +599,11 @@ impl Client {
                     div()
                         .text_color(rgb(theme.chat.ink(0xf2f5fc)))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_size(crate::theme::ui_text(cx, if compact { 20. } else { 24. }))
+                        .text_size(crate::theme::ui_text(cx))
                         .line_height(px(32.))
                         .child(msg("Chat with {}", &[&h.title])),
                 )
-                .child(div().px_4().text_center().text_color(rgb(theme.chat.ink(0x9bafc8))).text_size(crate::theme::ui_text(cx,14.)).child(
+                .child(div().px_4().text_center().text_color(rgb(theme.chat.ink(0x9bafc8))).text_size(crate::theme::ui_text(cx)).child(
                     tr(if self.view.watching() {
                         "Watching only   ·   Select to copy   ·   Take control to type"
                     } else if h.is_acp() {
@@ -746,7 +747,7 @@ impl Client {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_size(crate::theme::ui_text(cx, 14.))
+                            .text_size(crate::theme::ui_text(cx))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(rgb(0xffcf96))
                             .child(tr(title)),
@@ -756,13 +757,13 @@ impl Client {
             .child(
                 div()
                     .truncate()
-                    .text_size(crate::theme::ui_text(cx, 14.))
+                    .text_size(crate::theme::ui_text(cx))
                     .text_color(rgb(0xf1f5fb))
                     .child(original),
             )
             .child(
                 div()
-                    .text_size(crate::theme::ui_text(cx, 13.))
+                    .text_size(crate::theme::ui_text(cx))
                     .text_color(rgb(0xafc2d7))
                     .child(tr(guidance)),
             )
@@ -814,7 +815,7 @@ impl Client {
             None => "Enter to send    ·    Shift Enter for a new line",
         });
         let pane = self.area.unwrap();
-        let compact = px(pane.w) < crate::theme::ui_text(cx, 560.);
+        let compact = px(pane.w) < crate::theme::ui_width(cx, 560.);
         if self.conversation.visible() {
             let theme = *Theme::get(cx);
             let width = px(pane.w) - margin * 2.;
@@ -835,7 +836,6 @@ impl Client {
             let muted = theme.composer.ink(0xa9bbd1);
             let warning = theme.composer.ink(0xffcc92);
             let mut compose = div()
-                .on_mouse_down(MouseButton::Right, cx.listener(Client::draft_menu))
                 .flex_none()
                 .mx(margin)
                 .mb(px(if compact { 8. } else { 12. }))
@@ -925,8 +925,8 @@ impl Client {
                             .mt_1()
                             .px_1()
                             .whitespace_normal()
-                            .text_size(crate::theme::ui_text(cx, 12.))
-                            .line_height(crate::theme::ui_text(cx, 16.))
+                            .text_size(crate::theme::ui_text(cx))
+                            .line_height(crate::theme::ui_text(cx) + px(4.))
                             .text_color(rgb(warning))
                             .child(hint),
                     );
@@ -947,7 +947,7 @@ impl Client {
                         }
                     })))
                     .child(control("Copy").on_click(cx.listener(|c, _, _, cx| c.copy_draft(cx))))
-                    .when(px(pane.w) >= crate::theme::ui_text(cx, 350.), |row| {
+                    .when(px(pane.w) >= crate::theme::ui_width(cx, 350.), |row| {
                         row.child(
                             control("History")
                                 .on_click(cx.listener(|c, _, w, cx| c.toggle_history(w, cx))),
@@ -958,7 +958,7 @@ impl Client {
                     actions = actions.child(
                         div()
                             .truncate()
-                            .text_size(crate::theme::ui_text(cx, 12.))
+                            .text_size(crate::theme::ui_text(cx))
                             .text_color(rgb(if can_send { muted } else { warning }))
                             .mr_2()
                             .child(hint),
@@ -976,7 +976,7 @@ impl Client {
                             .h(px(31.))
                             .px(px(if compact { 10. } else { 16. }))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_size(crate::theme::ui_text(cx, 14.))
+                            .text_size(crate::theme::ui_text(cx))
                             .bg(rgb(if can_send { theme.accent.0 } else { 0x423429 }))
                             .text_color(rgb(if can_send {
                                 theme.accent.ink(0xffffff)

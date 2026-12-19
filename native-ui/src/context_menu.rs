@@ -2,7 +2,6 @@
 //! Keep the selected text at right click, since output can stream under the menu.
 use crate::{
     Client, Mode,
-    chat_view::TextEdit,
     i18n::tr,
     theme::{Color, Theme},
 };
@@ -24,7 +23,7 @@ pub fn popup(cx: &App) -> Div {
         .border_color(rgb(ui.border))
         .bg(rgb(ui.popup))
         .font(crate::fonts::Face::Interface.current(cx))
-        .text_size(crate::theme::ui_text(cx, 14.))
+        .text_size(crate::theme::ui_text(cx))
         .text_color(rgb(Color(ui.popup).ink(0xe5edfa)))
 }
 
@@ -68,7 +67,7 @@ fn menu_row(
         .child(div().min_w_0().flex_1().truncate().child(label))
         .child(
             div()
-                .text_size(crate::theme::ui_text(cx, 12.))
+                .text_size(crate::theme::ui_text(cx))
                 .opacity(0.78)
                 .flex_none()
                 .ml_2()
@@ -81,7 +80,6 @@ enum Command {
     Copy,
     Quote,
     Paste,
-    Edit(TextEdit),
 }
 
 type Entry<C> = (&'static str, &'static str, Option<C>);
@@ -186,35 +184,6 @@ impl Client {
         self.open_menu(selected.unwrap_or_default(), items, e, w, cx);
     }
 
-    pub(crate) fn draft_menu(
-        &mut self,
-        e: &MouseDownEvent,
-        w: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let draft = self.conversation.editor.read(cx);
-        let selected = draft.has_selection();
-        let items = vec![
-            (
-                "Cut",
-                "Ctrl+X",
-                selected.then_some(Command::Edit(TextEdit::Cut)),
-            ),
-            (
-                "Copy",
-                "Ctrl+C",
-                selected.then_some(Command::Edit(TextEdit::Copy)),
-            ),
-            ("Paste", "Ctrl+V", Some(Command::Edit(TextEdit::Paste))),
-            (
-                "Select all",
-                "Ctrl+A",
-                (!draft.text().is_empty()).then_some(Command::Edit(TextEdit::SelectAll)),
-            ),
-        ];
-        self.open_menu(String::new(), items, e, w, cx)
-    }
-
     pub(crate) fn document_menu(
         &mut self,
         e: &MouseDownEvent,
@@ -264,13 +233,6 @@ impl Client {
                 if let Some(item) = cx.read_from_clipboard() {
                     self.paste(item, window, cx);
                 }
-            }
-            Some(Command::Edit(action)) if !self.composing(cx) => {
-                self.conversation.editor.update(cx, |draft, cx| {
-                    window.focus(&draft.focus, cx);
-                    draft.edit(action, window, cx);
-                    window.notify_text_input_changed(&draft.focus);
-                });
             }
             _ => {}
         }
@@ -425,6 +387,6 @@ impl<C: Copy + 'static> Actions<C> {
                     scroll: self.scroll.clone(),
                 }),
         )
-        .priority(2)
+        .priority(4)
     }
 }

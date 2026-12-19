@@ -134,7 +134,7 @@ fn paragraph(style: &str, prefs: &crate::theme::Preferences) -> Div {
     } else {
         crate::fonts::Face::Chat
     };
-    let body = f32::from(prefs.chat_size);
+    let body = face.size(prefs);
     let row = div()
         .flex()
         .flex_wrap()
@@ -152,13 +152,10 @@ fn paragraph(style: &str, prefs: &crate::theme::Preferences) -> Div {
     match style {
         "title" => row
             .pb_3()
-            .text_size(px(body + 12.))
-            .line_height(px(body + 20.))
             .font_weight(FontWeight::BOLD)
             .text_color(rgb(0xf2f6ff)),
         "label" => row
             .pt_4()
-            .text_size(px(body - 3.))
             .font_weight(FontWeight::BOLD)
             .text_color(rgb(0x92a8c7)),
         "accent" => row
@@ -167,7 +164,7 @@ fn paragraph(style: &str, prefs: &crate::theme::Preferences) -> Div {
             .bg(rgb(0x113551)),
         "added" => row.text_color(rgb(0x94e9c2)).bg(rgb(0x153630)),
         "removed" => row.text_color(rgb(0xffacb3)).bg(rgb(0x38232e)),
-        "code" => row.text_size(px(body - 1.)).text_color(rgb(0xb6c8e3)),
+        "code" => row.text_color(rgb(0xb6c8e3)),
         _ => row,
     }
 }
@@ -602,7 +599,7 @@ impl ChatView {
                     .flex_none()
                     .cursor_pointer()
                     .font(crate::fonts::Face::Interface.current(cx))
-                    .text_size(crate::theme::ui_text(cx, 12.))
+                    .text_size(crate::theme::ui_text(cx))
                     .font_weight(FontWeight::SEMIBOLD)
                     .line_height(px(23.))
                     .on_mouse_down(MouseButton::Left, |_, window, cx| {

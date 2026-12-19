@@ -109,7 +109,7 @@ def exercise(api, wid):
         1200,
         980,
     )
-    wait("Lua split", lambda: api.call("poll", id=1, after=0, wait=0)["cols"] == 47)
+    wait("Lua split", lambda: api.call("poll", id=1, after=0, wait=0)["cols"] == 42)
     sp.run(["xclip", "-selection", "clipboard", "-i"], input=b"changed", check=True)
     press(COPY)
     wait(

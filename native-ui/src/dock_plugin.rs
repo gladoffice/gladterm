@@ -235,7 +235,7 @@ impl Render for PluginView {
                         Row::Heading(text) => div()
                             .pt_1()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_size(crate::theme::ui_text(cx, 17.))
+                            .text_size(crate::theme::ui_text(cx))
                             .text_color(rgb(ui.text))
                             .child(text.clone()),
                         Row::Text(text) => div().text_color(rgb(ui.muted)).child(text.clone()),
@@ -271,7 +271,8 @@ impl Render for PluginView {
                                         .min_w_0()
                                         .flex_1()
                                         .font(crate::fonts::Face::Terminal.current(cx))
-                                        .text_size(crate::theme::ui_text(cx, 13.))
+                                        .text_size(crate::theme::terminal_text(cx))
+                                        .line_height(crate::theme::terminal_text(cx) + gpui::px(5.))
                                         .child(text.clone()),
                                 )
                                 .child(
@@ -308,8 +309,8 @@ impl Render for PluginView {
             .flex_col()
             .overflow_hidden()
             .whitespace_normal()
-            .text_size(crate::theme::ui_text(cx, 14.))
-            .line_height(crate::theme::ui_text(cx, 20.))
+            .text_size(crate::theme::ui_text(cx))
+            .line_height(crate::theme::ui_text(cx) + gpui::px(6.))
             .text_color(rgb(ui.text))
             .bg(rgb(ui.field))
             .child(
@@ -322,7 +323,7 @@ impl Render for PluginView {
                     .pt_2()
                     .child(
                         div()
-                            .text_size(crate::theme::ui_text(cx, 12.))
+                            .text_size(crate::theme::ui_text(cx))
                             .text_color(rgb(ui.muted))
                             .child(if self.busy {
                                 "Loading…"

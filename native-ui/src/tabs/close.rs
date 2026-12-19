@@ -334,7 +334,7 @@ impl Tabs {
                     div()
                         .flex_1()
                         .min_w_0()
-                        .text_size(crate::theme::ui_text(cx,21.))
+                        .text_size(crate::theme::ui_text(cx))
                         .font_weight(FontWeight::SEMIBOLD)
                         .truncate()
                         .child(heading),
@@ -387,7 +387,7 @@ impl Tabs {
                             .text_color(rgb(ui.on_accent))
                             .bg(rgb(ui.accent))
                             .hover(|s| s.bg(rgb(ui.accent_hover)))
-                            .child(div().text_size(crate::theme::ui_text(cx,12.)).child("K"))
+                            .child(div().text_size(crate::theme::ui_text(cx)).child("K"))
                             .on_click(cx.listener(|this, _, w, cx| this.keep_and_detach(w, cx))),
                     )
                 })

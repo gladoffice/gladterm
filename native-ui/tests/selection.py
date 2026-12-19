@@ -3,6 +3,7 @@
 import os
 import subprocess as sp
 import sys
+from pathlib import Path
 from time import sleep
 
 from crash import serve, window
@@ -72,6 +73,7 @@ def exercise(api, sid):
         "grid painted",
         lambda: screen().crop((20, 64, 220, 82)).getextrema()[0][1] > 160,
     )
+
     def drag(start, end):
         sleep(0.45)
         x("mousemove", start, 72, "mousedown", 1, "mousemove", end, 72, "mouseup", 1)
@@ -126,6 +128,10 @@ def exercise(api, sid):
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         sys.exit("Run via native-ui/tests/run.sh")
+    # The probe places a wide glyph at column 100 and zooms from 9 to 10 px cells.
+    config = Path.home() / ".config/gladterm/settings.json"
+    config.parent.mkdir(parents=True, exist_ok=True)
+    config.write_text('{"font_size":15}')
     with serve() as (_, api):
         sid = api.call("spawn", argv=[sys.executable, "-c", PROBE], cols=100, rows=40)[
             "id"

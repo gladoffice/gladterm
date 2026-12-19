@@ -70,6 +70,8 @@ impl Views {
                     .px_1()
                     .tooltip(tip(id.clone()))
                     .font(crate::fonts::Face::Terminal.current(cx))
+                    .text_size(crate::theme::terminal_text(cx))
+                    .line_height(crate::theme::terminal_text(cx) + px(5.))
                     .text_color(rgb(ui.link))
                     .child(id[..8].to_owned()),
             );
@@ -103,7 +105,10 @@ impl Views {
         let metadata = StyledText::new(row.metadata.clone())
             .with_highlights([(0..8, Hsla::from(rgb(ui.link)).into())]);
         item.tooltip(tip(row.text.clone()))
-            .h(px(52.))
+            .h(
+                (crate::theme::ui_text(cx) + crate::theme::terminal_text(cx) + px(14.))
+                    .max(px(52.)),
+            )
             .w_full()
             .flex_col()
             .justify_center()
@@ -114,14 +119,15 @@ impl Views {
             .child(
                 div()
                     .truncate()
-                    .text_size(crate::theme::ui_text(cx, 13.))
+                    .text_size(crate::theme::ui_text(cx))
                     .child(row.text.clone()),
             )
             .child(
                 div()
                     .truncate()
                     .font(crate::fonts::Face::Terminal.current(cx))
-                    .text_size(crate::theme::ui_text(cx, 11.))
+                    .text_size(crate::theme::terminal_text(cx))
+                    .line_height(crate::theme::terminal_text(cx) + px(5.))
                     .text_color(rgb(ui.muted))
                     .child(metadata),
             )

@@ -317,7 +317,8 @@ impl Render for Device {
                         .bg(rgb(ui.control))
                         .p_2()
                         .font(crate::fonts::Face::Terminal.current(cx))
-                        .text_size(crate::theme::ui_text(cx, 13.))
+                        .text_size(crate::theme::terminal_text(cx))
+                        .line_height(crate::theme::terminal_text(cx) + px(5.))
                         .whitespace_nowrap()
                         .child(frame.text.clone()),
                 );

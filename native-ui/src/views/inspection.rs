@@ -182,7 +182,10 @@ fn page_number(
         .gap_1()
         .child(div().w(px(74.)).child(field.clone()))
         .child(format!("/ {total}"))
-        .on_mouse_down_out(cx.listener(|v: &mut Views, _, _, cx| {
+        .on_mouse_down_out(cx.listener(|v: &mut Views, _, w, cx| {
+            if crate::tabs::input_menu::active(w, cx) {
+                return;
+            }
             v.viewport.page_field = None;
             cx.notify();
         }))

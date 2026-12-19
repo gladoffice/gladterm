@@ -146,6 +146,9 @@ impl Edit {
             .max_h(relative(0.75))
             .occlude()
             .on_mouse_down_out(cx.listener(|v, _, w, cx| {
+                if crate::tabs::input_menu::active(w, cx) {
+                    return;
+                }
                 let Some(edit) = v.editor_mut() else { return };
                 edit.language_filter = None;
                 w.focus(&v.editor_focus, cx);

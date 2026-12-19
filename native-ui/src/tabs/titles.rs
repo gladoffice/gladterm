@@ -188,7 +188,7 @@ impl Tabs {
                 .px_3()
                 .py_1()
                 .rounded_md()
-                .text_size(ui_text(cx, 15.))
+                .text_size(ui_text(cx))
                 .text_color(rgb(ui.muted))
                 .when(active, |s| {
                     s.bg(rgb(ui.selected))
@@ -220,7 +220,7 @@ impl Tabs {
                     .min_w_0()
                     .truncate()
                     .text_right()
-                    .text_size(ui_text(cx, 13.))
+                    .text_size(ui_text(cx))
                     .text_color(rgb(ui.muted))
                     .child(count),
             )
@@ -360,8 +360,8 @@ impl Tabs {
         let title = div()
             .flex_1()
             .font_weight(FontWeight::SEMIBOLD)
-            .text_size(ui_text(cx, 20.));
-        let hint = || div().text_size(ui_text(cx, 13.)).text_color(rgb(ui.muted));
+            .text_size(ui_text(cx));
+        let hint = || div().text_size(ui_text(cx)).text_color(rgb(ui.muted));
         if let Some(i) = panel.rename {
             let button = |label| {
                 super::picker::button(ui, label)
@@ -507,7 +507,7 @@ impl Tabs {
                                 .gap_2()
                                 .items_center()
                                 .text_color(rgb(ui.link))
-                                .text_size(crate::theme::ui_text(cx, 14.))
+                                .text_size(crate::theme::ui_text(cx))
                                 .child(hint().child("Alt+2"))
                                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                                 .on_click(cx.listener(|tabs, _, w, cx| {

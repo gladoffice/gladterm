@@ -35,7 +35,7 @@ def exercise(api):
         screen().save("native-ui/target/commands.png")
         send("split right")
         title(wid, "Session 2")
-        wait("side-by-side shells", lambda: frame(1)["cols"] == frame(2)["cols"] == 47)
+        wait("side-by-side shells", lambda: frame(1)["cols"] == frame(2)["cols"] == 42)
         assert "split right" not in visible(frame(1))
 
         x("key", "ctrl+alt+k")
@@ -44,7 +44,7 @@ def exercise(api):
 
         def recording():
             # Both horizontal edges of the keycap are two pixels thick.
-            box = screen().crop((790, 290, 920, 330))
+            box = screen().crop((790, 270, 920, 325))
             edges = [
                 y
                 for y in range(box.height)
@@ -58,17 +58,17 @@ def exercise(api):
         screen().save("native-ui/target/shortcut-recording.png")
         click(884, 667)
         wait("Cancel restored the normal keycap", lambda: not recording())
-        x("mousemove", 414, 308)
+        x("mousemove", 414, 296)
         wait(
             "row highlighted on hover",
-            lambda: screen().getpixel((500, 310)) == classic.HOVER,
+            lambda: screen().getpixel((500, 296)) == classic.HOVER,
         )
         assert not recording() and not keys.exists()
-        click(414, 308)
+        click(414, 296)
         wait("record again", recording)
         x("key", "Escape")
         wait("Escape keeps the hovered row without recording", lambda: not recording())
-        click(414, 308)
+        click(414, 296)
         wait("record after Escape", recording)
         x("key", "ctrl+shift+f")
         wait("Find shortcut conflict", conflict_warning)
@@ -80,7 +80,7 @@ def exercise(api):
         title(wid, "Session 2")
         x("key", "ctrl+shift+l")
         title(wid, "Session 3")
-        wait("full-width tab", lambda: frame(3)["cols"] == 100)
+        wait("full-width tab", lambda: frame(3)["cols"] == 90)
 
         x("key", "ctrl+alt+k")
         title(wid, "Keyboard shortcuts")
@@ -133,7 +133,7 @@ def exercise(api):
         send("pane.balance")
         wait(
             "an unassigned action also gets a highlighted keycap",
-            lambda: count((197, 165, 255), (850, 290, 920, 330)) > 110,
+            lambda: count((197, 165, 255), (850, 270, 920, 325)) > 110,
         )
         x("key", "ctrl+alt+b")
         saved = {

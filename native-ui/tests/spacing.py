@@ -8,7 +8,7 @@ from pathlib import Path
 import classic
 from builtin_views import ProjectDesktop, file_row, text_at
 from crash import serve, title, window
-from editor import check_draft, clipboard
+from editor import check_draft, clipboard, keys
 from flow import CLI, ROOT, click, count, return_to_main, screen, wait, x
 from harness import plugin, ready
 from input_punctuation import width
@@ -31,7 +31,7 @@ class Spacing(ProjectDesktop):
 
     def test_geist_operators_keep_both_neighbors_and_columns(self):
         CONFIG.write_text(
-            '{"font_family":"Geist Mono","editor_family":"Geist Mono","font_ligatures":true}'
+            '{"font_size":15,"editor_size":15,"font_family":"Geist Mono","editor_family":"Geist Mono","font_ligatures":true}'
         )
         samples = ["z4!=9", "z4==9", "z4->9", "z4===9", "z4!==9"]
         self.source.write_text("\n".join("// " + name for name in samples))
@@ -126,8 +126,8 @@ class Spacing(ProjectDesktop):
             wait("editor loaded", lambda: text_at((626, 170, 737, 182)))
             click(380, 380)
             before = screen()
-            self.assertEqual(edge(before, 625, 156) - edge(before, 625, 177), 15)
-            self.assertEqual(edge(before, 270, 131), edge(before, 270, 150))
+            self.assertEqual(edge(before, 625, 156) - edge(before, 625, 178), 16)
+            self.assertEqual(edge(before, 270, 134), edge(before, 270, 154))
             x("key", "ctrl+comma")
             title(wid, "Settings")
             x("key", "ctrl+2", *(["Tab"] * 3), "space")
@@ -136,7 +136,7 @@ class Spacing(ProjectDesktop):
 
             def aligned():
                 image = screen()
-                return edge(image, 625, 156) == edge(image, 625, 177) > 100
+                return edge(image, 625, 156) == edge(image, 625, 178) > 100
 
             wait("five Han characters now occupy ten columns", aligned)
             after = screen()
@@ -150,6 +150,40 @@ class Spacing(ProjectDesktop):
 
 
 class Composer(unittest.TestCase):
+    def test_short_chat_draft_is_centered_and_menu_enter_never_sends(self):
+        from primary import put
+
+        plugin("install", ROOT / "plugins/length.chat.lua")
+        with serve(), window(cli=[*CLI, "run", "length"]):
+            wait("Chat ready", ready)
+            put("clipboard", "Hello 中文")
+            x("mousemove", 97, 741, "click", 3)
+            keys("Down", "Return")
+
+            def centered():
+                # At this size the two-row input spans y=708..775. The
+                # 16 px input uses a 22 px caret centered inside the border.
+                frame = screen()
+                caret = [
+                    y
+                    for y in range(709, 775)
+                    if any(
+                        frame.getpixel((x, y)) == classic.ACCENT for x in range(53, 200)
+                    )
+                ]
+                return (
+                    len(caret) == 22 and abs((caret[0] - 709) - (774 - caret[-1])) <= 1
+                )
+
+            wait("centered 16 px draft", centered)
+            check_draft("Hello 中文")
+            x("click", 3)
+            put("clipboard", "old")
+            keys("Home", "Return")
+            wait("cut from Chat", lambda: clipboard() == "Hello 中文")
+            x("type", "only this")
+            check_draft("only this")
+
     def test_chat_prose_normalizes_but_code_keeps_its_spaces(self):
         # Use the local example adapter to display a reply with both forms.
         adapter = (ROOT / "plugins/length.chat.lua").read_text()

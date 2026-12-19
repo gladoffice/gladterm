@@ -125,6 +125,18 @@ impl Face {
         [primary, second, third]
     }
 
+    pub fn size(self, p: &Preferences) -> f32 {
+        f32::from(match self {
+            Self::Terminal => p.font_size,
+            Self::Editor => p.editor_size,
+            Self::Interface => p.ui_size,
+            Self::Chat => p.chat_size,
+            Self::Input => p.composer_size,
+            Self::Bar => p.bar_size,
+            Self::Status => p.status_size,
+        })
+    }
+
     pub fn current(self, cx: &gpui::App) -> Font {
         self.font(cx.global::<Preferences>())
     }

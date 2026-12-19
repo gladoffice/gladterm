@@ -561,7 +561,7 @@ impl Tabs {
             .flex()
             .flex_col()
             .text_color(rgb(ui.text))
-            .text_size(crate::theme::ui_text(cx, 14.))
+            .text_size(crate::theme::ui_text(cx))
             .line_height(px(22.))
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             .child(header);
@@ -602,7 +602,7 @@ impl Tabs {
             .min_w_0()
             .overflow_x_scroll()
             .track_scroll(scroll)
-            .text_size(crate::theme::ui_text(cx, 13.));
+            .text_size(crate::theme::ui_text(cx));
         for (i, v) in items.iter().copied().enumerate() {
             let key = self.tool_id(v);
             let source = key.map_or_else(

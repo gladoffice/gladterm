@@ -194,7 +194,7 @@ impl Hosts {
         let ui = Theme::get(cx).ui();
         let caption = || {
             div()
-                .text_size(crate::theme::ui_text(cx, 13.))
+                .text_size(crate::theme::ui_text(cx))
                 .text_color(rgb(ui.muted))
         };
         let button = |label| {
@@ -220,7 +220,7 @@ impl Hosts {
                         .justify_between()
                         .child(
                             div()
-                                .text_size(crate::theme::ui_text(cx, 21.))
+                                .text_size(crate::theme::ui_text(cx))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child(tr(title)),
                         ),
@@ -325,7 +325,7 @@ impl Hosts {
                 .child(
                     div()
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_size(crate::theme::ui_text(cx, 21.))
+                        .text_size(crate::theme::ui_text(cx))
                         .child(tr("Hosts")),
                 ),
         )

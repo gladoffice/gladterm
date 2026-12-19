@@ -392,7 +392,7 @@ impl Views {
             .when(label.width() + depth * 2 > 18, |row| {
                 row.tooltip(tip(display_path(relative)))
             })
-            .h(px(21.))
+            .h(crate::theme::ui_text(cx).max(px(17.)) + px(4.))
             .w_full()
             .flex()
             .items_center()
@@ -526,11 +526,7 @@ impl Views {
         let prefs = cx.global::<crate::theme::Preferences>();
         let colors = prefs.code();
         let light = Color(ui.field).is_light();
-        let size = if kind == Kind::Editor {
-            f32::from(prefs.editor_size)
-        } else {
-            12.
-        };
+        let size = f32::from(prefs.editor_size);
         let mut item = item
             .h(px((size + 6.).max(21.)))
             .items_center()
@@ -668,8 +664,8 @@ impl Views {
             .flex_col()
             .overflow_hidden()
             .font(crate::fonts::Face::Interface.current(cx))
-            .text_size(crate::theme::ui_text(cx, 13.))
-            .line_height(px(18.))
+            .text_size(crate::theme::ui_text(cx))
+            .line_height(crate::theme::ui_text(cx) + px(4.))
             .text_color(rgb(ui.text))
             .when(kind == Kind::Editor, |s| {
                 s.capture_key_down(cx.listener(Self::file_address_key))
@@ -734,7 +730,7 @@ fn strip(ui: UiColors, cx: &gpui::App) -> Div {
         .px_2()
         .gap_1()
         .overflow_hidden()
-        .text_size(crate::theme::ui_text(cx, 12.))
+        .text_size(crate::theme::ui_text(cx))
         .bg(rgb(ui.panel))
         .border_color(rgb(ui.border))
 }

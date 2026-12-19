@@ -8,7 +8,7 @@ See the [dependency inventory](#dependency-inventory), [palette credits](#editor
 
 The Linux preview archive contains `THIRD-PARTY-LICENSES.txt` with license texts and versioned source links for the Rust build. The [Linux packaging script](scripts/package-linux.sh) enables the desktop's `distribution` feature. The [icon renderer](native-ui/src/icons.rs) uses Lucide symbols for agent launchers. The [Files panel](native-ui/src/views/distribution_icons.rs) uses Lucide file categories. The archive excludes the launcher artwork in `assets/harness`, the Material file theme and screenshots. Default development builds and Daily copies installed from them contain third-party artwork.
 
-The [license collector](scripts/license_texts.py) reads downloaded Cargo sources and uses [supplementary texts](licenses/rust) for crates without a top-level license file. In particular, [SeaHash 4.1.0](https://crates.io/crates/seahash/4.1.0) declares MIT but omits a separate license text. Its [supplement](licenses/rust/seahash-4.1.0.txt) identifies the manifest authors and supplies standard MIT terms. Confirm the attribution with upstream before public distribution.
+The [license collector](scripts/license_texts.py) reads downloaded Cargo sources and uses [supplementary texts](licenses/rust) for crates without a top-level license file. The [SeaHash supplement](licenses/rust/seahash-4.1.0.txt) credits ticki and Tom Almeida as listed in the [4.1.0 manifest](https://docs.rs/crate/seahash/4.1.0/source/Cargo.toml) and reproduces the MIT license [added by upstream immediately after that release](https://gitlab.redox-os.org/redox-os/seahash/-/commit/3088c5c912b70b586d27bf553fbe964e025a2c89).
 
 [All locked Rust packages](docs/rust-dependencies.md) lists the exact version, source, declared license and consuming lockfiles for each external crate. It includes the service, control library, desktop, plugin API, mobile core and research workspaces. A lockfile also includes packages specific to other platforms or build options. Review the actual linked and bundled components for each release.
 
@@ -51,7 +51,9 @@ GladTerm supplies its own terminal palettes for Kanagawa Lotus, Monokai Light, P
 
 The window button labels follow the [Mozilla Firefox localization catalogs](https://github.com/mozilla-l10n/firefox-l10n) in `browser/browser/browser.ftl` ([MPL 2.0](https://www.mozilla.org/MPL/2.0/)). The Chinese restore label uses GladTerm’s shorter wording.
 
-The [GladTerm logo](assets/gladterm.svg), its [horizontal lockup with outlined Geist Bold lettering](assets/gladterm-horizontal.svg), its [Android rendition](mobile/android/app/src/main/res/drawable/gladterm.xml), the [plus](assets/plus.svg), [search](assets/search.svg), [terminal](assets/terminal.svg) and [chat](assets/chat.svg) symbols and [filled status dot](assets/circle-fill.svg) are project artwork.
+The [GladTerm logo](assets/gladterm.svg), its [horizontal lockup with outlined Geist Bold lettering](assets/gladterm-horizontal.svg), its [Android rendition](mobile/android/app/src/main/res/drawable/gladterm.xml), the [plus](assets/plus.svg), [search](assets/search.svg), [command palette](assets/command-palette.svg), [terminal](assets/terminal.svg) and [chat](assets/chat.svg) symbols and [filled status dot](assets/circle-fill.svg) are project artwork.
+
+The [website credits](https://gladterm.com/licenses.txt) are [generated separately](site/src/pages/licenses.txt.js). They cover the fonts, icons, Three.js and color palettes used on the site. The website's [GitHub mark](site/src/assets/mark-github.svg) comes from [Octicons](https://github.com/primer/octicons/blob/main/icons/mark-github-16.svg) ([MIT](site/src/assets/Octicons-LICENSE)).
 
 The GPUI desktop embeds unmodified fonts under the SIL Open Font License 1.1. The installer places each copyright and license file beside the executable.
 
@@ -72,7 +74,7 @@ GladTerm is an independent project. We use third-party names and marks to identi
 
 Each owner retains its rights. GladTerm's Apache-2.0 license does not cover third-party artwork. The licenses below describe the source collections and do not grant blanket trademark rights. Attribution and this statement do not establish permission to redistribute an image.
 
-The [Files icon index](assets/files/material.tsv) includes Docker, GitLab, npm, Rust and GitHub folder symbols. The following inventory covers every launcher SVG in the development tree, including family marks such as Snowflake for Cortex Code and LangChain for DeepAgents. The Linux preview archive uses neutral symbols instead.
+The [Files icon index](assets/files/material.tsv) includes Docker, GitLab, npm, Rust and GitHub folder symbols. The following inventory covers every launcher SVG in the development tree, including family marks such as Snowflake for Cortex Code and LangChain for DeepAgents. GitHub's automatic source archives include these assets. The Linux preview installers and binary archive use neutral symbols instead.
 
 | Program | Local file under `assets/harness/` | Artwork source |
 |---|---|---|
@@ -125,8 +127,9 @@ The [Files icon index](assets/files/material.tsv) includes Docker, GitLab, npm, 
 
 - The [ACP Registry](https://github.com/agentclientprotocol/registry/blob/e4ac9cc3820abd999768de9a814d40b8ea8c9aae/LICENSE) publishes its collection under Apache-2.0. The links above point to the source files used here. The [agent catalog](docs/acp-agents.md) links to the current registry.
 - LobeHub provides [Lobe Icons](assets/harness/LOBE-LICENSE) under MIT, including the marks for OpenAI Codex and DeepSeek. [Devicon](assets/harness/DEVICON-LICENSE) is MIT-licensed. GladTerm adds the SVG namespace to the GitHub Copilot icon for standalone use.
-- Microsoft Corporation provides the [Freehand favicon](https://microsoft.github.io/FreeHand/favicon.svg) under the [project license](assets/harness/FREEHAND-LICENSE). See also [Microsoft's trademark guidelines](https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks/). The OpenCode square mark comes from [Anomaly's brand kit](https://opencode.ai/brand).
-- Clawd © Anthropic, PBC comes from `resources/clawd.svg` in the Claude Code extension for VS Code, version 2.1.345 for Linux x64. No separate redistribution permission is documented here.
+- Microsoft Corporation provides the [Freehand favicon](https://microsoft.github.io/FreeHand/favicon.svg) under the [project license](assets/harness/FREEHAND-LICENSE). See also [Microsoft's trademark guidelines](https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks/).
+- The OpenCode square mark comes from [Anomaly's brand kit](https://opencode.ai/brand). The [same SVG](https://github.com/anomalyco/opencode/blob/e7032bdbc90a77810f4f6cc6486ea52bac8c7cc3/services/site/public/brand/files/opencode-logo-dark-square.svg) appears in the OpenCode repository ([MIT notice](licenses/OpenCode-MIT.txt)). Anomaly retains the OpenCode trademarks.
+- Clawd © Anthropic, PBC comes from `resources/clawd.svg` in the Claude Code extension for VS Code, version 2.1.345 for Linux x64. [Anthropic's guidance](https://code.claude.com/docs/en/legal-and-compliance) distinguishes plain-text compatibility statements from logo use. This repository documents no written permission to redistribute Clawd.
 
 Before publishing a build or screenshots, review the [OpenAI brand guidelines](https://openai.com/brand/), [Anthropic trademark guidelines](https://assets.claude.com/f7874b435aabdaee5f836e888b4439b9b56a934b.pdf) and [Claude Code name and logo guidance](https://code.claude.com/docs/en/legal-and-compliance). Obtain any required permission or use plain product names.
 
@@ -143,7 +146,7 @@ Keep screenshots outside the source tree. Before sharing a capture, check for th
 
 ## Updating notices
 
-Run the following from the root of a Git checkout with Cargo and Python 3.11 or later. Commit the regenerated inventory with lockfile changes.
+Run the following from the root of a Git checkout with Cargo and Python 3.11 or later. Commit the regenerated inventory with lockfile changes. When adding a launcher SVG, stage it and add its file and HTTPS source links to the table above. The check compares that table with tracked artwork.
 
 ```bash
 git ls-files '*Cargo.lock' | while read -r lock; do

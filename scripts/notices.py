@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Build the third-party Rust source inventory from locked crate manifests."""
+"""Build the Rust dependency inventory and check launcher artwork credits."""
 
 import argparse
 import os
+import re
 import subprocess
 import tomllib
 from collections import defaultdict
@@ -10,6 +11,25 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "docs" / "rust-dependencies.md"
+
+
+def check_launcher_credits():
+    artwork = set(
+        subprocess.check_output(
+            ["git", "ls-files", "assets/harness/*.svg"], cwd=ROOT, text=True
+        ).splitlines()
+    )
+    credits = set(
+        re.findall(
+            r"\]\((assets/harness/[^)]+\.svg)\)\s*\|\s*\[[^]]+\]\(https://",
+            (ROOT / "NOTICE.md").read_text(),
+        )
+    )
+    if artwork != credits:
+        raise SystemExit(
+            "Update the launcher file and source links in NOTICE.md for "
+            + ", ".join(sorted(artwork ^ credits))
+        )
 
 
 def inventory():
@@ -67,6 +87,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
+    if args.check:
+        check_launcher_credits()
     content = "\n".join(inventory()) + "\n"
     if args.check:
         if not OUT.exists() or OUT.read_text() != content:

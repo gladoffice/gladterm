@@ -1,7 +1,7 @@
+SeaHash 4.1.0
+Authors listed in Cargo.toml: ticki and Tom Almeida
 Source: https://crates.io/crates/seahash/4.1.0
-The manifest declares MIT and lists ticki and Tom Almeida as authors.
-The source archive has no separate copyright or license file. The MIT
-terms below come from the AccessKit MIT license in this directory.
+MIT license from upstream: https://gitlab.redox-os.org/redox-os/seahash/-/blob/3088c5c912b70b586d27bf553fbe964e025a2c89/LICENSE
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated

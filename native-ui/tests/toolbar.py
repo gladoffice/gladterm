@@ -20,7 +20,8 @@ def pixels():
 def origin():
     # The compositor picks the origin and returns a different size in full screen.
     red, green, blue = pixels().transpose(2, 0, 1)
-    mask = (red == 27) & (green == 40) & (blue == 57)
+    r, g, b = classic.TOOLBAR
+    mask = (red == r) & (green == g) & (blue == b)
     y = mask.sum(axis=1).argmax()
     if mask[y].sum() > 900:
         xs = np.where(mask[y])[0]
@@ -44,7 +45,7 @@ def maximized_drag(api, desktop, bounds):
     large = wait("maximized", lambda: window_of_width(desktop))
     y = large[1] + 24
     # A click with a little jitter must not restore the window.
-    x("mousemove", 340, y, "mousedown", 1, "mousemove_relative", 2, 1, "mouseup", 1)
+    x("mousemove", 540, y, "mousedown", 1, "mousemove_relative", 2, 1, "mouseup", 1)
     sleep(0.25)
     assert origin() == large
     x("mousemove", 430, y, "click", "--repeat", 2, 1)

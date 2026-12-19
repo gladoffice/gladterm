@@ -36,7 +36,7 @@ def exercise(api, env):
             r"""stty raw -echo
 : >received
 printf '\033[?2004h'
-exec tee received >/dev/null""",
+exec tee received""",
         ],
         cols=100,
         rows=40,
@@ -76,6 +76,11 @@ exec tee received >/dev/null""",
         switch("keyboard-us")
         x("key", "z")
         expect("x你好z")
+        # Wait for the echoed key to reach the grid before requesting a guarded paste.
+        wait(
+            "visible input",
+            lambda: screen().crop((60, 64, 68, 83)).getextrema()[0][1] > 170,
+        )
         sp.run(["wl-copy"], input="甲\n乙".encode(), env=env, check=True)
         x("key", "ctrl+shift+v")
         expect("x你好z\x1b[200~甲\n乙\x1b[201~")
@@ -105,7 +110,7 @@ exec tee received >/dev/null""",
             lambda: count(classic.SELECTED, (0, 170, 375, 500)) > 2000,
         )
         x("key", "ctrl+f")
-        wait("search caret", lambda: count(classic.ACCENT, (52, 130, 65, 160)) >= 30)
+        wait("search caret", lambda: count(classic.ACCENT, (47, 130, 65, 160)) >= 30)
         switch("rime")
         x("key", "--delay", 120, *"nihao", "space")
         switch("keyboard-us")

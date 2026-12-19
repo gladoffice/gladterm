@@ -199,6 +199,13 @@ impl Buffer {
 }
 
 impl Code {
+    // The highlighting job may still be pending just after opening a file or
+    // switching languages. Resolve this command against the current header.
+    pub(super) fn comment_language(&self) -> &'static str {
+        self.language
+            .unwrap_or_else(|| syntax::detect(&self.filename, &self.header))
+    }
+
     pub(super) fn refresh(
         &mut self,
         text: &super::Text,

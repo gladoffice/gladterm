@@ -12,6 +12,8 @@ use unicode_segmentation::UnicodeSegmentation;
 use super::selection_highlight;
 #[path = "editor/code.rs"]
 mod code;
+#[path = "editor/comment.rs"]
+mod comment;
 #[path = "editor/navigation.rs"]
 mod navigation;
 #[path = "editor/storage.rs"]
@@ -467,6 +469,22 @@ impl Draft {
         let extend = k.modifiers.shift;
         let shortcut = gpui::Modifiers::secondary_key(cx);
         match (k.modifiers.secondary(cx), key) {
+            (true, _)
+                if self.code.is_some()
+                    && !event.prefer_character_input
+                    && ((key == "/" && k.modifiers == shortcut)
+                        || (k.key_char.as_deref() == Some("/")
+                            && k.modifiers == (shortcut | gpui::Modifiers::shift()))) =>
+            {
+                window.prevent_default();
+                if !event.is_held
+                    && self
+                        .buffer
+                        .toggle_comment(self.code.as_ref().unwrap().comment_language())
+                {
+                    self.changed(cx);
+                }
+            }
             (true, "z") if k.modifiers == shortcut => self.edit(TextEdit::Undo, window, cx),
             (true, _)
                 if (key == "z" && k.modifiers == (shortcut | gpui::Modifiers::shift()))

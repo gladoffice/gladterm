@@ -26,7 +26,7 @@ enum Change {
 struct Edit {
     change: Change,
     before: (usize, usize),
-    caret: usize,
+    after: (usize, usize),
 }
 
 impl Edit {
@@ -51,6 +51,17 @@ pub(super) struct History {
 }
 
 impl History {
+    fn file_change(&mut self, tree: crop::Rope, touched: usize) -> Change {
+        let revision = self.revision;
+        self.next += 1;
+        self.revision = self.next;
+        Change::File {
+            tree,
+            revision,
+            touched,
+        }
+    }
+
     fn record(&mut self, edit: Edit, typing: bool, append: bool) {
         let last = self.typing.take();
         let size = edit.bytes();
@@ -67,7 +78,7 @@ impl History {
             && append
             && last.is_some_and(|t| t.elapsed() < Duration::from_secs(1))
             && let Some(previous) = self.past.back_mut()
-            && previous.caret == edit.before.1
+            && previous.after.1 == edit.before.1
             && previous.bytes() + size <= MAX_BYTES
         {
             match (&mut previous.change, &edit.change) {
@@ -77,7 +88,7 @@ impl History {
                 (Change::File { touched, .. }, Change::File { .. }) => *touched += size,
                 _ => unreachable!(),
             }
-            previous.caret = edit.caret;
+            previous.after = edit.after;
             merged = true;
         }
         if !merged {
@@ -108,6 +119,23 @@ impl Draft {
 }
 
 impl Buffer {
+    // All the markers in a selection belong to one undo step.
+    pub(super) fn commit_file(&mut self, tree: crop::Rope, after: (usize, usize), touched: usize) {
+        let before = (self.anchor, self.head);
+        let change = self.history.file_change(self.text.file().clone(), touched);
+        self.history.record(
+            Edit {
+                change,
+                before,
+                after,
+            },
+            false,
+            false,
+        );
+        self.text = super::Text::File(tree);
+        (self.anchor, self.head) = after;
+    }
+
     pub(super) fn change(&mut self, range: Range<usize>, text: &str, caret: usize, typing: bool) {
         let mark = self.mark.take();
         let before = mark.as_ref().map_or((self.anchor, self.head), |m| m.before);
@@ -133,21 +161,14 @@ impl Buffer {
                     self.set_selection(caret..caret);
                     return;
                 }
-                let revision = self.history.revision;
-                self.history.next += 1;
-                self.history.revision = self.history.next;
-                Change::File {
-                    tree,
-                    revision,
-                    touched: range.len() + text.len(),
-                }
+                self.history.file_change(tree, range.len() + text.len())
             }
         };
         self.history.record(
             Edit {
                 change,
                 before,
-                caret,
+                after: (caret, caret),
             },
             typing,
             range.is_empty() && range.start == before.1,
@@ -178,11 +199,7 @@ impl Buffer {
                 self.text.replace_range(*start..*start + from.len(), to);
             }
         }
-        (self.anchor, self.head) = if undo {
-            edit.before
-        } else {
-            (edit.caret, edit.caret)
-        };
+        (self.anchor, self.head) = if undo { edit.before } else { edit.after };
     }
 
     pub(super) fn undo(&mut self) -> bool {

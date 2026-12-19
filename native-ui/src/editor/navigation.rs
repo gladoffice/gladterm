@@ -41,7 +41,7 @@ impl Buffer {
         (text, line)
     }
 
-    fn line_reference(&self, hit: usize) -> (usize, usize) {
+    pub(super) fn selected_rows(&self) -> std::ops::RangeInclusive<usize> {
         let range = self.selection();
         let start = self.text.line(range.start);
         let last = if range.is_empty() {
@@ -49,6 +49,12 @@ impl Buffer {
         } else {
             self.text.line(self.text.floor_char_boundary(range.end - 1))
         };
+        start..=last
+    }
+
+    fn line_reference(&self, hit: usize) -> (usize, usize) {
+        let rows = self.selected_rows();
+        let (start, last) = rows.into_inner();
         if last == start {
             let line = self.text.line(hit) + 1;
             (line, line)

@@ -142,6 +142,8 @@ Double-click an identifier to select it, including digits and underscores. In `s
 
 With no selection, **Ctrl+C** copies the current logical line and **Ctrl+X** cuts it. Both work across soft wraps. Use **Ctrl+Z** to undo a cut. With a selection, the commands affect only the selected characters.
 
+Press **Ctrl+/** to toggle comments on the current line or all lines touched by a selection. The editor uses the language shown in the status bar. For example, it inserts `//` in Rust, `#` in Python and paired markers in CSS and HTML. Press the shortcut again to uncomment or **Ctrl+Z** to undo the whole edit. Plain text, strict JSON and unknown languages stay unchanged.
+
 Click a line number to select the entire source line, including its line ending. Wrapping keeps a single line number. Choose **Copy path & line #** from the text menu to copy the full path with the right-clicked line, such as `/project/main.rs#L2`. When the selection spans several source lines, the command copies the selected range, such as `/project/main.rs#L2-L18`. Ending the selection at the first column of line 19 leaves that line out. The menu preserves your selection. Press **Ctrl+Shift+C** in the text editor to copy the same kind of reference using the caret or selected lines.
 
 The current line is highlighted across the text area, including wrapped rows and empty lines. Right-click text in the editor to undo, redo, cut, copy, paste, select all, find, go to a line or save. Use the arrow keys to navigate the menu, **Enter** to apply and **Esc** to dismiss.

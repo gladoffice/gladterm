@@ -250,6 +250,33 @@ class FileEdit(ProjectDesktop):
             wait("editor can still save", lambda: self.source.read_text() == updated)
             self.done()
 
+    def test_toggle_comments_preserves_selection_and_saves_current_language(self):
+        original = "fn demo() {\r\n    hi();\r\n}\r\n"
+        self.source.write_bytes(original.encode())
+        with self.project_window():
+            self.edit(1, lambda: text_at((640, 140, 733, 162)))
+            keys("ctrl+Home", "shift+Down", "shift+Down", "ctrl+slash", "ctrl+s")
+            marked = "// fn demo() {\r\n//     hi();\r\n}\r\n"
+            wait(
+                "two commented lines",
+                lambda: self.source.read_bytes() == marked.encode(),
+            )
+            keys("ctrl+z", "ctrl+shift+z", "ctrl+slash", "ctrl+s")
+            wait(
+                "same two lines restored",
+                lambda: self.source.read_bytes() == original.encode(),
+            )
+            keys("ctrl+Home", "Down", "ctrl+shift+y", *"python", "Return")
+            keys("ctrl+slash", "ctrl+s")
+            updated = original.replace("hi();", "# hi();")
+            wait(
+                "current line in Python",
+                lambda: self.source.read_bytes() == updated.encode(),
+            )
+            keys("ctrl+shift+y", *"json", "Return", "ctrl+slash")
+            check_draft(updated)
+            self.done()
+
     def test_code_paste_undo_save(self):
         original = self.source.read_text()
         updated = 'fn hello() {\n    println!("你好，世界");\n}\n'

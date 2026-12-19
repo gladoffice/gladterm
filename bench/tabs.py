@@ -29,7 +29,7 @@ def paint():
         sys.stdout.buffer.flush()
         count += 1
         wait_until(start + count / 30)
-    print(f"\x1b[40;1Hdone/{count}\x1b[K", end="", flush=True)
+    print(f"\x1b[999;1Hdone/{count}\x1b[K", end="", flush=True)
 
 
 def exercise(api, server, gui, count, win, press, styles):
@@ -168,6 +168,7 @@ def main():
     sock = HOME / "control"
     config = HOME / ".config/gladterm"
     config.mkdir(parents=True)
+    (config / "settings.json").write_text('{"close_tab":"keep","close_window":"keep"}')
     (config / "startup.lua").write_text("""
 env.PS1 = "ready> "
 argv = {"/bin/bash","--noprofile","--norc","-i"}

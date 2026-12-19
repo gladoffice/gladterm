@@ -1,6 +1,31 @@
-# GTK and GPUI on the same PTY service
+# Desktop benchmarks
 
-## Reproducing the benchmark
+## Linux pre-alpha, December 19, 2026
+
+We measured the Linux source build before the dev.4 release fixes on a Core i7-12700H, with Alacritty, Xvfb and software Vulkan. Each row is a separate run. The [tab driver](tabs.py) times 100 alternating keystrokes and Backspaces per phase until the expected pixels appear. It measures proportional set size (PSS) with all Bash prompts idle. For the last phase, 12 background shells switch to programs that redraw 30 times per second while typing continues in another tab.
+
+| Tabs | One tab p95 | Other tabs idle p95 | 12 redrawing p95 | Window PSS | Daemon PSS | Shells PSS |
+|---:|---:|---:|---:|---:|---:|---:|
+| 50 | 28.24 ms | 27.48 ms | 24.61 ms | 156.8 MiB | 14.5 MiB | 31.2 MiB |
+| 100 | 31.02 ms | 26.11 ms | 26.77 ms | 159.6 MiB | 27.0 MiB | 61.3 MiB |
+
+Each writer produced 119 frames in 3.95 seconds with 50 tabs and 122 frames in 4.07 seconds with 100 tabs. Both runs detached all but the last tab and verified that the last shell still accepted input. The [December 18 measurements](#linux-preview-with-50-and-100-terminals) used packaged previews. Build differences and run-to-run variation limit comparisons. These numbers include software rendering and screen capture. Results on a physical display will vary.
+
+For the [startup test](launch.py), each run started a fresh daemon, launched Bash without profile files and opened a new GPUI window. We detected a colored prompt in the PTY and then in a full Xvfb screenshot. The first run took 12.5 ms and 1,315.1 ms respectively. Over the next five launches with warm filesystem caches, median times from daemon launch were 18.4 ms to the PTY prompt and 587.2 ms to the visible prompt (472.8–707.2 ms). This test used the dev.4 candidate while a package was being compressed.
+
+Build both release binaries as described in the [README](../README.md). Run each command separately on an otherwise idle machine.
+
+```sh
+native-ui/tests/run.sh bench/tabs.py --tabs 50
+native-ui/tests/run.sh bench/tabs.py --tabs 100
+native-ui/tests/run.sh bench/launch.py
+```
+
+## Historical GTK and GPUI comparison
+
+The original experiment below used a previous checkout with Reader and its plugin. Current builds use Terminal and Chat.
+
+### Reproducing the benchmark
 
 From the repository root, follow the [build instructions](../README.md) to create release builds of `gladtermd` and `gladterm-ui`. On Linux you also need GTK 3 bindings and NumPy for the system Python, Xvfb, xauth, dbus-run-session, xdotool, libXtst, and Mesa's `lvp_icd.json`. The driver creates a private Xvfb display, temporary `HOME`, and session bus. It runs each client once by default. Pass client names in the desired order to repeat runs. If your CPU topology differs, choose other cores or omit `taskset`.
 

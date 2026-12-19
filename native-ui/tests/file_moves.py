@@ -19,20 +19,45 @@ def navigation_buttons():
     return screen().crop((4, 126, 87, 161))
 
 
-def review_trash(row, action):
+def review_trash(row, *, folder=False):
     before = navigation_buttons()
-    choose(row, action)
+    choose(row, "trash", folder=folder)
     wait("Trash confirmation", lambda: navigation_buttons() != before)
     return before
 
 
 class FileMoves(ProjectDesktop):
+    def test_tree_shortcuts_copy_cut_paste_and_review_trash(self):
+        target = Path("vault")
+        target.mkdir()
+        original = self.source.read_bytes()
+        with self.project_window():
+            keys("Down", "ctrl+c", "End", "ctrl+v")
+            copied = target / "main.rs"
+            wait(
+                "copied to selected folder",
+                lambda: copied.is_file() and copied.read_bytes() == original,
+            )
+            keys("Home", "Down", "Down", "ctrl+x", "End", "ctrl+v")
+            wait(
+                "moved to selected folder",
+                lambda: (target / "z.bin").is_file() and not Path("src/z.bin").exists(),
+            )
+            keys("Home", "Down")
+            before = navigation_buttons()
+            keys("Delete")
+            wait("delete requests confirmation", lambda: navigation_buttons() != before)
+            keys("Escape")
+            wait("cancel trash", lambda: navigation_buttons() == before)
+            self.assertEqual(self.source.read_bytes(), original)
+            click(370, 340)
+
     def test_rename_keeps_extension_and_tracks_editor_through_parent_rename(self):
         original = self.source.read_bytes()
         with self.project_window():
             click(92, file_row(1))
             wait("open Rust source", lambda: text_at((611, 137, 766, 165)))
-            choose(1, 12)
+            choose(1, "rename")
             keys("ctrl+c")
             wait("only the stem is selected", lambda: clipboard() == "main")
             replace_selection("index")
@@ -41,7 +66,7 @@ class FileMoves(ProjectDesktop):
             wait("file renamed", lambda: renamed.exists() and file_visible(2))
             self.assertFalse(self.source.exists())
             copy_path(1, renamed)
-            choose(0, 13)
+            choose(0, "rename", folder=True)
             keys("ctrl+c")
             wait("whole folder name selected", lambda: clipboard() == "src")
             paste("资料")
@@ -70,7 +95,7 @@ class FileMoves(ProjectDesktop):
             keys("68", "ctrl+c")  # Physical F2. The XKB name here sends Alt+F2.
             wait("folder selected via F2", lambda: clipboard() == "src")
             keys("Escape")
-            choose(1, 12)
+            choose(1, "rename")
             replace_selection("other")
             keys("Return")
             wait("collision warning", lambda: not src_folder())
@@ -97,7 +122,7 @@ class FileMoves(ProjectDesktop):
         folder.mkdir()
         moved = folder / "main.rs"
         with self.project_window():
-            choose(1, 8)  # Move to…
+            choose(1, "move")  # Move to…
             keys("ctrl+c")
             wait(
                 "current parent selected",
@@ -125,7 +150,7 @@ class FileMoves(ProjectDesktop):
         target.mkdir()
         with self.project_window():
             before = navigation_buttons()
-            choose(0, 9)  # Move the src folder.
+            choose(0, "move", folder=True)  # Move the src folder.
             paste(str(nested))
             keys("Return")
             wait("invalid destination above the tree", lambda: not src_folder())
@@ -225,8 +250,8 @@ class FileMoves(ProjectDesktop):
         vault.mkdir()
         with self.project_window():
             wait("vault below the source files", lambda: file_visible(3))
-            choose(0, 10)  # Copy src.
-            choose(3, 12)  # Paste into vault.
+            choose(0, "copy", folder=True)  # Copy src.
+            choose(3, "paste", folder=True)  # Paste into vault.
             copied = vault / "src"
             wait(
                 "copied folder in vault",
@@ -239,7 +264,7 @@ class FileMoves(ProjectDesktop):
                 (copied / "z.bin").read_bytes(), Path("src/z.bin").read_bytes()
             )
 
-            choose(1, 10)  # Cut src/main.rs.
+            choose(1, "cut")  # Cut src/main.rs.
             self.assertEqual(self.source.read_bytes(), original)
             click(176, 103)  # Root actions.
             keys("Up", "Return")  # Paste.
@@ -264,8 +289,8 @@ class FileMoves(ProjectDesktop):
 
         with self.project_window():
             wait("vault below the source files", lambda: file_visible(3))
-            choose(3, 10)  # Copy vault.
-            choose(0, 12)  # Paste into src.
+            choose(3, "copy", folder=True)  # Copy vault.
+            choose(0, "paste", folder=True)  # Paste into src.
             wait("copy in progress", lambda: staged() and not src_folder())
             click(218, 189)  # Cancel
             wait("partial copy removed", lambda: not staged() and src_folder())
@@ -278,19 +303,19 @@ class FileMoves(ProjectDesktop):
         original = self.source.read_bytes()
         binary = Path("src/z.bin").read_bytes()
         with self.project_window():
-            before = review_trash(1, 13)
+            before = review_trash(1)
             keys("Escape")
             wait("confirmation canceled", lambda: navigation_buttons() == before)
             self.assertEqual(self.source.read_bytes(), original)
 
-            review_trash(1, 13)
+            review_trash(1)
             click(194, 142)  # Move to Trash
             wait("file removed from tree", lambda: src_folder() and not file_visible(2))
             self.assertFalse(self.source.exists())
             self.assertEqual((trash / "main.rs").read_bytes(), original)
             copy_path(1, Path.cwd() / "src/z.bin")
 
-            review_trash(0, 14)
+            review_trash(0, folder=True)
             click(194, 142)
             wait(
                 "folder removed from tree",
@@ -309,10 +334,12 @@ class FileMoves(ProjectDesktop):
             wait("saved edit", lambda: path.read_text() == text)
             wait("editor finished saving", lambda: toolbar() == clean)
 
-        moved = Path.cwd() / "main.rs"
-        trashed = Path.home() / ".local/share/Trash/files/main.rs"
+        # Other tests can already have a main.rs in this isolated Trash.
+        self.source = self.source.rename("src/saved.rs")
+        moved = Path.cwd() / self.source.name
+        trashed = Path.home() / ".local/share/Trash/files" / self.source.name
         with self.project_window():
-            choose(1, 10)  # Cut before editing.
+            choose(1, "cut")  # Cut before editing.
             click(92, file_row(1))
             wait("open Rust source", lambda: text_at((611, 137, 766, 165)))
             save(self.source, "fn first() {}")
@@ -328,12 +355,10 @@ class FileMoves(ProjectDesktop):
             self.assertFalse(self.source.exists())
 
             save(moved, "fn second() {}")
-            review_trash(2, 13)
+            review_trash(2)
             click(194, 142)  # Move to Trash
             wait("saved file in Trash", lambda: trashed.exists() and not moved.exists())
             self.assertEqual(trashed.read_text(), "fn second() {}")
-            trashed.unlink()  # The next test trashes a file of the same name.
-            (trashed.parents[1] / "info/main.rs.trashinfo").unlink()
             click(370, 340)
 
     def test_unsaved_edit_blocks_trashing_parent_and_can_still_be_saved(self):
@@ -341,7 +366,7 @@ class FileMoves(ProjectDesktop):
             click(92, file_row(1))
             wait("open Rust source", lambda: text_at((611, 137, 766, 165)))
             paste("fn kept() {}")
-            choose(0, 14)
+            choose(0, "trash", folder=True)
             wait("save or discard warning", error_message)
             check_draft("fn kept() {}")
             keys("ctrl+s")

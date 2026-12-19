@@ -88,11 +88,10 @@ impl Tabs {
             return false;
         }
         let key = &e.keystroke.key;
-        if views.read(cx).files_menu_open() {
-            views.update(cx, |v, cx| v.files_menu_key(key, w, cx));
-            return true;
-        }
-        if views.update(cx, |v, cx| v.trash_key(key, cx)) {
+        if views.update(cx, |v, cx| {
+            v.files_menu_key(e, w, cx) || v.trash_key(key, cx)
+        }) {
+            w.prevent_default();
             return true;
         }
         if !e.prefer_character_input
@@ -118,8 +117,8 @@ impl Tabs {
         if views.read(cx).address_focused(w, cx) {
             return false;
         }
-        if key == "f2" && e.keystroke.modifiers == gpui::Modifiers::default() {
-            views.update(cx, |v, cx| v.rename_selected(w, cx));
+        if !e.prefer_character_input && views.update(cx, |v, cx| v.tree_key(e, w, cx)) {
+            w.prevent_default();
             return true;
         }
         if key == "l" && e.keystroke.modifiers == gpui::Modifiers::secondary_key(cx) {

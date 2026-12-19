@@ -1,29 +1,69 @@
 //! Commands act on the captured entry, even if a directory refresh reorders the tree.
 use super::transfer::{Change, Clip, Transfer};
 use super::*;
-use gpui::{Pixels, Point, Window, anchored, deferred};
+use crate::context_menu::{Actions, matches_shortcut};
+use gpui::{KeyDownEvent, Modifiers, Pixels, Point, Window};
 
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 enum Action {
     Follow(Follow),
-    Folder,
+    Open,
     Cd,
-    Editor,
-    External(PathBuf),
-    Create(PathBuf, bool),
-    Copy(PathBuf),
-    Move(Entry),
-    Rename(Entry),
-    Trash(Entry),
-    Store(Clip),
-    Paste(PathBuf),
+    External,
+    Reveal,
+    Create(bool),
+    CopyPath,
+    CopyRelative,
+    CopyName,
+    Move,
+    Rename,
+    Trash,
+    Store(Transfer),
+    Paste,
+}
+
+type Binding = (&'static str, &'static str, Action);
+const EXTERNAL: Binding = ("Open with default app", "Ctrl+Enter", Action::External);
+const REVEAL: Binding = ("Open containing folder", "Alt+R", Action::Reveal);
+const FILE: &[Binding] = &[("Open in Editor", "Enter", Action::Open), EXTERNAL, REVEAL];
+const FOLDER: &[Binding] = &[
+    ("Open folder", "Enter", Action::Open),
+    ("Change terminal directory", "Alt+T", Action::Cd),
+    EXTERNAL,
+    REVEAL,
+];
+const PATHS: &[Binding] = &[
+    ("Copy path", "Ctrl+Shift+C", Action::CopyPath),
+    ("Copy relative path", "Ctrl+Alt+C", Action::CopyRelative),
+    ("Copy name", "Alt+C", Action::CopyName),
+];
+const CREATE: &[Binding] = &[
+    ("New file", "Ctrl+N", Action::Create(false)),
+    ("New folder", "Ctrl+Shift+N", Action::Create(true)),
+];
+const PASTE: Binding = ("Paste", "Ctrl+V", Action::Paste);
+const CLIPBOARD: &[Binding] = &[
+    ("Cut", "Ctrl+X", Action::Store(Transfer::Move)),
+    ("Copy", "Ctrl+C", Action::Store(Transfer::Copy)),
+    PASTE,
+];
+const ORGANIZE: &[Binding] = &[
+    ("Rename…", "F2", Action::Rename),
+    ("Move to…", "Ctrl+M", Action::Move),
+];
+const TRASH: &[Binding] = &[("Move to Trash…", "Delete", Action::Trash)];
+
+fn groups(entry: Option<&Entry>) -> &'static [&'static [Binding]] {
+    match entry {
+        Some(e) if e.is_dir => &[FOLDER, PATHS, CREATE, CLIPBOARD, ORGANIZE, TRASH],
+        Some(_) => &[FILE, PATHS, CREATE, CLIPBOARD, ORGANIZE, TRASH],
+        None => &[CREATE, &[PASTE]],
+    }
 }
 
 pub(super) struct Menu {
-    position: Point<Pixels>,
-    path: PathBuf,
-    items: Vec<(String, Action)>,
-    cursor: Option<usize>,
+    entry: Option<Entry>,
+    actions: Actions<Action>,
 }
 
 impl Views {
@@ -61,159 +101,184 @@ impl Views {
     }
 
     fn modes(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
-        let items = [Follow::Fixed, Follow::Active]
+        let mut actions = Actions::new(position, vec![]);
+        for mode in [Follow::Fixed, Follow::Active]
             .into_iter()
             .chain(self.terminals.iter().map(|(key, _)| Follow::Session(*key)))
-            .map(|mode| (self.mode_label(mode), Action::Follow(mode)))
-            .collect();
-        self.menu = Some(Menu {
-            position,
-            path: PathBuf::new(),
-            items,
-            cursor: None,
-        });
-        cx.notify();
-    }
-
-    fn new_items(parent: &Path) -> [(&'static str, Action); 2] {
-        [
-            ("New file", Action::Create(parent.into(), false)),
-            ("New folder", Action::Create(parent.into(), true)),
-        ]
-    }
-
-    fn root_menu(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
-        let mut items = Self::new_items(&self.root)
-            .into_iter()
-            .map(|(s, a)| (tr(s).into(), a))
-            .collect::<Vec<_>>();
-        if self.clipboard.is_some() {
-            items.push((tr("Paste").into(), Action::Paste(self.root.clone())));
+        {
+            actions
+                .push(self.mode_label(mode), "", Some(Action::Follow(mode)))
+                .checked = self.follow == mode;
         }
         self.menu = Some(Menu {
-            position,
-            path: self.root.clone(),
-            items,
-            cursor: None,
+            entry: None,
+            actions,
         });
         cx.notify();
     }
 
     pub(super) fn entry_menu(
         &mut self,
-        entry: Entry,
+        entry: Option<Entry>,
         position: Point<Pixels>,
         cx: &mut Context<Self>,
     ) {
-        let path = entry.path.clone();
-        self.selection = Some(path.clone());
-        let mut items = if entry.is_dir {
-            vec![
-                ("Open folder", Action::Folder),
-                ("Change terminal directory", Action::Cd),
-            ]
-        } else {
-            vec![("Open in Editor", Action::Editor)]
-        };
-        items.extend([
-            ("Open with default app", Action::External(path.clone())),
-            ("Copy path", Action::Copy(path.clone())),
-            (
-                "Copy relative path",
-                Action::Copy(path.strip_prefix(&self.root).unwrap_or(&path).to_owned()),
-            ),
-            ("Copy name", Action::Copy(path.file_name().unwrap().into())),
-            (
-                "Open containing folder",
-                Action::External(path.parent().unwrap().into()),
-            ),
-        ]);
-        let parent = if entry.is_dir {
-            path.as_path()
-        } else {
-            path.parent().unwrap()
-        };
-        items.extend(Self::new_items(parent));
-        items.extend([
-            ("Move to…", Action::Move(entry.clone())),
-            (
-                "Copy",
-                Action::Store(Clip {
-                    entry: entry.clone(),
-                    transfer: Transfer::Copy,
-                }),
-            ),
-            (
-                "Cut",
-                Action::Store(Clip {
-                    entry: entry.clone(),
-                    transfer: Transfer::Move,
-                }),
-            ),
-            ("Paste", Action::Paste(parent.into())),
-            ("Rename…", Action::Rename(entry.clone())),
-            ("Move to Trash…", Action::Trash(entry)),
-        ]);
-        self.menu = Some(Menu {
-            position,
-            path,
-            items: items.into_iter().map(|(s, a)| (tr(s).into(), a)).collect(),
-            cursor: None,
-        });
-        cx.notify();
-    }
-
-    pub(crate) fn files_menu_open(&self) -> bool {
-        self.menu.is_some()
-    }
-
-    pub(crate) fn files_menu_key(&mut self, key: &str, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(menu) = &mut self.menu else { return };
-        let n = menu.items.len();
-        match key {
-            "escape" => self.menu = None,
-            "up" => menu.cursor = Some((menu.cursor.unwrap_or(0) + n - 1) % n),
-            "down" => menu.cursor = Some(menu.cursor.map_or(0, |i| (i + 1) % n)),
-            "enter" => {
-                if let Some(i) = menu.cursor {
-                    return self.apply(i, w, cx);
-                }
-            }
-            _ => return,
+        if let Some(item) = &entry {
+            self.selection = Some(item.path.clone());
         }
+        let mut actions = Actions::wide(position);
+        for (group, &items) in groups(entry.as_ref()).iter().enumerate() {
+            for (i, &(label, shortcut, action)) in items.iter().enumerate() {
+                let enabled = !matches!(action, Action::Paste) || self.clipboard.is_some();
+                if entry.is_none() && !enabled {
+                    continue;
+                }
+                let row = actions.push(tr(label), shortcut, enabled.then_some(action));
+                row.divider = group > 0 && i == 0;
+                row.danger = matches!(action, Action::Trash);
+            }
+        }
+        self.menu = Some(Menu { entry, actions });
         cx.notify();
     }
 
-    fn apply(&mut self, i: usize, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(mut menu) = self.menu.take() else {
-            return;
+    pub(crate) fn files_menu_key(
+        &mut self,
+        e: &KeyDownEvent,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(menu) = &mut self.menu else {
+            return false;
         };
+        if let Some(action) = menu.actions.key(e, cx) {
+            self.menu_command(action, w, cx);
+        } else {
+            cx.notify();
+        }
+        true
+    }
+
+    fn menu_command(&mut self, action: Option<Action>, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(menu) = self.menu.take() else { return };
+        cx.notify();
+        if let Some(action) = action {
+            self.apply(action, menu.entry, w, cx);
+        }
+    }
+
+    pub(crate) fn tree_key(
+        &mut self,
+        e: &KeyDownEvent,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let key = e.keystroke.key.as_str();
+        let plain = e.keystroke.modifiers == Modifiers::default();
+        if plain
+            && !matches!(
+                key,
+                "up" | "down" | "home" | "end" | "enter" | "f2" | "delete"
+            )
+        {
+            return false;
+        }
+        let selected = self
+            .tree
+            .iter()
+            .position(|(_, item)| Some(&item.path) == self.selection.as_ref());
+        if plain && !self.tree.is_empty() {
+            let last = self.tree.len() - 1;
+            let index = match key {
+                "up" => Some(selected.map_or(last, |i| i.saturating_sub(1))),
+                "down" => Some(selected.map_or(0, |i| (i + 1).min(last))),
+                "home" => Some(0),
+                "end" => Some(last),
+                _ => None,
+            };
+            if let Some(index) = index {
+                self.selection = Some(self.tree[index].1.path.clone());
+                self.tree_scroll
+                    .scroll_to_item(index, gpui::ScrollStrategy::Nearest);
+                cx.notify();
+                return true;
+            }
+        }
+        let entry = selected.map(|i| &self.tree[i].1);
+        let Some(&(_, _, action)) = groups(entry)
+            .iter()
+            .flat_map(|group| group.iter())
+            .find(|(_, key, _)| matches_shortcut(e, key, cx))
+        else {
+            return false;
+        };
+        if !e.is_held && (!matches!(action, Action::Paste) || self.clipboard.is_some()) {
+            self.apply(action, entry.cloned(), w, cx);
+        }
+        true
+    }
+
+    fn apply(
+        &mut self,
+        action: Action,
+        entry: Option<Entry>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.notice = None;
         cx.notify();
-        match menu.items.swap_remove(i).1 {
-            Action::Follow(mode) => {
+        match (action, entry) {
+            (Action::Follow(mode), _) => {
                 self.cancel_navigation();
                 self.follow = mode;
                 self.restore_address(cx);
             }
-            Action::Copy(path) => match path.to_str() {
-                Some(s) => cx.write_to_clipboard(ClipboardItem::new_string(s.into())),
-                None => self.notice = Some(tr("Cannot copy a non-UTF-8 path.").into()),
-            },
-            Action::Move(item) => self.start_move(item, w, cx),
-            Action::Rename(item) => self.start_rename(item, w, cx),
-            Action::Trash(item) => self.start_trash(item, cx),
-            Action::Store(clip) => self.clipboard = Some(clip),
-            Action::Paste(folder) => {
-                if let Some(clip) = self.clipboard.clone() {
-                    self.change_entry(clip.entry, Change::Transfer(clip.transfer, folder), cx);
+            (Action::Paste | Action::Create(_), target) => {
+                let parent = match target {
+                    Some(item) if item.is_dir => item.path,
+                    Some(item) => item.path.parent().unwrap().to_owned(),
+                    None => self.root.clone(),
+                };
+                if let Action::Create(is_dir) = action {
+                    self.start_create(parent, is_dir, w, cx);
+                } else if let Some(clip) = self.clipboard.clone() {
+                    self.change_entry(clip.entry, Change::Transfer(clip.transfer, parent), cx);
                 }
             }
-            Action::Cd => cx.emit(Cd(menu.path)),
-            Action::Editor => self.open_file(menu.path, cx),
-            Action::Folder => self.navigate(menu.path, cx),
-            Action::Create(parent, is_dir) => self.start_create(parent, is_dir, w, cx),
-            Action::External(path) => {
+            (_, None) => unreachable!("only creation and paste target the root folder"),
+            (Action::CopyPath | Action::CopyRelative | Action::CopyName, Some(item)) => {
+                let path = item.path;
+                let value = match action {
+                    Action::CopyName => path.file_name().unwrap(),
+                    Action::CopyRelative => {
+                        path.strip_prefix(&self.root).unwrap_or(&path).as_os_str()
+                    }
+                    _ => path.as_os_str(),
+                };
+                match value.to_str() {
+                    Some(s) => cx.write_to_clipboard(ClipboardItem::new_string(s.into())),
+                    None => self.notice = Some(tr("Cannot copy a non-UTF-8 path.").into()),
+                }
+            }
+            (Action::Move, Some(item)) => self.start_move(item, w, cx),
+            (Action::Rename, Some(item)) => self.start_rename(item, w, cx),
+            (Action::Trash, Some(item)) => self.start_trash(item, cx),
+            (Action::Store(transfer), Some(entry)) => {
+                self.clipboard = Some(Clip { entry, transfer })
+            }
+            (Action::Cd, Some(item)) => cx.emit(Cd(item.path)),
+            (Action::Open, Some(item)) => {
+                if item.is_dir {
+                    self.navigate(item.path, cx)
+                } else {
+                    self.open_file(item.path, cx)
+                }
+            }
+            (Action::External | Action::Reveal, Some(item)) => {
+                let mut path = item.path;
+                if matches!(action, Action::Reveal) {
+                    path.pop();
+                }
                 let job =
                     cx.background_spawn(async move { crate::platform::files::open_default(&path) });
                 cx.spawn(async move |this, cx| {
@@ -227,66 +292,6 @@ impl Views {
                 .detach();
             }
         }
-    }
-
-    fn popup(&self, menu: &Menu, ui: UiColors, cx: &Context<Self>) -> impl IntoElement + use<> {
-        let mut panel = crate::context_menu::popup(cx)
-            .id("files-menu")
-            .occlude()
-            .w(px(272.))
-            .max_h(px(440.))
-            .overflow_y_scroll()
-            .on_mouse_down_out(cx.listener(|v, _, _, cx| {
-                v.menu = None;
-                cx.notify();
-            }));
-        for (i, (label, action)) in menu.items.iter().enumerate() {
-            let checked = matches!(action,Action::Follow(f) if self.follow==*f);
-            let disabled = matches!(action, Action::Paste(_)) && self.clipboard.is_none();
-            panel = panel.child(
-                div()
-                    .id(("files-action", i))
-                    .flex_none()
-                    .h(px(30.))
-                    .rounded_md()
-                    .flex()
-                    .items_center()
-                    .px_3()
-                    .cursor_pointer()
-                    .when(menu.cursor == Some(i), |r| r.bg(rgb(ui.selected)))
-                    .hover(move |r| r.bg(rgb(ui.hover)))
-                    .when(matches!(action, Action::Trash(_)), |r| {
-                        r.text_color(rgb(ui.error))
-                    })
-                    .when(disabled, |r| r.opacity(0.45).cursor_default())
-                    .child(div().flex_1().truncate().child(label.clone()))
-                    .when_some(
-                        match action {
-                            Action::Move(_) => Some(crate::icon!("folder-input", 15.)),
-                            Action::Store(clip) if clip.transfer == Transfer::Copy => {
-                                Some(crate::icon!("copy", 15.))
-                            }
-                            Action::Store(_) => Some(crate::icon!("scissors", 15.)),
-                            Action::Paste(_) => Some(crate::icon!("clipboard-paste", 15.)),
-                            Action::Trash(_) => Some(crate::icon!("trash", 15.)),
-                            _ => None,
-                        },
-                        |r, icon| r.child(icon),
-                    )
-                    .when(checked, |r| r.child(crate::icon!("check", 16.)))
-                    .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                    .when(!disabled, |r| {
-                        r.on_click(cx.listener(move |v, _, w, cx| v.apply(i, w, cx)))
-                    }),
-            );
-        }
-        deferred(
-            anchored()
-                .position(menu.position)
-                .snap_to_window_with_margin(px(6.))
-                .child(crate::scrollbar::Panel(panel)),
-        )
-        .priority(2)
     }
 
     pub(super) fn browser_bar(&self, ui: UiColors, cx: &Context<Self>) -> Div {
@@ -330,7 +335,7 @@ impl Views {
                 cx.listener(|v, e: &gpui::MouseDownEvent, w, cx| {
                     w.prevent_default();
                     cx.stop_propagation();
-                    v.root_menu(e.position, cx);
+                    v.entry_menu(None, e.position, cx);
                 }),
             ))
             .when(self.dirs.len() > 1, |b| {
@@ -357,7 +362,9 @@ impl Views {
             .flex_col()
             .child(bar)
             .child(self.navigation_bar(ui, cx))
-            .when_some(self.menu.as_ref(), |d, m| d.child(self.popup(m, ui, cx)))
+            .when_some(self.menu.as_ref(), |d, m| {
+                d.child(m.actions.render(cx, Self::menu_command))
+            })
     }
 }
 

@@ -1,8 +1,16 @@
 use super::{Buffer, Draft, Edit, Menu, Views, navigate::Mode};
-use crate::{chat_view::TextEdit, i18n::msg, theme::Preferences};
+use crate::{
+    chat_view::TextEdit,
+    context_menu::matches_shortcut,
+    i18n::{msg, tr},
+    theme::Preferences,
+};
 use gpui::{
     Context, Div, Entity, KeyDownEvent, MouseButton, MouseDownEvent, Window, div, prelude::*,
 };
+
+const COPY_LOCATION: &str = "Ctrl+Shift+C";
+const WRAP: &str = "Alt+Z";
 
 #[derive(Clone, Copy)]
 pub(super) enum Command {
@@ -52,41 +60,41 @@ impl Views {
         let wrapping = cx.global::<Preferences>().editor_wrap;
         let can_save = edit.saving.is_none() && edit.dirty(cx);
         let action = |enabled: bool, cmd| enabled.then_some(Command::Edit(cmd));
-        edit.menu = Some(Menu::new(
-            e.position,
-            vec![
-                ("Undo", "Ctrl+Z", action(draft.can_undo(), TextEdit::Undo)),
-                (
-                    "Redo",
-                    "Ctrl+Shift+Z",
-                    action(draft.can_redo(), TextEdit::Redo),
-                ),
-                ("Cut", "Ctrl+X", action(has_text, TextEdit::Cut)),
-                ("Copy", "Ctrl+C", action(has_text, TextEdit::Copy)),
-                (
-                    "Copy path & line #",
-                    "",
-                    draft
-                        .line_reference_at(e.position)
-                        .filter(|_| utf8_path)
-                        .map(|(first, last)| Command::Location(first, last)),
-                ),
-                ("Paste", "Ctrl+V", Some(Command::Edit(TextEdit::Paste))),
-                (
-                    "Select all",
-                    "Ctrl+A",
-                    action(has_text, TextEdit::SelectAll),
-                ),
-                ("Find", "Ctrl+F", Some(Command::Prompt(Mode::Find))),
-                ("Go to line", "Ctrl+G", Some(Command::Prompt(Mode::Line))),
-                ("Save", "Ctrl+S", can_save.then_some(Command::Save)),
-                (
-                    "Wrap lines",
-                    if wrapping { "On" } else { "Off" },
-                    Some(Command::Wrap),
-                ),
-            ],
-        ));
+        let mut menu = Menu::wide(e.position);
+        menu.group([
+            ("Undo", "Ctrl+Z", action(draft.can_undo(), TextEdit::Undo)),
+            (
+                "Redo",
+                "Ctrl+Shift+Z",
+                action(draft.can_redo(), TextEdit::Redo),
+            ),
+        ]);
+        menu.group([
+            ("Cut", "Ctrl+X", action(has_text, TextEdit::Cut)),
+            ("Copy", "Ctrl+C", action(has_text, TextEdit::Copy)),
+            ("Paste", "Ctrl+V", Some(Command::Edit(TextEdit::Paste))),
+            (
+                "Select all",
+                "Ctrl+A",
+                action(has_text, TextEdit::SelectAll),
+            ),
+        ]);
+        menu.group([
+            (
+                "Copy path & line #",
+                COPY_LOCATION,
+                draft
+                    .line_reference_at(e.position)
+                    .filter(|_| utf8_path)
+                    .map(|(first, last)| Command::Location(first, last)),
+            ),
+            ("Find", "Ctrl+F", Some(Command::Prompt(Mode::Find))),
+            ("Go to line", "Ctrl+G", Some(Command::Prompt(Mode::Line))),
+        ]);
+        menu.group([("Save", "Ctrl+S", can_save.then_some(Command::Save))]);
+        menu.push(tr("Wrap lines"), WRAP, Some(Command::Wrap))
+            .checked = wrapping;
+        edit.menu = Some(menu);
         cx.notify();
     }
 
@@ -96,8 +104,34 @@ impl Views {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let Some(menu) = self.editor_mut().and_then(|edit| edit.menu.as_mut()) else {
+        let Some(edit) = self.editor_mut() else {
             return false;
+        };
+        let Some(menu) = edit.menu.as_mut() else {
+            let Buffer::Code(code) = &edit.buffer else {
+                return false;
+            };
+            let draft = code.read(cx);
+            if !draft.focus.is_focused(w)
+                || draft.canceling_composition()
+                || event.prefer_character_input
+            {
+                return false;
+            }
+            let command = if matches_shortcut(event, COPY_LOCATION, cx) {
+                let (first, last) = draft.caret_line_reference();
+                Command::Location(first, last)
+            } else if matches_shortcut(event, WRAP, cx) {
+                Command::Wrap
+            } else {
+                return false;
+            };
+            w.prevent_default();
+            cx.stop_propagation();
+            if !event.is_held {
+                self.edit_command(Some(command), w, cx);
+            }
+            return true;
         };
         cx.stop_propagation();
         w.prevent_default();

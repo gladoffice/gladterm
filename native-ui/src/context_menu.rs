@@ -8,7 +8,8 @@ use crate::{
 };
 use gpui::{
     App, ClipboardItem, Context, Div, EntityInputHandler, KeyDownEvent, MouseButton,
-    MouseDownEvent, Pixels, Point, Stateful, Window, anchored, deferred, div, prelude::*, px, rgb,
+    MouseDownEvent, Pixels, Point, ScrollHandle, SharedString, Stateful, Window, anchored,
+    deferred, div, prelude::*, px, rgb,
 };
 
 pub fn popup(cx: &App) -> Div {
@@ -35,9 +36,19 @@ pub fn row(
     harness: Option<crate::chat::Harness>,
     cx: &App,
 ) -> Stateful<Div> {
+    menu_row(tr(label).into(), key.into(), selected, enabled, harness, cx).id(label)
+}
+
+fn menu_row(
+    label: SharedString,
+    key: SharedString,
+    selected: bool,
+    enabled: bool,
+    harness: Option<crate::chat::Harness>,
+    cx: &App,
+) -> Div {
     let ui = Theme::get(cx).ui();
     div()
-        .id(label)
         .flex()
         .items_center()
         .justify_between()
@@ -54,12 +65,14 @@ pub fn row(
         .when(!enabled, |s| s.opacity(0.52))
         .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
         .when_some(harness, |s, h| s.child(h.mark(17.).mr_2()))
-        .child(div().min_w_0().flex_1().truncate().child(tr(label)))
+        .child(div().min_w_0().flex_1().truncate().child(label))
         .child(
             div()
                 .text_size(crate::theme::ui_text(cx, 12.))
                 .opacity(0.78)
-                .child(key.into()),
+                .flex_none()
+                .ml_2()
+                .child(key),
         )
 }
 
@@ -80,8 +93,58 @@ pub(crate) struct Menu {
 
 pub(crate) struct Actions<C> {
     position: Point<Pixels>,
-    items: Vec<Entry<C>>,
+    items: Vec<Item<C>>,
     cursor: Option<usize>,
+    scroll: ScrollHandle,
+    width: f32,
+}
+
+pub(crate) struct Item<C> {
+    label: SharedString,
+    shortcut: &'static str,
+    command: Option<C>,
+    pub divider: bool,
+    pub checked: bool,
+    pub danger: bool,
+}
+
+pub(crate) fn matches_shortcut(e: &KeyDownEvent, shortcut: &str, cx: &App) -> bool {
+    let mut modifiers = gpui::Modifiers::default();
+    let mut key = shortcut;
+    while let Some((prefix, rest)) = key.split_once('+') {
+        modifiers |= match prefix {
+            "Ctrl" => gpui::Modifiers::secondary_key(cx),
+            "Alt" => gpui::Modifiers::alt(),
+            "Shift" => gpui::Modifiers::shift(),
+            _ => return false,
+        };
+        key = rest;
+    }
+    !key.is_empty()
+        && e.keystroke.modifiers == modifiers
+        && e.keystroke.key.eq_ignore_ascii_case(key)
+}
+
+const MENU_MARGIN: Pixels = px(6.);
+
+#[derive(IntoElement)]
+struct Panel {
+    panel: Stateful<Div>,
+    scroll: ScrollHandle,
+    width: f32,
+}
+
+impl RenderOnce for Panel {
+    fn render(self, w: &mut Window, cx: &mut App) -> impl IntoElement {
+        let size = w.viewport_size();
+        let margin = MENU_MARGIN * 2.;
+        self.panel
+            .w(px(self.width).min(size.width - margin))
+            .max_h(size.height - margin)
+            .overflow_y_scroll()
+            .track_scroll(&self.scroll)
+            .children(crate::scrollbar::vertical(&self.scroll, cx))
+    }
 }
 
 impl Client {
@@ -222,32 +285,70 @@ impl Menu {
 
 impl<C: Copy + 'static> Actions<C> {
     pub(crate) fn new(position: Point<Pixels>, items: Vec<Entry<C>>) -> Self {
-        Self {
+        let mut menu = Self {
             position,
-            items,
+            items: Vec::with_capacity(items.len()),
             cursor: None,
+            scroll: ScrollHandle::new(),
+            width: 250.,
+        };
+        menu.group(items);
+        menu
+    }
+
+    pub(crate) fn wide(position: Point<Pixels>) -> Self {
+        Self {
+            width: 350.,
+            ..Self::new(position, vec![])
+        }
+    }
+
+    pub(crate) fn push(
+        &mut self,
+        label: impl Into<SharedString>,
+        shortcut: &'static str,
+        command: Option<C>,
+    ) -> &mut Item<C> {
+        self.items.push(Item {
+            label: label.into(),
+            shortcut,
+            command,
+            divider: false,
+            checked: false,
+            danger: false,
+        });
+        self.items.last_mut().unwrap()
+    }
+
+    pub(crate) fn group(&mut self, items: impl IntoIterator<Item = Entry<C>>) {
+        let mut divider = !self.items.is_empty();
+        for (label, key, command) in items {
+            self.push(tr(label), key, command).divider = divider;
+            divider = false;
         }
     }
 
     // Only the outer Some closes the menu. Escape dismisses without a command.
     pub(crate) fn key(&mut self, e: &KeyDownEvent, cx: &App) -> Option<Option<C>> {
         let key = e.keystroke.key.as_str();
-        let command = gpui::Modifiers::secondary_key(cx);
-        let modifiers = e.keystroke.modifiers;
-        if modifiers == command || modifiers == command | gpui::Modifiers::shift() {
-            let prefix = if modifiers.shift {
-                "Ctrl+Shift+"
-            } else {
-                "Ctrl+"
-            };
-            if let Some(i) = self.items.iter().position(|(_, shortcut, action)| {
-                action.is_some()
-                    && shortcut
-                        .strip_prefix(prefix)
-                        .is_some_and(|k| k.eq_ignore_ascii_case(key))
-            }) {
-                return Some(self.items[i].2);
-            }
+        if e.is_held && !matches!(key, "up" | "down") {
+            return None;
+        }
+        let plain = e.keystroke.modifiers == gpui::Modifiers::default();
+        if plain
+            && key == "enter"
+            && let Some(i) = self.cursor
+        {
+            return Some(self.items[i].command);
+        }
+        if let Some(item) = self
+            .items
+            .iter()
+            .find(|item| matches_shortcut(e, item.shortcut, cx))
+        {
+            return item.command.map(Some);
+        }
+        if !plain {
             return None;
         }
         let n = self.items.len();
@@ -263,13 +364,10 @@ impl<C: Copy + 'static> Actions<C> {
                 };
                 self.cursor = (0..n)
                     .map(|d| (start + if forward { d } else { n - d }) % n)
-                    .find(|&i| self.items[i].2.is_some());
-            }
-            "enter" if !e.is_held => {
+                    .find(|&i| self.items[i].command.is_some());
                 if let Some(i) = self.cursor {
-                    return Some(self.items[i].2);
+                    self.scroll.scroll_to_item(i);
                 }
-                return None;
             }
             _ => (),
         }
@@ -281,34 +379,51 @@ impl<C: Copy + 'static> Actions<C> {
         cx: &Context<T>,
         apply: fn(&mut T, Option<C>, &mut Window, &mut Context<T>),
     ) -> impl IntoElement + use<T, C> {
+        let ui = Theme::get(cx).ui();
         let mut panel = popup(cx)
             .id("edit-menu")
             .occlude()
-            .w(px(250.))
-            .max_h(px(420.))
-            .overflow_y_scroll()
             .on_mouse_down_out(cx.listener(move |v, _, w, cx| apply(v, None, w, cx)));
-        for (i, &(label, shortcut, command)) in self.items.iter().enumerate() {
+        for (i, item) in self.items.iter().enumerate() {
+            let shortcut = match item.shortcut {
+                "Delete" => tr("DELETE"),
+                "Enter" => tr("ENTER"),
+                key => tr(key),
+            };
+            let row = menu_row(
+                item.label.clone(),
+                shortcut.into(),
+                self.cursor == Some(i),
+                item.command.is_some(),
+                None,
+                cx,
+            )
+            .id(("menu-command", i))
+            .when(item.danger, |s| s.text_color(rgb(ui.error)))
+            .when(item.checked, |s| s.child(crate::icon!("check", 15.).ml_2()))
+            .when_some(item.command, |s, action| {
+                s.on_click(cx.listener(move |v, _, w, cx| apply(v, Some(action), w, cx)))
+            });
+            // The divider belongs to the following row, so keyboard and scroll
+            // indexes always refer to commands, never to the separators.
             panel = panel.child(
-                row(
-                    label,
-                    tr(shortcut),
-                    self.cursor == Some(i),
-                    command.is_some(),
-                    None,
-                    cx,
-                )
-                .flex_none()
-                .when_some(command, |s, action| {
-                    s.on_click(cx.listener(move |v, _, w, cx| apply(v, Some(action), w, cx)))
-                }),
+                div()
+                    .flex_none()
+                    .when(item.divider, |s| {
+                        s.child(div().h(px(1.)).my(px(4.)).mx_2().bg(rgb(ui.border)))
+                    })
+                    .child(row),
             );
         }
         deferred(
             anchored()
                 .position(self.position)
-                .snap_to_window_with_margin(px(6.))
-                .child(crate::scrollbar::Panel(panel)),
+                .snap_to_window_with_margin(MENU_MARGIN)
+                .child(Panel {
+                    panel,
+                    width: self.width,
+                    scroll: self.scroll.clone(),
+                }),
         )
         .priority(2)
     }

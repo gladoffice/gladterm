@@ -24,20 +24,35 @@ from hosts import local_service
 from tests.test_daemon import visible
 
 
-def choose(row, action):
+def choose(row, command, *, folder=False):
     y = file_row(row)
+    groups = [
+        ["open", *(["cd"] if folder else []), "external", "reveal"],
+        ["path", "relative", "name"],
+        ["new", "mkdir"],
+        ["cut", "copy", "paste"],
+        ["rename", "move"],
+        ["trash"],
+    ]
 
     def opened():
         return screen().getpixel((160, y + 8)) == classic.TOOLBAR
 
-    x("mousemove", 152, y, "click", 3, "mousemove", 450, y)
+    x("mousemove", 152, y, "click", 3, "mousemove", 520, y)
     wait("file menu", opened)
-    click(181, y + 19 + 30 * action)
+    top = y + 5
+    for group in groups:
+        if command in group:
+            click(181, top + 16 + 32 * group.index(command))
+            break
+        top += 32 * len(group) + 9
+    else:
+        raise ValueError(command)
     wait("file menu closed", lambda: not opened())
 
 
 def copy_path(row, path):
-    choose(row, 3 if path.is_dir() else 2)
+    choose(row, "path", folder=path.is_dir())
     wait("absolute path in clipboard", lambda: clipboard() == str(path))
 
 
@@ -48,6 +63,94 @@ def address(path):
 
 
 class FileBrowser(ProjectDesktop):
+    def test_keyboard_selection_paths_and_menu_shortcuts(self):
+        with self.project_window():
+            keys("Down", "ctrl+shift+c")
+            wait(
+                "selected file path", lambda: clipboard() == str(self.source.resolve())
+            )
+            keys("ctrl+alt+c")
+            wait("relative file path", lambda: clipboard() == "src/main.rs")
+            keys("alt+c")
+            wait("file name", lambda: clipboard() == "main.rs")
+            x("mousemove", 152, file_row(0), "click", 3, "mousemove", 530, 180)
+            wait(
+                "folder menu", lambda: screen().getpixel((160, 186)) == classic.TOOLBAR
+            )
+            keys("alt+c")
+            wait("right-clicked folder name", lambda: clipboard() == "src")
+            keys("Down", "Return")
+            wait("keyboard opened source", lambda: text_at((640, 143, 805, 159)))
+            check_draft(self.source.read_text())
+            click(370, 340)
+
+    def test_folder_menu_fits_and_wheel_does_not_shift_commands(self):
+        with self.project_window():
+            y = file_row(0)
+            x("mousemove", 152, y, "click", 3, "mousemove", 540, y)
+            wait("last command visible", lambda: text_at((164, y + 504, 490, y + 532)))
+            before = screen()
+            # Check both sides of the divider and the last shortcut in the popup.
+            self.assertTrue(text_at((403, y + 12, 489, y + 32)))
+            self.assertTrue(text_at((404, y + 504, 489, y + 532)))
+            self.assertNotEqual(before.getpixel((320, y + 137)), classic.TOOLBAR)
+            box = (157, y + 5, 497, y + 530)
+            x("mousemove", 299, y + 210, "click", 5, "mousemove", 540, y)
+            wait(
+                "no scrolling or scrollbar",
+                lambda: screen().crop(box) == before.crop(box),
+            )
+            keys("End", "Up", "Return", "ctrl+c")
+            wait(
+                "moved across divider to Move to",
+                lambda: clipboard() == str(Path.cwd()),
+            )
+            keys("Escape")
+            click(370, 340)
+
+    def test_new_folder_and_file_shortcuts_preserve_name_editing(self):
+        target = self.source.parent / "notes"
+        with self.project_window():
+            keys("ctrl+shift+n")
+            paste("notes")
+            keys("ctrl+a", "ctrl+c")
+            wait("copy from the name field", lambda: clipboard() == "notes")
+            keys("Return")
+            wait("new folder shown", lambda: target.is_dir() and file_visible(3))
+            click(74, file_row(1))
+            keys("ctrl+n")
+            paste("todo.txt")
+            keys("Return")
+            created = target / "todo.txt"
+            wait("new text file", created.exists)
+            paste("edited")
+            keys("ctrl+s")
+            wait("saved the new file", lambda: created.read_text() == "edited")
+            click(370, 340)
+
+    def test_short_window_keeps_keyboard_selection_visible(self):
+        with self.project_window() as wid:
+            x("windowsize", wid, 940, 400)
+            wait(
+                "resized window",
+                lambda: "HEIGHT=400" in x("getwindowgeometry", "--shell", wid),
+            )
+            x("mousemove", 150, file_row(0), "click", 3, "mousemove", 520, 290)
+            keys("End")
+            wait(
+                "bottom action highlighted",
+                lambda: screen().getpixel((372, 380)) == classic.SELECTED,
+            )
+            keys("Home", "Return")
+            wait(
+                "folder opened",
+                lambda: file_visible(1) and not src_folder() and not file_visible(2),
+            )
+            copy_name = self.source.name
+            keys("Home", "alt+c")
+            wait("folder contents selectable", lambda: clipboard() == copy_name)
+            click(370, 310)
+
     def test_file_details_follow_selection(self):
         self.source.chmod(0o640)
         for i in range(22):
@@ -113,12 +216,12 @@ class FileBrowser(ProjectDesktop):
 
     def test_context_menu_open_code_hex_and_copy_relative_path(self):
         with self.project_window():
-            choose(1, 3)
+            choose(1, "relative")
             wait("relative file path", lambda: clipboard() == "src/main.rs")
-            choose(2, 0)
+            choose(2, "open")
             wait("open binary as bytes", hex_address)
             check_hex("00 FF 47 6C 61 64 21 21")
-            choose(1, 0)
+            choose(1, "open")
             wait(
                 "open Rust as code",
                 lambda: text_at((611, 137, 766, 165)) and not hex_address(),
@@ -131,7 +234,7 @@ class FileBrowser(ProjectDesktop):
         folder = Path.cwd() / "src/新 folder"
         created = folder / "test.rs"
         with self.project_window():
-            choose(1, 6)  # New file next to main.rs.
+            choose(1, "new")  # New file next to main.rs.
             paste("main.rs")
             keys("Return")
             wait(
@@ -141,7 +244,7 @@ class FileBrowser(ProjectDesktop):
             self.assertEqual(self.source.read_bytes(), original)
             keys("Escape")
             wait("tree restored after cancel", lambda: not text_at((12, 267, 225, 370)))
-            choose(1, 7)  # New folder next to main.rs.
+            choose(1, "mkdir")  # New folder next to main.rs.
             paste(folder.name)
             keys("Return")
             wait(
@@ -149,7 +252,7 @@ class FileBrowser(ProjectDesktop):
                 lambda: folder.is_dir() and file_visible(3),
             )
             copy_path(1, folder)
-            choose(1, 7)  # New file inside the collapsed folder.
+            choose(1, "new", folder=True)  # New file inside the collapsed folder.
             paste(created.name)
             keys("Return")
             wait(
@@ -210,14 +313,14 @@ class FileBrowser(ProjectDesktop):
         for path in (entry, copied, apps, folder_entry, opened):
             self.addCleanup(path.unlink, missing_ok=True)
         with self.project_window():
-            choose(1, 1)
+            choose(1, "external")
             wait(
                 "desktop application received the Rust source",
                 lambda: (
                     copied.exists() and copied.read_bytes() == self.source.read_bytes()
                 ),
             )
-            choose(1, 5)
+            choose(1, "reveal")
             wait(
                 "file manager received the containing folder",
                 lambda: (
@@ -281,7 +384,7 @@ class FileBrowser(ProjectDesktop):
             wait("project tree", lambda: file_visible(1))
             click(100, file_row(0))
             wait("nested folder", lambda: file_visible(2))
-            choose(1, 1)
+            choose(1, "cd", folder=True)
             prompt = f"dev@workstation:~/{target.relative_to(Path.home())}$"
 
             def refreshed():
@@ -311,7 +414,7 @@ class FileBrowser(ProjectDesktop):
             wait("pending command", lambda: "pwd > pending" in output())
             keys("ctrl+shift+b")
             wait("project tree", lambda: file_visible(0))
-            choose(0, 1)
+            choose(0, "cd", folder=True)
             prompt = f"dev@host:~/{target.relative_to(Path.home())}$ pwd > pending"
             wait(
                 "new Bash prompt with pending input",
@@ -337,7 +440,7 @@ class FileBrowser(ProjectDesktop):
             title(wid, "Session 1")
             keys("ctrl+shift+b")
             wait("project tree", lambda: file_visible(0))
-            choose(0, 1)
+            choose(0, "cd", folder=True)
             wait("review folder change", review)
             self.assertNotIn("cd --", output())
             confirm_paste()

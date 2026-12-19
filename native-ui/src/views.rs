@@ -430,7 +430,7 @@ impl Views {
                     move |v, e: &gpui::MouseDownEvent, w, cx| {
                         w.prevent_default();
                         cx.stop_propagation();
-                        v.entry_menu(item.clone(), e.position, cx);
+                        v.entry_menu(Some(item.clone()), e.position, cx);
                     }
                 }),
             )

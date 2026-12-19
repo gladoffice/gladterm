@@ -43,7 +43,7 @@ def code_menu(choice, *navigation):
     x("mousemove", 660, 350, "click", 3)
     wait("code menu", opened)
     if isinstance(choice, int):
-        click(715, 371 + 32 * choice)
+        click(715, 371 + 32 * choice + 9 * sum(choice >= i for i in [2, 6, 9]))
     else:
         keys(choice, *navigation, "Return")
     wait("closed code menu", lambda: not opened())
@@ -251,7 +251,7 @@ class FileEdit(ProjectDesktop):
                 "editor menu",
                 lambda: screen().getpixel((673, y + 8)) == classic.TOOLBAR,
             )
-            click(737, y + 21 + 4 * 32)
+            click(737, y + 21 + 6 * 32 + 18)
             wait(
                 "full path with line reference",
                 lambda: clipboard() == f"{path}#L{suffix}",
@@ -278,6 +278,21 @@ class FileEdit(ProjectDesktop):
             wait("last line without newline", lambda: clipboard() == "last")
             self.done()
 
+    def test_shortcuts_copy_current_location_and_toggle_wrapping(self):
+        path = self.source.resolve()
+        self.source.write_text("fn demo() {}\n// test\n// " + "wrapped " * 20)
+        with self.project_window():
+            self.edit_code()
+            keys("ctrl+Home", "Down", "ctrl+shift+c")
+            wait("current line", lambda: clipboard() == f"{path}#L2")
+            keys("shift+Down", "shift+Right", "ctrl+shift+c")
+            wait("selected lines", lambda: clipboard() == f"{path}#L2-L3")
+            keys("ctrl+Home", "alt+z")
+            wait("wrap disabled", lambda: not text_at((649, 212, 825, 225)))
+            keys("alt+z")
+            wait("wrap restored", lambda: text_at((649, 212, 825, 225)))
+            click(370, 340)
+
     def test_code_menu_moves_selected_text_and_saves_after_undo_redo(self):
         original = "fn demo() {}\n你好 abc\n"
         self.source.write_text(original)
@@ -291,7 +306,7 @@ class FileEdit(ProjectDesktop):
             wait("undo restores the saved version", lambda: toolbar() == self.clean)
             code_menu(1)  # Redo
             wait("redo removes the selection again", lambda: toolbar() != self.clean)
-            code_menu(5)  # Paste at the clicked position
+            code_menu(4)  # Paste at the clicked position
             self.assertEqual(self.source.read_text(), original)
             code_menu("End", "Up")  # Save
             expected = "fn demo() {}\n abc\n你好"

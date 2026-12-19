@@ -126,6 +126,10 @@ impl Draft {
         (line, column)
     }
 
+    pub(crate) fn caret_line_reference(&self) -> (usize, usize) {
+        self.buffer.line_reference(self.buffer.head)
+    }
+
     pub(crate) fn line_reference_at(
         &self,
         point: gpui::Point<gpui::Pixels>,

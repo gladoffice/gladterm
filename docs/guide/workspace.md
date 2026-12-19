@@ -102,6 +102,24 @@ Open **Files** with **Ctrl+Shift+B**. The footer shows the selected entry’s Un
 - Choose **Move to Trash…** and confirm the selected name. Save or discard edits before removing the file or its parent. GladTerm uses GIO on Linux. If Trash is unavailable, the operation fails without deleting the original. Use your desktop file manager to restore an entry.
 - At a local shell prompt, right-click a folder and choose **Change terminal directory**. New default Bash and Zsh tabs on Linux change directories immediately through a shell key binding. Text at the prompt stays unsubmitted. Both shells refresh the prompt immediately. The displayed directory follows your shell prompt settings. If you see paste review in an older or custom shell, start with an empty prompt, check the destination, confirm the paste and press **Enter**. Alternatively, open a new default tab for one-click changes.
 
+#### Files shortcuts
+
+Use **Up** and **Down** to select an entry without opening it. **Home** and **End** jump to the first and last entries. The shortcuts below work in the file tree and its context menu. When editing a name or path, clipboard shortcuts operate on text.
+
+| Action | Shortcut |
+|---|---|
+| Open a file in Editor or make a folder the root | **Enter** |
+| Change the terminal directory to the selected folder | **Alt+T** |
+| Open with the default app | **Ctrl+Enter** |
+| Show the containing folder | **Alt+R** |
+| Copy the full path, relative path or name | **Ctrl+Shift+C**, **Ctrl+Alt+C** or **Alt+C** |
+| New file or folder | **Ctrl+N** or **Ctrl+Shift+N** |
+| Cut, copy or paste an entry | **Ctrl+X**, **Ctrl+C** or **Ctrl+V** |
+| Rename or move to another folder | **F2** or **Ctrl+M** |
+| Review moving the entry to Trash | **Delete** |
+
+#### Follow a terminal
+
 The menu above the address controls the relationship to the terminal.
 
 | Mode | Behavior |
@@ -124,9 +142,9 @@ Double-click an identifier to select it, including digits and underscores. In `s
 
 With no selection, **Ctrl+C** copies the current logical line and **Ctrl+X** cuts it. Both work across soft wraps. Use **Ctrl+Z** to undo a cut. With a selection, the commands affect only the selected characters.
 
-Click a line number to select the entire source line, including its line ending. Wrapping keeps a single line number. Choose **Copy path & line #** from the text menu to copy the full path with the right-clicked line, such as `/project/main.rs#L2`. When the selection spans several source lines, the command copies the selected range, such as `/project/main.rs#L2-L18`. Ending the selection at the first column of line 19 leaves that line out. The menu preserves your selection.
+Click a line number to select the entire source line, including its line ending. Wrapping keeps a single line number. Choose **Copy path & line #** from the text menu to copy the full path with the right-clicked line, such as `/project/main.rs#L2`. When the selection spans several source lines, the command copies the selected range, such as `/project/main.rs#L2-L18`. Ending the selection at the first column of line 19 leaves that line out. The menu preserves your selection. Press **Ctrl+Shift+C** in the text editor to copy the same kind of reference using the caret or selected lines.
 
-The gutter highlights the current line. Right-click text in the editor to undo, redo, cut, copy, paste, select all, find, go to a line or save. Use the arrow keys to navigate the menu, **Enter** to apply and **Esc** to dismiss.
+The current line is highlighted across the text area, including wrapped rows and empty lines. Right-click text in the editor to undo, redo, cut, copy, paste, select all, find, go to a line or save. Use the arrow keys to navigate the menu, **Enter** to apply and **Esc** to dismiss.
 
 **Tab** indents and **Enter** carries the current indentation to the next line. The status bar below the text offers these controls.
 
@@ -134,7 +152,7 @@ The gutter highlights the current line. Right-click text in the editor to undo, 
 |---|---|
 | Line and column | Click the position or press **Ctrl+G**. Enter a line number starting at 1 and press **Enter** to move to its start. |
 | Find | Click the magnifying glass or press **Ctrl+F**. A single-line selection fills the search field. Search matches exact text including case. **Enter** or **F3** selects the next match. **Shift+Enter** or **Shift+F3** selects the previous one. Search wraps. **Esc** returns to the editor with the match selected. |
-| Wrap lines | Click the wrap icon beside Find or right-click text and choose **Wrap lines**. The highlighted icon means wrapping is on (the default). Turn it off to scroll horizontally with fixed line numbers. Both controls immediately save the same **Wrap lines in text editor** preference found in **Fonts & layout**. Wrapping never adds line breaks to the file. |
+| Wrap lines | Press **Alt+Z**, click the wrap icon beside Find or right-click text and choose **Wrap lines**. The highlighted icon means wrapping is on (the default). Turn it off to scroll horizontally with fixed line numbers. All three controls immediately save the same **Wrap lines in text editor** preference found in **Fonts & layout**. Wrapping never adds line breaks to the file. |
 | Language | Click the language or press **Ctrl+Shift+Y**. Search by name or extension, select with the arrow keys and press **Enter**. **Auto** uses the filename or a script's interpreter. **Text** turns highlighting off. The choice applies only to the current editor. |
 | Encoding | If the text looks wrong, click the encoding before editing, choose **Reopen** and select the correct encoding. **Refresh** restores automatic detection. To change the encoding on disk, choose **Convert**, select an encoding and save. If saving would lose characters, choose UTF-8. |
 

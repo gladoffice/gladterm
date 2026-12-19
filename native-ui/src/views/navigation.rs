@@ -302,16 +302,6 @@ impl Views {
         self.focus_address(w, cx);
     }
 
-    pub(crate) fn rename_selected(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        if let Some((_, entry)) = self
-            .tree
-            .iter()
-            .find(|(_, e)| Some(&e.path) == self.selection.as_ref())
-        {
-            self.start_rename(entry.clone(), w, cx);
-        }
-    }
-
     pub(super) fn start_rename(&mut self, item: Entry, w: &mut Window, cx: &mut Context<Self>) {
         if !self.can_remove(&item.path, cx) {
             return;

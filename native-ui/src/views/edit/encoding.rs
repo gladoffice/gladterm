@@ -91,7 +91,7 @@ impl Edit {
                 .id("editor-encoding")
                 .occlude()
                 .absolute()
-                .bottom(px(28.))
+                .bottom(px(cx.global::<crate::theme::Preferences>().bar_height()))
                 .right_1()
                 .max_h(relative(0.75))
                 .w(px(224.))

@@ -138,7 +138,7 @@ class BuiltinViews(ProjectDesktop):
             )  # Move Files to the right dock.
             wait("tree moved right", lambda: src_folder(580) and not src_folder())
             click(924, 68)  # Close Files.
-            wait("full-width terminal", lambda: self.frame()["cols"] == 90)
+            wait("full-width terminal", lambda: self.frame()["cols"] == 112)
             x("key", "ctrl+shift+b")
             wait(
                 "expanded tree reopened on the left",

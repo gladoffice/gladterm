@@ -159,6 +159,10 @@ pub struct Preferences {
     pub ui_fallbacks: [SharedString; 2],
     pub ui_size: u8,
     pub ui_ligatures: bool,
+    pub pane_family: SharedString,
+    pub pane_fallbacks: [SharedString; 2],
+    pub pane_size: u8,
+    pub pane_ligatures: bool,
     pub chat_family: SharedString,
     pub chat_fallbacks: [SharedString; 2],
     pub chat_size: u8,
@@ -195,6 +199,8 @@ pub struct Preferences {
     pub paint: [library::Parts; 2],
 }
 impl gpui::Global for Preferences {}
+pub const DEFAULT_FONT_SIZE: u8 = 14;
+
 impl Default for Preferences {
     fn default() -> Self {
         Self {
@@ -207,31 +213,35 @@ impl Default for Preferences {
             font_fallbacks: Default::default(),
             font_family: crate::fonts::MONO[0].into(),
             font_ligatures: false,
-            font_size: 16,
+            font_size: DEFAULT_FONT_SIZE,
             ui_fallbacks: Default::default(),
             ui_family: crate::fonts::SANS[0].into(),
             ui_ligatures: true,
-            ui_size: 16,
+            ui_size: DEFAULT_FONT_SIZE,
+            pane_fallbacks: Default::default(),
+            pane_family: crate::fonts::SANS[0].into(),
+            pane_ligatures: true,
+            pane_size: 15,
             chat_fallbacks: Default::default(),
             chat_family: crate::fonts::SANS[0].into(),
             chat_ligatures: true,
-            chat_size: 16,
+            chat_size: DEFAULT_FONT_SIZE,
             composer_fallbacks: Default::default(),
             composer_family: crate::fonts::SANS[0].into(),
             composer_ligatures: true,
-            composer_size: 16,
+            composer_size: DEFAULT_FONT_SIZE,
             editor_family: crate::fonts::MONO[0].into(),
             editor_fallbacks: Default::default(),
             editor_ligatures: true,
-            editor_size: 16,
+            editor_size: DEFAULT_FONT_SIZE,
             bar_fallbacks: Default::default(),
             bar_family: crate::fonts::SANS[0].into(),
             bar_ligatures: true,
-            bar_size: 14,
+            bar_size: 12,
             status_fallbacks: Default::default(),
             status_family: crate::fonts::MONO[1].into(),
             status_ligatures: true,
-            status_size: 16,
+            status_size: DEFAULT_FONT_SIZE,
             full_width: true,
             editor_wrap: true,
             right_click_copy_paste: false,
@@ -251,6 +261,10 @@ impl Default for Preferences {
 
 pub fn ui_text(cx: &App) -> gpui::Pixels {
     gpui::px(cx.global::<Preferences>().ui_size.into())
+}
+
+pub fn pane_text(cx: &App) -> gpui::Pixels {
+    gpui::px(cx.global::<Preferences>().pane_size.into())
 }
 
 pub fn terminal_text(cx: &App) -> gpui::Pixels {
@@ -293,6 +307,7 @@ impl Preferences {
         for name in [
             &self.font_family,
             &self.ui_family,
+            &self.pane_family,
             &self.chat_family,
             &self.composer_family,
             &self.editor_family,
@@ -304,6 +319,7 @@ impl Preferences {
             [
                 &self.font_fallbacks,
                 &self.ui_fallbacks,
+                &self.pane_fallbacks,
                 &self.chat_fallbacks,
                 &self.composer_fallbacks,
                 &self.editor_fallbacks,
@@ -320,14 +336,17 @@ impl Preferences {
             );
         }
         ensure!(
-            (12..=24).contains(&self.chat_size)
-                && (12..=24).contains(&self.composer_size)
-                && (10..=20).contains(&self.bar_size)
-                && (10..=20).contains(&self.status_size)
-                && (12..=20).contains(&self.ui_size),
-            tr(
-                "Choose 12–24 px for messages and input, 10–20 for status and 12–20 for the interface."
-            )
+            [
+                self.chat_size,
+                self.composer_size,
+                self.bar_size,
+                self.status_size,
+                self.ui_size,
+                self.pane_size,
+            ]
+            .into_iter()
+            .all(|size| (10..=24).contains(&size)),
+            tr("Choose 10–24 px for interface, tool pane, Chat, input and status text.")
         );
         ensure!(
             (10..=32).contains(&self.font_size) && (1..=20).contains(&self.wheel_lines),

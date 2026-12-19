@@ -314,7 +314,7 @@ impl Editor {
             .role(Role::Button)
             .aria_label(title)
             .aria_expanded(menu.is_some())
-            .size(px(46.))
+            .size(super::Draft::field_height(cx))
             .flex_none()
             .flex()
             .items_center()
@@ -335,11 +335,11 @@ impl Editor {
                 .flex()
                 .gap_2()
                 .items_center()
-                .h(px(46.))
+                .h(super::Draft::field_height(cx))
                 .child(
                     div()
                         .id(("font-title", slot))
-                        .w(px(130.))
+                        .w((crate::theme::ui_text(cx) * 7.).max(px(130.)))
                         .truncate()
                         .tooltip(tip(title))
                         .child(title),
@@ -372,7 +372,7 @@ impl Editor {
                 div().absolute().top_0().left_0().right_0().child(
                     deferred(
                         div()
-                            .pt(px(46.))
+                            .pt(super::Draft::field_height(cx))
                             .on_mouse_down_out(cx.listener(|tabs, _, w, cx| {
                                 tabs.edit_preferences(w, cx, |p, _, _| p.picker.close())
                             }))

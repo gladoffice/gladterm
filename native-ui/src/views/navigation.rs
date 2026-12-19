@@ -116,8 +116,8 @@ impl Navigation {
     pub(super) fn new(root: &Path, cx: &mut Context<Views>) -> Self {
         let mut field = |placeholder, text| {
             cx.new(|cx| {
-                let mut field = Draft::field("", tr(placeholder), cx);
-                field.single_line = true;
+                let mut field = Draft::pane_field(tr(placeholder), cx);
+                field.path = true;
                 field.set_text(text, cx);
                 field
             })
@@ -203,9 +203,6 @@ impl Views {
             .id("editor-address")
             .min_w_0()
             .flex_1()
-            .when_some(self.file.as_ref(), |d, path| {
-                d.tooltip(tip(super::display_path(path)))
-            })
             // Leaving an unsubmitted path must not mislabel the active save target.
             .on_mouse_down_out(cx.listener(|v, _, w, cx| {
                 if !crate::tabs::input_menu::active(w, cx)
@@ -298,6 +295,7 @@ impl Views {
         self.pin_directory(cx);
         let creation = Creation { parent, is_dir };
         self.nav.address.update(cx, |field, cx| {
+            field.path = false;
             field.composer.as_mut().unwrap().placeholder = creation.label().into();
             field.set_text(String::new(), cx)
         });
@@ -319,6 +317,7 @@ impl Views {
         self.pin_directory(cx);
         self.notice = None;
         self.nav.address.update(cx, |field, cx| {
+            field.path = false;
             field.composer.as_mut().unwrap().placeholder = tr("Name").into();
             field.set_text(name.into_owned(), cx);
             w.focus(&field.focus, cx);
@@ -452,7 +451,7 @@ impl Views {
                             .child(super::filename(&item.path)),
                     );
                 let buttons = strip(ui, cx)
-                    .h(px(50.))
+                    .min_h(px(50.))
                     .justify_end()
                     .border_b_1()
                     .child(
@@ -497,7 +496,7 @@ impl Views {
                     .tooltip(tip(location)),
             );
         let row = strip(ui, cx)
-            .h(px(50.))
+            .min_h(px(50.))
             .border_b_1()
             .child(
                 div()
@@ -554,6 +553,7 @@ impl Views {
     pub(super) fn restore_address(&mut self, cx: &mut Context<Self>) {
         self.nav.form = None;
         self.nav.address.update(cx, |field, cx| {
+            field.path = true;
             field.composer.as_mut().unwrap().placeholder = tr("Folder path").into();
             field.set_text(self.root.display().to_string(), cx)
         });
@@ -701,7 +701,7 @@ impl Views {
 
     pub(super) fn navigation_bar(&self, ui: UiColors, cx: &Context<Self>) -> Div {
         let history = &self.nav.history;
-        let mut row = strip(ui, cx).h(px(50.)).border_b_1();
+        let mut row = strip(ui, cx).min_h(px(50.)).border_b_1();
         for (key, icon, hint, enabled) in [
             (
                 "left",
@@ -750,7 +750,6 @@ impl Views {
                 .map(|r| Self::drop_folder(r, self.root.clone(), ui, cx))
                 .min_w_0()
                 .flex_1()
-                .tooltip(tip(self.root.display().to_string()))
                 .capture_key_down(cx.listener(Self::address_key))
                 .child(self.nav.address.clone()),
         )

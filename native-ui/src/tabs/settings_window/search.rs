@@ -72,7 +72,7 @@ fn rank(query: &str, name: &str, context: &str) -> u8 {
 impl Search {
     pub(super) fn new(cx: &mut Context<SettingsWindow>) -> Self {
         let input = cx.new(|cx| {
-            let mut field = Draft::field(tr("Search settings"), "", cx);
+            let mut field = Draft::field("", tr("Search settings"), cx);
             field.single_line = true;
             field
         });
@@ -394,26 +394,7 @@ impl SettingsWindow {
             .items_center()
             .gap_1()
             .mb_2()
-            .child(
-                div()
-                    .relative()
-                    .flex_1()
-                    .min_w_0()
-                    .child(self.search.input.clone())
-                    .when(self.search.input.read(cx).text().is_empty(), |field| {
-                        field.child(
-                            div()
-                                .absolute()
-                                .left(px(14.))
-                                .right_2()
-                                .top(px(12.))
-                                .truncate()
-                                .text_size(crate::theme::ui_text(cx))
-                                .text_color(rgb(ui.muted))
-                                .child(tr("Search settings")),
-                        )
-                    }),
-            )
+            .child(div().flex_1().min_w_0().child(self.search.input.clone()))
             .when(!self.search.input.read(cx).text().is_empty(), |r| {
                 r.child(
                     button("Clear")

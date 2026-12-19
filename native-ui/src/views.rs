@@ -392,7 +392,7 @@ impl Views {
             .when(label.width() + depth * 2 > 18, |row| {
                 row.tooltip(tip(display_path(relative)))
             })
-            .h(crate::theme::ui_text(cx).max(px(17.)) + px(4.))
+            .h(crate::theme::pane_text(cx).max(px(17.)) + px(4.))
             .w_full()
             .flex()
             .items_center()
@@ -495,7 +495,7 @@ impl Views {
                 label.push_str(&format!("   {bytes} B"));
             }
             pane = pane.child(
-                status_bar(ui, 26., cx)
+                status_bar(ui, cx)
                     .id("file-details")
                     .justify_between()
                     .tooltip(tip(label))
@@ -626,11 +626,8 @@ impl Views {
                 .with_width_from_item(page.widest)
                 .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
         });
-        let footer = status_bar(ui, 30., cx).text_color(rgb(if doc.truncated {
-            ui.warning
-        } else {
-            ui.muted
-        }));
+        let footer =
+            status_bar(ui, cx).text_color(rgb(if doc.truncated { ui.warning } else { ui.muted }));
         let mut status = if let Some(i) = page.copied {
             msg("Copied line {}", &[&(i + 1)])
         } else if history {
@@ -663,9 +660,9 @@ impl Views {
             .flex()
             .flex_col()
             .overflow_hidden()
-            .font(crate::fonts::Face::Interface.current(cx))
-            .text_size(crate::theme::ui_text(cx))
-            .line_height(crate::theme::ui_text(cx) + px(4.))
+            .font(crate::fonts::Face::Pane.current(cx))
+            .text_size(crate::theme::pane_text(cx))
+            .line_height(crate::theme::pane_text(cx) + px(4.))
             .text_color(rgb(ui.text))
             .when(kind == Kind::Editor, |s| {
                 s.capture_key_down(cx.listener(Self::file_address_key))
@@ -715,10 +712,11 @@ fn display_path(path: &Path) -> String {
     path.to_string_lossy().replace(char::is_control, "�")
 }
 
-fn status_bar(ui: UiColors, height: f32, cx: &gpui::App) -> Div {
-    cx.global::<crate::theme::Preferences>()
+fn status_bar(ui: UiColors, cx: &gpui::App) -> Div {
+    let prefs = cx.global::<crate::theme::Preferences>();
+    prefs
         .status_bar(strip(ui, cx))
-        .h(px(height))
+        .h(px(prefs.bar_height()))
         .border_t_1()
 }
 
@@ -730,7 +728,7 @@ fn strip(ui: UiColors, cx: &gpui::App) -> Div {
         .px_2()
         .gap_1()
         .overflow_hidden()
-        .text_size(crate::theme::ui_text(cx))
+        .text_size(crate::theme::pane_text(cx))
         .bg(rgb(ui.panel))
         .border_color(rgb(ui.border))
 }

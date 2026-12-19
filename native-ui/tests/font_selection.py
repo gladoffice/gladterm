@@ -23,14 +23,14 @@ def exercise(wid):
     wait("selected terminal family", lambda: clipboard() == "JetBrains Mono")
     x("key", "alt+3", "ctrl+c")
     wait("bundled interface family", lambda: clipboard() == "Inter")
-    x("key", "alt+6", "ctrl+c")
-    wait("status bar defaults to Inter", lambda: clipboard() == "Inter")
     x("key", "alt+7", "ctrl+c")
+    wait("status bar defaults to Inter", lambda: clipboard() == "Inter")
+    x("key", "alt+8", "ctrl+c")
     wait("status line defaults to Geist Mono", lambda: clipboard() == "Geist Mono")
     for role, families in [
         ("alt+1", ["JetBrains Mono", "Geist Mono", "Cascadia Code"]),
-        ("alt+7", ["JetBrains Mono", "Geist Mono", "Cascadia Code"]),
-        ("alt+6", ["Inter", "IBM Plex Sans", "Geist"]),
+        ("alt+8", ["JetBrains Mono", "Geist Mono", "Cascadia Code"]),
+        ("alt+7", ["Inter", "IBM Plex Sans", "Geist"]),
         ("alt+3", ["Inter", "IBM Plex Sans", "Geist"]),
     ]:
         x("key", role)
@@ -80,7 +80,7 @@ def exercise(wid):
 
     child = x("getwindowfocus")
     x("windowmove", child, 0, 0, "windowsize", child, 680, 410)
-    x("key", "alt+4")
+    x("key", "alt+5")
     paste("DejaVu Ser")
     wait(
         "compact search results",
@@ -89,16 +89,16 @@ def exercise(wid):
     screen().crop((0, 0, 680, 410)).save(ROOT / "native-ui/target/font-compact.png")
     x("key", "Return", "ctrl+c")
     wait("compact choice", lambda: clipboard() == "DejaVu Serif")
-    for index in range(1, 8):
+    for index in range(1, 9):
         x("key", f"alt+{index}", "Tab", "Tab")
         x("type", "Source Han Sans TC")
         x("key", "Tab", "Tab")
         x("type", "Inter")
         x("key", "Tab", "Tab", "Tab", "space")
-    x("key", "alt+3", *(["Tab"] * 6), *(["Right"] * 10), "ctrl+s")
+    x("key", "alt+3", *(["Tab"] * 6), *(["Right"] * 6), "ctrl+s")
     title(wid, "Session 1")
     config = json.loads((Path.home() / ".config/gladterm/settings.json").read_bytes())
-    for role in ["font", "ui", "chat", "composer", "editor", "bar", "status"]:
+    for role in ["font", "ui", "pane", "chat", "composer", "editor", "bar", "status"]:
         assert config[f"{role}_ligatures"] == (role == "font"), role
         assert config[f"{role}_fallbacks"] == ["Source Han Sans TC", "Inter"], config
     assert config["editor_family"] == "JetBrains Mono"
@@ -113,7 +113,7 @@ def exercise(wid):
 
     # At 20 px, both digits of the terminal size must fit on one line.
     def single_line_size():
-        ink = screen().crop((308, 380, 344, 435)).getchannel("G")
+        ink = screen().crop((299, 397, 337, 437)).getchannel("G")
         bounds = ink.point(lambda n: 255 if n > 160 else 0).getbbox()
         return bounds and bounds[2] - bounds[0] >= 16 and bounds[3] - bounds[1] <= 20
 
@@ -128,14 +128,36 @@ def exercise(wid):
         "font": "JetBrains Mono",
         "editor": "JetBrains Mono",
         "ui": "Inter",
+        "pane": "Inter",
         "chat": "Inter",
         "composer": "Inter",
         "bar": "Inter",
         "status": "Geist Mono",
     }.items():
-        assert reset[f"{role}_size"] == (14 if role == "bar" else 16), role
+        assert reset[f"{role}_size"] == {"bar": 12, "pane": 15}.get(role, 14), role
         assert reset[f"{role}_family"] == expected, role
         assert reset[f"{role}_ligatures"] == (role != "font"), role
+
+    roles = ["font", "editor", "ui", "pane", "chat", "composer", "bar", "status"]
+    for key, steps in [("Left", 6), ("Right", 23)]:
+        x("key", "ctrl+comma")
+        title(wid, "Settings")
+        x("key", "ctrl+3")
+        for index in range(1, 9):
+            x("key", f"alt+{index}", *(["Tab"] * 6), *([key] * steps))
+        x("key", "ctrl+s")
+        title(wid, "Session 1")
+        saved = json.loads(
+            (Path.home() / ".config/gladterm/settings.json").read_bytes()
+        )
+        sizes = [saved[f"{role}_size"] for role in roles]
+        assert sizes == ([10] * 8 if key == "Left" else [32, 32] + [24] * 6), sizes
+    x("key", "ctrl+comma")
+    title(wid, "Settings")
+    x("key", "ctrl+3", "alt+4", "ctrl+c")
+    wait("pane font at the largest UI size", lambda: clipboard() == "Inter")
+    x("key", "Escape")
+    title(wid, "Session 1")
 
 
 if __name__ == "__main__":

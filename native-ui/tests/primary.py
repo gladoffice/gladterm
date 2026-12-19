@@ -80,7 +80,7 @@ class Primary(Desktop):
         )
         wait("motion reporting", lambda: "mouse_motion" in self.frame()["modes"])
         with self.window():
-            # Ten pixels per column. Keep crossing the same two cells.
+            # Eight pixels per column. Keep crossing the same two cells.
             for col in (21, 22, 23, 24, 30, 31, 32, 24):
                 x("mousemove", col, 72, "sleep", "0.035")
             x("key", "z")
@@ -186,7 +186,7 @@ class Primary(Desktop):
             # Wait for the echoed text to move the visible cursor by 7 cells.
             wait(
                 "first paste on screen",
-                lambda: count(classic.CURSOR, (219, 64, 231, 84)) > 20,
+                lambda: count(classic.CURSOR, (179, 64, 189, 82)) > 20,
             )
             put("primary", "second")
             x("click", 2)
@@ -194,7 +194,7 @@ class Primary(Desktop):
             wait("middle button", lambda: path.read_bytes() == both)
             wait(
                 "second paste on screen",
-                lambda: count(classic.CURSOR, (279, 64, 291, 84)) > 20,
+                lambda: count(classic.CURSOR, (227, 64, 237, 82)) > 20,
             )
             self.assertEqual(
                 sp.check_output(["xclip", "-selection", "clipboard", "-o"]), b"private"

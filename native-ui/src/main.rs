@@ -48,7 +48,6 @@ use wire::{Access, Foreground, Frame, View};
 
 const SKY: u32 = 0x38bdf8;
 const BAR: f32 = 52.;
-const FOOTER: f32 = 30.;
 const COMPOSING: &str = "Finish composing or press Escape first.";
 
 enum Projection {
@@ -653,7 +652,7 @@ impl Client {
         let dims = self
             .grid
             .metrics
-            .dimensions(size(px(area.w), px(area.h + BAR)));
+            .dimensions(size(px(area.w), px(area.h + BAR)), cx);
         if matches!(self.mode, Mode::Review { .. })
             && (self.frame.cols > dims.0 || self.frame.rows > dims.1)
         {
@@ -762,7 +761,7 @@ impl Render for Client {
                 .flex_none()
                 .items_center()
                 .gap(px(if compact { 8. } else { 14. }))
-                .h(px(FOOTER))
+                .h(px(prefs.bar_height()))
                 .px(px(if compact { 12. } else { 20. }))
                 .when(grip.is_some(), |s| s.pl(px(3.)))
                 .border_t_1()

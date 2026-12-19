@@ -35,7 +35,7 @@ def exercise(api):
         screen().save("native-ui/target/commands.png")
         send("split right")
         title(wid, "Session 2")
-        wait("side-by-side shells", lambda: frame(1)["cols"] == frame(2)["cols"] == 42)
+        wait("side-by-side shells", lambda: frame(1)["cols"] == frame(2)["cols"] == 53)
         assert "split right" not in visible(frame(1))
 
         x("key", "ctrl+alt+k")
@@ -80,7 +80,7 @@ def exercise(api):
         title(wid, "Session 2")
         x("key", "ctrl+shift+l")
         title(wid, "Session 3")
-        wait("full-width tab", lambda: frame(3)["cols"] == 90)
+        wait("full-width tab", lambda: frame(3)["cols"] == 112)
 
         x("key", "ctrl+alt+k")
         title(wid, "Keyboard shortcuts")

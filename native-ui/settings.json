@@ -28,7 +28,7 @@
       "id": "fonts", "title": "Fonts & layout", "icon": "type",
       "rows": [
         { "items": ["font"] },
-        { "items": ["terminal_size", "editor_size", "interface_size", "chat_size", "input_size", "bar_size", "status_size", "terminal_ligatures", "editor_ligatures", "interface_ligatures", "chat_ligatures", "input_ligatures", "bar_ligatures", "status_ligatures"], "spread": true, "wrap": true, "top": 8 },
+        { "items": ["terminal_size", "editor_size", "interface_size", "pane_size", "chat_size", "input_size", "bar_size", "status_size", "terminal_ligatures", "editor_ligatures", "interface_ligatures", "pane_ligatures", "chat_ligatures", "input_ligatures", "bar_ligatures", "status_ligatures"], "spread": true, "wrap": true, "top": 8 },
         { "divider": true },
         { "items": ["width", "wrap"], "spread": true, "wrap": true, "top": 8 },
         { "preview": true, "top": 8 }
@@ -96,8 +96,8 @@
     },
     "font": {
       "title": "Font name", "description": "Choose a font for each part of the window.",
-      "type": "font", "value": "font_family editor_family ui_family chat_family composer_family bar_family status_family font_fallbacks editor_fallbacks ui_fallbacks chat_fallbacks composer_fallbacks bar_fallbacks status_fallbacks",
-      "options": ["Terminal", "Editor", "Global UI", "Chat", "Input", "Status bar", "Chat statusline"],
+      "type": "font", "value": "font_family editor_family ui_family pane_family chat_family composer_family bar_family status_family font_fallbacks editor_fallbacks ui_fallbacks pane_fallbacks chat_fallbacks composer_fallbacks bar_fallbacks status_fallbacks",
+      "options": ["Terminal", "Editor", "Global UI", "Tool panes", "Chat", "Input", "Status bar", "Chat statusline"],
       "parts": ["Primary font", "Second font", "Third font", "Live preview"], "keywords": "typeface family monospace fallback fonts interface 等宽 后备 备用 回退 字体 思源黑体"
     },
     "terminal_size": {
@@ -106,15 +106,19 @@
     },
     "interface_size": {
       "title": "Font size (px)", "description": "Size of interface text in pixels.",
-      "type": "stepper", "value": "ui_size", "range": [12, 20], "step": 1, "keywords": "ui font size interface 界面字号"
+      "type": "stepper", "value": "ui_size", "range": [10, 24], "step": 1, "keywords": "ui font size interface 界面字号"
+    },
+    "pane_size": {
+      "title": "Font size (px)", "description": "Set the font size for tool pane titles, lists and address bars.",
+      "type": "stepper", "value": "pane_size", "range": [10, 24], "step": 1, "keywords": "pane sidebar dock sessions files git editor address path font size 窗格 侧栏 地址栏 字号"
     },
     "chat_size": {
       "title": "Font size (px)", "description": "Size of chat messages in pixels.",
-      "type": "stepper", "value": "chat_size", "range": [12, 24], "step": 1, "keywords": "chat font size message 消息字号 对话字号"
+      "type": "stepper", "value": "chat_size", "range": [10, 24], "step": 1, "keywords": "chat font size message 消息字号 对话字号"
     },
     "input_size": {
       "title": "Font size (px)", "description": "Size of composer text in pixels.",
-      "type": "stepper", "value": "composer_size", "range": [12, 24], "step": 1, "keywords": "composer font size input 输入字号"
+      "type": "stepper", "value": "composer_size", "range": [10, 24], "step": 1, "keywords": "composer font size input 输入字号"
     },
     "editor_size": {
       "title": "Font size (px)", "description": "Set the text editor font size.",
@@ -122,11 +126,11 @@
     },
     "bar_size": {
       "title": "Font size (px)", "description": "Set the font size for the bottom bars in Terminal, Chat, Files and Editor.",
-      "type": "stepper", "value": "bar_size", "range": [10, 20], "step": 1, "keywords": "status bar font size footer 底栏 状态栏字号"
+      "type": "stepper", "value": "bar_size", "range": [10, 24], "step": 1, "keywords": "status bar font size footer 底栏 状态栏字号"
     },
     "status_size": {
       "title": "Font size (px)", "description": "Set the font size for CLI and ACP status lines in Chat.",
-      "type": "stepper", "value": "status_size", "range": [10, 20], "step": 1, "keywords": "status font size chat cli acp 对话状态行"
+      "type": "stepper", "value": "status_size", "range": [10, 24], "step": 1, "keywords": "status font size chat cli acp 对话状态行"
     },
     "terminal_ligatures": {
       "title": "Ligatures", "description": "Join characters such as -> when the selected font supports it.",
@@ -135,6 +139,10 @@
     "interface_ligatures": {
       "title": "Ligatures", "description": "Join characters such as -> when the selected font supports it.",
       "type": "checkbox", "value": "ui_ligatures", "keywords": "font ligature liga calt 连字"
+    },
+    "pane_ligatures": {
+      "title": "Ligatures", "description": "Join characters such as -> when the selected font supports it.",
+      "type": "checkbox", "value": "pane_ligatures", "keywords": "pane sidebar dock font ligature liga calt 窗格 侧栏 连字"
     },
     "chat_ligatures": {
       "title": "Ligatures", "description": "Join characters such as -> when the selected font supports it.",

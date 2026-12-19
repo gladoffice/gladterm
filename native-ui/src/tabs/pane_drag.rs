@@ -128,6 +128,10 @@ impl Tabs {
             let close_action = move || Action::Close(Close::Pane(id));
             let tab = div()
                 .id(("pane-tab", id))
+                .when(self.tools.contains_key(&id), |tab| {
+                    tab.font(crate::fonts::Face::Pane.current(cx))
+                        .text_size(crate::theme::pane_text(cx))
+                })
                 .role(Role::Tab)
                 .aria_label(title.clone())
                 .aria_selected(id == key)

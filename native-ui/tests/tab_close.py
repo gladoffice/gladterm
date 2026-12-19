@@ -68,7 +68,7 @@ def exercise(api, wid):
     click(131, 68)  # Close the inactive pane from its header.
     attached(2)
     title(wid, "Session 2")
-    wait("remaining pane fills the tab", lambda: frame(2)["cols"] == 90)
+    wait("remaining pane fills the tab", lambda: frame(2)["cols"] == 112)
     assert events.read_bytes() == before
 
     palette(wid, "pane.split_right", "Session 3")
@@ -102,11 +102,11 @@ def exercise(api, wid):
     title(wid, "Session 7")
     attached(6, 7)
     x("key", "ctrl+shift+z")
-    wait("zoomed right pane", lambda: frame(7)["cols"] == 90)
+    wait("zoomed right pane", lambda: frame(7)["cols"] == 112)
     x("key", "ctrl+shift+w")
     title(wid, "Session 6")
     attached(6)
-    wait("zoom cleared after detach", lambda: frame(6)["cols"] == 90)
+    wait("zoom cleared after detach", lambda: frame(6)["cols"] == 112)
 
     open_session(10)
     open_session(11)

@@ -197,6 +197,8 @@ pub(crate) struct Draft {
     pane: Option<gpui::Size<Pixels>>,
     grow: bool,
     pub(crate) single_line: bool,
+    pub(crate) path: bool,
+    field_face: Face,
 }
 
 #[derive(Clone, Copy)]
@@ -210,6 +212,12 @@ pub(crate) enum TextEdit {
 }
 
 impl Draft {
+    const FIELD_PADDING: f32 = 10.;
+
+    pub(crate) fn field_height(cx: &App) -> Pixels {
+        crate::theme::ui_text(cx) + px(6. + 2. * (Self::FIELD_PADDING + 1.))
+    }
+
     /// A one-row field in the interface font.
     pub fn field(label: impl Into<String>, placeholder: impl Into<String>, cx: &App) -> Self {
         let mut field = Self::new(cx);
@@ -220,6 +228,13 @@ impl Draft {
             monospace: false,
             side: false,
         });
+        field
+    }
+
+    pub fn pane_field(placeholder: impl Into<String>, cx: &App) -> Self {
+        let mut field = Self::field("", placeholder, cx);
+        field.single_line = true;
+        field.field_face = Face::Pane;
         field
     }
 
@@ -239,6 +254,8 @@ impl Draft {
             pane: None,
             grow: false,
             single_line: false,
+            path: false,
+            field_face: Face::Interface,
         }
     }
 
@@ -735,6 +752,7 @@ impl Render for Draft {
         let viewport = self.pane.unwrap_or_else(|| window.viewport_size());
         let code = self.code.is_some();
         let side = code || self.side(viewport.width);
+        let path = self.path;
         let single = self.single_line;
         let rows = if single || self.searching() {
             1
@@ -758,7 +776,7 @@ impl Render for Draft {
         } else if editor.is_some_and(|c| c.monospace) {
             Face::Terminal
         } else {
-            Face::Interface
+            self.field_face
         };
         let font = face.size(prefs);
         let line = font + 6.;
@@ -791,12 +809,18 @@ impl Render for Draft {
         }
         self.viewport = None;
         // The outer height includes both borders and both padding edges.
-        let padding = if code { 8. } else { 11. };
+        let padding = if code { 8. } else { Self::FIELD_PADDING };
         let inset = 2. * (padding + 1.);
         let space = (viewport.height - px(270.) - menu_height).max(px(inset + line));
         let height = px(inset + line * f32::from(rows)).min(space);
         // A trailing space reserves one caret box on the last (possibly empty) line.
-        let text = format!("{} ", buf.text.slice(0..buf.text.len()));
+        let text = if path && !buf.text.is_empty() {
+            // Path overflow should only measure the visible path. The right
+            // padding leaves room for the caret at the end.
+            buf.text.input().to_owned()
+        } else {
+            format!("{} ", buf.text.slice(0..buf.text.len()))
+        };
         let styled = if let Some(code) = &self.code
             && buf.mark.is_none()
         {
@@ -832,6 +856,8 @@ impl Render for Draft {
         let entity = cx.entity();
         let scroll = self.scroll.clone();
         let reveal = std::mem::take(&mut self.reveal);
+        let clipped = path && scroll.max_offset().x > px(0.);
+        let at_end = index == buf.text.len();
         let last_caret = self.last_caret.clone();
         let cursor = canvas(
             |_, _, _| (),
@@ -867,7 +893,19 @@ impl Render for Draft {
                     if last_caret.replace(Some(caret)) != Some(caret) {
                         window.invalidate_character_coordinates();
                     }
-                    if reveal {
+                    if path && (!active || at_end) {
+                        // Follow the final component through pane resizes, but
+                        // leave Home, selection and editing free to reveal the caret.
+                        let end = -scroll.max_offset().x;
+                        let mut offset = scroll.offset();
+                        if offset.x != end {
+                            offset.x = end;
+                            scroll.set_offset(offset);
+                            window.request_animation_frame();
+                        } else if clipped != (end < px(0.)) {
+                            window.request_animation_frame();
+                        }
+                    } else if reveal {
                         let delta = (view.top() - caret.top()).max(px(0.))
                             + (view.bottom() - caret.bottom()).min(px(0.));
                         let dx = if nowrap {
@@ -957,11 +995,20 @@ impl Render for Draft {
                     .whitespace_nowrap()
                     .overflow_x_scroll()
             })
+            .when(clipped && !self.focus.is_focused(window), |s| {
+                s.tooltip(crate::tabs::tip(buf.text.input().to_owned()))
+            })
             .map(|s| Self::input_events(s, cx))
             .child(
                 div()
                     .relative()
-                    .map(|s| if nowrap { s.flex_none() } else { s.w_full() })
+                    .map(|s| {
+                        if nowrap && !buf.text.is_empty() {
+                            s.flex_none()
+                        } else {
+                            s.w_full()
+                        }
+                    })
                     // Auto margins center a short draft but leave the top
                     // reachable once wrapped text exceeds the viewport.
                     .when(chat, |s| s.flex_none().my(gpui::auto()))
@@ -975,7 +1022,7 @@ impl Render for Draft {
                                 div()
                                     .absolute()
                                     .top_0()
-                                    .left(px(4.))
+                                    .left_0()
                                     .right_0()
                                     .truncate()
                                     .text_color(rgb(if light { 0x536779 } else { 0x899cb5 }))

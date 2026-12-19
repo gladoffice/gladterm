@@ -382,8 +382,9 @@ impl Tabs {
             return;
         };
         // A footer button targets its own pane without first focusing it.
-        let footer =
-            !self.tools.contains_key(id) && e.position.y >= px(rect.y + rect.h - crate::FOOTER);
+        let footer = !self.tools.contains_key(id)
+            && e.position.y
+                >= px(rect.y + rect.h - cx.global::<crate::theme::Preferences>().bar_height());
         if current && !footer {
             // A dock can own keyboard focus while this tab stays selected.
             if !source.read(cx).focus.contains_focused(w, cx) {

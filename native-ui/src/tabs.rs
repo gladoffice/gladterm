@@ -504,7 +504,7 @@ impl Tabs {
         let path = route.path().to_owned();
         self.present(Panel::Busy, window, cx);
         let metrics = grid::Metrics::configured(cx, None);
-        let dims = metrics.dimensions(window.viewport_size());
+        let dims = metrics.dimensions(window.viewport_size(), cx);
         let launch = placement.clone();
         let job = cx.background_spawn(async move {
             match (attach, resume) {

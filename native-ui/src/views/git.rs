@@ -106,7 +106,7 @@ impl Views {
             .with_highlights([(0..8, Hsla::from(rgb(ui.link)).into())]);
         item.tooltip(tip(row.text.clone()))
             .h(
-                (crate::theme::ui_text(cx) + crate::theme::terminal_text(cx) + px(14.))
+                (crate::theme::pane_text(cx) + crate::theme::terminal_text(cx) + px(14.))
                     .max(px(52.)),
             )
             .w_full()
@@ -119,7 +119,7 @@ impl Views {
             .child(
                 div()
                     .truncate()
-                    .text_size(crate::theme::ui_text(cx))
+                    .text_size(crate::theme::pane_text(cx))
                     .child(row.text.clone()),
             )
             .child(

@@ -26,11 +26,11 @@ def exercise(api):
         wait("preview changed", lambda: count(rgb, (230, 410, 560, 459)) > 5000)
 
     def paired_preview(background, function, red):
-        sample = (232, 420, 686, 500)
-        click(425, 403)
+        sample = (232, 404, 686, 483)
+        click(419, 390)
         wait("GladTerm editor preview", lambda: count(function, sample) > 1)
         assert screen().getpixel((780, 430)) == background
-        click(275, 403)
+        click(275, 390)
         wait("GladTerm terminal preview", lambda: count(red, sample) > 100)
         assert screen().getpixel((780, 430)) == background
         x("mousemove", 1200, 980)
@@ -55,7 +55,7 @@ def exercise(api):
         preview(light)
         wait(
             "Classic White toolbar",
-            lambda: count((238, 238, 238), (470, 385, 666, 413)) > 2500,
+            lambda: count((238, 238, 238), (470, 374, 666, 402)) > 2500,
         )
         paired_preview(light, (0, 92, 180), (185, 28, 57))
         screen().save(ROOT / "native-ui/target/settings-light.png")
@@ -70,13 +70,13 @@ def exercise(api):
         click(714, 329)
         x("key", "ctrl+a")
         paste("#762f9c")
-        wait("custom accent", lambda: count(custom, (579, 323, 613, 363)) > 650)
+        wait("custom accent", lambda: count(custom, (588, 314, 626, 352)) > 650)
         x("key", "alt+4")
         preview(dark)
         x("key", "alt+4")
         wait(
             "unsaved custom accent restored",
-            lambda: count(custom, (579, 323, 613, 363)) > 650,
+            lambda: count(custom, (588, 314, 626, 352)) > 650,
         )
         x("key", "ctrl+s")
         title(wid, "Session 1")
@@ -127,7 +127,7 @@ def switch_presets():
         wait(
             name,
             lambda: (
-                count(accent, (579, 323, 613, 363)) > 110
+                count(accent, (588, 314, 626, 352)) > 110
                 and count(accent, (231, 244, 261, 277)) > 90
             ),
         )
@@ -141,13 +141,13 @@ def switch_presets():
             "Ember terminal background",
             lambda: screen().getpixel((780, 430)) == (35, 28, 26),
         )
-        click(425, 403)
+        click(419, 390)
         wait(
             "GladTerm syntax on Ember",
-            lambda: count(classic.FUNCTION, (232, 420, 686, 500)) > 1,
+            lambda: count(classic.FUNCTION, (232, 404, 686, 483)) > 1,
         )
         assert screen().getpixel((780, 430)) == (35, 28, 26)
-        click(275, 403)
+        click(275, 390)
         screen().save(ROOT / "native-ui/target/ember-dark.png")
         click(340, 193)
         scheme("unsaved Ember in Light", (161, 65, 21))

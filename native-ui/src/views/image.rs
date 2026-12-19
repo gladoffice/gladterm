@@ -190,7 +190,7 @@ impl Picture {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_size(crate::theme::ui_text(cx))
+                            .text_size(crate::theme::pane_text(cx))
                             .truncate()
                             .child(label.clone()),
                     )

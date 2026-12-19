@@ -54,7 +54,7 @@ def exercise(api, saved):
         send("n=14; echo $((n*3))")
         wait("second result", lambda: "\n42\n" in visible(frame(2)))
         x("key", "ctrl+equal")
-        wait("zoomed shell", lambda: (frame(2)["cols"], frame(2)["rows"]) == (90, 34))
+        wait("zoomed shell", lambda: (frame(2)["cols"], frame(2)["rows"]) == (100, 40))
         x("key", "ctrl+shift+o")
         title(wid, "Sessions")
         x("key", "Home", "Return")
@@ -66,14 +66,14 @@ def exercise(api, saved):
         title(wid, "Watching 3")
         x("key", "ctrl+Page_Down")
         title(wid, "Session 2")
-        wait("Sessions beside shell", lambda: frame(2)["cols"] < 90)
+        wait("Sessions beside shell", lambda: frame(2)["cols"] < 100)
         columns = frame(2)["cols"]
         close_window(wid)
         wait("saved and detached", lambda: saved.exists() and not owners())
 
     data = json.loads(saved.read_bytes())
     assert [t["id"] for t in data["tabs"]] == [2, 1, 3]
-    assert data["active"] == 2 and data["tabs"][0]["font"] == 17
+    assert data["active"] == 2 and data["tabs"][0]["font"] == 15
     assert "private draft" not in saved.read_text() and "echo" not in saved.read_text()
     assert saved.stat().st_mode & 0o077 == 0
     with closing(Connection(SOCKET)) as other:
@@ -234,11 +234,13 @@ def handoff(daemon, api, saved):
         title(wid, "Sessions")
         x("key", "Escape")
         title(wid, "Session 2")
-        wait("full grid", lambda: api.call("poll", id=2, after=0, wait=0)["cols"] == 90)
+        wait(
+            "full grid", lambda: api.call("poll", id=2, after=0, wait=0)["cols"] == 112
+        )
         send("stty size")
         wait(
             "new controller's geometry",
-            lambda: "\n38 90\n" in visible(api.call("poll", id=2, after=0, wait=0)),
+            lambda: "\n42 112\n" in visible(api.call("poll", id=2, after=0, wait=0)),
         )
         x("key", "ctrl+shift+o")
         title(wid, "Sessions")

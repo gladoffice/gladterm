@@ -60,7 +60,7 @@ pub(super) struct Rename {
 }
 
 fn field(placeholder: String, cx: &mut Context<Tabs>) -> Entity<Draft> {
-    cx.new(|cx| Draft::field("", placeholder, cx))
+    cx.new(|cx| Draft::pane_field(placeholder, cx))
 }
 
 // Scrolling counts project headings, but selection and batch actions only see rows.
@@ -271,7 +271,7 @@ impl Picker {
             .flex_none()
             .flex_col()
             .gap_1()
-            .text_size(crate::theme::ui_text(cx))
+            .text_size(crate::theme::pane_text(cx))
             .child(
                 div()
                     .flex()
@@ -294,7 +294,7 @@ impl Picker {
                             .id("session-search")
                             .min_w_0()
                             .flex_1()
-                            .tooltip(tip(tr("Filter sessions")))
+                            .aria_label(tr("Filter sessions"))
                             .child(self.search.clone()),
                     )
                     .when(!self.search.read(cx).text().is_empty(), |row| {
@@ -690,7 +690,7 @@ impl Tabs {
                             .cursor_pointer()
                             .hover(|s| s.bg(rgb(ui.hover)))
                             .text_color(rgb(ui.link))
-                            .text_size(crate::theme::ui_text(cx))
+                            .text_size(crate::theme::pane_text(cx))
                             .font_weight(gpui::FontWeight::SEMIBOLD)
                             .tooltip(tip(title.clone()))
                             .child(if folded {
@@ -780,11 +780,11 @@ impl Tabs {
                 })
                 .flex()
                 .items_center()
-                .h(px(48.))
+                .h((crate::theme::pane_text(cx) * 2. + px(14.)).max(px(48.)))
                 .rounded_md()
                 .px_1()
                 .gap_1()
-                .text_size(crate::theme::ui_text(cx))
+                .text_size(crate::theme::pane_text(cx))
                 .when(row == picker.cursor, |s| s.bg(rgb(ui.selected)))
                 .cursor_pointer()
                 .hover(|s| s.bg(rgb(ui.hover)))
@@ -831,7 +831,7 @@ impl Tabs {
                         .id(("session-name", id))
                         .min_w_0()
                         .flex_1()
-                        .line_height(px(19.))
+                        .line_height(crate::theme::pane_text(cx) + px(4.))
                         .tooltip(tip(format!("{title}  ·  {description}")))
                         .child(
                             div()
@@ -850,7 +850,7 @@ impl Tabs {
                         .child(
                             div()
                                 .truncate()
-                                .text_size(crate::theme::ui_text(cx))
+                                .text_size(crate::theme::pane_text(cx))
                                 .text_color(rgb(ui.muted))
                                 .child(subtitle),
                         ),
@@ -858,7 +858,7 @@ impl Tabs {
                 .when(draft, |s| {
                     s.child(
                         div()
-                            .text_size(crate::theme::ui_text(cx))
+                            .text_size(crate::theme::pane_text(cx))
                             .text_color(rgb(ui.warning))
                             .child(tr("Draft")),
                     )
@@ -1071,7 +1071,7 @@ impl Tabs {
                 .child(
                     div()
                         .flex_1()
-                        .text_size(crate::theme::ui_text(cx))
+                        .text_size(crate::theme::pane_text(cx))
                         .font_weight(gpui::FontWeight::SEMIBOLD)
                         .child(tr("Rename session")),
                 )
@@ -1089,7 +1089,7 @@ impl Tabs {
                 .child(
                     div()
                         .flex_1()
-                        .text_size(crate::theme::ui_text(cx))
+                        .text_size(crate::theme::pane_text(cx))
                         .text_color(rgb(if valid { ui.muted } else { ui.warning }))
                         .child(tr(if valid {
                             "Leave blank to restore the default name."

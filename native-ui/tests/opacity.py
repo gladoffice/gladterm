@@ -22,7 +22,7 @@ def exercise(api, backdrop):
 
     def blur_enabled():
         # The pointer can still hover On. Read the unhovered Off button.
-        return screen().getpixel((632, 594)) == classic.CONTROL
+        return screen().getpixel((667, 580)) == classic.CONTROL
 
     def check(background, opacity):
         expected = [
@@ -49,15 +49,15 @@ def exercise(api, backdrop):
         check(orange, 1)
         settings(wid)
         assert not blur_enabled()
-        click(706, 594)  # On
+        click(735, 578)  # On
         x("mousemove", 346, 565)
         wait("blur selected", blur_enabled)
         for _ in range(6):
-            value = screen().crop((811, 579, 864, 610))
-            click(781, 594)
+            value = screen().crop((828, 565, 875, 592))
+            click(800, 578)
             wait(
                 "opacity changed",
-                lambda value=value: screen().crop((811, 579, 864, 610)) != value,
+                lambda value=value: screen().crop((828, 565, 875, 592)) != value,
             )
         x("key", "ctrl+s")
         title(wid, "Session 1")
@@ -70,7 +70,7 @@ def exercise(api, backdrop):
         wait("blur saved on a desktop without blur support", blur_enabled)
         x("key", "alt+5")
         wait("keyboard disables blur", lambda: not blur_enabled())
-        click(886, 594)
+        click(904, 578)
         x("key", "Escape")
         title(wid, "Session 1")
 
@@ -153,7 +153,7 @@ def panes(backdrop):
             "opaque composer",
             lambda: count(classic.COMPOSER, (25, 760, 890, 830)) > 500,
         )
-        check(wid, {(480, 420): "chat"})
+        check(wid, {(240, 420): "chat"})
 
 
 if __name__ == "__main__":

@@ -27,7 +27,20 @@ def exercise(api):
         def preview():
             return count(classic.BACKGROUND, (232, 408, 567, 456)) > 5100
 
+        def search_ink():
+            # Compare the same word in the placeholder and the typed query.
+            crop = screen().crop((16, 179, 51, 214)).getchannel("G")
+            return crop.point(lambda v: 255 if v > 100 else 0).getbbox()
+
         wait("unfiltered live preview", preview)
+        hint = wait("search placeholder", search_ink)
+        filter_by("Search")
+        wait("search results", lambda: not preview())
+        typed = search_ink()
+        assert typed and all(abs(a - b) <= 1 for a, b in zip(hint, typed)), (
+            hint,
+            typed,
+        )
         filter_by("wheel")
         wait("filtered out preview", lambda: not preview())
         wait(
@@ -105,11 +118,11 @@ def exercise(api):
         x("key", "Right", "ctrl+s")
         return_to_main(wid)
         saved = json.loads(config.read_text())
-        assert (saved["wheel_lines"], saved["ui_size"]) == (8, 17), saved
+        assert (saved["wheel_lines"], saved["ui_size"]) == (8, 15), saved
         assert saved["editor_wrap"] is False
-        assert saved["editor_size"] == 17 and not saved["editor_ligatures"]
+        assert saved["editor_size"] == 15 and not saved["editor_ligatures"]
         assert not saved["ui_ligatures"] and saved["chat_ligatures"]
-        assert saved["font_size"] == 16 and not saved["font_ligatures"]
+        assert saved["font_size"] == 14 and not saved["font_ligatures"]
         x("key", "ctrl+comma")
         settings_window(wid)
         filter_by("Font size (px)")
@@ -118,7 +131,7 @@ def exercise(api):
         x("key", "Escape", "ctrl+s")
         return_to_main(wid)
         saved = json.loads(config.read_text())
-        assert saved["editor_size"] == 18 and saved["font_size"] == 16
+        assert saved["editor_size"] == 16 and saved["font_size"] == 14
         assert [s["id"] for s in api.call("list")["sessions"]] == [1]
 
 

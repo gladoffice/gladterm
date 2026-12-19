@@ -79,7 +79,7 @@ def exercise(api, wid):
     title(wid, "Session 2")
     send("echo $((7*9))")
     wait("new tab accepts input", lambda: "\n63\n" in visible(frame(2)))
-    assert frame(2)["cols"] == frame(1)["cols"] == 90
+    assert frame(2)["cols"] == frame(1)["cols"] == 112
     x("key", "ctrl+shift+w")
     title(wid, "Session 1")
 
@@ -91,7 +91,7 @@ def exercise(api, wid):
     click(246, 73)  # Claude Code is now the only installed agent.
     title(wid, "Session 3")
     wait("managed launch", lambda: "Managed Claude Code" in visible(frame(3)))
-    wait("two panes", lambda: frame(1)["cols"] == frame(3)["cols"] == 42)
+    wait("two panes", lambda: frame(1)["cols"] == frame(3)["cols"] == 53)
     hover_plus(260)  # The managed tab has a wider title.
     click(740, 200)  # The first click outside must focus the other pane.
     title(wid, "Session 1")

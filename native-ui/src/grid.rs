@@ -3,7 +3,7 @@ mod hints;
 mod keyboard;
 pub(crate) mod pictures;
 use super::{
-    BAR, Client, FOOTER, Mode,
+    BAR, Client, Mode,
     wire::{Frame, Run},
 };
 use gpui::{
@@ -28,7 +28,7 @@ pub struct Metrics {
 
 impl Default for Metrics {
     fn default() -> Self {
-        Self::new(16.)
+        Self::new(crate::theme::DEFAULT_FONT_SIZE.into())
     }
 }
 
@@ -53,9 +53,11 @@ impl Metrics {
         metrics
     }
 
-    pub fn dimensions(self, viewport: Size<Pixels>) -> (usize, usize) {
+    pub fn dimensions(self, viewport: Size<Pixels>, cx: &App) -> (usize, usize) {
         let columns = (f32::from(viewport.width) - 2. * X) / self.cw;
-        let rows = (f32::from(viewport.height) - 2. * Y - BAR - FOOTER) / self.ch;
+        let rows =
+            (f32::from(viewport.height) - 2. * Y - BAR - cx.global::<Preferences>().bar_height())
+                / self.ch;
         (
             columns.clamp(2., 400.) as usize,
             rows.clamp(1., 200.) as usize,

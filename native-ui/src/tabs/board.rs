@@ -321,7 +321,7 @@ impl Tabs {
         let notice = |text: String| {
             div()
                 .p_2()
-                .text_size(crate::theme::ui_text(cx))
+                .text_size(crate::theme::pane_text(cx))
                 .text_color(rgb(ui.muted))
                 .child(text)
         };
@@ -347,7 +347,7 @@ impl Tabs {
             .items_center()
             .justify_between()
             .text_color(rgb(ui.muted))
-            .text_size(crate::theme::ui_text(cx))
+            .text_size(crate::theme::pane_text(cx))
             .child(div().min_w_0().truncate().child(host.to_owned()))
             .child(
                 div()
@@ -398,7 +398,7 @@ impl Tabs {
                             .flex()
                             .items_center()
                             .gap_2()
-                            .text_size(crate::theme::ui_text(cx))
+                            .text_size(crate::theme::pane_text(cx))
                             .text_color(rgb(color))
                             .child(crate::icon!("circle-fill", 7.))
                             .child(text),
@@ -479,7 +479,7 @@ impl Tabs {
             .flex()
             .items_center()
             .gap_1()
-            .text_size(crate::theme::ui_text(cx))
+            .text_size(crate::theme::pane_text(cx))
             .text_color(rgb(color))
             .child(crate::icon!("circle-fill", 7.))
             .child(text)

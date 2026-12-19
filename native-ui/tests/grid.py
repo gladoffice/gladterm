@@ -155,6 +155,10 @@ def exercise(conn, sid, gui, daemon):
 
 
 def main():
+    # This pixel probe measures 10 × 20 px cells, including the resize.
+    config = Path.home() / ".config/gladterm/settings.json"
+    config.parent.mkdir(parents=True, exist_ok=True)
+    config.write_text('{"font_size":16}')
     sock = Path.home() / "grid.sock"
     engine = os.environ["GLADTERM_ENGINE"]
     with sp.Popen(["target/release/gladtermd", "--engine", engine, sock]) as daemon:

@@ -18,7 +18,17 @@ from builtin_views import (
 from crash import title, window
 from editor import check_draft, clipboard, keys
 from file_edit import paste
-from flow import CLI, click, confirm_paste, review, screen, terminal_active, wait, x
+from flow import (
+    CLI,
+    click,
+    confirm_paste,
+    count,
+    review,
+    screen,
+    terminal_active,
+    wait,
+    x,
+)
 from hosts import local_service
 from primary import put
 
@@ -64,6 +74,46 @@ def address(path):
 
 
 class FileBrowser(ProjectDesktop):
+    def test_clipped_addresses_follow_the_end_and_show_the_full_path_on_hover(self):
+        def tooltip():
+            return count((31, 42, 47), (123, 145, 370, 176)) > 1200
+
+        with self.project_window():
+            click(58, file_row(1))
+            wait("editor code", lambda: text_at((630, 145, 741, 160)))
+            click(380, 380)
+            x("mousemove", 118, 143)
+            wait("clipped path tooltip", tooltip)
+            x("mousemove", 480, 395)
+            wait("tooltip dismissed", lambda: not tooltip())
+            for y, area, path in [
+                (143, (112, 132, 215, 151), Path.cwd()),
+                (108, (615, 101, 824, 119), self.source.resolve()),
+            ]:
+                end = screen().crop(area)
+                click(area[0] + 12, y)
+                keys("Home")
+                wait(
+                    "Home reveals the path prefix",
+                    lambda area=area, end=end: screen().crop(area) != end,
+                )
+                keys("End")
+                wait(
+                    "End returns to the filename",
+                    lambda area=area, end=end: screen().crop(area) == end,
+                )
+                keys("ctrl+a", "ctrl+c")
+                wait("full address copied", lambda path=path: clipboard() == str(path))
+                click(380, 380)
+            address("/")
+            wait(
+                "short address",
+                lambda: not src_folder() and not text_at((143, 131, 222, 152)),
+            )
+            click(380, 380)
+            x("mousemove", 118, 143, "sleep", 1)
+            self.assertFalse(tooltip())
+
     def test_address_menu_clipboard_and_rename_preserve_the_field(self):
         def menu():
             x("mousemove", 140, 143, "click", 3, "mousemove", 540, 230)

@@ -163,8 +163,7 @@ fn page_number(
             .child(msg("Page {} of {}", &[&page, &total]))
             .on_click(cx.listener(move |v: &mut Views, _, w, cx| {
                 let field = cx.new(|cx| {
-                    let mut input = Draft::field("", "", cx);
-                    input.single_line = true;
+                    let mut input = Draft::pane_field("", cx);
                     input.set_text(page.to_string(), cx);
                     input
                 });

@@ -78,6 +78,7 @@ pub(super) enum Control {
     ThirdList,
     TerminalSize,
     InterfaceSize,
+    PaneSize,
     ChatSize,
     InputSize,
     EditorSize,
@@ -85,6 +86,7 @@ pub(super) enum Control {
     StatusSize,
     TerminalLigatures,
     InterfaceLigatures,
+    PaneLigatures,
     ChatLigatures,
     InputLigatures,
     EditorLigatures,
@@ -117,6 +119,7 @@ impl Control {
         Some(match self {
             Self::TerminalSize | Self::TerminalLigatures => Face::Terminal,
             Self::InterfaceSize | Self::InterfaceLigatures => Face::Interface,
+            Self::PaneSize | Self::PaneLigatures => Face::Pane,
             Self::ChatSize | Self::ChatLigatures => Face::Chat,
             Self::InputSize | Self::InputLigatures => Face::Input,
             Self::EditorSize | Self::EditorLigatures => Face::Editor,
@@ -143,6 +146,7 @@ impl Control {
             Self::WheelLines => &mut p.wheel_lines,
             Self::TerminalSize => &mut p.font_size,
             Self::InterfaceSize => &mut p.ui_size,
+            Self::PaneSize => &mut p.pane_size,
             Self::ChatSize => &mut p.chat_size,
             Self::InputSize => &mut p.composer_size,
             Self::EditorSize => &mut p.editor_size,
@@ -215,6 +219,7 @@ pub(super) struct Editor {
 fn field(label: &str, text: String, cx: &mut Context<SettingsWindow>) -> Entity<Draft> {
     cx.new(|cx| {
         let mut f = Draft::field(label, "", cx);
+        f.single_line = true;
         f.set_text(text, cx);
         f
     })
@@ -330,6 +335,7 @@ impl Editor {
             Control::Blur => (p.background_blur.into(), 2),
             Control::TerminalLigatures => (p.font_ligatures.into(), 2),
             Control::InterfaceLigatures => (p.ui_ligatures.into(), 2),
+            Control::PaneLigatures => (p.pane_ligatures.into(), 2),
             Control::ChatLigatures => (p.chat_ligatures.into(), 2),
             Control::InputLigatures => (p.composer_ligatures.into(), 2),
             Control::EditorLigatures => (p.editor_ligatures.into(), 2),
@@ -366,6 +372,7 @@ impl Editor {
             Control::Blur => self.options.background_blur = i == 1,
             Control::TerminalLigatures => self.options.font_ligatures = i == 1,
             Control::InterfaceLigatures => self.options.ui_ligatures = i == 1,
+            Control::PaneLigatures => self.options.pane_ligatures = i == 1,
             Control::ChatLigatures => self.options.chat_ligatures = i == 1,
             Control::InputLigatures => self.options.composer_ligatures = i == 1,
             Control::EditorLigatures => self.options.editor_ligatures = i == 1,
@@ -408,7 +415,7 @@ impl Editor {
         self.spectrum = None;
         self.face = face;
         self.preview = match face {
-            Some(Face::Editor) => Preview::Editor,
+            Some(Face::Editor | Face::Pane) => Preview::Editor,
             Some(Face::Chat | Face::Input | Face::Status) => Preview::Chat,
             _ => Preview::Terminal,
         };
@@ -457,6 +464,7 @@ impl super::Tabs {
     ) {
         let old = cx.global::<Preferences>();
         let resize = old.font_size != options.font_size || old.font_family != options.font_family;
+        let resize_bar = old.bar_size != options.bar_size;
         let reflow = resize
             || old.cjk != options.cjk
             || old.ui_family != options.ui_family
@@ -484,6 +492,8 @@ impl super::Tabs {
             client.update(cx, |page, cx| {
                 if resize {
                     page.grid.metrics = metrics;
+                }
+                if resize || resize_bar {
                     page.resize(w, cx);
                 }
                 if reflow {
@@ -866,7 +876,6 @@ impl SettingsWindow {
         } else if mods == Modifiers::alt()
             && matches!(self.page, Page::Appearance | Page::Fonts)
             && let [n @ b'1'..=b'8'] = key.as_bytes()
-            && (*n <= b'7' || self.page == Page::Appearance)
         {
             let index = usize::from(n - b'1');
             if p.face.is_some() {
@@ -1249,6 +1258,7 @@ impl Editor {
             .child(
                 row()
                     .px_3()
+                    .h(px(self.options.bar_height()))
                     .bg(rgb(t.status.0))
                     .text_color(rgb(t.status.ink(0xa6b8cf)))
                     .child(
@@ -1413,7 +1423,11 @@ impl Editor {
             .aria_label(format!("{} · {name}", tr(label_text)))
             .aria_expanded(open)
             .mt_1()
-            .h(px(if menu == Menu::Color { 46. } else { 35. }))
+            .h(if menu == Menu::Color {
+                Draft::field_height(cx)
+            } else {
+                px(35.)
+            })
             .px_3()
             .cursor_pointer()
             .bg(rgb(ui.control))
@@ -1532,15 +1546,17 @@ impl Editor {
                     }));
                 div().min_w_0().child(self.mark(c, check))
             }
-            Widget::Toggle if c == Control::Blur => {
-                div().flex_none().child(label(cx, ui, name)).child(
+            Widget::Toggle if c == Control::Blur => div()
+                .flex_none()
+                .min_w(crate::theme::ui_text(cx) * 8.5)
+                .child(label(cx, ui, name))
+                .child(
                     row().my_2().children(
                         self.choices(c, ["Off", "On"].map(tr), cx)
                             .into_iter()
                             .map(|s| s.tooltip(tip("Alt+5"))),
                     ),
-                )
-            }
+                ),
             Widget::Toggle | Widget::Choice => {
                 let names = if spec.widget == Widget::Toggle {
                     vec![tr("Off"), tr("On")]
@@ -1575,7 +1591,7 @@ impl Editor {
                     .choices(Control::Face, spec.options.iter().map(|name| tr(name)), cx)
                     .into_iter()
                     .enumerate()
-                    .map(|(i, s)| s.px_2().tooltip(tip(format!("Alt+{}", i + 1))));
+                    .map(|(i, s)| s.px(px(6.)).tooltip(tip(format!("Alt+{}", i + 1))));
                 div()
                     .flex_1()
                     .min_w_0()

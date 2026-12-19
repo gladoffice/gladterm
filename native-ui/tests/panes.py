@@ -46,6 +46,11 @@ class Panes(unittest.TestCase):
     def setUp(self):
         if not os.getenv("GLADTERM_NATIVE_TEST"):
             self.fail("Use native-ui/tests/run.sh")
+        # These drag coordinates and split ratios use 10 × 20 px terminal cells.
+        config = Path.home() / ".config/gladterm/settings.json"
+        config.parent.mkdir(parents=True, exist_ok=True)
+        config.write_text('{"font_size":16,"bar_size":16}')
+        self.addCleanup(config.unlink, missing_ok=True)
         project = Path.home() / self._testMethodName
         state = Path.home() / "state" / self._testMethodName
         os.environ["XDG_STATE_HOME"] = str(state)

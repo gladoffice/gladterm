@@ -83,25 +83,42 @@ class FileEdit(ProjectDesktop):
             click(380, 380)
             bars = [(5, 838, 120, 862), (265, 838, 405, 862), (745, 838, 928, 862)]
 
-            def samples():
+            def samples(height):
                 image = screen()
+                top = image.height - height
+                # Check the transition from the border to the bar across all panes.
+                for column in (175, 480, 775):
+                    self.assertNotEqual(image.getpixel((column, top)), classic.PANEL)
+                    self.assertEqual(image.getpixel((column, top + 1)), classic.PANEL)
                 return [image.crop(box) for box in bars]
 
-            def enlarge(role):
+            def resize(role, amount):
                 x("key", "ctrl+comma")
                 title(wid, "Settings")
-                x("key", "ctrl+3", role, *(["Tab"] * 6), *(["Right"] * 5), "ctrl+s")
+                x(
+                    "key",
+                    "ctrl+3",
+                    role,
+                    *(["Tab"] * 6),
+                    *(["Right" if amount > 0 else "Left"] * abs(amount)),
+                    "ctrl+s",
+                )
                 return_to_main(wid)
                 wait("file permissions visible again", lambda: text_at(bars[0]))
 
-            before = samples()
-            enlarge("alt+7")
-            self.assertEqual(samples(), before)
-            enlarge("alt+6")
+            before = samples(26)
+            resize("alt+8", 5)
+            self.assertEqual(samples(26), before)
+            resize("alt+7", 5)
             wait(
                 "all three footers use the new size",
-                lambda: all(a != b for a, b in zip(before, samples())),
+                lambda: all(a != b for a, b in zip(before, samples(31))),
             )
+            size = 17
+            for target in [10, 18, 20, 24]:
+                resize("alt+7", target - size)
+                samples(target + 14)
+                size = target
             click(380, 380)
 
     def test_cjk_preference_changes_files_terminal_and_editor_together(self):
@@ -145,6 +162,10 @@ class FileEdit(ProjectDesktop):
         Path("src/zz->X").touch()
         config = Path.home() / ".config/gladterm/settings.json"
         self.addCleanup(config.unlink, missing_ok=True)
+
+        # Sample the operators and adjacent character on a 10 × 20 px grid.
+        config.parent.mkdir(parents=True, exist_ok=True)
+        config.write_text('{"font_size":16,"editor_size":16}')
 
         def toggle(role):
             x("key", "ctrl+comma")
@@ -396,7 +417,7 @@ class FileEdit(ProjectDesktop):
             click(400, 420)
             x("key", "ctrl+comma")
             title(wid, "Settings")
-            appearance = (232, 420, 686, 500)
+            appearance = (232, 404, 686, 483)
             fonts = (232, 524, 805, 622)
             default = classic.FUNCTION
             mocha = (137, 180, 250)
@@ -404,15 +425,15 @@ class FileEdit(ProjectDesktop):
                 "ANSI colors in Terminal",
                 lambda: count(classic.RED, appearance) > 100,
             )
-            click(352, 403)
+            click(348, 390)
             wait(
                 "Chat composer preview",
                 lambda: count(classic.COMPOSER, appearance) > 1000,
             )
             self.assertEqual(count(classic.RED, appearance), 0)
-            click(425, 403)
+            click(419, 390)
             wait("Editor function name", lambda: count(default, appearance) > 1)
-            click(275, 403)
+            click(275, 390)
             wait(
                 "Terminal preview restored",
                 lambda: count(classic.RED, appearance) > 100,
@@ -423,7 +444,7 @@ class FileEdit(ProjectDesktop):
             )
             keys("ctrl+3", "alt+2")
             wait("Editor font in code example", lambda: count(mocha, fonts) > 1)
-            click(347, 512)
+            click(348, 501)
             wait(
                 "Chat without changing font role",
                 lambda: count(classic.COMPOSER, fonts) > 1000,
@@ -595,7 +616,7 @@ class FileEdit(ProjectDesktop):
             check_draft(original.decode())
             self.done()
 
-    def test_interface_font_changes_both_addresses_but_not_editor_text(self):
+    def test_pane_font_changes_both_addresses_but_not_editor_text(self):
         config = Path.home() / ".config/gladterm/settings.json"
         self.addCleanup(config.unlink, missing_ok=True)
 
@@ -620,11 +641,12 @@ class FileEdit(ProjectDesktop):
             before = wait("both paths visible", addresses)
             code = (635, 145, 805, 163)
             original = screen().crop(code)
+            footer = screen().crop((588, 840, 933, 865))
 
-            def change_interface(*steps):
+            def change_panes(*steps):
                 x("key", "ctrl+comma")
                 title(wid, "Settings")
-                x("key", "ctrl+3", "alt+3")
+                x("key", "ctrl+3", "alt+4")
                 if steps:
                     x("key", *(["Tab"] * 6), *steps)
                 else:
@@ -633,7 +655,7 @@ class FileEdit(ProjectDesktop):
                 x("key", "ctrl+s")
                 return_to_main(wid)
 
-            change_interface()
+            change_panes()
             wait(
                 "both paths use the selected face",
                 lambda: all(
@@ -642,15 +664,19 @@ class FileEdit(ProjectDesktop):
                 ),
             )
             changed = addresses()
-            change_interface(*["Right"] * 5)
+            change_panes(*["Right"] * 5)
             wait(
-                "both paths grow with Global UI",
+                "both paths grow with Tool panes",
                 lambda: all(
                     new > old
                     for (_, old), (_, new) in zip(changed, addresses(), strict=True)
                 ),
             )
             self.assertEqual(screen().crop(code), original)
+            self.assertEqual(screen().crop((588, 840, 933, 865)), footer)
+            saved = json.loads(config.read_text())
+            self.assertEqual(saved["pane_size"], 20)
+            self.assertEqual(saved["ui_size"], 14)
 
     def test_editor_address_opens_another_file(self):
         with self.project_window():

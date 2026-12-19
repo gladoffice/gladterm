@@ -66,34 +66,35 @@ Choose a [language](languages.md) by native name, English name or ISO code. Glad
 
 ## Fonts & layout
 
-**Global UI** sets the family and base size for interface text, including Settings, menus, Chat buttons and hints. Captions, headings and controls scale relative to the base size. Chat messages, the input area and status text use their own roles.
+**Global UI** sets the family and base size for interface text, including Settings, menus, Chat buttons and hints. **Tool panes** controls the titles, lists and fields in Sessions, Files, Git and Editor, whether docked or split. Chat messages, the input area and status text use their own roles.
 
-Each role has three font fields, a **Font size (px)** control and a **Ligatures** checkbox. **Second font** and **Third font** supply missing glyphs in order. Leave a field on **Auto** to skip it. All seven roles share the regional Source Han Sans family as their last bundled fallback, followed by system fallback. Duplicate families are skipped. On Linux, GPUI checks the primary family first. When a character is missing, it keeps the current fallback if it covers the next character, then searches the list if needed. For example, a Japanese font chosen as the second font can supply **门** even with **CN** selected. Leave both optional slots on **Auto** to try the regional family immediately after the primary font. Use the clear button to return an optional field to **Auto**.
+Each role has three font fields, a **Font size (px)** control and a **Ligatures** checkbox. **Second font** and **Third font** supply missing glyphs in order. Leave a field on **Auto** to skip it. All eight roles share the regional Source Han Sans family as their last bundled fallback, followed by system fallback. Duplicate families are skipped. On Linux, GPUI checks the primary family first. When a character is missing, it keeps the current fallback if it covers the next character, then searches the list if needed. For example, a Japanese font chosen as the second font can supply **门** even with **CN** selected. Leave both optional slots on **Auto** to try the regional family immediately after the primary font. Use the clear button to return an optional field to **Auto**.
 
 Choosing a font role also selects the corresponding example. Click another preview tab to compare the result while keeping the same font controls open. The sample beside **Ligatures** shows `4!=9`, other operators and a mix of writing systems. Change a font or its fallback order to compare characters in the selected role.
 
-Click a role or press **Alt+1** through **Alt+7** in the order shown below. Open the font list with the arrow beside the name or press **↓**. Type part of a name to filter the list. Click a family or use **↑**, **↓** and **Enter**. **Esc** dismisses the list and selects the name for editing.
+Click a role or press **Alt+1** through **Alt+8** in the order shown below. Open the font list with the arrow beside the name or press **↓**. Type part of a name to filter the list. Click a family or use **↑**, **↓** and **Enter**. **Esc** dismisses the list and selects the name for editing.
 
-All three font menus group families by spacing. **Terminal**, **Editor** and **Chat statusline** show monospaced families first. **Global UI**, **Chat**, **Input** and **Status bar** reverse the groups. Search keeps the same groups and order for matching families.
+All three font menus group families by spacing. **Terminal**, **Editor** and **Chat statusline** show monospaced families first. **Global UI**, **Tool panes**, **Chat**, **Input** and **Status bar** reverse the groups. Search keeps the same groups and order for matching families.
 
 - The monospaced group starts with **JetBrains Mono**, **Geist Mono** and **Cascadia Code**, followed by installed monospaced families.
 - The other group starts with **Inter**, **IBM Plex Sans** and **Geist**, followed by the remaining families.
 
-Chat statusline defaults to Geist Mono. Each other role defaults to the first font in its list. Saved choices take precedence. Each row previews its family. Terminal requires matching advances for `i` and `W` in the primary font. Editor also allows proportional fonts. Chat code blocks use the terminal font and scale with the Chat text.
+Chat statusline defaults to Geist Mono. Each other role defaults to the first font in its list. Saved choices take precedence. Each row previews its family. Terminal requires matching advances for `i` and `W` in the primary font. Editor also allows proportional fonts. Chat code blocks use the Terminal font and size.
 
-**Ligatures** is off by default for Terminal and on for the other six roles. Turning it off disables standard ligatures (`liga`), contextual ligatures (`clig`) and contextual alternates (`calt`). This can affect both `fi` and operators such as `->`. Turning it on uses the font’s defaults except for Geist Mono. For that family, GladTerm selects its programming ligatures (OpenType `ss11`) and disables the standard ligatures that can overlap neighboring characters. Required shaping for scripts such as Arabic stays active. Colors, styles or terminal cell boundaries can split a run. Ligatures leave the original text intact. Use the **−** and **+** controls to adjust each size independently.
+**Ligatures** is off by default for Terminal and on for the other seven roles. Turning it off disables standard ligatures (`liga`), contextual ligatures (`clig`) and contextual alternates (`calt`). This can affect both `fi` and operators such as `->`. Turning it on uses the font’s defaults except for Geist Mono. For that family, GladTerm selects its programming ligatures (OpenType `ss11`) and disables the standard ligatures that can overlap neighboring characters. Required shaping for scripts such as Arabic stays active. Colors, styles or terminal cell boundaries can split a run. Ligatures leave the original text intact. Use the **−** and **+** controls to adjust each size independently.
 
 | Font role | Where it appears | Default (px) | Range (px) |
 |---|---|---|---|
-| Terminal | Terminal grid and Chat code | 16 | 10–32 |
-| Editor | Text files, line numbers, hex editing and read-only file previews | 16 | 10–32 |
-| Global UI | Tabs, menus, panel labels and address bars | 16 | 12–20 |
-| Chat | Chat text, headings and tables | 16 | 12–24 |
-| Input | Chat draft text | 16 | 12–24 |
-| Status bar | PTY bars in Terminal and Chat, Files details, Editor, Git, preview and search footers | 14 | 10–20 |
-| Chat statusline | CLI status and ACP model and usage information in Chat | 16 | 10–20 |
+| Terminal | Terminal grid and Chat code | 14 | 10–32 |
+| Editor | Text files, line numbers, hex editing and read-only file previews | 14 | 10–32 |
+| Global UI | Top tabs, Settings, menus and Chat controls | 14 | 10–24 |
+| Tool panes | Pane titles, lists, address bars and controls | 15 | 10–24 |
+| Chat | Chat text, headings and tables | 14 | 10–24 |
+| Input | Chat draft text | 14 | 10–24 |
+| Status bar | PTY bars in Terminal and Chat, Files details, Editor, Git, preview and search footers | 12 | 10–24 |
+| Chat statusline | CLI status and ACP model and usage information in Chat | 14 | 10–24 |
 
-The Files and Editor address bars use **Global UI**, including its fallback order and ligature setting. Controls, menus, keyboard hints and form fields use the selected size directly. **Input** controls the Chat draft. **Editor** also covers hex bytes and Git diffs. Git commit IDs, monospaced fields and Chat code use **Terminal**. Chat Markdown headings add 2 or 4 px to the Chat size. The size is the font’s em size, so different families can have different visible letter heights at the same setting.
+Every pane status bar uses the Status bar font size plus 14 px for line spacing and padding. At the default 12 px, each bar is 26 px tall. The Files and Editor address bars use **Tool panes**, including its fallback order and ligature setting. A long address shows the end of the path until you move the caret. Hover over a clipped address outside edit mode to see the full path. Controls, menus, keyboard hints and form fields use the selected size directly. **Input** controls the Chat draft. **Editor** also covers hex bytes and Git diffs. Git commit IDs, monospaced fields and Chat code use **Terminal**. Chat Markdown headings add 2 or 4 px to the Chat size. The size is the font’s em size, so different families can have different visible letter heights at the same setting.
 
 Right-click a text field to paste at the pointer or replace the selection. Cut and Copy require a selection in a field. In the file editor, Cut and Copy also work on the current line.
 
@@ -101,7 +102,7 @@ Under **Chat width**, **Full width** uses the entire pane by default. **Reading 
 
 ## Save or cancel
 
-**Reset** previews the defaults for the current page only. Resetting Fonts & layout covers all seven roles, Chat width and line wrapping. It leaves colors and language unchanged. Resetting Language selects the system language and **Auto** for CJK form. It turns off Chinese punctuation and two-column alignment, and turns on both automatic spacing options. Click **Save** or press **Ctrl+S** to apply your changes to this window and new windows. Other open windows keep their settings. To discard the preview, click **Cancel** or the panel’s **×**, or press **Esc**.
+**Reset** previews the defaults for the current page only. Resetting Fonts & layout covers all eight roles, Chat width and line wrapping. It leaves colors and language unchanged. Resetting Language selects the system language and **Auto** for CJK form. It turns off Chinese punctuation and two-column alignment, and turns on both automatic spacing options. Click **Save** or press **Ctrl+S** to apply your changes to this window and new windows. Other open windows keep their settings. To discard the preview, click **Cancel** or the panel’s **×**, or press **Esc**.
 
 Choose **Reset all** at the bottom of the Settings sidebar or press **Alt+Shift+R**. Confirming restores all preferences and keyboard shortcuts, discards unsaved edits and keeps hosts, custom ACP agents, installed plugins and sessions. The dialog selects **Cancel** first. Press **Esc** to cancel or **Tab** then **Enter** to confirm.
 
@@ -130,31 +131,35 @@ To use an external editor, edit `~/.config/gladterm/settings.json`. If `XDG_CONF
   "font_family": "JetBrains Mono",
   "font_fallbacks": ["", ""],
   "font_ligatures": false,
-  "font_size": 16,
+  "font_size": 14,
   "ui_family": "Inter",
   "ui_fallbacks": ["", ""],
   "ui_ligatures": true,
-  "ui_size": 16,
+  "ui_size": 14,
+  "pane_family": "Inter",
+  "pane_fallbacks": ["", ""],
+  "pane_ligatures": true,
+  "pane_size": 15,
   "chat_family": "Inter",
   "chat_fallbacks": ["", ""],
   "chat_ligatures": true,
-  "chat_size": 16,
+  "chat_size": 14,
   "composer_family": "Inter",
   "composer_fallbacks": ["", ""],
   "composer_ligatures": true,
-  "composer_size": 16,
+  "composer_size": 14,
   "editor_family": "JetBrains Mono",
   "editor_fallbacks": ["", ""],
   "editor_ligatures": true,
-  "editor_size": 16,
+  "editor_size": 14,
   "bar_family": "Inter",
   "bar_fallbacks": ["", ""],
   "bar_ligatures": true,
-  "bar_size": 14,
+  "bar_size": 12,
   "status_family": "Geist Mono",
   "status_fallbacks": ["", ""],
   "status_ligatures": true,
-  "status_size": 16,
+  "status_size": 14,
   "full_width": true,
   "wheel_lines": 3,
   "vertical_scrollbars": true,

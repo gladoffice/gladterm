@@ -117,6 +117,8 @@ class Spacing(ProjectDesktop):
             click(380, 380)
 
     def test_wide_editor_is_opt_in_and_does_not_change_terminal(self):
+        # Use the same 16 px em on both surfaces for the advance comparison.
+        CONFIG.write_text('{"font_size":16,"editor_size":16}')
         sample = "zaaaaaaaaaaX\nz中中中中中X"
         self.source.write_text(sample)
         for name in sample.splitlines():
@@ -154,6 +156,7 @@ class Composer(unittest.TestCase):
         from primary import put
 
         plugin("install", ROOT / "plugins/length.chat.lua")
+        self.addCleanup(plugin, "remove", "length.chat.lua")
         with serve(), window(cli=[*CLI, "run", "length"]):
             wait("Chat ready", ready)
             put("clipboard", "Hello 中文")
@@ -161,21 +164,21 @@ class Composer(unittest.TestCase):
             keys("Down", "Return")
 
             def centered():
-                # At this size the two-row input spans y=708..775. The
-                # 16 px input uses a 22 px caret centered inside the border.
+                # At this size the two-row input spans y=718..779. The
+                # 14 px input uses a 20 px caret centered inside the border.
                 frame = screen()
                 caret = [
                     y
-                    for y in range(709, 775)
+                    for y in range(719, 779)
                     if any(
                         frame.getpixel((x, y)) == classic.ACCENT for x in range(53, 200)
                     )
                 ]
                 return (
-                    len(caret) == 22 and abs((caret[0] - 709) - (774 - caret[-1])) <= 1
+                    len(caret) == 20 and abs((caret[0] - 719) - (778 - caret[-1])) <= 1
                 )
 
-            wait("centered 16 px draft", centered)
+            wait("centered 14 px draft", centered)
             check_draft("Hello 中文")
             x("click", 3)
             put("clipboard", "old")
@@ -185,6 +188,9 @@ class Composer(unittest.TestCase):
             check_draft("only this")
 
     def test_chat_prose_normalizes_but_code_keeps_its_spaces(self):
+        CONFIG.parent.mkdir(parents=True, exist_ok=True)
+        self.addCleanup(CONFIG.unlink, missing_ok=True)
+        CONFIG.write_text('{"font_size":16,"ui_size":16,"chat_size":16}')
         # Use the local example adapter to display a reply with both forms.
         adapter = (ROOT / "plugins/length.chat.lua").read_text()
         lines = "中A文9中\n中 A 文 9 中"
@@ -217,6 +223,7 @@ class Composer(unittest.TestCase):
 
     def test_prose_inserts_and_normalizes_without_editing_text(self):
         plugin("install", ROOT / "plugins/length.chat.lua")
+        self.addCleanup(plugin, "remove", "length.chat.lua")
         self.addCleanup(CONFIG.unlink, missing_ok=True)
         CONFIG.write_text('{"composer_size":16}')
         compact = width("中A文9中")

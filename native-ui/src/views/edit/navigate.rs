@@ -60,7 +60,7 @@ impl Edit {
         };
         let mut bar = strip(ui, cx)
             .id("editor-query")
-            .h(px(46.))
+            .min_h(px(46.))
             .border_b_1()
             .child(match prompt.mode {
                 Mode::Line => tr("Go to line"),
@@ -138,8 +138,7 @@ impl Edit {
                 .unwrap_or_else(|| self.navigation.last_find.clone()),
         };
         let input = cx.new(|cx| {
-            let mut field = Draft::new(cx);
-            field.single_line = true;
+            let mut field = Draft::pane_field("", cx);
             field.set_text(initial, cx);
             field
         });

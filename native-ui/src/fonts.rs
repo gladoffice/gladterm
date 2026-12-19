@@ -95,6 +95,7 @@ pub(crate) enum Face {
     Terminal,
     Editor,
     Interface,
+    Pane,
     Chat,
     Input,
     Bar,
@@ -102,10 +103,11 @@ pub(crate) enum Face {
 }
 
 impl Face {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Terminal,
         Self::Editor,
         Self::Interface,
+        Self::Pane,
         Self::Chat,
         Self::Input,
         Self::Bar,
@@ -116,6 +118,7 @@ impl Face {
         let (primary, [second, third]) = match self {
             Self::Terminal => (&mut p.font_family, &mut p.font_fallbacks),
             Self::Interface => (&mut p.ui_family, &mut p.ui_fallbacks),
+            Self::Pane => (&mut p.pane_family, &mut p.pane_fallbacks),
             Self::Chat => (&mut p.chat_family, &mut p.chat_fallbacks),
             Self::Input => (&mut p.composer_family, &mut p.composer_fallbacks),
             Self::Editor => (&mut p.editor_family, &mut p.editor_fallbacks),
@@ -130,6 +133,7 @@ impl Face {
             Self::Terminal => p.font_size,
             Self::Editor => p.editor_size,
             Self::Interface => p.ui_size,
+            Self::Pane => p.pane_size,
             Self::Chat => p.chat_size,
             Self::Input => p.composer_size,
             Self::Bar => p.bar_size,
@@ -145,6 +149,7 @@ impl Face {
         let (primary, extra, ligatures) = match self {
             Self::Terminal => (&p.font_family, &p.font_fallbacks, p.font_ligatures),
             Self::Interface => (&p.ui_family, &p.ui_fallbacks, p.ui_ligatures),
+            Self::Pane => (&p.pane_family, &p.pane_fallbacks, p.pane_ligatures),
             Self::Chat => (&p.chat_family, &p.chat_fallbacks, p.chat_ligatures),
             Self::Input => (
                 &p.composer_family,
@@ -180,6 +185,11 @@ fn chinese_punctuation(text: &str) -> impl Iterator<Item = Range<usize>> + '_ {
 }
 
 impl Preferences {
+    pub fn bar_height(&self) -> f32 {
+        // The text line has 4 px of leading and 5 px of space on either side.
+        f32::from(self.bar_size) + 14.
+    }
+
     pub fn status_bar(&self, bar: gpui::Div) -> gpui::Div {
         use gpui::{Styled, px};
         let size = f32::from(self.bar_size);

@@ -204,12 +204,15 @@ impl Editor {
         let ui = self.options.colors().ui();
         let value = self.hex.read(cx).text().trim().to_owned();
         let swatch = Color::try_from(value).unwrap_or(Color(ui.control));
+        let em = crate::theme::ui_text(cx);
+        let sample_width = (em * 3.).max(px(54.));
         let trigger = div()
             .id("color-picker")
             .role(Role::Button)
             .aria_label(tr("Pick a color"))
             .aria_expanded(self.spectrum.is_some())
-            .size(px(46.))
+            .h(super::Draft::field_height(cx))
+            .w(sample_width - px(8.))
             .flex_none()
             .rounded_md()
             .border_1()
@@ -221,13 +224,13 @@ impl Editor {
         let field = div()
             .relative()
             .flex_none()
-            .w(px(174.))
+            .w(sample_width + (em * 6. + px(30.)).max(px(120.)))
             .child(
                 row()
                     .gap_0()
                     .child(
                         label(cx, ui, tr("Color"))
-                            .w(px(54.))
+                            .w(sample_width)
                             .flex_none()
                             .whitespace_nowrap(),
                     )

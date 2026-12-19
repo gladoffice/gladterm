@@ -126,7 +126,7 @@ impl Edit {
                 }));
         let pane = match &self.buffer {
             Buffer::Code(e) => {
-                let status = super::status_bar(ui, 28., cx);
+                let status = super::status_bar(ui, cx);
                 let wrapping = cx.global::<crate::theme::Preferences>().editor_wrap;
                 let status = self
                     .navigation_buttons(status, ui, cx)
@@ -204,7 +204,7 @@ impl Views {
 
     pub(super) fn editor_bar(&self, ui: UiColors, cx: &Context<Self>) -> Div {
         let mut bar = strip(ui, cx)
-            .h(px(50.))
+            .min_h(px(50.))
             .border_b_1()
             .child(self.file_address(cx));
         let Some(state) = self.pages.get(&Kind::Editor) else {

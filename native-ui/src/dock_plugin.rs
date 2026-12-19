@@ -235,7 +235,7 @@ impl Render for PluginView {
                         Row::Heading(text) => div()
                             .pt_1()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_size(crate::theme::ui_text(cx))
+                            .text_size(crate::theme::pane_text(cx))
                             .text_color(rgb(ui.text))
                             .child(text.clone()),
                         Row::Text(text) => div().text_color(rgb(ui.muted)).child(text.clone()),
@@ -309,8 +309,8 @@ impl Render for PluginView {
             .flex_col()
             .overflow_hidden()
             .whitespace_normal()
-            .text_size(crate::theme::ui_text(cx))
-            .line_height(crate::theme::ui_text(cx) + gpui::px(6.))
+            .text_size(crate::theme::pane_text(cx))
+            .line_height(crate::theme::pane_text(cx) + gpui::px(6.))
             .text_color(rgb(ui.text))
             .bg(rgb(ui.field))
             .child(
@@ -323,7 +323,7 @@ impl Render for PluginView {
                     .pt_2()
                     .child(
                         div()
-                            .text_size(crate::theme::ui_text(cx))
+                            .text_size(crate::theme::pane_text(cx))
                             .text_color(rgb(ui.muted))
                             .child(if self.busy {
                                 "Loading…"

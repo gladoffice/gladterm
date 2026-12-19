@@ -55,11 +55,7 @@ impl Edit {
         if self.composing(cx) {
             return;
         }
-        let draft = cx.new(|cx| {
-            let mut field = Draft::field("", tr("Language"), cx);
-            field.single_line = true;
-            field
-        });
+        let draft = cx.new(|cx| Draft::pane_field(tr("Language"), cx));
         w.focus(&draft.read(cx).focus.clone(), cx);
         self.encoding_open = false;
         self.language_filter = Some(Filter {
@@ -139,7 +135,7 @@ impl Edit {
         let popup = crate::context_menu::popup(cx)
             .id("editor-language")
             .absolute()
-            .bottom(px(28.))
+            .bottom(px(cx.global::<crate::theme::Preferences>().bar_height()))
             .right_1()
             .w(px(236.))
             .max_w_full()

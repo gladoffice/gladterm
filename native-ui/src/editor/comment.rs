@@ -189,7 +189,8 @@ impl Buffer {
                     let n = indent(text);
                     if n < text.byte_len() {
                         column = column.min(n);
-                        remove &= starts_with(text.byte_slice(n..), token);
+                        remove &= starts_with(text.byte_slice(n..), token)
+                            && !(row == 0 && starts_with(text, "#!"));
                     }
                 }
                 let prefix = format!("{token} ");
@@ -313,6 +314,21 @@ mod tests {
             assert_eq!(b.text.file().to_string(), "\tx\r\n");
             assert_eq!(b.head, 2);
             assert_eq!(b.undo(), marked != "x");
+        }
+    }
+
+    #[test]
+    fn toggling_the_interpreter_line_preserves_an_extensionless_script() {
+        for (text, prefix) in [
+            ("#!/bin/sh\necho ok", "# "),
+            ("#!/usr/bin/env node\nx()", "// "),
+        ] {
+            let mut b = file(text);
+            b.toggle_comment(syntax::detect("script", text));
+            let marked = b.text.file().to_string();
+            assert_eq!(marked, format!("{prefix}{text}"));
+            b.toggle_comment(syntax::detect("script", &marked));
+            assert_eq!(b.text.file().to_string(), text);
         }
     }
 

@@ -31,6 +31,13 @@ pub(crate) fn detect(filename: &str, text: &str) -> &'static str {
     let name = filename.to_ascii_lowercase();
     let ext = name.rsplit('.').next().unwrap();
     // A script can have an arbitrary name. Check its interpreter first.
+    // Keep an extensionless script identifiable after toggling the first line.
+    let text = text
+        .split_once(' ')
+        .and_then(|(marker, rest)| {
+            (matches!(marker, "#" | "//" | "--") && rest.starts_with("#!")).then_some(rest)
+        })
+        .unwrap_or(text);
     if let Some(first) = text.strip_prefix("#!") {
         for word in first.lines().next().unwrap_or("").split_ascii_whitespace() {
             match word.rsplit('/').next().unwrap() {
